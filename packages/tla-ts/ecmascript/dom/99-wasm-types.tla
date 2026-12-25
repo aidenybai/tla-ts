@@ -86,6 +86,6 @@ WasmLimitsSub(one, two) ==
 WasmExternSub(types, kind, one, two) ==
   CASE kind = "function" -> WasmHeapSub(types, 128 + one, 128 + two)
     [] kind = "tag" -> one = two
-    [] kind = "memory" -> WasmLimitsSub(one, two)
+    [] kind = "memory" -> WasmLimitsSub(one, two) /\ one.isShared = two.isShared
     [] kind = "table" -> WasmLimitsSub(one, two) /\ one.element = two.element
     [] kind = "global" -> WasmFieldSub(types, <<one.value, one.isMutable>>, <<two.value, two.isMutable>>)

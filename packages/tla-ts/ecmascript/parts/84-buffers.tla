@@ -378,5 +378,8 @@ SharedArrayBufferBuiltin(s, f, m, this, args, nt) ==
          ELSE IF NumLess(Val(n).value, NumFromInt(current)) \/ NumLess(O(n.s, this).slots.max, Val(n).value)
          THEN ThrowError(n.s, "RangeError")
          ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
-         ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
+         \* HostGrowSharedArrayBuffer (§25.2.2.4), which a host that knows the buffer answers as it does for an ArrayBuffer.
+         ELSE LET handled == HostResizeArrayBuffer(n.s, this, NumToSmallInt(Val(n).value)) IN
+              IF IsAbrupt(handled) THEN handled ELSE IF Val(handled) # Empty THEN Ok(handled.s, Undefined)
+              ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, Arg(args, 1), Arg(args, 2), TRUE)

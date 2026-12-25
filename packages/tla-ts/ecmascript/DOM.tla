@@ -1135,6 +1135,7 @@ RECURSIVE DOMException_get_code(_, _)
 RECURSIVE WebConvert(_, _, _)
 RECURSIVE WebScalars(_)
 RECURSIVE WebIsBufferType(_, _, _)
+RECURSIVE WebConvertBuffer(_, _, _)
 RECURSIVE WebConvertInteger(_, _, _)
 RECURSIVE WebRoundEven(_)
 RECURSIVE WebConvertFloat(_, _, _)
@@ -1473,6 +1474,7 @@ RECURSIVE BeforeUnloadEvent_get_returnValue(_, _)
 RECURSIVE BeforeUnloadEvent_set_returnValue(_, _, _)
 RECURSIVE WebRunHandler(_, _, _, _)
 RECURSIVE WebReport(_, _)
+RECURSIVE WebErrorFields(_, _)
 RECURSIVE WebReportFields(_, _, _)
 RECURSIVE WebReportFor(_, _, _)
 RECURSIVE Window_reportError(_, _, _)
@@ -9576,6 +9578,48 @@ RECURSIVE VTTCue_new(_, _, _)
 RECURSIVE VTTCue_getCueAsHTML(_, _, _)
 RECURSIVE VTTRegion_set(_, _, _, _)
 RECURSIVE VTTRegion_new(_, _, _)
+RECURSIVE WaveOf(_, _)
+RECURSIVE WaveAt(_, _)
+RECURSIVE WaveSilence(_)
+RECURSIVE WaveZeros(_)
+RECURSIVE WaveWhole(_, _)
+RECURSIVE WaveLimit(_, _, _)
+RECURSIVE WaveBlend(_)
+RECURSIVE WaveMixed(_, _, _)
+RECURSIVE WaveSpeakers(_, _)
+RECURSIVE WaveSummed(_, _, _)
+RECURSIVE WaveScaled(_, _)
+RECURSIVE WaveRamp(_, _, _, _, _, _)
+RECURSIVE WaveOnCurve(_, _, _)
+RECURSIVE WaveHeld(_, _)
+RECURSIVE WaveIsRamp(_)
+RECURSIVE WaveEventBy(_, _, _)
+RECURSIVE WaveEventAt(_, _, _)
+RECURSIVE WaveLineAt(_, _, _)
+RECURSIVE WaveLine(_, _, _, _, _)
+RECURSIVE WaveParam(_, _, _, _, _)
+RECURSIVE WaveGated(_, _, _, _, _, _)
+RECURSIVE WaveTurns(_, _)
+RECURSIVE WaveSeries(_, _, _, _)
+RECURSIVE WavePeak(_, _)
+RECURSIVE WaveAbove(_, _)
+RECURSIVE WaveSpun(_, _, _, _, _, _, _, _)
+RECURSIVE WaveFiltered(_, _, _, _)
+RECURSIVE WaveDelayed(_, _, _, _)
+RECURSIVE WaveConvolved(_, _, _)
+RECURSIVE WaveShaped(_, _, _)
+RECURSIVE WavePanned(_, _, _)
+RECURSIVE WavePlayed(_, _, _, _, _)
+RECURSIVE WaveSqueezed(_, _, _, _)
+RECURSIVE WaveBiquad(_, _, _, _, _)
+RECURSIVE WaveResponse(_, _)
+RECURSIVE WaveSpectrum(_, _, _)
+RECURSIVE WaveBytes(_)
+RECURSIVE WaveOfBytes(_)
+RECURSIVE WaveJoined(_, _, _)
+RECURSIVE WaveResampled(_, _, _)
+RECURSIVE WaveFaster(_, _, _)
+RECURSIVE WaveSlower(_, _, _)
 RECURSIVE EventSource_new(_, _, _)
 RECURSIVE EventSource_get_url(_, _)
 RECURSIVE EventSource_get_readyState(_, _)
@@ -9590,6 +9634,336 @@ RECURSIVE SourcePart(_, _, _)
 RECURSIVE SourceLines(_, _, _, _, _)
 RECURSIVE SourceLine(_, _, _)
 RECURSIVE SourceDispatch(_, _)
+RECURSIVE AudioContextSlots(_, _, _)
+RECURSIVE AudioContextInit(_, _, _, _)
+RECURSIVE AudioQuantumOf(_, _)
+RECURSIVE BaseAudioContext_get_sampleRate(_, _)
+RECURSIVE BaseAudioContext_get_currentTime(_, _)
+RECURSIVE BaseAudioContext_get_state(_, _)
+RECURSIVE BaseAudioContext_get_renderQuantumSize(_, _)
+RECURSIVE AudioIsHome(_, _)
+RECURSIVE AudioIsClosed(_, _)
+RECURSIVE AudioTask(_, _, _, _)
+RECURSIVE AudioReach(_, _, _, _)
+RECURSIVE AudioContext_new(_, _, _)
+RECURSIVE AudioIsSink(_)
+RECURSIVE AudioSinkMake(_, _)
+RECURSIVE AudioContext_get_sinkId(_, _)
+RECURSIVE AudioLatency(_, _)
+RECURSIVE AudioContext_get_baseLatency(_, _)
+RECURSIVE AudioContext_get_outputLatency(_, _)
+RECURSIVE AudioContext_getOutputTimestamp(_, _, _)
+RECURSIVE AudioRefused(_, _)
+RECURSIVE AudioContext_resume(_, _, _)
+RECURSIVE AudioContext_suspend(_, _, _)
+RECURSIVE AudioClose(_, _)
+RECURSIVE AudioContext_close(_, _, _)
+RECURSIVE AudioContext_setSinkId(_, _, _)
+RECURSIVE AudioRest(_, _)
+RECURSIVE AudioGo(_, _)
+RECURSIVE AudioContext_get_playbackStats(_, _)
+RECURSIVE AudioPlaybackStats_get_underrunDuration(_, _)
+RECURSIVE AudioPlaybackStats_get_underrunEvents(_, _)
+RECURSIVE AudioPlaybackStats_get_totalDuration(_, _)
+RECURSIVE AudioPlaybackStats_get_averageLatency(_, _)
+RECURSIVE AudioPlaybackStats_get_minimumLatency(_, _)
+RECURSIVE AudioPlaybackStats_get_maximumLatency(_, _)
+RECURSIVE AudioPlaybackStats_resetLatency(_, _, _)
+RECURSIVE MediaElementAudioSourceNode_new(_, _, _)
+RECURSIVE AudioContext_createMediaElementSource(_, _, _)
+RECURSIVE OfflineAudioContext_new(_, _, _)
+RECURSIVE OfflineAudioContext_get_length(_, _)
+RECURSIVE OfflineAudioContext_startRendering(_, _, _)
+RECURSIVE OfflineAudioContext_resume(_, _, _)
+RECURSIVE OfflineAudioContext_close(_, _, _)
+RECURSIVE AudioFrameBy(_, _, _)
+RECURSIVE OfflineAudioContext_suspend(_, _, _)
+RECURSIVE AudioRenderSome(_, _)
+RECURSIVE AudioFinish(_, _)
+RECURSIVE OfflineAudioCompletionEvent_new(_, _, _)
+RECURSIVE OfflineAudioCompletionEvent_get_renderedBuffer(_, _)
+RECURSIVE AudioRunTask(_, _)
+RECURSIVE WavInteger(_, _, _)
+RECURSIVE WavSize(_, _)
+RECURSIVE WavChunk(_, _, _)
+RECURSIVE WavSample(_, _, _, _)
+RECURSIVE WavRead(_)
+RECURSIVE AudioIsCompressed(_)
+RECURSIVE BaseAudioContext_decodeAudioData(_, _, _)
+RECURSIVE AudioCallback(_, _)
+RECURSIVE AudioDecoded(_, _)
+RECURSIVE AudioRangeError(_)
+RECURSIVE AudioTenth(_)
+RECURSIVE AudioFrame(_, _)
+RECURSIVE AudioNow(_, _)
+RECURSIVE AudioContextOf(_, _)
+RECURSIVE AudioIsRate(_)
+RECURSIVE AudioBufferSlots(_, _, _, _)
+RECURSIVE AudioBufferMake(_, _, _, _)
+RECURSIVE AudioCount(_)
+RECURSIVE AudioBuffer_new(_, _, _)
+RECURSIVE BaseAudioContext_createBuffer(_, _, _)
+RECURSIVE AudioBuffer_get_sampleRate(_, _)
+RECURSIVE AudioBuffer_get_length(_, _)
+RECURSIVE AudioBuffer_get_duration(_, _)
+RECURSIVE AudioBuffer_get_numberOfChannels(_, _)
+RECURSIVE AudioNumbers(_, _)
+RECURSIVE AudioChannel(_, _, _)
+RECURSIVE AudioBuffer_getChannelData(_, _, _)
+RECURSIVE AudioCopySpan(_, _, _)
+RECURSIVE AudioBuffer_copyFromChannel(_, _, _)
+RECURSIVE AudioBuffer_copyToChannel(_, _, _)
+RECURSIVE AudioAcquire(_, _)
+RECURSIVE AudioParamMake(_, _, _, _, _)
+RECURSIVE AudioSpec(_, _, _, _)
+RECURSIVE AudioSteady(_)
+RECURSIVE AudioWide(_, _)
+RECURSIVE AudioSettled(_, _)
+RECURSIVE AudioValueAt(_, _)
+RECURSIVE AudioParamValue(_, _)
+RECURSIVE AudioParam_get_value(_, _)
+RECURSIVE AudioParam_set_value(_, _, _)
+RECURSIVE AudioParam_get_defaultValue(_, _)
+RECURSIVE AudioParam_get_minValue(_, _)
+RECURSIVE AudioParam_get_maxValue(_, _)
+RECURSIVE AudioParam_get_automationRate(_, _)
+RECURSIVE AudioParam_set_automationRate(_, _, _)
+RECURSIVE AudioInCurve(_, _)
+RECURSIVE AudioParamAdd(_, _, _)
+RECURSIVE AudioBadTime(_)
+RECURSIVE AudioTimed(_, _, _)
+RECURSIVE AudioParam_setValueAtTime(_, _, _)
+RECURSIVE AudioParam_linearRampToValueAtTime(_, _, _)
+RECURSIVE AudioParam_exponentialRampToValueAtTime(_, _, _)
+RECURSIVE AudioParam_setTargetAtTime(_, _, _)
+RECURSIVE AudioParam_setValueCurveAtTime(_, _, _)
+RECURSIVE AudioParamKeep(_, _, _)
+RECURSIVE AudioParam_cancelScheduledValues(_, _, _)
+RECURSIVE AudioParam_cancelAndHoldAtTime(_, _, _)
+RECURSIVE AudioNodeSlots(_, _, _, _)
+RECURSIVE AudioParamsMake(_, _, _, _, _)
+RECURSIVE AudioNodeInit(_, _, _, _, _)
+RECURSIVE AudioParamOf(_, _, _)
+RECURSIVE AudioNode_get_context(_, _)
+RECURSIVE AudioNode_get_numberOfInputs(_, _)
+RECURSIVE AudioNode_get_numberOfOutputs(_, _)
+RECURSIVE AudioNode_get_channelCount(_, _)
+RECURSIVE AudioNode_get_channelCountMode(_, _)
+RECURSIVE AudioNode_get_channelInterpretation(_, _)
+RECURSIVE AudioNodeChange(_, _, _)
+RECURSIVE AudioNode_set_channelCount(_, _, _)
+RECURSIVE AudioNode_set_channelCountMode(_, _, _)
+RECURSIVE AudioNode_set_channelInterpretation(_, _, _)
+RECURSIVE AudioNode_connect(_, _, _)
+RECURSIVE AudioNode_disconnect(_, _, _)
+RECURSIVE AudioOptions(_, _)
+RECURSIVE AudioHalfRate(_, _)
+RECURSIVE AudioDetune(_)
+RECURSIVE GainNode_new(_, _, _)
+RECURSIVE GainNode_get_gain(_, _)
+RECURSIVE BaseAudioContext_createGain(_, _, _)
+RECURSIVE DelayNode_new(_, _, _)
+RECURSIVE DelayNode_get_delayTime(_, _)
+RECURSIVE BaseAudioContext_createDelay(_, _, _)
+RECURSIVE BiquadFilterNode_new(_, _, _)
+RECURSIVE BiquadFilterNode_get_frequency(_, _)
+RECURSIVE BiquadFilterNode_get_detune(_, _)
+RECURSIVE BiquadFilterNode_get_Q(_, _)
+RECURSIVE BiquadFilterNode_get_gain(_, _)
+RECURSIVE BiquadFilterNode_get_type(_, _)
+RECURSIVE BiquadFilterNode_set_type(_, _, _)
+RECURSIVE BaseAudioContext_createBiquadFilter(_, _, _)
+RECURSIVE AudioResponse(_, _, _, _)
+RECURSIVE BiquadFilterNode_getFrequencyResponse(_, _, _)
+RECURSIVE AudioDetuned(_, _)
+RECURSIVE AudioBiquad(_, _, _, _, _, _)
+RECURSIVE IIRFilterNode_new(_, _, _)
+RECURSIVE IIRFilterNode_getFrequencyResponse(_, _, _)
+RECURSIVE BaseAudioContext_createIIRFilter(_, _, _)
+RECURSIVE ChannelMergerNode_new(_, _, _)
+RECURSIVE BaseAudioContext_createChannelMerger(_, _, _)
+RECURSIVE ChannelSplitterNode_new(_, _, _)
+RECURSIVE BaseAudioContext_createChannelSplitter(_, _, _)
+RECURSIVE StereoPannerNode_new(_, _, _)
+RECURSIVE StereoPannerNode_get_pan(_, _)
+RECURSIVE BaseAudioContext_createStereoPanner(_, _, _)
+RECURSIVE WaveShaperNode_new(_, _, _)
+RECURSIVE WaveShaperNode_get_curve(_, _)
+RECURSIVE WaveShaperNode_set_curve(_, _, _)
+RECURSIVE WaveShaperNode_get_oversample(_, _)
+RECURSIVE WaveShaperNode_set_oversample(_, _, _)
+RECURSIVE BaseAudioContext_createWaveShaper(_, _, _)
+RECURSIVE AudioResponseScale(_, _)
+RECURSIVE AudioTakeResponse(_, _, _, _)
+RECURSIVE AudioScaled(_, _)
+RECURSIVE ConvolverNode_new(_, _, _)
+RECURSIVE ConvolverNode_set_buffer(_, _, _)
+RECURSIVE ConvolverNode_set_normalize(_, _, _)
+RECURSIVE BaseAudioContext_createConvolver(_, _, _)
+RECURSIVE DynamicsCompressorNode_new(_, _, _)
+RECURSIVE DynamicsCompressorNode_get_threshold(_, _)
+RECURSIVE DynamicsCompressorNode_get_knee(_, _)
+RECURSIVE DynamicsCompressorNode_get_ratio(_, _)
+RECURSIVE DynamicsCompressorNode_get_attack(_, _)
+RECURSIVE DynamicsCompressorNode_get_release(_, _)
+RECURSIVE DynamicsCompressorNode_get_makeupGain(_, _)
+RECURSIVE DynamicsCompressorNode_get_reduction(_, _)
+RECURSIVE BaseAudioContext_createDynamicsCompressor(_, _, _)
+RECURSIVE AudioIsPower(_)
+RECURSIVE AnalyserNode_new(_, _, _)
+RECURSIVE BaseAudioContext_createAnalyser(_, _, _)
+RECURSIVE AnalyserNode_get_fftSize(_, _)
+RECURSIVE AnalyserNode_set_fftSize(_, _, _)
+RECURSIVE AnalyserNode_get_frequencyBinCount(_, _)
+RECURSIVE AnalyserNode_get_minDecibels(_, _)
+RECURSIVE AnalyserNode_get_maxDecibels(_, _)
+RECURSIVE AnalyserNode_get_smoothingTimeConstant(_, _)
+RECURSIVE AnalyserNode_set_minDecibels(_, _, _)
+RECURSIVE AnalyserNode_set_maxDecibels(_, _, _)
+RECURSIVE AnalyserNode_set_smoothingTimeConstant(_, _, _)
+RECURSIVE AudioLastSamples(_, _)
+RECURSIVE WaveCeiling(_, _)
+RECURSIVE AudioFill(_, _, _, _)
+RECURSIVE AudioByte(_)
+RECURSIVE AnalyserNode_getFloatTimeDomainData(_, _, _)
+RECURSIVE AnalyserNode_getByteTimeDomainData(_, _, _)
+RECURSIVE AudioSpectrum(_, _)
+RECURSIVE AnalyserNode_getFloatFrequencyData(_, _, _)
+RECURSIVE AnalyserNode_getByteFrequencyData(_, _, _)
+RECURSIVE AudioSourceSlots(_, _)
+RECURSIVE AudioPull(_, _, _)
+RECURSIVE AudioStart(_, _, _, _)
+RECURSIVE AudioScheduledSourceNode_start(_, _, _)
+RECURSIVE AudioScheduledSourceNode_stop(_, _, _)
+RECURSIVE ConstantSourceNode_new(_, _, _)
+RECURSIVE ConstantSourceNode_get_offset(_, _)
+RECURSIVE BaseAudioContext_createConstantSource(_, _, _)
+RECURSIVE OscillatorNode_new(_, _, _)
+RECURSIVE OscillatorNode_get_frequency(_, _)
+RECURSIVE OscillatorNode_get_detune(_, _)
+RECURSIVE OscillatorNode_get_type(_, _)
+RECURSIVE OscillatorNode_set_type(_, _, _)
+RECURSIVE OscillatorNode_setPeriodicWave(_, _, _)
+RECURSIVE BaseAudioContext_createOscillator(_, _, _)
+RECURSIVE PeriodicWave_new(_, _, _)
+RECURSIVE BaseAudioContext_createPeriodicWave(_, _, _)
+RECURSIVE AudioWaveOf(_, _)
+RECURSIVE AudioBufferSourceNode_new(_, _, _)
+RECURSIVE AudioBufferSourceNode_get_playbackRate(_, _)
+RECURSIVE AudioBufferSourceNode_get_detune(_, _)
+RECURSIVE AudioTakeSound(_, _, _)
+RECURSIVE AudioBufferSourceNode_set_buffer(_, _, _)
+RECURSIVE AudioBufferSourceNode_set_loop(_, _, _)
+RECURSIVE AudioBufferSourceNode_set_loopStart(_, _, _)
+RECURSIVE AudioBufferSourceNode_set_loopEnd(_, _, _)
+RECURSIVE AudioBufferSourceNode_start(_, _, _)
+RECURSIVE BaseAudioContext_createBufferSource(_, _, _)
+RECURSIVE AudioPlace(_)
+RECURSIVE PannerNode_new(_, _, _)
+RECURSIVE PannerNode_get_positionX(_, _)
+RECURSIVE PannerNode_get_positionY(_, _)
+RECURSIVE PannerNode_get_positionZ(_, _)
+RECURSIVE PannerNode_get_orientationX(_, _)
+RECURSIVE PannerNode_get_orientationY(_, _)
+RECURSIVE PannerNode_get_orientationZ(_, _)
+RECURSIVE PannerNode_set_panningModel(_, _, _)
+RECURSIVE PannerNode_set_distanceModel(_, _, _)
+RECURSIVE PannerNode_set_refDistance(_, _, _)
+RECURSIVE PannerNode_set_maxDistance(_, _, _)
+RECURSIVE PannerNode_set_rolloffFactor(_, _, _)
+RECURSIVE PannerNode_set_coneInnerAngle(_, _, _)
+RECURSIVE PannerNode_set_coneOuterAngle(_, _, _)
+RECURSIVE PannerNode_set_coneOuterGain(_, _, _)
+RECURSIVE AudioSetAll(_, _, _, _)
+RECURSIVE PannerNode_setPosition(_, _, _)
+RECURSIVE PannerNode_setOrientation(_, _, _)
+RECURSIVE BaseAudioContext_createPanner(_, _, _)
+RECURSIVE AudioListenerMake(_, _)
+RECURSIVE AudioListener_get_positionX(_, _)
+RECURSIVE AudioListener_get_positionY(_, _)
+RECURSIVE AudioListener_get_positionZ(_, _)
+RECURSIVE AudioListener_get_forwardX(_, _)
+RECURSIVE AudioListener_get_forwardY(_, _)
+RECURSIVE AudioListener_get_forwardZ(_, _)
+RECURSIVE AudioListener_get_upX(_, _)
+RECURSIVE AudioListener_get_upY(_, _)
+RECURSIVE AudioListener_get_upZ(_, _)
+RECURSIVE AudioListener_setPosition(_, _, _)
+RECURSIVE AudioListener_setOrientation(_, _, _)
+RECURSIVE BaseAudioContext_createScriptProcessor(_, _, _)
+RECURSIVE ScriptProcessorNode_get_bufferSize(_, _)
+RECURSIVE AudioProcessingEvent_new(_, _, _)
+RECURSIVE AudioProcessingEvent_get_playbackTime(_, _)
+RECURSIVE AudioProcessingEvent_get_inputBuffer(_, _)
+RECURSIVE AudioProcessingEvent_get_outputBuffer(_, _)
+RECURSIVE AudioDestinationNode_get_maxChannelCount(_, _)
+RECURSIVE AudioFeedNodes(_)
+RECURSIVE AudioParamsOf(_, _)
+RECURSIVE AudioListenerParams(_, _)
+RECURSIVE AudioAllParams(_, _)
+RECURSIVE AudioParamFeeds(_, _)
+RECURSIVE AudioInputFeeds(_, _)
+RECURSIVE AudioReached(_, _, _, _)
+RECURSIVE AudioLoops(_, _, _, _)
+RECURSIVE AudioVisit(_, _, _)
+RECURSIVE AudioPlan(_, _)
+RECURSIVE AudioMixed(_, _, _, _, _)
+RECURSIVE AudioInput(_, _, _)
+RECURSIVE AudioTimeline(_, _, _, _)
+RECURSIVE AudioDone(_, _, _)
+RECURSIVE AudioIdle(_, _)
+RECURSIVE AudioIsTiny(_)
+RECURSIVE AudioStep(_, _, _, _, _)
+RECURSIVE AudioDelay(_, _, _, _, _, _)
+RECURSIVE AudioDelayFed(_, _, _)
+RECURSIVE AudioFilters(_, _, _, _, _, _)
+RECURSIVE AudioFilter(_, _, _, _, _)
+RECURSIVE AudioPanGain(_, _)
+RECURSIVE AudioDot(_, _)
+RECURSIVE AudioLength(_)
+RECURSIVE AudioLess(_, _)
+RECURSIVE AudioTimes(_, _)
+RECURSIVE AudioUnit(_)
+RECURSIVE AudioCross(_, _)
+RECURSIVE AudioAngle(_)
+RECURSIVE AudioAzimuth(_, _, _, _)
+RECURSIVE AudioDistanceGain(_, _)
+RECURSIVE AudioConeGain(_, _, _, _)
+RECURSIVE AudioSpatial(_, _, _, _, _)
+RECURSIVE AudioShape(_, _, _, _)
+RECURSIVE AudioConvolve(_, _, _, _)
+RECURSIVE AudioCompress(_, _, _, _, _, _)
+RECURSIVE AudioSound(_, _)
+RECURSIVE AudioScript(_, _, _, _, _)
+RECURSIVE AudioQuantum(_, _, _, _)
+RECURSIVE AudioRender(_, _, _)
+RECURSIVE AudioScripts(_, _)
+RECURSIVE AudioNextStop(_, _, _, _)
+RECURSIVE AudioAsks(_, _)
+RECURSIVE AudioTell(_, _, _, _)
+RECURSIVE AudioCatchUp(_, _)
+RECURSIVE AudioAdvance(_, _, _)
+RECURSIVE AudioIsWatched(_, _)
+RECURSIVE AudioWake(_, _)
+RECURSIVE BaseAudioContext_get_audioWorklet(_, _)
+RECURSIVE AudioScopeOpened(_, _)
+RECURSIVE AudioWorkletGlobalScope_get_port(_, _)
+RECURSIVE AudioWorkletGlobalScope_get_currentFrame(_, _)
+RECURSIVE AudioWorkletGlobalScope_get_currentTime(_, _)
+RECURSIVE AudioWorkletGlobalScope_get_sampleRate(_, _)
+RECURSIVE AudioWorkletGlobalScope_get_renderQuantumSize(_, _)
+RECURSIVE AudioWorkletGlobalScope_registerProcessor(_, _, _)
+RECURSIVE AudioWorkletNode_new(_, _, _)
+RECURSIVE AudioConstruct(_, _)
+RECURSIVE AudioBreak(_, _, _)
+RECURSIVE AudioWorkletProcessor_new(_, _, _)
+RECURSIVE AudioArrayOf(_, _)
+RECURSIVE AudioArraysOf(_, _)
+RECURSIVE AudioFitsArrays(_, _, _)
+RECURSIVE AudioRefilled(_, _, _)
+RECURSIVE AudioFrozen(_, _, _)
+RECURSIVE AudioFrozenRecord(_, _, _, _)
+RECURSIVE AudioProcess(_, _, _, _, _)
 RECURSIVE ZstdLog(_)
 RECURSIVE ZstdLeast(_, _)
 RECURSIVE ZstdWord(_)
@@ -10331,7 +10705,8 @@ RECURSIVE WasmToOctets(_, _)
 RECURSIVE WasmLoaded(_, _)
 RECURSIVE WasmStored(_, _)
 RECURSIVE WasmStepAccess(_, _, _)
-RECURSIVE WasmBuffer(_, _, _, _)
+RECURSIVE WasmBuffer(_, _, _, _, _)
+RECURSIVE WasmLeaveBuffer(_, _)
 RECURSIVE WasmGrow(_, _, _)
 RECURSIVE WasmFilled(_, _)
 RECURSIVE WasmGrowTable(_, _, _, _)
@@ -26817,7 +27192,7 @@ WebDictionaries ==
    AttributionImpressionOptions |-> <<[name |-> "conversionCallers", key |-> SV("conversionCallers"), t |-> [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "conversionSites", key |-> SV("conversionSites"), t |-> [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "histogramIndex", key |-> SV("histogramIndex"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> TRUE, default |-> Absent], [name |-> "lifetimeDays", key |-> SV("lifetimeDays"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(30)], [name |-> "matchValue", key |-> SV("matchValue"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "priority", key |-> SV("priority"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)]>>,
    AttributionImpressionResult |-> <<>>,
    AttributionConversionOptions |-> <<[name |-> "aggregationService", key |-> SV("aggregationService"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "credit", key |-> SV("credit"), t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "epsilon", key |-> SV("epsilon"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(1)], [name |-> "histogramSize", key |-> SV("histogramSize"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> TRUE, default |-> Absent], [name |-> "impressionCallers", key |-> SV("impressionCallers"), t |-> [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "impressionSites", key |-> SV("impressionSites"), t |-> [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "lookbackDays", key |-> SV("lookbackDays"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "matchValues", key |-> SV("matchValues"), t |-> [k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "maxValue", key |-> SV("maxValue"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(1)], [name |-> "value", key |-> SV("value"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(1)]>>,
-   AttributionConversionResult |-> <<[name |-> "report", key |-> SV("report"), t |-> [k |-> "buffer", name |-> "Uint8Array"], required |-> TRUE, default |-> Absent]>>,
+   AttributionConversionResult |-> <<[name |-> "report", key |-> SV("report"), t |-> [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    AudioOutputOptions |-> <<[name |-> "deviceId", key |-> SV("deviceId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
    AutofillEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "allowRefill", key |-> SV("allowRefill"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> True], [name |-> "autofillValues", key |-> SV("autofillValues"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "AutofillValueEntry"]], required |-> FALSE, default |-> WebEmptySequence]>>,
    AutofillValueEntry |-> <<[name |-> "field", key |-> SV("field"), t |-> [k |-> "interface", name |-> "HTMLElement"], required |-> TRUE, default |-> Absent], [name |-> "value", key |-> SV("value"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
@@ -26827,9 +27202,9 @@ WebDictionaries ==
    SyncEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "lastChance", key |-> SV("lastChance"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "tag", key |-> SV("tag"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    BluetoothLEScanOptions |-> <<[name |-> "acceptAllAdvertisements", key |-> SV("acceptAllAdvertisements"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "filters", key |-> SV("filters"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "BluetoothLEScanFilterInit"]], required |-> FALSE, default |-> Absent], [name |-> "keepRepeatedDevices", key |-> SV("keepRepeatedDevices"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    BluetoothLEScanPermissionDescriptor |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "acceptAllAdvertisements", key |-> SV("acceptAllAdvertisements"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "filters", key |-> SV("filters"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "BluetoothLEScanFilterInit"]], required |-> FALSE, default |-> Absent], [name |-> "keepRepeatedDevices", key |-> SV("keepRepeatedDevices"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
-   BluetoothDataFilterInit |-> <<[name |-> "dataPrefix", key |-> SV("dataPrefix"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "mask", key |-> SV("mask"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent]>>,
-   BluetoothManufacturerDataFilterInit |-> <<[name |-> "dataPrefix", key |-> SV("dataPrefix"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "mask", key |-> SV("mask"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "companyIdentifier", key |-> SV("companyIdentifier"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
-   BluetoothServiceDataFilterInit |-> <<[name |-> "dataPrefix", key |-> SV("dataPrefix"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "mask", key |-> SV("mask"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "service", key |-> SV("service"), t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]>>], required |-> TRUE, default |-> Absent]>>,
+   BluetoothDataFilterInit |-> <<[name |-> "dataPrefix", key |-> SV("dataPrefix"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "mask", key |-> SV("mask"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent]>>,
+   BluetoothManufacturerDataFilterInit |-> <<[name |-> "dataPrefix", key |-> SV("dataPrefix"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "mask", key |-> SV("mask"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "companyIdentifier", key |-> SV("companyIdentifier"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
+   BluetoothServiceDataFilterInit |-> <<[name |-> "dataPrefix", key |-> SV("dataPrefix"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "mask", key |-> SV("mask"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "service", key |-> SV("service"), t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]>>], required |-> TRUE, default |-> Absent]>>,
    BluetoothLEScanFilterInit |-> <<[name |-> "manufacturerData", key |-> SV("manufacturerData"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "BluetoothManufacturerDataFilterInit"]], required |-> FALSE, default |-> Absent], [name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "namePrefix", key |-> SV("namePrefix"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "serviceData", key |-> SV("serviceData"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "BluetoothServiceDataFilterInit"]], required |-> FALSE, default |-> Absent], [name |-> "services", key |-> SV("services"), t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]>>]], required |-> FALSE, default |-> Absent]>>,
    RequestDeviceOptions |-> <<[name |-> "acceptAllDevices", key |-> SV("acceptAllDevices"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "exclusionFilters", key |-> SV("exclusionFilters"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "BluetoothLEScanFilterInit"]], required |-> FALSE, default |-> Absent], [name |-> "filters", key |-> SV("filters"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "BluetoothLEScanFilterInit"]], required |-> FALSE, default |-> Absent], [name |-> "optionalManufacturerData", key |-> SV("optionalManufacturerData"), t |-> [k |-> "sequence", t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "optionalServices", key |-> SV("optionalServices"), t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]>>]], required |-> FALSE, default |-> WebEmptySequence]>>,
    BluetoothPermissionDescriptor |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "acceptAllDevices", key |-> SV("acceptAllDevices"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "deviceId", key |-> SV("deviceId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "filters", key |-> SV("filters"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "BluetoothLEScanFilterInit"]], required |-> FALSE, default |-> Absent], [name |-> "optionalManufacturerData", key |-> SV("optionalManufacturerData"), t |-> [k |-> "sequence", t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "optionalServices", key |-> SV("optionalServices"), t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]>>]], required |-> FALSE, default |-> WebEmptySequence]>>,
@@ -26933,8 +27308,8 @@ WebDictionaries ==
    MediaKeySystemConfiguration |-> <<[name |-> "audioCapabilities", key |-> SV("audioCapabilities"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "MediaKeySystemMediaCapability"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "distinctiveIdentifier", key |-> SV("distinctiveIdentifier"), t |-> [k |-> "enum", name |-> "MediaKeysRequirement"], required |-> FALSE, default |-> Str(N("optional"))], [name |-> "initDataTypes", key |-> SV("initDataTypes"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "label", key |-> SV("label"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)], [name |-> "persistentState", key |-> SV("persistentState"), t |-> [k |-> "enum", name |-> "MediaKeysRequirement"], required |-> FALSE, default |-> Str(N("optional"))], [name |-> "sessionTypes", key |-> SV("sessionTypes"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "videoCapabilities", key |-> SV("videoCapabilities"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "MediaKeySystemMediaCapability"]], required |-> FALSE, default |-> WebEmptySequence]>>,
    MediaKeySystemMediaCapability |-> <<[name |-> "contentType", key |-> SV("contentType"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)], [name |-> "encryptionScheme", key |-> SV("encryptionScheme"), t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Null], [name |-> "robustness", key |-> SV("robustness"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
    MediaKeysPolicy |-> <<[name |-> "minHdcpVersion", key |-> SV("minHdcpVersion"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
-   MediaKeyMessageEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "message", key |-> SV("message"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> TRUE, default |-> Absent], [name |-> "messageType", key |-> SV("messageType"), t |-> [k |-> "enum", name |-> "MediaKeyMessageType"], required |-> TRUE, default |-> Absent]>>,
-   MediaEncryptedEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "initData", key |-> SV("initData"), t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "ArrayBuffer"]], required |-> FALSE, default |-> Null], [name |-> "initDataType", key |-> SV("initDataType"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
+   MediaKeyMessageEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "message", key |-> SV("message"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "messageType", key |-> SV("messageType"), t |-> [k |-> "enum", name |-> "MediaKeyMessageType"], required |-> TRUE, default |-> Absent]>>,
+   MediaEncryptedEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "initData", key |-> SV("initData"), t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE]], required |-> FALSE, default |-> Null], [name |-> "initDataType", key |-> SV("initDataType"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
    FileSystemFlags |-> <<[name |-> "create", key |-> SV("create"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "exclusive", key |-> SV("exclusive"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    PerformanceObserverInit |-> <<[name |-> "buffered", key |-> SV("buffered"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "durationThreshold", key |-> SV("durationThreshold"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "entryTypes", key |-> SV("entryTypes"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
    ColorSelectionResult |-> <<[name |-> "sRGBHex", key |-> SV("sRGBHex"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
@@ -26956,13 +27331,13 @@ WebDictionaries ==
    IdentityUserInfo |-> <<[name |-> "email", key |-> SV("email"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "givenName", key |-> SV("givenName"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "name", key |-> SV("name"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "picture", key |-> SV("picture"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
    IdentityResolveOptions |-> <<[name |-> "accountId", key |-> SV("accountId"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
    FenceEvent |-> <<[name |-> "crossOriginExposed", key |-> SV("crossOriginExposed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "destination", key |-> SV("destination"), t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "FenceReportingDestination"]], required |-> FALSE, default |-> Absent], [name |-> "destinationURL", key |-> SV("destinationURL"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "eventData", key |-> SV("eventData"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "eventType", key |-> SV("eventType"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "once", key |-> SV("once"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
-   RequestInit |-> <<[name |-> "body", key |-> SV("body"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], required |-> FALSE, default |-> Absent], [name |-> "cache", key |-> SV("cache"), t |-> [k |-> "enum", name |-> "RequestCache"], required |-> FALSE, default |-> Absent], [name |-> "credentials", key |-> SV("credentials"), t |-> [k |-> "enum", name |-> "RequestCredentials"], required |-> FALSE, default |-> Absent], [name |-> "duplex", key |-> SV("duplex"), t |-> [k |-> "enum", name |-> "RequestDuplex"], required |-> FALSE, default |-> Absent], [name |-> "headers", key |-> SV("headers"), t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]], [k |-> "record", key |-> [k |-> "ByteString", isNullEmpty |-> FALSE], t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]>>], required |-> FALSE, default |-> Absent], [name |-> "integrity", key |-> SV("integrity"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "keepalive", key |-> SV("keepalive"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "method", key |-> SV("method"), t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "mode", key |-> SV("mode"), t |-> [k |-> "enum", name |-> "RequestMode"], required |-> FALSE, default |-> Absent], [name |-> "priority", key |-> SV("priority"), t |-> [k |-> "enum", name |-> "RequestPriority"], required |-> FALSE, default |-> Absent], [name |-> "privateToken", key |-> SV("privateToken"), t |-> [k |-> "dictionary", name |-> "PrivateToken"], required |-> FALSE, default |-> Absent], [name |-> "redirect", key |-> SV("redirect"), t |-> [k |-> "enum", name |-> "RequestRedirect"], required |-> FALSE, default |-> Absent], [name |-> "referrer", key |-> SV("referrer"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "referrerPolicy", key |-> SV("referrerPolicy"), t |-> [k |-> "enum", name |-> "ReferrerPolicy"], required |-> FALSE, default |-> Absent], [name |-> "signal", key |-> SV("signal"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "AbortSignal"]], required |-> FALSE, default |-> Absent], [name |-> "targetAddressSpace", key |-> SV("targetAddressSpace"), t |-> [k |-> "enum", name |-> "IPAddressSpace"], required |-> FALSE, default |-> Absent], [name |-> "window", key |-> SV("window"), t |-> [k |-> "any"], required |-> FALSE, default |-> Absent]>>,
+   RequestInit |-> <<[name |-> "body", key |-> SV("body"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], required |-> FALSE, default |-> Absent], [name |-> "cache", key |-> SV("cache"), t |-> [k |-> "enum", name |-> "RequestCache"], required |-> FALSE, default |-> Absent], [name |-> "credentials", key |-> SV("credentials"), t |-> [k |-> "enum", name |-> "RequestCredentials"], required |-> FALSE, default |-> Absent], [name |-> "duplex", key |-> SV("duplex"), t |-> [k |-> "enum", name |-> "RequestDuplex"], required |-> FALSE, default |-> Absent], [name |-> "headers", key |-> SV("headers"), t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]], [k |-> "record", key |-> [k |-> "ByteString", isNullEmpty |-> FALSE], t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]>>], required |-> FALSE, default |-> Absent], [name |-> "integrity", key |-> SV("integrity"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "keepalive", key |-> SV("keepalive"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "method", key |-> SV("method"), t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "mode", key |-> SV("mode"), t |-> [k |-> "enum", name |-> "RequestMode"], required |-> FALSE, default |-> Absent], [name |-> "priority", key |-> SV("priority"), t |-> [k |-> "enum", name |-> "RequestPriority"], required |-> FALSE, default |-> Absent], [name |-> "privateToken", key |-> SV("privateToken"), t |-> [k |-> "dictionary", name |-> "PrivateToken"], required |-> FALSE, default |-> Absent], [name |-> "redirect", key |-> SV("redirect"), t |-> [k |-> "enum", name |-> "RequestRedirect"], required |-> FALSE, default |-> Absent], [name |-> "referrer", key |-> SV("referrer"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "referrerPolicy", key |-> SV("referrerPolicy"), t |-> [k |-> "enum", name |-> "ReferrerPolicy"], required |-> FALSE, default |-> Absent], [name |-> "signal", key |-> SV("signal"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "AbortSignal"]], required |-> FALSE, default |-> Absent], [name |-> "targetAddressSpace", key |-> SV("targetAddressSpace"), t |-> [k |-> "enum", name |-> "IPAddressSpace"], required |-> FALSE, default |-> Absent], [name |-> "window", key |-> SV("window"), t |-> [k |-> "any"], required |-> FALSE, default |-> Absent]>>,
    ResponseInit |-> <<[name |-> "headers", key |-> SV("headers"), t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]], [k |-> "record", key |-> [k |-> "ByteString", isNullEmpty |-> FALSE], t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]>>], required |-> FALSE, default |-> Absent], [name |-> "status", key |-> SV("status"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(200)], [name |-> "statusText", key |-> SV("statusText"), t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
-   DeferredRequestInit |-> <<[name |-> "body", key |-> SV("body"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], required |-> FALSE, default |-> Absent], [name |-> "cache", key |-> SV("cache"), t |-> [k |-> "enum", name |-> "RequestCache"], required |-> FALSE, default |-> Absent], [name |-> "credentials", key |-> SV("credentials"), t |-> [k |-> "enum", name |-> "RequestCredentials"], required |-> FALSE, default |-> Absent], [name |-> "duplex", key |-> SV("duplex"), t |-> [k |-> "enum", name |-> "RequestDuplex"], required |-> FALSE, default |-> Absent], [name |-> "headers", key |-> SV("headers"), t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]], [k |-> "record", key |-> [k |-> "ByteString", isNullEmpty |-> FALSE], t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]>>], required |-> FALSE, default |-> Absent], [name |-> "integrity", key |-> SV("integrity"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "keepalive", key |-> SV("keepalive"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "method", key |-> SV("method"), t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "mode", key |-> SV("mode"), t |-> [k |-> "enum", name |-> "RequestMode"], required |-> FALSE, default |-> Absent], [name |-> "priority", key |-> SV("priority"), t |-> [k |-> "enum", name |-> "RequestPriority"], required |-> FALSE, default |-> Absent], [name |-> "privateToken", key |-> SV("privateToken"), t |-> [k |-> "dictionary", name |-> "PrivateToken"], required |-> FALSE, default |-> Absent], [name |-> "redirect", key |-> SV("redirect"), t |-> [k |-> "enum", name |-> "RequestRedirect"], required |-> FALSE, default |-> Absent], [name |-> "referrer", key |-> SV("referrer"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "referrerPolicy", key |-> SV("referrerPolicy"), t |-> [k |-> "enum", name |-> "ReferrerPolicy"], required |-> FALSE, default |-> Absent], [name |-> "signal", key |-> SV("signal"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "AbortSignal"]], required |-> FALSE, default |-> Absent], [name |-> "targetAddressSpace", key |-> SV("targetAddressSpace"), t |-> [k |-> "enum", name |-> "IPAddressSpace"], required |-> FALSE, default |-> Absent], [name |-> "window", key |-> SV("window"), t |-> [k |-> "any"], required |-> FALSE, default |-> Absent], [name |-> "activateAfter", key |-> SV("activateAfter"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent]>>,
-   AuthenticationExtensionsClientInputs |-> <<[name |-> "appid", key |-> SV("appid"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "appidExclude", key |-> SV("appidExclude"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "credBlob", key |-> SV("credBlob"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> FALSE, default |-> Absent], [name |-> "credProps", key |-> SV("credProps"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "credentialProtectionPolicy", key |-> SV("credentialProtectionPolicy"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "enforceCredentialProtectionPolicy", key |-> SV("enforceCredentialProtectionPolicy"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "getCredBlob", key |-> SV("getCredBlob"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "hmacCreateSecret", key |-> SV("hmacCreateSecret"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "hmacGetSecret", key |-> SV("hmacGetSecret"), t |-> [k |-> "dictionary", name |-> "HMACGetSecretInput"], required |-> FALSE, default |-> Absent], [name |-> "largeBlob", key |-> SV("largeBlob"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsLargeBlobInputs"], required |-> FALSE, default |-> Absent], [name |-> "minPinLength", key |-> SV("minPinLength"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "payment", key |-> SV("payment"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPaymentInputs"], required |-> FALSE, default |-> Absent], [name |-> "pinComplexityPolicy", key |-> SV("pinComplexityPolicy"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "prf", key |-> SV("prf"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFInputs"], required |-> FALSE, default |-> Absent], [name |-> "remoteClientDataJSON", key |-> SV("remoteClientDataJSON"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
-   AuthenticationExtensionsClientOutputs |-> <<[name |-> "appid", key |-> SV("appid"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "appidExclude", key |-> SV("appidExclude"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "credBlob", key |-> SV("credBlob"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "credProps", key |-> SV("credProps"), t |-> [k |-> "dictionary", name |-> "CredentialPropertiesOutput"], required |-> FALSE, default |-> Absent], [name |-> "getCredBlob", key |-> SV("getCredBlob"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> FALSE, default |-> Absent], [name |-> "hmacCreateSecret", key |-> SV("hmacCreateSecret"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "hmacGetSecret", key |-> SV("hmacGetSecret"), t |-> [k |-> "dictionary", name |-> "HMACGetSecretOutput"], required |-> FALSE, default |-> Absent], [name |-> "largeBlob", key |-> SV("largeBlob"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsLargeBlobOutputs"], required |-> FALSE, default |-> Absent], [name |-> "payment", key |-> SV("payment"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPaymentOutputs"], required |-> FALSE, default |-> Absent], [name |-> "prf", key |-> SV("prf"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFOutputs"], required |-> FALSE, default |-> Absent], [name |-> "remoteClientDataJSON", key |-> SV("remoteClientDataJSON"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
-   HMACGetSecretInput |-> <<[name |-> "salt1", key |-> SV("salt1"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> TRUE, default |-> Absent], [name |-> "salt2", key |-> SV("salt2"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> FALSE, default |-> Absent]>>,
-   HMACGetSecretOutput |-> <<[name |-> "output1", key |-> SV("output1"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> TRUE, default |-> Absent], [name |-> "output2", key |-> SV("output2"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> FALSE, default |-> Absent]>>,
+   DeferredRequestInit |-> <<[name |-> "body", key |-> SV("body"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], required |-> FALSE, default |-> Absent], [name |-> "cache", key |-> SV("cache"), t |-> [k |-> "enum", name |-> "RequestCache"], required |-> FALSE, default |-> Absent], [name |-> "credentials", key |-> SV("credentials"), t |-> [k |-> "enum", name |-> "RequestCredentials"], required |-> FALSE, default |-> Absent], [name |-> "duplex", key |-> SV("duplex"), t |-> [k |-> "enum", name |-> "RequestDuplex"], required |-> FALSE, default |-> Absent], [name |-> "headers", key |-> SV("headers"), t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]], [k |-> "record", key |-> [k |-> "ByteString", isNullEmpty |-> FALSE], t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]>>], required |-> FALSE, default |-> Absent], [name |-> "integrity", key |-> SV("integrity"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "keepalive", key |-> SV("keepalive"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "method", key |-> SV("method"), t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "mode", key |-> SV("mode"), t |-> [k |-> "enum", name |-> "RequestMode"], required |-> FALSE, default |-> Absent], [name |-> "priority", key |-> SV("priority"), t |-> [k |-> "enum", name |-> "RequestPriority"], required |-> FALSE, default |-> Absent], [name |-> "privateToken", key |-> SV("privateToken"), t |-> [k |-> "dictionary", name |-> "PrivateToken"], required |-> FALSE, default |-> Absent], [name |-> "redirect", key |-> SV("redirect"), t |-> [k |-> "enum", name |-> "RequestRedirect"], required |-> FALSE, default |-> Absent], [name |-> "referrer", key |-> SV("referrer"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "referrerPolicy", key |-> SV("referrerPolicy"), t |-> [k |-> "enum", name |-> "ReferrerPolicy"], required |-> FALSE, default |-> Absent], [name |-> "signal", key |-> SV("signal"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "AbortSignal"]], required |-> FALSE, default |-> Absent], [name |-> "targetAddressSpace", key |-> SV("targetAddressSpace"), t |-> [k |-> "enum", name |-> "IPAddressSpace"], required |-> FALSE, default |-> Absent], [name |-> "window", key |-> SV("window"), t |-> [k |-> "any"], required |-> FALSE, default |-> Absent], [name |-> "activateAfter", key |-> SV("activateAfter"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent]>>,
+   AuthenticationExtensionsClientInputs |-> <<[name |-> "appid", key |-> SV("appid"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "appidExclude", key |-> SV("appidExclude"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "credBlob", key |-> SV("credBlob"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "credProps", key |-> SV("credProps"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "credentialProtectionPolicy", key |-> SV("credentialProtectionPolicy"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "enforceCredentialProtectionPolicy", key |-> SV("enforceCredentialProtectionPolicy"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "getCredBlob", key |-> SV("getCredBlob"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "hmacCreateSecret", key |-> SV("hmacCreateSecret"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "hmacGetSecret", key |-> SV("hmacGetSecret"), t |-> [k |-> "dictionary", name |-> "HMACGetSecretInput"], required |-> FALSE, default |-> Absent], [name |-> "largeBlob", key |-> SV("largeBlob"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsLargeBlobInputs"], required |-> FALSE, default |-> Absent], [name |-> "minPinLength", key |-> SV("minPinLength"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "payment", key |-> SV("payment"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPaymentInputs"], required |-> FALSE, default |-> Absent], [name |-> "pinComplexityPolicy", key |-> SV("pinComplexityPolicy"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "prf", key |-> SV("prf"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFInputs"], required |-> FALSE, default |-> Absent], [name |-> "remoteClientDataJSON", key |-> SV("remoteClientDataJSON"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
+   AuthenticationExtensionsClientOutputs |-> <<[name |-> "appid", key |-> SV("appid"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "appidExclude", key |-> SV("appidExclude"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "credBlob", key |-> SV("credBlob"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "credProps", key |-> SV("credProps"), t |-> [k |-> "dictionary", name |-> "CredentialPropertiesOutput"], required |-> FALSE, default |-> Absent], [name |-> "getCredBlob", key |-> SV("getCredBlob"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "hmacCreateSecret", key |-> SV("hmacCreateSecret"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "hmacGetSecret", key |-> SV("hmacGetSecret"), t |-> [k |-> "dictionary", name |-> "HMACGetSecretOutput"], required |-> FALSE, default |-> Absent], [name |-> "largeBlob", key |-> SV("largeBlob"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsLargeBlobOutputs"], required |-> FALSE, default |-> Absent], [name |-> "payment", key |-> SV("payment"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPaymentOutputs"], required |-> FALSE, default |-> Absent], [name |-> "prf", key |-> SV("prf"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFOutputs"], required |-> FALSE, default |-> Absent], [name |-> "remoteClientDataJSON", key |-> SV("remoteClientDataJSON"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
+   HMACGetSecretInput |-> <<[name |-> "salt1", key |-> SV("salt1"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "salt2", key |-> SV("salt2"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> FALSE, default |-> Absent]>>,
+   HMACGetSecretOutput |-> <<[name |-> "output1", key |-> SV("output1"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "output2", key |-> SV("output2"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> FALSE, default |-> Absent]>>,
    FileSystemPermissionDescriptor |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "handle", key |-> SV("handle"), t |-> [k |-> "interface", name |-> "FileSystemHandle"], required |-> TRUE, default |-> Absent], [name |-> "mode", key |-> SV("mode"), t |-> [k |-> "enum", name |-> "FileSystemPermissionMode"], required |-> FALSE, default |-> Str(N("read"))]>>,
    FileSystemHandlePermissionDescriptor |-> <<[name |-> "mode", key |-> SV("mode"), t |-> [k |-> "enum", name |-> "FileSystemPermissionMode"], required |-> FALSE, default |-> Str(N("read"))]>>,
    FilePickerAcceptType |-> <<[name |-> "accept", key |-> SV("accept"), t |-> [k |-> "record", key |-> [k |-> "USVString", isNullEmpty |-> FALSE], t |-> [k |-> "union", ts |-> <<[k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]]>>]], required |-> FALSE, default |-> Absent], [name |-> "description", key |-> SV("description"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
@@ -26974,7 +27349,7 @@ WebDictionaries ==
    FileSystemGetFileOptions |-> <<[name |-> "create", key |-> SV("create"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    FileSystemGetDirectoryOptions |-> <<[name |-> "create", key |-> SV("create"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    FileSystemRemoveOptions |-> <<[name |-> "recursive", key |-> SV("recursive"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
-   WriteParams |-> <<[name |-> "data", key |-> SV("data"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], required |-> FALSE, default |-> Absent], [name |-> "position", key |-> SV("position"), t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> Absent], [name |-> "size", key |-> SV("size"), t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "WriteCommandType"], required |-> TRUE, default |-> Absent]>>,
+   WriteParams |-> <<[name |-> "data", key |-> SV("data"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], required |-> FALSE, default |-> Absent], [name |-> "position", key |-> SV("position"), t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> Absent], [name |-> "size", key |-> SV("size"), t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "WriteCommandType"], required |-> TRUE, default |-> Absent]>>,
    FileSystemReadWriteOptions |-> <<[name |-> "at", key |-> SV("at"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
    FullscreenOptions |-> <<[name |-> "keyboardLock", key |-> SV("keyboardLock"), t |-> [k |-> "enum", name |-> "FullscreenKeyboardLock"], required |-> FALSE, default |-> Str(N("none"))], [name |-> "navigationUI", key |-> SV("navigationUI"), t |-> [k |-> "enum", name |-> "FullscreenNavigationUI"], required |-> FALSE, default |-> Str(N("auto"))], [name |-> "screen", key |-> SV("screen"), t |-> [k |-> "interface", name |-> "ScreenDetailed"], required |-> FALSE, default |-> Absent]>>,
    GamepadTouch |-> <<[name |-> "position", key |-> SV("position"), t |-> [k |-> "interface", name |-> "DOMPointReadOnly"], required |-> FALSE, default |-> Absent], [name |-> "surfaceDimensions", key |-> SV("surfaceDimensions"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "DOMRectReadOnly"]], required |-> FALSE, default |-> Absent], [name |-> "surfaceId", key |-> SV("surfaceId"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "touchId", key |-> SV("touchId"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent]>>,
@@ -27001,7 +27376,7 @@ WebDictionaries ==
    HIDDeviceRequestOptions |-> <<[name |-> "exclusionFilters", key |-> SV("exclusionFilters"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "HIDDeviceFilter"]], required |-> FALSE, default |-> Absent], [name |-> "filters", key |-> SV("filters"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "HIDDeviceFilter"]], required |-> TRUE, default |-> Absent]>>,
    HIDDeviceFilter |-> <<[name |-> "productId", key |-> SV("productId"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "usage", key |-> SV("usage"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "usagePage", key |-> SV("usagePage"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "vendorId", key |-> SV("vendorId"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent]>>,
    HIDConnectionEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "device", key |-> SV("device"), t |-> [k |-> "interface", name |-> "HIDDevice"], required |-> TRUE, default |-> Absent]>>,
-   HIDInputReportEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "data", key |-> SV("data"), t |-> [k |-> "buffer", name |-> "DataView"], required |-> TRUE, default |-> Absent], [name |-> "device", key |-> SV("device"), t |-> [k |-> "interface", name |-> "HIDDevice"], required |-> TRUE, default |-> Absent], [name |-> "reportId", key |-> SV("reportId"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "wrap"], required |-> TRUE, default |-> Absent]>>,
+   HIDInputReportEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "data", key |-> SV("data"), t |-> [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "device", key |-> SV("device"), t |-> [k |-> "interface", name |-> "HIDDevice"], required |-> TRUE, default |-> Absent], [name |-> "reportId", key |-> SV("reportId"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "wrap"], required |-> TRUE, default |-> Absent]>>,
    HIDCollectionInfo |-> <<[name |-> "children", key |-> SV("children"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "HIDCollectionInfo"]], required |-> FALSE, default |-> Absent], [name |-> "featureReports", key |-> SV("featureReports"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "HIDReportInfo"]], required |-> FALSE, default |-> Absent], [name |-> "inputReports", key |-> SV("inputReports"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "HIDReportInfo"]], required |-> FALSE, default |-> Absent], [name |-> "outputReports", key |-> SV("outputReports"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "HIDReportInfo"]], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "usage", key |-> SV("usage"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "usagePage", key |-> SV("usagePage"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent]>>,
    HIDReportInfo |-> <<[name |-> "items", key |-> SV("items"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "HIDReportItem"]], required |-> FALSE, default |-> Absent], [name |-> "reportId", key |-> SV("reportId"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent]>>,
    HIDReportItem |-> <<[name |-> "hasNull", key |-> SV("hasNull"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "hasPreferredState", key |-> SV("hasPreferredState"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "isAbsolute", key |-> SV("isAbsolute"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "isArray", key |-> SV("isArray"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "isBufferedBytes", key |-> SV("isBufferedBytes"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "isConstant", key |-> SV("isConstant"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "isLinear", key |-> SV("isLinear"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "isRange", key |-> SV("isRange"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "isVolatile", key |-> SV("isVolatile"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "logicalMaximum", key |-> SV("logicalMaximum"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "logicalMinimum", key |-> SV("logicalMinimum"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "physicalMaximum", key |-> SV("physicalMaximum"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "physicalMinimum", key |-> SV("physicalMinimum"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "reportCount", key |-> SV("reportCount"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "reportSize", key |-> SV("reportSize"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "strings", key |-> SV("strings"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "unitExponent", key |-> SV("unitExponent"), t |-> [k |-> "integer", bits |-> 8, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "unitFactorCurrentExponent", key |-> SV("unitFactorCurrentExponent"), t |-> [k |-> "integer", bits |-> 8, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "unitFactorLengthExponent", key |-> SV("unitFactorLengthExponent"), t |-> [k |-> "integer", bits |-> 8, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "unitFactorLuminousIntensityExponent", key |-> SV("unitFactorLuminousIntensityExponent"), t |-> [k |-> "integer", bits |-> 8, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "unitFactorMassExponent", key |-> SV("unitFactorMassExponent"), t |-> [k |-> "integer", bits |-> 8, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "unitFactorTemperatureExponent", key |-> SV("unitFactorTemperatureExponent"), t |-> [k |-> "integer", bits |-> 8, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "unitFactorTimeExponent", key |-> SV("unitFactorTimeExponent"), t |-> [k |-> "integer", bits |-> 8, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "unitSystem", key |-> SV("unitSystem"), t |-> [k |-> "enum", name |-> "HIDUnitSystem"], required |-> FALSE, default |-> Absent], [name |-> "usageMaximum", key |-> SV("usageMaximum"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "usageMinimum", key |-> SV("usageMinimum"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "usages", key |-> SV("usages"), t |-> [k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> Absent], [name |-> "wrap", key |-> SV("wrap"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
@@ -27185,7 +27560,7 @@ WebDictionaries ==
    LanguageModelCloneOptions |-> <<[name |-> "signal", key |-> SV("signal"), t |-> [k |-> "interface", name |-> "AbortSignal"], required |-> FALSE, default |-> Absent]>>,
    LanguageModelExpected |-> <<[name |-> "languages", key |-> SV("languages"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "LanguageModelMessageType"], required |-> TRUE, default |-> Absent]>>,
    LanguageModelMessage |-> <<[name |-> "content", key |-> SV("content"), t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "LanguageModelMessageContent"]]>>], required |-> TRUE, default |-> Absent], [name |-> "prefix", key |-> SV("prefix"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "role", key |-> SV("role"), t |-> [k |-> "enum", name |-> "LanguageModelMessageRole"], required |-> TRUE, default |-> Absent]>>,
-   LanguageModelMessageContent |-> <<[name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "LanguageModelMessageType"], required |-> TRUE, default |-> Absent], [name |-> "value", key |-> SV("value"), t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], [k |-> "interface", name |-> "AudioBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "LanguageModelToolCall"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "LanguageModelToolSuccess"], [k |-> "interface", name |-> "LanguageModelToolError"]>>]>>], required |-> TRUE, default |-> Absent]>>,
+   LanguageModelMessageContent |-> <<[name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "LanguageModelMessageType"], required |-> TRUE, default |-> Absent], [name |-> "value", key |-> SV("value"), t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], [k |-> "interface", name |-> "AudioBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "LanguageModelToolCall"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "LanguageModelToolSuccess"], [k |-> "interface", name |-> "LanguageModelToolError"]>>]>>], required |-> TRUE, default |-> Absent]>>,
    LanguageModelToolResultContent |-> <<[name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "LanguageModelToolResultType"], required |-> TRUE, default |-> Absent], [name |-> "value", key |-> SV("value"), t |-> [k |-> "any"], required |-> TRUE, default |-> Absent]>>,
    LanguageModelToolCallInit |-> <<[name |-> "arguments", key |-> SV("arguments"), t |-> [k |-> "object"], required |-> FALSE, default |-> Absent], [name |-> "callId", key |-> SV("callId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    LanguageModelToolSuccessInit |-> <<[name |-> "callId", key |-> SV("callId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "result", key |-> SV("result"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "LanguageModelToolResultContent"]], required |-> TRUE, default |-> Absent]>>,
@@ -27196,10 +27571,10 @@ WebDictionaries ==
    ProofreadResult |-> <<[name |-> "correctedInput", key |-> SV("correctedInput"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "corrections", key |-> SV("corrections"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "ProofreadCorrection"]], required |-> FALSE, default |-> Absent]>>,
    ProofreadCorrection |-> <<[name |-> "correction", key |-> SV("correction"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "endIndex", key |-> SV("endIndex"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "explanation", key |-> SV("explanation"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "startIndex", key |-> SV("startIndex"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "types", key |-> SV("types"), t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "CorrectionType"]], required |-> FALSE, default |-> Absent]>>,
    PushPermissionDescriptor |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "userVisibleOnly", key |-> SV("userVisibleOnly"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
-   PushSubscriptionOptionsInit |-> <<[name |-> "applicationServerKey", key |-> SV("applicationServerKey"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "DOMString", isNullEmpty |-> FALSE]>>]], required |-> FALSE, default |-> Null], [name |-> "userVisibleOnly", key |-> SV("userVisibleOnly"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
+   PushSubscriptionOptionsInit |-> <<[name |-> "applicationServerKey", key |-> SV("applicationServerKey"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "DOMString", isNullEmpty |-> FALSE]>>]], required |-> FALSE, default |-> Null], [name |-> "userVisibleOnly", key |-> SV("userVisibleOnly"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    PushSubscriptionKeys |-> <<[name |-> "auth", key |-> SV("auth"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "p256dh", key |-> SV("p256dh"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
    PushSubscriptionJSON |-> <<[name |-> "endpoint", key |-> SV("endpoint"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "expirationTime", key |-> SV("expirationTime"), t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> Null], [name |-> "keys", key |-> SV("keys"), t |-> [k |-> "dictionary", name |-> "PushSubscriptionKeys"], required |-> FALSE, default |-> Absent]>>,
-   PushEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "data", key |-> SV("data"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], required |-> FALSE, default |-> Null], [name |-> "notification", key |-> SV("notification"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Notification"]], required |-> FALSE, default |-> Null]>>,
+   PushEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "data", key |-> SV("data"), t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], required |-> FALSE, default |-> Null], [name |-> "notification", key |-> SV("notification"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Notification"]], required |-> FALSE, default |-> Null]>>,
    PushSubscriptionChangeEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "newSubscription", key |-> SV("newSubscription"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "PushSubscription"]], required |-> FALSE, default |-> Null], [name |-> "oldSubscription", key |-> SV("oldSubscription"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "PushSubscription"]], required |-> FALSE, default |-> Null]>>,
    ReportBody |-> <<>>,
    Report |-> <<[name |-> "body", key |-> SV("body"), t |-> [k |-> "nullable", t |-> [k |-> "dictionary", name |-> "ReportBody"]], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "url", key |-> SV("url"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
@@ -27215,10 +27590,10 @@ WebDictionaries ==
    DisplayMediaStreamOptions |-> <<[name |-> "audio", key |-> SV("audio"), t |-> [k |-> "union", ts |-> <<[k |-> "boolean"], [k |-> "dictionary", name |-> "MediaTrackConstraints"]>>], required |-> FALSE, default |-> False], [name |-> "audioSelection", key |-> SV("audioSelection"), t |-> [k |-> "enum", name |-> "AudioSelectionPreferenceEnum"], required |-> FALSE, default |-> Absent], [name |-> "controller", key |-> SV("controller"), t |-> [k |-> "interface", name |-> "CaptureController"], required |-> FALSE, default |-> Absent], [name |-> "monitorTypeSurfaces", key |-> SV("monitorTypeSurfaces"), t |-> [k |-> "enum", name |-> "MonitorTypeSurfacesEnum"], required |-> FALSE, default |-> Absent], [name |-> "selfBrowserSurface", key |-> SV("selfBrowserSurface"), t |-> [k |-> "enum", name |-> "SelfCapturePreferenceEnum"], required |-> FALSE, default |-> Absent], [name |-> "surfaceSwitching", key |-> SV("surfaceSwitching"), t |-> [k |-> "enum", name |-> "SurfaceSwitchingPreferenceEnum"], required |-> FALSE, default |-> Absent], [name |-> "systemAudio", key |-> SV("systemAudio"), t |-> [k |-> "enum", name |-> "SystemAudioPreferenceEnum"], required |-> FALSE, default |-> Absent], [name |-> "video", key |-> SV("video"), t |-> [k |-> "union", ts |-> <<[k |-> "boolean"], [k |-> "dictionary", name |-> "MediaTrackConstraints"]>>], required |-> FALSE, default |-> True], [name |-> "windowAudio", key |-> SV("windowAudio"), t |-> [k |-> "enum", name |-> "WindowAudioPreferenceEnum"], required |-> FALSE, default |-> Absent]>>,
    ScrollTimelineOptions |-> <<[name |-> "axis", key |-> SV("axis"), t |-> [k |-> "enum", name |-> "ScrollAxis"], required |-> FALSE, default |-> Str(N("block"))], [name |-> "source", key |-> SV("source"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], required |-> FALSE, default |-> Absent]>>,
    ViewTimelineOptions |-> <<[name |-> "axis", key |-> SV("axis"), t |-> [k |-> "enum", name |-> "ScrollAxis"], required |-> FALSE, default |-> Str(N("block"))], [name |-> "inset", key |-> SV("inset"), t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSNumericValue"], [k |-> "interface", name |-> "CSSKeywordValue"]>>]]>>], required |-> FALSE, default |-> Str(N("auto"))], [name |-> "subject", key |-> SV("subject"), t |-> [k |-> "interface", name |-> "Element"], required |-> TRUE, default |-> Absent]>>,
-   SecurePaymentConfirmationRequest |-> <<[name |-> "browserBoundPubKeyCredParams", key |-> SV("browserBoundPubKeyCredParams"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialParameters"]], required |-> FALSE, default |-> Absent], [name |-> "challenge", key |-> SV("challenge"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "credentialIds", key |-> SV("credentialIds"), t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>]], required |-> TRUE, default |-> Absent], [name |-> "extensions", key |-> SV("extensions"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsClientInputs"], required |-> FALSE, default |-> Absent], [name |-> "instrument", key |-> SV("instrument"), t |-> [k |-> "dictionary", name |-> "PaymentCredentialInstrument"], required |-> TRUE, default |-> Absent], [name |-> "locale", key |-> SV("locale"), t |-> [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "payeeName", key |-> SV("payeeName"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "payeeOrigin", key |-> SV("payeeOrigin"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "paymentEntitiesLogos", key |-> SV("paymentEntitiesLogos"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PaymentEntityLogo"]], required |-> FALSE, default |-> Absent], [name |-> "rpId", key |-> SV("rpId"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "showOptOut", key |-> SV("showOptOut"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "timeout", key |-> SV("timeout"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent]>>,
+   SecurePaymentConfirmationRequest |-> <<[name |-> "browserBoundPubKeyCredParams", key |-> SV("browserBoundPubKeyCredParams"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialParameters"]], required |-> FALSE, default |-> Absent], [name |-> "challenge", key |-> SV("challenge"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "credentialIds", key |-> SV("credentialIds"), t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>]], required |-> TRUE, default |-> Absent], [name |-> "extensions", key |-> SV("extensions"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsClientInputs"], required |-> FALSE, default |-> Absent], [name |-> "instrument", key |-> SV("instrument"), t |-> [k |-> "dictionary", name |-> "PaymentCredentialInstrument"], required |-> TRUE, default |-> Absent], [name |-> "locale", key |-> SV("locale"), t |-> [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "payeeName", key |-> SV("payeeName"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "payeeOrigin", key |-> SV("payeeOrigin"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "paymentEntitiesLogos", key |-> SV("paymentEntitiesLogos"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PaymentEntityLogo"]], required |-> FALSE, default |-> Absent], [name |-> "rpId", key |-> SV("rpId"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "showOptOut", key |-> SV("showOptOut"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "timeout", key |-> SV("timeout"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent]>>,
    AuthenticationExtensionsPaymentInputs |-> <<[name |-> "browserBoundPubKeyCredParams", key |-> SV("browserBoundPubKeyCredParams"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialParameters"]], required |-> FALSE, default |-> Absent], [name |-> "instrument", key |-> SV("instrument"), t |-> [k |-> "dictionary", name |-> "PaymentCredentialInstrument"], required |-> FALSE, default |-> Absent], [name |-> "isPayment", key |-> SV("isPayment"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "payeeName", key |-> SV("payeeName"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "payeeOrigin", key |-> SV("payeeOrigin"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "paymentEntitiesLogos", key |-> SV("paymentEntitiesLogos"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PaymentEntityLogo"]], required |-> FALSE, default |-> Absent], [name |-> "rpId", key |-> SV("rpId"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "topOrigin", key |-> SV("topOrigin"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "total", key |-> SV("total"), t |-> [k |-> "dictionary", name |-> "PaymentCurrencyAmount"], required |-> FALSE, default |-> Absent]>>,
    AuthenticationExtensionsPaymentOutputs |-> <<[name |-> "browserBoundSignature", key |-> SV("browserBoundSignature"), t |-> [k |-> "dictionary", name |-> "BrowserBoundSignature"], required |-> FALSE, default |-> Absent]>>,
-   BrowserBoundSignature |-> <<[name |-> "signature", key |-> SV("signature"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> TRUE, default |-> Absent]>>,
+   BrowserBoundSignature |-> <<[name |-> "signature", key |-> SV("signature"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    CollectedClientPaymentData |-> <<[name |-> "challenge", key |-> SV("challenge"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "crossOrigin", key |-> SV("crossOrigin"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "origin", key |-> SV("origin"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "topOrigin", key |-> SV("topOrigin"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "payment", key |-> SV("payment"), t |-> [k |-> "union", ts |-> <<[k |-> "dictionary", name |-> "CollectedClientAdditionalPaymentData"], [k |-> "dictionary", name |-> "CollectedClientAdditionalPaymentRegistrationData"]>>], required |-> TRUE, default |-> Absent]>>,
    CollectedClientAdditionalPaymentData |-> <<[name |-> "browserBoundPublicKey", key |-> SV("browserBoundPublicKey"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "instrument", key |-> SV("instrument"), t |-> [k |-> "dictionary", name |-> "PaymentCredentialInstrument"], required |-> TRUE, default |-> Absent], [name |-> "payeeName", key |-> SV("payeeName"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "payeeOrigin", key |-> SV("payeeOrigin"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "paymentEntitiesLogos", key |-> SV("paymentEntitiesLogos"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PaymentEntityLogo"]], required |-> FALSE, default |-> Absent], [name |-> "rpId", key |-> SV("rpId"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "topOrigin", key |-> SV("topOrigin"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "total", key |-> SV("total"), t |-> [k |-> "dictionary", name |-> "PaymentCurrencyAmount"], required |-> TRUE, default |-> Absent]>>,
    CollectedClientAdditionalPaymentRegistrationData |-> <<[name |-> "browserBoundPublicKey", key |-> SV("browserBoundPublicKey"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
@@ -27308,7 +27683,7 @@ WebDictionaries ==
    WebAssemblyCompileOptions |-> <<[name |-> "builtins", key |-> SV("builtins"), t |-> [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "importedStringConstants", key |-> SV("importedStringConstants"), t |-> [k |-> "nullable", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Null]>>,
    ModuleExportDescriptor |-> <<[name |-> "kind", key |-> SV("kind"), t |-> [k |-> "enum", name |-> "ImportExportKind"], required |-> TRUE, default |-> Absent], [name |-> "name", key |-> SV("name"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    ModuleImportDescriptor |-> <<[name |-> "kind", key |-> SV("kind"), t |-> [k |-> "enum", name |-> "ImportExportKind"], required |-> TRUE, default |-> Absent], [name |-> "module", key |-> SV("module"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "name", key |-> SV("name"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
-   MemoryDescriptor |-> <<[name |-> "address", key |-> SV("address"), t |-> [k |-> "enum", name |-> "AddressType"], required |-> FALSE, default |-> Absent], [name |-> "initial", key |-> SV("initial"), t |-> [k |-> "any"], required |-> TRUE, default |-> Absent], [name |-> "maximum", key |-> SV("maximum"), t |-> [k |-> "any"], required |-> FALSE, default |-> Absent]>>,
+   MemoryDescriptor |-> <<[name |-> "address", key |-> SV("address"), t |-> [k |-> "enum", name |-> "AddressType"], required |-> FALSE, default |-> Absent], [name |-> "initial", key |-> SV("initial"), t |-> [k |-> "any"], required |-> TRUE, default |-> Absent], [name |-> "maximum", key |-> SV("maximum"), t |-> [k |-> "any"], required |-> FALSE, default |-> Absent], [name |-> "shared", key |-> SV("shared"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    TableDescriptor |-> <<[name |-> "address", key |-> SV("address"), t |-> [k |-> "enum", name |-> "AddressType"], required |-> FALSE, default |-> Absent], [name |-> "element", key |-> SV("element"), t |-> [k |-> "enum", name |-> "TableKind"], required |-> TRUE, default |-> Absent], [name |-> "initial", key |-> SV("initial"), t |-> [k |-> "any"], required |-> TRUE, default |-> Absent], [name |-> "maximum", key |-> SV("maximum"), t |-> [k |-> "any"], required |-> FALSE, default |-> Absent]>>,
    GlobalDescriptor |-> <<[name |-> "mutable", key |-> SV("mutable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "value", key |-> SV("value"), t |-> [k |-> "enum", name |-> "ValueType"], required |-> TRUE, default |-> Absent]>>,
    TagType |-> <<[name |-> "parameters", key |-> SV("parameters"), t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "ValueType"]], required |-> TRUE, default |-> Absent]>>,
@@ -27384,25 +27759,25 @@ WebDictionaries ==
    AllAcceptedCredentialsOptions |-> <<[name |-> "allAcceptedCredentialIds", key |-> SV("allAcceptedCredentialIds"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> TRUE, default |-> Absent], [name |-> "rpId", key |-> SV("rpId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "userId", key |-> SV("userId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    CurrentUserDetailsOptions |-> <<[name |-> "displayName", key |-> SV("displayName"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "rpId", key |-> SV("rpId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "userId", key |-> SV("userId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    PublicKeyCredentialParameters |-> <<[name |-> "alg", key |-> SV("alg"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> TRUE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
-   PublicKeyCredentialCreationOptions |-> <<[name |-> "attestation", key |-> SV("attestation"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(N("none"))], [name |-> "attestationFormats", key |-> SV("attestationFormats"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "authenticatorSelection", key |-> SV("authenticatorSelection"), t |-> [k |-> "dictionary", name |-> "AuthenticatorSelectionCriteria"], required |-> FALSE, default |-> Absent], [name |-> "challenge", key |-> SV("challenge"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "excludeCredentials", key |-> SV("excludeCredentials"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialDescriptor"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "extensions", key |-> SV("extensions"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsClientInputs"], required |-> FALSE, default |-> Absent], [name |-> "hints", key |-> SV("hints"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "pubKeyCredParams", key |-> SV("pubKeyCredParams"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialParameters"]], required |-> TRUE, default |-> Absent], [name |-> "rp", key |-> SV("rp"), t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialRpEntity"], required |-> TRUE, default |-> Absent], [name |-> "timeout", key |-> SV("timeout"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "user", key |-> SV("user"), t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialUserEntity"], required |-> TRUE, default |-> Absent]>>,
+   PublicKeyCredentialCreationOptions |-> <<[name |-> "attestation", key |-> SV("attestation"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(N("none"))], [name |-> "attestationFormats", key |-> SV("attestationFormats"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "authenticatorSelection", key |-> SV("authenticatorSelection"), t |-> [k |-> "dictionary", name |-> "AuthenticatorSelectionCriteria"], required |-> FALSE, default |-> Absent], [name |-> "challenge", key |-> SV("challenge"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "excludeCredentials", key |-> SV("excludeCredentials"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialDescriptor"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "extensions", key |-> SV("extensions"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsClientInputs"], required |-> FALSE, default |-> Absent], [name |-> "hints", key |-> SV("hints"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "pubKeyCredParams", key |-> SV("pubKeyCredParams"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialParameters"]], required |-> TRUE, default |-> Absent], [name |-> "rp", key |-> SV("rp"), t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialRpEntity"], required |-> TRUE, default |-> Absent], [name |-> "timeout", key |-> SV("timeout"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "user", key |-> SV("user"), t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialUserEntity"], required |-> TRUE, default |-> Absent]>>,
    PublicKeyCredentialEntity |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    PublicKeyCredentialRpEntity |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "id", key |-> SV("id"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
-   PublicKeyCredentialUserEntity |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "displayName", key |-> SV("displayName"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "id", key |-> SV("id"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent]>>,
+   PublicKeyCredentialUserEntity |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "displayName", key |-> SV("displayName"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "id", key |-> SV("id"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent]>>,
    AuthenticatorSelectionCriteria |-> <<[name |-> "authenticatorAttachment", key |-> SV("authenticatorAttachment"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "requireResidentKey", key |-> SV("requireResidentKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "residentKey", key |-> SV("residentKey"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "userVerification", key |-> SV("userVerification"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(N("preferred"))]>>,
-   PublicKeyCredentialRequestOptions |-> <<[name |-> "allowCredentials", key |-> SV("allowCredentials"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialDescriptor"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "challenge", key |-> SV("challenge"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "extensions", key |-> SV("extensions"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsClientInputs"], required |-> FALSE, default |-> Absent], [name |-> "hints", key |-> SV("hints"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "rpId", key |-> SV("rpId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "timeout", key |-> SV("timeout"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "userVerification", key |-> SV("userVerification"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(N("preferred"))]>>,
+   PublicKeyCredentialRequestOptions |-> <<[name |-> "allowCredentials", key |-> SV("allowCredentials"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PublicKeyCredentialDescriptor"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "challenge", key |-> SV("challenge"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "extensions", key |-> SV("extensions"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsClientInputs"], required |-> FALSE, default |-> Absent], [name |-> "hints", key |-> SV("hints"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "rpId", key |-> SV("rpId"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "timeout", key |-> SV("timeout"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "userVerification", key |-> SV("userVerification"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(N("preferred"))]>>,
    CollectedClientData |-> <<[name |-> "challenge", key |-> SV("challenge"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "crossOrigin", key |-> SV("crossOrigin"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "origin", key |-> SV("origin"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "topOrigin", key |-> SV("topOrigin"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    TokenBinding |-> <<[name |-> "id", key |-> SV("id"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "status", key |-> SV("status"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
-   PublicKeyCredentialDescriptor |-> <<[name |-> "id", key |-> SV("id"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "transports", key |-> SV("transports"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
+   PublicKeyCredentialDescriptor |-> <<[name |-> "id", key |-> SV("id"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "transports", key |-> SV("transports"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    CredentialPropertiesOutput |-> <<[name |-> "rk", key |-> SV("rk"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
-   AuthenticationExtensionsPRFValues |-> <<[name |-> "first", key |-> SV("first"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "second", key |-> SV("second"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent]>>,
+   AuthenticationExtensionsPRFValues |-> <<[name |-> "first", key |-> SV("first"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "second", key |-> SV("second"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent]>>,
    AuthenticationExtensionsPRFValuesJSON |-> <<[name |-> "first", key |-> SV("first"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "second", key |-> SV("second"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
    AuthenticationExtensionsPRFInputs |-> <<[name |-> "eval", key |-> SV("eval"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFValues"], required |-> FALSE, default |-> Absent], [name |-> "evalByCredential", key |-> SV("evalByCredential"), t |-> [k |-> "record", key |-> [k |-> "DOMString", isNullEmpty |-> FALSE], t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFValues"]], required |-> FALSE, default |-> Absent]>>,
    AuthenticationExtensionsPRFInputsJSON |-> <<[name |-> "eval", key |-> SV("eval"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFValuesJSON"], required |-> FALSE, default |-> Absent], [name |-> "evalByCredential", key |-> SV("evalByCredential"), t |-> [k |-> "record", key |-> [k |-> "DOMString", isNullEmpty |-> FALSE], t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFValuesJSON"]], required |-> FALSE, default |-> Absent]>>,
    AuthenticationExtensionsPRFOutputs |-> <<[name |-> "enabled", key |-> SV("enabled"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "results", key |-> SV("results"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFValues"], required |-> FALSE, default |-> Absent]>>,
    AuthenticationExtensionsPRFOutputsJSON |-> <<[name |-> "enabled", key |-> SV("enabled"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "results", key |-> SV("results"), t |-> [k |-> "dictionary", name |-> "AuthenticationExtensionsPRFValuesJSON"], required |-> FALSE, default |-> Absent]>>,
-   AuthenticationExtensionsLargeBlobInputs |-> <<[name |-> "read", key |-> SV("read"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "support", key |-> SV("support"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "write", key |-> SV("write"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent]>>,
+   AuthenticationExtensionsLargeBlobInputs |-> <<[name |-> "read", key |-> SV("read"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "support", key |-> SV("support"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "write", key |-> SV("write"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent]>>,
    AuthenticationExtensionsLargeBlobInputsJSON |-> <<[name |-> "read", key |-> SV("read"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "support", key |-> SV("support"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "write", key |-> SV("write"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
-   AuthenticationExtensionsLargeBlobOutputs |-> <<[name |-> "blob", key |-> SV("blob"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> FALSE, default |-> Absent], [name |-> "supported", key |-> SV("supported"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "written", key |-> SV("written"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
+   AuthenticationExtensionsLargeBlobOutputs |-> <<[name |-> "blob", key |-> SV("blob"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "supported", key |-> SV("supported"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "written", key |-> SV("written"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
    AuthenticationExtensionsLargeBlobOutputsJSON |-> <<[name |-> "blob", key |-> SV("blob"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "supported", key |-> SV("supported"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "written", key |-> SV("written"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
    AudioEncoderConfig |-> <<[name |-> "aac", key |-> SV("aac"), t |-> [k |-> "dictionary", name |-> "AacEncoderConfig"], required |-> FALSE, default |-> Absent], [name |-> "bitrate", key |-> SV("bitrate"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "bitrateMode", key |-> SV("bitrateMode"), t |-> [k |-> "enum", name |-> "BitrateMode"], required |-> FALSE, default |-> Str(N("variable"))], [name |-> "codec", key |-> SV("codec"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "flac", key |-> SV("flac"), t |-> [k |-> "dictionary", name |-> "FlacEncoderConfig"], required |-> FALSE, default |-> Absent], [name |-> "numberOfChannels", key |-> SV("numberOfChannels"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "opus", key |-> SV("opus"), t |-> [k |-> "dictionary", name |-> "OpusEncoderConfig"], required |-> FALSE, default |-> Absent], [name |-> "sampleRate", key |-> SV("sampleRate"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
    AacEncoderConfig |-> <<[name |-> "format", key |-> SV("format"), t |-> [k |-> "enum", name |-> "AacBitstreamFormat"], required |-> FALSE, default |-> Str(N("aac"))]>>,
@@ -27421,67 +27796,67 @@ WebDictionaries ==
    AudioEncoderInit |-> <<[name |-> "error", key |-> SV("error"), t |-> [k |-> "callback", isObjectAllowed |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "output", key |-> SV("output"), t |-> [k |-> "callback", isObjectAllowed |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    EncodedAudioChunkMetadata |-> <<[name |-> "decoderConfig", key |-> SV("decoderConfig"), t |-> [k |-> "dictionary", name |-> "AudioDecoderConfig"], required |-> FALSE, default |-> Absent]>>,
    VideoEncoderInit |-> <<[name |-> "error", key |-> SV("error"), t |-> [k |-> "callback", isObjectAllowed |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "output", key |-> SV("output"), t |-> [k |-> "callback", isObjectAllowed |-> FALSE], required |-> TRUE, default |-> Absent]>>,
-   EncodedVideoChunkMetadata |-> <<[name |-> "alphaSideData", key |-> SV("alphaSideData"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "decoderConfig", key |-> SV("decoderConfig"), t |-> [k |-> "dictionary", name |-> "VideoDecoderConfig"], required |-> FALSE, default |-> Absent], [name |-> "svc", key |-> SV("svc"), t |-> [k |-> "dictionary", name |-> "SvcOutputMetadata"], required |-> FALSE, default |-> Absent]>>,
+   EncodedVideoChunkMetadata |-> <<[name |-> "alphaSideData", key |-> SV("alphaSideData"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "decoderConfig", key |-> SV("decoderConfig"), t |-> [k |-> "dictionary", name |-> "VideoDecoderConfig"], required |-> FALSE, default |-> Absent], [name |-> "svc", key |-> SV("svc"), t |-> [k |-> "dictionary", name |-> "SvcOutputMetadata"], required |-> FALSE, default |-> Absent]>>,
    SvcOutputMetadata |-> <<[name |-> "temporalLayerId", key |-> SV("temporalLayerId"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent]>>,
    AudioDecoderSupport |-> <<[name |-> "config", key |-> SV("config"), t |-> [k |-> "dictionary", name |-> "AudioDecoderConfig"], required |-> FALSE, default |-> Absent], [name |-> "supported", key |-> SV("supported"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
    VideoDecoderSupport |-> <<[name |-> "config", key |-> SV("config"), t |-> [k |-> "dictionary", name |-> "VideoDecoderConfig"], required |-> FALSE, default |-> Absent], [name |-> "supported", key |-> SV("supported"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
    AudioEncoderSupport |-> <<[name |-> "config", key |-> SV("config"), t |-> [k |-> "dictionary", name |-> "AudioEncoderConfig"], required |-> FALSE, default |-> Absent], [name |-> "supported", key |-> SV("supported"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
    VideoEncoderSupport |-> <<[name |-> "config", key |-> SV("config"), t |-> [k |-> "dictionary", name |-> "VideoEncoderConfig"], required |-> FALSE, default |-> Absent], [name |-> "supported", key |-> SV("supported"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
-   AudioDecoderConfig |-> <<[name |-> "codec", key |-> SV("codec"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "description", key |-> SV("description"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "numberOfChannels", key |-> SV("numberOfChannels"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "sampleRate", key |-> SV("sampleRate"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
-   VideoDecoderConfig |-> <<[name |-> "codec", key |-> SV("codec"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "codedHeight", key |-> SV("codedHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "codedWidth", key |-> SV("codedWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "colorSpace", key |-> SV("colorSpace"), t |-> [k |-> "dictionary", name |-> "VideoColorSpaceInit"], required |-> FALSE, default |-> Absent], [name |-> "description", key |-> SV("description"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "displayAspectHeight", key |-> SV("displayAspectHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "displayAspectWidth", key |-> SV("displayAspectWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "flip", key |-> SV("flip"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "hardwareAcceleration", key |-> SV("hardwareAcceleration"), t |-> [k |-> "enum", name |-> "HardwareAcceleration"], required |-> FALSE, default |-> Str(N("no-preference"))], [name |-> "optimizeForLatency", key |-> SV("optimizeForLatency"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "rotation", key |-> SV("rotation"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)]>>,
-   EncodedAudioChunkInit |-> <<[name |-> "data", key |-> SV("data"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "duration", key |-> SV("duration"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "EncodedAudioChunkType"], required |-> TRUE, default |-> Absent]>>,
-   EncodedVideoChunkInit |-> <<[name |-> "data", key |-> SV("data"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "duration", key |-> SV("duration"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "EncodedVideoChunkType"], required |-> TRUE, default |-> Absent]>>,
-   AudioDataInit |-> <<[name |-> "data", key |-> SV("data"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "format", key |-> SV("format"), t |-> [k |-> "enum", name |-> "AudioSampleFormat"], required |-> TRUE, default |-> Absent], [name |-> "numberOfChannels", key |-> SV("numberOfChannels"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "numberOfFrames", key |-> SV("numberOfFrames"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "sampleRate", key |-> SV("sampleRate"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer"]], required |-> FALSE, default |-> WebEmptySequence]>>,
+   AudioDecoderConfig |-> <<[name |-> "codec", key |-> SV("codec"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "description", key |-> SV("description"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "numberOfChannels", key |-> SV("numberOfChannels"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "sampleRate", key |-> SV("sampleRate"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
+   VideoDecoderConfig |-> <<[name |-> "codec", key |-> SV("codec"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "codedHeight", key |-> SV("codedHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "codedWidth", key |-> SV("codedWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "colorSpace", key |-> SV("colorSpace"), t |-> [k |-> "dictionary", name |-> "VideoColorSpaceInit"], required |-> FALSE, default |-> Absent], [name |-> "description", key |-> SV("description"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "displayAspectHeight", key |-> SV("displayAspectHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "displayAspectWidth", key |-> SV("displayAspectWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "flip", key |-> SV("flip"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "hardwareAcceleration", key |-> SV("hardwareAcceleration"), t |-> [k |-> "enum", name |-> "HardwareAcceleration"], required |-> FALSE, default |-> Str(N("no-preference"))], [name |-> "optimizeForLatency", key |-> SV("optimizeForLatency"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "rotation", key |-> SV("rotation"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)]>>,
+   EncodedAudioChunkInit |-> <<[name |-> "data", key |-> SV("data"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "duration", key |-> SV("duration"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "EncodedAudioChunkType"], required |-> TRUE, default |-> Absent]>>,
+   EncodedVideoChunkInit |-> <<[name |-> "data", key |-> SV("data"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "duration", key |-> SV("duration"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "EncodedVideoChunkType"], required |-> TRUE, default |-> Absent]>>,
+   AudioDataInit |-> <<[name |-> "data", key |-> SV("data"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "format", key |-> SV("format"), t |-> [k |-> "enum", name |-> "AudioSampleFormat"], required |-> TRUE, default |-> Absent], [name |-> "numberOfChannels", key |-> SV("numberOfChannels"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "numberOfFrames", key |-> SV("numberOfFrames"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "sampleRate", key |-> SV("sampleRate"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence]>>,
    AudioDataCopyToOptions |-> <<[name |-> "format", key |-> SV("format"), t |-> [k |-> "enum", name |-> "AudioSampleFormat"], required |-> FALSE, default |-> Absent], [name |-> "frameCount", key |-> SV("frameCount"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "frameOffset", key |-> SV("frameOffset"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> IntV(0)], [name |-> "planeIndex", key |-> SV("planeIndex"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
    VideoFrameInit |-> <<[name |-> "alpha", key |-> SV("alpha"), t |-> [k |-> "enum", name |-> "AlphaOption"], required |-> FALSE, default |-> Str(N("keep"))], [name |-> "displayHeight", key |-> SV("displayHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "displayWidth", key |-> SV("displayWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "duration", key |-> SV("duration"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "flip", key |-> SV("flip"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "metadata", key |-> SV("metadata"), t |-> [k |-> "dictionary", name |-> "VideoFrameMetadata"], required |-> FALSE, default |-> Absent], [name |-> "rotation", key |-> SV("rotation"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "visibleRect", key |-> SV("visibleRect"), t |-> [k |-> "dictionary", name |-> "DOMRectInit"], required |-> FALSE, default |-> Absent]>>,
-   VideoFrameBufferInit |-> <<[name |-> "codedHeight", key |-> SV("codedHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "codedWidth", key |-> SV("codedWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "colorSpace", key |-> SV("colorSpace"), t |-> [k |-> "dictionary", name |-> "VideoColorSpaceInit"], required |-> FALSE, default |-> Absent], [name |-> "displayHeight", key |-> SV("displayHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "displayWidth", key |-> SV("displayWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "duration", key |-> SV("duration"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "flip", key |-> SV("flip"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "format", key |-> SV("format"), t |-> [k |-> "enum", name |-> "VideoPixelFormat"], required |-> TRUE, default |-> Absent], [name |-> "layout", key |-> SV("layout"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PlaneLayout"]], required |-> FALSE, default |-> Absent], [name |-> "metadata", key |-> SV("metadata"), t |-> [k |-> "dictionary", name |-> "VideoFrameMetadata"], required |-> FALSE, default |-> Absent], [name |-> "rotation", key |-> SV("rotation"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "visibleRect", key |-> SV("visibleRect"), t |-> [k |-> "dictionary", name |-> "DOMRectInit"], required |-> FALSE, default |-> Absent]>>,
+   VideoFrameBufferInit |-> <<[name |-> "codedHeight", key |-> SV("codedHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "codedWidth", key |-> SV("codedWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "colorSpace", key |-> SV("colorSpace"), t |-> [k |-> "dictionary", name |-> "VideoColorSpaceInit"], required |-> FALSE, default |-> Absent], [name |-> "displayHeight", key |-> SV("displayHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "displayWidth", key |-> SV("displayWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "duration", key |-> SV("duration"), t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "flip", key |-> SV("flip"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "format", key |-> SV("format"), t |-> [k |-> "enum", name |-> "VideoPixelFormat"], required |-> TRUE, default |-> Absent], [name |-> "layout", key |-> SV("layout"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PlaneLayout"]], required |-> FALSE, default |-> Absent], [name |-> "metadata", key |-> SV("metadata"), t |-> [k |-> "dictionary", name |-> "VideoFrameMetadata"], required |-> FALSE, default |-> Absent], [name |-> "rotation", key |-> SV("rotation"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "visibleRect", key |-> SV("visibleRect"), t |-> [k |-> "dictionary", name |-> "DOMRectInit"], required |-> FALSE, default |-> Absent]>>,
    VideoFrameCopyToOptions |-> <<[name |-> "colorSpace", key |-> SV("colorSpace"), t |-> [k |-> "enum", name |-> "PredefinedColorSpace"], required |-> FALSE, default |-> Absent], [name |-> "format", key |-> SV("format"), t |-> [k |-> "enum", name |-> "VideoPixelFormat"], required |-> FALSE, default |-> Absent], [name |-> "layout", key |-> SV("layout"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "PlaneLayout"]], required |-> FALSE, default |-> Absent], [name |-> "rect", key |-> SV("rect"), t |-> [k |-> "dictionary", name |-> "DOMRectInit"], required |-> FALSE, default |-> Absent]>>,
    PlaneLayout |-> <<[name |-> "offset", key |-> SV("offset"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "stride", key |-> SV("stride"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
    VideoColorSpaceInit |-> <<[name |-> "fullRange", key |-> SV("fullRange"), t |-> [k |-> "nullable", t |-> [k |-> "boolean"]], required |-> FALSE, default |-> Null], [name |-> "matrix", key |-> SV("matrix"), t |-> [k |-> "nullable", t |-> [k |-> "enum", name |-> "VideoMatrixCoefficients"]], required |-> FALSE, default |-> Null], [name |-> "primaries", key |-> SV("primaries"), t |-> [k |-> "nullable", t |-> [k |-> "enum", name |-> "VideoColorPrimaries"]], required |-> FALSE, default |-> Null], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "nullable", t |-> [k |-> "enum", name |-> "VideoTransferCharacteristics"]], required |-> FALSE, default |-> Null]>>,
-   ImageDecoderInit |-> <<[name |-> "colorSpaceConversion", key |-> SV("colorSpaceConversion"), t |-> [k |-> "enum", name |-> "ColorSpaceConversion"], required |-> FALSE, default |-> Str(N("default"))], [name |-> "data", key |-> SV("data"), t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "ReadableStream"]>>], required |-> TRUE, default |-> Absent], [name |-> "desiredHeight", key |-> SV("desiredHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "desiredWidth", key |-> SV("desiredWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "preferAnimation", key |-> SV("preferAnimation"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
+   ImageDecoderInit |-> <<[name |-> "colorSpaceConversion", key |-> SV("colorSpaceConversion"), t |-> [k |-> "enum", name |-> "ColorSpaceConversion"], required |-> FALSE, default |-> Str(N("default"))], [name |-> "data", key |-> SV("data"), t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "ReadableStream"]>>], required |-> TRUE, default |-> Absent], [name |-> "desiredHeight", key |-> SV("desiredHeight"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "desiredWidth", key |-> SV("desiredWidth"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "preferAnimation", key |-> SV("preferAnimation"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    ImageDecodeOptions |-> <<[name |-> "completeFramesOnly", key |-> SV("completeFramesOnly"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> True], [name |-> "frameIndex", key |-> SV("frameIndex"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> IntV(0)]>>,
    ImageDecodeResult |-> <<[name |-> "complete", key |-> SV("complete"), t |-> [k |-> "boolean"], required |-> TRUE, default |-> Absent], [name |-> "image", key |-> SV("image"), t |-> [k |-> "interface", name |-> "VideoFrame"], required |-> TRUE, default |-> Absent]>>,
-   EncapsulatedKey |-> <<[name |-> "ciphertext", key |-> SV("ciphertext"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> FALSE, default |-> Absent], [name |-> "sharedKey", key |-> SV("sharedKey"), t |-> [k |-> "interface", name |-> "CryptoKey"], required |-> FALSE, default |-> Absent]>>,
-   EncapsulatedBits |-> <<[name |-> "ciphertext", key |-> SV("ciphertext"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> FALSE, default |-> Absent], [name |-> "sharedKey", key |-> SV("sharedKey"), t |-> [k |-> "buffer", name |-> "ArrayBuffer"], required |-> FALSE, default |-> Absent]>>,
+   EncapsulatedKey |-> <<[name |-> "ciphertext", key |-> SV("ciphertext"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "sharedKey", key |-> SV("sharedKey"), t |-> [k |-> "interface", name |-> "CryptoKey"], required |-> FALSE, default |-> Absent]>>,
+   EncapsulatedBits |-> <<[name |-> "ciphertext", key |-> SV("ciphertext"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "sharedKey", key |-> SV("sharedKey"), t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], required |-> FALSE, default |-> Absent]>>,
    JsonWebKey |-> <<[name |-> "alg", key |-> SV("alg"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "crv", key |-> SV("crv"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "d", key |-> SV("d"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "dp", key |-> SV("dp"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "dq", key |-> SV("dq"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "e", key |-> SV("e"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "ext", key |-> SV("ext"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "k", key |-> SV("k"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "key_ops", key |-> SV("key_ops"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "kty", key |-> SV("kty"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "n", key |-> SV("n"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "oth", key |-> SV("oth"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "RsaOtherPrimesInfo"]], required |-> FALSE, default |-> Absent], [name |-> "p", key |-> SV("p"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "priv", key |-> SV("priv"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "pub", key |-> SV("pub"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "q", key |-> SV("q"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "qi", key |-> SV("qi"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "use", key |-> SV("use"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "x", key |-> SV("x"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "y", key |-> SV("y"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
-   ContextParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "context", key |-> SV("context"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent]>>,
-   AeadParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "additionalData", key |-> SV("additionalData"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "iv", key |-> SV("iv"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "tagLength", key |-> SV("tagLength"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
-   CShakeParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "customization", key |-> SV("customization"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "functionName", key |-> SV("functionName"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "outputLength", key |-> SV("outputLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
+   ContextParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "context", key |-> SV("context"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent]>>,
+   AeadParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "additionalData", key |-> SV("additionalData"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "iv", key |-> SV("iv"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "tagLength", key |-> SV("tagLength"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
+   CShakeParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "customization", key |-> SV("customization"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "functionName", key |-> SV("functionName"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "outputLength", key |-> SV("outputLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
    TurboShakeParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "domainSeparation", key |-> SV("domainSeparation"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent], [name |-> "outputLength", key |-> SV("outputLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
-   KangarooTwelveParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "customization", key |-> SV("customization"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "outputLength", key |-> SV("outputLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
+   KangarooTwelveParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "customization", key |-> SV("customization"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "outputLength", key |-> SV("outputLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
    KmacKeyGenParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
    KmacImportParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
    KmacKeyAlgorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
-   KmacParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "customization", key |-> SV("customization"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "outputLength", key |-> SV("outputLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
-   Argon2Params |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "associatedData", key |-> SV("associatedData"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "memory", key |-> SV("memory"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "nonce", key |-> SV("nonce"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "parallelism", key |-> SV("parallelism"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "passes", key |-> SV("passes"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "secretValue", key |-> SV("secretValue"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "version", key |-> SV("version"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
-   Ed448Params |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "context", key |-> SV("context"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent]>>,
+   KmacParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "customization", key |-> SV("customization"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "outputLength", key |-> SV("outputLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
+   Argon2Params |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "associatedData", key |-> SV("associatedData"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "memory", key |-> SV("memory"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "nonce", key |-> SV("nonce"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "parallelism", key |-> SV("parallelism"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "passes", key |-> SV("passes"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "secretValue", key |-> SV("secretValue"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "version", key |-> SV("version"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
+   Ed448Params |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "context", key |-> SV("context"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent]>>,
    Algorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    KeyAlgorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    RsaOtherPrimesInfo |-> <<[name |-> "d", key |-> SV("d"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "r", key |-> SV("r"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "t", key |-> SV("t"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
    CryptoKeyPair |-> <<[name |-> "privateKey", key |-> SV("privateKey"), t |-> [k |-> "interface", name |-> "CryptoKey"], required |-> FALSE, default |-> Absent], [name |-> "publicKey", key |-> SV("publicKey"), t |-> [k |-> "interface", name |-> "CryptoKey"], required |-> FALSE, default |-> Absent]>>,
-   RsaKeyGenParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "modulusLength", key |-> SV("modulusLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "publicExponent", key |-> SV("publicExponent"), t |-> [k |-> "buffer", name |-> "Uint8Array"], required |-> TRUE, default |-> Absent]>>,
-   RsaHashedKeyGenParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "modulusLength", key |-> SV("modulusLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "publicExponent", key |-> SV("publicExponent"), t |-> [k |-> "buffer", name |-> "Uint8Array"], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent]>>,
-   RsaKeyAlgorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "modulusLength", key |-> SV("modulusLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "publicExponent", key |-> SV("publicExponent"), t |-> [k |-> "buffer", name |-> "Uint8Array"], required |-> TRUE, default |-> Absent]>>,
-   RsaHashedKeyAlgorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "modulusLength", key |-> SV("modulusLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "publicExponent", key |-> SV("publicExponent"), t |-> [k |-> "buffer", name |-> "Uint8Array"], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "dictionary", name |-> "KeyAlgorithm"], required |-> TRUE, default |-> Absent]>>,
+   RsaKeyGenParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "modulusLength", key |-> SV("modulusLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "publicExponent", key |-> SV("publicExponent"), t |-> [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent]>>,
+   RsaHashedKeyGenParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "modulusLength", key |-> SV("modulusLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "publicExponent", key |-> SV("publicExponent"), t |-> [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent]>>,
+   RsaKeyAlgorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "modulusLength", key |-> SV("modulusLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "publicExponent", key |-> SV("publicExponent"), t |-> [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent]>>,
+   RsaHashedKeyAlgorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "modulusLength", key |-> SV("modulusLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "publicExponent", key |-> SV("publicExponent"), t |-> [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "dictionary", name |-> "KeyAlgorithm"], required |-> TRUE, default |-> Absent]>>,
    RsaHashedImportParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent]>>,
    RsaPssParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "saltLength", key |-> SV("saltLength"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
-   RsaOaepParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "label", key |-> SV("label"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent]>>,
+   RsaOaepParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "label", key |-> SV("label"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent]>>,
    EcdsaParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent]>>,
    EcKeyGenParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "namedCurve", key |-> SV("namedCurve"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    EcKeyAlgorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "namedCurve", key |-> SV("namedCurve"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    EcKeyImportParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "namedCurve", key |-> SV("namedCurve"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    EcdhKeyDeriveParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "public", key |-> SV("public"), t |-> [k |-> "interface", name |-> "CryptoKey"], required |-> TRUE, default |-> Absent]>>,
-   AesCtrParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "counter", key |-> SV("counter"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
+   AesCtrParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "counter", key |-> SV("counter"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
    AesKeyAlgorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
    AesKeyGenParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
    AesDerivedKeyParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
-   AesCbcParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "iv", key |-> SV("iv"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent]>>,
-   AesGcmParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "additionalData", key |-> SV("additionalData"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "iv", key |-> SV("iv"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "tagLength", key |-> SV("tagLength"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
+   AesCbcParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "iv", key |-> SV("iv"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent]>>,
+   AesGcmParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "additionalData", key |-> SV("additionalData"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> FALSE, default |-> Absent], [name |-> "iv", key |-> SV("iv"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "tagLength", key |-> SV("tagLength"), t |-> [k |-> "integer", bits |-> 8, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
    HmacImportParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
    HmacKeyAlgorithm |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "dictionary", name |-> "KeyAlgorithm"], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent]>>,
    HmacKeyGenParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent], [name |-> "length", key |-> SV("length"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> FALSE, default |-> Absent]>>,
-   HkdfParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent], [name |-> "info", key |-> SV("info"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "salt", key |-> SV("salt"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent]>>,
-   Pbkdf2Params |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent], [name |-> "iterations", key |-> SV("iterations"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "salt", key |-> SV("salt"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent]>>,
+   HkdfParams |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent], [name |-> "info", key |-> SV("info"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent], [name |-> "salt", key |-> SV("salt"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent]>>,
+   Pbkdf2Params |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "hash", key |-> SV("hash"), t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], required |-> TRUE, default |-> Absent], [name |-> "iterations", key |-> SV("iterations"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], required |-> TRUE, default |-> Absent], [name |-> "salt", key |-> SV("salt"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent]>>,
    WebGLContextAttributes |-> <<[name |-> "alpha", key |-> SV("alpha"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> True], [name |-> "antialias", key |-> SV("antialias"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> True], [name |-> "depth", key |-> SV("depth"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> True], [name |-> "desynchronized", key |-> SV("desynchronized"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "failIfMajorPerformanceCaveat", key |-> SV("failIfMajorPerformanceCaveat"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "powerPreference", key |-> SV("powerPreference"), t |-> [k |-> "enum", name |-> "WebGLPowerPreference"], required |-> FALSE, default |-> Str(N("default"))], [name |-> "premultipliedAlpha", key |-> SV("premultipliedAlpha"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> True], [name |-> "preserveDrawingBuffer", key |-> SV("preserveDrawingBuffer"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "stencil", key |-> SV("stencil"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "xrCompatible", key |-> SV("xrCompatible"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    WebGLContextEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "statusMessage", key |-> SV("statusMessage"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
    GPUObjectDescriptorBase |-> <<[name |-> "label", key |-> SV("label"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
@@ -27557,7 +27932,7 @@ WebDictionaries ==
    ToolCancelEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "toolName", key |-> SV("toolName"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
    MidiPermissionDescriptor |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "sysex", key |-> SV("sysex"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    MIDIOptions |-> <<[name |-> "software", key |-> SV("software"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "sysex", key |-> SV("sysex"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent]>>,
-   MIDIMessageEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "data", key |-> SV("data"), t |-> [k |-> "buffer", name |-> "Uint8Array"], required |-> FALSE, default |-> Absent]>>,
+   MIDIMessageEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "data", key |-> SV("data"), t |-> [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], required |-> FALSE, default |-> Absent]>>,
    MIDIConnectionEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "port", key |-> SV("port"), t |-> [k |-> "interface", name |-> "MIDIPort"], required |-> FALSE, default |-> Absent]>>,
    MLContextOptions |-> <<[name |-> "accelerated", key |-> SV("accelerated"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> True], [name |-> "powerPreference", key |-> SV("powerPreference"), t |-> [k |-> "enum", name |-> "MLPowerPreference"], required |-> FALSE, default |-> Str(N("default"))]>>,
    MLContextLostInfo |-> <<[name |-> "message", key |-> SV("message"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent]>>,
@@ -27686,7 +28061,7 @@ WebDictionaries ==
    RTCStats |-> <<[name |-> "id", key |-> SV("id"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "timestamp", key |-> SV("timestamp"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "type", key |-> SV("type"), t |-> [k |-> "enum", name |-> "RTCStatsType"], required |-> TRUE, default |-> Absent]>>,
    RTCErrorEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "error", key |-> SV("error"), t |-> [k |-> "interface", name |-> "RTCError"], required |-> TRUE, default |-> Absent]>>,
    CloseEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "code", key |-> SV("code"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "reason", key |-> SV("reason"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)], [name |-> "wasClean", key |-> SV("wasClean"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
-   WebTransportHash |-> <<[name |-> "algorithm", key |-> SV("algorithm"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "value", key |-> SV("value"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], required |-> TRUE, default |-> Absent]>>,
+   WebTransportHash |-> <<[name |-> "algorithm", key |-> SV("algorithm"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "value", key |-> SV("value"), t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], required |-> TRUE, default |-> Absent]>>,
    WebTransportOptions |-> <<[name |-> "allowPooling", key |-> SV("allowPooling"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "anticipatedConcurrentIncomingBidirectionalStreams", key |-> SV("anticipatedConcurrentIncomingBidirectionalStreams"), t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "enforce"]], required |-> FALSE, default |-> Null], [name |-> "anticipatedConcurrentIncomingUnidirectionalStreams", key |-> SV("anticipatedConcurrentIncomingUnidirectionalStreams"), t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "enforce"]], required |-> FALSE, default |-> Null], [name |-> "congestionControl", key |-> SV("congestionControl"), t |-> [k |-> "enum", name |-> "WebTransportCongestionControl"], required |-> FALSE, default |-> Str(N("default"))], [name |-> "datagramsReadableType", key |-> SV("datagramsReadableType"), t |-> [k |-> "enum", name |-> "ReadableStreamType"], required |-> FALSE, default |-> Absent], [name |-> "headers", key |-> SV("headers"), t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]], [k |-> "record", key |-> [k |-> "ByteString", isNullEmpty |-> FALSE], t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]>>], required |-> FALSE, default |-> Undefined], [name |-> "protocols", key |-> SV("protocols"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "requireUnreliable", key |-> SV("requireUnreliable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "serverCertificateHashes", key |-> SV("serverCertificateHashes"), t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "WebTransportHash"]], required |-> FALSE, default |-> WebEmptySequence]>>,
    WebTransportCloseInfo |-> <<[name |-> "closeCode", key |-> SV("closeCode"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "reason", key |-> SV("reason"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
    WebTransportSendOptions |-> <<[name |-> "sendGroup", key |-> SV("sendGroup"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "WebTransportSendGroup"]], required |-> FALSE, default |-> Null], [name |-> "sendOrder", key |-> SV("sendOrder"), t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)]>>,
@@ -27717,7 +28092,7 @@ WebDictionaries ==
    XRInputSourceEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "frame", key |-> SV("frame"), t |-> [k |-> "interface", name |-> "XRFrame"], required |-> TRUE, default |-> Absent], [name |-> "inputSource", key |-> SV("inputSource"), t |-> [k |-> "interface", name |-> "XRInputSource"], required |-> TRUE, default |-> Absent]>>,
    XRInputSourcesChangeEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "added", key |-> SV("added"), t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "XRInputSource"]], required |-> TRUE, default |-> Absent], [name |-> "removed", key |-> SV("removed"), t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "XRInputSource"]], required |-> TRUE, default |-> Absent], [name |-> "session", key |-> SV("session"), t |-> [k |-> "interface", name |-> "XRSession"], required |-> TRUE, default |-> Absent]>>,
    XRReferenceSpaceEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "referenceSpace", key |-> SV("referenceSpace"), t |-> [k |-> "interface", name |-> "XRReferenceSpace"], required |-> TRUE, default |-> Absent], [name |-> "transform", key |-> SV("transform"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "XRRigidTransform"]], required |-> FALSE, default |-> Null]>>,
-   XRVisibilityMaskChangeEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "eye", key |-> SV("eye"), t |-> [k |-> "enum", name |-> "XREye"], required |-> TRUE, default |-> Absent], [name |-> "index", key |-> SV("index"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> TRUE, default |-> Absent], [name |-> "indices", key |-> SV("indices"), t |-> [k |-> "buffer", name |-> "Uint32Array"], required |-> TRUE, default |-> Absent], [name |-> "session", key |-> SV("session"), t |-> [k |-> "interface", name |-> "XRSession"], required |-> TRUE, default |-> Absent], [name |-> "vertices", key |-> SV("vertices"), t |-> [k |-> "buffer", name |-> "Float32Array"], required |-> TRUE, default |-> Absent]>>,
+   XRVisibilityMaskChangeEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "eye", key |-> SV("eye"), t |-> [k |-> "enum", name |-> "XREye"], required |-> TRUE, default |-> Absent], [name |-> "index", key |-> SV("index"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> TRUE, default |-> Absent], [name |-> "indices", key |-> SV("indices"), t |-> [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "session", key |-> SV("session"), t |-> [k |-> "interface", name |-> "XRSession"], required |-> TRUE, default |-> Absent], [name |-> "vertices", key |-> SV("vertices"), t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], required |-> TRUE, default |-> Absent]>>,
    XRSessionSupportedPermissionDescriptor |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "mode", key |-> SV("mode"), t |-> [k |-> "enum", name |-> "XRSessionMode"], required |-> FALSE, default |-> Absent]>>,
    XRPermissionDescriptor |-> <<[name |-> "name", key |-> SV("name"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "mode", key |-> SV("mode"), t |-> [k |-> "enum", name |-> "XRSessionMode"], required |-> FALSE, default |-> Absent], [name |-> "optionalFeatures", key |-> SV("optionalFeatures"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "requiredFeatures", key |-> SV("requiredFeatures"), t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent]>>,
    XRFisheyeLens |-> <<[name |-> "centerX", key |-> SV("centerX"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Num(StrToNum(N("0.5")))], [name |-> "centerY", key |-> SV("centerY"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Num(StrToNum(N("0.5")))], [name |-> "coefficients", key |-> SV("coefficients"), t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "fieldOfView", key |-> SV("fieldOfView"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> TRUE, default |-> Absent], [name |-> "focalX", key |-> SV("focalX"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "focalY", key |-> SV("focalY"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "model", key |-> SV("model"), t |-> [k |-> "enum", name |-> "XRFisheyeModel"], required |-> FALSE, default |-> Str(N("equidistant"))], [name |-> "radialDistortion", key |-> SV("radialDistortion"), t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "skew", key |-> SV("skew"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "tangentialDistortion", key |-> SV("tangentialDistortion"), t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "xi", key |-> SV("xi"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent]>>,
@@ -35702,7 +36077,62 @@ VttRegion ==
   [id |-> EmptyStr, width |-> IntV(100), lines |-> IntV(3), regionAnchorX |-> IntV(0), regionAnchorY |-> IntV(100), viewportAnchorX |-> IntV(0), viewportAnchorY |-> IntV(100), scroll |-> EmptyStr]
 VttBlockStart == [at |-> 0, count |-> 0, buffer |-> <<>>, cue |-> Absent, type |-> "none", hasArrow |-> FALSE]
 VttTagNames == {N("c"), N("i"), N("b"), N("u"), N("ruby"), N("rt"), N("v"), N("lang")}
+WaveHalf == NumDivide(OneNum, NumFromInt(2))
+WaveHalfRoot == MathSqrt(WaveHalf)
+WaveTones == 2048
+WaveSine == <<PosZero, OneNum>>
+WaveHarmonics(Of(_)) == <<PosZero>> \o [k \in 1..(WaveTones - 1) |-> MathFround(Of(k))]
+WaveSquare == WaveHarmonics(LAMBDA k : IF k % 2 = 0 THEN PosZero ELSE NumDivide(NumFromInt(4), NumMul(NumFromInt(k), MatrixPi)))
+WaveSaw == WaveHarmonics(LAMBDA k : NumDivide(NumFromInt(IF k % 2 = 0 THEN -2 ELSE 2), NumMul(NumFromInt(k), MatrixPi)))
+WaveTriangle == WaveHarmonics(LAMBDA k : IF k % 2 = 0 THEN PosZero ELSE LET turn == NumMul(NumFromInt(k), MatrixPi) IN NumDivide(NumFromInt(IF k % 4 = 1 THEN 8 ELSE -8), NumMul(turn, turn)))
+WaveSquarePeak == WavePeak(WaveZeros(WaveTones), WaveSquare)
+WaveSawPeak == WavePeak(WaveZeros(WaveTones), WaveSaw)
+WaveTrianglePeak == WavePeak(WaveZeros(WaveTones), WaveTriangle)
+WaveBandSize == 63
+WaveBand ==
+  LET At(k) ==
+        LET n == k - 32
+            turn == NumMul(NumDivide(NumFromInt(n), NumFromInt(2)), MatrixPi)
+            window == NumAdd(NumAdd(StrToNum(N("0.42")), NumMul(WaveHalf, MathCos(NumDivide(turn, NumFromInt(16))))), NumMul(StrToNum(N("0.08")), MathCos(NumDivide(turn, NumFromInt(8)))))
+        IN IF n = 0 THEN WaveHalf ELSE NumMul(NumDivide(NumMul(WaveHalf, MathSin(turn)), turn), window)
+  IN [k \in 1..WaveBandSize |-> At(k)] \o <<>>
+WaveBandStart == <<WaveZeros(WaveBandSize - 1), <<>>>>
 SourceStream == [bytes |-> <<>>, isStarted |-> FALSE, isAfterCr |-> FALSE, data |-> <<>>, type |-> <<>>, id |-> <<>>, origin |-> <<>>]
+AudioDeviceRate == NumFromInt(48000)
+AudioMost == NumMul(NumFromInt(16777215), NumExp(NumFromInt(2), NumFromInt(104)))
+AudioLeast == NumNeg(AudioMost)
+AudioPairKinds == {"convolver", "compressor", "panner", "stereo"}
+AudioFeed(s, to, input, Change(_)) ==
+  LET feeds == O(s, to).slots.feeds IN SetSlots(s, to, [feeds |-> IF input = 0 THEN Change(feeds) ELSE [feeds EXCEPT ![input] = Change(@)]])
+AudioMake(s, name, New(_, _, _), args) == LET made == WebAlloc(s, name, <<>>) IN New(made.s, made.v, args)
+AudioMostChannels == 2
+AudioPlay(run, entry, Param(_), memory, rate, quantum) ==
+  LET slots == entry.slots
+      Time(i) == NumDivide(NumFromInt(run.frame + i), rate)
+      isDone == IF memory = Absent THEN FALSE ELSE memory.isDone
+      isOver == ~NumLess(Time(quantum - 1), slots.until)
+      hasSound == IF entry.kind = "buffer" THEN slots.sound # Absent ELSE TRUE
+      Freqs == LET freqs == Param("frequency")
+                   detunes == Param("detune")
+                   half == NumMul(rate, WaveHalf)
+               IN [i \in 1..IntegerMax(Len(freqs), Len(detunes)) |-> WaveLimit(AudioDetuned(WaveOf(freqs, i), WaveOf(detunes, i)), NumNeg(half), half)] \o <<>>
+      spun == WaveSpun(entry.wave, Freqs, slots.when, slots.until, run.frame, rate, quantum, IF memory = Absent THEN Empty ELSE memory.phase)
+      steps == NumMul(NumDivide(slots.sound.rate, rate), AudioDetuned(Param("playbackRate")[1], Param("detune")[1]))
+      played == WavePlayed(AudioSound(slots, rate), steps, run.frame, quantum, IF memory = Absent THEN [place |-> Empty, spent |-> PosZero, hasLooped |-> FALSE, isDone |-> FALSE] ELSE memory)
+  IN CASE slots.when = Absent \/ isDone -> AudioIdle(entry, memory)
+       [] ~NumLess(Time(0), slots.until) -> AudioIdle(entry, [phase |-> Empty, isDone |-> TRUE])
+       \* A source without a buffer ends at once, even before its start.
+       [] ~hasSound -> AudioIdle(entry, [phase |-> Empty, isDone |-> TRUE])
+       [] NumLess(Time(quantum - 1), slots.when) -> AudioIdle(entry, IF isOver THEN [phase |-> Empty, isDone |-> TRUE] ELSE memory)
+       [] entry.kind = "constant" -> AudioDone(<<<<WaveGated(Param("offset"), slots.when, slots.until, run.frame, rate, quantum)>>>>, [phase |-> Empty, isDone |-> isOver], TRUE)
+       [] entry.kind = "oscillator" -> AudioDone(<<<<spun[1]>>>>, [phase |-> spun[2], isDone |-> isOver], TRUE)
+       [] slots.sound.size = 0 -> AudioIdle(entry, [phase |-> Empty, isDone |-> TRUE])
+       [] OTHER -> AudioDone(<<played[1]>>, played[2], TRUE)
+AudioInScope(s, context, Run(_)) ==
+  LET scope == O(s, O(s, context).slots.worklet).slots.scope
+      old == WebState(s)
+      ran == Run(EnterRealm(SetWebState(s, [scriptPage |-> scope]), scope))
+  IN [ran EXCEPT !.s = SetWebState(EnterRealm(@, s.realmId), [scriptPage |-> old.scriptPage])]
 BrotliRows ==
   <<"HEGJGNGFGEGPHHGOGMGJGGGFGMGFGGHEGCGBGDGLGDGPGEGFGEGBHEGBHDGIGPHHGPGOGMHJHDGJHEGFGDGJHEHJGPHAGFGOGKHFHDHEGMGJGLGFGGHCGFGFHHGPHCGLHEGFHIHEHJGFGBHCGPHGGFHCGCGPGEHJGMGPHGGFGGGPHCGNGCGPGPGLHAGMGBHJGMGJHGGFGMGJGOGFGIGFGMHAGIGPGNGFHDGJGEGFGNGPHCGFHHGPHCGEGMGPGOGHHEGIGFGNHGGJGFHHGGGJGOGEHAGBGHGFGEGBHJHDGGHFGMGMGIGFGBGEHEGFHCGNGFGBGDGIGBHCGFGBGGHCGPGNHEHCHFGFGNGBHCGLGBGCGMGFHFHAGPGOGIGJGHGIGEGBHEGFGMGBGOGEGOGFHHHDGFHGGFGOGOGFHIHEGDGBHDGFGCGPHEGIHAGPHDHEHFHDGFGEGNGBGEGFGIGBGOGEGIGFHCGFHHGIGBHEGOGBGNGFEMGJGOGLGCGMGPGHHDGJHKGFGCGBHDGFGIGFGMGEGNGBGLGFGNGBGJGOHFHDGFHCCHCJCACLGIGPGMGEGFGOGEHDHHGJHEGIEOGFHHHDHCGFGBGEHHGFHCGFHDGJGHGOHEGBGLGFGIGBHGGFGHGBGNGFHDGFGFGOGDGBGMGMHAGBHEGIHHGFGMGMHAGMHFHDGNGFGOHFGGGJGMGNHAGBHCHEGKGPGJGOHEGIGJHDGMGJHDHEGHGPGPGEGOGFGFGEHHGBHJHDHHGFHDHEGKGPGCHDGNGJGOGEGBGMHDGPGMGPGHGPHCGJGDGIHFHDGFHDGMGBHDHEHEGFGBGNGBHCGNHJGGGPGPGEGLGJGOGHHHGJGMGMGFGBHDHEHHGBHCGEGCGFHDHEGGGJHCGFFAGBGHGFGLGOGPHHGBHHGBHJCOHAGOGHGNGPHGGFHEGIGBGOGMGPGBGEGHGJHGGFHDGFGMGGGOGPHEGFGNHFGDGIGGGFGFGEGNGBGOHJHCGPGDGLGJGDGPGOGPGOGDGFGMGPGPGLGIGJGEGFGEGJGFGEEIGPGNGFHCHFGMGFGIGPHDHEGBGKGBHIGJGOGGGPGDGMHFGCGMGBHHHDGMGFHDHDGIGBGMGGHDGPGNGFHDHFGDGIHKGPGOGFDBDADACFGPGOGFHDGDGBHCGFFEGJGNGFHCGBGDGFGCGMHFGFGGGPHFHCHHGFGFGLGGGBGDGFGIGPHAGFGHGBHGGFGIGBHCGEGMGPHDHEHHGIGFGOHAGBHCGLGLGFHAHEHAGBHDHDHDGIGJHAHCGPGPGNEIFEENEMHAGMGBGOFEHJHAGFGEGPGOGFHDGBHGGFGLGFGFHAGGGMGBGHGMGJGOGLHDGPGMGEGGGJHGGFHEGPGPGLHCGBHEGFHEGPHHGOGKHFGNHAHEGIHFHDGEGBHCGLGDGBHCGEGGGJGMGFGGGFGBHCHDHEGBHJGLGJGMGMHEGIGBHEGGGBGMGMGBHFHEGPGFHGGFHCCOGDGPGNHEGBGMGLHDGIGPHAHGGPHEGFGEGFGFHAGNGPGEGFHCGFHDHEHEHFHCGOGCGPHCGOGCGBGOGEGGGFGMGMHCGPHDGFHFHCGMCIHDGLGJGOHCGPGMGFGDGPGNGFGBGDHEHDGBGHGFHDGNGFGFHEGHGPGMGECOGKHAGHGJHEGFGNHGGBHCHJGGGFGMHEHEGIGFGOHDGFGOGEGEHCGPHAFGGJGFHHGDGPHAHJDBCODACCDMCPGBDOHDHEGPHAGFGMHDGFGMGJGFHDHEGPHFHCHAGBGDGLCOGHGJGGHAGBHDHEGDHDHDDPGHHCGBHJGNGFGBGOCGGHHEDLHCGJGEGFHDGIGPHEGMGBHEGFHDGBGJGEHCGPGBGEHGGBHCCAGGGFGFGMGKGPGIGOHCGJGDGLHAGPHCHEGGGBHDHECHFFEBCNGEGFGBGEDMCPGCDOHAGPGPHCGCGJGMGMHEHJHAGFFFCOFDCOHHGPGPGEGNHFHDHEDCHAHIDLEJGOGGGPHCGBGOGLHHGJGEGFHHGBGOHEHHGBGMGMGMGFGBGEFLDAFNDLHAGBHFGMHHGBHGGFHDHFHCGFCECICHCDHHGBGJHEGNGBHDHDGBHCGNHDGHGPGFHDGHGBGJGOGMGBGOGHHAGBGJGECBCNCNCAGMGPGDGLHFGOGJHEHCGPGPHEHHGBGMGLGGGJHCGNHHGJGGGFHIGNGMCCHDGPGOGHHEGFHDHEDCDAHAHIGLGJGOGEHCGPHHHDHEGPGPGMGGGPGOHEGNGBGJGMHDGBGGGFHDHEGBHCGNGBHAHDGDGPHCGFHCGBGJGOGGGMGPHHGCGBGCHJHDHAGBGOHDGBHJHDDEHAHIDLDGHAHIDLGBHCHEHDGGGPGPHEHCGFGBGMHHGJGLGJGIGFGBHEHDHEGFHAHEHCGJHAGPHCGHCPGMGBGLGFHHGFGBGLHEGPGMGEEGGPHCGNGDGBHDHEGGGBGOHDGCGBGOGLHGGFHCHJHCHFGOHDGKHFGMHJHEGBHDGLDBHAHIDLGHGPGBGMGHHCGFHHHDGMGPHHGFGEGHGFGJGEDNCCHDGFHEHDDFHAHIDLCOGKHDDPDEDAHAHIGJGGCACIHDGPGPGOHDGFGBHEGOGPGOGFHEHFGCGFHKGFHCGPHDGFGOHEHCGFGFGEGGGBGDHEGJGOHEGPGHGJGGHEGIGBHCGNDBDIHAHIGDGBGNGFGIGJGMGMGCGPGMGEHKGPGPGNHGGPGJGEGFGBHDHJHCGJGOGHGGGJGMGMHAGFGBGLGJGOGJHEGDGPHDHEDDHAHIDLGKGBGDGLHEGBGHHDGCGJHEHDHCGPGMGMGFGEGJHEGLGOGFHHGOGFGBHCDMCBCNCNGHHCGPHHEKFDEPEOGEHFHEHJEOGBGNGFHDGBGMGFHJGPHFCAGMGPHEHDHAGBGJGOGKGBHKHKGDGPGMGEGFHJGFHDGGGJHDGIHHHHHHCOHCGJHDGLHEGBGCHDHAHCGFHGDBDAHAHIHCGJHDGFDCDFHAHIECGMHFGFGEGJGOGHDDDADACMGCGBGMGMGGGPHCGEGFGBHCGOHHGJGMGEGCGPHICOGGGBGJHCGMGBGDGLHGGFHCHDHAGBGJHCGKHFGOGFHEGFGDGIGJGGCICBHAGJGDGLGFHGGJGMCECICCCDHHGBHCGNGMGPHCGEGEGPGFHDHAHFGMGMCMDADADAGJGEGFGBGEHCGBHHGIHFGHGFHDHAGPHEGGHFGOGEGCHFHCGOGIHCGFGGGDGFGMGMGLGFHJHDHEGJGDGLGIGPHFHCGMGPHDHDGGHFGFGMDBDCHAHIHDHFGJHEGEGFGBGMFCFDFDCCGBGHGFGEGHHCGFHJEHEFFECCGFGBHDGFGBGJGNHDGHGJHCGMGBGJGEHDDIHAHIDLGOGBHGHJGHHCGJGEHEGJHAHDCDDJDJDJHHGBHCHDGMGBGEHJGDGBHCHDCJDLCAHNHAGIHADPGIGFGMGMHEGBGMGMHHGIGPGNHKGIDKOFCKCPANAKCADBDADAGIGBGMGMCOAKAKEBDHHAHIDLHAHFHDGIGDGIGBHEDAHAHIDLGDHCGFHHCKCPDMCPGIGBHDGIDHDFHAHIGGGMGBHEHCGBHCGFCACGCGCAHEGFGMGMGDGBGNHAGPGOHEGPGMGBGJGEGNGJHDHDHDGLGJHAHEGFGOHEGGGJGOGFGNGBGMGFGHGFHEHDHAGMGPHEDEDADACMANAKANAKGDGPGPGMGGGFGFHECOHAGIHADMGCHCDOGFHCGJGDGNGPHDHEGHHFGJGEGCGFGMGMGEGFHDGDGIGBGJHCGNGBHEGIGBHEGPGNCPGJGNGHCGCDDIDCGMHFGDGLGDGFGOHEDADADADLHEGJGOHJGHGPGOGFGIHEGNGMHDGFGMGMGEHCHFGHEGFCEFEFGOGPGEGFGOGJGDGLDPGJGEDNGMGPHDGFGOHFGMGMHGGBHDHEHHGJGOGEFCFDFDCAHHGFGBHCHCGFGMHJGCGFGFGOHDGBGNGFGEHFGLGFGOGBHDGBGDGBHAGFHHGJHDGIGHHFGMGGFEDCDDDKGIGJHEHDHDGMGPHEGHGBHEGFGLGJGDGLGCGMHFHCHEGIGFHJ",
     "DBDFHAHICHCHCJDLCJDLCCDOGNHDGJGFHHGJGOHDGCGJHCGEHDGPHCHEGCGFHEGBHDGFGFGLFEDBDIDKGPHCGEHDHEHCGFGFGNGBGMGMDGDAHAHIGGGBHCGNOCIAJJHDGCGPHJHDFLDAFNCOCHCJDLCCFAEPFDFEGCGFGBHCGLGJGEHDCJDLHNHNGNGBHCHJHEGFGOGECIFFELCJHBHFGBGEHKGIDKOGCNHDGJHKCNCNCNCNHAHCGPHACHCJDLANGMGJGGHEFEDBDJDKHGGJGDGFGBGOGEHJGEGFGCHEDOFCFDFDHAGPGPGMGOGFGDGLGCGMGPHHFEDBDGDKGEGPGPHCGFHGGBGMFEDBDHDKGMGFHEHDGGGBGJGMGPHCGBGMHAGPGMGMGOGPHGGBGDGPGMHDGHGFGOGFCAOCIAJEHDGPGGHEHCGPGNGFHEGJGMGMHCGPHDHDDMGIDDDOHAGPHFHCGGGBGEGFHAGJGOGLDMHEHCDOGNGJGOGJCJHMCBCIGNGJGOGFHKGIDKOIGCGBHCHDGIGFGBHCDADACJDLGNGJGMGLCACNCNDOGJHCGPGOGGHCGFGEGEGJHDGLHHGFGOHEHDGPGJGMHAHFHEHDCPGKHDCPGIGPGMHJFEDCDCDKEJFDECEOFEDCDADKGBGEGBGNHDGFGFHDDMGIDCDOGKHDGPGOCHCMCACHGDGPGOHEFEDCDBDKCAFCFDFDGMGPGPHAGBHDGJGBGNGPGPGODMCPHADOHDGPHFGMEMEJEOEFGGGPHCHEGDGBHCHEFEDBDEDKDMGIDBDODIDAHAHICBCNCNDMDJHAHIDLFEDADEDKGNGJGLGFDKDEDGFKGOGJGDGFGJGOGDGIFJGPHCGLHCGJGDGFHKGIDKOECHCJCJDLHAHFHCGFGNGBGHGFHAGBHCGBHEGPGOGFGCGPGOGEDKDDDHFKFPGPGGFPCHFNCJDLDADADACMHKGIDKOHHEGBGOGLHJGBHCGEGCGPHHGMGCHFHDGIDKDFDGFKEKGBHGGBDDDAHAHIAKHMHNAKCFEDDDCFDKDDDEFKGKGFGGGGEFFIFAEJGDGBHDGIHGGJHDGBGHGPGMGGHDGOGPHHHKGIDKOJHBHFGFHCCOGDHDHDHDGJGDGLGNGFGBHEGNGJGOCOGCGJGOGEGEGFGMGMGIGJHCGFHAGJGDHDHCGFGOHEDKDDDGFKEIFEFEFACNDCDADBGGGPHEGPHHGPGMGGEFEOEECAHIGCGPHIDKDFDEFKECEPEEFJGEGJGDGLDLAKHNAKGFHIGJHEDKDDDFFKHGGBHCHDGCGFGBHECHHNCJDLGEGJGFHEDJDJDJDLGBGOGOGFHNHNDMCPFLGJFNCOEMGBGOGHGLGNMCLCHHGJHCGFHEGPHJHDGBGEGEHDHDGFGBGMGBGMGFHIDLAKAJHNGFGDGIGPGOGJGOGFCOGPHCGHDADADFCJHEGPGOHJGKGFHHHDHDGBGOGEGMGFGHHDHCGPGPGGDADADACJCADCDADAHHGJGOGFGHGFGBHCGEGPGHHDGCGPGPHEGHGBHCHJGDHFHEHDHEHJGMGFHEGFGNHAHEGJGPGOCOHIGNGMGDGPGDGLGHGBGOGHCECICHCODFDAHAHIFAGICOEEGNGJHDGDGBGMGBGOGMGPGBGOGEGFHDGLGNGJGMGFHCHJGBGOHFGOGJHIGEGJHDGDCJDLHNAKGEHFHDHEGDGMGJHACJCOAKAKDHDAHAHICNDCDADAEEFGEEHDDHFNDODMHEGBHAGFGEGFGNGPGJCLCLCJHHGBGHGFGFHFHCGPHAGIGJGMGPHAHEHDGIGPGMGFEGEBFBHDGBHDGJGOCNDCDGFEGMGBGCHDHAGFHEHDFFFCEMCAGCHFGMGLGDGPGPGLDLHNANAKEIEFEBEEFLDAFNCJGBGCGCHCGKHFGBGOCIDBDJDIGMGFHDGIHEHHGJGODMCPGJDOHDGPGOHJGHHFHJHDGGHFGDGLHAGJHAGFHMCNAKCBDADADCCJGOGEGPHHFLDBFNDLFLFNDLAKEMGPGHCAHDGBGMHEANAKAJAJGCGBGOGHHEHCGJGNGCGBHEGICJHLANAKDADAHAHIAKHNCJDLGLGPDKOMGGGFGFHDGBGEDOANHDDKCPCPCAFLFNDLHEGPGMGMHAGMHFGHCICJHLAKHLANAKCACOGKHDCHDCDADAHAGEHFGBGMGCGPGBHECOEKFAEHCJDLAKHNHBHFGPHECJDLAKAKCHCJDLAKANAKHNANDCDADBDEDCDADBDFDCDADBDGDCDADBDHDCDADBDIDCDADBDJDCDADCDADCDADCDBDCDADCDCDCDADCDDDCDADCDEDCDADCDFDCDADCDGDCDADCDHDCDADCDIDCDADCDJDCDADDDADCDADDDBDCDADDDCDCDADDDDDCDADDDEDCDADDDFDCDADDDGDCDADDDHDCDADBDDDCDADBDCDCDADBDBDCDADBDADCDADADJDCDADADIDCDADADHDCDADADGDCDADADFDCDADADEDCDADADDDCDADADCDCDADADBDCDADADADBDJDJDJDBDJDJDIDBDJDJDHDBDJDJDGDBDJDJDFDBDJDJDEDBDJDJDDDBDJDJDCDBDJDJDBDBDJDJDADBDJDIDJDBDJDIDIDBDJDIDHDBDJDIDGDBDJDIDFDBDJDIDEDBDJDIDDDBDJDIDCDBDJDIDBDBDJDIDADBDJDHDJDBDJDHDIDBDJDHDHDBDJDHDGDBDJDHDFDBDJDHDEDBDJDHDDDBDJDHDCDBDJDHDBDBDJDHDADBDJDGDJDBDJDGDIDBDJDGDHDBDJDGDGDBDJDGDFDBDJDGDEDBDJDGDDDBDJDGDCDBDJDGDBDBDJDGDADBDJDFDJDBDJDFDIDBDJDFDHDBDJDFDGDBDJDFDFDBDJDFDEDBDJDFDDDBDJDFDCDBDJDFDBDBDJDFDADBDADADADBDADCDEDBDDDJDEDADADADADJDJDJDJGDGPGNGPGNMDKBHDGFHDHEGFGFHDHEGBHAGFHCGPHEGPGEGPGIGBGDGFGDGBGEGBGBMDLBGPGCGJGFGOGEMDKNGBGBHDMDKNHGGJGEGBGDGBHDGPGPHEHCGPGGGPHCGPHDGPGMGPGPHEHCGBGDHFGBGMGEGJGKGPHDGJGEGPGHHCGBGOHEGJHAGPHEGFGNGBGEGFGCGFGBGMGHGPHBHFMDKJGFHDHEGPGOGBGEGBHEHCGFHDHAGPGDGPGDGBHDGBGCGBGKGPHEGPGEGBHDGJGOGPGBGHHFGBHAHFGFHDHFGOGPHDGBGOHEGFGEGJGDGFGMHFGJHDGFGMGMGBGNGBHJGPHKGPGOGBGBGNGPHCHAGJHDGPGPGCHCGBGDGMGJGDGFGMGMGPGEGJGPHDGIGPHCGBGDGBHDGJNALHNALANALNNALANALONALMNBIANALANBIANBIDNBICNALANALNNALFNALPNALONALONBICNALINALHNALNNALONALENALONBICNALONALGNALFNALONALNNALINBIFNAJNNALANALFNALFNALBNBILNALMNBILNAJCNBILNBIBNALONALCNBILNALCNALONAJNNALONALONALBNAJPNALONALLNALINALNNALINAKANAKENAJNNALFNAJMNBILNBICNBILNAJONALNNALINALMNALENALANAJHNALANAJENALANAJNNBIDNAJONALBNBICNALFNAJINALHNALFNALJNALNNBIDNALMNALMNAKCNBILNBIDNALGNJIBNJIKNIKDNJIGNJIFNIKHNJIFNILJNJIDNJIENIKDNJIINILBNIKPNJIKNIKHNJIBNJIJNJIHNJIINJIENJIFNJIENJIDNIKHNJIINJIENJIHNIKINILDNIKHNJIENIKFNJIGNJIHNJIKNIKDNJIKNJICNIKPNJIHNJIENIKLNJIFNIKINJIHNJIENJIINJIENJIKNIKINJIENIKHNJIKNIKINJIDNILENJIKNIKHNJIFNIKDNJIFNJIGNIKKNIKINJIKNJIENJIGNIKNNIKINJIHNJIFNJIFNILENJIINILE",
@@ -36270,7 +36700,7 @@ WebSensorBuiltin(s, f, m, this, args, nt) ==
 WebOrientationSensorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get quaternion" -> IF ~WebIs(s, this, "OrientationSensor") THEN ThrowTypeError(s) ELSE OrientationSensor_get_quaternion(s, this)
-    [] m = "populateMatrix" -> LET r == WebOperation(s, "OrientationSensor", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "interface", name |-> "DOMMatrix"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OrientationSensor_populateMatrix(r.s, Val(r).this, Val(r).args)
+    [] m = "populateMatrix" -> LET r == WebOperation(s, "OrientationSensor", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "interface", name |-> "DOMMatrix"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OrientationSensor_populateMatrix(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"OrientationSensor", m>>)
 WebAbsoluteOrientationSensorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "AbsoluteOrientationSensor", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "OrientationSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE AbsoluteOrientationSensor_new(r.s, Val(r).this, Val(r).args)
@@ -36293,9 +36723,34 @@ WebAmbientLightSensorBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AmbientLightSensor", m>>)
 WebAudioNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get context" -> IF ~WebIs(s, this, "AudioNode") THEN ThrowTypeError(s) ELSE AudioNode_get_context(s, this)
+    [] m = "get numberOfInputs" -> IF ~WebIs(s, this, "AudioNode") THEN ThrowTypeError(s) ELSE AudioNode_get_numberOfInputs(s, this)
+    [] m = "get numberOfOutputs" -> IF ~WebIs(s, this, "AudioNode") THEN ThrowTypeError(s) ELSE AudioNode_get_numberOfOutputs(s, this)
+    [] m = "get channelCount" -> IF ~WebIs(s, this, "AudioNode") THEN ThrowTypeError(s) ELSE AudioNode_get_channelCount(s, this)
+    [] m = "set channelCount" -> IF ~WebIs(s, this, "AudioNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioNode_set_channelCount(r.s, this, Val(r))
+    [] m = "get channelCountMode" -> IF ~WebIs(s, this, "AudioNode") THEN ThrowTypeError(s) ELSE AudioNode_get_channelCountMode(s, this)
+    [] m = "set channelCountMode" -> IF ~WebIs(s, this, "AudioNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "ChannelCountMode"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioNode_set_channelCountMode(r.s, this, Val(r))
+    [] m = "get channelInterpretation" -> IF ~WebIs(s, this, "AudioNode") THEN ThrowTypeError(s) ELSE AudioNode_get_channelInterpretation(s, this)
+    [] m = "set channelInterpretation" -> IF ~WebIs(s, this, "AudioNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "ChannelInterpretation"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioNode_set_channelInterpretation(r.s, this, Val(r))
+    [] m = "connect" -> LET r == WebOperation(s, "AudioNode", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "AudioNode"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>, <<[t |-> [k |-> "interface", name |-> "AudioParam"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioNode_connect(r.s, Val(r).this, Val(r).args)
+    [] m = "disconnect" -> LET r == WebOperation(s, "AudioNode", FALSE, this, args, <<<<>>, <<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "AudioNode"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "AudioNode"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "AudioNode"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "AudioParam"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "AudioParam"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioNode_disconnect(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"AudioNode", m>>)
 WebAnalyserNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"AnalyserNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AnalyserNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "AnalyserOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnalyserNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get fftSize" -> IF ~WebIs(s, this, "AnalyserNode") THEN ThrowTypeError(s) ELSE AnalyserNode_get_fftSize(s, this)
+    [] m = "set fftSize" -> IF ~WebIs(s, this, "AnalyserNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AnalyserNode_set_fftSize(r.s, this, Val(r))
+    [] m = "get frequencyBinCount" -> IF ~WebIs(s, this, "AnalyserNode") THEN ThrowTypeError(s) ELSE AnalyserNode_get_frequencyBinCount(s, this)
+    [] m = "get minDecibels" -> IF ~WebIs(s, this, "AnalyserNode") THEN ThrowTypeError(s) ELSE AnalyserNode_get_minDecibels(s, this)
+    [] m = "set minDecibels" -> IF ~WebIs(s, this, "AnalyserNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AnalyserNode_set_minDecibels(r.s, this, Val(r))
+    [] m = "get maxDecibels" -> IF ~WebIs(s, this, "AnalyserNode") THEN ThrowTypeError(s) ELSE AnalyserNode_get_maxDecibels(s, this)
+    [] m = "set maxDecibels" -> IF ~WebIs(s, this, "AnalyserNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AnalyserNode_set_maxDecibels(r.s, this, Val(r))
+    [] m = "get smoothingTimeConstant" -> IF ~WebIs(s, this, "AnalyserNode") THEN ThrowTypeError(s) ELSE AnalyserNode_get_smoothingTimeConstant(s, this)
+    [] m = "set smoothingTimeConstant" -> IF ~WebIs(s, this, "AnalyserNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AnalyserNode_set_smoothingTimeConstant(r.s, this, Val(r))
+    [] m = "getFloatFrequencyData" -> LET r == WebOperation(s, "AnalyserNode", FALSE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnalyserNode_getFloatFrequencyData(r.s, Val(r).this, Val(r).args)
+    [] m = "getByteFrequencyData" -> LET r == WebOperation(s, "AnalyserNode", FALSE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnalyserNode_getByteFrequencyData(r.s, Val(r).this, Val(r).args)
+    [] m = "getFloatTimeDomainData" -> LET r == WebOperation(s, "AnalyserNode", FALSE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnalyserNode_getFloatTimeDomainData(r.s, Val(r).this, Val(r).args)
+    [] m = "getByteTimeDomainData" -> LET r == WebOperation(s, "AnalyserNode", FALSE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnalyserNode_getByteTimeDomainData(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"AnalyserNode", m>>)
 WebAnimationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "Animation", args, nt, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "AnimationEffect"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "AnimationTimeline"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Animation_new(r.s, Val(r).this, Val(r).args)
     [] m = "get id" -> IF ~WebIs(s, this, "Animation") THEN ThrowTypeError(s) ELSE Animation_get_id(s, this)
@@ -36439,24 +36894,83 @@ WebAttributionAggregationServicesBuiltin(s, f, m, this, args, nt) ==
     [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "AttributionAggregationServices", "maplike", m, args, [k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "AttributionAggregationService"])
     [] OTHER -> WebStop(<<"AttributionAggregationServices", m>>)
 WebAudioBufferBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"AudioBuffer", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AudioBuffer", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "AudioBufferOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioBuffer_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get sampleRate" -> IF ~WebIs(s, this, "AudioBuffer") THEN ThrowTypeError(s) ELSE AudioBuffer_get_sampleRate(s, this)
+    [] m = "get length" -> IF ~WebIs(s, this, "AudioBuffer") THEN ThrowTypeError(s) ELSE AudioBuffer_get_length(s, this)
+    [] m = "get duration" -> IF ~WebIs(s, this, "AudioBuffer") THEN ThrowTypeError(s) ELSE AudioBuffer_get_duration(s, this)
+    [] m = "get numberOfChannels" -> IF ~WebIs(s, this, "AudioBuffer") THEN ThrowTypeError(s) ELSE AudioBuffer_get_numberOfChannels(s, this)
+    [] m = "getChannelData" -> LET r == WebOperation(s, "AudioBuffer", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioBuffer_getChannelData(r.s, Val(r).this, Val(r).args)
+    [] m = "copyFromChannel" -> LET r == WebOperation(s, "AudioBuffer", FALSE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioBuffer_copyFromChannel(r.s, Val(r).this, Val(r).args)
+    [] m = "copyToChannel" -> LET r == WebOperation(s, "AudioBuffer", FALSE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioBuffer_copyToChannel(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"AudioBuffer", m>>)
 WebAudioScheduledSourceNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onended" -> IF ~WebIs(s, this, "AudioScheduledSourceNode") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("ended"))
     [] m = "set onended" -> IF ~WebIs(s, this, "AudioScheduledSourceNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("ended"), Val(r))
+    [] m = "start" -> LET r == WebOperation(s, "AudioScheduledSourceNode", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioScheduledSourceNode_start(r.s, Val(r).this, Val(r).args)
+    [] m = "stop" -> LET r == WebOperation(s, "AudioScheduledSourceNode", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioScheduledSourceNode_stop(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"AudioScheduledSourceNode", m>>)
 WebAudioBufferSourceNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"AudioBufferSourceNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AudioBufferSourceNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "AudioBufferSourceOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioBufferSourceNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get buffer" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).buffer)
+    [] m = "set buffer" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "AudioBuffer"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioBufferSourceNode_set_buffer(r.s, this, Val(r))
+    [] m = "get playbackRate" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE AudioBufferSourceNode_get_playbackRate(s, this)
+    [] m = "get detune" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE AudioBufferSourceNode_get_detune(s, this)
+    [] m = "get loop" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).loop)
+    [] m = "set loop" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioBufferSourceNode_set_loop(r.s, this, Val(r))
+    [] m = "get loopStart" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).loopStart)
+    [] m = "set loopStart" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioBufferSourceNode_set_loopStart(r.s, this, Val(r))
+    [] m = "get loopEnd" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).loopEnd)
+    [] m = "set loopEnd" -> IF ~WebIs(s, this, "AudioBufferSourceNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioBufferSourceNode_set_loopEnd(r.s, this, Val(r))
+    [] m = "start" -> LET r == WebOperation(s, "AudioBufferSourceNode", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioBufferSourceNode_start(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"AudioBufferSourceNode", m>>)
 WebBaseAudioContextBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get destination" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).destination)
+    [] m = "get sampleRate" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE BaseAudioContext_get_sampleRate(s, this)
+    [] m = "get currentTime" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE BaseAudioContext_get_currentTime(s, this)
+    [] m = "get listener" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).listener)
+    [] m = "get state" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE BaseAudioContext_get_state(s, this)
+    [] m = "get renderQuantumSize" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE BaseAudioContext_get_renderQuantumSize(s, this)
+    [] m = "get audioWorklet" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE BaseAudioContext_get_audioWorklet(s, this)
     [] m = "get onstatechange" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
+    [] m = "createAnalyser" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createAnalyser(r.s, Val(r).this, Val(r).args)
+    [] m = "createBiquadFilter" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createBiquadFilter(r.s, Val(r).this, Val(r).args)
+    [] m = "createBuffer" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "createBufferSource" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createBufferSource(r.s, Val(r).this, Val(r).args)
+    [] m = "createChannelMerger" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(6)]>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createChannelMerger(r.s, Val(r).this, Val(r).args)
+    [] m = "createChannelSplitter" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(6)]>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createChannelSplitter(r.s, Val(r).this, Val(r).args)
+    [] m = "createConstantSource" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createConstantSource(r.s, Val(r).this, Val(r).args)
+    [] m = "createConvolver" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createConvolver(r.s, Val(r).this, Val(r).args)
+    [] m = "createDelay" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(1)]>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createDelay(r.s, Val(r).this, Val(r).args)
+    [] m = "createDynamicsCompressor" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createDynamicsCompressor(r.s, Val(r).this, Val(r).args)
+    [] m = "createGain" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createGain(r.s, Val(r).this, Val(r).args)
+    [] m = "createIIRFilter" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createIIRFilter(r.s, Val(r).this, Val(r).args)
+    [] m = "createOscillator" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createOscillator(r.s, Val(r).this, Val(r).args)
+    [] m = "createPanner" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createPanner(r.s, Val(r).this, Val(r).args)
+    [] m = "createPeriodicWave" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PeriodicWaveConstraints"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createPeriodicWave(r.s, Val(r).this, Val(r).args)
+    [] m = "createScriptProcessor" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(2)], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(2)]>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createScriptProcessor(r.s, Val(r).this, Val(r).args)
+    [] m = "createStereoPanner" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createStereoPanner(r.s, Val(r).this, Val(r).args)
+    [] m = "createWaveShaper" -> LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_createWaveShaper(r.s, Val(r).this, Val(r).args)
+    [] m = "decodeAudioData" -> WebPromise(LET r == WebOperation(s, "BaseAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BaseAudioContext_decodeAudioData(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"BaseAudioContext", m>>)
 WebAudioContextBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onsinkchange" -> IF ~WebIs(s, this, "AudioContext") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("sinkchange"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AudioContext", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "AudioContextOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get baseLatency" -> IF ~WebIs(s, this, "AudioContext") THEN ThrowTypeError(s) ELSE AudioContext_get_baseLatency(s, this)
+    [] m = "get outputLatency" -> IF ~WebIs(s, this, "AudioContext") THEN ThrowTypeError(s) ELSE AudioContext_get_outputLatency(s, this)
+    [] m = "get sinkId" -> IF ~WebIs(s, this, "AudioContext") THEN ThrowTypeError(s) ELSE AudioContext_get_sinkId(s, this)
+    [] m = "get onsinkchange" -> IF ~WebIs(s, this, "AudioContext") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("sinkchange"))
     [] m = "set onsinkchange" -> IF ~WebIs(s, this, "AudioContext") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("sinkchange"), Val(r))
     [] m = "get onerror" -> IF ~WebIs(s, this, "AudioContext") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
     [] m = "set onerror" -> IF ~WebIs(s, this, "AudioContext") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
+    [] m = "get playbackStats" -> IF ~WebIs(s, this, "AudioContext") THEN ThrowTypeError(s) ELSE AudioContext_get_playbackStats(s, this)
+    [] m = "getOutputTimestamp" -> LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_getOutputTimestamp(r.s, Val(r).this, Val(r).args)
+    [] m = "resume" -> WebPromise(LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_resume(r.s, Val(r).this, Val(r).args))
+    [] m = "suspend" -> WebPromise(LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_suspend(r.s, Val(r).this, Val(r).args))
+    [] m = "close" -> WebPromise(LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_close(r.s, Val(r).this, Val(r).args))
+    [] m = "setSinkId" -> WebPromise(LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "AudioSinkOptions"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_setSinkId(r.s, Val(r).this, Val(r).args))
+    [] m = "createMediaElementSource" -> LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "HTMLMediaElement"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_createMediaElementSource(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"AudioContext", m>>)
 WebAudioDataBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"AudioData", m>>)
@@ -36466,6 +36980,7 @@ WebAudioDecoderBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AudioDecoder", m>>)
 WebAudioDestinationNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get maxChannelCount" -> IF ~WebIs(s, this, "AudioDestinationNode") THEN ThrowTypeError(s) ELSE AudioDestinationNode_get_maxChannelCount(s, this)
     [] OTHER -> WebStop(<<"AudioDestinationNode", m>>)
 WebAudioEncoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get ondequeue" -> IF ~WebIs(s, this, "AudioEncoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
@@ -36473,9 +36988,34 @@ WebAudioEncoderBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AudioEncoder", m>>)
 WebAudioListenerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get positionX" -> IF ~WebIs(s, this, "AudioListener") THEN ThrowTypeError(s) ELSE AudioListener_get_positionX(s, this)
+    [] m = "get positionY" -> IF ~WebIs(s, this, "AudioListener") THEN ThrowTypeError(s) ELSE AudioListener_get_positionY(s, this)
+    [] m = "get positionZ" -> IF ~WebIs(s, this, "AudioListener") THEN ThrowTypeError(s) ELSE AudioListener_get_positionZ(s, this)
+    [] m = "get forwardX" -> IF ~WebIs(s, this, "AudioListener") THEN ThrowTypeError(s) ELSE AudioListener_get_forwardX(s, this)
+    [] m = "get forwardY" -> IF ~WebIs(s, this, "AudioListener") THEN ThrowTypeError(s) ELSE AudioListener_get_forwardY(s, this)
+    [] m = "get forwardZ" -> IF ~WebIs(s, this, "AudioListener") THEN ThrowTypeError(s) ELSE AudioListener_get_forwardZ(s, this)
+    [] m = "get upX" -> IF ~WebIs(s, this, "AudioListener") THEN ThrowTypeError(s) ELSE AudioListener_get_upX(s, this)
+    [] m = "get upY" -> IF ~WebIs(s, this, "AudioListener") THEN ThrowTypeError(s) ELSE AudioListener_get_upY(s, this)
+    [] m = "get upZ" -> IF ~WebIs(s, this, "AudioListener") THEN ThrowTypeError(s) ELSE AudioListener_get_upZ(s, this)
+    [] m = "setPosition" -> LET r == WebOperation(s, "AudioListener", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioListener_setPosition(r.s, Val(r).this, Val(r).args)
+    [] m = "setOrientation" -> LET r == WebOperation(s, "AudioListener", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioListener_setOrientation(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"AudioListener", m>>)
 WebAudioParamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get value" -> IF ~WebIs(s, this, "AudioParam") THEN ThrowTypeError(s) ELSE AudioParam_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "AudioParam") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioParam_set_value(r.s, this, Val(r))
+    [] m = "get automationRate" -> IF ~WebIs(s, this, "AudioParam") THEN ThrowTypeError(s) ELSE AudioParam_get_automationRate(s, this)
+    [] m = "set automationRate" -> IF ~WebIs(s, this, "AudioParam") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "AutomationRate"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioParam_set_automationRate(r.s, this, Val(r))
+    [] m = "get defaultValue" -> IF ~WebIs(s, this, "AudioParam") THEN ThrowTypeError(s) ELSE AudioParam_get_defaultValue(s, this)
+    [] m = "get minValue" -> IF ~WebIs(s, this, "AudioParam") THEN ThrowTypeError(s) ELSE AudioParam_get_minValue(s, this)
+    [] m = "get maxValue" -> IF ~WebIs(s, this, "AudioParam") THEN ThrowTypeError(s) ELSE AudioParam_get_maxValue(s, this)
+    [] m = "setValueAtTime" -> LET r == WebOperation(s, "AudioParam", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioParam_setValueAtTime(r.s, Val(r).this, Val(r).args)
+    [] m = "linearRampToValueAtTime" -> LET r == WebOperation(s, "AudioParam", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioParam_linearRampToValueAtTime(r.s, Val(r).this, Val(r).args)
+    [] m = "exponentialRampToValueAtTime" -> LET r == WebOperation(s, "AudioParam", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioParam_exponentialRampToValueAtTime(r.s, Val(r).this, Val(r).args)
+    [] m = "setTargetAtTime" -> LET r == WebOperation(s, "AudioParam", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioParam_setTargetAtTime(r.s, Val(r).this, Val(r).args)
+    [] m = "setValueCurveAtTime" -> LET r == WebOperation(s, "AudioParam", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioParam_setValueCurveAtTime(r.s, Val(r).this, Val(r).args)
+    [] m = "cancelScheduledValues" -> LET r == WebOperation(s, "AudioParam", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioParam_cancelScheduledValues(r.s, Val(r).this, Val(r).args)
+    [] m = "cancelAndHoldAtTime" -> LET r == WebOperation(s, "AudioParam", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioParam_cancelAndHoldAtTime(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"AudioParam", m>>)
 WebAudioParamMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -36483,13 +37023,20 @@ WebAudioParamMapBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AudioParamMap", m>>)
 WebAudioPlaybackStatsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get underrunDuration" -> IF ~WebIs(s, this, "AudioPlaybackStats") THEN ThrowTypeError(s) ELSE AudioPlaybackStats_get_underrunDuration(s, this)
+    [] m = "get underrunEvents" -> IF ~WebIs(s, this, "AudioPlaybackStats") THEN ThrowTypeError(s) ELSE AudioPlaybackStats_get_underrunEvents(s, this)
+    [] m = "get totalDuration" -> IF ~WebIs(s, this, "AudioPlaybackStats") THEN ThrowTypeError(s) ELSE AudioPlaybackStats_get_totalDuration(s, this)
+    [] m = "get averageLatency" -> IF ~WebIs(s, this, "AudioPlaybackStats") THEN ThrowTypeError(s) ELSE AudioPlaybackStats_get_averageLatency(s, this)
+    [] m = "get minimumLatency" -> IF ~WebIs(s, this, "AudioPlaybackStats") THEN ThrowTypeError(s) ELSE AudioPlaybackStats_get_minimumLatency(s, this)
+    [] m = "get maximumLatency" -> IF ~WebIs(s, this, "AudioPlaybackStats") THEN ThrowTypeError(s) ELSE AudioPlaybackStats_get_maximumLatency(s, this)
+    [] m = "resetLatency" -> LET r == WebOperation(s, "AudioPlaybackStats", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioPlaybackStats_resetLatency(r.s, Val(r).this, Val(r).args)
     [] m = "toJSON" -> IF ~WebIs(s, this, "AudioPlaybackStats") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("underrunDuration"), SV("underrunEvents"), SV("totalDuration"), SV("averageLatency"), SV("minimumLatency"), SV("maximumLatency")>>)
     [] OTHER -> WebStop(<<"AudioPlaybackStats", m>>)
 WebAudioProcessingEventBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AudioProcessingEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "AudioProcessingEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
-    [] m = "get playbackTime" -> IF ~WebIs(s, this, "AudioProcessingEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "playbackTime", Null)
-    [] m = "get inputBuffer" -> IF ~WebIs(s, this, "AudioProcessingEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "inputBuffer", Null)
-    [] m = "get outputBuffer" -> IF ~WebIs(s, this, "AudioProcessingEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "outputBuffer", Null)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AudioProcessingEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "AudioProcessingEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioProcessingEvent_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get playbackTime" -> IF ~WebIs(s, this, "AudioProcessingEvent") THEN ThrowTypeError(s) ELSE AudioProcessingEvent_get_playbackTime(s, this)
+    [] m = "get inputBuffer" -> IF ~WebIs(s, this, "AudioProcessingEvent") THEN ThrowTypeError(s) ELSE AudioProcessingEvent_get_inputBuffer(s, this)
+    [] m = "get outputBuffer" -> IF ~WebIs(s, this, "AudioProcessingEvent") THEN ThrowTypeError(s) ELSE AudioProcessingEvent_get_outputBuffer(s, this)
     [] OTHER -> WebStop(<<"AudioProcessingEvent", m>>)
 WebAudioSessionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -36501,6 +37048,7 @@ WebAudioSessionBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AudioSession", m>>)
 WebAudioSinkInfoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "AudioSinkInfo") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).type)
     [] OTHER -> WebStop(<<"AudioSinkInfo", m>>)
 WebAudioTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -36528,9 +37076,13 @@ WebWorkletBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Worklet", m>>)
 WebAudioWorkletBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get port" -> IF ~WebIs(s, this, "AudioWorklet") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).port)
     [] OTHER -> WebStop(<<"AudioWorklet", m>>)
 WebAudioWorkletNodeBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onprocessorerror" -> IF ~WebIs(s, this, "AudioWorkletNode") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("processorerror"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AudioWorkletNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "AudioWorkletNodeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioWorkletNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get parameters" -> IF ~WebIs(s, this, "AudioWorkletNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).parameters)
+    [] m = "get port" -> IF ~WebIs(s, this, "AudioWorkletNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).port)
+    [] m = "get onprocessorerror" -> IF ~WebIs(s, this, "AudioWorkletNode") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("processorerror"))
     [] m = "set onprocessorerror" -> IF ~WebIs(s, this, "AudioWorkletNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("processorerror"), Val(r))
     [] OTHER -> WebStop(<<"AudioWorkletNode", m>>)
 WebAuthenticatorResponseBuiltin(s, f, m, this, args, nt) ==
@@ -36583,9 +37135,17 @@ WebBeforeUnloadEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "set returnValue" -> IF ~WebIs(s, this, "BeforeUnloadEvent") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE BeforeUnloadEvent_set_returnValue(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"BeforeUnloadEvent", m>>)
 WebBiquadFilterNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"BiquadFilterNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "BiquadFilterNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BiquadFilterOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BiquadFilterNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get type" -> IF ~WebIs(s, this, "BiquadFilterNode") THEN ThrowTypeError(s) ELSE BiquadFilterNode_get_type(s, this)
+    [] m = "set type" -> IF ~WebIs(s, this, "BiquadFilterNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "BiquadFilterType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE BiquadFilterNode_set_type(r.s, this, Val(r))
+    [] m = "get frequency" -> IF ~WebIs(s, this, "BiquadFilterNode") THEN ThrowTypeError(s) ELSE BiquadFilterNode_get_frequency(s, this)
+    [] m = "get detune" -> IF ~WebIs(s, this, "BiquadFilterNode") THEN ThrowTypeError(s) ELSE BiquadFilterNode_get_detune(s, this)
+    [] m = "get Q" -> IF ~WebIs(s, this, "BiquadFilterNode") THEN ThrowTypeError(s) ELSE BiquadFilterNode_get_Q(s, this)
+    [] m = "get gain" -> IF ~WebIs(s, this, "BiquadFilterNode") THEN ThrowTypeError(s) ELSE BiquadFilterNode_get_gain(s, this)
+    [] m = "getFrequencyResponse" -> LET r == WebOperation(s, "BiquadFilterNode", FALSE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BiquadFilterNode_getFrequencyResponse(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"BiquadFilterNode", m>>)
 WebBlobBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Blob", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BlobPropertyBag"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Blob_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Blob", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BlobPropertyBag"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Blob_new(r.s, Val(r).this, Val(r).args)
     [] m = "get size" -> IF ~WebIs(s, this, "Blob") THEN ThrowTypeError(s) ELSE Blob_get_size(s, this)
     [] m = "get type" -> IF ~WebIs(s, this, "Blob") THEN ThrowTypeError(s) ELSE Blob_get_type(s, this)
     [] m = "slice" -> LET r == WebOperation(s, "Blob", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "clamp"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> TRUE, mode |-> "clamp"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Blob_slice(r.s, Val(r).this, Val(r).args)
@@ -36684,7 +37244,7 @@ WebBluetoothManufacturerDataFilterBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"BluetoothManufacturerDataFilter", m>>)
 WebBluetoothManufacturerDataMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothManufacturerDataMap", "maplike", m, args, [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], [k |-> "buffer", name |-> "DataView"])
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothManufacturerDataMap", "maplike", m, args, [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE])
     [] OTHER -> WebStop(<<"BluetoothManufacturerDataMap", m>>)
 WebBluetoothPermissionResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -36719,7 +37279,7 @@ WebBluetoothServiceDataFilterBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"BluetoothServiceDataFilter", m>>)
 WebBluetoothServiceDataMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothServiceDataMap", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "buffer", name |-> "DataView"])
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothServiceDataMap", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE])
     [] OTHER -> WebStop(<<"BluetoothServiceDataMap", m>>)
 WebBluetoothUUIDBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -37835,9 +38395,11 @@ WebCaretPositionBuiltin(s, f, m, this, args, nt) ==
     [] m = "getClientRect" -> LET r == WebOperation(s, "CaretPosition", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CaretPosition_getClientRect(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CaretPosition", m>>)
 WebChannelMergerNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ChannelMergerNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ChannelMergerNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ChannelMergerOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ChannelMergerNode_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"ChannelMergerNode", m>>)
 WebChannelSplitterNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ChannelSplitterNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ChannelSplitterNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ChannelSplitterOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ChannelSplitterNode_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"ChannelSplitterNode", m>>)
 WebChapterInformationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get title" -> IF ~WebIs(s, this, "ChapterInformation") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).title)
@@ -37915,7 +38477,9 @@ WebCompressionStreamBuiltin(s, f, m, this, args, nt) ==
     [] m = "get writable" -> IF ~WebIs(s, this, "CompressionStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_writable(s, this)
     [] OTHER -> WebStop(<<"CompressionStream", m>>)
 WebConstantSourceNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ConstantSourceNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ConstantSourceNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ConstantSourceOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ConstantSourceNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get offset" -> IF ~WebIs(s, this, "ConstantSourceNode") THEN ThrowTypeError(s) ELSE ConstantSourceNode_get_offset(s, this)
+    [] OTHER -> WebStop(<<"ConstantSourceNode", m>>)
 WebContactAddressBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "toJSON" -> IF ~WebIs(s, this, "ContactAddress") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("city"), SV("country"), SV("dependentLocality"), SV("organization"), SV("phone"), SV("postalCode"), SV("recipient"), SV("region"), SV("sortingCode"), SV("addressLine")>>)
@@ -37949,7 +38513,12 @@ WebContentfulPaintBuiltin(s, f, m, this, args, nt) ==
     [] m = "toJSON" -> IF ~WebIs(s, this, "ContentfulPaint") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("loadTime"), SV("size"), SV("naturalWidth"), SV("naturalHeight"), SV("id"), SV("url"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"ContentfulPaint", m>>)
 WebConvolverNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ConvolverNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ConvolverNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ConvolverOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ConvolverNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get buffer" -> IF ~WebIs(s, this, "ConvolverNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).buffer)
+    [] m = "set buffer" -> IF ~WebIs(s, this, "ConvolverNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "AudioBuffer"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE ConvolverNode_set_buffer(r.s, this, Val(r))
+    [] m = "get normalize" -> IF ~WebIs(s, this, "ConvolverNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).normalize)
+    [] m = "set normalize" -> IF ~WebIs(s, this, "ConvolverNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE ConvolverNode_set_normalize(r.s, this, Val(r))
+    [] OTHER -> WebStop(<<"ConvolverNode", m>>)
 WebCookieChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CookieChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CookieChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get changed" -> IF ~WebIs(s, this, "CookieChangeEvent") THEN ThrowTypeError(s) ELSE CookieChangeEvent_get_changed(s, this)
@@ -37992,7 +38561,7 @@ WebCrossOriginStorageManagerBuiltin(s, f, m, this, args, nt) ==
 WebCryptoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get subtle" -> IF ~WebIs(s, this, "Crypto") THEN ThrowTypeError(s) ELSE Crypto_get_subtle(s, this)
-    [] m = "getRandomValues" -> LET r == WebOperation(s, "Crypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Crypto_getRandomValues(r.s, Val(r).this, Val(r).args)
+    [] m = "getRandomValues" -> LET r == WebOperation(s, "Crypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Crypto_getRandomValues(r.s, Val(r).this, Val(r).args)
     [] m = "randomUUID" -> LET r == WebOperation(s, "Crypto", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Crypto_randomUUID(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Crypto", m>>)
 WebCryptoKeyBuiltin(s, f, m, this, args, nt) ==
@@ -38078,8 +38647,8 @@ WebDOMMatrixReadOnlyBuiltin(s, f, m, this, args, nt) ==
     [] m = "toString" -> LET r == WebOperation(s, "DOMMatrixReadOnly", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrixReadOnly_toString(r.s, Val(r).this, Val(r).args)
     [] m = "toJSON" -> IF ~WebIs(s, this, "DOMMatrixReadOnly") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("a"), SV("b"), SV("c"), SV("d"), SV("e"), SV("f"), SV("m11"), SV("m12"), SV("m13"), SV("m14"), SV("m21"), SV("m22"), SV("m23"), SV("m24"), SV("m31"), SV("m32"), SV("m33"), SV("m34"), SV("m41"), SV("m42"), SV("m43"), SV("m44"), SV("is2D"), SV("isIdentity")>>)
     [] m = "static fromMatrix" -> LET r == WebOperation(s, "DOMMatrixReadOnly", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMMatrixInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrixReadOnly_fromMatrix(r.s, Val(r).this, Val(r).args)
-    [] m = "static fromFloat32Array" -> LET r == WebOperation(s, "DOMMatrixReadOnly", TRUE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrixReadOnly_fromFloat32Array(r.s, Val(r).this, Val(r).args)
-    [] m = "static fromFloat64Array" -> LET r == WebOperation(s, "DOMMatrixReadOnly", TRUE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float64Array"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrixReadOnly_fromFloat64Array(r.s, Val(r).this, Val(r).args)
+    [] m = "static fromFloat32Array" -> LET r == WebOperation(s, "DOMMatrixReadOnly", TRUE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrixReadOnly_fromFloat32Array(r.s, Val(r).this, Val(r).args)
+    [] m = "static fromFloat64Array" -> LET r == WebOperation(s, "DOMMatrixReadOnly", TRUE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrixReadOnly_fromFloat64Array(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"DOMMatrixReadOnly", m>>)
 WebDOMMatrixBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DOMMatrix", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "sequence", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]]>>], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrix_new(r.s, Val(r).this, Val(r).args)
@@ -38140,8 +38709,8 @@ WebDOMMatrixBuiltin(s, f, m, this, args, nt) ==
     [] m = "invertSelf" -> LET r == WebOperation(s, "DOMMatrix", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrix_invertSelf(r.s, Val(r).this, Val(r).args)
     [] m = "setMatrixValue" -> LET r == WebOperation(s, "DOMMatrix", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrix_setMatrixValue(r.s, Val(r).this, Val(r).args)
     [] m = "static fromMatrix" -> LET r == WebOperation(s, "DOMMatrix", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMMatrixInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrix_fromMatrix(r.s, Val(r).this, Val(r).args)
-    [] m = "static fromFloat32Array" -> LET r == WebOperation(s, "DOMMatrix", TRUE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrix_fromFloat32Array(r.s, Val(r).this, Val(r).args)
-    [] m = "static fromFloat64Array" -> LET r == WebOperation(s, "DOMMatrix", TRUE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float64Array"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrix_fromFloat64Array(r.s, Val(r).this, Val(r).args)
+    [] m = "static fromFloat32Array" -> LET r == WebOperation(s, "DOMMatrix", TRUE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrix_fromFloat32Array(r.s, Val(r).this, Val(r).args)
+    [] m = "static fromFloat64Array" -> LET r == WebOperation(s, "DOMMatrix", TRUE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMMatrix_fromFloat64Array(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"DOMMatrix", m>>)
 WebDOMParserBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DOMParser", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMParser_new(r.s, Val(r).this, Val(r).args)
@@ -38286,7 +38855,9 @@ WebDecompressionStreamBuiltin(s, f, m, this, args, nt) ==
     [] m = "get writable" -> IF ~WebIs(s, this, "DecompressionStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_writable(s, this)
     [] OTHER -> WebStop(<<"DecompressionStream", m>>)
 WebDelayNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"DelayNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "DelayNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DelayOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE DelayNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get delayTime" -> IF ~WebIs(s, this, "DelayNode") THEN ThrowTypeError(s) ELSE DelayNode_get_delayTime(s, this)
+    [] OTHER -> WebStop(<<"DelayNode", m>>)
 WebDelegatedInkTrailPresenterBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"DelegatedInkTrailPresenter", m>>)
@@ -38768,7 +39339,15 @@ WebDragEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get dataTransfer" -> IF ~WebIs(s, this, "DragEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "dataTransfer", Null)
     [] OTHER -> WebStop(<<"DragEvent", m>>)
 WebDynamicsCompressorNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"DynamicsCompressorNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "DynamicsCompressorNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DynamicsCompressorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE DynamicsCompressorNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get threshold" -> IF ~WebIs(s, this, "DynamicsCompressorNode") THEN ThrowTypeError(s) ELSE DynamicsCompressorNode_get_threshold(s, this)
+    [] m = "get knee" -> IF ~WebIs(s, this, "DynamicsCompressorNode") THEN ThrowTypeError(s) ELSE DynamicsCompressorNode_get_knee(s, this)
+    [] m = "get ratio" -> IF ~WebIs(s, this, "DynamicsCompressorNode") THEN ThrowTypeError(s) ELSE DynamicsCompressorNode_get_ratio(s, this)
+    [] m = "get reduction" -> IF ~WebIs(s, this, "DynamicsCompressorNode") THEN ThrowTypeError(s) ELSE DynamicsCompressorNode_get_reduction(s, this)
+    [] m = "get attack" -> IF ~WebIs(s, this, "DynamicsCompressorNode") THEN ThrowTypeError(s) ELSE DynamicsCompressorNode_get_attack(s, this)
+    [] m = "get release" -> IF ~WebIs(s, this, "DynamicsCompressorNode") THEN ThrowTypeError(s) ELSE DynamicsCompressorNode_get_release(s, this)
+    [] m = "get makeupGain" -> IF ~WebIs(s, this, "DynamicsCompressorNode") THEN ThrowTypeError(s) ELSE DynamicsCompressorNode_get_makeupGain(s, this)
+    [] OTHER -> WebStop(<<"DynamicsCompressorNode", m>>)
 WebEXT_blend_minmaxBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"EXT_blend_minmax", m>>)
@@ -39245,7 +39824,7 @@ WebFetchLaterResultBuiltin(s, f, m, this, args, nt) ==
     [] m = "get activated" -> IF ~WebIs(s, this, "FetchLaterResult") THEN ThrowTypeError(s) ELSE FetchLaterResult_get_activated(s, this)
     [] OTHER -> WebStop(<<"FetchLaterResult", m>>)
 WebFileBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "File", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FilePropertyBag"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE File_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "File", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FilePropertyBag"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE File_new(r.s, Val(r).this, Val(r).args)
     [] m = "get name" -> IF ~WebIs(s, this, "File") THEN ThrowTypeError(s) ELSE File_get_name(s, this)
     [] m = "get lastModified" -> IF ~WebIs(s, this, "File") THEN ThrowTypeError(s) ELSE File_get_lastModified(s, this)
     [] m = "get webkitRelativePath" -> IF ~WebIs(s, this, "File") THEN ThrowTypeError(s) ELSE File_get_webkitRelativePath(s, this)
@@ -39335,7 +39914,7 @@ WebWritableStreamBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"WritableStream", m>>)
 WebFileSystemWritableFileStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "write" -> WebPromise(LET r == WebOperation(s, "FileSystemWritableFileStream", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "WriteParams"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemWritableFileStream_write(r.s, Val(r).this, Val(r).args))
+    [] m = "write" -> WebPromise(LET r == WebOperation(s, "FileSystemWritableFileStream", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "WriteParams"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemWritableFileStream_write(r.s, Val(r).this, Val(r).args))
     [] m = "seek" -> WebPromise(LET r == WebOperation(s, "FileSystemWritableFileStream", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemWritableFileStream_seek(r.s, Val(r).this, Val(r).args))
     [] m = "truncate" -> WebPromise(LET r == WebOperation(s, "FileSystemWritableFileStream", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemWritableFileStream_truncate(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"FileSystemWritableFileStream", m>>)
@@ -39350,7 +39929,7 @@ WebFontDataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"FontData", m>>)
 WebFontFaceBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "FontFace", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FontFaceDescriptors"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FontFace_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "FontFace", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FontFaceDescriptors"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FontFace_new(r.s, Val(r).this, Val(r).args)
     [] m = "get family" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_family(s, this)
     [] m = "set family" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_family(r.s, this, Val(r))
     [] m = "get style" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_style(s, this)
@@ -39568,7 +40147,9 @@ WebGPUUncapturedErrorEventBuiltin(s, f, m, this, args, nt) ==
 WebGPUValidationErrorBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"GPUValidationError", m>>)
 WebGainNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"GainNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "GainNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GainOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GainNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get gain" -> IF ~WebIs(s, this, "GainNode") THEN ThrowTypeError(s) ELSE GainNode_get_gain(s, this)
+    [] OTHER -> WebStop(<<"GainNode", m>>)
 WebGamepadBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"Gamepad", m>>)
@@ -41586,7 +42167,9 @@ WebIDBVersionChangeEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get newVersion" -> IF ~WebIs(s, this, "IDBVersionChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "newVersion", Null)
     [] OTHER -> WebStop(<<"IDBVersionChangeEvent", m>>)
 WebIIRFilterNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"IIRFilterNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "IIRFilterNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "IIRFilterOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE IIRFilterNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "getFrequencyResponse" -> LET r == WebOperation(s, "IIRFilterNode", FALSE, this, args, <<<<[t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE IIRFilterNode_getFrequencyResponse(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"IIRFilterNode", m>>)
 WebIdentityCredentialBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"IdentityCredential", m>>)
@@ -41623,7 +42206,7 @@ WebImageBitmapRenderingContextBuiltin(s, f, m, this, args, nt) ==
 WebImageCaptureBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"ImageCapture", m>>)
 WebImageDataBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ImageData", args, nt, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "Float16Array"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageData_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ImageData", args, nt, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageData_new(r.s, Val(r).this, Val(r).args)
     [] m = "get width" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE ImageData_get_width(s, this)
     [] m = "get height" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE ImageData_get_height(s, this)
     [] m = "get data" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).data)
@@ -42190,7 +42773,9 @@ WebMediaDevicesBuiltin(s, f, m, this, args, nt) ==
     [] m = "set oncaptureaction" -> IF ~WebIs(s, this, "MediaDevices") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("captureaction"), Val(r))
     [] OTHER -> WebStop(<<"MediaDevices", m>>)
 WebMediaElementAudioSourceNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"MediaElementAudioSourceNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaElementAudioSourceNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "AudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaElementAudioSourceOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaElementAudioSourceNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get mediaElement" -> IF ~WebIs(s, this, "MediaElementAudioSourceNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).mediaElement)
+    [] OTHER -> WebStop(<<"MediaElementAudioSourceNode", m>>)
 WebMediaEncryptedEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaEncryptedEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaEncryptedEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get initDataType" -> IF ~WebIs(s, this, "MediaEncryptedEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "initDataType", Null)
@@ -42359,7 +42944,7 @@ WebModelContextBuiltin(s, f, m, this, args, nt) ==
     [] m = "set ontoolchange" -> IF ~WebIs(s, this, "ModelContext") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("toolchange"), Val(r))
     [] OTHER -> WebStop(<<"ModelContext", m>>)
 WebModuleBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Module", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Module_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Module", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> TRUE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> TRUE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> TRUE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Module_new(r.s, Val(r).this, Val(r).args)
     [] m = "static exports" -> LET r == WebOperation(s, "Module", TRUE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Module_exports(r.s, Val(r).this, Val(r).args)
     [] m = "static imports" -> LET r == WebOperation(s, "Module", TRUE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Module_imports(r.s, Val(r).this, Val(r).args)
     [] m = "static customSections" -> LET r == WebOperation(s, "Module", TRUE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Module_customSections(r.s, Val(r).this, Val(r).args)
@@ -42393,7 +42978,7 @@ WebNDEFReaderBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onreadingerror" -> IF ~WebIs(s, this, "NDEFReader") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("readingerror"))
     [] m = "set onreadingerror" -> IF ~WebIs(s, this, "NDEFReader") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("readingerror"), Val(r))
     [] m = "scan" -> WebPromise(LET r == WebOperation(s, "NDEFReader", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "NDEFScanOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFReader_scan(r.s, Val(r).this, Val(r).args))
-    [] m = "write" -> WebPromise(LET r == WebOperation(s, "NDEFReader", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "dictionary", name |-> "NDEFMessageInit"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "NDEFWriteOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFReader_write(r.s, Val(r).this, Val(r).args))
+    [] m = "write" -> WebPromise(LET r == WebOperation(s, "NDEFReader", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "dictionary", name |-> "NDEFMessageInit"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "NDEFWriteOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFReader_write(r.s, Val(r).this, Val(r).args))
     [] m = "makeReadOnly" -> WebPromise(LET r == WebOperation(s, "NDEFReader", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "NDEFMakeReadOnlyOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFReader_makeReadOnly(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"NDEFReader", m>>)
 WebNDEFReadingEventBuiltin(s, f, m, this, args, nt) ==
@@ -42677,12 +43262,18 @@ WebObservableBuiltin(s, f, m, this, args, nt) ==
     [] m = "static from" -> LET r == WebOperation(s, "Observable", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_from(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Observable", m>>)
 WebOfflineAudioCompletionEventBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "OfflineAudioCompletionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "OfflineAudioCompletionEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
-    [] m = "get renderedBuffer" -> IF ~WebIs(s, this, "OfflineAudioCompletionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "renderedBuffer", Null)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "OfflineAudioCompletionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "OfflineAudioCompletionEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OfflineAudioCompletionEvent_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get renderedBuffer" -> IF ~WebIs(s, this, "OfflineAudioCompletionEvent") THEN ThrowTypeError(s) ELSE OfflineAudioCompletionEvent_get_renderedBuffer(s, this)
     [] OTHER -> WebStop(<<"OfflineAudioCompletionEvent", m>>)
 WebOfflineAudioContextBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get oncomplete" -> IF ~WebIs(s, this, "OfflineAudioContext") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("complete"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "OfflineAudioContext", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "OfflineAudioContextOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OfflineAudioContext_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get length" -> IF ~WebIs(s, this, "OfflineAudioContext") THEN ThrowTypeError(s) ELSE OfflineAudioContext_get_length(s, this)
+    [] m = "get oncomplete" -> IF ~WebIs(s, this, "OfflineAudioContext") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("complete"))
     [] m = "set oncomplete" -> IF ~WebIs(s, this, "OfflineAudioContext") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("complete"), Val(r))
+    [] m = "startRendering" -> WebPromise(LET r == WebOperation(s, "OfflineAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE OfflineAudioContext_startRendering(r.s, Val(r).this, Val(r).args))
+    [] m = "resume" -> WebPromise(LET r == WebOperation(s, "OfflineAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE OfflineAudioContext_resume(r.s, Val(r).this, Val(r).args))
+    [] m = "suspend" -> WebPromise(LET r == WebOperation(s, "OfflineAudioContext", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OfflineAudioContext_suspend(r.s, Val(r).this, Val(r).args))
+    [] m = "close" -> WebPromise(LET r == WebOperation(s, "OfflineAudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE OfflineAudioContext_close(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"OfflineAudioContext", m>>)
 WebOffscreenCanvasBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "OffscreenCanvas", args, nt, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OffscreenCanvas_new(r.s, Val(r).this, Val(r).args)
@@ -42808,7 +43399,13 @@ WebOriginBuiltin(s, f, m, this, args, nt) ==
     [] m = "static from" -> LET r == WebOperation(s, "Origin", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Origin_from(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Origin", m>>)
 WebOscillatorNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"OscillatorNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "OscillatorNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "OscillatorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE OscillatorNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get type" -> IF ~WebIs(s, this, "OscillatorNode") THEN ThrowTypeError(s) ELSE OscillatorNode_get_type(s, this)
+    [] m = "set type" -> IF ~WebIs(s, this, "OscillatorNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "OscillatorType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE OscillatorNode_set_type(r.s, this, Val(r))
+    [] m = "get frequency" -> IF ~WebIs(s, this, "OscillatorNode") THEN ThrowTypeError(s) ELSE OscillatorNode_get_frequency(s, this)
+    [] m = "get detune" -> IF ~WebIs(s, this, "OscillatorNode") THEN ThrowTypeError(s) ELSE OscillatorNode_get_detune(s, this)
+    [] m = "setPeriodicWave" -> LET r == WebOperation(s, "OscillatorNode", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "PeriodicWave"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OscillatorNode_setPeriodicWave(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"OscillatorNode", m>>)
 WebOverconstrainedErrorBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"OverconstrainedError", m>>)
 WebOverscrollEventBuiltin(s, f, m, this, args, nt) ==
@@ -42830,7 +43427,32 @@ WebPageTransitionEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get persisted" -> IF ~WebIs(s, this, "PageTransitionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "persisted", Null)
     [] OTHER -> WebStop(<<"PageTransitionEvent", m>>)
 WebPannerNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"PannerNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "PannerNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PannerOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PannerNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get panningModel" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).panningModel)
+    [] m = "set panningModel" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "PanningModelType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PannerNode_set_panningModel(r.s, this, Val(r))
+    [] m = "get positionX" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE PannerNode_get_positionX(s, this)
+    [] m = "get positionY" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE PannerNode_get_positionY(s, this)
+    [] m = "get positionZ" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE PannerNode_get_positionZ(s, this)
+    [] m = "get orientationX" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE PannerNode_get_orientationX(s, this)
+    [] m = "get orientationY" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE PannerNode_get_orientationY(s, this)
+    [] m = "get orientationZ" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE PannerNode_get_orientationZ(s, this)
+    [] m = "get distanceModel" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).distanceModel)
+    [] m = "set distanceModel" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "DistanceModelType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PannerNode_set_distanceModel(r.s, this, Val(r))
+    [] m = "get refDistance" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).refDistance)
+    [] m = "set refDistance" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PannerNode_set_refDistance(r.s, this, Val(r))
+    [] m = "get maxDistance" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).maxDistance)
+    [] m = "set maxDistance" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PannerNode_set_maxDistance(r.s, this, Val(r))
+    [] m = "get rolloffFactor" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).rolloffFactor)
+    [] m = "set rolloffFactor" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PannerNode_set_rolloffFactor(r.s, this, Val(r))
+    [] m = "get coneInnerAngle" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).coneInnerAngle)
+    [] m = "set coneInnerAngle" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PannerNode_set_coneInnerAngle(r.s, this, Val(r))
+    [] m = "get coneOuterAngle" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).coneOuterAngle)
+    [] m = "set coneOuterAngle" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PannerNode_set_coneOuterAngle(r.s, this, Val(r))
+    [] m = "get coneOuterGain" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).coneOuterGain)
+    [] m = "set coneOuterGain" -> IF ~WebIs(s, this, "PannerNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PannerNode_set_coneOuterGain(r.s, this, Val(r))
+    [] m = "setPosition" -> LET r == WebOperation(s, "PannerNode", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PannerNode_setPosition(r.s, Val(r).this, Val(r).args)
+    [] m = "setOrientation" -> LET r == WebOperation(s, "PannerNode", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PannerNode_setOrientation(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"PannerNode", m>>)
 WebPasswordCredentialBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"PasswordCredential", m>>)
 WebPath2DBuiltin(s, f, m, this, args, nt) ==
@@ -43062,7 +43684,8 @@ WebPerformanceTimingConfidenceBuiltin(s, f, m, this, args, nt) ==
     [] m = "toJSON" -> LET r == WebOperation(s, "PerformanceTimingConfidence", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceTimingConfidence_toJSON(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"PerformanceTimingConfidence", m>>)
 WebPeriodicWaveBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"PeriodicWave", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "PeriodicWave", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PeriodicWaveOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PeriodicWave_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"PeriodicWave", m>>)
 WebPermissionsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "query" -> WebPromise(LET r == WebOperation(s, "Permissions", FALSE, this, args, <<<<[t |-> [k |-> "object"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Permissions_query(r.s, Val(r).this, Val(r).args))
@@ -43438,7 +44061,7 @@ WebReadableByteStreamControllerBuiltin(s, f, m, this, args, nt) ==
     [] m = "get byobRequest" -> IF ~WebIs(s, this, "ReadableByteStreamController") THEN ThrowTypeError(s) ELSE ReadableByteStreamController_get_byobRequest(s, this)
     [] m = "get desiredSize" -> IF ~WebIs(s, this, "ReadableByteStreamController") THEN ThrowTypeError(s) ELSE ReadableByteStreamController_get_desiredSize(s, this)
     [] m = "close" -> LET r == WebOperation(s, "ReadableByteStreamController", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableByteStreamController_close(r.s, Val(r).this, Val(r).args)
-    [] m = "enqueue" -> LET r == WebOperation(s, "ReadableByteStreamController", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableByteStreamController_enqueue(r.s, Val(r).this, Val(r).args)
+    [] m = "enqueue" -> LET r == WebOperation(s, "ReadableByteStreamController", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableByteStreamController_enqueue(r.s, Val(r).this, Val(r).args)
     [] m = "error" -> LET r == WebOperation(s, "ReadableByteStreamController", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableByteStreamController_error(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ReadableByteStreamController", m>>)
 WebReadableStreamBuiltin(s, f, m, this, args, nt) ==
@@ -43455,7 +44078,7 @@ WebReadableStreamBuiltin(s, f, m, this, args, nt) ==
 WebReadableStreamBYOBReaderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ReadableStreamBYOBReader", args, nt, <<<<[t |-> [k |-> "interface", name |-> "ReadableStream"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBReader_new(r.s, Val(r).this, Val(r).args)
     [] m = "get closed" -> IF ~WebIs(s, this, "ReadableStreamBYOBReader") THEN ThrowTypeError(s) ELSE ReadableStreamGenericReader_get_closed(s, this)
-    [] m = "read" -> WebPromise(LET r == WebOperation(s, "ReadableStreamBYOBReader", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ReadableStreamBYOBReaderReadOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBReader_read(r.s, Val(r).this, Val(r).args))
+    [] m = "read" -> WebPromise(LET r == WebOperation(s, "ReadableStreamBYOBReader", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ReadableStreamBYOBReaderReadOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBReader_read(r.s, Val(r).this, Val(r).args))
     [] m = "releaseLock" -> LET r == WebOperation(s, "ReadableStreamBYOBReader", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBReader_releaseLock(r.s, Val(r).this, Val(r).args)
     [] m = "cancel" -> WebPromise(LET r == WebOperation(s, "ReadableStreamBYOBReader", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamGenericReader_cancel(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"ReadableStreamBYOBReader", m>>)
@@ -43463,7 +44086,7 @@ WebReadableStreamBYOBRequestBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get view" -> IF ~WebIs(s, this, "ReadableStreamBYOBRequest") THEN ThrowTypeError(s) ELSE ReadableStreamBYOBRequest_get_view(s, this)
     [] m = "respond" -> LET r == WebOperation(s, "ReadableStreamBYOBRequest", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBRequest_respond(r.s, Val(r).this, Val(r).args)
-    [] m = "respondWithNewView" -> LET r == WebOperation(s, "ReadableStreamBYOBRequest", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBRequest_respondWithNewView(r.s, Val(r).this, Val(r).args)
+    [] m = "respondWithNewView" -> LET r == WebOperation(s, "ReadableStreamBYOBRequest", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBRequest_respondWithNewView(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ReadableStreamBYOBRequest", m>>)
 WebReadableStreamDefaultControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -43550,7 +44173,7 @@ WebResizeObserverSizeBuiltin(s, f, m, this, args, nt) ==
     [] m = "get blockSize" -> IF ~WebIs(s, this, "ResizeObserverSize") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).blockSize)
     [] OTHER -> WebStop(<<"ResizeObserverSize", m>>)
 WebResponseBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Response", args, nt, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "dictionary", name |-> "ResponseInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Response_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Response", args, nt, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "dictionary", name |-> "ResponseInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Response_new(r.s, Val(r).this, Val(r).args)
     [] m = "get type" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_type(s, this)
     [] m = "get url" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_url(s, this)
     [] m = "get redirected" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_redirected(s, this)
@@ -44730,6 +45353,7 @@ WebScriptProcessorNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onaudioprocess" -> IF ~WebIs(s, this, "ScriptProcessorNode") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("audioprocess"))
     [] m = "set onaudioprocess" -> IF ~WebIs(s, this, "ScriptProcessorNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("audioprocess"), Val(r))
+    [] m = "get bufferSize" -> IF ~WebIs(s, this, "ScriptProcessorNode") THEN ThrowTypeError(s) ELSE ScriptProcessorNode_get_bufferSize(s, this)
     [] OTHER -> WebStop(<<"ScriptProcessorNode", m>>)
 WebScrollTimelineBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ScrollTimeline", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "ScrollTimelineOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ScrollTimeline_new(r.s, Val(r).this, Val(r).args)
@@ -44941,7 +45565,9 @@ WebStaticRangeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "StaticRange", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "StaticRangeInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE StaticRange_new(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"StaticRange", m>>)
 WebStereoPannerNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"StereoPannerNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "StereoPannerNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StereoPannerOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE StereoPannerNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get pan" -> IF ~WebIs(s, this, "StereoPannerNode") THEN ThrowTypeError(s) ELSE StereoPannerNode_get_pan(s, this)
+    [] OTHER -> WebStop(<<"StereoPannerNode", m>>)
 WebStorageBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get length" -> IF ~WebIs(s, this, "Storage") THEN ThrowTypeError(s) ELSE Storage_get_length(s, this)
@@ -45023,22 +45649,22 @@ WebSubscriberBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Subscriber", m>>)
 WebSubtleCryptoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "encrypt" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_encrypt(r.s, Val(r).this, Val(r).args))
-    [] m = "decrypt" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_decrypt(r.s, Val(r).this, Val(r).args))
-    [] m = "sign" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_sign(r.s, Val(r).this, Val(r).args))
-    [] m = "verify" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_verify(r.s, Val(r).this, Val(r).args))
-    [] m = "digest" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_digest(r.s, Val(r).this, Val(r).args))
+    [] m = "encrypt" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_encrypt(r.s, Val(r).this, Val(r).args))
+    [] m = "decrypt" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_decrypt(r.s, Val(r).this, Val(r).args))
+    [] m = "sign" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_sign(r.s, Val(r).this, Val(r).args))
+    [] m = "verify" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_verify(r.s, Val(r).this, Val(r).args))
+    [] m = "digest" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_digest(r.s, Val(r).this, Val(r).args))
     [] m = "generateKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_generateKey(r.s, Val(r).this, Val(r).args))
     [] m = "deriveKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_deriveKey(r.s, Val(r).this, Val(r).args))
     [] m = "deriveBits" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_deriveBits(r.s, Val(r).this, Val(r).args))
-    [] m = "importKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "dictionary", name |-> "JsonWebKey"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_importKey(r.s, Val(r).this, Val(r).args))
+    [] m = "importKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "dictionary", name |-> "JsonWebKey"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_importKey(r.s, Val(r).this, Val(r).args))
     [] m = "exportKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_exportKey(r.s, Val(r).this, Val(r).args))
     [] m = "wrapKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_wrapKey(r.s, Val(r).this, Val(r).args))
-    [] m = "unwrapKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_unwrapKey(r.s, Val(r).this, Val(r).args))
+    [] m = "unwrapKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_unwrapKey(r.s, Val(r).this, Val(r).args))
     [] m = "encapsulateKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_encapsulateKey(r.s, Val(r).this, Val(r).args))
     [] m = "encapsulateBits" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_encapsulateBits(r.s, Val(r).this, Val(r).args))
-    [] m = "decapsulateKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_decapsulateKey(r.s, Val(r).this, Val(r).args))
-    [] m = "decapsulateBits" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_decapsulateBits(r.s, Val(r).this, Val(r).args))
+    [] m = "decapsulateKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_decapsulateKey(r.s, Val(r).this, Val(r).args))
+    [] m = "decapsulateBits" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_decapsulateBits(r.s, Val(r).this, Val(r).args))
     [] m = "getPublicKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_getPublicKey(r.s, Val(r).this, Val(r).args))
     [] m = "static supports" -> LET r == WebOperation(s, "SubtleCrypto", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>, <<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_supports(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SubtleCrypto", m>>)
@@ -45087,7 +45713,7 @@ WebTextDecoderBuiltin(s, f, m, this, args, nt) ==
     [] m = "get encoding" -> IF ~WebIs(s, this, "TextDecoder") THEN ThrowTypeError(s) ELSE TextDecoderCommon_get_encoding(s, this)
     [] m = "get fatal" -> IF ~WebIs(s, this, "TextDecoder") THEN ThrowTypeError(s) ELSE TextDecoderCommon_get_fatal(s, this)
     [] m = "get ignoreBOM" -> IF ~WebIs(s, this, "TextDecoder") THEN ThrowTypeError(s) ELSE TextDecoderCommon_get_ignoreBOM(s, this)
-    [] m = "decode" -> LET r == WebOperation(s, "TextDecoder", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TextDecodeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDecoder_decode(r.s, Val(r).this, Val(r).args)
+    [] m = "decode" -> LET r == WebOperation(s, "TextDecoder", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TextDecodeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDecoder_decode(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TextDecoder", m>>)
 WebTextDecoderStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TextDecoderStream", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("utf-8"))], [t |-> [k |-> "dictionary", name |-> "TextDecoderOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDecoderStream_new(r.s, Val(r).this, Val(r).args)
@@ -45103,7 +45729,7 @@ WebTextEncoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TextEncoder", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TextEncoder_new(r.s, Val(r).this, Val(r).args)
     [] m = "get encoding" -> IF ~WebIs(s, this, "TextEncoder") THEN ThrowTypeError(s) ELSE TextEncoderCommon_get_encoding(s, this)
     [] m = "encode" -> LET r == WebOperation(s, "TextEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextEncoder_encode(r.s, Val(r).this, Val(r).args)
-    [] m = "encodeInto" -> LET r == WebOperation(s, "TextEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "buffer", name |-> "Uint8Array"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextEncoder_encodeInto(r.s, Val(r).this, Val(r).args)
+    [] m = "encodeInto" -> LET r == WebOperation(s, "TextEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextEncoder_encodeInto(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TextEncoder", m>>)
 WebTextEncoderStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TextEncoderStream", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TextEncoderStream_new(r.s, Val(r).this, Val(r).args)
@@ -45405,19 +46031,19 @@ WebUSBDeviceBuiltin(s, f, m, this, args, nt) ==
 WebUSBEndpointBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"USBEndpoint", m>>)
 WebUSBInTransferResultBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBInTransferResult", args, nt, <<<<[t |-> [k |-> "enum", name |-> "USBTransferStatus"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "DataView"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBInTransferResult_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBInTransferResult", args, nt, <<<<[t |-> [k |-> "enum", name |-> "USBTransferStatus"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBInTransferResult_new(r.s, Val(r).this, Val(r).args)
     [] m = "get data" -> IF ~WebIs(s, this, "USBInTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).data)
     [] m = "get status" -> IF ~WebIs(s, this, "USBInTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).status)
     [] OTHER -> WebStop(<<"USBInTransferResult", m>>)
 WebUSBInterfaceBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"USBInterface", m>>)
 WebUSBIsochronousInTransferPacketBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBIsochronousInTransferPacket", args, nt, <<<<[t |-> [k |-> "enum", name |-> "USBTransferStatus"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "DataView"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBIsochronousInTransferPacket_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBIsochronousInTransferPacket", args, nt, <<<<[t |-> [k |-> "enum", name |-> "USBTransferStatus"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBIsochronousInTransferPacket_new(r.s, Val(r).this, Val(r).args)
     [] m = "get data" -> IF ~WebIs(s, this, "USBIsochronousInTransferPacket") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).data)
     [] m = "get status" -> IF ~WebIs(s, this, "USBIsochronousInTransferPacket") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).status)
     [] OTHER -> WebStop(<<"USBIsochronousInTransferPacket", m>>)
 WebUSBIsochronousInTransferResultBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBIsochronousInTransferResult", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "USBIsochronousInTransferPacket"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "DataView"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBIsochronousInTransferResult_new(r.s, Val(r).this, Val(r).args)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBIsochronousInTransferResult", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "USBIsochronousInTransferPacket"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBIsochronousInTransferResult_new(r.s, Val(r).this, Val(r).args)
     [] m = "get data" -> IF ~WebIs(s, this, "USBIsochronousInTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).data)
     [] m = "get packets" -> IF ~WebIs(s, this, "USBIsochronousInTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).packets)
     [] OTHER -> WebStop(<<"USBIsochronousInTransferResult", m>>)
@@ -45691,12 +46317,17 @@ WebWakeLockSentinelBuiltin(s, f, m, this, args, nt) ==
     [] m = "release" -> WebPromise(LET r == WebOperation(s, "WakeLockSentinel", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WakeLockSentinel_release(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"WakeLockSentinel", m>>)
 WebWaveShaperNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"WaveShaperNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "WaveShaperNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WaveShaperOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WaveShaperNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get curve" -> IF ~WebIs(s, this, "WaveShaperNode") THEN ThrowTypeError(s) ELSE WaveShaperNode_get_curve(s, this)
+    [] m = "set curve" -> IF ~WebIs(s, this, "WaveShaperNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WaveShaperNode_set_curve(r.s, this, Val(r))
+    [] m = "get oversample" -> IF ~WebIs(s, this, "WaveShaperNode") THEN ThrowTypeError(s) ELSE WaveShaperNode_get_oversample(s, this)
+    [] m = "set oversample" -> IF ~WebIs(s, this, "WaveShaperNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "OverSampleType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WaveShaperNode_set_oversample(r.s, this, Val(r))
+    [] OTHER -> WebStop(<<"WaveShaperNode", m>>)
 WebWebAssemblyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get JSTag" -> WebAssembly_get_JSTag(s, this)
-    [] m = "validate" -> LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_validate(r.s, Val(r).this, Val(r).args)
-    [] m = "compile" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_compile(r.s, Val(r).this, Val(r).args))
-    [] m = "instantiate" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_instantiate(r.s, Val(r).this, Val(r).args))
+    [] m = "validate" -> LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> TRUE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> TRUE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> TRUE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_validate(r.s, Val(r).this, Val(r).args)
+    [] m = "compile" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> TRUE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> TRUE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> TRUE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_compile(r.s, Val(r).this, Val(r).args))
+    [] m = "instantiate" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> TRUE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> TRUE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> TRUE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> TRUE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_instantiate(r.s, Val(r).this, Val(r).args))
     [] m = "compileStreaming" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "Promise", t |-> [k |-> "interface", name |-> "Response"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_compileStreaming(r.s, Val(r).this, Val(r).args))
     [] m = "instantiateStreaming" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "Promise", t |-> [k |-> "interface", name |-> "Response"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_instantiateStreaming(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"WebAssembly", m>>)
@@ -45779,7 +46410,7 @@ WebWebSocketBuiltin(s, f, m, this, args, nt) ==
     [] m = "get binaryType" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebSocket_get_binaryType(s, this)
     [] m = "set binaryType" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "BinaryType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebSocket_set_binaryType(r.s, this, Val(r))
     [] m = "close" -> LET r == WebOperation(s, "WebSocket", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "clamp"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebSocket_close(r.s, Val(r).this, Val(r).args)
-    [] m = "send" -> LET r == WebOperation(s, "WebSocket", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebSocket_send(r.s, Val(r).this, Val(r).args)
+    [] m = "send" -> LET r == WebOperation(s, "WebSocket", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebSocket_send(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"WebSocket", m>>)
 WebWebTransportBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"WebTransport", m>>)
@@ -46298,7 +46929,7 @@ WebXMLHttpRequestBuiltin(s, f, m, this, args, nt) ==
     [] m = "get responseXML" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_responseXML(s, this)
     [] m = "open" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "nullable", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_open(r.s, Val(r).this, Val(r).args)
     [] m = "setRequestHeader" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_setRequestHeader(r.s, Val(r).this, Val(r).args)
-    [] m = "send" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Document"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_send(r.s, Val(r).this, Val(r).args)
+    [] m = "send" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Document"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_send(r.s, Val(r).this, Val(r).args)
     [] m = "abort" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_abort(r.s, Val(r).this, Val(r).args)
     [] m = "getResponseHeader" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_getResponseHeader(r.s, Val(r).this, Val(r).args)
     [] m = "getAllResponseHeaders" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_getAllResponseHeaders(r.s, Val(r).this, Val(r).args)
@@ -46638,7 +47269,7 @@ WebConvert(s, v, t) ==
          IF ~IsObject(v) THEN ThrowTypeError(s)
          ELSE LET keys == OwnPropertyKeys(s, v) IN IF IsAbrupt(keys) THEN keys ELSE WebConvertRecord(keys.s, v, t, Val(keys), <<>>)
     [] t.k = "Promise" -> PromiseResolve(s, Intrinsic(s, "Promise"), v)
-    [] t.k = "buffer" -> IF WebIsBufferType(s, v, t.name) THEN Ok(s, v) ELSE ThrowTypeError(s)
+    [] t.k = "buffer" -> WebConvertBuffer(s, v, t)
     [] t.k = "bigint" -> ToBigInt(s, v)
     [] t.k = "symbol" -> IF IsSymbol(v) THEN Ok(s, v) ELSE ThrowTypeError(s)
 WebScalars(units) == IF \A i \in DOMAIN units : units[i] < 55296 \/ units[i] > 57343 THEN units ELSE ToWellFormed(units, 0, <<>>)
@@ -46648,6 +47279,12 @@ WebIsBufferType(s, v, name) ==
     [] name = "SharedArrayBuffer" -> O(s, v).class = "arrayBuffer" /\ O(s, v).slots.shared
     [] name = "DataView" -> O(s, v).class = "dataView"
     [] OTHER -> O(s, v).class = "typedArray" /\ O(s, v).slots.name = name
+WebConvertBuffer(s, v, t) ==
+  LET buffer == IF O(s, v).class = "arrayBuffer" THEN v ELSE O(s, v).slots.buffer
+      isView == buffer # v
+  IN IF ~WebIsBufferType(s, v, t.name) THEN ThrowTypeError(s)
+     ELSE IF (isView /\ ~t.canShare /\ IsSharedArrayBuffer(s, buffer)) \/ (~t.canResize /\ ~IsFixedLengthArrayBuffer(s, buffer)) THEN ThrowTypeError(s)
+     ELSE Ok(s, v)
 WebConvertInteger(s, v, t) ==
   LET n == ToNumber(s, v) IN IF IsAbrupt(n) THEN n ELSE
   LET x == Val(n).value
@@ -46747,7 +47384,8 @@ WebConvertUnion(s, v, t) ==
   IN CASE v = Undefined /\ HasKind({"undefined"}) -> Ok(s, Undefined)
        [] IsNullish(v) /\ WebIsNullable(t) -> Ok(s, Null)
        [] IsNullish(v) /\ HasKind({"dictionary"}) -> Convert({"dictionary"})
-       [] interfaces # {} \/ buffers # {} -> Ok(s, v)
+       [] interfaces # {} -> Ok(s, v)
+       [] buffers # {} -> WebConvertBuffer(s, v, ts[CHOOSE i \in buffers : TRUE])
        [] IsObject(v) /\ HasKind({"object"}) -> Ok(s, v)
        [] IsObject(v) /\ IsCallable(s, v) /\ HasKind({"callback"}) -> Ok(s, v)
        [] IsObject(v) /\ HasKind({"async_sequence", "sequence", "FrozenArray", "dictionary", "record", "callbackInterface"}) ->
@@ -48029,7 +48667,8 @@ WebRunHandler(s, target, name, event) ==
   IN IF IsAbrupt(r) THEN r
      ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN IF Val(r) \in {Undefined, Null} THEN r ELSE WebAskToStay(r.s, event, Val(r))
      ELSE Ok(IF Val(r) = Bool(isError) THEN WebCancel(r.s, event) ELSE r.s, Undefined)
-WebReport(s, v) ==
+WebReport(s, v) == WebReportFields(s, v, WebErrorFields(s, v))
+WebErrorFields(s, v) ==
   LET script == WebState(s).script
       isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
@@ -48041,9 +48680,8 @@ WebReport(s, v) ==
       place == <<s.realmId, IF at = <<>> THEN 0 ELSE PositionFile(at)>>
       thrower == IF place \in DOMAIN WebState(s).scripts THEN WebState(s).scripts[place] ELSE Null
       isMuted == script.isMuted \/ (IF thrower = Null THEN FALSE ELSE thrower.isMuted)
-      fields == IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
-                ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
-  IN WebReportFields(s, v, fields)
+  IN IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
+     ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
 WebReportFields(s, v, fields) ==
   LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)]) IN
   IF WebState(s).isReporting THEN Keep(s) ELSE
@@ -48276,6 +48914,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "drawn" -> SetWebPage(s, [delays |-> WebPage(s).delays \ {task.delay}])
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
     [] task.kind = "device" -> DeviceRunTask(s, task)
+    [] task.kind = "audio" -> AudioRunTask(s, task)
     [] task.kind = "sensor" -> SensorRunTask(s, task)
     [] task.kind = "place" -> GeoRunTask(s, task)
     [] task.kind = "pressure" -> PressureRunTask(s, task)
@@ -58457,6 +59096,7 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
       Finished(state) == Ok(state, Undefined)
   IN CASE m = "nothing" -> Ok(s, Undefined)
        [] m \in {"wasmModule", "wasmInstance", "wasmFail", "wasmResponse", "wasmBytes", "wasmDone"} -> WasmWhenStep(s, m, data, v)
+       [] m = "audioStats" -> Finished(SetSlots(s, data, [isTold |-> FALSE]))
        [] m = "fontReady" -> Finished(FontNext(s, data))
        [] m = "fontFailed" -> Finished(FontPromised(s, O(s, data).slots.capability.reject, v))
        [] m = "observed" -> ObservedTrap(s, this, data, args)
@@ -82786,6 +83426,302 @@ VTTCue_getCueAsHTML(s, this, a) ==
   IN Ok(VttBuild(fragment.s, O(s, this).slots.text.value, 1, <<[el |-> fragment.v, name |-> <<>>]>>, <<>>), fragment.v)
 VTTRegion_set(s, this, name, v) == IF name # "lines" /\ ~VttIsShare(v) THEN WebThrow(s, "IndexSizeError") ELSE Ok(SetSlots(s, this, name :> v), Undefined)
 VTTRegion_new(s, this, a) == Ok(SetSlots(s, this, VttRegion), this)
+WaveOf(values, i) == IF Len(values) = 1 THEN values[1] ELSE values[i]
+WaveAt(channel, i) == IF channel = Empty THEN PosZero ELSE channel[i]
+WaveSilence(count) == [i \in 1..count |-> Empty] \o <<>>
+WaveZeros(count) == Repeat(PosZero, count) \o <<>>
+WaveWhole(channel, count) == IF channel = Empty THEN WaveZeros(count) ELSE channel
+WaveLimit(x, low, high) == IF NumLess(x, low) THEN low ELSE IF NumLess(high, x) THEN high ELSE x
+WaveBlend(parts) ==
+  LET live == SelectSeq(parts, LAMBDA part : part[2] # Empty)
+      Sum(i) == WebFold(LAMBDA sum, part : NumAdd(sum, NumMul(part[1], part[2][i])), PosZero, live)
+  IN CASE live = <<>> -> Empty
+       [] Len(live) = 1 /\ live[1][1] = OneNum -> live[1][2]
+       [] OTHER -> [i \in DOMAIN live[1][2] |-> MathFround(Sum(i))] \o <<>>
+WaveMixed(stream, count, isSpeakers) ==
+  LET size == Len(stream) IN
+  CASE size = count -> stream
+    [] isSpeakers /\ size \in {1, 2, 4, 6} /\ count \in {1, 2, 4, 6} -> WaveSpeakers(stream, count)
+    [] size < count -> stream \o WaveSilence(count - size)
+    [] OTHER -> SubSeq(stream, 1, count)
+WaveSpeakers(x, count) ==
+  LET Sum(gain, places) == WaveBlend([k \in DOMAIN places |-> <<gain, x[places[k]]>>])
+      With(first, places) == WaveBlend(<<<<OneNum, x[first]>>>> \o [k \in DOMAIN places |-> <<WaveHalfRoot, x[places[k]]>>])
+      size == Len(x)
+  IN CASE size = 1 /\ count = 6 -> <<Empty, Empty, x[1], Empty, Empty, Empty>>
+       [] size = 1 -> <<x[1], x[1]>> \o WaveSilence(count - 2)
+       [] size = 2 /\ count = 1 -> <<Sum(WaveHalf, <<1, 2>>)>>
+       [] size = 2 -> x \o WaveSilence(count - 2)
+       [] size = 4 /\ count = 1 -> <<Sum(NumMul(WaveHalf, WaveHalf), <<1, 2, 3, 4>>)>>
+       [] size = 4 /\ count = 2 -> <<Sum(WaveHalf, <<1, 3>>), Sum(WaveHalf, <<2, 4>>)>>
+       [] size = 4 -> <<x[1], x[2], Empty, Empty, x[3], x[4]>>
+       [] count = 1 -> <<WaveBlend(<<<<WaveHalfRoot, x[1]>>, <<WaveHalfRoot, x[2]>>, <<OneNum, x[3]>>, <<WaveHalf, x[5]>>, <<WaveHalf, x[6]>>>>)>>
+       [] count = 2 -> <<With(1, <<3, 5>>), With(2, <<3, 6>>)>>
+       [] OTHER -> <<With(1, <<3>>), With(2, <<3>>), x[5], x[6]>>
+WaveSummed(streams, count, isSpeakers) ==
+  LET mixed == [i \in DOMAIN streams |-> WaveMixed(streams[i], count, isSpeakers)] \o <<>> IN
+  IF Len(streams) = 1 THEN mixed[1] ELSE [k \in 1..count |-> WaveBlend([i \in DOMAIN mixed |-> <<OneNum, mixed[i][k]>>])] \o <<>>
+WaveScaled(channel, gains) ==
+  IF channel = Empty \/ gains = <<OneNum>> THEN channel ELSE [i \in DOMAIN channel |-> MathFround(NumMul(channel[i], WaveOf(gains, i)))] \o <<>>
+WaveRamp(kind, from, to, start, end, at) ==
+  LET part == NumDivide(NumSub(at, start), NumSub(end, start)) IN
+  CASE kind = "linear" -> NumAdd(from, MathFround(NumMul(NumSub(to, from), part)))
+    [] NumIsZero(from) \/ NumLess(from, PosZero) # NumLess(to, PosZero) -> from
+    [] OTHER -> NumMul(from, NumExp(NumDivide(to, from), part))
+WaveOnCurve(curve, span, since) ==
+  LET last == Len(curve) - 1
+      place == NumMul(NumDivide(NumFromInt(last), span), since)
+      k == NumToInt(MathFloor(place))
+      part == NumSub(place, NumFromInt(k))
+  IN IF ~NumLess(since, span) \/ ~NumLess(place, NumFromInt(last)) THEN curve[last + 1]
+     ELSE NumAdd(curve[k + 1], NumMul(NumSub(curve[k + 2], curve[k + 1]), part))
+WaveHeld(event, at) ==
+  LET since == NumSub(at, event.at) IN
+  CASE event.kind = "target" -> IF NumIsZero(event.tau) THEN event.value ELSE NumAdd(event.value, NumMul(NumSub(event.from, event.value), MathExp(NumNeg(NumDivide(since, event.tau)))))
+    [] event.kind = "curve" -> WaveOnCurve(event.curve, event.span, since)
+    [] OTHER -> event.value
+WaveIsRamp(event) == event.kind \in {"linear", "exponential"}
+WaveEventBy(events, i, at) == IF i = Len(events) THEN i ELSE IF NumLess(at, events[i + 1].at) THEN i ELSE WaveEventBy(events, i + 1, at)
+WaveEventAt(events, i, at) ==
+  LET event == events[i]
+      next == IF i < Len(events) THEN events[i + 1] ELSE event
+  IN IF i < Len(events) /\ WaveIsRamp(next) THEN WaveRamp(next.kind, WaveHeld(event, event.at), next.value, event.at, next.at, at) ELSE WaveHeld(event, at)
+WaveLineAt(events, base, at) ==
+  IF events = <<>> THEN base ELSE IF NumLess(at, events[1].at) THEN base ELSE MathFround(WaveEventAt(events, WaveEventBy(events, 1, at), at))
+WaveLine(events, base, frame, rate, count) ==
+  LET Time(i) == NumDivide(NumFromInt(frame + i), rate)
+      isBefore == IF events = <<>> THEN TRUE ELSE NumLess(Time(count - 1), events[1].at)
+      first == WaveEventBy(events, 1, Time(0))
+      isHeld == /\ ~NumLess(Time(0), events[first].at)
+                /\ first = WaveEventBy(events, first, Time(count - 1))
+                /\ events[first].kind # "target"
+                /\ (IF first < Len(events) THEN ~WaveIsRamp(events[first + 1]) ELSE TRUE)
+                /\ (IF events[first].kind = "curve" THEN ~NumLess(Time(0), NumAdd(events[first].at, events[first].span)) ELSE TRUE)
+      At(i) == IF NumLess(Time(i), events[1].at) THEN base ELSE MathFround(WaveEventAt(events, WaveEventBy(events, first, Time(i)), Time(i)))
+  IN IF isBefore THEN <<base>> ELSE IF isHeld THEN <<At(0)>> ELSE [i \in 1..count |-> At(i - 1)] \o <<>>
+WaveParam(line, input, low, high, normal) ==
+  LET Sum(i) == LET sum == MathFround(NumAdd(WaveOf(line, i), input[i])) IN IF NumIsNaN(sum) THEN normal ELSE sum
+  IN IF input = Empty THEN [i \in DOMAIN line |-> WaveLimit(line[i], low, high)] \o <<>> ELSE [i \in DOMAIN input |-> WaveLimit(Sum(i), low, high)] \o <<>>
+WaveGated(values, start, end, frame, rate, count) ==
+  LET IsIn(i) == LET at == NumDivide(NumFromInt(frame + i - 1), rate) IN ~NumLess(at, start) /\ NumLess(at, end) IN
+  IF IsIn(1) /\ IsIn(count) THEN [i \in 1..count |-> WaveOf(values, i)] \o <<>> ELSE [i \in 1..count |-> IF IsIn(i) THEN WaveOf(values, i) ELSE PosZero] \o <<>>
+WaveTurns(real, imag) ==
+  LET size == Len(real)
+      half == size \div 2
+      Part(list, from) == [k \in 1..half |-> list[2 * k - from]] \o <<>>
+      even == WaveTurns(Part(real, 1), Part(imag, 1))
+      odd == WaveTurns(Part(real, 0), Part(imag, 0))
+      Angle(k) == NumDivide(NumMul(MatrixPi, NumFromInt(-2 * (k - 1))), NumFromInt(size))
+      Turned(k) == LET cos == MathCos(Angle(k))
+                       sin == MathSin(Angle(k))
+                   IN <<NumSub(NumMul(odd[1][k], cos), NumMul(odd[2][k], sin)), NumAdd(NumMul(odd[1][k], sin), NumMul(odd[2][k], cos))>>
+      turned == [k \in 1..half |-> Turned(k)] \o <<>>
+      Joined(part) == [k \in 1..size |-> IF k <= half THEN NumAdd(even[part][k], turned[k][part]) ELSE NumSub(even[part][k - half], turned[k - half][part])] \o <<>>
+  IN IF size = 1 THEN <<real, imag>> ELSE <<Joined(1), Joined(2)>>
+WaveSeries(real, imag, most, phase) ==
+  LET angle == NumMul(NumMul(NumFromInt(2), MatrixPi), phase)
+      cos == MathCos(angle)
+      twice == NumMul(NumFromInt(2), cos)
+      Down(list) == WebFold(LAMBDA u, k : <<NumSub(NumAdd(list[k + 1], NumMul(twice, u[1])), u[2]), u[1]>>, <<PosZero, PosZero>>, [k \in 1..most |-> most + 1 - k])
+      odd == Down(imag)
+      even == Down(real)
+      sines == NumMul(odd[1], MathSin(angle))
+  IN IF real = <<>> THEN sines ELSE NumAdd(sines, NumSub(NumMul(even[1], cos), even[2]))
+WavePeak(real, imag) ==
+  LET size == IF Len(imag) <= 2048 THEN 4096 ELSE WaveAbove(Len(imag), 8192)
+      Padded(list) == list \o WaveZeros(size - Len(list))
+      samples == WaveTurns(Padded(real), Padded(imag))[1]
+  IN WebFold(LAMBDA most, x : MathMax2(most, NumAbs(x)), PosZero, samples)
+WaveAbove(count, size) == IF 2 * count <= size THEN size ELSE WaveAbove(count, 2 * size)
+WaveSpun(wave, freqs, start, end, frame, rate, count, memory) ==
+  LET nyquist == NumMul(rate, WaveHalf)
+      Step(acc, i) ==
+        LET at == NumDivide(NumFromInt(frame + i - 1), rate)
+            freq == WaveOf(freqs, i)
+            phase == IF acc.phase = Empty THEN NumMul(freq, NumSub(at, start)) ELSE acc.phase
+            harmonics == NumDivide(nyquist, NumAbs(freq))
+            most == IF NumLess(harmonics, NumFromInt(Len(wave.imag))) THEN NumToInt(MathFloor(harmonics)) ELSE Len(wave.imag) - 1
+            next == NumAdd(phase, NumDivide(freq, rate))
+        IN IF NumLess(at, start) \/ ~NumLess(at, end) THEN [acc EXCEPT !.channel = Append(@, PosZero)]
+           ELSE [channel |-> Append(acc.channel, MathFround(NumDivide(WaveSeries(wave.real, wave.imag, most, phase), wave.peak))), phase |-> NumSub(next, MathFloor(next))]
+      spun == WebFold(Step, [channel |-> <<>>, phase |-> memory], [i \in 1..count |-> i])
+  IN <<spun.channel, spun.phase>>
+WaveFiltered(input, filters, count, memory) ==
+  LET Step(acc, i) ==
+        LET filter == WaveOf(filters, i)
+            b == filter[1]
+            a == filter[2]
+            x == WaveAt(input, i)
+            Add(sum, k) == LET more == IF k <= Len(b) THEN NumAdd(sum, NumMul(b[k], acc.xs[k - 1])) ELSE sum IN IF k <= Len(a) THEN NumSub(more, NumMul(a[k], acc.ys[k - 1])) ELSE more
+            y == WebFold(Add, NumMul(b[1], x), [k \in 1..(IntegerMax(Len(b), Len(a)) - 1) |-> k + 1])
+        IN [channel |-> Append(acc.channel, MathFround(y)), xs |-> SubSeq(<<x>> \o acc.xs, 1, Len(acc.xs)), ys |-> SubSeq(<<y>> \o acc.ys, 1, Len(acc.ys))]
+      isRest == \A part \in {1, 2} : \A k \in DOMAIN memory[part] : NumIsZero(memory[part][k])
+      done == WebFold(Step, [channel |-> <<>>, xs |-> memory[1], ys |-> memory[2]], [i \in 1..count |-> i])
+  IN IF input = Empty /\ isRest THEN <<Empty, memory>> ELSE <<done.channel, <<done.xs, done.ys>>>>
+WaveDelayed(blocks, k, delays, count) ==
+  LET total == Len(blocks) * count
+      Sample(n) == IF n < 1 THEN PosZero ELSE WaveAt(blocks[((n - 1) \div count) + 1][k], ((n - 1) % count) + 1)
+      At(i) ==
+        LET place == NumSub(NumFromInt(total - count + i), WaveOf(delays, i))
+            low == NumToInt(MathFloor(place))
+            part == NumSub(place, NumFromInt(low))
+        IN IF NumIsZero(part) THEN Sample(low) ELSE MathFround(NumAdd(NumMul(NumSub(OneNum, part), Sample(low)), NumMul(part, Sample(low + 1))))
+  IN IF \A i \in DOMAIN blocks : blocks[i][k] = Empty THEN Empty ELSE [i \in 1..count |-> At(i)] \o <<>>
+WaveConvolved(past, response, count) ==
+  LET At(i) ==
+        LET last == Len(past) - count + i IN
+        MathFround(WebFold(LAMBDA sum, k : NumAdd(sum, NumMul(response[k], past[last + 1 - k])), PosZero, [k \in 1..IntegerMin(Len(response), last) |-> k]))
+  IN [i \in 1..count |-> At(i)] \o <<>>
+WaveShaped(channel, curve, count) ==
+  LET last == Len(curve) - 1
+      At(x) ==
+        LET v == NumMul(NumDivide(NumFromInt(last), NumFromInt(2)), NumAdd(x, OneNum))
+            k == NumToInt(MathFloor(v))
+            f == NumSub(v, NumFromInt(k))
+        IN CASE ~NumLess(PosZero, v) -> curve[1]
+             [] ~NumLess(v, NumFromInt(last)) -> curve[last + 1]
+             [] OTHER -> MathFround(NumAdd(NumMul(NumSub(OneNum, f), curve[k + 1]), NumMul(f, curve[k + 2])))
+      still == At(PosZero)
+  IN IF channel = Empty THEN IF NumIsZero(still) THEN Empty ELSE Repeat(still, count) \o <<>> ELSE [i \in DOMAIN channel |-> At(channel[i])] \o <<>>
+WavePanned(stream, gains, count) ==
+  LET left == stream[1]
+      right == stream[Len(stream)]
+      At(i, side) ==
+        LET gain == WaveOf(gains, i)
+            l == WaveAt(left, i)
+            r == WaveAt(right, i)
+        IN CASE Len(stream) = 1 -> NumMul(l, gain[side])
+             [] gain[3] -> IF side = 1 THEN NumAdd(l, NumMul(r, gain[1])) ELSE NumMul(r, gain[2])
+             [] OTHER -> IF side = 1 THEN NumMul(l, gain[1]) ELSE NumAdd(r, NumMul(l, gain[2]))
+  IN IF left = Empty /\ right = Empty THEN <<Empty, Empty>> ELSE [side \in 1..2 |-> [i \in 1..count |-> MathFround(At(i, side))] \o <<>>] \o <<>>
+WavePlayed(source, step, frame, count, memory) ==
+  LET size == NumFromInt(source.size)
+      isBack == NumLess(step, PosZero)
+      loop == NumSub(source.to, source.from)
+      Begun(at) == LET ahead == NumMul(NumMul(NumSub(at, source.start), source.rate), step)
+                       offset == IF ~source.isLooping THEN source.offset ELSE IF isBack THEN MathMax2(source.offset, source.from) ELSE MathMin2(source.offset, source.to)
+                   IN [memory EXCEPT !.place = NumAdd(offset, ahead), !.spent = NumAbs(ahead)]
+      Wrapped(place) ==
+        LET past == NumRemainder(NumSub(place, source.from), loop) IN
+        IF ~NumLess(place, source.from) /\ NumLess(place, source.to) THEN place ELSE NumAdd(source.from, IF NumLess(past, PosZero) THEN NumAdd(past, loop) ELSE past)
+      Entered(was, begun) ==
+        LET hasLooped == source.isLooping /\ (was.hasLooped \/ (IF NumLess(source.offset, source.to) THEN ~NumLess(begun.place, source.from) ELSE NumLess(begun.place, source.to))) IN
+        [begun EXCEPT !.hasLooped = hasLooped, !.place = IF hasLooped THEN Wrapped(begun.place) ELSE begun.place]
+      Sample(channel, now) ==
+        LET low == NumToInt(MathFloor(now.place))
+            part == NumSub(now.place, NumFromInt(low))
+            this == channel[low + 1]
+            isInside == IF now.hasLooped THEN NumLess(NumFromInt(low + 1), source.to) ELSE low + 1 < source.size
+            next == CASE isInside -> channel[low + 2]
+                      [] now.hasLooped -> channel[NumToInt(MathFloor(source.from)) + 1]
+                      [] low > 0 -> NumSub(NumMul(NumFromInt(2), this), channel[low])
+                      [] OTHER -> this
+        IN IF NumIsZero(part) THEN this ELSE MathFround(NumAdd(this, NumMul(part, NumSub(next, this))))
+      Step(acc, i) ==
+        LET at == NumDivide(NumFromInt(frame + i - 1), source.rate)
+            now == Entered(acc.memory, IF acc.memory.place = Empty THEN Begun(at) ELSE acc.memory)
+            isPast == ~source.isLooping /\ (IF isBack THEN NumLess(now.place, PosZero) ELSE ~NumLess(now.place, size))
+            isDone == ~NumLess(at, source.end) \/ ~NumLess(now.spent, source.span) \/ (isPast /\ ~NumIsZero(step))
+            isIn == ~NumLess(now.place, PosZero) /\ NumLess(now.place, size)
+            next == [now EXCEPT !.place = NumAdd(@, step), !.spent = NumAdd(@, NumAbs(step))]
+            Zero == [k \in DOMAIN acc.stream |-> Append(acc.stream[k], PosZero)] \o <<>>
+        IN IF acc.memory.isDone \/ NumLess(at, source.start) THEN [acc EXCEPT !.stream = Zero]
+           ELSE IF isDone THEN [stream |-> Zero, memory |-> [acc.memory EXCEPT !.isDone = TRUE]]
+           ELSE [stream |-> [k \in DOMAIN acc.stream |-> Append(acc.stream[k], IF isIn /\ source.channels[k] # Empty THEN Sample(source.channels[k], now) ELSE PosZero)] \o <<>>, memory |-> next]
+      played == WebFold(Step, [stream |-> [k \in DOMAIN source.channels |-> <<>>], memory |-> memory], [i \in 1..count |-> i])
+  IN <<played.stream, played.memory>>
+WaveSqueezed(look, peaks, rate, memory) ==
+  LET ten == NumFromInt(10)
+      Decibels(x) == NumMul(NumFromInt(20), MathLogarithm("log10", x))
+      Linear(x) == NumExp(ten, NumDivide(x, NumFromInt(20)))
+      slope == NumDivide(OneNum, look.ratio)
+      Bent(over) ==
+        IF NumLess(over, look.knee) THEN NumSub(over, NumDivide(NumMul(NumSub(OneNum, slope), NumMul(over, over)), NumMul(NumFromInt(2), look.knee)))
+        ELSE NumAdd(NumSub(look.knee, NumDivide(NumMul(NumSub(OneNum, slope), look.knee), NumFromInt(2))), NumMul(NumSub(over, look.knee), slope))
+      Drop(x) == LET over == NumSub(Decibels(x), look.threshold) IN IF NumLess(PosZero, over) THEN Linear(NumSub(Bent(over), over)) ELSE OneNum
+      Frames(seconds) == MathMax2(OneNum, NumMul(seconds, rate))
+      detect == NumSub(OneNum, MathExp(NumNeg(NumDivide(NumFromInt(400), rate))))
+      attack == NumSub(OneNum, NumExp(ten, NumNeg(NumDivide(OneNum, NumMul(NumFromInt(2), Frames(look.attack))))))
+      release == NumExp(ten, NumDivide(OneNum, NumMul(NumFromInt(2), Frames(look.release))))
+      makeup == IF look.makeup = Absent THEN NumExp(NumDivide(OneNum, Drop(OneNum)), NumDivide(NumFromInt(3), NumFromInt(5))) ELSE Linear(look.makeup)
+      Step(acc, peak) ==
+        LET drop == IF NumLess(peak, NumDivide(OneNum, NumFromInt(10000))) THEN OneNum ELSE Drop(peak)
+            isReleasing == NumLess(acc.gain, drop)
+            detector == MathMin2(OneNum, NumAdd(acc.detector, NumMul(NumSub(drop, acc.detector), IF isReleasing THEN detect ELSE OneNum)))
+            gain == IF isReleasing THEN MathMin2(OneNum, NumMul(acc.gain, release)) ELSE NumAdd(acc.gain, NumMul(NumSub(detector, acc.gain), attack))
+        IN [gains |-> Append(acc.gains, NumMul(gain, makeup)), detector |-> detector, gain |-> gain]
+      done == WebFold(Step, [gains |-> <<>>, detector |-> memory[1], gain |-> memory[2]], peaks)
+  IN [gains |-> done.gains, memory |-> <<done.detector, done.gain>>, makeup |-> Decibels(makeup), reduction |-> Decibels(NumMul(done.gain, makeup))]
+WaveBiquad(type, freq, q, gain, rate) ==
+  LET two == NumFromInt(2)
+      a == NumExp(NumFromInt(10), NumDivide(gain, NumFromInt(40)))
+      w == NumDivide(NumMul(NumMul(two, MatrixPi), freq), rate)
+      cos == MathCos(w)
+      sin == MathSin(w)
+      alpha == NumDivide(sin, NumMul(two, q))
+      damped == NumDivide(sin, NumMul(two, NumExp(NumFromInt(10), NumDivide(q, NumFromInt(20)))))
+      shelf == NumMul(NumMul(two, NumDivide(NumMul(sin, MathSqrt(two)), two)), MathSqrt(a))
+      more == NumAdd(a, OneNum)
+      less == NumSub(a, OneNum)
+      minus == NumMul(NumFromInt(-2), cos)
+      Half(x) == NumDivide(x, two)
+      All(b0, b1, b2, a0, a1, a2) == <<<<NumDivide(b0, a0), NumDivide(b1, a0), NumDivide(b2, a0)>>, <<OneNum, NumDivide(a1, a0), NumDivide(a2, a0)>>>>
+      Plus(x) == NumAdd(OneNum, x)
+      Less(x) == NumSub(OneNum, x)
+      Sum(x, y, z) == NumAdd(NumAdd(x, y), z)
+      \* The limits of the filters whose Q is 0.
+      Flat(size) == <<<<size, PosZero, PosZero>>, <<OneNum, PosZero, PosZero>>>>
+  IN CASE NumIsZero(q) /\ type = N("bandpass") -> Flat(OneNum)
+       [] NumIsZero(q) /\ type = N("notch") -> Flat(PosZero)
+       [] NumIsZero(q) /\ type = N("allpass") -> Flat(NumFromInt(-1))
+       [] NumIsZero(q) /\ type = N("peaking") -> Flat(NumMul(a, a))
+       [] type = N("lowpass") -> All(Half(Less(cos)), Less(cos), Half(Less(cos)), Plus(damped), minus, Less(damped))
+       [] type = N("highpass") -> All(Half(Plus(cos)), NumNeg(Plus(cos)), Half(Plus(cos)), Plus(damped), minus, Less(damped))
+       [] type = N("bandpass") -> All(alpha, PosZero, NumNeg(alpha), Plus(alpha), minus, Less(alpha))
+       [] type = N("notch") -> All(OneNum, minus, OneNum, Plus(alpha), minus, Less(alpha))
+       [] type = N("allpass") -> All(Less(alpha), minus, Plus(alpha), Plus(alpha), minus, Less(alpha))
+       [] type = N("peaking") -> All(Plus(NumMul(alpha, a)), minus, Less(NumMul(alpha, a)), Plus(NumDivide(alpha, a)), minus, Less(NumDivide(alpha, a)))
+       [] type = N("lowshelf") -> All(NumMul(a, Sum(more, NumNeg(NumMul(less, cos)), shelf)), NumMul(NumMul(two, a), NumSub(less, NumMul(more, cos))), NumMul(a, Sum(more, NumNeg(NumMul(less, cos)), NumNeg(shelf))),
+                                      Sum(more, NumMul(less, cos), shelf), NumMul(NumFromInt(-2), NumAdd(less, NumMul(more, cos))), Sum(more, NumMul(less, cos), NumNeg(shelf)))
+       [] OTHER -> All(NumMul(a, Sum(more, NumMul(less, cos), shelf)), NumMul(NumMul(NumFromInt(-2), a), NumAdd(less, NumMul(more, cos))), NumMul(a, Sum(more, NumMul(less, cos), NumNeg(shelf))),
+                       Sum(more, NumNeg(NumMul(less, cos)), shelf), NumMul(two, NumSub(less, NumMul(more, cos))), Sum(more, NumNeg(NumMul(less, cos)), NumNeg(shelf)))
+WaveResponse(filter, freq) ==
+  LET Sum(list, Of(_)) == WebFold(LAMBDA sum, k : NumAdd(sum, NumMul(list[k], Of(NumMul(NumMul(NumFromInt(-2 * (k - 1)), MatrixPi), freq)))), PosZero, [k \in DOMAIN list |-> k])
+      br == Sum(filter[1], MathCos)
+      bi == Sum(filter[1], MathSin)
+      ar == Sum(filter[2], MathCos)
+      ai == Sum(filter[2], MathSin)
+      size == NumAdd(NumMul(ar, ar), NumMul(ai, ai))
+      real == NumDivide(NumAdd(NumMul(br, ar), NumMul(bi, ai)), size)
+      imag == NumDivide(NumSub(NumMul(bi, ar), NumMul(br, ai)), size)
+  IN <<MathSqrt(NumAdd(NumMul(real, real), NumMul(imag, imag))), MathAtan2(imag, real)>>
+WaveSpectrum(samples, before, smoothing) ==
+  LET size == Len(samples)
+      Turn(n, k) == NumDivide(NumMul(NumMul(NumFromInt(2 * k), MatrixPi), NumFromInt(n - 1)), NumFromInt(size))
+      Part(x) == StrToNum(x)
+      Window(n) == NumAdd(NumSub(Part(N("0.42")), NumMul(WaveHalf, MathCos(Turn(n, 1)))), NumMul(Part(N("0.08")), MathCos(Turn(n, 2))))
+      turned == WaveTurns([n \in 1..size |-> NumMul(samples[n], Window(n))] \o <<>>, WaveZeros(size))
+      Size(k) == NumDivide(MathSqrt(NumAdd(NumMul(turned[1][k], turned[1][k]), NumMul(turned[2][k], turned[2][k]))), NumFromInt(size))
+      Smooth(k) == NumAdd(NumMul(smoothing, IF before = Empty THEN PosZero ELSE before[k]), NumMul(NumSub(OneNum, smoothing), Size(k)))
+  IN [k \in 1..(size \div 2) |-> LET smooth == Smooth(k) IN IF NumIsFinite(smooth) THEN smooth ELSE PosZero] \o <<>>
+WaveBytes(numbers) == FoldLeftSeq([i \in DOMAIN numbers |-> FloatBytes(numbers[i], FloatFormat("float32"))])
+WaveOfBytes(bytes) == [i \in 1..(Len(bytes) \div 4) |-> FloatFromBytes(SubSeq(bytes, 4 * i - 3, 4 * i), FloatFormat("float32"))] \o <<>>
+WaveJoined(streams, k, count) == FoldLeftSeq([i \in DOMAIN streams |-> WaveWhole(streams[i][k], count)])
+WaveResampled(channel, from, to) ==
+  LET size == NumToInt(MathCeil(NumDivide(NumMul(NumFromInt(Len(channel)), to), from)))
+      At(i) ==
+        LET place == NumDivide(NumMul(NumFromInt(i - 1), from), to)
+            low == NumToInt(MathFloor(place))
+            part == NumSub(place, NumFromInt(low))
+            Sample(k) == channel[IntegerMin(k, Len(channel))]
+        IN MathFround(NumAdd(Sample(low + 1), NumMul(part, NumSub(Sample(low + 2), Sample(low + 1)))))
+  IN IF from = to THEN channel ELSE [i \in 1..size |-> At(i)] \o <<>>
+WaveFaster(channel, count, memory) ==
+  LET spread == IF channel = Empty THEN Empty ELSE [i \in 1..(2 * count) |-> IF i % 2 = 1 THEN NumMul(NumFromInt(2), channel[(i + 1) \div 2]) ELSE PosZero] \o <<>> IN
+  WaveFiltered(spread, <<<<WaveBand, <<OneNum>>>>>>, 2 * count, memory)
+WaveSlower(channel, count, memory) ==
+  LET done == WaveFiltered(channel, <<<<WaveBand, <<OneNum>>>>>>, 2 * count, memory) IN
+  <<IF done[1] = Empty THEN Empty ELSE [i \in 1..count |-> done[1][2 * i - 1]] \o <<>>, done[2]>>
 EventSource_new(s, this, a) ==
   LET parsed == WebEncodingParse(s, WebPage(s).document, a[1].value)
       s1 == SetSlots(s, this, [url |-> parsed.url, withCredentials |-> a[2]["withCredentials"], state |-> 0, pause |-> 3000, lastId |-> <<>>, fetch |-> 0, stream |-> SourceStream, page |-> s.realmId])
@@ -82878,6 +83814,1201 @@ SourceDispatch(s, this) ==
       type == IF stream.type = <<>> THEN N("message") ELSE stream.type
   IN IF stream.data = <<>> THEN s1
      ELSE WebFireWith(s1, this, "MessageEvent", type, [data |-> Str(SubSeq(stream.data, 1, Len(stream.data) - 1)), origin |-> Str(stream.origin), lastEventId |-> Str(stream.id)]).s
+AudioContextSlots(rate, quantum, isOffline) ==
+  [rate |-> rate, quantum |-> quantum, isOffline |-> isOffline, state |-> N("suspended"), wants |-> N("suspended"), frame |-> 0, since |-> Absent, base |-> 0, pulled |-> <<>>, isQuiet |-> FALSE, isTicking |-> FALSE]
+AudioContextInit(s, this, slots, channels) ==
+  LET s1 == SetSlots(s, this, slots)
+      destination == WebAlloc(s1, "AudioDestinationNode", [AudioNodeSlots("destination", this, 1, 1) EXCEPT !.count = channels, !.mode = N("explicit")])
+      listener == AudioListenerMake(SetSlots(destination.s, this, [destination |-> destination.v]), this)
+  IN SetSlots(listener.s, this, [listener |-> listener.v])
+AudioQuantumOf(hint, rate) ==
+  LET size == AudioCount(hint.value) IN IF hint.type = "string" THEN 128 ELSE IF size = 0 \/ NumLess(NumMul(NumFromInt(6), rate), NumFromInt(size)) THEN 0 ELSE size
+BaseAudioContext_get_sampleRate(s, this) == Ok(s, Num(O(s, this).slots.rate))
+BaseAudioContext_get_currentTime(s, this) == Ok(s, Num(AudioNow(s, this)))
+BaseAudioContext_get_state(s, this) == Ok(s, IF WebPageAt(s, WebHomeOf(s, this)).isClosed THEN SV("closed") ELSE Str(O(s, this).slots.state))
+BaseAudioContext_get_renderQuantumSize(s, this) == Ok(s, IntV(O(s, this).slots.quantum))
+AudioIsHome(s, this) == DeviceIsLive(s, WebHomeOf(s, this))
+AudioIsClosed(s, this) == O(s, this).slots.wants = N("closed")
+AudioTask(s, context, step, promise) == WebAddTimer(s, NumFromInt(0), [kind |-> "audio", step |-> step, context |-> context, promise |-> promise]).s
+AudioReach(s, context, state, promise) ==
+  LET settled == IF promise = Absent THEN s ELSE StreamResolve(s, promise, Undefined) IN
+  IF O(s, context).slots.state = state THEN settled ELSE DeviceFireLater(SetSlots(settled, context, [state |-> state]), context, N("statechange"))
+AudioContext_new(s, this, a) ==
+  LET o == a[1]
+      rate == IF "sampleRate" \in DOMAIN o THEN o["sampleRate"].value ELSE AudioDeviceRate
+      quantum == AudioQuantumOf(o["renderSizeHint"], rate)
+      hint == o["latencyHint"]
+      frames == CASE hint = SV("interactive") -> 512
+                  [] hint = SV("balanced") -> 1024
+                  [] hint = SV("playback") -> 4096
+                  [] OTHER -> NumToInt(MathCeil(NumMul(WaveLimit(hint.value, NumDivide(NumFromInt(512), rate), NumDivide(NumFromInt(8192), rate)), rate)))
+      sink == WebFieldOr(o, "sinkId", SV(""))
+      made == AudioContextInit(s, this, [latency |-> WaveCeiling(frames, quantum) * quantum, sink |-> SV(""), resumes |-> <<>>] @@ AudioContextSlots(rate, quantum, FALSE), 2)
+      chosen == AudioSinkMake(made, sink)
+      isBad == ~AudioIsSink(sink)
+  IN IF ~DeviceIsLive(s, s.realmId) THEN WebThrow(s, "InvalidStateError")
+     ELSE IF ~AudioIsRate(rate) \/ quantum = 0 THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(CASE ~MediaIsAllowed(s) -> SetSlots(chosen.s, this, [sink |-> chosen.v])
+               [] isBad -> DeviceFireLater(made, this, N("error"))
+               [] OTHER -> AudioTask(SetSlots(chosen.s, this, [sink |-> chosen.v, wants |-> N("running")]), this, "run", Absent), this)
+AudioIsSink(sink) == IF "type" \in DOMAIN sink THEN sink.type # "string" \/ sink.value = <<>> ELSE TRUE
+AudioSinkMake(s, sink) == IF sink = SV("") THEN [s |-> s, v |-> sink] ELSE IF ~AudioIsSink(sink) THEN [s |-> s, v |-> SV("")] ELSE WebAlloc(s, "AudioSinkInfo", [type |-> sink["type"]])
+AudioContext_get_sinkId(s, this) == Ok(s, O(s, this).slots.sink)
+AudioLatency(s, this) == NumDivide(NumFromInt(O(s, this).slots.latency), O(s, this).slots.rate)
+AudioContext_get_baseLatency(s, this) == Ok(s, Num(AudioLatency(s, this)))
+AudioContext_get_outputLatency(s, this) == Ok(s, Num(IF O(s, this).slots.since = Absent THEN PosZero ELSE AudioLatency(s, this)))
+AudioContext_getOutputTimestamp(s, this, a) ==
+  LET latency == AudioLatency(s, this)
+      now == AudioNow(s, this)
+      told == IF NumIsZero(now) THEN <<PosZero, PosZero>> ELSE <<MathMax2(PosZero, NumSub(now, latency)), MathMax2(PosZero, NumSub(WebClockSince(s, WebPageAt(s, WebHomeOf(s, this)).born), NumMul(NumFromInt(1000), latency)))>>
+      made == WebOfDictionary(s, "AudioTimestamp", [name \in {"contextTime", "performanceTime"} |-> Num(IF name = "contextTime" THEN told[1] ELSE told[2])])
+  IN Ok(made.s, made.v)
+AudioRefused(s, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN WebRejected(e.s, e.v)
+AudioContext_resume(s, this, a) ==
+  LET promise == StreamNewPromise(s) IN
+  IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) THEN AudioRefused(s, "InvalidStateError")
+  ELSE IF ~MediaIsAllowed(s) THEN Ok(SetSlots(promise.s, this, [resumes |-> Append(O(s, this).slots.resumes, promise.v)]), promise.v)
+  ELSE Ok(AudioTask(SetSlots(promise.s, this, [wants |-> N("running")]), this, "run", promise.v), promise.v)
+AudioContext_suspend(s, this, a) ==
+  LET promise == StreamNewPromise(s) IN
+  IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) THEN AudioRefused(s, "InvalidStateError")
+  ELSE Ok(AudioTask(SetSlots(promise.s, this, [wants |-> N("suspended")]), this, "rest", promise.v), promise.v)
+AudioClose(s, this) ==
+  LET promise == StreamNewPromise(s) IN
+  IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) THEN AudioRefused(s, "InvalidStateError")
+  ELSE Ok(AudioTask(SetSlots(promise.s, this, [wants |-> N("closed")]), this, "close", promise.v), promise.v)
+AudioContext_close(s, this, a) == AudioClose(s, this)
+AudioContext_setSinkId(s, this, a) ==
+  LET sink == a[1]
+      now == O(s, this).slots.sink
+      isSame == IF IsObject(now) THEN "type" \in DOMAIN sink /\ sink # SV("") /\ AudioIsSink(sink) /\ ~IsString(sink) ELSE sink = now
+      promise == StreamNewPromise(s)
+  IN IF isSame THEN WebResolved(s, Undefined) ELSE IF ~AudioIsSink(sink) THEN AudioRefused(s, "NotAllowedError")
+     ELSE Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "audio", step |-> "sink", context |-> this, promise |-> promise.v, sink |-> sink]).s, promise.v)
+AudioRest(s, context) == LET t == AudioCatchUp(s, context) IN SetSlots(t, context, [since |-> Absent])
+AudioGo(s, context) == IF O(s, context).slots.since # Absent THEN s ELSE AudioWake(SetSlots(s, context, [since |-> WebState(s).time, base |-> O(s, context).slots.frame]), context)
+AudioContext_get_playbackStats(s, this) == WebSame(s, this, "stats", "AudioPlaybackStats", [context |-> this, total |-> PosZero, isTold |-> FALSE])
+AudioPlaybackStats_get_underrunDuration(s, this) == Ok(s, Num(PosZero))
+AudioPlaybackStats_get_underrunEvents(s, this) == Ok(s, IntV(0))
+AudioPlaybackStats_get_totalDuration(s, this) ==
+  LET slots == O(s, this).slots
+      total == IF NumLess(NumSub(AudioNow(s, slots.context), slots.total), OneNum) \/ DeviceIsHidden(s, WebHomeOf(s, this)) THEN slots.total ELSE AudioNow(s, slots.context)
+  IN IF slots.isTold THEN Ok(s, Num(slots.total)) ELSE Ok(StreamMicrotask(SetSlots(s, this, [isTold |-> TRUE, total |-> total]), "audioStats", this, Undefined), Num(total))
+AudioPlaybackStats_get_averageLatency(s, this) == AudioContext_get_outputLatency(s, AudioContextOf(s, this))
+AudioPlaybackStats_get_minimumLatency(s, this) == AudioContext_get_outputLatency(s, AudioContextOf(s, this))
+AudioPlaybackStats_get_maximumLatency(s, this) == AudioContext_get_outputLatency(s, AudioContextOf(s, this))
+AudioPlaybackStats_resetLatency(s, this, a) == Ok(s, Undefined)
+MediaElementAudioSourceNode_new(s, this, a) ==
+  LET element == a[2]["mediaElement"]
+      r == AudioNodeInit(s, this, [mediaElement |-> element] @@ AudioNodeSlots("element", a[1], 0, 1), <<>>, <<>>)
+  IN IF WebSlotOr(s, element, "audioSource", Absent) # Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(r.s, element, [audioSource |-> this]), this)
+AudioContext_createMediaElementSource(s, this, a) == AudioMake(s, "MediaElementAudioSourceNode", MediaElementAudioSourceNode_new, <<this, "mediaElement" :> a[1]>>)
+OfflineAudioContext_new(s, this, a) ==
+  LET o == IF "type" \in DOMAIN a[1] THEN [x \in {"numberOfChannels", "length", "sampleRate", "renderSizeHint"} |-> CASE x = "numberOfChannels" -> a[1] [] x = "length" -> a[2] [] x = "sampleRate" -> a[3] [] OTHER -> SV("default")] ELSE a[1]
+      channels == AudioCount(o["numberOfChannels"].value)
+      isOpen == o["length"] = Null
+      size == IF isOpen THEN 1 ELSE AudioCount(o["length"].value)
+      rate == o["sampleRate"].value
+      quantum == AudioQuantumOf(o["renderSizeHint"], rate)
+      slots == [length |-> IF isOpen THEN Absent ELSE size, committed |-> 0, renders |-> <<>>, stops |-> <<>>, isHeld |-> FALSE, hasStarted |-> FALSE]
+  IN IF ~DeviceIsLive(s, s.realmId) THEN WebThrow(s, "InvalidStateError")
+     ELSE IF channels \notin 1..32 \/ size = 0 \/ ~AudioIsRate(rate) \/ quantum = 0 THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(AudioContextInit(s, this, slots @@ AudioContextSlots(rate, quantum, TRUE), channels), this)
+OfflineAudioContext_get_length(s, this) == LET size == O(s, this).slots.length IN Ok(s, IF size = Absent THEN Null ELSE IntV(size))
+OfflineAudioContext_startRendering(s, this, a) ==
+  LET c == O(s, this).slots
+      chunk == IF a[1] = Null \/ a[1] = Absent THEN Absent ELSE AudioCount(a[1].value)
+      Up(size) == WaveCeiling(size, c.quantum) * c.quantum
+      isPart == IF c.length = Absent THEN TRUE ELSE IF chunk = Absent THEN FALSE ELSE chunk < c.length - c.committed
+      size == IF isPart THEN Up(IF chunk = Absent THEN c.quantum ELSE chunk) ELSE c.length - c.committed
+      end == IF c.length = Absent THEN c.committed + size ELSE IntegerMin(c.committed + size, c.length)
+      promise == StreamNewPromise(s)
+      isIdle == c.renders = <<>> /\ ~c.isHeld
+      s1 == SetSlots(promise.s, this, [committed |-> end, hasStarted |-> TRUE, wants |-> N("running"), renders |-> Append(c.renders, [promise |-> promise.v, start |-> c.committed, end |-> end, sums |-> <<>>])])
+  IN IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) \/ (IF c.length = Absent THEN FALSE ELSE c.committed >= c.length) THEN AudioRefused(s, "InvalidStateError")
+     ELSE IF size = 0 THEN AudioRefused(s, "NotSupportedError")
+     ELSE Ok(IF isIdle THEN AudioTask(s1, this, "render", Absent) ELSE s1, promise.v)
+OfflineAudioContext_resume(s, this, a) ==
+  LET c == O(s, this).slots
+      promise == StreamNewPromise(s)
+  IN IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) \/ ~c.hasStarted THEN AudioRefused(s, "InvalidStateError")
+     ELSE Ok(AudioTask(promise.s, this, "continue", promise.v), promise.v)
+OfflineAudioContext_close(s, this, a) == AudioClose(s, this)
+AudioFrameBy(at, rate, quantum) ==
+  LET place == NumMul(at, rate)
+      near == MathRound(place)
+      frame == IF NumDivide(near, rate) = at THEN near ELSE MathCeil(place)
+  IN IF ~NumLess(frame, NumFromInt(1073741824)) THEN 1073741824 ELSE WaveCeiling(NumToInt(frame), quantum) * quantum
+OfflineAudioContext_suspend(s, this, a) ==
+  LET c == O(s, this).slots
+      frame == AudioFrameBy(a[1].value, c.rate, c.quantum)
+      promise == StreamNewPromise(s)
+      isTaken == \E i \in DOMAIN c.stops : c.stops[i].frame = frame
+  IN IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) \/ NumLess(a[1].value, PosZero) \/ frame <= c.frame \/ isTaken \/ (IF c.length = Absent THEN FALSE ELSE frame >= c.length) THEN AudioRefused(s, "InvalidStateError")
+     ELSE Ok(SetSlots(promise.s, this, [stops |-> Append(c.stops, [frame |-> frame, promise |-> promise.v])]), promise.v)
+AudioRenderSome(s, context) ==
+  LET c == O(s, context).slots
+      job == c.renders[1]
+      begun == IF c.state = N("suspended") THEN AudioReach(s, context, N("running"), Absent) ELSE s
+      stop == SelectSeq(c.stops, LAMBDA one : one.frame = c.frame)
+      held == SetSlots(s, context, [isHeld |-> TRUE, wants |-> N("suspended"), stops |-> SelectSeq(c.stops, LAMBDA one : one.frame # c.frame)])
+      last == WaveCeiling(job.end, c.quantum) * c.quantum
+      next == WebFold(LAMBDA t, one : IF one.frame > c.frame THEN IntegerMin(t, one.frame) ELSE t, last, c.stops)
+      due == AudioNextStop(s, context, c.frame, next)
+      ran == AudioRender(begun, context, (due - c.frame) \div c.quantum)
+      kept == SetSlots(ran.s, context, [renders |-> [O(ran.s, context).slots.renders EXCEPT ![1].sums = @ \o ran.sums]])
+      told == WebFold(LAMBDA acc, node : AudioTell(acc, node, O(kept, node).slots.memory.taken, due), kept, AudioAsks(kept, context))
+  IN IF c.renders = <<>> \/ c.isHeld \/ AudioIsClosed(s, context) THEN s
+     ELSE IF stop # <<>> THEN AudioReach(held, context, N("suspended"), stop[1].promise)
+     ELSE IF due = last THEN AudioFinish(told, context) ELSE AudioTask(told, context, "render", Absent)
+AudioFinish(s, context) ==
+  LET c == O(s, context).slots
+      job == c.renders[1]
+      size == job.end - job.start
+      Channel(k) == IF \A i \in DOMAIN job.sums : job.sums[i][k] = Empty THEN Empty ELSE SubSeq(WaveJoined(job.sums, k, c.quantum), 1, size)
+      made == AudioBufferMake(s, size, c.rate, [k \in 1..O(s, c.destination).slots.count |-> Channel(k)] \o <<>>)
+      \* Resolving reads the buffer's then, whose getter can ask for another chunk.
+      settled == StreamResolve(SetSlots(made.s, context, [renders |-> Tail(c.renders)]), job.promise, made.v)
+      isLast == IF c.length = Absent THEN FALSE ELSE job.end >= c.length
+      closed == AudioReach(SetSlots(settled, context, [wants |-> N("closed")]), context, N("closed"), Absent)
+      next == IF isLast THEN closed ELSE IF Len(c.renders) > 1 THEN AudioTask(settled, context, "render", Absent) ELSE settled
+  IN IF c.length = Absent THEN next ELSE WebAddTimer(next, NumFromInt(0), [kind |-> "audio", step |-> "complete", context |-> context, buffer |-> made.v]).s
+OfflineAudioCompletionEvent_new(s, this, a) == WebEventNew(s, this, a)
+OfflineAudioCompletionEvent_get_renderedBuffer(s, this) == WebEventGet(s, this, "renderedBuffer", Null)
+AudioRunTask(s, task) ==
+  CASE task.step = "tick" -> AudioWake(AudioCatchUp(SetSlots(s, task.context, [isTicking |-> FALSE]), task.context), task.context)
+    [] task.step = "tell" -> AudioTell(s, task.node, task.taken, task.at)
+    [] task.step = "run" ->
+         LET c == O(s, task.context).slots
+             settled == WebFold(LAMBDA acc, promise : StreamResolve(acc, promise, Undefined), SetSlots(s, task.context, [resumes |-> <<>>]), c.resumes)
+         IN IF c.state = N("closed") THEN s ELSE AudioReach(AudioGo(settled, task.context), task.context, N("running"), task.promise)
+    [] task.step = "rest" -> IF O(s, task.context).slots.state = N("closed") THEN s ELSE AudioReach(AudioRest(s, task.context), task.context, N("suspended"), task.promise)
+    [] task.step = "close" ->
+         \* The standard leaves the promises of the chunks that weren't rendered pending, and browsers reject them.
+         LET Drop(acc, job) == LET error == WebException(acc, "AbortError", N("The context was closed")) IN StreamReject(error.s, job.promise, error.v)
+             renders == WebSlotOr(s, task.context, "renders", <<>>)
+         IN AudioReach(AudioRest(WebFold(Drop, IF renders = <<>> THEN s ELSE SetSlots(s, task.context, [renders |-> <<>>]), renders), task.context), task.context, N("closed"), task.promise)
+    [] task.step = "sink" ->
+         LET wasRunning == O(s, task.context).slots.since # Absent
+             s1 == IF wasRunning THEN AudioReach(AudioRest(s, task.context), task.context, N("suspended"), Absent) ELSE s
+             sink == AudioSinkMake(s1, task.sink)
+             s2 == DeviceFireLater(StreamResolve(SetSlots(sink.s, task.context, [sink |-> sink.v]), task.promise, Undefined), task.context, N("sinkchange"))
+         IN IF wasRunning THEN AudioTask(s2, task.context, "run", Absent) ELSE s2
+    [] task.step = "render" -> AudioRenderSome(s, task.context)
+    [] task.step = "continue" -> AudioTask(AudioReach(SetSlots(s, task.context, [isHeld |-> FALSE, wants |-> N("running")]), task.context, N("running"), task.promise), task.context, "render", Absent)
+    [] task.step = "complete" -> WebFireWith(s, task.context, "OfflineAudioCompletionEvent", N("complete"), [renderedBuffer |-> task.buffer]).s
+    [] task.step = "decode" -> AudioDecoded(s, task)
+    [] task.step = "construct" -> AudioConstruct(s, task)
+    [] task.step = "broken" -> WebFireWith(s, task.node, "ErrorEvent", N("processorerror"), task.fields).s
+WavInteger(bytes, at, count) == WebFold(LAMBDA sum, i : sum * 256 + bytes[at + count - i], 0, [i \in 1..count |-> i])
+WavSize(bytes, at) == IF at + 3 > Len(bytes) \/ bytes[at + 3] > 63 THEN 1073741823 ELSE WavInteger(bytes, at, 4)
+WavChunk(bytes, name, at) ==
+  LET size == WavSize(bytes, at + 4) IN
+  IF at + 7 > Len(bytes) THEN Absent ELSE IF SubSeq(bytes, at, at + 3) = name THEN [at |-> at + 8, size |-> IntegerMin(size, Len(bytes) - at - 7)]
+  ELSE IF size > Len(bytes) THEN Absent ELSE WavChunk(bytes, name, at + 8 + size + (size % 2))
+WavSample(bytes, at, format, width) ==
+  LET Signed(top, rest, scale) == NumDivide(NumAdd(NumMul(NumFromInt(IF top > 127 THEN top - 256 ELSE top), NumFromInt(scale)), NumFromInt(rest)), NumMul(NumFromInt(128), NumFromInt(scale))) IN
+  CASE format = 3 /\ width = 4 -> FloatFromBytes(SubSeq(bytes, at, at + 3), FloatFormat("float32"))
+    [] format = 3 -> MathFround(FloatFromBytes(SubSeq(bytes, at, at + 7), FloatFormat("float64")))
+    [] width = 1 -> NumDivide(NumFromInt(bytes[at] - 128), NumFromInt(128))
+    [] OTHER -> MathFround(Signed(bytes[at + width - 1], WavInteger(bytes, at, width - 1), 256 ^ (width - 1)))
+WavRead(bytes) ==
+  LET isWave == IF Len(bytes) < 12 THEN FALSE ELSE SubSeq(bytes, 1, 4) = N("RIFF") /\ SubSeq(bytes, 9, 12) = N("WAVE")
+      fmt == WavChunk(bytes, N("fmt "), 13)
+      data == WavChunk(bytes, N("data"), 13)
+      told == WavInteger(bytes, fmt.at, 2)
+      format == IF told = 65534 /\ fmt.size >= 26 THEN WavInteger(bytes, fmt.at + 24, 2) ELSE told
+      channels == WavInteger(bytes, fmt.at + 2, 2)
+      rate == WavSize(bytes, fmt.at + 4)
+      width == WavInteger(bytes, fmt.at + 14, 2) \div 8
+      isKnown == (format = 1 /\ width \in 1..4) \/ (format = 3 /\ width \in {4, 8})
+      frames == data.size \div (channels * width)
+      Channel(k) == [i \in 1..frames |-> WavSample(bytes, data.at + ((i - 1) * channels + k - 1) * width, format, width)] \o <<>>
+  IN IF ~isWave \/ fmt = Absent \/ data = Absent THEN Absent ELSE IF fmt.size < 16 THEN Absent
+     ELSE IF ~isKnown \/ channels \notin 1..32 \/ ~AudioIsRate(NumFromInt(rate)) \/ frames = 0 THEN Absent
+     ELSE [rate |-> NumFromInt(rate), size |-> frames, data |-> [k \in 1..channels |-> Channel(k)] \o <<>>]
+AudioIsCompressed(bytes) ==
+  LET Starts(sign) == Len(bytes) >= Len(sign) /\ SubSeq(bytes, 1, Len(sign)) = sign IN
+  Starts(N("OggS")) \/ Starts(N("ID3")) \/ Starts(N("fLaC")) \/ Starts(<<26, 69, 223, 163>>) \/ (IF Len(bytes) < 8 THEN FALSE ELSE SubSeq(bytes, 5, 8) = N("ftyp") \/ (bytes[1] = 255 /\ bytes[2] >= 224))
+BaseAudioContext_decodeAudioData(s, this, a) ==
+  LET slots == O(s, a[1]).slots
+      bytes == BufferBytes(s, a[1], 0, ArrayBufferByteLength(s, a[1]))
+      promise == StreamNewPromise(DetachArrayBuffer(s, a[1]))
+      Callback(i) == IF Len(a) < i THEN Null ELSE IF a[i] = Absent THEN Null ELSE a[i]
+      e == WebException(s, "DataCloneError", WebExceptionNames["DataCloneError"])
+      refused == WebRejected(e.s, e.v)
+      told == IF Callback(3) = Null THEN refused.s ELSE WebAddTimer(refused.s, NumFromInt(0), AudioCallback(Callback(3), e.v)).s
+  IN IF ~AudioIsHome(s, this) THEN AudioRefused(s, "InvalidStateError")
+     ELSE IF slots.detached THEN Ok(told, Val(refused))
+     ELSE Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "audio", step |-> "decode", context |-> this, promise |-> promise.v, bytes |-> bytes, onDone |-> Callback(2), onError |-> Callback(3)]).s, promise.v)
+AudioCallback(callback, value) == [kind |-> "timer", handler |-> callback, args |-> <<value>>, handle |-> 0, isRepeating |-> FALSE]
+AudioDecoded(s, task) ==
+  LET rate == O(s, task.context).slots.rate
+      sound == WavRead(task.bytes)
+      size == NumDivide(NumMul(NumFromInt(sound.size), rate), sound.rate)
+      isLong == ~NumLess(size, NumFromInt(1073741824))
+      data == [k \in DOMAIN sound.data |-> WaveResampled(sound.data[k], sound.rate, rate)] \o <<>>
+      made == AudioBufferMake(s, Len(data[1]), rate, data)
+      e == WebException(s, "EncodingError", N("Unable to decode audio data"))
+      Told(t, callback, value) == IF callback = Null THEN t ELSE WebAddTimer(t, NumFromInt(0), AudioCallback(callback, value)).s
+  IN IF sound = Absent /\ AudioIsCompressed(task.bytes) THEN WebStopWhere("a decoder of compressed audio")
+     ELSE IF (IF sound = Absent THEN TRUE ELSE isLong) THEN Told(StreamReject(e.s, task.promise, e.v), task.onError, e.v)
+     ELSE Told(StreamResolve(made.s, task.promise, made.v), task.onDone, made.v)
+AudioRangeError(s) == ThrowError(s, "RangeError")
+AudioTenth(units) == MathFround(StrToNum(units))
+AudioFrame(s, this) ==
+  LET c == O(s, this).slots
+      due == MathFloor(NumDivide(NumMul(NumFromInt(WebState(s).time - c.since), c.rate), NumMul(NumFromInt(1000), NumFromInt(c.quantum))))
+  IN IF c.since = Absent THEN c.frame ELSE c.base + NumToInt(due) * c.quantum
+AudioNow(s, this) == NumDivide(NumFromInt(AudioFrame(s, this)), O(s, this).slots.rate)
+AudioContextOf(s, v) == O(s, v).slots.context
+AudioIsRate(rate) == ~NumLess(rate, NumFromInt(3000)) /\ ~NumLess(NumFromInt(768000), rate)
+AudioBufferSlots(channels, size, rate, data) == [rate |-> rate, size |-> size, data |-> data, arrays |-> Repeat(Null, channels) \o <<>>]
+AudioBufferMake(s, size, rate, data) == WebAlloc(s, "AudioBuffer", AudioBufferSlots(Len(data), size, rate, data))
+AudioCount(num) == IF num.k = "int" THEN num.i ELSE 1073741823
+AudioBuffer_new(s, this, a) ==
+  LET channels == AudioCount(a[1]["numberOfChannels"].value)
+      size == AudioCount(a[1]["length"].value)
+      rate == a[1]["sampleRate"].value
+  IN IF channels \notin 1..32 \/ size = 0 \/ ~AudioIsRate(rate) THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(SetSlots(s, this, AudioBufferSlots(channels, size, rate, WaveSilence(channels))), this)
+BaseAudioContext_createBuffer(s, this, a) ==
+  LET made == WebAlloc(s, "AudioBuffer", <<>>) IN AudioBuffer_new(made.s, made.v, <<[x \in {"numberOfChannels", "length", "sampleRate"} |-> CASE x = "numberOfChannels" -> a[1] [] x = "length" -> a[2] [] OTHER -> a[3]]>>)
+AudioBuffer_get_sampleRate(s, this) == Ok(s, Num(O(s, this).slots.rate))
+AudioBuffer_get_length(s, this) == Ok(s, IntV(O(s, this).slots.size))
+AudioBuffer_get_duration(s, this) == LET slots == O(s, this).slots IN Ok(s, Num(NumDivide(NumFromInt(slots.size), slots.rate)))
+AudioBuffer_get_numberOfChannels(s, this) == Ok(s, IntV(Len(O(s, this).slots.data)))
+AudioNumbers(s, array) == LET view == StreamViewOf(s, array) IN WaveOfBytes(BufferBytes(s, O(s, array).slots.buffer, view.offset, 4 * (view.length \div 4)))
+AudioChannel(s, this, k) ==
+  LET slots == O(s, this).slots IN
+  IF slots.arrays[k] = Null THEN slots.data[k] ELSE AudioNumbers(s, slots.arrays[k])
+AudioBuffer_getChannelData(s, this, a) ==
+  LET slots == O(s, this).slots
+      k == AudioCount(a[1].value) + 1
+      made == StreamBufferOf(s, WaveBytes(WaveWhole(slots.data[k], slots.size)))
+      view == StreamView(made.s, "Float32Array", made.v, 0, 4 * slots.size, 4)
+  IN IF k > Len(slots.data) THEN WebThrow(s, "IndexSizeError")
+     ELSE IF slots.arrays[k] # Null THEN Ok(s, slots.arrays[k])
+     ELSE Ok(SetSlots(view.s, this, [arrays |-> [slots.arrays EXCEPT ![k] = view.v], data |-> [slots.data EXCEPT ![k] = Empty]]), view.v)
+AudioCopySpan(slots, count, offset) == LET from == AudioCount(offset.value) IN [from |-> from, count |-> IF from >= slots.size THEN 0 ELSE IntegerMin(count, slots.size - from)]
+AudioBuffer_copyFromChannel(s, this, a) ==
+  LET slots == O(s, this).slots
+      k == AudioCount(a[2].value) + 1
+      view == StreamViewOf(s, a[1])
+      span == AudioCopySpan(slots, view.length \div 4, a[3])
+      channel == AudioChannel(s, this, k)
+      bytes == WaveBytes(SubSeq(WaveWhole(channel, slots.size), span.from + 1, span.from + span.count))
+  IN IF k > Len(slots.data) THEN WebThrow(s, "IndexSizeError")
+     ELSE IF span.count = 0 \/ channel = <<>> THEN Ok(s, Undefined) ELSE Ok(SetBufferBytes(s, O(s, a[1]).slots.buffer, view.offset, bytes), Undefined)
+AudioBuffer_copyToChannel(s, this, a) ==
+  LET slots == O(s, this).slots
+      k == AudioCount(a[2].value) + 1
+      view == StreamViewOf(s, a[1])
+      span == AudioCopySpan(slots, view.length \div 4, a[3])
+      bytes == BufferBytes(s, O(s, a[1]).slots.buffer, view.offset, 4 * span.count)
+      whole == WaveWhole(slots.data[k], slots.size)
+      array == StreamViewOf(s, slots.arrays[k])
+  IN IF k > Len(slots.data) THEN WebThrow(s, "IndexSizeError")
+     ELSE IF span.count = 0 THEN Ok(s, Undefined)
+     ELSE IF slots.arrays[k] = Null THEN Ok(SetSlots(s, this, [data |-> [slots.data EXCEPT ![k] = SubSeq(whole, 1, span.from) \o WaveOfBytes(bytes) \o SubSeq(whole, span.from + span.count + 1, slots.size)]]), Undefined)
+     ELSE IF array.length = 0 THEN Ok(s, Undefined)
+     ELSE Ok(SetBufferBytes(s, O(s, slots.arrays[k]).slots.buffer, array.offset + 4 * span.from, bytes), Undefined)
+AudioAcquire(s, buffer) ==
+  LET slots == O(s, buffer).slots
+      seen == {k \in DOMAIN slots.arrays : slots.arrays[k] # Null}
+      isLost == \E k \in seen : StreamViewOf(s, slots.arrays[k]).length = 0
+      data == [k \in DOMAIN slots.data |-> AudioChannel(s, buffer, k)] \o <<>>
+      freed == WebFold(LAMBDA acc, k : DetachArrayBuffer(acc, O(acc, slots.arrays[k]).slots.buffer), s, SetToSeqFrom(seen, <<>>))
+  IN IF seen = {} THEN [s |-> s, data |-> slots.data] ELSE IF isLost THEN [s |-> s, data |-> <<>>]
+     ELSE [s |-> SetSlots(freed, buffer, [data |-> data, arrays |-> Repeat(Null, Len(data)) \o <<>>]), data |-> data]
+AudioParamMake(s, context, owner, spec, value) ==
+  WebAlloc(s, "AudioParam", [context |-> context, owner |-> owner, name |-> spec.name, defaultValue |-> spec.default, minValue |-> spec.min, maxValue |-> spec.max,
+                             isSteady |-> spec.isSteady, isRateFixed |-> spec.isFixed, base |-> value, setAt |-> 0, events |-> <<>>, feeds |-> <<>>])
+AudioSpec(name, default, min, max) == [name |-> name, default |-> default, min |-> min, max |-> max, isSteady |-> FALSE, isFixed |-> FALSE]
+AudioSteady(spec) == [spec EXCEPT !.isSteady = TRUE, !.isFixed = TRUE]
+AudioWide(name, default) == AudioSpec(name, default, AudioLeast, AudioMost)
+AudioSettled(events, base) ==
+  WebFold(LAMBDA done, event : Append(done, IF event.kind # "target" THEN event ELSE [event EXCEPT !.from = IF done = <<>> THEN base ELSE MathFround(WaveHeld(done[Len(done)], event.at))]), <<>>, events)
+AudioValueAt(slots, at) == WaveLineAt(AudioSettled(slots.events, slots.base), slots.base, at)
+AudioParamValue(s, this) ==
+  LET slots == O(s, this).slots
+      last == AudioFrame(s, slots.context) - O(s, slots.context).slots.quantum
+  IN IF last < slots.setAt THEN slots.base ELSE AudioValueAt(slots, NumDivide(NumFromInt(last), O(s, slots.context).slots.rate))
+AudioParam_get_value(s, this) == Ok(s, Num(AudioParamValue(s, this)))
+AudioParam_set_value(s, this, v) ==
+  LET now == AudioNow(s, AudioContextOf(s, this))
+      r == AudioParamAdd(s, this, [kind |-> "value", value |-> v.value, at |-> now, from |-> v.value])
+      isFirst == IF O(s, this).slots.events = <<>> THEN TRUE ELSE NumLess(now, O(s, this).slots.events[1].at)
+  IN IF IsAbrupt(r) THEN r ELSE Ok(SetSlots(r.s, this, [setAt |-> AudioFrame(s, AudioContextOf(s, this))] @@ (IF isFirst THEN [base |-> v.value] ELSE <<>>)), Undefined)
+AudioParam_get_defaultValue(s, this) == Ok(s, Num(O(s, this).slots.defaultValue))
+AudioParam_get_minValue(s, this) == Ok(s, Num(O(s, this).slots.minValue))
+AudioParam_get_maxValue(s, this) == Ok(s, Num(O(s, this).slots.maxValue))
+AudioParam_get_automationRate(s, this) == Ok(s, IF O(s, this).slots.isSteady THEN SV("k-rate") ELSE SV("a-rate"))
+AudioParam_set_automationRate(s, this, v) ==
+  LET isSteady == v.value = N("k-rate") IN
+  IF O(s, this).slots.isRateFixed /\ ~isSteady THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(AudioCatchUp(s, AudioContextOf(s, this)), this, [isSteady |-> isSteady]), Undefined)
+AudioInCurve(event, at) == event.kind = "curve" /\ ~NumLess(at, event.at) /\ NumLess(at, NumAdd(event.at, event.span))
+AudioParamAdd(s0, this, event) ==
+  LET context == AudioContextOf(s0, this)
+      s == AudioCatchUp(s0, context)
+      slots == O(s, this).slots
+      now == AudioNow(s, context)
+      events == slots.events
+      Before(list, at) == Len(SelectSeq(list, LAMBDA one : ~NumLess(at, one.at)))
+      Put(list, one) == LET k == Before(list, one.at) IN SubSeq(list, 1, k) \o <<one>> \o SubSeq(list, k + 1, Len(list))
+      Value(at, value) == [kind |-> "value", at |-> at, value |-> value, from |-> value]
+      k == Before(events, event.at)
+      last == events[k]
+      held == AudioSettled(events, slots.base)
+      begun == CASE ~WaveIsRamp(event) -> events
+                 [] k = 0 -> <<Value(now, AudioParamValue(s, this))>> \o events
+                 [] last.kind # "target" -> events
+                 [] NumLess(now, last.at) -> [events EXCEPT ![k] = Value(last.at, held[k].from)]
+                 [] OTHER -> Put(events, Value(now, MathFround(WaveHeld(held[k], now))))
+      after == IF event.kind = "curve" THEN Put(Put(begun, event), Value(NumAdd(event.at, event.span), event.curve[Len(event.curve)])) ELSE Put(begun, event)
+      isTaken == \/ \E i \in DOMAIN events : AudioInCurve(events[i], event.at)
+                 \/ (IF event.kind = "curve" THEN \E i \in DOMAIN events : NumLess(event.at, events[i].at) /\ NumLess(events[i].at, NumAdd(event.at, event.span)) ELSE FALSE)
+  IN IF isTaken THEN WebThrow(s, "NotSupportedError") ELSE Ok(SetSlots(s, this, [events |-> after]), this)
+AudioBadTime(at) == NumLess(at, PosZero)
+AudioTimed(s, this, at) == MathMax2(at, AudioNow(s, AudioContextOf(s, this)))
+AudioParam_setValueAtTime(s, this, a) ==
+  IF AudioBadTime(a[2].value) THEN AudioRangeError(s) ELSE AudioParamAdd(s, this, [kind |-> "value", value |-> a[1].value, at |-> AudioTimed(s, this, a[2].value), from |-> a[1].value])
+AudioParam_linearRampToValueAtTime(s, this, a) ==
+  IF AudioBadTime(a[2].value) THEN AudioRangeError(s) ELSE AudioParamAdd(s, this, [kind |-> "linear", value |-> a[1].value, at |-> AudioTimed(s, this, a[2].value), from |-> a[1].value])
+AudioParam_exponentialRampToValueAtTime(s, this, a) ==
+  IF AudioBadTime(a[2].value) \/ NumIsZero(a[1].value) THEN AudioRangeError(s) ELSE AudioParamAdd(s, this, [kind |-> "exponential", value |-> a[1].value, at |-> AudioTimed(s, this, a[2].value), from |-> a[1].value])
+AudioParam_setTargetAtTime(s, this, a) ==
+  IF AudioBadTime(a[2].value) \/ NumLess(a[3].value, PosZero) THEN AudioRangeError(s) ELSE AudioParamAdd(s, this, [kind |-> "target", value |-> a[1].value, at |-> AudioTimed(s, this, a[2].value), from |-> Absent, tau |-> a[3].value])
+AudioParam_setValueCurveAtTime(s, this, a) ==
+  LET curve == [i \in DOMAIN a[1] |-> a[1][i].value] \o <<>> IN
+  IF Len(curve) < 2 THEN WebThrow(s, "InvalidStateError")
+  ELSE IF AudioBadTime(a[2].value) \/ ~NumLess(PosZero, a[3].value) THEN AudioRangeError(s)
+  ELSE AudioParamAdd(s, this, [kind |-> "curve", value |-> curve[Len(curve)], at |-> AudioTimed(s, this, a[2].value), from |-> curve[1], curve |-> curve, span |-> a[3].value])
+AudioParamKeep(s, this, events) ==
+  Ok(SetSlots(s, this, IF events = <<>> THEN [events |-> <<>>, base |-> AudioParamValue(s, this), setAt |-> AudioFrame(s, AudioContextOf(s, this))] ELSE [events |-> events]), this)
+AudioParam_cancelScheduledValues(s0, this, a) ==
+  LET s == AudioCatchUp(s0, AudioContextOf(s0, this))
+      at == AudioTimed(s, this, a[1].value)
+      Stays(event) == NumLess(event.at, at) /\ (event.kind = "curve" => NumLess(NumAdd(event.at, event.span), at))
+  IN IF AudioBadTime(a[1].value) THEN AudioRangeError(s) ELSE AudioParamKeep(s, this, SelectSeq(O(s, this).slots.events, Stays))
+AudioParam_cancelAndHoldAtTime(s0, this, a) ==
+  LET s == AudioCatchUp(s0, AudioContextOf(s0, this))
+      slots == O(s, this).slots
+      at == AudioTimed(s, this, a[1].value)
+      kept == SelectSeq(slots.events, LAMBDA event : ~NumLess(at, event.at))
+      k == Len(kept)
+      value == AudioValueAt(slots, at)
+      isRamping == IF k < Len(slots.events) THEN WaveIsRamp(slots.events[k + 1]) ELSE FALSE
+      held == CASE isRamping -> Append(kept, [slots.events[k + 1] EXCEPT !.at = at, !.value = value])
+                [] kept = <<>> -> <<>>
+                [] kept[k].kind = "target" \/ AudioInCurve(kept[k], at) -> Append(kept, [kind |-> "value", at |-> at, value |-> value, from |-> value])
+                [] OTHER -> kept
+  IN IF AudioBadTime(a[1].value) THEN AudioRangeError(s) ELSE AudioParamKeep(s, this, held)
+AudioNodeSlots(kind, context, inputs, outputs) ==
+  [kind |-> kind, context |-> context, feeds |-> Repeat(<<>>, inputs) \o <<>>, outputs |-> outputs, targets |-> <<>>, count |-> 2, mode |-> N("max"), interpretation |-> N("speakers"), params |-> <<>>, memory |-> Absent]
+AudioParamsMake(s, this, context, specs, options) ==
+  WebFold(LAMBDA acc, spec : LET made == AudioParamMake(acc.s, context, this, spec, IF spec.name \in DOMAIN options THEN options[spec.name].value ELSE spec.default) IN [s |-> made.s, params |-> (spec.name :> made.v) @@ acc.params], [s |-> s, params |-> <<>>], specs)
+AudioNodeInit(s, this, slots, specs, options) ==
+  LET made == AudioParamsMake(s, this, slots.context, specs, options)
+      s1 == SetSlots(made.s, this, [slots EXCEPT !.params = made.params])
+      Choose(r, name, Do(_, _, _)) == IF IsAbrupt(r) \/ name \notin DOMAIN options THEN r ELSE Do(r.s, this, options[name])
+      r1 == Choose(Ok(s1, this), "channelCount", AudioNode_set_channelCount)
+      r2 == Choose(r1, "channelCountMode", AudioNode_set_channelCountMode)
+      r3 == Choose(r2, "channelInterpretation", AudioNode_set_channelInterpretation)
+  IN IF IsAbrupt(r3) THEN r3 ELSE Ok(r3.s, this)
+AudioParamOf(s, this, name) == Ok(s, O(s, this).slots.params[name])
+AudioNode_get_context(s, this) == Ok(s, AudioContextOf(s, this))
+AudioNode_get_numberOfInputs(s, this) == Ok(s, IntV(Len(O(s, this).slots.feeds)))
+AudioNode_get_numberOfOutputs(s, this) == Ok(s, IntV(O(s, this).slots.outputs))
+AudioNode_get_channelCount(s, this) == Ok(s, IntV(O(s, this).slots.count))
+AudioNode_get_channelCountMode(s, this) == Ok(s, Str(O(s, this).slots.mode))
+AudioNode_get_channelInterpretation(s, this) == Ok(s, Str(O(s, this).slots.interpretation))
+AudioNodeChange(s, this, fields) == Ok(SetSlots(AudioCatchUp(s, AudioContextOf(s, this)), this, fields), Undefined)
+AudioNode_set_channelCount(s, this, v) ==
+  LET slots == O(s, this).slots
+      count == AudioCount(v.value)
+      Refuse(name) == WebThrow(s, name)
+  IN CASE count \notin 1..32 /\ slots.kind # "destination" -> Refuse("NotSupportedError")
+       [] slots.kind = "destination" -> IF O(s, slots.context).slots.isOffline THEN IF count = slots.count THEN Ok(s, Undefined) ELSE Refuse("InvalidStateError")
+                                        ELSE IF count \notin 1..AudioMostChannels THEN Refuse("IndexSizeError") ELSE AudioNodeChange(s, this, [count |-> count])
+       [] slots.kind \in {"merger", "splitter"} /\ count # slots.count -> Refuse("InvalidStateError")
+       [] slots.kind \in AudioPairKinds /\ count > 2 -> Refuse("NotSupportedError")
+       [] slots.kind = "script" /\ count # slots.count -> Refuse("NotSupportedError")
+       [] OTHER -> AudioNodeChange(s, this, [count |-> count])
+AudioNode_set_channelCountMode(s, this, v) ==
+  LET slots == O(s, this).slots
+      isNew == v.value # slots.mode
+      isOffline == slots.kind = "destination" /\ O(s, slots.context).slots.isOffline
+  IN CASE isNew /\ (slots.kind \in {"merger", "splitter"} \/ isOffline) -> WebThrow(s, "InvalidStateError")
+       [] (slots.kind \in AudioPairKinds /\ v.value = N("max")) \/ (isNew /\ slots.kind = "script") -> WebThrow(s, "NotSupportedError")
+       [] OTHER -> AudioNodeChange(s, this, [mode |-> v.value])
+AudioNode_set_channelInterpretation(s, this, v) ==
+  IF O(s, this).slots.kind = "splitter" /\ v.value # N("discrete") THEN WebThrow(s, "InvalidStateError") ELSE AudioNodeChange(s, this, [interpretation |-> v.value])
+AudioNode_connect(s0, this, a) ==
+  LET s == AudioCatchUp(s0, AudioContextOf(s0, this))
+      slots == O(s, this).slots
+      to == a[1]
+      isParam == WebIs(s, to, "AudioParam")
+      output == IF a[2] = Absent THEN 1 ELSE AudioCount(a[2].value) + 1
+      input == IF isParam THEN 0 ELSE IF Len(a) < 3 THEN 1 ELSE AudioCount(a[3].value) + 1
+      target == [to |-> to, output |-> output, input |-> input]
+      isKnown == \E i \in DOMAIN slots.targets : slots.targets[i] = target
+      owner == O(s, to).slots.owner
+      isAutomatic == IF isParam THEN IF WebSlotOr(s, owner, "isAutomatic", FALSE) THEN O(s, to).slots.name = "makeupGain" ELSE FALSE ELSE FALSE
+      done == SetSlots(AudioFeed(s, to, input, LAMBDA list : Append(list, <<this, output>>)), this, [targets |-> Append(slots.targets, target)])
+      result == IF isParam THEN Undefined ELSE to
+  IN IF AudioContextOf(s, to) # slots.context THEN WebThrow(s, "InvalidAccessError")
+     ELSE IF output > slots.outputs \/ (IF isParam THEN FALSE ELSE input > Len(O(s, to).slots.feeds)) THEN WebThrow(s, "IndexSizeError")
+     ELSE IF isAutomatic THEN WebThrow(s, "InvalidStateError")
+     ELSE Ok(IF isKnown THEN s ELSE AudioWake(done, slots.context), result)
+AudioNode_disconnect(s0, this, a) ==
+  LET s == AudioCatchUp(s0, AudioContextOf(s0, this))
+      slots == O(s, this).slots
+      Arg1(i) == IF Len(a) < i THEN Absent ELSE a[i]
+      to == IF Arg1(1) = Absent THEN Absent ELSE IF IsObject(a[1]) THEN a[1] ELSE Absent
+      place == IF to = Absent THEN Arg1(1) ELSE Arg1(2)
+      output == IF place = Absent THEN 0 ELSE AudioCount(place.value) + 1
+      input == IF to = Absent \/ Arg1(3) = Absent THEN 0 ELSE AudioCount(a[3].value) + 1
+      Goes(target) == (to = Absent \/ target.to = to) /\ output \in {0, target.output} /\ input \in {0, target.input}
+      gone == SelectSeq(slots.targets, Goes)
+      Without(acc, target) == AudioFeed(acc, target.to, target.input, LAMBDA list : SelectSeq(list, LAMBDA pair : pair # <<this, target.output>>))
+      isNode == IF to = Absent THEN FALSE ELSE ~WebIs(s, to, "AudioParam")
+  IN IF output > slots.outputs \/ (IF isNode THEN input > Len(O(s, to).slots.feeds) ELSE FALSE) THEN WebThrow(s, "IndexSizeError")
+     ELSE IF to # Absent /\ gone = <<>> THEN WebThrow(s, "InvalidAccessError")
+     ELSE Ok(SetSlots(WebFold(Without, s, gone), this, [targets |-> SelectSeq(slots.targets, LAMBDA target : ~Goes(target))]), Undefined)
+AudioOptions(s, name) == Val(WebConvert(s, Undefined, [k |-> "dictionary", name |-> name]))
+AudioHalfRate(s, context) == NumMul(O(s, context).slots.rate, WaveHalf)
+AudioDetune(default) == LET most == MathFround(NumMul(NumFromInt(1200), MathLogarithm("log2", AudioMost))) IN AudioSpec("detune", default, NumNeg(most), most)
+GainNode_new(s, this, a) == AudioNodeInit(s, this, AudioNodeSlots("gain", a[1], 1, 1), <<AudioWide("gain", OneNum)>>, a[2])
+GainNode_get_gain(s, this) == AudioParamOf(s, this, "gain")
+BaseAudioContext_createGain(s, this, a) == AudioMake(s, "GainNode", GainNode_new, <<this, AudioOptions(s, "GainOptions")>>)
+DelayNode_new(s, this, a) ==
+  LET most == a[2]["maxDelayTime"].value IN
+  IF ~NumLess(PosZero, most) \/ ~NumLess(most, NumFromInt(180)) THEN WebThrow(s, "NotSupportedError")
+  ELSE AudioNodeInit(s, this, [most |-> most] @@ AudioNodeSlots("delay", a[1], 1, 1), <<AudioSpec("delayTime", PosZero, PosZero, MathFround(most))>>, a[2])
+DelayNode_get_delayTime(s, this) == AudioParamOf(s, this, "delayTime")
+BaseAudioContext_createDelay(s, this, a) == AudioMake(s, "DelayNode", DelayNode_new, <<this, [AudioOptions(s, "DelayOptions") EXCEPT !["maxDelayTime"] = a[1]]>>)
+BiquadFilterNode_new(s, this, a) ==
+  LET most == MathFround(NumMul(NumFromInt(40), MathLogarithm("log10", AudioMost)))
+      specs == <<AudioSpec("frequency", NumFromInt(350), PosZero, AudioHalfRate(s, a[1])), AudioDetune(PosZero), AudioWide("Q", OneNum), AudioSpec("gain", PosZero, AudioLeast, most)>>
+  IN AudioNodeInit(s, this, [type |-> a[2]["type"].value] @@ AudioNodeSlots("biquad", a[1], 1, 1), specs, a[2])
+BiquadFilterNode_get_frequency(s, this) == AudioParamOf(s, this, "frequency")
+BiquadFilterNode_get_detune(s, this) == AudioParamOf(s, this, "detune")
+BiquadFilterNode_get_Q(s, this) == AudioParamOf(s, this, "Q")
+BiquadFilterNode_get_gain(s, this) == AudioParamOf(s, this, "gain")
+BiquadFilterNode_get_type(s, this) == Ok(s, Str(O(s, this).slots.type))
+BiquadFilterNode_set_type(s, this, v) == AudioNodeChange(s, this, [type |-> v.value])
+BaseAudioContext_createBiquadFilter(s, this, a) == AudioMake(s, "BiquadFilterNode", BiquadFilterNode_new, <<this, AudioOptions(s, "BiquadFilterOptions")>>)
+AudioResponse(s, this, a, filter) ==
+  LET rate == O(s, AudioContextOf(s, this)).slots.rate
+      freqs == AudioNumbers(s, a[1])
+      At(freq) == IF ~(~NumLess(freq, PosZero) /\ ~NumLess(NumMul(rate, WaveHalf), freq)) \/ NumIsNaN(freq) THEN <<NaN, NaN>> ELSE WaveResponse(filter, NumDivide(freq, rate))
+      all == [i \in DOMAIN freqs |-> At(freqs[i])] \o <<>>
+      Put(t, array, part) == SetBufferBytes(t, O(t, array).slots.buffer, StreamViewOf(t, array).offset, WaveBytes([i \in DOMAIN all |-> MathFround(all[i][part])] \o <<>>))
+      Size(array) == StreamViewOf(s, array).length
+  IN IF Size(a[1]) # Size(a[2]) \/ Size(a[1]) # Size(a[3]) THEN WebThrow(s, "InvalidAccessError") ELSE IF freqs = <<>> THEN Ok(s, Undefined) ELSE Ok(Put(Put(s, a[2], 1), a[3], 2), Undefined)
+BiquadFilterNode_getFrequencyResponse(s, this, a) ==
+  LET slots == O(s, this).slots
+      Value(name) == LET param == O(s, slots.params[name]).slots IN WaveLimit(AudioParamValue(s, slots.params[name]), param.minValue, param.maxValue)
+  IN AudioResponse(s, this, a, AudioBiquad(slots.type, Value("frequency"), Value("detune"), Value("Q"), Value("gain"), O(s, slots.context).slots.rate))
+AudioDetuned(freq, detune) == IF NumIsZero(detune) THEN freq ELSE NumMul(freq, NumExp(NumFromInt(2), NumDivide(detune, NumFromInt(1200))))
+AudioBiquad(type, freq, detune, q, gain, rate) == WaveBiquad(type, WaveLimit(AudioDetuned(freq, detune), PosZero, NumMul(rate, WaveHalf)), q, gain, rate)
+IIRFilterNode_new(s, this, a) ==
+  LET Read(name) == [i \in DOMAIN a[2][name] |-> a[2][name][i].value] \o <<>>
+      b == Read("feedforward")
+      c == Read("feedback")
+      Scaled(list) == [i \in DOMAIN list |-> NumDivide(list[i], c[1])] \o <<>>
+  IN IF Len(b) \notin 1..20 \/ Len(c) \notin 1..20 THEN WebThrow(s, "NotSupportedError")
+     ELSE IF NumIsZero(c[1]) \/ (\A i \in DOMAIN b : NumIsZero(b[i])) THEN WebThrow(s, "InvalidStateError")
+     ELSE AudioNodeInit(s, this, [filter |-> <<Scaled(b), Scaled(c)>>] @@ AudioNodeSlots("iir", a[1], 1, 1), <<>>, a[2])
+IIRFilterNode_getFrequencyResponse(s, this, a) == AudioResponse(s, this, a, O(s, this).slots.filter)
+BaseAudioContext_createIIRFilter(s, this, a) == AudioMake(s, "IIRFilterNode", IIRFilterNode_new, <<this, [x \in {"feedforward", "feedback"} |-> IF x = "feedforward" THEN a[1] ELSE a[2]]>>)
+ChannelMergerNode_new(s, this, a) ==
+  LET count == AudioCount(a[2]["numberOfInputs"].value) IN
+  IF count \notin 1..32 THEN WebThrow(s, "IndexSizeError")
+  ELSE AudioNodeInit(s, this, [AudioNodeSlots("merger", a[1], count, 1) EXCEPT !.count = 1, !.mode = N("explicit")], <<>>, a[2])
+BaseAudioContext_createChannelMerger(s, this, a) == AudioMake(s, "ChannelMergerNode", ChannelMergerNode_new, <<this, "numberOfInputs" :> a[1]>>)
+ChannelSplitterNode_new(s, this, a) ==
+  LET count == AudioCount(a[2]["numberOfOutputs"].value) IN
+  IF count \notin 1..32 THEN WebThrow(s, "IndexSizeError")
+  ELSE AudioNodeInit(s, this, [AudioNodeSlots("splitter", a[1], 1, count) EXCEPT !.count = count, !.mode = N("explicit"), !.interpretation = N("discrete")], <<>>, a[2])
+BaseAudioContext_createChannelSplitter(s, this, a) == AudioMake(s, "ChannelSplitterNode", ChannelSplitterNode_new, <<this, "numberOfOutputs" :> a[1]>>)
+StereoPannerNode_new(s, this, a) ==
+  AudioNodeInit(s, this, [AudioNodeSlots("stereo", a[1], 1, 1) EXCEPT !.mode = N("clamped-max")], <<AudioSpec("pan", PosZero, NumFromInt(-1), OneNum)>>, a[2])
+StereoPannerNode_get_pan(s, this) == AudioParamOf(s, this, "pan")
+BaseAudioContext_createStereoPanner(s, this, a) == AudioMake(s, "StereoPannerNode", StereoPannerNode_new, <<this, AudioOptions(s, "StereoPannerOptions")>>)
+WaveShaperNode_new(s, this, a) ==
+  LET options == a[2]
+      curve == IF "curve" \in DOMAIN options THEN [i \in DOMAIN options["curve"] |-> options["curve"][i].value] \o <<>> ELSE Absent
+      isShort == IF curve = Absent THEN FALSE ELSE Len(curve) < 2
+  IN IF isShort THEN WebThrow(s, "InvalidStateError")
+     ELSE AudioNodeInit(s, this, [curve |-> curve, array |-> Null, isCurveSet |-> curve # Absent, oversample |-> options["oversample"].value] @@ AudioNodeSlots("shaper", a[1], 1, 1), <<>>, options)
+WaveShaperNode_get_curve(s, this) ==
+  LET slots == O(s, this).slots
+      made == StreamBufferOf(s, WaveBytes(slots.curve))
+      view == StreamView(made.s, "Float32Array", made.v, 0, 4 * Len(slots.curve), 4)
+  IN IF slots.curve = Absent THEN Ok(s, Null) ELSE IF slots.array # Null THEN Ok(s, slots.array) ELSE Ok(SetSlots(view.s, this, [array |-> view.v]), view.v)
+WaveShaperNode_set_curve(s, this, v) ==
+  LET curve == AudioNumbers(s, v) IN
+  IF v = Null THEN AudioNodeChange(s, this, [curve |-> Absent, array |-> Null])
+  ELSE IF Len(curve) < 2 \/ O(s, this).slots.isCurveSet THEN WebThrow(s, "InvalidStateError")
+  ELSE AudioNodeChange(s, this, [curve |-> curve, array |-> Null, isCurveSet |-> TRUE])
+WaveShaperNode_get_oversample(s, this) == Ok(s, Str(O(s, this).slots.oversample))
+WaveShaperNode_set_oversample(s, this, v) == AudioNodeChange(s, this, [oversample |-> v.value, memory |-> Absent])
+BaseAudioContext_createWaveShaper(s, this, a) == AudioMake(s, "WaveShaperNode", WaveShaperNode_new, <<this, AudioOptions(s, "WaveShaperOptions")>>)
+AudioResponseScale(buffer, data) ==
+  LET Power(sum, channel) == IF channel = Empty THEN sum ELSE WebFold(LAMBDA t, x : NumAdd(t, NumMul(x, x)), sum, channel)
+      power == MathSqrt(NumDivide(WebFold(Power, PosZero, data), NumFromInt(Len(data) * buffer.size)))
+      least == StrToNum(N("0.000125"))
+      scale == NumMul(NumDivide(StrToNum(N("0.00125")), IF NumIsFinite(power) THEN MathMax2(power, least) ELSE least), NumDivide(NumFromInt(44100), buffer.rate))
+  IN IF Len(data) = 4 THEN NumMul(scale, WaveHalf) ELSE scale
+AudioTakeResponse(s, this, buffer, isNormal) ==
+  LET slots == O(s, buffer).slots
+      got == AudioAcquire(s, buffer)
+      scale == IF isNormal THEN AudioResponseScale(slots, got.data) ELSE OneNum
+  IN IF buffer = Null THEN Ok(SetSlots(s, this, [buffer |-> Null, response |-> <<>>, memory |-> Absent]), Undefined)
+     ELSE IF Len(slots.data) \notin {1, 2, 4} \/ slots.rate # O(s, AudioContextOf(s, this)).slots.rate THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(SetSlots(got.s, this, [buffer |-> buffer, memory |-> Absent, response |-> [k \in DOMAIN got.data |-> AudioScaled(got.data[k], scale)] \o <<>>]), Undefined)
+AudioScaled(channel, scale) == IF channel = Empty \/ scale = OneNum THEN channel ELSE [i \in DOMAIN channel |-> NumMul(channel[i], scale)] \o <<>>
+ConvolverNode_new(s, this, a) ==
+  LET normalize == a[2]["disableNormalization"] = False
+      r == AudioNodeInit(s, this, [buffer |-> Null, response |-> <<>>, normalize |-> Bool(normalize)] @@ [AudioNodeSlots("convolver", a[1], 1, 1) EXCEPT !.mode = N("clamped-max")], <<>>, a[2])
+      taken == AudioTakeResponse(r.s, this, WebFieldOr(a[2], "buffer", Null), normalize)
+  IN IF IsAbrupt(r) THEN r ELSE IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, this)
+ConvolverNode_set_buffer(s, this, v) == AudioTakeResponse(AudioCatchUp(s, AudioContextOf(s, this)), this, v, O(s, this).slots.normalize = True)
+ConvolverNode_set_normalize(s, this, v) == Ok(SetSlots(s, this, [normalize |-> v]), Undefined)
+BaseAudioContext_createConvolver(s, this, a) == AudioMake(s, "ConvolverNode", ConvolverNode_new, <<this, AudioOptions(s, "ConvolverOptions")>>)
+DynamicsCompressorNode_new(s, this, a) ==
+  LET options == a[2]
+      isAutomatic == options["makeupGain"].type = "string"
+      Spec(name, default, min, max) == AudioSteady(AudioSpec(name, default, min, max))
+      specs == <<Spec("threshold", NumFromInt(-24), NumFromInt(-100), PosZero), Spec("knee", NumFromInt(30), PosZero, NumFromInt(40)), Spec("ratio", NumFromInt(12), OneNum, NumFromInt(20)),
+                 Spec("attack", AudioTenth(N("0.003")), PosZero, OneNum), Spec("release", AudioTenth(N("0.25")), PosZero, OneNum), Spec("makeupGain", PosZero, AudioLeast, AudioMost)>>
+      given == IF isAutomatic THEN [x \in DOMAIN options \ {"makeupGain"} |-> options[x]] ELSE options
+  IN AudioNodeInit(s, this, [isAutomatic |-> isAutomatic] @@ [AudioNodeSlots("compressor", a[1], 1, 1) EXCEPT !.mode = N("clamped-max")], specs, given)
+DynamicsCompressorNode_get_threshold(s, this) == AudioParamOf(s, this, "threshold")
+DynamicsCompressorNode_get_knee(s, this) == AudioParamOf(s, this, "knee")
+DynamicsCompressorNode_get_ratio(s, this) == AudioParamOf(s, this, "ratio")
+DynamicsCompressorNode_get_attack(s, this) == AudioParamOf(s, this, "attack")
+DynamicsCompressorNode_get_release(s, this) == AudioParamOf(s, this, "release")
+DynamicsCompressorNode_get_makeupGain(s, this) == AudioParamOf(s, this, "makeupGain")
+DynamicsCompressorNode_get_reduction(s, this) ==
+  LET t == AudioCatchUp(s, AudioContextOf(s, this))
+      memory == O(t, this).slots.memory
+  IN Ok(t, Num(IF memory = Absent THEN PosZero ELSE MathFround(memory.reduction)))
+BaseAudioContext_createDynamicsCompressor(s, this, a) == AudioMake(s, "DynamicsCompressorNode", DynamicsCompressorNode_new, <<this, AudioOptions(s, "DynamicsCompressorOptions")>>)
+AudioIsPower(size) == size \in {32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768}
+AnalyserNode_new(s, this, a) ==
+  LET o == a[2]
+      smoothing == o["smoothingTimeConstant"].value
+      size == AudioCount(o["fftSize"].value)
+  IN IF ~AudioIsPower(size) \/ ~NumLess(o["minDecibels"].value, o["maxDecibels"].value) \/ NumLess(smoothing, PosZero) \/ NumLess(OneNum, smoothing) THEN WebThrow(s, "IndexSizeError")
+     ELSE AudioNodeInit(AudioPull(s, a[1], this), this, [size |-> size, least |-> o["minDecibels"].value, most |-> o["maxDecibels"].value, smoothing |-> smoothing, spectrum |-> Empty, readAt |-> -1] @@ AudioNodeSlots("analyser", a[1], 1, 1), <<>>, o)
+BaseAudioContext_createAnalyser(s, this, a) == AudioMake(s, "AnalyserNode", AnalyserNode_new, <<this, AudioOptions(s, "AnalyserOptions")>>)
+AnalyserNode_get_fftSize(s, this) == Ok(s, IntV(O(s, this).slots.size))
+AnalyserNode_set_fftSize(s, this, v) == IF AudioIsPower(AudioCount(v.value)) THEN Ok(SetSlots(s, this, [size |-> v.value.i, spectrum |-> Empty, readAt |-> -1]), Undefined) ELSE WebThrow(s, "IndexSizeError")
+AnalyserNode_get_frequencyBinCount(s, this) == Ok(s, IntV(O(s, this).slots.size \div 2))
+AnalyserNode_get_minDecibels(s, this) == Ok(s, Num(O(s, this).slots.least))
+AnalyserNode_get_maxDecibels(s, this) == Ok(s, Num(O(s, this).slots.most))
+AnalyserNode_get_smoothingTimeConstant(s, this) == Ok(s, Num(O(s, this).slots.smoothing))
+AnalyserNode_set_minDecibels(s, this, v) == IF NumLess(v.value, O(s, this).slots.most) THEN Ok(SetSlots(s, this, [least |-> v.value]), Undefined) ELSE WebThrow(s, "IndexSizeError")
+AnalyserNode_set_maxDecibels(s, this, v) == IF NumLess(O(s, this).slots.least, v.value) THEN Ok(SetSlots(s, this, [most |-> v.value]), Undefined) ELSE WebThrow(s, "IndexSizeError")
+AnalyserNode_set_smoothingTimeConstant(s, this, v) == IF NumLess(v.value, PosZero) \/ NumLess(OneNum, v.value) THEN WebThrow(s, "IndexSizeError") ELSE Ok(SetSlots(s, this, [smoothing |-> v.value]), Undefined)
+AudioLastSamples(s, this) ==
+  LET slots == O(s, this).slots
+      quantum == O(s, slots.context).slots.quantum
+      blocks == IF slots.memory = Absent THEN <<>> ELSE slots.memory
+      needed == WaveCeiling(slots.size, quantum)
+      taken == SubSeq(blocks, IntegerMax(1, Len(blocks) + 1 - needed), Len(blocks))
+      all == FoldLeftSeq([i \in DOMAIN taken |-> WaveWhole(taken[i], quantum)])
+  IN IF Len(all) >= slots.size THEN SubSeq(all, Len(all) + 1 - slots.size, Len(all)) ELSE WaveZeros(slots.size - Len(all)) \o all
+WaveCeiling(size, unit) == (size + unit - 1) \div unit
+AudioFill(s, array, values, isBytes) ==
+  LET view == StreamViewOf(s, array)
+      count == IntegerMin(Len(values), IF isBytes THEN view.length ELSE view.length \div 4)
+      kept == SubSeq(values, 1, count)
+  IN Ok(IF count = 0 THEN s ELSE SetBufferBytes(s, O(s, array).slots.buffer, view.offset, IF isBytes THEN kept ELSE WaveBytes(kept)), Undefined)
+AudioByte(x) == IF NumIsNaN(x) \/ NumLess(x, PosZero) THEN 0 ELSE IF NumLess(NumFromInt(255), x) THEN 255 ELSE NumToInt(MathFloor(x))
+AnalyserNode_getFloatTimeDomainData(s, this, a) == LET t == AudioCatchUp(s, AudioContextOf(s, this)) IN AudioFill(t, a[1], AudioLastSamples(t, this), FALSE)
+AnalyserNode_getByteTimeDomainData(s, this, a) ==
+  LET t == AudioCatchUp(s, AudioContextOf(s, this))
+      samples == AudioLastSamples(t, this)
+  IN AudioFill(t, a[1], [i \in DOMAIN samples |-> AudioByte(NumMul(NumFromInt(128), NumAdd(OneNum, samples[i])))] \o <<>>, TRUE)
+AudioSpectrum(s, this) ==
+  LET t == AudioCatchUp(s, AudioContextOf(s, this))
+      slots == O(t, this).slots
+      frame == AudioFrame(t, slots.context)
+      spectrum == WaveSpectrum(AudioLastSamples(t, this), slots.spectrum, slots.smoothing)
+      Decibels(x) == IF NumIsZero(x) THEN NegInf ELSE NumMul(NumFromInt(20), MathLogarithm("log10", x))
+      kept == IF slots.readAt = frame THEN slots.spectrum ELSE spectrum
+  IN [s |-> SetSlots(t, this, [spectrum |-> kept, readAt |-> frame]), values |-> [k \in DOMAIN kept |-> Decibels(kept[k])] \o <<>>]
+AnalyserNode_getFloatFrequencyData(s, this, a) == LET got == AudioSpectrum(s, this) IN AudioFill(got.s, a[1], [k \in DOMAIN got.values |-> MathFround(got.values[k])] \o <<>>, FALSE)
+AnalyserNode_getByteFrequencyData(s, this, a) ==
+  LET got == AudioSpectrum(s, this)
+      slots == O(s, this).slots
+      scale == NumDivide(NumFromInt(255), NumSub(slots.most, slots.least))
+  IN AudioFill(got.s, a[1], [k \in DOMAIN got.values |-> AudioByte(NumMul(scale, NumSub(got.values[k], slots.least)))] \o <<>>, TRUE)
+AudioSourceSlots(kind, context) == [when |-> Absent, until |-> PosInf, hasEnded |-> FALSE] @@ AudioNodeSlots(kind, context, 0, 1)
+AudioPull(s, context, node) == SetSlots(s, context, [pulled |-> Append(O(s, context).slots.pulled, node)])
+AudioStart(s0, this, when, fields) ==
+  LET context == AudioContextOf(s0, this)
+      s == AudioCatchUp(s0, context)
+  IN IF O(s, this).slots.when # Absent THEN WebThrow(s, "InvalidStateError")
+     ELSE IF AudioBadTime(when) THEN AudioRangeError(s) ELSE Ok(AudioWake(AudioPull(SetSlots(s, this, [when |-> MathMax2(when, AudioNow(s, context))] @@ fields), context, this), context), Undefined)
+AudioScheduledSourceNode_start(s, this, a) == AudioStart(s, this, a[1].value, <<>>)
+AudioScheduledSourceNode_stop(s0, this, a) ==
+  LET context == AudioContextOf(s0, this)
+      s == AudioCatchUp(s0, context)
+      slots == O(s, this).slots
+  IN IF slots.when = Absent THEN WebThrow(s, "InvalidStateError") ELSE IF AudioBadTime(a[1].value) THEN AudioRangeError(s)
+     ELSE Ok(IF slots.hasEnded THEN s ELSE AudioWake(SetSlots(s, this, [until |-> MathMax2(a[1].value, AudioNow(s, context))]), context), Undefined)
+ConstantSourceNode_new(s, this, a) == AudioNodeInit(s, this, AudioSourceSlots("constant", a[1]), <<AudioWide("offset", OneNum)>>, a[2])
+ConstantSourceNode_get_offset(s, this) == AudioParamOf(s, this, "offset")
+BaseAudioContext_createConstantSource(s, this, a) == AudioMake(s, "ConstantSourceNode", ConstantSourceNode_new, <<this, AudioOptions(s, "ConstantSourceOptions")>>)
+OscillatorNode_new(s, this, a) ==
+  LET o == a[2]
+      half == AudioHalfRate(s, a[1])
+      wave == WebFieldOr(o, "periodicWave", Null)
+      type == IF wave = Null THEN o["type"].value ELSE N("custom")
+      r == AudioNodeInit(s, this, [type |-> type, wave |-> wave] @@ AudioSourceSlots("oscillator", a[1]), <<AudioSpec("frequency", NumFromInt(440), NumNeg(half), half), AudioDetune(PosZero)>>, o)
+  IN IF wave = Null /\ type = N("custom") THEN WebThrow(s, "InvalidStateError") ELSE r
+OscillatorNode_get_frequency(s, this) == AudioParamOf(s, this, "frequency")
+OscillatorNode_get_detune(s, this) == AudioParamOf(s, this, "detune")
+OscillatorNode_get_type(s, this) == Ok(s, Str(O(s, this).slots.type))
+OscillatorNode_set_type(s, this, v) == IF v.value = N("custom") THEN IF O(s, this).slots.type = v.value THEN Ok(s, Undefined) ELSE WebThrow(s, "InvalidStateError") ELSE AudioNodeChange(s, this, [type |-> v.value, wave |-> Null])
+OscillatorNode_setPeriodicWave(s, this, a) == AudioNodeChange(s, this, [type |-> N("custom"), wave |-> a[1]])
+BaseAudioContext_createOscillator(s, this, a) == AudioMake(s, "OscillatorNode", OscillatorNode_new, <<this, AudioOptions(s, "OscillatorOptions")>>)
+PeriodicWave_new(s, this, a) ==
+  LET o == a[2]
+      Knows(name) == name \in DOMAIN o
+      Read(name) == [i \in DOMAIN o[name] |-> o[name][i].value] \o <<>>
+      real == IF Knows("real") THEN Read("real") ELSE IF Knows("imag") THEN WaveZeros(Len(o["imag"])) ELSE WaveZeros(2)
+      imag == IF Knows("imag") THEN Read("imag") ELSE IF Knows("real") THEN WaveZeros(Len(o["real"])) ELSE WaveSine
+      Start(list) == [list EXCEPT ![1] = PosZero]
+      isPlain == \A i \in DOMAIN real : i = 1 \/ NumIsZero(real[i])
+      peak == IF o["disableNormalization"] = True THEN OneNum ELSE WavePeak(Start(real), Start(imag))
+  IN IF Len(real) # Len(imag) \/ Len(real) < 2 THEN WebThrow(s, "IndexSizeError")
+     ELSE Ok(SetSlots(s, this, [context |-> a[1], wave |-> [real |-> IF isPlain THEN <<>> ELSE Start(real), imag |-> Start(imag), peak |-> IF NumIsZero(peak) THEN OneNum ELSE peak]]), this)
+BaseAudioContext_createPeriodicWave(s, this, a) ==
+  AudioMake(s, "PeriodicWave", PeriodicWave_new, <<this, [x \in {"real", "imag", "disableNormalization"} |-> CASE x = "real" -> a[1] [] x = "imag" -> a[2] [] OTHER -> a[3]["disableNormalization"]]>>)
+AudioWaveOf(s, slots) ==
+  CASE slots.wave # Null -> O(s, slots.wave).slots.wave
+    [] slots.type = N("sine") -> [real |-> <<>>, imag |-> WaveSine, peak |-> OneNum]
+    [] slots.type = N("square") -> [real |-> <<>>, imag |-> WaveSquare, peak |-> WaveSquarePeak]
+    [] slots.type = N("sawtooth") -> [real |-> <<>>, imag |-> WaveSaw, peak |-> WaveSawPeak]
+    [] OTHER -> [real |-> <<>>, imag |-> WaveTriangle, peak |-> WaveTrianglePeak]
+AudioBufferSourceNode_new(s, this, a) ==
+  LET o == a[2]
+      specs == <<AudioSteady(AudioWide("playbackRate", OneNum)), AudioSteady(AudioDetune(PosZero))>>
+      buffer == WebFieldOr(o, "buffer", Null)
+      slots == [buffer |-> buffer, isBufferSet |-> buffer # Null, sound |-> Absent, loop |-> o["loop"], loopStart |-> o["loopStart"], loopEnd |-> o["loopEnd"], offset |-> PosZero, duration |-> PosInf]
+  IN AudioNodeInit(s, this, slots @@ AudioSourceSlots("buffer", a[1]), specs, o)
+AudioBufferSourceNode_get_playbackRate(s, this) == AudioParamOf(s, this, "playbackRate")
+AudioBufferSourceNode_get_detune(s, this) == AudioParamOf(s, this, "detune")
+AudioTakeSound(s, this, buffer) ==
+  LET got == AudioAcquire(s, buffer) IN IF buffer = Null THEN s ELSE SetSlots(got.s, this, [sound |-> [data |-> got.data, size |-> IF got.data = <<>> THEN 0 ELSE O(s, buffer).slots.size, rate |-> O(s, buffer).slots.rate]])
+AudioBufferSourceNode_set_buffer(s0, this, v) ==
+  LET s == AudioCatchUp(s0, AudioContextOf(s0, this))
+      slots == O(s, this).slots
+      s1 == SetSlots(s, this, [buffer |-> v, sound |-> Absent, isBufferSet |-> slots.isBufferSet \/ v # Null])
+  IN IF v # Null /\ slots.isBufferSet THEN WebThrow(s, "InvalidStateError") ELSE Ok(IF slots.when = Absent THEN s1 ELSE AudioWake(AudioTakeSound(s1, this, v), slots.context), Undefined)
+AudioBufferSourceNode_set_loop(s, this, v) == AudioNodeChange(s, this, [loop |-> v])
+AudioBufferSourceNode_set_loopStart(s, this, v) == AudioNodeChange(s, this, [loopStart |-> v])
+AudioBufferSourceNode_set_loopEnd(s, this, v) == AudioNodeChange(s, this, [loopEnd |-> v])
+AudioBufferSourceNode_start(s, this, a) ==
+  LET offset == IF a[2] = Absent THEN PosZero ELSE a[2].value
+      duration == IF a[3] = Absent THEN PosInf ELSE a[3].value
+      buffer == O(s, this).slots.buffer
+  IN IF O(s, this).slots.when # Absent THEN WebThrow(s, "InvalidStateError")
+     ELSE IF AudioBadTime(offset) \/ AudioBadTime(duration) \/ AudioBadTime(a[1].value) THEN AudioRangeError(s)
+     ELSE AudioStart(AudioTakeSound(s, this, buffer), this, a[1].value, [offset |-> offset, duration |-> duration])
+BaseAudioContext_createBufferSource(s, this, a) == AudioMake(s, "AudioBufferSourceNode", AudioBufferSourceNode_new, <<this, AudioOptions(s, "AudioBufferSourceOptions")>>)
+AudioPlace(name) == AudioWide(name, PosZero)
+PannerNode_new(s, this, a) ==
+  LET o == a[2]
+      Value(name) == o[name].value
+      specs == <<AudioPlace("positionX"), AudioPlace("positionY"), AudioPlace("positionZ"), AudioWide("orientationX", OneNum), AudioPlace("orientationY"), AudioPlace("orientationZ")>>
+      slots == [x \in {"refDistance", "maxDistance", "rolloffFactor", "coneInnerAngle", "coneOuterAngle", "coneOuterGain", "panningModel", "distanceModel"} |-> o[x]]
+      isBad == NumLess(Value("refDistance"), PosZero) \/ ~NumLess(PosZero, Value("maxDistance")) \/ NumLess(Value("rolloffFactor"), PosZero)
+      isLoud == NumLess(Value("coneOuterGain"), PosZero) \/ NumLess(OneNum, Value("coneOuterGain"))
+  IN IF isBad THEN AudioRangeError(s) ELSE IF isLoud THEN WebThrow(s, "InvalidStateError")
+     ELSE AudioNodeInit(s, this, slots @@ [AudioNodeSlots("panner", a[1], 1, 1) EXCEPT !.mode = N("clamped-max")], specs, o)
+PannerNode_get_positionX(s, this) == AudioParamOf(s, this, "positionX")
+PannerNode_get_positionY(s, this) == AudioParamOf(s, this, "positionY")
+PannerNode_get_positionZ(s, this) == AudioParamOf(s, this, "positionZ")
+PannerNode_get_orientationX(s, this) == AudioParamOf(s, this, "orientationX")
+PannerNode_get_orientationY(s, this) == AudioParamOf(s, this, "orientationY")
+PannerNode_get_orientationZ(s, this) == AudioParamOf(s, this, "orientationZ")
+PannerNode_set_panningModel(s, this, v) == AudioNodeChange(s, this, [panningModel |-> v])
+PannerNode_set_distanceModel(s, this, v) == AudioNodeChange(s, this, [distanceModel |-> v])
+PannerNode_set_refDistance(s, this, v) == IF NumLess(v.value, PosZero) THEN AudioRangeError(s) ELSE AudioNodeChange(s, this, [refDistance |-> v])
+PannerNode_set_maxDistance(s, this, v) == IF ~NumLess(PosZero, v.value) THEN AudioRangeError(s) ELSE AudioNodeChange(s, this, [maxDistance |-> v])
+PannerNode_set_rolloffFactor(s, this, v) == IF NumLess(v.value, PosZero) THEN AudioRangeError(s) ELSE AudioNodeChange(s, this, [rolloffFactor |-> v])
+PannerNode_set_coneInnerAngle(s, this, v) == AudioNodeChange(s, this, [coneInnerAngle |-> v])
+PannerNode_set_coneOuterAngle(s, this, v) == AudioNodeChange(s, this, [coneOuterAngle |-> v])
+PannerNode_set_coneOuterGain(s, this, v) == IF NumLess(v.value, PosZero) \/ NumLess(OneNum, v.value) THEN WebThrow(s, "InvalidStateError") ELSE AudioNodeChange(s, this, [coneOuterGain |-> v])
+AudioSetAll(s, this, names, a) ==
+  WebFold(LAMBDA r, i : IF IsAbrupt(r) THEN r ELSE AudioParam_set_value(r.s, O(s, this).slots.params[names[i]], a[i]), Ok(s, Undefined), [i \in DOMAIN names |-> i])
+PannerNode_setPosition(s, this, a) == AudioSetAll(s, this, <<"positionX", "positionY", "positionZ">>, a)
+PannerNode_setOrientation(s, this, a) == AudioSetAll(s, this, <<"orientationX", "orientationY", "orientationZ">>, a)
+BaseAudioContext_createPanner(s, this, a) == AudioMake(s, "PannerNode", PannerNode_new, <<this, AudioOptions(s, "PannerOptions")>>)
+AudioListenerMake(s, context) ==
+  LET made == WebAlloc(s, "AudioListener", [context |-> context])
+      specs == <<AudioPlace("positionX"), AudioPlace("positionY"), AudioPlace("positionZ"), AudioPlace("forwardX"), AudioPlace("forwardY"), AudioWide("forwardZ", NumFromInt(-1)), AudioPlace("upX"), AudioWide("upY", OneNum), AudioPlace("upZ")>>
+      done == AudioParamsMake(made.s, made.v, context, specs, <<>>)
+  IN [s |-> SetSlots(done.s, made.v, [params |-> done.params]), v |-> made.v]
+AudioListener_get_positionX(s, this) == AudioParamOf(s, this, "positionX")
+AudioListener_get_positionY(s, this) == AudioParamOf(s, this, "positionY")
+AudioListener_get_positionZ(s, this) == AudioParamOf(s, this, "positionZ")
+AudioListener_get_forwardX(s, this) == AudioParamOf(s, this, "forwardX")
+AudioListener_get_forwardY(s, this) == AudioParamOf(s, this, "forwardY")
+AudioListener_get_forwardZ(s, this) == AudioParamOf(s, this, "forwardZ")
+AudioListener_get_upX(s, this) == AudioParamOf(s, this, "upX")
+AudioListener_get_upY(s, this) == AudioParamOf(s, this, "upY")
+AudioListener_get_upZ(s, this) == AudioParamOf(s, this, "upZ")
+AudioListener_setPosition(s, this, a) == AudioSetAll(s, this, <<"positionX", "positionY", "positionZ">>, a)
+AudioListener_setOrientation(s, this, a) == AudioSetAll(s, this, <<"forwardX", "forwardY", "forwardZ", "upX", "upY", "upZ">>, a)
+BaseAudioContext_createScriptProcessor(s, this, a) ==
+  LET quantum == O(s, this).slots.quantum
+      size == IF ~NumIsZero(a[1].value) THEN AudioCount(a[1].value) ELSE IF quantum > 2048 THEN quantum ELSE 2048
+      inputs == AudioCount(a[2].value)
+      outputs == AudioCount(a[3].value)
+      made == WebAlloc(s, "ScriptProcessorNode", <<>>)
+      slots == [size |-> size, plays |-> outputs] @@ [AudioNodeSlots("script", this, 1, 1) EXCEPT !.count = IF inputs = 0 THEN 1 ELSE inputs, !.mode = N("explicit")]
+  IN IF size \notin {256, 512, 1024, 2048, 4096, 8192, 16384} \/ inputs + outputs = 0 THEN WebThrow(s, "IndexSizeError")
+     ELSE IF inputs > 32 \/ outputs > 32 \/ size % quantum # 0 THEN WebThrow(s, "NotSupportedError")
+     ELSE AudioNodeInit(AudioPull(made.s, this, made.v), made.v, [takes |-> inputs] @@ slots, <<>>, <<>>)
+ScriptProcessorNode_get_bufferSize(s, this) == Ok(s, IntV(O(s, this).slots.size))
+AudioProcessingEvent_new(s, this, a) == WebEventNew(s, this, a)
+AudioProcessingEvent_get_playbackTime(s, this) == WebEventGet(s, this, "playbackTime", Null)
+AudioProcessingEvent_get_inputBuffer(s, this) == WebEventGet(s, this, "inputBuffer", Null)
+AudioProcessingEvent_get_outputBuffer(s, this) == WebEventGet(s, this, "outputBuffer", Null)
+AudioDestinationNode_get_maxChannelCount(s, this) ==
+  LET slots == O(s, this).slots IN Ok(s, IntV(IF O(s, slots.context).slots.isOffline THEN slots.count ELSE AudioMostChannels))
+AudioFeedNodes(list) == [i \in DOMAIN list |-> list[i][1]]
+AudioParamsOf(s, node) == LET params == O(s, node).slots.params IN [name \in DOMAIN params |-> O(s, params[name]).slots]
+AudioListenerParams(s, node) == O(s, O(s, O(s, node).slots.context).slots.listener).slots.params
+AudioAllParams(s, node) ==
+  LET own == AudioParamsOf(s, node)
+      heard == AudioListenerParams(s, node)
+      all == own @@ [name \in {"L" \o x : x \in DOMAIN heard} |-> O(s, heard[CHOOSE x \in DOMAIN heard : "L" \o x = name]).slots]
+      isFlat == O(s, node).slots.panningModel.value = N("HRTF")
+  IN IF O(s, node).slots.kind # "panner" THEN own ELSE IF isFlat THEN [name \in DOMAIN all |-> [all[name] EXCEPT !.isSteady = TRUE]] ELSE all
+AudioParamFeeds(s, node) == LET params == AudioAllParams(s, node) IN FoldLeftSeq([i \in 1..Cardinality(DOMAIN params) |-> AudioFeedNodes(params[SetToSeqFrom(DOMAIN params, <<>>)[i]].feeds)])
+AudioInputFeeds(s, node) == LET feeds == O(s, node).slots.feeds IN FoldLeftSeq([i \in DOMAIN feeds |-> AudioFeedNodes(feeds[i])])
+AudioReached(s, list, i, seen) ==
+  IF i > Len(list) THEN list ELSE
+  LET fresh == WebFold(LAMBDA acc, node : IF node.id \in seen \/ node \in Range(acc) THEN acc ELSE Append(acc, node), <<>>, AudioInputFeeds(s, list[i]) \o AudioParamFeeds(s, list[i])) IN
+  AudioReached(s, list \o fresh, i + 1, seen \cup {fresh[j].id : j \in DOMAIN fresh})
+AudioLoops(needs, id, found, seen) ==
+  LET next == (UNION {needs[one] : one \in found}) \ seen IN
+  IF id \in next THEN TRUE ELSE IF next = {} THEN FALSE ELSE AudioLoops(needs, id, next, seen \cup next)
+AudioVisit(needs, acc, id) ==
+  IF id \in acc.seen THEN acc ELSE
+  LET done == WebFold(LAMBDA t, one : AudioVisit(needs, t, one), [acc EXCEPT !.seen = @ \cup {id}], SetToSeqFrom(needs[id], <<>>)) IN [done EXCEPT !.order = Append(@, id)]
+AudioPlan(s, context) ==
+  LET c == O(s, context).slots
+      nodes == AudioReached(s, <<c.destination>> \o c.pulled, 1, {c.destination.id} \cup {c.pulled[i].id : i \in DOMAIN c.pulled})
+      ids == {nodes[i].id : i \in DOMAIN nodes}
+      Ids(list) == {list[i].id : i \in DOMAIN list}
+      all == [id \in ids |-> Ids(AudioInputFeeds(s, Obj(id))) \cup Ids(AudioParamFeeds(s, Obj(id)))] @@ <<>>
+      looped == {id \in ids : O(s, Obj(id)).slots.kind = "delay" /\ AudioLoops(all, id, {id}, {})}
+      needs == [id \in ids |-> IF id \in looped THEN Ids(AudioParamFeeds(s, Obj(id))) ELSE all[id]] @@ <<>>
+      order == WebFold(LAMBDA acc, id : AudioVisit(needs, acc, id), [order |-> <<>>, seen |-> {}], SetToSeqFrom(looped, <<>>) \o [i \in DOMAIN nodes |-> nodes[i].id]).order
+      mayLoop == \E i \in DOMAIN order : \E id \in needs[order[i]] : \A j \in 1..(i - 1) : order[j] # id
+      place == [id \in ids |-> CHOOSE i \in DOMAIN order : order[i] = id] @@ <<>>
+      Pairs(list) == [i \in DOMAIN list |-> <<place[list[i][1].id], list[i][2]>>] \o <<>>
+      Param(slots) == [events |-> AudioSettled(slots.events, slots.base), base |-> slots.base, default |-> slots.defaultValue, least |-> slots.minValue, most |-> slots.maxValue, isSteady |-> slots.isSteady, feeds |-> Pairs(slots.feeds)]
+      Entry(id) ==
+        LET slots == O(s, Obj(id)).slots
+            params == AudioAllParams(s, Obj(id))
+        IN [node |-> Obj(id), slots |-> slots, kind |-> IF mayLoop /\ AudioLoops(needs, id, {id}, {}) THEN "muted" ELSE slots.kind, isLooped |-> id \in looped,
+            feeds |-> [i \in DOMAIN slots.feeds |-> Pairs(slots.feeds[i])] \o <<>>, params |-> [name \in DOMAIN params |-> Param(params[name])] @@ <<>>,
+            wave |-> IF slots.kind = "oscillator" THEN AudioWaveOf(s, slots) ELSE Absent]
+  IN [i \in DOMAIN order |-> Entry(order[i])] \o <<>>
+AudioMixed(run, pairs, count, mode, isSpeakers) ==
+  LET streams == [i \in DOMAIN pairs |-> run.outs[pairs[i][1]][pairs[i][2]]] \o <<>>
+      most == WebFold(LAMBDA t, stream : IntegerMax(t, Len(stream)), 1, streams)
+      size == CASE mode = N("max") -> most [] mode = N("explicit") -> count [] OTHER -> IntegerMin(most, count)
+  IN [stream |-> IF pairs = <<>> THEN WaveSilence(IF mode = N("explicit") THEN count ELSE 1) ELSE WaveSummed(streams, size, isSpeakers), isLive |-> \E i \in DOMAIN pairs : run.lives[pairs[i][1]]]
+AudioInput(run, entry, i) == AudioMixed(run, entry.feeds[i], entry.slots.count, entry.slots.mode, entry.slots.interpretation = N("speakers"))
+AudioTimeline(run, param, rate, quantum) ==
+  LET line == WaveLine(param.events, param.base, run.frame, rate, IF param.isSteady THEN 1 ELSE quantum)
+      input == IF param.feeds = <<>> THEN Empty ELSE AudioMixed(run, param.feeds, 1, N("explicit"), TRUE).stream[1]
+  IN WaveParam(line, IF param.isSteady /\ input # Empty THEN <<input[1]>> ELSE input, param.least, param.most, param.default)
+AudioDone(outs, memory, isLive) == [outs |-> outs, memory |-> memory, isLive |-> isLive]
+AudioIdle(entry, memory) == AudioDone(Repeat(<<Empty>>, entry.slots.outputs) \o <<>>, memory, FALSE)
+AudioIsTiny(x) == NumLess(NumAbs(x), NumExp(NumFromInt(2), NumFromInt(-126)))
+AudioStep(run, entry, memory, rate, quantum) ==
+  LET slots == entry.slots
+      in == IF entry.isLooped THEN [stream |-> <<Empty>>, isLive |-> FALSE] ELSE AudioInput(run, entry, 1)
+      Param(name) == AudioTimeline(run, entry.params[name], rate, quantum)
+  IN CASE entry.kind = "gain" -> IF ~in.isLive THEN AudioIdle(entry, memory) ELSE LET gains == Param("gain") IN AudioDone(<<[k \in DOMAIN in.stream |-> WaveScaled(in.stream[k], gains)] \o <<>>>>, memory, TRUE)
+       [] entry.kind = "destination" -> AudioDone(<<in.stream>>, in.stream, in.isLive)
+       [] entry.kind = "delay" -> AudioDelay(entry, in, rate, Param("delayTime"), memory, quantum)
+       [] entry.kind \in {"biquad", "iir"} -> AudioFilter(entry, in, IF entry.kind = "iir" THEN <<slots.filter>> ELSE AudioFilters(slots.type, Param("frequency"), Param("detune"), Param("Q"), Param("gain"), rate), memory, quantum)
+       [] entry.kind = "merger" ->
+            LET all == [i \in DOMAIN entry.feeds |-> AudioInput(run, entry, i)] \o <<>> IN
+            IF \A i \in DOMAIN all : ~all[i].isLive THEN AudioIdle(entry, memory) ELSE AudioDone(<<[i \in DOMAIN all |-> all[i].stream[1]] \o <<>>>>, memory, TRUE)
+       [] entry.kind = "splitter" -> IF in.isLive THEN AudioDone([i \in 1..slots.outputs |-> <<in.stream[i]>>] \o <<>>, memory, TRUE) ELSE AudioIdle(entry, memory)
+       [] entry.kind = "stereo" -> IF in.isLive THEN LET pans == Param("pan") IN AudioDone(<<WavePanned(in.stream, [i \in DOMAIN pans |-> AudioPanGain(pans[i], Len(in.stream) = 1)] \o <<>>, quantum)>>, memory, TRUE) ELSE AudioIdle(entry, memory)
+       [] entry.kind = "panner" -> IF in.isLive THEN AudioDone(<<AudioSpatial(entry, in.stream, [name \in DOMAIN entry.params |-> Param(name)] @@ <<>>, rate, quantum)>>, memory, TRUE) ELSE AudioIdle(entry, memory)
+       [] entry.kind = "shaper" -> AudioShape(entry, in, memory, quantum)
+       [] entry.kind = "convolver" -> AudioConvolve(entry, in, memory, quantum)
+       [] entry.kind = "compressor" -> AudioCompress(entry, in, [name \in DOMAIN entry.params |-> Param(name)[1]] @@ <<>>, memory, rate, quantum)
+       [] entry.kind = "analyser" ->
+            LET kept == IF memory = Absent THEN <<>> ELSE memory
+                most == WaveCeiling(32768, quantum)
+            IN AudioDone(<<in.stream>>, Append(SubSeq(kept, IntegerMax(1, Len(kept) + 2 - most), Len(kept)), WaveMixed(in.stream, 1, TRUE)[1]), in.isLive)
+       [] entry.kind \in {"constant", "oscillator", "buffer"} -> AudioPlay(run, entry, Param, memory, rate, quantum)
+       [] entry.kind = "worklet" -> AudioProcess(run, entry, memory, rate, quantum)
+       [] entry.kind = "script" -> AudioScript(run, entry, in, memory, quantum)
+       [] OTHER -> AudioIdle(entry, memory)
+AudioDelay(entry, in, rate, times, memory, quantum) ==
+  LET kept == IF memory = Absent THEN [blocks |-> <<>>, idle |-> 1] ELSE memory
+      size == IF in.isLive \/ kept.blocks = <<>> THEN Len(in.stream) ELSE Len(kept.blocks[1])
+      Fit(stream) == WaveMixed(stream, size, entry.slots.interpretation = N("speakers"))
+      most == NumToInt(MathCeil(NumDivide(NumMul(entry.slots.most, rate), NumFromInt(quantum)))) + 2
+      old == IF kept.blocks = <<>> THEN <<>> ELSE IF Len(kept.blocks[1]) = size THEN kept.blocks ELSE [i \in DOMAIN kept.blocks |-> Fit(kept.blocks[i])] \o <<>>
+      now == IF entry.isLooped THEN WaveSilence(size) ELSE Fit(in.stream)
+      blocks == Append(SubSeq(old, IntegerMax(1, Len(old) + 2 - most), Len(old)), now)
+      least == IF entry.isLooped THEN NumFromInt(quantum) ELSE PosZero
+      delays == [i \in DOMAIN times |-> MathMax2(least, NumMul(times[i], rate))] \o <<>>
+      longest == WebFold(LAMBDA t, x : MathMax2(t, x), PosZero, delays)
+      idle == IF in.isLive THEN 0 ELSE kept.idle + 1
+      isLive == IF kept.blocks = <<>> /\ ~in.isLive THEN FALSE ELSE NumLess(NumFromInt((idle - 1) * quantum), longest)
+      stream == [k \in 1..size |-> WaveDelayed(blocks, k, delays, quantum)] \o <<>>
+  IN IF ~isLive /\ ~entry.isLooped THEN AudioIdle(entry, Absent)
+     ELSE AudioDone(<<IF isLive THEN stream ELSE <<Empty>>>>, [blocks |-> blocks, idle |-> idle], isLive)
+AudioDelayFed(run, entry, memory) ==
+  LET in == AudioInput(run, entry, 1)
+      last == Len(memory.blocks)
+      size == IF in.isLive THEN Len(in.stream) ELSE Len(memory.blocks[last])
+      isSpeakers == entry.slots.interpretation = N("speakers")
+      blocks == IF size = Len(memory.blocks[last]) THEN memory.blocks ELSE [i \in DOMAIN memory.blocks |-> WaveMixed(memory.blocks[i], size, isSpeakers)] \o <<>>
+  IN [blocks |-> [blocks EXCEPT ![last] = WaveMixed(in.stream, size, isSpeakers)], idle |-> IF in.isLive THEN 0 ELSE memory.idle]
+AudioFilters(type, freqs, detunes, qs, gains, rate) ==
+  LET count == WebFold(LAMBDA t, list : IntegerMax(t, Len(list)), 1, <<freqs, detunes, qs, gains>>) IN
+  [i \in 1..count |-> AudioBiquad(type, WaveOf(freqs, i), WaveOf(detunes, i), WaveOf(qs, i), WaveOf(gains, i), rate)] \o <<>>
+AudioFilter(entry, in, filters, memory, quantum) ==
+  LET order == IntegerMax(Len(filters[1][1]), Len(filters[1][2])) - 1
+      kept == IF memory = Absent THEN <<>> ELSE memory
+      isRest == \A k \in DOMAIN kept : \A part \in {1, 2} : \A i \in DOMAIN kept[k][part] : AudioIsTiny(kept[k][part][i])
+      size == IF in.isLive THEN Len(in.stream) ELSE Len(kept)
+      done == [k \in 1..size |-> WaveFiltered(IF k <= Len(in.stream) THEN in.stream[k] ELSE Empty, filters, quantum, IF k <= Len(kept) THEN kept[k] ELSE <<WaveZeros(order), WaveZeros(order)>>)] \o <<>>
+  IN IF ~in.isLive /\ isRest THEN AudioIdle(entry, Absent) ELSE AudioDone(<<[k \in DOMAIN done |-> done[k][1]] \o <<>>>>, [k \in DOMAIN done |-> done[k][2]] \o <<>>, TRUE)
+AudioPanGain(pan, isMono) ==
+  LET isLeft == ~NumLess(PosZero, pan)
+      x == IF isMono THEN NumMul(NumAdd(pan, OneNum), WaveHalf) ELSE IF isLeft THEN NumAdd(pan, OneNum) ELSE pan
+      angle == NumMul(NumMul(x, MatrixPi), WaveHalf)
+  IN <<MathCos(angle), MathSin(angle), isLeft>>
+AudioDot(a, b) == NumAdd(NumAdd(NumMul(a[1], b[1]), NumMul(a[2], b[2])), NumMul(a[3], b[3]))
+AudioLength(a) == MathHypot(<<a[1], a[2], a[3]>>)
+AudioLess(a, b) == <<NumSub(a[1], b[1]), NumSub(a[2], b[2]), NumSub(a[3], b[3])>>
+AudioTimes(a, x) == <<NumMul(a[1], x), NumMul(a[2], x), NumMul(a[3], x)>>
+AudioUnit(a) == LET size == AudioLength(a) IN IF NumIsZero(size) THEN a ELSE <<NumDivide(a[1], size), NumDivide(a[2], size), NumDivide(a[3], size)>>
+AudioCross(a, b) == <<NumSub(NumMul(a[2], b[3]), NumMul(a[3], b[2])), NumSub(NumMul(a[3], b[1]), NumMul(a[1], b[3])), NumSub(NumMul(a[1], b[2]), NumMul(a[2], b[1]))>>
+AudioAngle(cos) == NumDivide(NumMul(NumFromInt(180), MathAcos(WaveLimit(cos, NumFromInt(-1), OneNum))), MatrixPi)
+AudioAzimuth(source, listener, forward, up) ==
+  LET toward == AudioUnit(AudioLess(source, listener))
+      right == AudioCross(forward, up)
+      side == AudioUnit(right)
+      ahead == AudioUnit(forward)
+      above == AudioCross(side, ahead)
+      flat == AudioUnit(AudioLess(toward, AudioTimes(above, AudioDot(toward, above))))
+      raw == AudioAngle(AudioDot(flat, side))
+      turned == IF NumLess(AudioDot(flat, ahead), PosZero) THEN NumSub(NumFromInt(360), raw) ELSE raw
+  IN IF NumIsZero(AudioLength(toward)) \/ NumIsZero(AudioLength(right)) THEN PosZero
+     ELSE IF ~NumLess(NumFromInt(270), turned) THEN NumSub(NumFromInt(90), turned) ELSE NumSub(NumFromInt(450), turned)
+AudioDistanceGain(slots, distance) ==
+  LET model == slots.distanceModel.value
+      ref == slots.refDistance.value
+      far == slots.maxDistance.value
+      roll == IF model = N("linear") THEN WaveLimit(slots.rolloffFactor.value, PosZero, OneNum) ELSE slots.rolloffFactor.value
+      near == MathMin2(ref, far)
+      last == MathMax2(ref, far)
+  IN CASE model = N("linear") -> IF near = last THEN NumSub(OneNum, roll) ELSE NumSub(OneNum, NumDivide(NumMul(roll, NumSub(WaveLimit(distance, near, last), near)), NumSub(last, near)))
+       [] NumIsZero(ref) -> PosZero
+       [] model = N("inverse") -> NumDivide(ref, NumAdd(ref, NumMul(roll, NumSub(MathMax2(distance, ref), ref))))
+       [] OTHER -> NumExp(NumDivide(MathMax2(distance, ref), ref), NumNeg(roll))
+AudioConeGain(slots, facing, source, listener) ==
+  LET inner == NumMul(NumAbs(slots.coneInnerAngle.value), WaveHalf)
+      outer == NumMul(NumAbs(slots.coneOuterAngle.value), WaveHalf)
+      full == NumFromInt(180)
+      angle == AudioAngle(AudioDot(AudioUnit(AudioLess(listener, source)), AudioUnit(facing)))
+      x == NumDivide(NumSub(angle, inner), NumSub(outer, inner))
+      least == slots.coneOuterGain.value
+  IN CASE NumIsZero(AudioLength(facing)) \/ (slots.coneInnerAngle.value = NumFromInt(360) /\ slots.coneOuterAngle.value = NumFromInt(360)) -> OneNum
+       [] ~NumLess(inner, angle) -> OneNum
+       [] ~NumLess(angle, outer) -> least
+       [] OTHER -> NumAdd(NumSub(OneNum, x), NumMul(least, x))
+AudioSpatial(entry, stream, values, rate, quantum) ==
+  LET slots == entry.slots
+      isSteady == \A name \in DOMAIN values : Len(values[name]) = 1
+      At(name, i) == WaveOf(values[name], i)
+      Point(x, y, z, i) == <<At(x, i), At(y, i), At(z, i)>>
+      Gain(i) ==
+        LET source == Point("positionX", "positionY", "positionZ", i)
+            listener == Point("LpositionX", "LpositionY", "LpositionZ", i)
+            raw == AudioAzimuth(source, listener, Point("LforwardX", "LforwardY", "LforwardZ", i), Point("LupX", "LupY", "LupZ", i))
+            quarter == NumFromInt(90)
+            half == NumFromInt(180)
+            azimuth == CASE NumLess(raw, NumNeg(quarter)) -> NumSub(NumNeg(half), raw) [] NumLess(quarter, raw) -> NumSub(half, raw) [] OTHER -> raw
+            total == NumMul(AudioConeGain(slots, Point("orientationX", "orientationY", "orientationZ", i), source, listener), AudioDistanceGain(slots, AudioLength(AudioLess(source, listener))))
+        IN <<AudioPanGain(NumDivide(azimuth, quarter), Len(stream) = 1), total>>
+      gains == [i \in 1..(IF isSteady THEN 1 ELSE quantum) |-> Gain(i)] \o <<>>
+      panned == WavePanned(stream, [i \in DOMAIN gains |-> gains[i][1]] \o <<>>, quantum)
+      totals == [i \in DOMAIN gains |-> gains[i][2]] \o <<>>
+  IN <<WaveScaled(panned[1], totals), WaveScaled(panned[2], totals)>>
+AudioShape(entry, in, memory, quantum) ==
+  LET curve == entry.slots.curve
+      times == CASE entry.slots.oversample = N("2x") -> 1 [] entry.slots.oversample = N("4x") -> 2 [] OTHER -> 0
+      kept == IF memory = Absent THEN <<>> ELSE memory
+      Start == Repeat(WaveBandStart, 2 * times) \o <<>>
+      Up(acc, level) == LET r == WaveFaster(acc.x, acc.count, acc.memory[level]) IN [x |-> r[1], count |-> 2 * acc.count, memory |-> [acc.memory EXCEPT ![level] = r[2]]]
+      Down(acc, level) == LET r == WaveSlower(acc.x, acc.count \div 2, acc.memory[level]) IN [x |-> r[1], count |-> acc.count \div 2, memory |-> [acc.memory EXCEPT ![level] = r[2]]]
+      One(k) ==
+        LET up == WebFold(Up, [x |-> in.stream[k], count |-> quantum, memory |-> IF k <= Len(kept) THEN kept[k] ELSE Start], [i \in 1..times |-> i])
+            down == WebFold(Down, [up EXCEPT !.x = WaveShaped(@, curve, up.count)], [i \in 1..times |-> times + i])
+        IN IF times = 0 THEN <<WaveShaped(in.stream[k], curve, quantum), Start>> ELSE <<down.x, down.memory>>
+      done == [k \in DOMAIN in.stream |-> One(k)] \o <<>>
+      isLoud == \E k \in DOMAIN done : done[k][1] # Empty
+  IN IF curve = Absent THEN IF in.isLive THEN AudioDone(<<in.stream>>, memory, TRUE) ELSE AudioIdle(entry, memory)
+     ELSE IF ~in.isLive /\ ~isLoud THEN AudioIdle(entry, Absent) ELSE AudioDone(<<[k \in DOMAIN done |-> done[k][1]] \o <<>>>>, [k \in DOMAIN done |-> done[k][2]] \o <<>>, TRUE)
+AudioConvolve(entry, in, memory, quantum) ==
+  LET response == entry.slots.response
+      kept == IF memory = Absent THEN [past |-> <<>>, idle |-> 0] ELSE memory
+      length == IF response = <<>> THEN 0 ELSE WebFold(LAMBDA t, channel : IF channel = Empty THEN t ELSE Len(channel), 0, response)
+      idle == IF in.isLive THEN 0 ELSE kept.idle + quantum
+      stream == IF in.isLive \/ kept.past = <<>> THEN in.stream ELSE WaveSilence(Len(kept.past))
+      old == IF kept.past = <<>> THEN [k \in DOMAIN stream |-> <<>>] ELSE IF Len(kept.past) = Len(stream) THEN kept.past ELSE IF Len(stream) = 2 THEN <<kept.past[1], kept.past[1]>>
+             ELSE <<[i \in DOMAIN kept.past[1] |-> NumMul(WaveHalf, NumAdd(kept.past[1][i], kept.past[2][i]))] \o <<>>>>
+      Keep(list) == SubSeq(list, IntegerMax(1, Len(list) + 1 - (length + quantum)), Len(list))
+      past == [k \in DOMAIN stream |-> Keep(old[k] \o WaveWhole(stream[k], quantum))] \o <<>>
+      One(k, j) == IF response[j] = Empty THEN Empty ELSE WaveConvolved(past[k], response[j], quantum)
+      Two(first, second) == WaveBlend(<<<<OneNum, first>>, <<OneNum, second>>>>)
+      right == Len(past)
+      out == CASE Len(response) = 1 -> [k \in DOMAIN past |-> One(k, 1)] \o <<>>
+               [] Len(response) = 2 -> <<One(1, 1), One(right, 2)>>
+               [] OTHER -> <<Two(One(1, 1), One(right, 3)), Two(One(1, 2), One(right, 4))>>
+  IN IF response = <<>> \/ length = 0 \/ (~in.isLive /\ (kept.past = <<>> \/ idle >= length + quantum)) THEN AudioIdle(entry, Absent)
+     ELSE AudioDone(<<out>>, [past |-> past, idle |-> idle], TRUE)
+AudioCompress(entry, in, values, memory, rate, quantum) ==
+  LET ahead == NumToInt(MathRound(NumMul(rate, NumDivide(NumFromInt(6), NumFromInt(1000)))))
+      kept == IF memory = Absent THEN [past |-> <<>>, state |-> <<OneNum, OneNum>>, reduction |-> PosZero, idle |-> 0] ELSE memory
+      idle == IF in.isLive THEN 0 ELSE kept.idle + quantum
+      stream == IF in.isLive \/ kept.past = <<>> THEN in.stream ELSE WaveSilence(Len(kept.past))
+      Old(k) == IF kept.past = <<>> THEN WaveZeros(ahead) ELSE kept.past[IntegerMin(k, Len(kept.past))]
+      whole == [k \in DOMAIN stream |-> Old(k) \o WaveWhole(stream[k], quantum)] \o <<>>
+      peaks == [i \in 1..quantum |-> WebFold(LAMBDA t, channel : MathMax2(t, NumAbs(WaveAt(channel, i))), PosZero, stream)] \o <<>>
+      look == [name \in {"threshold", "knee", "ratio", "attack", "release"} |-> values[name]] @@ [makeup |-> IF entry.slots.isAutomatic THEN Absent ELSE values["makeupGain"]]
+      done == WaveSqueezed(look, peaks, rate, kept.state)
+      out == [k \in DOMAIN whole |-> WaveScaled(SubSeq(whole[k], 1, quantum), done.gains)] \o <<>>
+  IN IF ~in.isLive /\ (kept.past = <<>> \/ idle >= ahead + quantum) THEN AudioIdle(entry, [kept EXCEPT !.past = <<>>, !.idle = 0])
+     ELSE AudioDone(<<out>>, [past |-> [k \in DOMAIN whole |-> SubSeq(whole[k], quantum + 1, Len(whole[k]))] \o <<>>, state |-> done.memory, reduction |-> done.reduction, idle |-> idle], TRUE)
+AudioSound(slots, rate) ==
+  LET sound == slots.sound
+      size == NumFromInt(sound.size)
+      from == slots.loopStart.value
+      to == slots.loopEnd.value
+      isPart == ~NumLess(from, PosZero) /\ NumLess(PosZero, to) /\ NumLess(from, to)
+  IN [channels |-> sound.data, size |-> sound.size, start |-> slots.when, end |-> slots.until, isLooping |-> slots.loop = True, rate |-> rate,
+      from |-> IF isPart THEN MathMin2(NumMul(from, sound.rate), size) ELSE PosZero, to |-> IF isPart THEN MathMin2(NumMul(to, sound.rate), size) ELSE size,
+      span |-> NumMul(slots.duration, sound.rate), offset |-> MathMin2(NumMul(slots.offset, sound.rate), size)]
+AudioScript(run, entry, in, memory, quantum) ==
+  LET slots == entry.slots
+      kept == IF memory = Absent THEN [taken |-> <<>>, playing |-> Absent] ELSE memory
+      at == run.frame % slots.size
+      playing == IF at = 0 THEN WebFieldOr(slots, "written", Absent) ELSE kept.playing
+      isLinked == entry.feeds[1] # <<>> \/ slots.targets # <<>>
+      out == IF playing = Absent \/ slots.plays = 0 THEN WaveSilence(IntegerMax(1, slots.plays)) ELSE [k \in DOMAIN playing |-> IF playing[k] = Empty THEN Empty ELSE SubSeq(playing[k], at + 1, at + quantum)] \o <<>>
+      taken == Append(IF at = 0 THEN <<>> ELSE kept.taken, in.stream)
+  IN IF ~isLinked THEN AudioIdle(entry, kept) ELSE AudioDone(<<out>>, [taken |-> taken, playing |-> playing], TRUE)
+AudioQuantum(plan, rate, quantum, run) ==
+  LET Step(acc, i) ==
+        LET done == AudioStep(acc, plan[i], acc.memories[i], rate, quantum) IN
+        [acc EXCEPT !.s = WebFieldOr(done, "s", @), !.outs = Append(@, done.outs), !.lives = Append(@, done.isLive), !.memories = [@ EXCEPT ![i] = done.memory]]
+      stepped == WebFold(Step, [run EXCEPT !.outs = <<>>, !.lives = <<>>], [i \in DOMAIN plan |-> i])
+      looped == SelectSeq([i \in DOMAIN plan |-> i], LAMBDA i : plan[i].isLooped)
+      fed == WebFold(LAMBDA acc, i : [acc EXCEPT !.memories = [@ EXCEPT ![i] = AudioDelayFed(acc, plan[i], @)]], stepped, looped)
+      last == CHOOSE i \in DOMAIN plan : plan[i].slots.kind = "destination"
+  IN [fed EXCEPT !.frame = @ + quantum, !.sums = Append(@, fed.memories[last])]
+AudioRender(s, context, count) ==
+  LET c == O(s, context).slots
+      plan == AudioPlan(s, context)
+      start == [s |-> s, frame |-> c.frame, outs |-> <<>>, lives |-> <<>>, memories |-> [i \in DOMAIN plan |-> plan[i].slots.memory] \o <<>>, sums |-> <<>>]
+      run == WebFold(LAMBDA acc, i : AudioQuantum(plan, c.rate, c.quantum, acc), start, [i \in 1..count |-> i])
+      Ends(i) == plan[i].kind \in {"constant", "oscillator", "buffer"} /\ (IF run.memories[i] = Absent THEN FALSE ELSE run.memories[i].isDone)
+      ended == SelectSeq([i \in DOMAIN plan |-> i], Ends)
+      Left(acc, i) == DeviceFireLater(SetSlots(acc, plan[i].node, [hasEnded |-> TRUE]), plan[i].node, N("ended"))
+      kept == WebFold(LAMBDA acc, i : SetSlots(acc, plan[i].node, [memory |-> IF plan[i].slots.kind = "destination" THEN Absent ELSE run.memories[i]]), run.s, [i \in DOMAIN plan |-> i])
+      gone == {plan[ended[i]].node.id : i \in DOMAIN ended}
+      done == SetSlots(WebFold(Left, kept, ended), context, [frame |-> run.frame, pulled |-> SelectSeq(c.pulled, LAMBDA node : node.id \notin gone), isQuiet |-> \A i \in DOMAIN run.lives : ~run.lives[i]])
+  IN [s |-> done, sums |-> run.sums]
+AudioScripts(s, context) == SelectSeq(O(s, context).slots.pulled, LAMBDA node : O(s, node).slots.kind = "script" /\ (O(s, node).slots.feeds[1] # <<>> \/ O(s, node).slots.targets # <<>>))
+AudioNextStop(s, context, frame, last) == WebFold(LAMBDA t, node : LET size == O(s, node).slots.size IN IntegerMin(t, ((frame \div size) + 1) * size), last, AudioScripts(s, context))
+AudioAsks(s, context) ==
+  LET frame == O(s, context).slots.frame IN SelectSeq(AudioScripts(s, context), LAMBDA node : frame % O(s, node).slots.size = 0 /\ O(s, node).slots.memory # Absent)
+AudioTell(s, node, taken, at) ==
+  LET slots == O(s, node).slots
+      c == O(s, slots.context).slots
+      input == AudioBufferMake(s, slots.size, c.rate, [k \in 1..slots.takes |-> IF taken = <<>> THEN Empty ELSE IF \A i \in DOMAIN taken : taken[i][k] = Empty THEN Empty ELSE WaveJoined(taken, k, c.quantum)] \o <<>>)
+      output == AudioBufferMake(input.s, slots.size, c.rate, WaveSilence(slots.plays))
+      fired == WebFireWith(output.s, node, "AudioProcessingEvent", N("audioprocess"), [playbackTime |-> Num(NumDivide(NumFromInt(at), c.rate)), inputBuffer |-> input.v, outputBuffer |-> output.v])
+  IN SetSlots(fired.s, node, [written |-> [k \in 1..slots.plays |-> LET channel == AudioChannel(fired.s, output.v, k) IN IF channel = <<>> THEN Empty ELSE channel] \o <<>>])
+AudioCatchUp(s, context) == LET due == AudioFrame(s, context) IN IF O(s, context).slots.frame = due THEN s ELSE AudioAdvance(s, context, due)
+AudioAdvance(s, context, due) ==
+  LET c == O(s, context).slots
+      stop == AudioNextStop(s, context, c.frame, due)
+      isStill == c.isQuiet /\ (\A i \in DOMAIN c.pulled : LET slots == O(s, c.pulled[i]).slots IN slots.kind \notin {"script", "worklet"} /\ (IF slots.kind \in {"constant", "oscillator", "buffer"} THEN slots.when = Absent ELSE TRUE))
+      most == WaveCeiling(32768, c.quantum) + 1
+      count == (stop - c.frame) \div c.quantum
+      begun == IF isStill /\ count > most THEN SetSlots(s, context, [frame |-> stop - most * c.quantum]) ELSE s
+      ran == AudioRender(begun, context, IF isStill THEN IntegerMin(count, most) ELSE count).s
+      Ask(acc, node) == WebAddTimer(acc, NumFromInt(0), [kind |-> "audio", step |-> "tell", node |-> node, taken |-> O(acc, node).slots.memory.taken, at |-> stop + O(acc, node).slots.size]).s
+      told == WebFold(Ask, ran, AudioAsks(ran, context))
+  IN IF c.frame >= due THEN s ELSE AudioAdvance(told, context, due)
+AudioIsWatched(s, context) ==
+  LET pulled == O(s, context).slots.pulled
+      Can(slots) == CASE slots.kind = "script" -> slots.feeds[1] # <<>> \/ slots.targets # <<>>
+                      [] slots.kind = "worklet" -> TRUE
+                      [] slots.kind = "buffer" -> slots.when # Absent /\ slots.sound # Absent /\ (slots.loop = False \/ slots.until # PosInf \/ slots.duration # PosInf)
+                      [] slots.kind \in {"constant", "oscillator"} -> slots.when # Absent /\ slots.until # PosInf
+                      [] OTHER -> FALSE
+  IN \E i \in DOMAIN pulled : Can(O(s, pulled[i]).slots)
+AudioWake(s, context) ==
+  LET c == O(s, context).slots IN
+  IF c.isOffline \/ c.since = Absent \/ c.isTicking THEN s ELSE IF ~AudioIsWatched(s, context) THEN s
+  ELSE WebAddTimer(SetSlots(s, context, [isTicking |-> TRUE]), NumFromInt(10), [kind |-> "audio", step |-> "tick", context |-> context]).s
+BaseAudioContext_get_audioWorklet(s, this) ==
+  LET channel == WebNewChannel(s)
+      made == WebAlloc(channel.s, "AudioWorklet", [kind |-> "AudioWorklet", destination |-> N("audioworklet"), home |-> WebHomeOf(s, this), scope |-> 0, context |-> this, port |-> channel.port1, inner |-> channel.id2])
+      kept == WebSlotOr(s, this, "worklet", Absent)
+  IN IF kept # Absent THEN Ok(s, kept) ELSE Ok(SetSlots(made.s, this, [worklet |-> made.v]), made.v)
+AudioScopeOpened(s, worklet) ==
+  LET slots == O(s, worklet).slots
+      port == WebReceivePort(s, slots.inner)
+  IN IF slots.kind # "AudioWorklet" THEN s ELSE SetSlots(port.s, Intrinsic(s, "GlobalObject"), [context |-> slots.context, port |-> port.v, pending |-> Absent])
+AudioWorkletGlobalScope_get_port(s, this) == Ok(s, O(s, this).slots.port)
+AudioWorkletGlobalScope_get_currentFrame(s, this) == Ok(s, IntV(O(s, AudioContextOf(s, this)).slots.frame))
+AudioWorkletGlobalScope_get_currentTime(s, this) == LET c == O(s, AudioContextOf(s, this)).slots IN Ok(s, Num(NumDivide(NumFromInt(c.frame), c.rate)))
+AudioWorkletGlobalScope_get_sampleRate(s, this) == BaseAudioContext_get_sampleRate(s, AudioContextOf(s, this))
+AudioWorkletGlobalScope_get_renderQuantumSize(s, this) == BaseAudioContext_get_renderQuantumSize(s, AudioContextOf(s, this))
+AudioWorkletGlobalScope_registerProcessor(s, this, a) ==
+  LET name == a[1].value
+      class == a[2]
+      proto == Get(s, class, SV("prototype"))
+      told == Get(proto.s, class, SV("parameterDescriptors"))
+      list == IF Val(told) = Undefined THEN Ok(told.s, <<>>) ELSE WebConvert(told.s, Val(told), [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "AudioParamDescriptor"]])
+      specs == [i \in DOMAIN Val(list) |-> LET d == Val(list)[i] IN
+                  [AudioSpec(d["name"].value, d["defaultValue"].value, d["minValue"].value, d["maxValue"].value) EXCEPT !.isSteady = d["automationRate"].value = N("k-rate")]] \o <<>>
+      isTwice == \E i, j \in DOMAIN specs : i < j /\ specs[i].name = specs[j].name
+      isOut == \E i \in DOMAIN specs : NumLess(specs[i].default, specs[i].min) \/ NumLess(specs[i].max, specs[i].default)
+      context == AudioContextOf(s, this)
+      done == WorkletDefine(list.s, this, name, [class |-> class, specs |-> specs])
+  IN CASE name = <<>> \/ name \in DOMAIN WorkletDefinitions(s, this) -> WebThrow(s, "NotSupportedError")
+       [] ~IsConstructor(s, class) -> ThrowTypeError(s)
+       [] IsAbrupt(proto) -> proto
+       [] ~IsObject(Val(proto)) -> ThrowTypeError(proto.s)
+       [] IsAbrupt(told) -> told
+       [] IsAbrupt(list) -> list
+       [] isTwice -> WebThrow(list.s, "NotSupportedError")
+       [] isOut -> WebThrow(list.s, "InvalidStateError")
+       [] OTHER -> Ok(SetSlots(done.s, context, [known |-> (name :> specs) @@ WebSlotOr(s, context, "known", <<>>)]), Undefined)
+AudioWorkletNode_new(s, this, a) ==
+  LET context == a[1]
+      name == a[2].value
+      o == a[3]
+      known == WebSlotOr(s, context, "known", <<>>)
+      inputs == AudioCount(o["numberOfInputs"].value)
+      outputs == AudioCount(o["numberOfOutputs"].value)
+      counts == IF "outputChannelCount" \in DOMAIN o THEN [i \in DOMAIN o["outputChannelCount"] |-> AudioCount(o["outputChannelCount"][i].value)] \o <<>> ELSE Absent
+      hasBadCount == IF counts = Absent THEN FALSE ELSE \E i \in DOMAIN counts : counts[i] \notin 1..32
+      isMissing == IF counts = Absent THEN FALSE ELSE Len(counts) # outputs
+      channel == WebNewChannel(s)
+      options == WebOfDictionary(channel.s, "AudioWorkletNodeOptions", o)
+      message == WebSerializeWith(options.s, options.v, <<>>)
+      slots == [counts |-> counts, port |-> channel.port1, processor |-> Absent, isBroken |-> FALSE] @@ AudioNodeSlots("worklet", context, inputs, outputs)
+      r == AudioNodeInit(message.s, this, slots, <<>>, [x \in DOMAIN o \cap {"channelCount", "channelCountMode", "channelInterpretation"} |-> o[x]])
+      given == IF "parameterData" \in DOMAIN o THEN o["parameterData"] ELSE <<>>
+      Data == WebFold(LAMBDA acc, pair : (pair[1].value :> Num(MathFround(pair[2].value))) @@ acc, <<>>, given)
+      specs == known[name]
+      made == AudioParamsMake(r.s, this, context, specs, Data)
+      map == WebAlloc(SetSlots(made.s, this, [params |-> made.params]), "AudioParamMap", <<>>)
+      filled == WebFold(LAMBDA t, spec : WebLikeCall(t, map.v, TRUE, "set", <<Str(spec.name), made.params[spec.name]>>).s, map.s, specs)
+      task == [kind |-> "audio", step |-> "construct", node |-> this, name |-> name, message |-> Val(message), port |-> channel.id2]
+  IN IF name \notin DOMAIN known THEN WebThrow(s, "InvalidStateError")
+     ELSE IF inputs + outputs = 0 \/ hasBadCount THEN WebThrow(s, "NotSupportedError")
+     ELSE IF isMissing \/ inputs > 65536 \/ outputs > 65536 THEN WebThrow(s, "IndexSizeError")
+     ELSE IF IsAbrupt(message) THEN message ELSE IF IsAbrupt(r) THEN r
+     ELSE Ok(WebAddTimer(AudioPull(SetSlots(filled, this, [parameters |-> map.v]), context, this), NumFromInt(0), task).s, this)
+AudioConstruct(s, task) ==
+  LET context == AudioContextOf(s, task.node)
+      Make(t) ==
+        LET scope == Intrinsic(t, "GlobalObject")
+            got == WebDeserializeWith(t, task.message)
+            port == WebReceivePort(got.s, task.port)
+            class == WorkletDefinitions(t, scope)[task.name].class
+            r == WebLeaveScript(Construct(WebEnterScript(SetSlots(port.s, scope, [pending |-> [node |-> task.node, port |-> port.v]])), class, <<Val(got).value>>, class))
+        IN [r EXCEPT !.s = SetSlots(@, scope, [pending |-> Absent])]
+      made == AudioInScope(s, context, Make)
+  IN AudioWake(IF IsAbrupt(made) THEN AudioBreak(made.s, task.node, made.c.value) ELSE SetSlots(made.s, task.node, [processor |-> Val(made)]), context)
+AudioBreak(s, node, error) ==
+  LET told == AudioInScope(s, AudioContextOf(s, node), LAMBDA t : [s |-> t, v |-> WebErrorFields(t, error)]) IN
+  WebAddTimer(SetSlots(told.s, node, [isBroken |-> TRUE]), NumFromInt(0), [kind |-> "audio", step |-> "broken", node |-> node, fields |-> [told.v EXCEPT !["error"] = Null]]).s
+AudioWorkletProcessor_new(s, this, a) ==
+  LET scope == Intrinsic(s, "GlobalObject")
+      pending == O(s, scope).slots.pending
+  IN IF pending = Absent THEN ThrowTypeError(s) ELSE Ok(SetSlots(SetSlots(s, this, [node |-> pending.node, port |-> pending.port]), scope, [pending |-> Absent]), this)
+AudioArrayOf(s, channel) ==
+  LET buffer == StreamBufferOf(s, WaveBytes(channel)) IN StreamView(buffer.s, "Float32Array", buffer.v, 0, 4 * Len(channel), 4)
+AudioArraysOf(s, channels) ==
+  WebFold(LAMBDA acc, channel : LET made == AudioArrayOf(acc.s, channel) IN [s |-> made.s, list |-> Append(acc.list, made.v)], [s |-> s, list |-> <<>>], channels)
+AudioFitsArrays(s, kept, streams) ==
+  IF kept = Absent THEN FALSE ELSE Len(kept.lists) = Len(streams) /\ \A i \in DOMAIN streams :
+    Len(kept.lists[i]) = Len(streams[i]) /\ \A k \in DOMAIN streams[i] : StreamViewOf(s, kept.lists[i][k]).length = 4 * Len(streams[i][k])
+AudioRefilled(s, kept, streams) ==
+  LET Fill(t, array, channel) == SetBufferBytes(t, O(t, array).slots.buffer, StreamViewOf(t, array).offset, WaveBytes(channel)) IN
+  WebFold(LAMBDA t, i : WebFold(LAMBDA u, k : Fill(u, kept.lists[i][k], streams[i][k]), t, [k \in DOMAIN streams[i] |-> k]), s, [i \in DOMAIN streams |-> i])
+AudioFrozen(s, kept, streams) ==
+  LET One(acc, channels) ==
+        LET made == AudioArraysOf(acc.s, channels)
+            array == WebFrozenArray(made.s, made.list)
+        IN [s |-> array.s, lists |-> Append(acc.lists, made.list), arrays |-> Append(acc.arrays, Val(array))]
+      all == WebFold(One, [s |-> s, lists |-> <<>>, arrays |-> <<>>], streams)
+      whole == WebFrozenArray(all.s, all.arrays)
+  IN IF AudioFitsArrays(s, kept, streams) THEN [s |-> AudioRefilled(s, kept, streams), kept |-> kept] ELSE [s |-> whole.s, kept |-> [lists |-> all.lists, v |-> Val(whole)]]
+AudioFrozenRecord(s, kept, names, channels) ==
+  LET made == AudioArraysOf(s, channels)
+      object == WebRecord(made.s, [i \in DOMAIN names |-> <<Str(names[i]), made.list[i]>>] \o <<>>)
+      frozen == SetIntegrityLevel(object.s, object.v, "frozen")
+  IN IF AudioFitsArrays(s, kept, <<channels>>) THEN [s |-> AudioRefilled(s, kept, <<channels>>), kept |-> kept] ELSE [s |-> frozen.s, kept |-> [lists |-> <<made.list>>, v |-> object.v]]
+AudioProcess(run, entry, memory, rate, quantum) ==
+  LET slots == entry.slots
+      now == O(run.s, entry.node).slots
+      kept == IF memory = Absent THEN [isActive |-> TRUE, inputs |-> Absent, outputs |-> Absent, values |-> Absent] ELSE memory
+      all == [i \in DOMAIN entry.feeds |-> AudioInput(run, entry, i)] \o <<>>
+      isLive == ~now.isBroken /\ now.processor # Absent /\ (kept.isActive \/ \E i \in DOMAIN all : all[i].isLive)
+      Whole(stream) == [k \in DOMAIN stream |-> WaveWhole(stream[k], quantum)] \o <<>>
+      ins == [i \in DOMAIN all |-> IF all[i].isLive THEN Whole(all[i].stream) ELSE <<>>] \o <<>>
+      Count(j) == CASE slots.counts # Absent -> slots.counts[j] [] Len(all) = 1 /\ slots.outputs = 1 -> Len(all[1].stream) [] OTHER -> 1
+      blank == [j \in 1..slots.outputs |-> Repeat(WaveZeros(quantum), Count(j)) \o <<>>] \o <<>>
+      names == SetToSeqFrom(DOMAIN entry.params, <<>>)
+      values == [i \in DOMAIN names |-> AudioTimeline(run, entry.params[names[i]], rate, quantum)] \o <<>>
+      Go(t) ==
+        LET inputs == AudioFrozen(t, kept.inputs, ins)
+            outputs == AudioFrozen(inputs.s, kept.outputs, blank)
+            given == AudioFrozenRecord(outputs.s, kept.values, names, values)
+            entered == WebEnterScript(given.s)
+            process == Get(entered, now.processor, SV("process"))
+            r == IF IsAbrupt(process) THEN process ELSE IF ~IsCallable(process.s, Val(process)) THEN ThrowTypeError(process.s)
+                 ELSE Call(process.s, Val(process), now.processor, <<inputs.kept.v, outputs.kept.v, given.kept.v>>)
+        IN [kept |-> [inputs |-> inputs.kept, outputs |-> outputs.kept, values |-> given.kept]] @@ WebLeaveScript(r)
+      done == AudioInScope(SetSlots(run.s, slots.context, [frame |-> run.frame]), slots.context, Go)
+      Out(j) == LET list == done.kept.outputs.lists[j] IN [k \in DOMAIN list |-> LET channel == AudioNumbers(done.s, list[k]) IN IF channel = <<>> THEN Empty ELSE channel] \o <<>>
+  IN IF ~isLive THEN [s |-> run.s] @@ AudioIdle(entry, memory)
+     ELSE IF IsAbrupt(done) THEN [s |-> AudioBreak(done.s, entry.node, done.c.value)] @@ AudioIdle(entry, memory)
+     ELSE [s |-> done.s] @@ AudioDone([j \in 1..slots.outputs |-> Out(j)] \o <<>>, [isActive |-> ToBoolean(Val(done)) = True, inputs |-> done.kept.inputs, outputs |-> done.kept.outputs, values |-> done.kept.values], TRUE)
 ZstdLog(number) == BNIntBitLength(number) - 1
 ZstdLeast(one, other) == IF one < other THEN one ELSE other
 ZstdWord(octets) == BytesBigNat(octets)
@@ -85422,7 +87553,7 @@ WasmAddMemory(m, type) ==
   LET address == m.w.memories.size + 1
       size == WasmSmall(type.min) * 65536
       block == ZeroBlock(size)
-      buffer == WasmBuffer(m.s, address, block, Empty)
+      buffer == WasmBuffer(m.s, address, block, Empty, type.isShared)
       added == WasmGrowHere([m EXCEPT !.s = buffer.s], "memories", [type |-> type, buffer |-> buffer.v])
   IN IF m.state # "run" THEN m
      ELSE IF BNCompare(type.min, BNFromInt(WasmHostPages)) > 0 THEN [m EXCEPT !.state = "memory"]
@@ -85565,7 +87696,7 @@ WasmDescribed(s, descriptor) ==
   LET is64 == IF "address" \in DOMAIN descriptor THEN descriptor["address"].value = N("i64") ELSE FALSE
       least == WasmAddressOf(s, descriptor["initial"], is64)
       most == IF "maximum" \in DOMAIN descriptor THEN WasmAddressOf(least.s, descriptor["maximum"], is64) ELSE Ok(least.s, Empty)
-  IN IF IsAbrupt(least) THEN least ELSE IF IsAbrupt(most) THEN most ELSE Ok(most.s, [is64 |-> is64, min |-> Val(least), max |-> Val(most)])
+  IN IF IsAbrupt(least) THEN least ELSE IF IsAbrupt(most) THEN most ELSE Ok(most.s, [is64 |-> is64, min |-> Val(least), max |-> Val(most), isShared |-> WebFieldOr(descriptor, "shared", False) = True])
 WasmIsLimits(type, most) ==
   BNCompare(type.min, most) <= 0 /\ (IF type.max = Empty THEN TRUE ELSE BNCompare(type.max, most) <= 0 /\ BNCompare(type.min, type.max) <= 0)
 Memory_new(s, this, a) ==
@@ -85575,6 +87706,7 @@ Memory_new(s, this, a) ==
       address == made.w.memories.size
   IN IF IsAbrupt(read) THEN read
      ELSE IF ~WasmIsLimits(type, IF type.is64 THEN WasmMostPages64 ELSE WasmMostPages32) THEN WasmThrow(read.s, "RangeError", N("WebAssembly.Memory(): invalid limits"))
+     ELSE IF type.isShared /\ type.max = Empty THEN WasmThrow(read.s, "TypeError", N("WebAssembly.Memory(): If shared is true, maximum property should be specified."))
      ELSE IF made.state # "run" THEN WasmThrow(read.s, "RangeError", N("WebAssembly.Memory(): could not allocate memory"))
      ELSE Ok(WasmRemember(SetSlots(WasmFlush(made), this, [address |-> address]), "memory", address, this), this)
 WasmMemoryRow(s, this) == HeapGet(WasmStoreOf(s).memories, Slots(s, this).address)
@@ -85591,7 +87723,7 @@ Memory_grow(s, this, a) ==
 WasmChangeBuffer(s, this, max) ==
   LET address == Slots(s, this).address
       row == WasmMemoryRow(s, this)
-      made == WasmBuffer(DetachArrayBuffer(s, row.buffer), address, BufferBlock(s, row.buffer), max)
+      made == WasmBuffer(WasmLeaveBuffer(s, row.buffer), address, BufferBlock(s, row.buffer), max, row.type.isShared)
       store == WasmStoreOf(s)
   IN Ok(WasmKeep(made.s, [store EXCEPT !.memories = HeapSet(@, address, [row EXCEPT !.buffer = made.v])]), made.v)
 Memory_toFixedLengthBuffer(s, this, a) == LET buffer == WasmMemoryRow(s, this).buffer IN IF O(s, buffer).slots.max = Empty THEN Ok(s, buffer) ELSE WasmChangeBuffer(s, this, Empty)
@@ -86338,8 +88470,8 @@ WasmLimits(module, at, most32, most64) ==
       next == IF hasTop THEN top[2] ELSE least[2]
   IN CASE flag[2] = 0 \/ flag[1] \notin {0, 1, 4, 5} \/ next = 0 -> <<Absent, 0>>
        [] BNCompare(least[1], most) > 0 -> <<Absent, 0>>
-       [] hasTop -> IF BNCompare(top[1], most) > 0 \/ BNCompare(least[1], top[1]) > 0 THEN <<Absent, 0>> ELSE <<[is64 |-> is64, min |-> least[1], max |-> top[1]], next>>
-       [] OTHER -> <<[is64 |-> is64, min |-> least[1], max |-> Empty], next>>
+       [] hasTop -> IF BNCompare(top[1], most) > 0 \/ BNCompare(least[1], top[1]) > 0 THEN <<Absent, 0>> ELSE <<[is64 |-> is64, min |-> least[1], max |-> top[1], isShared |-> FALSE], next>>
+       [] OTHER -> <<[is64 |-> is64, min |-> least[1], max |-> Empty, isShared |-> FALSE], next>>
 WasmMemoryType(module, at) == WasmLimits(module, at, WasmMostPages32, WasmMostPages64)
 WasmTableType(module, at) ==
   LET element == WasmRefType(module, at)
@@ -86913,8 +89045,13 @@ WasmStepAccess(m, code, op) ==
   IN IF at < 0 THEN WasmTrap(m, WasmOutside)
      ELSE IF op < 54 THEN WasmGive(m, 1, WasmLoaded(op, BlockBytes(block, at, width)))
      ELSE [m EXCEPT !.blocks[address] = BlockStore(@, at, WasmStored(op, m.stack[Len(m.stack)])), !.stack = WasmLess(@, 2), !.pc = @ + 1]
-WasmBuffer(s, address, block, max) ==
-  Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer", [data |-> block, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> max, memory |-> address]))
+WasmBuffer(s, address, block, max, isShared) ==
+  LET proto == Intrinsic(s, IF isShared THEN "SharedArrayBufferPrototype" ELSE "ArrayBufferPrototype")
+      made == MakeObject(proto, "arrayBuffer", [data |-> block, detached |-> FALSE, immutable |-> FALSE, shared |-> isShared, max |-> max, memory |-> address])
+  IN Alloc(s, [made EXCEPT !.ext = ~isShared])
+WasmLeaveBuffer(s, buffer) ==
+  IF ~IsSharedArrayBuffer(s, buffer) THEN DetachArrayBuffer(s, buffer)
+  ELSE IF ArrayBufferByteLength(s, buffer) > 0 THEN WebStopWhere("a shared WebAssembly.Memory with two buffers") ELSE s
 WasmGrow(m, address, delta) ==
   LET row == HeapGet(m.w.memories, address)
       block == m.blocks[address]
@@ -86922,7 +89059,7 @@ WasmGrow(m, address, delta) ==
       most == IF row.type.max = Empty THEN WasmHostPages ELSE IF BNCompare(row.type.max, BNFromInt(WasmHostPages)) < 0 THEN BNToInt(row.type.max) ELSE WasmHostPages
       grown == IF delta = 0 THEN block ELSE [size |-> block.size + 65536 * delta, pages |-> block.pages \o ZeroBlock(65536 * delta).pages]
       isFixed == O(m.s, row.buffer).slots.max = Empty
-      made == WasmBuffer(DetachArrayBuffer(m.s, row.buffer), address, grown, Empty)
+      made == WasmBuffer(WasmLeaveBuffer(m.s, row.buffer), address, grown, Empty, row.type.isShared)
       type == [row.type EXCEPT !.min = BNFromInt(pages + delta)]
   IN IF delta < 0 \/ delta > most - pages THEN [m |-> m, isGrown |-> FALSE]
      ELSE [m |-> [m EXCEPT !.s = IF isFixed THEN made.s ELSE @, !.blocks[address] = grown,
@@ -87241,7 +89378,7 @@ WasmLimitsSub(one, two) ==
 WasmExternSub(types, kind, one, two) ==
   CASE kind = "function" -> WasmHeapSub(types, 128 + one, 128 + two)
     [] kind = "tag" -> one = two
-    [] kind = "memory" -> WasmLimitsSub(one, two)
+    [] kind = "memory" -> WasmLimitsSub(one, two) /\ one.isShared = two.isShared
     [] kind = "table" -> WasmLimitsSub(one, two) /\ one.element = two.element
     [] kind = "global" -> WasmFieldSub(types, <<one.value, one.isMutable>>, <<two.value, two.isMutable>>)
 WasmLanes(vector, width, isSigned) ==

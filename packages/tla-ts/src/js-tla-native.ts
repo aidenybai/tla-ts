@@ -70,6 +70,17 @@ import {
 } from "./values";
 
 import { ARGON_HALVES, fillArgon, getBlake } from "./web-argon";
+import {
+  blendChannels,
+  convolveChannel,
+  filterChannel,
+  runOscillator,
+  scaleChannel,
+  transformSamples,
+  type BlendPart,
+  type Filter,
+  type Samples,
+} from "./web-audio";
 import { getDigest, stretchDigest } from "./web-digests";
 import { runSponge } from "./web-sponge";
 
@@ -2870,9 +2881,196 @@ const createBlock = (halves: Uint32Array) =>
     }),
   );
 
+const WAVE_FIELDS = {
+  real: createField("real"),
+  imag: createField("imag"),
+  peak: createField("peak"),
+};
+
+const FLOAT_PRECISION = 24;
+const FLOAT_EXPONENT_BITS = 8;
+
+const isSilent = (value: Value | undefined) =>
+  typeof value === "object" && value.kind === "ModelValue" && value.name === "Empty";
+
+const getSamples = (value: Value | undefined): Samples | undefined => {
+  const items = getTuple(value);
+  if (items === undefined) return undefined;
+  const samples = new Float64Array(items.length);
+  for (let index = 0; index < items.length; index++) {
+    const sample = getNumber(items[index]);
+    if (sample === undefined) return undefined;
+    samples[index] = sample;
+  }
+  return samples;
+};
+
+const createSample = (shapes: Shapes, value: number) =>
+  createNumberRecord(shapes, value) ??
+  shapes.number([Number.isNaN(value) ? "nan" : "inf", value < 0, 0, EMPTY_TUPLE_VALUE, 0]);
+
+const createSamples = (shapes: Shapes, samples: Samples) => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const values = new Array<Value>(samples.length);
+  for (let index = 0; index < samples.length; index++) {
+    values[index] = createSample(shapes, samples[index]);
+  }
+  return createTuple(values);
+};
+
+const getFilters = (value: Value | undefined): Filter[] | undefined => {
+  const filters: Filter[] = [];
+  for (const item of getTuple(value) ?? []) {
+    const filter = getTuple(item);
+    const forward = getSamples(filter?.[0]);
+    const back = getSamples(filter?.[1]);
+    if (forward === undefined || back === undefined) return undefined;
+    filters.push({ forward, back });
+  }
+  return filters.length === 0 ? undefined : filters;
+};
+
+const createAudioOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  const shapes = createShapes();
+  return [
+    define("WaveBytes", 1, (args) => {
+      const samples = getSamples(getValue(args[0]));
+      if (samples === undefined) return undefined;
+      const octets: number[] = [];
+      for (let index = 0; index < samples.length; index++) {
+        const bytes = getFloatBytes(
+          Math.fround(samples[index]),
+          FLOAT_PRECISION,
+          FLOAT_EXPONENT_BITS,
+        );
+        octets.push(bytes[0], bytes[1], bytes[2], bytes[3]);
+      }
+      return createTuple(octets);
+    }),
+    define("WaveOfBytes", 1, (args) => {
+      const octets = getOctets(getValue(args[0]));
+      if (octets === undefined) return undefined;
+      const samples = new Float64Array(Math.floor(octets.length / 4));
+      const view = new DataView(octets.buffer);
+      for (let index = 0; index < samples.length; index++) {
+        samples[index] = view.getFloat32(4 * index, true);
+      }
+      return createSamples(shapes, samples);
+    }),
+    define("WaveBlend", 1, (args) => {
+      const parts: BlendPart[] = [];
+      for (const item of getTuple(getValue(args[0])) ?? []) {
+        const part = getTuple(item);
+        if (isSilent(part?.[1])) continue;
+        const gain = getNumber(part?.[0]);
+        const channel = getSamples(part?.[1]);
+        if (gain === undefined || channel === undefined) return undefined;
+        parts.push({ gain, channel });
+      }
+      return parts.length === 0 || (parts.length === 1 && parts[0].gain === 1)
+        ? undefined
+        : createSamples(shapes, blendChannels(parts));
+    }),
+    define("WaveScaled", 2, (args) => {
+      const gains = getSamples(getValue(args[1]));
+      if (gains === undefined || (gains.length === 1 && gains[0] === 1)) return undefined;
+      const channel = getSamples(getValue(args[0]));
+      return channel && createSamples(shapes, scaleChannel(channel, gains));
+    }),
+    define("WaveTurns", 2, (args) => {
+      const real = getSamples(getValue(args[0]));
+      const imag = getSamples(getValue(args[1]));
+      if (real === undefined || imag === undefined) return undefined;
+      const turned = transformSamples(real, imag);
+      return createTuple([createSamples(shapes, turned.real), createSamples(shapes, turned.imag)]);
+    }),
+    define("WaveSpun", 8, (args) => {
+      const wave = getValue(args[0]);
+      const real = getSamples(getField(wave, WAVE_FIELDS.real));
+      const imag = getSamples(getField(wave, WAVE_FIELDS.imag));
+      const peak = getNumber(getField(wave, WAVE_FIELDS.peak));
+      const frequencies = getSamples(getValue(args[1]));
+      const start = getNumber(getValue(args[2]));
+      const end = getNumber(getValue(args[3]));
+      const frame = getValue(args[4]);
+      const rate = getNumber(getValue(args[5]));
+      const count = getValue(args[6]);
+      const memory = getValue(args[7]);
+      const phase = getNumber(memory);
+      if (
+        real === undefined ||
+        imag === undefined ||
+        peak === undefined ||
+        frequencies === undefined ||
+        start === undefined ||
+        end === undefined ||
+        typeof frame !== "number" ||
+        rate === undefined ||
+        typeof count !== "number" ||
+        memory === undefined ||
+        (phase === undefined && !isSilent(memory))
+      ) {
+        return undefined;
+      }
+      const spun = runOscillator({
+        real,
+        imag,
+        peak,
+        frequencies,
+        start,
+        end,
+        frame,
+        rate,
+        count,
+        phase,
+      });
+      return createTuple([
+        createSamples(shapes, spun.channel),
+        spun.phase === undefined ? memory : createSample(shapes, spun.phase),
+      ]);
+    }),
+    define("WaveFiltered", 4, (args) => {
+      const input = getValue(args[0]);
+      const filters = getFilters(getValue(args[1]));
+      const count = getValue(args[2]);
+      const memory = getTuple(getValue(args[3]));
+      const inputs = getSamples(memory?.[0]);
+      const outputs = getSamples(memory?.[1]);
+      if (
+        filters === undefined ||
+        typeof count !== "number" ||
+        inputs === undefined ||
+        outputs === undefined
+      ) {
+        return undefined;
+      }
+      const isAtRest =
+        inputs.every((value) => value === 0) && outputs.every((value) => value === 0);
+      if (isSilent(input) && isAtRest) return undefined;
+      const channel = isSilent(input) ? new Float64Array(count) : getSamples(input);
+      if (channel === undefined) return undefined;
+      const filtered = filterChannel(channel, filters, { inputs, outputs });
+      return createTuple([
+        createSamples(shapes, filtered),
+        createTuple([createSamples(shapes, inputs), createSamples(shapes, outputs)]),
+      ]);
+    }),
+    define("WaveConvolved", 3, (args) => {
+      const past = getSamples(getValue(args[0]));
+      const response = getSamples(getValue(args[1]));
+      const count = getValue(args[2]);
+      return past === undefined || response === undefined || typeof count !== "number"
+        ? undefined
+        : createSamples(shapes, convolveChannel(past, response, count));
+    }),
+  ];
+};
+
 const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
+    ...createAudioOperators(callReplaced),
     define("WebMoveObject", 3, (args) => {
       const source = getValue(args[0]);
       const offset = getValue(args[1]);

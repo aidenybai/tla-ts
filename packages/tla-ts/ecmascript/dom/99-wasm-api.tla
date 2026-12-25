@@ -290,7 +290,7 @@ WasmAddMemory(m, type) ==
   LET address == m.w.memories.size + 1
       size == WasmSmall(type.min) * 65536
       block == ZeroBlock(size)
-      buffer == WasmBuffer(m.s, address, block, Empty)
+      buffer == WasmBuffer(m.s, address, block, Empty, type.isShared)
       added == WasmGrowHere([m EXCEPT !.s = buffer.s], "memories", [type |-> type, buffer |-> buffer.v])
   IN IF m.state # "run" THEN m
      ELSE IF BNCompare(type.min, BNFromInt(WasmHostPages)) > 0 THEN [m EXCEPT !.state = "memory"]
@@ -443,7 +443,7 @@ WasmDescribed(s, descriptor) ==
   LET is64 == IF "address" \in DOMAIN descriptor THEN descriptor["address"].value = N("i64") ELSE FALSE
       least == WasmAddressOf(s, descriptor["initial"], is64)
       most == IF "maximum" \in DOMAIN descriptor THEN WasmAddressOf(least.s, descriptor["maximum"], is64) ELSE Ok(least.s, Empty)
-  IN IF IsAbrupt(least) THEN least ELSE IF IsAbrupt(most) THEN most ELSE Ok(most.s, [is64 |-> is64, min |-> Val(least), max |-> Val(most)])
+  IN IF IsAbrupt(least) THEN least ELSE IF IsAbrupt(most) THEN most ELSE Ok(most.s, [is64 |-> is64, min |-> Val(least), max |-> Val(most), isShared |-> WebFieldOr(descriptor, "shared", False) = True])
 WasmIsLimits(type, most) ==
   BNCompare(type.min, most) <= 0 /\ (IF type.max = Empty THEN TRUE ELSE BNCompare(type.max, most) <= 0 /\ BNCompare(type.min, type.max) <= 0)
 Memory_new(s, this, a) ==
@@ -453,6 +453,7 @@ Memory_new(s, this, a) ==
       address == made.w.memories.size
   IN IF IsAbrupt(read) THEN read
      ELSE IF ~WasmIsLimits(type, IF type.is64 THEN WasmMostPages64 ELSE WasmMostPages32) THEN WasmThrow(read.s, "RangeError", N("WebAssembly.Memory(): invalid limits"))
+     ELSE IF type.isShared /\ type.max = Empty THEN WasmThrow(read.s, "TypeError", N("WebAssembly.Memory(): If shared is true, maximum property should be specified."))
      ELSE IF made.state # "run" THEN WasmThrow(read.s, "RangeError", N("WebAssembly.Memory(): could not allocate memory"))
      ELSE Ok(WasmRemember(SetSlots(WasmFlush(made), this, [address |-> address]), "memory", address, this), this)
 WasmMemoryRow(s, this) == HeapGet(WasmStoreOf(s).memories, Slots(s, this).address)
@@ -470,7 +471,7 @@ Memory_grow(s, this, a) ==
 WasmChangeBuffer(s, this, max) ==
   LET address == Slots(s, this).address
       row == WasmMemoryRow(s, this)
-      made == WasmBuffer(DetachArrayBuffer(s, row.buffer), address, BufferBlock(s, row.buffer), max)
+      made == WasmBuffer(WasmLeaveBuffer(s, row.buffer), address, BufferBlock(s, row.buffer), max, row.type.isShared)
       store == WasmStoreOf(s)
   IN Ok(WasmKeep(made.s, [store EXCEPT !.memories = HeapSet(@, address, [row EXCEPT !.buffer = made.v])]), made.v)
 Memory_toFixedLengthBuffer(s, this, a) == LET buffer == WasmMemoryRow(s, this).buffer IN IF O(s, buffer).slots.max = Empty THEN Ok(s, buffer) ELSE WasmChangeBuffer(s, this, Empty)

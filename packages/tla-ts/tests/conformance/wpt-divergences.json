@@ -9618,5 +9618,40 @@
     "test": "notifications/instance.https.window.js",
     "subtest": "Service worker test setup",
     "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "webaudio/the-audio-api/the-audioparam-interface/audioparam-cancel-and-hold.html",
+    "subtest": "X After cancelling current setValueCurve event starting now, output: Expected 0.5 for all values but found 12000 unexpected values: \n\tIndex\tActual\n\t[12000]\t-1\n\t[12001]\t-1\n\t[12002]\t-1\n\t[12003]\t-1\n\t...and 11996 more errors.",
+    "reason": "https://webaudio.github.io/web-audio-api/#dom-audioparam-cancelandholdattime holds the value of the original timeline at the cancel time, which is the curve's first value"
+  },
+  {
+    "test": "webaudio/the-audio-api/the-audioparam-interface/audioparam-cancel-and-hold.html",
+    "subtest": "< [cancel setValueCurve now] 1 out of 1 assertions were failed.",
+    "reason": "https://webaudio.github.io/web-audio-api/#dom-audioparam-cancelandholdattime holds the value of the original timeline at the cancel time, which is the curve's first value"
+  },
+  {
+    "test": "webaudio/the-audio-api/the-audioparam-interface/audioparam-cancel-and-hold.html",
+    "subtest": "# AUDIT TASK RUNNER FINISHED: 1 out of 17 tasks were failed.",
+    "reason": "https://webaudio.github.io/web-audio-api/#dom-audioparam-cancelandholdattime holds the value of the original timeline at the cancel time, which is the curve's first value"
+  },
+  {
+    "test": "webaudio/the-audio-api/the-pannernode-interface/offline-hrtf-active-immediately.html",
+    "subtest": "Test offline HRTF PannerNode is effective before rendering",
+    "reason": "This host has no measured head, so HRTF pans as equalpower does, which ignores elevation"
+  },
+  {
+    "test": "webaudio/the-audio-api/the-pannernode-interface/panner-hrtf-negative-elevation.html",
+    "subtest": "X Relative max difference between +90 and -45 responses is not greater than or equal to 0.01. Got 0.",
+    "reason": "This host has no measured head, so HRTF pans as equalpower does, which ignores elevation"
+  },
+  {
+    "test": "webaudio/the-audio-api/the-pannernode-interface/panner-hrtf-negative-elevation.html",
+    "subtest": "< [negative-elevation] 1 out of 2 assertions were failed.",
+    "reason": "This host has no measured head, so HRTF pans as equalpower does, which ignores elevation"
+  },
+  {
+    "test": "webaudio/the-audio-api/the-pannernode-interface/panner-hrtf-negative-elevation.html",
+    "subtest": "# AUDIT TASK RUNNER FINISHED: 1 out of 1 tasks were failed.",
+    "reason": "This host has no measured head, so HRTF pans as equalpower does, which ignores elevation"
   }
 ]

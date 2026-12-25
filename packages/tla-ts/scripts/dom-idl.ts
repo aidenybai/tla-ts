@@ -79,6 +79,7 @@ const SCOPE_GROUPS = new Map([
   ["PaintWorklet", "Worklet"],
   ["LayoutWorklet", "Worklet"],
   ["AnimationWorklet", "Worklet"],
+  ["AudioWorklet", "Worklet"],
 ]);
 const SCOPES = [...SCOPE_GROUPS.keys()];
 
@@ -139,6 +140,8 @@ export const readWebIdl = (directory: string) => {
       readFileSync(join(directory, file), "utf8")
         // Deviation from Touch Events: its IDL makes this a named getter, which its prose and browsers do not.
         .replace("getter boolean getModifierState", "boolean getModifierState")
+        // https://github.com/WebAssembly/threads adds this member, and browsers ship it.
+        .replace(/(dictionary MemoryDescriptor \{[^}]*)\}/, "$1 boolean shared = false; }")
         // Deviation from CSS Font Loading: its IDL lacks this attribute, whose getter and setter its prose defines.
         .replace(
           /(interface FontFace \{[\s\S]*?attribute CSSOMString width;)/,
@@ -315,7 +318,8 @@ export const createTypeWriter = (idl: WebIdl) => {
   ): string => {
     const annotations = [...attributes, ...type.extAttrs];
     if (type.union) {
-      const types = type.idlType.map((member) => write(member, []));
+      const allowances = annotations.filter((attribute) => attribute.name.startsWith("Allow"));
+      const types = type.idlType.map((member) => write(member, allowances));
       return `[k |-> "union", ts |-> ${getTuple(types)}]`;
     }
     if (type.generic !== "") {
@@ -346,7 +350,11 @@ export const createTypeWriter = (idl: WebIdl) => {
       return `[k |-> "${name}", isNullEmpty |-> ${getBoolean(isNullEmpty)}]`;
     }
     const buffer = BUFFER_TYPES.get(name);
-    if (buffer !== undefined) return `[k |-> "buffer", name |-> ${getText(buffer[0])}]`;
+    if (buffer !== undefined) {
+      const isShared = getAttribute(annotations, "AllowShared") !== undefined;
+      const isResizable = getAttribute(annotations, "AllowResizable") !== undefined;
+      return `[k |-> "buffer", name |-> ${getText(buffer[0])}, canShare |-> ${getBoolean(isShared)}, canResize |-> ${getBoolean(isResizable)}]`;
+    }
     if (["undefined", "any", "boolean", "bigint", "object", "symbol"].includes(name)) {
       return `[k |-> ${getText(name)}]`;
     }

@@ -3,7 +3,7 @@
 WorkletOpen(s, this) ==
   LET slots == Slots(s, this)
       opened == WorkerOpen(s, [kind |-> slots.kind, object |-> Null, worklet |-> this, owners |-> {s.realmId}, port |-> 0, name |-> EmptyStr, type |-> N("module"), isExtended |-> FALSE, partition |-> StoragePartition(s)])
-  IN IF slots.scope # 0 THEN [s |-> s, v |-> slots.scope] ELSE [s |-> SetSlots(opened.s, this, [scope |-> opened.v]), v |-> opened.v]
+  IN IF slots.scope # 0 THEN [s |-> s, v |-> slots.scope] ELSE [s |-> SetSlots(EnterRealm(AudioScopeOpened(EnterRealm(opened.s, opened.v), this), s.realmId), this, [scope |-> opened.v]), v |-> opened.v]
 WorkletAdd(s, task) ==
   LET opened == WorkletOpen(s, task.worklet)
       id == opened.v

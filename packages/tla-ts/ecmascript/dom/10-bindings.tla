@@ -109,7 +109,7 @@ WebConvert(s, v, t) ==
          IF ~IsObject(v) THEN ThrowTypeError(s)
          ELSE LET keys == OwnPropertyKeys(s, v) IN IF IsAbrupt(keys) THEN keys ELSE WebConvertRecord(keys.s, v, t, Val(keys), <<>>)
     [] t.k = "Promise" -> PromiseResolve(s, Intrinsic(s, "Promise"), v)
-    [] t.k = "buffer" -> IF WebIsBufferType(s, v, t.name) THEN Ok(s, v) ELSE ThrowTypeError(s)
+    [] t.k = "buffer" -> WebConvertBuffer(s, v, t)
     [] t.k = "bigint" -> ToBigInt(s, v)
     [] t.k = "symbol" -> IF IsSymbol(v) THEN Ok(s, v) ELSE ThrowTypeError(s)
 
@@ -122,6 +122,13 @@ WebIsBufferType(s, v, name) ==
     [] name = "SharedArrayBuffer" -> O(s, v).class = "arrayBuffer" /\ O(s, v).slots.shared
     [] name = "DataView" -> O(s, v).class = "dataView"
     [] OTHER -> O(s, v).class = "typedArray" /\ O(s, v).slots.name = name
+\* Buffers and views (§3.2.26): a type names what it allows of a view on shared memory and of memory that can be resized.
+WebConvertBuffer(s, v, t) ==
+  LET buffer == IF O(s, v).class = "arrayBuffer" THEN v ELSE O(s, v).slots.buffer
+      isView == buffer # v
+  IN IF ~WebIsBufferType(s, v, t.name) THEN ThrowTypeError(s)
+     ELSE IF (isView /\ ~t.canShare /\ IsSharedArrayBuffer(s, buffer)) \/ (~t.canResize /\ ~IsFixedLengthArrayBuffer(s, buffer)) THEN ThrowTypeError(s)
+     ELSE Ok(s, v)
 
 \* ConvertToInt (§3.2.4.9).
 WebConvertInteger(s, v, t) ==
@@ -241,7 +248,8 @@ WebConvertUnion(s, v, t) ==
   IN CASE v = Undefined /\ HasKind({"undefined"}) -> Ok(s, Undefined)
        [] IsNullish(v) /\ WebIsNullable(t) -> Ok(s, Null)
        [] IsNullish(v) /\ HasKind({"dictionary"}) -> Convert({"dictionary"})
-       [] interfaces # {} \/ buffers # {} -> Ok(s, v)
+       [] interfaces # {} -> Ok(s, v)
+       [] buffers # {} -> WebConvertBuffer(s, v, ts[CHOOSE i \in buffers : TRUE])
        [] IsObject(v) /\ HasKind({"object"}) -> Ok(s, v)
        [] IsObject(v) /\ IsCallable(s, v) /\ HasKind({"callback"}) -> Ok(s, v)
        [] IsObject(v) /\ HasKind({"async_sequence", "sequence", "FrozenArray", "dictionary", "record", "callbackInterface"}) ->

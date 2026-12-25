@@ -145,8 +145,8 @@ WasmLimits(module, at, most32, most64) ==
       next == IF hasTop THEN top[2] ELSE least[2]
   IN CASE flag[2] = 0 \/ flag[1] \notin {0, 1, 4, 5} \/ next = 0 -> <<Absent, 0>>
        [] BNCompare(least[1], most) > 0 -> <<Absent, 0>>
-       [] hasTop -> IF BNCompare(top[1], most) > 0 \/ BNCompare(least[1], top[1]) > 0 THEN <<Absent, 0>> ELSE <<[is64 |-> is64, min |-> least[1], max |-> top[1]], next>>
-       [] OTHER -> <<[is64 |-> is64, min |-> least[1], max |-> Empty], next>>
+       [] hasTop -> IF BNCompare(top[1], most) > 0 \/ BNCompare(least[1], top[1]) > 0 THEN <<Absent, 0>> ELSE <<[is64 |-> is64, min |-> least[1], max |-> top[1], isShared |-> FALSE], next>>
+       [] OTHER -> <<[is64 |-> is64, min |-> least[1], max |-> Empty, isShared |-> FALSE], next>>
 WasmMostPages32 == BNPow2(16)
 WasmMostPages64 == BNSub(BNPow2(37), <<1>>)
 WasmMostEntries32 == BNSub(WasmTwo32, <<1>>)

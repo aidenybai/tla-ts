@@ -125,8 +125,14 @@ WasmStepAccess(m, code, op) ==
 \* The most pages of 65,536 octets that a memory of this host has.
 WasmHostPages == 32767
 \* An ArrayBuffer that is a memory's (WebAssembly JavaScript Interface §5.3).
-WasmBuffer(s, address, block, max) ==
-  Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer", [data |-> block, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> max, memory |-> address]))
+WasmBuffer(s, address, block, max, isShared) ==
+  LET proto == Intrinsic(s, IF isShared THEN "SharedArrayBufferPrototype" ELSE "ArrayBufferPrototype")
+      made == MakeObject(proto, "arrayBuffer", [data |-> block, detached |-> FALSE, immutable |-> FALSE, shared |-> isShared, max |-> max, memory |-> address])
+  IN Alloc(s, [made EXCEPT !.ext = ~isShared])
+\* Takes a buffer from its memory, which gets another. A shared one stays on the same octets, which this port keeps in one buffer.
+WasmLeaveBuffer(s, buffer) ==
+  IF ~IsSharedArrayBuffer(s, buffer) THEN DetachArrayBuffer(s, buffer)
+  ELSE IF ArrayBufferByteLength(s, buffer) > 0 THEN WebStopWhere("a shared WebAssembly.Memory with two buffers") ELSE s
 \* Grows a memory by a number of pages, 0 - 1 if that is 2^31 or more, and says whether it could.
 WasmGrow(m, address, delta) ==
   LET row == HeapGet(m.w.memories, address)
@@ -135,7 +141,7 @@ WasmGrow(m, address, delta) ==
       most == IF row.type.max = Empty THEN WasmHostPages ELSE IF BNCompare(row.type.max, BNFromInt(WasmHostPages)) < 0 THEN BNToInt(row.type.max) ELSE WasmHostPages
       grown == IF delta = 0 THEN block ELSE [size |-> block.size + 65536 * delta, pages |-> block.pages \o ZeroBlock(65536 * delta).pages]
       isFixed == O(m.s, row.buffer).slots.max = Empty
-      made == WasmBuffer(DetachArrayBuffer(m.s, row.buffer), address, grown, Empty)
+      made == WasmBuffer(WasmLeaveBuffer(m.s, row.buffer), address, grown, Empty, row.type.isShared)
       type == [row.type EXCEPT !.min = BNFromInt(pages + delta)]
   IN IF delta < 0 \/ delta > most - pages THEN [m |-> m, isGrown |-> FALSE]
      ELSE [m |-> [m EXCEPT !.s = IF isFixed THEN made.s ELSE @, !.blocks[address] = grown,

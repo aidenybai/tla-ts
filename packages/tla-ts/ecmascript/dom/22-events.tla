@@ -322,7 +322,9 @@ WebRunHandler(s, target, name, event) ==
 
 \* Reports an exception (HTML §8.1.4.6). Its message is the one that Chrome gives. Its position, which the host defines, is the start of the
 \* script that runs, or of the page, and nowhere for a value that isn't an error where no script runs.
-WebReport(s, v) ==
+WebReport(s, v) == WebReportFields(s, v, WebErrorFields(s, v))
+\* The attributes of the ErrorEvent for an exception that nothing caught.
+WebErrorFields(s, v) ==
   LET script == WebState(s).script
       isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
@@ -334,9 +336,8 @@ WebReport(s, v) ==
       place == <<s.realmId, IF at = <<>> THEN 0 ELSE PositionFile(at)>>
       thrower == IF place \in DOMAIN WebState(s).scripts THEN WebState(s).scripts[place] ELSE Null
       isMuted == script.isMuted \/ (IF thrower = Null THEN FALSE ELSE thrower.isMuted)
-      fields == IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
-                ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
-  IN WebReportFields(s, v, fields)
+  IN IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
+     ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
 WebReportFields(s, v, fields) ==
   LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)]) IN
   IF WebState(s).isReporting THEN Keep(s) ELSE
