@@ -328,7 +328,8 @@ ClockTrace(s) ==
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
               \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))`;
 
-export const CLOCK_CANONICAL = String.raw`ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE]
+export const CLOCK_CANONICAL = String.raw`IsLoadFound(ends, end) == \E i \in DOMAIN ends : ends[i] = end
+ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE]
 ClockObjectNodes(o, r) ==
   Range(ObjectRefs(o, r))
   \cup (CASE o.class \in {"number", "date"} -> Range(ObjectRef(o.slots.data, r))
@@ -519,15 +520,13 @@ LoadMerge(found, runs) ==
   LET r == Head(runs)
       isPaused == "frames" \in DOMAIN r
       end == IF isPaused \/ ~(IsAbrupt(r) \/ IsExiting(r.s)) THEN [r EXCEPT !.s = ClockStepEnd(${STEP_END})] ELSE r
-      id == TLCFP(end)
-      ends == IF isPaused THEN found.paused ELSE found.ended
-      merged == IF \E i \in DOMAIN ends : ends[i].id = id /\ ends[i].end = end THEN found
-                ELSE IF isPaused THEN [found EXCEPT !.paused = Append(@, [id |-> id, end |-> end])]
-                ELSE [found EXCEPT !.ended = Append(@, [id |-> id, end |-> end])]
+      merged == IF IsLoadFound(IF isPaused THEN found.paused ELSE found.ended, end) THEN found
+                ELSE IF isPaused THEN [found EXCEPT !.paused = Append(@, end)]
+                ELSE [found EXCEPT !.ended = Append(@, end)]
   IN LoadMerge(merged, Tail(runs))
 RECURSIVE LoadExplore(_, _)
 LoadExplore(loads, found) ==
-  IF loads # <<>> THEN LoadExplore(Tail(loads), LoadMerge(found, LoadForks(Head(loads).end, Head(loads).end.s)))
+  IF loads # <<>> THEN LoadExplore(Tail(loads), LoadMerge(found, LoadForks(Head(loads), Head(loads).s)))
   ELSE IF found.paused = <<>> THEN found.ended
   ELSE IF Len(found.paused) > ${2 ** MOST_CLOCK_FORKS} THEN ClockForksStop
   ELSE LoadExplore(found.paused, [found EXCEPT !.paused = <<>>])
@@ -537,10 +536,10 @@ LoadWays(s) ==
       loading == LoadRequestedModules(loaded.s, Val(loaded))
       link == ModuleLink(loading.s, Val(loaded))
       entered == LoadEnter([s |-> link.s, frames |-> <<>>, stack |-> <<>>, index |-> 0], Val(loaded))
-      ended == LoadExplore(<<[end |-> entered]>>, [paused |-> <<>>, ended |-> <<>>])
+      ended == LoadExplore(<<entered>>, [paused |-> <<>>, ended |-> <<>>])
   IN IF IsAbrupt(setup) \/ IsAbrupt(loaded) \/ Slots(loading.s, Val(loading)).state = "rejected" \/ IsAbrupt(link) \/ IsAsyncGraph(link.s, <<Val(loaded)>>, {})
      THEN {Completed(r).s : r \in ClockRuns(<<>>, s)}
-     ELSE {Completed(ended[i].end).s : i \in DOMAIN ended}
+     ELSE {Completed(ended[i]).s : i \in DOMAIN ended}
 ModelLoads(s) ==
   LET probe == ApplyTo(RunProgram, [s EXCEPT !.time.forced = ClockProbe, !.time.taken = <<>>])
   IN IF probe.s.time.taken # <<>> THEN LoadWays(s) ELSE {Completed([probe EXCEPT !.s.time.forced = s.time.forced]).s}`;
