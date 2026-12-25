@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Definition } from "../../src/ast";
+import { isNarrowCode } from "../../src/dependencies";
 import { tokenize } from "../../src/lexer";
 import { parenthesizedRanges, parseModule } from "../../src/parser";
 import { getParsedTexts } from "../../src/tlc/order";
@@ -427,5 +428,27 @@ describe("the layout of a program's code", () => {
       .map((part) => (typeof part === "string" ? part : printStored(part).replaceAll("\n", " ")))
       .join("\n");
     expect(getPlacedSyntax(laidOut.module)).not.toBe(getPlacedSyntax(parseModule(text)));
+  });
+});
+
+describe("the search for strings that TLC fingerprints by their low bytes", () => {
+  const isNarrow = (body: CodeNode | string) => {
+    const store = installCodeStore();
+    defineOperator("Value", [], body);
+    return isNarrowCode(store);
+  };
+
+  it("finds a character above U+00FF in a nested string", () => {
+    expect(isNarrow(tuple([string("a"), setOf([string("\u2192")])]))).toBe(false);
+  });
+
+  it("finds an operator that reads strings from a file", () => {
+    expect(isNarrow(tuple([apply("JsonDeserialize", [string("a.json")])]))).toBe(false);
+  });
+
+  it("passes over Latin-1 strings and code units", () => {
+    expect(isNarrow(tuple([string("\u00ff"), codeUnits("\u2192"), apply("Len", ["a"])]))).toBe(
+      true,
+    );
   });
 });
