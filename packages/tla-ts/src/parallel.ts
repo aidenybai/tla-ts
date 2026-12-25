@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import { getAcceptedCompiledSpec, isProgramReplaced } from "./compile";
+import { carryConfigEdits, getAcceptedCompiledSpec, isProgramReplaced } from "./compile";
 import {
   checkSequentially,
   type Clock,
@@ -36,7 +36,7 @@ import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
-import { createCanonicalizer, getUnorderedString, type Value } from "./values";
+import { createCanonicalizer, createRecord, getUnorderedString, type Value } from "./values";
 import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
@@ -213,20 +213,21 @@ export const checkWithClock = async (
   const checkLearning = async (
     learnedOptions: CheckOptions & CliSettings,
   ): Promise<CheckResult> => {
-    const attemptOptions =
+    const isReplaced =
       learnedOptions.preparedModules !== undefined &&
       isProgramReplaced(
         learnedOptions.preparedModules,
         learnedOptions.config,
         learnedOptions.version,
-      )
-        ? {
-            ...learnedOptions,
-            natives: undefined,
-            successorWorkers: undefined,
-            getWorkerProgram: undefined,
-          }
-        : learnedOptions;
+      );
+    const attemptOptions = isReplaced
+      ? {
+          ...learnedOptions,
+          natives: undefined,
+          successorWorkers: undefined,
+          getWorkerProgram: undefined,
+        }
+      : learnedOptions;
     const learnKeys = attemptOptions.learnKeys;
     if (learnKeys === undefined) return checkAttempt(attemptOptions, []);
     const hostKeys: Value[] = [];
@@ -297,13 +298,32 @@ export const checkWithClock = async (
       );
       if (hostKeys.length === 0) {
         const stopMessage = result.failure?.message ?? result.violation?.message;
+        if (
+          natives !== undefined &&
+          stopMessage !== undefined &&
+          (await import("./typescript/spec/stop")).isUnnamedStop(stopMessage)
+        ) {
+          return checkLearning({
+            ...attemptOptions,
+            ...(await learnKeys([createRecord([["goal", "names"]])])),
+          });
+        }
         const recompiled =
-          stopMessage === undefined || isSourceEdited || isConfigEdited
+          stopMessage === undefined || isSourceEdited || isReplaced
             ? undefined
             : accepted?.recompile?.(stopMessage);
-        return recompiled === undefined
+        if (accepted === undefined || recompiled === undefined) return result;
+        const version = attemptOptions.version;
+        const config = isConfigEdited
+          ? carryConfigEdits(
+              getModelConfig(attemptOptions),
+              getModelConfig({ config: accepted.config, version }),
+              getModelConfig({ config: recompiled.config, version }),
+            )
+          : recompiled.config;
+        return config === undefined
           ? result
-          : checkLearning({ ...attemptOptions, ...recompiled });
+          : checkLearning({ ...attemptOptions, ...recompiled, config });
       }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {

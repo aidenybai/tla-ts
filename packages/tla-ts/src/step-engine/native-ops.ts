@@ -18,9 +18,11 @@ import {
   createRecord,
   createSet,
   createSortedFunction,
+  createSortedRecord,
   createTuple,
   EMPTY_SET,
   getPageRecord,
+  getRecordShape,
   getStringOrderEpoch,
   isCanonicalPage,
   isFunctionValue,
@@ -429,6 +431,8 @@ const TEXT_ENCODER_GET = createTuple(["Module", "textEncoderGet"]);
 const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder")]]);
 const UTF8_ENCODER = new TextEncoder();
 const MAX_DATA_BLOCK_BYTES = 67_108_864;
+const MOST_NATIVE_POWER = 1_000_000n;
+const MOST_NATIVE_BASE_BITS = 1000;
 const DATA_BLOCK_PAGE_SIZE = 256;
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
@@ -482,6 +486,9 @@ const isBigIntLess = (left: Value, right: Value) => {
 const bigIntToTla = (value: bigint) =>
   registers.constants.makeTyped(["bigint", rawBigIntToTla(value)]);
 
+const isNativeShift = (amount: bigint) =>
+  amount >= -MOST_NATIVE_POWER && amount <= MOST_NATIVE_POWER;
+
 const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
   switch (operator) {
     case "+":
@@ -494,6 +501,22 @@ const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | type
       return right === 0n ? NONE : bigIntToTla(left / right);
     case "%":
       return right === 0n ? NONE : bigIntToTla(left % right);
+    case "**":
+      return right < 0n ||
+        right > MOST_NATIVE_POWER ||
+        BigInt.asIntN(MOST_NATIVE_BASE_BITS, left) !== left
+        ? NONE
+        : bigIntToTla(left ** right);
+    case "<<":
+      return isNativeShift(right) ? bigIntToTla(left << right) : NONE;
+    case ">>":
+      return isNativeShift(right) ? bigIntToTla(left >> right) : NONE;
+    case "&":
+      return bigIntToTla(left & right);
+    case "|":
+      return bigIntToTla(left | right);
+    case "^":
+      return bigIntToTla(left ^ right);
     default:
       return NONE;
   }
@@ -7065,7 +7088,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getFieldOf(slots, FIELDS.realm) === heap().realmId) {
       const wasWritten = heap().isWritten;
       const constructor = intrinsic("RegExp");
-      const constructorSlots = heap().getSlots(constructor.id);
+      const constructorSlots = getFunction(heap().getSlots(constructor.id));
       const isLegacy = getFieldOf(slots, FIELDS.legacy) === true;
       let nextData: Value = registers.constants.empty;
       if (isLegacy) {
@@ -7088,10 +7111,12 @@ export const createNativePorts = (program: Program): NativePorts => {
           createTuple(parens),
         ]);
       }
-      heap().setSlots(
-        constructor.id,
-        updateFunction(constructorSlots, ["data"], 0, () => nextData),
-      );
+      const shape = getRecordShape(constructorSlots.domain);
+      const range = constructorSlots.range.slice();
+      range[FIELDS.data.slots[shape]] = nextData;
+      const nextSlots = createSortedRecord(constructorSlots.domain, range, shape);
+      nextSlots.writtenKeys = constructorSlots.writtenKeys;
+      heap().setSlots(constructor.id, nextSlots);
       heap().isWritten = wasWritten;
     }
     const values: NativeValue[] = [];

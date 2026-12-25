@@ -146,7 +146,10 @@ const getTruth = (value: Value) => {
         : undefined;
 };
 
-const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
+const getTruthy = (value: Value) => {
+  const type = getType(value);
+  return type === "object" || COMPOSITES.has(type ?? "") ? true : getTruth(value);
+};
 
 const SMALL_INT_MIN = -16;
 const SMALL_INT_MAX = 128;
@@ -1099,8 +1102,12 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         if (args[0] === args[1]) return nc.trueVal;
         return valuesEqual(args[0], args[1]) ? nc.trueVal : nc.falseVal;
       }
-      return (isPrimitiveType(leftType) && isCompositeType(rightType)) ||
-        (isCompositeType(leftType) && isPrimitiveType(rightType))
+      if (leftType === "object" && rightType === "object") {
+        return valuesEqual(args[0], args[1]) ? nc.trueVal : nc.falseVal;
+      }
+      return (isPrimitiveType(leftType) &&
+        (rightType === "object" || isCompositeType(rightType))) ||
+        ((leftType === "object" || isCompositeType(leftType)) && isPrimitiveType(rightType))
         ? nc.falseVal
         : nc.bailVal;
     }),

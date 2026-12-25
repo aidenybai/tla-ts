@@ -155,6 +155,7 @@ import {
   isIntervalSubset,
   isCostedSet,
   hasLazyPart,
+  isChargedEqual,
   normalizeShallowly,
   getFunctionClass,
   getNormalizedSetElements,
@@ -413,7 +414,7 @@ export interface Environment {
   builtins: Map<string, Builtin>;
   replacedDefinitions: ReadonlyMap<string, Definition>;
   constants: Map<string, Value>;
-  bodyValues: WeakMap<Expression, Value>;
+  bodyValues: Map<Expression, Value>;
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
   configuredDefinitions: Map<string, Definition>;
@@ -2062,6 +2063,8 @@ const getPendingSubstitute = (substitute: StartupSubstitute, environment: Enviro
 const getPendingDefinition = (entry: StartupDefinition, environment: Environment) => {
   const definition = entry.definition;
   if (definition.kind === "Operator" && definition.params.length > 0) return undefined;
+  // TLC's lookup gives a definition the value set on its body, so processConstantDefns never normalizes it.
+  if (environment.bodyValues.has(definition.body)) return undefined;
   if (!isEvaluatedAtStartup(definition, environment)) return undefined;
   const definitionId = environment.facts.ids.get(definition);
   return definitionId !== undefined &&
@@ -3473,7 +3476,9 @@ const traceEvaluator =
         callStack.childExpressions.push(expression);
         callStack.childValues.push(value);
       }
-      if (isSourced(expression)) setSource(callStack, value, expression);
+      if (isSourced(expression) && !environment.bodyValues.has(expression)) {
+        setSource(callStack, value, expression);
+      }
       return value;
     } catch (error) {
       const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
@@ -4460,6 +4465,12 @@ const compileCoveredBuiltin = (
     const right = getEvaluator(args[1], environment);
     const subset = getSubsetOperator(expression, builtin.evaluateBinary);
     return (context) => getCoveredSubset(coverage, subset, left(context), right(context));
+  }
+  if ((builtin.name === "=" || builtin.name === "#") && args.length === 2) {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    const isEquality = builtin.name === "=";
+    return (context) => isChargedEqual(coverage, left(context), right(context)) === isEquality;
   }
   if (
     (builtin.name === "\\in" || builtin.name === "\\notin") &&

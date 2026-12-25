@@ -242,6 +242,10 @@ describe("kSubset overridden in Java, as TLC does", () => {
     ["TLCFP(kSubset(2, 1..20))", "1519157562"],
     ["TLCFP({kSubset(2, 1..8), kSubset(1, 1..5)})", "-1594226081"],
     ["{s \\in SUBSET (1..12) : Cardinality(s) = 2} = kSubset(2, 1..12)", "TRUE"],
+    [
+      'SUBSET {1, "a"} = kSubset(1, Nat)',
+      "Attempted to compute the number of elements in the overridden value Nat.",
+    ],
   ])("counts, tests and compares %s with and without coverage", async (expression, expected) => {
     expect(await printOverridden(FINITE_SETS, expression)).toBe(expected);
     expect(await printWithoutCoverage(FINITE_SETS, expression)).toBe(expected);
@@ -696,6 +700,21 @@ describe("kSubset overridden in Java, as TLC does", () => {
         "1 line 7, col 18 to line 7, col 42 of module M: 2:0",
       ],
     ],
+    [
+      "{kSubset(1, SUBSET {x, 1}), SUBSET {x, 1}, {{1}}} # {}",
+      [
+        "0 line 7, col 9 to line 7, col 62 of module M: 2:0",
+        "1 line 7, col 9 to line 7, col 57 of module M: 1:0",
+        "2 line 7, col 10 to line 7, col 34 of module M: 1:0",
+        "3 line 7, col 21 to line 7, col 33 of module M: 1:8",
+        "4 line 7, col 28 to line 7, col 33 of module M: 1:0",
+        "2 line 7, col 37 to line 7, col 49 of module M: 1:8",
+        "3 line 7, col 44 to line 7, col 49 of module M: 1:0",
+        "2 line 7, col 52 to line 7, col 56 of module M: 1:0",
+        "1 line 7, col 61 to line 7, col 62 of module M: 1:0",
+        "0 line 7, col 67 to line 7, col 72 of module M: 1:0",
+      ],
+    ],
   ])("covers %s", async (expression, expected) => {
     expect(await getNextCoverage(FINITE_SETS, expression)).toEqual(expected);
   });
@@ -1028,10 +1047,13 @@ describe("the operators of Graphs overridden in Java, as TLC does", () => {
     ["AreConnectedIn(1, 9, [node |-> 1..4, edge |-> {<<1, 2>>, <<2, 3>>}])", "FALSE"],
     ['AreConnectedIn(1, "x", [node |-> {}, edge |-> {}])', "FALSE"],
     ["AreConnectedIn(1, 2, [node |-> {1, 2}, edge |-> {1, 2}])", "FALSE"],
+    ["AreConnectedIn(1, 1, [node |-> 1..3, edge |-> {<<1, 2>>, {2, 3}}])", "TRUE"],
+    ["AreConnectedIn(9, 1, [node |-> 1..3, edge |-> {<<1, 2>>, {2, 3}}])", "FALSE"],
     ["IsStronglyConnected([node |-> {1, 2, 3}, edge |-> {<<1, 2>>, <<2, 3>>, <<3, 1>>}])", "TRUE"],
     ["IsStronglyConnected([node |-> {1, 2, 3}, edge |-> {<<1, 2>>, <<2, 3>>}])", "FALSE"],
     ["IsStronglyConnected([node |-> {1, 2, 3}, edge |-> {<<2, 1>>, <<3, 2>>}])", "FALSE"],
     ["IsStronglyConnected([node |-> {}, edge |-> {}])", "TRUE"],
+    ["IsStronglyConnected([node |-> {}, edge |-> {<<1, 2>>, {2, 3}}])", "TRUE"],
     ["IsStronglyConnected([node |-> {1}, edge |-> {}])", "TRUE"],
     ["IsStronglyConnected([node |-> {1, 2}, edge |-> {<<1, 2>>, <<2, 1>>, <<2, 7>>}])", "TRUE"],
     ["IsStronglyConnected([node |-> {1, 2}, edge |-> {<<1, 2>>, <<2, 7>>, <<7, 1>>}])", "FALSE"],

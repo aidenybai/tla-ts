@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { compileTypeScriptFile } from "../../src/cli/typescript";
 import { fileSystem } from "../../src/file-system";
 import { getRunProgram, getRunSourceFile, shareParsedFiles } from "../../src/typescript/program";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
@@ -52,6 +53,77 @@ describe("a check of a program in a tsconfig.json project", () => {
       if (!model.isScript) {
         expect(model.learnKeys([]).loadModule("ProgramCode")).toBe(model.loadModule("ProgramCode"));
       }
+    },
+  );
+
+  it.each([
+    ["entry.ts", "NodeJS.UncaughtExceptionOrigin", "origin"],
+    ["entry.ts", "Origin", "origin"],
+    ["entry.ts", "Report", "Object.values(origin).join()"],
+    ["entry.ts", "Choice", "origin"],
+    ["entry.js", "NodeJS.UncaughtExceptionOrigin", "origin"],
+  ])(
+    "calls a function of %s with each value of %s, which only a package in types declares",
+    (name, type, value) => {
+      const directory = copyFixtures("passing");
+      const write = (file: string, text: string) =>
+        fileSystem.writeFileSync(join(directory, file), text);
+      write("package.json", '{"type":"module"}');
+      write(
+        "tsconfig.json",
+        '{"compilerOptions":{"strict":true,"allowJs":true,"module":"nodenext","allowImportingTsExtensions":true,"noEmit":true,"types":["node"]}}',
+      );
+      const types = join(directory, "node_modules/@types/node");
+      fileSystem.mkdirSync(types, { recursive: true });
+      fileSystem.writeFileSync(
+        join(types, "package.json"),
+        '{"name":"@types/node","version":"1.0.0","types":"index.d.ts"}',
+      );
+      fileSystem.writeFileSync(
+        join(types, "index.d.ts"),
+        'declare namespace NodeJS {\n  type UncaughtExceptionOrigin = "uncaughtException" | "unhandledRejection";\n  interface Exit { origin: UncaughtExceptionOrigin }\n}\n',
+      );
+      write(
+        "names.ts",
+        'export type Origin = NodeJS.UncaughtExceptionOrigin;\nexport interface Report extends NodeJS.Exit { isLast: boolean }\nexport type Choice = "exit" extends Origin ? "none" : "none" | "unhandledRejection";\n',
+      );
+      write(
+        name,
+        name === "entry.js"
+          ? `let last = "";\n/** @param {${type}} origin */\nexport const set = (origin) => { last = ${value}; };\nexport const isShort = () => !last.includes("unhandledRejection");\n`
+          : `import type { Choice, Origin, Report } from "./names.ts";\nlet last = "";\nexport const set = (origin: ${type}) => { last = ${value}; };\nexport const isShort = () => !last.includes("unhandledRejection");\n`,
+      );
+      const result = runCli(directory, [name]);
+      expect(result.stdout).toContain("Error: Invariant isShort is violated.");
+      expect(result.status).toBe(12);
+    },
+  );
+
+  it.each(["next file", "restarted file"])(
+    "reads an import that changed while a group runs (%s)",
+    async (scope) => {
+      const directory = copyFixtures("passing");
+      fileSystem.writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+      const level = join(directory, "level.ts");
+      const first = join(directory, "first.ts");
+      const late = scope === "next file" ? join(directory, "late.ts") : first;
+      for (const path of new Set([first, late])) {
+        fileSystem.writeFileSync(
+          path,
+          'import type { Level } from "./level.ts";\nlet last = 0;\nexport const set = (level: Level) => { last = level; };\nexport const isKnown = () => last < 3;\n',
+        );
+      }
+      const compile = async (path: string) => {
+        const compiled = await compileTypeScriptFile(path);
+        return [compiled.source, compiled.config, compiled.loadModule("ProgramCode")];
+      };
+      fileSystem.writeFileSync(level, "export type Level = 1 | 2;\n");
+      const grouped = await shareParsedFiles(async () => {
+        await compile(first);
+        fileSystem.writeFileSync(level, "export type Level = 1 | 2 | 3;\n");
+        return compile(late);
+      });
+      expect(grouped).toEqual(await compile(late));
     },
   );
 
