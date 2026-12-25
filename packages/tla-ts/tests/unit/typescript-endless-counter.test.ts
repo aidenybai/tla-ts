@@ -9,11 +9,14 @@ import {
 const early = createStepEngineHarness(1);
 const late = createStepEngineHarness();
 
+const MOST_VALUES = 200_000;
 const checkEarly = (source: string, mode: Mode = "default", settings?: CheckSettings) =>
-  early.checkModel(source, mode, undefined, undefined, settings);
+  early.checkModel(source, mode, undefined, undefined, {
+    maxStoredValues: MOST_VALUES,
+    ...settings,
+  });
 const checkLate = (source: string) => late.checkModel(source, "default");
 
-const MOST_VALUES = 200_000;
 const OVER_LIMIT = {
   status: "stopped",
   message: expect.stringContaining(`within ${MOST_VALUES} stored values`),
@@ -100,7 +103,7 @@ describe("proves that nothing reads a counter", () => {
 const parts = read\`first\`;
 export const isKept = () => parts.length === 1;
 `;
-    expect(await checkEarly(source, "default", { maxStoredValues: MOST_VALUES })).toMatchObject({
+    expect(await checkEarly(source)).toMatchObject({
       status: "success",
       counter: { name: "store.count", isCountingUp: true },
     });
@@ -126,9 +129,9 @@ export const turn = () => {
   mode = (mode + 1) % ${size};
 };
 `;
-    const proved = await checkEarly(getRing(7), "default", { maxStoredValues: MOST_VALUES });
+    const proved = await checkEarly(getRing(7));
     expect(proved).toMatchObject({ status: "success" });
-    const stopped = await checkEarly(getRing(9), "default", { maxStoredValues: MOST_VALUES });
+    const stopped = await checkEarly(getRing(9));
     expect(stopped).toMatchObject(OVER_LIMIT);
   });
 });
@@ -538,7 +541,7 @@ describe.each(["on", "off"] as const)(
     );
 
     it.each(VALUES)("%s", async (value) => {
-      const result = await checkEarly(getKeeper(value), mode, { maxStoredValues: MOST_VALUES });
+      const result = await checkEarly(getKeeper(value), mode);
       expect(result).toMatchObject(OVER_LIMIT);
     });
 
@@ -556,16 +559,13 @@ describe.each(["on", "off"] as const)(
   store.count++;
 };
 `;
-      const result = await checkEarly(source, mode, { maxStoredValues: MOST_VALUES });
+      const result = await checkEarly(source, mode);
       expect(result).toMatchObject(OVER_LIMIT);
     });
   },
 );
 
 describe("doesn't start or finish a proof", () => {
-  const checkLimited = (source: string, settings?: CheckSettings) =>
-    checkEarly(source, "default", { maxStoredValues: MOST_VALUES, ...settings });
-
   it.each([
     ["store.count.toString()", "string"],
     ["`#${store.count}`", "string"],
@@ -574,11 +574,11 @@ describe("doesn't start or finish a proof", () => {
     ["[store.count].join()", "string"],
   ])("where a call only returns %s", async (text, type) => {
     const source = `${STORE}${ADD}export const show = (): ${type} => ${text};\n`;
-    expect(await checkLimited(source)).toMatchObject(OVER_LIMIT);
+    expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
   });
 
   it("where the number is a timer's delay", async () => {
-    expect(await checkLimited(getTimer("store.count"))).toMatchObject(OVER_LIMIT);
+    expect(await checkEarly(getTimer("store.count"))).toMatchObject(OVER_LIMIT);
   });
 
   const CHECKED = `${STORE}${ADD}export const isStore = () => typeof store === "object";
@@ -593,12 +593,12 @@ describe("doesn't start or finish a proof", () => {
     ["-coverage", { coverage: 1 }],
     ["-dump", { dump: { path: "states" } }],
   ])("under %s", async (_title, settings) => {
-    expect(await checkLimited(CHECKED, settings)).toMatchObject(OVER_LIMIT);
+    expect(await checkEarly(CHECKED, "default", settings)).toMatchObject(OVER_LIMIT);
   });
 
   it("under a view of the number", async () => {
     const source = `${STORE}${ADD}/** @view */\nexport const getCount = () => store.count;\n`;
-    expect(await checkLimited(source)).toMatchObject(OVER_LIMIT);
+    expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
   });
 
   it("under a view, which ends the search", async () => {
@@ -608,18 +608,18 @@ describe("doesn't start or finish a proof", () => {
 
   it("in a model whose state is lowered", async () => {
     const source = `const store = { count: 0 };\n${ADD}`;
-    expect(await checkLimited(source, { isLowerable: true })).toMatchObject(OVER_LIMIT);
+    expect(await checkEarly(source, "default", { isLowerable: true })).toMatchObject(OVER_LIMIT);
   });
 
   it("where a BigInt counts", async () => {
     const source =
       "class Store {\n  count = 0n;\n}\nconst store = new Store();\nexport const add = () => {\n  store.count++;\n};\n";
-    expect(await checkLimited(source)).toMatchObject(OVER_LIMIT);
+    expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
   });
 
   it("where two numbers count", async () => {
     const source =
       "class Store {\n  count = 0;\n  total = 0;\n}\nconst store = new Store();\nexport const add = () => {\n  store.count++;\n  store.total += 2;\n};\n";
-    expect(await checkLimited(source)).toMatchObject(OVER_LIMIT);
+    expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
   });
 });
