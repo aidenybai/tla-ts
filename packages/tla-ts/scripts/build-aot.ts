@@ -7,7 +7,6 @@ const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 const STAGE_DIRECTORY = join(PACKAGE_DIRECTORY, ".aot");
 const BINARY = join(PACKAGE_DIRECTORY, "dist-aot/tla");
 
-// The CLI starts or requires the modules after cli.js by path, so each needs a place in the binary.
 const ENTRIES = [
   "cli",
   "parallel-worker",
@@ -39,7 +38,6 @@ cpSync(libraryDirectory, join(STAGE_DIRECTORY, "typescript"), {
   recursive: true,
   filter: (path) => path === libraryDirectory || /^lib\..*d\.ts$/.test(basename(path)),
 });
-// TypeScript looks for its declaration files next to the path the bundler saw, which only this machine has.
 writeFileSync(
   join(STAGE_DIRECTORY, "embedded-typescript.js"),
   `import typescript from "@typescript/typescript6";
@@ -47,7 +45,6 @@ typescript.sys.getExecutingFilePath = () => \`\${import.meta.dirname}/typescript
 export default typescript;
 `,
 );
-// dist requires TypeScript when it runs, which the bundler can't see.
 const TYPESCRIPT_REQUIRE =
   /(?:process\.getBuiltinModule\("node:module"\)\.)?[\w$]+\(import\.meta\.url\)\([`"]@typescript\/typescript6[`"]\)/;
 for (const name of ["typescript6.js", "_typescript.js"]) {
