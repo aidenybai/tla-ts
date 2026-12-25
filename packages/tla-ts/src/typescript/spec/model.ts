@@ -14,7 +14,13 @@ import {
 } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
-import { getExitCondition, getLoweredBindings, isMatching, LOWERED_DEFINITIONS } from "./lowered";
+import {
+  getChangedObject,
+  getExitCondition,
+  getLoweredBindings,
+  isMatching,
+  LOWERED_DEFINITIONS,
+} from "./lowered";
 import {
   getInstanceDefinitions,
   getLoweredInstance,
@@ -2304,7 +2310,10 @@ const planModel = (
     isPlainModule &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
-  const instance = builtInstances.length === 0 ? getModuleInstance(file) : builtInstances[0];
+  const instance =
+    builtInstances.length === 0
+      ? (getModuleInstance(file) ?? getChangedObject(file))
+      : { ...builtInstances[0], kind: "class" as const };
   const loweredInstance =
     instance !== undefined &&
     builtInstances.length <= 1 &&

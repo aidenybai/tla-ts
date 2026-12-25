@@ -17,6 +17,7 @@ import { check } from "../../src";
 import { FRAME_ARG_KINDS, type FrameArg } from "../../src/js-tla-frames";
 import { IO_MODEL } from "../../src/typescript/spec/io";
 import { exploreInNode } from "./compile-worker";
+import { countStatesInNode } from "./node-paths";
 import { runStepsInNode } from "./node-steps";
 
 interface ModelResult {
@@ -10815,6 +10816,157 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
+      ]);
+    });
+  });
+
+  describe("runs the methods of a store object natively, as Node does", () => {
+    const TASKS = `
+      interface Task { id: number; isDone: boolean }
+      const store = {
+        tasks: [] as Task[],
+        nextId: 1,
+        filter: "all" as "all" | "done",
+        add() {
+          if (this.tasks.length >= 2) return;
+          this.tasks.push({ id: this.nextId, isDone: false });
+          this.nextId = (this.nextId % 3) + 1;
+        },
+        toggle: function (id: number) {
+          const task = this.tasks.find((one) => one.id === id);
+          if (task) task.isDone = !task.isDone;
+        },
+        get visible() {
+          return this.filter === "all" ? this.tasks : this.tasks.filter((task) => task.isDone);
+        },
+        clear: () => {
+          store.tasks = store.tasks.filter((task) => !task.isDone);
+        },
+      };
+      export const add = () => store.add();
+      export const toggle = (id: 1 | 2 | 3) => {
+        store.toggle(id);
+      };
+      export const clear = () => {
+        store.clear();
+      };
+      export const show = (filter: "all" | "done") => {
+        store.filter = filter;
+      };
+      export const isShort = () => store.visible.length <= 2;
+    `;
+
+    it("finds the states of a task store, with a fast version of every step", async () => {
+      const result = await checkModel(TASKS, "spec.ts", "native");
+      for (const step of ["add", "toggle", "clear", "show"]) {
+        expect(result.code).toMatch(getNativeStep(step));
+      }
+      const states = countStatesInNode(
+        TASKS,
+        ["add()", "toggle(1)", "toggle(2)", "toggle(3)", "clear()", 'show("all")', 'show("done")'],
+        "store",
+      );
+      expect([result.status, result.distinct], result.message).toEqual(["success", states]);
+    });
+
+    const COUNTER = "total: 0, inc() { this.total = (this.total + 1) % 3; }";
+
+    it.each([
+      [
+        "whose method makes an object with its own this",
+        `{ ${COUNTER}, read() { return { total: 7, get() { return this.total; } }.get(); } }`,
+        "seen = store.read();",
+      ],
+      [
+        "whose arrow function has the module's this",
+        `{ ${COUNTER}, read: () => (this === undefined ? 1 : 2) }`,
+        "seen = store.read();",
+      ],
+      [
+        "whose method reads this in a callback",
+        `{ ${COUNTER}, read() { return [1, 2].map((one) => one * this.total)[1]; } }`,
+        "seen = store.read();",
+      ],
+      [
+        "whose method reads its arguments",
+        `{ ${COUNTER}, read(..._rest: number[]) { return arguments.length + this.total; } }`,
+        "seen = store.read(1, 2);",
+      ],
+      [
+        "with a setter",
+        `{ ${COUNTER}, get half() { return this.total / 2; }, set half(next: number) { this.total = next * 2; } }`,
+        "store.half = 1; seen = store.half;",
+      ],
+      [
+        "that a step spreads",
+        `{ ${COUNTER} }`,
+        "seen = Object.keys(store).length + { ...store }.total;",
+      ],
+      [
+        "that a step reads at a computed key",
+        `{ ${COUNTER} }`,
+        'const key = "tot" + "al"; seen = store[key as "total"]; store[key as "total"] = 1;',
+      ],
+      [
+        "beside an error class that writes this",
+        `{ ${COUNTER}, read() { if (this.total > 1) throw new Full("full"); return this.total; } }`,
+        "try { seen = store.read(); } catch (error) { seen = error instanceof Full ? 7 : 8; }",
+      ],
+    ])("keeps a store %s on the fast path", async (_title, store, step) => {
+      const source = `
+        class Full extends Error { code = 0; mark() { this.code = 1; } }
+        const store = ${store};
+        let seen = 0;
+        export const inc = () => { store.inc(); };
+        export const run = () => { ${step} };
+        export const isSmall = () => seen < 9;
+      `;
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toMatch(getNativeStep("inc"));
+      expect([result.status, result.distinct], result.message).toEqual([
+        "success",
+        countStatesInNode(source, ["inc()", "run()"], "[store, seen]"),
+      ]);
+    });
+
+    it.each([
+      [
+        "passes another object by the name of",
+        "((store: any) => { store.total = 9; })({});",
+        "store",
+      ],
+      [
+        "calls a loose method of",
+        "const inc = store.inc; try { inc(); } catch { store.total = 0; }",
+        "store",
+      ],
+      [
+        "replaces a method of",
+        "store.inc = () => { store.total = 0; };",
+        "[store, String(store.inc)]",
+      ],
+      ["adds a key to", "store.extra = 1;", "store"],
+      ["deletes a key of", "delete store.on;", "store"],
+      ["stores", "other = store;", "[store, other === store]"],
+      [
+        "freezes",
+        "Object.freeze(store); try { store.inc(); } catch {}",
+        "[store, Object.isFrozen(store)]",
+      ],
+    ])("checks a model that %s its store as Node does", async (title, step, read) => {
+      const source = `
+        const store: any = { total: 0, on: true, inc() { this.total = (this.total + 1) % 3; } };
+        let other: unknown = null;
+        export const inc = () => { try { store.inc(); } catch {} };
+        export const run = () => { ${step} };
+        export const isSmall = () => store.total < 3;
+      `;
+      const result = await checkModel(source);
+      const states = countStatesInNode(source, ["inc()", "run()"], read);
+      expect([title, result.status, result.distinct], result.message).toEqual([
+        title,
+        "success",
+        states,
       ]);
     });
   });
