@@ -74,12 +74,12 @@ const readAssignment = (output: string, symbols: readonly Term[]) => {
 export const createSolver = (workLimit: number, subject: string) => {
   let workLeft = workLimit;
   const z3 = findSolvers(process.env).z3;
+  if (z3.kind === "missing") {
+    throw new TlaComparisonError(`${subject}: ${getMissingMessage("z3")}`);
+  }
   const workspace = openWorkspace(undefined);
 
   const runZ3 = async (script: string, isReadingValues: boolean) => {
-    if (z3.kind === "missing") {
-      throw new TlaComparisonError(`${subject}: ${getMissingMessage("z3")}`);
-    }
     const commands = getCommands(z3, workspace.writeFile("query.smt2", script));
     const result = await runPipeline(commands, { signal: workspace.signal }).catch(
       (error: unknown) => {

@@ -361,7 +361,7 @@ describe("the operators as the solver knows them", () => {
 });
 
 describe("answers from Z3 that prove nothing", () => {
-  const ask = () => {
+  const ask = async () => {
     const terms = createTerms();
     return startSolver(1000)([terms.createSymbol("Bool")]);
   };
@@ -416,6 +416,13 @@ describe("functions that need a proof", () => {
     setFakeZ3(undefined);
     await expect(harness.compare(source, "first", "second")).rejects.toThrow(
       "tla-ts can't compare first and second: Z3 is not installed.",
+    );
+  });
+
+  it("aren't the same where Z3 is missing and nothing is left to prove", async () => {
+    setFakeZ3(undefined);
+    await expect(harness.compare(source, "first", "first")).rejects.toThrow(
+      "tla-ts can't compare first and first: Z3 is not installed.",
     );
   });
 });
