@@ -1266,6 +1266,30 @@ ${Array.from(
         expect(result.status).toBe(75);
       });
 
+      it.each(["differential", "off"])(
+        "stops after a callback in another export writes what it reads with the engine %s",
+        (mode) => {
+          const directory = copyFixtures("passing");
+          writeFileSync(
+            join(directory, "model.ts"),
+            `const box = { count: 0 };\nexport const bump = () =>\n  [box].forEach((item) => {\n    item.count = Math.min(item.count + 1, 2);\n  });\nexport const isOk = ${signature} => box.count < 2;\n`,
+          );
+          const node = spawnSync(
+            process.execPath,
+            [
+              "--input-type=module",
+              "-e",
+              'const model = await import("./model.ts"); const first = await model.isOk(); model.bump(); model.bump(); console.log(first, await model.isOk());',
+            ],
+            { cwd: directory, encoding: "utf8" },
+          );
+          expect(node.stdout).toBe("true false\n");
+          const result = runMode(directory, mode);
+          expect(result.stdout).toContain(stop);
+          expect(result.status).toBe(75);
+        },
+      );
+
       it.each([
         ["before", (read: string, isOk: string) => read + isOk],
         ["after", (read: string, isOk: string) => isOk + read],
