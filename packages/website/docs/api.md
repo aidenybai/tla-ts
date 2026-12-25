@@ -47,7 +47,7 @@ The first step of a trace is the initial state, so its `action` is `undefined`.
 
 ## `compile`
 
-`compile(options)` transpiles a TypeScript file and returns a promise of a `CompiledSpec`. Pass the result to `check`.
+`compile(options)` transpiles a TypeScript file and returns a promise of a `CompiledSpec`. Pass the result to `check` or `prove`.
 
 | Option      | Description                                                                   |
 | ----------- | ----------------------------------------------------------------------------- |
@@ -118,15 +118,23 @@ A `Violation` has a `name`, a `trace` and a `loopStart`. Each `TraceStep` of the
 
 ## `prove`
 
-`prove(options)` checks the proofs of a TLA+ module and returns a promise of a `ProveResult`.
+`prove(options)` checks the proofs of a TLA+ module and returns a promise of a `ProveResult`. It runs the provers installed on your machine, and [Proving TLA+ and TypeScript](/docs/proving) shows how to install them.
 
-| Option         | Description                                      |
-| -------------- | ------------------------------------------------ |
-| `source`       | The TLA+ module                                  |
-| `loadModule`   | Returns the source of an imported module         |
-| `onObligation` | Receives each obligation as soon as it's decided |
-| `workers`      | The number of worker threads. Defaults to 1      |
-| `signal`       | An `AbortSignal` that stops the run              |
+Pass it a `CompiledSpec` to prove the invariants of a TypeScript file:
+
+```ts
+const result = await prove(await compile({ source, fileName: "deposit.ts" }));
+```
+
+| Option         | Description                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `source`       | The TLA+ module                                                                                                            |
+| `loadModule`   | Returns the source of an imported module                                                                                   |
+| `onObligation` | Receives each obligation as soon as it's decided                                                                           |
+| `workers`      | How many provers run at once. Defaults to the number of cores                                                              |
+| `backends`     | The provers for a step that names none, or `"tlapm"` to run an installed tlapm. Defaults to `["smt", "zenon", "isabelle"]` |
+| `cache`        | The directory that keeps results for the next run, or `false` to keep none. Defaults to `.tla-proofs`                      |
+| `signal`       | An `AbortSignal` that stops the run                                                                                        |
 
 A `ProveResult` has three fields: `obligations`, `missingProofCount` and `omittedProofCount`. Each obligation has an `id`, a `location`, a `text` and a `status`.
 
@@ -137,7 +145,7 @@ A `ProveResult` has three fields: `obligations`, `missingProofCount` and `omitte
 | `"failed"`      | `reason`                             |
 | `"unsupported"` | `reason`                             |
 
-[Proving a TLA+ module](/docs/proving) shows each status on a real module.
+[Proving TLA+ and TypeScript](/docs/proving) shows each status on a real module.
 
 ## `parseModule` and `parseConfig`
 

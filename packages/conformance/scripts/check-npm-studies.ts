@@ -15,13 +15,16 @@ const repositories = [
   ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
 ];
 
-const revision = getStudyRevision(process.argv.slice(2));
+const args = process.argv.slice(2);
+const revision = args[0] === "--study" ? undefined : getStudyRevision(args);
+const slug = args[0] === "--study" ? args[1] : revision?.slug;
 const allStudies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES];
-const studies = revision
-  ? allStudies.filter((study) => (study.slug ?? study.name) === revision.slug)
-  : allStudies;
-if (revision && studies.length !== 1)
-  throw new TlaConfigError(`Unknown npm study: ${revision.slug}`);
+const studies =
+  args.length === 0
+    ? allStudies
+    : allStudies.filter((study) => (study.slug ?? study.name) === slug);
+if (args.length !== 0 && studies.length !== 1)
+  throw new TlaConfigError(`Unknown npm study: ${slug}`);
 
 for (const original of studies) {
   const study = revision ? { ...original, ...revision.changes } : original;

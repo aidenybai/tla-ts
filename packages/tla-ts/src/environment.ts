@@ -55,6 +55,7 @@ import {
   type Builtin,
   type Context,
   type Environment,
+  type PreparedValues,
   type SymbolicEvaluation,
   type Scope,
   type StartupDefinition,
@@ -177,7 +178,7 @@ import {
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
 import { createTlcOrder, type PreparedModule, type TlcOrder } from "./tlc/order";
-import { isTlcInteger, type Value } from "./values";
+import { createValueSorter, isValueOrderKept, isTlcInteger, type Value } from "./values";
 import type { TlcVersion } from "./tlc/version";
 
 interface EnvironmentOptions {
@@ -1545,7 +1546,7 @@ export const createEnvironment = (
     return undefined;
   };
   const preparedTextModules: PreparedModule[] = [];
-  const preparedValues: ReadonlyMap<Definition, Value>[] = [];
+  const preparedTables: PreparedModule[] = [];
   const preparedFactPacks: PackedPreparedFacts[] = [];
   const preparedFactEntries = new Map<Definition, number>();
   const preparedFacts: PreparedFactsTable = {
@@ -1634,6 +1635,7 @@ export const createEnvironment = (
   runtime.isTool = options.isTool ?? false;
   runtime.hasUserFile = options.hasUserFile ?? false;
   runtime.version = options.version ?? "master";
+  runtime.files = options.files;
   runtime.readLine = options.readLine;
   runtime.maxHeapObjects = options.maxHeapObjects;
   const exportChecks = options.exportChecks;
@@ -1817,7 +1819,13 @@ export const createEnvironment = (
   const addStandardModule = (name: string): Symbols | undefined => {
     const cached = standardExports.get(name);
     if (cached) return cached;
-    const operators = getStandardOperators(name, print, runtime, options.files);
+    const operators = getStandardOperators(
+      name,
+      print,
+      runtime,
+      options.files,
+      options.overriddenModules,
+    );
     if (!operators) return undefined;
     for (const dependency of STANDARD_DEPENDENCIES.get(name) ?? []) addStandardModule(dependency);
     const exported: Symbols = new Map();
@@ -3608,7 +3616,7 @@ export const createEnvironment = (
     const accepted = isAccepted ? order.getPreparedModule(parsed.name) : undefined;
     const acceptedLevels = accepted?.levels ?? plainLevels;
     if (accepted) preparedTextModules.push(accepted);
-    if (accepted?.values) preparedValues.push(accepted.values);
+    if (accepted?.values) preparedTables.push(accepted);
     if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
     const acceptedFacts = getPackedPreparedFacts(accepted?.facts);
     if (acceptedFacts !== undefined) {
@@ -4507,9 +4515,7 @@ export const createEnvironment = (
     // eslint-disable-next-line unicorn/no-new-array
     startupValues: new Array<Value | undefined>(facts.ids.size).fill(undefined),
     // eslint-disable-next-line unicorn/no-new-array
-    preparedStartup: new Array<ReadonlyMap<Definition, Value> | undefined>(facts.ids.size).fill(
-      undefined,
-    ),
+    preparedStartup: new Array<PreparedValues | undefined>(facts.ids.size).fill(undefined),
     deferredStartup: new DeferredStartupTable(facts.ids),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
@@ -4555,11 +4561,30 @@ export const createEnvironment = (
   if (exportChecks?.tables instanceof ExportTables) {
     environment.releaseExportInput = exportChecks.tables.createRelease(environment);
   }
-  for (const values of preparedValues) {
+  const getRuntimeConstant = (name: string) => constants.get(`${name}@ESRuntime`);
+  const sortTable = preparedTables.every(
+    (prepared) =>
+      prepared.valueOrder !== undefined &&
+      isValueOrderKept(prepared.valueOrder, getRuntimeConstant),
+  )
+    ? undefined
+    : createValueSorter(getRuntimeConstant);
+  for (const prepared of preparedTables) {
+    const values = prepared.values;
+    if (values === undefined) continue;
+    const table =
+      sortTable === undefined
+        ? values
+        : {
+            get: (definition: Definition) => {
+              const value = values.get(definition);
+              return value === undefined ? undefined : sortTable(value);
+            },
+          };
     for (const definition of values.keys()) {
       const id = facts.ids.get(definition);
       if (id === undefined) continue;
-      environment.preparedStartup[id] = values;
+      environment.preparedStartup[id] = table;
     }
   }
   const getSubstitute = (key: string) => {
@@ -4661,24 +4686,38 @@ export const createEnvironment = (
     const result: StartupDefinition[] = [];
     const deferredIds: number[] = [];
     const eagerEntries: StartupDefinition[] = [];
-    let ownDefs: Set<Definition> | undefined;
-    const isOwnModuleDefinition = (definition: Definition): boolean => {
-      const modDefs = linked.module.definitions;
-      const lazyMeta = getLazyDefinitionList(modDefs);
+    const definedIn = new Map<Module, Set<Definition>>();
+    const isDefinedIn = (module: Module, definition: Definition): boolean => {
+      const lazyMeta = getLazyDefinitionList(module.definitions);
       if (lazyMeta !== undefined) {
         return (
           getLazyBodiesGroup(definition) === lazyMeta.lazyBodies ||
           lazyMeta.extraDefs.includes(definition)
         );
       }
-      return (ownDefs ??= new Set(modDefs)).has(definition);
+      const known = definedIn.get(module) ?? new Set(module.definitions);
+      definedIn.set(module, known);
+      return known.has(definition);
     };
-    const canOrderOwnEager =
-      linked.module.instances.length === 0 &&
-      linked.module.modules.length === 0 &&
-      linked.module.theorems.length === 0 &&
-      linked.module.assumptions.every((assumption) => assumption.name === undefined);
-    let canOrderMultipleEager = canOrderOwnEager;
+    const canOrderDefinitions = (module: Module) =>
+      module.instances.length === 0 &&
+      module.modules.length === 0 &&
+      module.theorems.length === 0 &&
+      module.assumptions.every((assumption) => assumption.name === undefined);
+    let canOrderMultipleEager = canOrderDefinitions(linked.module);
+    const isExportedByAny = (modules: readonly LinkedModule[], name: string) =>
+      modules.some((module) => module.exported.has(name));
+    let extendedOrigin: LinkedModule | undefined;
+    const isDefinedInOrigin = (definition: Definition) => {
+      extendedOrigin ??= linked.extended.find((extended) =>
+        isDefinedIn(extended.module, definition),
+      );
+      return (
+        extendedOrigin !== undefined &&
+        canOrderDefinitions(extendedOrigin.module) &&
+        isDefinedIn(extendedOrigin.module, definition)
+      );
+    };
     const processEntry = (
       key: string,
       definition: Definition,
@@ -4726,7 +4765,7 @@ export const createEnvironment = (
             isOverride ||
             isInherited ||
             definition.isRecursive ||
-            !isOwnModuleDefinition(definition)
+            !(isDefinedIn(linked.module, definition) || isDefinedInOrigin(definition))
           ) {
             canOrderMultipleEager = false;
           }
@@ -4974,8 +5013,14 @@ export const createEnvironment = (
       if (!canOrderMultipleEager) return undefined;
       for (let index = 0; index < eagerEntries.length; index++) {
         const name = eagerEntries[index].definition.name;
+        const isInherited = isDefinedInOrigin(eagerEntries[index].definition);
         if (
-          linked.extended.some((ext) => ext.exported.has(name)) ||
+          linked.extended.some(
+            (ext) => !(isInherited && ext === extendedOrigin) && ext.exported.has(name),
+          ) ||
+          (isInherited &&
+            extendedOrigin !== undefined &&
+            isExportedByAny(extendedOrigin.extended, name)) ||
           builtins.has(name) ||
           getStandardModule(name) !== undefined
         ) {
@@ -4983,13 +5028,17 @@ export const createEnvironment = (
         }
       }
       if (eagerEntries.length > 1) {
-        eagerEntries.sort((left, right) =>
-          isBefore(left.definition.location, right.definition.location)
+        eagerEntries.sort((left, right) => {
+          const isLeftInherited = isDefinedInOrigin(left.definition);
+          if (isLeftInherited !== isDefinedInOrigin(right.definition)) {
+            return isLeftInherited ? -1 : 1;
+          }
+          return isBefore(left.definition.location, right.definition.location)
             ? -1
             : isBefore(right.definition.location, left.definition.location)
               ? 1
-              : 0,
-        );
+              : 0;
+        });
       }
     }
     const allEagers: StartupDefinition[] = [];

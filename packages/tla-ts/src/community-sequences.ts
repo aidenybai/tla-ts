@@ -1,5 +1,6 @@
 import {
   createModuleArgumentError,
+  defineContextOperator,
   defineHigherOrderOperator,
   defineLazyOperator,
   defineOperator,
@@ -10,8 +11,18 @@ import {
   getValue,
   overrideWithJava,
 } from "./builtins";
-import { createChargedEnumerator, getChargedElements, type Coverage } from "./coverage";
-import { TlaEvaluationError, TlaModuleError, TlaOutOfMemoryError } from "./errors";
+import {
+  createBoundEnumerator,
+  createChargedEnumerator,
+  getChargedElements,
+  type Coverage,
+} from "./coverage";
+import {
+  TlaEvaluationError,
+  TlaModuleError,
+  TlaNullPointerError,
+  TlaOutOfMemoryError,
+} from "./errors";
 import type { Builtin } from "./evaluate";
 import type { EvaluateReplaced } from "./json";
 import { createPermutationSet } from "./permutation-set";
@@ -30,8 +41,11 @@ import {
   getSequenceElements,
   getSortedFiniteElements,
   getStreamedElements,
+  getValueNode,
+  getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
+  isSetValue,
   isTlcEnumerable,
   MAXIMUM_ARRAY_LENGTH,
   rankString,
@@ -228,6 +242,23 @@ export const FUNCTIONS_OPERATORS: Builtin[] = [
   ),
 ];
 
+const getSetElements = (set: Value) => getSortedFiniteElements(toSetEnumLikeTlc(set));
+
+const countAccepted = (test: OperatorValue, set: Value, coverage: Coverage | undefined) => {
+  const elements = coverage
+    ? getChargedElements(coverage, set, () => getSetElements(set))
+    : getSetElements(set);
+  const draws =
+    coverage && createBoundEnumerator(coverage, { kind: "Drained", value: set, elements });
+  let count = 0;
+  for (const element of elements) {
+    draws?.next();
+    if (isAccepted(test, element, "second", "Quantify", "boolean-valued operator")) count++;
+  }
+  draws?.next();
+  return count;
+};
+
 export const FINITE_SETS_OPERATORS: Builtin[] = [
   overrideWithJava(
     defineHigherOrderOperator("FoldSet", 3, (args, context) => {
@@ -246,6 +277,62 @@ export const FINITE_SETS_OPERATORS: Builtin[] = [
       );
     }),
     getSignature("FiniteSetsExt.foldSet", [OPERATOR, VALUE, "tlc2.value.impl.Enumerable"]),
+  ),
+  overrideWithJava(
+    defineHigherOrderOperator("Quantify", 2, (args, context) => {
+      const set = getValue(args, 0, "Quantify");
+      if (!isTlcEnumerable(set)) {
+        throw createModuleArgumentError("first", "Quantify", "set", set);
+      }
+      return countAccepted(getOperator(args, 1, "Quantify"), set, context?.environment.coverage);
+    }),
+    getSignature("FiniteSetsExt.quantify", [VALUE, OPERATOR]),
+  ),
+  overrideWithJava(
+    defineContextOperator("kSubset", 2, (args, context) => {
+      const size = getValue(args, 0, "kSubset");
+      if (typeof size !== "number") {
+        throw createModuleArgumentError("first", "kSubset", "natural number", size);
+      }
+      const base = getValue(args, 1, "kSubset");
+      if (!isSetValue(base)) throw createModuleArgumentError("second", "kSubset", "set", base);
+      const coverage = context?.environment.coverage;
+      return {
+        kind: "KSubset",
+        base,
+        size,
+        cost: coverage && {
+          node: getValueNode(coverage, base),
+          charges: coverage,
+          isConverted: false,
+        },
+      };
+    }),
+    getSignature("FiniteSetsExt.kSubset", [VALUE, VALUE]),
+  ),
+];
+
+const createMultiplicityError = (element: Value, multiplicity: Value) => {
+  const count = prettyPrint(formatValue(multiplicity));
+  return new TlaModuleError(
+    `Applying FoldBag to the following value,\nwhich is not an element of Nat:\n${count} (in: ${prettyPrint(formatValue(element))}:>${count})`,
+  );
+};
+
+export const BAGS_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineHigherOrderOperator("FoldBag", 3, (args) => {
+      const operator = getOperator(args, 0, "FoldBag");
+      let result = getValue(args, 1, "FoldBag");
+      const bag = getValue(args, 2, "FoldBag");
+      if (!isFunctionValue(bag)) throw createModuleArgumentError("third", "FoldBag", "bag", bag);
+      for (const [element, count] of getWrittenPairs(toFunctionRecord(bag))) {
+        if (typeof count !== "number" || count <= 0) throw createMultiplicityError(element, count);
+        for (let copy = 0; copy < count; copy++) result = operator.call([result, element]);
+      }
+      return result;
+    }),
+    getSignature("BagsExt.foldBag", [OPERATOR, VALUE, VALUE]),
   ),
 ];
 
@@ -314,7 +401,7 @@ const isPrefix = (left: Value, right: Value) => {
   const prefix = getSequenceElements(left);
   const elements = getSequenceElements(right);
   if (prefix === undefined || elements === undefined) {
-    throw new TlaEvaluationError(
+    throw new TlaNullPointerError(
       `Cannot invoke "tlc2.value.impl.TupleValue.size()" because "<local${prefix === undefined ? 2 : 3}>" is null`,
     );
   }
@@ -373,7 +460,7 @@ export const createSequencesOperators = (evaluateReplaced: EvaluateReplaced): Bu
     defineOperator("SetToSeq", 1, (args) => {
       const elements = getNormalizedElements(getValue(args, 0, "SetToSeq"));
       if (elements === undefined) {
-        throw new TlaEvaluationError(
+        throw new TlaNullPointerError(
           'Cannot invoke "tlc2.value.impl.Value.normalize()" because the return value of "tlc2.value.impl.Value.toSetEnum()" is null',
         );
       }

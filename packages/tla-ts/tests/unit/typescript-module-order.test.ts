@@ -889,7 +889,7 @@ console.log = (...values) => {
         .map((entry) => join(entry.parentPath, entry.name));
     try {
       writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
-      writeFileSync(join(directory, "dep.ts"), "export const limit = 3;\n");
+      writeFileSync(join(directory, "dep.ts"), "export let limit = 3;\n");
       writeFileSync(
         join(directory, "model.ts"),
         'import { limit } from "./dep.ts";\nlet x = 0;\nexport const step = () => { if (x < limit) x += 1; };\nexport const inv = () => x <= limit;\n',

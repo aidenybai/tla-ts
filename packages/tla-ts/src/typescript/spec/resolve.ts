@@ -688,6 +688,8 @@ export const isLinkedSyncEntry = (entry: string, system: ProgramSystem) => {
   );
 };
 
+const DECLARATION_FILE = /\.d\.(?:[^/]*\.)?[cm]?ts$/;
+
 export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   const entryProject = getProject(entry, system);
   const resolutions = new Map<ts.ParsedCommandLine | undefined, ModuleResolution>();
@@ -769,6 +771,19 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       module === undefined
         ? undefined
         : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
+    if (
+      isRequire &&
+      named !== undefined &&
+      withNode?.isMissing === true &&
+      /\.[cm]?tsx?$/.test(containingFile) &&
+      typeScriptFile !== undefined &&
+      /\.[cm]?tsx?$/.test(typeScriptFile) &&
+      !DECLARATION_FILE.test(typeScriptFile) &&
+      getProject(containingFile, system) !== undefined &&
+      getProject(typeScriptFile, system) !== undefined
+    ) {
+      return { file: typeScriptFile, isMissing: false, failure: undefined, isCheckedFile: false };
+    }
     const isPathMapped =
       named === undefined &&
       Object.keys(options.paths ?? {}).some((pattern) => {
@@ -787,7 +802,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
         ? named !== undefined || isPathMapped
         : isPathMapped &&
           /\.[cm]?tsx?$/.test(containingFile) &&
-          !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(typeScriptModule.resolvedFileName) &&
+          !DECLARATION_FILE.test(typeScriptModule.resolvedFileName) &&
           !system.realpath(withNode.file).includes("/node_modules/") &&
           system.realpath(withNode.file) !== system.realpath(typeScriptModule.resolvedFileName))
     ) {
@@ -866,18 +881,32 @@ export const isTypelessModule = (path: string, system = getHostSystem()) => {
   );
 };
 
-const getPackageType = (path: string, system: ProgramSystem) => {
-  const manifest = getPackageManifest(path, system);
-  const type: unknown =
-    manifest === undefined ? undefined : JSON.parse(system.readFile(manifest) ?? "{}").type;
+const getManifestType = (manifest: string, system: ProgramSystem) => {
+  const type: unknown = JSON.parse(system.readFile(manifest) ?? "{}").type;
   return type === "commonjs" || type === "module" ? type : undefined;
 };
 
-export const getTypeModuleManifest = (path: string, system: ProgramSystem) => {
-  const absolute = system.resolvePath(path);
-  return absolute.endsWith(".js") && getPackageType(absolute, system) === "module"
-    ? getPackageManifest(absolute, system)
-    : undefined;
+const getPackageType = (path: string, system: ProgramSystem) => {
+  const manifest = getPackageManifest(path, system);
+  return manifest === undefined ? undefined : getManifestType(manifest, system);
+};
+
+export const getTypeModuleManifests = (
+  files: readonly { path: string; kind: string }[],
+  system: ProgramSystem,
+) => {
+  const manifests = files.map((file) => {
+    const absolute = system.resolvePath(file.path);
+    return file.kind === "module" && absolute.endsWith(".js")
+      ? getPackageManifest(absolute, system)
+      : undefined;
+  });
+  const typeModules = new Set(
+    [...new Set(manifests)].filter(
+      (manifest) => manifest !== undefined && getManifestType(manifest, system) === "module",
+    ),
+  );
+  return manifests.map((manifest) => (typeModules.has(manifest) ? manifest : undefined));
 };
 
 const hasImportsTarget = (value: unknown): boolean =>

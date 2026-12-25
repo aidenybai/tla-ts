@@ -1,6 +1,5 @@
 import { getBuiltBody, getDefinitionNameTable, getLazyDefinitionList } from "./lazy-body";
 import {
-  forEachChild,
   getChildren,
   getRecursiveDeclarations,
   hasSameSetAsPrevious,
@@ -1245,16 +1244,6 @@ const isReferenced = (expression: Expression, name: string): boolean => {
   return visit(expression);
 };
 
-const markRecursiveConstructions = (expression: Expression, name: string): void => {
-  const visit = (node: Expression): void => {
-    if (node.kind === "FunctionConstruction" && isReferenced(node.body, name)) {
-      node.isRecursive = true;
-    }
-    forEachChild(node, visit);
-  };
-  visit(expression);
-};
-
 const resolveDefinition = (
   definition: Definition,
   scope: LocalName | undefined,
@@ -1318,7 +1307,6 @@ const resolveDefinition = (
           : scope,
       unit,
     );
-    markRecursiveConstructions(definition.body, name);
     definition.isSelfReferential = isReferenced(definition.body, name);
   } else resolveExpression(definition.body, inner, unit);
   if (current && isDeclared) {
