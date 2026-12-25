@@ -523,11 +523,13 @@ const isCount = (value: NativeValue): value is FunctionValue =>
   getField(value, FIELDS.host) === "count";
 
 const checkFetched = (value: Result): Result => {
-  if (typeof value === "object" && value !== null && "kind" in value) {
-    const host = getField(value, FIELDS.host);
-    if (host === "random" || host === "count") {
-      throw new TlaStepEngineFallback("a built-in's read of a value made from Math.random");
-    }
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    getField(value, FIELDS.host) === "random"
+  ) {
+    throw new TlaStepEngineFallback("a built-in's read of a value made from Math.random");
   }
   return value;
 };
@@ -1994,7 +1996,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isSameNative = (left: NativeValue, right: NativeValue) =>
     isPlain(left) && isPlain(right)
       ? Object.is(left, right)
-      : valuesEqual(toTla(left), toTla(right));
+      : pure("SameValue", [left, right]) === true;
   const hasOrdinaryProperty = (start: NObj, key: NKey): boolean | undefined => {
     const h = heap();
     if (h.findOrdinaryProperty(start, key) !== undefined) return true;
@@ -6980,7 +6982,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     const ownLength = heap().getOwn(target.id, "length");
     if (ownLength !== undefined && !isData(ownLength)) return NONE;
     const rawName = getChainData(target, "name");
-    if (rawName === NONE) return NONE;
+    if (rawName === NONE || !isPlain(rawName)) return NONE;
+    if (ownLength !== undefined && !isPlain(ownLength.value)) return NONE;
     let boundLength = 0;
     if (ownLength !== undefined && typeof ownLength.value === "number") {
       const value = ownLength.value;
