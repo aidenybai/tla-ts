@@ -2,7 +2,14 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { DETERMINISTIC_ARGUMENTS, TLC_ARCHIVE, TLC_JAR, TLC_JAVA_OPTIONS } from "./hosts";
+import {
+  DETERMINISTIC_ARGUMENTS,
+  TLC_ARCHIVE,
+  TLC_ARGUMENTS,
+  TLC_JAR,
+  TLC_JAVA_OPTIONS,
+  TLC_RUN_OPTIONS,
+} from "./hosts";
 
 const REVISION = "40a7882d69f4d99c29b431d53345417a17812625";
 
@@ -90,3 +97,7 @@ runStep(
   training,
 );
 rmSync(training, { recursive: true, force: true });
+writeFileSync(
+  TLC_ARGUMENTS,
+  `${TLC_RUN_OPTIONS.map((option) => JSON.stringify(option)).join("\n")}\n`,
+);

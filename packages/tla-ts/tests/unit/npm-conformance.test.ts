@@ -96,6 +96,87 @@ describe("npm source file checking", () => {
     expect(result.stdout).toContain("State 2: <revertMoveToParent");
   });
 
+  it("rejects a byte label that drops the zero inside the fraction", async () => {
+    const study = NPM_STUDIES.find((entry) => entry.name === "bytes");
+    assert.isDefined(study);
+    fileSystem.writeFileSync(join(directory, "bytes.ts"), study.model);
+    fileSystem.mkdirSync(join(directory, "package"), { recursive: true });
+    fileSystem.writeFileSync(
+      join(directory, "package/index.js"),
+      'export default { format: size => size === 1024 ? "1KB" : "1.1KB" };\n',
+    );
+
+    const result = await checkNpmFile(directory, "bytes.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant trimsZeros is violated");
+  });
+
+  it("rejects a month left as ISO text instead of a Date", async () => {
+    const study = NPM_STUDIES.find((entry) => entry.slug === "d3-dsv-auto-type-invalid-date");
+    assert.isDefined(study);
+    fileSystem.writeFileSync(join(directory, "d3-dsv-auto-type-invalid-date.ts"), study.model);
+    fileSystem.mkdirSync(join(directory, "package/src"), { recursive: true });
+    fileSystem.writeFileSync(
+      join(directory, "package/src/autoType.js"),
+      'export default row => row.season === "2019-12" ? { season: "2019-12-01T00:00:00.000Z" } : row;\n',
+    );
+
+    const result = await checkNpmFile(directory, "d3-dsv-auto-type-invalid-date.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant seasonIsNotInvalidDate is violated");
+  });
+
+  it("rejects an invalid radius even when the first leaf has a position", async () => {
+    const study = NPM_STUDIES.find((entry) => entry.slug === "d3-hierarchy-pack-zero-values");
+    assert.isDefined(study);
+    fileSystem.writeFileSync(join(directory, "d3-hierarchy-pack-zero-values.ts"), study.model);
+    fileSystem.mkdirSync(join(directory, "package/src"), { recursive: true });
+    fileSystem.writeFileSync(
+      join(directory, "package/src/index.js"),
+      "export const hierarchy = root => ({ sum: () => root }); export const pack = () => ({ size: () => root => { root.children[0].x = 100; root.children[0].r = NaN; } });\n",
+    );
+
+    const result = await checkNpmFile(directory, "d3-hierarchy-pack-zero-values.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant leafHasPosition is violated");
+  });
+
+  it("rejects a Kannada duration that prints days in place of weeks", async () => {
+    const study = NPM_STUDIES.find((entry) => entry.slug === "date-fns-kannada-weeks");
+    assert.isDefined(study);
+    fileSystem.writeFileSync(join(directory, "date-fns-kannada-weeks.ts"), study.model);
+    fileSystem.mkdirSync(join(directory, "package/pkgs/core/src/formatDuration"), {
+      recursive: true,
+    });
+    fileSystem.writeFileSync(
+      join(directory, "package/pkgs/core/src/formatDuration/index.ts"),
+      'export const formatDuration = () => "3 \u0ca6\u0cbf\u0ca8\u0c97\u0cb3\u0cc1";\n',
+    );
+    fileSystem.mkdirSync(join(directory, "package/pkgs/core/src/locale/kn"), { recursive: true });
+    fileSystem.writeFileSync(
+      join(directory, "package/pkgs/core/src/locale/kn/index.ts"),
+      "export const kn = {};\n",
+    );
+
+    const result = await checkNpmFile(directory, "date-fns-kannada-weeks.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant rendersWeeks is violated");
+  });
+
+  it("rejects an empty label that fits the width limit", async () => {
+    const study = NPM_STUDIES.find((entry) => entry.slug === "mathjs-truncate-short-label");
+    assert.isDefined(study);
+    fileSystem.writeFileSync(join(directory, "mathjs-truncate-short-label.ts"), study.model);
+    fileSystem.writeFileSync(
+      join(directory, "module.js"),
+      'export const format = value => value === 99 ? "99" : "";\n',
+    );
+
+    const result = await checkNpmFile(directory, "mathjs-truncate-short-label.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant fitsCounter is violated");
+  });
+
   it("does not pass a file whose exports the checker cannot call", async () => {
     fileSystem.writeFileSync(join(directory, "uncalled.ts"), "export default class Queue {}\n");
     const result = await checkNpmFile(directory, "uncalled.ts");

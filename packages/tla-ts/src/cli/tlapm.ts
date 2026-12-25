@@ -259,17 +259,21 @@ interface ModuleSource {
 
 const compilePrograms = async (files: readonly string[]) => {
   const programs = new Map<string, ModuleSource>();
+  let isCompiled = false;
   const paths = files.filter((file) => isProgramPath(file) && fileSystem.existsSync(file));
-  if (paths.length === 0) return programs;
-  const proof = await import("../typescript/proof");
+  if (paths.length === 0) return { programs, isCompiled };
+  const { getProgramProof } = await import("../typescript/program-proof");
   for (const path of paths) {
-    const spec = proof.compileProofSpec({
+    const proof = await getProgramProof({
       source: fileSystem.readFileSync(path, "utf8"),
       fileName: path,
     });
-    programs.set(path, { file: `${spec.name}.tla`, path, source: spec.source });
+    isCompiled ||= proof.isCompiled;
+    programs.set(path, { file: `${proof.name}.tla`, path, source: proof.source });
+    for (const [name, source] of proof.modules)
+      programs.set(name, { file: `${name}.tla`, path: undefined, source });
   }
-  return programs;
+  return { programs, isCompiled };
 };
 
 const createModuleReader = (
@@ -634,7 +638,8 @@ export const runTlapm = async (args: string[]) => {
     if (option.name === "--line") return start === 0 ? WHOLE_MODULE : { start, end: start };
     return range;
   }, WHOLE_MODULE);
-  const readModule = createModuleReader(files, parsed, await compilePrograms(files));
+  const compiled = await compilePrograms(files);
+  const readModule = createModuleReader(files, parsed, compiled.programs);
   const inputPaths = new Map<string, string>();
   const sourceFiles = new Set<string>();
   const errorSettings: ObligationWarning[] = [];
@@ -662,6 +667,8 @@ export const runTlapm = async (args: string[]) => {
       {
         lines,
         printing,
+        isRecursionOpaque: compiled.isCompiled,
+        isContextPruned: compiled.isCompiled,
         onWarning: (warning) => {
           if (warning.channel === "error") errorSettings.push(warning);
           else printWarning(warning, isToolbox);

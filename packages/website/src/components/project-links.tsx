@@ -6,10 +6,14 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { COPY_STATUS_TEXT, useCopy } from "@/hooks/use-copy";
 import { BUGS_ROUTE } from "@/router";
 
-export const ProjectLinks = () => {
-  const copy = useCopy(prompt);
+interface CopyPromptProps {
+  text: string;
+}
+
+const CopyPrompt = (props: CopyPromptProps) => {
+  const copy = useCopy(props.text);
   return (
-    <div className="flex flex-wrap gap-2">
+    <>
       <Button variant="default" onClick={copy.copy}>
         <span data-icon="inline-start">
           <CopyIcon status={copy.status} />
@@ -19,13 +23,24 @@ export const ProjectLinks = () => {
       <span role="status" className="sr-only">
         {COPY_STATUS_TEXT[copy.status]}
       </span>
-      <a href="https://github.com/aidenybai/tla-ts" className={buttonVariants()}>
-        <IconBrandGithub aria-hidden data-icon="inline-start" className="size-4" />
-        GitHub
-      </a>
-    </div>
+    </>
   );
 };
+
+interface ProjectLinksProps {
+  /** What the copy button copies. The default is the prompt that sets up TLA-ts. */
+  text?: string;
+}
+
+export const ProjectLinks = (props: ProjectLinksProps) => (
+  <div className="flex flex-wrap gap-2">
+    <CopyPrompt text={props.text ?? prompt} />
+    <a href="https://github.com/aidenybai/tla-ts" className={buttonVariants()}>
+      <IconBrandGithub aria-hidden data-icon="inline-start" className="size-4" />
+      GitHub
+    </a>
+  </div>
+);
 
 const ARROW_LINK_CLASS_NAME =
   "relative flex w-fit items-center gap-1 rounded-xs text-sm text-muted-foreground transition-colors hover:text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";

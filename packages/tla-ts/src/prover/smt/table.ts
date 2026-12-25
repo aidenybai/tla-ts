@@ -1,4 +1,5 @@
 import { compareValues } from "../ocaml";
+import { preResolveStaticFormula } from "./context";
 import { formatLabel } from "./format";
 
 const CONSTANT_AXIOMS = [
@@ -131,6 +132,12 @@ export const TYPED_SYMBOLS = [
   "TIntLteq",
 ];
 
+const AXIOM_RANKS = new Map<string, number>();
+for (let i = 0; i < CONSTANT_AXIOMS.length; i++) AXIOM_RANKS.set(CONSTANT_AXIOMS[i], i);
+for (let i = 0; i < BLOCK_AXIOMS.length; i++)
+  AXIOM_RANKS.set(BLOCK_AXIOMS[i], CONSTANT_AXIOMS.length + i);
+const MISSING_AXIOM_RANK = CONSTANT_AXIOMS.length - 1;
+
 export type AxiomArgument = number | bigint | string | AxiomArgument[];
 
 export interface Axiom {
@@ -138,27 +145,82 @@ export interface Axiom {
   args: AxiomArgument[];
   label: string;
   formula: string | undefined;
+  resolvedFormula?: string;
+  boundNames?: readonly string[];
+  key: string;
+  rank: number;
 }
+
+const EMPTY_BOUND_NAMES: readonly string[] = [];
+
+const serializeArg = (arg: AxiomArgument): string => {
+  if (typeof arg === "number") return String(arg);
+  if (typeof arg === "bigint") return `"${arg}n"`;
+  if (typeof arg === "string") return JSON.stringify(arg);
+  return JSON.stringify(arg, (_key, value: unknown) =>
+    typeof value === "bigint" ? `${value}n` : value,
+  );
+};
+
+const serializeArgs = (args: AxiomArgument[]): string => {
+  const len = args.length;
+  if (len === 1) return `[${serializeArg(args[0])}]`;
+  if (len === 2) return `[${serializeArg(args[0])},${serializeArg(args[1])}]`;
+  return JSON.stringify(args, (_key, value: unknown) =>
+    typeof value === "bigint" ? `${value}n` : value,
+  );
+};
+
+const formatAxiomLabel = (name: string, args: AxiomArgument[]): string => {
+  const len = args.length;
+  if (len === 0) return formatLabel(name);
+  if (len === 1 && !Array.isArray(args[0])) return formatLabel(`${name} ${args[0]}`);
+  if (len === 2 && !Array.isArray(args[0]) && !Array.isArray(args[1])) {
+    return formatLabel(`${name} ${args[0]} ${args[1]}`);
+  }
+  return formatLabel([name, ...args.flat()].join(" "));
+};
 
 export const axiom = (
   name: string,
   args: AxiomArgument[],
   formula: string | undefined,
   label?: string,
+  preResolve = args.length === 0,
+): Axiom => {
+  const entry: Axiom = {
+    name,
+    args,
+    label: label !== undefined ? formatLabel(label) : formatAxiomLabel(name, args),
+    formula,
+    key: args.length === 0 ? `${name} []` : `${name} ${serializeArgs(args)}`,
+    rank: AXIOM_RANKS.get(name) ?? MISSING_AXIOM_RANK,
+  };
+  if (preResolve && formula !== undefined && !formula.includes("(let")) {
+    const pre = preResolveStaticFormula(formula);
+    entry.resolvedFormula = pre.resolved;
+    entry.boundNames = pre.boundNames;
+  }
+  return entry;
+};
+
+export const groundAxiom = (
+  name: string,
+  args: AxiomArgument[],
+  formula: string,
+  label?: string,
 ): Axiom => ({
   name,
   args,
-  label: formatLabel(label ?? [name, ...args.flat()].join(" ")),
+  label: label !== undefined ? formatLabel(label) : formatAxiomLabel(name, args),
   formula,
+  resolvedFormula: formula,
+  boundNames: EMPTY_BOUND_NAMES,
+  key: args.length === 0 ? `${name} []` : `${name} ${serializeArgs(args)}`,
+  rank: AXIOM_RANKS.get(name) ?? MISSING_AXIOM_RANK,
 });
 
-export const getAxiomKey = (entry: Axiom) =>
-  `${entry.name} ${JSON.stringify(entry.args, (_key, value: unknown) => (typeof value === "bigint" ? `${value}n` : value))}`;
-
-const getAxiomRank = (entry: Axiom) => {
-  const constant = CONSTANT_AXIOMS.indexOf(entry.name);
-  return constant === -1 ? CONSTANT_AXIOMS.length + BLOCK_AXIOMS.indexOf(entry.name) : constant;
-};
+export const getAxiomKey = (entry: Axiom) => entry.key;
 
 export const compareAxioms = (left: Axiom, right: Axiom) =>
-  getAxiomRank(left) - getAxiomRank(right) || compareValues(left.args, right.args);
+  left.rank - right.rank || compareValues(left.args, right.args);

@@ -136,6 +136,52 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "UnprintableInitialState",
+    255,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ': Attempted to compare string "a" with non-string:',
+      "1",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnprintableInitialAlias",
+    75,
+    [
+      "Starting... (_)",
+      "1",
+      "2",
+      "Computing initial states...",
+      "1",
+      "2",
+      'Error: Attempted to compare string "a" with non-string:',
+      "1",
+      "While working on the initial state:",
+      "x = 1",
+      "",
+      "1",
+      "2",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "1) line 7, col 66 to line 7, col 73 of module UnprintableInitialAlias",
+      "0) line 7, col 65 to line 7, col 80 of module UnprintableInitialAlias",
+      "",
+      "Reason:",
+      'Attempted to compare string "a" with non-string:',
+      "1",
+      "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "Lasso",
     13,
     [
@@ -2542,6 +2588,8 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
       "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
+      "Checking UnprintableInitialAlias.tla with UnprintableInitialAlias.cfg",
+      "Checking UnprintableInitialState.tla with UnprintableInitialState.cfg",
       "Checking UnrecoveredViolation.tla with UnrecoveredViolation.cfg",
       "Checking UnspecifiedFairness.tla with UnspecifiedFairness.cfg",
       "Checking UserFile.tla with UserFile.cfg",
@@ -3139,6 +3187,26 @@ describe("the CLI repeats an EXCEPT warning on a successor that leaves the varia
   });
 });
 
+it("reports an initial state that a simulation can't sort as an unexpected exception, as TLC does", () => {
+  const result = cli.runCliWith("tool-output", [
+    "-simulate",
+    "num=1",
+    "-depth",
+    "3",
+    "UncomparableInitialSet.tla",
+  ]);
+  const lines = result.stdout.split("\n");
+  expect(lines.slice(lines.indexOf("Computed 1 initial states...") + 2, -2)).toEqual([
+    "Error: TLC threw an unexpected exception.",
+    "This was probably caused by an error in the spec or model.",
+    "See the User Output or TLC Console for clues to what happened.",
+    "The exception was a java.lang.RuntimeException",
+    ': Attempted to compare string "a" with non-string:',
+    "1",
+  ]);
+  expect(result.status).toBe(255);
+});
+
 describe("the CLI reports an ACTION_CONSTRAINT that is not a boolean like TLC", () => {
   const getError = (args: string[]) => {
     const lines = cli
@@ -3550,6 +3618,29 @@ describe("the CLI reruns a failed Init for TLC's positions without keeping each 
       `Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n"stop"\nError: The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n${positions.join("\n")}\n\n\n0 states generated, 0 distinct states found, 0 states left on queue.\n`,
     );
     expect(result.status).toBe(75);
+  });
+});
+
+describe("the CLI checks a spec with one state on each of millions of levels in a small heap", () => {
+  it("counts the states and the depth", () => {
+    const directory = mkdtempSync(join(tmpdir(), "many-levels-"));
+    writeFileSync(
+      join(directory, "Chain.tla"),
+      "---- MODULE Chain ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 3000000 /\\ x' = x + 1\n====\n",
+    );
+    writeFileSync(join(directory, "Chain.cfg"), "INIT Init\nNEXT Next\n");
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=24", DIST_CLI, "-deadlock", "-workers", "1", "Chain.tla"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stdout]).toEqual([
+      0,
+      expect.stringContaining(
+        "\n3000001 states generated, 3000001 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 3000001.\n",
+      ),
+    ]);
   });
 });
 
@@ -4088,6 +4179,30 @@ describe("the CLI reports a trace state longer than V8's strings and keeps the v
     );
     expect(result.stdout).toContain(
       "\n2 states generated, 2 distinct states found, 0 states left on queue.\n",
+    );
+  });
+});
+
+describe("the CLI stops at a state of a lasso that it can't print, as TLC's LiveCheck#check does", () => {
+  it("prints the states before it and the error, and exits 1 without a summary", () => {
+    const directory = mkdtempSync(join(tmpdir(), "unprintable-lasso-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x\' = 1\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>(x = 7)\nAl == [x |-> IF x = 0 THEN 0 ELSE {{"a"}, {2}}]\n====\n',
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      "SPECIFICATION Spec\nPROPERTY Prop\nALIAS Al\nCHECK_DEADLOCK FALSE\n",
+    );
+    const result = spawnSync(
+      process.execPath,
+      [DIST_CLI, "M.tla", "-noGenerateSpecTE", "-metadir", join(directory, "states")],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stderr]).toEqual([1, ""]);
+    expect(result.stdout.slice(result.stdout.indexOf("State 1:")).trimEnd()).toBe(
+      'State 1: <Initial predicate>\nx = 0\n\nError: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 2 with non-integer:\n"a"',
     );
   });
 });
