@@ -1225,7 +1225,11 @@ const planModel = (
         ? statement.exportClause.elements.map(
             (element) => element.propertyName?.getText() ?? element.name.text,
           )
-        : [],
+        : ts.isExportAssignment(statement) &&
+            statement.isExportEquals !== true &&
+            ts.isIdentifier(statement.expression)
+          ? [statement.expression.text]
+          : [],
     ),
   ]);
   const getTags = (node: ts.Node) =>
