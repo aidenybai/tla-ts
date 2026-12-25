@@ -519,6 +519,7 @@ type ParallelCheck = (
 
 interface SequentialCheck {
   checkInParallel?: ParallelCheck;
+  onOneWorker?: () => void;
   isTypedTierSkipped?: boolean;
 }
 
@@ -2166,10 +2167,9 @@ const searchStates = (
       (typedSearch.violation || typedSearch.deadlock || typedSearch.lasso))
       ? undefined
       : typedSearch;
+  if (typed && typedChecks?.hasEffects) sequential.onOneWorker?.();
   const parallel =
-    typed === undefined || typedChecks?.hasEffects
-      ? sequential.checkInParallel?.(search, getDescription())
-      : undefined;
+    typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
     options.onLongSearch?.();
     return parallel;
