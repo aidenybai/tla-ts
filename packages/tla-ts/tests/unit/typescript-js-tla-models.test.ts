@@ -4386,6 +4386,30 @@ export const small = () => count < 2;
       ).toEqual(["success", 10, 21]);
     });
 
+    it("counts the states that Node reaches", async () => {
+      const source =
+        'let count = 0;\nlet last: { stack: string | undefined } | undefined = undefined;\nexport const add = (by: 1 | 2) => {\n  if (count > 2) {\n    last = { stack: new Error("full").stack };\n    count = 0;\n    return;\n  }\n  count += by;\n};\nexport const isKept = () => last === undefined || typeof last.stack === "string";\n';
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source)).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      ["one state for stacks with the same header", "x", 2],
+      ["two states for stacks with different headers", "y", 3],
+    ])("keeps %s, as it keeps the errors", async (_name, message, states) => {
+      const getSites = (read: string) =>
+        `let last: unknown = undefined;\nexport const first = () => {\n  last = new Error("x")${read};\n};\nexport const second = () => {\n  last = new Error("${message}")${read};\n};\nexport const isKept = () => last !== null;\n`;
+      for (const read of ["", ".stack"]) {
+        const result = await checkModel(getSites(read), "spec.ts", "compared");
+        expect([result.status, result.distinct], result.message).toEqual(["success", states]);
+      }
+    });
+
     it("rejects another result", async () => {
       const result = await checkModel(getSource("last === undefined || !last.stack"));
       expect(result.status).toBe("invariant-violation");
