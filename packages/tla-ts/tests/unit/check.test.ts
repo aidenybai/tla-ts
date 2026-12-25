@@ -13731,6 +13731,56 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
 
   it.each([
     [
+      "records",
+      "[b : [a : {1}] \\ {}]",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 1",
+        "|line 4, col 22 to line 4, col 41 of module M: 1:6",
+        "||line 4, col 27 to line 4, col 40 of module M: 1",
+        "|||line 4, col 27 to line 4, col 35 of module M: 1:2",
+        "||||line 4, col 28 to line 4, col 34 of module M: 1:4",
+        "|||line 4, col 39 to line 4, col 40 of module M: 1",
+      ],
+    ],
+    [
+      "functions",
+      "[{1} -> [a : {1}] \\ {}]",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:6",
+        "||line 4, col 23 to line 4, col 25 of module M: 1",
+        "||line 4, col 30 to line 4, col 43 of module M: 1",
+        "|||line 4, col 30 to line 4, col 38 of module M: 1:2",
+        "||||line 4, col 31 to line 4, col 37 of module M: 1:4",
+        "|||line 4, col 42 to line 4, col 43 of module M: 1",
+      ],
+    ],
+    [
+      "tuples",
+      "([a : {1}] \\ {}) \\X {1}",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:7",
+        "||line 4, col 23 to line 4, col 36 of module M: 1",
+        "|||line 4, col 23 to line 4, col 31 of module M: 1:2",
+        "||||line 4, col 24 to line 4, col 30 of module M: 1:4",
+        "|||line 4, col 35 to line 4, col 36 of module M: 1",
+        "||line 4, col 42 to line 4, col 44 of module M: 1:3",
+      ],
+    ],
+  ])(
+    "charges a set of %s for the elements \\subseteq draws after a fingerprint converted it",
+    async (_title, set, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = ${set}\nNext == y \\subseteq y /\\ x' = 1 - x /\\ y' = y\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(0)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "S \\cup T of a filter",
       "x' = [t \\in {u \\in (1..3) \\X {0} : u[1] > 1} \\cup {<<5, 0>>} |-> 0]",
       [
