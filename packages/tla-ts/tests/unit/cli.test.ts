@@ -3139,6 +3139,26 @@ describe("the CLI repeats an EXCEPT warning on a successor that leaves the varia
   });
 });
 
+it("reports an initial state that a simulation can't sort as an unexpected exception, as TLC does", () => {
+  const result = cli.runCliWith("tool-output", [
+    "-simulate",
+    "num=1",
+    "-depth",
+    "3",
+    "UncomparableInitialSet.tla",
+  ]);
+  const lines = result.stdout.split("\n");
+  expect(lines.slice(lines.indexOf("Computed 1 initial states...") + 2, -2)).toEqual([
+    "Error: TLC threw an unexpected exception.",
+    "This was probably caused by an error in the spec or model.",
+    "See the User Output or TLC Console for clues to what happened.",
+    "The exception was a java.lang.RuntimeException",
+    ': Attempted to compare string "a" with non-string:',
+    "1",
+  ]);
+  expect(result.status).toBe(255);
+});
+
 describe("the CLI reports an ACTION_CONSTRAINT that is not a boolean like TLC", () => {
   const getError = (args: string[]) => {
     const lines = cli

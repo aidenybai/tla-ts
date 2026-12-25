@@ -49,6 +49,7 @@ import {
   MESSAGE_CODE,
   MESSAGE_LEVEL,
   withUnexpectedException,
+  withProcessException,
   type FailureMessage,
   type MessageLevel,
 } from "./tlc/messages";
@@ -660,7 +661,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     );
   }
   // TLC's Simulator deep-normalizes the initial states, which sorts their records.
-  for (const node of initialStates) for (const item of node.state) normalizeDeeply(item);
+  withProcessException(() => {
+    for (const node of initialStates) for (const item of node.state) normalizeDeeply(item);
+  });
   let reportAt = clock.now() + PROGRESS_INTERVAL;
   let stepsUntilClock = REPORT_CLOCK_STEPS;
   let coverageCount = Math.trunc(options.coverage ?? 0);
