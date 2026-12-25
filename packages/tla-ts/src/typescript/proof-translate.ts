@@ -264,7 +264,7 @@ const formatKeys = (keys: readonly PathKey[]) =>
 const getShape = (name: string, keys: readonly PathKey[]) =>
   `${name}${keys.map((key) => (key.kind === "field" ? `.${key.name}` : "[]")).join("")}`;
 
-const getReturnedExpressions = (node: FunctionNode): (ts.Expression | undefined)[] => {
+export const getReturnedExpressions = (node: FunctionNode): (ts.Expression | undefined)[] => {
   const body = node.body;
   if (body === undefined) return [undefined];
   if (!ts.isBlock(body)) return [body];
@@ -282,7 +282,7 @@ const isWithin = (node: ts.Node, container: ts.Node) =>
   node.pos >= container.pos &&
   node.end <= container.end;
 
-const skipOuter = (node: ts.Expression): ts.Expression =>
+export const skipOuter = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) ||
   ts.isAsExpression(node) ||
   ts.isNonNullExpression(node) ||
