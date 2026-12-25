@@ -3278,6 +3278,26 @@ export const getNativeFunctions = (
       : compileReplacement(initializer, replaced, scope);
   };
 
+  const isUnreadAfter = (declaration: ts.VariableDeclaration, change: ts.Node, body: ts.Node) => {
+    for (let node = change; !isContained(declaration, node); node = node.parent) {
+      if (isFunctionLike(node) || isIterationStatement(node, false)) return false;
+    }
+    const names = getBoundNames(declaration.name);
+    const isShadowed = (name: string, node: ts.Node): boolean =>
+      !isContained(declaration, node) &&
+      ((isFunctionLike(node) &&
+        node.parameters.some((parameter) => getBoundNames(parameter.name).includes(name))) ||
+        isShadowed(name, node.parent));
+    const isRead = (node: ts.Node): boolean =>
+      (isIdentifier(node) &&
+        node.pos >= change.end &&
+        names.includes(node.text) &&
+        !isNameOnly(node) &&
+        !isShadowed(node.text, node.parent)) ||
+      (forEachChild(node, isRead) ?? false);
+    return !isRead(body);
+  };
+
   const compileDeclarations = (
     list: ts.VariableDeclarationList,
     scope: Scope,
@@ -3386,6 +3406,7 @@ export const getNativeFunctions = (
             declaration.getEnd(),
             path?.root,
             path?.keys.length ?? 0,
+            (change) => isUnreadAfter(declaration, change, scope.body),
           ));
       lines.push(
         `${name} == ${isHeld || !isIdentifier(target) ? value.text : getOwned(value, scope)}`,

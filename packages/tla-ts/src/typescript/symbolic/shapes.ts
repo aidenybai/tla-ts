@@ -1,9 +1,10 @@
+import type { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
 import { formatProofString } from "../proof-domains";
 import { atom, FALSE, getNumber, simple, TRUE, type Value } from "../proof-values";
 import { isTlaString } from "../spec/units";
-import { getEquality } from "./arithmetic";
+import { getEquality, getRelation } from "./arithmetic";
 import type { Heap } from "./heap";
 import type { createSnapshots } from "./snapshots";
 import {
@@ -32,6 +33,7 @@ interface ConstantShape {
 interface ChoiceShape {
   kind: "choice";
   members: readonly Member[];
+  isNumbered: boolean;
 }
 
 interface RecordShape {
@@ -68,6 +70,14 @@ export interface Listing {
 
 const MOST_MEMBERS = 200;
 
+/** Thrown where the parts of the state take too many values when the proof lists each on its own. */
+export class Overflow {
+  readonly error: TlaTypeScriptError;
+  constructor(error: TlaTypeScriptError) {
+    this.error = error;
+  }
+}
+
 const UNROUNDED =
   "a quotient in the state, which may not be an integer: round it with Math.trunc or Math.floor";
 
@@ -99,6 +109,25 @@ const hasChoice = (shape: Shape): boolean =>
   shape.kind === "choice" ||
   (shape.kind === "record" && shape.fields.some((field) => hasChoice(field.shape)));
 
+export interface Scalar {
+  term: string;
+  keys: readonly string[];
+}
+
+/** Lists the parts of a shape whose value TLA+ writes as the program does. */
+export const listScalars = (shape: Shape, term: string, keys: readonly string[] = []): Scalar[] => {
+  if (shape.kind === "record") {
+    return shape.fields.flatMap((field) =>
+      listScalars(field.shape, `${term}.${field.name}`, [...keys, field.name]),
+    );
+  }
+  const isScalar =
+    shape.kind === "primitive" ||
+    (shape.kind === "choice" &&
+      getCodes(shape).every((code, index) => code === shape.members[index].value));
+  return isScalar ? [{ term, keys }] : [];
+};
+
 const getField = (origin: Origin, name: string): Origin => ({
   owner: origin.owner,
   path: `${origin.path}.${name}`,
@@ -112,7 +141,9 @@ const joinMembers = (left: readonly Member[], right: readonly Member[]) => {
 const encodeText = (text: string) =>
   text.replace(/[^\x20-\x7e]|["%\\]/g, (character) => `%${character.charCodeAt(0).toString(16)}.`);
 
-const getCodes = (members: readonly Member[]): (string | number)[] => {
+const getCodes = (shape: ChoiceShape): (string | number)[] => {
+  const members = shape.members;
+  if (shape.isNumbered) return [...members.keys()];
   const values = members.map((member) => member.value);
   if (values.every((value) => typeof value === "string" && isTlaString(value))) {
     return values.map(String);
@@ -227,10 +258,10 @@ export const createShapes = (
 
   const getShape = (stored: Stored, origin: Origin): Shape => {
     if (stored instanceof Choice) {
-      return { kind: "choice", members: [getPresent(stored.member)] };
+      return { kind: "choice", members: [getPresent(stored.member)], isNumbered: false };
     }
     if (listing.isListed(origin)) {
-      return { kind: "choice", members: [snapshots.copyValue(stored)] };
+      return { kind: "choice", members: [snapshots.copyValue(stored)], isNumbered: false };
     }
     if (!(stored instanceof JsObject) && isUnknown(stored)) {
       return {
@@ -282,11 +313,13 @@ export const createShapes = (
     if (left.kind === "choice" && right.kind === "choice") {
       const members = joinMembers(left.members, right.members);
       if (members.length > MOST_MEMBERS) {
-        throw heap.refuse(
-          `a place of the state that takes more than ${MOST_MEMBERS} values, each of which the program's code needs`,
+        throw new Overflow(
+          heap.refuse(
+            `a place of the state that takes more than ${MOST_MEMBERS} values, each of which the program's code needs`,
+          ),
         );
       }
-      return { kind: "choice", members };
+      return { ...left, members };
     }
     if (left.kind === "unknown") return joinUnknown(left, right);
     if (right.kind === "unknown") return joinUnknown(right, left);
@@ -313,8 +346,22 @@ export const createShapes = (
     };
   };
 
-  const pick = (members: readonly Member[], term: string): Member => {
-    const codes = getCodes(members);
+  const pickNumbered = (members: readonly Member[], term: string): Member => {
+    const symbolic = new Symbolic("number", simple(term));
+    let first = 0;
+    let last = members.length - 1;
+    while (first < last) {
+      const middle = (first + last) >> 1;
+      if (heap.test(getRelation("<=", symbolic, middle, heap.node))) last = middle;
+      else first = middle + 1;
+    }
+    return snapshots.copyValue(members[first].value);
+  };
+
+  const pick = (shape: ChoiceShape, term: string): Member => {
+    const members = shape.members;
+    if (shape.isNumbered) return pickNumbered(members, term);
+    const codes = getCodes(shape);
     const type = typeof codes[0] === "number" ? "number" : "string";
     const symbolic = new Symbolic(type, simple(term));
     const index = codes.findIndex(
@@ -324,8 +371,7 @@ export const createShapes = (
     return snapshots.copyValue(members[index].value);
   };
 
-  const createChoice = (members: readonly Member[], term: string) =>
-    new Choice(() => pick(members, term));
+  const createChoice = (shape: ChoiceShape, term: string) => new Choice(() => pick(shape, term));
 
   const isKept = (choice: Choice) =>
     choice.member === undefined ||
@@ -338,7 +384,7 @@ export const createShapes = (
       return held === -1 ? heap.createUnknown(shape.type) : shape.constants[held];
     }
     if (shape.kind === "choice") {
-      const choice = createChoice(shape.members, term);
+      const choice = createChoice(shape, term);
       choices.push(choice);
       return choice;
     }
@@ -386,7 +432,7 @@ export const createShapes = (
     if (shape.kind === "choice") {
       const member = value instanceof Choice ? value.member : snapshots.copyValue(value);
       const index = shape.members.findIndex((inner) => inner.text === member?.text);
-      return formatCode(getPresent(getCodes(shape.members)[index]));
+      return formatCode(getPresent(getCodes(shape)[index]));
     }
     if (value instanceof Symbolic) return value.value;
     if (typeof value === "number") return getNumber(BigInt(value));
@@ -413,7 +459,8 @@ export const createShapes = (
   const getDomain = (shape: Shape): string => {
     if (shape.kind === "primitive") return DOMAINS[shape.type];
     if (shape.kind === "choice") {
-      return `{${getCodes(shape.members)
+      if (shape.isNumbered) return `0..${shape.members.length - 1}`;
+      return `{${getCodes(shape)
         .map((code) => formatCode(code).text)
         .join(", ")}}`;
     }
