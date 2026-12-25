@@ -769,6 +769,18 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       module === undefined
         ? undefined
         : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
+    if (
+      isRequire &&
+      named !== undefined &&
+      withNode?.isMissing === true &&
+      /\.[cm]?tsx?$/.test(containingFile) &&
+      typeScriptFile !== undefined &&
+      /\.[cm]?tsx?$/.test(typeScriptFile) &&
+      getProject(containingFile, system) !== undefined &&
+      getProject(typeScriptFile, system) !== undefined
+    ) {
+      return { file: typeScriptFile, isMissing: false, failure: undefined, isCheckedFile: false };
+    }
     const isPathMapped =
       named === undefined &&
       Object.keys(options.paths ?? {}).some((pattern) => {
