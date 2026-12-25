@@ -9653,5 +9653,85 @@
     "test": "webaudio/the-audio-api/the-pannernode-interface/panner-hrtf-negative-elevation.html",
     "subtest": "# AUDIT TASK RUNNER FINISHED: 1 out of 1 tasks were failed.",
     "reason": "This host has no measured head, so HRTF pans as equalpower does, which ignores elevation"
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"width\":{\"min\":100000000}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"width\":{\"max\":0}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"height\":{\"max\":0}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"frameRate\":{\"max\":0}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"width\":{\"max\":-1}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"height\":{\"max\":-1}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"frameRate\":{\"max\":-1}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"width\":{\"min\":100,\"max\":10}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"height\":{\"min\":100,\"max\":10}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-impossible-constraint.https.html",
+    "subtest": "getUserMedia({\"frameRate\":{\"min\":100,\"max\":10}}) must fail with OverconstrainedError",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/GUM-invalid-facing-mode.https.html",
+    "subtest": "Tests that setting an invalid facingMode constraint in getUserMedia fails",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/overconstrained_error.https.html",
+    "subtest": "Error of OverconstrainedError type inherit from DOMException",
+    "reason": "The test expects the name of the failed constraint. Media Capture and Streams (getUserMedia, Constraint Failure) gives an empty string until device information can be exposed, and this page has captured nothing yet."
+  },
+  {
+    "test": "mediacapture-streams/MediaStreamTrack-applyConstraints.https.html",
+    "subtest": "applyConstraints rejects long string ideal groupID",
+    "reason": "The test expects a TypeError for a long ideal groupId. Media Capture and Streams has no limit on the length of a constraint's string."
+  },
+  {
+    "test": "mediacapture-streams/MediaDevices-enumerateDevices.https.html",
+    "subtest": "mediaDevices.enumerateDevices() is working - after video capture",
+    "reason": "The test grants the microphone permission and expects that a camera capture leaves the microphone's deviceId empty. Media Capture and Streams (set the device information exposure) also exposes the microphone when its permission is granted."
+  },
+  {
+    "test": "audio-output/enumerateDevices-with-selectAudioOutput.https.html",
+    "subtest": "enumerateDevices() after selectAudioOutput()",
+    "reason": "The test expects one audio output. Audio Output Devices API adds a second entry, \"default\", for the system's default output."
+  },
+  {
+    "test": "webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html",
+    "subtest": "setSinkId() should fail with NotFoundError on an invalid device identifier.",
+    "reason": "The test expects a NotFoundError for an unknown sink. Web Audio (validating sinkId) rejects with a NotAllowedError."
   }
 ]

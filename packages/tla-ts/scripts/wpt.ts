@@ -177,6 +177,7 @@ const getSubstitution = (expression: string, url: URL | undefined, path: string,
       ["pathname", url.pathname],
     ]).get(keys[0]);
   }
+  if (name === "GET") return url?.searchParams.get(keys[0]) ?? "";
   if (name === "host") return HOST;
   if (name === "ports") return PORTS.get(keys[0])?.[Number(keys[1])];
   if (name === "domains") return `${domainToASCII(keys[0] ?? "")}.${HOST}`.replace(/^\./, "");
