@@ -2534,6 +2534,71 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("reuses the walk where a step replaces objects and closures with ones of the same shape", () => {
+    const getSource = (operator: string) =>
+      `const make = (count: number) => ({ count, inner: { half: count >> 1 }, list: [{ count }, { count: -count }], read: () => count });\nconst rows = Array.from({ length: 200 }, (_, index) => ({ index }));\nlet current = make(0);\nexport const tick = () => {\n  if (current.count < 4) current = make(current.count + 1);\n};\nexport const isMade = () =>\n  current.count ${operator} 4 &&\n  current.inner.half === current.count >> 1 &&\n  current.list[1].count === -current.count &&\n  current.read() === current.count &&\n  rows.every((row, index) => row.index === index);\n`;
+
+    it("agrees with Node", async () => {
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 5, 5]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 5, 5]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      const result = await checkModel(getSource("<="), "spec.ts", "compared");
+      expectCounts(result).toEqual(["deadlock", 5, 5]);
+      expect(result.fallbacks.map((fallback) => fallback[0])).toEqual([
+        "the start has no walk log",
+      ]);
+      expect(result.reused).toBeGreaterThan(0);
+    });
+  });
+
+  describe("walks the heap again where something else still reaches a replaced object", () => {
+    const getSource = (operator: string) =>
+      `let current = { count: 0 };\nconst holder = { kept: current };\nconst notes = new WeakMap<object, number>([[current, 0]]);\nexport const tick = () => {\n  if (current.count < 3) current = { count: current.count + 1 };\n};\nexport const keep = () => {\n  holder.kept = current;\n};\nexport const move = () => {\n  if (current.count < 3) {\n    current = { count: current.count + 1 };\n    holder.kept = current;\n    notes.set(current, current.count);\n  }\n};\nexport const isBehind = () =>\n  holder.kept.count ${operator} current.count && (notes.get(current) ?? current.count) === current.count;\n`;
+
+    it("agrees with Node", async () => {
+      expectCounts(await checkModel(getSource("<="))).toEqual(["success", 16, 35]);
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModel(getSource("<"))).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      const result = await checkModel(getSource("<="), "spec.ts", "compared");
+      expectCounts(result).toEqual(["success", 16, 35]);
+      expect(result.fallbacks.map((fallback) => fallback[0])).toContain(
+        "another node still holds a replaced node",
+      );
+      expect(result.reused).toBeGreaterThan(0);
+    });
+  });
+
+  describe("walks the heap again where a copy replaces a template's strings", () => {
+    const getSource = (text: string) =>
+      `const tagged = (parts: TemplateStringsArray): readonly string[] => parts;\nconst site = () => tagged\`one\`;\nlet kept = site();\nexport const copy = () => {\n  kept = Object.assign(["one"], { raw: ["one"] });\n};\nexport const restore = () => {\n  kept = site();\n};\nexport const isOne = () => kept[0] === "one" && site()[0] === "${text}";\n`;
+
+    it("agrees with Node", async () => {
+      expectCounts(await checkModel(getSource("one"))).toEqual(["success", 2, 5]);
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModel(getSource("two"))).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      const result = await checkModel(getSource("one"), "spec.ts", "compared");
+      expectCounts(result).toEqual(["success", 2, 5]);
+      expect(result.fallbacks.map((fallback) => fallback[0])).toContain(
+        "a root holds a replaced node",
+      );
+    });
+  });
+
   describe("checks a function named as one of the runtime's operators", () => {
     const getSource = (thrown: number) =>
       `export function BigInt(n: 0 | 1) {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n;\n}\n`;
