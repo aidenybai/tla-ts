@@ -19,6 +19,8 @@ jobs:
       contents: write
       pull-requests: write
       id-token: write
+    outputs:
+      has-current-snapshot: ${{ steps.snapshot.outputs.is-current }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
@@ -56,10 +58,24 @@ jobs:
           (cd packages/tla-ts && npm pkg set name=tla-ts)
           pnpm publish --recursive --no-git-checks --access public
 
+      # GitHub lists at most 300 files of a comparison.
+      - name: Compare with the last @dev snapshot
+        id: snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNPUBLISHED: '^(docs/|\.changeset/|packages/(conformance|website|lint-plugin)/|packages/tla-ts/(tests|benchmarks)/)'
+        run: |
+          if snapshot=$(npm view tla-ts@dev version) &&
+            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/${snapshot##*-dev.}...$GITHUB_SHA" --jq '.files[] | .filename, (.previous_filename // empty)') &&
+            [ "$(wc -l <<< "$files")" -lt 300 ] &&
+            ! grep -qvE "$UNPUBLISHED" <<< "$files"; then
+            echo "is-current=true" >> "$GITHUB_OUTPUT"
+          fi
+
   publish-dev:
     name: Publish @dev snapshot
     needs: publish
-    if: ${{ !cancelled() && needs.publish.result != 'failure' }}
+    if: ${{ !cancelled() && needs.publish.result != 'failure' && needs.publish.outputs.has-current-snapshot != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
