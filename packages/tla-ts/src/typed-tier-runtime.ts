@@ -216,7 +216,7 @@ export const ATOM_BASE = 2 ** 32;
 export const MAXIMUM_SUBSET_BASE = 20;
 export const MAXIMUM_SELECTION_BITS = 30;
 export const MAXIMUM_MOVES_PER_ELEMENT = 8;
-export const MAXIMUM_SEQUENCES = 1 << 20;
+const MAXIMUM_LISTED_VALUES = 1 << 20;
 export const MASK_BITS = 31;
 export const MAXIMUM_INTEGER = 2147483647;
 export const MINIMUM_INTEGER = -2147483648;
@@ -275,6 +275,9 @@ export const configureTypedTierRuntime = (hooks: {
   activeCombineExtensions = hooks.combineExtensions;
   activeGetSetHeaderExtension = hooks.getSetHeaderExtension;
 };
+
+export const getMaximumListedValues = () =>
+  Math.min(MAXIMUM_LISTED_VALUES, activeGetMaximumSetSize());
 
 const invertBits = (value: number) => ~value & (0x7fffffff >> (Math.clz32(value) - 1));
 const shiftRight = (value: number, shift: number) => (value >>> shift) | 0;
@@ -1481,8 +1484,7 @@ export const HELPERS = {
   odometer: (elements: Plain[], low: number, high: number) => {
     const length = Math.max(0, high - low + 1);
     if ((length > 0 && low !== 1) || length > MAXIMUM_ARRAY_LENGTH) throw DEOPT;
-    if (elements.length ** length > Math.min(MAXIMUM_SEQUENCES, activeGetMaximumSetSize()))
-      throw DEOPT;
+    if (elements.length ** length > getMaximumListedValues()) throw DEOPT;
     return length > 0 && elements.length === 0 ? undefined : new Int32Array(length);
   },
   pick: (elements: Plain[], positions: Int32Array) => {
@@ -1564,7 +1566,7 @@ export const HELPERS = {
   isSubsetOfInterval: (elements: number[], low: number, high: number) =>
     elements.length === 0 || (elements[0] >= low && elements[elements.length - 1] <= high),
   interval: (low: number, high: number) => {
-    if (high - low + 1 > activeGetMaximumSetSize()) throw DEOPT;
+    if (high - low + 1 > getMaximumListedValues()) throw DEOPT;
     return Array.from({ length: Math.max(0, high - low + 1) }, (_value, index) => low + index);
   },
   index: (index: Int32Array, offset: number) =>
