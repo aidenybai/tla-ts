@@ -244,6 +244,13 @@ const isPattern = (declaration: ts.VariableDeclaration) =>
   ts.isRegularExpressionLiteral(declaration.initializer) &&
   !/[gy][a-z]*$/.test(declaration.initializer.text);
 
+export const isMatching = (node: ts.Node): boolean =>
+  ts.isRegularExpressionLiteral(node) ||
+  (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly !== true) ||
+  (ts.isPropertyAccessExpression(node) &&
+    ["match", "matchAll", "search"].includes(node.name.text)) ||
+  (forEachChild(node, isMatching) ?? false);
+
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
   const imported = new Set<string>();
   const functions = new Set<string>();

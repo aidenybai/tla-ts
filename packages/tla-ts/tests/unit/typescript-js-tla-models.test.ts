@@ -115,9 +115,9 @@ const worker = new Worker(
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
       // bail gives what JS.tla's gives.
-      ).replace(/^StepEnd\\(s\\) == LowerModel\\(WithoutMatch\\(s\\)\\)$/m, (line) =>
+      ).replace(/^StepEnd\\(s\\) == LowerModel\\((s|WithoutMatch\\(s\\))\\)$/m, (line, state) =>
         spec.mode === "lowered"
-          ? "StepEnd(s) == LET m == LowerModel(WithoutMatch(s)) IN IF CanonicalState(ModelState(m)) = CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]) THEN m ELSE Assert(FALSE, \\"the lowered state materializes to another state\\")"
+          ? "StepEnd(s) == LET m == LowerModel(" + state + ") IN IF CanonicalState(ModelState(m)) = CanonicalState([" + state + " EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]) THEN m ELSE Assert(FALSE, \\"the lowered state materializes to another state\\")"
           : line,
       ).replace(/IF n\\.type = "bail" THEN (\\w+)\\(a\\) ELSE (IF n\\.w THEN \\{n\\.m\\} ELSE \\{\\}|n\\.v = True|TRUE)$/gm, (line, jsTla, native) =>
         spec.mode === "native"
@@ -5900,8 +5900,8 @@ export const small = () => count < 2;
 
     it("tells a caught step whose changes get lost", async () => {
       const result = await checkModel(source, "spec.ts", "canonical", [
-        "StepEnd(s) == LowerModel(WithoutMatch(s))",
-        'StepEnd(s) == [LowerModel(WithoutMatch(s)) EXCEPT !.done = [type |-> "larray", elems |-> <<>>]]',
+        "StepEnd(s) == LowerModel(s)",
+        'StepEnd(s) == [LowerModel(s) EXCEPT !.done = [type |-> "larray", elems |-> <<>>]]',
       ]);
       expect(result.message).toBeUndefined();
       expectCounts(result).not.toEqual(await checkInNode());
@@ -9951,7 +9951,7 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       expect(explored.error).toBeUndefined();
       for (const mode of ["native", "lowered"] as const) {
         const result = await checkModel(source, "spec.ts", mode);
-        expect(result.code.match(/\\in ApplyTo\((Native)?Step(?=\d)/g)).toEqual([
+        expect(result.code?.match(/\\in ApplyTo\((Native)?Step(?=\d)/g)).toEqual([
           "\\in ApplyTo(NativeStep",
           "\\in ApplyTo(Step",
         ]);
