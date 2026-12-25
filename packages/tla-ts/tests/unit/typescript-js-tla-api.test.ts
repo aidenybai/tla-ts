@@ -494,6 +494,65 @@ export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
     });
   });
 
+  describe("with an edited config", () => {
+    const STOP = {
+      status: "error",
+      message: expect.stringContaining(
+        "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+      ),
+    };
+    const getEditedOutcome = (source: string, config?: TextEdit) =>
+      getOutcome(source, "seats.ts", false, true, undefined, false, undefined, { config });
+
+    it.each<[string, TextEdit, object]>([
+      [
+        "still violates the invariant after a comment",
+        ["ALIAS ModelAlias\n", "ALIAS ModelAlias\n\\* mine\n"],
+        { status: "invariant-violation", name: "isFree" },
+      ],
+      [
+        "leaves out an invariant that the config leaves out",
+        ["INVARIANT isFree\n", ""],
+        { status: "success", distinctStates: 19 },
+      ],
+      [
+        "violates an invariant that the config adds",
+        ["INVARIANT isFree\n", "INVARIANT Init\n"],
+        { status: "invariant-violation", name: "Init" },
+      ],
+      ["stops where the config changes a constant", ["TsNull = Null", "TsNull = 1"], STOP],
+    ])("%s", async (_title, edit, expected) => {
+      expect(await getEditedOutcome(getSource(2), edit)).toMatchObject(expected);
+    });
+
+    describe("of a model checked up to permutations", () => {
+      const symmetric = `/** @symmetric */
+type User = "u1" | "u2" | "u3";
+interface Entry { user: User; count: number }
+const box: { entries: Entry[]; held: Entry | null } = { entries: [], held: null };
+export const add = (user: User) => {
+  if (box.entries.length < 2) box.entries.push({ user, count: 0 });
+};
+export const hold = () => {
+  if (box.entries.length > 0) box.held = box.entries[0];
+};
+export const isShort = () => box.entries.length < 3;
+`;
+
+      it.each<[string, TextEdit | undefined, object]>([
+        ["finishes as compiled", undefined, { status: "success", distinctStates: 7 }],
+        [
+          "finishes without an invariant",
+          ["INVARIANT isShort\n", ""],
+          { status: "success", distinctStates: 7 },
+        ],
+        ["stops without its symmetry", ["SYMMETRY SymmetricPerms\n", ""], STOP],
+      ])("%s", async (_title, edit, expected) => {
+        expect(await getEditedOutcome(symmetric, edit)).toMatchObject(expected);
+      });
+    });
+  });
+
   describe("with a refinement", () => {
     const getRefinedOutcome = (module?: SpecEdit["module"]) =>
       getOutcome(
