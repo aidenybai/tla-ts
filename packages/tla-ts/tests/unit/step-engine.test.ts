@@ -5204,6 +5204,37 @@ export const tick = (n: 0 | 1) => {
   });
 });
 
+describe("resets every variable that one statement declares natively", () => {
+  const source = `let log = "";
+export const run = () => {
+  let found = "";
+  for (let pass = 0; pass < 2; pass++) {
+    try {
+      found += first;
+    } catch {
+      found += "f";
+    }
+    try {
+      found += second;
+    } catch {
+      found += "s";
+    }
+    const first = 1,
+      second = 2;
+    found += first + second;
+  }
+  log = found;
+};
+export const isRight = () => log === "" || log === "fs3fs3";`;
+
+  it("agrees with JS.tla on a variable read before its declaration on a second pass", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("restores the frame an inlined child saves natively", () => {
   const getSource = (most: number) =>
     `let count = 0;
