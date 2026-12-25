@@ -7650,6 +7650,23 @@ export const small = () => count < 2;
       };
       export const isSeen = () => game.last === game.rows[0].score;
     `;
+    const NOTES = `
+      interface Note { id: number; tags: string[] }
+      interface Notes { list: Note[]; turn: number }
+      interface Action { type: "add" | "tag" | "turn"; id?: number }
+      const reduce = (current: Notes = { list: [], turn: 0 }, { type, id = 2 }: Action, size = current.list.length): Notes =>
+        type === "add"
+          ? size < 2 ? { ...current, list: [...current.list, { id, tags: [] }] } : current
+          : type === "tag"
+            ? { ...current, list: current.list.map((note) => (note.id === id && note.tags.length < 1 ? { ...note, tags: [...note.tags, "x"] } : note)) }
+            : { ...current, turn: (current.turn + 1) % 3 };
+      let notes = reduce(undefined, { type: "turn" });
+      export const add = (id: 0 | 1) => { notes = reduce(notes, { type: "add", id }); };
+      export const addLast = () => { notes = reduce(notes, { type: "add" }); };
+      export const tag = (id: 0 | 1) => { notes = reduce(notes, { type: "tag", id }); };
+      export const turn = () => { notes = reduce(notes, { type: "turn" }); };
+      export const isBounded = () => notes.list.every((note) => note.tags.length <= 1);
+    `;
     const SAVED = `
       interface State { cards: { votes: number }[]; turn: number }
       let state: State = { cards: [{ votes: 0 }], turn: 0 };
@@ -7670,6 +7687,7 @@ export const small = () => count < 2;
       ["a cart", CART, ["add", "remove", "coupon", "pay"]],
       ["reducers that call reducers", BOARD, ["play"]],
       ["a reducer that writes into its copy", GAME, []],
+      ["a reducer with default parameters", NOTES, ["add", "addLast", "tag", "turn"]],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
@@ -7690,6 +7708,10 @@ export const small = () => count < 2;
         "IF o.keys = <<>> THEN o\n",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("moves the parts of a state into a parameter with a default", async () => {
+      expect((await checkModel(NOTES)).code).toMatch(/^Native\d+Moves0_1\(/m);
     });
 
     it("stops where the result is stored in one branch and kept elsewhere in another", async () => {
