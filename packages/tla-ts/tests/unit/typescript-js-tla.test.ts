@@ -2299,7 +2299,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       },
     );
 
-    it.each(["3n ** 1000001n", "4n ** 1000000n"])(
+    it.each(["3n ** 1300000n", "4n ** 1000000n"])(
       "stops at %s, which Node computes",
       async (expression) => {
         const source = `
