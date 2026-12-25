@@ -3064,7 +3064,6 @@ const searchStates = (
     !hasPostconditions &&
     !options.isContinued &&
     config.properties.length === 0 &&
-    (options.moduleOperators ?? []).length === 0 &&
     (options.runtimeInvariants ?? []).length === 0 &&
     config.periodic === undefined
       ? COUNTER_TRIES

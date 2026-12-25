@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll } from "vite-plus/test";
 import type { CheckOptions, EndlessCounter } from "../../src/check";
+import type { CliSettings } from "../../src/search";
 
 export interface EngineResult {
   status: string;
@@ -26,10 +27,10 @@ export interface EngineResult {
 
 export type Mode = "default" | "off" | "on" | "differential" | "differential-nested";
 
-export interface CheckSettings extends Pick<
-  CheckOptions,
-  "coverage" | "dump" | "isContinued" | "maxStoredValues"
-> {
+export interface CheckSettings
+  extends
+    Pick<CheckOptions, "coverage" | "dump" | "isContinued" | "maxStoredValues">,
+    Pick<CliSettings, "runtimeInvariants"> {
   /** Lines to add to the model's configuration. */
   config?: string;
   /** False where a call may throw an error that isn't a fault, as without -strictThrows. */
