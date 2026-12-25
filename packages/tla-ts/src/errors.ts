@@ -343,6 +343,13 @@ export class TlaStepEngineFallback extends TlaError {
   }
 }
 
+export class TlaStepEngineSuspensionError extends TlaError {
+  constructor(operator: string) {
+    super(`The step engine would run ${operator}, which can suspend, as if it can't`);
+    this.name = "TlaStepEngineSuspensionError";
+  }
+}
+
 export class TlaStepEngineDifferenceError extends TlaError {
   constructor(message: string) {
     super(message);
@@ -556,6 +563,24 @@ export class TlaTypeScriptError extends TlaError {
         : `${sourceFile.fileName}:${position.line + 1}:${position.character + 1} ${message}`,
     );
     this.name = "TlaTypeScriptError";
+  }
+}
+
+export class TlaTakenNameError extends TlaTypeScriptError {
+  taken: string;
+
+  constructor(taken: string, reason: string) {
+    super(`tla-ts can't name ${taken} in TLA+, which ${reason}`);
+    this.name = "TlaTypeScriptError";
+    this.taken = taken;
+  }
+}
+
+export class TlaComparisonError extends TlaTypeScriptError {
+  constructor(message: string, node?: ts.Node) {
+    super(message, node);
+    this.name = "TlaComparisonError";
+    setExitCode(this, EXIT_STATUS.specEvaluationFailure);
   }
 }
 

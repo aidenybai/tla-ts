@@ -66,6 +66,43 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
       "new_Box_1",
     ]);
   });
+
+  it.each([
+    [
+      "that differs only in the names it binds",
+      "constructor(readonly value: T)",
+      ["boolean", "unknown", "unknown"],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "with a record field that has the name of a variable it binds",
+      "constructor(readonly value: Record<string, T>)",
+      ["boolean", "boolean"],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "with a string that has the name of a variable it binds",
+      "constructor(readonly value: T)",
+      ["boolean", '{ name: "index"; value: unknown }', '{ name: "index"; value: unknown }'],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "of arrays, whose lengths it bounds by a variable",
+      "constructor(readonly value: T)",
+      ["number[]", "number[]", "boolean[]"],
+      ["new_Box", "new_Box_1"],
+    ],
+  ])("names a field for a domain %s", (_title, member, types, fields) => {
+    const uses = types.map(
+      (type, index) => `export const read${index} = (box: Box<${type}>) => box.value;`,
+    );
+    const frame = frameModel(
+      `export class Box<T> { ${member} {} }\n${uses.join("\n")}\n`,
+      "/project/box.ts",
+    );
+    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    expect([...frame.constructors.keys()]).toEqual(fields);
+  });
 });
 
 describe("call no function that tells a missing optional argument from undefined", () => {
@@ -87,5 +124,123 @@ export const safe = () => !missed;
 
   it("calls a function that reads arguments and takes no optional parameter", () => {
     expect(frameModel(getSource("value: boolean"), "/project/optional.ts").notes).toEqual([]);
+  });
+});
+
+describe("note a collection whose values no call tries", () => {
+  const getNotes = (source: string) => frameModel(source, "/project/tested.ts").notes;
+
+  it.each([
+    [
+      "a Map's keys",
+      `const known = new Map([["x7", { count: 0 }]]);
+export const bump = (id: string) => { if (known.has(id)) return 1; return 0; };`,
+      "it tries only what a Set or an array holds",
+    ],
+    [
+      "a WeakSet",
+      `const known = new WeakSet<object>();
+export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
+      "it tries only what a Set or an array holds",
+    ],
+    [
+      "a Set that the function makes",
+      `export const bump = (id: string) => { const known = new Set(["x7"]); return known.has(id); };`,
+      "only the function can read it",
+    ],
+    [
+      "a Set that holds other types",
+      `const known = new Set<string | number>(["x7", 7]);
+export const bump = (id: string) => known.has(id);`,
+      "it can hold values that id can't take",
+    ],
+  ])("notes %s", (_title, source, reason) => {
+    expect(getNotes(source)).toContain(
+      `tla-ts doesn't call bump with the values that known holds as id: ${reason}`,
+    );
+  });
+
+  it.each([
+    ["a Set", 'new Set(["x7"])', "has"],
+    ["an array", '["x7"]', "includes"],
+    ["a string", '"x7"', "includes"],
+  ])("notes nothing for %s", (_title, known, method) => {
+    expect(
+      getNotes(`const known = ${known};\nexport const bump = (id: string) => known.${method}(id);`),
+    ).toEqual([]);
+  });
+});
+
+describe("note the methods of a returned object, which no call reaches", () => {
+  const getFrame = (source: string) => {
+    const frame = frameModel(source, "/project/factory.ts");
+    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    return frame;
+  };
+  const counter = `() => {
+  let count = 0;
+  return { add() { count += 1; }, read: () => count, label: "count" };
+};`;
+
+  it.each([
+    ["an object", `export const create = ${counter}`, "add, read"],
+    [
+      "an object that a promise gives",
+      "export const create = async () => ({ send() {} });",
+      "send",
+    ],
+    [
+      "an instance of a class that the file doesn't export",
+      "class Counter {\n  count = 0;\n  add() { this.count += 1; }\n  private reset() {}\n}\nexport const create = () => new Counter();",
+      "add",
+    ],
+    [
+      "an object that a helper makes",
+      "const make = () => ({ add() {} });\nexport const create = () => make();",
+      "add",
+    ],
+  ])("notes %s", (_title, source, methods) => {
+    const frame = getFrame(source);
+    expect(frame.notes).toEqual([
+      `tla-ts calls create, but not the methods of what it returns: ${methods}`,
+    ]);
+  });
+
+  it.each([
+    ["a record with no functions", "export const create = () => ({ x: 0, y: 0 });"],
+    ["an array and a Map", "export const create = () => [new Map([[1, 2]])];"],
+    [
+      "an object that the file's own model calls",
+      `export const create = ${counter}
+const counter = create();
+export const add = () => { if (counter.read() < 2) counter.add(); };`,
+    ],
+    [
+      "an object that another export calls",
+      `export const create = ${counter}
+export const run = () => { const counter = create(); counter.add(); return counter.read(); };`,
+    ],
+  ])("notes nothing for %s", (_title, source) => {
+    const frame = getFrame(source);
+    expect(frame.notes).toEqual([]);
+  });
+
+  it("notes a factory that only another factory calls", () => {
+    const frame = getFrame(
+      `export const create = ${counter}\nexport const pair = () => ({ first: create(), read() { return 1; } });`,
+    );
+    expect(frame.notes).toEqual([
+      "tla-ts calls create, but not the methods of what it returns: add, read",
+      "tla-ts calls pair, but not the methods of what it returns: read",
+    ]);
+  });
+
+  it("notes a factory beside a model with state, which the check explores", () => {
+    const frame = getFrame(
+      "let total = 0;\nexport const add = () => { if (total < 2) total += 1; };\nexport const create = () => ({ read: () => total });",
+    );
+    expect(frame.notes).toEqual([
+      "tla-ts calls create, but not the methods of what it returns: read",
+    ]);
   });
 });

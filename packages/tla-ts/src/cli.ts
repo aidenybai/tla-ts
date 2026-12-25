@@ -106,7 +106,7 @@ const getWrite =
 void import("./cli/shared").then(async (shared) => {
   const args = process.argv.slice(2);
   const isProgram =
-    args.some(shared.isProgramArgument) ||
+    shared.isProgramRun(args) ||
     (args.some(shared.isService) && (await import("./cli/java-launch")).isServiceChecked(args));
   const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
   if (isMain) process.on("uncaughtException", reportCrash);

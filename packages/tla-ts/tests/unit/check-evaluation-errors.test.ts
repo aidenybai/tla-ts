@@ -2073,6 +2073,15 @@ describe("evaluation errors match TLC", () => {
         "line 7, col 32 to line 7, col 39 of module M",
       ],
     ],
+    [
+      '<<1, [{1, "a"} -> {}]>>',
+      'Attempted to compare string "a" with non-string:\n1',
+      [
+        "line 7, col 27 to line 7, col 49 of module M",
+        "line 7, col 32 to line 7, col 47 of module M",
+        "line 7, col 33 to line 7, col 40 of module M",
+      ],
+    ],
   ])(
     "fails on the successor %s, whose set can't be sorted, under a VIEW that leaves the set out, as TLCStateMut#fingerPrint deep-normalizes a state first",
     async (value, reason, sources) => {
@@ -4319,6 +4328,19 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ['[{} -> {1, "a"}]', 'string "a" with non-string:\n1'],
+    ['[{1, "a"} -> {}]', 'string "a" with non-string:\n1'],
+    ['{1, "a"} \\X {}', 'string "a" with non-string:\n1'],
+    ['[f : {1, "a"}, g : {}]', 'string "a" with non-string:\n1'],
+    ['SUBSET {{2, "b"}, {1, "a"}}', 'string "b" with non-string:\n2'],
+  ])("sorts every set in %s before TLCFP fingerprints it, like TLC", async (set, comparison) => {
+    const result = await checkModule(`T == INSTANCE TLCExt\nASSUME T!TLCFP(${set}) = 0`);
+    expect(result.violation?.message).toBe(
+      `Attempted to apply the operator overridden by the Java method\npublic static synchronized tlc2.value.impl.IntValue tlc2.module.TLCExt.tlcFingerprint(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare ${comparison}`,
+    );
+  });
+
+  it.each([
     ["1.7.4" as const, "Append(v, s)"],
     [undefined, "Append(s, v)"],
   ])("words a failed Append like TLC %s", async (version, form) => {
@@ -5451,6 +5473,31 @@ describe("evaluation errors match TLC", () => {
       expect((await checkModule(`ASSUME ${expression}`)).violation?.message).toBe(message);
     },
   );
+
+  it.each([
+    "Cardinality({[f |-> S], [f |-> {7}]}) = 2",
+    "Cardinality({[f |-> [g |-> S]], [f |-> [g |-> {7}]]}) = 2",
+    "Cardinality({(S :> 1), ({7} :> 1)}) = 2",
+    "Cardinality({<<S, 1>>, <<{0, 2}, 1>>, <<{0, 2}, 1>>}) = 1",
+    "Cardinality(SUBSET {[f |-> S], [f |-> {7}]}) = 4",
+    "{[f |-> 1, g |-> S], [f |-> 1, g |-> {7}]} # {}",
+    "(CHOOSE member \\in {S, {7}} : TRUE) # {}",
+    "(CHOOSE member \\in {[f |-> S], [f |-> {7}]} : TRUE).f # {}",
+  ])("sorts the sets that TLC's ValueVec#sort compares in %s", async (expression) => {
+    const result = await checkModule(`ASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S`);
+    expect(result.violation?.message).toBe('Attempted to compare string "b" with non-string:\n2');
+  });
+
+  it("normalizes a record set that TLC's ValueVec#sort compares with another", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nCONSTANTS m1, m2\nASSUME Cardinality({<<0, [a : {(m2 :> 1 @@ m1 :> 0)}, b : {1, 0}]>>, <<0, [a : {"p", "q"}, b : {1}]>>}) = 2\n====',
+      config: "CONSTANTS m1 = m1 m2 = m2",
+    });
+    expect(result.violation?.message).toBe(
+      'Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare string "p" with non-string:\n(m1 :> 0 @@ m2 :> 1)',
+    );
+  });
 
   it.each([
     ["TLCEval([a |-> [n \\in {1, 2} |-> PrintT(n)]]).a[1]", ["1", "2"], undefined],
@@ -10700,4 +10747,60 @@ describe("evaluation errors match TLC", () => {
       'Attempted to check if the value:\n"a"\nis in the integer interval 0..3',
     ]);
   });
+
+  it("replays a specification the configuration replaces with a constant, as TLC's defns holds the substitute's definition", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\nSpec == x = 0 /\\ [][x' = x]_x\nPair == <<1, 0>>\n====",
+      config: "SPECIFICATION Spec\nCONSTANT Spec <- Pair",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found <<1, 0>>.\nline 4, col 9 to line 4, col 16 of module M",
+      ["Line 4, column 9 to line 4, column 16 in M"],
+    ]);
+  });
+
+  it.each<[string, string, string, string[] | undefined]>([
+    [
+      'C = {m1, "s"}',
+      "x \\in SUBSET C",
+      'Evaluating invariant Inv failed.\nAttempted to check equality of string "s" with non-string:\n[a |-> 1]',
+      undefined,
+    ],
+    [
+      "C = {m1, 2, 1}",
+      "x \\subseteq UNION {C, {}}",
+      "Evaluating invariant Inv failed.\nAttempted to check equality of integer 2 with non-integer:\n[a |-> 1]",
+      undefined,
+    ],
+    [
+      'C = [M]{m1, "s"}',
+      "x \\in SUBSET C",
+      'Evaluating invariant Inv failed.\nAttempted to check equality of string "s" with non-string:\n[a |-> 1]',
+      undefined,
+    ],
+    [
+      'C = [M]{1, "s"}',
+      "x \\in SUBSET {v \\in C : v = v}",
+      'Attempted to compare string "s" with non-string:\n1',
+      [
+        "Line 6, column 9 to line 6, column 14 in M",
+        "Line 8, column 8 to line 8, column 37 in M",
+        "Line 8, column 14 to line 8, column 37 in M",
+        "Line 8, column 21 to line 8, column 37 in M",
+      ],
+    ],
+  ])(
+    "reports the set that CONSTANT %s gives a definition unsorted and without a source in %s, as TLC does",
+    async (assignment, invariant, message, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT m1\nC == {5}\nVARIABLE x\nInit == x = {}\nNext == x' = {[a |-> 1]}\nInv == ${invariant}\n====`,
+        config: `CONSTANTS\nm1 = m1\n${assignment}\nINIT Init\nNEXT Next\nINVARIANT Inv`,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint === undefined ? formatCallStackLines(result) : undefined,
+      ]).toEqual([message, callStack]);
+    },
+  );
 });

@@ -1214,14 +1214,18 @@ const TEXTS = ${JSON.stringify(TEXTS)};
 
 const NUMBERS = ${JSON.stringify(NUMBERS)};
 
+const UNLISTED = ["color", "date", "datetime-local", "file", "month", "range", "time", "week"];
+
 export const getEvents = () =>
   getRendered().flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
-    if (element.hasAttribute("disabled")) return [];
+    const type = element.tagName === "INPUT" ? element.type : "";
+    if (element.hasAttribute("disabled") || type === "hidden") return [];
+    if (UNLISTED.includes(type)) return [["stop", label, type]];
     const isTyped =
       element.tagName === "TEXTAREA" ||
       (element.tagName === "INPUT" &&
-        !["button", "checkbox", "radio", "reset", "submit"].includes(element.type));
+        !["button", "checkbox", "image", "radio", "reset", "submit"].includes(type));
     const values =
       element.tagName === "SELECT"
         ? getElements(element).flatMap((option) =>
@@ -1231,7 +1235,7 @@ export const getEvents = () =>
           )
         : !isTyped
           ? []
-          : element.tagName === "INPUT" && element.type === "number"
+          : type === "number"
             ? NUMBERS
             : TEXTS;
     return [

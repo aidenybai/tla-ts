@@ -411,7 +411,7 @@ const checkSpec = async (
     return "heap";
   };
   const getScriptExit = (message: string) => {
-    const nodeExit = getNodeExit?.(message);
+    const nodeExit = getNodeExit?.(message, compiled?.importedLines);
     if (nodeExit === undefined) return undefined;
     process.stderr.write(nodeExit.stderr);
     printFinished();
@@ -452,7 +452,8 @@ const checkSpec = async (
     if (exitCode !== EXIT_STATUS.abort) printFinished();
     return exitCode;
   };
-  const readConfig = (programConfig: string | undefined) => {
+  const readConfig = () => {
+    const programConfig = compiled?.config;
     try {
       const read = parseConfig(
         args.configPath === undefined && programConfig !== undefined
@@ -482,7 +483,7 @@ const checkSpec = async (
       return error;
     }
   };
-  const config = readConfig(compiled?.config);
+  const config = readConfig();
   if (config instanceof TlaConfigError && version === "1.7.4") {
     printer.print(
       MESSAGE_CODE.general,
@@ -606,12 +607,10 @@ const checkSpec = async (
           : undefined;
       const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
         markAcceptedCompiledSpec(input.preparedModules, input.source, input.config);
-        const learnedConfig = readConfig(input.config);
-        if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
         return {
           source: input.source,
-          config: learnedConfig,
+          config: input.config,
           loadModule: (name) =>
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
@@ -1048,6 +1047,31 @@ export const checkSpecs = async (
             );
             if (held !== undefined) keepHeldOutput(held);
           }
+          if (path.endsWith(".tla.ts")) {
+            const contracts = await import("./contracts");
+            if (contracts.isLanguageFile(path)) {
+              if (held !== undefined) releaseHeldOutput(held);
+              const program = contracts.readLanguageFile(path);
+              if ((await import("../contracts/program")).isContractProgram(program)) {
+                return contracts.checkContracts(program, parsed.workers);
+              }
+              return contracts.checkSpecification(
+                program,
+                parsed.configPath ?? path.replace(/\.tla\.ts$/, ".cfg"),
+                async (specPath) =>
+                  Number(
+                    await checkSpec(
+                      specPath,
+                      { ...drawSeeds(parsed, 1), isTraceSpecDisabled: true },
+                      dump,
+                      java,
+                      printer,
+                      undefined,
+                    ),
+                  ),
+              );
+            }
+          }
           if (
             isService(path) &&
             (parsed.mode !== "model-check" || parsed.dfidDepth !== undefined)
@@ -1088,11 +1112,6 @@ export const checkSpecs = async (
             ) {
               releaseHeldOutput(held);
             }
-            const runtimeNote =
-              path === programPaths[0]
-                ? (await (await import("../compile")).getJsTlaRuntime()).note
-                : undefined;
-            if (runtimeNote !== undefined) console.error(runtimeNote);
             if (compiled?.callLimit !== undefined) {
               console.error(
                 `tla-ts starts at most ${compiled.callLimit} ${compiled.callLimit === 1 ? "call" : "calls"} of each function at once`,
