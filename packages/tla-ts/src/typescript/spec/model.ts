@@ -1111,7 +1111,8 @@ const planModel = (
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
   const allGlobals = getRuntimeAllGlobals(runtime);
-  const globalUse = getFileGlobalUse(file, (name) => allGlobals.has(name));
+  const ownFile = text === compiled ? file : parseFile(fileName, compiled);
+  const globalUse = getFileGlobalUse(ownFile, (name) => allGlobals.has(name));
   const isUsingHostGlobals =
     hostGlobals.some(
       (name) =>
