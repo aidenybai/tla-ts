@@ -794,6 +794,10 @@ export const buildDomDefinitions = (tables: DomTables): CodeDefinition[] => {
   ];
 };
 
+export const TEXTS = ["", "a", "b"];
+
+export const NUMBERS = ["", "0", "1"];
+
 export const DOM_MODEL = `const setOwn = (object, fields) => {
   for (const key of Object.keys(fields)) {
     Reflect.defineProperty(object, key, { value: fields[key], writable: true, enumerable: true, configurable: true });
@@ -1206,7 +1210,9 @@ const followLink = (link, isActivated) => {
   else if (!isFragment) navigation = ["follow", href];
 };
 
-const CHANGED = ["", "a", "b"];
+const TEXTS = ${JSON.stringify(TEXTS)};
+
+const NUMBERS = ${JSON.stringify(NUMBERS)};
 
 export const getEvents = () =>
   getRendered().flatMap((element, index) => {
@@ -1223,9 +1229,11 @@ export const getEvents = () =>
               ? [option.getAttribute("value") ?? option.textContent.replace(/[\\t\\n\\f\\r ]+/g, " ").replace(/^ | $/g, "")]
               : [],
           )
-        : isTyped
-          ? CHANGED
-          : [];
+        : !isTyped
+          ? []
+          : element.tagName === "INPUT" && element.type === "number"
+            ? NUMBERS
+            : TEXTS;
     return [
       ["click", label, ""],
       ...(element.tagName === "FORM" ? [["submit", label, ""]] : []),
