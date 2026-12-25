@@ -84,6 +84,7 @@ const MUTATORS = new Set([
   "unshift",
   "splice",
   "reverse",
+  "sort",
   "add",
   "delete",
   "set",
@@ -148,7 +149,15 @@ const PRIMITIVE_METHODS = new Set([
   "some",
 ]);
 
+const KEEPING_METHODS = new Set(["filter", "slice"]);
+const ORDERING_METHODS = new Set(["reverse", "sort"]);
+const ORDERED_COPIES = new Map([
+  ["toReversed", "reverse"],
+  ["toSorted", "sort"],
+]);
+
 const READING_METHODS = new Set([
+  ...ORDERED_COPIES.keys(),
   "reduce",
   "concat",
   "every",
@@ -1278,6 +1287,21 @@ export const getNativeFunctions = (
     return text;
   };
 
+  const compileOrdering = (
+    method: string,
+    args: readonly ts.Expression[],
+    scope: Scope,
+  ): ((list: string) => string) | undefined => {
+    if (method === "reverse") {
+      return args.length === 0 ? (list) => `LMethod(${list}, "reverse", <<>>).v` : undefined;
+    }
+    if (args.length > 1) return undefined;
+    const order = args.length === 0 ? "string" : getComparatorOrder(args[0]);
+    if (order !== undefined) return (list) => `LSort(${list}, "${order}")`;
+    const comparator = compileCallback(args[0], scope, false);
+    return comparator && ((list) => `LSortBy(${list}, ${comparator.text})`);
+  };
+
   const compileCall = (node: ts.CallExpression, scope: Scope): Value | undefined => {
     const callee = getCallee(node.expression, scope);
     if (callee !== undefined) {
@@ -1448,7 +1472,7 @@ export const getNativeFunctions = (
       if (iterating !== undefined || method === "slice") {
         const iterator = compileIterator(node.expression.expression, scope);
         if (iterator !== undefined && (method === "filter" || method === "map")) return undefined;
-        const isKeeping = method === "filter" || method === "slice";
+        const isKeeping = KEEPING_METHODS.has(method);
         const receiver =
           iterator ??
           (isKeeping
@@ -1518,28 +1542,17 @@ export const getNativeFunctions = (
               scope,
             );
       }
-      if (method === "sort") {
+      const copied = ORDERED_COPIES.get(method);
+      if (copied !== undefined || ORDERING_METHODS.has(method)) {
         const receiver = compileSource(node.expression.expression, scope);
-        const order =
-          node.arguments.length === 0 ? "string" : getComparatorOrder(node.arguments[0]);
-        const comparator =
-          order === undefined ? compileCallback(node.arguments[0], scope, false) : undefined;
         if (
           receiver === undefined ||
-          !(receiver.isFresh || receiver.isCopy === true) ||
-          (order === undefined && comparator === undefined) ||
-          node.arguments.length > 1
+          (copied === undefined && !receiver.isFresh && receiver.isCopy !== true)
         ) {
           return undefined;
         }
-        return {
-          text:
-            comparator === undefined
-              ? `LSort(${receiver.text}, "${order}")`
-              : `LSortBy(${receiver.text}, ${comparator.text})`,
-          isFresh: receiver.isFresh,
-          isCopy: true,
-        };
+        const order = compileOrdering(copied ?? method, node.arguments, scope);
+        return order && { text: order(receiver.text), isFresh: receiver.isFresh, isCopy: true };
       }
       if (method === "with") {
         const receiver = compileExpression(node.expression.expression, scope);
@@ -1907,10 +1920,10 @@ export const getNativeFunctions = (
       ? compileExpression(source, scope)?.text
       : compileReplacement(source, replaced, scope);
     if (receiver === undefined) return undefined;
-    if (isPlaced && (method === "filter" || method === "slice")) {
+    if (isPlaced && (KEEPING_METHODS.has(method) || ORDERED_COPIES.has(method))) {
       return compileCall(node, scope)?.text;
     }
-    if (method === "filter" || method === "slice" || method === "sort") {
+    if (KEEPING_METHODS.has(method) || ORDERED_COPIES.has(method) || ORDERING_METHODS.has(method)) {
       return isPlaced
         ? undefined
         : compileCall(node, {
@@ -2755,10 +2768,14 @@ export const getNativeFunctions = (
       isIdentifier(node.expression.name) &&
       (MUTATORS.has(node.expression.name.text) || isAssigning(node))
     ) {
-      const changed = getPathRoot(
-        isAssigning(node) ? node.arguments[0] : node.expression.expression,
-        body,
-      );
+      const container = isAssigning(node) ? node.arguments[0] : node.expression.expression;
+      if (
+        ORDERING_METHODS.has(node.expression.name.text) &&
+        (isCallExpression(container) || isArrayLiteralExpression(container))
+      ) {
+        return [];
+      }
+      const changed = getPathRoot(container, body);
       return changed === undefined
         ? "any"
         : [{ root: changed.root, depth: changed.depth, isDeep: false }];
@@ -4201,6 +4218,12 @@ export const getNativeFunctions = (
     }
     const method = node.expression.name.text;
     const path = getPath(node.expression.expression, scope);
+    if (method === "sort") {
+      const order = path && compileOrdering(method, node.arguments, scope);
+      return (
+        order && updatePath(path, scope, state, (object) => `LOrdered(${order(object)})`, rest)
+      );
+    }
     const values = node.arguments.map((argument) =>
       compileExpression(argument, { ...scope, isStoring: true }),
     );
