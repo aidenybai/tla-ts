@@ -291,6 +291,21 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("counts states that differ only in how often eval or Function ran once", () => {
+    const getSource = (code: string, limit: number) =>
+      `let calls = 0;\nlet total = 1;\nexport const run = (isEvaluated: boolean) => {\n  if (calls === 3) process.exit();\n  calls += 1;\n  if (isEvaluated) total = ${code};\n};\nexport const holds = () => calls + total < ${limit};\n`;
+
+    it.each([
+      ["a direct eval", 'eval("2 - 1")'],
+      ["an indirect eval", '(0, eval)("2 - 1")'],
+      ["Function", 'new Function("return 2 - 1")()'],
+      ["a function that eval makes", 'eval("() => 2 - 1")()'],
+    ])("runs %s", async (_name, code) => {
+      expectCounts(await checkModel(getSource(code, 5))).toEqual(["success", 4, 9]);
+      expect((await checkModel(getSource(code, 4))).status).toBe("invariant-violation");
+    });
+  });
+
   describe("checks each call of functions that only return", () => {
     const getSource = (thrown: number) =>
       `export const twice = (n: 0 | 1) => n * 2;\nexport const thrice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 3;\n};\n`;
@@ -1191,6 +1206,43 @@ export const isEmpty = () => count === 0;
         expect(Object.keys(getLast(result.trace) ?? {})).not.toContain("../lib/runs.limit");
       });
 
+      it("shows the fields of a constant instance of the service's own class, as in Node", async () => {
+        mkdirSync(join(directory, "lib"), { recursive: true });
+        writeFileSync(
+          join(directory, "lib", "box.ts"),
+          "export class Box {\n  count = 0;\n  items: number[] = [];\n  add(item: number) {\n    this.count += item;\n    this.items.push(item);\n  }\n}\n",
+        );
+        const result = await checkRuns(`import { Box } from "../lib/box.ts";
+const box = new Box();
+const started = new Date(0);
+export const add = async () => {
+  if (box.count < 4) box.add(2);
+};
+export const isSmall = () => box.count < 4 && started.getTime() === 0;
+export const getFields = () => JSON.stringify({ count: box.count, items: box.items });
+`);
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isSmall"]);
+        expect(result.trace?.map((state) => state["runs.box"])).toEqual([
+          "[count |-> 0, items |-> <<>>]",
+          "[count |-> 2, items |-> <<2>>]",
+          "[count |-> 4, items |-> <<2, 2>>]",
+        ]);
+        expect(Object.keys(getLast(result.trace) ?? {})).not.toContain("runs.started");
+        expect(
+          runScript<string[]>(`const runs = await import(${JSON.stringify(`${runsUrl}?box`)});
+const fields = [runs.getFields()];
+for (let index = 0; index < 2; index++) {
+  await runs.add();
+  fields.push(runs.getFields());
+}
+console.log(JSON.stringify(fields));`).map((fields): unknown => JSON.parse(fields)),
+        ).toEqual([
+          { count: 0, items: [] },
+          { count: 2, items: [2] },
+          { count: 4, items: [2, 2] },
+        ]);
+      });
+
       it("shows a value that TLA+ can't hold as Node's util.inspect does", async () => {
         const result = await checkRuns(`let count = 0;
 const cyclic: { self?: unknown } = {};
@@ -1213,6 +1265,32 @@ export const isStart = () => count === 0 || mixed.size === 0 || large === 0n;
           "runs.mixed": `"Set(2) { 1, 'a' }"`,
           "runs.large": '"1n"',
         });
+      });
+
+      it("shows a Set's elements and a Map's keys that have one TLA+ value apart, as Node's util.inspect does", async () => {
+        mkdirSync(join(directory, "lib"), { recursive: true });
+        writeFileSync(
+          join(directory, "lib", "held.ts"),
+          "export const seen = new Set<unknown>([NaN]);\nexport const counts = new Map<unknown, number>([[NaN, 1]]);\n",
+        );
+        const result = await checkRuns(`import { counts, seen } from "../lib/held.ts";
+export const step = async () => {
+  seen.add("NaN");
+  counts.set("NaN", 2);
+};
+export const isStart = () => seen.size === 1 && counts.size === 1;
+`);
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isStart"]);
+        const last = getLast(result.trace);
+        expect([last?.["held.seen"], last?.["held.counts"]]).toEqual(
+          runScript<string[]>(`import { inspect } from "node:util";
+const runs = await import(${JSON.stringify(`${runsUrl}?apart`)});
+const held = await import(${JSON.stringify(new URL("../lib/held.ts", runsUrl).href)});
+await runs.step();
+console.log(JSON.stringify([inspect(held.seen), inspect(held.counts)]));`).map((shown) =>
+            JSON.stringify(shown),
+          ),
+        );
       });
     });
 
