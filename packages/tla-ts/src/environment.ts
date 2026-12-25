@@ -1660,6 +1660,7 @@ export const createEnvironment = (
     };
   }
   const print = (text: string) => {
+    runtime.onEffect();
     runtime.printed++;
     options.print(text);
   };

@@ -140,6 +140,7 @@ export const setTlcValue = (
   value: Value,
   state: (Value | undefined)[] | undefined,
 ) => {
+  runtime.onEffect();
   // TLC splits Next, evaluates constant definitions and builds the liveness tableau before its checker exists.
   if (typeof key === "number" && key >= 0) {
     // Deviation from TLC: TLCGetSet#TLCSet throws a NullPointerException on a numbered register before any checker exists.

@@ -6799,6 +6799,15 @@ const compileBuiltin = (
           : `((${condition.emit()}) ? ((${message.emit()}), true) : H.deopt())`,
     };
   }
+  if (
+    (operator === "PrintT" && args.length === 1) ||
+    (operator === "TLCSet" && args.length === 2)
+  ) {
+    return { type: createBool(), emit: () => "H.deopt()" };
+  }
+  if (operator === "Print" && args.length === 2) {
+    return { type: compileValue(program, args[1], frame).type, emit: () => "H.deopt()" };
+  }
   if (operator === "SelectSeq" && args.length === 2) {
     const sequence = compileValue(program, args[0], frame);
     const element: Type = createVar();
@@ -11266,7 +11275,9 @@ const runPasses = <Result>(
 ): Result | undefined => {
   const runtime = environment.runtime;
   const warn = runtime.warn;
+  const onEffect = runtime.onEffect;
   runtime.warn = HELPERS.deopt;
+  runtime.onEffect = HELPERS.deopt;
   const run = (plains: Plains): Result => {
     for (const text of plains.joined) getAtom(plains, rankString(text));
     try {
@@ -11340,6 +11351,7 @@ const runPasses = <Result>(
     throw error;
   } finally {
     runtime.warn = warn;
+    runtime.onEffect = onEffect;
   }
 };
 

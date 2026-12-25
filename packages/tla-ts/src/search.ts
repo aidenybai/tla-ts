@@ -2257,19 +2257,18 @@ export const createSearch = (
       const initialExpressions = properties.initialPredicates.map(
         (predicate) => predicate.expression,
       );
-      const hasReplayedEffects =
+      const hasUntrappedEffects =
         isStartupValueReplayed ||
         (scopeExpressions === undefined
           ? hasReplayedDefinition(environment)
           : hasReplayedConstant(environment) ||
+            isExpressionImpure([spec.init, ...initialExpressions], environment, "replayed") ||
             isExpressionImpure(
               [
-                spec.init,
                 spec.next,
                 ...invariantExpressions,
                 ...constraintExpressions,
                 ...actionConstraintExpressions,
-                ...initialExpressions,
                 ...properties.actionProperties.flatMap((property) => [
                   property.action,
                   property.subscript,
@@ -2280,9 +2279,9 @@ export const createSearch = (
                 ...getLiveExpressions(liveness ?? []),
               ],
               environment,
-              "replayed",
+              "untrapped",
             ));
-      return hasReplayedEffects || symmetryGroup?.some((images) => !isPermutation(images))
+      return hasUntrappedEffects || symmetryGroup?.some((images) => !isPermutation(images))
         ? undefined
         : {
             init: spec.init,
