@@ -226,6 +226,14 @@ describe("tlapm rejects operators whose precedence leaves their grouping open", 
       "line 4, character 5\nambiguous expression: operators DOMAIN and .. have conflicting precedence; use parentheses\n",
     ],
     [
+      "A == SUBSET {x} \\ {x}",
+      "line 4, character 5\nambiguous expression: operators SUBSET and \\ have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == ENABLED x''",
+      "line 4, character 5\nambiguous expression: operators ENABLED and ' have conflicting precedence; use parentheses\n",
+    ],
+    [
       "A == -x ^ 2 % 3 - 1",
       "line 4, character 5\nambiguous expression: operators % and - have conflicting precedence; use parentheses\n",
     ],
