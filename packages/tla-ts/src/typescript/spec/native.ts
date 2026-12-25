@@ -2700,7 +2700,7 @@ export const getNativeFunctions = (
   const isPlainElement = (element: ts.BindingElement) =>
     element.initializer === undefined && element.dotDotDotToken === undefined;
 
-  const getIterated = (node: ts.Expression, method: "entries" | "values") =>
+  const getIterated = (node: ts.Expression, method: "entries" | "keys" | "values") =>
     isCallExpression(node) &&
     node.questionDotToken === undefined &&
     isPropertyAccessExpression(node.expression) &&
@@ -3380,37 +3380,52 @@ export const getNativeFunctions = (
     );
   };
 
+  const isOwnKey = (key: ts.Expression, walk: Walk, own: ts.BindingName | undefined) => {
+    if (!isIdentifier(key) || own === undefined || !isIdentifier(own) || key.text !== own.text) {
+      return false;
+    }
+    const binder = findBinder(key.text, key, walk.node);
+    return binder === walk.binder || binder?.name === own;
+  };
+
+  const isSameList = (list: ts.Expression, visited: ts.Expression, body: ts.Node) => {
+    const path = getNamedPath(list);
+    const own = getNamedPath(visited);
+    return (
+      path !== undefined &&
+      path.length === own?.length &&
+      path.every((step, index) => step === own[index] && !step.startsWith("[")) &&
+      getPathRoot(list, body)?.root === getPathRoot(visited, body)?.root
+    );
+  };
+
   const isOwnRemoval = (node: ts.Node, walk: Walk, body: ts.Node): boolean => {
-    const isKey = (key: ts.Expression) =>
-      isIdentifier(key) &&
-      key.text ===
-        (
-          walk.key ??
-          (walk.kind === "elements" && isIdentifier(walk.variable) ? walk.variable : undefined)
-        )?.text &&
-      findBinder(key.text, key, walk.node) === walk.binder;
-    const isList = (list: ts.Expression) => {
-      const path = getNamedPath(list);
-      const own = getNamedPath(walk.list);
-      return (
-        path !== undefined &&
-        path.length === own?.length &&
-        path.every((step, index) => step === own[index] && !step.startsWith("[")) &&
-        getPathRoot(list, body)?.root === getPathRoot(walk.list, body)?.root
-      );
-    };
+    const own = walk.key ?? (walk.kind === "elements" ? walk.variable : undefined);
     return isDeleteExpression(node)
       ? walk.isObject === true &&
           isElementAccessExpression(node.expression) &&
-          isList(node.expression.expression) &&
-          isKey(node.expression.argumentExpression)
+          isSameList(node.expression.expression, walk.list, body) &&
+          isOwnKey(node.expression.argumentExpression, walk, own)
       : walk.isObject !== true &&
           isCallExpression(node) &&
           node.arguments.length === 1 &&
           isPropertyAccessExpression(node.expression) &&
           node.expression.name.text === "delete" &&
-          isList(node.expression.expression) &&
-          isKey(node.arguments[0]);
+          isSameList(node.expression.expression, walk.list, body) &&
+          isOwnKey(node.arguments[0], walk, own);
+  };
+
+  const isOwnUpdate = (node: ts.Node, walk: Walk, body: ts.Node): boolean => {
+    const keyed = getIterated(walk.list, "keys");
+    return (
+      walk.isObject !== true &&
+      isCallExpression(node) &&
+      node.arguments.length === 2 &&
+      isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "set" &&
+      isSameList(node.expression.expression, keyed ?? walk.list, body) &&
+      isOwnKey(node.arguments[0], walk, keyed === undefined ? walk.key : walk.variable)
+    );
   };
 
   const getListRoots = (node: ts.Expression, scope: Scope): string[] | undefined => {
@@ -3471,8 +3486,13 @@ export const getNativeFunctions = (
         ? compileExpression(filtered.list, scope)
         : compileExpression(walk.list, scope));
     const roots = filtered === undefined ? getListRoots(walk.list, scope) : undefined;
+    const hasRemoval = (node: ts.Node): boolean =>
+      isRemoval(node) || (forEachChild(node, hasRemoval) ?? false);
+    const isIgnored = hasRemoval(given.body)
+      ? isRemoval
+      : (node: ts.Node) => filtered === undefined && isOwnUpdate(node, given, scope.body);
     const isChanged = (root: string | undefined, depth: number) =>
-      isChangedAfter(walk.node, scope.body, walk.node.getStart(), root, depth, isRemoval);
+      isChangedAfter(walk.node, scope.body, walk.node.getStart(), root, depth, isIgnored);
     if (
       source === undefined ||
       (!source.isFresh &&
@@ -4663,9 +4683,10 @@ export const getNativeFunctions = (
           ? undefined
           : `LET ${name} == ${assigned} IN IF ${name}.type = "bail" THEN LBail ELSE\n  LET ${mName} == [${scope.m} EXCEPT !.${target.text} = ${name}] IN\n  ${body}`;
       }
+      const place = skipWrappers(target);
       const path =
-        isPropertyAccessExpression(target) || isElementAccessExpression(target)
-          ? getPath(target, scope)
+        isPropertyAccessExpression(place) || isElementAccessExpression(place)
+          ? getPath(place, scope)
           : undefined;
       if (path === undefined || path.keys.length === 0 || path.isFound === true) return undefined;
       const container = { root: path.root, keys: path.keys.slice(0, -1) };
