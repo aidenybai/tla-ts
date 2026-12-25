@@ -19,7 +19,16 @@ import {
 import { createModuleView, LAZY_LEVELS } from "../../module-view";
 import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
-import { getRuntimeRealmKey, type HostRealm, type RealmQuery, recordHostRealm } from "./realm";
+import {
+  getOwnGlobals,
+  getRuntimeRealmKey,
+  type HostGlobal,
+  type HostRealm,
+  isOwnThread,
+  readNewGlobals,
+  type RealmQuery,
+  recordHostRealm,
+} from "./realm";
 
 interface Stub {
   name: string;
@@ -520,14 +529,16 @@ export const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTla
 };
 
 // Bun gives itself Node's version but has its own globals, so only Node records a realm.
-export const recordNodeRealm = (query: RealmQuery) => {
+export const recordNodeRealm = (query: RealmQuery, globals: readonly HostGlobal[]) => {
   const bun = globalThis.process?.versions.bun;
   if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
-  return recordHostRealm(query);
+  return recordHostRealm(query, globals);
 };
 
-const getPreparedRealm = (prepared: PreparedHost): HostRealm => {
-  if (globalThis.process?.versions.bun === undefined) return recordNodeRealm(prepared.realmQuery);
+const getPreparedRealm = (prepared: PreparedHost, globals: readonly HostGlobal[]): HostRealm => {
+  if (globalThis.process?.versions.bun === undefined) {
+    return recordNodeRealm(prepared.realmQuery, globals);
+  }
   const path = process.getBuiltinModule("node:path").join(import.meta.dirname, REALM_FILE);
   return JSON.parse(process.getBuiltinModule("node:fs").readFileSync(path, "utf8"));
 };
@@ -727,17 +738,32 @@ export const readPreparedHost = (
   };
 };
 
-const applyPreparedModuleGlobals = (realm: HostRealm, prepared: PreparedHost) => {
-  const records = prepared.moduleGlobalRecords;
-  if (records === undefined || prepared.nodeVersion !== globalThis.process?.versions.node) return;
-  const globals = realm.moduleGlobals;
-  for (let index = 0; index < globals.length; index++) {
-    const name = globals[index].name;
-    if (name !== "localStorage" && Object.hasOwn(records, name)) {
-      const value = records[name];
-      globals[index] = { name, record: value === null ? undefined : value };
-    }
-  }
+type BuiltHost = NonNullable<ReturnType<typeof readPreparedHost>>;
+
+export const readBuiltHost = (directory: string): BuiltHost | undefined => {
+  const host = readPreparedHost(false);
+  return host?.prepared.textsHash === getJsTlaDirectoryHash(directory) ? host : undefined;
+};
+
+const getBuiltGlobals = (prepared: PreparedHost | undefined): HostGlobal[] =>
+  prepared?.nodeVersion === globalThis.process?.versions.node
+    ? Object.entries(prepared?.moduleGlobalRecords ?? {}).map((entry) => ({
+        name: entry[0],
+        record: entry[1] ?? undefined,
+      }))
+    : [];
+
+export const getHostGlobals = async (prepared: PreparedHost | undefined): Promise<HostGlobal[]> => {
+  const own = getOwnGlobals();
+  if (globalThis.process?.versions.bun !== undefined) return own;
+  const built = getBuiltGlobals(prepared);
+  if (
+    built.length === own.length &&
+    built.every((global, index) => global.name === own[index].name)
+  )
+    return built;
+  if (isOwnThread()) return own;
+  return readNewGlobals((built.length === 0 ? own : built).map((global) => global.name));
 };
 
 export interface BuiltRuntime {
@@ -746,16 +772,16 @@ export interface BuiltRuntime {
   isRealmRecorded: boolean;
 }
 
-export const readBuiltRuntime = (directory: string): BuiltRuntime | undefined => {
-  const loaded = readPreparedHost(false);
-  const prepared = loaded?.prepared;
-  if (prepared?.textsHash !== getJsTlaDirectoryHash(directory)) return undefined;
-  const realm = getPreparedRealm(prepared);
-  const isRealmRecorded = getRuntimeRealmKey(realm) === prepared.realmKey;
-  if (isRealmRecorded) applyPreparedModuleGlobals(realm, prepared);
+export const readBuiltRuntime = (
+  directory: string,
+  globals: readonly HostGlobal[],
+  host = readBuiltHost(directory),
+): BuiltRuntime | undefined => {
+  if (host === undefined) return undefined;
+  const realm = getPreparedRealm(host.prepared, globals);
   return {
-    parts: readPrepared(prepared, loaded?.oobTexts, loaded?.loadExtensionsGraph),
+    parts: readPrepared(host.prepared, host.oobTexts, host.loadExtensionsGraph),
     realm,
-    isRealmRecorded,
+    isRealmRecorded: getRuntimeRealmKey(realm) === host.prepared.realmKey,
   };
 };

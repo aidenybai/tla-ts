@@ -48,6 +48,7 @@ const startWorker = (argv: string[], workerData: object) => {
   return new threads.Worker(new URL(import.meta.url), {
     argv,
     workerData: {
+      isOwnThread: true,
       mainGlobals: Object.getOwnPropertyNames(globalThis),
       mainProcessKeys: listProcessKeys(),
       ...workerData,

@@ -1,4 +1,5 @@
 import { listProcessKeys } from "../worker";
+import { HOST_BUILTINS } from "./spec/host-builtins";
 import { foldNames } from "./spec/library";
 import { getUnitsOf } from "./spec/units";
 
@@ -68,10 +69,26 @@ export const getLiveHostProcess = (): HostProcess => ({
   keys: getProcessKeys(),
 });
 
+const NAVIGATOR_SYSTEMS = new Map([
+  ["linux", { name: "Linux", ia32: "i686", x64: "x86_64" }],
+  ["freebsd", { name: "FreeBSD", ia32: "i386", x64: "amd64" }],
+  ["openbsd", { name: "OpenBSD", ia32: "i386", x64: "amd64" }],
+  ["sunos", { name: "SunOS", ia32: "i86pc", x64: "x64" }],
+]);
+
+const getNavigatorPlatform = (arch: string, platform: string) => {
+  if (platform === "darwin") return "MacIntel";
+  if (platform === "win32") return "Win32";
+  if (platform === "aix") return "AIX";
+  const system = NAVIGATOR_SYSTEMS.get(platform);
+  if (system === undefined) return `${platform[0].toUpperCase()}${platform.slice(1)} ${arch}`;
+  return `${system.name} ${arch === "ia32" || arch === "x64" ? system[arch] : arch}`;
+};
+
 export const getLiveHostNavigator = (): HostNavigator => ({
-  userAgent: navigator.userAgent,
-  platform: navigator.platform,
-  language: navigator.language,
+  userAgent: `Node.js/${process.versions.node.split(".")[0]}`,
+  platform: getNavigatorPlatform(process.arch, process.platform),
+  language: new HOST_BUILTINS.Intl.Collator().resolvedOptions().locale,
 });
 
 export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: string): string => {
