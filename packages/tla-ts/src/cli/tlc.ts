@@ -1072,7 +1072,7 @@ export const checkSpecs = async (
           const checkFile = async (
             isLowerable: boolean,
             limitedInstances?: ReadonlyMap<string, LimitedInstance>,
-            heldExports = getHeldExports(),
+            endlessExports: ReadonlyMap<number, string> = new Map(),
           ): Promise<number> => {
             const isRestarted = !isLowerable || limitedInstances !== undefined;
             const isWelcomeShown = isRestarted && held !== undefined && !isHolding(held);
@@ -1083,7 +1083,7 @@ export const checkSpecs = async (
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
                   calls: parsed.calls,
-                  heldExports,
+                  heldExports: new Map([...getHeldExports(), ...endlessExports]),
                   isLowerable,
                   limitedInstances,
                   isClassKept:
@@ -1136,11 +1136,11 @@ export const checkSpecs = async (
               return checkFile(
                 isLowerable,
                 limitedInstances,
-                new Map([...heldExports, [status.endlessExport, status.reason]]),
+                new Map([...endlessExports, [status.endlessExport, status.reason]]),
               );
             }
             return status === "heap"
-              ? checkFile(false, limitedInstances, heldExports)
+              ? checkFile(false, limitedInstances, endlessExports)
               : checkFile(
                   isLowerable,
                   new Map([
@@ -1150,7 +1150,7 @@ export const checkSpecs = async (
                       (entry) => [entry[0], { growth: entry[1], states: status.states }] as const,
                     ),
                   ]),
-                  heldExports,
+                  endlessExports,
                 );
           };
           try {
