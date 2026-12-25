@@ -5805,6 +5805,200 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs a class's methods natively, as Node runs the same module", () => {
+    const getSteps = (list: string, free: string) => `
+      add(id: 1 | 2 | 3) {
+        if (${list}.some((job) => job.id === id)) return;
+        ${list}.push({ id, isDone: false });
+      }
+      finish(id: 1 | 2 | 3) {
+        const job = ${list}.find((job) => job.id === id);
+        if (job === undefined || job.isDone || ${free} === 0) return;
+        job.isDone = true;
+        ${free} -= 1;
+      }
+      clear() {
+        ${list} = [];
+        ${free} = 2;
+      }
+      isBounded() {
+        return ${free} >= 0;
+      }
+    `;
+    const QUEUE = `
+      export class Queue {
+        #jobs: { id: number; isDone: boolean }[] = [];
+        free = 2;
+        ${getSteps("this.#jobs", "this.free")}
+      }
+    `;
+
+    it("finds the states of a class with a private and a public field", async () => {
+      const explored = await exploreInNode(
+        `
+          let jobs: { id: number; isDone: boolean }[] = [];
+          let free = 2;
+          ${getSteps("jobs", "free").replace(/^ {6}(\w+\()/gm, "export function $1")}
+        `,
+        "spec.ts",
+      );
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(QUEUE, "spec.ts", "native");
+      for (const action of ["Queue_add", "Queue_finish", "Queue_clear"]) {
+        expect(result.code).toMatch(
+          new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m"),
+        );
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("reads getters, arrow functions in fields and static constants", async () => {
+      const explored = await exploreInNode(
+        `
+          let seats: number[] = [];
+          export const take = (id: 1 | 2 | 3) => {
+            if (seats.length < 2 && !seats.includes(id)) seats.push(id);
+          };
+          export const leave = () => {
+            seats.shift();
+          };
+          export const fits = () => seats.length <= 2;
+        `,
+        "spec.ts",
+      );
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(
+        `
+          export class Room {
+            static readonly SIZE = 2;
+            #seats: number[] = [];
+            get isFull() {
+              return this.#seats.length >= Room.SIZE;
+            }
+            private isSeated = (id: number) => this.#seats.includes(id);
+            take(id: 1 | 2 | 3) {
+              if (!this.isFull && !this.isSeated(id)) this.#seats.push(id);
+            }
+            leave() {
+              this.#seats.shift();
+            }
+            fits() {
+              return this.#seats.length <= Room.SIZE;
+            }
+          }
+        `,
+        "spec.ts",
+        "native",
+      );
+      expect(result.code).toContain("Room_take(id) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("materializes the fields it lowers", async () => {
+      expect((await checkModel(QUEUE, "spec.ts", "lowered")).status).toBe("success");
+    });
+
+    it("tells a materialized state whose fields changed places", async () => {
+      const source = `
+        export class Pair {
+          #left = 0;
+          right = 0;
+          bump() {
+            if (this.#left < 2) this.#left += 1;
+          }
+          isSmall() {
+            return this.right <= 2;
+          }
+        }
+      `;
+      const result = await checkModel(source, "spec.ts", "lowered", [
+        ", <<v1.v, v2.v>>)",
+        ", <<v2.v, v1.v>>)",
+      ]);
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("the lowered state materializes to another state");
+    });
+
+    it("starts from each choice of the constructor's arguments", async () => {
+      const explored = await Promise.all(
+        [1, 2].map((size) =>
+          exploreInNode(
+            `
+              const size: number = ${size};
+              let used: number[] = size === 2 ? [0] : [];
+              export const take = (id: 1 | 2) => {
+                if (used.length < size) used.push(id);
+              };
+              export const clear = () => {
+                used = [];
+              };
+            `,
+            "spec.ts",
+          ),
+        ),
+      );
+      expect(explored.map((search) => search.error)).toEqual([undefined, undefined]);
+      const result = await checkModel(
+        `
+          export class Pool {
+            #used: number[] = [];
+            #size: number;
+            constructor(size: 1 | 2) {
+              this.#size = size;
+              if (size === 2) this.#used = [0];
+            }
+            take(id: 1 | 2) {
+              if (this.#used.length < this.#size) this.#used.push(id);
+            }
+            clear() {
+              this.#used = [];
+            }
+          }
+        `,
+        "spec.ts",
+        "native",
+      );
+      expect(result.code).toContain("Pool_take(id) == model' \\in ApplyTo(Native");
+      expect(result.status).toBe("success");
+      expect(result.distinct).toBe(
+        explored.reduce((total, search) => total + (search.distinctStates ?? 0), 0),
+      );
+    });
+
+    it.each([
+      ["deletes a field", "delete (this as { log?: string }).log;", "the class doesn't declare"],
+      ["adds a field", "Object.assign(this, { extra: 1 });", "outside the module's bindings"],
+      ["replaces a method", "Mixed.prototype.read = () => 5;", "outside the module's bindings"],
+    ])("stops where a method %s, for JS.tla to check", async (_name, statement, message) => {
+      const source = `
+        export class Mixed {
+          log? = "";
+          count = 0;
+          step() {
+            this.count = (this.count + 1) % 2;
+          }
+          change() {
+            ${statement}
+          }
+          read() {
+            return this.count;
+          }
+        }
+      `;
+      const stopped = await checkModel(source);
+      expect(stopped.message).toContain(message);
+      expect((await checkModel(source, "spec.ts", "compared")).status).toBe("success");
+    });
+  });
+
   describe("changes objects through helpers, loops and locals natively, as Node does", () => {
     const expectNative = async (source: string, actions: string[]) => {
       const explored = await exploreInNode(source, "spec.ts");
