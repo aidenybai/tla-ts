@@ -325,6 +325,12 @@ const PLAIN_OPERATORS = new Map<ts.SyntaxKind, { name: string; kind: PlainKind }
   [SK.LessThanEqualsToken, { name: "PlainLe", kind: "bool" }],
   [SK.GreaterThanToken, { name: "PlainGt", kind: "bool" }],
   [SK.GreaterThanEqualsToken, { name: "PlainGe", kind: "bool" }],
+  [SK.AmpersandToken, { name: "PlainAnd", kind: "int" }],
+  [SK.BarToken, { name: "PlainOr", kind: "int" }],
+  [SK.CaretToken, { name: "PlainXor", kind: "int" }],
+  [SK.LessThanLessThanToken, { name: "PlainShiftLeft", kind: "int" }],
+  [SK.GreaterThanGreaterThanToken, { name: "PlainShiftRight", kind: "int" }],
+  [SK.GreaterThanGreaterThanGreaterThanToken, { name: "PlainShiftRightZero", kind: "int" }],
 ]);
 
 const PLAIN_COMPOUND = new Map([
@@ -333,6 +339,12 @@ const PLAIN_COMPOUND = new Map([
   [SK.AsteriskEqualsToken, "PlainMul"],
   [SK.PercentEqualsToken, "PlainMod"],
   [SK.AsteriskAsteriskEqualsToken, "PlainPow"],
+  [SK.AmpersandEqualsToken, "PlainAnd"],
+  [SK.BarEqualsToken, "PlainOr"],
+  [SK.CaretEqualsToken, "PlainXor"],
+  [SK.LessThanLessThanEqualsToken, "PlainShiftLeft"],
+  [SK.GreaterThanGreaterThanEqualsToken, "PlainShiftRight"],
+  [SK.GreaterThanGreaterThanGreaterThanEqualsToken, "PlainShiftRightZero"],
 ]);
 
 const PLAIN_LIMIT = 2 ** 30;
@@ -346,12 +358,15 @@ const keepLocals = (locals: PlainLocals, outer: PlainLocals): PlainLocals =>
   new Map([...locals].filter((local) => outer.has(local[0])));
 const getFlag = (name: string) => `${name}${LOCAL_ROOT}`;
 
-type PlainKind = "int" | "bool";
+type PlainKind = "int" | "bool" | "list" | "ints";
 
 interface PlainValue {
   text: string;
   kind: PlainKind;
 }
+
+const isPlainScalar = (value: PlainValue | undefined) =>
+  value?.kind === "int" || value?.kind === "bool";
 
 interface PlainLocal extends PlainValue {
   isConst: boolean;
@@ -369,7 +384,7 @@ interface PlainExits {
 interface PlainFunction {
   node: FunctionNode;
   operator: string;
-  arity: number;
+  params: PlainKind[];
   kind: PlainKind;
   isRecursive: boolean;
   isKindUsed: boolean;
@@ -4902,6 +4917,19 @@ export const getNativeFunctions = (
   const plainCompiled = new Map<FunctionNode, PlainFunction | undefined>();
   const plainCompiling: PlainFunction[] = [];
 
+  const readPlain = (list: PlainValue, index: string): PlainValue => ({
+    text: `${list.kind === "list" ? "PlainElement" : "PlainEntry"}(${list.text}, ${index})`,
+    kind: "int",
+  });
+
+  const isReadAsList = (node: ts.Node, name: string): boolean =>
+    ((isElementAccessExpression(node) ||
+      isForOfStatement(node) ||
+      (isPropertyAccessExpression(node) && node.name.text === "length")) &&
+      isIdentifier(node.expression) &&
+      node.expression.text === name) ||
+    (forEachChild(node, (child) => isReadAsList(child, name)) ?? false);
+
   const compilePlain = (node: ts.Expression, locals: PlainLocals): PlainValue | undefined => {
     if (
       isParenthesizedExpression(node) ||
@@ -4923,12 +4951,36 @@ export const getNativeFunctions = (
       const local = locals.get(node.text);
       if (local !== undefined) return local;
       const constant = units.findDeclaration(node);
-      return constant === undefined || isFunctionLike(constant)
-        ? undefined
-        : compilePlain(constant, new Map());
+      const value =
+        constant === undefined || isFunctionLike(constant)
+          ? undefined
+          : compilePlain(constant, new Map());
+      return value && (isPlainScalar(value) ? value : { ...value, text: getConstant(value.text) });
+    }
+    if (isFreezing(node)) return compilePlain(node.arguments[0], locals);
+    if (isArrayLiteralExpression(node)) {
+      const elements = node.elements.map((element) => compilePlain(element, locals));
+      return elements.every((element) => element?.kind === "int")
+        ? { text: `<<${elements.map((element) => element?.text).join(", ")}>>`, kind: "ints" }
+        : undefined;
+    }
+    if (
+      (isPropertyAccessExpression(node) || isElementAccessExpression(node)) &&
+      node.questionDotToken === undefined
+    ) {
+      const list = compilePlain(node.expression, locals);
+      if (list === undefined || isPlainScalar(list)) return undefined;
+      if (isPropertyAccessExpression(node)) {
+        return node.name.text === "length" ? { text: `Len(${list.text})`, kind: "int" } : undefined;
+      }
+      const index = compilePlain(node.argumentExpression, locals);
+      return index?.kind === "int" ? readPlain(list, index.text) : undefined;
     }
     if (isPrefixUnaryExpression(node)) {
       const operand = compilePlain(node.operand, locals);
+      if (node.operator === SK.TildeToken && operand?.kind === "int") {
+        return { text: `PlainSub(-1, ${operand.text})`, kind: "int" };
+      }
       if (node.operator === SK.MinusToken && operand?.kind === "int") {
         return { text: `PlainNeg(${operand.text})`, kind: "int" };
       }
@@ -4943,6 +4995,7 @@ export const getNativeFunctions = (
       if (
         condition?.kind !== "bool" ||
         whenTrue === undefined ||
+        !isPlainScalar(whenTrue) ||
         whenTrue.kind !== whenFalse?.kind
       ) {
         return undefined;
@@ -4966,6 +5019,7 @@ export const getNativeFunctions = (
       }
       if (
         (kind === SK.EqualsEqualsEqualsToken || kind === SK.ExclamationEqualsEqualsToken) &&
+        isPlainScalar(left) &&
         left.kind === right.kind
       ) {
         const equal = `PlainEqual(${left.text}, ${right.text})`;
@@ -5016,8 +5070,8 @@ export const getNativeFunctions = (
     const plain = compilePlainFunction(callee);
     const args = node.arguments.map((argument) => compilePlain(argument, locals));
     return plain === undefined ||
-      args.length !== plain.arity ||
-      args.some((argument) => argument?.kind !== "int")
+      args.length !== plain.params.length ||
+      args.some((argument, index) => argument?.kind !== plain.params[index])
       ? undefined
       : {
           text: `${plain.operator}(${args.map((argument) => argument?.text).join(", ")})`,
@@ -5051,17 +5105,20 @@ export const getNativeFunctions = (
       return undefined;
     }
     const params = functionNode.parameters.map(() => fresh("pp"));
+    const kinds = functionNode.parameters.map((parameter) =>
+      isReadAsList(body, getParameterName(parameter)) ? "list" : "int",
+    );
     const locals = new Map(
       functionNode.parameters.map((parameter, index) => [
         getParameterName(parameter),
-        { text: params[index], kind: "int" as const, isConst: false },
+        { text: params[index], kind: kinds[index], isConst: false },
       ]),
     );
     for (const kind of ["int", "bool"] as const) {
       const entry: PlainFunction = {
         node: functionNode,
         operator: fresh("Plain"),
-        arity: params.length,
+        params: kinds,
         kind,
         isRecursive: false,
         isKindUsed: false,
@@ -5074,7 +5131,8 @@ export const getNativeFunctions = (
         : compilePlain(body, locals);
       plainCompiling.pop();
       if (value === undefined && !entry.isKindUsed) break;
-      if (value === undefined || (entry.isKindUsed && value.kind !== kind)) continue;
+      if (!isPlainScalar(value) || value === undefined || (entry.isKindUsed && value.kind !== kind))
+        continue;
       entry.kind = value.kind;
       if (entry.isRecursive) {
         definitions.push(`RECURSIVE ${entry.operator}(${params.map(() => "_").join(", ")})`);
@@ -5102,7 +5160,7 @@ export const getNativeFunctions = (
     const body = value && rest(name);
     return (
       body && {
-        text: `(LET ${name} == ${value.text} IN IF ${name} = PlainBail THEN PlainBail ELSE ${body.text})`,
+        text: `(LET ${name} == ${value.text} IN ${isPlainScalar(value) ? `IF ${name} = PlainBail THEN PlainBail ELSE ` : ""}${body.text})`,
         kind: body.kind,
       }
     );
@@ -5161,7 +5219,7 @@ export const getNativeFunctions = (
         : undefined;
     };
     const stored = getStored();
-    return stored?.kind !== local.kind
+    return stored?.kind !== local.kind || !isPlainScalar(stored)
       ? undefined
       : bindPlain(stored, (text) => next(new Map(locals).set(target.text, { ...local, text })));
   };
@@ -5243,7 +5301,7 @@ export const getNativeFunctions = (
   };
 
   const compilePlainLoop = (
-    node: ts.ForStatement | ts.WhileStatement | ts.DoStatement,
+    node: ts.ForStatement | ts.WhileStatement | ts.DoStatement | ts.ForOfStatement,
     outer: PlainLocals,
     next: PlainRest,
   ): PlainValue | undefined => {
@@ -5264,7 +5322,33 @@ export const getNativeFunctions = (
       text: `${name}(${[`${locals.get(counter)?.text} + 1`, ...[...outer.keys()].map((local) => locals.get(local)?.text)].join(", ")})`,
       kind: entry.kind,
     });
-    const test = isForStatement(node) ? node.condition : node.expression;
+    const test = isForStatement(node)
+      ? node.condition
+      : isForOfStatement(node)
+        ? undefined
+        : node.expression;
+    const runElements = (loop: ts.ForOfStatement) => {
+      const list = isIdentifier(loop.expression)
+        ? compilePlain(loop.expression, formals)
+        : undefined;
+      const declared = isVariableDeclarationList(loop.initializer)
+        ? loop.initializer.declarations.at(0)?.name
+        : undefined;
+      return list === undefined ||
+        isPlainScalar(list) ||
+        declared === undefined ||
+        !isIdentifier(declared) ||
+        formals.has(declared.text)
+        ? undefined
+        : choosePlain(
+            { text: `PlainLt(${count}, Len(${list.text}))`, kind: "bool" },
+            () =>
+              bindPlain(readPlain(list, count), (text) =>
+                runBody(new Map(formals).set(declared.text, { text, kind: "int", isConst: false })),
+              ),
+            () => next(formals),
+          );
+    };
     const runTest = (locals: PlainLocals, whenTrue: PlainRest) =>
       test === undefined
         ? whenTrue(locals)
@@ -5283,7 +5367,11 @@ export const getNativeFunctions = (
     };
     const runBody: PlainRest = (locals) =>
       compilePlainStatements([node.statement], locals, { onBreak: next, onContinue }, onContinue);
-    const body = isDoStatement(node) ? runBody(formals) : runTest(formals, runBody);
+    const body = isForOfStatement(node)
+      ? runElements(node)
+      : isDoStatement(node)
+        ? runBody(formals)
+        : runTest(formals, runBody);
     if (body === undefined) return undefined;
     entry.loops.push({
       name,
@@ -5323,7 +5411,11 @@ export const getNativeFunctions = (
       return compilePlainDeclarations(first.declarationList, locals, rest);
     }
     if (isExpressionStatement(first)) return compilePlainEffect(first.expression, locals, rest);
-    if (isWhileStatement(first) || isDoStatement(first)) {
+    if (
+      isWhileStatement(first) ||
+      isDoStatement(first) ||
+      (isForOfStatement(first) && first.awaitModifier === undefined)
+    ) {
       return compilePlainLoop(first, locals, leaveBlock);
     }
     if (!isForStatement(first)) return undefined;
@@ -5907,7 +5999,7 @@ export const getNativeFunctions = (
     const plainText =
       plain === undefined
         ? text
-        : `LET ${plainValue} == IF ${params.map((param) => `${param}.type = "number" /\\ ${param}.value.k = "int"`).join(" /\\ ")} THEN ${plain.operator}(${params.map((param) => `${param}.value.i`).join(", ")}) ELSE PlainBail IN\n  IF ${plainValue} = PlainBail THEN ${text} ELSE ${result("m", "w", plain.kind === "int" ? `Num(NumIntNum(${plainValue}))` : `IF ${plainValue} = 1 THEN True ELSE False`)}`;
+        : `LET ${plainValue} == IF ${params.map((param, index) => (plain.params[index] === "list" ? `${param}.type = "larray"` : `${param}.type = "number" /\\ ${param}.value.k = "int"`)).join(" /\\ ")} THEN ${plain.operator}(${params.map((param, index) => (plain.params[index] === "list" ? `${param}.elems` : `${param}.value.i`)).join(", ")}) ELSE PlainBail IN\n  IF ${plainValue} = PlainBail THEN ${text} ELSE ${result("m", "w", plain.kind === "int" ? `Num(NumIntNum(${plainValue}))` : `IF ${plainValue} = 1 THEN True ELSE False`)}`;
     if (entry.isRecursive)
       definitions.push(`RECURSIVE ${operator}(${formals.map(() => "_").join(", ")})`);
     definitions.push(...state.loops, `${operator}(${formals.join(", ")}) ==\n  ${plainText}`);

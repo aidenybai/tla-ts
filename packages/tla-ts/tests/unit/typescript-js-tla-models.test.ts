@@ -6771,6 +6771,76 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs a function's bit operators and array reads on plain integers, as JS.tla does", () => {
+    const source = `
+      const SIZES = Object.freeze([4, 9, 2]);
+      let items = [3, -1, 8];
+      let out: (number | boolean)[] = [];
+
+      const mix = (seed: number) => {
+        let code = 5381;
+        for (let round = 0; round < 6; round++) {
+          code = ((code << 2) ^ (seed + round)) & 0xffff;
+          code |= seed >>> 3;
+          if ((code & 1) === 0) code = ~code >> 2;
+        }
+        return code | 0;
+      };
+      const total = (list: readonly number[], factor: number) => {
+        let sum = list.length;
+        for (const item of list) {
+          if (item === factor) continue;
+          sum += item * factor;
+        }
+        return sum;
+      };
+      const find = (list: readonly number[], value: number) => {
+        let low = 0;
+        let high = list.length;
+        while (low < high) {
+          const middle = (low + high) >> 1;
+          if (list[middle] < value) low = middle + 1;
+          else high = middle;
+        }
+        return low;
+      };
+      const pick = (seed: number) => {
+        const near = [seed, 6, seed + 1];
+        let best = near[0];
+        for (let at = 1; at < near.length; at++) best = near[at] > best ? near[at] : best;
+        return best + SIZES[seed & 1] + near[seed % 5];
+      };
+
+      export const run = (seed: 0 | 1 | 4 | 29 | 1073741823) => {
+        out = [mix(seed), total(items, seed), total(SIZES, 2), find([1, 4, 4, 30], seed), pick(seed)];
+      };
+      export const swap = () => { items = items.length === 3 ? [2.5, 7] : [3, -1, 8]; };
+      export const isHeld = () => out.length === 0 || out[2] === 29;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      const result = await checkModel(source, "spec.ts");
+      expectCounts(result).toEqual(counts);
+      expect(result.code?.match(/^RECURSIVE nvPlainLoop/gm)).toHaveLength(4);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+    });
+
+    it.each([
+      ["a signed shift that fills with zeros", ["NumSignedRightShift(", "NumUnsignedRightShift("]],
+      ["an exclusive or that keeps shared bits", ["NumBitwiseXOR(", "NumBitwiseOR("]],
+      [
+        "an array read one place too early",
+        ["THEN PlainOfNumber(v.value)", "THEN PlainOfNumber(list[1].value)"],
+      ],
+    ] as const)("tells %s", async (_rule, mutation) => {
+      const result = await checkModel(source, "spec.ts", "native", [...mutation]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
   describe("passes the fields of an object literal to a function that only reads them", () => {
     const source = `
       type Slot = 0 | 1 | 2;
@@ -8800,7 +8870,7 @@ PoolCallbacks(c, F(_, _)) ==
   /\ LSome(c, F) = PlainLSome(c, F)
   /\ LMap(c, F) = PlainLMap(c, F)
   /\ LFilter(c, F) = PlainLFilter(c, F)
-PoolIntegers == {-IntLimit, 1 - IntLimit, -32768, -32767, -7, -1, 0, 1, 2, 7, 32767, 32768, IntLimit - 1}
+PoolIntegers == {-IntLimit, 1 - IntLimit, -65537, -65536, -32768, -7, -1, 0, 1, 2, 3, 7, 14, 15, 16, 17, 29, 30, 31, 32, 33, 32767, 32768, 65535, 65536, 536870912, IntLimit - 1}
 ASSUME \A a \in PoolIntegers, b \in PoolIntegers :
   /\ PlainAdd(a, b) = PlainPlainAdd(a, b)
   /\ PlainSub(a, b) = PlainPlainSub(a, b)
@@ -8812,6 +8882,17 @@ ASSUME \A a \in PoolIntegers, b \in PoolIntegers :
   /\ PlainLe(a, b) = PlainPlainLe(a, b)
   /\ PlainGt(a, b) = PlainPlainGt(a, b)
   /\ PlainGe(a, b) = PlainPlainGe(a, b)
+  /\ PlainAnd(a, b) = PlainPlainAnd(a, b)
+  /\ PlainOr(a, b) = PlainPlainOr(a, b)
+  /\ PlainXor(a, b) = PlainPlainXor(a, b)
+  /\ PlainShiftLeft(a, b) = PlainPlainShiftLeft(a, b)
+  /\ PlainShiftRight(a, b) = PlainPlainShiftRight(a, b)
+  /\ PlainShiftRightZero(a, b) = PlainPlainShiftRightZero(a, b)
+PoolLists == {<<>>, <<1>>, <<3, -IntLimit, 0>>}
+PoolElements == {<<>>, <<IntV(4), Str(<<97>>), Undefined, IntV(-2), Num([k |-> "nan", neg |-> FALSE, i |-> 0, m |-> <<>>, e |-> 0])>>}
+ASSUME \A b \in PoolIntegers :
+  /\ \A list \in PoolLists : PlainEntry(list, b) = PlainPlainEntry(list, b)
+  /\ \A list \in PoolElements : PlainElement(list, b) = PlainPlainElement(list, b)
 ASSUME \A v \in Pool :
   /\ IsLComposite(v) = PlainIsLComposite(v)
   /\ LIsPrimitive(v) = PlainLIsPrimitive(v)
