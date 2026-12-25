@@ -385,6 +385,16 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain(getNote("this file"));
     });
 
+    it("prints the note for an import = in a CommonJS package", () => {
+      const directory = write({
+        "a.ts": 'import path = require("node:path");\npath.sep;\n',
+        "package.json": '{ "type": "commonjs" }\n',
+      });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "a.ts")));
+      expect(result.stdout).toContain(getNote("this file"));
+    });
+
     it("compiles the file once a tsconfig.json includes it", () => {
       const directory = write({ "a.ts": source, "tsconfig.json": TSCONFIG });
       const result = runCli(directory, ["a.ts"]);
@@ -406,6 +416,13 @@ describe("the CLI with TypeScript files", () => {
         {
           "a.ts": source,
           "tsconfig.json": '{ "compilerOptions": { "erasableSyntaxOnly": true } }\n',
+        },
+      ],
+      [
+        "an import = in an ES module, which a project keeps",
+        {
+          "a.ts": 'import path = require("node:path");\npath.sep;\n',
+          "package.json": '{ "type": "module" }\n',
         },
       ],
       [
