@@ -394,6 +394,36 @@ export const map = (self: 0 | 1 | 2, f: (a: 0 | 1 | 2) => 0 | 1 | 2) => {
   });
 });
 
+describe("reads through a proxy whose handler JS.tla redefined", () => {
+  const getSource = (object: string, most: number) =>
+    `const user = new Proxy({ hrtime: () => 0 }, {
+  get: (target, key) => (key === "hrtime" ? target.hrtime : undefined),
+});
+const kind = typeof ${object}.hrtime;
+export const read = (n: 0 | 1) => {
+  if (kind.length + n > ${most}) throw new Error("too long: " + (kind.length + n));
+  return n;
+};
+`;
+
+  it.each(["process", "user"])(
+    "agrees with JS.tla without falling back to it on %s",
+    async (object) => {
+      const native = await checkModel(getSource(object, 9), "differential");
+      expect(getCallEntries(native)).toBeGreaterThan(0);
+      expect(native.status).toBe("success");
+      expect(native.fallbacks).toEqual([]);
+      expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(object, 9), "off")));
+    },
+  );
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("process", 8), "differential");
+    expect(native.message).toContain("too long: 9");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("process", 8), "off")));
+  });
+});
+
 describe("writes a closure's bindings natively and reads the others from JS.tla's", () => {
   const getSource = (most: number) =>
     `const make = () => {

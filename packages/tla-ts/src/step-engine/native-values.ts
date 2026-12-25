@@ -1,6 +1,5 @@
 import { TlaStepEngineFallback } from "../errors";
 import {
-  applyFunction,
   createTuple,
   decodeCodeUnits,
   isModelValue,
@@ -643,15 +642,6 @@ export const descriptorFromTla = (record: Value): NDesc => {
       rawSet === absent ? ABSENT : fromTla(rawSet),
       enumerable,
       configurable,
-    );
-  } else if (typeof record === "object" && record.kind === "LazyFunction") {
-    descriptor = new NDesc(
-      fromTla(applyFunction(record, "value")),
-      fromTla(applyFunction(record, "writable")),
-      fromTla(applyFunction(record, "get")),
-      fromTla(applyFunction(record, "set")),
-      fromTla(applyFunction(record, "enumerable")),
-      fromTla(applyFunction(record, "configurable")),
     );
   } else {
     descriptor = new NDesc(
