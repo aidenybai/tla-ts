@@ -5691,7 +5691,7 @@ export const small = () => count < 2;
         try {
           complete(id);
         } catch (error) {
-          reason = error instanceof RangeError ? (error as Error).message : "other";
+          reason = /^too/.test((error as Error).message) ? (error as Error).message : "other";
         }
       };
       export const isSmall = () => done.every((id) => id < 3);
@@ -5721,7 +5721,7 @@ export const small = () => count < 2;
     it("stops at an error that a variable keeps", async () => {
       const kept = source
         .replace('reason = ""', "reason: unknown = null")
-        .replace(/reason = error instanceof .*/, "reason = error;");
+        .replace(/reason = \/.*/, "reason = error;");
       const result = await checkModel(kept, "spec.ts", "canonical");
       expect(result.message).toContain("tla-ts can't keep an object of class error");
     });
@@ -7086,14 +7086,14 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["settings that a step assigns", SETTINGS, ["raise", "recolor(theme)", "toggle(name)"]],
-      ["a path that a step splits", PATH, ["rotate", "spell(text)"]],
+      ["settings that a step assigns", SETTINGS, ["raise", "recolor", "toggle"]],
+      ["a path that a step splits", PATH, ["rotate", "spell"]],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -7216,14 +7216,14 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["a shop that reports what it catches", SHOP, ["add(item)", "checkout"]],
-      ["a parser that throws among its writes", PARSER, ["push(size)", "read(size)", "drop"]],
+      ["a shop that reports what it catches", SHOP, ["add", "checkout"]],
+      ["a parser that throws among its writes", PARSER, ["push", "read", "drop"]],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
