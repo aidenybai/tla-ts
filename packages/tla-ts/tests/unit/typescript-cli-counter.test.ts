@@ -17,7 +17,9 @@ const check = (source: string, workers: number) => {
   };
 };
 
-const TEN_THOUSAND_CALLS = `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+const OFF_THE_FAST_PATH =
+  "const read = (parts: TemplateStringsArray) => parts;\nconst parts = read`first`;\n";
+const TEN_THOUSAND_CALLS = `${OFF_THE_FAST_PATH}type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 class Store {
   count = 0;
 }
