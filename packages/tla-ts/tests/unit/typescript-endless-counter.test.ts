@@ -582,7 +582,7 @@ describe.each(["on", "off"] as const)(
     });
 
     it("where a copy counted down makes a ninth state", async () => {
-      const source = `${getKeeper("store.count")}export const lift = (by: 1 | 2 | 3 | 4 | 5 | 6) => {
+      const source = `${getKeeper("store.count + 1")}export const lift = (by: 2 | 3) => {
   last = store.count + by;
 };
 export const drop = () => {
