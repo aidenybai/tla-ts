@@ -1686,9 +1686,9 @@ const STACK_DEFINITIONS = [
   ELSE LET isPlaced == ~r.isText \\/ IsPlaced(s, frame) IN
        [r EXCEPT !.count = IF isPlaced THEN @ + 1 ELSE t.limit, !.isPlaced = isPlaced, !.lines = IF r.isText THEN Append(@, FrameText(s, frame)) ELSE @,
                  !.positions = Append(@, IF frame.kind = "host" THEN <<>> ELSE frame.pos)]`,
-  `IsCalledByCheck == FALSE`,
+  `IsCalledByCheck(t) == FALSE`,
   `BottomFrames(s, t, pos, r) ==
-  CASE IsCalledByCheck /\\ r.isText /\\ r.count > 0 /\\ pos = <<>> /\\ (t.task.kind # "reaction" \\/ t.task.mayHaveAsyncFrames) ->
+  CASE IsCalledByCheck(t) /\\ r.isText /\\ r.count > 0 /\\ pos = <<>> /\\ (t.task.kind # "reaction" \\/ t.task.mayHaveAsyncFrames) ->
          [r EXCEPT !.isPlaced = FALSE]
     [] t.task.kind = "main" ->
          LET top == VisitFrame(s, t, [kind |-> "top", pos |-> pos], r) IN
