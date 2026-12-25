@@ -365,24 +365,6 @@ const PLAN_OBJ_ID_FP = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unuse
   finalizePlanFp((PLAN_ID_FP_MUL + PLAN_NUM_FP[n]) | 0),
 );
 
-interface RawNodeWalkCacheEntry {
-  readonly realmObjects: number;
-  readonly realmEnvironments: number;
-  readonly isClockScan: boolean;
-  readonly refs: Int32Array;
-  readonly located: Int32Array | undefined;
-  readonly hasClock: boolean;
-  readonly isWeakMap: boolean;
-  readonly isWeak: boolean;
-  readonly isEntry: boolean;
-  canonicalSource?: FunctionValue;
-  canonicalHash?: number;
-  canonicalFp?: number;
-  canonicalPlan?: Int32Array;
-}
-
-const rawNodeWalkCache = new WeakMap<object, RawNodeWalkCacheEntry>();
-
 const slotPlanCache = new WeakMap<
   object,
   { readonly located: Int32Array; readonly plan: Int32Array }
@@ -3118,12 +3100,6 @@ const canonicalStateOf = (
   const walkedObjLocations = new Array<Int32Array | undefined>(objectNumbers.length);
   // eslint-disable-next-line unicorn/no-new-array
   const walkedEnvLocations = new Array<Int32Array | undefined>(environmentNumbers.length);
-  // eslint-disable-next-line unicorn/no-new-array
-  const walkedObjCachedRaw = new Array<RawNodeWalkCacheEntry | undefined>(objectNumbers.length);
-  // eslint-disable-next-line unicorn/no-new-array
-  const walkedEnvCachedRaw = new Array<RawNodeWalkCacheEntry | undefined>(
-    environmentNumbers.length,
-  );
   const refs: number[] = [];
   const nodeLocations: number[] = [];
   const path: Path = { steps: [], located: nodeLocations };
@@ -3147,92 +3123,38 @@ const canonicalStateOf = (
     let flags = 0;
     if (page === undefined) {
       const rawRecord = node < 0 ? getEnvironment(-node) : getObject(node);
-      const cached = typeof rawRecord === "object" ? rawNodeWalkCache.get(rawRecord) : undefined;
-      if (
-        cached !== undefined &&
-        cached.realmObjects === realm.objects &&
-        cached.realmEnvironments === realm.environments &&
-        cached.isClockScan === realm.isClockScan
-      ) {
-        isWeakMap = cached.isWeakMap;
-        isWeak = cached.isWeak;
-        if (node > 0) {
-          walkedObjLocations[node] = cached.located;
-          walkedObjCachedRaw[node] = cached;
-        } else {
-          walkedEnvLocations[-node] = cached.located;
-          walkedEnvCachedRaw[-node] = cached;
-        }
-        flags =
-          BY_RECORD |
-          reachEdges(walk, number, cached.refs, 0, cached.refs.length) |
-          (cached.hasClock ? HAS_CLOCK : 0);
-      } else {
-        refs.length = 0;
-        realm.foundClock = false;
-        let isEntry = false;
-        if (node < 0) environmentRefs(rawRecord, realm, refs, path);
-        else {
-          objectRefs(rawRecord, realm, refs, path);
-          const objectClass = getString(rawRecord, FIELDS.class);
-          isWeakMap = objectClass === "weakMap";
-          isWeak = WEAK_CLASSES.has(objectClass);
-          isEntry = ENTRY_CLASSES.has(objectClass);
-          if (!realm.foundClock) {
-            if (CLOCK_DATA_CLASSES.has(objectClass)) {
-              if (hasClockValue(get(get(rawRecord, FIELDS.slots), FIELDS.data)))
+      refs.length = 0;
+      realm.foundClock = false;
+      if (node < 0) environmentRefs(rawRecord, realm, refs, path);
+      else {
+        objectRefs(rawRecord, realm, refs, path);
+        const objectClass = getString(rawRecord, FIELDS.class);
+        isWeakMap = objectClass === "weakMap";
+        isWeak = WEAK_CLASSES.has(objectClass);
+        if (!realm.foundClock) {
+          if (CLOCK_DATA_CLASSES.has(objectClass)) {
+            if (hasClockValue(get(get(rawRecord, FIELDS.slots), FIELDS.data)))
+              realm.foundClock = true;
+          } else if (isWeakMap) {
+            const data = toFiniteFunction(get(get(rawRecord, FIELDS.slots), FIELDS.weakMapData));
+            const range = data.range;
+            for (let index = 0; index < range.length; index++) {
+              if (hasClockValue(range[index])) {
                 realm.foundClock = true;
-            } else if (isWeakMap) {
-              const data = toFiniteFunction(get(get(rawRecord, FIELDS.slots), FIELDS.weakMapData));
-              const range = data.range;
-              for (let index = 0; index < range.length; index++) {
-                if (hasClockValue(range[index])) {
-                  realm.foundClock = true;
-                  break;
-                }
+                break;
               }
             }
           }
         }
-        const sortedLoc = sortLocated(nodeLocations);
-        nodeLocations.length = 0;
-        if (
-          typeof rawRecord === "object" &&
-          rawRecord.kind === "Function" &&
-          !isCanonicalPage(rawRecord) &&
-          !(rawRecord instanceof TextUnits)
-        ) {
-          const packedRefs = new Int32Array(refs.length);
-          for (let ri = 0; ri < refs.length; ri++) packedRefs[ri] = refs[ri];
-          const entry: RawNodeWalkCacheEntry = {
-            realmObjects: realm.objects,
-            realmEnvironments: realm.environments,
-            isClockScan: realm.isClockScan,
-            refs: packedRefs,
-            located: sortedLoc,
-            hasClock: realm.foundClock,
-            isWeakMap,
-            isWeak,
-            isEntry,
-          };
-          rawNodeWalkCache.set(rawRecord, entry);
-          if (node > 0) {
-            walkedObjLocations[node] = sortedLoc;
-            walkedObjCachedRaw[node] = entry;
-          } else {
-            walkedEnvLocations[-node] = sortedLoc;
-            walkedEnvCachedRaw[-node] = entry;
-          }
-        } else if (node > 0) {
-          walkedObjLocations[node] = sortedLoc;
-        } else {
-          walkedEnvLocations[-node] = sortedLoc;
-        }
-        flags =
-          BY_RECORD |
-          reachEdges(walk, number, refs, 0, refs.length) |
-          (realm.foundClock ? HAS_CLOCK : 0);
       }
+      const located = sortLocated(nodeLocations);
+      nodeLocations.length = 0;
+      if (node > 0) walkedObjLocations[node] = located;
+      else walkedEnvLocations[-node] = located;
+      flags =
+        BY_RECORD |
+        reachEdges(walk, number, refs, 0, refs.length) |
+        (realm.foundClock ? HAS_CLOCK : 0);
     } else {
       const edgeStart = EDGE_STARTS + slot;
       flags =
@@ -4193,40 +4115,6 @@ const canonicalStateOf = (
       );
     }
     const record = page === undefined ? getRecord(node) : getPageRecord(page, slot);
-    const cachedRaw =
-      page === undefined
-        ? node > 0
-          ? walkedObjCachedRaw[node]
-          : walkedEnvCachedRaw[-node]
-        : undefined;
-    if (
-      isIncremental &&
-      cachedRaw !== undefined &&
-      cachedRaw.realmObjects === realm.objects &&
-      cachedRaw.realmEnvironments === realm.environments &&
-      cachedRaw.canonicalSource !== undefined &&
-      cachedRaw.located !== undefined &&
-      !cachedRaw.isWeak &&
-      !cachedRaw.isEntry
-    ) {
-      if (cachedRaw.located.length === 0) {
-        pushSlot(
-          slots,
-          cachedRaw.canonicalSource,
-          cachedRaw.canonicalSource,
-          undefined,
-          cachedRaw.canonicalHash!,
-          cachedRaw.canonicalFp!,
-          false,
-        );
-        return;
-      }
-      makeLater(cachedRaw.canonicalSource, cachedRaw.located, cachedRaw.canonicalPlan, slots);
-      if (cachedRaw.canonicalPlan === undefined) {
-        cachedRaw.canonicalPlan = slots.plans[slots.count - 1];
-      }
-      return;
-    }
     const isCanonicalRecord = isIncremental && (page !== undefined || isCanonical(record));
     const objectClass =
       isCanonicalRecord && node > 0 && page === undefined ? getString(record, FIELDS.class) : "";
@@ -4257,22 +4145,6 @@ const canonicalStateOf = (
     }
     const hash = ensureValueHashAndFingerprint(renamed);
     const fp = getFingerprintOf(renamed, hash);
-    if (
-      isIncremental &&
-      isEveryPositionKept &&
-      cachedRaw !== undefined &&
-      cachedRaw.canonicalSource === undefined &&
-      cachedRaw.realmObjects === realm.objects &&
-      cachedRaw.realmEnvironments === realm.environments &&
-      cachedRaw.located !== undefined &&
-      !cachedRaw.isWeak &&
-      !cachedRaw.isEntry &&
-      !isUnfingerprintableHash(hash)
-    ) {
-      cachedRaw.canonicalSource = renamed;
-      cachedRaw.canonicalHash = hash;
-      cachedRaw.canonicalFp = fp;
-    }
     pushSlot(slots, renamed, renamed, undefined, hash, fp, false);
   };
   const isPageInPlace = (walk: HeapWalk, first: number, count: number, previous: CanonicalPage) => {
