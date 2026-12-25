@@ -82,9 +82,22 @@ export const TLAPM_COMMAND = defineCommand("tla tlapm {options} <Module.tla|glob
   { flag: "--noflatten" },
 ]);
 
+export const SAME_NAME = "same";
+
+export const SAME_COMMAND = defineCommand(
+  `tla ${SAME_NAME} <file>:<function> <file>:<function>`,
+  [],
+);
+
+export const TRANSLATE_NAME = "translate";
+
+export const TRANSLATE_COMMAND = defineCommand(`tla ${TRANSLATE_NAME} <Spec.tla.ts>...`, []);
+
 export const USAGE = [
   "Usage: tla <Spec.tla|Spec.cfg|spec.ts|spec.js|glob>... [-config <Spec.cfg>] [-calls <num>] [-checkDeadlock] [-continue] [-deadlock] [-dump [<format>] <file>] [-fp <num>] [-frame] [-github] [-lncheck <final|default|off>] [-maxSetSize <num>] [-metadir <directory>] [-nowarning] [-seed <num>] [-strictThrows] [-terse] [-tool] [-view] [-workers <count|auto>]",
   `       ${TLAPM_COMMAND.usage}`,
+  `       ${SAME_COMMAND.usage}`,
+  `       ${TRANSLATE_COMMAND.usage}`,
   "       tla [<JVM option>]... tlc2.TLC <TLC option>... <Spec>",
   "       (-cp tla2tools.jar or -Dtla-ts.tlc=1.7.4 picks the TLC to reproduce)",
   "       tla [<JVM option>]... tla2sany.xml.XMLExporter [-I <directory>]... [-o] [-t] [-r] [-u] <Module.tla>",

@@ -252,9 +252,9 @@ const DEFINITIONS = [
   IN Alloc(s, withCallee)`,
   `AddRealmProperties(s, ps) == OrderRealmKeys(AddRealmPropertiesIn(s, ps, 1, Len(ps)), 1)`,
   `OrderRealmKeys(s, i) ==
-  IF i > Len(HostKeyOrders) THEN s
-  ELSE LET order == HostKeyOrders[i].keys
-           v == Intrinsic(s, HostKeyOrders[i].name)
+  IF i > Len(HostRealm.keyOrders) THEN s
+  ELSE LET order == HostRealm.keyOrders[i].keys
+           v == Intrinsic(s, HostRealm.keyOrders[i].name)
            keys == O(s, v).keys
        IN OrderRealmKeys(SetO(s, v, [O(s, v) EXCEPT !.keys = SelectSeq(order, LAMBDA k : k \\in Range(keys)) \\o
                                                         SelectSeq(keys, LAMBDA k : k \\notin Range(order))]), i + 1)`,
@@ -560,6 +560,16 @@ const DEFINITIONS = [
       traps == AllowTraps(DefineTraps(construct.s, Val(handler), Val(trap), CommonJsTraps), Val(handler),
                           <<[trap |-> SV("construct"), method |-> "hostConstruct"], [trap |-> SV("get"), method |-> "hostGet"]>>)
   IN DefineHostWith([traps EXCEPT !.hostHandler = Val(handler)], Val(handler), properties)`,
+  // Node's setTimeout is enumerable, and the realm's isn't.
+  `DefineEveryGlobal(s, properties, order) ==
+  LET global == Intrinsic(s, "GlobalObject")
+      timer == OrdinaryGetOwnProperty(O(s, global), SV("setTimeout"))
+      listed == DefinePropertyOrThrow(s, global, SV("setTimeout"), DataDesc(timer.value, TRUE, TRUE, TRUE))
+      host == DefineHost(listed.s, properties)
+      keys == O(host.s, global).keys
+  IN IF IsAbrupt(host) THEN host
+     ELSE Ok(SetO(host.s, global, [O(host.s, global) EXCEPT !.keys = SelectSeq(order, LAMBDA k : k \\in Range(keys)) \\o
+                                                                     SelectSeq(keys, LAMBDA k : k \\notin Range(order))]), Empty)`,
   `DefineHostWith(s, handler, properties) ==
   IF properties = <<>> THEN Ok(s, Empty) ELSE
   LET p == Head(properties)
@@ -580,6 +590,7 @@ const DEFINITIONS = [
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "clearTimeout", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind = "structuredClone" -> HostMethod(target.s, p.name, 2, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "captureStackTrace" -> CreateBuiltinFunction(target.s, <<"Module", "captureStackTrace">>, 2, p.name, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "Headers" -> HeadersConstructor(target.s)
@@ -767,6 +778,49 @@ const DEFINITIONS = [
   `ThrowInvalidCharacter(s, message) ==
   LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
   IN ThrowValue(e.s, Val(e))`,
+  `ThrowDataClone(s, units) ==
+  LET e == DOMExceptionObject(s, [name |-> SV("DataCloneError"), message |-> Str(units \\o N(" could not be cloned.")), code |-> IntV(25)])
+  IN ThrowValue(e.s, Val(e))`,
+  `StructuredClone(s, v, seen) ==
+  IF IsSymbol(v) THEN ThrowDataClone(s, SymbolDescriptiveString(s, v).value)
+  ELSE IF ~IsObject(v) THEN Ok(s, [value |-> v, seen |-> seen])
+  ELSE IF \\E i \\in DOMAIN seen : seen[i][1] = v
+  THEN Ok(s, [value |-> seen[CHOOSE i \\in DOMAIN seen : seen[i][1] = v][2], seen |-> seen])
+  ELSE LET o == O(s, v) IN
+  CASE o.class \\in {"function", "builtin", "bound"} ->
+         LET text == FunctionBuiltin(s, v, "toString", v, <<>>, Undefined) IN ThrowDataClone(text.s, Val(text).value)
+    [] o.class = "array" \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots) ->
+         LET to == IF o.class = "array" THEN ArrayCreateLength(s, OwnDataValue(o, SV("length")).value)
+                   ELSE OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+             ks == EnumerableOwnProperties(to.s, v, "key")
+         IN CloneProperties(ks.s, v, Val(to), Val(ks), Append(seen, <<v, Val(to)>>))
+    [] o.class = "map" ->
+         LET to == Alloc(s, MakeObject(Intrinsic(s, "MapPrototype"), "map", [mapData |-> <<>>]))
+             live == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+             values == CloneValues(to.s, ConcatMap(live, LAMBDA e : <<e.key, e.value>>), <<>>, Append(seen, <<v, to.v>>))
+         IN IF IsAbrupt(values) THEN values
+            ELSE Ok(SetMapData(values.s, to.v, [i \\in DOMAIN live |-> [key |-> Val(values).value[2 * i - 1], value |-> Val(values).value[2 * i]]]),
+                    [value |-> to.v, seen |-> Val(values).seen])
+    [] o.class = "set" ->
+         LET to == Alloc(s, MakeObject(Intrinsic(s, "SetPrototype"), "set", [setData |-> <<>>]))
+             values == CloneValues(to.s, SelectSeq(o.slots.setData, LAMBDA e : e # Empty), <<>>, Append(seen, <<v, to.v>>))
+         IN IF IsAbrupt(values) THEN values
+            ELSE Ok(SetSetData(values.s, to.v, Val(values).value), [value |-> to.v, seen |-> Val(values).seen])
+    [] o.class = "date" ->
+         LET to == Alloc(s, MakeObject(Intrinsic(s, "DatePrototype"), "date", [data |-> o.slots.data]))
+         IN Ok(to.s, [value |-> to.v, seen |-> Append(seen, <<v, to.v>>)])
+    [] OTHER -> HostStop(N("structuredClone"))`,
+  `CloneProperties(s, from, to, ks, seen) ==
+  IF ks = <<>> THEN Ok(s, [value |-> to, seen |-> seen])
+  ELSE IF Val(HasOwnProperty(s, from, Head(ks))) = False THEN CloneProperties(s, from, to, Tail(ks), seen)
+  ELSE LET value == Get(s, from, Head(ks)) IN IF IsAbrupt(value) THEN value
+  ELSE LET made == StructuredClone(value.s, Val(value), seen) IN IF IsAbrupt(made) THEN made
+  ELSE LET added == CreateDataProperty(made.s, to, Head(ks), Val(made).value)
+  IN CloneProperties(added.s, from, to, Tail(ks), Val(made).seen)`,
+  `CloneValues(s, values, acc, seen) ==
+  IF values = <<>> THEN Ok(s, [value |-> acc, seen |-> seen])
+  ELSE LET made == StructuredClone(s, Head(values), seen) IN IF IsAbrupt(made) THEN made
+  ELSE CloneValues(made.s, Tail(values), Append(acc, Val(made).value), Val(made).seen)`,
   `Base64Digit(u) ==
   CASE u >= 65 /\\ u <= 90 -> u - 65
     [] u >= 97 /\\ u <= 122 -> u - 71
@@ -1325,11 +1379,63 @@ const DEFINITIONS = [
       createTask == CreateBuiltinFunction(run.s, <<"Module", "createTask">>, 0, N("createTask"), Val(run))
       made == CreateDataProperty(createTask.s, Val(o), SV("createTask"), Val(createTask))
   IN Ok(ConsoleMethods(made.s, Val(o), <<N("log"), N("info"), N("debug"), N("warn"), N("error"), N("timeStamp"),
-                                         N("group"), N("groupCollapsed"), N("groupEnd")>>), Val(o))`,
+                                         N("group"), N("groupCollapsed"), N("groupEnd"), N("dir"), N("dirxml"), N("trace"),
+                                         N("table"), N("assert"), N("count"), N("countReset"), N("time"), N("timeEnd"),
+                                         N("timeLog"), N("clear")>>), Val(o))`,
   `ConsoleMethods(s, o, names) ==
   IF names = <<>> THEN s ELSE
-  LET f == CreateBuiltinFunction(s, <<"Module", "consoleWrite">>, 0, Head(names), Empty) IN
+  LET f == CreateBuiltinFunction(s, <<"Module", "consoleWrite">>, 0, Head(names), Head(names)) IN
   ConsoleMethods(CreateDataProperty(f.s, o, Str(Head(names)), Val(f)).s, o, Tail(names))`,
+  // Node's util.inspect reads toStringTag of any object, and calls a method under a symbol it knows.
+  `IsQuietProperty(s, o, k) ==
+  ~HasProp(o, k) \\/ LET d == o.props[PropBucket(k)][k] IN
+  \\A f \\in {d.get, IF k = SymIterator THEN d.value ELSE Absent} : f \\in {Absent, Undefined} \\/ (IsObject(f) /\\ O(s, f).class = "builtin")`,
+  `IsQuietChain(s, v, ks) ==
+  v = Null \\/ LET o == O(s, v) IN
+  /\\ o.class # "proxy"
+  /\\ \\A i \\in DOMAIN o.keys : ~IsSymbol(o.keys[i]) \\/ \\E n \\in DOMAIN WellKnownSymbols : o.keys[i] = Sym(n)
+  /\\ \\A k \\in ks : IsQuietProperty(s, o, k)
+  /\\ LET made == IF HasProp(o, SV("constructor")) THEN OwnDataValue(o, SV("constructor")) ELSE Absent
+     IN made = Absent \\/ ~IsObject(made) \\/ made = v \\/ IsQuietFunction(s, made)
+  /\\ IsQuietChain(s, o.proto, ks)`,
+  `IsQuietFunction(s, f) ==
+  f = Null \\/ (O(s, f).class # "proxy" /\\ IsQuietProperty(s, O(s, f), SV("name")) /\\ IsQuietFunction(s, O(s, f).proto))`,
+  `IsQuietText(s, v, k) ==
+  LET o == O(s, v) IN
+  IF ~HasProp(o, k) THEN o.proto = Null \\/ IsQuietText(s, o.proto, k)
+  ELSE LET value == OwnDataValue(o, k) IN value = Absent \\/ IsString(value)`,
+  `IsQuiet(s, v, depth) ==
+  ~IsObject(v) \\/ LET o == O(s, v) IN
+  /\\ o.class \\in {"array", "map", "set", "date", "error", "function", "builtin", "bound"} \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots)
+  /\\ IsQuietChain(s, v, {SymToStringTag} \\cup
+                      CASE o.class \\in {"function", "builtin", "bound"} -> {SV("name")}
+                        [] o.class \\in {"map", "set"} -> {SV("size"), SymIterator}
+                        [] o.class = "error" -> {SV("name"), SV("message"), SV("stack"), SV("cause"), SV("errors")}
+                        [] OTHER -> {})
+  /\\ o.class # "error" \\/ (/\\ \\A k \\in {SV("name"), SV("message"), SV("stack")} : IsQuietText(s, v, k)
+                           /\\ ~HasProp(O(s, Intrinsic(s, "Error")), SV("prepareStackTrace")))
+  /\\ depth = 0 \\/
+     (/\\ \\A b \\in DOMAIN o.props : \\A k \\in DOMAIN o.props[b] :
+           LET d == o.props[b][k]
+           IN d.value = Absent \\/ (d.enumerable # True /\\ (o.class # "error" \\/ k \\notin {SV("cause"), SV("errors")})) \\/ IsQuiet(s, d.value, depth - 1)
+      /\\ o.class # "map" \\/ \\A i \\in DOMAIN o.slots.mapData : LET e == o.slots.mapData[i] IN
+           e = Empty \\/ (IsQuiet(s, e.key, depth - 1) /\\ IsQuiet(s, e.value, depth - 1))
+      /\\ o.class # "set" \\/ \\A i \\in DOMAIN o.slots.setData : o.slots.setData[i] = Empty \\/ IsQuiet(s, o.slots.setData[i], depth - 1))`,
+  `IsQuietList(s, values) ==
+  /\\ \\A i \\in DOMAIN values : IsQuiet(s, values[i], 3)
+  /\\ values = <<>> \\/ ~IsString(Head(values)) \\/ 37 \\notin Range(Head(values).value) \\/ \\A i \\in DOMAIN values : ~IsObject(values[i])`,
+  `HasNoGetter(s, v, depth) ==
+  ~IsObject(v) \\/ (/\\ \\A b \\in DOMAIN O(s, v).props : \\A k \\in DOMAIN O(s, v).props[b] :
+                       LET d == O(s, v).props[b][k] IN d.enumerable # True \\/ (d.value # Absent /\\ (depth = 0 \\/ HasNoGetter(s, d.value, depth - 1)))
+                  /\\ O(s, v).class \\notin {"map", "set"})`,
+  `IsQuietWrite(s, name, args) ==
+  CASE name = N("assert") -> ToBooleanValue(Arg(args, 1)) \\/ IsQuietList(s, Rest(args, 2))
+    [] name \\in {N("count"), N("countReset"), N("time"), N("timeEnd")} -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1))
+    [] name = N("timeLog") -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1)) /\\ IsQuietList(s, Rest(args, 2))
+    [] name = N("table") -> IsQuiet(s, Arg(args, 1), 3) /\\ HasNoGetter(s, Arg(args, 1), 1) /\\ Arg(args, 2) = Undefined
+    [] name = N("dir") -> IsQuiet(s, Arg(args, 1), 3) /\\ ~IsObject(Arg(args, 2))
+    [] name = N("trace") -> IsQuietList(s, args) /\\ ~HasProp(O(s, Intrinsic(s, "Error")), SV("prepareStackTrace"))
+    [] OTHER -> IsQuietList(s, args)`,
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
   ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
@@ -1399,7 +1505,7 @@ const STACK_DEFINITIONS = [
      [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
      [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
      [] o.class = "proxy" /\\ site # <<>> ->
-          LET r == CallObject(s, f, this, args) IN
+          LET r == ProxyCall(s, f, this, args, site) IN
           IF r.c.type # "throw" \\/ r.c.target = Empty \\/ r.c.target.kind # "requireNotFound"
              \\/ r.c.target.site # <<>> \\/ r.c.target.referrer # PositionFile(site) \\/ o.slots.target = Null THEN r ELSE
           LET target == O(s, o.slots.target) IN
@@ -1416,18 +1522,18 @@ const STACK_DEFINITIONS = [
     [] o.class = "bound" ->
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)
     [] o.class = "function" -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, site), f, args, newTarget))
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, site)
     [] OTHER -> ConstructObject(s, f, args, newTarget)`,
-  `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, f, CallNamedAt(site, f, this, r, text))`,
-  `AgentCallArgumentsAt(site, f, this, r) == AgentCallThen(r.s, f, CallArgumentsAt(site, f, this, r))`,
-  `AgentCallThen(s, f, r) ==
+  `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, CallNamedAt(site, f, this, r, text))`,
+  `AgentCallArgumentsAt(site, f, this, r) == AgentCallThen(r.s, CallArgumentsAt(site, f, this, r))`,
+  `AgentCallThen(s, r) ==
   LET caller == <<[realmId |-> s.realmId, callers |-> s.callers]>> IN
   IF ~IsSuspended(r) THEN r
-  ELSE IF O(s, AgentCallTarget(s, f)).class = "builtin" THEN Pass(r, "AgentCaller", caller)
+  ELSE IF r.c.value.callers.next = s.callers THEN Pass(r, "AgentCaller", caller)
   ELSE Pass(Pass(r, "AgentBody", <<s.envs.size>>), "AgentCaller", caller)`,
   `AgentDirectEval(r, ctx, strict) ==
   LET e == DirectEval(r, ctx, strict) IN
   IF IsSuspended(e) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in eval code") ELSE e`,
-  `AgentCallTarget(s, f) == IF O(s, f).class = "bound" THEN AgentCallTarget(s, O(s, f).slots.target) ELSE f`,
   `AgentBody(size, r) ==
   LET b == IF r.c.type = "return" THEN Ok(r.s, r.c.value) ELSE IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
       t == TailCallFrom(b, 0)
@@ -1482,7 +1588,7 @@ const STACK_DEFINITIONS = [
   IF s.callers = Null \\/ ~IsErrorConstructor(s, s.callers.f) THEN s ELSE
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
       trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
-  IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
+  IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> ConstructorNaming(s, newTarget)] ELSE [trace |-> trace]) @@ @])`,
   `CaptureStackTrace(s, o, target) ==
   IF ~IsObject(o) \\/ O(s, o).class = "proxy" THEN ThrowMessage(s, "TypeError", N("invalid_argument"))
   ELSE IF O(s, o).class \\notin {"ordinary", "array", "error"} THEN Assert(FALSE, "tla-ts can't capture a stack on an object other than a plain one, an array or an error")
@@ -1530,9 +1636,10 @@ const STACK_DEFINITIONS = [
   IN ThrowValue(m.s, a.v)`,
   `FormatStack(s, error, t) ==
   LET header == StackHeader(s, error, t) IN IF IsAbrupt(header) THEN header ELSE
-  Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)).lines)))`,
+  LET walked == WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)) IN
+  Ok(header.s, IF walked.isPlaced THEN Str(Val(header).value \\o JoinFrames(walked.lines)) ELSE UnknownStack(Val(header).value \\o JoinFrames(<<<<>>>>)))`,
   `TraceTop(t) == IF "at" \\in DOMAIN t THEN t.at ELSE <<>>`,
-  `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
+  `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isPlaced |-> TRUE, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
   `StackHeader(s, error, t) ==
   IF t.realm # 1 \\/ s.realmId # 1 THEN Assert(FALSE, "tla-ts can't read the stack of an error of another realm as Node writes it") ELSE
   LET e == Get(s, Intrinsic(s, "GlobalObject"), SV("Error")) IN IF IsAbrupt(e) THEN e ELSE
@@ -1586,10 +1693,14 @@ const STACK_DEFINITIONS = [
   IF r.count >= t.limit THEN r
   ELSE IF r.skipping THEN
     IF t.target = Empty \\/ (frame.kind \\in {"function", "builtin", "default"} /\\ SameValue(frame.f, t.target)) THEN [r EXCEPT !.skipping = FALSE] ELSE r
-  ELSE [r EXCEPT !.count = @ + 1, !.lines = IF r.isText THEN Append(@, FrameText(s, frame)) ELSE @,
+  ELSE LET isPlaced == ~r.isText \\/ IsPlaced(s, frame) IN
+       [r EXCEPT !.count = IF isPlaced THEN @ + 1 ELSE t.limit, !.isPlaced = isPlaced, !.lines = IF r.isText THEN Append(@, FrameText(s, frame)) ELSE @,
                  !.positions = Append(@, IF frame.kind = "host" THEN <<>> ELSE frame.pos)]`,
+  `IsCalledByCheck(t) == FALSE`,
   `BottomFrames(s, t, pos, r) ==
-  CASE t.task.kind = "main" ->
+  CASE IsCalledByCheck(t) /\\ r.isText /\\ r.count > 0 /\\ pos = <<>> /\\ (t.task.kind # "reaction" \\/ t.task.mayHaveAsyncFrames) ->
+         [r EXCEPT !.isPlaced = FALSE]
+    [] t.task.kind = "main" ->
          LET top == VisitFrame(s, t, [kind |-> "top", pos |-> pos], r) IN
          IF top.count >= t.limit THEN top
          ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
@@ -1606,10 +1717,14 @@ const STACK_DEFINITIONS = [
     [] frame.kind = "builtin" -> CallText(s, frame, N("<anonymous>"))
     [] frame.kind = "default" -> CallText(s, frame, Location(O(s, frame.f).slots.data))
     [] OTHER -> CallText(s, frame, Location(frame.pos))`,
+  `IsPlaced(s, frame) ==
+  IF frame.kind \\in {"host", "builtin"} THEN TRUE ELSE
+  LET pos == IF frame.kind = "default" THEN O(s, frame.f).slots.data ELSE frame.pos
+  IN pos = <<>> \\/ HostFileLocation(PositionFile(pos)) # Empty`,
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
   IF pos = <<>> THEN Assert(FALSE, "tla-ts can't tell the position V8 gives this frame") ELSE
-  IF HostFileLocation(PositionFile(pos)) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
+  IF HostFileLocation(PositionFile(pos)) = Empty THEN <<>> ELSE
   HostFileLocation(PositionFile(pos)) \\o <<58>> \\o NumToString(NumFromInt(pos[3])) \\o <<58>> \\o NumToString(NumFromInt(pos[4]))`,
   `PositionFile(pos) == pos[1] * 65536 + pos[2]`,
   `CallText(s, frame, location) ==
@@ -1691,6 +1806,14 @@ const STACK_DEFINITIONS = [
   IF naming.sfi # <<>> THEN naming.sfi
   ELSE IF naming.inferred = Empty THEN Assert(FALSE, "tla-ts can't tell the name V8 infers for this function")
   ELSE naming.inferred`,
+  `ConstructorNaming(s, f) ==
+  LET slots == O(s, f).slots IN
+  CASE O(s, f).class = "builtin" -> [sfi |-> slots.initialName, inferred |-> slots.initialName]
+    [] "naming" \\in DOMAIN slots.body -> slots.body.naming
+    [] OTHER -> Empty`,
+  `MadeByName(o) ==
+  IF o.slots.madeBy = Empty THEN Assert(FALSE, "tla-ts can't tell the name V8 gives this function")
+  ELSE LiteralName(o.slots.madeBy)`,
   `SfiNameOf(s, f) ==
   CASE O(s, f).class = "builtin" -> O(s, f).slots.initialName
     [] O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body -> LiteralName(O(s, f).slots.body.naming)
@@ -1716,7 +1839,7 @@ const STACK_DEFINITIONS = [
   IN IF b = <<>> \\/ b = a THEN a ELSE Assert(FALSE, "tla-ts can't tell the constructor name V8 gives this object")`,
   `MapConstructorName(s, o) ==
   LET obj == O(s, o) IN
-  CASE "madeBy" \\in DOMAIN obj.slots -> IF SfiNameOf(s, obj.slots.madeBy) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.madeBy)
+  CASE "madeBy" \\in DOMAIN obj.slots -> IF MadeByName(obj) = N("Object") THEN <<>> ELSE MadeByName(obj)
     [] obj.class \\in {"ordinary", "error"} -> <<>>
     [] obj.class = "generator" -> IF SfiNameOf(s, obj.slots.ctx.fn) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.ctx.fn)
     [] obj.class \\in DOMAIN NaturalNames -> NaturalNames[obj.class]
@@ -2155,13 +2278,13 @@ const HOST_PATCHES = [
     from: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))`,
     to: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, this, args))`,
   },
@@ -2172,25 +2295,35 @@ const HOST_PATCHES = [
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))`,
     to: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, <<>>), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, <<>>), f, args, newTarget))`,
+  },
+  {
+    name: "CallAt",
+    from: "== Call(s, f, this, args)",
+    to: "== CallObjectAt(s, f, this, args, site)",
+  },
+  {
+    name: "ConstructAt",
+    from: "== Construct(s, f, args, newTarget)",
+    to: "== ConstructObjectAt(s, f, args, newTarget, site)",
   },
   {
     name: "DefaultConstructorCall",
     from: `ELSE OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", [none |-> TRUE])`,
-    to: `ELSE OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", IF SameValue(f, newTarget) THEN [none |-> TRUE, madeBy |-> f] ELSE [none |-> TRUE])`,
+    to: `ELSE OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", IF SameValue(f, newTarget) THEN [none |-> TRUE, madeBy |-> ConstructorNaming(s, f)] ELSE [none |-> TRUE])`,
   },
   {
     name: "OrdinaryConstruct",
     from: `OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", [none |-> TRUE])`,
-    to: `OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", IF SameValue(f, newTarget) THEN [none |-> TRUE, madeBy |-> f] ELSE [none |-> TRUE])`,
+    to: `OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", IF SameValue(f, newTarget) THEN [none |-> TRUE, madeBy |-> ConstructorNaming(s, f)] ELSE [none |-> TRUE])`,
   },
   {
     name: "RunJob",
@@ -2377,6 +2510,12 @@ const HOST_PATCHES = [
          IF IsAbrupt(list) THEN list
          ELSE IF ~IsCallable(list.s, Arg(Val(list), 1)) THEN HostStop(N("queueMicrotask"))
          ELSE Ok(EnqueueJob(list.s, [kind |-> "microtask", callback |-> Arg(Val(list), 1), contextFrame |-> list.s.contextFrame]), Undefined)
+    [] m = "structuredClone" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF Val(list) = <<>> THEN Assert(FALSE, "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet")
+         ELSE IF Arg(Val(list), 2) \\notin {Undefined, Null} THEN HostStop(N("structuredClone")) ELSE
+         LET made == StructuredClone(list.s, Arg(Val(list), 1), <<>>) IN IF IsAbrupt(made) THEN made ELSE Ok(made.s, Val(made).value)
     [] m \\in {"atob", "btoa"} ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
@@ -2419,9 +2558,8 @@ const HOST_PATCHES = [
          IF ~IsObject(Arg(args, 2)) \\/ O(s, Arg(args, 2)).class # "proxy" \\/ O(s, Arg(args, 2)).slots.target # data
          THEN HostStop(N("performance.now")) ELSE ClockRead(s, "perf")
     [] m = "consoleGet" ->
-         IF Arg(args, 2) \\notin {SV("log"), SV("info"), SV("debug"), SV("warn"), SV("error"), SV("timeStamp"),
-                                  SV("group"), SV("groupCollapsed"), SV("groupEnd"), SV("createTask")}
-         THEN Assert(FALSE, "tla-ts can't use the host's console other than to write primitives and createTask")
+         IF OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)) = Absent
+         THEN Assert(FALSE, "tla-ts can't use the host's console other than to write and createTask")
          ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "headers" ->
          LET proto == GetPrototypeFromConstructor(s, nt, "ObjectPrototype")
@@ -2862,8 +3000,8 @@ const HOST_PATCHES = [
             ELSE InContextFrame(list.s, HiddenGet(list.s, O(list.s, resource).slots.target, SV("contextFrame")),
                                 Arg(Val(list), 1), Arg(Val(list), 2), Rest(Val(list), 3))
     [] m = "consoleWrite" ->
-         IF \\E i \\in DOMAIN args : IsObject(args[i])
-         THEN Assert(FALSE, "tla-ts can't write an object to the host's console, which formats it")
+         IF ~IsQuietWrite(s, data, args)
+         THEN Assert(FALSE, "tla-ts can't write a value to the host's console where Node runs the program's code to format it")
          ELSE Ok(s, Undefined)
     [] m = "createTask" ->
          IF ~IsString(Arg(args, 1)) \\/ Arg(args, 1).value = <<>> THEN Assert(FALSE, "tla-ts can't make a task of the host's console without a name")
@@ -2918,7 +3056,7 @@ const HOST_PATCHES = [
 export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
   [
     `HostValueIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ "host" \\in DOMAIN values[i]`,
-    `HostValueStop(values) == IF ClockIn(values) THEN ${CLOCK_STOP} ELSE RandomReadStop`,
+    `HostValueStop(values) == IF ClockIn(values) THEN ${CLOCK_STOP} ELSE RandomReadStop(values)`,
     ...HOST_TIME_READERS.map((reader) => {
       const definition = library.definitions.get(reader[0]);
       if (definition === undefined || !definition.text.startsWith(`${reader[0]}(`)) {
@@ -3304,7 +3442,6 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
 export const getMessageDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
-  realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
   const changed = getPatchedDefinitions(library, overrides, MESSAGE_PATCHES);
   return [
@@ -3313,7 +3450,7 @@ export const getMessageDefinitions = (
       name: "NotDefined",
       arity: 3,
       text: `NotDefined(s, name, pos) ==
-  IF name \\in {${realm.moduleGlobals.map((global) => getUnitsOf(global.name)).join(", ")}} THEN ThrowError(s, "ReferenceError")
+  IF name \\in HostRealm.globals THEN ThrowError(s, "ReferenceError")
   ELSE ThrowMessageAt(s, "ReferenceError", name \\o N(" is not defined"), pos)`,
     },
   ];
@@ -3445,39 +3582,39 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
 ];
 
-export const getRealmDefinitions = (
-  library: Library,
-  realm: RuntimeRealm,
-): GeneratedDefinition[] => {
-  const all = library.definitions.get("RealmProperties")?.text ?? "";
+export const getHostRealmText = (realm: RuntimeRealm) => {
+  const globals = realm.moduleGlobals.map((global) => getUnitsOf(global.name));
+  const keyOrders = realm.keyOrders.map(
+    (order) =>
+      `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
+  );
   const missing = realm.missingProperties
     .filter((property) => property.owner !== "ErrorPrototype" || property.key !== "stack")
     .map((property) => `<<"${property.owner}", Str(${getUnitsOf(property.key)})>>`);
-  return [
-    {
-      name: "HostKeyOrders",
-      arity: 0,
-      text: `HostKeyOrders == <<${realm.keyOrders
-        .map(
-          (order) =>
-            `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
-        )
-        .join(",\n  ")}>>`,
-    },
-    {
-      name: "HostRealmProperties",
-      arity: 0,
-      text: all.replace("RealmProperties ==", "HostRealmProperties =="),
-    },
-    {
-      name: "ContextPropertyList",
-      arity: 0,
-      text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin {${missing.join(", ")}})`,
-    },
-    {
-      name: "RealmProperties",
-      arity: 0,
-      text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
-    },
-  ];
+  return `HostRealm == [globals |-> {${globals.join(", ")}}, keyOrders |-> <<${keyOrders.join(",\n  ")}>>, missingProperties |-> {${missing.join(", ")}}]`;
 };
+
+export const getRealmDefinitions = (
+  library: Library,
+  realm: RuntimeRealm,
+): GeneratedDefinition[] => [
+  { name: "HostRealm", arity: 0, text: getHostRealmText(realm) },
+  {
+    name: "HostRealmProperties",
+    arity: 0,
+    text: (library.definitions.get("RealmProperties")?.text ?? "").replace(
+      "RealmProperties ==",
+      "HostRealmProperties ==",
+    ),
+  },
+  {
+    name: "ContextPropertyList",
+    arity: 0,
+    text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin HostRealm.missingProperties)`,
+  },
+  {
+    name: "RealmProperties",
+    arity: 0,
+    text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
+  },
+];

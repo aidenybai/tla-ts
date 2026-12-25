@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { formatValue } from "../../src";
-import type { Clock } from "../../src/check";
+import type { Clock, OutputLine } from "../../src/check";
 import { printSimulation } from "../../src/cli/tlc-output";
 import { simulate, type SimulationStatistics } from "../../src/simulate";
 import { formatMessage, MESSAGE_LEVEL } from "../../src/tlc/messages";
+import { loadOverriddenModule } from "./override-harness";
 
 const SAFETY_CONFIG = "INIT Init\nNEXT Next\nINVARIANT Inv";
 
@@ -990,6 +991,89 @@ it.each(
   },
 );
 
+const generateSubsets = (next: string, isCovered: boolean) => {
+  const traces: string[][] = [];
+  const status = simulate({
+    source: `---- MODULE M ----\nEXTENDS Integers, TLC, FiniteSetsExt\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nNext == ${next}\nInv == n < 2\n====`,
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    loadModule: loadOverriddenModule,
+    overriddenModules: new Set(["FiniteSetsExt"]),
+    seed: 4n,
+    traceDepth: 3,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: true,
+    scheduler: "random",
+    coverage: isCovered ? 1 : undefined,
+    onSimulation: (output) => {
+      if (output.kind === "behavior") {
+        traces.push(output.trace.map((step) => formatValue(step.state.x)));
+      }
+    },
+  });
+  return [status, ...traces];
+};
+
+const RANDOM_SUBSET_PICKS: [next: string, picks: string[]][] = [
+  ["x' \\in kSubset(2, 1..6) /\\ n' = n + 1", ["{5, 6}", "{3, 6}"]],
+  ["n >= 0 /\\ \\E e \\in kSubset(2, 1..6) : x' = e /\\ n' = n + 1", ["{5, 6}", "{4, 5}"]],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(2, 1..4), i \\in 1..3 : x' = <<e, i>> /\\ n' = n + 1",
+    ["<<{2, 3}, 2>>", "<<{2, 4}, 2>>"],
+  ],
+  [
+    "n >= 0 /\\ \\E i \\in 1..3, e \\in kSubset(2, 1..4) : x' = <<i, e>> /\\ n' = n + 1",
+    ["<<2, {2, 3}>>", "<<1, {3, 4}>>"],
+  ],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(1, 1..9) : x' = <<e, RandomElement(1..99)>> /\\ n' = n + 1",
+    ["<<{5}, 70>>", "<<{5}, 23>>"],
+  ],
+  ["x' \\in kSubset(3, 1..9) /\\ 9 \\in x' /\\ n' = n + 1", ["{5, 6, 9}", "{2, 3, 9}"]],
+  [
+    "x' \\in kSubset(3, 3..5) /\\ RandomElement(1..9) = 1 /\\ n' = n + 1",
+    ["{3, 4, 5}", "{3, 4, 5}"],
+  ],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(1, 1..2), i \\in 1..2 : RandomElement(1..20) = 1 /\\ x' = <<e, i>> /\\ n' = n + 1",
+    ["<<{2}, 1>>", "<<{2}, 1>>"],
+  ],
+  [
+    "x' \\in kSubset(20, 1..40) /\\ n' = n + 1",
+    [
+      "{5, 6, 9, 12, 16, 17, 19, 20, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 39, 40}",
+      "{2, 6, 7, 12, 13, 16, 17, 19, 20, 22, 24, 25, 26, 29, 30, 34, 35, 36, 37, 38}",
+    ],
+  ],
+];
+
+it.each(
+  RANDOM_SUBSET_PICKS.flatMap((pick) => [
+    [...pick, false],
+    [...pick, true],
+  ]),
+)(
+  "draws the subsets of a kSubset in -generate as TLC's RandomSubsetGenerator does (%s gives %j, covered: %s)",
+  (next, picks, isCovered) => {
+    expect(generateSubsets(next, isCovered)).toEqual([12, ["0", ...picks]]);
+  },
+);
+
+it.each([
+  "x' \\in kSubset(2, 1..3) /\\ 9 \\in x' /\\ n' = n + 1",
+  "x' \\in kSubset(1, 1..2) /\\ RandomElement(1..3) = 7 /\\ n' = n + 1",
+  "n >= 0 /\\ \\E e \\in kSubset(1, 1..2), f \\in kSubset(1, 1..3) : x' = e \\cup f /\\ 9 \\in x' /\\ n' = n + 1",
+])("ends -generate over a kSubset whose subsets give no state (%s)", (next) => {
+  expect(generateSubsets(next, false)).toEqual([11, ["0"]]);
+});
+
+it("draws the empty set from kSubset(0, Nat) in -generate", () => {
+  expect(generateSubsets("x' \\in kSubset(0, Nat) /\\ n' = n + 1", false)).toEqual([
+    12,
+    ["0", "{}", "{}"],
+  ]);
+});
+
 it.each([
   ["", false, "line 4, col 22 to line 4, col 34 of module M: 1:8"],
   ["", true, "line 4, col 22 to line 4, col 34 of module M: 1:8"],
@@ -1005,6 +1089,91 @@ it.each([
       config: `INIT Init\nNEXT Next${config}`,
       seed: 4n,
       traceDepth: 5,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      coverage: 1,
+      isDiffTrace,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        const expression = output.coverage.relations
+          .flatMap((relation) => relation.expressions)
+          .find((item) => item.location.startsWith("line 4, col 22 to"));
+        reports.push(
+          expression && `${expression.location}: ${expression.count}:${expression.cost}`,
+        );
+      },
+    });
+    expect(reports.at(-1)).toBe(expected);
+  },
+);
+
+it.each([
+  [
+    "a stuttering step",
+    "SPECIFICATION Spec\nPROPERTY Never",
+    ["0@1 1@2 2@3 0@4 1@5", "0@1", "0@1"],
+  ],
+  [
+    "a step back",
+    "SPECIFICATION Fair\nPROPERTY Never",
+    ["0@1 1@2 2@3 0@4 1@5", "0@1", "1@2", "2@3", "2@3 0@1"],
+  ],
+  [
+    "two properties",
+    "SPECIFICATION Spec\nPROPERTY Always Never",
+    ["0@1 1@2 2@3 0@4 1@5 0@1 1@2 2@3 0@4 1@5", "0@1", "0@1"],
+  ],
+  [
+    "an ALIAS",
+    "SPECIFICATION Fair\nPROPERTY Never\nALIAS Alias",
+    ["0@1 1@2 2@3 0@4 1@5", "10@1", "11@1", "12@1", "12@1 0@1"],
+  ],
+])(
+  "evaluates the VIEW each time TLC's LiveCheck1 fingerprints a state of a simulated trace, for a counterexample with %s",
+  (_title, config, expected) => {
+    const prints: string[] = [];
+    const lasso: OutputLine[][] = [];
+    simulate({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = (x + 1) % 3\nFair == Init /\\ [][Next]_x /\\ WF_x(Next)\nSpec == Init /\\ [][Next]_x\nView == <<x, PrintT(<<x, TLCGet("level")>>)>>\nAlways == [](x = 1 => <>(x >= 0))\nNever == <>(x = 9)\nAlias == [x |-> x + 10]\n====',
+      config: `${config}\nVIEW View\nCHECK_DEADLOCK FALSE`,
+      seed: 4n,
+      traceDepth: 4,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onSimulation: () => {},
+      onPrint: (text) => prints.push(text),
+      onProgress: (progress) => {
+        if (progress.kind !== "violation") return;
+        lasso.push(...progress.violation.trace.map((step) => step.aliasOutput ?? []));
+        lasso.push(progress.violation.traceOutput ?? []);
+      },
+    });
+    expect(
+      [prints, ...lasso].map((lines) =>
+        lines.map((line) => String(line).slice(2, -2).replace(", ", "@")).join(" "),
+      ),
+    ).toEqual(expected);
+  },
+);
+
+it.each([
+  [false, "line 4, col 22 to line 4, col 34 of module M: 1:40"],
+  [true, "line 4, col 22 to line 4, col 34 of module M: 1:24"],
+])(
+  "expands a set each time TLC formats a state of a simulated counterexample, with -difftrace %s",
+  (isDiffTrace, expected) => {
+    const reports: (string | undefined)[] = [];
+    simulate({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1, 2}\nNext == x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nView == <<x, {e \\in y : TRUE}>>\nProp == <>(x = 9)\n====",
+      config: "SPECIFICATION Spec\nVIEW View\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      seed: 4n,
+      traceDepth: 4,
       traceCount: 1n,
       aril: 0n,
       isGenerating: false,

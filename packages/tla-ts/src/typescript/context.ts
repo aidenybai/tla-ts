@@ -113,6 +113,17 @@ export const getAnyFunction = (node: ts.Node | undefined): FunctionNode | undefi
         ? getAnyFunction(skipCasts(node.expression))
         : undefined;
 
+export const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
+  if (!ts.isBlock(body)) return [body];
+  const returned: ts.Expression[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isReturnStatement(node) && node.expression !== undefined) returned.push(node.expression);
+    else if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return returned;
+};
+
 export const getFunction = (node: ts.Node | undefined) => {
   const found = getAnyFunction(node);
   return found !== undefined && isPlain(found) ? found : undefined;
@@ -377,3 +388,16 @@ export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =
             )
           : getAnyFunction(statement)?.body !== undefined)),
   );
+
+export const isGlobalType = (
+  checker: ts.TypeChecker,
+  type: ts.Type,
+  names: readonly string[],
+): boolean => {
+  const symbol = type.getSymbol();
+  return (
+    symbol !== undefined &&
+    names.includes(symbol.name) &&
+    checker.resolveName(symbol.name, undefined, ts.SymbolFlags.Type, false) === symbol
+  );
+};

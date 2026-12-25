@@ -113,7 +113,7 @@ const getNextCoverageLines = async (next: string) =>
 const getPrintedFilterPasses = async (definition: string, next: string) => {
   const prints: string[] = [];
   await check({
-    source: `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nK == LET F == {s \\in SUBSET {1} : PrintT(s)} IN ${definition}\nInit == x = 0\nNext == x' = x /\\ PrintT("n") /\\ LET F == {s \\in SUBSET {1} : PrintT(s)} IN ${next}\n====`,
+    source: `---- MODULE M ----\nEXTENDS Integers, Sequences, FiniteSets, TLC\nVARIABLE x\nK == LET F == {s \\in SUBSET {1} : PrintT(s)} IN ${definition}\nInit == x = 0\nNext == x' = x /\\ PrintT("n") /\\ LET F == {s \\in SUBSET {1} : PrintT(s)} IN ${next}\n====`,
     config: "INIT Init\nNEXT Next",
     onPrint: (text) => prints.push(text),
   });
@@ -12030,6 +12030,40 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "||||line 5, col 74 to line 5, col 81 of module M: 1",
       ],
     ],
+    [
+      "a product that repeats an element",
+      "x' = x /\\ \\E e \\in ((SUBSET {1}) \\cup {{1}}) \\X {0}, f \\in {x} : FALSE",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "|line 5, col 14 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 78 of module M: 1",
+        "|line 5, col 74 to line 5, col 78 of module M: 2",
+        "|line 5, col 28 to line 5, col 59 of module M: 1:13",
+        "||line 5, col 29 to line 5, col 51 of module M: 1",
+        "|||line 5, col 30 to line 5, col 39 of module M: 1",
+        "|||line 5, col 47 to line 5, col 51 of module M: 1:10",
+        "||||line 5, col 48 to line 5, col 50 of module M: 1",
+        "||line 5, col 57 to line 5, col 59 of module M: 1:7",
+        "|line 5, col 68 to line 5, col 70 of module M: 1:2",
+        "||line 5, col 69 to line 5, col 69 of module M: 1",
+      ],
+    ],
+    [
+      "a record set that repeats an element",
+      "x' = x /\\ \\A e \\in [a : (SUBSET {1}) \\cup {{1}}], f \\in {x} : TRUE",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 74 of module M: 1",
+        "|line 5, col 71 to line 5, col 74 of module M: 2",
+        "|line 5, col 28 to line 5, col 56 of module M: 1:10",
+        "||line 5, col 33 to line 5, col 55 of module M: 1",
+        "|||line 5, col 34 to line 5, col 43 of module M: 1",
+        "|||line 5, col 51 to line 5, col 55 of module M: 1:10",
+        "||||line 5, col 52 to line 5, col 54 of module M: 1",
+        "|line 5, col 65 to line 5, col 67 of module M: 1:2",
+        "||line 5, col 66 to line 5, col 66 of module M: 1",
+      ],
+    ],
   ])(
     "charges S \\cup T as TLC's enumerator drains it under -coverage, for %s",
     async (_site, next, expected) => {
@@ -13284,6 +13318,20 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("counts an action passed as an operator's argument at the argument's expressions", async () => {
+    expect(
+      await getNextCoverageLines(
+        "LET Both(A) == A /\\ TRUE IN Both(TRUE \\/ x > 0) /\\ x' = (x + 1) % 3",
+      ),
+    ).toEqual([
+      "line 5, col 24 to line 5, col 32 of module M: 5",
+      "line 5, col 42 to line 5, col 45 of module M: 3",
+      "line 5, col 50 to line 5, col 54 of module M: 2",
+      "|line 5, col 50 to line 5, col 50 of module M: 3",
+      "line 5, col 60 to line 5, col 75 of module M: 5",
+    ]);
+  });
+
   it.each([
     [
       "a record set of two fields",
@@ -13712,6 +13760,56 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "INIT Init\nNEXT Next",
       );
       expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "records",
+      "[b : [a : {1}] \\ {}]",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 1",
+        "|line 4, col 22 to line 4, col 41 of module M: 1:6",
+        "||line 4, col 27 to line 4, col 40 of module M: 1",
+        "|||line 4, col 27 to line 4, col 35 of module M: 1:2",
+        "||||line 4, col 28 to line 4, col 34 of module M: 1:4",
+        "|||line 4, col 39 to line 4, col 40 of module M: 1",
+      ],
+    ],
+    [
+      "functions",
+      "[{1} -> [a : {1}] \\ {}]",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:6",
+        "||line 4, col 23 to line 4, col 25 of module M: 1",
+        "||line 4, col 30 to line 4, col 43 of module M: 1",
+        "|||line 4, col 30 to line 4, col 38 of module M: 1:2",
+        "||||line 4, col 31 to line 4, col 37 of module M: 1:4",
+        "|||line 4, col 42 to line 4, col 43 of module M: 1",
+      ],
+    ],
+    [
+      "tuples",
+      "([a : {1}] \\ {}) \\X {1}",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:7",
+        "||line 4, col 23 to line 4, col 36 of module M: 1",
+        "|||line 4, col 23 to line 4, col 31 of module M: 1:2",
+        "||||line 4, col 24 to line 4, col 30 of module M: 1:4",
+        "|||line 4, col 35 to line 4, col 36 of module M: 1",
+        "||line 4, col 42 to line 4, col 44 of module M: 1:3",
+      ],
+    ],
+  ])(
+    "charges a set of %s for the elements \\subseteq draws after a fingerprint converted it",
+    async (_title, set, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = ${set}\nNext == y \\subseteq y /\\ x' = 1 - x /\\ y' = y\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(0)).toEqual(expected);
     },
   );
 
@@ -18597,6 +18695,24 @@ Next == /\\ x = 0
 
   it.each([
     [
+      "a filter of a UNION",
+      "LET S == {v \\in UNION F : v = 1} IN S # {} /\\ PrintT(IsFiniteSet(S))",
+      ['"n"', "{}", "{1}", "TRUE"],
+    ],
+    [
+      "the subsets of a filter of a UNION",
+      "LET S == {v \\in UNION F : v = 1} IN S # {} /\\ PrintT(IsFiniteSet(SUBSET S))",
+      ['"n"', "{}", "{1}", "TRUE"],
+    ],
+  ])(
+    "doesn't test the elements of F again to check that %s is finite once TLC has converted it",
+    async (_site, next, expected) => {
+      expect(await getPrintedFilterPasses("0", next)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "a set of records under \\subseteq",
       "[a : {F}, b : {1, 2}] \\subseteq [a : {{{}, {1}}}, b : {1, 2}]",
       ['"n"', "{}", "{1}", "{}", "{1}"],
@@ -19379,6 +19495,34 @@ Next == /\\ x = 0
         "|||line 5, col 32 to line 5, col 54 of module M: 2",
         "||||line 5, col 38 to line 5, col 54 of module M: 2:30",
         "|||||line 5, col 45 to line 5, col 54 of module M: 2",
+      ],
+    ],
+    [
+      "IF LET S == {v \\in UNION {x..1, {3}} : v # 9} IN Cardinality(S) = 3 /\\ IsFiniteSet(S) THEN 0 ELSE 1",
+      [
+        "line 5, col 9 to line 5, col 112 of module M: 1",
+        "|line 5, col 14 to line 5, col 112 of module M: 1",
+        "||line 5, col 26 to line 5, col 58 of module M: 1:6",
+        "|||line 5, col 53 to line 5, col 57 of module M: 3",
+        "|||line 5, col 33 to line 5, col 49 of module M: 1",
+        "||||line 5, col 39 to line 5, col 49 of module M: 1:7",
+        "|||||line 5, col 40 to line 5, col 43 of module M: 1",
+        "|||||line 5, col 46 to line 5, col 48 of module M: 1:2",
+        "||line 5, col 63 to line 5, col 98 of module M: 1",
+      ],
+    ],
+    [
+      "IF LET S == {v \\in UNION {x..1, {3}} : v # 9} IN Cardinality(S) = 3 /\\ IsFiniteSet(SUBSET S) THEN 0 ELSE 1",
+      [
+        "line 5, col 9 to line 5, col 119 of module M: 1",
+        "|line 5, col 14 to line 5, col 119 of module M: 1",
+        "||line 5, col 26 to line 5, col 58 of module M: 1:6",
+        "|||line 5, col 53 to line 5, col 57 of module M: 3",
+        "|||line 5, col 33 to line 5, col 49 of module M: 1",
+        "||||line 5, col 39 to line 5, col 49 of module M: 1:7",
+        "|||||line 5, col 40 to line 5, col 43 of module M: 1",
+        "|||||line 5, col 46 to line 5, col 48 of module M: 1:2",
+        "||line 5, col 63 to line 5, col 105 of module M: 1",
       ],
     ],
   ])(
@@ -22712,6 +22856,242 @@ Next == /\\ x = 0
     expect(lines?.[0]).toEqual(["line 4, col 9 to line 4, col 51 of module M: 1"]);
   });
 
+  it.each([
+    [
+      "records that = compares",
+      "SPECIFICATION Spec",
+      "[b : [a : {1}] \\ {}]",
+      "y = y /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 1",
+        "|line 4, col 22 to line 4, col 41 of module M: 1:2",
+        "||line 4, col 27 to line 4, col 40 of module M: 1",
+        "|||line 4, col 27 to line 4, col 35 of module M: 1:5",
+        "||||line 4, col 28 to line 4, col 34 of module M: 1:10",
+        "|||line 4, col 39 to line 4, col 40 of module M: 1",
+      ],
+    ],
+    [
+      "records that = compares with a converted union in it",
+      "SPECIFICATION Spec",
+      "[b : UNION {[a : {1}]}]",
+      "y = y /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:2",
+        "||line 4, col 27 to line 4, col 43 of module M: 1",
+        "|||line 4, col 33 to line 4, col 43 of module M: 1:15",
+        "||||line 4, col 34 to line 4, col 42 of module M: 1:5",
+        "|||||line 4, col 35 to line 4, col 41 of module M: 1:10",
+      ],
+    ],
+    [
+      "records that Cardinality sizes",
+      "SPECIFICATION Spec",
+      "[b : [a : {1}] \\ {}]",
+      "Cardinality(y) = 1 /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 1",
+        "|line 4, col 22 to line 4, col 41 of module M: 1:2",
+        "||line 4, col 27 to line 4, col 40 of module M: 1",
+        "|||line 4, col 27 to line 4, col 35 of module M: 1:4",
+        "||||line 4, col 28 to line 4, col 34 of module M: 1:8",
+        "|||line 4, col 39 to line 4, col 40 of module M: 1",
+      ],
+    ],
+    [
+      "records that a liveness check compares",
+      "SPECIFICATION Spec\nPROPERTY Prop",
+      "[b : [a : {1}] \\ {}]",
+      "x' = 0",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 1",
+        "|line 4, col 22 to line 4, col 41 of module M: 1:2",
+        "||line 4, col 27 to line 4, col 40 of module M: 1",
+        "|||line 4, col 27 to line 4, col 35 of module M: 1:5",
+        "||||line 4, col 28 to line 4, col 34 of module M: 1:10",
+        "|||line 4, col 39 to line 4, col 40 of module M: 1",
+      ],
+    ],
+    [
+      "functions that = compares",
+      "SPECIFICATION Spec",
+      "[{1} -> [a : {1}] \\ {}]",
+      "y = y /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:2",
+        "||line 4, col 23 to line 4, col 25 of module M: 1",
+        "||line 4, col 30 to line 4, col 43 of module M: 1",
+        "|||line 4, col 30 to line 4, col 38 of module M: 1:5",
+        "||||line 4, col 31 to line 4, col 37 of module M: 1:10",
+        "|||line 4, col 42 to line 4, col 43 of module M: 1",
+      ],
+    ],
+    [
+      "functions that Cardinality sizes",
+      "SPECIFICATION Spec",
+      "[{1} -> [a : {1}] \\ {}]",
+      "Cardinality(y) = 1 /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:2",
+        "||line 4, col 23 to line 4, col 25 of module M: 1",
+        "||line 4, col 30 to line 4, col 43 of module M: 1",
+        "|||line 4, col 30 to line 4, col 38 of module M: 1:4",
+        "||||line 4, col 31 to line 4, col 37 of module M: 1:8",
+        "|||line 4, col 42 to line 4, col 43 of module M: 1",
+      ],
+    ],
+    [
+      "tuples that = compares",
+      "SPECIFICATION Spec",
+      "([a : {1}] \\ {}) \\X {1}",
+      "y = y /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:3",
+        "||line 4, col 23 to line 4, col 36 of module M: 1",
+        "|||line 4, col 23 to line 4, col 31 of module M: 1:5",
+        "||||line 4, col 24 to line 4, col 30 of module M: 1:10",
+        "|||line 4, col 35 to line 4, col 36 of module M: 1",
+        "||line 4, col 42 to line 4, col 44 of module M: 1:3",
+      ],
+    ],
+    [
+      "tuples that Cardinality sizes",
+      "SPECIFICATION Spec",
+      "([a : {1}] \\ {}) \\X {1}",
+      "Cardinality(y) = 1 /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:3",
+        "||line 4, col 23 to line 4, col 36 of module M: 1",
+        "|||line 4, col 23 to line 4, col 31 of module M: 1:4",
+        "||||line 4, col 24 to line 4, col 30 of module M: 1:8",
+        "|||line 4, col 35 to line 4, col 36 of module M: 1",
+        "||line 4, col 42 to line 4, col 44 of module M: 1:3",
+      ],
+    ],
+  ])(
+    "charges the emptiness checks of a set of %s after a fingerprint converted it",
+    async (_title, config, set, step, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLES x, y\nInit == x = 0 /\\ y = ${set}\nNext == ${step} /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nProp == []<>(x = 0)\n====`,
+        config,
+      );
+      expect(lines?.at(0)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "= compares in a tuple",
+      "<<[b : [a : {1}] \\ {}]>>",
+      "y = y",
+      [
+        "line 4, col 18 to line 4, col 45 of module M: 1",
+        "|line 4, col 22 to line 4, col 45 of module M: 1",
+        "||line 4, col 24 to line 4, col 43 of module M: 1:2",
+        "|||line 4, col 29 to line 4, col 42 of module M: 1",
+        "||||line 4, col 29 to line 4, col 37 of module M: 1:5",
+        "|||||line 4, col 30 to line 4, col 36 of module M: 1:10",
+        "||||line 4, col 41 to line 4, col 42 of module M: 1",
+      ],
+    ],
+    [
+      "= compares in a record",
+      "[f |-> [b : [a : {1}] \\ {}]]",
+      "y = y",
+      [
+        "line 4, col 18 to line 4, col 49 of module M: 1",
+        "|line 4, col 22 to line 4, col 49 of module M: 1",
+        "||line 4, col 29 to line 4, col 48 of module M: 1:2",
+        "|||line 4, col 34 to line 4, col 47 of module M: 1",
+        "||||line 4, col 34 to line 4, col 42 of module M: 1:5",
+        "|||||line 4, col 35 to line 4, col 41 of module M: 1:10",
+        "||||line 4, col 46 to line 4, col 47 of module M: 1",
+      ],
+    ],
+    [
+      "= compares in a set",
+      "{[b : [a : {1}] \\ {}]}",
+      "y = y",
+      [
+        "line 4, col 18 to line 4, col 43 of module M: 1",
+        "|line 4, col 22 to line 4, col 43 of module M: 1",
+        "||line 4, col 23 to line 4, col 42 of module M: 1:2",
+        "|||line 4, col 28 to line 4, col 41 of module M: 1",
+        "||||line 4, col 28 to line 4, col 36 of module M: 1:5",
+        "|||||line 4, col 29 to line 4, col 35 of module M: 1:10",
+        "||||line 4, col 40 to line 4, col 41 of module M: 1",
+      ],
+    ],
+    [
+      "# compares in a tuple",
+      "<<[b : [a : {1}] \\ {}]>>",
+      "~(y # y)",
+      [
+        "line 4, col 18 to line 4, col 45 of module M: 1",
+        "|line 4, col 22 to line 4, col 45 of module M: 1",
+        "||line 4, col 24 to line 4, col 43 of module M: 1:2",
+        "|||line 4, col 29 to line 4, col 42 of module M: 1",
+        "||||line 4, col 29 to line 4, col 37 of module M: 1:5",
+        "|||||line 4, col 30 to line 4, col 36 of module M: 1:10",
+        "||||line 4, col 41 to line 4, col 42 of module M: 1",
+      ],
+    ],
+    [
+      "\\in compares in a tuple",
+      "<<[b : [a : {1}] \\ {}]>>",
+      "y \\in {y}",
+      [
+        "line 4, col 18 to line 4, col 45 of module M: 1",
+        "|line 4, col 22 to line 4, col 45 of module M: 1",
+        "||line 4, col 24 to line 4, col 43 of module M: 1:2",
+        "|||line 4, col 29 to line 4, col 42 of module M: 1",
+        "||||line 4, col 29 to line 4, col 37 of module M: 1:5",
+        "|||||line 4, col 30 to line 4, col 36 of module M: 1:10",
+        "||||line 4, col 41 to line 4, col 42 of module M: 1",
+      ],
+    ],
+    [
+      "an error trace prints when it is empty",
+      "[b : [a : {1}] \\ [a : {1}]]",
+      "y # {}",
+      [
+        "line 4, col 18 to line 4, col 48 of module M: 2",
+        "|line 4, col 22 to line 4, col 48 of module M: 2",
+        "||line 4, col 27 to line 4, col 47 of module M: 2",
+        "|||line 4, col 27 to line 4, col 35 of module M: 2:3",
+        "||||line 4, col 28 to line 4, col 34 of module M: 2:6",
+        "|||line 4, col 39 to line 4, col 47 of module M: 2",
+      ],
+    ],
+    [
+      "an error trace prints",
+      "[b : [a : {1}] \\ {}]",
+      "y = {}",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 2",
+        "|line 4, col 22 to line 4, col 41 of module M: 2:4",
+        "||line 4, col 27 to line 4, col 40 of module M: 2",
+        "|||line 4, col 27 to line 4, col 35 of module M: 2:5",
+        "||||line 4, col 28 to line 4, col 34 of module M: 2:10",
+        "|||line 4, col 39 to line 4, col 40 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the components of a set of records that %s, as TLC's equals and toString do",
+    async (_title, set, guard, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = ${set}\nNext == ${guard} /\\ x' = 1 - x /\\ y' = y\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(0)).toEqual(expected);
+    },
+  );
+
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(
       "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in 0..2] == IF n = 0 THEN c ELSE r[n - 1] + (n = 1) * 0\n====\nI(p) == INSTANCE Inner WITH c <- p\nInit == x = I(1)!r[2]\nNext == UNCHANGED x\n====",
@@ -24504,6 +24884,48 @@ Next == /\\ x = 0
         "INIT Init\nNEXT Next\nINVARIANT Inv",
       );
       expect(coverage?.[0]).toEqual(lines);
+    },
+  );
+
+  it.each([
+    [
+      "a liveness check",
+      "PROPERTY Live\nCHECK_DEADLOCK FALSE",
+      "line 4, col 22 to line 4, col 34 of module M: 1:69",
+    ],
+    [
+      "the trace to a deadlock",
+      "CHECK_DEADLOCK TRUE",
+      "line 4, col 22 to line 4, col 34 of module M: 3:51",
+    ],
+    [
+      "the trace to an invariant violation",
+      "INVARIANT Inv",
+      "line 4, col 22 to line 4, col 34 of module M: 3:40",
+    ],
+  ])(
+    "charges a set that the VIEW reads each time TLC fingerprints a state in %s",
+    async (_title, config, expected) => {
+      const lines = await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1, 2}\nNext == x < 3 /\\ x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nView == <<x, {e \\in y : TRUE}>>\nInv == x < 2\nLive == []<>(x >= 0)\n====",
+        `SPECIFICATION Spec\nVIEW View\n${config}`,
+      );
+      expect(lines?.flat().find((line) => line.includes("line 4, col 22 to"))).toBe(`|${expected}`);
+    },
+  );
+
+  it.each([
+    ["SUBSET {1, 2}", "|line 5, col 33 to line 5, col 45 of module M: 2:18"],
+    ["[1..2 -> 1..2]", "|line 5, col 33 to line 5, col 46 of module M: 2:50"],
+    ["{1, 2} \\X {3}", "|line 5, col 33 to line 5, col 45 of module M: 2:26"],
+  ])(
+    "charges %s when a VIEW reads it from a state that SYMMETRY permutes",
+    async (set, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, TLC\nCONSTANT P\nVARIABLES x, y, z\nInit == x = 0 /\\ y \\in P /\\ z = ${set}\nNext == x < 2 /\\ x' = x + 1 /\\ UNCHANGED <<y, z>>\nSym == Permutations(P)\nView == <<x, {e \\in z : TRUE}>>\n====`,
+        "CONSTANTS\np1 = p1\np2 = p2\nP = {p1, p2}\nINIT Init\nNEXT Next\nSYMMETRY Sym\nVIEW View\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.flat().find((line) => line.includes("line 5, col 33 to"))).toBe(expected);
     },
   );
 

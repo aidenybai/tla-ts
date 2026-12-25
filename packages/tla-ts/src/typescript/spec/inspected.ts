@@ -27,8 +27,7 @@ ListedText(parts) == Head(parts) \o (IF Len(parts) = 1 THEN "" ELSE ", " \o List
 \* A value that Shown can't show, in the form that Node's util.inspect gives it, where path holds the objects around it.
 RECURSIVE InspectedText(_, _, _)
 InspectedText(s, v, path) ==
-  CASE IsRandomValue(v) ->
-         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+  CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
     [] IsClock(v) -> ClockStop
     [] v.type \in {"undefined", "null"} -> v.type
     [] v.type = "boolean" -> IF v.value THEN "true" ELSE "false"
@@ -71,4 +70,12 @@ InspectedText(s, v, path) ==
                    Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
               [] OTHER ->
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : o.props[PropBucket(k)][k].enumerable = True)
-                   IN listed("{", [i \in DOMAIN keys |-> InspectedKey(s, keys[i]) \o ": " \o part(keys[i])], "}")`);
+                   IN listed("{", [i \in DOMAIN keys |-> InspectedKey(s, keys[i]) \o ": " \o part(keys[i])], "}")
+\* The field of a trace state that shows the variable name of the module of file, or none where the state holds no such variable.
+ModuleVariable(s, file, name, label, show(_, _)) ==
+  IF <<s.realmId, file>> \notin DOMAIN s.moduleIds THEN <<>> ELSE
+  LET module == ModuleAt(s, s.moduleIds[<<s.realmId, file>>]) IN
+  IF module.kind # "source" \/ module.env = 0 \/ name \notin DOMAIN E(s, module.env).b THEN <<>> ELSE
+  LET v == GetBindingValue(s, module.env, name, TRUE) IN
+  IF IsAbrupt(v) THEN <<>>
+  ELSE label :> ShownOr(show(s, Val(v)), "tla-ts can't show this value")`);

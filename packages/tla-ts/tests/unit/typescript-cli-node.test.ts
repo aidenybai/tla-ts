@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
@@ -362,6 +362,88 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("says how to compile a file whose syntax Node can't strip", () => {
+    const getNote = (file: string) =>
+      `Node can't run this syntax. If your project compiles ${file}, add a tsconfig.json that includes it, and tla-ts will compile it too.\n`;
+    const source = "enum Color {\n  Red,\n}\nif (Color.Red !== 0) throw new Error();\n";
+    const TSCONFIG = '{ "compilerOptions": { "module": "nodenext" }, "include": ["*.ts"] }\n';
+    const write = (files: Readonly<Record<string, string>>) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+
+    it.each([
+      ["with no tsconfig.json", {}],
+      ["with a tsconfig.json that leaves it out", { "tsconfig.json": '{ "files": ["b.ts"] }\n' }],
+    ])("keeps Node's error and exit code %s", (_name, config) => {
+      const directory = write({ "a.ts": source, "b.ts": "export {};\n", ...config });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "a.ts")));
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(getNote("this file"));
+    });
+
+    it("prints the note for an import = in a CommonJS package", () => {
+      const directory = write({
+        "a.ts": 'import path = require("node:path");\npath.sep;\n',
+        "package.json": '{ "type": "commonjs" }\n',
+      });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "a.ts")));
+      expect(result.stdout).toContain(getNote("this file"));
+    });
+
+    it("compiles the file once a tsconfig.json includes it", () => {
+      const directory = write({ "a.ts": source, "tsconfig.json": TSCONFIG });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("Node can't run this syntax");
+    });
+
+    it("names an imported file", () => {
+      const directory = write({ "a.ts": 'import "./b.ts";\n', "b.ts": `export {};\n${source}` });
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toContain("TypeScript enum is not supported in strip-only mode");
+      expect(result.stderr).toContain(getNote(join(realpathSync(directory), "b.ts")));
+    });
+
+    it.each([
+      [
+        "a project that sets erasableSyntaxOnly",
+        {
+          "a.ts": source,
+          "tsconfig.json": '{ "compilerOptions": { "erasableSyntaxOnly": true } }\n',
+        },
+      ],
+      [
+        "an import = in an ES module, which a project keeps",
+        {
+          "a.ts": 'import path = require("node:path");\npath.sep;\n',
+          "package.json": '{ "type": "module" }\n',
+        },
+      ],
+      [
+        "a file that a project with erasableSyntaxOnly only imports",
+        {
+          "a.ts": source,
+          "b.ts": 'import "./a.js";\n',
+          "tsconfig.json":
+            '{ "compilerOptions": { "module": "nodenext", "erasableSyntaxOnly": true }, "files": ["b.ts"] }\n',
+        },
+      ],
+      ["a module keyword, which a project keeps", { "a.ts": "module M { export type T = 1; }\n" }],
+      ["syntax that is invalid", { "a.ts": "class C { m(public a: number) {} }\n" }],
+    ])("leaves the note out for %s", (_name, files) => {
+      const directory = write(files);
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "a.ts")));
+      expect(result.stdout).not.toContain("Node can't run this syntax");
+    });
+  });
+
   describe("parses a file of a long chain of JSDoc types as Node does", () => {
     const getScript = (expected: number) =>
       `${Array.from({ length: 3000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {3000} Kind3000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;
@@ -400,6 +482,19 @@ describe("the CLI with TypeScript files", () => {
       expect(runNode(directory, "global.mjs").status).toBe(0);
       expect(runBun(directory, ["global.mjs"]).status).toBe(1);
       const result = runBun(directory, [DIST_CLI, "global.mjs"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("gives a program Node's navigator", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "navigator.mjs"),
+        `if (typeof navigator.language !== "string" || !navigator.userAgent.startsWith("Node.js/")) throw new Error("data");\n`,
+      );
+      expect(runNode(directory, "navigator.mjs").status).toBe(0);
+      expect(runBun(directory, ["navigator.mjs"]).status).toBe(1);
+      const result = runBun(directory, [DIST_CLI, "navigator.mjs"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
@@ -967,6 +1062,69 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["run.mjs"]);
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout + result.stderr).toContain(stop);
+    });
+
+    it.each([
+      ["import type", 'import type { TracingChannel } from "node:diagnostics_channel";'],
+      ["export type", 'export type { TracingChannel } from "node:diagnostics_channel";'],
+      ["import type of every export", 'import type * as inner from "node:process";'],
+    ])("skips an %s after an import of the same module, as Node does", (_name, statement) => {
+      const getRuns = (kinds: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "inner.mts"),
+          `import { channel } from "node:diagnostics_channel";\nimport { env } from "node:process";\n${statement}\nexport const kinds = [typeof channel, typeof env].join();\n`,
+        );
+        writeFileSync(
+          join(directory, "outer.mts"),
+          `import { kinds } from "./inner.mts";\nif (kinds !== ${JSON.stringify(kinds)}) throw new Error(kinds);\n`,
+        );
+        return [
+          getExit(runNode(directory, "outer.mts")),
+          getExit(runCli(directory, ["outer.mts"])),
+        ];
+      };
+      const [node, cli] = getRuns("function,object");
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+      const [wrongNode, wrongCli] = getRuns("other");
+      expect(wrongNode[0]).toBe(1);
+      expect(wrongCli).toEqual(wrongNode);
+    });
+
+    it.each([
+      ["an import", 'import { cpuUsage } from "node:process";', "cpuUsage", 26],
+      ["an export", 'export { cpuUsage } from "node:process";', "cpuUsage", 26],
+      ["a namespace import", 'import * as all from "node:process";', "every export", 22],
+    ])(
+      "names what %s takes before a later import of the same module",
+      (_name, statement, taken, column) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "taken.mts"),
+          `${statement}\nimport { env } from "node:process";\nif (typeof env !== "object") throw new Error("env");\n`,
+        );
+        expect(runNode(directory, "taken.mts").status).toBe(0);
+        const result = runCli(directory, ["taken.mts"]);
+        expect(result.status).toBe(255);
+        expect(result.stderr).toContain(
+          `taken.mts:1:${column} tla-ts can't import ${taken} of node:process`,
+        );
+      },
+    );
+
+    it("doesn't pass a program that Node rejects for a name of an earlier namespace import", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "namespace.mts"),
+        'import * as all from "node:process";\nimport { env } from "node:process";\nif (typeof all.cpuUsage === "function") throw new Error("cpuUsage");\n',
+      );
+      expect(runNode(directory, "namespace.mts").status).toBe(1);
+      const result = runCli(directory, ["namespace.mts"]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toContain(
+        "namespace.mts:1:22 tla-ts can't import every export of node:process",
+      );
     });
 
     it("stops where a program reads the host", () => {

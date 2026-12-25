@@ -23,6 +23,7 @@ import {
   enterFrames,
   exitFrames,
   getCoverageNode,
+  getCoverageSite,
   getEnteredFrames,
   getLetDefinition,
   getSubstitutionNode,
@@ -38,7 +39,7 @@ import {
   bindOperatorArguments,
   evaluate,
   forEachBinding,
-  forEachBoundElement,
+  forEachRandomBinding,
   forEachChargedBinding,
   freezeCallStack,
   getArgumentTuple,
@@ -107,7 +108,7 @@ import { getKeyName, untracedExpressions } from "../resolve";
 import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
-import { createRandomOrder, nextPrime } from "./random";
+import { nextPrime, someRandomElement } from "./random";
 import { withRangeEnd } from "../source-location";
 
 interface ReplayAction {
@@ -213,7 +214,7 @@ const evaluateOperatorAt = (
     return evaluateAt(replay, node, expression, context);
   } finally {
     const coverage = replay.coverage;
-    if (coverage?.covered.has(expression)) {
+    if (coverage && getCoverageSite(coverage, expression).isCovered) {
       for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
     }
   }
@@ -803,7 +804,7 @@ const visitDefined = (
             getLetDefinition(expression.name, scope) !== undefined) &&
           getBodyLiteral(binding.expression, replay.environment) === undefined)
     ) {
-      const thunkNode = replay.coverage?.values.get(binding) ?? node;
+      const thunkNode = typeof binding.site === "number" ? binding.site : node;
       return visit(replay, binding.expression, items, binding.scope, partial, thunkNode);
     }
     if (binding?.kind === "Value" && binding.argument !== undefined) {
@@ -933,7 +934,11 @@ const visitAssignment = (
     expression.operator !== "\\subseteq"
       ? value
       : replay.coverage
-        ? { kind: "Subset", base: value, cost: { node, charges: replay.coverage } }
+        ? {
+            kind: "Subset",
+            base: value,
+            cost: { node, charges: replay.coverage, isConverted: false },
+          }
         : { kind: "Subset", base: value, cost: undefined };
   if (typeof set === "object" && set !== value) replay.callStack?.sources.set(set, source);
   if (assigned !== undefined) {
@@ -956,7 +961,11 @@ const visitAssignment = (
   if (generator) {
     const runtime = replay.environment.runtime;
     let isKeptProduced = false;
-    const isKept = createRandomOrder(set, runtime.getRandom(), runtime.version, coverage).some(
+    const isKept = someRandomElement(
+      set,
+      runtime.getRandom(),
+      runtime.version,
+      coverage,
       (element) => {
         isKeptProduced = proceed(replay, items, assign(partial, index, element), node);
         return generator.kept > 0;
@@ -1037,7 +1046,8 @@ const forEachExistentialBinding = (
         (value, set) => createBoundOrder(value, set, replay.environment.runtime, replay.coverage),
       ),
     );
-    return forEachBoundElement(bounds, orders, context.scope, visitBinding);
+    const random = replay.environment.runtime.getRandom();
+    return forEachRandomBinding(bounds, orders, context.scope, random, visitBinding);
   }
   return replay.coverage
     ? forEachChargedBinding(bounds, context, replay.coverage, visitBinding, node)

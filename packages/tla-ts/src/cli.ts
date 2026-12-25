@@ -14,7 +14,6 @@ import {
   holdWrite,
   releaseOutOfHeap,
   reportOutOfHeap,
-  waitForRelease,
   writeAll,
 } from "./cli/held-output";
 import { getChildGroup } from "./cli/shared-groups";
@@ -70,10 +69,6 @@ const runOnWorker = (heldExports: readonly number[]) => {
   };
   process.once("SIGINT", flushOnSignal);
   process.once("SIGTERM", flushOnSignal);
-  void waitForRelease(held).then(() => {
-    process.removeListener("SIGINT", flushOnSignal);
-    process.removeListener("SIGTERM", flushOnSignal);
-  });
   startWorker(process.argv.slice(2), { heldOutput: held, heldExports })
     .on("error", (error: Error & { code?: string }) => {
       if (error.code !== "ERR_WORKER_OUT_OF_MEMORY") {
@@ -111,7 +106,7 @@ const getWrite =
 void import("./cli/shared").then(async (shared) => {
   const args = process.argv.slice(2);
   const isProgram =
-    args.some(shared.isProgramArgument) ||
+    shared.isProgramRun(args) ||
     (args.some(shared.isService) && (await import("./cli/java-launch")).isServiceChecked(args));
   const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
   if (isMain) process.on("uncaughtException", reportCrash);
