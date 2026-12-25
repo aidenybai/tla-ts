@@ -89,6 +89,7 @@ import { getOriginalText } from "./javascript-syntax";
 import { getInferredNames, getLiteralKey, type UnitFunction } from "./inferred-names";
 import {
   type AgentEntry,
+  type CompiledEvals,
   type EvalEntry,
   type EvalSources,
   type FunctionEntry,
@@ -359,7 +360,7 @@ export interface ProgramRegion {
 interface SpecializedProgram {
   definitions: CodeDefinition[];
   definitionFiles: number[];
-  evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
+  evals: CompiledEvals | undefined;
   agents: AgentEntry[];
   regions: ProgramRegion[];
   loopNames: string[];
@@ -7835,6 +7836,7 @@ export const specialize = (
       : entry.kind === "commonjs"
         ? apply("RequireFile", ["s", numeral(fileIds[0]), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
+  const evalTemplateStart = templates.length;
   const evalEntries = evals.sources.map((source): EvalEntry => {
     if (source.kind !== "parsed") return source;
     setCurrentSourceFile(source.sourceFile);
@@ -8047,7 +8049,13 @@ export const specialize = (
     prefixOperandSize,
     prefixTextCount,
     prefixFileMask,
-    evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
+    evals: evals.hasCalls
+      ? {
+          entries: evalEntries,
+          functions: functionEntries,
+          hasTemplates: templates.length > evalTemplateStart,
+        }
+      : undefined,
     agents: agentEntries,
     regions,
     loopNames: loops.map((innerLoop) => `Loop${innerLoop.suffix}`),
