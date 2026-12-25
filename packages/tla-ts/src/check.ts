@@ -68,11 +68,13 @@ import {
   fingerprintModelState,
   getModelStateHash,
   getStateHash,
+  hasSortedFingerprint,
   isSameState,
   markSeenState,
   type StateTable,
   writeStateFingerprint,
 } from "./fingerprints";
+import { getPresent } from "./get-present";
 import { getInstanceFrame } from "./instances";
 import type { JavaOverride } from "./java-overrides";
 import {
@@ -1303,8 +1305,14 @@ const searchStates = (
   const exploredStates: Value[][] = [];
   const exploredFingerprintStates: Value[][] = [];
   let exploredTable: StateTable | undefined;
+  let compiledFingerprints: BigInt64Array | undefined;
   const isExplored = (hash: number, fingerprintState: Value[]) =>
-    exploredTable !== undefined && findStateIndex(exploredTable, hash, fingerprintState) !== -1;
+    (exploredTable !== undefined && findStateIndex(exploredTable, hash, fingerprintState) !== -1) ||
+    (compiledFingerprints !== undefined &&
+      hasSortedFingerprint(
+        compiledFingerprints,
+        BigInt.asIntN(64, search.toTlcFingerprint(fingerprintState)),
+      ));
   const pendingFingerprintStates: Value[][] = [];
   let pendingStates: StateTable | undefined;
   const getPendingIndex = (hash: number, fingerprintState: Value[]) => {
@@ -1530,8 +1538,9 @@ const searchStates = (
     return added.kind === "overflowed" ? reportFailureThenOverflow(incomplete, index) : incomplete;
   };
   let unstoredFingerprint: Value[] | undefined;
+  let compiledOnlyStateCount = 0;
   const countDistinctState = () => {
-    runtime.distinctStates = states.length + exploredStates.length + 1;
+    runtime.distinctStates = compiledOnlyStateCount + states.length + exploredStates.length + 1;
   };
   let successorWorkers: SuccessorWorkers | undefined;
   let storedFingerprints: Int32Array | undefined;
@@ -2161,9 +2170,8 @@ const searchStates = (
     });
   const typed =
     typedSearch instanceof TlaError ||
-    (options.isContinued &&
-      typedSearch &&
-      (typedSearch.violation || typedSearch.deadlock || typedSearch.lasso))
+    (options.isContinued && typedSearch?.outcome.kind !== "finished") ||
+    (is174 && typedSearch?.outcome.kind === "failure")
       ? undefined
       : typedSearch;
   const parallel =
@@ -2173,7 +2181,7 @@ const searchStates = (
     return parallel;
   }
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
-  if (typed && !typed.deadlock && !typed.violation && !typed.lasso) {
+  if (typed?.outcome.kind === "finished") {
     const statistics = {
       ...createResult("success"),
       generatedStates: typed.generatedStates,
@@ -2920,9 +2928,51 @@ const searchStates = (
     newStateCount = 0;
     hasExcludedState = search.isConstrained;
   };
-  const path = typed?.deadlock ?? typed?.violation;
-  const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
-  if (typed && path && initialIndex !== -1) {
+  // TLC's workers race, so tla-ts expands every state on the first worker, and the other workers keep the registers that TLC's main thread sets in every worker.
+  const idleWorker = {
+    registers: new Map(runtime.registers),
+    namedRegisters: new Map(runtime.namedRegisters),
+    possibleCounts: new Map(runtime.possibleCounts),
+  };
+  runtime.idleWorker = idleWorker;
+  const expandQueuedState = (index: number, visitTaken: ReturnType<SuccessorWorkers["take"]>) => {
+    const liveSuccessors: LiveSuccessor[] = [];
+    const generated = runtime.generatedStates;
+    try {
+      return expandState(index, liveSuccessors, visitTaken);
+    } catch (error) {
+      const failure = getSplitFailure(error, index);
+      return failure instanceof TlaIncompleteSuccessorError
+        ? reportIncompleteSuccessor(index, failure, liveSuccessors)
+        : reportNextStateFailure(failure, index, liveSuccessors, generated);
+    }
+  };
+  const failsToExpand = (state: Value[], level: number) => {
+    current.rebuilt = { state, level };
+    const isFailed = captureOutput(() => {
+      try {
+        forEachActionSuccessor(state, undefined, (successor) => {
+          const reached = successor.state;
+          const isInModel =
+            search.satisfiesConstraints(reached, state) &&
+            search.satisfiesActionConstraints(state, reached);
+          if (!isInModel || !runtime.isSeen(reached)) search.findViolatedInvariant(reached, state);
+          search.findViolatedActionProperty(state, reached);
+          return false;
+        });
+        return false;
+      } catch (error) {
+        return error instanceof TlaEvaluationError;
+      }
+    }).result;
+    current.rebuilt = undefined;
+    return isFailed;
+  };
+  const stop = typed && "path" in typed.outcome ? typed.outcome : undefined;
+  const initialIndex = stop ? states.findIndex((state) => stop.path.isPathState(0, state)) : -1;
+  if (typed && stop && initialIndex !== -1) {
+    const path = stop.path;
+    const before = { ...runtime };
     const steps: TypedStep[] = [];
     const getLastState = () => steps.at(-1)?.successor.state ?? states[initialIndex];
     for (let position = 1; position === steps.length + 1 && position < path.length; position++) {
@@ -2934,9 +2984,9 @@ const searchStates = (
       });
     }
     const isRebuilt = steps.length === path.length - 1;
-    const violating = typed.violation && isRebuilt ? steps.pop() : undefined;
+    const violating = stop.kind === "violation" && isRebuilt ? steps.pop() : undefined;
     if (violating && isCanonicalizedFirst) canonicalizeState(violating.successor.state);
-    const isViolatingSeen = typed.violation?.isStateSeen;
+    const isViolatingSeen = stop.kind === "violation" && stop.isStateSeen;
     const violatedInvariant =
       violating &&
       !isViolatingSeen &&
@@ -2946,11 +2996,22 @@ const searchStates = (
       !violatedInvariant &&
       search.findViolatedActionProperty(getLastState(), violating.successor.state);
     const violated = violatedInvariant ?? violatedProperty;
-    const isDeadlocked =
-      typed.deadlock !== undefined &&
-      isRebuilt &&
-      forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
-    if (isDeadlocked || violated) {
+    const isReproduced = (): boolean => {
+      switch (stop.kind) {
+        case "deadlock":
+          return isRebuilt && forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
+        case "violation":
+          return violated !== undefined;
+        case "failure": {
+          compiledFingerprints = stop.storedFingerprints;
+          const isFailed = isRebuilt && failsToExpand(getLastState(), path.length);
+          compiledFingerprints = undefined;
+          Object.assign(runtime, before);
+          return isFailed;
+        }
+      }
+    };
+    if (isReproduced()) {
       let parentIndex = initialIndex;
       for (const step of steps) {
         visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
@@ -2974,12 +3035,16 @@ const searchStates = (
           }),
         );
       }
-      const result = expandState(parentIndex, [], undefined);
-      if (result) return result;
+      if (stop.kind === "failure") {
+        compiledFingerprints = stop.storedFingerprints;
+        compiledOnlyStateCount = typed.distinctStates - states.length;
+      }
+      return getPresent(expandQueuedState(parentIndex, undefined));
     }
   }
   const lassoSteps = new Map<number, TypedStep>();
-  for (const entry of typed?.lasso?.states ?? []) {
+  const foundLasso = typed?.outcome.kind === "lasso" ? typed.outcome.lasso : undefined;
+  for (const entry of foundLasso?.states ?? []) {
     const initial = entry.parent === -1 ? states.find(entry.isState) : undefined;
     if (initial) {
       lassoSteps.set(entry.index, {
@@ -2997,8 +3062,7 @@ const searchStates = (
     });
   }
   const lassoIndexes = new Map<number, number>();
-  const typedLasso =
-    typed?.lasso && lassoSteps.size === typed.lasso.states.length ? typed.lasso : undefined;
+  const typedLasso = lassoSteps.size === foundLasso?.states.length ? foundLasso : undefined;
   for (const entry of typedLasso?.states ?? []) {
     const step = lassoSteps.get(entry.index);
     const parent = lassoIndexes.get(entry.parent);
@@ -3010,13 +3074,6 @@ const searchStates = (
     );
   }
   if (typed && typedLasso) adoptTypedSearch(typed);
-  // TLC's workers race, so tla-ts expands every state on the first worker, and the other workers keep the registers that TLC's main thread sets in every worker.
-  const idleWorker = {
-    registers: new Map(runtime.registers),
-    namedRegisters: new Map(runtime.namedRegisters),
-    possibleCounts: new Map(runtime.possibleCounts),
-  };
-  runtime.idleWorker = idleWorker;
   // TLC's periodic work, liveness checks and postconditions run on threads that aren't workers, where TLCGetSet#TLCSet sets every worker's register.
   const setEveryWorkerRegister = (key: number | string, value: Value) => {
     for (const worker of [runtime, idleWorker]) {
@@ -3056,21 +3113,11 @@ const searchStates = (
       current.candidate = undefined;
       runtime.queueSize = states.length - index - 1;
       current.isExpanding = true;
-      const liveSuccessors: LiveSuccessor[] = [];
-      const generated = runtime.generatedStates;
       const visitTaken = successorWorkers?.take(
         index,
         isLookupByFingerprint ? isSeenFingerprint : undefined,
       );
-      try {
-        outcome = expandState(index, liveSuccessors, visitTaken);
-      } catch (error) {
-        const failure = getSplitFailure(error, index);
-        outcome =
-          failure instanceof TlaIncompleteSuccessorError
-            ? reportIncompleteSuccessor(index, failure, liveSuccessors)
-            : reportNextStateFailure(failure, index, liveSuccessors, generated);
-      }
+      outcome = expandQueuedState(index, visitTaken);
       if (outcome) return outcome;
       outDegrees[getOutDegreeBucket()]++;
       newStateCount = 0;
