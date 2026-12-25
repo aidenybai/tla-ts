@@ -63,11 +63,11 @@ const INPUT_FILES: Record<string, string> = {
 };
 
 const getModuleName = (effect: string) => {
-  if (/^(nd)?Json/.test(effect)) return "Json";
-  if (/^CSV/.test(effect)) return "CSV";
+  if (effect.includes("Json")) return "Json";
+  if (effect.startsWith("CSV")) return "CSV";
   if (/^(IO|Serialize|Deserialize)/.test(effect)) return "IOUtils";
-  if (/^_/.test(effect)) return "_Possible";
-  return /^CBOR/.test(effect) ? "CBOR" : "TLCExt";
+  if (effect.startsWith("_")) return "_Possible";
+  return effect.startsWith("CBOR") ? "CBOR" : "TLCExt";
 };
 
 const getEffectModule = (effect: string) =>
@@ -103,7 +103,7 @@ const readModule = (name: string) =>
 const observe = async (effect: string, place: string, isTyped: boolean) => {
   const encoder = new TextEncoder();
   const files = new Map<string, Uint8Array>(
-    Object.entries(INPUT_FILES).map(([path, text]) => [path, encoder.encode(text)]),
+    Object.entries(INPUT_FILES).map((entry) => [entry[0], encoder.encode(entry[1])]),
   );
   const printed: OutputLine[] = [];
   const options: CheckOptions & CliSettings = {
@@ -140,8 +140,8 @@ const observe = async (effect: string, place: string, isTyped: boolean) => {
       ].filter((line) => typeof line === "string"),
       files: Object.fromEntries(
         [...files]
-          .filter(([path]) => path.startsWith("out."))
-          .map(([path, bytes]) => [path, Buffer.from(bytes).toString("base64")]),
+          .filter((entry) => entry[0].startsWith("out."))
+          .map((entry) => [entry[0], Buffer.from(entry[1]).toString("base64")]),
       ),
     } satisfies Observation,
   };
