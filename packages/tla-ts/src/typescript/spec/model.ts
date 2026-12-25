@@ -283,6 +283,10 @@ CheckKept(s, t) ==
 \* Whether a check's call r, from s, changed what existed as it started, where CheckKept can't
 \* show that nothing reads the change.
 IsChanged(s, r) == r.s.written /\ ~CheckKept(s, r.s)
+\* s without RegExp's last match, which no model reads, as ModelCallBuiltin stops there.
+WithoutMatch(s) ==
+  LET ctor == Intrinsic(s, "RegExp") IN
+  IF O(s, ctor).slots.data = Empty THEN s ELSE SetO(s, ctor, [O(s, ctor) EXCEPT !.slots.data = Empty])
 ChangedStop(name) ==
   Assert(FALSE, "tla-ts can't check " \o ShownName(name) \o " as a function that changes nothing: its call changes the program's state")
 \* The kind of a value that a return type's term names: typeof's, but for null's own.
@@ -3258,7 +3262,7 @@ const planModel = (
     const events = define(
       "Events",
       (operatorName) =>
-        `${operatorName}(m) == LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>)) IN Range(Shown(r.s, Val(r), 0))`,
+        `${operatorName}(m) ==\n  LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>))\n      events == Range(Shown(r.s, Val(r), 0))\n  IN IF \\E x \\in events : x[1] = "stop" THEN Assert(FALSE, "tla-ts can't choose the values a user enters in an input of type " \\o (CHOOSE x \\in events : x[1] = "stop")[3])\n     ELSE events`,
     );
     const fire = define(
       "Fire",
@@ -3473,7 +3477,7 @@ const planModel = (
   const endlessEvents = getFreeName("EndlessEvents");
   if (isMounting) {
     steps.push(
-      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
+      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events${actions.length === 0 ? "" : `, counting calls of ${actions.map((action) => getShownName(action[0])).join(", ")}`}. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
     );
   }
   if (today.endlessCount !== undefined) {
@@ -3563,7 +3567,7 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            "StepEnd(s) == ClockStepEnd(CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
+            "StepEnd(s) == ClockStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [
