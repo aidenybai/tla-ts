@@ -291,6 +291,21 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("counts states that differ only in how often eval or Function ran once", () => {
+    const getSource = (code: string, limit: number) =>
+      `let calls = 0;\nlet total = 1;\nexport const run = (isEvaluated: boolean) => {\n  if (calls === 3) process.exit();\n  calls += 1;\n  if (isEvaluated) total = ${code};\n};\nexport const holds = () => calls + total < ${limit};\n`;
+
+    it.each([
+      ["a direct eval", 'eval("2 - 1")'],
+      ["an indirect eval", '(0, eval)("2 - 1")'],
+      ["Function", 'new Function("return 2 - 1")()'],
+      ["a function that eval makes", 'eval("() => 2 - 1")()'],
+    ])("runs %s", async (_name, code) => {
+      expectCounts(await checkModel(getSource(code, 5))).toEqual(["success", 4, 9]);
+      expect((await checkModel(getSource(code, 4))).status).toBe("invariant-violation");
+    });
+  });
+
   describe("checks each call of functions that only return", () => {
     const getSource = (thrown: number) =>
       `export const twice = (n: 0 | 1) => n * 2;\nexport const thrice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 3;\n};\n`;
@@ -8655,8 +8670,8 @@ PoolCallbacks(c, F(_, _)) ==
   /\ LSome(c, F) = PlainLSome(c, F)
   /\ LMap(c, F) = PlainLMap(c, F)
   /\ LFilter(c, F) = PlainLFilter(c, F)
-PoolInts == {-IntLimit, 1 - IntLimit, -32768, -32767, -7, -1, 0, 1, 2, 7, 32767, 32768, IntLimit - 1}
-ASSUME \A a \in PoolInts, b \in PoolInts :
+PoolIntegers == {-IntLimit, 1 - IntLimit, -32768, -32767, -7, -1, 0, 1, 2, 7, 32767, 32768, IntLimit - 1}
+ASSUME \A a \in PoolIntegers, b \in PoolIntegers :
   /\ PlainAdd(a, b) = PlainPlainAdd(a, b)
   /\ PlainSub(a, b) = PlainPlainSub(a, b)
   /\ PlainMul(a, b) = PlainPlainMul(a, b)
