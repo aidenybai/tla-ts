@@ -2160,4 +2160,35 @@ Next ==
       [4, 4],
     ]);
   });
+
+  it("finds the fields of a JSON object of 1,000 keys without scanning its keys for each", async () => {
+    const fieldCount = 1000;
+    const keys = Array.from({ length: fieldCount }, (_value, index) => `key${index}`);
+    const data = JSON.stringify(Object.fromEntries(keys.map((key, index) => [key, index])));
+    const indexOf = Array.prototype.indexOf;
+    let scannedCount = 0;
+    Array.prototype.indexOf = function (...parameters) {
+      const position = Reflect.apply(indexOf, this, parameters);
+      scannedCount += position === -1 ? this.length : position + 1;
+      return position;
+    };
+    try {
+      const result = await check({
+        source: `---- MODULE M ----
+EXTENDS Naturals, Sequences, Json, TLC
+VARIABLES r, n
+T == JsonDeserialize("d.json")
+Init == r = T /\\ n = 0
+Next == n < 20 /\\ T["key" \\o ToString(n)] = r["key" \\o ToString(n)] /\\ n' = n + 1 /\\ UNCHANGED r
+Inv == r["key" \\o ToString(n)] = n
+====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        readFile: () => new TextEncoder().encode(data),
+      });
+      expect([result.status, result.distinctStates]).toEqual(["success", 21]);
+    } finally {
+      Array.prototype.indexOf = indexOf;
+    }
+    expect(scannedCount).toBeLessThan(fieldCount);
+  });
 });
