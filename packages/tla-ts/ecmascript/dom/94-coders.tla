@@ -1,5 +1,5 @@
 \* Decoders and encoders (WebCodecs), which share the slots state, count, queue, isBlocked, onOutput, onError, isKeyNeeded, flushes, isTelling, run, config, told, facing,
-\* skip and inner. A reset makes a new run, and the tasks of older ones do nothing. The host codes PCM, and it decodes FLAC.
+\* skip and inner. A reset makes a new run, and the tasks of older ones do nothing. The host codes PCM and VP8, and it decodes FLAC.
 CoderNew(s, this, init) ==
   Ok(SetSlots(s, this, [state |-> SV("unconfigured"), count |-> 0, queue |-> <<>>, isBlocked |-> FALSE, onOutput |-> init["output"], onError |-> init["error"], isKeyNeeded |-> TRUE, flushes |-> <<>>, isTelling |-> FALSE,
                         run |-> 0, config |-> Absent, told |-> Absent, facing |-> Absent, skip |-> 0, inner |-> Absent]), this)
@@ -26,10 +26,10 @@ CoderWork(s, this) ==
       s1 == SetSlots(s, this, [queue |-> Tail(slots.queue)])
       s2 == CoderTell(SetSlots(s1, this, [count |-> slots.count - 1]), this)
       done == CoderDo(slots, message.item)
-      s3 == CoderTask(SetSlots(s2, this, [inner |-> done.inner]), this, [step |-> "output", list |-> done.list])
+      s3 == SetSlots(s2, this, [inner |-> done.inner])
   IN IF slots.isBlocked \/ slots.queue = <<>> THEN s ELSE IF message.kind = "configure" THEN CoderTask(SetSlots(s1, this, [isBlocked |-> TRUE]), this, [step |-> "configured", config |-> message.config])
      ELSE IF message.kind = "flush" THEN CoderWork(CoderTask(s1, this, [step |-> "flushed", promise |-> message.promise]), this)
-     ELSE CoderWork(IF done = Absent THEN CoderTask(s2, this, [step |-> "fail"]) ELSE IF done.list = <<>> THEN s2 ELSE s3, this)
+     ELSE CoderWork(IF done = Absent THEN CoderTask(s2, this, [step |-> "fail"]) ELSE IF done.list = <<>> THEN s3 ELSE CoderTask(s3, this, [step |-> "output", list |-> done.list]), this)
 CoderRunTask(s, task) ==
   LET this == task.coder
       slots == Slots(s, this)
@@ -73,11 +73,11 @@ CoderIsKnown(iface, config) ==
   LET codec == config["codec"].value
       size == CoderPcm(codec)
       rate == NumMul(NumMul(config["sampleRate"].value, config["numberOfChannels"].value), NumFromInt(8 * size))
-  IN CASE iface = "AudioDecoder" -> size > 0 \/ codec = N("flac") [] iface = "AudioEncoder" -> IF size = 0 THEN FALSE ELSE IF "bitrate" \in DOMAIN config THEN NumEqual(config["bitrate"].value, rate) ELSE TRUE [] OTHER -> FALSE
+  IN CASE iface = "AudioDecoder" -> size > 0 \/ codec = N("flac") [] iface = "AudioEncoder" -> IF size = 0 THEN FALSE ELSE IF "bitrate" \in DOMAIN config THEN NumEqual(config["bitrate"].value, rate) ELSE TRUE [] OTHER -> CoderIsVideo(iface, config)
 \* The state that a coder starts with, or Absent for a configuration that the host's codec doesn't take.
 CoderOpen(iface, config) ==
   LET info == IF "description" \in DOMAIN config THEN FlacInfo(config["description"]) ELSE Absent IN
-  IF ~CoderIsKnown(iface, config) THEN Absent ELSE IF CoderPcm(config["codec"].value) > 0 THEN Empty ELSE IF info = Absent THEN Absent ELSE IF info.depth > 24 THEN Absent ELSE info
+  IF ~CoderIsKnown(iface, config) THEN Absent ELSE IF iface \in {"VideoDecoder", "VideoEncoder"} THEN CoderVideo(iface) ELSE IF CoderPcm(config["codec"].value) > 0 THEN Empty ELSE IF info = Absent THEN Absent ELSE IF info.depth > 24 THEN Absent ELSE info
 CoderConfigure(s, this, config) ==
   LET message == [kind |-> "configure", config |-> CoderCopied(s, config)] IN
   IF ~CoderIsValid(s, Slots(s, this).iface, config) THEN ThrowTypeError(s) ELSE IF CoderIs(s, this, SV("closed")) THEN WebThrow(s, "InvalidStateError")
@@ -97,12 +97,13 @@ CoderDecode(s, this, chunk) ==
   LET slots == Slots(s, this) IN
   IF slots.state # SV("configured") THEN WebThrow(s, "InvalidStateError") ELSE IF slots.isKeyNeeded /\ Slots(s, chunk).type # SV("key") THEN WebThrow(s, "DataError")
   ELSE CoderPush(SetSlots(s, this, [isKeyNeeded |-> FALSE]), this, Slots(s, chunk))
-CoderEncode(s, this, data) ==
+CoderEncode(s, this, data, options) ==
   LET slots == Slots(s, this)
       item == Slots(s, data)
-      facing == IF item.iface = "VideoFrame" THEN <<item.turn, item.isFlipped>> ELSE Absent
+      isVideo == item.iface = "VideoFrame"
+      facing == IF isVideo THEN <<item.turn, item.isFlipped>> ELSE Absent
   IN IF item.detached THEN ThrowTypeError(s) ELSE IF slots.state # SV("configured") THEN WebThrow(s, "InvalidStateError") ELSE IF slots.facing # Absent /\ slots.facing # facing THEN WebThrow(s, "DataError")
-     ELSE CoderPush(SetSlots(s, this, [facing |-> facing]), this, FramePlain(item))
+     ELSE CoderPush(SetSlots(s, this, [facing |-> facing]), this, IF isVideo THEN [frame |-> FramePlain(item), isKey |-> options["keyFrame"] = True] ELSE FramePlain(item))
 
 \* What a codec does with an item: [inner, list], or Absent for an error. Samples of G.711 are coded by its tables 1 and 2.
 CoderOfMu(byte) == LET n == 255 - byte size == ((n % 16) * 8 + 132) * 2 ^ ((n \div 16) % 8) - 132 IN IF n >= 128 THEN -size ELSE size
@@ -146,7 +147,7 @@ CoderPacked(slots, data) ==
       duration == MathFloor(NumMul(NumDiv(NumFromInt(data.frames), data.rate), NumFromInt(1000000)))
   IN IF ~NumEqual(data.rate, slots.config["sampleRate"].value) \/ data.channels # NumToInt(slots.config["numberOfChannels"].value) THEN Absent
      ELSE [inner |-> slots.inner, list |-> <<[bytes |-> bytes, timestamp |-> data.timestamp, duration |-> Num(duration)]>>]
-CoderDo(slots, item) == IF slots.iface = "AudioDecoder" THEN CoderSound(slots, item) ELSE CoderPacked(slots, item)
+CoderDo(slots, item) == CASE slots.iface = "AudioDecoder" -> CoderSound(slots, item) [] slots.iface = "AudioEncoder" -> CoderPacked(slots, item) [] slots.iface = "VideoDecoder" -> CoderSeen(slots, item) [] OTHER -> CoderFilmed(slots, item)
 \* Gives an output to the callback.
 CoderGive(s, this, output) ==
   LET slots == Slots(s, this)
@@ -155,7 +156,9 @@ CoderGive(s, this, output) ==
       chunk == WebAlloc(block.s, "EncodedAudioChunk", [type |-> SV("key"), timestamp |-> output.timestamp, duration |-> output.duration, block |-> BufferBlock(block.s, block.v), at |-> 0, size |-> Len(output.bytes)])
       config == [name \in {"codec", "sampleRate", "numberOfChannels"} |-> slots.config[name]] @@ <<>>
       shown == WebOfDictionary(chunk.s, "EncodedAudioChunkMetadata", IF slots.told = config THEN [none \in {} |-> 0] ELSE [name \in {"decoderConfig"} |-> config])
-  IN IF slots.iface = "AudioDecoder" THEN CoderCall(sound.s, this, slots.onOutput, <<sound.v>>) ELSE CoderCall(SetSlots(shown.s, this, [told |-> config]), this, slots.onOutput, <<chunk.v, shown.v>>)
+      frame == FrameMake(s, output)
+  IN IF slots.iface = "VideoDecoder" THEN CoderCall(frame.s, this, slots.onOutput, <<frame.v>>) ELSE IF slots.iface = "VideoEncoder" THEN CoderGiveFilm(s, this, output)
+     ELSE IF slots.iface = "AudioDecoder" THEN CoderCall(sound.s, this, slots.onOutput, <<sound.v>>) ELSE CoderCall(SetSlots(shown.s, this, [told |-> config]), this, slots.onOutput, <<chunk.v, shown.v>>)
 
 WebSlots_AudioDecoder == {"state"}
 AudioDecoder_new(s, this, a) == CoderNew(s, this, a[1])
@@ -179,7 +182,7 @@ WebSlots_AudioEncoder == {"state"}
 AudioEncoder_new(s, this, a) == CoderNew(s, this, a[1])
 AudioEncoder_get_encodeQueueSize(s, this) == Ok(s, IntV(Slots(s, this).count))
 AudioEncoder_configure(s, this, a) == CoderConfigure(s, this, a[1])
-AudioEncoder_encode(s, this, a) == CoderEncode(s, this, a[1])
+AudioEncoder_encode(s, this, a) == CoderEncode(s, this, a[1], Absent)
 AudioEncoder_flush(s, this, a) == CoderFlush(s, this)
 AudioEncoder_reset(s, this, a) == CoderAbort(s, this, CoderReset)
 AudioEncoder_close(s, this, a) == CoderAbort(s, this, CoderEnd)
@@ -188,7 +191,7 @@ WebSlots_VideoEncoder == {"state"}
 VideoEncoder_new(s, this, a) == CoderNew(s, this, a[1])
 VideoEncoder_get_encodeQueueSize(s, this) == Ok(s, IntV(Slots(s, this).count))
 VideoEncoder_configure(s, this, a) == CoderConfigure(s, this, a[1])
-VideoEncoder_encode(s, this, a) == CoderEncode(s, this, a[1])
+VideoEncoder_encode(s, this, a) == CoderEncode(s, this, a[1], a[2])
 VideoEncoder_flush(s, this, a) == CoderFlush(s, this)
 VideoEncoder_reset(s, this, a) == CoderAbort(s, this, CoderReset)
 VideoEncoder_close(s, this, a) == CoderAbort(s, this, CoderEnd)

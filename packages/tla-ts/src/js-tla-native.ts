@@ -83,6 +83,15 @@ import {
 } from "./web-audio";
 import { getDigest, stretchDigest } from "./web-digests";
 import { runSponge } from "./web-sponge";
+import {
+  decodeVideo,
+  encodeVideo,
+  fitVideo,
+  shadeVideo,
+  type VideoMemory,
+  type VideoPlane,
+  type VideoTables,
+} from "./web-video";
 
 type CallReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
 
@@ -3067,10 +3076,286 @@ const createAudioOperators = (callReplaced: CallReplaced): Builtin[] => {
   ];
 };
 
+const VIDEO_PAGE = 256;
+
+const VIDEO_FIELDS = {
+  coefficients: createField("coefficients"),
+  coefficientUpdates: createField("coefficientUpdates"),
+  vectors: createField("vectors"),
+  vectorUpdates: createField("vectorUpdates"),
+  blockModes: createField("blockModes"),
+  steadyQuantizers: createField("steadyQuantizers"),
+  otherQuantizers: createField("otherQuantizers"),
+  width: createField("width"),
+  height: createField("height"),
+  lumaModes: createField("lumaModes"),
+  chromaModes: createField("chromaModes"),
+  isAbsolute: createField("isAbsolute"),
+  segmentQuantizers: createField("segmentQuantizers"),
+  segmentLevels: createField("segmentLevels"),
+  segments: createField("segments"),
+  deltas: createField("deltas"),
+  last: createField("last"),
+  golden: createField("golden"),
+  other: createField("other"),
+  pages: createField("pages"),
+  size: createField("size"),
+  quantizer: createField("quantizer"),
+  frame: createField("frame"),
+  isKept: createField("isKept"),
+  bytes: createField("bytes"),
+};
+
+const getIntegers = (value: Value | undefined) => {
+  const items = getTuple(value);
+  if (items === undefined) return undefined;
+  const integers = new Int16Array(items.length);
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    if (typeof item !== "number") return undefined;
+    integers[index] = item;
+  }
+  return integers;
+};
+
+const getBlockOctets = (block: Value | undefined) => {
+  const size = getField(block, VIDEO_FIELDS.size);
+  const pages = getTuple(getField(block, VIDEO_FIELDS.pages));
+  if (typeof size !== "number" || pages === undefined) return undefined;
+  const octets = new Uint8Array(size);
+  for (let index = 0; index < pages.length; index++) {
+    const page = getList(pages[index]);
+    if (page === undefined) return undefined;
+    const from = index * VIDEO_PAGE;
+    for (let place = 0; place < page.length; place++) {
+      const octet = page[place];
+      if (typeof octet !== "number") return undefined;
+      octets[from + place] = octet;
+    }
+  }
+  return octets;
+};
+
+const createOctetBlock = (shape: Shape, octets: Uint8Array) => {
+  const pages: Value[] = [];
+  for (let from = 0; from < octets.length; from += VIDEO_PAGE) {
+    pages.push(createTuple([...octets.subarray(from, from + VIDEO_PAGE)]));
+  }
+  return shape([octets.length, createTuple(pages)]);
+};
+
+const getVideoTables = (value: Value | undefined): VideoTables | undefined => {
+  const coefficients = getOctets(getField(value, VIDEO_FIELDS.coefficients));
+  const coefficientUpdates = getOctets(getField(value, VIDEO_FIELDS.coefficientUpdates));
+  const vectors = getOctets(getField(value, VIDEO_FIELDS.vectors));
+  const vectorUpdates = getOctets(getField(value, VIDEO_FIELDS.vectorUpdates));
+  const blockModes = getOctets(getField(value, VIDEO_FIELDS.blockModes));
+  const steadyQuantizers = getIntegers(getField(value, VIDEO_FIELDS.steadyQuantizers));
+  const otherQuantizers = getIntegers(getField(value, VIDEO_FIELDS.otherQuantizers));
+  return coefficients &&
+    coefficientUpdates &&
+    vectors &&
+    vectorUpdates &&
+    blockModes &&
+    steadyQuantizers &&
+    otherQuantizers
+    ? {
+        coefficients,
+        coefficientUpdates,
+        vectors,
+        vectorUpdates,
+        blockModes,
+        steadyQuantizers,
+        otherQuantizers,
+      }
+    : undefined;
+};
+
+const getVideoMemory = (value: Value | undefined): VideoMemory | undefined => {
+  const width = getField(value, VIDEO_FIELDS.width);
+  const height = getField(value, VIDEO_FIELDS.height);
+  const coefficients = getOctets(getField(value, VIDEO_FIELDS.coefficients));
+  const lumaModes = getOctets(getField(value, VIDEO_FIELDS.lumaModes));
+  const chromaModes = getOctets(getField(value, VIDEO_FIELDS.chromaModes));
+  const vectors = getOctets(getField(value, VIDEO_FIELDS.vectors));
+  const segmentQuantizers = getIntegers(getField(value, VIDEO_FIELDS.segmentQuantizers));
+  const segmentLevels = getIntegers(getField(value, VIDEO_FIELDS.segmentLevels));
+  const segments = getOctets(getField(value, VIDEO_FIELDS.segments));
+  const deltas = getIntegers(getField(value, VIDEO_FIELDS.deltas));
+  const lastBlock = getField(value, VIDEO_FIELDS.last);
+  const goldenBlock = getField(value, VIDEO_FIELDS.golden);
+  const otherBlock = getField(value, VIDEO_FIELDS.other);
+  const last = getBlockOctets(lastBlock);
+  const golden = goldenBlock === lastBlock ? last : getBlockOctets(goldenBlock);
+  const other = otherBlock === goldenBlock ? golden : getBlockOctets(otherBlock);
+  return typeof width === "number" &&
+    typeof height === "number" &&
+    coefficients &&
+    lumaModes &&
+    chromaModes &&
+    vectors &&
+    segmentQuantizers &&
+    segmentLevels &&
+    segments &&
+    deltas &&
+    last &&
+    golden &&
+    other
+    ? {
+        width,
+        height,
+        coefficients,
+        lumaModes,
+        chromaModes,
+        vectors,
+        isAbsolute: getField(value, VIDEO_FIELDS.isAbsolute) === true,
+        segmentQuantizers,
+        segmentLevels,
+        segments,
+        deltas,
+        last,
+        golden,
+        other,
+      }
+    : undefined;
+};
+
+const getVideoPlanes = (value: Value | undefined) => {
+  const items = getTuple(value);
+  if (items === undefined) return undefined;
+  const planes: VideoPlane[] = [];
+  for (let index = 0; index < items.length; index++) {
+    const width = getField(items[index], VIDEO_FIELDS.width);
+    const height = getField(items[index], VIDEO_FIELDS.height);
+    const octets = getOctets(getField(items[index], VIDEO_FIELDS.bytes));
+    if (typeof width !== "number" || typeof height !== "number" || octets === undefined) {
+      return undefined;
+    }
+    planes.push({ width, height, octets });
+  }
+  return planes;
+};
+
+const createVideoOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  const blockShape = createShape(["size", "pages"]);
+  const decodedShape = createShape(["memory", "frame", "isShown"]);
+  const encodedShape = createShape(["bytes", "frame"]);
+  const planeShape = createShape(["width", "height", "bytes"]);
+  const memoryShape = createShape([
+    "width",
+    "height",
+    "coefficients",
+    "lumaModes",
+    "chromaModes",
+    "vectors",
+    "isAbsolute",
+    "segmentQuantizers",
+    "segmentLevels",
+    "segments",
+    "deltas",
+    "last",
+    "golden",
+    "other",
+  ]);
+  return [
+    define("VpRun", 3, (args) => {
+      const tables = getVideoTables(getValue(args[0]));
+      const old = getValue(args[1]);
+      const memory = getVideoMemory(old);
+      const octets = getOctets(getValue(args[2]));
+      if (tables === undefined || octets === undefined) return undefined;
+      const decoded = decodeVideo(tables, memory, octets);
+      if (decoded === undefined) return undefined;
+      const next = decoded.memory;
+      const frame = createOctetBlock(blockShape, decoded.frame);
+      const getBlock = (reference: Uint8Array) =>
+        reference === decoded.frame
+          ? frame
+          : (getField(
+              old,
+              reference === memory?.last
+                ? VIDEO_FIELDS.last
+                : reference === memory?.golden
+                  ? VIDEO_FIELDS.golden
+                  : VIDEO_FIELDS.other,
+            ) ?? frame);
+      return decodedShape([
+        memoryShape([
+          next.width,
+          next.height,
+          createTuple([...next.coefficients]),
+          createTuple([...next.lumaModes]),
+          createTuple([...next.chromaModes]),
+          createTuple([...next.vectors]),
+          next.isAbsolute,
+          createTuple([...next.segmentQuantizers]),
+          createTuple([...next.segmentLevels]),
+          createTuple([...next.segments]),
+          createTuple([...next.deltas]),
+          getBlock(next.last),
+          getBlock(next.golden),
+          getBlock(next.other),
+        ]),
+        frame,
+        decoded.isShown,
+      ]);
+    }),
+    define("VpPack", 3, (args) => {
+      const tables = getVideoTables(getValue(args[0]));
+      const lastBlock = getValue(args[1]);
+      const last = getBlockOctets(lastBlock);
+      const source = getValue(args[2]);
+      const width = getField(source, VIDEO_FIELDS.width);
+      const height = getField(source, VIDEO_FIELDS.height);
+      const quantizer = getField(source, VIDEO_FIELDS.quantizer);
+      const frame = getBlockOctets(getField(source, VIDEO_FIELDS.frame));
+      if (
+        tables === undefined ||
+        (last === undefined && isFunctionValue(lastBlock)) ||
+        typeof width !== "number" ||
+        typeof height !== "number" ||
+        typeof quantizer !== "number" ||
+        frame === undefined
+      ) {
+        return undefined;
+      }
+      const isKept = getField(source, VIDEO_FIELDS.isKept) === true;
+      const encoded = encodeVideo(tables, { width, height, quantizer, frame, isKept }, last);
+      return encodedShape([
+        createTuple(encoded.octets),
+        createOctetBlock(blockShape, encoded.frame),
+      ]);
+    }),
+    define("VpShaded", 3, (args) => {
+      const octets = getOctets(getValue(args[0]));
+      const width = getValue(args[1]);
+      const height = getValue(args[2]);
+      if (octets === undefined || typeof width !== "number" || typeof height !== "number") {
+        return undefined;
+      }
+      return createTuple(
+        shadeVideo(octets, width, height).map((plane) =>
+          planeShape([plane.width, plane.height, createTuple([...plane.octets])]),
+        ),
+      );
+    }),
+    define("VpFitted", 3, (args) => {
+      const planes = getVideoPlanes(getValue(args[0]));
+      const width = getValue(args[1]);
+      const height = getValue(args[2]);
+      return planes === undefined || typeof width !== "number" || typeof height !== "number"
+        ? undefined
+        : createOctetBlock(blockShape, fitVideo(planes, width, height));
+    }),
+  ];
+};
+
 const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
     ...createAudioOperators(callReplaced),
+    ...createVideoOperators(callReplaced),
     define("WebMoveObject", 3, (args) => {
       const source = getValue(args[0]);
       const offset = getValue(args[1]);
