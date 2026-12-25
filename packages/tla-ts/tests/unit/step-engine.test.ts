@@ -4692,7 +4692,10 @@ export const add = (first: Box, second: Box) => {
 
   it.each([
     ["value + Math.random()", "can't read a value made from Math.random"],
-    ["Date.now() > 5 ? value : 0", "can't tell which way a comparison of times"],
+    [
+      "Date.now() > 5 ? value : 0",
+      "can't tell which way a comparison of times the host's clock gives goes outside a step",
+    ],
   ])("stops where JS.tla stops on %s", async (read, message) => {
     const native = await checkModel(getSource(read), "differential");
     expect(native.message).toContain(message);

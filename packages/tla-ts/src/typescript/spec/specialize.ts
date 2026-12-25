@@ -484,6 +484,8 @@ const RELATIONAL_OPERATORS = new Map([
   [SK.InKeyword, "in"],
 ]);
 
+const SCHEDULER_PATH = /\/node_modules\/scheduler\/(?!.*\/node_modules\/)/;
+
 const EQUALITY_OPERATORS = new Map([
   [SK.EqualsEqualsEqualsToken, "==="],
   [SK.ExclamationEqualsEqualsToken, "!=="],
@@ -4002,12 +4004,19 @@ export const specialize = (
       );
     }
     const evaluated = left("s", "ctx");
+    const compared = applyStatic1(TEXT_VAL, "r");
     return defineCode(
       "Binary",
       checked(
         "r",
         evaluated,
-        apply(then[0], [applyStatic1(TEXT_VAL, "r"), string(then[1]), right("r.s", "ctx")]),
+        apply(then[0], [
+          relational !== undefined && SCHEDULER_PATH.test(files[currentFile - 1]?.path ?? "")
+            ? apply("SchedulerTime", [compared])
+            : compared,
+          string(then[1]),
+          right("r.s", "ctx"),
+        ]),
       ),
     );
   };
