@@ -4928,5 +4928,10 @@
     "name": "superjson-release",
     "repository": "https://github.com/flightcontrolhq/superjson.git",
     "commit": "7b64de69e68e0e8049a3fdd1bb810bb05921262e"
+  },
+  {
+    "name": "@bitkyc08/opencodex",
+    "repository": "https://github.com/lidge-jun/opencodex.git",
+    "commit": "c07e59a229034263f0c8bbdf76b3b303c4020761"
   }
 ]
