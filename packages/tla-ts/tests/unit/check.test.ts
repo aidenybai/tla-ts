@@ -24548,6 +24548,21 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    ["SUBSET {1, 2}", "|line 5, col 33 to line 5, col 45 of module M: 2:18"],
+    ["[1..2 -> 1..2]", "|line 5, col 33 to line 5, col 46 of module M: 2:50"],
+    ["{1, 2} \\X {3}", "|line 5, col 33 to line 5, col 45 of module M: 2:26"],
+  ])(
+    "charges %s when a VIEW reads it from a state that SYMMETRY permutes",
+    async (set, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, TLC\nCONSTANT P\nVARIABLES x, y, z\nInit == x = 0 /\\ y \\in P /\\ z = ${set}\nNext == x < 2 /\\ x' = x + 1 /\\ UNCHANGED <<y, z>>\nSym == Permutations(P)\nView == <<x, {e \\in z : TRUE}>>\n====`,
+        "CONSTANTS\np1 = p1\np2 = p2\nP = {p1, p2}\nINIT Init\nNEXT Next\nSYMMETRY Sym\nVIEW View\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.flat().find((line) => line.includes("line 5, col 33 to"))).toBe(expected);
+    },
+  );
+
   it("counts a recursive function of an instance of an instance at its definition once", async () => {
     const lines = await getCoverageLines(
       "---- MODULE G ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES a, b\nD == \\E e \\in {0, K % 4} : a' = e /\\ b' = b\nRf[n \\in 0..2] == IF n = 0 THEN K ELSE Rf[n - 1] + (a % 2)\n====\n---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANT L\nVARIABLES p, q\nII == INSTANCE Inner WITH K <- L + 1, a <- p, b <- q\n====\nMd == INSTANCE Mid WITH L <- 1, p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == Md!II!D\nInv == Md!II!Rf[2] > 0\n====",
