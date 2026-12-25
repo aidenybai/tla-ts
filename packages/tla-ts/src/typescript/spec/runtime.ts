@@ -1461,19 +1461,6 @@ const DEFINITIONS = [
                 ELSE "tla-ts can't model " \\o UnitsText(SubSeq(what, 14, Len(what))))`,
 ];
 
-export const getAsyncFramesDefinition = (name: string, slots: string) =>
-  `${name}(s, p) ==
-  IF p = Empty \\/ ~IsPromise(s, p) THEN FALSE ELSE
-  LET slots == ${slots} IN
-  IF slots.state # "pending" \\/ Len(slots.fulfillReactions) # 1 THEN FALSE ELSE
-  LET reaction == slots.fulfillReactions[1] IN
-  IF IsBuiltinOf(s, reaction.handler, {<<"Await", "fulfilled">>, <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>}) \\/
-     IsBuiltinOf(s, slots.rejectReactions[1].handler, {<<"Promise", "anyReject">>}) THEN TRUE
-  ELSE IF IsBuiltinOf(s, reaction.handler, {<<"Promise", "resolveFunction">>}) THEN
-    LET resolved == O(s, O(s, reaction.handler).slots.data).slots.promise IN
-    resolved = Empty \\/ ${name}(s, resolved)
-  ELSE reaction.capability # Empty /\\ ${name}(s, reaction.capability.promise)`;
-
 const STACK_DEFINITIONS = [
   `CallArgumentsAt(site, f, this, r) ==
   IF IsAbrupt(r) THEN r
@@ -1620,7 +1607,17 @@ const STACK_DEFINITIONS = [
   IF owner.kind = "async" THEN owner.capability.promise
   ELSE IF O(s, owner.generator).slots.queue = <<>> THEN Empty
   ELSE Head(O(s, owner.generator).slots.queue).capability.promise`,
-  getAsyncFramesDefinition("MayHaveAsyncFrames", "O(s, p).slots"),
+  `MayHaveAsyncFrames(s, p) ==
+  IF p = Empty \\/ ~IsPromise(s, p) THEN FALSE ELSE
+  LET slots == O(s, p).slots IN
+  IF slots.state # "pending" \\/ Len(slots.fulfillReactions) # 1 THEN FALSE ELSE
+  LET reaction == slots.fulfillReactions[1] IN
+  IF IsBuiltinOf(s, reaction.handler, {<<"Await", "fulfilled">>, <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>}) \\/
+     IsBuiltinOf(s, slots.rejectReactions[1].handler, {<<"Promise", "anyReject">>}) THEN TRUE
+  ELSE IF IsBuiltinOf(s, reaction.handler, {<<"Promise", "resolveFunction">>}) THEN
+    LET resolved == O(s, O(s, reaction.handler).slots.data).slots.promise IN
+    resolved = Empty \\/ MayHaveAsyncFrames(s, resolved)
+  ELSE reaction.capability # Empty /\\ MayHaveAsyncFrames(s, reaction.capability.promise)`,
   `ThrowMessageAt(s, kind, units, pos) ==
   IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
   LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]

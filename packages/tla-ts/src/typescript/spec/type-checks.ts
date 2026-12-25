@@ -1,5 +1,4 @@
 import ts from "@typescript/typescript6";
-import { getAsyncFramesDefinition } from "./runtime";
 
 export interface WrittenType {
   term: string;
@@ -44,7 +43,7 @@ export interface ProgramTypeChecks {
   prelude: string[];
 }
 
-export const TYPE_CHECK_FAMILY = { name: "TypeCheck", group: "" };
+export const TYPE_CHECK_REPLACEMENTS = ["FulfillPromise", "RejectPromise"];
 
 interface TypeCheckOptions {
   sourceFiles: readonly ts.SourceFile[];
@@ -258,36 +257,40 @@ ArgumentsChecked(s, args, id) ==
          p == checked.parameters[lie[1]]
      IN Assert(FALSE, <<checked.name \o " is called with " \o PrintedText(s, Arg(args, lie[2]), p.type) \o (IF p.isRest THEN ", outside the type of an element of " \o p.written \o ", its parameter " ELSE ", outside the type " \o p.written \o " of its parameter ") \o p.name,
           [function |-> checked.name, arguments |-> PrintedArguments(s, args), at |-> CalledLine(s, checked, p)]>>)
+\* What a failure says of v, a value that the function checked returns, outside its return type.
+ReturnText(s, v, checked) ==
+  checked.name \o " returns " \o PrintedText(s, v, checked.returned[1].type) \o ", outside its return type " \o checked.returned[1].written
 \* What a call of function id with args returns, r, where it holds the function's return type.
 ReturnChecked(r, args, id) ==
   LET checked == FunctionTypes[id]
       v == IF r.c.type = "return" THEN r.c.value ELSE Undefined
       line == IF r.c.type = "return" /\ r.c.target # Empty THEN r.c.target[1] ELSE checked.returnLine
   IN IF checked.returned = <<>> \/ r.c.type = "throw" \/ IsExiting(r.s) \/ IsOfType(r.s, v, checked.returned[1].type) THEN r ELSE
-     Assert(FALSE, <<checked.name \o " returns " \o PrintedText(r.s, v, checked.returned[1].type) \o ", outside its return type " \o checked.returned[1].written,
+     Assert(FALSE, <<ReturnText(r.s, v, checked),
        [function |-> checked.name, arguments |-> PrintedArguments(r.s, args), at |-> checked.file \o ":" \o ToString(line)]>>)
-\* The result r of a call of the async function id with args, whose promise a reaction checks once it is fulfilled. The reaction leaves an unhandled rejection unhandled.
+\* The result r of a call of the async function id with args, whose promise holds the function's return type, or keeps id until it settles.
 SettledChecked(r, args, id) ==
   IF FunctionTypes[id].returned = <<>> \/ r.c.type = "throw" \/ IsExiting(r.s) THEN r ELSE
-  LET check == CreateBuiltinFunction(r.s, <<"TypeCheck", "settled">>, 1, <<>>, [id |-> id, args |-> args])
-      reacted == AddPromiseReactions(check.s, r.c.value, Val(check), Undefined, Empty)
-  IN [r EXCEPT !.s = SetSlots(reacted.s, r.c.value, [isHandled |-> Slots(r.s, r.c.value).isHandled])]
-\* The slots of promise p that decide the async frames of a stack, without the reactions of SettledChecked, which Node doesn't have.
-ProgramSlots(s, p) ==
-  LET slots == O(s, p).slots
-      kept == SelectSeq([i \in DOMAIN slots.fulfillReactions |-> i],
-                LAMBDA i : ~IsBuiltinOf(s, slots.fulfillReactions[i].handler, {<<"TypeCheck", "settled">>}))
-  IN [state |-> slots.state,
-      fulfillReactions |-> [i \in DOMAIN kept |-> slots.fulfillReactions[kept[i]]],
-      rejectReactions |-> [i \in DOMAIN kept |-> slots.rejectReactions[kept[i]]]]
-TypeCheckBuiltin(s, f, m, this, args, nt) ==
-  LET call == O(s, f).slots.data IN
-  Ok(ReturnChecked(Abrupt(s, Completion("return", Arg(args, 1), Empty)), call.args, call.id).s, Undefined)
+  LET slots == Slots(r.s, r.c.value) IN
+  CASE slots.state = "fulfilled" ->
+         [r EXCEPT !.s = ReturnChecked(Abrupt(r.s, Completion("return", slots.result, Empty)), args, id).s]
+    [] slots.state = "pending" -> [r EXCEPT !.s = SetSlots(r.s, r.c.value, [typeCheck |-> id])]
+    [] OTHER -> r
+\* SettlePromise for a promise that may keep the id of the async function that returned it.
+CheckedSettle(s, promise, state, value) ==
+  LET slots == Slots(s, promise) IN
+  IF "typeCheck" \notin DOMAIN slots THEN SettlePromise(s, promise, state, value) ELSE
+  LET checked == FunctionTypes[slots.typeCheck]
+      kept == [k \in DOMAIN slots \ {"typeCheck"} |-> slots[k]]
+  IN IF state = "rejected" \/ IsOfType(s, value, checked.returned[1].type)
+     THEN SettlePromise(SetO(s, promise, [O(s, promise) EXCEPT !.slots = kept]), promise, state, value)
+     ELSE Assert(FALSE, <<ReturnText(s, value, checked),
+            [function |-> checked.name, at |-> checked.file \o ":" \o ToString(checked.returnLine)]>>)
+CheckedFulfillPromise(s, promise, value) == CheckedSettle(s, promise, "fulfilled", value)
+CheckedRejectPromise(s, promise, reason) == CheckedSettle(s, promise, "rejected", reason)
 \* The value r of the expression that cast id casts, where it holds the type that the cast writes.
 CastChecked(r, id) ==
   LET cast == CastTypes[id] IN
   IF IsOfType(r.s, Val(r), cast.type) THEN r ELSE
   Assert(FALSE, <<PrintedText(r.s, Val(r), cast.type) \o " is cast to " \o cast.written \o ", a type that it is outside", [at |-> cast.at]>>)`,
-  "RECURSIVE ProgramAsyncFrames(_, _)",
-  getAsyncFramesDefinition("ProgramAsyncFrames", "ProgramSlots(s, p)"),
 ];

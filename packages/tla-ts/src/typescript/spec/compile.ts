@@ -108,7 +108,7 @@ import {
   specialize,
 } from "./specialize";
 import { stripTypes } from "./strip-types";
-import { TYPE_CHECK_FAMILY, type ProgramTypeChecks } from "./type-checks";
+import { TYPE_CHECK_REPLACEMENTS, type ProgramTypeChecks } from "./type-checks";
 import { BUFFER_BINDING, BUFFER_BINDING_PRIMORDIALS } from "./buffer-binding";
 import {
   type EvalKey,
@@ -6719,10 +6719,7 @@ export const compileToJsTla = (
       arity: 6,
       text: getCallBuiltin(
         "CallBuiltin",
-        [
-          ...runtime.families.filter((family) => !leftOut.has(family.group)),
-          ...(model.typeChecks === undefined ? [] : [TYPE_CHECK_FAMILY]),
-        ],
+        runtime.families.filter((family) => !leftOut.has(family.group)),
         LOCALE_METHODS,
       ),
     },
@@ -7504,10 +7501,9 @@ export const compileToJsTla = (
   const finalConfig = [
     config,
     ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
-    ...(model.typeChecks !== undefined &&
-    view.module.definitions.some((definition) => definition.name === "MayHaveAsyncFrames")
-      ? ["CONSTANT MayHaveAsyncFrames <- ProgramAsyncFrames"]
-      : []),
+    ...(model.typeChecks === undefined ? [] : TYPE_CHECK_REPLACEMENTS)
+      .filter((name) => view.module.definitions.some((definition) => definition.name === name))
+      .map((name) => `CONSTANT ${name} <- Checked${name}`),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []
