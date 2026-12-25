@@ -1,11 +1,11 @@
 import type { Expression } from "./ast";
 import { defineContextOperator, defineLazyOperator, getThunk, getValue } from "./builtins";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
-import { type Context, evaluate, getStartupValue, NULL_STATE } from "./evaluate";
+import { type Context, type Environment, evaluate, getStartupValue, NULL_STATE } from "./evaluate";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
-import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "./js-tla-frames";
+import { FRAME_ARG_KINDS, FRAME_ARGS, STATE_CAPTURES, type FrameArg } from "./js-tla-frames";
 import { createField, FIELDS, type Field } from "./step-engine/heap";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { permuteValue, type Images } from "./symmetry";
@@ -1305,9 +1305,10 @@ const asyncResourceRefs = (data: Value, realm: Realm, refs: number[], path: Path
   fieldRefs(data, FIELDS.destroy, realm, refs, path, objectRef);
 };
 
-const getCodeArgKinds = (realm: Realm, id: Value) => {
-  const environment = realm.context?.environment;
-  const definition = environment?.definitions.get("ProgramCodeArgs@ProgramCode");
+export const CODE_FRAME_KINDS = "ProgramCodeArgs@ProgramCode";
+
+export const getCodeFrameKinds = (environment: Environment | undefined, id: Value) => {
+  const definition = environment?.definitions.get(CODE_FRAME_KINDS);
   const table =
     environment === undefined || definition === undefined
       ? undefined
@@ -1315,17 +1316,7 @@ const getCodeArgKinds = (realm: Realm, id: Value) => {
   if (table === undefined || typeof id !== "number") {
     throw new TlaEvaluationError("A suspended call has no types for its captures");
   }
-  return getList(getList(table)[id - 1]);
-};
-
-const getFrameKinds = (frame: Value, realm: Realm): readonly FrameArg[] => {
-  const step = getString(frame, FIELDS.step);
-  if (step !== "Code") {
-    const kinds = FRAME_ARGS.get(step);
-    if (kinds === undefined) throw createUnkeptError("a call that test262's agent suspended");
-    return kinds;
-  }
-  const captures = getCodeArgKinds(realm, getList(get(frame, FIELDS.args))[0]);
+  const captures = getList(getList(table)[id - 1]);
   const kinds: FrameArg[] = ["plain"];
   for (let index = 0; index < captures.length; index++) {
     const code = captures[index];
@@ -1333,6 +1324,16 @@ const getFrameKinds = (frame: Value, realm: Realm): readonly FrameArg[] => {
     kinds.push(FRAME_ARG_KINDS[code]);
   }
   return kinds;
+};
+
+const getFrameKinds = (frame: Value, environment: Environment | undefined): readonly FrameArg[] => {
+  const step = getString(frame, FIELDS.step);
+  if (step !== "Code") {
+    const kinds = FRAME_ARGS.get(step);
+    if (kinds === undefined) throw createUnkeptError("a call that test262's agent suspended");
+    return kinds;
+  }
+  return getCodeFrameKinds(environment, getList(get(frame, FIELDS.args))[0]);
 };
 
 const capabilityRefs = (capability: Value, realm: Realm, refs: number[], path: Path) => {
@@ -1420,7 +1421,7 @@ const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], pat
 };
 
 const frameArgsRefs = (frame: Value, realm: Realm, refs: number[], path: Path) => {
-  const kinds = getFrameKinds(frame, realm);
+  const kinds = getFrameKinds(frame, realm.context?.environment);
   const args = getList(get(frame, FIELDS.args));
   path.steps.push(getFieldIndex(toFiniteFunction(frame), FIELDS.args) * 2);
   for (let index = 0; index < args.length; index++) {
@@ -2611,6 +2612,88 @@ const getSlotEdges = (page: CanonicalPage, slot: number) =>
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
+const CAPTURES_OF_STATE = new Set<FrameArg>(STATE_CAPTURES);
+
+const mapTuplePairs = (
+  native: Value,
+  tla: Value,
+  change: (native: Value, tla: Value, index: number) => Value,
+) => {
+  const elements = isCanonicalPage(native) ? native.range : getList(native);
+  const others = isCanonicalPage(tla) ? createTuple(tla.range) : tla;
+  return elements.length === getList(others).length
+    ? mapTuple(others, (inner, index) => change(elements[index], inner, index))
+    : tla;
+};
+
+export const alignCapturedStates = (
+  native: Value,
+  tla: Value,
+  environment: Environment,
+  onEmptied: () => void,
+): Value => {
+  const alignCapture = (nativeArg: Value, tlaArg: Value) =>
+    except(tlaArg, {
+      s: (state) => {
+        const captured = get(nativeArg, FIELDS.s);
+        if (isModelValue(state, "Empty")) return state;
+        if (!isModelValue(captured, "Empty")) {
+          return alignCapturedStates(captured, state, environment, onEmptied);
+        }
+        onEmptied();
+        return captured;
+      },
+    });
+  const alignFrame = (nativeFrame: Value, tlaFrame: Value) => {
+    const kinds = getFrameKinds(tlaFrame, environment);
+    return except(tlaFrame, {
+      args: (args) =>
+        mapTuplePairs(get(nativeFrame, FIELDS.args), args, (nativeArg, tlaArg, index) =>
+          CAPTURES_OF_STATE.has(kinds[index]) ? alignCapture(nativeArg, tlaArg) : tlaArg,
+        ),
+    });
+  };
+  const alignFrames = (nativeHolder: Value, tlaHolder: Value) =>
+    except(tlaHolder, {
+      frames: (frames) => mapTuplePairs(get(nativeHolder, FIELDS.frames), frames, alignFrame),
+    });
+  const alignObject = (nativeObject: Value, tlaObject: Value) => {
+    if (valuesEqual(nativeObject, tlaObject)) return tlaObject;
+    const nativeSlots = get(nativeObject, FIELDS.slots);
+    const objectClass = getString(tlaObject, FIELDS.class);
+    if (getString(nativeObject, FIELDS.class) !== objectClass) return tlaObject;
+    return except(tlaObject, {
+      slots: (slots) => {
+        if (objectClass === "generator" || objectClass === "asyncGenerator") {
+          return alignFrames(nativeSlots, slots);
+        }
+        return objectClass === "builtin"
+          ? except(slots, {
+              data: (data) =>
+                isRecordValue(data) && getFieldIndex(data, FIELDS.frames) !== -1
+                  ? alignFrames(get(nativeSlots, FIELDS.data), data)
+                  : data,
+            })
+          : slots;
+      },
+    });
+  };
+  return except(tla, {
+    objs: (objects) =>
+      except(objects, {
+        pages: (pages) =>
+          mapTuplePairs(get(get(native, FIELDS.objs), FIELDS.pages), pages, (nativePage, tlaPage) =>
+            mapTuplePairs(nativePage, tlaPage, alignObject),
+          ),
+      }),
+  });
+};
+
+interface StateCaptureChanges {
+  s: () => Value;
+  c?: (completion: Value) => Value;
+}
+
 interface SuspendedChanges {
   pendingPromise: Record<string, (inner: Value) => Value>;
   generator: Record<string, (inner: Value) => Value>;
@@ -2661,31 +2744,33 @@ const createSuspendedChanges = (
   const switchChanges = { input: renameMaybe };
   const resourceChanges = { value: renameMaybe, method: renameMaybe };
   const empty = createModelValue("Empty");
-  const resultChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, valueChanges),
-  };
   const renameReference = (reference: Value) =>
     isModelValue(reference, "Empty") || getString(reference, FIELDS.type) !== "reference"
       ? renameMaybe(reference)
       : except(reference, referenceChanges);
   const referenceValueChanges = { value: renameReference };
-  const bindingChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, referenceValueChanges),
-  };
-  const indexChanges = { s: () => empty };
   const listValueChanges = { value: renameValues };
-  const listChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, listValueChanges),
-  };
   const calleeFieldChanges = { f: renameMaybe, this: renameMaybe };
   const calleeValueChanges = { value: (callee: Value) => except(callee, calleeFieldChanges) };
-  const calleeChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, calleeValueChanges),
-  };
+  const stateCaptureChanges = {
+    result: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, valueChanges),
+    },
+    binding: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, referenceValueChanges),
+    },
+    index: { s: () => empty },
+    list: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, listValueChanges),
+    },
+    callee: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, calleeValueChanges),
+    },
+  } satisfies Record<(typeof STATE_CAPTURES)[number], StateCaptureChanges>;
   const renameArg = (kind: FrameArg, value: Value) => {
     switch (kind) {
       case "value":
@@ -2709,15 +2794,11 @@ const createSuspendedChanges = (
       case "resources":
         return mapTuple(value, (resource) => except(resource, resourceChanges));
       case "result":
-        return except(value, resultChanges);
       case "binding":
-        return except(value, bindingChanges);
       case "index":
-        return except(value, indexChanges);
       case "list":
-        return except(value, listChanges);
       case "callee":
-        return except(value, calleeChanges);
+        return except(value, stateCaptureChanges[kind]);
       case "state":
       case "class":
       case "plain":
@@ -2726,7 +2807,7 @@ const createSuspendedChanges = (
     }
   };
   const renameFrame = (frame: Value) => {
-    const kinds = getFrameKinds(frame, realm);
+    const kinds = getFrameKinds(frame, realm.context?.environment);
     return except(frame, {
       args: (args) => mapTuple(args, (argument, index) => renameArg(kinds[index], argument)),
     });
@@ -5851,6 +5932,23 @@ const evalRefinementValue = (tag: Value, state: Value, compute: () => Value): Va
   return compute();
 };
 
+const isLoadFound = (ends: Value, end: Value) => {
+  const loads = getSequenceElements(ends) ?? [];
+  const hash = getValueHash(end);
+  const fingerprint = getValueFingerprint(end);
+  for (let index = 0; index < loads.length; index++) {
+    const load = loads[index];
+    if (
+      getValueHash(load) === hash &&
+      getValueFingerprint(load) === fingerprint &&
+      valuesEqual(load, end)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 export const JS_TLA_CANONICAL_OPERATORS = [
   defineLazyOperator("ShownOr", 2, (args) => {
     try {
@@ -5864,6 +5962,9 @@ export const JS_TLA_CANONICAL_OPERATORS = [
   }),
   defineContextOperator("ClockHolders", 2, (args, context) =>
     getClockHolders(getValue(args, 0, "ClockHolders"), getValue(args, 1, "ClockHolders"), context),
+  ),
+  defineContextOperator("IsLoadFound", 2, (args) =>
+    isLoadFound(getValue(args, 0, "IsLoadFound"), getValue(args, 1, "IsLoadFound")),
   ),
   defineContextOperator("CanonicalSymmetry", 2, (args) =>
     canonicalSymmetry(

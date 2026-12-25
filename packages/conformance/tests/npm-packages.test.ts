@@ -29,11 +29,13 @@ afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
 
 describe.concurrent("npm packages", () => {
   it.each([
+    ["ajv-cart.ts", 4],
     ["date-fns-months.ts", 10],
     ["decimal-total.ts", 11],
     ["eventemitter3-once.ts", 6],
     ["immer-patches.ts", 42],
     ["lodash-camel-case.ts", 5],
+    ["lodash-entry.ts", 400],
     ["lodash-merge.ts", 16],
     ["lodash-sets.ts", 150],
     ["lru-cache-visits.ts", 245],
@@ -53,6 +55,7 @@ describe.concurrent("npm packages", () => {
   });
 
   it.each([
+    ["ajv-empty-cart.ts", ["order(0)"], "isSomethingOrdered"],
     ["date-fns-round-trip.ts", ["setDay(31)"], "doesSubtractingUndoAdding"],
     ["lodash-union-objects.ts", ["addUser(1)", "addUser(1)"], "isEveryUserUnique"],
     ["lru-cache-eviction.ts", ['save("blog")'], "isHomeKept"],
@@ -104,6 +107,7 @@ describe.concurrent("npm packages", () => {
     ["semver-releases.ts", 22],
     ["superjson-map.ts", 22],
     ["uuid-ids.ts", 76],
+    ["valibot-limit.ts", 22],
     ["zod-order.ts", 30],
     ["zustand-ledger.ts", 58],
     ["zustand-stores.ts", 59],

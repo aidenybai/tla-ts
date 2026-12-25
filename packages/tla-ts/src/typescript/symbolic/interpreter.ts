@@ -27,6 +27,7 @@ import {
   Quotient,
   Symbolic,
   type Binding,
+  type Closure,
   type JsValue,
   type Key,
   type MemberKey,
@@ -58,6 +59,7 @@ interface Frame {
 }
 
 export interface Scope {
+  id: number;
   parent: Scope | undefined;
   frame: Frame;
   bindings: Map<string, Binding>;
@@ -78,6 +80,13 @@ interface FunctionOptions {
   name: string;
   home: JsObject | undefined;
   isStrict?: boolean;
+}
+
+interface Usage {
+  names: ReadonlySet<string>;
+  hasThis: boolean;
+  hasSuper: boolean;
+  isCallRead: boolean;
 }
 
 interface Reference {
@@ -221,6 +230,40 @@ const getParameters = (node: FunctionLike) =>
     (parameter) => !(ts.isIdentifier(parameter.name) && parameter.name.text === "this"),
   );
 
+const isPropertyName = (node: ts.Identifier) => {
+  const parent = node.parent;
+  return (
+    (ts.isPropertyAccessExpression(parent) ||
+      ts.isPropertyAssignment(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isAccessor(parent) ||
+      ts.isPropertyDeclaration(parent)) &&
+    parent.name === node
+  );
+};
+
+const readUsage = (root: FunctionLike): Usage => {
+  const names = new Set<string>();
+  let hasThis = false;
+  let hasSuper = false;
+  let isCallRead = false;
+  const visit = (node: ts.Node, isOwn: boolean) => {
+    if (ts.isIdentifier(node) && !isPropertyName(node)) names.add(node.text);
+    if (node.kind === Kind.SuperKeyword) hasSuper = true;
+    if (isOwn) {
+      if (node.kind === Kind.ThisKeyword) hasThis = true;
+      if (ts.isMetaProperty(node) || (ts.isIdentifier(node) && node.text === "arguments")) {
+        isCallRead = true;
+      }
+    }
+    const isInnerOwn =
+      isOwn && (node === root || !ts.isFunctionLike(node) || ts.isArrowFunction(node));
+    ts.forEachChild(node, (child) => visit(child, isInnerOwn));
+  };
+  visit(root, true);
+  return { names, hasThis, hasSuper, isCallRead };
+};
+
 /** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
   const globals = realm.globals;
@@ -229,6 +272,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const hoisted = new Set<ts.Node>();
 
   const createScope = (parent: Scope | undefined, frame = parent?.frame): Scope => ({
+    id: heap.createId(),
     parent,
     frame: getPresent(frame),
     bindings: new Map(),
@@ -535,6 +579,51 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return node.getText().replace(/^static\s+/, "");
   };
 
+  const createClosure = (node: FunctionLike, scope: Scope, options: FunctionOptions): Closure => {
+    const usage = readUsage(node);
+    const isArrow = ts.isArrowFunction(node);
+    const home = isArrow ? scope.frame.home : options.home;
+    if (usage.hasSuper && home !== undefined && !heap.isOld(home)) {
+      throw heap.refuse("a use of super in a function that a step makes in the state");
+    }
+    if (isArrow && usage.isCallRead && !heap.isOld(scope)) {
+      throw heap.refuse("arguments or new.target in a function that a step makes in the state");
+    }
+    const bindings = new Map<string, Binding>();
+    let outer: Scope | undefined = scope;
+    while (outer !== undefined && !heap.isOld(outer)) {
+      if (outer.privateNames !== undefined) {
+        throw heap.refuse("a method of a class that a step makes in the state");
+      }
+      for (const [name, binding] of outer.bindings) {
+        if (usage.names.has(name) && !bindings.has(name)) bindings.set(name, binding);
+      }
+      outer = outer.parent;
+    }
+    const isBound = isArrow && usage.hasThis;
+    if (isBound && scope.frame.isUnbound) {
+      throw heap.refuse("a function in the state that a constructor makes before it calls super");
+    }
+    return {
+      node,
+      bindings: [...bindings.values()],
+      receiver: isBound ? scope.frame.receiver : undefined,
+      create: (copies) => {
+        const frame: Frame = heap.isOld(scope)
+          ? { ...scope.frame }
+          : { ...createStaticFrame(undefined, home), isStrict: scope.frame.isStrict };
+        const inner = createScope(outer, frame);
+        for (const binding of copies) inner.bindings.set(binding.name, binding);
+        return {
+          value: createFunction(node, inner, options),
+          setReceiver: (receiver) => {
+            frame.receiver = receiver;
+          },
+        };
+      },
+    };
+  };
+
   const createFunction = (node: FunctionLike, scope: Scope, options: FunctionOptions): JsObject => {
     const isArrow = ts.isArrowFunction(node);
     const parameters = getParameters(node);
@@ -579,6 +668,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       },
     );
     created.source = getSourceText(node);
+    created.getClosure = () => createClosure(node, scope, options);
     if (!isConstructor) return created;
     created.isConstructor = true;
     const prototype = heap.createPlain();
