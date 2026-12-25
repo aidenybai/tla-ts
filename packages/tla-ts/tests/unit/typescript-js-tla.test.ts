@@ -4208,11 +4208,124 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         "tla-ts can't capture a stack on an object other than a plain one",
       );
     });
+  });
 
-    it("stops where a script reads a frame, whose location a host gives it", async () => {
-      expect(
-        (await checkScript('if (new Error("m").stack === undefined) throw 1;')).message,
-      ).toContain("tla-ts can't tell the location Node gives this file");
+  describe("keeps a stack whose frames are in a script, which Node gives no location, as unknown text", () => {
+    const LOCATION = "as it can't tell the location Node gives this file";
+    const READ = `tla-ts can't read an error's stack, ${LOCATION}`;
+    const EQUAL = `tla-ts can't tell whether an error's stack equals another string, ${LOCATION}`;
+    const DECLARED =
+      'const error = new Error("m"); const stack: any = error.stack; const other: any = new Error("m").stack;';
+
+    describe("answers what holds of every stack with its header", () => {
+      const getSource = (expected: string) => `
+        ${DECLARED}
+        const copy: any = new Error("copy");
+        copy.stack = stack;
+        const plain: any = Object.create(Error.prototype);
+        plain.stack = stack;
+        const held = { stack, list: [stack] };
+        const isShort = (text: string) => { switch (text) { case "Error": return true; default: return false; } };
+        const result = [
+          typeof stack, stack === undefined, stack == null, stack === "", stack === "Error: m", stack !== "Error: x\\n", !stack,
+          stack ? 1 : 2, typeof (stack ?? "none"), typeof copy.stack, typeof held.stack, typeof held.list[0], isShort(stack),
+          typeof ("at " + stack), "at " + stack === "in " + other, ({ a: 1 } as any)[stack], typeof stack.split,
+          typeof (stack || 1), typeof plain.stack, (() => stack)() === null,
+        ].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected =
+          "string,false,false,false,false,true,false,1,string,string,string,string,false,string,false,,function,string,string,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong =
+          "string,false,false,false,false,true,true,1,string,string,string,string,false,string,false,,function,string,string,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    });
+
+    it.each([
+      ["itself", "stack === stack"],
+      ["the stack read again", "error.stack === stack"],
+      ["another error's stack", "stack !== other"],
+      ["another error's stack loosely", "stack == other"],
+      ["a string that starts as it does", 'stack === "Error: m\\n    at z"'],
+      [
+        "a case of a switch",
+        "(() => { switch (stack) { case other: return true; default: return false; } })()",
+      ],
+      ["the same text joined to each", '"x" + stack === "x" + other'],
+      ["text joined after each", 'stack + "x" === other + "x"'],
+    ])("stops where a script compares a stack with %s", async (_name, condition) => {
+      const result = await checkScript(
+        `${DECLARED} if (${condition}) throw new Error("observed");`,
+      );
+      expect(result.message).toContain(EQUAL);
+    });
+
+    it.each([
+      ["its length", "stack.length > 1"],
+      ["a code unit", 'stack[0] === "E"'],
+      ["a template literal", '`${stack}` === "z"'],
+      ["a relational comparison", 'stack < "m"'],
+      ["a number", "+stack === 0"],
+      ["a loose comparison with a number", "stack == 0"],
+      ["split", 'stack.split("\\n").length === 2'],
+      ["slice", 'stack.slice(1) === "z"'],
+      ["includes", 'stack.includes("at")'],
+      ["replace", 'stack.replace("E", "e") === "z"'],
+      ["a pattern's test", "/at/.test(stack)"],
+      ["a spread", "[...stack].length === 1"],
+      ["a for-of loop", "(() => { for (const unit of stack) return unit; })() === 1"],
+      ["String", 'String(stack) === "z"'],
+      ["Boolean", "Boolean(stack)"],
+      ["JSON.stringify", 'JSON.stringify(stack) === "z"'],
+      ["JSON.stringify of an object that holds it", 'JSON.stringify({ a: [stack] }) === "z"'],
+      ["join", '[stack].join() === "z"'],
+      ["Array's indexOf", "[stack].indexOf(other) === 0"],
+      ["Array's includes", '["z"].includes(stack)'],
+      ["includes of an array that holds it", '[stack].includes("z")'],
+      ["sort", '[stack, other].sort()[0] === "z"'],
+      ["Object.is", "Object.is(stack, other)"],
+      ["a Map's key", "new Map([[stack, 1]]).has(other)"],
+      ["a Set's value", "new Set([stack, other]).size === 1"],
+      ["Object.assign", '(Object.assign({}, { stack }) as any).stack === "z"'],
+      ["an error's message", 'new Error(stack).message === "z"'],
+      ["a symbol's description", 'Symbol(stack).description === "z"'],
+      ["Symbol.for", "Symbol.for(stack) === Symbol.for(other)"],
+      ["eval", "(0, eval)(stack) === 1"],
+      ["a conversion of an object to it", '"" + { toString: () => stack } === "z"'],
+      ["a property that it would set", "((stack as any).z = 1) === 1"],
+      [
+        "a key that it sets",
+        "(() => { const o: any = {}; o[stack] = 1; return o[other] === 1; })()",
+      ],
+      ["a key of a literal", "({ [stack]: 1 } as any)[other] === 1"],
+      ["a key that joins it", '({ ["k" + stack]: 1 } as any)["k" + other] === 1'],
+      [
+        "a key of a class",
+        "(() => { class Keyed { static [stack] = 1; } return (Keyed as any)[other]; })() === 1",
+      ],
+      ["Object.defineProperty", "Object.defineProperty({}, stack, { value: 1 }) === null"],
+      ["Object.fromEntries", 'Object.keys(Object.fromEntries([[stack, 1]]))[0] === "z"'],
+    ])("stops where a script reads a stack through %s", async (_name, condition) => {
+      const result = await checkScript(
+        `${DECLARED} if (${condition}) throw new Error("observed");`,
+      );
+      expect(result.message).toContain(READ);
+    });
+
+    it("stops at a name of a frame that a program makes from Math.random", async () => {
+      const result = await checkScript(
+        'const tagged = { [Symbol.toStringTag]: Math.random().toString(36), stack() { return new Error().stack; } }; if (typeof tagged.stack() === "z") throw new Error("observed");',
+      );
+      expect(result.message).toContain("tla-ts can't read a value made from Math.random");
     });
   });
 

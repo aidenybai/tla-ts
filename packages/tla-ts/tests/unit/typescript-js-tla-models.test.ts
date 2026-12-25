@@ -4371,6 +4371,47 @@ export const small = () => count < 2;
     });
   });
 
+  describe("keeps an error's stack in the state as text that it can't tell", () => {
+    const LOCATION = "as it can't tell the location Node gives this file";
+    const getSource = (check: string) =>
+      `class Failure {\n  stack: string | undefined;\n  constructor() {\n    this.stack = new Error("full").stack;\n  }\n}\nlet count = 0;\nlet last: Failure | undefined = undefined;\nexport const add = (by: 1 | 2) => {\n  if (count > 2) {\n    last = new Failure();\n    count = 0;\n    return;\n  }\n  count += by;\n};\nexport const isKept = () => ${check};\n`;
+
+    it("agrees with Node", async () => {
+      expectCounts(
+        await checkModel(
+          getSource('last === undefined || typeof last.stack === "string"'),
+          "spec.ts",
+          "compared",
+        ),
+      ).toEqual(["success", 10, 21]);
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkModel(getSource("last === undefined || !last.stack"));
+      expect(result.status).toBe("invariant-violation");
+    });
+
+    it("stops where a later step tells it apart from another", async () => {
+      expect(
+        (
+          await checkModel(
+            getSource('last === undefined || last.stack === new Error("full").stack'),
+          )
+        ).message,
+      ).toContain(`tla-ts can't tell whether an error's stack equals another string, ${LOCATION}`);
+    });
+
+    it("stops where a trace would show it", async () => {
+      const result = await checkModel(
+        'class Marker {}\nlet text: string | undefined = undefined;\nexport const fail = () => {\n  text = new Error("full").stack;\n};\nexport const isUnset = () => text === undefined && Marker !== undefined;\n',
+      );
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace?.at(-1)?._ALIASEvalError).toContain(
+        `tla-ts can't show an error's stack, ${LOCATION}`,
+      );
+    });
+  });
+
   describe("keeps Intl's objects and the formats they bind in a model's state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-intl-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));

@@ -405,8 +405,7 @@ RECURSIVE Shown(_, _, _)
 ShownKey(k) == IF IsArrayIndex(k) THEN NumToInt(StrToNum(k.value)) ELSE UnitsToString(k.value)
 Shown(s, v, depth) ==
   IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
-  CASE IsRandomValue(v) ->
-         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+  CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
     [] IsClock(v) -> ClockStop
     [] v.type = "undefined" -> TsUndefined
     [] v.type = "null" -> TsNull
@@ -595,8 +594,7 @@ ${name}(s, v, depth) ==
   IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
   LET text(units) == ${isSymmetric ? "LET sym == SymmetricOf(units) IN IF sym # Empty THEN sym ELSE units" : "units"}
       part(w) == ${name}(s, w, depth + 1)
-  IN CASE IsRandomValue(v) ->
-         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+  IN CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
     [] IsClock(v) -> ClockStop
     [] v.type \in {"undefined", "null"} -> <<v.type>>
     [] v.type = "string" -> <<"string", text(v.value)>>
