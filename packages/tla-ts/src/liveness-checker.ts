@@ -107,6 +107,7 @@ export interface LivenessChecks {
   findTraceViolation: (
     trace: Value[][],
     getFingerprint: (state: Value[]) => bigint,
+    fingerprintView: ((state: Value[]) => void) | undefined,
   ) => TraceViolation | undefined;
 }
 
@@ -132,12 +133,13 @@ interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
   getLevel: (index: number) => number;
   isChargedSame?: (left: State, right: State) => boolean;
+  fingerprintView?: (state: State) => void;
   forEachActionSuccessors: (
     source: LiveSource<State>,
     onSuccessors: (successors: LiveSuccessor<State>[]) => void,
     replay?: Environment,
   ) => void;
-  getGraphState?: (index: number, state: State) => GraphState;
+  getGraphState?: (index: number, state: State, level: number) => GraphState;
 }
 
 interface Tracing {
@@ -173,6 +175,11 @@ interface BehaviorChecks<State> {
   nodes: (Check<State>[] | Int32Array)[];
 }
 
+interface NodeLists {
+  first: Pool<Int32Array>;
+  last: Pool<Int32Array>;
+}
+
 interface BehaviorGraph<State> {
   solution: Solution;
   checks: BehaviorChecks<State>;
@@ -189,10 +196,12 @@ interface BehaviorGraph<State> {
   nodeResults: Pool<Int32Array>;
   stateResults: Int32Array;
   initial: number[];
-  firstNodes: Pool<Int32Array>;
-  lastNodes: Pool<Int32Array>;
+  storedNodes: NodeLists;
+  pendingNodes: NodeLists;
   nextSiblings: Pool<Int32Array>;
-  nodeIds: NodeTable;
+  scannedState: number;
+  lastScanned: number;
+  scannedNodes: Int32Array;
   isDone: Pool<Uint8Array>;
   stateCount: number;
   errorNode: number | undefined;
@@ -295,25 +304,6 @@ const hasActions = (actions: Int32Array, offset: number, mask: Int32Array) => {
 
 const NO_NODE = -1;
 
-// A V8 Map holds at most 2^24 entries.
-interface NodeTable {
-  slots: Int32Array;
-  size: number;
-  shift: number;
-}
-
-const getNodeSlot = (table: NodeTable, state: number, tableauNode: number) => {
-  const mask = table.slots.length / 3 - 1;
-  const hash = Math.imul(Math.imul(state, 0x9e3779b1) ^ tableauNode, 0x85ebca6b) >>> table.shift;
-  for (let index = hash; ; index = (index + 1) & mask) {
-    const slot = index * 3;
-    const stored = table.slots[slot];
-    if (stored === 0 || (stored === state + 1 && table.slots[slot + 1] === tableauNode)) {
-      return slot;
-    }
-  }
-};
-
 const createNodes = (length: number) => new Int32Array(length).fill(NO_NODE);
 
 const UNWRITTEN = -1;
@@ -346,10 +336,20 @@ const pushNode = <State>(behavior: BehaviorGraph<State>, state: number, tableauN
   return node;
 };
 
+const createNodeLists = (): NodeLists => ({
+  first: createPool(createNodes),
+  last: createPool(createNodes),
+});
+
+const getFirstNode = <State>(behavior: BehaviorGraph<State>, state: number) =>
+  (state < 0
+    ? behavior.pendingNodes.first.data[-2 - state]
+    : behavior.storedNodes.first.data[state]) ?? NO_NODE;
+
 const getStateNodes = <State>(behavior: BehaviorGraph<State>, state: number) => {
   const nodes: number[] = [];
   for (
-    let node = behavior.firstNodes.data[state] ?? NO_NODE;
+    let node = getFirstNode(behavior, state);
     node !== NO_NODE;
     node = behavior.nextSiblings.data[node]
   ) {
@@ -567,8 +567,15 @@ export const createLivenessChecks = (
   const isShared = isSharingResults(formula, environment);
   return {
     solutions,
-    findTraceViolation: (trace, getFingerprint) => {
-      const lasso = findTraceLasso(trace, getFingerprint, solutions, atoms, isShared);
+    findTraceViolation: (trace, getFingerprint, fingerprintView) => {
+      const lasso = findTraceLasso(
+        trace,
+        getFingerprint,
+        solutions,
+        atoms,
+        isShared,
+        fingerprintView,
+      );
       if (!lasso) return undefined;
       const failures: TlaEvaluationError[] = [];
       const violated = getViolatedProperties(
@@ -692,6 +699,7 @@ export const createLivenessChecker = (
       getFingerprint: search.getFingerprint,
       getLevel: search.getLevel,
       isChargedSame: search.isChargedSame,
+      fingerprintView: search.fingerprintView,
       forEachActionSuccessors: (source, onSuccessors) =>
         search.forEachActionSuccessors(source, onSuccessors, tracing.replay),
       getGraphState: search.getGraphState,
@@ -766,6 +774,113 @@ export const createLivenessChecker = (
   };
 };
 
+interface ComponentBits {
+  rows: Int32Array;
+  words: number;
+}
+
+const getComponents = <State>(behavior: BehaviorGraph<State>) => {
+  const nodeCount = behavior.nodeStates.length;
+  const edgeStarts = behavior.edgeStarts.data;
+  const edgeCounts = behavior.edgeCounts.data;
+  const targets = behavior.edgeTargets.data;
+  const components = new Int32Array(nodeCount).fill(NO_NODE);
+  const links = new Int32Array(nodeCount).fill(UNVISITED);
+  const lowLinks = new Int32Array(nodeCount);
+  const scannedEdges = new Int32Array(nodeCount);
+  const path = new Int32Array(nodeCount);
+  const members = new Int32Array(nodeCount);
+  let nextLink = 0;
+  let memberCount = 0;
+  let count = 0;
+  for (let start = 0; start < nodeCount; start++) {
+    if (links[start] !== UNVISITED || !isWritten(behavior, start)) continue;
+    let depth = 0;
+    path[0] = start;
+    while (depth >= 0) {
+      const node = path[depth];
+      if (links[node] === UNVISITED) {
+        links[node] = nextLink;
+        lowLinks[node] = nextLink++;
+        members[memberCount++] = node;
+      }
+      if (scannedEdges[node] < edgeCounts[node]) {
+        const next = targets[edgeStarts[node] + scannedEdges[node]++];
+        if (!isWritten(behavior, next)) continue;
+        if (links[next] === UNVISITED) path[++depth] = next;
+        else if (components[next] === NO_NODE) {
+          lowLinks[node] = Math.min(lowLinks[node], links[next]);
+        }
+        continue;
+      }
+      if (lowLinks[node] === links[node]) {
+        while (components[node] === NO_NODE) components[members[--memberCount]] = count;
+        count++;
+      }
+      depth--;
+      if (depth >= 0) lowLinks[path[depth]] = Math.min(lowLinks[path[depth]], lowLinks[node]);
+    }
+  }
+  return { components, count };
+};
+
+const getComponentBits = <State>(behavior: BehaviorGraph<State>): ComponentBits => {
+  const found = getComponents(behavior);
+  const components = found.components;
+  const promiseCount = behavior.solution.promises.length;
+  const actionWords = getActionWords(behavior.solution);
+  const stateWords = behavior.stateResults.length;
+  const promiseStart = actionWords + stateWords;
+  const words = promiseStart + (promiseCount >>> 5) + 1;
+  const rows = new Int32Array(found.count * words);
+  const targets = behavior.edgeTargets.data;
+  for (let node = 0; node < components.length; node++) {
+    if (components[node] === NO_NODE) continue;
+    const row = components[node] * words;
+    for (let word = 0; word < stateWords; word++) {
+      rows[row + actionWords + word] |= behavior.nodeResults.data[node * stateWords + word];
+    }
+    const fulfilled = behavior.nodeTableaux.data[node] * promiseCount;
+    for (let promise = 0; promise < promiseCount; promise++) {
+      if (behavior.fulfillments[fulfilled + promise] === 1) {
+        rows[row + promiseStart + (promise >>> 5)] |= 1 << (promise & 31);
+      }
+    }
+    const start = behavior.edgeStarts.data[node];
+    const end = start + behavior.edgeCounts.data[node];
+    for (let edge = start; edge < end; edge++) {
+      if (components[targets[edge]] !== components[node]) continue;
+      rows[row + promiseStart + (promiseCount >>> 5)] |= 1 << (promiseCount & 31);
+      for (let word = 0; word < actionWords; word++) {
+        rows[row + word] |= behavior.edgeActions.data[edge * actionWords + word];
+      }
+    }
+  }
+  return { rows, words };
+};
+
+const canHoldLasso = (
+  solution: Solution,
+  model: Solution["models"][number],
+  componentBits: ComponentBits,
+) => {
+  const actionWords = getActionWords(solution);
+  const promiseCount = solution.promises.length;
+  const promiseStart = componentBits.words - (promiseCount >>> 5) - 1;
+  const needed = new Int32Array(componentBits.words);
+  needed.set(getActionMask(solution, [...model.eventuallyAlways, ...model.infinitelyOftenActions]));
+  for (const position of model.infinitelyOftenStates) {
+    needed[actionWords + (position >>> 5)] |= 1 << (position & 31);
+  }
+  for (let bit = 0; bit <= promiseCount; bit++) {
+    needed[promiseStart + (bit >>> 5)] |= 1 << (bit & 31);
+  }
+  for (let row = 0; row < componentBits.rows.length; row += componentBits.words) {
+    if (hasActions(componentBits.rows, row, needed)) return true;
+  }
+  return false;
+};
+
 export const createLiveGraph = <State>(
   solutions: Solution[],
   evaluation: LiveEvaluation<State>,
@@ -779,6 +894,17 @@ export const createLiveGraph = <State>(
   const isLevelRead = evaluation.isLevelRead;
   const holds = evaluation.holds;
   const setSource = evaluation.setSource;
+  // TLC's TLCStateMut#fingerPrint evaluates the VIEW each time LiveCheck and SetOfStates call it.
+  const fingerprintView = search.fingerprintView;
+  const fingerprintSuccessor = (source: LiveSource<State>, state: State) => {
+    if (fingerprintView === undefined) return;
+    setSource(source);
+    try {
+      fingerprintView(state);
+    } finally {
+      setSource(undefined);
+    }
+  };
   const positions = new Map(getLiveAtoms(solutions).map((atom, position) => [atom, position]));
   const getPosition = (atom: LiveAtom) => positions.get(atom) ?? -1;
   const holdsStep = evaluation.holdsStep;
@@ -914,10 +1040,12 @@ export const createLiveGraph = <State>(
     nodeResults: createPool((length) => new Int32Array(length)),
     stateResults: new Int32Array((solution.stateChecks.length + 31) >> 5),
     initial: [],
-    firstNodes: createPool(createNodes),
-    lastNodes: createPool(createNodes),
+    storedNodes: createNodeLists(),
+    pendingNodes: createNodeLists(),
     nextSiblings: createPool(createNodes),
-    nodeIds: { slots: new Int32Array(3 << 10), size: 0, shift: 22 },
+    scannedState: NO_NODE,
+    lastScanned: NO_NODE,
+    scannedNodes: createNodes(solution.tableau?.nodes.length ?? 0),
     isDone: createPool((length) => new Uint8Array(length)),
     stateCount: 0,
     errorNode: undefined,
@@ -931,14 +1059,15 @@ export const createLiveGraph = <State>(
   ) => {
     const getGraphState = search.getGraphState;
     if (behavior.writer && getGraphState) {
-      behavior.writer.writeInitialState(getGraphState(index, state), tableauNode);
+      behavior.writer.writeInitialState(getGraphState(index, state, 1), tableauNode);
     }
   };
+  const getSuccessorLevel = (source: LiveSource<State>, successor: State) =>
+    successor === source.state ? source.level : source.level + 1;
   // TLC prints the result of the last action check first.
   const writeSuccessor = (
     behavior: BehaviorGraph<State>,
-    index: number,
-    state: State,
+    source: LiveSource<State>,
     tableauNode: number,
     successor: LiveSuccessor<State>,
     successorNode: number,
@@ -954,9 +1083,9 @@ export const createLiveGraph = <State>(
       actionResults[resultOffset + actionCount - 1 - position] === 1 ? "t" : "f",
     ).join("");
     behavior.writer.writeSuccessor(
-      getGraphState(index, state),
+      getGraphState(source.index, source.state, source.level),
       tableauNode,
-      getGraphState(successor.index, successor.state),
+      getGraphState(successor.index, successor.state, getSuccessorLevel(source, successor.state)),
       successorNode,
       actionCount === 0 ? "" : `[${actionChecks}]`,
       isSeen,
@@ -1072,51 +1201,41 @@ export const createLiveGraph = <State>(
 
   const getNodeId = (behavior: BehaviorGraph<State>, state: number, tableauNode: number) => {
     if (!behavior.solution.tableau) return state;
-    const slots = behavior.nodeIds.slots;
-    const slot = getNodeSlot(behavior.nodeIds, state, tableauNode);
-    return slots[slot] === 0 ? undefined : slots[slot + 2];
-  };
-  const linkNode = (
-    behavior: BehaviorGraph<State>,
-    state: number,
-    tableauNode: number,
-    node: number,
-  ) => {
-    const table = behavior.nodeIds;
-    if (++table.size * 2 > table.slots.length / 3) {
-      const old = table.slots;
-      table.slots = new Int32Array(old.length * 2);
-      table.shift--;
-      for (let position = 0; position < old.length; position += 3) {
-        if (old[position] !== 0) {
-          const target = getNodeSlot(table, old[position] - 1, old[position + 1]);
-          table.slots[target] = old[position];
-          table.slots[target + 1] = old[position + 1];
-          table.slots[target + 2] = old[position + 2];
-        }
-      }
+    const known = behavior.scannedNodes[tableauNode];
+    if (known !== NO_NODE && behavior.nodeStates.data[known] === state) return known;
+    if (behavior.scannedState !== state) {
+      behavior.scannedState = state;
+      behavior.lastScanned = NO_NODE;
     }
-    const slot = getNodeSlot(table, state, tableauNode);
-    table.slots[slot] = state + 1;
-    table.slots[slot + 1] = tableauNode;
-    table.slots[slot + 2] = node;
-    if (state < 0) return node;
-    const last = behavior.lastNodes.data[state] ?? NO_NODE;
-    if (last === NO_NODE) setPoolValue(behavior.firstNodes, state, node);
+    const tableaux = behavior.nodeTableaux.data;
+    const siblings = behavior.nextSiblings.data;
+    let last = behavior.lastScanned;
+    let node = last === NO_NODE ? getFirstNode(behavior, state) : siblings[last];
+    while (node !== NO_NODE) {
+      last = node;
+      behavior.scannedNodes[tableaux[node]] = node;
+      if (tableaux[node] === tableauNode) break;
+      node = siblings[node];
+    }
+    behavior.lastScanned = last;
+    return node === NO_NODE ? undefined : node;
+  };
+  const linkNode = (behavior: BehaviorGraph<State>, state: number, node: number) => {
+    const lists = state < 0 ? behavior.pendingNodes : behavior.storedNodes;
+    const position = state < 0 ? -2 - state : state;
+    const last = lists.last.data[position] ?? NO_NODE;
+    if (last === NO_NODE) setPoolValue(lists.first, position, node);
     else behavior.nextSiblings.data[last] = node;
-    setPoolValue(behavior.lastNodes, state, node);
-    return node;
+    setPoolValue(lists.last, position, node);
+    behavior.nextSiblings.data[node] = NO_NODE;
   };
   const hasState = (behavior: BehaviorGraph<State>, state: number) =>
-    state < 0
-      ? behavior.checks.nodes.some(
-          (_checks, tableauNode) => getNodeId(behavior, state, tableauNode) !== undefined,
-        )
-      : behavior.isDone.data[state] === 1 ||
-        (behavior.firstNodes.data[state] ?? NO_NODE) !== NO_NODE;
+    behavior.isDone.data[state] === 1 || getFirstNode(behavior, state) !== NO_NODE;
   const recordNode = (behavior: BehaviorGraph<State>, state: number, tableauNode: number) => {
     if (!hasState(behavior, state)) behavior.stateCount++;
-    return linkNode(behavior, state, tableauNode, pushNode(behavior, state, tableauNode));
+    const node = pushNode(behavior, state, tableauNode);
+    linkNode(behavior, state, node);
+    return node;
   };
   const writeNode = (
     behavior: BehaviorGraph<State>,
@@ -1192,7 +1311,10 @@ export const createLiveGraph = <State>(
       const old = successorSlots;
       successorSlots = new Int32Array(2 * old.length + 1);
       for (let slot = 0; slot < old.length; slot++) {
-        if (old[slot] !== 0) insertSuccessor(successors, self, old[slot] - 1);
+        if (old[slot] === 0) continue;
+        const moved = old[slot] - 1;
+        fingerprintView?.(moved === successors.length ? self.state : successors[moved].state);
+        insertSuccessor(successors, self, moved);
       }
     }
     const storedPosition = insertSuccessor(successors, self, position);
@@ -1215,6 +1337,7 @@ export const createLiveGraph = <State>(
   const getSuccessorSet = (index: number, state: State, successors: LiveSuccessor<State>[]) => {
     const self = { index, state };
     successorSet = undefined;
+    fingerprintView?.(state);
     storeSuccessors(successors, self);
     const storedPosition = storeSuccessor(successors, self, successors.length);
     const count = distinctCount;
@@ -1313,8 +1436,7 @@ export const createLiveGraph = <State>(
           pushSuccessor(target, stepCount + position);
           writeSuccessor(
             behavior,
-            index,
-            state,
+            source,
             behavior.nodeTableaux.data[node],
             successor,
             next,
@@ -1356,7 +1478,6 @@ export const createLiveGraph = <State>(
     source: LiveSource<State>,
   ) => {
     const index = source.index;
-    const state = source.state;
     const atomCount = stateAtoms.size;
     const consistency = new Uint8Array(tableau.nodes.length * set.length);
     setSource(source);
@@ -1382,7 +1503,7 @@ export const createLiveGraph = <State>(
       let selfPosition = -1;
       for (let position = 0; position < set.length; position++) {
         const successor = set[position];
-
+        fingerprintSuccessor(source, successor.state);
         const isDone = behavior.isDone.data[successor.index] === 1;
         for (const next of tableau.nodes[behavior.nodeTableaux.data[node]].successors) {
           if (consistency[next * set.length + position] === 0) continue;
@@ -1402,8 +1523,7 @@ export const createLiveGraph = <State>(
           else if (successors.length === 16) seenSuccessors = new Set(successors);
           writeSuccessor(
             behavior,
-            index,
-            state,
+            source,
             behavior.nodeTableaux.data[node],
             successor,
             next,
@@ -1419,7 +1539,7 @@ export const createLiveGraph = <State>(
               {
                 index: successor.index,
                 state: successor.state,
-                level: successor.state === state ? source.level : source.level + 1,
+                level: getSuccessorLevel(source, successor.state),
               },
               target,
               rows,
@@ -1869,11 +1989,11 @@ export const createLiveGraph = <State>(
             setSource(source);
             try {
               for (const successor of set) {
+                fingerprintView?.(successor.state);
                 const isSeen = isWritten(behavior, successor.index);
                 writeSuccessor(
                   behavior,
-                  index,
-                  state,
+                  source,
                   -1,
                   successor,
                   -1,
@@ -1887,6 +2007,9 @@ export const createLiveGraph = <State>(
               setSource(undefined);
             }
           }
+          if (!behavior.writer && fingerprintView) {
+            for (const successor of set) fingerprintSuccessor(source, successor.state);
+          }
           addPlainState(behavior, set, actionResults, index);
           continue;
         }
@@ -1899,23 +2022,19 @@ export const createLiveGraph = <State>(
     },
     storeState: (pending, index) => {
       for (const behavior of behaviors) {
-        const tableau = behavior.solution.tableau;
-        if (!tableau) continue;
-        const nodes: number[] = [];
-        for (let tableauNode = 0; tableauNode < tableau.nodes.length; tableauNode++) {
-          const node = getNodeId(behavior, pending, tableauNode);
-          if (node !== undefined) nodes.push(node);
-        }
-        for (const node of nodes.sort((left, right) => left - right)) {
+        for (const node of getStateNodes(behavior, pending)) {
           behavior.nodeStates.data[node] = index;
-          linkNode(behavior, index, behavior.nodeTableaux.data[node], node);
+          linkNode(behavior, index, node);
         }
       }
     },
     getStateCounts: () => behaviors.map((behavior) => behavior.stateCount),
     findViolation: () => {
       for (const behavior of behaviors) {
-        for (const model of behavior.solution.models) {
+        const solution = behavior.solution;
+        const componentBits = solution.models.length > 1 ? getComponentBits(behavior) : undefined;
+        for (const model of solution.models) {
+          if (componentBits && !canHoldLasso(solution, model, componentBits)) continue;
           const lasso = findLassoInModel(behavior, model);
           if (lasso) return lasso;
         }

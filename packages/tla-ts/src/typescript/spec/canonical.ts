@@ -127,7 +127,7 @@ BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
 \* and the function that unwraps a sync iterator's value for an async one, whose data is whether the
 \* iterator is done.
 NamedBuiltins ==
-  {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "require">>,
+  {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "consoleWrite">>, <<"Module", "require">>,
    <<"Module", "streamGet">>, <<"RegExp", "constructor">>, <<"Module", "domGet">>, <<"Module", "domSet">>,
    <<"Module", "domHas">>, <<"Module", "domExceptionGet">>, <<"AsyncFromSync", "unwrap">>}
 \* The slots of a class's default constructor, a built-in that holds the class's elements.
