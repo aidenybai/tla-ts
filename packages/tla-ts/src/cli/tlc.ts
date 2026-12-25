@@ -582,16 +582,12 @@ const checkSpec = async (
         );
       }
       const runtimeInvariants =
-        specification === undefined
-          ? args.invariants.map((invariant) => ({
-              name: invariant.expression,
-              module: undefined,
-              source: undefined,
-              failure: undefined,
-            }))
+        args.invariants.length === 0
+          ? []
           : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
-              specification.root,
+              moduleName ?? fileName,
+              specification?.root,
               args.invariants,
               (name) =>
                 loadModule(name) ??
