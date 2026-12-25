@@ -4,6 +4,7 @@ import { getAssignedTarget } from "../early-errors";
 import { parseFile } from "../program";
 import type { ProgramSystem } from "../system";
 import { getWritten, getWrittenRoots } from "./frame";
+import { isFreezing } from "./lowered";
 import { createModuleResolver } from "./resolve";
 
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
@@ -33,7 +34,7 @@ interface UnitFile {
   stars: readonly ts.StringLiteralLike[];
 }
 
-const isPrimitive = (node: ts.Expression): boolean =>
+export const isPrimitive = (node: ts.Expression): boolean =>
   ts.isStringLiteral(node) ||
   ts.isNoSubstitutionTemplateLiteral(node) ||
   ts.isNumericLiteral(node) ||
@@ -45,6 +46,24 @@ const isPrimitive = (node: ts.Expression): boolean =>
   (ts.isPrefixUnaryExpression(node) &&
     node.operator === ts.SyntaxKind.MinusToken &&
     ts.isNumericLiteral(node.operand));
+
+const isFrozen = (node: ts.Expression): boolean => {
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node))
+    return isFrozen(node.expression);
+  if (isPrimitive(node)) return true;
+  if (!isFreezing(node)) return false;
+  const value = node.arguments.at(0);
+  return value !== undefined && ts.isArrayLiteralExpression(value)
+    ? value.elements.every(isFrozen)
+    : value !== undefined &&
+        ts.isObjectLiteralExpression(value) &&
+        value.properties.every(
+          (property) =>
+            ts.isPropertyAssignment(property) &&
+            !ts.isComputedPropertyName(property.name) &&
+            isFrozen(property.initializer),
+        );
+};
 
 const getScopeNode = (declaration: ts.NamedDeclaration): ts.Node | undefined => {
   if (ts.isFunctionExpression(declaration) || ts.isClassExpression(declaration)) return declaration;
@@ -189,10 +208,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
         if (initializer.name === undefined || initializer.name.text === name) {
           functions.set(name, initializer);
         }
-      } else if (
-        isConst &&
-        (ts.isRegularExpressionLiteral(initializer) || isPrimitive(initializer))
-      ) {
+      } else if (isConst && (ts.isRegularExpressionLiteral(initializer) || isFrozen(initializer))) {
         constants.set(name, initializer);
       }
     }

@@ -6,7 +6,8 @@ import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 import { getPresent } from "../../get-present";
 import type { ProgramSystem } from "../system";
-import { createNativeUnits, type FunctionNode } from "./native-units";
+import { isFreezing } from "./lowered";
+import { createNativeUnits, isPrimitive, type FunctionNode } from "./native-units";
 import { CHARACTERS, getUnitsOf, isTlaString } from "./units";
 
 const {
@@ -404,6 +405,7 @@ interface Scope {
   borrowed?: ReadonlySet<string>;
   settled?: ts.Expression;
   isLocating?: boolean;
+  isConstant?: boolean;
 }
 
 interface Taken {
@@ -2158,9 +2160,16 @@ export const getNativeFunctions = (
         return isRealmGlobal(node.text, scope) ? { text: global, isFresh: true } : undefined;
       }
       const constant = units.findDeclaration(node);
-      return constant === undefined || isFunctionLike(constant)
-        ? undefined
-        : compileExpression(constant, { ...scope, locals: new Map(), fields: undefined });
+      if (constant === undefined || isFunctionLike(constant)) return undefined;
+      const value = compileExpression(constant, {
+        ...scope,
+        locals: new Map(),
+        fields: undefined,
+        isConstant: true,
+      });
+      return value === undefined || isPrimitive(constant)
+        ? value
+        : { text: getConstant(value.text), isFresh: false };
     }
     if (
       isPropertyAccessExpression(node) &&
@@ -2297,6 +2306,9 @@ export const getNativeFunctions = (
       return undefined;
     }
     if (isObjectLiteralExpression(node)) return compileObjectLiteral(node, scope, false);
+    if (scope.isConstant === true && isFreezing(node)) {
+      return compileExpression(node.arguments[0], scope);
+    }
     if (isArrayLiteralExpression(node)) return compileArrayLiteral(node, scope, undefined);
     const taker = getEntriesTaker(node, scope);
     if (taker !== undefined) {
