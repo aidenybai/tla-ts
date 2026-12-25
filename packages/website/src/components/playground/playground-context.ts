@@ -181,6 +181,7 @@ export const usePlaygroundState = () => {
     progress,
     stop,
     result,
+    origin: runner.origin,
     canRun: isRunnable,
     run,
     workspaceRef,

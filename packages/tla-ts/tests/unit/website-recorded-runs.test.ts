@@ -1,4 +1,4 @@
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -7,7 +7,12 @@ import ts from "@typescript/typescript6";
 import { afterAll, beforeEach, describe, expect, it } from "vite-plus/test";
 import { getProgramPaths, readProgram } from "../../../website/scripts/programs";
 import { recordRun } from "../../../website/scripts/record-run";
-import { createJsTlaWorker, type CompileRequest } from "../../../website/src/lib/js-tla-worker";
+import {
+  createJsTlaWorker,
+  type CompileRequest,
+  type JsTlaResponse,
+  type ResultOrigin,
+} from "../../../website/src/lib/js-tla-worker";
 import type { Checker, RunRequest, RunResult } from "../../../website/src/lib/run-check";
 import { compileJsTla } from "../../src/typescript/spec/api";
 import { getExportLines } from "../../src/typescript/spec/frame";
@@ -111,63 +116,115 @@ describe("run a built-in playground example", () => {
     activeLine: undefined,
     notes: [],
   };
+  const FAILED = { status: "failed", title: "Invariant neverNegative is violated" };
   const events: string[] = [];
+  const browsers: FakeWorker[] = [];
+
+  class FakeWorker {
+    onmessage: ((event: { data: JsTlaResponse }) => void) | undefined;
+    constructor() {
+      events.push("start");
+      browsers.push(this);
+    }
+    async postMessage(request: RunRequest) {
+      events.push("check");
+      this.onmessage?.({ data: await runInBrowser(request.typescript) });
+    }
+    terminate() {
+      events.push("terminate");
+    }
+  }
 
   Object.assign(globalThis, {
     sessionStorage: { setItem: () => {}, removeItem: () => {} },
-    Worker: class {
-      onmessage: ((event: { data: RunResult }) => void) | undefined;
-      async postMessage(request: RunRequest) {
-        events.push("check");
-        this.onmessage?.({ data: await runInBrowser(request.typescript) });
-      }
-      terminate() {
-        events.push("terminate");
-      }
-    },
+    Worker: FakeWorker,
   });
+
+  const send = (data: JsTlaResponse) => browsers.at(-1)?.onmessage?.({ data });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  const run = (loadRun: (() => Promise<RunResult>) | undefined) => {
+    const worker = createJsTlaWorker();
+    const shown: [RunResult, ResultOrigin][] = [];
+    const results = new EventEmitter();
+    worker.run(
+      { typescript: program },
+      (result, origin) => {
+        shown.push([result, origin]);
+        results.emit("result");
+      },
+      loadRun,
+    );
+    return { worker, shown, results };
+  };
 
   beforeEach(() => {
     events.length = 0;
   });
 
-  const run = (loadRun: (() => Promise<RunResult>) | undefined) =>
-    new Promise<RunResult>((resolve) =>
-      createJsTlaWorker().run({ typescript: program }, resolve, loadRun),
-    );
-
-  it("shows the recorded result without a check", async () => {
-    expect(await run(() => Promise.resolve(RECORDED))).toBe(RECORDED);
-    expect(events).toEqual([]);
+  it("shows the recorded result before the checker loads", async () => {
+    const started = run(() => Promise.resolve(RECORDED));
+    await settle();
+    expect(started.shown).toEqual([[RECORDED, "recorded"]]);
+    expect(events).toEqual(["start"]);
   });
 
-  it("checks a program without a recorded result", async () => {
-    expect(await run(undefined)).toMatchObject({
-      status: "failed",
-      title: "Invariant neverNegative is violated",
-    });
-    expect(events).toEqual(["check"]);
+  it("confirms the recorded result with a check once the checker loads", async () => {
+    const recorded: RunResult = JSON.parse(await recordRun(program, checker));
+    const started = run(() => Promise.resolve(recorded));
+    await settle();
+    send({ isLoaded: true });
+    await once(started.results, "result");
+    expect(started.shown[1][0]).toBe(recorded);
+    expect(started.shown.map((entry) => entry[1])).toEqual(["recorded", "confirmed"]);
   });
 
-  it("checks an example whose recorded result doesn't load", async () => {
-    expect(await run(() => Promise.reject(new TypeError("Failed to fetch")))).toMatchObject({
-      status: "failed",
-      title: "Invariant neverNegative is violated",
-    });
-    expect(events).toEqual(["check"]);
+  it("replaces a recorded result that the browser's check contradicts", async () => {
+    const started = run(() => Promise.resolve(RECORDED));
+    await settle();
+    send({ isLoaded: true });
+    await once(started.results, "result");
+    expect(started.shown[1]).toEqual([expect.objectContaining(FAILED), "checked"]);
+  });
+
+  it("keeps the recorded result where the checker doesn't load", async () => {
+    const started = run(() => Promise.resolve(RECORDED));
+    await settle();
+    send({ unloaded: "The checker didn’t load" });
+    await settle();
+    expect(started.shown).toEqual([[RECORDED, "recorded"]]);
+  });
+
+  it("keeps a worker that is still loading when an edit stops the run", async () => {
+    const started = run(() => Promise.resolve(RECORDED));
+    await settle();
+    started.worker.stopRun();
+    send({ isLoaded: true });
+    await settle();
+    expect(events).toEqual(["start"]);
+  });
+
+  it.each([
+    ["without a recorded result", undefined],
+    [
+      "whose recorded result doesn't load",
+      () => Promise.reject<RunResult>(new TypeError("Failed to fetch")),
+    ],
+  ])("checks a program %s", async (_name, loadRun) => {
+    const started = run(loadRun);
+    await once(started.results, "result");
+    expect(started.shown).toEqual([[expect.objectContaining(FAILED), "checked"]]);
+    expect(events).toEqual(["start", "check"]);
   });
 
   it.each([
     ["loads", () => Promise.resolve(RECORDED)],
-    ["fails to load", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["fails to load", () => Promise.reject<RunResult>(new TypeError("Failed to fetch"))],
   ])("shows nothing where the recorded result %s after Stop", async (_name, loadRun) => {
-    const worker = createJsTlaWorker();
-    const results: RunResult[] = [];
-    worker.start();
-    worker.run({ typescript: program }, (result) => results.push(result), loadRun);
-    worker.stopRun();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(results).toEqual([]);
+    const started = run(loadRun);
+    started.worker.stopRun();
+    await settle();
+    expect(started.shown).toEqual([]);
     expect(events).toEqual([]);
   });
 });

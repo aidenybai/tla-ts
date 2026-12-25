@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import type { Precompiled } from "@/lib/compilation";
-import { clearCrashNote, jsTlaWorkerContext } from "@/lib/js-tla-worker";
+import { clearCrashNote, jsTlaWorkerContext, type ResultOrigin } from "@/lib/js-tla-worker";
 import type { RunRequest, RunResult } from "@/lib/run-check";
 
 export type RunState = "idle" | "running" | "done";
 
+interface ShownResult {
+  result: RunResult;
+  origin: ResultOrigin;
+}
+
 export const useRun = () => {
   const worker = jsTlaWorkerContext.useParts();
-  const [result, setResult] = useState<RunResult | undefined>(undefined);
+  const [shown, setShown] = useState<ShownResult>();
   const [isRunning, setIsRunning] = useState(false);
 
   const stop = () => {
@@ -16,22 +21,30 @@ export const useRun = () => {
   };
 
   useEffect(() => {
-    if (result !== undefined) clearCrashNote("run");
-  }, [result]);
+    if (shown !== undefined) clearCrashNote("run");
+  }, [shown]);
 
   const run = (request: RunRequest, loadRun?: Precompiled["loadRun"]) => {
     worker.stopRun();
     setIsRunning(true);
     worker.run(
       request,
-      (nextResult) => {
-        setResult(nextResult);
+      (result, origin) => {
+        setShown({ result, origin });
         setIsRunning(false);
       },
       loadRun,
     );
   };
 
-  const state: RunState = isRunning ? "running" : result === undefined ? "idle" : "done";
-  return { result, state, run, stop, show: setResult, reset: () => setResult(undefined) };
+  const state: RunState = isRunning ? "running" : shown === undefined ? "idle" : "done";
+  return {
+    result: shown?.result,
+    origin: shown?.origin,
+    state,
+    run,
+    stop,
+    show: (result: RunResult) => setShown({ result, origin: "checked" }),
+    reset: () => setShown(undefined),
+  };
 };

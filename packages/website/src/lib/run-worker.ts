@@ -47,6 +47,8 @@ const jsTla = Promise.all([
     highlight: await entry[7].createHighlighter(),
   }));
 
+void jsTla.then(() => self.postMessage({ isLoaded: true } satisfies JsTlaResponse));
+
 const postProgress = (progress: RunProgress) =>
   self.postMessage({ progress } satisfies JsTlaResponse);
 
