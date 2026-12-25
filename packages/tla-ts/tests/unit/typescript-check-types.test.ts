@@ -94,6 +94,17 @@ const CASES = [
     at: "model.ts:2",
   },
   {
+    name: "a promise that is fulfilled when an async function returns it",
+    getSource: (value: string) =>
+      `const load = async (text: string): Promise<number> => JSON.parse(text);\nexport const read = async () => Number(await load('${value}'));\n`,
+    expression: "await model.read()",
+    honest: "1",
+    lie: '"1"',
+    node: "1",
+    text: 'load returns "1", outside its return type Promise<number>',
+    at: "model.ts:1",
+  },
+  {
     name: "what an async function's promise holds",
     getSource: (value: string) =>
       `const load = async (text: string): Promise<number> => {\n  await null;\n  return JSON.parse(text);\n};\nexport const read = async () => Number(await load('${value}'));\n`,
