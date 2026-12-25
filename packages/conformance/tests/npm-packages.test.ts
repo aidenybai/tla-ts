@@ -30,14 +30,15 @@ afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
 describe.concurrent("npm packages", () => {
   it.each([
     ["date-fns-months.ts", 10],
-    ["decimal-total.ts", 20],
+    ["decimal-total.ts", 11],
     ["eventemitter3-once.ts", 6],
     ["immer-patches.ts", 42],
     ["lodash-camel-case.ts", 5],
-    ["lodash-merge.ts", 34],
+    ["lodash-merge.ts", 16],
     ["lodash-sets.ts", 150],
+    ["lru-cache-visits.ts", 245],
     ["luxon-months.ts", 32],
-    ["path-to-regexp-routes.ts", 36],
+    ["path-to-regexp-routes.ts", 12],
     ["semver-releases.ts", 27],
     ["superjson-map.ts", 13],
     ["zod-parse.ts", 18],
@@ -54,6 +55,7 @@ describe.concurrent("npm packages", () => {
   it.each([
     ["date-fns-round-trip.ts", ["setDay(31)"], "doesSubtractingUndoAdding"],
     ["lodash-union-objects.ts", ["addUser(1)", "addUser(1)"], "isEveryUserUnique"],
+    ["lru-cache-eviction.ts", ['save("blog")'], "isHomeKept"],
     ["path-to-regexp-slash.ts", ['visit("/users/ada/")'], "isPathCanonical"],
     ["semver-prerelease.ts", ['install("2.0.0-beta.1")'], "isEveryNewVersionAllowed"],
     ["zod-coerce-boolean.ts", ['readFlag("false")'], "isEnabledOnlyByTrue"],

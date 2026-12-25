@@ -136,6 +136,186 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe("Error: Invariant neverConfirmed is violated.");
   });
 
+  const NUMBER: [string, string] = ["<input value", '<input type="number" value'];
+
+  it("changes a number input to a number", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [SEARCH[0], { kind: "fire", event: 'change input 2 "1"', holds: "neverSendsB" }, SEARCH[2]],
+      [NUMBER, ['sent !== "b"', 'sent !== "1"']],
+    );
+    expect(outcome.node).toEqual([
+      'change input 2 "1": neverSendsB is true',
+      "submit form 1: neverSendsB is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Search", 'change input 2 "1"', "submit form 1"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("changes a number input to no letter, which a browser's number input drops", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [NUMBER]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  // React calls no onChange for a hidden or an image input: https://github.com/facebook/react/blob/v19.3.1/packages/react-dom-bindings/src/events/isTextInputElement.js
+  const ON_INPUT: [string, string] = [
+    "onChange={(event) => setQuery(event.target.value)}",
+    "onInput={(event) => setQuery(event.currentTarget.value)}",
+  ];
+
+  it("fires no event at a hidden input, which no user can change", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+      ["<input value", '<input type="hidden" value'],
+      ON_INPUT,
+    ]);
+    expect(outcome.events).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("changes no image input, which a user can only click", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+      ["<input value", '<input type="image" value'],
+      ON_INPUT,
+    ]);
+    expect(outcome.events).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each(["color", "date", "range"])(
+    "stops at an input of type %s, whose values tla-ts doesn't list",
+    (type) => {
+      const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+        ["<input value", `<input type="${type}" value`],
+      ]);
+      expect(outcome.stop).toBe(
+        `tla-ts can't choose the values a user enters in an input of type ${type}`,
+      );
+      expect(outcome.verdict).toBeUndefined();
+    },
+  );
+
+  const NAVIGATIONS: ComponentStep[] = [
+    { kind: "mount", name: "Nav" },
+    { kind: "fire", event: "click a 2", holds: "fewNavigations" },
+    { kind: "fire", event: "click a 2", holds: "fewNavigations" },
+  ];
+
+  it("clicks a link whose handler prevents its navigation", () => {
+    const outcome = checkComponents("links.tsx", NAVIGATIONS);
+    expect(outcome.node).toEqual([
+      "click a 2: fewNavigations is true",
+      "click a 2: fewNavigations is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Nav", "click a 2", "click a 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  it("clicks what a link holds", () => {
+    const outcome = checkComponents(
+      "links.tsx",
+      [NAVIGATIONS[0], { kind: "fire", event: "click span 3", holds: "fewNavigations" }],
+      [["      about\n", "      <span onClick={() => (navigations += 1)}>about</span>\n"]],
+    );
+    expect(outcome.node).toEqual(["click span 3: fewNavigations is false"]);
+    expect(outcome.events).toEqual(["mount Nav", "click span 3"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  const UNPREVENTED: [string, string] = ["event.preventDefault();", ""];
+
+  it.each<[string, string, [string, string][]]>([
+    ["a link", "click a 2", []],
+    ["what a link holds", "click span 3", [["      about\n", "      <span>about</span>\n"]]],
+    ["a link to the page itself", "click a 2", [['href="/about"', 'href=""']]],
+  ])(
+    "checks the state a click on %s leaves, which navigates, and fires no event after it",
+    (_name, event, replaced) => {
+      const outcome = checkComponents(
+        "links.tsx",
+        [NAVIGATIONS[0], { kind: "fire", event, holds: "fewNavigations" }],
+        [UNPREVENTED, ...replaced],
+      );
+      expect(outcome.node).toEqual([`${event}: fewNavigations is true`]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
+  it("checks the invariants in the state a click on a link leaves", () => {
+    const outcome = checkComponents("links.tsx", NAVIGATIONS.slice(0, 2), [
+      UNPREVENTED,
+      ["navigations < 2", "navigations < 1"],
+    ]);
+    expect(outcome.events).toEqual(["mount Nav", "click a 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  it("fires events after a click on a link to a fragment, which keeps the page", () => {
+    const outcome = checkComponents("links.tsx", NAVIGATIONS, [
+      UNPREVENTED,
+      ['href="/about"', 'href="#about"'],
+    ]);
+    expect(outcome.events).toEqual(["mount Nav", "click a 2", "click a 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  it.each<[string, string, string, [string, string][]]>([
+    [
+      "opens another page",
+      "click a 2",
+      "/about",
+      [['href="/about"', 'href="/about" target="_blank"']],
+    ],
+    ["downloads", "click a 2", "/about", [['href="/about"', 'href="/about" download']]],
+    [
+      "runs a script",
+      "click a 2",
+      "javascript:throw new Error('React has blocked a javascript: URL as a security precaution.')",
+      [['href="/about"', 'href="javascript:void 0"']],
+    ],
+    ["opens a mail", "click a 2", "mailto:a@b.c", [['href="/about"', 'href="mailto:a@b.c"']]],
+    [
+      "may name the page and a fragment",
+      "click a 2",
+      "/about#team",
+      [['href="/about"', 'href="/about#team"']],
+    ],
+    [
+      "a base element resolves",
+      "click a 2",
+      "/about",
+      [["<nav>", '<nav>\n    <base href="/docs/" />']],
+    ],
+    [
+      "holds a button",
+      "click button 3",
+      "/about",
+      [["      about\n", "      <button>about</button>\n"]],
+    ],
+    [
+      "moves to a fragment the window listens for",
+      "click a 2",
+      "#about",
+      [
+        ['href="/about"', 'href="#about"'],
+        [
+          "let navigations = 0;",
+          'let navigations = 0;\nwindow.addEventListener("hashchange", () => {});',
+        ],
+      ],
+    ],
+  ])("stops at a click on a link that %s", (_name, event, href, replaced) => {
+    const outcome = checkComponents(
+      "links.tsx",
+      [NAVIGATIONS[0], { kind: "fire", event, holds: "fewNavigations" }],
+      [UNPREVENTED, ...replaced],
+    );
+    expect(outcome.node).toEqual([`${event}: fewNavigations is true`]);
+    expect(outcome.stop).toBe(
+      `tla-ts can't tell whether a click on a link to ${href} unloads the page`,
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
+
   const LATER: ComponentStep[] = [
     { kind: "mount", name: "Later" },
     { kind: "fire", event: "click button 1" },
@@ -233,5 +413,89 @@ describe("checks the React components a file exports as React renders them in No
       "click button 3 leaves a promise rejected with no handler: Error: no tag is selected",
     ]);
     expect(outcome.verdict).toBeUndefined();
+  });
+
+  const CRASH = "TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+
+  it("rejects a render error that React reports after a click's handler awaits", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [
+        { kind: "mount", name: "List" },
+        { kind: "fire", event: "click button 1" },
+        { kind: "settle", event: "click button 1" },
+      ],
+      [["export const empty = () => clear();", ""]],
+    );
+    expect(outcome.node).toEqual([`click button 1 throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([`click button 1 throws: ${CRASH}`]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("rejects a render error that React reports after an action sets a state", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [
+        { kind: "mount", name: "List" },
+        { kind: "call", name: "empty", args: [] },
+        { kind: "settle", event: "empty" },
+      ],
+      [
+        ["await Promise.resolve();", "return;"],
+        [
+          "export const empty = () => clear();",
+          "let calls = 0;\nexport const empty = () => {\n  calls += 1;\n  clear();\n};\nexport const fewCalls = () => calls < 1;",
+        ],
+      ],
+    );
+    expect(outcome.node).toEqual([`empty throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([
+      expect.stringContaining(`empty throws: ${CRASH} (arguments <<>>, at `),
+    ]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  const EMPTIED: ComponentStep[] = [
+    { kind: "mount", name: "List" },
+    { kind: "call", name: "empty", args: [] },
+    { kind: "settle", event: "empty" },
+  ];
+
+  it("calls an exported function as a step of a mounted component where the module has no state of its own", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+    ]);
+    expect(outcome.node).toEqual([`empty throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([
+      expect.stringContaining(`empty throws: ${CRASH} (arguments <<>>, at `),
+    ]);
+    expect(outcome.events).toEqual(["mount List"]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("names that function where the states its calls reach never end", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+      ["items[0].toUpperCase()", "items.length"],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBe(
+      ENDLESS.replace("within 10 events", "within 10 events, counting calls of empty"),
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("passes that function under a view where the component renders what it sets", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+      ["items[0].toUpperCase()", "items.length"],
+      [
+        "export const empty",
+        "/** @view */\nexport const shown = () => document.body.textContent;\n\nexport const empty",
+      ],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
   });
 });
