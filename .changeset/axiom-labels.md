@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-Fixes proofs that failed in 0.0.25 and that tlapm proves. tla-ts sends the solver the same labels as tlapm again.
+Fixes hard proofs that tlapm proves and that tla-ts stopped proving. tla-ts sends the solver the same labels as tlapm again.
