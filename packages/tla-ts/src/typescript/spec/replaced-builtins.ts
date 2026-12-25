@@ -120,11 +120,14 @@ const COMPARISONS = new Set([
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
 ]);
 
-export const isWatchedGlobal = (name: string): boolean =>
-  KNOWN_PURE_GLOBALS.has(name) ||
-  GLOBAL_OBJECTS.has(name) ||
-  LINKS_TO_BUILTINS.has(name) ||
-  name === "eval";
+const WATCHED_GLOBALS = new Set([
+  ...KNOWN_PURE_GLOBALS,
+  ...GLOBAL_OBJECTS,
+  ...LINKS_TO_BUILTINS,
+  "eval",
+]);
+
+export const isWatchedGlobal = (name: string): boolean => WATCHED_GLOBALS.has(name);
 
 const isWrapper = (node: ts.Node): boolean =>
   ts.isParenthesizedExpression(node) ||
@@ -316,6 +319,14 @@ const isLinkPattern = (node: ts.Node): boolean => {
   );
 };
 
+const isAmbient = (node: ts.Node): boolean =>
+  (ts.isVariableStatement(node) ||
+    ts.isFunctionDeclaration(node) ||
+    ts.isClassDeclaration(node) ||
+    ts.isEnumDeclaration(node) ||
+    ts.isModuleDeclaration(node)) &&
+  node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true;
+
 interface BuiltinUses {
   readonly hasBuiltinLeak: boolean;
   readonly hasPropertyWrite: boolean;
@@ -329,52 +340,6 @@ export const findBuiltinUses = (sourceFile: ts.SourceFile): BuiltinUses => {
   const globalKeys: ts.Expression[] = [];
   let hasLinkPattern = false;
   let hasPropertyWrite = false;
-
-  const pending: ts.Node[] = [sourceFile];
-  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
-    if (ts.isIdentifier(node)) {
-      if (PROPERTY_WRITERS.has(node.text)) hasPropertyWrite = true;
-      if (!isWatchedGlobal(node.text)) continue;
-      if (!isNameOnly(node)) names.push(node);
-      else if (isDeclaring(node)) {
-        const others = scopes.get(node.text);
-        if (others === undefined) scopes.set(node.text, [getScope(node)]);
-        else others.push(getScope(node));
-      }
-      continue;
-    }
-    if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) continue;
-    if (
-      ts.canHaveModifiers(node) &&
-      ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)
-    ) {
-      continue;
-    }
-    if (isLinkPattern(node)) {
-      hasLinkPattern = true;
-      hasPropertyWrite = true;
-    }
-    if (
-      ts.isPropertyDeclaration(node) ||
-      (ts.isStringLiteralLike(node) && PROPERTY_WRITERS.has(node.text))
-    ) {
-      hasPropertyWrite = true;
-    }
-    if (isMember(node)) {
-      const name = getMemberName(node);
-      if (name === undefined || isWritten(node)) hasPropertyWrite = true;
-      if (
-        name === undefined ||
-        LINKS_TO_BUILTINS.has(name) ||
-        (name === "prototype" && node.expression.kind === ts.SyntaxKind.SuperKeyword)
-      ) {
-        links.push(node);
-      }
-    }
-    ts.forEachChild(node, (child) => {
-      pending.push(child);
-    });
-  }
 
   const isFree = (name: ts.Identifier): boolean => {
     for (const scope of scopes.get(name.text) ?? []) {
@@ -451,10 +416,57 @@ export const findBuiltinUses = (sourceFile: ts.SourceFile): BuiltinUses => {
     }
   };
 
-  const isGlobalMember = (member: MemberExpression): boolean =>
-    ts.isIdentifier(member.expression) &&
-    GLOBAL_OBJECTS.has(member.expression.text) &&
-    isFree(member.expression);
+  const canLinkLeak = (link: MemberExpression): boolean =>
+    !(
+      ts.isIdentifier(link.expression) &&
+      GLOBAL_OBJECTS.has(link.expression.text) &&
+      isFree(link.expression)
+    ) && canLeak(link, "Function");
+
+  const pending: ts.Node[] = [sourceFile];
+  const addPending = (node: ts.Node) => {
+    pending.push(node);
+  };
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (ts.isIdentifier(node)) {
+      if (PROPERTY_WRITERS.has(node.text)) hasPropertyWrite = true;
+      if (!isWatchedGlobal(node.text)) continue;
+      if (!isNameOnly(node)) names.push(node);
+      else if (isDeclaring(node)) {
+        const others = scopes.get(node.text);
+        if (others === undefined) scopes.set(node.text, [getScope(node)]);
+        else others.push(getScope(node));
+      }
+      continue;
+    }
+    if (isMember(node)) {
+      const name = getMemberName(node);
+      if (name === undefined || isWritten(node)) hasPropertyWrite = true;
+      if (
+        name === undefined ||
+        LINKS_TO_BUILTINS.has(name) ||
+        (name === "prototype" && node.expression.kind === ts.SyntaxKind.SuperKeyword)
+      ) {
+        if (hasPropertyWrite && canLinkLeak(node)) {
+          return { hasBuiltinLeak: true, hasPropertyWrite: true, globalKeys };
+        }
+        links.push(node);
+      }
+    } else if (ts.isStringLiteralLike(node)) {
+      if (PROPERTY_WRITERS.has(node.text)) hasPropertyWrite = true;
+      continue;
+    } else if (
+      (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) ||
+      isAmbient(node)
+    ) {
+      continue;
+    } else if (ts.isPropertyDeclaration(node)) hasPropertyWrite = true;
+    else if (isLinkPattern(node)) {
+      hasLinkPattern = true;
+      hasPropertyWrite = true;
+    }
+    ts.forEachChild(node, addPending);
+  }
 
   const freeNames = names.filter(isFree);
   if (freeNames.some(isWritten))
@@ -462,6 +474,6 @@ export const findBuiltinUses = (sourceFile: ts.SourceFile): BuiltinUses => {
   const hasBuiltinLeak =
     hasLinkPattern ||
     freeNames.some((name) => !CONSTANTS.has(name.text) && canLeak(name, name.text)) ||
-    links.some((link) => !isGlobalMember(link) && canLeak(link, "Function"));
+    links.some(canLinkLeak);
   return { hasBuiltinLeak, hasPropertyWrite, globalKeys };
 };
