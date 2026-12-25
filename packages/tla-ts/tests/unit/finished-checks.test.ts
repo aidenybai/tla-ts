@@ -10,9 +10,11 @@ const isKept = async (reference: WeakRef<() => void>) => {
   // HACK: Node exposes gc only to a context made after --expose-gc is set.
   setFlagsFromString("--expose-gc");
   const collectGarbage: unknown = runInNewContext("gc");
-  // HACK: V8 keeps a WeakRef's target until the task that made the WeakRef ends.
-  await new Promise((resolve) => setTimeout(resolve));
-  if (typeof collectGarbage === "function") collectGarbage();
+  for (let pass = 0; pass < 10; pass++) {
+    // HACK: V8 keeps a WeakRef's target until the task that made the WeakRef ends, and longer when it was already marking.
+    await new Promise((resolve) => setTimeout(resolve));
+    if (typeof collectGarbage === "function") collectGarbage();
+  }
   return reference.deref() !== undefined;
 };
 
