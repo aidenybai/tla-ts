@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
-import { TlaTypeScriptError } from "../../errors";
+import { TlaTakenNameError, TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
 import {
@@ -34,7 +34,7 @@ import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
-import { compileToJsTla, createParseProgram, type JsTlaSpec } from "./compile";
+import { compileToJsTla, createParseProgram, getOutcome, type JsTlaSpec } from "./compile";
 import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
@@ -1095,6 +1095,8 @@ interface ModelOptions {
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
   compiledText?: string;
+  /** The names that the spec takes for its own operators and variables, so no export gets one. */
+  takenNames?: ReadonlySet<string>;
   /** Disable symmetry reduction (used internally when exploring abstract specs for @refines). */
   isSymmetric?: boolean;
   /** Active @refines resolution stack to prevent cycles. */
@@ -1187,7 +1189,10 @@ const planModel = (
     !isHostModule;
   const today = frameModel(source, fileName, {
     library: options.library,
-    reserved: runtime.names,
+    reserved:
+      options.takenNames === undefined
+        ? runtime.names
+        : new Set([...runtime.names, ...options.takenNames]),
     setBound: options.setBound,
     localNames: LOCAL_NAMES,
     system,
@@ -3939,7 +3944,7 @@ export const compileModelToJsTla = (
   const system = options.system ?? getHostSystem();
   const plan = planModel(source, fileName, runtime, { ...options, system });
   if (plan.isScript) return plan;
-  return plan.finish(
+  const compiled = getOutcome(() =>
     compileToJsTla(plan.code, fileName, runtime, {
       isModule: plan.isModule,
       releaseParsedFiles: options.releaseParsedFiles,
@@ -3959,4 +3964,13 @@ export const compileModelToJsTla = (
       system,
     }),
   );
+  if ("value" in compiled) return plan.finish(compiled.value);
+  const takenNames = options.takenNames ?? new Set<string>();
+  if (!(compiled.error instanceof TlaTakenNameError) || takenNames.has(compiled.error.taken)) {
+    throw compiled.error;
+  }
+  return compileModelToJsTla(source, fileName, runtime, {
+    ...options,
+    takenNames: new Set([...takenNames, compiled.error.taken]),
+  });
 };
