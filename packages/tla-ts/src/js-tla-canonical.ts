@@ -2492,6 +2492,7 @@ interface WalkLog {
 }
 
 interface RewiredNode {
+  node: number;
   refs: number[];
   edges: Int32Array;
 }
@@ -2996,8 +2997,11 @@ const canonicalStateOf = (
         lowest = Math.min(lowest, previous);
         highest = Math.max(highest, previous);
         matchedEdges++;
-        rewired.push({ refs: nextRefs, edges: getSlotEdges(page, slot) });
+        rewired.push({ node: next, refs: nextRefs, edges: getSlotEdges(page, slot) });
       }
+    }
+    if (rewired.some((entry) => replacements.has(entry.node))) {
+      return noteFallback("the step changed the edges of a node it replaced");
     }
     const seeds: number[] = [];
     collectRoots(seeds);
@@ -3104,7 +3108,7 @@ const canonicalStateOf = (
               const refs: number[] = [];
               getRefs(getRecord(id), refs);
               const edges = getSlotEdges(fromPage, slot);
-              if (!areSameEdges(refs, edges)) rewired.push({ refs, edges });
+              if (!areSameEdges(refs, edges)) rewired.push({ node: sign * id, refs, edges });
               written.push(sign * id);
             }
           }
@@ -3122,7 +3126,7 @@ const canonicalStateOf = (
           const refs: number[] = [];
           getRefs(getRecord(id), refs);
           const edges = getSlotEdges(fromPage, slot);
-          if (!areSameEdges(refs, edges)) rewired.push({ refs, edges });
+          if (!areSameEdges(refs, edges)) rewired.push({ node: sign * id, refs, edges });
           written.push(sign * id);
         }
       }
@@ -3161,7 +3165,8 @@ const canonicalStateOf = (
       ? undefined
       : {
           log: fromLog,
-          written,
+          written:
+            replacements.size === 0 ? written : written.filter((node) => !replacements.has(node)),
           replacements,
           fromObjectPages,
           fromEnvironmentPages,

@@ -6021,3 +6021,32 @@ const result = [kind, Object.getPrototypeOf(make()()) === Array.prototype].join(
     );
   });
 });
+
+describe("walks the heap again where a copy replaces a template's strings", () => {
+  const getSource = (
+    text: string,
+  ) => `const tagged = (parts: TemplateStringsArray): readonly string[] => parts;
+const site = () => tagged\`one\`;
+let kept: readonly string[] = site();
+let isKept = true;
+export const copy = () => {
+  kept = Object.assign(["one"], { raw: ["one"] });
+};
+export const restore = () => {
+  kept = site();
+};
+export const isOne = () => isKept && kept[0] === "one" && site()[0] === "${text}";
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource("one"), "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("one"), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("two"), "differential");
+    expect(native.status).toBe("invariant-violation");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("two"), "off")));
+  });
+});

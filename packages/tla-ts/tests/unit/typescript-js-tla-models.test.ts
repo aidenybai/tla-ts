@@ -2618,23 +2618,23 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
-  describe("walks the heap again where a copy replaces a template's strings", () => {
-    const getSource = (text: string) =>
-      `const tagged = (parts: TemplateStringsArray): readonly string[] => parts;\nconst site = () => tagged\`one\`;\nlet kept = site();\nexport const copy = () => {\n  kept = Object.assign(["one"], { raw: ["one"] });\n};\nexport const restore = () => {\n  kept = site();\n};\nexport const isOne = () => kept[0] === "one" && site()[0] === "${text}";\n`;
+  describe("walks the heap again where a step links a new object and then replaces the holder", () => {
+    const getSource = (operator: string) =>
+      `const holder = { kept: { tag: 0 } };\nconst seen = new WeakSet<object>([holder]);\nlet current = { tag: 0, link: holder.kept };\nexport const tick = () => {\n  if (current.tag < 3) {\n    current.link = { tag: current.tag + 1 };\n    current = { tag: current.link.tag, link: current.link };\n  }\n};\nexport const isKept = () =>\n  holder.kept.tag === 0 && seen.has(holder) && current.link.tag === current.tag && current.tag ${operator} 3;\n`;
 
     it("agrees with Node", async () => {
-      expectCounts(await checkModel(getSource("one"))).toEqual(["success", 2, 5]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 4, 4]);
     });
 
     it("rejects another result", async () => {
-      expect((await checkModel(getSource("two"))).status).toBe("invariant-violation");
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 4, 4]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      const result = await checkModel(getSource("one"), "spec.ts", "compared");
-      expectCounts(result).toEqual(["success", 2, 5]);
+      const result = await checkModel(getSource("<="), "spec.ts", "compared");
+      expectCounts(result).toEqual(["deadlock", 4, 4]);
       expect(result.fallbacks.map((fallback) => fallback[0])).toContain(
-        "a root holds a replaced node",
+        "the step changed the edges of a node it replaced",
       );
     });
   });
