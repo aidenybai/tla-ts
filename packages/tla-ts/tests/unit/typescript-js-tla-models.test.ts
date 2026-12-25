@@ -6318,6 +6318,34 @@ export const small = () => count < 2;
       expect(result.message).toContain("the lowered state materializes to another state");
     });
 
+    it.each(["console", "fetch"])(
+      "keeps a class with arguments that only holds the string %s native",
+      async (name) => {
+        const result = await checkModel(
+          `
+          export class Pool {
+            #used: number[] = [];
+            #size: number;
+            readonly kind = "${name}";
+            constructor(size: 1 | 2) {
+              this.#size = size;
+            }
+            take(id: 1 | 2) {
+              if (this.#used.length < this.#size) this.#used.push(id);
+            }
+            clear() {
+              this.#used = [];
+            }
+          }
+        `,
+          "spec.ts",
+          "native",
+        );
+        expect(result.code).toContain("Pool_take(id) == model' \\in ApplyTo(Native");
+        expect(result.status).toBe("success");
+      },
+    );
+
     describe("starts a class as Node does where its file names a global of the host", () => {
       const getPool = (constructorText: string, call: string, limit: string, end = "") => `
         export class Pool {
