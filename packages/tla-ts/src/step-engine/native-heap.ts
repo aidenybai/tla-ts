@@ -67,6 +67,7 @@ import {
 } from "./native-values";
 import { NCollection } from "./collections";
 import { HeapTrace } from "./heap-trace";
+import { MovedObject } from "../moved-object";
 import { STEP_ENGINE_MODE } from "./mode";
 import { NBuffer } from "./typed-arrays";
 
@@ -1183,7 +1184,9 @@ const rebaseObject = (row: ObjectRow, made: FunctionValue) => {
 };
 
 export const getObjectClass = (record: Value | undefined) =>
-  record instanceof ObjectRow ? record.objectClass : getField(record, FIELDS.class);
+  record instanceof ObjectRow
+    ? record.objectClass
+    : getField(record instanceof MovedObject ? record.source : record, FIELDS.class);
 
 export const getObjectSlots = (record: Value | undefined) =>
   record instanceof ObjectRow ? record.slots : getField(record, FIELDS.slots);
@@ -1198,13 +1201,22 @@ export const unwrapHeapRow = (value: Value): Value => {
 
 const RELEASED = createRecord([["class", "released"]]);
 
+const HOST_CLASSES = new Set<Value | undefined>(["platform", "exotic", "cell"]);
+
 const traceObject = (record: Value, trace: HeapTrace) => {
+  if (record instanceof MovedObject && record.made === undefined) {
+    record.visitIds((id) => trace.addObject(id));
+    return;
+  }
+  const isHost = HOST_CLASSES.has(getObjectClass(record));
   if (!(record instanceof ObjectRow) || record.made !== undefined) {
-    trace.addValue(record);
+    if (isHost) trace.addWithoutIds(record);
+    else trace.addValue(record);
     return;
   }
   trace.addNative(record.proto);
-  trace.addValue(record.slots);
+  if (isHost) trace.addWithoutIds(record.slots);
+  else trace.addValue(record.slots);
   trace.addValue(record.privs);
   trace.addValue(record.propsTla);
   trace.addValue(record.keysTla);
@@ -4012,7 +4024,8 @@ export class NativeHeap {
       getRecordAt(this.environmentPages[(id - 1) >> PAGE_BITS], (id - 1) & (PAGE_SIZE - 1));
     for (let index = 0; index < state.domain.length; index++) {
       const field = state.domain[index];
-      if (field !== "objs" && field !== "envs") trace.addValue(state.range[index]);
+      if (field === "realms") trace.addRealms(state.range[index]);
+      else if (field !== "objs" && field !== "envs") trace.addValue(state.range[index]);
     }
     for (let id = 1; id <= this.objectSize; id++) {
       if (id <= objectLimit) traceObject(getObject(id), trace);
@@ -4026,8 +4039,9 @@ export class NativeHeap {
       const environment = trace.takeEnvironment();
       if (object !== undefined) traceObject(getObject(object), trace);
       if (environment !== undefined) traceEnvironment(getEnvironment(environment), trace);
-      if (object === undefined && environment === undefined) break;
+      if (object === undefined && environment === undefined && !trace.reviveRealms()) break;
     }
+    trace.keepCells();
     const objectColumns = this.getObjectColumns();
     const environmentColumns = this.getEnvironmentColumns();
     const objectPages = createTuple(
