@@ -157,3 +157,34 @@ describe("a search on the typed tier has the effects of one on the interpreter",
     });
   });
 });
+
+const PRINT_PLACES: Record<string, (shape: string) => string> = {
+  invariant: (shape) => `NEXT Step\nINVARIANT ${shape}`,
+  constraint: (shape) => `NEXT Step\nCONSTRAINT ${shape}`,
+  "action-constraint": (shape) => `NEXT Step\nACTION_CONSTRAINT ${shape}`,
+  property: (shape) => `NEXT Step\nPROPERTY Always${shape}`,
+  next: (shape) => `NEXT Next${shape}`,
+};
+
+const PRINTED: Record<string, Record<string, string[]>> = JSON.parse(
+  readFileSync(join(FIXTURES, "effects/shapes.json"), "utf8"),
+);
+
+describe("the typed tier evaluates each print that TLC does", () => {
+  describe.each(Object.keys(PRINT_PLACES))("%s", (place) => {
+    it.each(Object.entries(PRINTED[place]))("%s", async (shape, recorded) => {
+      const printed: OutputLine[] = [];
+      const result = await checkSequentially(
+        {
+          source: readModule("PrintShapes") ?? "",
+          config: `INIT Init\n${PRINT_PLACES[place](shape)}\nCHECK_DEADLOCK FALSE\n`,
+          onPrint: (line) => printed.push(line),
+        },
+        0,
+        { now: () => 0 },
+      );
+      expect(result.status).toBe("success");
+      expect(printed).toEqual(recorded);
+    });
+  });
+});
