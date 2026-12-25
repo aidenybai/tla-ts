@@ -183,6 +183,73 @@ const getParseError = (body: string) => {
   return result.stderr.slice(0, -PARSE_FAILURE.length);
 };
 
+describe("tlapm rejects operators whose precedence leaves their grouping open", () => {
+  it.each([
+    [
+      "A == x = 0 /\\ TRUE \\/ FALSE",
+      "line 4, character 5\nambiguous expression: operators /\\ and \\/ have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == x' = x = 0 \\/ TRUE",
+      "line 4, character 5\nambiguous expression: operators = and = have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == x % 2 + 1",
+      "line 4, character 5\nambiguous expression: operators % and + have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == 1 + x % 2",
+      "line 4, character 5\nambiguous expression: operators + and % have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == x % 2 % 3",
+      "line 4, character 5\nambiguous expression: operators % and % have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == x = x = x",
+      "line 4, character 5\nambiguous expression: operators = and = have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == x => x => x",
+      "line 4, character 5\nambiguous expression: operators => and => have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == {x} \\ {x} \\cup {x}",
+      "line 4, character 5\nambiguous expression: operators \\ and \\cup have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == {x} \\ {x} \\ {x}",
+      "line 4, character 5\nambiguous expression: operators \\ and \\ have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == DOMAIN x .. x",
+      "line 4, character 5\nambiguous expression: operators DOMAIN and .. have conflicting precedence; use parentheses\n",
+    ],
+    [
+      "A == -x ^ 2 % 3 - 1",
+      "line 4, character 5\nambiguous expression: operators % and - have conflicting precedence; use parentheses\n",
+    ],
+  ])("%s", (body, message) => {
+    expect(getParseError(body)).toBe(`File "./Bad.tla", ${message}`);
+  });
+
+  it.each([
+    "x + 1 + 2 * 3 - x",
+    "(x % 2) + 1",
+    "x = 0 /\\ x = 1 /\\ x = 2 => x = 3",
+    "{x} \\cup {x} \\cup ({x} \\ {x})",
+    "x \\in {1} \\X {2} \\X {3}",
+  ])("reads %s", (expression) => {
+    const directory = writeModule(
+      "Good",
+      `---- MODULE Good ----\nEXTENDS Naturals\nVARIABLE x\nA == ${expression}\n====\n`,
+    );
+    const result = runTlapmIn(directory, ["-N", "Good.tla"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+  });
+});
+
 describe("tlapm ends an expression before an infix operator applied as a nonfix one", () => {
   it.each([
     ["A == x +(x, x)", "line 4, character 7\nUnexpected operator +\n"],
