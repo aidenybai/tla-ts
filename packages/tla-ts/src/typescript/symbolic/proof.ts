@@ -4,7 +4,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
 import { getModuleName, type ProofSpec } from "../proof";
-import { getDomain, isBooleanType, isStringType } from "../proof-domains";
+import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
 import { mentions } from "../proof-loops";
 import {
   formatCall,
@@ -17,20 +17,35 @@ import {
 } from "../proof-module";
 import { FALSE, formatValue, getChoice, getNot, simple, TRUE, type Value } from "../proof-values";
 import { createProgram, getProgramLibrary } from "../program";
+import { isTlaString } from "../spec/units";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
-import { createHeap, Thrown, type Binding, type ObjectState } from "./heap";
+import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
-import { createShapes, isConstantShape, type Shape } from "./shapes";
 import {
+  countShapeMembers,
+  createShapes,
+  isConstantShape,
+  type Origin,
+  type Shape,
+  type Held,
+} from "./shapes";
+import { createSnapshots } from "./snapshots";
+import {
+  Choice,
   createDataProperty,
   isSame,
   isSameProperty,
   JsObject,
+  PrivateName,
   Symbolic,
+  type Binding,
   type JsValue,
+  type Member,
+  type MemberKey,
+  type Stored,
 } from "./values";
 
 const MOST_DECISIONS = 200;
@@ -38,6 +53,10 @@ const MOST_DECISIONS = 200;
 const MOST_PATHS = 2_000;
 
 const MOST_ROUNDS = 20;
+
+const MOST_NESTED = 20;
+
+class Restart {}
 
 interface Decision {
   test: Value;
@@ -47,12 +66,18 @@ interface Decision {
 
 type Cell =
   | { kind: "binding"; binding: Binding }
-  | { kind: "property"; object: JsObject; key: string };
+  | { kind: "property"; object: JsObject; key: MemberKey }
+  | { kind: "contents"; object: JsObject };
 
 interface Place {
   cell: Cell;
   name: string;
   shape: Shape;
+}
+
+interface Opened {
+  value: Stored;
+  choices: readonly Choice[];
 }
 
 interface ProgramFunction {
@@ -63,9 +88,14 @@ interface ProgramFunction {
   isBoolean: boolean;
 }
 
+interface News {
+  place: Place;
+  shape: Shape;
+}
+
 interface Change {
   cell: Cell;
-  value: JsValue;
+  value: Stored;
 }
 
 interface Returned {
@@ -79,6 +109,49 @@ interface Path {
   decisions: readonly Decision[];
   outcome: Outcome;
 }
+
+const getKeyName = (key: MemberKey) => (key instanceof PrivateName ? key.text : String(key));
+
+const getCellName = (cell: Cell) =>
+  cell.kind === "binding"
+    ? cell.binding.name
+    : cell.kind === "property"
+      ? getKeyName(cell.key).replace(/^#/, "")
+      : cell.object.className.toLowerCase();
+
+const getOrigin = (cell: Cell): Origin =>
+  cell.kind === "binding"
+    ? { owner: cell.binding, path: "" }
+    : { owner: cell.object, path: cell.kind === "property" ? getKeyName(cell.key) : CONTENTS };
+
+const CONTENTS = "[]";
+
+const hasSameShape = (object: JsObject, before: ObjectState) => {
+  const entries = [...(object.entries ?? [])];
+  return (
+    object.prototype === before.prototype &&
+    object.isExtensible === before.isExtensible &&
+    object.properties.size === before.properties.size &&
+    Object.is(object.time, before.time) &&
+    [...(before.elements ?? [])].every((element, index) =>
+      Object.is(element, object.typed?.elements[index]),
+    ) &&
+    [...before.properties].every((entry) => {
+      const property = entry[1];
+      const after = object.properties.get(entry[0]);
+      return property.kind === "data" && after?.kind === "data"
+        ? isSameProperty({ ...property, value: undefined }, { ...after, value: undefined })
+        : isSameProperty(property, after);
+    }) &&
+    entries.length === (before.entries?.size ?? 0) &&
+    [...(before.entries ?? [])].every(
+      (known, index) => isSame(known[0], entries[index][0]) && isSame(known[1], entries[index][1]),
+    )
+  );
+};
+
+const countMembers = (places: readonly Place[]) =>
+  places.reduce((count, place) => count + countShapeMembers(place.shape), 0);
 
 const joinPaths = (
   paths: readonly Path[],
@@ -154,11 +227,25 @@ const createExplorer = (entry: ts.SourceFile) => {
   return { decide, explore };
 };
 
+const listTypeValues = (checker: ts.TypeChecker, type: ts.Type): JsValue[] | undefined => {
+  if (type.isUnion()) {
+    const values = type.types.map((member) => listTypeValues(checker, member));
+    return values.every((value) => value !== undefined) ? values.flat() : undefined;
+  }
+  if (type.isStringLiteral() || type.isNumberLiteral()) return [type.value];
+  if (type.flags & ts.TypeFlags.Undefined) return [undefined];
+  if (type.flags & ts.TypeFlags.Null) return [null];
+  return type.flags & ts.TypeFlags.BooleanLiteral
+    ? [checker.typeToString(type) === "true"]
+    : undefined;
+};
+
 const readFunctions = (
   entry: ts.SourceFile,
   checker: ts.TypeChecker,
   exports: ReadonlyMap<string, Binding>,
   getFresh: (name: string) => string,
+  getParameterDomain: (type: ts.Type, node: ts.Node) => string,
 ): ProgramFunction[] => {
   const module = checker.getSymbolAtLocation(entry);
   const symbols = module === undefined ? [] : checker.getExportsOfModule(module);
@@ -196,7 +283,7 @@ const readFunctions = (
       const type = checker.getTypeOfSymbolAtLocation(parameter, declaration);
       return {
         name: getFresh(ts.isIdentifier(declaration.name) ? parameter.name : "argument"),
-        domain: getDomain(checker, type, declaration),
+        domain: getParameterDomain(type, declaration),
         type,
       };
     });
@@ -226,18 +313,52 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const entry = program.sourceFile;
   const checker = program.checker;
   const explorer = createExplorer(entry);
-  const names = createNames(PROOF_NAMES);
-  const unknowns = new Map<string, Parameter>();
-  const heap = createHeap(entry, explorer.decide, (fact, name) => {
-    const known = unknowns.get(fact) ?? { name: names.getFresh(name), domain: "BOOLEAN" };
-    unknowns.set(fact, known);
-    return new Symbolic("boolean", simple(known.name));
-  });
-  const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"));
+  const listed = new Map<object, Set<string>>();
+  let names = createNames(PROOF_NAMES);
+  let unknowns = new Map<string, Parameter>();
+  let terms = new Map<string, Origin>();
+  let records = new Map<string, Origin>();
+  let infinite: string[] = [];
+  let isStale = false;
+
+  const addListed = (origin: Origin) => {
+    const paths = listed.get(origin.owner) ?? new Set();
+    listed.set(origin.owner, paths.add(origin.path));
+    isStale = true;
+  };
+
+  const isListed = (origin: Origin) => listed.get(origin.owner)?.has(origin.path) === true;
+  const list = (origin: Origin): never => {
+    addListed(origin);
+    throw new Restart();
+  };
+
+  const heap = createHeap(
+    entry,
+    explorer.decide,
+    (fact, name) => {
+      const known = unknowns.get(fact) ?? { name: names.getFresh(name), domain: "BOOLEAN" };
+      unknowns.set(fact, known);
+      return new Symbolic("boolean", simple(known.name));
+    },
+    (text) => {
+      const found = [...terms].filter((term) => mentions(text, term[0]));
+      if (found.length === 0 || infinite.some((term) => mentions(text, term))) return;
+      for (const term of found) addListed(term[1]);
+      throw new Restart();
+    },
+    (term) => {
+      const origin = records.get(term);
+      if (origin !== undefined) list(origin);
+    },
+  );
+  const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"), (texts) =>
+    interpreter.compileFunction(texts),
+  );
   const interpreter = createInterpreter(heap, realm);
   const loaded = (() => {
     try {
-      return runModules(entry, system, heap, interpreter);
+      return runModules(entry, system, heap, realm, interpreter);
     } catch (error) {
       if (!(error instanceof Thrown)) throw error;
       throw new TlaTypeScriptError(
@@ -247,180 +368,327 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     }
   })();
   heap.settle();
-  const functions = readFunctions(entry, checker, loaded, names.getFresh);
-  const shapes = createShapes(heap);
-  const places: Place[] = [];
+  const snapshots = createSnapshots(heap);
 
-  const findPlace = (cell: Cell) =>
-    places.find((place) =>
-      cell.kind === "binding"
-        ? place.cell.kind === "binding" && place.cell.binding === cell.binding
-        : place.cell.kind === "property" &&
-          place.cell.object === cell.object &&
-          place.cell.key === cell.key,
-    );
+  const attempt = () => {
+    isStale = false;
+    names = createNames(PROOF_NAMES);
+    unknowns = new Map();
+    terms = new Map();
+    records = new Map();
+    infinite = [];
+    const shapes = createShapes(heap, snapshots, {
+      isListed,
+      list,
+      addTerm: (term, origin) => terms.set(term, origin),
+      addRecord: (term, origin) => records.set(term, origin),
+    });
 
-  const requireSameEntries = (object: JsObject, before: ObjectState) => {
-    const entries = [...(object.entries ?? [])];
-    if (
-      object.prototype === before.prototype &&
-      object.isExtensible === before.isExtensible &&
-      object.properties.size === before.properties.size &&
-      [...before.properties.keys()].every((key) => object.properties.has(key)) &&
-      entries.length === (before.entries?.size ?? 0) &&
-      [...(before.entries ?? [])].every(
-        (known, index) =>
-          isSame(known[0], entries[index][0]) && isSame(known[1], entries[index][1]),
-      )
-    ) {
-      return;
-    }
-    const keys = [...object.properties.keys()].filter((key) => !before.properties.has(key));
-    throw heap.refuse(
-      `an action that ${keys.length > 0 ? `adds ${keys.map(String).join(", ")} to` : "changes the shape of"} one ${object.className} in place: replace it with a new one, or call a function that fills a cache once as the module loads`,
-    );
-  };
+    const listMembers = (type: ts.Type) =>
+      listTypeValues(checker, type)?.map((value) => snapshots.copyValue(value));
 
-  const readCell = (cell: Cell): JsValue => {
-    if (cell.kind === "binding") return cell.binding.value;
-    const property = getPresent(cell.object.properties.get(cell.key));
-    return property.kind === "data" ? property.value : undefined;
-  };
+    const isMixed = (type: ts.Type) =>
+      (!isBooleanType(type) && !isStringType(type) && !isNumberType(type)) ||
+      listTypeValues(checker, type)?.some(
+        (value) =>
+          (typeof value === "string" && !isTlaString(value)) ||
+          (typeof value === "number" && !Number.isInteger(value)),
+      ) === true;
 
-  const writeCell = (cell: Cell, value: JsValue) => {
-    if (cell.kind === "binding") heap.setBinding(cell.binding, value);
-    else {
+    const isPlainType = (type: ts.Type) =>
+      !type.isUnion() && !checker.isArrayLikeType(type) && type.getProperties().length > 0;
+
+    const hasMixedField = (type: ts.Type, depth = 0): boolean =>
+      depth < MOST_NESTED &&
+      isPlainType(type) &&
+      type.getProperties().every((property) => !(property.flags & ts.SymbolFlags.Optional)) &&
+      type.getProperties().some((property) => {
+        const fieldType = checker.getTypeOfSymbol(property);
+        return (
+          (isMixed(fieldType) && listMembers(fieldType) !== undefined) ||
+          hasMixedField(fieldType, depth + 1)
+        );
+      });
+
+    const getParameterDomain = (type: ts.Type, node: ts.Node): string => {
+      const members = isMixed(type) ? listMembers(type) : undefined;
+      if (members !== undefined) return shapes.getDomain({ kind: "choice", members });
+      if (!hasMixedField(type)) return getDomain(checker, type, node);
+      return `[${type
+        .getProperties()
+        .map(
+          (property) =>
+            `${property.name}: ${getParameterDomain(checker.getTypeOfSymbol(property), node)}`,
+        )
+        .join(", ")}]`;
+    };
+
+    const functions = readFunctions(entry, checker, loaded, names.getFresh, getParameterDomain);
+    const places: Place[] = [];
+
+    const findPlace = (cell: Cell) =>
+      places.find((place) =>
+        cell.kind === "binding"
+          ? place.cell.kind === "binding" && place.cell.binding === cell.binding
+          : cell.kind === "contents"
+            ? place.cell.kind === "contents" && place.cell.object === cell.object
+            : place.cell.kind === "property" &&
+              place.cell.object === cell.object &&
+              place.cell.key === cell.key,
+      );
+
+    const isWhole = (object: JsObject) => isListed({ owner: object, path: CONTENTS });
+
+    const copyWhole = (object: JsObject): Member => {
+      const value = heap.createObject(object.className, object.prototype);
+      return { text: snapshots.copyContents(object, value), value };
+    };
+
+    const readCell = (cell: Cell): Stored => {
+      if (cell.kind === "binding") return cell.binding.value;
+      if (cell.kind === "contents") return shapes.createKnownChoice(copyWhole(cell.object));
       const property = getPresent(cell.object.properties.get(cell.key));
+      return property.kind === "data" ? property.value : undefined;
+    };
+
+    const writeCell = (cell: Cell, value: Stored) => {
+      if (cell.kind === "binding") {
+        heap.setBinding(cell.binding, value);
+        return;
+      }
       heap.touch(cell.object);
+      if (cell.kind === "contents") {
+        const contents = heap.resolve(value);
+        if (contents instanceof JsObject) snapshots.copyContents(contents, cell.object);
+        return;
+      }
+      const property = getPresent(cell.object.properties.get(cell.key));
       cell.object.properties.set(cell.key, {
         ...createDataProperty(value),
         isWritable: property.kind === "data" && property.isWritable,
         isEnumerable: property.isEnumerable,
         isConfigurable: property.isConfigurable,
       });
-    }
-  };
+    };
 
-  const openParameter = (type: ts.Type, term: string, node: ts.Node): JsValue => {
-    if (isBooleanType(type)) return new Symbolic("boolean", simple(term));
-    if (isStringType(type)) return new Symbolic("string", simple(term));
-    if (isEveryMember(type, (member) => (member.flags & ts.TypeFlags.NumberLike) !== 0)) {
-      return new Symbolic("number", simple(term));
-    }
-    if (type.isUnion() || checker.isArrayLikeType(type) || type.getProperties().length === 0) {
+    const openParameter = (type: ts.Type, term: string, origin: Origin, node: ts.Node): Stored => {
+      const members = isMixed(type) || isListed(origin) ? listMembers(type) : undefined;
+      if (members !== undefined) return shapes.createChoice(members, term);
+      if (isPlainType(type) && isMixed(type)) {
+        const object = heap.createPlain(
+          type
+            .getProperties()
+            .map((property) => [
+              property.name,
+              openParameter(
+                checker.getTypeOfSymbol(property),
+                `${term}.${property.name}`,
+                { owner: origin.owner, path: `${origin.path}.${property.name}` },
+                node,
+              ),
+            ]),
+        );
+        object.term = term;
+        return object;
+      }
+      if (listMembers(type) === undefined) infinite.push(term);
+      else terms.set(term, origin);
+      if (isBooleanType(type)) return new Symbolic("boolean", simple(term));
+      if (isStringType(type)) return new Symbolic("string", simple(term));
+      if (isEveryMember(type, (member) => (member.flags & ts.TypeFlags.NumberLike) !== 0)) {
+        return new Symbolic("number", simple(term));
+      }
       throw new TlaTypeScriptError(
         `tla-ts can't prove a value of type ${checker.typeToString(type)} through a package's code`,
         node,
       );
-    }
-    const object = heap.createPlain(
-      type
-        .getProperties()
-        .map((property) => [
-          property.name,
-          openParameter(checker.getTypeOfSymbol(property), `${term}.${property.name}`, node),
-        ]),
-    );
-    object.term = term;
-    return object;
-  };
+    };
 
-  const getChanges = (opened: ReadonlyMap<Place, JsValue>): Change[] => {
-    const changed = heap.getChanges();
-    const changes: Change[] = [];
-    for (const [binding, before] of changed.bindings) {
-      const cell: Cell = { kind: "binding", binding };
-      const place = findPlace(cell);
-      if (isSame(binding.value, place === undefined ? before : opened.get(place))) continue;
-      changes.push({ cell, value: binding.value });
-    }
-    for (const [object, before] of changed.objects) {
-      requireSameEntries(object, before);
-      for (const [key, property] of before.properties) {
-        const after = getPresent(object.properties.get(key));
-        const cell: Cell = { kind: "property", object, key: String(key) };
+    const getChanges = (opened: ReadonlyMap<Place, Opened>): Change[] => {
+      const changed = heap.getChanges();
+
+      const getChange = (cell: Cell, before: Stored, after: Stored): Change[] => {
         const place = findPlace(cell);
+        const known = place === undefined ? undefined : opened.get(place);
+        const choices = (known?.choices ?? []).filter((choice) => choice.member !== undefined);
         if (
-          place === undefined
-            ? isSameProperty(property, after)
-            : after.kind === "data" && isSame(after.value, opened.get(place))
+          isSame(after, known === undefined ? before : known.value) &&
+          choices.every((choice) => shapes.isKept(choice))
         ) {
+          return [];
+        }
+        const value = shapes.settle(after, getOrigin(cell));
+        return known?.value instanceof Choice &&
+          value instanceof Choice &&
+          value.member?.text === known.value.member?.text
+          ? []
+          : [{ cell, value }];
+      };
+
+      const changes = [...changed.bindings].flatMap((change) =>
+        getChange({ kind: "binding", binding: change[0] }, change[1], change[0].value),
+      );
+      for (const [object, before] of changed.objects) {
+        if (isWhole(object)) {
+          const cell: Cell = { kind: "contents", object };
+          const place = findPlace(cell);
+          const member = copyWhole(object);
+          const known = place === undefined ? undefined : opened.get(place)?.value;
+          if (known instanceof Choice && known.member?.text === member.text) continue;
+          changes.push({ cell, value: shapes.createKnownChoice(member) });
           continue;
         }
-        if (
-          typeof key === "symbol" ||
-          property.kind === "accessor" ||
-          after.kind === "accessor" ||
-          !isSameProperty({ ...property, value: undefined }, { ...after, value: undefined })
-        ) {
-          throw heap.refuse(
-            `an action that redefines the property ${String(key)}: call a function that fills a cache once as the module loads`,
+        if (!hasSameShape(object, before)) list({ owner: object, path: CONTENTS });
+        for (const [key, property] of before.properties) {
+          const after = getPresent(object.properties.get(key));
+          if (property.kind === "data" && after.kind === "data") {
+            changes.push(
+              ...getChange({ kind: "property", object, key }, property.value, after.value),
+            );
+          }
+        }
+      }
+      const held: Held = { whole: [], records: [] };
+      for (const binding of changed.bindings.keys()) {
+        shapes.listHeld(binding.value, getOrigin({ kind: "binding", binding }), held);
+      }
+      for (const object of changed.objects.keys()) {
+        if (isWhole(object)) {
+          snapshots.listContents(object, held.whole);
+          continue;
+        }
+        for (const [key, property] of object.properties) {
+          if (property.kind === "data") {
+            shapes.listHeld(property.value, getOrigin({ kind: "property", object, key }), held);
+          }
+        }
+      }
+      for (const object of held.whole) {
+        if (object.term !== undefined) heap.listRecord(object.term);
+      }
+      const whole = new Set(held.whole);
+      if (whole.size < held.whole.length || held.records.some((record) => whole.has(record))) {
+        throw heap.refuse(
+          "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+        );
+      }
+      return changes;
+    };
+
+    const run = (programFunction: ProgramFunction, news?: News) =>
+      explorer.explore(() => {
+        const opened = new Map<Place, Opened>();
+        heap.node = programFunction.node;
+        try {
+          for (const place of places) {
+            const choices: Choice[] = [];
+            const shape = place === news?.place ? news.shape : place.shape;
+            const value = shapes.open(shape, place.name, getOrigin(place.cell), choices);
+            opened.set(place, { value, choices });
+            writeCell(place.cell, value);
+          }
+          const args = programFunction.parameters.map((parameter, index) =>
+            heap.resolve(
+              openParameter(
+                parameter.type,
+                parameter.name,
+                { owner: programFunction.value, path: `argument ${index}` },
+                programFunction.node,
+              ),
+            ),
+          );
+          const result = heap.call(programFunction.value, undefined, args);
+          if (programFunction.isBoolean)
+            return { result: heap.test(getTruth(result)), changes: getChanges(opened) };
+          return { result, changes: getChanges(opened) };
+        } catch (error) {
+          if (error instanceof Thrown) return undefined;
+          throw error;
+        } finally {
+          heap.restore();
+        }
+      });
+
+    const widenPlaces = (paths: readonly Path[]) => {
+      const news: News[] = [];
+      let isWider = false;
+      for (const change of paths.flatMap((path) => path.outcome?.changes ?? [])) {
+        const cell = change.cell;
+        const origin = getOrigin(cell);
+        const found = findPlace(cell);
+        const place = found ?? {
+          cell,
+          name: names.getFresh(getCellName(cell)),
+          shape: shapes.getShape(readCell(cell), origin),
+        };
+        if (found === undefined) places.push(place);
+        const shape = shapes.join(place.shape, shapes.getShape(change.value, origin), origin);
+        if (found !== undefined && shapes.isCovering(place.shape, shape)) continue;
+        if (shape.kind === "choice") {
+          const count = place.shape.kind === "choice" ? place.shape.members.length : 0;
+          news.push({ place, shape: { kind: "choice", members: shape.members.slice(count) } });
+        }
+        place.shape = shape;
+        isWider = true;
+      }
+      return { news, isWider };
+    };
+
+    const followNews = (first: readonly News[]) => {
+      const waiting = [...first];
+      for (let news = waiting.pop(); news !== undefined; news = waiting.pop()) {
+        for (const programFunction of functions) {
+          if (programFunction.isBoolean) continue;
+          waiting.push(...widenPlaces(run(programFunction, news)).news);
+        }
+      }
+    };
+
+    const runAll = () => {
+      let round = 0;
+      for (;;) {
+        const frozenCount = heap.frozen.size;
+        const memberCount = countMembers(places);
+        let isWider = false;
+        const runs = new Map<ProgramFunction, Path[]>();
+        for (const programFunction of functions) {
+          const paths = run(programFunction);
+          runs.set(programFunction, paths);
+          const widened = widenPlaces(paths);
+          if (widened.isWider) isWider = true;
+          followNews(widened.news);
+        }
+        if (!isWider && heap.frozen.size === frozenCount) return runs;
+        if (countMembers(places) === memberCount) round++;
+        if (round === MOST_ROUNDS) {
+          throw new TlaTypeScriptError(
+            "tla-ts can't prove a state that nests deeper with each step",
+            entry,
           );
         }
-        changes.push({ cell, value: after.value });
       }
-    }
-    return changes;
+    };
+    const runs = runAll();
+    return isStale ? undefined : { runs, places, shapes, findPlace, readCell };
   };
 
-  const run = (programFunction: ProgramFunction) =>
-    explorer.explore(() => {
-      const opened = new Map(places.map((place) => [place, shapes.open(place.shape, place.name)]));
-      for (const [place, value] of opened) writeCell(place.cell, value);
-      heap.node = programFunction.node;
+  const proof = (() => {
+    for (;;) {
       try {
-        const args = programFunction.parameters.map((parameter) =>
-          openParameter(parameter.type, parameter.name, programFunction.node),
-        );
-        const result = heap.call(programFunction.value, undefined, args);
-        return { result, changes: getChanges(opened) };
+        const complete = attempt();
+        if (complete !== undefined) return complete;
       } catch (error) {
-        if (error instanceof Thrown) return undefined;
-        throw error;
-      } finally {
-        heap.restore();
+        if (!(error instanceof Restart)) throw error;
       }
-    });
-
-  const widenPlaces = (paths: readonly Path[]) => {
-    let isWider = false;
-    for (const change of paths.flatMap((path) => path.outcome?.changes ?? [])) {
-      const cell = change.cell;
-      const found = findPlace(cell);
-      const place = found ?? {
-        cell,
-        name: names.getFresh(cell.kind === "binding" ? cell.binding.name : cell.key),
-        shape: shapes.getShape(readCell(cell)),
-      };
-      if (found === undefined) places.push(place);
-      const shape = shapes.join(place.shape, shapes.getShape(change.value));
-      if (found !== undefined && shapes.isCovering(place.shape, shape)) continue;
-      place.shape = shape;
-      isWider = true;
     }
-    return isWider;
-  };
+  })();
+  const places = proof.places;
+  const shapes = proof.shapes;
 
-  const runAll = (round: number): Map<ProgramFunction, Path[]> => {
-    if (round === MOST_ROUNDS) {
-      throw new TlaTypeScriptError(
-        "tla-ts can't prove a state that nests deeper with each step",
-        entry,
-      );
-    }
-    const frozenCount = heap.frozen.size;
-    let isWider = false;
-    const runs = new Map<ProgramFunction, Path[]>();
-    for (const programFunction of functions) {
-      const paths = run(programFunction);
-      runs.set(programFunction, paths);
-      if (widenPlaces(paths)) isWider = true;
-    }
-    return isWider || heap.frozen.size > frozenCount ? runAll(round + 1) : runs;
-  };
-
-  const runs = runAll(0);
   const variables = places.filter((place) => !isConstantShape(place.shape));
+  if (variables.length === 0 && places.length > 0) {
+    throw heap.refuse("a state that holds only times and random values, which the host picks");
+  }
   if (variables.length === 0) {
     throw new TlaTypeScriptError(
       "tla-ts finds no state to prove: no exported function changes any",
@@ -428,7 +696,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     );
   }
   for (const place of places) {
-    if (place.cell.kind === "property" && shapes.copied.has(place.cell.object)) {
+    if (place.cell.kind !== "binding" && shapes.copied.has(place.cell.object)) {
       throw heap.refuse(
         `a write to ${place.name} of an object that an action also replaces: do one of them`,
       );
@@ -449,8 +717,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const actions: Action[] = [];
   const invariantDefinitions: Definition[] = [];
   const invariants: Operator[] = [];
-  for (const [programFunction, paths] of runs) {
-    const isWriting = paths.some((path) => (path.outcome?.changes.length ?? 0) > 0);
+  for (const [programFunction, paths] of proof.runs) {
+    const isWriting = paths.some((path) =>
+      path.outcome?.changes.some((change) =>
+        variables.includes(getPresent(proof.findPlace(change.cell))),
+      ),
+    );
     const isThrowing = paths.some((path) => path.outcome === undefined);
     if (programFunction.isBoolean) {
       if (isWriting) {
@@ -475,10 +747,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const isThrown = joinPaths(paths, (outcome) => (outcome === undefined ? TRUE : FALSE));
     const steps = variables.map((place) => {
       const next = joinPaths(paths, (outcome) => {
-        const change = outcome?.changes.find((inner) => findPlace(inner.cell) === place);
+        const change = outcome?.changes.find((inner) => proof.findPlace(inner.cell) === place);
         return change === undefined
           ? simple(place.name)
-          : shapes.getTerm(place.shape, change.value);
+          : shapes.getTerm(place.shape, change.value, place.name, getOrigin(place.cell));
       });
       const prefix = `${place.name}' = `;
       return `/\\ ${prefix}${formatValue(next, prefix.length + (isThrowing ? 8 : 5))}`;
@@ -496,7 +768,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       variables: variables.map((place) => ({
         name: place.name,
         domain: shapes.getDomain(place.shape),
-        init: `${place.name} = ${shapes.getTerm(place.shape, readCell(place.cell)).text}`,
+        init: `${place.name} = ${shapes.getTerm(place.shape, proof.readCell(place.cell), "", getOrigin(place.cell)).text}`,
       })),
       definitions: [],
       actions,
