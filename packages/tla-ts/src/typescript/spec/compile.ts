@@ -2866,12 +2866,26 @@ const canFastParseJsScript = (code: string, fileName: string): boolean => {
   }
 };
 
-const getParsed = (code: string, fileName: string, isModule: boolean) => {
+const getParsed = (
+  code: string,
+  fileName: string,
+  isModule: boolean,
+  parsedFiles?: ReadonlyMap<string, ts.SourceFile>,
+) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
   if (run !== undefined) {
     return {
       sourceFile: run.file,
       errors: getErrors(run.errors),
+    };
+  }
+  const parsed = isModule ? parsedFiles?.get(fileName) : undefined;
+  if (parsed?.text === code) {
+    return {
+      sourceFile: parsed,
+      errors: getErrors(
+        createParseProgram(fileName, true, () => parsed).getSyntacticDiagnostics(parsed),
+      ),
     };
   }
   const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
@@ -3049,8 +3063,14 @@ const parseFunctionSource = (key: FunctionKey): FunctionParse => {
     : { kind: "rejected" };
 };
 
-const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
-  const parsed = getParsed(code, fileName, isModule);
+const parseCode = (
+  code: string,
+  fileName: string,
+  isModule: boolean,
+  isImported: boolean,
+  parsedFiles: ReadonlyMap<string, ts.SourceFile> | undefined,
+) => {
+  const parsed = getParsed(code, fileName, isModule, parsedFiles);
   const error = parsed.errors.at(0);
   const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
   const isRead =
@@ -3097,6 +3117,7 @@ interface TranspileOptions {
   wrapper?: string[];
   isImported?: boolean;
   isStripped?: boolean;
+  parsedFiles?: ReadonlyMap<string, ts.SourceFile>;
 }
 
 const transpile = (
@@ -3112,6 +3133,7 @@ const transpile = (
     fileName,
     isModule,
     options.isImported ?? false,
+    options.parsedFiles,
   );
   return {
     code: `${wrapper[0]}${isTypeScript && options.isStripped !== true ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
@@ -4610,7 +4632,7 @@ export const rejectModuleEntry = (
     const text = compiledText ?? getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
-    const transpiled = transpileFile(path, text, kind);
+    const transpiled = transpileFile(path, text, kind, { parsedFiles: system.parsedFiles });
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
@@ -4968,6 +4990,7 @@ const loadFiles = (
       transpileFile(path, text, kind, {
         isImported: path !== entry,
         isStripped: path === entry && host.isCompiled === true,
+        parsedFiles: system.parsedFiles,
       }),
       names,
     );
@@ -5164,6 +5187,7 @@ const loadFiles = (
             const transpiled = transpileFile(path, text, kind, {
               isImported: true,
               isStripped: false,
+              parsedFiles: system.parsedFiles,
             });
             const expectedFormat = isInnerModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS;
             const isReusableTranspiled =
@@ -5207,7 +5231,11 @@ const loadFiles = (
         path,
         text,
         kind,
-        transpileFile(path, text, kind, { isImported: true, isStripped: false }),
+        transpileFile(path, text, kind, {
+          isImported: true,
+          isStripped: false,
+          parsedFiles: system.parsedFiles,
+        }),
         names,
       );
       const fallbackNodeParse = getNodeParses([prepared.sourceFile], parser)[0];
@@ -6122,6 +6150,7 @@ export const compileToJsTla = (
         ? pruned.value.files
         : load(false).files;
     options.releaseParsedFiles?.();
+    system.parsedFiles.clear();
     if (model.isService === true) serviceFiles = loaded;
     const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));

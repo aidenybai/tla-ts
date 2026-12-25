@@ -2040,14 +2040,16 @@ const createRootsProgram = (
     text: string,
     languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
   ) => {
-    if (reusedOldProgram === undefined || isJavaScriptFile(fileName)) return undefined;
-    const oldFile = reusedOldProgram.getSourceFile(fileName);
+    if (isJavaScriptFile(fileName)) return undefined;
+    const oldFile = system.parsedFiles.get(fileName) ?? reusedOldProgram?.getSourceFile(fileName);
     if (oldFile === undefined || oldFile.text !== text) return undefined;
     const targetVersion =
       typeof languageVersion === "object" ? languageVersion.languageVersion : languageVersion;
     const expectedJsDocMode = getExpectedJsDocMode(languageVersion);
     if (
       oldFile.languageVersion !== targetVersion ||
+      (typeof languageVersion === "object" &&
+        oldFile.impliedNodeFormat !== languageVersion.impliedNodeFormat) ||
       sourceFileJsDocModes.get(oldFile) !== expectedJsDocMode
     ) {
       return undefined;
@@ -2137,7 +2139,9 @@ const createRootsProgram = (
         if (file !== undefined) runFiles.set(key, file);
         return file;
       }
-      return getSourceFile(fileName, languageVersion);
+      const file = getSourceFile(fileName, languageVersion);
+      if (file !== undefined) system.parsedFiles.set(fileName, file);
+      return file;
     },
     getModuleResolutionCache: system.isHost ? () => resolutionCache : undefined,
     fileExists: (fileName) => fileName === source?.path || host.fileExists(fileName),

@@ -1,12 +1,18 @@
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
+import { compile } from "../../src/compile";
 import { fileSystem } from "../../src/file-system";
-import { getRunProgram, getRunSourceFile, shareParsedFiles } from "../../src/typescript/program";
+import {
+  createProgram,
+  getRunProgram,
+  getRunSourceFile,
+  shareParsedFiles,
+} from "../../src/typescript/program";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
 import { compileModelToJsTla } from "../../src/typescript/spec/model";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
-import { createMemorySystem } from "../../src/typescript/system";
+import { createMemorySystem, getHostSystem } from "../../src/typescript/system";
 import { copyFixtures, runCli, runNode } from "./typescript-cli-harness";
 
 describe("a check of a program in a tsconfig.json project", () => {
@@ -226,5 +232,44 @@ exports.getFirst = (isLong) => digits[0].toFixed(isLong ? 1 : 0);
     };
     compileToJsTla(source, "main.ts", runtime, { isModule: true, system });
     expect(listings).toBe(1);
+  });
+
+  it("compiles two programs at once whose files share a path as it compiles each alone", async () => {
+    const source =
+      'import type { Level } from "./level.ts";\nlet total = 0;\nexport const add = (level: Level) => { if (total < 5) total += level; };\nexport const isSmall = () => total < 9;\n';
+    const compileWith = async (levels: string) => {
+      const spec = await compile({
+        source,
+        fileName: "/virtual/main.ts",
+        files: new Map([["/virtual/level.ts", `export type Level = ${levels};\n`]]),
+      });
+      return [spec.source, spec.config, spec.loadModule("ProgramCode")];
+    };
+    const alone = [await compileWith("1 | 2"), await compileWith("1 | 2 | 3")];
+    expect(alone[0]).not.toEqual(alone[1]);
+    expect(await Promise.all([compileWith("1 | 2"), compileWith("1 | 2 | 3")])).toEqual(alone);
+  });
+
+  it("parses an import once for a compile, and again where its text changes", () => {
+    const entry = writeModel(3);
+    const library = join(entry.directory, "library.ts");
+    const system = getHostSystem();
+    const getLibraryFile = () =>
+      createProgram(entry.source, entry.path, undefined, system).sourceFiles.find(
+        (file) => file.fileName === library,
+      );
+    const first = getLibraryFile();
+    expect(first).toBeDefined();
+    expect(getLibraryFile()).toBe(first);
+    const text = `${fileSystem.readFileSync(library, "utf8")}export const isNew = true;\n`;
+    fileSystem.writeFileSync(library, text);
+    expect(getLibraryFile()?.text).toBe(text);
+  });
+
+  it("keeps no parsed file once a model is compiled", () => {
+    const entry = writeModel(3);
+    const system = getHostSystem();
+    compileModelToJsTla(entry.source, entry.path, runtime, { system });
+    expect(system.parsedFiles.size).toBe(0);
   });
 });
