@@ -1776,7 +1776,10 @@ interface RunProject {
 export const shareParsedFiles = async <Result>(
   run: (releaseParsedFiles?: () => void) => Promise<Result>,
 ) => {
-  if (runFiles !== undefined) return run();
+  if (runFiles !== undefined) {
+    runProjects?.clear();
+    return run();
+  }
   const files = new Map<string, ts.SourceFile>();
   const projects = new Map<string, RunProject>();
   runFiles = files;
@@ -1978,6 +1981,12 @@ const createRootsProgram = (
     if (file !== undefined) sourceFileJsDocModes.set(file, getExpectedJsDocMode(languageVersion));
     return file;
   };
+  const readText = (fileName: string) =>
+    fileName === JSON_DECLARATIONS.path
+      ? JSON_DECLARATIONS.text
+      : fileName === source?.path
+        ? source.text
+        : host.readFile(fileName);
   const getSourceFile = (
     fileName: string,
     languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
@@ -2038,7 +2047,10 @@ const createRootsProgram = (
       if (runFiles !== undefined) {
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
         const shared = runFiles.get(key);
-        if (shared !== undefined && (fileName !== source?.path || shared.text === source.text)) {
+        if (
+          shared !== undefined &&
+          (isLibraryFile(fileName) || shared.text === readText(fileName))
+        ) {
           return shared;
         }
         const file = getSourceFile(fileName, languageVersion);
