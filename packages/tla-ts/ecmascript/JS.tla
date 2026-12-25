@@ -71,6 +71,9 @@ RECURSIVE SmallBitwise(_, _, _, _)
 RECURSIVE TwosComplement(_, _)
 RECURSIVE BigIntBitwise(_, _, _)
 RECURSIVE IntegerMax(_, _)
+RECURSIVE BigIntDigits(_)
+RECURSIVE IsBigIntPowerOver(_, _, _)
+RECURSIVE BigIntPower(_, _, _)
 RECURSIVE BigIntOperationResult(_, _, _, _)
 RECURSIVE BigIntToString(_, _)
 RECURSIVE BigNatDigits(_, _, _)
@@ -130,6 +133,7 @@ RECURSIVE OrdinarySetWithOwnDescriptor(_, _, _, _, _, _)
 RECURSIVE Delete(_, _, _)
 RECURSIVE OrdinaryDelete(_, _, _)
 RECURSIVE OwnPropertyKeys(_, _)
+RECURSIVE MayPassElementsLimit(_, _)
 RECURSIVE ArrayDefineOwnProperty(_, _, _, _)
 RECURSIVE ArraySetLength(_, _, _)
 RECURSIVE ArrayDeleteDown(_, _, _)
@@ -2066,10 +2070,16 @@ ChunkSize == 64
 NoChunks == [chunks |-> <<>>, chunk |-> <<>>]
 HeapPageSize == 256
 BigIntZero == BigIntOf(FALSE, <<>>)
+MostBigIntBits == 1073741824
+MostFactorBits == 983025
+BigIntFactorText == "tla-ts can't multiply two BigInts of more than 983,025 bits"
+BigIntEdgeText == "tla-ts can't tell whether V8 has room for a BigInt this close to 2^30 bits"
 EmptyDesc ==
   [value |-> Absent, writable |-> Absent, get |-> Absent, set |-> Absent,
    enumerable |-> Absent, configurable |-> Absent]
 NamedBucket == -1
+ElementsMost == NumFromInt(134217728)
+ElementsLimitText == "tla-ts can't tell where V8 throws RangeError for an array longer than 134217728 with more than 8388608 elements"
 CallableClasses == {"function", "builtin", "bound", "proxy", "wrapped"}
 Unresolvable == [type |-> "unresolvable"]
 ConcatMap(seq, F(_)) == FoldLeftSeq([i \in DOMAIN seq |-> F(seq[i])])
@@ -5810,6 +5820,26 @@ BigIntBitwise(a, op, b) ==
       r == BNNorm([i \in 1..limbs |-> SmallBitwise(op, BNLimb(x, i), BNLimb(y, i), 1)])
   IN IF BNTestBit(r, width - 1) THEN BigIntOf(TRUE, BNSub(BNPow2(width), r)) ELSE BigIntOf(FALSE, r)
 IntegerMax(x, y) == IF x > y THEN x ELSE y
+\* A BigInt in V8 has at most 2^30 bits in digits of 64: kMaxLengthBits and kMaxLength in
+\* src/objects/bigint.h of V8 14.6, which BigInt::Exponentiate, LeftShiftByAbsolute and Multiply check.
+BigIntDigits(bits) == (bits + 63) \div 64
+\* The bits of the smaller factor up to which each column sum of BNMul fits an integer.
+\* Whether m to a power is sure to reach 2^bits, by log2 of the top 15 bits of m to ten binary places.
+IsBigIntPowerOver(m, power, bits) ==
+  LET shift == IntegerMax(BNBitLength(m) - 15, 0)
+      logarithm == BNBitLength(BNPow(BNShiftRight(m, shift), 1024)) - 1
+      scaled == BNAdd(BNMul(BNFromInt(shift), <<1024>>), BNFromInt(logarithm))
+  IN BNCompare(BNMul(scaled, BNFromInt(power)), BNMul(BNFromInt(bits), <<1024>>)) >= 0
+BigIntPower(s, a, power) ==
+  LET result(mag) == Ok(s, BigInt(BigIntOf(a.neg /\ power % 2 = 1, mag))) IN
+  IF a.mag = <<2>> /\ power < MostBigIntBits THEN result(BNPow2(power))
+  ELSE IF BNBitLength(a.mag) <= MostFactorBits \div power THEN result(BNPow(a.mag, power))
+  ELSE IF IsBigIntPowerOver(a.mag, power, MostBigIntBits) THEN ThrowError(s, "RangeError")
+  ELSE IF IsBigIntPowerOver(a.mag, power \div 2, MostFactorBits) THEN Assert(FALSE, BigIntFactorText)
+  ELSE LET half == BNPow(a.mag, power \div 2)
+           square == BNMul(half, half)
+       IN IF BNBitLength(half) > MostFactorBits THEN Assert(FALSE, BigIntFactorText)
+          ELSE result(IF power % 2 = 1 THEN BNMul(square, a.mag) ELSE square)
 \* The BigInt operators of ApplyStringOrNumericBinaryOperator, with their RangeErrors.
 BigIntOperationResult(s, a, op, b) ==
   CASE op \in {"/", "%"} /\ BigIntIsZero(b) -> ThrowError(s, "RangeError")
@@ -5817,15 +5847,24 @@ BigIntOperationResult(s, a, op, b) ==
     [] op = "**" ->
          IF BigIntIsZero(b) THEN Ok(s, BigInt(BigIntFromInt(1)))
          ELSE IF a.mag \in {<<>>, <<1>>} THEN Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), a.mag)))
-         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > 1000000 THEN ThrowError(s, "RangeError")
-         ELSE Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), BNPow(a.mag, BNToInt(b.mag)))))
+         ELSE IF ~BNFits(b.mag) THEN ThrowError(s, "RangeError")
+         ELSE BigIntPower(s, a, BNToInt(b.mag))
     [] op = ">>>" -> ThrowTypeError(s)
     [] op \in {"<<", ">>"} ->
-         IF ~BNFits(b.mag) THEN
-           IF (op = "<<") = ~b.neg THEN ThrowError(s, "RangeError")
-           ELSE Ok(s, BigInt(IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
-         ELSE LET k == IF b.neg THEN -BNToInt(b.mag) ELSE BNToInt(b.mag) IN
-              Ok(s, BigInt(BigIntShift(a, IF op = "<<" THEN k ELSE -k)))
+         IF BigIntIsZero(a) \/ BigIntIsZero(b) THEN Ok(s, BigInt(a))
+         ELSE IF (op = "<<") = b.neg THEN
+           Ok(s, BigInt(IF BNFits(b.mag) THEN BigIntShift(a, -BNToInt(b.mag))
+                        ELSE IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
+         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > MostBigIntBits - BNBitLength(a.mag) THEN ThrowError(s, "RangeError")
+         ELSE Ok(s, BigInt(BigIntShift(a, BNToInt(b.mag))))
+    [] op = "*" /\ ~BigIntIsZero(a) /\ ~BigIntIsZero(b)
+         /\ BigIntDigits(BNBitLength(a.mag)) + BigIntDigits(BNBitLength(b.mag)) > MostBigIntBits \div 64 ->
+         ThrowError(s, "RangeError")
+    [] op = "*" /\ BNBitLength(a.mag) > MostFactorBits /\ BNBitLength(b.mag) > MostFactorBits ->
+         Assert(FALSE, BigIntFactorText)
+    [] op \in {"+", "-", "&", "^"}
+         /\ IntegerMax(BNBitLength(a.mag), BNBitLength(b.mag)) > MostBigIntBits - 64 ->
+         Assert(FALSE, BigIntEdgeText)
     [] OTHER ->
          Ok(s, BigInt(CASE op = "*" -> BigIntMul(a, b)
                         [] op = "/" -> BigIntDiv(a, b)
@@ -6134,6 +6173,8 @@ OwnPropertyKeys(s, v) ==
     [] o.class = "typedArray" -> Ok(s, TypedArrayOwnPropertyKeys(s, v))
     [] o.class = "namespace" -> NamespaceOwnPropertyKeys(s, v)
     [] OTHER -> Ok(s, OwnKeysOf(o))
+\* V8 can't make an array longer than 2^27 dense while it holds at most 2^23 elements (js-objects.cc:5477).
+MayPassElementsLimit(o, n) == 100 * Cardinality(DOMAIN o.props) + n > 8388608
 \* Array exotic objects (§10.4.2).
 ArrayDefineOwnProperty(s, v, k, d) ==
   IF k = SV("length") THEN ArraySetLength(s, v, d)
@@ -6143,6 +6184,8 @@ ArrayDefineOwnProperty(s, v, k, d) ==
         index == StrToNum(k.value)
         length == lengthDesc.value.value
     IN IF ~NumLess(index, length) /\ lengthDesc.writable = False THEN Ok(s, False)
+       ELSE IF (NumLess(ElementsMost, length) \/ ~NumLess(index, ElementsMost)) /\ ~HasProp(o, k) /\ MayPassElementsLimit(o, 1)
+       THEN Assert(FALSE, ElementsLimitText)
        ELSE LET r == OrdinaryDefineOwnProperty(s, v, k, d) IN
        IF Val(r) = False THEN r
        ELSE IF ~NumLess(index, length)
@@ -6166,7 +6209,9 @@ ArraySetLength(s, v, d) ==
           oldDesc == OrdinaryGetOwnProperty(o, SV("length"))
           oldLen == oldDesc.value.value
           newDesc == [d EXCEPT !.value = Num(newLen)]
-      IN IF ~NumLess(newLen, oldLen) THEN OrdinaryDefineOwnProperty(s2, v, SV("length"), newDesc)
+      IN IF ~NumLess(newLen, oldLen) THEN
+           IF NumLess(ElementsMost, newLen) /\ MayPassElementsLimit(o, 0) THEN Assert(FALSE, ElementsLimitText)
+           ELSE OrdinaryDefineOwnProperty(s2, v, SV("length"), newDesc)
          ELSE IF oldDesc.writable = False THEN Ok(s2, False)
          ELSE
            LET newWritable == newDesc.writable # False
@@ -8400,9 +8445,14 @@ ForInOfHeadThen(ctx, loop, r) ==
   ELSE LET it == GetIterator(r.s, Val(r), IF loop.iterationKind = "async-iterate" THEN "async" ELSE "sync") IN
        IF IsAbrupt(it) THEN it ELSE LoopFrom(it.s, ctx, [loop EXCEPT !.it = Val(it)], Undefined, 0)
 ForInOfBody(s, ctx, loop, it, v) ==
-  LET called == Call(s, it.next, it.iterator, <<>>) IN
-  ForInOfNextThen(ctx, loop, it, v,
-                  IF IsAbrupt(called) \/ loop.iteratorKind = "sync" THEN called ELSE Await(called.s, Val(called)))
+  IF loop.iteratorKind = "sync" THEN
+    LET next == IteratorStepValue(s, it) IN
+    IF IsAbrupt(next) THEN next
+    ELSE IF Val(next).done THEN Ok(next.s, v)
+    ELSE ForInOfBindThen(ctx, loop, it, v, ForInOfBind(next.s, ctx, loop.lhs, Val(next).value))
+  ELSE
+    LET called == Call(s, it.next, it.iterator, <<>>) IN
+    ForInOfNextThen(ctx, loop, it, v, IF IsAbrupt(called) THEN called ELSE Await(called.s, Val(called)))
 ForInOfNextThen(ctx, loop, it, v, r) ==
   IF IsSuspended(r) THEN Pass(r, "ForInOfNextThen", <<ctx, loop, it, v>>) ELSE
   IF IsAbrupt(r) THEN r
@@ -10783,7 +10833,9 @@ ArrayFrom(s, c, items, mapfn, thisArg) ==
     IN IF IsAbrupt(len) THEN len ELSE
        LET a == IF IsConstructor(len.s, c) THEN Construct(len.s, c, <<Val(len)>>, c)
                 ELSE ArrayCreateLength(len.s, Val(len).value)
-       IN IF IsAbrupt(a) THEN a ELSE
+       IN IF IsAbrupt(a) THEN a
+          ELSE IF O(a.s, Val(a)).class = "array" /\ NumLess(ElementsMost, Val(len).value) THEN Assert(FALSE, ElementsLimitText)
+          ELSE
           LET r == ArrayFromArrayLike(a.s, Val(a), Val(arrayLike), PosZero, Val(len).value, mapfn, thisArg) IN
           IF IsAbrupt(r) THEN r ELSE SetLength(r.s, Val(a), Val(len).value, Val(a))
 ArrayFromIterator(s, a, it, mapfn, thisArg, k) ==
@@ -10978,8 +11030,12 @@ ArrayMethod(s, o, len, m, args) ==
     \* Array.prototype.fill (§23.1.3.7).
     [] m = "fill" ->
          LET k == RelativeIndex(s, Arg(args, 2), len, PosZero) IN IF IsAbrupt(k) THEN k ELSE
-         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final ELSE
-         FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
+         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final
+         ELSE LET count == NumSub(Val(final), Val(k)) IN
+         IF O(final.s, o).class = "array" /\ NumLess(ElementsMost, len) /\ NumLess(PosZero, count)
+            /\ (NumLess(NumFromInt(8388608), count) \/ MayPassElementsLimit(O(final.s, o), NumToInt(count)))
+         THEN Assert(FALSE, ElementsLimitText)
+         ELSE FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
     \* Array.prototype.filter (§23.1.3.8).
     [] m = "filter" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)
@@ -11054,7 +11110,7 @@ ArrayMethod(s, o, len, m, args) ==
              start == IF m = "reduce" THEN PosZero ELSE NumSub(len, OneNum)
              bound == IF m = "reduce" THEN len ELSE NumFromInt(-1)
          IN IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)
-            ELSE IF NumIsZero(len) /\ Len(args) < 2 THEN ThrowTypeError(s)
+            ELSE IF Len(args) < 2 /\ NumIsZero(len) THEN ThrowTypeError(s)
             ELSE LET init == IF Len(args) >= 2 THEN Ok(s, [stop |-> TRUE, st |-> [acc |-> args[2], next |-> start]])
                              ELSE VisitPresent(s, o, start, bound, dir, "reduceInit", [acc |-> Undefined, next |-> start, dir |-> dir])
                  IN IF IsAbrupt(init) THEN init

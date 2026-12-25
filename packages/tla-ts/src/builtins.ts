@@ -3,6 +3,7 @@ import {
   TlaEndOfInputError,
   TlaEvaluationError,
   TlaModuleError,
+  TlaNullPointerError,
   TlaOutOfMemoryError,
 } from "./errors";
 import type { Builtin, Context } from "./evaluate";
@@ -195,6 +196,7 @@ const JAVA_CLASSES: Record<string, string> = {
   InfiniteSet: "UserValue",
   SequenceSet: "UserValue",
   Subset: "SubsetValue",
+  KSubset: "KSubsetValue",
   FunctionSet: "SetOfFcnsValue",
   RecordSet: "SetOfRcdsValue",
   ProductSet: "SetOfTuplesValue",
@@ -226,6 +228,7 @@ const KIND_STRINGS: Record<string, string> = {
   SetOfRcdsValue: "a set of the form [d1 : S1, ... , dN : SN]",
   SetOfTuplesValue: "a cartesian product",
   SubsetValue: "a set of the form SUBSET S",
+  KSubsetValue: "a set of the form SUBSET S",
   SetDiffValue: "a set of the form S \\ T",
   SetCapValue: "a set of the form S \\cap T",
   SetCupValue: "a set of the form S \\cup T",
@@ -259,10 +262,11 @@ export const createClassCastError = (valueClass: string, targetClass: string) =>
     `class ${valueClass} cannot be cast to class ${targetClass} (${valueClass} and ${targetClass} are in unnamed module of loader 'app')`,
   );
 
+const formatJavaOverrideError = (signature: string, message: string) =>
+  `Attempted to apply the operator overridden by the Java method\n${signature},\nbut it produced the following error:\n${message}`;
+
 const createJavaOverrideError = (signature: string, message: string) =>
-  new TlaEvaluationError(
-    `Attempted to apply the operator overridden by the Java method\n${signature},\nbut it produced the following error:\n${message}`,
-  );
+  new TlaEvaluationError(formatJavaOverrideError(signature, message));
 
 export const checkJavaArity = (builtin: Builtin, signature: string): Builtin => ({
   ...builtin,
@@ -305,7 +309,10 @@ export const getJavaFailure = (
   if (!isWrapped) return error;
   // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
   if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
-  return createJavaOverrideError(signature, error.message);
+  // TLC's MethodValue#eval reports a NullPointerException as an EvalException and any other failure through Assert.
+  return error instanceof TlaNullPointerError
+    ? new TlaModuleError(formatJavaOverrideError(signature, error.message))
+    : createJavaOverrideError(signature, error.message);
 };
 
 export const overrideWithJava = (builtin: Builtin, signature: string): Builtin => {

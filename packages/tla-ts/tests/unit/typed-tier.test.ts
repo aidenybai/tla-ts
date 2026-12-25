@@ -751,6 +751,31 @@ describe("typed tier matches TLC", () => {
     ).toEqual({ isTierDeclined: false, counts: [16, 16, 4] });
   });
 
+  it("joins strings and takes their lengths on the typed tier, with TLC's counts", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "JoinedLabels"))).toEqual({
+      isTierDeclined: false,
+      counts: [28, 14, 6],
+      message: undefined,
+    });
+  });
+
+  it("orders joined strings by when a step creates them, as TLC does", async () => {
+    const result = await checkFixture("JoinedOrder", true);
+    expect([result.status, result.violation?.name, result.distinctStates]).toEqual([
+      "invariant-violation",
+      "IsLaterNameFirst",
+      4,
+    ]);
+  });
+
+  it("leaves a spec whose joined strings first appear late to the interpreter", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "LateLabels"))).toEqual({
+      isTierDeclined: true,
+      counts: [51_521, 25_921, 321],
+      message: undefined,
+    });
+  });
+
   it("checks nine integer variables on the typed tier with TLC's counts", async () => {
     expect(
       await checkOnTier({
@@ -1761,6 +1786,72 @@ Next ==
     ).toEqual({ isTierDeclined: false, counts: [40, 20, 1], message: undefined });
   });
 
+  it.each([
+    ["[b : 1..7000, a : 1..7000]", "x.a + x.b = 7001", "x.a < 5000", "[b |-> 1, a |-> 7000]"],
+    ["(1..7000) \\X (1..7000)", "x[1] + x[2] = 7001", "x[2] < 5000", "<<1, 7000>>"],
+    [
+      "[b : 1..7000, a : 1..7000] \\cup {[c |-> 1]}",
+      "x \\in [b : 1..1, a : 1..7000]",
+      "x.a < 5000",
+      "[b |-> 1, a |-> 5000]",
+    ],
+  ])(
+    "streams the initial values of %s, which it can't hold at once",
+    async (set, predicate, invariant, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in ${set} /\\ ${predicate}\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.status,
+        result.violation?.trace.map((step) => formatValue(step.state.x)),
+      ]).toEqual(["invariant-violation", [expected]]);
+    },
+  );
+
+  it.each([
+    [
+      "an invariant",
+      "[1..40 -> {0, 1}]",
+      "INVARIANT Bad",
+      "Attempted to check equality of the function",
+    ],
+    [
+      "an invariant",
+      "((1..100000) \\X (1..100000)) \\cap ((5..9) \\X Nat)",
+      "INVARIANT Bad",
+      "Attempted to check equality of the function <<5, 1>> with the value:\n0",
+    ],
+    [
+      "a constraint",
+      "SUBSET (1..60)",
+      "CONSTRAINT Bad",
+      "Attempted to check equality of the set {} with the value:\n0",
+    ],
+  ])(
+    "stops at the first initial state where %s fails to evaluate, not after all of %s",
+    async (_kind, set, property, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in ${set}\nNext == UNCHANGED x\nBad == x = 0\n====`,
+        config: `INIT Init\nNEXT Next\n${property}`,
+      });
+      expect([result.status, result.generatedStates]).toEqual(["error", 1]);
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
+  it("doesn't list the left side of a \\cap in Next to size the set", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x' \\in ((1..100000) \\X (1..100000)) \\cap ((5..9) \\X Nat) /\\ x' # 7\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to check equality of the function <<5, 1>> with the value:\n7`,
+    ]);
+  });
+
   it("streams the bound of an ASSUME that filters a power set too large to keep as a constant", async () => {
     const result = await check({
       source:
@@ -2059,6 +2150,77 @@ Next ==
     },
   );
 
+  it.each([
+    [
+      "a named product of infinite sets",
+      "VARIABLE history\nViews == Nat\nSeqNums == Nat\nTxIDs == Views \\X SeqNums\nInit == history = <<>>\nNext == Len(history) < 3 /\\ \\E view \\in 1..2 : history' = Append(history, [tx_id |-> <<view, Len(history)>>])\nInv == \\A i \\in DOMAIN history : history[i].tx_id \\in TxIDs",
+      "",
+      [15, 15, 4],
+    ],
+    [
+      "a named difference and a named union of infinite sets",
+      "VARIABLES msgs, next\nTs == Nat \\ {0}\nValueTs == Ts \\cup {-1}\nInit == msgs = {} /\\ next = 1\nNext == next < 4 /\\ next' = next + 1 /\\ \\E ts \\in {-1, next} : msgs' = msgs \\cup {[start_ts |-> next, value_ts |-> ts]}\nInv == next \\in Ts /\\ msgs \\in SUBSET [start_ts : Ts, value_ts : ValueTs]",
+      "",
+      [15, 15, 4],
+    ],
+    [
+      "the quorums of each subset, which the empty set has none of",
+      "CONSTANT Server\nVARIABLES config, up\nQuorums(S) == {i \\in SUBSET S : Cardinality(i) * 2 > Cardinality(S)}\nInit == config = Server /\\ up = Server\nReconfig == \\E newConfig \\in SUBSET Server : up \\cap newConfig \\in Quorums(newConfig) /\\ config' = newConfig /\\ UNCHANGED up\nCrash == \\E s \\in up : up' = up \\ {s} /\\ UNCHANGED config\nNext == Reconfig \\/ Crash\nInv == config # {}",
+      "CONSTANT Server = {n1, n2, n3}",
+      [239, 56, 5],
+    ],
+  ])(
+    "tests membership in %s on the typed tier with TLC's counts",
+    async (_kind, body, constants, counts) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE M ----\nEXTENDS Integers, Sequences, FiniteSets\n${body}\n====`,
+          config: `INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n${constants}`,
+        }),
+      ).toEqual({ isTierDeclined: false, counts, message: undefined });
+    },
+  );
+
+  it.each([
+    [
+      "s \\notin Pairs",
+      "Attempted to check if non-tuple\n{1}\nis in the set of tuples:\n(Nat \\X Nat)",
+    ],
+    ["<<s, 1>> \\notin Pairs", "Attempted to check if the value:\n{1}\nis an element of Nat."],
+    ["s \\notin Positives", "Attempted to check if the value:\n{1}\nis an element of Nat."],
+    ["s \\notin Offsets", "Attempted to compare the set {1} with the value:\n-1"],
+    [
+      "s \\notin SUBSET Pairs",
+      "Attempted to check if non-tuple\n1\nis in the set of tuples:\n(Nat \\X Nat)",
+    ],
+    [
+      "<<1, s>> \\notin EmptyPairs",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "\\A S \\in SUBSET {1, 2} : s \\notin Records(S)",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "\\A S \\in SUBSET {1, 2} : 1 \\notin Quorums(S)",
+      "Attempted to check if the non-enumerable value\n1\nis element of\n{{}}",
+    ],
+    [
+      "\\A S \\in SUBSET {1, 2} : {s} \\notin Quorums(S)",
+      "Attempted to compare the set {1} with the value:\n1",
+    ],
+  ])(
+    "fails as TLC does on a value of another kind than an infinite set or an operator's empty set holds in %s",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE s\nPairs == Nat \\X Nat\nPositives == Nat \\ {0}\nOffsets == Nat \\cup {-1}\nEmptyPairs == Nat \\X [a : {}]\nRecords(S) == [a : S]\nQuorums(S) == {q \\in SUBSET S : Cardinality(q) * 2 > Cardinality(S)}\nInit == s = {1}\nNext == UNCHANGED s\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),
@@ -2068,5 +2230,36 @@ Next ==
       [6, 4],
       [4, 4],
     ]);
+  });
+
+  it("finds the fields of a JSON object of 1,000 keys without scanning its keys for each", async () => {
+    const fieldCount = 1000;
+    const keys = Array.from({ length: fieldCount }, (_value, index) => `key${index}`);
+    const data = JSON.stringify(Object.fromEntries(keys.map((key, index) => [key, index])));
+    const indexOf = Array.prototype.indexOf;
+    let scannedCount = 0;
+    Array.prototype.indexOf = function (...parameters) {
+      const position = Reflect.apply(indexOf, this, parameters);
+      scannedCount += position === -1 ? this.length : position + 1;
+      return position;
+    };
+    try {
+      const result = await check({
+        source: `---- MODULE M ----
+EXTENDS Naturals, Sequences, Json, TLC
+VARIABLES r, n
+T == JsonDeserialize("d.json")
+Init == r = T /\\ n = 0
+Next == n < 20 /\\ T["key" \\o ToString(n)] = r["key" \\o ToString(n)] /\\ n' = n + 1 /\\ UNCHANGED r
+Inv == r["key" \\o ToString(n)] = n
+====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        readFile: () => new TextEncoder().encode(data),
+      });
+      expect([result.status, result.distinctStates]).toEqual(["success", 21]);
+    } finally {
+      Array.prototype.indexOf = indexOf;
+    }
+    expect(scannedCount).toBeLessThan(fieldCount);
   });
 });

@@ -37,6 +37,7 @@ import {
   isExpressionImpure,
   isImpureDefinition,
   isDeserializer,
+  isNarrowCode,
   isWideDefinition,
   isWideString,
   type LocalFacts,
@@ -147,7 +148,7 @@ import {
 } from "./typescript/spec/module-unit";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { createStateDecoder, createStateEncoder } from "./transfer";
-import { getBodyModule } from "./lazy-body";
+import { getBodyModule, getLazyStoredBody, type LazyStoredCode } from "./lazy-body";
 import type { Natives } from "./js-tla-native";
 import type { SuccessorWorkerLauncher } from "./successor-workers";
 import type { ParsedSource } from "./sany/parse";
@@ -172,6 +173,7 @@ import {
   isFunctionValue,
   isLazyValueExpanded,
   isUpdatedElementOf,
+  markFingerprinted,
   markNormalized,
   normalizeDeeply,
   raiseValueFlags,
@@ -203,6 +205,8 @@ export interface CliSettings {
   overriddenModules?: ReadonlySet<string>;
   rankedStrings?: readonly string[];
   getWorkerProgram?: () => WorkerProgram;
+  /** Starts the successor workers only once the search has run for as long as its spec took to load. */
+  shouldDeferWorkers?: boolean;
   /** Starts the successor workers of a spec that sets getWorkerProgram. */
   successorWorkers?: SuccessorWorkerLauncher;
   /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
@@ -222,6 +226,7 @@ interface EnvironmentSettings
       | "loadClass"
       | "readFile"
       | "writeFile"
+      | "appendFile"
       | "makeDirectory"
       | "seed"
       | "workers"
@@ -601,7 +606,7 @@ export const reportStartup = (
     }
     if (candidateValues.length > 0) {
       for (let i = 0; i < candidateValues.length; i++) markNormalized(candidateValues[i]);
-      const encoder = createStateEncoder({ allowObservedEnumerated: true });
+      const encoder = createStateEncoder();
       const kept = encoder.encodeEach(candidateValues);
       if (kept.length > 0) {
         const keptStartup: [number, string, string][] = [];
@@ -628,7 +633,7 @@ export const reportStartup = (
         }
         if (canIncludeInit && keptInitValues > 0) {
           // Some initial state value was unencodable; re-encode startup values only.
-          const startupOnly = createStateEncoder({ allowObservedEnumerated: true });
+          const startupOnly = createStateEncoder();
           const keptOnly = startupOnly.encodeEach(candidateValues.slice(0, startupCount));
           if (keptOnly.length > 0) {
             const encodedOnly = startupOnly.finish();
@@ -1200,8 +1205,15 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
     hasNarrowModule !== undefined &&
     environment.definitions instanceof LayeredDefinitions
   ) {
+    const narrowCodes = new Map<LazyStoredCode, boolean>();
     for (const definition of environment.definitions.valuesExcludingModules(hasNarrowModule)) {
       if (environment.narrowDefinitions.has(definition)) continue;
+      const stored = getLazyStoredBody(definition)?.stored;
+      if (stored !== undefined) {
+        const isNarrow = narrowCodes.get(stored) ?? isNarrowCode(stored.code);
+        narrowCodes.set(stored, isNarrow);
+        if (isNarrow) continue;
+      }
       if (isWideDefinition(definition, checked, resolveName)) return true;
     }
     return false;
@@ -1216,12 +1228,18 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 export interface Search {
   properties: Properties;
   toRecord: (state: State) => Record<string, Value>;
-  evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
-  getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
+  evaluateAlias: (
+    alias: string,
+    state: State,
+    next: State | undefined,
+    aliasEnvironment?: Environment,
+  ) => Record<string, Value>;
+  getGraphState: (state: Value[], level: number, fingerprint?: bigint) => GraphState;
   spec: Specification;
   getFingerprintState: (state: Value[]) => Value[];
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
   toFingerprintState: (viewState: Value[]) => Value[];
+  fingerprintView: (state: Value[]) => void;
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
@@ -1236,7 +1254,7 @@ export interface Search {
   isTraceRebuildShown: boolean;
   isTraceEffectFree: boolean;
   isViewTraced: boolean;
-  isViewPure: boolean;
+  isViewRepeated: boolean;
   isImpure: () => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
@@ -1248,6 +1266,7 @@ export interface Search {
         constraints: Expression[];
         actionConstraints: Expression[];
         holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
+        acceptsInitialState: (state: Value[]) => boolean;
         actionProperties: ActionProperty[];
         symmetry: Images[] | undefined;
         view: Expression | undefined;
@@ -1434,6 +1453,7 @@ export const createCheckEnvironment = (
     files: {
       readFile: options.readFile,
       writeFile: options.writeFile,
+      appendFile: options.appendFile,
       makeDirectory: options.makeDirectory,
     },
     seed: options.seed,
@@ -1952,6 +1972,21 @@ export const createSearch = (
       view === undefined ? getTlcOrder().map((index) => viewState[index]) : viewState,
     );
   const getTlcStateFingerprint = (state: Value[]) => getViewFingerprint(getViewState(state));
+  const isViewRepeated =
+    view !== undefined &&
+    (coverage !== undefined || isExpressionImpure([view.expression], environment, "any"));
+  const getGraphFingerprint = (state: Value[], level: number, fingerprint: bigint | undefined) => {
+    if (isViewRepeated) {
+      return () => {
+        const representative = getRepresentativeState(state);
+        const viewLevel = runtime.version === "1.7.4" ? runtime.getLevel(state) : level;
+        const viewValue = getViewValueAtLevel(view.expression, representative, viewLevel);
+        return BigInt.asIntN(64, getViewFingerprint([viewValue]));
+      };
+    }
+    const known = BigInt.asIntN(64, fingerprint ?? getTlcStateFingerprint(state));
+    return () => known;
+  };
   const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
     properties.initialPredicates.find(
       (predicate, index) =>
@@ -2000,6 +2035,32 @@ export const createSearch = (
         `Evaluating invariant ${invariant.name} failed.`,
       );
     }
+  };
+  const findViolatedInvariant = (state: Value[], parent?: InvariantParent) => {
+    for (let index = 0; index < invariants.length; index++) {
+      if (isViolated(index, state, parent)) return invariants[index];
+    }
+    return undefined;
+  };
+  const satisfiesConstraints = (state: State, parent?: Value[]) => {
+    const covered = satisfiesCovered(coveredConstraints, state);
+    if (covered !== undefined) return covered;
+    for (let index = 0; index < constraints.length; index++) {
+      const constraint = constraints[index];
+      for (let position = 0; position < constraint.conjuncts.length; position++) {
+        const conjunct = constraint.conjuncts[position];
+        if (!runtime.hasWarned && isUnchangedFor(conjunct, state, parent)) continue;
+        if (
+          !holdsLikeTlc(
+            conjunct.expression,
+            getContext(environment, state, undefined),
+            constraint.expression,
+          )
+        )
+          return false;
+      }
+    }
+    return true;
   };
   const isFingerprintedLikeTlc = hasWideString(config, environment);
   const toFingerprintState = (viewState: Value[]) =>
@@ -2066,12 +2127,13 @@ export const createSearch = (
     alias: string,
     state: State,
     next: State | undefined,
+    aliasEnvironment = environment,
   ): Record<string, Value> | undefined => {
     try {
       getConfigDefinition("alias", alias, environment);
       const value = evaluate(
         createIdentifier(getRootKey(alias, environment)),
-        getContext(environment, state, next),
+        getContext(aliasEnvironment, state, next),
       );
       const record = toAliasRecord(value);
       return record === undefined ? undefined : setAliasName(record, alias);
@@ -2083,8 +2145,8 @@ export const createSearch = (
       };
     }
   };
-  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
-    const record = getAliasRecord(alias, state, next);
+  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next, aliasEnvironment) => {
+    const record = getAliasRecord(alias, state, next, aliasEnvironment);
     return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
@@ -2094,8 +2156,8 @@ export const createSearch = (
     spec,
     toRecord,
     evaluateAlias,
-    getGraphState: (state, fingerprint, level) => ({
-      fingerprint: BigInt.asIntN(64, fingerprint),
+    getGraphState: (state, level, fingerprint) => ({
+      getFingerprint: getGraphFingerprint(state, level, fingerprint),
       level,
       getRecord: () => toRecord(state),
       getAlias: () =>
@@ -2146,7 +2208,7 @@ export const createSearch = (
       ),
     isViewTraced:
       view !== undefined && isExpressionImpure([view.expression], environment, "traced"),
-    isViewPure: view === undefined || !isExpressionImpure([view.expression], environment, "any"),
+    isViewRepeated,
     isImpure: () => {
       const checkScopes = [
         ...invariants,
@@ -2242,6 +2304,13 @@ export const createSearch = (
               properties.initialPredicates.length === 0
                 ? undefined
                 : (state: Value[]) => findFailedInitialPredicate(state) === undefined,
+            acceptsInitialState: (state: Value[]) => {
+              satisfiesConstraints(state);
+              return (
+                findFailedInitialPredicate(state) === undefined &&
+                findViolatedInvariant(state) === undefined
+              );
+            },
             actionProperties: properties.actionProperties,
             symmetry: symmetryGroup,
             view: view?.expression,
@@ -2259,18 +2328,16 @@ export const createSearch = (
     },
     getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    fingerprintView: (state) => {
+      for (const item of getViewState(state)) markFingerprinted(item);
+    },
     toFingerprintState,
     getViewFingerprint,
     toTlcFingerprint: (fingerprintState) =>
       isFingerprintedLikeTlc
         ? BigInt(String(fingerprintState[0]))
         : getViewFingerprint(fingerprintState),
-    findViolatedInvariant: (state, parent) => {
-      for (let index = 0; index < invariants.length; index++) {
-        if (isViolated(index, state, parent)) return invariants[index];
-      }
-      return undefined;
-    },
+    findViolatedInvariant,
     forEachViolatedInvariant: (state, onViolated) => {
       for (let index = 0; index < invariants.length; index++) {
         if (isViolated(index, state, undefined)) onViolated(invariants[index]);
@@ -2331,26 +2398,7 @@ export const createSearch = (
       );
       return !property || isGoingOnAfter({ status: "liveness-violation", name: property.name });
     },
-    satisfiesConstraints: (state, parent) => {
-      const covered = satisfiesCovered(coveredConstraints, state);
-      if (covered !== undefined) return covered;
-      for (let index = 0; index < constraints.length; index++) {
-        const constraint = constraints[index];
-        for (let position = 0; position < constraint.conjuncts.length; position++) {
-          const conjunct = constraint.conjuncts[position];
-          if (!runtime.hasWarned && isUnchangedFor(conjunct, state, parent)) continue;
-          if (
-            !holdsLikeTlc(
-              conjunct.expression,
-              getContext(environment, state, undefined),
-              constraint.expression,
-            )
-          )
-            return false;
-        }
-      }
-      return true;
-    },
+    satisfiesConstraints,
     findFailedInitialPredicate,
     findViolatedActionProperty: (state, next) => {
       for (let index = 0; index < properties.actionProperties.length; index++) {

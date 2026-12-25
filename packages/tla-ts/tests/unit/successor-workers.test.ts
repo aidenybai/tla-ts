@@ -57,7 +57,7 @@ import {
   type WorkerUpdate,
   successorWorkerLauncher,
 } from "../../src/successor-workers";
-import { check } from "../../src/parallel";
+import { check, checkWithClock } from "../../src/parallel";
 import {
   getClaimWord,
   getControlLength,
@@ -84,6 +84,7 @@ import { DIST_CLI } from "./cli-harness";
 import { runStepsInNode } from "./node-steps";
 import { TlaWithheldValueError } from "../../src/errors";
 import {
+  applyFunction,
   CanonicalPage,
   createModelValue,
   createRecord,
@@ -470,15 +471,34 @@ describe("a worker's states", () => {
     expect([read.length, decoded < made * 1.25]).toEqual([values.length, true]);
   });
 
-  it("leave to the search a value that the worker can't write as it is", () => {
+  it("hold a lazy function whose body has effects as the values it already computed", () => {
     const observed: LazyFunctionValue = {
       kind: "LazyFunction",
       domain: createSet([1]),
       apply: () => 0,
       isApplicationObserved: true,
-      enumerated: createTuple([0]),
+      enumerated: createTuple([5]),
     };
-    expect(getRoundTrip([[1, observed]]).isEncoded).toBe(false);
+    const read = getRoundTrip([[observed]]);
+    expect([read.isEncoded, applyFunction(read.states[0][0], 1)]).toEqual([true, 5]);
+  });
+
+  it("leave to the search a value that the worker can't write as it is", () => {
+    const pending: LazyFunctionValue = {
+      kind: "LazyFunction",
+      domain: createSet([1]),
+      apply: () => 0,
+      isApplicationObserved: true,
+    };
+    const counted = {
+      ...pending,
+      enumerated: createTuple([0]),
+      costModel: undefined,
+    };
+    expect([pending, counted].map((value) => getRoundTrip([[1, value]]).isEncoded)).toEqual([
+      false,
+      false,
+    ]);
   });
 });
 
@@ -667,7 +687,12 @@ const linkCode = (
       found.push(local);
     },
     print: () => {},
-    files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+    files: {
+      readFile: undefined,
+      writeFile: undefined,
+      appendFile: undefined,
+      makeDirectory: undefined,
+    },
   }).environment;
   return { environment, found, records };
 };
@@ -899,7 +924,7 @@ describe("a worker's program", () => {
   it("sends the startup values that Next and every operator can read, and withholds the others", async () => {
     const expanded = await expandOnWorkerValues(getWorkerReach);
     expect([expanded.withheld, expanded.read()]).toEqual([
-      ["ModelStartState", "InitialSet", "LEmptyObject"],
+      ["ModelStartState", "InitialSet"],
       expanded.expected,
     ]);
   });
@@ -967,7 +992,12 @@ describe("a worker's program", () => {
           if (module === code) records.push(record());
         },
         print: () => {},
-        files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+        files: {
+          readFile: undefined,
+          writeFile: undefined,
+          appendFile: undefined,
+          makeDirectory: undefined,
+        },
       });
       return { code, levels, records };
     };
@@ -1418,7 +1448,48 @@ export const isBelowCorner = () => x + y < 2 * size;
     });
   });
 
-  it("is the default only for a large program, whose workers start before its search ends", () => {
+  it.each([
+    ["never start by default where the search ends in less time than its spec took to load", 4, 0],
+    ["start by default once the search has run for as long as its spec took to load", 400, 1],
+  ])("%s", async (_title, last, launches) => {
+    let launchCount = 0;
+    let now = 0;
+    const result = await checkWithClock(
+      {
+        source: `---- MODULE Counters ----
+EXTENDS Integers, TLC
+VARIABLES x, y
+ASSUME PrintT("loading")
+Init == x = 0 /\\ y = 0
+Next == \\/ x < ${last} /\\ x' = x + 1 /\\ y' = y
+        \\/ y < 1 /\\ y' = y + 1 /\\ x' = x
+====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onPrint: () => {
+          now += 1000;
+        },
+        getWorkerProgram: encodeWorkerModules([]),
+        maxSetSize: INTERPRETED_SET_SIZE,
+        workers: 2,
+        shouldDeferWorkers: true,
+        successorWorkers: {
+          launch: () => {
+            launchCount++;
+            return undefined;
+          },
+          encodeValues: successorWorkerLauncher.encodeValues,
+        },
+      },
+      { now: () => (now += 10) },
+    );
+    expect([result.status, result.distinctStates, launchCount]).toEqual([
+      "success",
+      2 * (last + 1),
+      launches,
+    ]);
+  });
+
+  it("is the default only for a large program", () => {
     expect(checkWorkers("grid.ts", []).stdout).toContain(" with 1 worker on ");
   });
 });

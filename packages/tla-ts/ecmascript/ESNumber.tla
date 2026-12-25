@@ -1588,13 +1588,14 @@ NumExponentiate(base, exponent) ==
 MaxSafeInteger == MkNum("fin", FALSE, 0, BNSub(BNPow2(53), <<1>>), 0)
 
 NumToIntegerOrInfinity(x) ==
-  CASE x.k = "nan" \/ NumIsZero(x) -> PosZero
+  CASE x.k = "int" -> x
+    [] x.k \in {"nan", "nzero"} -> PosZero
     [] OTHER -> LET truncated == MathTrunc(x)
                 IN IF truncated.k = "nzero" THEN PosZero ELSE truncated
 
 \* NumToLength: NumToIntegerOrInfinity clamped to 0..2^53-1.
 NumToLength(x) ==
-  IF x.k = "int" THEN IF x.i = 0 \/ x.neg THEN PosZero ELSE x
+  IF x.k = "int" THEN IF x.neg THEN PosZero ELSE x
   ELSE LET length == NumToIntegerOrInfinity(x)
        IN CASE length.neg \/ NumIsZero(length) -> PosZero
             [] NumCompare(length, MaxSafeInteger) > 0 -> MaxSafeInteger

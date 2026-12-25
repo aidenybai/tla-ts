@@ -593,7 +593,7 @@ export const run = (n: number) => {
     summary:
       "With both components set to `1e200`, `logHypot` returned infinity instead of about `460.864`. Even after the function halved each component, squaring it overflowed.",
     workload:
-      "Set both components to `10^(32n)`. Take the real part of the natural logarithm, convert it to base ten and round. Use zero to flag a nonfinite result.",
+      'Set both components to `10^(32n)`. Take the real part of the natural logarithm, convert it to base ten and round. Use zero to flag a nonfinite result. The test runner adds `export default Complex` to its local copy of `src/complex.js`. To run the example with the npm release, use `import Complex from "complex.js"`.',
     calculation:
       "The magnitude equals the component times the square root of two. Its decimal logarithm adds about 0.15 to `32n`, so rounding gives `32n`.",
     unit: "rounded decimal exponent",
@@ -1008,12 +1008,12 @@ export const run = (n: number) => {
     line: 116,
     title: "A gradient ignored a midpoint hint at zero",
     summary:
-      "With a midpoint hint of `0`, a gradient from black to white produces gray at interior samples that should be white. The lookup treats `0` as a missing hint and falls back to the global easing function.",
+      "Halfway from black to white, a gradient with a midpoint hint of zero returned a red channel of `0.5`. The equivalent easing function returned `1`.",
     workload:
-      "Interpolate from black to white with the number zero between the stops. Sample at `n / 10` and report the brightness in tenths.",
+      "Sample a black-to-white gradient with a zero midpoint hint at positions `0.1` through `0.8`. Multiply the red channel by ten and round to the nearest integer.",
     calculation:
-      "With the midpoint at the start, `easingMidpoint` returns `1` at every positive position. All samples lie strictly inside the segment, so each should be white.",
-    unit: "brightness in tenths",
+      "Culori documents [two ways to set the midpoint](https://github.com/danburzo/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L569-L582). At zero, [the easing function](https://github.com/danburzo/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/src/easing/midpoint.js#L1-L3) returns `1` at every interior sample. That gives a red channel of `1`, or ten tenths.",
+    unit: "red channel in tenths",
     example: `import { interpolate } from "./package/src/index.js";
 
 export const run = (n: number) => Math.round(10 * interpolate(["black", 0, "white"])(n / 10).r);`,
@@ -1030,20 +1030,9 @@ export const run = (n: number) => Math.round(10 * interpolate(["black", 0, "whit
       [7, 10],
       [8, 10],
     ],
-    fix: "Fall back to the global easing function only when the local hint is absent. Pass a numeric zero to the midpoint calculation.",
-    patch: `diff --git a/src/interpolate/interpolate.js b/src/interpolate/interpolate.js
---- a/src/interpolate/interpolate.js
-+++ b/src/interpolate/interpolate.js
-@@ -113,7 +113,7 @@ const interpolate_fn = (colors, mode = 'rgb', overrides, premap) => {
- \t\tlet P = (t - start) / delta;
-\x20
- \t\t// use either the local easing, or the global easing, if any
--		let fn = fns[idx] || fns[0];
-+		let fn = fns[idx] ?? fns[0];
- \t\tif (fn !== undefined) {
- \t\t\tif (isnum(fn)) {
- \t\t\t\tfn = easingMidpoint((fn - start) / delta);
-`,
+    fix: "The lookup treated zero as a missing hint. Check for zero before falling back to the global easing function. This keeps the code compatible with [Node 12.20](https://github.com/danburzo/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/package.json#L86-L88), which cannot parse `??`.",
+    patch:
+      "diff --git a/src/interpolate/interpolate.js b/src/interpolate/interpolate.js\n--- a/src/interpolate/interpolate.js\n+++ b/src/interpolate/interpolate.js\n@@ -113,7 +113,7 @@ const interpolate_fn = (colors, mode = 'rgb', overrides, premap) => {\n \t\tlet P = (t - start) / delta;\n \n \t\t// use either the local easing, or the global easing, if any\n-\t\tlet fn = fns[idx] || fns[0];\n+\t\tlet fn = fns[idx] === 0 ? 0 : fns[idx] || fns[0];\n \t\tif (fn !== undefined) {\n \t\t\tif (isnum(fn)) {\n \t\t\t\tfn = easingMidpoint((fn - start) / delta);\ndiff --git a/test/midpoint-zero.test.js b/test/midpoint-zero.test.js\nnew file mode 100644\n--- /dev/null\n+++ b/test/midpoint-zero.test.js\n@@ -0,0 +1,29 @@\n+import test from 'node:test';\n+import assert from 'node:assert/strict';\n+import { easingMidpoint, interpolate } from '../src/index.js';\n+\n+test('zero and an explicit zero midpoint give the same gradient', () => {\n+\tconst numeric = interpolate(['black', 0, 'white']);\n+\tconst explicit = interpolate(['black', easingMidpoint(0), 'white']);\n+\tfor (let i = 0; i <= 10; i++) {\n+\t\tassert.deepEqual(numeric(i / 10), explicit(i / 10));\n+\t}\n+});\n+\n+test('a zero hint overrides a global easing only on its own segment', () => {\n+\tconst global = t => t * t;\n+\tconst numeric = interpolate([global, 'black', 0, 'white', 'black']);\n+\tconst explicit = interpolate([\n+\t\tglobal, 'black', easingMidpoint(0), 'white', 'black'\n+\t]);\n+\tfor (const t of [0, 0.25, 0.5, 0.75, 1]) {\n+\t\tassert.deepEqual(numeric(t), explicit(t));\n+\t}\n+});\n+\n+test('a positive midpoint and a missing hint keep their original meaning', () => {\n+\tconst shifted = interpolate(['black', 0.25, 'white']);\n+\tconst linear = interpolate(['black', 'white']);\n+\tassert.equal(shifted(0.25).r, 0.5);\n+\tassert.equal(linear(0.25).r, 0.25);\n+});\n",
   },
   {
     kind: "correctness",
@@ -2665,19 +2654,9 @@ export const run = (n: number) => {
       [3, 0],
       [3, 0],
     ],
-    fix: "Check the date and both endpoints before comparing them. The existing comparison still handles reversed bounds and all four choices of open and closed ends.",
-    patch: `diff --git a/src/plugin/isBetween/index.js b/src/plugin/isBetween/index.js
---- a/src/plugin/isBetween/index.js
-+++ b/src/plugin/isBetween/index.js
-@@ -2,6 +2,7 @@ export default (o, c, d) => {
-   c.prototype.isBetween = function (a, b, u, i) {
-     const dA = d(a)
-     const dB = d(b)
-+    if (!this.isValid() || !dA.isValid() || !dB.isValid()) return false
-     i = i || '()'
-     const dAi = i[0] === '('
-     const dBi = i[1] === ')'
-`,
+    fix: "Check the date and both endpoints before comparing them. The existing comparison still handles reversed bounds and all four choices of open and closed ends. [Issue 2097](https://github.com/iamkun/dayjs/issues/2097) reports the invalid date. This patch combines the endpoint checks from [pull request 1578](https://github.com/iamkun/dayjs/pull/1578) with the check on the date being tested from [pull request 3130](https://github.com/iamkun/dayjs/pull/3130). The test covers all three positions, both endpoint orders and all four boundary settings. The example uses explicit `null`. Omitting a date instead asks Day.js for the current time.",
+    patch:
+      "diff --git a/src/plugin/isBetween/index.js b/src/plugin/isBetween/index.js\n--- a/src/plugin/isBetween/index.js\n+++ b/src/plugin/isBetween/index.js\n@@ -2,6 +2,7 @@ export default (o, c, d) => {\n   c.prototype.isBetween = function (a, b, u, i) {\n     const dA = d(a)\n     const dB = d(b)\n+    if (!this.isValid() || !dA.isValid() || !dB.isValid()) return false\n     i = i || '()'\n     const dAi = i[0] === '('\n     const dBi = i[1] === ')'\ndiff --git a/test/plugin/isBetween.test.js b/test/plugin/isBetween.test.js\n--- a/test/plugin/isBetween.test.js\n+++ b/test/plugin/isBetween.test.js\n@@ -686,3 +686,17 @@\n \n   expect(+m).toEqual(+mCopy, 'isBetween second should not change moment')\n })\n+\n+it('rejects an invalid date in any position and keeps valid intervals', () => {\n+  const middle = dayjs(1)\n+  const intervals = [[0, 2], [2, 0]]\n+  const bounds = ['()', '[]', '(]', '[)']\n+  intervals.forEach(([a, b]) => {\n+    bounds.forEach((mode) => {\n+      expect(dayjs(null).isBetween(a, b, 'millisecond', mode)).toBe(false)\n+      expect(middle.isBetween(null, b, 'millisecond', mode)).toBe(false)\n+      expect(middle.isBetween(a, null, 'millisecond', mode)).toBe(false)\n+      expect(middle.isBetween(a, b, 'millisecond', mode)).toBe(true)\n+    })\n+  })\n+})\n",
   },
   {
     kind: "correctness",
@@ -6236,7 +6215,7 @@ export const run = (n: number) => Heap.nsmallest(n, []).length;`,
       [0, 0],
       [0, 0],
     ],
-    fix: "Initialize the selection with the first available element. Return an empty container if the input has no elements. Apply the same rule when selecting the largest value and preserve typed array output.",
+    fix: "For a one-item selection, start with the first value the input provides. Empty arrays and sets return an empty array. Empty typed arrays keep their type. The same rule applies to the largest value. An empty string still throws in both versions.",
     patch: `diff --git a/heap.js b/heap.js
 --- a/heap.js
 +++ b/heap.js
@@ -6565,7 +6544,7 @@ export const run = (n: number) => toggle(Array.from({ length: n + 1 }, (_, index
       [8, 7],
       [9, 8],
     ],
-    fix: "Treat only `null` and `undefined` as missing. Use a boolean membership test to distinguish a matching zero from an absent item.",
+    fix: "Treat only `null` and `undefined` as missing. Use `some` to check whether the list contains a match. This lets `toggle` remove a matching zero. The default comparison uses `===`, so `NaN` never matches itself. With the patch, `toggle([NaN], NaN)` appends a second `NaN`.",
     patch: `diff --git a/src/array.ts b/src/array.ts
 --- a/src/array.ts
 +++ b/src/array.ts
@@ -8343,7 +8322,7 @@ export const run = (n: number) => {
       [7, 0],
       [8, 0],
     ],
-    fix: "Reuse the original position when a key repeats. Only the last value enters the reactive array, and the first insertion still determines the key's position.",
+    fix: "Reuse the original position when a key repeats. Only the last value enters the reactive array, and the first insertion still determines the key’s position. With `unstable_enableOp` enabled, the storage index in a notification can change. For keys `a`, `b`, `a`, the last value for `a` moves from index 2 to index 0.",
     patch: `diff --git a/src/vanilla/utils/proxyMap.ts b/src/vanilla/utils/proxyMap.ts
 --- a/src/vanilla/utils/proxyMap.ts
 +++ b/src/vanilla/utils/proxyMap.ts

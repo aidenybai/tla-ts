@@ -15,6 +15,7 @@ import {
 } from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import { HOOKS } from "./library";
+import { UNNAMED_STOP } from "./stop";
 import {
   areModuleUnitsEnabled,
   type CompiledFileUnit,
@@ -89,6 +90,7 @@ import { getOriginalText } from "./javascript-syntax";
 import { getInferredNames, getLiteralKey, type UnitFunction } from "./inferred-names";
 import {
   type AgentEntry,
+  type CompiledEvals,
   type EvalEntry,
   type EvalSources,
   type FunctionEntry,
@@ -103,6 +105,7 @@ const {
   isArrayLiteralExpression,
   isArrowFunction,
   isAsExpression,
+  isAwaitExpression,
   isBinaryExpression,
   isBindingElement,
   isBlock,
@@ -121,11 +124,13 @@ const {
   isContinueStatement,
   isDebuggerStatement,
   isDefaultClause,
+  isDeleteExpression,
   isDoStatement,
   isElementAccessExpression,
   isEmptyStatement,
   isExportAssignment,
   isExportDeclaration,
+  isExpression,
   isExpressionStatement,
   isForInStatement,
   isForOfStatement,
@@ -154,6 +159,7 @@ const {
   isOmittedExpression,
   isParameter,
   isParenthesizedExpression,
+  isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPrivateIdentifier,
   isPropertyAccessExpression,
@@ -170,15 +176,19 @@ const {
   isStringLiteral,
   isSwitchStatement,
   isTaggedTemplateExpression,
+  isTemplateExpression,
+  isTemplateSpan,
   isThrowStatement,
   isTryStatement,
   isTypeAssertionExpression,
+  isTypeOfExpression,
   isVariableDeclaration,
   isVariableDeclarationList,
   isVariableStatement,
   isVoidExpression,
   isWhileStatement,
   isWithStatement,
+  isYieldExpression,
 } = ts;
 
 const SK = ts.SyntaxKind;
@@ -359,7 +369,7 @@ export interface ProgramRegion {
 interface SpecializedProgram {
   definitions: CodeDefinition[];
   definitionFiles: number[];
-  evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
+  evals: CompiledEvals | undefined;
   agents: AgentEntry[];
   regions: ProgramRegion[];
   loopNames: string[];
@@ -1063,61 +1073,293 @@ const isPlainBinary = (node: ts.BinaryExpression) =>
   node.operatorToken.kind !== SK.CommaToken &&
   (node.operatorToken.kind < SK.FirstAssignment || node.operatorToken.kind > SK.LastAssignment);
 
+const hasOptionalChain = (node: ts.Expression): boolean =>
+  (isPropertyAccessExpression(node) || isElementAccessExpression(node) || isCallExpression(node)) &&
+  (node.questionDotToken !== undefined || hasOptionalChain(node.expression));
+
+const hasCallInChain = (node: ts.Expression): boolean =>
+  isPropertyAccessExpression(node) || isElementAccessExpression(node)
+    ? hasCallInChain(node.expression)
+    : isCallExpression(node) || isTaggedTemplateExpression(node);
+
+const isTypeWrapper = (
+  node: ts.Node,
+): node is ts.AsExpression | ts.SatisfiesExpression | ts.NonNullExpression | ts.TypeAssertion =>
+  isAsExpression(node) ||
+  isSatisfiesExpression(node) ||
+  isNonNullExpression(node) ||
+  isTypeAssertionExpression(node);
+
+const getUnwrapped = (node: ts.Expression): ts.Expression =>
+  isParenthesizedExpression(node) || isTypeWrapper(node) ? getUnwrapped(node.expression) : node;
+
+const COMPARISON_OPERATORS: readonly ts.SyntaxKind[] = [
+  SK.EqualsEqualsToken,
+  SK.EqualsEqualsEqualsToken,
+  SK.ExclamationEqualsToken,
+  SK.ExclamationEqualsEqualsToken,
+  SK.LessThanToken,
+  SK.LessThanEqualsToken,
+  SK.GreaterThanToken,
+  SK.GreaterThanEqualsToken,
+  SK.InstanceOfKeyword,
+  SK.InKeyword,
+];
+
+const getExpressionOffset = (
+  node: ts.Expression,
+  sourceFile?: ts.SourceFile,
+): number | undefined => {
+  if (isParenthesizedExpression(node) || isTypeWrapper(node)) {
+    return getExpressionOffset(getUnwrapped(node), sourceFile);
+  }
+  if (hasOptionalChain(node)) return undefined;
+  if (isPropertyAccessExpression(node)) {
+    return hasCallInChain(node.expression)
+      ? node
+          .getChildren(sourceFile)
+          .find((child) => child.kind === SK.DotToken)
+          ?.getStart(sourceFile)
+      : node.name.getStart(sourceFile);
+  }
+  if (isElementAccessExpression(node)) {
+    return node
+      .getChildren(sourceFile)
+      .find((child) => child.kind === SK.OpenBracketToken)
+      ?.getStart(sourceFile);
+  }
+  if (isCallExpression(node)) return getCallOffset(node, sourceFile);
+  if (isTaggedTemplateExpression(node)) return node.template.getStart(sourceFile);
+  if (isPostfixUnaryExpression(node)) return node.operand.end;
+  if (isPrefixUnaryExpression(node) && isUpdate(node)) return node.operand.getStart(sourceFile);
+  if (isBinaryExpression(node)) {
+    const operator = node.operatorToken.kind;
+    const getLeft = (inner: ts.BinaryExpression) =>
+      operator === SK.CommaToken || operator === SK.QuestionQuestionToken
+        ? inner.left
+        : getUnwrapped(inner.left);
+    let first = getLeft(node);
+    const isChain = isBinaryExpression(first) && first.operatorToken.kind === operator;
+    while (isBinaryExpression(first) && first.operatorToken.kind === operator) {
+      first = getLeft(first);
+    }
+    if (isChain && !COMPARISON_OPERATORS.includes(operator)) {
+      return getExpressionOffset(first, sourceFile);
+    }
+    return operator === SK.CommaToken || operator === SK.QuestionQuestionToken
+      ? node.right.getStart(sourceFile)
+      : node.operatorToken.getStart(sourceFile);
+  }
+  return node.getStart(sourceFile);
+};
+
+const LOGICAL_OPERATORS: readonly ts.SyntaxKind[] = [
+  SK.AmpersandAmpersandToken,
+  SK.BarBarToken,
+  SK.QuestionQuestionToken,
+];
+
+const isLogical = (node: ts.BinaryExpression) =>
+  LOGICAL_OPERATORS.includes(node.operatorToken.kind);
+
+const CONSTANT_KINDS: readonly ts.SyntaxKind[] = [
+  SK.TrueKeyword,
+  SK.FalseKeyword,
+  SK.NullKeyword,
+  SK.NumericLiteral,
+  SK.StringLiteral,
+];
+
+const isConstant = (node: ts.Expression): boolean =>
+  isParenthesizedExpression(node)
+    ? isConstant(node.expression)
+    : CONSTANT_KINDS.includes(node.kind);
+
+const isReferenceWithBase = (node: ts.Expression) =>
+  isPropertyAccessExpression(node) || isElementAccessExpression(node);
+
+const isUpdate = (node: ts.PrefixUnaryExpression) =>
+  node.operator === SK.PlusPlusToken || node.operator === SK.MinusMinusToken;
+
 const isEvaluatedFirst = (parent: ts.Node, child: ts.Node) =>
+  isTypeWrapper(parent) ||
+  isParenthesizedExpression(parent) ||
+  isPrefixUnaryExpression(parent) ||
+  isPostfixUnaryExpression(parent) ||
+  isTypeOfExpression(parent) ||
+  isVoidExpression(parent) ||
+  isDeleteExpression(parent) ||
+  isAwaitExpression(parent) ||
+  isYieldExpression(parent) ||
+  isTemplateSpan(parent) ||
+  isSpreadElement(parent) ||
   ((isPropertyAccessExpression(parent) ||
     isElementAccessExpression(parent) ||
     isCallExpression(parent) ||
-    isNewExpression(parent) ||
-    isParenthesizedExpression(parent) ||
-    isNonNullExpression(parent) ||
-    isAsExpression(parent) ||
-    isSatisfiesExpression(parent) ||
-    isTypeAssertionExpression(parent) ||
-    isVoidExpression(parent)) &&
+    isNewExpression(parent)) &&
     parent.expression === child) ||
   (isTaggedTemplateExpression(parent) && parent.tag === child) ||
   (isConditionalExpression(parent) && parent.condition === child) ||
-  (isBinaryExpression(parent) && isPlainBinary(parent) && parent.left === child) ||
-  (isPrefixUnaryExpression(parent) &&
-    [SK.MinusToken, SK.PlusToken, SK.ExclamationToken, SK.TildeToken].includes(parent.operator));
+  (isBinaryExpression(parent) &&
+    (parent.operatorToken.kind === SK.EqualsToken
+      ? parent.right === child && !isReferenceWithBase(parent.left)
+      : parent.left === child)) ||
+  (isTemplateExpression(parent) && parent.head.text === "" && parent.templateSpans[0] === child) ||
+  (isArrayLiteralExpression(parent) && isSpreadElement(child) && parent.elements[0] === child) ||
+  (isSpreadAssignment(parent) && parent.parent.properties[0] === parent) ||
+  (isObjectLiteralExpression(parent) &&
+    isSpreadAssignment(child) &&
+    parent.properties[0] === child);
 
-const isEvaluatedAfterLoad = (parent: ts.Node, child: ts.Node) =>
-  ((isCallExpression(parent) || isNewExpression(parent)) &&
-    parent.arguments?.some((argument) => argument === child) === true) ||
-  (isElementAccessExpression(parent) && parent.argumentExpression === child) ||
-  (isBinaryExpression(parent) && isPlainBinary(parent) && parent.right === child) ||
-  (isConditionalExpression(parent) && (parent.whenTrue === child || parent.whenFalse === child)) ||
-  (isArrayLiteralExpression(parent) && parent.elements.some((element) => element === child));
+const getUnplacedUse = (node: ts.Identifier) => {
+  let child: ts.Node = node;
+  while (isParenthesizedExpression(child.parent) || isTypeWrapper(child.parent)) {
+    child = child.parent;
+  }
+  const parent = child.parent;
+  const isUnplaced =
+    (isCallExpression(parent) && parent.expression === child) ||
+    (isTaggedTemplateExpression(parent) && parent.tag === child) ||
+    isPostfixUnaryExpression(parent) ||
+    (isPrefixUnaryExpression(parent) && isUpdate(parent)) ||
+    (isBinaryExpression(parent) &&
+      parent.left === child &&
+      !isPlainBinary(parent) &&
+      parent.operatorToken.kind !== SK.CommaToken);
+  return isUnplaced ? parent : undefined;
+};
+
+const getEarlierParts = (parent: ts.Node, child: ts.Node): readonly ts.Expression[] | undefined => {
+  if (!isExpression(child)) return undefined;
+  if (isCallExpression(parent) || isNewExpression(parent)) {
+    const position = parent.arguments?.indexOf(child) ?? -1;
+    return position === -1
+      ? undefined
+      : [...(parent.arguments ?? []).slice(0, position).toReversed(), parent.expression];
+  }
+  if (isArrayLiteralExpression(parent)) {
+    return parent.elements.slice(0, parent.elements.indexOf(child)).toReversed();
+  }
+  if (isElementAccessExpression(parent)) return [parent.expression];
+  if (isConditionalExpression(parent)) return [parent.condition];
+  if (!isBinaryExpression(parent)) return undefined;
+  if (isPropertyAccessExpression(parent.left) && !isPlainBinary(parent)) {
+    return parent.operatorToken.kind === SK.EqualsToken ? [parent.left.expression] : undefined;
+  }
+  return isElementAccessExpression(parent.left) && !isPlainBinary(parent)
+    ? undefined
+    : [parent.left];
+};
+
+const isAfterConstant = (parent: ts.Node, child: ts.Node) =>
+  (isConditionalExpression(parent) && parent.condition !== child && isConstant(parent.condition)) ||
+  (isBinaryExpression(parent) && isLogical(parent) && isConstant(parent.left));
+
+const isTestedOperand = (parent: ts.BinaryExpression, node: ts.Node) => {
+  const operator = parent.operatorToken.kind;
+  return operator === SK.QuestionQuestionToken
+    ? parent.right === node ||
+        (isBinaryExpression(node) && node.operatorToken.kind === SK.QuestionQuestionToken)
+    : isLogical(parent) || (operator === SK.CommaToken && parent.right === node);
+};
+
+const isTested = (node: ts.Node): boolean => {
+  const parent = node.parent;
+  if (isIfStatement(parent) || isWhileStatement(parent) || isDoStatement(parent)) {
+    return parent.expression === node;
+  }
+  if (isForStatement(parent) || isConditionalExpression(parent)) return parent.condition === node;
+  return (
+    (isParenthesizedExpression(parent) ||
+      isTypeWrapper(parent) ||
+      (isPrefixUnaryExpression(parent) && parent.operator === SK.ExclamationToken) ||
+      (isBinaryExpression(parent) && isTestedOperand(parent, node))) &&
+    isTested(parent)
+  );
+};
+
+const getPendingOffset = (parent: ts.Node, child: ts.Node, sourceFile?: ts.SourceFile) => {
+  if (
+    isExpressionStatement(parent) ||
+    isReturnStatement(parent) ||
+    isThrowStatement(parent) ||
+    ((isIfStatement(parent) || isSwitchStatement(parent) || isWithStatement(parent)) &&
+      parent.expression === child)
+  ) {
+    return { offset: parent.getStart(sourceFile) };
+  }
+  if (isVariableDeclaration(parent) && parent.initializer === child) {
+    return { offset: child.getStart(sourceFile) };
+  }
+  if (
+    ((isWhileStatement(parent) ||
+      isDoStatement(parent) ||
+      isForOfStatement(parent) ||
+      isForInStatement(parent)) &&
+      parent.expression === child) ||
+    (isForStatement(parent) && (parent.condition === child || parent.incrementor === child)) ||
+    (isArrowFunction(parent) && parent.body === child) ||
+    (isPropertyDeclaration(parent) && parent.initializer === child) ||
+    (isComputedPropertyName(parent) && isClassLike(parent.parent.parent)) ||
+    (isBinaryExpression(parent) &&
+      parent.operatorToken.kind === SK.CommaToken &&
+      parent.right === child)
+  ) {
+    return { offset: isExpression(child) ? getExpressionOffset(child, sourceFile) : undefined };
+  }
+  return undefined;
+};
 
 // V8 gives a statement's position to its first bytecode, so a load that starts a statement throws there.
 const getIdentifierOffset = (node: ts.Identifier, sourceFile?: ts.SourceFile) => {
+  const use = getUnplacedUse(node);
+  const isUnplaced = use !== undefined;
+  let hasEarlierName = false;
+  let template: ts.TemplateExpression | undefined;
   for (let child: ts.Node = node; ; child = child.parent) {
     const parent = child.parent;
-    if (
-      isExpressionStatement(parent) ||
-      isReturnStatement(parent) ||
-      isThrowStatement(parent) ||
-      ((isIfStatement(parent) || isSwitchStatement(parent)) && parent.expression === child)
-    ) {
-      return parent.getStart(sourceFile);
+    const pending = getPendingOffset(parent, child, sourceFile);
+    if (pending !== undefined) return pending.offset;
+    if (isTemplateExpression(parent)) template ??= parent;
+    if (isEvaluatedFirst(parent, child)) continue;
+    if (isAfterConstant(parent, child)) {
+      if (!isBinaryExpression(parent) || !isTested(parent)) continue;
+      if (!isUnplaced) return node.getStart(sourceFile);
+      if (isExpression(child) && getUnwrapped(child) === use) continue;
+      return undefined;
     }
-    if (
-      (isVariableDeclaration(parent) &&
-        isIdentifier(parent.name) &&
-        parent.initializer === child) ||
-      ((isWhileStatement(parent) || isDoStatement(parent) || isForOfStatement(parent)) &&
-        parent.expression === child) ||
-      (isForStatement(parent) && parent.condition === child)
-    ) {
-      return child.getStart(sourceFile);
+    if (!isUnplaced) return node.getStart(sourceFile);
+    if (parent === template && template.templateSpans[0] === child && !hasEarlierName) continue;
+    if (hasEarlierName) return undefined;
+    if (template !== undefined) {
+      return parent === template ? undefined : template.getStart(sourceFile);
     }
-    if (isArrowFunction(parent) && parent.body === child) {
-      let body = parent.body;
-      while (isParenthesizedExpression(body)) body = body.expression;
-      return body.getStart(sourceFile);
+    if (isPropertyAssignment(parent) && parent.initializer === child) {
+      return getExpressionOffset(parent.initializer, sourceFile);
     }
-    if (isEvaluatedAfterLoad(parent, child)) return node.getStart(sourceFile);
-    if (!isEvaluatedFirst(parent, child)) return undefined;
+    if (isSpreadAssignment(parent)) return getExpressionOffset(parent.expression, sourceFile);
+    if (isArrayLiteralExpression(parent) && isSpreadElement(child)) {
+      return getExpressionOffset(child.expression, sourceFile);
+    }
+    const earlier = getEarlierParts(parent, child);
+    if (earlier === undefined) return undefined;
+    for (const [position, part] of earlier.entries()) {
+      if (isConstant(part) || isOmittedExpression(part)) continue;
+      if (
+        isIdentifier(part) &&
+        position === earlier.length - 1 &&
+        !isArrayLiteralExpression(parent)
+      ) {
+        hasEarlierName = !isCallExpression(parent);
+        continue;
+      }
+      return isCallExpression(parent) &&
+        part === parent.expression &&
+        isPropertyAccessExpression(part) &&
+        !hasOptionalChain(part)
+        ? getExpressionOffset(part, sourceFile)
+        : undefined;
+    }
   }
 };
 
@@ -1257,6 +1499,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 
 interface SpecializeOptions {
   hasFrameLocals: boolean;
+  isNamed: boolean;
   getNativePath: (path: string) => string;
 }
 
@@ -1594,7 +1837,7 @@ export const specialize = (
   const sourceRanks = fileIds
     .map((_id, index) => index)
     .toSorted((left, right) => fileIds[left] - fileIds[right]);
-  const unitsEnabled = areModuleUnitsEnabled();
+  const unitsEnabled = areModuleUnitsEnabled() && !options.isNamed;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -4865,7 +5108,8 @@ export const specialize = (
       return chain(steps, getEvaluation(functions.length > 0 ? "fs" : functionState, "bodyCtx"));
     };
     const key = getFunctionKey(node, escapingView, activeRecorder?.recordEscaping);
-    const isUnnamed = key !== undefined && getOccurrences(key) <= 1 && !internalKeys.has(key);
+    const isUnnamed =
+      !options.isNamed && key !== undefined && getOccurrences(key) <= 1 && !internalKeys.has(key);
     if (key !== undefined && activeRecorder !== undefined) {
       activeRecorder.recordOccurrence(key, isUnnamed);
     }
@@ -4974,7 +5218,7 @@ export const specialize = (
       return chain(steps, getEvaluation(functions.length === 0 ? "s" : "fs", "bodyCtx"));
     };
     const run = isUnnamed
-      ? getUnreachable("tla-ts can't call a function that its script names nowhere else")
+      ? getUnreachable(UNNAMED_STOP)
       : isFramed
         ? getFramedSteps()
         : isPlain && slotCount === 0
@@ -6205,38 +6449,55 @@ export const specialize = (
             body("bound.s", applyStatic1(TEXT_VAL, "bound")),
           ])
         : body("bound.s", applyStatic1(TEXT_VAL, "bound"));
-    const next = apply("Call", ["s", "it.next", "it.iterator", tuple([])]);
+    const bindThen = (rest: CodeNode) =>
+      checked("bound", bind, rest, apply("ForInOfClose", ["loop", "it", "bound"]));
+    const iterate = apply("ForInOfStatementThen", ["ctx", "loop", "it", "v", iterated]);
     loops[id - 1].body = letIn(
       [defineOperator("it", [], "loop.it")],
-      chain(
-        [
-          (rest) =>
-            checked(
-              "r",
-              isAwait ? apply("AwaitThen", [next]) : next,
-              ifThen(
-                apply("~", [apply("IsObject", [applyStatic1(TEXT_VAL, "r")])]),
-                apply("IteratorResultError", ["r.s", applyStatic1(TEXT_VAL, "r")]),
-                rest,
-              ),
-            ),
-          (rest) =>
-            checked(
-              "done",
-              apply("IteratorComplete", ["r.s", applyStatic1(TEXT_VAL, "r")]),
-              ifThen(applyStatic1(TEXT_VAL, "done"), applyStatic2(TEXT_OK, "done.s", "v"), rest),
-            ),
-          (rest) =>
-            checked(
-              "value",
-              apply("Get", ["done.s", applyStatic1(TEXT_VAL, "r"), apply("SV", [string("value")])]),
-              rest,
-            ),
-          (rest) => checked("bound", bind, rest, apply("ForInOfClose", ["loop", "it", "bound"])),
-        ],
-        apply("ForInOfStatementThen", ["ctx", "loop", "it", "v", iterated]),
-        4,
-      ),
+      isAwait
+        ? chain(
+            [
+              (rest) =>
+                checked(
+                  "r",
+                  apply("AwaitThen", [apply("Call", ["s", "it.next", "it.iterator", tuple([])])]),
+                  ifThen(
+                    apply("~", [apply("IsObject", [applyStatic1(TEXT_VAL, "r")])]),
+                    apply("IteratorResultError", ["r.s", applyStatic1(TEXT_VAL, "r")]),
+                    rest,
+                  ),
+                ),
+              (rest) =>
+                checked(
+                  "done",
+                  apply("IteratorComplete", ["r.s", applyStatic1(TEXT_VAL, "r")]),
+                  ifThen(
+                    applyStatic1(TEXT_VAL, "done"),
+                    applyStatic2(TEXT_OK, "done.s", "v"),
+                    rest,
+                  ),
+                ),
+              (rest) =>
+                checked(
+                  "value",
+                  apply("Get", [
+                    "done.s",
+                    applyStatic1(TEXT_VAL, "r"),
+                    apply("SV", [string("value")]),
+                  ]),
+                  rest,
+                ),
+              bindThen,
+            ],
+            iterate,
+            4,
+          )
+        : checked(
+            "value",
+            apply("IteratorNextForBinding", ["s", "it"]),
+            ifThen("value.it.done", applyStatic2(TEXT_OK, "value.s", "v"), bindThen(iterate)),
+            apply("IteratorEndThen", ["value"]),
+          ),
     );
     const expression = value(node.expression, scope);
     const innerInitialized =
@@ -7818,6 +8079,7 @@ export const specialize = (
       : entry.kind === "commonjs"
         ? apply("RequireFile", ["s", numeral(fileIds[0]), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
+  const evalTemplateStart = templates.length;
   const evalEntries = evals.sources.map((source): EvalEntry => {
     if (source.kind !== "parsed") return source;
     setCurrentSourceFile(source.sourceFile);
@@ -8030,7 +8292,13 @@ export const specialize = (
     prefixOperandSize,
     prefixTextCount,
     prefixFileMask,
-    evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
+    evals: evals.hasCalls
+      ? {
+          entries: evalEntries,
+          functions: functionEntries,
+          hasTemplates: templates.length > evalTemplateStart,
+        }
+      : undefined,
     agents: agentEntries,
     regions,
     loopNames: loops.map((innerLoop) => `Loop${innerLoop.suffix}`),

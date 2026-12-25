@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
@@ -127,10 +127,10 @@ const runTscOutput = (directory: string) => {
   );
   if (project === undefined) throw new Error("no project");
   expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
-  const shown = getExit(runNode(directory, "out/main.js")).map((part) =>
+  const shown = getWarnedExit(runNode(directory, "out/main.js")).map((part) =>
     typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
   );
-  return [shown, getExit(runCli(directory, ["main.ts"]))];
+  return [shown, getWarnedExit(runCli(directory, ["main.ts"]))];
 };
 
 describe("the CLI with TypeScript files", () => {
@@ -929,18 +929,21 @@ registerHooks({
   describe("compiles TypeScript that Node can't strip as tsc does, where the project allows it", () => {
     const getSource = (expected: string) =>
       `enum Color {\n    Red,\n    Green = 4,\n    Blue\n}\nnamespace Shapes {\n    export const sides = 3;\n}\nclass Point {\n    constructor(public x: number, private readonly y: number) { }\n    sum() {\n        return this.x + this.y;\n    }\n}\nconst total = Color.Blue + Shapes.sides + new Point(1, 2).sum();\nif (total !== ${expected}) {\n    throw new Error("total " + total);\n}\nexport {};\n`;
-    const write = (expected: string, options: string) => {
+    const write = (expected: string, options: string, manifest: string) => {
       const directory = join(copyFixtures("passing"), "app");
       mkdirSync(directory);
-      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(join(directory, "package.json"), manifest);
       writeFileSync(
         join(directory, "tsconfig.json"),
-        `{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "outDir": "out"${options} } }\n`,
+        `{ "compilerOptions": { "target": "esnext", "strict": true, "outDir": "out", ${options} } }\n`,
       );
       writeFileSync(join(directory, "main.ts"), getSource(expected));
       return directory;
     };
-    const getRun = (expected: string) => runTscOutput(write(expected, ""));
+    const getRun = (expected: string) =>
+      runTscOutput(write(expected, '"module": "nodenext"', '{ "type": "module" }\n'));
+    const getTypelessRun = (expected: string) =>
+      runTscOutput(write(expected, '"module": "esnext", "moduleResolution": "bundler"', "{}\n"));
 
     it("agrees with Node running tsc's output", () => {
       const [node, cli] = getRun("11");
@@ -955,8 +958,26 @@ registerHooks({
       expect(cli).toEqual(node);
     });
 
+    it("agrees with Node where package.json names no type", () => {
+      const [node, cli] = getTypelessRun("11");
+      expect(node[0]).toBe(0);
+      expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result where package.json names no type", () => {
+      const [node, cli] = getTypelessRun("12");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: total 11");
+      expect(cli).toEqual(node);
+    });
+
     it("stops as Node does where the project sets erasableSyntaxOnly", () => {
-      const directory = write("11", ', "erasableSyntaxOnly": true');
+      const directory = write(
+        "11",
+        '"module": "nodenext", "erasableSyntaxOnly": true',
+        '{ "type": "module" }\n',
+      );
       expect(runNode(directory, "main.ts").stderr).toContain(
         "TypeScript enum is not supported in strip-only mode",
       );
@@ -989,6 +1010,283 @@ registerHooks({
     },
   );
 
+  describe("runs a file that tsc compiles as the ES module it writes", () => {
+    const write = (options: string, source: string, manifest = "{}\n") => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), manifest);
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        `{ "compilerOptions": { ${options}, "moduleResolution": "bundler", "strict": true, "outDir": "out" } }\n`,
+      );
+      writeFileSync(join(directory, "main.ts"), source);
+      return directory;
+    };
+    const getSource = (isExpected: boolean) =>
+      `class Box {\n    value?: number;\n}\nconst box: Record<string, unknown> = Object.freeze({ ...new Box() });\nlet isStrict = false;\ntry {\n    box.size = 1;\n}\ncatch {\n    isStrict = true;\n}\nif (isStrict !== ${isExpected}) {\n    throw new Error("strict " + isStrict);\n}\nexport {};\n`;
+
+    describe.each([
+      ["module set to esnext", '"module": "esnext", "target": "es2020"'],
+      ["module left out", '"target": "es2020"'],
+    ])("where package.json names no type, with %s", (_name, options) => {
+      it("agrees with Node running tsc's output", () => {
+        const [node, cli] = runTscOutput(write(options, getSource(true)));
+        expect(node[0]).toBe(0);
+        expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = runTscOutput(write(options, getSource(false)));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: strict true");
+        expect(cli).toEqual(node);
+      });
+    });
+
+    describe.each([
+      ["in a CommonJS package", '{ "type": "commonjs" }\n'],
+      ["where package.json names no type", "{}\n"],
+    ])("keeps an import that calls require %s", (_place, manifest) => {
+      it.each([
+        ["agrees", "main.ts", 0],
+        ["rejects another result", "lib.ts", 1],
+      ])("%s", (_name, base, status) => {
+        const directory = write(
+          '"module": "esnext", "target": "es2020"',
+          `import path = require("node:path");\nclass Box {\n    value?: number;\n}\nnew Box();\nif (path.basename("/app/main.ts") !== "${base}") {\n    throw new Error("another base");\n}\n`,
+          manifest,
+        );
+        const run = runCli(directory, ["main.ts"]);
+        expect(run.status).toBe(status);
+        expect(`${run.stdout}${run.stderr}`.includes("Error: another base")).toBe(status === 1);
+      });
+    });
+  });
+
+  describe("runs a decorated class without fields as tsc compiles it in a project", () => {
+    const getRun = (options: string, source: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        `{ "compilerOptions": { ${options}, "module": "nodenext", "strict": true, "outDir": "out" } }\n`,
+      );
+      writeFileSync(join(directory, "part.ts"), "export interface Part {\n    size: number;\n}\n");
+      writeFileSync(join(directory, "main.ts"), source);
+      return runTscOutput(directory);
+    };
+    const getSource = (count: number) =>
+      `const names: string[] = [];\nconst register = (target: { name: string }, _context?: unknown): void => {\n    names.push(target.name);\n};\n@register\nclass Box {\n}\nif (names.length !== ${count} || names[0] !== new Box().constructor.name) {\n    throw new Error("names " + names.join());\n}\nexport {};\n`;
+
+    describe.each([
+      ["legacy decorators", '"target": "es2022", "experimentalDecorators": true'],
+      ["standard decorators", '"target": "es2022"'],
+      ["erasableSyntaxOnly", '"target": "es2022", "erasableSyntaxOnly": true'],
+    ])("with %s", (_name, options) => {
+      it("agrees with Node running tsc's output", () => {
+        const [node, cli] = getRun(options, getSource(1));
+        expect(node).toEqual([0, ""]);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = getRun(options, getSource(2));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: names Box");
+        expect(cli).toEqual(node);
+      });
+    });
+
+    it.each([
+      ["behind a comment", "/* note */ @register"],
+      ["behind the last line of a comment", "/**\n * @note text\n */ @register"],
+      ["between comments with tags", "// @note\n@register // @note"],
+      ["on the line of the class", "@register class Other {\n}\n@register"],
+    ])("applies a decorator %s", (_name, decorator) => {
+      const source = getSource(decorator.includes("Other") ? 2 : 1)
+        .replace("@register", decorator)
+        .replace("names[0]", "names.at(-1)");
+      const [node, cli] = getRun('"target": "es2022"', source);
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it.each([
+      ["agrees", "Part", 0],
+      ["rejects another type", "Box", 1],
+    ])("loads an imported parameter type where module is commonjs: %s", (_name, type, status) => {
+      const directory = writeBundlerProject({
+        "package.json": "{}\n",
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "commonjs", "moduleResolution": "bundler", "target": "es2022", "strict": true, "outDir": "out", "experimentalDecorators": true, "emitDecoratorMetadata": true } }\n',
+        "part.ts": "export class Part {\n}\n",
+        "main.ts": `import { Part } from "./part.js";\nconst types: unknown[] = [];\nObject.assign(Reflect, {\n    metadata: (_key: string, value: unknown) => () => {\n        types.push(value);\n    }\n});\nconst register = (_target: object): void => { };\n@register\nclass Box {\n    constructor(part: Part) {\n        void part;\n    }\n}\nconst [parameters] = types as [unknown[]];\nif (parameters[0] !== ${type}) {\n    throw new Error("another type");\n}\n`,
+      });
+      const runs = runTscOutput(directory);
+      expect([runs[0][0], runs[1][0]]).toEqual([status, status]);
+      expect(runs.map((run) => `${run[1]}`.includes("Error: another type"))).toEqual([
+        status === 1,
+        status === 1,
+      ]);
+    });
+
+    describe.each([
+      ["a class", "", "class Part {\n}", "Part"],
+      ["a class with isolatedModules", ', "isolatedModules": true', "class Part {\n}", "Part"],
+      ["an imported interface", "", 'import { Part } from "./part.js";', "Object"],
+    ])("with emitDecoratorMetadata and a parameter of %s", (_name, option, part, written) => {
+      it.each([
+        ["agrees with Node running tsc's output", written, 0],
+        ["rejects another type", "Box", 1],
+      ])("%s", (_result, type, status) => {
+        const [node, cli] = getRun(
+          `"target": "es2022", "experimentalDecorators": true, "emitDecoratorMetadata": true${option}`,
+          `${part}\nconst types: unknown[] = [];\nObject.assign(Reflect, {\n    metadata: (_key: string, value: unknown) => () => {\n        types.push(value);\n    }\n});\nconst register = (_target: object): void => { };\n@register\nclass Box {\n    constructor(part: Part) {\n        void part;\n    }\n}\nconst [parameters] = types as [unknown[]];\nif (parameters[0] !== ${type}) {\n    throw new Error("another type");\n}\nexport {};\n`,
+        );
+        expect(node[0]).toBe(status);
+        expect(`${node[1]}`.includes("Error: another type")).toBe(status === 1);
+        expect(cli).toEqual(node);
+      });
+    });
+  });
+
+  describe("names a constant that the project only declares", () => {
+    const getRuns = (declaration: string, source: string, files: Record<string, string> = {}) => {
+      const directory = writeBundlerProject({
+        "src/env.d.ts": declaration,
+        "main.ts": source,
+        ...files,
+      });
+      return { node: runNode(directory, "main.ts"), cli: runCli(directory, ["main.ts"]) };
+    };
+    const NOTE =
+      "src/env.d.ts:2 only declares __DEV__. If your build sets it, set it on globalThis in a file that is imported first.\n";
+    const CONSTANT = "// Set by the build.\ndeclare const __DEV__: boolean;\n";
+
+    describe.each([
+      ["declare const", CONSTANT],
+      ["declare var", "// Set by the build.\ndeclare var __DEV__: boolean;\n"],
+      ["declare global", "declare global {\n    var __DEV__: boolean;\n}\nexport {};\n"],
+    ])("with %s", (_name, declaration) => {
+      it("after Node's own report of a script", () => {
+        const runs = getRuns(declaration, 'console.log(__DEV__ ? "dev" : "prod");\n');
+        expect(runs.node.status).toBe(1);
+        expect(runs.cli.status).toBe(1);
+        expect(runs.cli.stderr.endsWith(NOTE)).toBe(true);
+        expect(getExit({ ...runs.cli, stderr: runs.cli.stderr.slice(0, -NOTE.length) })).toEqual(
+          getExit(runs.node),
+        );
+      });
+
+      it.each([
+        [
+          "while a module loads",
+          'const mode = __DEV__ ? "dev" : "prod";\nexport const getMode = (isOn: boolean) => (isOn ? mode : "");\n',
+          1,
+        ],
+        [
+          "in a call",
+          'export const getMode = (isOn: boolean) => (isOn && __DEV__ ? "dev" : "");\n',
+          0,
+        ],
+      ])("where it throws %s", (_place, source, status) => {
+        const runs = getRuns(declaration, source);
+        expect(runs.node.status).toBe(status);
+        expect(runs.cli.status).toBe(10);
+        expect(runs.cli.stdout).toContain("__DEV__ is not defined");
+        expect(runs.cli.stdout).not.toContain("env.d.ts");
+        expect(runs.cli.stderr).toBe(NOTE);
+      });
+    });
+
+    it.each([
+      [
+        "a step throws",
+        "throws: ReferenceError: __DEV__",
+        [],
+        "let count = 0;\nexport const add = (by: 1 | 2) => {\n    count = count > 1 ? (__DEV__ ? 0 : 1) : count + by;\n};\n",
+      ],
+      [
+        "a step throws under -strictThrows",
+        "throws: __DEV__",
+        ["-strictThrows"],
+        "let count = 0;\nexport const add = () => {\n    count = count > 1 ? (__DEV__ ? 0 : 1) : count + 1;\n};\n",
+      ],
+      [
+        "an async step rejects",
+        "rejects: ReferenceError: __DEV__",
+        [],
+        "let count = 0;\nexport const add = async () => {\n    await null;\n    count = count > 1 ? (__DEV__ ? 0 : 1) : count + 1;\n};\n",
+      ],
+      [
+        "a step leaves a promise rejected",
+        "no handler: ReferenceError: __DEV__",
+        [],
+        "let count = 0;\nexport const add = () => {\n    if (count < 2) count++;\n    else void Promise.resolve().then(() => __DEV__);\n};\n",
+      ],
+    ])("where %s", (_name, shown, args, source) => {
+      const directory = writeBundlerProject({ "src/env.d.ts": CONSTANT, "main.ts": source });
+      const plain = runCli(directory, [...args, "main.ts"]);
+      const tool = runCli(directory, ["-tool", ...args, "main.ts"]);
+      expect(plain.stdout).toContain(`${shown} is not defined`);
+      expect([plain.status, plain.stderr]).toEqual([14, NOTE]);
+      expect([tool.status, tool.stderr]).toEqual([14, NOTE]);
+      expect(plain.stdout + tool.stdout).not.toContain("only declares");
+    });
+
+    it.each([
+      [
+        "a caught error",
+        'let mode = "none";\ntry {\n    mode = __DEV__ ? "dev" : "prod";\n}\ncatch { }\nexport const getMode = (isOn: boolean) => (isOn ? mode : "");\n',
+        {},
+      ],
+      [
+        "typeof",
+        'export const getMode = (isOn: boolean) => (isOn && typeof __DEV__ !== "undefined" ? "dev" : "");\n',
+        {},
+      ],
+      [
+        "a constant that an earlier import sets",
+        'import "./setup.ts";\nexport const getMode = (isOn: boolean) => (isOn && __DEV__ ? "dev" : "");\n',
+        { "setup.ts": "Object.assign(globalThis, { __DEV__: true });\n" },
+      ],
+    ])("prints nothing for %s", (_name, source, files) => {
+      const runs = getRuns(CONSTANT, source, files);
+      expect([runs.node.status, runs.cli.status, runs.cli.stderr]).toEqual([0, 0, ""]);
+    });
+
+    it("prints nothing where the program throws an error of its own", () => {
+      const runs = getRuns(
+        "declare const size: number;\n",
+        'export const add = (by: 0 | 1) => {\n    if (by) throw new Error("size is not defined");\n    return by;\n};\n',
+      );
+      expect([runs.node.status, runs.cli.status, runs.cli.stderr]).toEqual([0, 0, ""]);
+    });
+
+    it("prints a note that is still true where the program sets the name and throws the same text", () => {
+      const directory = writeBundlerProject({
+        "src/env.d.ts": "declare const size: number;\n",
+        "setup.ts": "Object.assign(globalThis, { size: 1 });\n",
+        "main.ts":
+          'import "./setup.ts";\nlet count = 0;\nexport const add = () => {\n    if (count + size > 2) throw new Error("size is not defined");\n    count++;\n};\n',
+      });
+      const run = runCli(directory, ["-strictThrows", "main.ts"]);
+      expect(run.stdout).toContain("add throws: size is not defined");
+      expect([run.status, run.stderr]).toEqual([
+        14,
+        "src/env.d.ts:1 only declares size. If your build sets it, set it on globalThis in a file that is imported first.\n",
+      ]);
+    });
+
+    it("prints nothing for a name that no file declares", () => {
+      const runs = getRuns(CONSTANT, "console.log(missing);\n");
+      expect(getExit(runs.node)[0]).toBe(1);
+      expect(getExit(runs.cli)).toEqual(getExit(runs.node));
+    });
+  });
+
   describe("runs an angle-bracket type assertion as tsc compiles it in a project", () => {
     const getRun = (file: "main.ts" | "lib.ts", expected: number) => {
       const directory = join(copyFixtures("passing"), "app");
@@ -1020,6 +1318,286 @@ registerHooks({
       const [node, cli] = getRun(file, 2);
       expect(node[0]).toBe(1);
       expect(cli).toEqual(node);
+    });
+  });
+
+  describe("runs import = and export = as tsc compiles them", () => {
+    const TSCONFIG =
+      '{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "jsx": "react-jsx", "rewriteRelativeImportExtensions": true, "outDir": "out" } }\n';
+    const write = (files: Readonly<Record<string, string>>) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+    const getSource = (name: string, base: string): Record<string, string> => {
+      const check = `if (path.basename("/app/two") !== "${base}") {\n    throw new Error("another base");\n}\n`;
+      if (name === "an import =")
+        return { "main.ts": `import path = require("node:path");\n${check}` };
+      if (name === "an import = beside an ES import") {
+        return {
+          "main.ts": `import posix from "node:path";\nimport path = require("node:path");\n${check}console.log(posix.sep);\n`,
+        };
+      }
+      return {
+        "lib.ts": `const base: string = "${base}";\nexport = { base };\n`,
+        "main.ts": `import lib = require("${name === "an export =" ? "./lib.ts" : "./lib"}");\nif (lib.base !== "two") {\n    throw new Error("another base");\n}\n`,
+      };
+    };
+
+    describe.each([
+      ["in a CommonJS package", '{ "type": "commonjs" }\n'],
+      ["where package.json names no type", "{}\n"],
+    ])("%s", (_place, manifest) => {
+      const getRun = (name: string, base: string) =>
+        runTscOutput(
+          write({
+            ...getSource(name, base),
+            "package.json": manifest,
+            "tsconfig.json": TSCONFIG,
+          }),
+        );
+      const names = [
+        "an import =",
+        "an import = beside an ES import",
+        "an export =",
+        "an export = loaded by a name without an extension",
+      ];
+
+      it.each(names)("agrees with Node on %s", (name) => {
+        const [node, cli] = getRun(name, "two");
+        expect(node[0]).toBe(0);
+        expect(cli).toEqual(node);
+      });
+
+      it.each(names)("rejects another result of %s", (name) => {
+        const [node, cli] = getRun(name, "three");
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: another base");
+        expect(cli[0]).toBe(1);
+        expect(cli[1]).toContain("Error: another base");
+      });
+    });
+
+    it.each([
+      ["import =", 'import path = require("node:path");\npath.sep;\n', "import equals declaration"],
+      ["export =", "const two: number = 2;\nexport = two;\n", "export assignment"],
+    ])("stops as Node does at an %s in an ES module", (_name, source, syntax) => {
+      const directory = write({
+        "main.ts": source,
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json": TSCONFIG,
+      });
+      const message = `TypeScript ${syntax} is not supported in strip-only mode`;
+      expect(runNode(directory, "main.ts").stderr).toContain(message);
+      const run = runCli(directory, ["main.ts"]);
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain(message);
+    });
+
+    it("stops by name at an import = in a .tsx file of an ES module", () => {
+      const directory = write({
+        "main.tsx": 'import path = require("node:path");\npath.sep;\n',
+        "package.json": '{ "type": "module" }\n',
+      });
+      const run = runCli(directory, ["main.tsx"]);
+      expect(run.status).toBe(255);
+      expect(run.stderr).toContain(
+        "tla-ts can't run main.tsx, an ES module with an import = or export =",
+      );
+    });
+
+    it.each([
+      ["two", 0],
+      ["three", 1],
+    ])("runs an import = in a .tsx file with no tsconfig, where the base is %s", (base, status) => {
+      const source = getSource("an import =", base)["main.ts"];
+      const directory = write({ "main.tsx": source });
+      const output = ts.transpileModule(source, {
+        fileName: "main.tsx",
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
+      });
+      writeFileSync(join(directory, "out.cjs"), output.outputText);
+      expect(runNode(directory, "out.cjs").status).toBe(status);
+      const run = runCli(directory, ["main.tsx"]);
+      expect(run.status).toBe(status);
+      expect(`${run.stdout}${run.stderr}`).not.toContain("is not defined");
+      expect(run.stderr.includes("Error: another base")).toBe(status === 1);
+    });
+
+    it.each([
+      ["two", 0],
+      ["three", 1],
+    ])(
+      "agrees with Node in a file that the project only imports, where the base is %s",
+      (base, status) => {
+        const [node, cli] = runTscOutput(
+          write({
+            ...getSource("an import =", base),
+            "index.ts": 'import "./main.ts";\n',
+            "package.json": '{ "type": "commonjs" }\n',
+            "tsconfig.json": TSCONFIG.replace("{", '{ "files": ["index.ts"],'),
+          }),
+        );
+        expect(node[0]).toBe(status);
+        expect(cli[0]).toBe(status);
+        expect(String(cli[1]).includes("Error: another base")).toBe(status === 1);
+      },
+    );
+
+    it.each([
+      [2, 0],
+      [1, 10],
+    ])("calls an exported function beside an import = with its typed values", (limit, status) => {
+      const directory = write({
+        "main.ts": `import path = require("node:path");\nexport const check = (value: 0 | 1) => {\n  if (path.basename("/app/two") === "two" && value >= ${limit}) throw new Error("above");\n  return value;\n};\n`,
+        "package.json": '{ "type": "commonjs" }\n',
+        "tsconfig.json": TSCONFIG,
+      });
+      const run = runCli(directory, ["-strictThrows", "main.ts"]);
+      expect(run.status).toBe(status);
+      expect(run.stdout.includes('[function |-> "check", arguments |-> <<1>>')).toBe(status === 10);
+    });
+  });
+
+  describe("loads the TypeScript file that a require names in tsc's output", () => {
+    const write = (specifier: string, file: string, base: string, project: string | undefined) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(join(directory, dirname(file)), { recursive: true });
+      const files = {
+        "package.json": '{ "type": "commonjs" }\n',
+        "main.ts": `declare const require: (id: string) => { base: string };\nconst lib = require("${specifier}");\nif (lib.base !== "two") {\n    throw new Error("another base");\n}\n`,
+        [file]: `declare const module: { exports: unknown };\nconst base: string = "${base}";\nmodule.exports = { base };\n`,
+        ...(project === undefined
+          ? {}
+          : {
+              "tsconfig.json": `{ "compilerOptions": { "target": "esnext", "strict": true, "types": [], "outDir": "out", ${project} }\n`,
+            }),
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+    const NODENEXT = '"module": "nodenext" }';
+    const cases = [
+      ["a name without an extension", "./lib", "lib.ts", NODENEXT],
+      ["a .js name", "./lib.js", "lib.ts", NODENEXT],
+      ["a .cjs name", "./lib.cjs", "lib.cts", NODENEXT],
+      ["a directory", "./lib", "lib/index.ts", NODENEXT],
+      [
+        "a bundler project",
+        "./lib",
+        "lib.ts",
+        '"module": "commonjs", "moduleResolution": "bundler" }',
+      ],
+    ];
+
+    it.each(cases)("agrees with Node on %s", (_name, specifier, file, project) => {
+      const [node, cli] = runTscOutput(write(specifier, file, "two", project));
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it.each(cases)("rejects another result of %s", (_name, specifier, file, project) => {
+      const [node, cli] = runTscOutput(write(specifier, file, "three", project));
+      expect(node[0]).toBe(1);
+      expect(cli[0]).toBe(1);
+      expect(cli[1]).toContain("Error: another base");
+    });
+
+    it("stops as Node does where the project leaves the file out", () => {
+      const directory = write("./lib", "lib.ts", "two", `${NODENEXT}, "files": ["main.ts"]`);
+      const [node, cli] = runTscOutput(directory);
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: Cannot find module './lib'");
+      expect(cli[0]).toBe(1);
+      expect(cli[1]).toContain("Error: Cannot find module './lib'");
+    });
+
+    it.each(["./lib", "./lib.d"])(
+      "stops as Node does where %s has only declarations",
+      (specifier) => {
+        const directory = write(specifier, "lib.d.ts", "two", NODENEXT);
+        writeFileSync(join(directory, "lib.d.ts"), "export const base: string;\n");
+        const [node, cli] = runTscOutput(directory);
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain(`Error: Cannot find module '${specifier}'`);
+        expect(cli[0]).toBe(1);
+        expect(cli[1]).toContain(`Error: Cannot find module '${specifier}'`);
+      },
+    );
+
+    it("stops as Node does with no tsconfig.json", () => {
+      const directory = write("./lib", "lib.ts", "two", undefined);
+      const run = runCli(directory, ["main.ts"]);
+      expect(getExit(run)).toEqual(getExit(runNode(directory, "main.ts")));
+      expect(run.stderr).toContain("Error: Cannot find module './lib'");
+    });
+  });
+
+  describe("compiles a file that its tsconfig.json reaches only through an import", () => {
+    const write = (config: string, isImported: boolean, expected: string, source?: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(join(directory, "src/shapes"), { recursive: true });
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json": `{ "compilerOptions": { "module": "nodenext", "target": "es2022", "strict": true, "outDir": "out", "rootDir": "src" }, ${config} }\n`,
+        "src/index.ts": isImported ? 'import "./shapes/size.js";\n' : "export {};\n",
+        "src/shapes/size.ts":
+          source ??
+          `enum Size {\n    Small = 1,\n    Large\n}\nif (Size.Large !== ${expected}) {\n    throw new Error("another size");\n}\n`,
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+    const getListedFiles = (directory: string) => {
+      const typescript = createRequire(import.meta.url).resolve("@typescript/typescript6");
+      const run = spawnSync(
+        process.execPath,
+        [
+          createRequire(typescript).resolve("@typescript/old/lib/tsc.js"),
+          "-p",
+          directory,
+          "--listFiles",
+          "--noEmit",
+        ],
+        { encoding: "utf8" },
+      );
+      return run.stdout.split("\n").map((line) => relative(realpathSync(directory), line));
+    };
+    const configs = [
+      ["an include that leaves it out", '"include": ["src/*"]'],
+      ["files", '"files": ["src/index.ts"]'],
+      ["an exclude that names it", '"include": ["src"], "exclude": ["src/shapes"]'],
+    ];
+
+    it.each(configs)("agrees with tsc and Node on %s", (_name, config) => {
+      const directory = write(config, true, "2");
+      expect(getListedFiles(directory)).toContain("src/shapes/size.ts");
+      const run = runCli(directory, ["src/shapes/size.ts"]);
+      expect(getWarnedExit(run)).toEqual([0, ""]);
+    });
+
+    it.each(configs)("rejects another result with %s", (_name, config) => {
+      const run = runCli(write(config, true, "3"), ["src/shapes/size.ts"]);
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain("Error: another size");
+    });
+
+    it.each(configs)("stops as Node does where no file imports it, with %s", (_name, config) => {
+      const directory = write(config, false, "2");
+      expect(getListedFiles(directory)).not.toContain("src/shapes/size.ts");
+      const message = "TypeScript enum is not supported in strip-only mode";
+      expect(runNode(directory, "src/shapes/size.ts").stderr).toContain(message);
+      const run = runCli(directory, ["src/shapes/size.ts"]);
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain(message);
+    });
+
+    it("runs a decorated class", () => {
+      const source =
+        'const keep = (value: unknown, _context: unknown) => value as never;\nclass Box {\n    @keep getSize() {\n        return 2;\n    }\n}\nif (new Box().getSize() !== 2) {\n    throw new Error("another size");\n}\n';
+      const directory = write('"include": ["src/*"]', true, "2", source);
+      expect(getWarnedExit(runCli(directory, ["src/shapes/size.ts"]))).toEqual([0, ""]);
     });
   });
 
@@ -1059,6 +1637,72 @@ registerHooks({
       expect(cli).toEqual(node);
     });
 
+    describe.each([
+      ["ES modules", "esnext", "bundler"],
+      ["CommonJS", "commonjs", "node"],
+    ])("in a package without a type, whose project writes %s", (_name, module, resolution) => {
+      const writeTypeless = (expected: string, names: string) => {
+        const directory = write(
+          `import { Shape } from "./shape";\nimport { getSize, Size } from "./sizes";\nconst size: Size = getSize();\nconst shape: Shape = { name: "square" };\nif (shape.name + size !== "${expected}") {\n    throw new Error(shape.name + size);\n}\n`,
+          "",
+        );
+        writeFileSync(join(directory, "package.json"), "{}\n");
+        writeFileSync(
+          join(directory, "tsconfig.json"),
+          `{ "compilerOptions": { "module": "${module}", "moduleResolution": "${resolution}", "target": "esnext", "outDir": "out", "ignoreDeprecations": "6.0" } }\n`,
+        );
+        writeFileSync(
+          join(directory, "shape.ts"),
+          "export interface Shape {\n    name: string;\n}\n",
+        );
+        writeFileSync(join(directory, "sizes.ts"), `export { ${names} } from "./lib";\n`);
+        writeFileSync(join(directory, "out.cjs"), 'require("./out/main.js");\n');
+        return directory;
+      };
+      const getRuns = (directory: string) => {
+        const project = ts.getParsedCommandLineOfConfigFile(
+          join(directory, "tsconfig.json"),
+          { module: ts.ModuleKind.CommonJS, moduleResolution: ts.ModuleResolutionKind.Node10 },
+          { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+        );
+        if (project === undefined) throw new Error("no project");
+        expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+        return { node: runNode(directory, "out.cjs"), cli: runCli(directory, ["main.ts"]) };
+      };
+
+      it.each(["getSize, Size", "getSize, type Size"])(
+        "agrees with Node running tsc's output of a re-export of %s",
+        (names) => {
+          const directory = writeTypeless("square2", names);
+          expect(runNode(directory, "main.ts").status).toBe(1);
+          const runs = getRuns(directory);
+          expect(getExit(runs.node)).toEqual([0, ""]);
+          expect(runs.cli.status).toBe(0);
+        },
+      );
+
+      it("rejects another result", () => {
+        const runs = getRuns(writeTypeless("square3", "getSize, Size"));
+        expect(runs.node.status).toBe(1);
+        expect(runs.node.stderr).toContain("Error: square2");
+        expect(runs.cli.status).toBe(1);
+        expect(runs.cli.stderr).toContain("Error: square2");
+      });
+    });
+
+    it("prints Node's error where the package is CommonJS", () => {
+      const directory = write(
+        'import { Size } from "./lib.js";\nconst size: Size = 2;\nif (size !== 2) throw new Error("size");\n',
+        "",
+      );
+      writeFileSync(join(directory, "package.json"), '{ "type": "commonjs" }\n');
+      const node = runNode(directory, "main.ts");
+      expect(node.stderr).toContain("Cannot use import statement outside a module");
+      const cli = runCli(directory, ["main.ts"]);
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Cannot use import statement outside a module");
+    });
+
     it("keeps them as tsc does where the project sets verbatimModuleSyntax", () => {
       const directory = write(
         'import { type Shape } from "shapes";\nconst shape: Shape = "square";\nexport { shape };\n',
@@ -1088,6 +1732,37 @@ registerHooks({
       const [node, cli] = runTscOutput(writeReexport("3", ', "isolatedModules": true'));
       expect(node[0]).toBe(1);
       expect(cli).toEqual(node);
+    });
+
+    describe("keeps a const enum of a file that re-exports a value, where the project doesn't isolate modules", () => {
+      const writeEnum = (names: string, expected: number) => {
+        const directory = write(
+          `import { getSize, Kind } from "./${names}.js";\nconst kind: number = Kind.First * getSize();\nif (kind !== ${expected}) {\n    throw new Error("kind " + kind);\n}\n`,
+          "",
+        );
+        writeFileSync(
+          join(directory, "kinds.ts"),
+          'export { getSize } from "./lib.js";\nexport const enum Kind {\n    First = 1,\n    Second = 2,\n}\n',
+        );
+        writeFileSync(join(directory, "names.ts"), 'export { getSize, Kind } from "./kinds.js";\n');
+        return directory;
+      };
+
+      it.each(["kinds", "names"])(
+        "agrees with Node running tsc's output through %s.ts",
+        (names) => {
+          const [node, cli] = runTscOutput(writeEnum(names, 2));
+          expect(node).toEqual([0, ""]);
+          expect(cli).toEqual(node);
+        },
+      );
+
+      it("rejects another value", () => {
+        const [node, cli] = runTscOutput(writeEnum("kinds", 3));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: kind 2");
+        expect(cli).toEqual(node);
+      });
     });
 
     describe("loads a type's and a value's re-export as tsc's emit of the project does, where the project doesn't isolate modules", () => {
@@ -1162,7 +1837,7 @@ registerHooks({
     ["an invalid compiler option", '{"compilerOptions":{"jsx":"invalid"}}'],
     ["invalid JSON", '{"compilerOptions":{"jsx":"react"'],
   ])("reports TypeScript's config diagnostic for %s", (_value, config) => {
-    const directory = join(copyFixtures("passing"), "app");
+    const directory = join(realpathSync(copyFixtures("passing")), "app");
     mkdirSync(directory);
     writeFileSync(join(directory, "main.tsx"), "const value = 1;\n");
     const configPath = join(directory, "tsconfig.json");
@@ -1315,6 +1990,66 @@ registerHooks({
       expect(result.status).toBe(12);
     },
   );
+
+  describe("calls in every state an export that reaches state only through a file it imports", () => {
+    const checkStep = (step: string) => {
+      const directory = writeBundlerProject({
+        "queue.ts": `export const inbox: number[] = [];
+export const outbox: number[] = [];
+export const move = () => {
+  if (inbox.length > 0) outbox.push(inbox.shift()!);
+  return outbox.length;
+};
+export const moveLater = async () => {
+  await null;
+  move();
+};
+export const readFirst = () => {
+  if (inbox.length > 0) (undefined as unknown as number[]).push(1);
+  return 0;
+};
+`,
+        "middle.ts": 'import { move } from "./queue";\nexport const moveOne = () => move();\n',
+        "main.ts": `import * as queue from "./queue";
+import { inbox, move, moveLater, outbox, readFirst } from "./queue";
+import { moveOne } from "./middle";
+let isStarted = false;
+let isDone = false;
+export const start = () => {
+  if (isStarted) return;
+  isStarted = true;
+  inbox.push(1);
+};
+export const step = ${step};
+export const finish = () => {
+  if (outbox.length > 0) isDone = true;
+};
+export const neverFinishes = () => !isDone;
+`,
+      });
+      return runCli(directory, ["main.ts"]);
+    };
+
+    it.each([
+      ["a function that returns a value", "() => move()"],
+      ["a member of a namespace", "() => queue.move()"],
+      ["a function of a second file", "() => moveOne()"],
+      ["an async function", "async () => { await moveLater(); }"],
+    ])("finds the step that calls %s", (_name, step) => {
+      const result = checkStep(step);
+      expect(result.stdout).toContain("Error: Invariant neverFinishes is violated.");
+      expect(
+        [...result.stdout.matchAll(/^State \d+: <(\w+) line /gm)].map((state) => state[1]),
+      ).toEqual(["start", "step", "finish"]);
+      expect(result.status).toBe(12);
+    });
+
+    it("finds a call that throws a TypeError in a later state", () => {
+      expect(checkStep("() => readFirst()").stdout).toContain(
+        "TypeError: Cannot read properties of undefined (reading 'push')",
+      );
+    });
+  });
 
   it("checks TypeScript and TLA+ files together", () => {
     const directory = copyFixtures("failing");
@@ -2164,6 +2899,63 @@ registerHooks({
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
   });
 
+  describe("prints an engine error in an imported file as Node does", () => {
+    const LIBRARY = "export const tags = { first: 1 };\n";
+
+    it.each([
+      ["an undeclared name", "dep.mjs", "export const mode = isDev ? 1 : 2;\n"],
+      [
+        "a property of undefined",
+        "dep.mjs",
+        'import { tags } from "./tags.mjs";\n\n// é\n\texport const size = "é" + tags.second.size;\n',
+      ],
+      ["a call of a number", "dep.cjs", "const one = 1;\nexports.value = one();\n"],
+      [
+        "a name in TypeScript",
+        "dep.ts",
+        "interface Tags {\n  size: number;\n}\nexport const size: Tags['size'] = missing;\n",
+      ],
+    ])("for %s", (_name, file, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(join(directory, "tags.mjs"), LIBRARY);
+      writeFileSync(join(directory, file), source);
+      writeFileSync(join(directory, "main.mjs"), `import "./${file}";\n`);
+      const node = runNode(directory, "main.mjs");
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain(`${file}:`);
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+    });
+
+    it("where a function of the file throws", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dep.mjs"), "export const read = (tags) =>\n  tags.first;\n");
+      writeFileSync(
+        join(directory, "main.mjs"),
+        'import { read } from "./dep.mjs";\nread({ first: 1 });\nread(undefined);\n',
+      );
+      const node = runNode(directory, "main.mjs");
+      expect(node.stderr).toContain("dep.mjs:2");
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+    });
+
+    it("where a module has nothing to check", () => {
+      const directory = writeBundlerProject({
+        "env.d.ts": "declare const __DEV__: boolean;\n",
+        "lib.ts": 'export const mode = __DEV__ ? "dev" : "prod";\n',
+        "main.ts": 'import { mode } from "./lib.ts";\nexport class Box {\n    mode = mode;\n}\n',
+      });
+      const node = runNode(directory, "main.ts");
+      expect(node.stderr).toContain("lib.ts:1");
+      expect(node.stderr).toContain("__DEV__ is not defined");
+      const cli = runCli(directory, ["main.ts"]);
+      const note =
+        "env.d.ts:1 only declares __DEV__. If your build sets it, set it on globalThis in a file that is imported first.\n";
+      expect(cli.stderr.endsWith(note)).toBe(true);
+      expect(getExit({ ...cli, stderr: cli.stderr.slice(0, -note.length) })).toEqual(getExit(node));
+    });
+  });
+
   it.each([
     ["a require", "main.mjs", { "main.mjs": "require;\nexport {};\n" }],
     ["a module in a function", "main.mjs", { "main.mjs": "const read = () => module;\nread();\n" }],
@@ -2386,6 +3178,25 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     expect(getExit(runCli(directory, [file]))).toEqual(getExit(node));
   });
 
+  it.each([
+    ["a string property", "error.id = Math.random().toString(36);"],
+    ["a number property", "error.id = Math.random();"],
+    ["a stack", 'error.stack = "Error: " + Math.random().toString(36);'],
+    ["a name beside a stack", 'error.stack = "Error: a"; error.name = Math.random().toString(36);'],
+  ])("stops where an uncaught error holds %s made from Math.random", (_name, setup) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "drawn.ts"),
+      `const error: any = new Error("a");\n${setup}\nthrow error;\n`,
+    );
+    expect(runNode(directory, "drawn.ts").status).toBe(1);
+    const result = runCli(directory, ["drawn.ts"]);
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      "tla-ts can't print what Node prints for this uncaught exception",
+    );
+  });
+
   it("prints the ReferenceError of a CommonJS global in an ES module with top-level await as Node does", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "main.mjs"), "await 0;\nrequire;\nexport {};\n");
@@ -2405,6 +3216,47 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     expect(result.stdout).toContain(
       "tla-ts can't print what Node prints for this uncaught exception",
     );
+  });
+});
+
+describe("takes each way of a load whose modules compare the clock 18 times in all", () => {
+  const LOADS = 18;
+  const writeLoads = (check: string) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "note.ts"),
+      "let calls = 0;\nlet last = 0;\nexport const note = () => {\n  const now = Date.now();\n  calls = now - last < 16 ? calls + 1 : 0;\n  last = now;\n};\nexport const getCalls = () => calls;\n",
+    );
+    const files = Array.from({ length: LOADS }, (_value, index) => `load-${index}.ts`);
+    for (const file of files) {
+      writeFileSync(join(directory, file), 'import { note } from "./note.ts";\nnote();\n');
+    }
+    writeFileSync(
+      join(directory, "main.ts"),
+      `${files.map((file) => `import "./${file}";\n`).join("")}import { getCalls } from "./note.ts";\nlet seen = 0;\nexport const read = () => {\n  seen = getCalls();\n};\nexport const isExpected = () => ${check};\n`,
+    );
+    return directory;
+  };
+
+  it("finds no other count of quick calls", () => {
+    const result = runCli(writeLoads(`seen <= ${LOADS}`), ["main.ts"]);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.stdout).toContain(" 54 distinct states found, 0 states left on queue.");
+  });
+
+  it.each([1, 9, LOADS])("reaches %i quick calls, as Node does on such a clock", (count) => {
+    const directory = writeLoads(`seen !== ${count}`);
+    const result = runCli(directory, ["main.ts"]);
+    expect(result.stdout).toContain("Error: Invariant isExpected is violated.");
+    const clock = `let reads = 0; let now = 0; Date.now = () => (now += reads++ < ${LOADS - count} ? 100 : 1);`;
+    const node = runNodeWith(directory, [
+      "--import",
+      `data:text/javascript,${encodeURIComponent(clock)}`,
+      "--input-type=module",
+      "--eval",
+      'import { isExpected, read } from "./main.ts"; read(); console.log(isExpected());',
+    ]);
+    expect(node.stdout).toBe("false\n");
   });
 });
 

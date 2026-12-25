@@ -5,6 +5,7 @@ import {
   TlaCommonJsLoadError,
   TlaLinkError,
   TlaStrippingError,
+  TlaTakenNameError,
   TlaTypeScriptError,
   type TypelessModule,
 } from "../../errors";
@@ -28,7 +29,7 @@ import {
   getModuleFormat,
   getStaticModuleFormat,
   getTypelessManifest,
-  getTypeModuleManifest,
+  getTypeModuleManifests,
   hasModuleSyntax,
   isLinkedSyncEntry,
   isTypelessModule,
@@ -196,6 +197,7 @@ export interface JsTlaSpec {
   preparedModules: PreparedModule[];
   codeLength: number;
   typelessModules: readonly TypelessModule[];
+  serviceFiles: readonly ProgramFile[];
   learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
   answerHost: ((key: Value) => string | undefined) | undefined;
   entryCache?: JsTlaEntryCacheInfo;
@@ -2815,7 +2817,7 @@ const getDefinitionBlocks = (
   return result;
 };
 
-const createParseProgram = (
+export const createParseProgram = (
   fileName: string,
   isModule: boolean,
   getSourceFile: (languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions) => ts.SourceFile,
@@ -3204,7 +3206,7 @@ const parse = (
   return !isModule || isExternalModule(sourceFile) ? sourceFile : read(`${code}\nexport {};\n`);
 };
 
-const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
+export const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
   try {
     return { value: run() };
   } catch (error) {
@@ -4443,33 +4445,50 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
         };
 };
 
+const getRuntimeImports = (literal: ts.StringLiteralLike) =>
+  literal
+    .getSourceFile()
+    .statements.filter(
+      (statement) => isImportDeclaration(statement) || isExportDeclaration(statement),
+    )
+    .filter(
+      (statement) =>
+        (isImportDeclaration(statement)
+          ? statement.importClause?.phaseModifier !== SK.TypeKeyword
+          : !statement.isTypeOnly) &&
+        statement.moduleSpecifier !== undefined &&
+        isStringLiteralLike(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text === literal.text,
+    );
+
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
   const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
-  const statement = literal.parent;
-  const name = isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
+  const isCall = isCallExpression(literal.parent);
+  const name = isCall && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
-  if (facade === undefined || (isCallExpression(statement) && facade.kind === "module")) {
-    return undefined;
-  }
-  const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
-  const bindings = clause?.namedBindings;
-  const exported = isExportDeclaration(statement) ? statement.exportClause : undefined;
-  const names = [
-    ...(bindings !== undefined && isNamedImports(bindings) ? bindings.elements : []),
-    ...(exported !== undefined && isNamedExports(exported) ? exported.elements : []),
-  ]
-    .filter((element) => !element.isTypeOnly)
-    .map((element) => (element.propertyName ?? element.name).text);
-  const isEvery =
-    (bindings !== undefined && isNamespaceImport(bindings)) ||
-    (isExportDeclaration(statement) && exported === undefined) ||
-    (exported !== undefined && isNamespaceExport(exported));
-  const unmodeled = names.find((inner) => inner !== "default" && !facade.names.includes(inner));
-  if ((isEvery && !facade.isComplete) || unmodeled !== undefined) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${LIST_FORMAT.format(facade.names)}`,
-      literal,
-    );
+  if (facade === undefined || (isCall && facade.kind === "module")) return undefined;
+  for (const statement of getRuntimeImports(literal)) {
+    const bindings = isImportDeclaration(statement)
+      ? statement.importClause?.namedBindings
+      : undefined;
+    const exported = isExportDeclaration(statement) ? statement.exportClause : undefined;
+    const names = [
+      ...(bindings !== undefined && isNamedImports(bindings) ? bindings.elements : []),
+      ...(exported !== undefined && isNamedExports(exported) ? exported.elements : []),
+    ]
+      .filter((element) => !element.isTypeOnly)
+      .map((element) => (element.propertyName ?? element.name).text);
+    const isEvery =
+      (bindings !== undefined && isNamespaceImport(bindings)) ||
+      (isExportDeclaration(statement) && exported === undefined) ||
+      (exported !== undefined && isNamespaceExport(exported));
+    const unmodeled = names.find((inner) => inner !== "default" && !facade.names.includes(inner));
+    if ((isEvery && !facade.isComplete) || unmodeled !== undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${LIST_FORMAT.format(facade.names)}`,
+        statement.moduleSpecifier,
+      );
+    }
   }
   return name;
 };
@@ -4679,16 +4698,13 @@ const loadFiles = (
     globalTextHashCache.set(path, { text, hash: hashed });
     return hashed;
   };
-  const dirFormatCache = new Map<string, "commonjs" | "module" | undefined>();
-  const getCachedStaticModuleFormat = (path: string): "commonjs" | "module" | undefined => {
-    if (path.endsWith(".mjs") || path.endsWith(".mts")) return "module";
-    if (path.endsWith(".cjs") || path.endsWith(".cts")) return "commonjs";
-    const slash = path.lastIndexOf("/");
-    const dir = slash === -1 ? "" : path.slice(0, slash);
-    if (dirFormatCache.has(dir)) return dirFormatCache.get(dir);
-    const fmt = getStaticModuleFormat(path, system);
-    dirFormatCache.set(dir, fmt);
-    return fmt;
+  const staticFormats = new Map<string, "commonjs" | "module" | undefined>();
+  const getKnownStaticFormat = (path: string): "commonjs" | "module" | undefined => {
+    const key = `${path.slice(0, path.lastIndexOf("/") + 1)}*${/\.[^./]*$/.exec(path)?.[0] ?? ""}`;
+    if (staticFormats.has(key)) return staticFormats.get(key);
+    const format = getStaticModuleFormat(path, system);
+    staticFormats.set(key, format);
+    return format;
   };
   const typelessManifestCache = new Map<string, string | undefined>();
   const getCachedTypelessManifest = (target: string, targetText: string): string | undefined => {
@@ -4728,7 +4744,7 @@ const loadFiles = (
     const known = moduleSyntaxCache.get(path);
     if (known !== undefined) return known;
     if (unitsEnabled && path !== fileName) {
-      const hint = getStaticModuleFormat(path, system) ?? "auto";
+      const hint = getKnownStaticFormat(path) ?? "auto";
       const meta = getValidMeta(path, text, hint);
       if (meta !== undefined) return meta.hasModuleSyntax;
     }
@@ -4740,7 +4756,7 @@ const loadFiles = (
     if (host.isTest262Host === true) return "module";
     const known = kindCache.get(path);
     if (known !== undefined) return known;
-    const staticFormat = getStaticModuleFormat(path, system);
+    const staticFormat = getKnownStaticFormat(path);
     if (staticFormat !== undefined) {
       kindCache.set(path, staticFormat);
       return staticFormat;
@@ -4872,6 +4888,7 @@ const loadFiles = (
     compiledTexts.set(path, text);
     return text;
   };
+  const entryText = host.isCompiled === true ? source : getCompiledText(entry, source, system);
   const facades = new Map<string, string>();
   const hasCandidates = (host.candidates ?? []).length > 0;
   interface PendingFileMeta {
@@ -4904,9 +4921,7 @@ const loadFiles = (
             : original !== undefined
               ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
               : path === entry
-                ? host.isCompiled === true
-                  ? source
-                  : getCompiledText(path, source, system)
+                ? entryText
                 : readCompiled(path);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     let rawTextHash: string | undefined;
@@ -4919,7 +4934,7 @@ const loadFiles = (
             ? "module"
             : host.isTest262Host === true
               ? "module"
-              : (getCachedStaticModuleFormat(path) ?? "auto");
+              : (getKnownStaticFormat(path) ?? "auto");
       rawTextHash = getRawTextHash(path, text);
       metaKey = computeFileMetaKey(formatHint, path, rawTextHash, nodeEnv);
       const cachedMeta = getValidMeta(path, text, formatHint);
@@ -4964,7 +4979,7 @@ const loadFiles = (
   };
   // Node warns once for each package.json, where it first reads a module of it.
   const entryManifest = system.fileExists(entry)
-    ? getTypelessManifest(entry, source, system)
+    ? getTypelessManifest(entry, entryText, system)
     : undefined;
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
     const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
@@ -5989,11 +6004,11 @@ const computeProgramImageKey = (
     system.getEnvironmentVariable("NODE_ENV") ?? "",
     String(files.length),
   ];
+  const manifests = getTypeModuleManifests(files, system);
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     const resolved = system.resolvePath(file.path);
     const textHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
-    const manifest = file.kind === "module" ? (getTypeModuleManifest(file.path, system) ?? "") : "";
     parts.push(
       file.path,
       resolved,
@@ -6005,7 +6020,7 @@ const computeProgramImageKey = (
       file.json ?? "",
       file.isRejected === true ? "1" : "0",
       String(file.facade ?? -1),
-      manifest,
+      manifests[i] ?? "",
       getHostFileLocation(file, system),
       JSON.stringify(
         [...file.targets.entries()].toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
@@ -6059,6 +6074,7 @@ export const compileToJsTla = (
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
   const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
+  const learnedCode = learned.filter((learnedSource) => learnedSource.kind !== "names");
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
@@ -6088,6 +6104,7 @@ export const compileToJsTla = (
     ? V[] | undefined
     : undefined;
   let precomputedSteps: string | undefined;
+  let serviceFiles: readonly ProgramFile[] = [];
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
       loadFiles(
@@ -6106,6 +6123,7 @@ export const compileToJsTla = (
         ? pruned.value.files
         : load(false).files;
     options.releaseParsedFiles?.();
+    if (model.isService === true) serviceFiles = loaded;
     const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
     const failure = linking.failure;
@@ -6186,7 +6204,7 @@ export const compileToJsTla = (
         }
       }
     }
-    const activeFiles = learned.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
+    const activeFiles = learnedCode.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
     if (activeFiles !== loaded && typeof model.steps !== "string") {
       precomputedSteps = undefined;
     }
@@ -6207,11 +6225,21 @@ export const compileToJsTla = (
     const specialized = specialize(
       activeFiles,
       moduleKeys,
-      getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
+      getEvalSources(
+        activeFiles,
+        parseEvalSource,
+        parseFunctionSource,
+        parseAgentSource,
+        learnedCode,
+      ),
       internalKeys,
       getTrackedEnv,
       getRuntimeAllGlobals(runtime),
-      { hasFrameLocals: !isRunningAgents, getNativePath: system.getNativePath },
+      {
+        hasFrameLocals: !isRunningAgents,
+        isNamed: learnedCode.length < learned.length,
+        getNativePath: system.getNativePath,
+      },
     );
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
@@ -6258,6 +6286,7 @@ export const compileToJsTla = (
       codeLength: cachedImage.codeLength,
       preparedModules: [...runtime.modules, view, code.programCode],
       typelessModules: cachedTypelessModules ?? [],
+      serviceFiles,
       learnKeys: (keys) =>
         compileToJsTla(source, fileName, runtime, {
           isModule,
@@ -6310,7 +6339,10 @@ export const compileToJsTla = (
     ? undefined
     : (runtime.realm.scriptGlobals.find(
         (global) => program.identifiers.has(global.name) && global.record === undefined,
-      )?.name ?? runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+      )?.name ??
+      runtime.realm.builtInProperties.find(
+        (property) => property.key !== "captureStackTrace" && words.has(property.key),
+      )?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -6334,6 +6366,9 @@ export const compileToJsTla = (
     : [
         ...runtime.realm.scriptGlobals.flatMap((global) =>
           words.has(global.name) && global.record !== undefined ? [global.record] : [],
+        ),
+        ...runtime.realm.builtInProperties.flatMap((property) =>
+          words.has(property.key) && property.record !== undefined ? [property.record] : [],
         ),
         ...(model.hasProcess !== true || !program.identifiers.has("process")
           ? []
@@ -6401,7 +6436,7 @@ export const compileToJsTla = (
       : tasks;
   const run =
     files[0].kind === "module"
-      ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
+      ? "RunProgram(s) == LET h == ProgramSetup(s) IN IF IsAbrupt(h) THEN h ELSE ProgramFinish(Program(h.s))"
       : isModule
         ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd("RunTasks(u.s)")}`
         : hostFile !== 0
@@ -6608,14 +6643,13 @@ export const compileToJsTla = (
         onLine(
           withInnerLines(
             caseOf(
-              files.map((file, index) => {
-                const manifest =
-                  file.kind === "module" ? getTypeModuleManifest(file.path, system) : undefined;
-                return [
-                  apply("=", ["file", numeral(fileIds[index])]),
-                  manifest === undefined ? ref("Empty") : codeUnits(getManifestPath(manifest)),
-                ] as const;
-              }),
+              getTypeModuleManifests(files, system).map(
+                (manifest, index) =>
+                  [
+                    apply("=", ["file", numeral(fileIds[index])]),
+                    manifest === undefined ? ref("Empty") : codeUnits(getManifestPath(manifest)),
+                  ] as const,
+              ),
             ),
             4,
           ),
@@ -6654,6 +6688,16 @@ export const compileToJsTla = (
       arity: 1,
       text: runProgram,
     },
+    ...(files[0].kind === "module"
+      ? [
+          { name: "ProgramSetup", arity: 1, text: `ProgramSetup(s) == ${hostImport}` },
+          {
+            name: "ProgramFinish",
+            arity: 1,
+            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
+          },
+        ]
+      : []),
     ...(model.domTables !== undefined
       ? buildDomDefinitions(model.domTables)
       : [{ name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" }]),
@@ -6665,10 +6709,8 @@ export const compileToJsTla = (
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
-    ...(program.evals === undefined
-      ? []
-      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
-    ...(isRunningAgents ? getAgentDefinitions(program.agents, learned) : []),
+    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
+    ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -7147,9 +7189,7 @@ export const compileToJsTla = (
     }
   }
   if (twice !== undefined) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't name ${twice} in TLA+, which the program's spec defines twice or its runtime declares`,
-    );
+    throw new TlaTakenNameError(twice, "the program's spec defines twice or its runtime declares");
   }
   const stepDefinitions = cachedStepsAnalysis.stepDefinitions;
   const rebound = cachedStepsAnalysis.bindings.find(
@@ -7159,9 +7199,7 @@ export const compileToJsTla = (
       (stepDefinitions.get(binding.name) ?? Infinity) < binding.index,
   )?.name;
   if (rebound !== undefined) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
-    );
+    throw new TlaTakenNameError(rebound, "the program's spec binds again after it defines it");
   }
   let rawViewNames: string[];
   if (collectedNames !== undefined) {
@@ -7548,6 +7586,7 @@ export const compileToJsTla = (
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
     typelessModules: compiled.typelessModules,
+    serviceFiles,
     learnKeys: (keys) =>
       compileToJsTla(source, fileName, runtime, {
         isModule,
