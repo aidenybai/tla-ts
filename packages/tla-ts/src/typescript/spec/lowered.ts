@@ -693,5 +693,5 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
         isMakingFunctions(binding.initializer)),
   ) || bindings.length === 0
     ? undefined
-    : bindings.map((binding) => binding.name);
+    : { names: bindings.map((binding) => binding.name), hasConstants: kept.size > 0 };
 };

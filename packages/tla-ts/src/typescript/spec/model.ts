@@ -734,13 +734,21 @@ const filterStaticBlocks = (
   );
 };
 
+interface LoweredStepOptions {
+  isModule: boolean;
+  isMatched: boolean;
+  hasConstants: boolean;
+}
+
 const getLoweredSteps = (
   names: string[],
-  isModule: boolean,
+  options: LoweredStepOptions,
   instance: LoweredInstance | undefined,
-  isMatched: boolean,
   loweredText = LOWERED_DEFINITIONS,
 ) => {
+  const isModule = options.isModule;
+  const isShared = isModule || options.hasConstants;
+  const holder = options.hasConstants ? "a constant or another module" : "another module";
   const fields = instance?.fields.map((field) => field.name) ?? [];
   const bound = names.filter((name) => !fields.includes(name));
   const getKey = (name: string) => getUnitsOf(instance?.parameters.get(name) ?? name);
@@ -760,7 +768,7 @@ const getLoweredSteps = (
   const runEnv = isModule ? "ModelRawEnv" : "ModelEnv";
   const getBase = (state: string, environment: string) =>
     `CanonicalState([${withoutFields(state, `E(${state}, ${environment})`)} EXCEPT !.envs = HeapSet(@, ${environment}, ${reset(`E(${state}, ${environment})`)}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`;
-  const withoutMatch = (state: string) => (isMatched ? `WithoutMatch(${state})` : state);
+  const withoutMatch = (state: string) => (options.isMatched ? `WithoutMatch(${state})` : state);
   const last = `v${names.length}`;
   const written = `[${last}.s EXCEPT !.envs = HeapSet(@, ModelEnv, ${bound.length === 0 ? "E(ModelBase, ModelEnv)" : `[E(${last}.s, ModelEnv) EXCEPT ${bound.map((name) => `!.b[${getKey(name)}].value = v${names.indexOf(name) + 1}.v`).join(", ")}]`})]`;
   return [
@@ -777,9 +785,9 @@ const getLoweredSteps = (
       : ["ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec"]),
     `ModelBase == ${getBase("ModelRun", runEnv)}`,
     ...(isModule ? ["ModelEnv == EntryEnvironment(ModelBase)"] : []),
-    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, ${getHeld(name, `E(ModelRun, ${runEnv})`)}, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that a constant or another module holds") ${isModule ? 'ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, ${getHeld(name, `E(ModelRun, ${runEnv})`)}, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isShared ? `ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that ${holder} holds") ` : ""}${isModule ? 'ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN ${instance === undefined ? written : `WithInstanceFields(${bound.length === 0 ? `${last}.s` : written}, E(ModelBase, ModelEnv), <<${fields.map((name) => `v${names.indexOf(name) + 1}.v`).join(", ")}>>)`}`,
-    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that a constant or another module holds")\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, ${withoutFields("s", "env")}, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isShared ? `\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that ${holder} holds")` : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, ${withoutFields("s", "env")}, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     ...(isChosen
       ? [
           `ChosenModel(s) ==\n  LET env == ${isModule ? "EntryEnvironment(s)" : "E(s, ModelEnv)"}\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ${getBase("s", isModule ? "EntryEnvironment(s)" : "ModelEnv")} # ModelBase THEN LowerStop("what a constructor's arguments change outside the class's fields")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
@@ -2267,13 +2275,17 @@ const planModel = (
   const lowered =
     lowerable !== undefined && isModule && createNativeUnits(loweredFile, system).isChangingImport()
       ? undefined
-      : lowerable;
+      : lowerable?.names;
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
     const condition = getExitCondition(statement);
     return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
   });
   const variable = lowered === undefined ? "heap" : "model";
-  const isMatched = isMatching(loweredFile);
+  const loweredOptions = {
+    isModule,
+    isMatched: isMatching(loweredFile),
+    hasConstants: lowerable?.hasConstants === true,
+  };
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
   const refiningStack = options.refiningStack ?? new Set([system.resolvePath(fileName)]);
   const preparedRefinements: PreparedRefinement[] =
@@ -3575,7 +3587,7 @@ const planModel = (
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, isModule, loweredInstance, isMatched, "").slice(1),
+            ...getLoweredSteps(lowered, loweredOptions, loweredInstance, "").slice(1),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ];
@@ -3607,7 +3619,7 @@ const planModel = (
         ? loweredTail
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, isModule, loweredInstance, isMatched, filteredLowered),
+            ...getLoweredSteps(lowered, loweredOptions, loweredInstance, filteredLowered),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),
