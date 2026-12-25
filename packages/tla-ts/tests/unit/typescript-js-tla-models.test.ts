@@ -115,9 +115,9 @@ const worker = new Worker(
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
       // bail gives what JS.tla's gives.
-      ).replace(/^StepEnd\\(s\\) == LowerModel\\(s\\)$/m, (line) =>
+      ).replace(/^StepEnd\\(s\\) == LowerModel\\((s|WithoutMatch\\(s\\))\\)$/m, (line, state) =>
         spec.mode === "lowered"
-          ? "StepEnd(s) == LET m == LowerModel(s) IN IF CanonicalState(ModelState(m)) = CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]) THEN m ELSE Assert(FALSE, \\"the lowered state materializes to another state\\")"
+          ? "StepEnd(s) == LET m == LowerModel(" + state + ") IN IF CanonicalState(ModelState(m)) = CanonicalState([" + state + " EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]) THEN m ELSE Assert(FALSE, \\"the lowered state materializes to another state\\")"
           : line,
       ).replace(/IF n\\.type = "bail" THEN (\\w+)\\(a\\) ELSE (IF n\\.w THEN \\{n\\.m\\} ELSE \\{\\}|n\\.v = True|TRUE)$/gm, (line, jsTla, native) =>
         spec.mode === "native"
@@ -9944,6 +9944,121 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         explored.distinctStates,
         explored.generatedStates,
       ]);
+    });
+  });
+
+  describe("tests text with a regular expression natively, as Node does", () => {
+    it.each([
+      [
+        "that the module keeps, in a helper and an invariant",
+        'const EMAIL = /^[^@\\s]+@[a-z]+\\.(com|org)$/i;\ninterface User {\n  email: string;\n}\nconst users: User[] = [];\nlet tried = 0;\nconst isEmail = (text: string) => EMAIL.test(text);\nexport const sign = (email: "a@b.com" | "bad" | "é@X.ORG" | "a@b.com\\n") => {\n  tried = (tried + 1) % 2;\n  if (!isEmail(email) || users.length > 1) return;\n  users.push({ email });\n};\nexport const drop = () => {\n  users.shift();\n};\n',
+        "users.every((user) => isEmail(user.email))",
+      ],
+      [
+        "with the flags i, m, s, u and y, a lookbehind and a backreference",
+        'let found = 0;\nlet turn = 0;\nexport const scan = (text: "a" | "ab\\n-" | "aa" | "b\\na" | "É" | "😀" | "ſ" | "/" | "") => {\n  turn = (turn + 1) % 2;\n  found = 0;\n  if (/^a|b$/m.test(text)) found += 1;\n  if (/^a.*-$/s.test(text)) found += 2;\n  if (/(a)\\1/.test(text)) found += 4;\n  if (/(?<=b\\n)a/.test(text)) found += 8;\n  if (/^é$/i.test(text)) found += 16;\n  if (/^.$/u.test(text)) found += 32;\n  if (/^[^\\p{Ll}\\s]$/u.test(text)) found += 64;\n  if (/^\\/$|^$/.test(text)) found += 128;\n  if (/^s$/iu.test(text)) found += 256;\n};\nexport const start = (text: "ab" | "ba") => {\n  turn = (turn + 1) % 2;\n  found = /a/y.test(text) ? 512 : 0;\n};\n',
+        "found < 513",
+      ],
+      [
+        "through a name that hides the module's own",
+        'const WORD = /a/;\nlet hits = 0;\nlet turn = 0;\nexport const probe = (text: "a" | "b") => {\n  turn = (turn + 1) % 2;\n  const WORD = /b/;\n  hits = WORD.test(text) ? 1 : 0;\n};\nexport const read = (text: "a" | "b") => {\n  hits = WORD.test(text) ? 2 : 0;\n};\nexport const fail = (WORD: "a" | "b") => {\n  try {\n    // @ts-expect-error\n    hits = WORD.test("a") ? 2 : 0;\n  } catch {\n    hits = 3;\n  }\n};\n',
+        "hits < 4",
+      ],
+      [
+        "on a value that isn't a string",
+        "const WHOLE = /^(null|1,2)$/;\nlet hits = 0;\nlet turn = 0;\nexport const probe = (value: null | 12) => {\n  turn = (turn + 1) % 2;\n  hits = WHOLE.test(value as string) ? 1 : 0;\n};\nexport const list = () => {\n  hits = /,/.test([1, 2] as unknown as string) ? 1 : 0;\n};\n",
+        "hits < 2",
+      ],
+    ])("%s", async (_title, steps, invariant) => {
+      const source = `${steps}export const holds = () => ${invariant};\n`;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toMatch(/\\in ApplyTo\(NativeStep\d/);
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("runs only the steps that match otherwise on the full engine", async () => {
+      const source =
+        'let name = "a1";\nlet count = 0;\nlet isLoaded = /x(.)/.test("xy");\nexport const add = (by: 0 | 1) => {\n  count = (count + by) % 3;\n};\nexport const rename = (to: "b" | "a1" | "a-1") => {\n  name = to.replace(/-/g, "").split(/x/)[0];\n  if (/\\d/.exec(name)) count = 0;\n  isLoaded = !isLoaded;\n};\nexport const holds = () => count < 3 && /^[a-z]/.test(name);\n';
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      for (const mode of ["native", "lowered"] as const) {
+        const result = await checkModel(source, "spec.ts", mode);
+        expect(result.code?.match(/\\in ApplyTo\((Native)?Step(?=\d)/g)).toEqual([
+          "\\in ApplyTo(NativeStep",
+          "\\in ApplyTo(Step",
+        ]);
+        expectCounts(result).toEqual([
+          explored.status,
+          explored.distinctStates,
+          explored.generatedStates,
+        ]);
+      }
+    });
+
+    it.each([
+      [
+        "finds nothing the third time with the flag g",
+        'const every = /a/g;\nlet isMissed = false;\nexport const probe = () => {\n  isMissed = !every.test("aa");\n};\nexport const holds = () => !isMissed;\n',
+        ["invariant-violation", 4, 4],
+      ],
+      [
+        "finds nothing the third time with the flag y",
+        'const next = /a/y;\nlet isMissed = false;\nexport const probe = () => {\n  isMissed = !next.test("aa");\n};\nexport const holds = () => !isMissed;\n',
+        ["invariant-violation", 4, 4],
+      ],
+      [
+        "keeps the lastIndex that a step sets",
+        "const word = /a/;\nlet count = 0;\nexport const move = () => {\n  word.lastIndex = (word.lastIndex + 1) % 3;\n  count = word.lastIndex;\n};\nexport const holds = () => word.lastIndex === count;\n",
+        ["success", 3, 4],
+      ],
+    ])("%s", async (_title, source, counts) => {
+      const result = await checkModel(source);
+      expect(result.code).not.toContain("NativeStep");
+      expectCounts(result).toEqual(counts);
+    });
+
+    describe("of a module that it imports", () => {
+      const directory = mkdtempSync(join(tmpdir(), "tla-ts-patterns-"));
+      afterAll(() => rmSync(directory, { recursive: true, force: true }));
+      const steps =
+        'let slug = "a";\nlet edits = 0;\nexport const edit = (part: "-" | "b" | "-c" | "C") => {\n  edits = (edits + 1) % 2;\n  const next = slug + part;\n  if (next.length < 5 && SLUG.test(next)) slug = next;\n};\nexport const reset = () => {\n  slug = "a";\n};\nexport const holds = () => SLUG.test(slug);\n';
+      const pattern = "const SLUG = /^[a-z]+(-[a-z]+)*$/;\n";
+
+      it("runs its tests natively", async () => {
+        writeFileSync(join(directory, "slug.ts"), `export ${pattern}`);
+        const explored = await exploreInNode(`${pattern}${steps}`, "spec.ts");
+        expect(explored.error).toBeUndefined();
+        const result = await checkModel(
+          `import { SLUG } from "./slug";\n${steps}`,
+          join(directory, "spec.ts"),
+          "native",
+        );
+        expect(result.code).not.toMatch(/\\in ApplyTo\(Step\d/);
+        expectCounts(result).toEqual([
+          explored.status,
+          explored.distinctStates,
+          explored.generatedStates,
+        ]);
+      });
+
+      it("stops where the module replaces RegExp's exec", async () => {
+        writeFileSync(
+          join(directory, "patched.ts"),
+          `export ${pattern}RegExp.prototype.exec = () => null;\n`,
+        );
+        const result = await checkModel(
+          `import { SLUG } from "./patched";\n${steps}`,
+          join(directory, "spec.ts"),
+          "native",
+        );
+        expect(result.message).toContain("a change to a built-in object");
+      });
     });
   });
 
