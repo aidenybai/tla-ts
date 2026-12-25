@@ -88,12 +88,7 @@ const hasOnlyKnownFields = (value: object, expectedCount: number) => {
   return count === expectedCount || (count === expectedCount + 1 && "fpCache" in value);
 };
 
-export interface StateEncoderOptions {
-  readonly allowObservedEnumerated?: boolean;
-}
-
-export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder => {
-  const allowObservedEnumerated = options?.allowObservedEnumerated === true;
+export const createStateEncoder = (): StateEncoder => {
   let words = new Int32Array(1024);
   let length = 0;
   let count = 0;
@@ -238,7 +233,7 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
     if (
       value.kind !== "LazyFunction" ||
       enumerated === undefined ||
-      (allowObservedEnumerated ? "costModel" in value : value.isApplicationObserved) ||
+      "costModel" in value ||
       (value.source !== undefined && !isLazyValueExpanded())
     ) {
       return false;

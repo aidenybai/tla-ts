@@ -39,6 +39,24 @@ PlainLt(a, b) == IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE IF a < b 
 PlainLe(a, b) == IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE IF a <= b THEN 1 ELSE 0
 PlainGt(a, b) == IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE IF a > b THEN 1 ELSE 0
 PlainGe(a, b) == IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE IF a >= b THEN 1 ELSE 0
+PlainOfNumber(x) == IF x.k = "int" THEN x.i ELSE PlainBail
+PlainAnd(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumBitwiseAND(NumIntNum(a), NumIntNum(b)))
+PlainOr(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumBitwiseOR(NumIntNum(a), NumIntNum(b)))
+PlainXor(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumBitwiseXOR(NumIntNum(a), NumIntNum(b)))
+PlainShiftLeft(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumLeftShift(NumIntNum(a), NumIntNum(b)))
+PlainShiftRight(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumSignedRightShift(NumIntNum(a), NumIntNum(b)))
+PlainShiftRightZero(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumUnsignedRightShift(NumIntNum(a), NumIntNum(b)))
+\* An element of an array's lowered values, and one of a tuple of integers.
+PlainElement(list, i) ==
+  IF i < 0 \/ i >= Len(list) THEN PlainBail
+  ELSE LET v == list[i + 1] IN IF v.type = "number" THEN PlainOfNumber(v.value) ELSE PlainBail
+PlainEntry(list, i) == IF i < 0 \/ i >= Len(list) THEN PlainBail ELSE list[i + 1]
 IsLComposite(v) == v.type \in {"lobject", "larray", "lset", "lmap"}
 LIsPrimitive(v) == v.type \in {"undefined", "null", "boolean", "number", "string"}
 \* A value that a call stores or passes, which mustn't be an object the state holds.
@@ -353,6 +371,16 @@ LMethod(c, m, args) ==
          ELSE [c |-> [c EXCEPT !.keys = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@)),
                                !.vals = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@))], v |-> True]
     [] OTHER -> [c |-> LBail, v |-> LBail]
+LPattern(source, flags) ==
+  LET pattern == ParsePattern(source, 117 \in Range(flags), FALSE).pattern
+  IN [flags |-> flags, groups |-> pattern.groups, foldedSingles |-> {},
+      matcher |-> RxCompilePattern(pattern, [ic |-> 105 \in Range(flags), multiline |-> 109 \in Range(flags), dotAll |-> 115 \in Range(flags),
+                                            u |-> 117 \in Range(flags), v |-> FALSE, groups |-> pattern.groups])]
+LTest(pattern, v) ==
+  IF v.type # "string" THEN LBail
+  ELSE LET isUnicode == 117 \in Range(pattern.flags)
+           input == RxMatchInput(pattern, v.value, isUnicode, 0)
+       IN Bool(RxExecFrom(pattern, v.value, input, isUnicode, FALSE, 0) # None)
 RECURSIVE LSplitUnits(_, _)
 LSplitUnits(units, separator) ==
   LET at == StringIndexOf(units, separator, 0) IN
