@@ -94,9 +94,11 @@ const closePermutations = (permutations: Images[]): Images[] => {
         const composed = member.slice();
         for (const move of moves) {
           const image = member[move.to];
-          // TLC's MVPerm#compose compares the two, which throws for model values of two types.
-          isEqualLikeTlc(values[move.from], values[image]);
           composed[move.from] = image;
+          // TLC's MVPerm#compose compares the two, which throws for model values of two types.
+          if (values[move.from].type !== values[image].type) {
+            isEqualLikeTlc(values[move.from], values[image]);
+          }
         }
         addPermutation(composed);
       }
