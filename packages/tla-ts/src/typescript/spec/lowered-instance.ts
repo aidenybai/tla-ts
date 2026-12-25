@@ -397,7 +397,7 @@ export const getLoweredInstance = (
   const appended = new Set([instance.instance, ...parameters.values()]);
   const others = file.statements.filter(
     (statement) =>
-      (isObject || !ts.isClassDeclaration(statement)) &&
+      !ts.isClassDeclaration(statement) &&
       !(
         ts.isVariableStatement(statement) &&
         statement.declarationList.declarations.some(

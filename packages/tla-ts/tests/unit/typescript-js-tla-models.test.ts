@@ -17,8 +17,8 @@ import { check } from "../../src";
 import { FRAME_ARG_KINDS, type FrameArg } from "../../src/js-tla-frames";
 import { IO_MODEL } from "../../src/typescript/spec/io";
 import { exploreInNode } from "./compile-worker";
-import { countStatesInNode } from "./node-paths";
 import { runStepsInNode } from "./node-steps";
+import { countStatesInNode } from "./node-paths";
 
 interface ModelResult {
   status: string;
@@ -11021,7 +11021,6 @@ ${steps("list.add(id)", "list.remove(id)")}`;
     });
   });
 
-||||||| 1246fdcc46
   describe("steps a counter inside an expression, as Node does", () => {
     const TICKETS = `
       interface Ticket { id: number; label: string }
