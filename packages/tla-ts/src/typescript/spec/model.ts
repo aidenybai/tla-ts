@@ -766,7 +766,7 @@ const getLoweredSteps = (
     ...(instance === undefined ? [] : getInstanceDefinitions(instance)),
     ...(isChosen
       ? ["RECURSIVE ChosenRun(_)", "ModelRun == ChosenRun(InitialState)"]
-      : ["ModelRun == ApplyTo(ModelStart, InitialState)"]),
+      : ["ModelRun == WithoutMatch(ApplyTo(ModelStart, InitialState))"]),
     ...(isModule
       ? [
           "EntryEnvironment(s) == ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env",
@@ -783,7 +783,7 @@ const getLoweredSteps = (
           `ChosenModel(s) ==\n  LET env == ${isModule ? "EntryEnvironment(s)" : "E(s, ModelEnv)"}\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ${getBase("s", isModule ? "EntryEnvironment(s)" : "ModelEnv")} # ModelBase THEN LowerStop("what a constructor's arguments change outside the class's fields")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
         ]
       : []),
-    "StepEnd(s) == LowerModel(s)",
+    "StepEnd(s) == LowerModel(WithoutMatch(s))",
     "StartState(s) == ModelStart(s)",
   ];
 };

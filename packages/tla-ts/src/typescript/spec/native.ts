@@ -821,6 +821,21 @@ export const getNativeFunctions = (
 
   const getKey = (text: string) => getConstant(getUnitsText(text));
 
+  const getPattern = (node: ts.Expression, scope: Scope) => {
+    const literal =
+      isIdentifier(node) && !scope.locals.has(node.text)
+        ? units.findDeclaration(node, node.text)
+        : node;
+    if (literal === undefined || !ts.isRegularExpressionLiteral(literal)) return undefined;
+    const end = literal.text.lastIndexOf("/");
+    const flags = literal.text.slice(end + 1);
+    return /[gvy]/.test(flags)
+      ? undefined
+      : getConstant(
+          `LPattern(${getUnitsText(literal.text.slice(1, end))}, ${getUnitsText(flags)})`,
+        );
+  };
+
   const getInheritedNames = () => getConstant("LInheritedNames(ModelRun)");
 
   const readKey = (object: string, key: string) =>
@@ -1378,6 +1393,15 @@ export const getNativeFunctions = (
       return (
         text && separator && { text: `LSplit(${text.text}, ${separator.text})`, isFresh: true }
       );
+    }
+    if (
+      isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "test" &&
+      node.arguments.length === 1
+    ) {
+      const pattern = getPattern(node.expression.expression, scope);
+      const text = pattern && compileBorrowed(source, scope);
+      return text && { text: `LTest(${pattern}, ${text.text})`, isFresh: true };
     }
     if (
       isPropertyAccessExpression(node.expression) &&
