@@ -237,7 +237,7 @@ const getCheckResult = async (
   }
   if (result.status === "success" && run.spec.exportCounts === undefined)
     return getUncheckedResult(NO_EXPORT_DETAIL);
-  const graphs = checked.graphs;
+  const graph = checked.graphs.at(-1);
   const trace = result.violation?.trace ?? [];
   const lastStep = trace.at(-1);
   const getDefinitionLine = (name: string | undefined) =>
@@ -270,8 +270,8 @@ const getCheckResult = async (
             : undefined,
     activeLine: getLine(lastStep?.action),
     search:
-      graphs.length > 0
-        ? getSearch(graphs.at(-1), lastStep && getStateText(lastStep.state), getLine)
+      graph !== undefined
+        ? getSearch(graph, lastStep && getStateText(lastStep.state), getLine)
         : trace.length > 0
           ? getTraceSearch(
               trace.map((step) => ({
