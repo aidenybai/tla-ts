@@ -119,7 +119,7 @@ CssSvgHints(s, node) ==
         IN IF name = <<100>> THEN <<[name |-> name, value |-> N("path(") \o CssStringText(text) \o <<41>>]>>
            ELSE IF name = N("transform") THEN LET matrix == SvgHintTransform(text) IN IF matrix = Absent THEN <<>> ELSE <<[name |-> name, value |-> matrix]>>
            ELSE IF direct # Absent THEN direct ELSE IF scaled # Absent THEN scaled ELSE <<>>
-      Hint(attr) == IF attr.ns # Null THEN <<>> ELSE LET name == Property(attr.local) IN IF name = <<>> \/ name \notin DOMAIN WebStyles THEN <<>> ELSE Value(name, attr.value)
+      Hint(attr) == IF attr.ns # Null THEN <<>> ELSE LET name == WebStyleName(Property(attr.local)) IN IF name = <<>> \/ name \notin DOMAIN WebStyles THEN <<>> ELSE Value(name, attr.value)
   IN WebStyleAddEach(<<>>, ConcatMap(slots.attrs, Hint), FALSE)
 \* A transform attribute as the property's value, whose numbers are lengths and angles.
 SvgHintTransform(text) ==

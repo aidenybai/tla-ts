@@ -26,19 +26,19 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+  [serving |-> Absent, clusters |-> <<>>, domains |-> <<>>, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, hasFaces |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+   backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
 \* What the agent keeps for each Window and its document: container is the element that embeds it,
 \* and opener the Window that opened it, each Null where there is none. A page is initial until it
 \* leaves its first about:blank.
 WebPageStart ==
-  [declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
+  [served |-> WebServedStart, group |-> 0, isKeyed |-> FALSE, arrived |-> Absent, ancestors |-> <<>>, focusedAt |-> 0, declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
    worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   fontSets |-> <<>>, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
+   fontSets |-> <<>>, drawn |-> {}, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, redirects |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
-   isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, unfull |-> Empty, policy |-> Absent, viewed |-> Absent, flags |-> {}, origin |-> Absent, domain |-> Absent, isSecure |-> FALSE,
+   isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, unfull |-> Empty, policy |-> Absent, viewed |-> Absent, flags |-> {}, origin |-> Absent, tuple |-> 0, isSecure |-> FALSE,
    csp |-> CspNone, status |-> 200, endpoints |-> <<>>, reports |-> <<>>, outbox |-> <<>>, observers |-> <<>>]
 
 AddWebProperty(s, p) ==
@@ -114,12 +114,13 @@ WebUnitsOf(name) ==
   CASE name = "entries" -> N("entries") [] name = "forEach" -> N("forEach") [] name = "has" -> N("has") [] name = "keys" -> N("keys") [] name = "values" -> N("values")
     [] name = "get" -> N("get") [] name = "clear" -> N("clear") [] name = "delete" -> N("delete") [] name = "set" -> N("set") [] name = "add" -> N("add")
 \* Adds the properties from first to last by halves. Reading the first half's heap before the second
-\* half starts keeps the recursion as deep as the halves nest, where arguments are lazy.
-AddWebProperties(s, first, last) ==
-  IF first = last THEN AddWebProperty(s, WebRealmMembers[first])
+\* half starts keeps the recursion as deep as the halves nest, where arguments are lazy. TLC evaluates a
+\* constant that a configuration replaces at each reference, so the tables come as arguments.
+AddWebProperties(s, members, first, last) ==
+  IF first = last THEN AddWebProperty(s, members[first])
   ELSE LET middle == (first + last) \div 2
-           half == AddWebProperties(s, first, middle)
-       IN IF half.objs.size = 0 THEN half ELSE AddWebProperties(half, middle + 1, last)
+           half == AddWebProperties(s, members, first, middle)
+       IN IF half.objs.size = 0 THEN half ELSE AddWebProperties(half, members, middle + 1, last)
 
 \* Defines the interface objects on the global object, with their legacy window aliases.
 AddWebGlobal(s, x) ==
@@ -128,11 +129,11 @@ AddWebGlobal(s, x) ==
       Put(state, units) == SetO(state, global, PutProp(O(state, global), Str(units), desc))
       s1 == IF x.isShown THEN Put(s, x.units) ELSE s
   IN IF x.aliases = <<>> THEN s1 ELSE IF Len(x.aliases) = 1 THEN Put(s1, x.aliases[1]) ELSE Put(Put(s1, x.aliases[1]), x.aliases[2])
-AddWebGlobals(s, first, last) ==
-  IF first = last THEN AddWebGlobal(s, WebInterfaces[first])
+AddWebGlobals(s, interfaces, first, last) ==
+  IF first = last THEN AddWebGlobal(s, interfaces[first])
   ELSE LET middle == (first + last) \div 2
-           half == AddWebGlobals(s, first, middle)
-       IN IF half.objs.size = 0 THEN half ELSE AddWebGlobals(half, middle + 1, last)
+           half == AddWebGlobals(s, interfaces, first, middle)
+       IN IF half.objs.size = 0 THEN half ELSE AddWebGlobals(half, interfaces, middle + 1, last)
 
 \* Takes away what only a secure context gets (Web IDL §3.3.15) from the current realm.
 WebHideSecure(s) == WebHideNames(s, WebSecureNames)
@@ -146,26 +147,29 @@ WebHideNames(s, list) ==
 \* Gives the current realm the web's intrinsics, whose global object becomes a Window or a worker's scope.
 WebRealm(s, scope) ==
   LET offset == s.objs.size
-      realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
+      places == WebIntrinsicIndex
+      interfaces == WebInterfaces
+      members == WebRealmMembers
+      realm == s.realm @@ [name \in DOMAIN places |-> offset + places[name]]
       agent == MakeObject(Null, "cell", WebAgentStart @@ WebPageStart)
       named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE, page |-> s.realmId]) EXCEPT !.class = "exotic"],
                        SymToStringTag, DataDesc(SV("WindowProperties"), FALSE, FALSE, TRUE))
-      objects == <<agent, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
+      objects == <<agent, named>> \o ConcatMap(interfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       interface == IF scope = "Window" THEN scope ELSE scope \o "GlobalScope"
       \* The realm of a plain script has the host's setTimeout, which would hide a worker's inherited one.
       s1 == SetO(s0, global, [DropProp(O(s0, global), SV("setTimeout")) EXCEPT !.proto = Intrinsic(s0, "Web" \o interface \o "Prototype"), !.class = "immutableProto",
                                                    !.slots = [iface |-> interface, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
-      made == WebHideNames(WebInheritOwn(AddWebProperties(AddWebGlobals(s1, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1), WebHiddenNames[scope])
+      made == WebHideNames(WebInheritOwn(AddWebProperties(AddWebGlobals(s1, interfaces, 1, Len(interfaces)), members, 1, Len(members)), WebHeirs, 1), WebHiddenNames[scope])
       own == O(made, Intrinsic(made, "WebOwn" \o interface))
   IN SetO(made, global, WebPutProps(O(made, global), own, own.keys, 1))
 \* Gives an interface's objects the [LegacyUnforgeable] properties of the interfaces above it.
-WebInheritOwn(s, i) ==
-  IF i > Len(WebHeirs) THEN s ELSE
-  LET own == Intrinsic(s, WebHeirs[i][1])
-      parent == O(s, Intrinsic(s, WebHeirs[i][2]))
-  IN WebInheritOwn(SetO(s, own, WebPutProps(O(s, own), parent, parent.keys, 1)), i + 1)
+WebInheritOwn(s, heirs, i) ==
+  IF i > Len(heirs) THEN s ELSE
+  LET own == Intrinsic(s, heirs[i][1])
+      parent == O(s, Intrinsic(s, heirs[i][2]))
+  IN WebInheritOwn(SetO(s, own, WebPutProps(O(s, own), parent, parent.keys, 1)), heirs, i + 1)
 WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutProp(o, keys[i], OrdinaryGetOwnProperty(from, keys[i])), from, keys, i + 1)
 \* The state that a page starts in, whose realm no page changes.
 \* What Worker.tla puts its own operators in the place of: a worker's tasks, the end of a page that keeps workers alive, and an exception
@@ -173,6 +177,18 @@ WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutPro
 WebRunWorkerTask(s, task) == WebStopWhere("a worker without Worker.tla")
 WebLeaveWorkers(s, id) == s
 WebFailWorker(s, v, fields) == WebStopWhere("a worker without Worker.tla")
+\* The same for service workers, once the agent's serving holds some: a request that one may answer, a task that waits for its
+\* network, the end of a parser's work, an aborted fetch, and the steps of a promise.
+WebServeNet(s, q) == [s |-> s, r |-> Absent]
+WebServeHold(s, after, task) == WebStopWhere("a worker without Worker.tla")
+WebServeParsed(s) == s
+WebServeAborted(s, cell, reason) == s
+WebServeStep(s, m, data, args) == WebStopWhere("a worker without Worker.tla")
+\* What a page has of service workers: controller, the number of the one that controls it, or 0, id, what its id as a client is made
+\* of, workers and regs, its objects by their numbers, hub, its ServiceWorkerContainer, with queue, the messages for it, and isOpen,
+\* whether they may come.
+WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
+WebIsServed(s) == WebPage(s).served.controller # 0
 \* Whether a script, a file's of a number that a page has or else a text, doesn't parse, which the program that has the page knows.
 WebIsBroken(code, text) == FALSE
 WebRealmState == WebRealm(InitialState, "Window")

@@ -543,7 +543,7 @@ CssInterfaces ==
   @@ ("font-face" :> "CSSFontFaceRule") @@ ("counter-style" :> "CSSCounterStyleRule") @@ ("position-try" :> "CSSPositionTryRule") @@ ("font-palette-values" :> "CSSFontPaletteValuesRule")
   @@ ("font-feature-values" :> "CSSFontFeatureValuesRule") @@ ("view-transition" :> "CSSViewTransitionRule") @@ ("color-profile" :> "CSSColorProfileRule")
 CssMake(s, sheet, parent, rule) ==
-  LET made == WebAlloc(MotionNoticed(s, MotionIsNamed(rule.block)), CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
+  LET made == WebAlloc(IF rule.k = "font-face" THEN SetWebState(s, [hasFaces |-> TRUE]) ELSE DrawnBlock(s, rule.block), CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
       inner == CssMakeAll(made.s, sheet, made.v, rule.rules, <<>>)
       done == IF rule.rules = <<>> THEN made.s ELSE SetSlots(inner.s, made.v, [rules |-> inner.v])
   IN IF rule.k = "import" THEN [s |-> CssImported(done, sheet, made.v, rule), v |-> made.v] ELSE [s |-> done, v |-> made.v]
@@ -552,12 +552,12 @@ CssMakeAll(s, sheet, parent, rules, acc) ==
 CssBaseOf(s, sheet) == LET slots == O(s, sheet).slots IN slots.base
 CssImported(s, sheet, v, rule) ==
   LET url == WebParseUrl(rule.url, CssBaseOf(s, sheet))
-      found == IF url.ok /\ rule.mods = <<>> THEN WebTextAt(url.url) ELSE Absent
+      found == IF url.ok /\ rule.mods = <<>> /\ ~WebIsServed(s) THEN WebTextAt(url.url) ELSE Absent
       isNeeded == url.ok /\ found = Absent /\ CssImportDepth(s, sheet) <= 8 /\ rule.isMet
-      got == SheetGet(s, url.url, CssRequested([initiator |-> IF O(s, sheet).slots.isClean THEN N("css") ELSE Absent, isBlocking |-> CssIsBlocking(s, sheet), mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], rule.mods), "UTF-8", FALSE)
+      got == SheetGet(s, url.url, CssRequested([initiator |-> IF O(s, sheet).slots.isClean THEN N("css") ELSE Absent, isBlocking |-> CssIsBlocking(s, sheet), mode |-> N("no-cors"), credentials |-> N("include"), integrity |-> <<>>, destination |-> N("style")] @@ DrawnFrom(s, sheet), rule.mods), "UTF-8", "none")
       resource == IF isNeeded THEN IF got.text = Absent THEN Absent ELSE [text |-> got.text] ELSE IF found = Absent THEN Absent ELSE IF found.status = 200 /\ found.type = N("text/css") THEN found ELSE Absent
       isClean == IF isNeeded THEN got.isClean ELSE NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme = N("data")
-      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, parentSheet |-> sheet, isQuirky |-> WebSlotOr(s, sheet, "isQuirky", FALSE), base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
+      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, sent |-> IF isNeeded THEN got.sent ELSE Absent, parentSheet |-> sheet, isQuirky |-> WebSlotOr(s, sheet, "isQuirky", FALSE), base |-> IF isNeeded THEN got.base ELSE IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
   IN IF CssImportDepth(s, sheet) > 8 \/ ~rule.isMet THEN s ELSE SetSlots(made.s, v, [imported |-> made.v])
 CssIsBlocking(s, sheet) ==
   LET slots == O(s, sheet).slots IN IF slots.parentSheet # Null THEN CssIsBlocking(s, slots.parentSheet) ELSE slots.owner # Null /\ WebFlag(s, slots.owner, "isBlocking")
@@ -575,7 +575,8 @@ CssNewSheet(s, text, fields) ==
 
 \* Sheets of elements. An element's sheet is made when something first asks for it, and again after its text or
 \* its other sources change.
-\* A sheet that the server answers with, as [s, text, ready], with text Absent where that fails.
+\* A sheet that the server answers with, as [s, text, ready, isClean, base, sent], with the location and policy in sent and text Absent where that fails. In isLoose mode "near",
+\* a response that CORS lets a page read needn't be of the type text/css.
 SheetGet(s, url, options, charset, isLoose) ==
   LET got == ScriptTimed(ScriptGet(s, url, options, WebState(s).time), url, WebFieldOr(options, "initiator", N("link")), WebState(s).time, WebFieldOr(options, "isBlocking", FALSE))
       mime == FetchMime(got.r.list)
@@ -584,9 +585,11 @@ SheetGet(s, url, options, charset, isLoose) ==
       start == N("@charset \"")
       declared == IF FetchStarts(got.r.bytes, start) THEN EncodingGet(SubSeq(got.r.bytes, Len(start) + 1, WebFirstOf(got.r.bytes, {34}, Len(start) + 1) - 1)) ELSE Absent
       name == CASE sent # Absent -> sent [] declared \in {"UTF-16LE", "UTF-16BE"} -> "UTF-8" [] declared # Absent -> declared [] OTHER -> charset
-      isSheet == isLoose \/ (IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("text/css"))
+      isSheet == isLoose = "all" \/ (isLoose = "near" /\ got.r.kind # "opaque") \/ (IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("text/css"))
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299 /\ isSheet
-  IN [s |-> got.s, text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, ready |-> got.ready, isClean |-> IF got.r = Absent THEN TRUE ELSE got.r.kind # "opaque"]
+      urls == IF got.r = Absent THEN <<>> ELSE IF "inner" \in DOMAIN got.r THEN got.r.inner.urls ELSE got.r.urls
+  IN [s |-> got.s, base |-> IF urls = <<>> THEN url ELSE urls[Len(urls)], text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, ready |-> got.ready, isClean |-> IF got.r = Absent THEN TRUE ELSE got.r.kind # "opaque",
+      sent |-> IF urls = <<>> THEN Absent ELSE [url |-> WebWriteUrl(urls[1]), policy |-> NetListPolicy(IF "inner" \in DOMAIN got.r THEN got.r.inner.list ELSE got.r.list, <<>>)]]
 \* Asks the server for what a link element names. The element's slot fetched is [url, text, ready], and its document's slot
 \* sheetsReady the time when the last sheet of the parser's links is there, for which the parser's scripts wait.
 SheetLoad(s, element, url, isSheet) ==
@@ -596,12 +599,12 @@ SheetLoad(s, element, url, isSheet) ==
       options == IF isInstruction THEN [credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("style")] ELSE ScriptElementOptions(s, element)
       mode == IF ~isInstruction /\ WebHasAttr(s, element, N("crossorigin")) THEN N("cors") ELSE N("no-cors")
       asked == [options EXCEPT !.credentials = IF mode = N("cors") THEN @ ELSE N("include"), !.destination = IF isSheet THEN N("style") ELSE IF as = N("fetch") THEN <<>> ELSE as]
-      isLoose == ~isSheet \/ (O(s, doc).slots.mode = "quirks" /\ NetIsSame(WebOriginUrl(s), url))
+      isLoose == IF ~isSheet THEN "all" ELSE IF O(s, doc).slots.mode = "quirks" THEN "near" ELSE "none"
       got == SheetGet(s, url, [mode |-> mode, isBlocking |-> WebFlag(s, element, "isBlocking")] @@ asked, WebSlotOr(s, doc, "charset", "UTF-8"), isLoose)
       parser == MarkupParser(s, doc)
       isParsing == isSheet /\ O(s, doc).slots.readiness = "loading" /\ (IF parser = Absent THEN TRUE ELSE parser.nesting = 0)
       next == WebNextId(got.s)
-      kept == IF isSheet THEN SetSlots(next.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready, id |-> next.v, isClean |-> got.isClean]]) ELSE next.s
+      kept == IF isSheet THEN SetSlots(next.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready, id |-> next.v, isClean |-> got.isClean, base |-> got.base, sent |-> got.sent]]) ELSE next.s
       wait == [type |-> "sheet", id |-> next.v]
       s1 == IF isParsing THEN SetSlots(kept, doc, [sheetsReady |-> SheetsWait(kept, doc, got.ready)]) ELSE kept
       task == [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> IF got.text = Absent THEN N("error") ELSE N("load")]
@@ -631,23 +634,25 @@ SheetInstruct(s, pi) ==
   LET url == WebEncodingParse(s, O(s, pi).slots.doc, SheetAttr(s, pi, N("href"), <<>>))
       isWanted == SheetIsNamed(s, pi) /\ SheetAttr(s, pi, N("href"), <<>>) # <<>> /\ url.ok /\ SheetAttr(s, pi, N("type"), N("text/css")) \in {<<>>, N("text/css")} /\ (N("alternate") \in SheetRels(s, pi) => SheetAttr(s, pi, N("title"), <<>>) # <<>>)
       Loaded(t) == [s |-> SheetLoad(WebPrefer(t, pi), pi, url.url, TRUE)]
-  IN IF WebPageOfNode(s, pi) = 0 \/ ~isWanted THEN s ELSE IF WebTextAt(url.url) # Absent THEN WebPrefer(s, pi) ELSE WebInPage(s, WebPageOfNode(s, pi), Loaded).s
+  IN IF WebPageOfNode(s, pi) = 0 \/ ~isWanted THEN s ELSE IF WebTextAt(url.url) # Absent /\ ~WebIsServed(s) THEN WebPrefer(s, pi) ELSE WebInPage(s, WebPageOfNode(s, pi), Loaded).s
 CssSource(s, element) ==
   LET rels == SheetRels(s, element)
       type == WebLower(SheetAttr(s, element, N("type"), N("text/css")))
       href == SheetAttr(s, element, N("href"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
-      resource == WebTextAt(url.url)
+      fetched == WebSlotOr(s, element, "fetched", Absent)
+      isFetched == IF fetched = Absent THEN FALSE ELSE fetched.url = WebWriteUrl(url.url)
+      resource == IF isFetched THEN Absent ELSE WebTextAt(url.url)
       sent == SheetFetched(s, element, url.url)
       isInstruction == SheetIsInstruction(s, element)
       isInline == ~isInstruction /\ ~WebIsHtml(s, element, {N("link")})
       isDisabled == ~isInstruction /\ WebHasAttr(s, element, N("disabled"))
       isNear == NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme \in {N("data"), N("blob")}
-      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE]
+      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE, sent |-> Absent]
   IN CASE ~WebIsConnected(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
        [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
-       [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = sent.isClean]
+       [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, sent.base, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = sent.isClean, !.sent = sent.sent]
        [] resource.status # 200 \/ resource.type # N("text/css") -> Absent
        [] OTHER -> [Text(resource.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = isNear]
 CssSheetOf(from, element) ==
@@ -656,7 +661,7 @@ CssSheetOf(from, element) ==
       old == WebSlotOr(s, element, "sheetSource", Absent)
       title == SheetAttr(s, element, N("title"), <<>>)
       isEnabled == title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) \/ WebFlag(s, element, "isEnabled") \/ WebSlotOr(s, O(s, element).slots.doc, "preferred", <<>>) = title
-      made == CssNewSheet(s, source.text, [isQuirky |-> WebMode(s, O(s, element).slots.doc) = "quirks", isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, queries |-> CssMediaQueries(CssTokensOf(source.media))])
+      made == CssNewSheet(s, source.text, [isQuirky |-> WebMode(s, O(s, element).slots.doc) = "quirks", isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, sent |-> source.sent, queries |-> CssMediaQueries(CssTokensOf(source.media))])
       dropped == IF old = Absent THEN s ELSE SetSlots(s, O(s, element).slots.sheet, [owner |-> Null])
   IN IF WebIs(s, element, "ProcessingInstruction") /\ source = Absent /\ old = Absent THEN [s |-> s, v |-> Null]
      ELSE IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]

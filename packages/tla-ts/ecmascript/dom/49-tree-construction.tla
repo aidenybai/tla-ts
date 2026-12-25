@@ -7,7 +7,7 @@
 HtmlTagList ==
   <<
     <<N("a"), "a">>, <<N("address"), "address">>, <<N("applet"), "applet">>, <<N("area"), "area">>, <<N("article"), "article">>,
-    <<N("aside"), "aside">>, <<N("b"), "b">>, <<N("base"), "base">>, <<N("basefont"), "basefont">>, <<N("bgsound"), "bgsound">>,
+    <<N("aside"), "aside">>, <<N("audio"), "audio">>, <<N("b"), "b">>, <<N("base"), "base">>, <<N("basefont"), "basefont">>, <<N("bgsound"), "bgsound">>,
     <<N("big"), "big">>, <<N("blockquote"), "blockquote">>, <<N("body"), "body">>, <<N("br"), "br">>, <<N("button"), "button">>,
     <<N("caption"), "caption">>, <<N("center"), "center">>, <<N("code"), "code">>, <<N("col"), "col">>, <<N("colgroup"), "colgroup">>,
     <<N("dd"), "dd">>, <<N("details"), "details">>, <<N("dialog"), "dialog">>, <<N("dir"), "dir">>, <<N("div"), "div">>, <<N("dl"), "dl">>,
@@ -27,7 +27,7 @@ HtmlTagList ==
     <<N("sup"), "sup">>, <<N("svg"), "svg">>, <<N("table"), "table">>, <<N("tbody"), "tbody">>, <<N("td"), "td">>,
     <<N("template"), "template">>, <<N("textarea"), "textarea">>, <<N("tfoot"), "tfoot">>, <<N("th"), "th">>, <<N("thead"), "thead">>,
     <<N("title"), "title">>, <<N("tr"), "tr">>, <<N("track"), "track">>, <<N("tt"), "tt">>, <<N("u"), "u">>, <<N("ul"), "ul">>,
-    <<N("var"), "var">>, <<N("wbr"), "wbr">>, <<N("xmp"), "xmp">>
+    <<N("var"), "var">>, <<N("video"), "video">>, <<N("wbr"), "wbr">>, <<N("xmp"), "xmp">>
   >>
 HtmlTags == HtmlTable(HtmlTagList, 1, Len(HtmlTagList))
 HtmlSvgTagList ==
@@ -158,7 +158,7 @@ HtmlWithout(entries, i) == SubSeq(entries, 1, i - 1) \o SubSeq(entries, i + 1, L
 \* Pops the open elements from a place on.
 HtmlCut(h, i) ==
   LET popped == [k \in 1..(Len(h.stack) - i + 1) |-> h.stack[Len(h.stack) - k + 1]]
-      parsed == SelectSeq(popped, LAMBDA entry : entry.tag \in {"select", "option", "style"})
+      parsed == SelectSeq(popped, LAMBDA entry : entry.tag \in {"select", "option", "style", "video", "audio"})
   IN IF parsed = <<>> THEN [h EXCEPT !.stack = SubSeq(@, 1, i - 1)]
      ELSE LET flushed == HtmlFlush(h) IN [flushed EXCEPT !.stack = SubSeq(@, 1, i - 1), !.s = WebParsedEach(@, [k \in DOMAIN parsed |-> parsed[k].el])]
 HtmlPop(h) == HtmlCut(h, Len(h.stack))
@@ -243,7 +243,7 @@ HtmlCreate(h, given, ns, at) ==
       free == IF isCustom THEN HtmlGuard(element.s, doc, -1) ELSE element.s
       s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(free, element.v, [registry |-> above]) ELSE free
       s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc])
-            ELSE IF ns # "html" THEN s0 ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
+            ELSE IF ns # "html" THEN s0 ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag \in {"video", "audio"} THEN MediaPut(s0, element.v, [isBlocked |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
   IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==

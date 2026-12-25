@@ -1,0 +1,156 @@
+\* SVG images on canvases (SVG 2 §3 and §13). A vector image is [k "vector", width, height, bytes, view, params] until it's drawn, when its shapes become the operations of
+\* a picture with as many pixels as it takes there. g is a layout of the image's own document, m the matrix to that picture, and image the picture.
+CanvasVector(s, element, request, size) ==
+  LET fragment == WebFrom(request.url, WebFirstOf(request.url, {35}, 1) + 1)
+      text == WebUtf8Decode(WebPercentDecode(WebUtf8Encode(fragment)))
+      at == FetchFind(text, N(":~:"), 1)
+      ready == CssReady(s, element)
+      own == IF WebIsConnected(s, element) THEN CssTokensOf(CssComputed(ready.s, ready.cx, LayoutTarget(element), N("link-parameters"))) ELSE <<>>
+  IN [k |-> "vector", width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> IF at = 0 THEN text ELSE SubSeq(text, 1, at - 1),
+      params |-> VectorParams(own \o (IF at = 0 THEN <<>> ELSE CssTokensOf(WebFrom(text, at + 3))))]
+\* The concrete object size of an image (CSS Images 3 §4.3), where room is the default one, or Absent for none.
+CanvasSize(s, element, room) ==
+  LET request == ImageOf(s, element).current
+      data == request.data
+      Dense(side) == IF side = Absent THEN Absent ELSE NumDiv(side, request.density)
+      wide == Dense(data.width)
+      high == Dense(data.height)
+      ratio == data.ratio
+      isWide == NumLess(NumDiv(room[1], room[2]), ratio)
+  IN CASE wide # Absent /\ high # Absent -> <<wide, high>>
+       [] wide # Absent /\ ratio # Absent -> <<wide, NumDiv(wide, ratio)>>
+       [] high # Absent /\ ratio # Absent -> <<NumMul(high, ratio), high>>
+       [] room = Absent -> Absent
+       [] wide # Absent -> <<wide, room[2]>>
+       [] high # Absent -> <<room[1], high>>
+       [] ratio = Absent -> room
+       [] OTHER -> IF isWide THEN <<room[1], NumDiv(room[1], ratio)>> ELSE <<NumMul(room[2], ratio), room[2]>>
+\* The source of an image with its shapes drawn to a picture whose pixels are scale[1] by scale[2] to one of CSS, in a color space.
+CanvasSolid(s, source, scale, space) ==
+  LET Side(i) == IntegerMax(1, IntegerMin(16384, CanvasCeil(NumSub(NumMul(source.sides[i], scale[i]), PathSlack)))) IN
+  IF source.image.k # "vector" THEN source ELSE [source EXCEPT !.image = VectorPicture(s, source.image, source.sides, Side(1), Side(2), space)]
+\* The values that param() functions give to names (CSS Linked Parameters 1 §2), of which the last one counts.
+VectorParams(tokens) ==
+  LET Add(acc, token) ==
+        LET colon == WebFold(LAMBDA found, i : IF found # 0 THEN found ELSE IF token.args[i].t = "char" THEN IF token.args[i].v = 58 THEN i ELSE 0 ELSE 0, 0, [i \in DOMAIN token.args |-> i])
+            before == CssNoSpace(SubSeq(token.args, 1, colon - 1))
+        IN IF token.t # "function" THEN acc ELSE IF WebLower(token.v) # N("param") THEN acc
+           ELSE IF colon = 0 \/ Len(before) # 1 THEN WebStopWhere("a link parameter with a type or without a value")
+           ELSE (before[1].v :> CssTrim(WebFrom(token.args, colon + 1))) @@ acc
+  IN WebFold(Add, <<>>, tokens)
+\* The attributes that a fragment sets on the root element (SVG 2 §16.5).
+VectorViewed(s, root, text) ==
+  LET ts == CssNoSpace(CssTokensOf(text))
+      isView == IF Len(ts) # 1 THEN FALSE ELSE ts[1].t = "function" /\ (IF ts[1].t = "function" THEN ts[1].v = N("svgView") ELSE FALSE)
+      calls == SelectSeq(ts[1].args, LAMBDA one : one.t = "function")
+      views == SelectSeq(WebDescendants(s, root), LAMBDA one : SvgIs(s, one, {N("view")}) /\ WebAttrOf(s, one, N("id")) = text)
+      names == <<N("viewBox"), N("preserveAspectRatio")>>
+      Called(name) == LET found == SelectSeq(calls, LAMBDA one : one.v = name) IN IF found = <<>> THEN Absent ELSE CssRawText(found[1].args)
+      Taken(state, name) ==
+        LET value == IF isView THEN Called(name) ELSE IF views = <<>> THEN Absent ELSE WebAttrOrAbsent(s, views[1], name) IN IF value = Absent THEN state ELSE WebSetText(state, root, name, value).s
+  IN IF text = <<>> THEN s ELSE WebFold(Taken, s, names)
+\* The picture of a vector image for a viewport of some size, whose media queries and viewport units are of that.
+VectorPicture(s, vector, size, width, height, space) ==
+  LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
+      root == WebDocumentElement(read.s, read.v)
+      s1 == SetSlots(VectorViewed(read.s, root, vector.view), read.v, [sides |-> size, params |-> vector.params])
+      ready == CssReadyFor(s1, root, {})
+      g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
+      port == ShapeViewport(g.s, root, size)
+      scale == MatrixScale(NumDiv(NumFromInt(width), size[1]), NumDiv(NumFromInt(height), size[2]), OneNum)
+      image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space])
+  IN IF port.m = Absent THEN image ELSE [image EXCEPT !.ops = VectorKids(g, root, port.view, MatrixTimes(scale, port.m), {}, image)]
+VectorKids(g, node, view, m, users, image) ==
+  LET Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent THEN <<>> ELSE VectorOps(g, kid, own.view, MatrixTimes(m, own.m), users, image) IN
+  ConcatMap(ShapeKids(g, node), Kid)
+VectorNumber(g, node, name) == LET ts == CssTokensOf(ShapeValue(g, node, name)) IN IF ts[1].t = "percentage" THEN NumDiv(StrToNum(ts[1].raw), NumFromInt(100)) ELSE StrToNum(ts[1].raw)
+VectorDraw(shape, paint, alpha) ==
+  IF paint = Absent \/ shape.box = Absent THEN <<>>
+  ELSE <<[k |-> "draw", shape |-> shape, paint |-> paint, alpha |-> alpha, way |-> N("source-over"), clips |-> <<>>, shadow |-> Absent, filters |-> <<>>, reach |-> shape.box, isSmooth |-> TRUE]>>
+\* What an element draws, whose own transforms are in m already.
+VectorOps(g, node, view, m, users, image) ==
+  LET local == ShapeLocal(g.s, node)
+      pieces == ShapePieces(g, node, view)
+      filled == VectorDraw(CanvasFillShape(PathMappedAll(m, pieces), ShapeValue(g, node, N("fill-rule")) = N("evenodd")), VectorPaint(g, node, view, m, N("fill"), image), VectorNumber(g, node, N("fill-opacity")))
+      isFixed == ShapeIsFixed(g, node)
+      stroke == CanvasStrokeShape(PathMappedAll(m, pieces), ShapeStroke(g, node, view), IF isFixed THEN MatrixIdentity ELSE m)
+      stroked == IF ~ShapeIsStroked(g, node) THEN <<>> ELSE VectorDraw(stroke, VectorPaint(g, node, view, m, N("stroke"), image), VectorNumber(g, node, N("stroke-opacity")))
+      isBehind == LET order == WebSplit(ShapeValue(g, node, N("paint-order")), 1, 1, <<>>) IN order[1] = N("stroke")
+      isHidden == ShapeValue(g, node, N("visibility")) # N("visible")
+      use == ShapeUse(g, node, view, users)
+      within == users \cup {node}
+      box == CanvasBoxShape(MatrixIdentity, PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height))
+      frame == CanvasBoxShape(m, view[1], view[2], PosZero, PosZero)
+      ops == CASE local \in ShapeGeometry -> IF isHidden THEN <<>> ELSE IF isBehind THEN stroked \o filled ELSE filled \o stroked
+               [] local \in ShapeGroups -> VectorKids(g, node, view, m, users, image)
+               [] local = N("use") -> IF use = Absent THEN <<>> ELSE IF ShapeLocal(g.s, use.of) \in {N("svg"), N("symbol")} THEN VectorKids(g, use.of, use.view, MatrixTimes(m, use.m), within, image)
+                                      ELSE VectorOps(g, use.of, use.view, MatrixTimes(m, use.m), within, image)
+               [] local = N("text") /\ WebStripSpaces(Val(Node_get_textContent(g.s, node)).value) = <<>> -> <<>>
+               [] local = N("foreignObject") /\ LayoutKids(g.s, node) = <<>> -> <<>>
+               [] OTHER -> WebStopWhere("a canvas with an SVG image of text or other images")
+      opacity == MathMax2(PosZero, MathMin2(OneNum, VectorNumber(g, node, N("opacity"))))
+      clip == VectorClip(g, node, view, m)
+      clipped == IF clip = Absent THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = Append(@, clip)]] \o <<>>
+      layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
+      isPlain == \A name \in {N("filter"), N("mask-image")} : ShapeValue(g, node, name) = N("none")
+  IN IF ops = <<>> THEN <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+\* The shape that clips an element, or Absent.
+VectorClip(g, node, view, m) ==
+  LET text == ShapeValue(g, node, N("clip-path"))
+      clip == IF text = N("none") THEN Null ELSE ShapeReferent(g.s, node, ShapeUrl(text))
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      isBoxed == WebAttrOf(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
+      inner == IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m
+      kids == ShapeKids(g, clip)
+      pieces == ConcatMap(kids, LAMBDA kid : PathMappedAll(MatrixTimes(inner, ShapeTurn(g, kid, view)), ShapePieces(g, kid, view)))
+  IN IF text = N("none") THEN Absent ELSE IF ShapeUrl(text) = <<>> THEN WebStopWhere("a canvas with an SVG image that basic shapes clip") ELSE IF ShapeLocal(g.s, clip) # N("clipPath") THEN Absent
+     ELSE CanvasFillShape(pieces, IF kids = <<>> THEN FALSE ELSE ShapeValue(g, kids[1], N("clip-rule")) = N("evenodd"))
+VectorUnit(box) == MatrixTimes(MatrixMove(box[1], box[2], PosZero), MatrixScale(NumSub(box[3], box[1]), NumSub(box[4], box[2]), OneNum))
+\* Paints (§13.2). Absent paints nothing.
+VectorPaint(g, node, view, m, name, image) ==
+  LET text == ShapeValue(g, node, name)
+      ink == CssColorOfText(ShapeValue(g, node, N("color")), CssAbsolute)
+      Colored(words) == CanvasPixelOf(CssColorOfText(words, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute), image)
+      url == ShapeUrl(text)
+      server == ShapeReferent(g.s, node, url)
+  IN CASE text = N("none") -> Absent
+       [] url = <<>> -> [k |-> "color", c |-> Colored(text)]
+       [] ShapeLocal(g.s, server) \in {N("linearGradient"), N("radialGradient")} -> VectorGradient(g, node, server, view, m, image)
+       [] OTHER -> WebStopWhere("a canvas with an SVG image that a pattern paints")
+VectorGradient(g, node, server, view, m, image) ==
+  LET chain == VectorServers(g, server, <<>>)
+      Asked(name, default) == LET found == SelectSeq(chain, LAMBDA one : WebHasAttr(g.s, one, name)) IN IF found = <<>> THEN default ELSE WebAttrOf(g.s, found[1], name)
+      isBoxed == Asked(N("gradientUnits"), N("objectBoundingBox")) # N("userSpaceOnUse")
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
+      At(name, default) == LET length == SvgParseLength(Asked(name, default)) IN ShapeMeasured(g, server, length.n, length.unit, ShapeBase(name, room))
+      turns == SvgParseTransforms(Asked(N("gradientTransform"), <<>>))
+      turn == IF turns = Absent THEN MatrixIdentity ELSE WebFold(LAMBDA acc, one : MatrixTimes(acc, one.matrix), MatrixIdentity, turns)
+      whole == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, turn)
+      holders == SelectSeq(chain, LAMBDA one : VectorStops(g, one) # <<>>)
+      Stop(acc, one) ==
+        LET words == WebStrip(WebAttrOr(g.s, one, N("offset"), N("0")))
+            isShare == IF words = <<>> THEN FALSE ELSE words[Len(words)] = 37
+            n == WebParseFloat(words)
+            at == MathMin2(OneNum, MathMax2(IF acc = <<>> THEN PosZero ELSE acc[Len(acc)].at, IF n = Absent THEN PosZero ELSE IF isShare THEN NumDiv(n, NumFromInt(100)) ELSE n))
+            color == CssColorOfText(ShapeValue(g, one, N("stop-color")), (CssChannelKey(N("currentcolor")) :> CssColorOfText(ShapeValue(g, one, N("color")), CssAbsolute)) @@ CssAbsolute)
+        IN Append(acc, [at |-> at, c |-> CanvasChannels(color, image.space), alpha |-> NumMul(CanvasAlphaOf(color), VectorNumber(g, one, N("stop-opacity")))])
+      stops == IF holders = <<>> THEN <<>> ELSE WebFold(Stop, <<>>, VectorStops(g, holders[1]))
+      isLinear == ShapeLocal(g.s, server) = N("linearGradient")
+      half == N("50%")
+      cx == Asked(N("cx"), half)
+      cy == Asked(N("cy"), half)
+      from == IF isLinear THEN <<At(N("x1"), N("0%")), At(N("y1"), N("0%"))>> ELSE <<At(N("fx"), cx), At(N("fy"), cy)>>
+      to == IF isLinear THEN <<At(N("x2"), N("100%")), At(N("y2"), N("0%"))>> ELSE <<At(N("cx"), half), At(N("cy"), half)>>
+      isFlat == isBoxed /\ ShapeIsEmpty(own)
+      last == stops[Len(stops)]
+  IN IF Asked(N("spreadMethod"), N("pad")) # N("pad") THEN WebStopWhere("a canvas with an SVG image whose gradient repeats") ELSE IF stops = <<>> \/ isFlat THEN Absent
+     ELSE IF isLinear /\ from = to THEN [k |-> "color", c |-> CanvasMultiplied(last.c, last.alpha)]
+     ELSE [k |-> IF isLinear THEN "linear" ELSE "radial", from |-> from, to |-> to, start |-> IF isLinear THEN PosZero ELSE At(N("fr"), N("0%")), end |-> IF isLinear THEN PosZero ELSE At(<<114>>, half), stops |-> stops, inverse |-> MatrixInverse(whole)]
+\* A gradient with the ones that it takes attributes and stops from.
+VectorServers(g, server, acc) ==
+  LET at == SvgHref(g.s, server)
+      href == IF at = 0 THEN WebAttrOrAbsent(g.s, server, N("href")) ELSE O(g.s, server).slots.attrs[at].value
+      next == IF href = Absent THEN Null ELSE ShapeReferent(g.s, server, href)
+  IN IF server \in Range(acc) THEN acc ELSE IF ShapeLocal(g.s, next) \notin {N("linearGradient"), N("radialGradient")} THEN Append(acc, server) ELSE VectorServers(g, next, Append(acc, server))
+VectorStops(g, server) == SelectSeq(WebChildren(g.s, server), LAMBDA one : SvgIs(g.s, one, {N("stop")}))

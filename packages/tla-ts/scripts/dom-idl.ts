@@ -71,7 +71,7 @@ const EXCLUDED_ATTRIBUTES = new Set(["CrossOriginIsolated", "IsolatedContext"]);
 const getAttribute = (attributes: readonly ExtendedAttribute[], name: string) =>
   attributes.find((attribute) => attribute.name === name);
 
-const SCOPES = ["Window", "DedicatedWorker", "SharedWorker"];
+const SCOPES = ["Window", "DedicatedWorker", "SharedWorker", "ServiceWorker"];
 
 const getScopes = (attributes: readonly ExtendedAttribute[]) => {
   const exposed = getAttribute(attributes, "Exposed")?.rhs;

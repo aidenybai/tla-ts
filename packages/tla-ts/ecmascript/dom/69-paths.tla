@@ -80,6 +80,25 @@ PathPlain(segments, i, from, start, last, acc) ==
             [] u = 84 -> Next(Point(1), mirrored, <<Piece("curve", PathElevated(from, mirrored, Point(1)))>>)
             [] OTHER -> Next(Point(6), Point(6), PathArc(from, v, Point(6), i))
 PathPieces(segments) == PathPlain(segments, 1, PathOrigin, PathOrigin, PathOrigin, <<>>)
+\* The curves of an arc by its center, radii, rotation, first angle and sweep, whose ends are given.
+PathSpan(center, radii, cosine, sine, theta, sweep, from, to, i) ==
+  LET quarters == NumDiv(NumAbs(sweep), NumDiv(MatrixPi, NumFromInt(2)))
+      Below(k) == NumLess(NumAdd(NumFromInt(k), StrToNum(N("1e-7"))), quarters)
+      count == IF Below(3) THEN 4 ELSE IF Below(2) THEN 3 ELSE IF Below(1) THEN 2 ELSE 1
+      step == NumDiv(sweep, NumFromInt(count))
+      kappa == NumMul(NumDiv(NumFromInt(4), NumFromInt(3)), MathTan(NumDiv(step, NumFromInt(4))))
+      Angle(k) == NumAdd(theta, NumMul(step, NumFromInt(k)))
+      Place(p) ==
+        LET along == NumMul(p[1], radii[1])
+            aside == NumMul(p[2], radii[2])
+        IN PathAdd(<<NumSub(NumMul(cosine, along), NumMul(sine, aside)), NumAdd(NumMul(sine, along), NumMul(cosine, aside))>>, center)
+      On(k) == <<MathCos(Angle(k)), MathSin(Angle(k))>>
+      Tangent(k) == <<NumNeg(MathSin(Angle(k))), MathCos(Angle(k))>>
+      End(k) == IF k = 0 THEN from ELSE IF k = count THEN to ELSE Place(On(k))
+      Curve(k) ==
+        [kind |-> "curve", from |-> End(k - 1), i |-> i,
+         points |-> <<Place(PathAdd(On(k - 1), PathTimes(Tangent(k - 1), kappa))), Place(PathMinus(On(k), PathTimes(Tangent(k), kappa))), End(k)>>]
+  IN [k \in 1..count |-> Curve(k)] \o <<>>
 \* An elliptical arc as cubic curves of at most a quarter turn each (SVG §B.2.4).
 PathArc(from, v, to, i) ==
   LET phi == MatrixRadians(v[3])
@@ -104,22 +123,9 @@ PathArc(from, v, to, i) ==
       raw == MathAtan2(PathCross(begin, finish), PathDot(begin, finish))
       full == NumMul(NumFromInt(2), MatrixPi)
       sweep == IF NumIsZero(v[5]) THEN IF NumLess(PosZero, raw) THEN NumSub(raw, full) ELSE raw ELSE IF NumLess(raw, PosZero) THEN NumAdd(raw, full) ELSE raw
-      quarters == NumDiv(NumAbs(sweep), NumDiv(MatrixPi, NumFromInt(2)))
-      Below(k) == NumLess(NumAdd(NumFromInt(k), StrToNum(N("1e-7"))), quarters)
-      count == IF Below(3) THEN 4 ELSE IF Below(2) THEN 3 ELSE IF Below(1) THEN 2 ELSE 1
-      step == NumDiv(sweep, NumFromInt(count))
-      kappa == NumMul(NumDiv(NumFromInt(4), NumFromInt(3)), MathTan(NumDiv(step, NumFromInt(4))))
-      Angle(k) == NumAdd(theta, NumMul(step, NumFromInt(k)))
-      Place(p) == PathAdd(Turn(<<NumMul(p[1], rx), NumMul(p[2], ry)>>), center)
-      On(k) == <<MathCos(Angle(k)), MathSin(Angle(k))>>
-      Tangent(k) == <<NumNeg(MathSin(Angle(k))), MathCos(Angle(k))>>
-      End(k) == IF k = 0 THEN from ELSE IF k = count THEN to ELSE Place(On(k))
-      Curve(k) ==
-        [kind |-> "curve", from |-> End(k - 1), i |-> i,
-         points |-> <<Place(PathAdd(On(k - 1), PathTimes(Tangent(k - 1), kappa))), Place(PathMinus(On(k), PathTimes(Tangent(k), kappa))), End(k)>>]
   IN IF from = to THEN <<>>
      ELSE IF NumIsZero(v[1]) \/ NumIsZero(v[2]) THEN <<[kind |-> "line", from |-> from, points |-> <<to>>, i |-> i]>>
-     ELSE [k \in 1..count |-> Curve(k)]
+     ELSE PathSpan(center, <<rx, ry>>, cosine, sine, theta, sweep, from, to, i)
 
 \* The length of a curve, by quadrature over halves until they agree.
 PathQuadrature ==
@@ -197,7 +203,7 @@ PathMappedAll(matrix, pieces) ==
   IF matrix = MatrixIdentity THEN pieces ELSE
   [i \in DOMAIN pieces |-> [pieces[i] EXCEPT !.from = PathMapped(matrix, pieces[i].from), !.points = [k \in DOMAIN pieces[i].points |-> PathMapped(matrix, pieces[i].points[k])]]]
 
-\* Subpaths as lists of points, whose curves become chords: [points, isClosed].
+\* Subpaths as lists of points, whose curves become chords: [points, isClosed, smooth], with smooth the places of the points inside curves.
 PathChords(c, depth) ==
   LET halves == PathSplit(c, PathHalf)
       chord == PathMinus(c[4], c[1])
@@ -208,9 +214,11 @@ PathSubpaths(pieces) ==
   LET Step(list, piece) ==
         LET last == list[Len(list)]
             fresh == IF list = <<>> THEN TRUE ELSE last.isClosed
-            open == IF fresh THEN Append(list, [points |-> <<piece.from>>, isClosed |-> FALSE]) ELSE list
-            More(points) == [open EXCEPT ![Len(open)].points = @ \o points]
-        IN CASE piece.kind = "move" -> Append(list, [points |-> piece.points, isClosed |-> FALSE])
+            open == IF fresh THEN Append(list, [points |-> <<piece.from>>, isClosed |-> FALSE, smooth |-> {}]) ELSE list
+            now == open[Len(open)]
+            size == Len(now.points)
+            More(points) == [open EXCEPT ![Len(open)] = [now EXCEPT !.points = @ \o points, !.smooth = @ \cup (size + 1)..(size + Len(points) - 1)]]
+        IN CASE piece.kind = "move" -> Append(list, [points |-> piece.points, isClosed |-> FALSE, smooth |-> {}])
              [] piece.kind = "line" -> More(piece.points)
              [] piece.kind = "curve" -> More(PathChords(PathCurve(piece), 8))
              [] OTHER -> [open EXCEPT ![Len(open)].isClosed = TRUE]

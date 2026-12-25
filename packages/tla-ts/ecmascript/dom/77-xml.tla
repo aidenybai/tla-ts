@@ -189,11 +189,26 @@ XmlOpen(x) ==
 
 \* Makes the nodes of some events under a parent.
 XmlOrNull(units) == IF units = <<>> THEN Null ELSE Str(units)
-XmlBuild(s, parent, events) == XmlBuildWith(s, parent, events, FALSE)
-\* A page's nodes, whose scripts run where their elements end.
-XmlBuildPage(s, doc, events) == XmlBuildWith(s, doc, events, TRUE)
-XmlBuildWith(s, parent, events, isPage) ==
-  LET doc == O(s, parent).slots.doc
+XmlBuild(s, parent, events) == XmlBuildWith(s, <<parent>>, events, FALSE).s
+\* A page's nodes, whose scripts run where their elements end. The parser of a page that waits for a script or a style sheet holds the
+\* open elements and the events left.
+XmlBuildPage(s, doc, stack, events) ==
+  LET built == XmlBuildWith(s, stack, events, TRUE)
+      p == MarkupParser(built.s, doc)
+      parked == [xml |-> [stack |-> built.stack, events |-> SubSeq(events, built.at + 1, Len(events))]] @@ [p EXCEPT !.nesting = 0, !.isClosed = TRUE]
+  IN IF built.isBlocked THEN MarkupUnblockLater(MarkupKeep(built.s, doc, parked), doc) ELSE MarkupKeep(built.s, doc, Absent)
+XmlResume(s, doc) ==
+  LET p == MarkupParser(s, doc)
+      ran == WebExecuteScript(MarkupKeep(s, doc, [p EXCEPT !.blocking = Absent, !.nesting = 1]), p.blocking.element, p.blocking.code)
+      built == IF WebSlotOr(ran, doc, "isAborted", FALSE) THEN ran ELSE XmlBuildPage(MarkupKeep(ran, doc, Absent), doc, p.xml.stack, p.xml.events)
+  IN IF MarkupParser(built, doc) # Absent THEN built ELSE WebInPage(built, WebPageOf(built, doc), LAMBDA t : [s |-> WebEndParsing(t)]).s
+XmlBuildWith(s, parents, events, isPage) ==
+  LET doc == O(s, parents[1]).slots.doc
+      Scripted(state, element, stack) ==
+        LET held == MarkupKeep(state, doc, [xml |-> [stack |-> stack, events |-> <<>>]] @@ [MarkupStart([s |-> Absent, isDone |-> FALSE]) EXCEPT !.nesting = 1])
+            ran == WebPrepareScript(held, element)
+            p == MarkupParser(ran, doc)
+        IN IF p.blocking = Absent THEN [s |-> MarkupKeep(ran, doc, Absent), isBlocked |-> FALSE] ELSE [s |-> ran, isBlocked |-> TRUE]
       Home(state, node) == IF WebIsHtml(state, node, {N("template")}) THEN O(state, node).slots.content ELSE node
       Step(acc, event) ==
         LET top == acc.stack[Len(acc.stack)]
@@ -207,10 +222,14 @@ XmlBuildWith(s, parent, events, isPage) ==
                       [] event.k = "section" -> WebNewNode(acc.s, "CDATASection", doc, [data |-> event.text])
                       [] event.k = "instruction" -> WebNewNode(acc.s, "ProcessingInstruction", doc, [piTarget |-> event.name, data |-> event.text])
                       [] event.k = "type" -> WebNewDoctype(acc.s, doc, event.name, event.publicId, event.systemId)
-        IN CASE event.k = "close" -> [s |-> IF OwnScript(acc.s, top) THEN WebPrepareScript(WebCheckpoint(TrustParsed(acc.s, top)), top) ELSE TrustParsed(acc.s, top), stack |-> SubSeq(acc.stack, 1, Len(acc.stack) - 1)]
-             [] event.k = "open" -> [s |-> WebInsert(named, element.v, top, Null), stack |-> Append(acc.stack, Home(named, element.v))]
-             [] OTHER -> [acc EXCEPT !.s = WebInsert(node.s, node.v, top, Null)]
-  IN WebFold(Step, [s |-> s, stack |-> <<parent>>], events).s
+            left == SubSeq(acc.stack, 1, Len(acc.stack) - 1)
+            isMedia == WebIsHtml(acc.s, top, {N("video"), N("audio")})
+            ended == TrustParsed(IF isMedia THEN WebParsedEach(acc.s, <<top>>) ELSE acc.s, top)
+            scripted == Scripted(WebCheckpoint(ended), top, left)
+        IN IF acc.isBlocked THEN acc ELSE CASE event.k = "close" -> [acc EXCEPT !.at = @ + 1, !.stack = left, !.s = IF OwnScript(acc.s, top) THEN scripted.s ELSE ended, !.isBlocked = OwnScript(acc.s, top) /\ scripted.isBlocked]
+             [] event.k = "open" -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(IF WebIsHtml(named, element.v, {N("video"), N("audio")}) THEN MediaPut(named, element.v, [isBlocked |-> TRUE]) ELSE named, element.v, top, Null), !.stack = Append(@, Home(named, element.v))]
+             [] OTHER -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(node.s, node.v, top, Null)]
+  IN WebFold(Step, [s |-> s, stack |-> parents, at |-> 0, isBlocked |-> FALSE], events)
 \* A document from some XML, or one that holds the error for text that isn't well formed.
 XmlTypes == {N("text/xml"), N("application/xml"), N("application/xhtml+xml"), N("image/svg+xml")}
 XmlErrorEvents ==

@@ -84,7 +84,9 @@ WebMoveFocus(s, to) ==
       new == SubSeq(goal, 1, Len(goal) - same)
       nav == NaviOf(s)
       noted == IF nav = Null THEN s ELSE NaviSet(s, nav, [isFocusMoved |-> TRUE])
-      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(noted, [isFocusing |-> TRUE]), old)
+      turn == WebNextId(noted)
+      Turned(acc, entry) == IF entry.node = Null THEN SetWebPageAt(acc, entry.id, [focusedAt |-> turn.v]) ELSE acc
+      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(WebFold(Turned, turn.s, goal), [isFocusing |-> TRUE]), old)
       blurred == FocusBlurred(cleared, old, FocusOuter(new))
       quiet == WebFold(LAMBDA acc, entry : IF entry.node = Null THEN acc ELSE SetWebPageAt(acc, entry.id, [focused |-> entry.node]), cleared, new)
   IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN quiet
@@ -93,7 +95,8 @@ WebMoveFocus(s, to) ==
 FocusFront(s, top) ==
   LET front == WebState(s).front
       left == IF front = 0 THEN s ELSE IF WebPageAt(s, front).isClosed THEN s ELSE FocusBlurred(s, FocusNow(s, front), Null)
-      moved == SetWebState(left, [front |-> top])
+      turn == WebNextId(left)
+      moved == IF top = 0 THEN SetWebState(left, [front |-> 0]) ELSE SetWebPageAt(SetWebState(turn.s, [front |-> top]), top, [focusedAt |-> turn.v])
   IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE FocusGained(moved, FocusNow(moved, top), top, Null)
 \* The window that comes to the front as one closes: its opener's, or the last one that is open.
 FocusBehind(s, gone) ==

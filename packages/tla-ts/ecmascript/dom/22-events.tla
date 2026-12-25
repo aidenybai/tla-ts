@@ -331,7 +331,10 @@ WebReport(s, v) ==
       column == IF at # <<>> THEN IntV(at[4]) ELSE line
       own == IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url
       file == WebFileAt(at, own)
-      fields == IF script.isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
+      place == <<s.realmId, IF at = <<>> THEN 0 ELSE PositionFile(at)>>
+      thrower == IF place \in DOMAIN WebState(s).scripts THEN WebState(s).scripts[place] ELSE Null
+      isMuted == script.isMuted \/ (IF thrower = Null THEN FALSE ELSE thrower.isMuted)
+      fields == IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
                 ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
   IN WebReportFields(s, v, fields)
 WebReportFields(s, v, fields) ==

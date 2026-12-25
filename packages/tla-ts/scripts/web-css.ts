@@ -147,6 +147,10 @@ const parseSyntax = (text: string): Syntax => {
       if (match === null) throw new SpecificationError(`Unknown type: ${token}`);
       return { kind: "type", name: match[1], range: match[2] ?? "" };
     }
+    const unit = /^\d+([a-z]*)$/.exec(token)?.[1];
+    if (unit !== undefined) {
+      return { kind: "type", name: unit === "" ? "number" : "angle", range: `${token},${token}` };
+    }
     if (/^[\w@-]*\w[\w@-]*$/.test(token)) return { kind: "words", words: [token.toLowerCase()] };
     return { kind: "char", char: token.replaceAll("'", "") };
   };

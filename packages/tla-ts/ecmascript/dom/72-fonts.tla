@@ -225,6 +225,7 @@ FontTechs == {N("features-opentype"), N("variations"), N("color-colrv0"), N("col
 FontTry(s, face, sources, ready) ==
   LET source == CssNoSpace(Head(sources))
       first == source[1]
+      rule == O(s, face).slots.rule
       isLocal == first.t = "function" /\ WebLower(first.v) = N("local")
       name == IF isLocal THEN FontName(CssRawText(CssTrim(first.args))) ELSE <<>>
       address == IF first.t = "url" THEN first.v ELSE IF first.t = "function" /\ CssNoSpace(first.args) # <<>> THEN CssNoSpace(first.args)[1].v ELSE <<>>
@@ -232,7 +233,7 @@ FontTry(s, face, sources, ready) ==
       IsFit(token) == token.t # "function" \/ ((WebLower(token.v) = N("format") => Named(token) \subseteq FontFormats) /\ (WebLower(token.v) = N("tech") => Named(token) \subseteq FontTechs))
       isKnown == \A i \in 2..Len(source) : IsFit(source[i])
       url == WebParseUrl(address, O(s, face).slots.base)
-      got == ScriptTimed(ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("font")], CssModifiersOf(first)), ready), url.url, IF O(s, face).slots.isClean THEN N("css") ELSE Absent, ready, FALSE)
+      got == ScriptTimed(ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), integrity |-> <<>>, destination |-> N("font")] @@ DrawnFrom(s, IF rule = Null THEN Absent ELSE O(s, rule).slots.sheet), CssModifiersOf(first)), ready), url.url, IF O(s, face).slots.isClean THEN N("css") ELSE Absent, ready, FALSE)
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299
       font == IF isGood THEN FontRead(got.r.bytes) ELSE Absent
   IN IF sources = <<>> THEN [s |-> s, font |-> Absent, ready |-> ready]
@@ -464,15 +465,20 @@ FontSettle(s, set) ==
       slots == O(s1, set).slots
       isDocument == WebIs(s, slots.source, "Document")
   IN IF isDocument /\ FontIsPending(s, set) THEN s ELSE LET t == IF isDocument THEN s1 ELSE s IN IF O(t, set).slots.isStuck /\ O(t, set).slots.loading = <<>> THEN FontSetRest(t, set) ELSE t
-FontsSettled(s) == WebFold(LAMBDA t, id : IF WebPageAt(t, id).fontSets = <<>> THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> WebFold(FontSettle, u, WebPage(u).fontSets)]).s, s, FontPages(s))
+FontsSettled(s) == WebFold(LAMBDA t, id : IF WebPageAt(t, id).fontSets = <<>> THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> WebFold(FontSettle, u, WebPage(u).fontSets)]).s, FontsFound(s), FontPages(s))
+\* The state with a set for each document whose sheets have faces.
+FontsFound(s) ==
+  LET Found(t, doc) == LET rules == FontRules(t, doc) IN IF WebSlotOr(t, doc, "fonts", Absent) # Absent THEN t ELSE IF rules.v = <<>> THEN rules.s ELSE WebInPage(rules.s, WebPageOf(t, doc), LAMBDA u : FontSetFor(u, doc)).s
+  IN IF WebState(s).hasFaces THEN WebFold(Found, s, MotionDocuments(s)) ELSE s
 FontPages(s) == SelectSeq([i \in DOMAIN s.realms |-> i], LAMBDA id : ~WebPageAt(s, id).isClosed)
 \* The fonts of a layout's text, where the document has faces of its own.
 FontFacesFor(s, cx, target, families) ==
-  LET doc == cx.doc
-      faces == FontOrdered(s, cx, O(s, doc).slots.fonts)
-      ready == SelectSeq(faces, LAMBDA face : O(s, face).slots.status = "loaded")
-      wish == FontWish(s, cx, target)
-      Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))
+  LET faces == FontOrdered(s, cx, O(s, cx.doc).slots.fonts)
+      used == FontFacesOf(s, faces, families, FontWish(s, cx, target))
+  IN IF \A i \in DOMAIN faces : O(s, faces[i]).slots.status # "loaded" THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE used
+\* The faces that a text in some families uses in order, up to the host's own.
+FontFacesOf(s, faces, families, wish) ==
+  LET Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))
       Host(isAhem) == [font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, high |-> Tenths(IF isAhem THEN 8 ELSE 5), ascent |-> Tenths(IF isAhem THEN 8 ELSE 10), descent |-> Tenths(2), gap |-> PosZero]
       Share(text, default) == IF text = N("normal") THEN default ELSE NumDiv(StrToNum(CssTokensOf(text)[1].raw), NumFromInt(100))
       Shown(face) ==
@@ -487,7 +493,7 @@ FontFacesFor(s, cx, target, families) ==
       all == ConcatMap(families, Of)
       hosts == {i \in DOMAIN all : ~all[i].isOwn}
       used == IF hosts = {} THEN Append(all, Host(FALSE)) ELSE SubSeq(all, 1, CHOOSE i \in hosts : \A other \in hosts : i <= other)
-  IN IF ready = <<>> THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE used
+  IN used
 
 \* What a font holds (§2.4).
 FontAxes(font) ==

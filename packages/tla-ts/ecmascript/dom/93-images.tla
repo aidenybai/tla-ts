@@ -3,7 +3,11 @@
 \* request is [id, url, state, density, data], whose data is a decoded image's [width, height, ratio, isShared], each side Absent for none.
 ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent]
 ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent])
-ImageIs(s, node) == WebIsHtml(s, node, {N("img")})
+ImageIs(s, node) == WebIsHtml(s, node, {N("img")}) \/ ImageIsSvg(s, node)
+ImageIsSvg(s, node) == WebIs(s, node, "SVGImageElement")
+\* The address of an image's own source, or Absent.
+ImageSrc(s, element) == IF ImageIsSvg(s, element) THEN LET i == SvgHref(s, element) IN IF i = 0 THEN WebAttrOrAbsent(s, element, N("href")) ELSE O(s, element).slots.attrs[i].value ELSE WebAttrOrAbsent(s, element, N("src"))
+ImageSrcOr(s, element) == LET src == ImageSrc(s, element) IN IF src = Absent THEN <<>> ELSE src
 ImageInPicture(s, node) == WebIsHtml(s, O(s, node).slots.parent, {N("picture")})
 ImageUsesSet(s, element) == WebHasAttr(s, element, N("srcset")) \/ ImageInPicture(s, element)
 ImageIsLazy(s, element) == WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy")
@@ -31,7 +35,7 @@ ImageKnown(s, element, url) ==
 ImageStart(s, element, isQuiet) ==
   LET run == WebNextId(s)
       image == ImageOf(s, element)
-      src == WebAttrOr(s, element, N("src"), <<>>)
+      src == ImageSrcOr(s, element)
       isPlain == ~ImageUsesSet(s, element) /\ src # <<>>
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
       text == WebWriteUrl(url.url)
@@ -56,7 +60,7 @@ ImageSelected(s, job) ==
       isFirst == image.current.state \in {"unavailable", "broken"}
       placed == ImagePut(s, element, [source |-> selected.url] @@ (IF isFirst THEN [current |-> request, pending |-> Absent] ELSE [pending |-> request]))
       isLazy == ImageIsLazy(s, element) /\ NavCanScript(s)
-  IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
+  IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element))
        [] ~url.ok -> Broken(selected.density, selected.url, selected.url, TRUE)
        [] (IF image.pending = Absent THEN FALSE ELSE image.pending.url = text) -> ImagePut(s, element, [pending |-> [image.pending EXCEPT !.density = selected.density], source |-> selected.url])
        [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ViewLazy(waiting, element) ELSE waiting
@@ -65,6 +69,21 @@ ImageSelected(s, job) ==
 ImageResume(s, element) ==
   LET resume == ImageOf(s, element).resume IN
   IF resume = Absent THEN s ELSE ImageFetch(ImagePut(s, element, [resume |-> Absent]), element, resume.url, resume.job, FALSE)
+\* The last part of an answer whose parts replace each other (HTML §8.1.1 multipart/x-mixed-replace), or the whole answer, as [bytes, list].
+ImageParted(answer) ==
+  LET mime == FetchMime(answer.list)
+      isParted == IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("multipart/x-mixed-replace")
+      mark == <<45, 45>> \o MimeParameter(mime, N("boundary"))
+      marks == ImageMarks(answer.bytes, mark, 1, IF FetchStarts(answer.bytes, mark) THEN <<>> ELSE <<1>>)
+      Part(i) == SubSeq(answer.bytes, marks[i], marks[i + 1] - 1)
+      heads == SelectSeq([i \in 1..(Len(marks) - 1) |-> i] \o <<>>, LAMBDA i : FetchFind(Part(i), <<13, 10, 13, 10>>, 1) # 0)
+      part == Part(heads[Len(heads)])
+      head == FetchFind(part, <<13, 10, 13, 10>>, 1)
+      type == FetchFields(WebSplitOn(SelectSeq(SubSeq(part, 1, head - 1), LAMBDA c : c # 13), 10)).type
+  IN IF ~isParted THEN [bytes |-> answer.bytes, list |-> answer.list] ELSE IF heads = <<>> THEN [bytes |-> <<>>, list |-> <<>>]
+     ELSE [bytes |-> WebFrom(part, head + 4), list |-> IF type = Absent THEN <<>> ELSE <<<<N("content-type"), type>>>>]
+ImageMarks(bytes, mark, i, acc) ==
+  LET at == FetchFind(bytes, mark, i) IN IF at = 0 THEN acc ELSE ImageMarks(bytes, mark, at + Len(mark), Append(acc, at))
 ImageFetch(s, element, url, job, isDelaying) ==
   LET key == ImageKey(s, element, WebWriteUrl(url))
       options == ScriptElementOptions(s, element)
@@ -72,8 +91,9 @@ ImageFetch(s, element, url, job, isDelaying) ==
                @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>] @@ [isImageSet |-> ImageUsesSet(s, element)]
       now == WebState(s).time
       got == ScriptGet(s, url, asked, now)
-      decoded == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, got.r.bytes, got.r.list)
-      data == IF decoded = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque"] @@ decoded
+      shown == ImageParted(got.r)
+      decoded == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, shown.bytes, shown.list)
+      data == IF decoded = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque", bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
       delay == [element |-> element, image |-> job.run]
       s1 == IF isDelaying THEN SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]) ELSE got.s
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
@@ -122,7 +142,7 @@ ImageAttrChanged(s, element, local, old, value) ==
 ImagePlaced(s, node, next) == IF ImageIs(s, node) THEN ImageUpdate(s, node, FALSE) ELSE IF WebIsHtml(s, node, {N("source")}) THEN ImageUpdateEach(s, ImageFollowing(s, next)) ELSE s
 ImageConnected(s, element) ==
   LET image == ImageOf(s, element)
-      isNew == image.run = 0 /\ (WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
+      isNew == image.run = 0 /\ (ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element))
       page == WebPageOfNode(s, element)
   IN IF isNew THEN ImageUpdate(s, element, FALSE) ELSE IF image.resume = Absent \/ page = 0 THEN s
      ELSE WebInPage(s, page, LAMBDA t : [s |-> ViewLazy(t, element)]).s
@@ -138,7 +158,7 @@ ImageSelect(s, element) ==
   IN IF set = <<>> THEN Absent ELSE set[CHOOSE i \in DOMAIN set : \A j \in DOMAIN set \ {i} : IsBetter(i, j)]
 ImageSources(s, element) ==
   LET sizes == WebAttrOrAbsent(s, element, N("sizes"))
-      src == WebAttrOr(s, element, N("src"), <<>>)
+      src == ImageSrcOr(s, element)
       view == CssViewOf(s, O(s, element).slots.doc)
       Sourced(list, text) ==
         LET size == ImageSize(s, element, text, view)
@@ -234,16 +254,15 @@ ImageSizeIn(parts, i, view, auto) ==
 ImageLittle(bytes, at, n) == IF n = 0 THEN 0 ELSE bytes[at] + 256 * ImageLittle(bytes, at + 1, n - 1)
 ImageBig(bytes, at, n) == IF n = 0 THEN 0 ELSE ImageBig(bytes, at, n - 1) * 256 + bytes[at + n - 1]
 ImageSided(width, height) == IF width = 0 \/ height = 0 THEN Absent ELSE [width |-> NumFromInt(width), height |-> NumFromInt(height), ratio |-> NumDivide(NumFromInt(width), NumFromInt(height))]
+ImageIsVector(list) == LET mime == FetchMime(list) IN IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("image/svg+xml")
 ImageDecode(s, bytes, list) ==
   LET size == Len(bytes)
-      mime == FetchMime(list)
-      type == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
       Starts(least, start) == size >= least /\ FetchStarts(bytes, start)
       chunk == SubSeq(bytes, 13, 16)
       Side(n) == IF n = 0 THEN 256 ELSE n
       height == ImageLittle(bytes, 23, 3)
       box == FetchFind(SubSeq(bytes, 1, IF size > 600 THEN 600 ELSE size), N("ispe"), 1)
-  IN CASE type = N("image/svg+xml") -> ImageVector(s, bytes)
+  IN CASE ImageIsVector(list) -> ImageVector(s, bytes)
        [] Starts(33, <<137, 80, 78, 71, 13, 10, 26, 10>>) -> IF chunk = N("IHDR") THEN ImageSided(ImageBig(bytes, 18, 3), ImageBig(bytes, 22, 3)) ELSE Absent
        [] Starts(13, N("GIF87a")) \/ Starts(13, N("GIF89a")) -> ImageSided(ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2))
        [] Starts(26, N("BM")) -> ImageSided(ImageLittle(bytes, 19, 3), IF bytes[26] = 255 THEN 16777216 - height ELSE height)

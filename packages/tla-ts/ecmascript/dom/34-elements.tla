@@ -20,7 +20,7 @@ WebAttr(ns, prefix, local, value) ==
 \* Handles an attribute's change, whose new value is Null where it was removed. An event handler
 \* content attribute sets the handler that its name gives (HTML §8.1.8.1).
 WebAttrChanged(given, element, attr, old, value) ==
-  LET changed == IF attr.ns = Null /\ attr.local = N("style") /\ value # Null THEN MotionNoticed(CspStyle(given, element, value.value), MotionIsInText(value.value)) ELSE given
+  LET changed == IF attr.ns = Null /\ attr.local = N("style") /\ value # Null THEN DrawnText(CspStyle(given, element, value.value), value.value) ELSE IF attr.ns = Null /\ value # Null THEN DrawnNoticed(given, DrawnIsHint(attr.local, value.value)) ELSE given
       s == WebQueueRecord(IF attr.ns = Null THEN SvgAttrChanged(changed, element, attr.local) ELSE changed, "attributes", element,
                           [WebMutation EXCEPT !.name = Str(attr.local), !.ns = attr.ns, !.old = IF old = Absent THEN Null ELSE Str(old)])
       controlled == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s
@@ -37,11 +37,13 @@ WebAttrChanged(given, element, attr, old, value) ==
   ELSE IF attr.ns = Null /\ attr.local = N("href") /\ WebIsHtml(s, element, {N("base")}) /\ WebIsConnected(s, element) THEN CspBaseSeen(s1, element)
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("link")}) THEN WebLinkChanged(s1, element, attr.local, value)
   ELSE IF attr.local = N("href") /\ value # Null /\ WebIs(s, element, "SVGScriptElement") THEN WebConnectScript(s1, element)
+  ELSE IF attr.local = N("href") /\ ImageIsSvg(s, element) THEN ImageUpdate(s1, element, FALSE)
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("img"), N("source")}) /\ (ImageIs(s, element) \/ ImageInPicture(s, element)) THEN ImageAttrChanged(s1, element, attr.local, old, value)
+  ELSE IF attr.ns = Null /\ attr.local \in {N("width"), N("height")} /\ WebIsHtml(s, element, {N("canvas")}) THEN CanvasAttrChanged(s1, element)
+  ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("video"), N("audio"), N("track")}) THEN MediaAttrChanged(s1, element, attr.local, value)
   ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
-          /\ WebPageOfNode(s, element) # 0
-          /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("video"), N("audio")}))
+          /\ WebPageOfNode(s, element) # 0 /\ WebIsConnected(s, element)
   THEN IF WebIsHtml(s, element, {N("script")}) THEN IF attr.local = N("src") /\ value # Null THEN WebConnectScript(s1, element) ELSE s1
        ELSE WebStopWhere("an attribute that loads a resource")
   ELSE IF WebIsHtml(s, element, {N("script")}) /\ attr.ns = Null /\ attr.local = N("async") /\ value # Null

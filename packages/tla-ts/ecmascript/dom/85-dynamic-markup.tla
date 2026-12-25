@@ -68,7 +68,7 @@ MarkupResume(s, doc) ==
       kept == MarkupKeep(h.s, doc, [now EXCEPT !.h = [h EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1], !.written = SubSeq(h.in, h.pos, Len(h.in)) \o p.written])
       fed == IF now = Absent THEN h.s ELSE IF "writable" \in DOMAIN O(s, doc).slots THEN InsertionFeed(kept, doc, <<>>) ELSE MarkupFeed(kept, doc, <<>>)
       after == MarkupParser(fed, doc)
-  IN IF p = Absent THEN s ELSE IF p.blocking = Absent THEN s
+  IN IF p = Absent THEN s ELSE IF p.blocking = Absent THEN s ELSE IF "xml" \in DOMAIN p THEN XmlResume(s, doc)
      ELSE IF after = Absent THEN fed ELSE IF after.isClosed /\ after.blocking = Absent THEN MarkupEnd(fed, doc) ELSE fed
 \* Ends a parser that document.open made.
 MarkupEnd(s, doc) ==

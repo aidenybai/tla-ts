@@ -75,12 +75,12 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
 \* and WebNestedSlots names the slots of the others that hold objects, and whether each holds a sequence.
 WebSerializables ==
   {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
-   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle"}
+   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle", "ImageBitmap"}
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
       plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
-  IN IF slots.iface \notin WebSerializables \/ (slots.iface = "Module" /\ r.isStored) THEN WebCloneError(r)
+  IN IF slots.iface \notin WebSerializables \/ (slots.iface = "Module" /\ r.isStored) \/ (slots.iface = "ImageBitmap" /\ ~CanvasIsSendable(slots)) THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
   IF nested = <<>> THEN WebCloneEntries(r, n, acc) ELSE
@@ -147,7 +147,7 @@ WebDeserializeSlots(r, entries) ==
 
 \* Serializes with a list of objects to transfer (§2.7.7), whose value is [value, records, holders], and holders
 \* gives the place and the content of each.
-WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ StreamIsTransferable(s, v)
+WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ CanvasIsMoved(s, v) \/ StreamIsTransferable(s, v)
 WebSerializeWith(s, value, transfer) == WebSerializeFrom(s, value, transfer, FALSE)
 \* StructuredSerializeForStorage (§2.7.5).
 WebSerializeStored(s, value) == WebSerializeFrom(s, value, <<>>, TRUE)
@@ -157,7 +157,7 @@ WebSerializeFrom(s, value, transfer, isStored) ==
                                         !.records = [i \in 1..n |-> [kind |-> "transferred"]]]
       r == WebSerialize(start, value)
       isBad == (\E i \in 1..n : ~WebIsTransferable(s, transfer[i])) \/ Cardinality(DOMAIN start.known) # n
-      isGone == \E i \in 1..n : ~StreamIsTransferable(s, transfer[i]) /\ O(r.s, transfer[i]).slots["detached"]
+      isGone == \E i \in 1..n : ~StreamIsTransferable(s, transfer[i]) /\ WebSlotOr(r.s, transfer[i], "detached", FALSE)
   IN IF isBad THEN WebThrow(s, "DataCloneError") ELSE IF IsAbrupt(r) THEN Abrupt(r.s, r.c) ELSE IF isGone THEN WebThrow(r.s, "DataCloneError")
      ELSE LET taken == WebTakeEach(r.s, transfer, <<>>)
           IN IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, [value |-> Val(r), records |-> r.records, holders |-> Val(taken), from |-> s.realmId])
@@ -166,8 +166,10 @@ WebTakeEach(s, transfer, acc) ==
   LET v == Head(transfer)
       slots == O(s, v).slots
       sent == StreamSend(s, v)
+      moved == CanvasSend(s, v)
   IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
      ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
+     ELSE IF CanvasIsMoved(s, v) THEN IF IsAbrupt(moved) THEN moved ELSE WebTakeEach(moved.s, Tail(transfer), Append(acc, Val(moved)))
      ELSE IF slots.immutable THEN ThrowTypeError(s)
      ELSE IF HasDetachKey(s, v) THEN ThrowTypeError(s)
      ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
@@ -176,6 +178,7 @@ WebReceiveEach(s, holders, acc) ==
   LET holder == Head(holders)
       made == IF holder.kind = "port" THEN WebReceivePort(s, holder.port)
               ELSE IF holder.kind \in {"readable", "writable", "transform"} THEN StreamReceive(s, holder)
+              ELSE IF holder.kind \in {"bitmap", "offscreen"} THEN CanvasReceive(s, holder)
               ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
                                        [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
   IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))
@@ -186,8 +189,10 @@ WebSharesCluster(s, one, two) ==
       second == WebClusterPage(s, two)
       from == WebOriginUrl(EnterRealm(s, first))
       to == WebOriginUrl(EnterRealm(s, second))
-  IN IF first = second THEN TRUE ELSE IF WebPageAt(s, first).worker # Absent \/ WebPageAt(s, second).worker # Absent THEN FALSE
-     ELSE NavSameOrigin(from, to) \/ (WebWriteOrigin(from) # N("null") /\ WebWriteOrigin(to) # N("null") /\ WebSameSite(from, to))
+      home == WebPageAt(s, first)
+      away == WebPageAt(s, second)
+  IN IF first = second THEN TRUE ELSE IF home.worker # Absent \/ away.worker # Absent \/ home.group # away.group THEN FALSE
+     ELSE NavSameOrigin(from, to) \/ (~home.isKeyed /\ ~away.isKeyed /\ WebWriteOrigin(from) # N("null") /\ WebWriteOrigin(to) # N("null") /\ WebSameSite(from, to))
 \* The value is [value, transferred].
 WebDeserializeWith(s, message) ==
   LET received == WebReceiveEach(s, message.holders, <<>>)
@@ -196,7 +201,8 @@ WebDeserializeWith(s, message) ==
       hasForeign == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind # "platform" THEN FALSE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle", "CryptoKey"} /\ ~WebIsSecure(s) THEN TRUE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle"} THEN WebSplitOn(record.slots.key[1], 32)[1] # WebUrlOrigin(WebOriginUrl(s)) ELSE FALSE
-  IN IF hasForeign THEN WebThrow(received.s, "DataCloneError") ELSE IF hasModule /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
+      isBound == hasModule \/ \E i \in DOMAIN message.holders : message.holders[i].kind = "offscreen"
+  IN IF hasForeign THEN WebThrow(received.s, "DataCloneError") ELSE IF isBound /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
 WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
 Window_structuredClone(s, this, a) ==
   LET message == WebSerializeWith(s, a[1], WebTransferOf(a[2]))

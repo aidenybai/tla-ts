@@ -1,0 +1,99 @@
+\* The images that styles load (CSS Images 4, fetching an external image for a stylesheet). An element without a box
+\* loads none. The agent's hasDrawings says whether any style may name one, and a page's drawn holds what it asked for.
+\* The properties that ask with CORS: two of images (CSS Masking 1 §7.1 and CSS Shapes 1 §3), and those that refer to an
+\* element of a document (SVG 2 §16.1.7.2).
+DrawnReferring == {N("fill"), N("stroke"), N("filter"), N("clip-path"), N("marker-start"), N("marker-mid"), N("marker-end")}
+DrawnShared == {N("mask-image"), N("shape-outside")} \cup DrawnReferring
+DrawnNames == {N("background-image"), N("border-image-source"), N("list-style-image"), N("content"), N("cursor")} \cup DrawnShared
+DrawnIsInText(units) == \E part \in {N("url("), N("src("), N("image-set(")} : FetchFind(units, part, 1) # 0
+DrawnIsGiven(one) == one.name \in DrawnNames /\ \E i \in DOMAIN one.value : one.value[i] = 40
+DrawnIsNamed(block) == \E i \in DOMAIN block : DrawnIsGiven(block[i])
+\* Whether an attribute with this name gives its element a style that may name an image.
+DrawnIsHint(local, value) == local = N("background") \/ (local \in DrawnReferring \cup {N("mask")} /\ DrawnIsInText(value))
+DrawnNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasDrawings THEN s ELSE SetWebState(s, [hasDrawings |-> TRUE])
+\* Notes what the declarations of a block need from later style changes.
+DrawnBlock(s, block) ==
+  DrawnNoticed(MotionNoticed(s, MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
+DrawnText(s, units) == DrawnNoticed(MotionNoticed(s, MotionIsInText(units)), DrawnIsInText(units))
+
+\* The addresses in a value's tokens as [url, mods], where a set of images gives the one that this screen's density takes.
+DrawnIn(tokens) ==
+  ConcatMap(tokens, LAMBDA token :
+    LET part == CssUrlPart(token) IN
+    IF token.t \notin {"url", "function"} THEN <<>>
+    ELSE IF part # Absent THEN IF part.v = <<>> THEN <<>> ELSE IF part.v[1] = 35 THEN <<>> ELSE <<[url |-> part.v, mods |-> CssModifiersOf(token)]>>
+    ELSE IF WebLower(token.v) \in {N("image-set"), N("-webkit-image-set")} THEN DrawnIn(DrawnBest(token)) ELSE DrawnIn(token.args))
+DrawnBest(token) ==
+  LET sides == CssCommas(token.args)
+      options == [i \in DOMAIN sides |-> CssNoSpace(sides[i])] \o <<>>
+      Named(option, name) == SelectSeq(Tail(option), LAMBDA one : one.t = "function" /\ WebLower(one.v) = name)
+      IsKnown(option) ==
+        LET types == Named(option, N("type"))
+            mime == MimeParse(CssNoSpace(types[1].args)[1].v)
+        IN IF option = <<>> THEN FALSE ELSE IF types = <<>> THEN TRUE ELSE IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in ImageTypes
+      known == SelectSeq(options, IsKnown)
+      Density(option) ==
+        LET sized == SelectSeq(Tail(option), LAMBDA one : one.t = "dimension") IN IF sized = <<>> THEN OneNum ELSE DrawnDensity(StrToNum(sized[1].raw), WebLower(sized[1].v))
+      IsBetter(i, j) ==
+        LET x == Density(known[i])
+            y == Density(known[j])
+            isEnough == ~NumLess(x, OneNum)
+        IN IF isEnough # ~NumLess(y, OneNum) THEN isEnough ELSE IF NumEqual(x, y) THEN i < j ELSE NumLess(x, y) = isEnough
+      first == known[CHOOSE i \in DOMAIN known : \A j \in DOMAIN known \ {i} : IsBetter(i, j)][1]
+  IN IF known = <<>> THEN <<>> ELSE IF first.t = "string" THEN <<[t |-> "url", v |-> first.v]>> ELSE <<first>>
+DrawnDensity(number, unit) == CASE unit = N("dpi") -> NumDivide(number, NumFromInt(96)) [] unit = N("dpcm") -> NumDivide(NumMul(number, NumFromInt(254)), NumFromInt(9600)) [] OTHER -> number
+
+\* The sheet from another address that has a base, or Absent for the document's own styles.
+DrawnSheet(s, sheets, base) ==
+  LET sheet == Head(sheets)
+      rules == O(s, sheet).slots.rules
+      inner == ConcatMap(rules, LAMBDA rule : LET slots == O(s, rule).slots IN IF slots.k = "import" /\ slots.imported # Null THEN <<slots.imported>> ELSE <<>>)
+  IN IF sheets = <<>> THEN Absent ELSE IF O(s, sheet).slots.href # Null /\ O(s, sheet).slots.base = base THEN sheet ELSE DrawnSheet(s, inner \o Tail(sheets), base)
+\* The referrer and policy of what a sheet asks for (Referrer Policy §4.5).
+DrawnFrom(s, sheet) ==
+  LET sent == IF sheet = Absent THEN Absent ELSE WebSlotOr(s, sheet, "sent", Absent) IN
+  IF sheet = Absent THEN [policy |-> <<>>, referrer |-> N("about:client")]
+  ELSE [policy |-> IF sent = Absent THEN <<>> ELSE sent.policy, referrer |-> IF O(s, sheet).slots.href = Null THEN N("about:client") ELSE IF sent = Absent THEN WebWriteUrl(CssBaseOf(s, sheet)) ELSE sent.url]
+
+\* Asks for the images of the styles that may have changed: those of the touched nodes, or all if there are none.
+DrawnLoaded(s, doc, touched) ==
+  IF ~WebState(s).hasDrawings \/ WebDocumentElement(s, doc) = Null THEN s
+  ELSE WebInPage(s, WebPageOf(s, doc), LAMBDA t : [s |-> DrawnAsk(t, doc, touched)]).s
+DrawnAsk(s, doc, touched) ==
+  LET root == WebDocumentElement(s, doc)
+      trees == LayoutShadows(s, root, {})
+      ready == CssReadyFor(s, root, trees)
+      named == MotionNarrowed(ready.cx, DrawnIsNamed)
+      isWide == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : MotionIsWide(ready.cx.laid[tree].entries[i])
+      nodes == IF touched = {} \/ isWide THEN WebIncludingDescendants(s, root) ELSE MotionScope(s, touched)
+      Targets(node) ==
+        LET list == MotionTargets(s, named, node, DrawnIsNamed)
+            own == [node |-> node, pseudo |-> <<>>]
+            attrs == O(s, node).slots.attrs
+        IN IF (\E i \in DOMAIN attrs : attrs[i].ns = Null /\ DrawnIsHint(attrs[i].local, attrs[i].value)) /\ own \notin Range(list) THEN <<own>> \o list ELSE list
+      targets == ConcatMap(nodes, LAMBDA node : IF WebIs(s, node, "Element") THEN Targets(node) ELSE <<>>)
+      asks == ConcatMap(targets, LAMBDA target : DrawnOf(ready.s, ready.cx, target))
+      sheets == ConcatMap(SetToSeqFrom({doc} \cup trees, <<>>), LAMBDA tree : CssSheets(ready.s, tree).v \o CssAdopted(ready.s, tree))
+  IN IF asks = <<>> THEN s ELSE WebFold(LAMBDA t, ask : DrawnFetch(t, doc, sheets, ask), ready.s, asks)
+\* What a target's styles ask for, as [url, mods, name, base].
+DrawnOf(s, cx, target) ==
+  LET known == MotionKnow(s, cx, target)
+      Of(name) ==
+        LET won == CssSettled(s, known, target, CssCandidates(CssMatchesOf(s, known, target), {name})) IN
+        IF won = Absent THEN <<>> ELSE IF ~\E i \in DOMAIN won.value : won.value[i] = 40 THEN <<>>
+        ELSE [i \in DOMAIN DrawnIn(CssTokensOf(CssValued(s, known, target, name, won))) |-> [name |-> name, base |-> won.base] @@ DrawnIn(CssTokensOf(CssValued(s, known, target, name, won)))[i]]
+  IN IF ~CssIsShown(s, known, target) \/ (target.pseudo # <<>> /\ ~MotionIsMade(s, known, target)) THEN <<>> ELSE ConcatMap(SortCodeUnits(DrawnNames), Of)
+DrawnFetch(s, doc, sheets, ask) ==
+  LET isShared == ask.name \in DrawnShared
+      key == <<ask.url, isShared, ask.mods>>
+      url == WebParseUrl(ask.url, WebBaseUrl(s, doc))
+      isHere == ask.name \in DrawnReferring /\ (IF url.ok THEN WebWriteUrlWithout(url.url) = WebWriteUrlWithout(WebPageUrl(s)) ELSE FALSE)
+      sheet == DrawnSheet(s, sheets, ask.base)
+      options == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors"), credentials |-> IF isShared THEN N("same-origin") ELSE N("include"), integrity |-> <<>>, destination |-> N("image")] @@ DrawnFrom(s, sheet)
+      now == WebState(s).time
+      isClean == IF sheet = Absent THEN TRUE ELSE O(s, sheet).slots.isClean
+      next == WebNextId(SetWebPage(s, [drawn |-> WebPage(s).drawn \cup {key}]))
+      got == ScriptTimed(ScriptGet(next.s, url.url, CssRequested(options, ask.mods), now), url.url, IF isClean THEN N("css") ELSE Absent, now, FALSE)
+      delay == [element |-> doc, image |-> next.v]
+  IN IF key \in WebPage(s).drawn \/ ~url.ok \/ isHere THEN s
+     ELSE WebAddTimer(SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]), NumFromInt(got.ready - now), [kind |-> "drawn", delay |-> delay]).s

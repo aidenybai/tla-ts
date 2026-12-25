@@ -148,13 +148,14 @@ WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
       noted == IF WebState(s).hasMotion THEN SetWebState(s, [uprooted |-> WebState(s).uprooted \cup {node}]) ELSE s
       s0 == IF WebState(s).hasFrames THEN WebCloseFrames(noted, WebIncludingDescendants(s, node)) ELSE noted
-      s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(s0, node), node), node), node)
+      lost == IF MediaIs(s, parent) THEN MediaLosing(s0, parent, node) ELSE s0
+      s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(lost, node), node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
       shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
-      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, O(s, node).slots.next) ELSE shown
+      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, O(s, node).slots.next) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
   IN IF WebState(s5).hasObservers THEN WebAddTransient(s5, node, parent) ELSE s5
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
@@ -198,11 +199,11 @@ WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnecte
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
   LET placed == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
-      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), child) ELSE placed
+      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), child) ELSE IF MediaIs(s, parent) THEN MediaGained(placed, parent, Head(nodes)) ELSE placed
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
 \* The insertion and post-connection steps of nodes that enter a document.
 WebFramers == {N("iframe"), N("frame")}
-WebLoaders == {N("object"), N("embed"), N("video"), N("audio"), N("source"), N("track")}
+WebLoaders == {N("object"), N("embed")}
 WebLoadAttributes == {N("src"), N("data")}
 WebIsLoading(s, node) ==
   /\ WebIsHtml(s, node, WebLoaders)

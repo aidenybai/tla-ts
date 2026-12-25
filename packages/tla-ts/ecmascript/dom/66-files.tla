@@ -193,7 +193,7 @@ FormData_new(s, this, a) ==
   IN IF form = Null THEN Ok(SetSlots(s, this, [entries |-> <<>>]), this)
      ELSE IF submitter # Null /\ ~isButton THEN ThrowTypeError(s)
      ELSE IF submitter # Null /\ WebFormOwner(s, submitter) # form THEN WebThrow(s, "NotFoundError")
-     ELSE IF list.v = Null THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(list.s, this, [entries |-> list.v]), this)
+     ELSE IF list.v = Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(list.s, this, [entries |-> list.v]), this)
 WebIsSubmitButton(s, node) ==
   \/ WebIsHtml(s, node, {N("button")}) /\ WebButtonType(s, node) = N("submit")
   \/ WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) \in {N("submit"), N("image")}
@@ -215,13 +215,13 @@ FormData_getAll(s, this, a) == LET found == FormDataFound(s, this, a) IN CreateA
 FormData_has(s, this, a) == Ok(s, Bool(FormDataFound(s, this, a) # <<>>))
 FormData_pairs(s, this) == LET entries == Slots(s, this).entries IN [i \in DOMAIN entries |-> <<Str(entries[i].name), entries[i].value>>]
 
-\* Constructs the entry list (HTML §4.10.22.4) into [s, v], where v is Null for a form that is at it already.
+\* Constructs the entry list (HTML §4.10.22.4) into [s, v], where v is Absent for a form that is at it already.
 FormEntries(s, form, submitter) ==
   LET controls == WebControls(s, form, {N("button"), N("fieldset"), N("input"), N("select"), N("textarea")})
       list == FormEntriesOf(SetSlots(s, form, [isListing |-> TRUE]), controls, submitter, <<>>)
       data == WebAlloc(list.s, "FormData", [entries |-> list.v])
       fired == WebFireWith(data.s, form, "FormDataEvent", N("formdata"), [bubbles |-> True, formData |-> data.v])
-  IN IF WebFlag(s, form, "isListing") THEN [s |-> s, v |-> Null] ELSE [s |-> SetSlots(fired.s, form, [isListing |-> FALSE]), v |-> Slots(fired.s, data.v).entries]
+  IN IF WebFlag(s, form, "isListing") THEN [s |-> s, v |-> Absent] ELSE [s |-> SetSlots(fired.s, form, [isListing |-> FALSE]), v |-> Slots(fired.s, data.v).entries]
 FormEntriesOf(s, controls, submitter, acc) ==
   IF controls = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET field == Head(controls)

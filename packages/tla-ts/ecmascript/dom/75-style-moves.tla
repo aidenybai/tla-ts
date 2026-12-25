@@ -20,7 +20,7 @@ MotionStyled(s, doc) ==
       \* New animations may resize the containers that others depend on.
       Settle(done) == IF WebState(done).owned = state.owned THEN done ELSE MotionStyled(WebUnsized(done), doc)
   IN IF state.isStyling \/ (isNoted /\ touched = {}) THEN s ELSE IF ~WebIsActive(s, doc) THEN s
-     ELSE Settle(MotionNoted(IF WebState(made).hasMotion THEN SetWebState(MotionShifted(SetWebState(laid, [isStyling |-> TRUE]), doc, IF isNoted THEN touched ELSE {}), [isStyling |-> FALSE]) ELSE laid, doc))
+     ELSE Settle(DrawnLoaded(MotionNoted(IF WebState(made).hasMotion THEN SetWebState(MotionShifted(SetWebState(laid, [isStyling |-> TRUE]), doc, IF isNoted THEN touched ELSE {}), [isStyling |-> FALSE]) ELSE laid, doc), doc, IF isNoted THEN touched ELSE {}))
 MotionNoted(s, doc) ==
   LET past == WebState(s).past
       held == [one \in {one \in DOMAIN past : WebIsActive(s, one)} |-> past[one]]
@@ -57,7 +57,7 @@ MotionShifted(given, doc, touched) ==
       hasQueries == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : MotionIsWide(ready.cx.laid[tree].entries[i])
       isWhole == touched = {} \/ ~isKnown \/ hasQueries
       nodes == IF isWhole THEN WebIncludingDescendants(s, root) ELSE MotionScope(s, touched)
-      targets == ConcatMap(nodes, LAMBDA node : IF WebIs(s, node, "Element") THEN MotionTargets(s, named, node) ELSE <<>>)
+      targets == ConcatMap(nodes, LAMBDA node : IF WebIs(s, node, "Element") THEN MotionTargets(s, named, node, MotionIsNamed) ELSE <<>>)
       owned == IF isWhole THEN SelectSeq(WebState(s).owned, LAMBDA anim : O(s, O(s, anim).slots.owner.node).slots.doc = doc) ELSE ConcatMap(nodes, LAMBDA node : WebSlotOr(s, node, "owns", <<>>))
       others == {target \in WebState(s).veiled : O(s, target.node).slots.doc # doc \/ (~isWhole /\ target.node \notin Range(nodes))}
       hasStarting == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : ready.cx.laid[tree].entries[i].isStarting
@@ -71,14 +71,14 @@ MotionNarrowed(cx, Test(_)) ==
   LET Narrow(entries) == LET fitting == SelectSeq(entries, LAMBDA entry : Test(entry.block)) IN [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.queries = <<>>]] \o <<>>
   IN [cx EXCEPT !.laid = [tree \in DOMAIN cx.laid |-> [cx.laid[tree] EXCEPT !.entries = Narrow(@)]]]
 \* The [node, pseudo] targets of an element that a rule or style with these properties may apply to.
-MotionTargets(s, named, node) ==
+MotionTargets(s, named, node, Test(_)) ==
   LET entries == named.laid[WebRoot(s, node)].entries
       others == UNION {Range(named.laid[tree].entries) : tree \in DOMAIN named.laid}
       shadow == WebShadowOf(s, node)
       isOpen == others # {} /\ (WebLink(s, node, "assigned") # Null \/ WebHasAttr(s, node, N("part")) \/ (IF shadow = Null THEN FALSE ELSE named.laid[shadow].entries # <<>>))
       Applies(pseudo) == isOpen \/ CssApplies(s, named, [node |-> node, pseudo |-> pseudo], entries, node, pseudo, CssBase(2, 0, CssEmptyLaid)) # <<>>
       own == {O(s, anim).slots.owner.pseudo : anim \in Range(WebSlotOr(s, node, "owns", <<>>))}
-      isMain == <<>> \in own \/ MotionIsNamed(CssInlineOf(s, node)) \/ Applies(<<>>)
+      isMain == <<>> \in own \/ Test(CssInlineOf(s, node)) \/ Applies(<<>>)
       wanted == SortCodeUnits({pseudo \in {entry.pseudo : entry \in others} \cup own : pseudo # <<>> /\ ~\E one \in CssHighlights : FetchStarts(pseudo, <<58, 58>> \o one) /\ (pseudo \in own \/ Applies(pseudo))})
   IN (IF isMain THEN <<[node |-> node, pseudo |-> <<>>]>> ELSE <<>>) \o [i \in DOMAIN wanted |-> [node |-> node, pseudo |-> wanted[i]]]
 \* Styles that know the rules of a target and of what it inherits from.

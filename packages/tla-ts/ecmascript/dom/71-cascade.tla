@@ -122,8 +122,10 @@ CssReadyFor(s, node, trees) ==
      ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
 \* The viewport of a document: a frame's is its element's box.
 CssViewOf(s, doc) == LET size == CssViewSize(s, doc) IN IF WebState(s).posture = N("continuous") THEN size ELSE Append(size, WebState(s).posture)
+\* A document that an image shows has its size as sides, and its link parameters as params.
 CssViewSize(s, doc) ==
-  LET container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
+  LET sides == WebSlotOr(s, doc, "sides", Absent)
+      container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
       Side(name, default) ==
         LET text == WebStyleFind(CssInlineOf(s, container), name)
             given == IF text = Absent THEN Absent ELSE CssPixels(text.value)
@@ -135,7 +137,7 @@ CssViewSize(s, doc) ==
       isPlain == CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ \A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent
       laid == ViewOf(s, container)
       box == laid.own[1]
-  IN IF container = Null THEN IF bounds = Absent THEN TurnSize(s) ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>>
+  IN IF sides # Absent THEN sides ELSE IF container = Null THEN IF bounds = Absent THEN TurnSize(s) ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>>
      ELSE IF isPlain THEN <<Side(N("width"), 300), Side(N("height"), 150)>> ELSE IF laid.own = <<>> THEN <<PosZero, PosZero>>
      ELSE <<LayoutNum(box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4]), LayoutNum(box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3])>>
 CssPixels(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "dimension" /\ WebLower(ts[1].v) = N("px") THEN StrToNum(ts[1].raw) ELSE Absent
@@ -332,11 +334,13 @@ CssSubstitute(s, cx, target, token, seen) ==
       nth == IF "nth" \in DOMAIN token THEN token.nth ELSE 1
       options == CssSplit(SubSeq(args, comma + 1, Len(args)), 1, 1, <<>>)
       share == CssItemShare(s, cx, target, CssNoSpace(CssKeyArgs(CssUnbraced(CssTrim(led.ts)), N("ua-early-") \o cx.naming, nth, TRUE)))
+      params == WebSlotOr(s, cx.doc, "params", <<>>)
+      isParam == IF Len(lead) = 0 THEN FALSE ELSE lead[1].v \in DOMAIN params
       words == LET list == CssNoSpace(inner.ts) IN [i \in DOMAIN list |-> Word(list[i])] \o <<>>
   IN CASE token.t \notin {"function", "block"} -> CssFine(<<token>>)
        [] token.t = "function" /\ name = N("var") -> Marked(IF isVar THEN Or(IF CssIsStill(cx.naming) /\ CssAreAnimated(value.ts) THEN CssUnfit(Absent) ELSE value) ELSE IF led.loop # Absent THEN led ELSE fallback)
        [] token.t = "function" /\ name = N("ident") -> IF ~inner.ok THEN inner ELSE IF cx.naming = Absent /\ CssHasRandom(inner.ts) THEN CssUnfit(Absent) ELSE IF words = <<>> \/ (\E i \in DOMAIN words : words[i] = Absent) THEN CssUnfit(Absent) ELSE IF \A i \in DOMAIN words : words[i] = <<>> THEN CssUnfit(Absent) ELSE LET made == CssFine(<<[t |-> "ident", v |-> FoldLeftSeq(words)]>>) IN CssMarkedAs(inner.ts, made)
-       [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left")} THEN CssFine(CssTokensOf(N("0px"))) ELSE fallback
+       [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left")} THEN CssFine(CssTokensOf(N("0px"))) ELSE IF isParam THEN CssFine(params[lead[1].v]) ELSE fallback
        [] token.t = "function" /\ name = N("inherit") -> Marked(IF ~isVar THEN fallback ELSE IF cx.env # Absent THEN Or(CssAbove(s, cx, target, own, seen)) ELSE IF parent = Absent THEN Or(CssFirstCustom(s, cx, target, own)) ELSE Or(CssCustomOf(s, cx, parent, own, {})))
        [] token.t = "function" /\ name = N("attr") -> CssTainted(CssAttrValue(s, cx, target, lead, attr, fallback, commas # {}, seen, nth))
        [] token.t = "function" /\ name = N("if") -> CssIfValue(s, cx, target, args, seen)
@@ -663,13 +667,14 @@ CssTreeCounts(s, target) ==
       list == IF parent = Null THEN <<target.node>> ELSE WebElementChildren(s, parent)
   IN
   (CssChannelKey(N("sibling-index()")) :> NumFromInt(CHOOSE i \in DOMAIN list : list[i] = target.node)) @@ (CssChannelKey(N("sibling-count()")) :> NumFromInt(Len(list)))
+\* Which color of light-dark() an element uses.
+CssSchemeOf(s, cx, target) == LET schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>) IN IF N("dark") \in Range(schemes) /\ N("light") \notin Range(schemes) THEN 2 ELSE 1
 CssPartsComputed(s, cx, target, name, parts, base) ==
   LET all == CssPartUnits(parts)
       used == all \cap CssRelativeUnits
       counts == IF all \cap {CssChannelKey(N("sibling-index()")), CssChannelKey(N("sibling-count()"))} = {} THEN <<>> ELSE CssTreeCounts(s, target)
       hasColor == \E i \in DOMAIN parts : parts[i].t \in {"tint", "function"} \/ parts[i] = CssWord(N("currentcolor"))
-      schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>)
-      scheme == CssChannelKey(N("scheme")) :> IF N("dark") \in Range(schemes) /\ N("light") \notin Range(schemes) THEN 2 ELSE 1
+      scheme == CssChannelKey(N("scheme")) :> CssSchemeOf(s, cx, target)
       parent == CssParentOf(s, target)
       up == IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE CssColorOfText(CssComputed(s, cx, parent, name), CssAbsolute)
       colored == IF ~hasColor \/ name = N("color-scheme") THEN <<>> ELSE IF name = N("color") THEN (CssChannelKey(N("currentcolor")) :> up) @@ scheme ELSE scheme

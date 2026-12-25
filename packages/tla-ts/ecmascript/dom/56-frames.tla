@@ -24,15 +24,27 @@ WebNewRealmOf(s, base) ==
       s1 == WebMovePages(s, base.objs.pages, offset, id)
   IN HoldEnvs([s1 EXCEPT !.envs = HeapAppendFrom(@, GlobalEnvironments(offset, s.envs.size), 1),
                          !.realms = Append(@, [intrinsics |-> intrinsics, globalEnv |-> s.envs.size + 3])])
+\* The iframe element referrer policy, and the internal ancestor origins of a document with an origin in a container (HTML §3.1.3).
+WebFramePolicy(s, container) ==
+  IF container = Null THEN <<>> ELSE IF WebIsHtml(s, container, {N("iframe")}) THEN WebLower(WebAttrOr(s, container, N("referrerpolicy"), <<>>)) ELSE <<>>
+WebAncestorsOf(s, container, policy, origin) ==
+  LET parent == IF container = Null THEN 0 ELSE WebPageOfNode(s, container)
+      above == NavOriginAt(s, parent)
+      isMasked == policy = N("no-referrer") \/ (policy = N("same-origin") /\ ~NavSameOrigin(above, origin))
+      list == <<above>> \o WebPageAt(s, parent).ancestors
+  IN IF parent = 0 THEN <<>> ELSE WebWhole([i \in DOMAIN list |-> IF isMasked /\ NavSameOrigin(list[i], above) THEN NavOpaque(0) ELSE list[i]])
 \* Opens a page with an about:blank document, and returns the new state and the page.
 WebOpenPage(s, container, opener, name) ==
   LET s1 == WebNewRealm(s)
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
       flags == IF container # Null THEN NavContainerFlags(s, container) ELSE IF "escape" \in WebPage(s).flags THEN WebPage(s).flags ELSE {}
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+      origin == IF "origin" \in flags THEN NavOpaque(id) ELSE WebOriginUrl(s)
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+                                                    group |-> IF container = Null /\ opener = Null THEN id ELSE WebPage(s).group, isKeyed |-> IF "origin" \in flags THEN TRUE ELSE WebPage(s).isKeyed,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
-                                                    origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, domain |-> IF "origin" \in flags THEN Absent ELSE WebPage(s).domain] @@ WebPageStart])
+                                                    origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, tuple |-> IF "origin" \in flags THEN 0 - id ELSE WebPage(s).tuple,
+                                                    served |-> [WebServedStart EXCEPT !.controller = IF "origin" \in flags THEN 0 ELSE WebPage(s).served.controller]] @@ WebPageStart])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks"]), doc.v, doc.v, N("html"))
       head == WebUnder(html.s, doc.v, html.v, N("head"))

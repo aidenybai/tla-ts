@@ -22,7 +22,7 @@ InsertionStop(s, doc) ==
   LET p == MarkupParser(s, doc)
       scripts == SelectSeq(p.h.stack, LAMBDA entry : WebIsScript(s, entry.el))
       s1 == WebFold(LAMBDA t, entry : SetSlots(t, entry.el, [isStarted |-> TRUE]), s, scripts)
-      open == SelectSeq(p.h.stack, LAMBDA entry : entry.tag \in {"select", "option", "style"})
+      open == SelectSeq(p.h.stack, LAMBDA entry : entry.tag \in {"select", "option", "style", "video", "audio"})
       s2 == WebParsedEach(s1, [i \in DOMAIN open |-> open[Len(open) - i + 1].el])
   IN IF p = Absent THEN s ELSE MarkupKeep(SetSlots(s2, doc, [isStopped |-> TRUE]), doc, [p EXCEPT !.h.isDone = TRUE, !.written = <<>>, !.blocking = Absent])
 InsertionFail(s, doc, name) ==

@@ -648,7 +648,7 @@ WebStyleUpdate(s, this, block) ==
       kind == O(s, slots.rule).slots.k
       kept == IF kind = "page" THEN SelectSeq(block, LAMBDA one : CssIsPaged(one.name)) ELSE IF kind = "keyframe" THEN SelectSeq(block, LAMBDA one : CssIsFramed(one.name)) ELSE block
       text == WebStyleText(block)
-  IN IF "rule" \in DOMAIN slots THEN Ok(SetSlots(MotionNoticed(s, MotionIsNamed(kept)), slots.rule, [block |-> kept]), Undefined)
+  IN IF "rule" \in DOMAIN slots THEN Ok(SetSlots(DrawnBlock(s, kept), slots.rule, [block |-> kept]), Undefined)
      ELSE Ok(WebPutStyle(s, slots.element, text, block), Undefined)
 WebPutStyle(s, element, text, block) ==
   WebRestyled(s, WebPutAttr(SetSlots(s, element, [styleKept |-> [text |-> text, block |-> block]]), element, Null, Null, N("style"), text), element)

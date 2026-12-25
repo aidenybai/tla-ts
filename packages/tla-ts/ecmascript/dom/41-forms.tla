@@ -279,6 +279,7 @@ WebParsedEach(s, elements) ==
   LET Step(acc, element) ==
         LET select == WebSlotOr(acc, element, "select", Null) IN
         CASE WebIsHtml(acc, element, {N("style")}) -> WebStyleChanged(SetSlots(acc, element, [isOpen |-> FALSE]), element)
+          [] MediaIs(acc, element) -> MediaParsed(acc, element)
           [] WebIsHtml(acc, element, {N("select")}) ->
                LET s1 == SetSlots(acc, element, [isParsing |-> FALSE]) IN IF WebIsMultiple(acc, element) THEN WebCloneOptions(s1, element) ELSE s1
           [] WebIsHtml(acc, element, {N("option")}) /\ WebFlag(acc, element, "isSelected") /\ select # Null ->

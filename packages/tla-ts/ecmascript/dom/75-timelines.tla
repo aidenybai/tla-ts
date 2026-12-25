@@ -358,7 +358,7 @@ TimelineTargets(s, cx, root) ==
   LET named == MotionNarrowed(cx, TimelineIsNamed)
       Main(node) == [node |-> node, pseudo |-> <<>>]
       Targets(node) ==
-        LET list == MotionTargets(s, named, node) IN
+        LET list == MotionTargets(s, named, node, MotionIsNamed) IN
         IF ~WebIs(s, node, "Element") THEN <<>> ELSE IF TimelineIsNamed(CssInlineOf(s, node)) /\ Main(node) \notin Range(list) THEN <<Main(node)>> \o list ELSE list
       Of(target) == [target |-> target, lines |-> TimelineDefined(s, cx, target), scope |-> CssComputed(s, cx, target, N("timeline-scope"))]
       all == ConcatMap(WebIncludingDescendants(s, root), Targets)

@@ -7,7 +7,7 @@ WebParseModule(s, source) == Assert(FALSE, "tla-ts can't parse a module script w
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 ScriptHostOf(s, script) ==
   [base |-> IF script.isMuted THEN WebParseUrl(N("about:blank"), Empty).url ELSE IF script.base # Absent THEN script.base ELSE IF script.url = Absent THEN WebBaseUrl(s, WebPage(s).document) ELSE WebParseUrl(script.url, Empty).url,
-   credentials |-> script.credentials, policy |-> script.policy] @@ CspTrust(script)
+   credentials |-> script.credentials, policy |-> script.policy, isMuted |-> script.isMuted] @@ CspTrust(script)
 \* Keeps the host fields of the classic script in a file as it starts to run.
 WebKnowScript(s, file) ==
   LET key == <<s.realmId, file>>
@@ -146,11 +146,12 @@ ScriptAccept(destination) ==
   CASE destination = N("json") -> N("application/json,*/*;q=0.5") [] destination = N("style") -> N("text/css,*/*;q=0.1") [] destination = N("text") -> N("text/plain,*/*;q=0.5")
     [] destination = N("image") -> N("image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5") [] OTHER -> N("*/*")
 ScriptQuery(s, url, options) ==
-  [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), ScriptAccept(options.destination)>>>>, body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> N("default"),
-   redirect |-> N("follow"), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN NetPagePolicy(s) ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
+  [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), ScriptAccept(options.destination)>>>> \o WebFieldOr(options, "list", <<>>), body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> IF "cache" \in DOMAIN options THEN options.cache ELSE IF WebPage(s).worker = Absent THEN N("default") ELSE WebFieldOr(WebPage(s).worker, "cache", N("default")), isUnserved |-> WebFieldOr(options, "isUnserved", FALSE),
+   redirect |-> WebFieldOr(options, "redirect", N("follow")), mayHold |-> WebFieldOr(options, "mayHold", FALSE), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN NetPagePolicy(s) ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
    keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, isImageSet |-> WebFieldOr(options, "isImageSet", FALSE)] @@ CspTrust(options)
 \* Fetches a file at a time, as [s, r, ready], with all of its bytes.
-ScriptGet(s, url, options, start) ==
+ScriptGet(s, url, options, start) == IF "got" \in DOMAIN options THEN [s |-> s] @@ options.got ELSE ScriptAsk(s, url, options, start)
+ScriptAsk(s, url, options, start) ==
   LET got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), [waited |-> WebFieldOr(options, "waited", 0)] @@ ScriptQuery(s, url, options))
       isError == got.r.kind = "error"
       inner == IF isError THEN Absent ELSE got.r.inner
@@ -158,7 +159,7 @@ ScriptGet(s, url, options, start) ==
       isBroken == IF rest = Absent THEN FALSE ELSE rest.end.kind = "error"
       bytes == IF isError THEN <<>> ELSE IF rest = Absent THEN inner.bytes ELSE inner.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
-  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> got.r.timing.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
+  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> got.r.timing.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
 \* Records when a file that a page asked for came (Resource Timing §3), with initiator Absent for what the page doesn't see.
 ScriptTimed(got, url, initiator, start, isBlocking) ==
   LET now == WebState(got.s).time
@@ -175,18 +176,20 @@ ScriptFetch(s, url, type, options, start) ==
       mime == FetchMime(got.r.list)
       essence == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
       isRight == CASE type = <<>> -> essence \in WebScriptTypes [] type = N("json") -> ScriptIsJson(essence) [] type = N("css") -> essence = N("text/css") [] OTHER -> TRUE
-      tokens == NetTokens(got.r.list, N("referrer-policy"))
-      policy == IF tokens = Absent THEN options.policy ELSE NetPolicyIn(tokens, options.policy)
+      policy == NetListPolicy(got.r.list, options.policy)
       host == [base |-> got.r.urls[Len(got.r.urls)], credentials |-> options.credentials, policy |-> policy] @@ CspTrust(options)
       made == ScriptCreate(got.s, type, WebUtf8Decode(got.r.bytes), host, got.ready)
+      \* A service worker's update compares the texts of its modules.
+      isServer == IF WebPage(s).worker = Absent THEN FALSE ELSE WebPage(s).worker.kind = "ServiceWorker"
+      entry == IF isServer THEN [text |-> WebUtf8Decode(got.r.bytes)] @@ made.entry ELSE made.entry
       \* A fetch that others join before it fails.
-      Fail(end) == LET ready == IF end = start THEN end + 1 ELSE end IN [s |-> SetWebPage(got.s, [modules |-> (key :> [m |-> 0, error |-> Absent, ready |-> ready]) @@ known]), entry |-> Absent, ready |-> ready]
+      Fail(end) == LET ready == IF end = start THEN end + 1 ELSE end IN [s |-> SetWebPage(got.s, [modules |-> (key :> [m |-> 0, error |-> Absent, ready |-> ready]) @@ known]), entry |-> Absent, ready |-> ready, r |-> got.r, isBroken |-> got.isBroken]
       isKnown == key \in DOMAIN known /\ (IF key \in DOMAIN known THEN known[key].error # Absent \/ known[key].ready > start ELSE FALSE)
   IN IF isKnown THEN [s |-> s, entry |-> IF known[key].error = Absent THEN Absent ELSE known[key], ready |-> known[key].ready]
      ELSE IF ~isGood THEN Fail(got.ready)
      ELSE IF type = <<>> /\ essence = N("application/wasm") THEN LET wasm == WasmModule(got.s, got.r.bytes, host, got.ready) IN [s |-> SetWebPage(wasm.s, [modules |-> (key :> wasm.entry) @@ WebPage(wasm.s).modules]), entry |-> wasm.entry, ready |-> got.ready, list |-> got.r.list]
      ELSE IF ~isRight THEN Fail(got.ready)
-     ELSE [s |-> SetWebPage(made.s, [modules |-> (key :> made.entry) @@ WebPage(made.s).modules]), entry |-> made.entry, ready |-> got.ready, list |-> got.r.list]
+     ELSE [s |-> SetWebPage(made.s, [modules |-> (key :> entry) @@ WebPage(made.s).modules]), entry |-> entry, ready |-> got.ready, list |-> got.r.list, r |-> got.r, isBroken |-> FALSE]
 
 \* HostLoadImportedModule (§8.1.7.7.3) for a module that another imports. The agent's loadError is what a script's error to rethrow is
 \* set to, in a tuple, with Absent for a fetch that failed, and loadEnd the time when the last module of a graph was there.
@@ -198,21 +201,22 @@ ScriptCheck(s, base, requests) ==
   LET url == ScriptResolve(s, base, Head(requests).specifier) IN
   IF ~(DOMAIN Head(requests).attributes \subseteq {N("type")}) THEN ThrowError(s, "SyntaxError")
   ELSE IF IsAbrupt(url) THEN url ELSE IF ~ScriptAllows(Head(requests)) THEN ThrowTypeError(url.s) ELSE ScriptCheck(url.s, base, Tail(requests))
-ScriptOptions(s, host, url, type) ==
+\* A worker's static imports are requests for a worker too (§8.1.7.7.3).
+ScriptOptions(s, host, url, type, destination) ==
   [credentials |-> host.credentials, policy |-> host.policy, referrer |-> WebWriteUrl(host.base), integrity |-> ScriptIntegrity(s, url),
-   destination |-> CASE type = N("css") -> N("style") [] type = N("json") -> N("json") [] type = N("text") -> N("text") [] OTHER -> N("script")] @@ CspTrust(host)
+   destination |-> CASE type = N("css") -> N("style") [] type = N("json") -> N("json") [] type = N("text") -> N("text") [] OTHER -> destination] @@ CspTrust(host)
 WebLoadImported(s, m, request) ==
   LET record == ModuleAt(s, m)
       checked == IF request = record.requests[1] THEN ScriptCheck(s, record.host.base, record.requests) ELSE Ok(s, Empty)
       url == ScriptResolve(checked.s, record.host.base, request.specifier)
       type == ScriptTypeOf(request)
-      got == ScriptFetch(url.s, Val(url), type, ScriptOptions(url.s, record.host, Val(url), type), record.ready)
+      got == ScriptFetch(url.s, Val(url), type, ScriptOptions(url.s, record.host, Val(url), type, WebState(s).loadTo), record.ready)
       s1 == SetWebState(got.s, [loadEnd |-> IF got.ready > WebState(got.s).loadEnd THEN got.ready ELSE WebState(got.s).loadEnd])
   IN IF IsAbrupt(checked) THEN ScriptBlame(checked) ELSE IF IsAbrupt(url) THEN ScriptBlame(url)
      ELSE IF got.entry = Absent THEN [ThrowTypeError(s1) EXCEPT !.s = SetWebState(@, [loadError |-> <<Absent>>])] ELSE IF got.entry.error # Empty THEN ScriptBlame(ThrowValue(s1, got.entry.error)) ELSE Ok(s1, got.entry.m)
 \* Loads what a module imports and links them all, as [s, result, ready], with result [m, error] or Absent where a fetch failed.
-ScriptGraph(s, entry) ==
-  LET loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> entry.ready]), entry.m)
+ScriptGraph(s, entry, destination) ==
+  LET loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> entry.ready, loadTo |-> destination]), entry.m)
       slots == O(loading.s, Val(loading)).slots
       s1 == StreamHandled(loading.s, Val(loading))
       blamed == WebState(s1).loadError
@@ -232,13 +236,13 @@ ScriptLoadModule(s, element, url) ==
   LET options == ScriptElementOptions(s, element)
       now == WebState(s).time
       got == ScriptFetch(s, url, <<>>, IF WebHasAttr(s, element, N("integrity")) THEN options ELSE [options EXCEPT !.integrity = ScriptIntegrity(s, url)], now)
-      graph == ScriptGraph(got.s, got.entry)
+      graph == ScriptGraph(got.s, got.entry, options.destination)
   IN IF got.entry = Absent THEN [s |-> got.s, result |-> Absent, ready |-> got.ready] ELSE graph
 ScriptInlineModule(s, element) ==
   LET options == ScriptElementOptions(s, element)
       host == [base |-> WebBaseUrl(s, O(s, element).slots.doc), credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
       made == ScriptCreate(s, <<>>, TrustScriptText(s, element), host, WebState(s).time)
-  IN ScriptGraph(made.s, made.entry)
+  IN ScriptGraph(made.s, made.entry, N("script"))
 ScriptPrepareModule(s, element, isParserInserted, isAsync) ==
   LET src == WebAttrOrAbsent(s, element, N("src"))
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
@@ -275,7 +279,7 @@ WebImportCall(s, ctx, file, phase, specifier, options) ==
       request == [specifier |-> Val(str).value, attributes |-> Val(attributes)]
       url == IF ScriptAllows(request) THEN ScriptResolve(attributes.s, host.base, request.specifier) ELSE ThrowTypeError(attributes.s)
       type == ScriptTypeOf(request)
-      got == ScriptFetch(url.s, Val(url), type, ScriptOptions(url.s, host, Val(url), type), WebState(s).time)
+      got == ScriptFetch(url.s, Val(url), type, ScriptOptions(url.s, host, Val(url), type, N("script")), WebState(s).time)
       task == [kind |-> "imported", entry |-> got.entry, capability |-> Val(cap), phase |-> phase]
       isNew == <<WebWriteUrl(Val(url)), type>> \notin DOMAIN WebPage(url.s).modules
       wait == got.ready - WebState(s).time
@@ -283,7 +287,7 @@ WebImportCall(s, ctx, file, phase, specifier, options) ==
   IN IF IsAbrupt(attributes) THEN RejectWith(attributes, Val(cap)) ELSE IF IsAbrupt(url) THEN RejectWith(url, Val(cap)) ELSE Ok(s1, Val(cap).promise)
 ScriptImported(s, task) ==
   LET error == IF task.entry = Absent THEN ThrowTypeError(s) ELSE ThrowValue(s, task.entry.error)
-      loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> WebState(s).time]), task.entry.m)
+      loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> WebState(s).time, loadTo |-> N("script")]), task.entry.m)
       slots == O(loading.s, Val(loading)).slots
       s1 == StreamHandled(loading.s, Val(loading))
       wait == WebState(s1).loadEnd - WebState(s).time

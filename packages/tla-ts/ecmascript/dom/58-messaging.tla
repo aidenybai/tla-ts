@@ -28,8 +28,10 @@ Window_postMessage(s, this, a) ==
       isWanted == options.origin = N("*") \/ (IF options.origin = N("/") THEN NavSameOrigin(WebOriginUrl(caller), WebOriginUrl(s)) ELSE wanted = WebWriteOrigin(WebOriginUrl(s)) /\ wanted # N("null"))
       task == [kind |-> "message", target |-> Intrinsic(s, "GlobalObject"), message |-> Val(message), isWanted |-> isWanted,
                fields |-> [origin |-> Str(origin), source |-> WebProxy(s, from)]]
+      \* Browsers fire load in the task that ends a document, before what the document has posted gets there.
+      delay == IF WebPageAt(s, from).worker = Absent /\ WebPageAt(s, from).document # Null /\ ~WebPageAt(s, from).isLoaded /\ from # s.realmId THEN 1 ELSE 0
   IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, from, "SyntaxError")
-     ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebAddTimer(message.s, NumFromInt(0), task).s, Undefined)
+     ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebAddTimer(message.s, NumFromInt(delay), task).s, Undefined)
 WebThrowIn(s, page, name) == WebInPage(s, page, LAMBDA t : WebThrow(t, name))
 WebRunMessage(s, task) == IF task.isWanted THEN WebFireMessage(s, task.target, task.message, task.fields) ELSE s
 MessageEvent_get_source(s, this) == WebEventGet(s, this, "source", Null)

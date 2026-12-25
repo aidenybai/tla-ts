@@ -277,6 +277,6 @@ ViewCrossed(s, doc) ==
   IN WebFold(Tell, SetSlots(s, doc, [isCrossing |-> FALSE]), WebState(s).intersectors)
 \* An image or a frame that loads once it's near its viewport (HTML §2.5.7).
 ViewLazy(s, element) == IF element \in Range(WebState(s).lazies) THEN s ELSE ViewWatch(SetWebState(s, [lazies |-> Append(WebState(s).lazies, element)]))
-ViewLoad(s, element) == IF ImageIs(s, element) THEN ImageResume(s, element) ELSE WebFrameResume(s, element)
+ViewLoad(s, element) == IF ImageIs(s, element) THEN ImageResume(s, element) ELSE IF MediaIs(s, element) THEN MediaSeen(s, element) ELSE WebFrameResume(s, element)
 ViewObserved(s) ==
   LET pages == WebUnique(ConcatMap(WebState(s).resizers, LAMBDA one : IF O(s, one).slots.targets = <<>> THEN <<>> ELSE <<WebHomeOf(s, one)>>), 1, <<>>) IN ViewIntersecting(WebFold(LAMBDA t, page : ViewResizing(t, page, 0), s, pages))

@@ -45,6 +45,7 @@ StreamRun(s, algorithm, args) ==
     [] algorithm.kind = "port" -> StreamPortRun(s, algorithm, args)
     [] algorithm.kind = "markup" -> InsertionRun(s, algorithm, args)
     [] algorithm.kind = "parts" -> StreamResolved(IF algorithm.op = "cancel" THEN NetGone(s, Slots(s, algorithm.cell).rest) ELSE s, Undefined)
+    [] algorithm.kind = "duct" -> StreamResolved(DuctTell(s, algorithm.cell, "from", [step |-> IF algorithm.op = "pull" THEN "read" ELSE "shut"]), Undefined)
     [] algorithm.kind = "bytes" -> IF algorithm.op = "pull" THEN StreamGiveBytes(s, algorithm.cell) ELSE StreamResolved(s, Undefined)
     [] algorithm.kind = "enqueue" ->
          LET r == TransformEnqueue(s, algorithm.controller, args[1]) IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE StreamResolved(r.s, Undefined)
@@ -145,18 +146,21 @@ StreamChunk(s, request, chunk) ==
     [] request.kind = "next" -> FulfillPromise(s, request.promise, [item |-> chunk])
     [] request.kind = "tee" -> StreamMicrotask(s, "teeChunk", request, chunk)
     [] request.kind = "pipe" -> PipeChunk(s, request.cell, chunk)
+    [] request.kind = "duct" -> DuctChunk(s, request.duct, chunk)
     [] request.kind = "all" -> StreamAllChunk(s, request, chunk)
 StreamClosed(s, request, chunk) ==
   CASE request.kind = "read" -> LET result == CreateIterResultObject(s, chunk, TRUE) IN StreamResolve(result.s, request.promise, Val(result))
     [] request.kind = "next" -> FulfillPromise(ReaderRelease(s, request.reader), request.promise, Empty)
     [] request.kind = "tee" -> TeeClosed(s, request, chunk)
     [] request.kind = "pipe" -> s
+    [] request.kind = "duct" -> DuctEnded(s, request.duct)
     [] request.kind = "all" -> FulfillPromise(s, request.promise, [item |-> Slots(s, request.cell).bytes])
 StreamFailed(s, request, e) ==
   CASE request.kind = "read" -> StreamReject(s, request.promise, e)
     [] request.kind = "next" -> StreamReject(ReaderRelease(s, request.reader), request.promise, e)
     [] request.kind = "tee" -> SetSlots(s, request.cell, [isReading |-> FALSE])
     [] request.kind = "pipe" -> s
+    [] request.kind = "duct" -> DuctFailed(s, request.duct)
     [] request.kind = "all" -> StreamReject(s, request.promise, e)
 \* Reads all of a stream's bytes, with which, as an item, the promise is fulfilled.
 StreamReadAll(s, reader) ==

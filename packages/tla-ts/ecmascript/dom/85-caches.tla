@@ -112,7 +112,7 @@ CacheKeep(s, data, bytes) ==
   LET slots == Slots(s, data.cell)
       request == Slots(s, data.request)
       response == Slots(s, data.response)
-      item == [request |-> [name \in CacheRequestSlots |-> request[name]], response |-> [name \in CacheResponseSlots |-> response[name]],
+      item == [request |-> [name \in CacheRequestSlots \cup ({"isReload", "isTraversal"} \cap DOMAIN request) |-> request[name]], response |-> [name \in CacheResponseSlots \cup ({"inner"} \cap DOMAIN response) |-> response[name]],
                list |-> CacheHeaders(s, data.request), answer |-> CacheHeaders(s, data.response), bytes |-> bytes]
   IN CacheStore(SetSlots(s, data.cell, [left |-> slots.left - 1, items |-> [slots.items EXCEPT ![data.at] = item]]), data.cell)
 CacheRead(s, data) ==

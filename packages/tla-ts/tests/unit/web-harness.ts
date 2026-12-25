@@ -12,7 +12,7 @@ const PARAMETER_RE = /\w+(\([^()]*\))?/g;
 const readModule = (name: string) => readFileSync(join(ECMASCRIPT_DIRECTORY, name), "utf8");
 
 const DEFINITIONS = new Map(
-  ["DOM.tla", "JS.tla", "ESNumber.tla", "ESBigNat.tla"]
+  ["Worker.tla", "DOM.tla", "JS.tla", "ESNumber.tla", "ESBigNat.tla"]
     .flatMap((name) => readModule(name).split(DEFINITION_RE))
     .flatMap((text) => {
       const name = HEAD_RE.exec(text)?.[1];

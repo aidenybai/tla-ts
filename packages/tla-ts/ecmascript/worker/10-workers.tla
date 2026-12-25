@@ -29,8 +29,9 @@ WorkerOpen(s, worker) ==
   IN [s |-> SetWebState(EnterRealm(s4, s.realmId), [hasWorkers |-> TRUE]), v |-> id]
 \* The pages of the workers that a page keeps alive.
 WorkersOf(s, id) == SelectSeq([page \in 1..Len(s.realms) |-> page], LAMBDA page : LET worker == WebPageAt(s, page).worker IN ~WebPageAt(s, page).isClosed /\ (IF worker = Absent THEN FALSE ELSE id \in worker.owners))
-WorkersLeave(s, id) ==
-  LET Leave(t, page) ==
+WorkersLeave(state, id) ==
+  LET s == IF WebState(state).serving = Absent THEN state ELSE ServeLeave(state, id)
+      Leave(t, page) ==
         LET worker == WebPageAt(t, page).worker IN
         IF worker.owners = {id} /\ ~worker.isExtended THEN WorkerEnd(t, page) ELSE SetWebPageAt(t, page, [worker |-> [worker EXCEPT !.owners = @ \ {id}]])
   IN IF ~WebState(s).hasWorkers THEN s ELSE WebFold(Leave, s, WorkersOf(s, id))
@@ -74,15 +75,20 @@ SharedWorker_get_port(s, this) == Ok(s, O(s, this).slots.port)
 WorkerStart(s, task) ==
   LET isShared == task.scope = "SharedWorker"
       worker == [kind |-> task.scope, object |-> IF isShared THEN Null ELSE task.object, owners |-> {s.realmId}, port |-> task.port, name |-> task.name, type |-> task.type, isExtended |-> task.isExtended, partition |-> StoragePartition(s)]
+      \* What its id as a client is made of, which no navigation has.
+      id == <<task.port, 65535>>
       opened == WorkerOpen(s, worker)
-      inside == EnterRealm(opened.s, opened.v)
+      inside == SetWebPage(EnterRealm(opened.s, opened.v), [served |-> [WebServedStart EXCEPT !.id = id]])
       now == WebState(s).time
       isModule == task.type = N("module")
-      options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), waited |-> task.plan.waited,
+      options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), waited |-> task.plan.waited, mayHold |-> TRUE,
                   destination |-> IF isShared THEN N("sharedworker") ELSE N("worker")]
       got == WorkerGet(inside, task.url, options)
       module == ScriptFetch(inside, task.url, <<>>, options, now)
-      graph == ScriptGraph(module.s, module.entry)
+      \* The worker that the script's own request found is the controller of the requests for its imports.
+      found == NavServed(module.s)[1]
+      ruled == IF found = 0 THEN module.s ELSE SetWebPage(module.s, [served |-> [WebServedStart EXCEPT !.id = id, !.controller = ServeReg(module.s, found).active]])
+      graph == ScriptGraph(ruled, module.entry, options.destination)
       url == IF isModule THEN ModuleAt(module.s, module.entry.m).host.base ELSE got.r.urls[Len(got.r.urls)]
       isBad == IF isModule THEN module.entry = Absent \/ (IF module.entry = Absent THEN TRUE ELSE module.entry.error # Empty \/ graph.result = Absent \/ (IF graph.result = Absent THEN TRUE ELSE graph.result.error # Empty)) ELSE ~WorkerIsScript(got.r, TRUE) \/ WebIsBroken(got.at, got.text)
       ready == IF isModule THEN IF module.entry = Absent THEN module.ready ELSE graph.ready ELSE got.ready
@@ -91,27 +97,35 @@ WorkerStart(s, task) ==
               ELSE [kind |-> "classic", at |-> got.at, text |-> got.text, script |-> [ScriptPlain EXCEPT !.url = address]]
       isLocal == url.scheme \in {N("blob"), N("data"), N("about")}
       s1 == IF isModule THEN IF module.entry = Absent THEN module.s ELSE graph.s ELSE got.s
+      reg == IF url.scheme \in {N("data"), N("about")} THEN 0 ELSE NavServed(s1)[1]
+      controller == IF url.scheme = N("blob") THEN WebPage(s).served.controller ELSE IF reg = 0 THEN 0 ELSE ServeReg(s1, reg).active
       s2 == SetSlots(s1, WebPage(s1).document, [url |-> address])
-      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE [csp |-> CspSent(IF isModule THEN module.list ELSE got.r.list, url)]) @@ [origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
+      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE [csp |-> CspSent(IF isModule THEN module.list ELSE got.r.list, url)]) @@ [served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
       s4 == WebAddTimer(s3, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
-  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId), page |-> 0, ready |-> ready] ELSE [s |-> EnterRealm(s4, s.realmId), page |-> opened.v, ready |-> ready]
+      \* The script counts as a resource of the page that made the worker.
+      reply == WebFieldOr(IF isModule THEN module ELSE got, "r", Absent)
+      sort == IF isModule THEN N("script") ELSE N("other")
+      Told(state) == IF reply = Absent THEN state ELSE IF "timing" \in DOMAIN reply THEN ScriptTimed([s |-> state, r |-> reply, ready |-> ready], task.url, sort, now, FALSE).s ELSE PerfFile(state, task.url, WebResourceAt(task.url), sort, FALSE)
+  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId), page |-> 0, ready |-> ready] ELSE [s |-> Told(EnterRealm(s4, s.realmId)), page |-> opened.v, ready |-> ready]
 \* Fetches a classic script, as [s, r, ready, at, text], where at is the number of a file's script that a page has, or 0.
 WorkerGet(s, url, options) ==
   LET file == WebResourceAt(url)
       now == WebState(s).time
       query == ScriptQuery(s, url, options)
-      isFile == IF file = Absent THEN FALSE ELSE file.code # 0 /\ ~(CspIsGated(s) /\ CspUpgraded(s, query) # query)
+      isFile == IF file = Absent THEN FALSE ELSE file.code # 0 /\ WebState(s).serving = Absent /\ ~(CspIsGated(s) /\ CspUpgraded(s, query) # query)
       policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
       type == IF file.type = <<>> \/ FetchHas(file.list, N("content-type")) THEN <<>> ELSE <<<<N("Content-Type"), file.type>>>>
       isFar == WebWriteOrigin(url) # WebWriteOrigin(WebOriginUrl(s))
       r == [kind |-> IF isFar THEN "opaque" ELSE "basic", status |-> file.status, list |-> type \o file.list, urls |-> <<url>>]
-      got == ScriptGet(s, url, options, now)
+      initiator == IF "initiator" \in DOMAIN options THEN options.initiator ELSE IF options.destination = N("script") THEN N("importScripts") ELSE N("worker")
+      asked == ScriptGet(s, url, options, now)
+      got == IF initiator = Absent \/ WebState(asked.s).isHeld THEN asked ELSE ScriptTimed(asked, url, initiator, now, FALSE)
       known == WebResourceOf(got.r.urls[Len(got.r.urls)])
       text == IF got.r = Absent THEN <<>> ELSE WebUtf8Decode(got.r.bytes)
-      at == IF got.r = Absent THEN 0 ELSE IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0
+      at == IF got.r = Absent THEN 0 ELSE IF "script" \in DOMAIN got.r THEN got.r.script ELSE IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0
   IN IF ~isFile \/ (isFar /\ options.mode = N("same-origin")) THEN [at |-> at, text |-> text] @@ got
      ELSE IF policed.isBlocked THEN [s |-> policed.s, r |-> Absent, ready |-> now, at |-> 0, text |-> <<>>]
-     ELSE [s |-> PerfFile(policed.s, url, file, IF options.destination = N("script") THEN N("importScripts") ELSE N("worker"), FALSE), r |-> r, ready |-> now, at |-> file.code, text |-> <<>>]
+     ELSE [s |-> IF initiator = Absent THEN policed.s ELSE PerfFile(policed.s, url, file, initiator, FALSE), r |-> r, ready |-> now, at |-> file.code, text |-> <<>>]
 \* Whether a response is a classic script that a worker may run.
 WorkerIsScript(r, isMain) ==
   IF r = Absent THEN FALSE ELSE
@@ -145,7 +159,8 @@ WorkerRunTask(s, task) ==
   LET started == WorkerWithBlob(s, task, LAMBDA t : WorkerStart(t, task))
       port == WebReceivePort(s, task.port)
       fired == WebFireWith(s, task.object, "ErrorEvent", N("error"), [cancelable |-> True] @@ task.fields)
-  IN CASE task.step = "run" -> WorkerRun(s, task)
+  IN CASE task.kind = "serve" -> ServeRunTask(s, task)
+       [] task.step = "run" -> WorkerRun(s, task)
        [] task.step = "connect" -> WebFireWith(port.s, Intrinsic(s, "GlobalObject"), "MessageEvent", N("connect"), [data |-> EmptyStr, ports |-> <<port.v>>, source |-> port.v]).s
        [] task.step = "error" -> IF Val(fired) = True THEN WebReportFields(fired.s, task.value, task.fields) ELSE fired.s
        [] task.step = "share" -> WorkerWithBlob(s, task, LAMBDA t : [s |-> WorkerShare(t, task)]).s
@@ -181,7 +196,8 @@ WorkerGlobalScope_importScripts(s, this, a) ==
      ELSE IF \E i \in DOMAIN urls : ~urls[i].ok THEN WebThrow(texts.s, "SyntaxError")
      ELSE WebFold(LAMBDA r, parsed : IF IsAbrupt(r) THEN r ELSE WorkerImport(r.s, parsed.url), Ok(texts.s, Undefined), urls)
 WorkerImport(s, url) ==
-  LET got == WorkerGet(s, url, [mode |-> N("no-cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("script")])
+  LET options == [mode |-> N("no-cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("script")]
+      got == IF WebPage(s).worker.kind = "ServiceWorker" THEN ServeScript(s, url) ELSE WorkerGet(s, url, options)
       s1 == SetWebState(got.s, [time |-> IF got.ready > WebState(got.s).time THEN got.ready ELSE WebState(got.s).time])
       isMuted == (IF got.r = Absent THEN FALSE ELSE got.r.kind = "opaque")
       script == [ScriptPlain EXCEPT !.url = WebWriteUrl(got.r.urls[Len(got.r.urls)]), !.isMuted = isMuted]

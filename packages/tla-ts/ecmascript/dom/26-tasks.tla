@@ -76,6 +76,7 @@ WebRunJobsFrom(s, mark) ==
              [] job.kind = "motion" -> Ok(MotionTold(s1, job.anim), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] job.kind = "image" -> Ok(ImageRun(s1, job), Undefined)
+             [] job.kind = "media" -> Ok(MediaRunJob(s1, job), Undefined)
              [] job.kind = "imageDecode" -> Ok(ImageDecodeRun(s1, job), Undefined)
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
              [] OTHER ->
@@ -166,7 +167,9 @@ WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
-    [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE IF WebPage(s).delays = {} THEN WebLoad(s) ELSE WebLoadLater(s, task)
+    [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE
+         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF WebPage(styled).delays = {} THEN WebLoad(styled) ELSE WebLoadLater(styled, task)
+    [] task.kind = "drawn" -> SetWebPage(s, [delays |-> WebPage(s).delays \ {task.delay}])
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
     [] task.kind = "device" -> DeviceRunTask(s, task)
     [] task.kind = "sensor" -> SensorRunTask(s, task)
@@ -217,7 +220,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
-    [] task.kind = "worker" -> WebRunWorkerTask(s, task)
+    [] task.kind \in {"worker", "serve"} -> WebRunWorkerTask(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "xhr" -> XhrRun(s, task)
@@ -226,6 +229,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "xhrEnd" -> XhrEnd(s, task)
     [] task.kind = "bodyPart" -> WebLeaveScript(Ok(FetchPart(WebEnterScript(s), task), Undefined)).s
     [] task.kind = "bodyEnd" -> WebLeaveScript(Ok(FetchBodyEnd(WebEnterScript(s), task), Undefined)).s
+    [] task.kind = "duct" -> DuctRunTask(s, task)
     [] task.kind = "xhrTimeout" -> XhrTimedOut(s, task)
     [] task.kind = "fetchGot" -> WebFetchGot(s, task)
     [] task.kind = "beacon" -> BeaconRun(s, task)
@@ -243,6 +247,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
     [] task.kind = "source" -> SourceRun(s, task)
     [] task.kind = "wasm" -> WasmRunTask(s, task)
+    [] task.kind = "canvas" -> CanvasRunTask(s, task)
+    [] task.kind = "media" -> MediaRunTask(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "scroll" -> ViewRunTask(s, task)
@@ -273,7 +279,7 @@ WebRunTasksFrom(s, mark) ==
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
-         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
+         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
          rest == SetWebState(next, [nesting |-> 0])
      IN WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))

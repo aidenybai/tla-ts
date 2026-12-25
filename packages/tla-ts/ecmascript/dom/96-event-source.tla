@@ -18,7 +18,7 @@ SourceConnect(s, this) ==
       plan == [urls |-> <<slots.url>>, method |-> N("GET"), body |-> Absent, hasSource |-> TRUE, mode |-> N("cors"), credentials |-> IF isShared THEN N("include") ELSE N("same-origin"), cache |-> N("no-store"),
                list |-> <<<<N("Accept"), N("text/event-stream")>>>> \o (IF slots.lastId = <<>> THEN <<>> ELSE <<<<N("Last-Event-ID"), WebUtf8Encode(slots.lastId)>>>>), isSimple |-> TRUE,
                redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE,
-               isPassword |-> WebHasCredentials(slots.url), isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+               isPassword |-> WebHasCredentials(slots.url), isUpload |-> FALSE, count |-> 0, inFlight |-> 0, mayHold |-> TRUE]
   IN WebAddTimer(SetSlots(id.s, this, [fetch |-> id.v, stream |-> SourceStream]), NumFromInt(0), [kind |-> "source", step |-> "fetch", source |-> this, fetch |-> id.v, plan |-> plan]).s
 SourceRun(s, task) ==
   LET this == task.source
@@ -26,7 +26,7 @@ SourceRun(s, task) ==
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), task.plan)
       later == [kind |-> "source", step |-> "got", source |-> this, fetch |-> task.fetch, r |-> got.r, start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("other")]
   IN CASE slots.fetch # task.fetch -> s
-       [] task.step = "fetch" -> IF WebState(got.s).isHeld THEN NetHold(s, task) ELSE WebAddTimer(got.s, NumFromInt(WebState(got.s).netDelay), later).s
+       [] task.step = "fetch" -> IF WebState(got.s).isHeld THEN NetHold(s, got.s, task) ELSE WebAddTimer(got.s, NumFromInt(WebState(got.s).netDelay), later).s
        [] task.step = "got" -> SourceGot(PerfFetch(s, task), task)
        [] task.step = "part" -> SourcePart(s, this, task.bytes)
        [] task.step = "end" -> SourceAgain(s, this)

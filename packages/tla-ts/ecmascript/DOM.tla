@@ -616,9 +616,7 @@ RECURSIVE WebNavigationDestinationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigationEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigationHistoryEntryBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigationPrecommitControllerBuiltin(_, _, _, _, _, _)
-RECURSIVE WebNavigationPreloadManagerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigationTransitionBuiltin(_, _, _, _, _, _)
-RECURSIVE WebNavigatorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigatorLoginBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigatorManagedDataBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigatorUADataBuiltin(_, _, _, _, _, _)
@@ -877,9 +875,6 @@ RECURSIVE WebSensorErrorEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSequenceEffectBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSerialBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSerialPortBuiltin(_, _, _, _, _, _)
-RECURSIVE WebServiceWorkerBuiltin(_, _, _, _, _, _)
-RECURSIVE WebServiceWorkerContainerBuiltin(_, _, _, _, _, _)
-RECURSIVE WebServiceWorkerRegistrationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebShadowAnimationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebShadowRootBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSnapEventBuiltin(_, _, _, _, _, _)
@@ -1192,17 +1187,23 @@ RECURSIVE WebInterfaceObjects(_, _, _)
 RECURSIVE AddWebProperty(_, _)
 RECURSIVE AddWebIterable(_, _, _)
 RECURSIVE WebUnitsOf(_)
-RECURSIVE AddWebProperties(_, _, _)
+RECURSIVE AddWebProperties(_, _, _, _)
 RECURSIVE AddWebGlobal(_, _)
-RECURSIVE AddWebGlobals(_, _, _)
+RECURSIVE AddWebGlobals(_, _, _, _)
 RECURSIVE WebHideSecure(_)
 RECURSIVE WebHideNames(_, _)
 RECURSIVE WebRealm(_, _)
-RECURSIVE WebInheritOwn(_, _)
+RECURSIVE WebInheritOwn(_, _, _)
 RECURSIVE WebPutProps(_, _, _, _)
 RECURSIVE WebRunWorkerTask(_, _)
 RECURSIVE WebLeaveWorkers(_, _)
 RECURSIVE WebFailWorker(_, _, _)
+RECURSIVE WebServeNet(_, _)
+RECURSIVE WebServeHold(_, _, _)
+RECURSIVE WebServeParsed(_)
+RECURSIVE WebServeAborted(_, _, _)
+RECURSIVE WebServeStep(_, _, _, _)
+RECURSIVE WebIsServed(_)
 RECURSIVE WebIsBroken(_, _)
 RECURSIVE WebAgent(_)
 RECURSIVE WebState(_)
@@ -2882,9 +2883,24 @@ RECURSIVE FetchPlan(_, _, _)
 RECURSIVE FetchStart(_, _)
 RECURSIVE Window_fetch(_, _, _)
 RECURSIVE FetchSend(_, _, _)
+RECURSIVE FetchAsk(_, _, _, _)
+RECURSIVE FetchIsServed(_)
+RECURSIVE DuctOpen(_, _, _, _)
+RECURSIVE DuctBody(_, _)
+RECURSIVE DuctTell(_, _, _, _)
+RECURSIVE DuctRead(_, _)
+RECURSIVE DuctChunk(_, _, _)
+RECURSIVE DuctEnded(_, _)
+RECURSIVE DuctFailed(_, _)
+RECURSIVE DuctShut(_, _, _)
+RECURSIVE DuctTimed(_, _)
+RECURSIVE DuctPart(_, _, _)
+RECURSIVE DuctStep(_, _)
+RECURSIVE DuctRunTask(_, _)
 RECURSIVE FetchUnsent(_, _)
 RECURSIVE FetchAborted(_, _, _)
 RECURSIVE FetchBodyInParts(_, _, _)
+RECURSIVE FetchBodyOfParts(_, _, _)
 RECURSIVE FetchPart(_, _)
 RECURSIVE FetchBodyEnd(_, _)
 RECURSIVE FetchResponse(_, _)
@@ -3729,6 +3745,8 @@ RECURSIVE WebMoveObject(_, _, _)
 RECURSIVE WebMovePages(_, _, _, _)
 RECURSIVE WebNewRealm(_)
 RECURSIVE WebNewRealmOf(_, _)
+RECURSIVE WebFramePolicy(_, _)
+RECURSIVE WebAncestorsOf(_, _, _, _)
 RECURSIVE WebOpenPage(_, _, _, _)
 RECURSIVE WebFrameOf(_, _)
 RECURSIVE WebFrames(_, _)
@@ -4629,6 +4647,7 @@ RECURSIVE PathCross(_, _)
 RECURSIVE PathElevated(_, _, _)
 RECURSIVE PathPlain(_, _, _, _, _, _)
 RECURSIVE PathPieces(_)
+RECURSIVE PathSpan(_, _, _, _, _, _, _, _, _)
 RECURSIVE PathArc(_, _, _, _)
 RECURSIVE PathSlope(_, _)
 RECURSIVE PathRough(_)
@@ -5013,6 +5032,7 @@ RECURSIVE CssFontSize(_, _, _)
 RECURSIVE CssLineHeight(_, _, _)
 RECURSIVE CssUnitSize(_, _, _, _, _)
 RECURSIVE CssTreeCounts(_, _)
+RECURSIVE CssSchemeOf(_, _, _)
 RECURSIVE CssPartsComputed(_, _, _, _, _, _)
 RECURSIVE CssIsLength(_)
 RECURSIVE CssFarthest(_)
@@ -5375,8 +5395,10 @@ RECURSIVE FontNeeds(_, _)
 RECURSIVE FontReach(_, _, _, _, _, _)
 RECURSIVE FontSettle(_, _)
 RECURSIVE FontsSettled(_)
+RECURSIVE FontsFound(_)
 RECURSIVE FontPages(_)
 RECURSIVE FontFacesFor(_, _, _, _)
+RECURSIVE FontFacesOf(_, _, _, _)
 RECURSIVE FontAxes(_)
 RECURSIVE FontNamed(_, _)
 RECURSIVE FontFace_get_features(_, _)
@@ -6725,9 +6747,12 @@ RECURSIVE NetTokens(_, _)
 RECURSIVE NetAreTokens(_)
 RECURSIVE NetPolicyIn(_, _)
 RECURSIVE NetMetaPolicy(_)
+RECURSIVE NetListPolicy(_, _)
 RECURSIVE NetPagePolicy(_)
 RECURSIVE NetReferrer(_, _, _)
-RECURSIVE NetHold(_, _)
+RECURSIVE NetHeld(_)
+RECURSIVE NetHold(_, _, _)
+RECURSIVE NetChecked(_, _)
 RECURSIVE NetFetch(_, _)
 RECURSIVE NetVerified(_, _)
 RECURSIVE NetFiltered(_, _)
@@ -6739,6 +6764,8 @@ RECURSIVE NetMain(_, _)
 RECURSIVE NetScheme(_, _)
 RECURSIVE NetRange(_)
 RECURSIVE NetHttp(_, _, _)
+RECURSIVE NetTurned(_, _)
+RECURSIVE NetWire(_, _, _)
 RECURSIVE NetRedirect(_, _, _)
 RECURSIVE NetOrigin(_)
 RECURSIVE NetIsShared(_, _)
@@ -6747,6 +6774,13 @@ RECURSIVE NetEntries(_, _)
 RECURSIVE NetTime(_)
 RECURSIVE NetIsKnown(_, _)
 RECURSIVE NetPreflight(_, _)
+RECURSIVE NetCodings(_)
+RECURSIVE NetFormat(_)
+RECURSIVE NetUnpack(_, _)
+RECURSIVE NetUncoded(_, _)
+RECURSIVE NetDecoded(_)
+RECURSIVE NetSpace(_)
+RECURSIVE NetLogin(_, _)
 RECURSIVE NetSend(_, _)
 RECURSIVE NetCacheUrl(_)
 RECURSIVE NetStored(_, _)
@@ -6760,6 +6794,22 @@ RECURSIVE NetMetadata(_, _)
 RECURSIVE FetchStatusText(_)
 RECURSIVE FetchHasBadPort(_)
 RECURSIVE WebDataType(_)
+RECURSIVE DrawnIsInText(_)
+RECURSIVE DrawnIsGiven(_)
+RECURSIVE DrawnIsNamed(_)
+RECURSIVE DrawnIsHint(_, _)
+RECURSIVE DrawnNoticed(_, _)
+RECURSIVE DrawnBlock(_, _)
+RECURSIVE DrawnText(_, _)
+RECURSIVE DrawnIn(_)
+RECURSIVE DrawnBest(_)
+RECURSIVE DrawnDensity(_, _)
+RECURSIVE DrawnSheet(_, _, _)
+RECURSIVE DrawnFrom(_, _)
+RECURSIVE DrawnLoaded(_, _, _)
+RECURSIVE DrawnAsk(_, _, _)
+RECURSIVE DrawnOf(_, _, _)
+RECURSIVE DrawnFetch(_, _, _, _)
 RECURSIVE MotionIsNamed(_)
 RECURSIVE MotionIsInText(_)
 RECURSIVE MotionNoticed(_, _)
@@ -6774,7 +6824,6 @@ RECURSIVE MotionLifted(_, _)
 RECURSIVE MotionIsWide(_)
 RECURSIVE MotionAsksStyle(_)
 RECURSIVE MotionShifted(_, _, _)
-RECURSIVE MotionTargets(_, _, _)
 RECURSIVE MotionKnow(_, _, _)
 RECURSIVE MotionIsMade(_, _, _)
 RECURSIVE MotionIsShown(_, _, _, _)
@@ -7237,7 +7286,8 @@ RECURSIVE XmlSpaceOf(_, _)
 RECURSIVE XmlOpen(_)
 RECURSIVE XmlOrNull(_)
 RECURSIVE XmlBuild(_, _, _)
-RECURSIVE XmlBuildPage(_, _, _)
+RECURSIVE XmlBuildPage(_, _, _, _)
+RECURSIVE XmlResume(_, _)
 RECURSIVE XmlBuildWith(_, _, _, _)
 RECURSIVE XmlParseDocument(_, _, _, _)
 RECURSIVE XmlDocument(_, _, _, _)
@@ -7355,6 +7405,7 @@ RECURSIVE Window_get_performance(_, _)
 RECURSIVE WindowOrWorkerGlobalScope_get_performance(_, _)
 RECURSIVE PerfHere(_)
 RECURSIVE PerfNavigated(_)
+RECURSIVE PerfRenewed(_)
 RECURSIVE PerfAfter(_, _)
 RECURSIVE PerfTenths(_)
 RECURSIVE WebPageUrlUnits(_)
@@ -7449,6 +7500,7 @@ RECURSIVE PerformanceTimingConfidence_get_value(_, _)
 RECURSIVE PerformanceTimingConfidence_toJSON(_, _, _)
 RECURSIVE PerfFetch(_, _)
 RECURSIVE PerfFile(_, _, _, _, _)
+RECURSIVE PerfClocked(_, _)
 RECURSIVE PerfResource(_, _)
 RECURSIVE PerfResources(_, _)
 RECURSIVE PerfHasRoom(_, _)
@@ -7460,6 +7512,9 @@ RECURSIVE Performance_setResourceTimingBufferSize(_, _, _)
 RECURSIVE PerfAt(_, _, _)
 RECURSIVE PerformanceResourceTiming_get_initiatorType(_, _)
 RECURSIVE PerformanceResourceTiming_get_deliveryType(_, _)
+RECURSIVE PerfServed(_, _)
+RECURSIVE PerfServedAt(_, _, _)
+RECURSIVE PerfServedBy(_, _, _)
 RECURSIVE PerformanceResourceTiming_get_nextHopProtocol(_, _)
 RECURSIVE PerformanceResourceTiming_get_workerStart(_, _)
 RECURSIVE PerformanceResourceTiming_get_redirectStart(_, _)
@@ -7480,6 +7535,8 @@ RECURSIVE PerformanceResourceTiming_get_workerCacheLookupStart(_, _)
 RECURSIVE PerformanceResourceTiming_get_workerMatchedSourceType(_, _)
 RECURSIVE PerformanceResourceTiming_get_workerFinalSourceType(_, _)
 RECURSIVE PerfSize(_, _)
+RECURSIVE PerfCoded(_, _)
+RECURSIVE PerfEncodedSize(_, _)
 RECURSIVE PerformanceResourceTiming_get_transferSize(_, _)
 RECURSIVE PerformanceResourceTiming_get_encodedBodySize(_, _)
 RECURSIVE PerformanceResourceTiming_get_decodedBodySize(_, _)
@@ -7911,12 +7968,14 @@ RECURSIVE StorageBucket_getDirectory(_, _, _)
 RECURSIVE NavOpaque(_)
 RECURSIVE NavSameOrigin(_, _)
 RECURSIVE NavOriginAt(_, _)
+RECURSIVE NavDomainAt(_, _)
 RECURSIVE NavIsNear(_, _, _)
 RECURSIVE NavIsAbove(_, _, _)
 RECURSIVE NavFlagsOf(_)
 RECURSIVE NavContainerFlags(_, _)
 RECURSIVE NavCanScript(_)
 RECURSIVE NavMay(_, _)
+RECURSIVE NavAim(_, _)
 RECURSIVE NavGo(_, _, _, _)
 RECURSIVE NavTry(_, _, _, _)
 RECURSIVE NavStart(_, _, _, _)
@@ -7925,14 +7984,20 @@ RECURSIVE WebRunNavigation(_, _)
 RECURSIVE NavWarn(_)
 RECURSIVE NavTree(_, _)
 RECURSIVE NavAsk(_, _)
+RECURSIVE NavServed(_)
 RECURSIVE NavStay(_)
+RECURSIVE NavTimed(_, _)
 RECURSIVE NavGot(_, _)
 RECURSIVE WebFieldOr(_, _, _)
 RECURSIVE NavSource(_, _, _, _)
 RECURSIVE NavIsRefused(_, _, _)
 RECURSIVE NavText(_, _, _, _)
 RECURSIVE WebEncodingLabel(_)
+RECURSIVE NavIsKept(_, _)
+RECURSIVE NavServedBy(_, _, _, _, _)
 RECURSIVE NavShow(_, _, _, _)
+RECURSIVE NavAsksKeyed(_)
+RECURSIVE NavKeyed(_, _, _, _)
 RECURSIVE NavIsSecureOrigin(_, _)
 RECURSIVE NavLook(_)
 RECURSIVE NavLeave(_, _)
@@ -8177,15 +8242,16 @@ RECURSIVE ScriptCreate(_, _, _, _, _)
 RECURSIVE ScriptAccept(_)
 RECURSIVE ScriptQuery(_, _, _)
 RECURSIVE ScriptGet(_, _, _, _)
+RECURSIVE ScriptAsk(_, _, _, _)
 RECURSIVE ScriptTimed(_, _, _, _, _)
 RECURSIVE ScriptFetch(_, _, _, _, _)
 RECURSIVE ScriptTypeOf(_)
 RECURSIVE ScriptAllows(_)
 RECURSIVE ScriptBlame(_)
 RECURSIVE ScriptCheck(_, _, _)
-RECURSIVE ScriptOptions(_, _, _, _)
+RECURSIVE ScriptOptions(_, _, _, _, _)
 RECURSIVE WebLoadImported(_, _, _)
-RECURSIVE ScriptGraph(_, _)
+RECURSIVE ScriptGraph(_, _, _)
 RECURSIVE ScriptElementOptions(_, _)
 RECURSIVE ScriptLoadModule(_, _, _)
 RECURSIVE ScriptInlineModule(_, _)
@@ -8376,8 +8442,348 @@ RECURSIVE TrustCode(_, _)
 RECURSIVE TrustCompile(_, _, _, _)
 RECURSIVE WebMayCompile(_, _, _)
 RECURSIVE WebMayCompileFunction(_, _, _, _, _)
+RECURSIVE CanvasUsable(_, _, _)
+RECURSIVE CanvasDrawImage_drawImage(_, _, _)
+RECURSIVE CanvasIsHalf(_)
+RECURSIVE ImageDataOf(_, _, _, _, _, _, _)
+RECURSIVE CanvasNewData(_, _, _, _, _, _)
+RECURSIVE ImageData_new(_, _, _)
+RECURSIVE ImageData_get_width(_, _)
+RECURSIVE ImageData_get_height(_, _)
+RECURSIVE ImageData_get_pixelFormat(_, _)
+RECURSIVE ImageData_get_colorSpace(_, _)
+RECURSIVE CanvasDataImage(_, _)
+RECURSIVE CanvasBytes(_, _)
+RECURSIVE CanvasImageData_createImageData(_, _, _)
+RECURSIVE CanvasImageData_getImageData(_, _, _)
+RECURSIVE CanvasImageData_putImageData(_, _, _)
+RECURSIVE CanvasFile(_)
+RECURSIVE HTMLCanvasElement_toDataURL(_, _, _)
+RECURSIVE CanvasTask(_, _)
+RECURSIVE HTMLCanvasElement_toBlob(_, _, _)
+RECURSIVE CanvasRunTask(_, _)
+RECURSIVE HTMLCanvasElement_transferControlToOffscreen(_, _, _)
+RECURSIVE OffscreenCanvas_new(_, _, _)
+RECURSIVE OffscreenCanvas_get_width(_, _)
+RECURSIVE OffscreenCanvas_get_height(_, _)
+RECURSIVE CanvasSetSides(_, _, _)
+RECURSIVE OffscreenCanvas_set_width(_, _, _)
+RECURSIVE OffscreenCanvas_set_height(_, _, _)
+RECURSIVE OffscreenCanvas_getContext(_, _, _)
+RECURSIVE CanvasNewBitmap(_, _, _)
+RECURSIVE OffscreenCanvas_transferToImageBitmap(_, _, _)
+RECURSIVE OffscreenCanvas_convertToBlob(_, _, _)
+RECURSIVE ImageBitmap_get_width(_, _)
+RECURSIVE ImageBitmap_get_height(_, _)
+RECURSIVE ImageBitmap_close(_, _, _)
+RECURSIVE ImageBitmapRenderingContext_get_canvas(_, _)
+RECURSIVE ImageBitmapRenderingContext_transferFromImageBitmap(_, _, _)
+RECURSIVE CanvasBacked(_)
+RECURSIVE CanvasCut(_, _, _, _, _, _, _)
+RECURSIVE CanvasFormatted(_, _, _)
+RECURSIVE CanvasIsHuge(_)
+RECURSIVE WindowOrWorkerGlobalScope_createImageBitmap(_, _, _)
+RECURSIVE CanvasBitmapOf(_, _)
+RECURSIVE CanvasIsMoved(_, _)
+RECURSIVE CanvasIsSendable(_)
+RECURSIVE CanvasSend(_, _)
+RECURSIVE CanvasReceive(_, _)
+RECURSIVE CanvasImage(_, _, _)
+RECURSIVE CanvasSide(_, _, _, _)
+RECURSIVE CanvasSides(_, _)
+RECURSIVE CanvasStart(_, _)
+RECURSIVE CanvasOf(_, _)
+RECURSIVE CanvasPutOn(_, _, _)
+RECURSIVE CanvasIsGone(_, _)
+RECURSIVE CanvasPen(_, _)
+RECURSIVE CanvasShow(_, _, _)
+RECURSIVE CanvasKeep(_, _, _, _)
+RECURSIVE CanvasKeepIf(_, _, _, _, _)
+RECURSIVE CanvasAreFinite(_)
+RECURSIVE CanvasReset(_, _)
+RECURSIVE CanvasAttrChanged(_, _)
+RECURSIVE HTMLCanvasElement_get_width(_, _)
+RECURSIVE HTMLCanvasElement_get_height(_, _)
+RECURSIVE CanvasSetSide(_, _, _, _, _)
+RECURSIVE HTMLCanvasElement_set_width(_, _, _)
+RECURSIVE HTMLCanvasElement_set_height(_, _, _)
+RECURSIVE CanvasGetContext(_, _, _, _, _)
+RECURSIVE HTMLCanvasElement_getContext(_, _, _)
+RECURSIVE CanvasSettings_getContextAttributes(_, _, _)
+RECURSIVE CanvasRenderingContext2D_get_canvas(_, _)
+RECURSIVE OffscreenCanvasRenderingContext2D_get_canvas(_, _)
+RECURSIVE CanvasState_save(_, _, _)
+RECURSIVE CanvasState_restore(_, _, _)
+RECURSIVE CanvasState_reset(_, _, _)
+RECURSIVE CanvasState_isContextLost(_, _, _)
+RECURSIVE CanvasTurnBy(_, _, _)
+RECURSIVE CanvasTransform_scale(_, _, _)
+RECURSIVE CanvasTransform_rotate(_, _, _)
+RECURSIVE CanvasTransform_translate(_, _, _)
+RECURSIVE CanvasSix(_)
+RECURSIVE CanvasTransform_transform(_, _, _)
+RECURSIVE CanvasTransform_getTransform(_, _, _)
+RECURSIVE CanvasIsFinite(_)
+RECURSIVE CanvasTransform_setTransform(_, _, _)
+RECURSIVE CanvasTransform_resetTransform(_, _, _)
+RECURSIVE CanvasCompositing_get_globalAlpha(_, _)
+RECURSIVE CanvasCompositing_set_globalAlpha(_, _, _)
+RECURSIVE CanvasCompositing_get_globalCompositeOperation(_, _)
+RECURSIVE CanvasCompositing_set_globalCompositeOperation(_, _, _)
+RECURSIVE CanvasImageSmoothing_get_imageSmoothingEnabled(_, _)
+RECURSIVE CanvasImageSmoothing_set_imageSmoothingEnabled(_, _, _)
+RECURSIVE CanvasImageSmoothing_get_imageSmoothingQuality(_, _)
+RECURSIVE CanvasImageSmoothing_set_imageSmoothingQuality(_, _, _)
+RECURSIVE CanvasIsPositive(_)
+RECURSIVE CanvasPathDrawingStyles_get_lineWidth(_, _)
+RECURSIVE CanvasPathDrawingStyles_set_lineWidth(_, _, _)
+RECURSIVE CanvasPathDrawingStyles_get_lineCap(_, _)
+RECURSIVE CanvasPathDrawingStyles_set_lineCap(_, _, _)
+RECURSIVE CanvasPathDrawingStyles_get_lineJoin(_, _)
+RECURSIVE CanvasPathDrawingStyles_set_lineJoin(_, _, _)
+RECURSIVE CanvasPathDrawingStyles_get_miterLimit(_, _)
+RECURSIVE CanvasPathDrawingStyles_set_miterLimit(_, _, _)
+RECURSIVE CanvasPathDrawingStyles_setLineDash(_, _, _)
+RECURSIVE CanvasPathDrawingStyles_getLineDash(_, _, _)
+RECURSIVE CanvasPathDrawingStyles_get_lineDashOffset(_, _)
+RECURSIVE CanvasPathDrawingStyles_set_lineDashOffset(_, _, _)
+RECURSIVE CanvasShadowStyles_get_shadowOffsetX(_, _)
+RECURSIVE CanvasShadowStyles_set_shadowOffsetX(_, _, _)
+RECURSIVE CanvasShadowStyles_get_shadowOffsetY(_, _)
+RECURSIVE CanvasShadowStyles_set_shadowOffsetY(_, _, _)
+RECURSIVE CanvasShadowStyles_get_shadowBlur(_, _)
+RECURSIVE CanvasShadowStyles_set_shadowBlur(_, _, _)
+RECURSIVE CanvasShadowStyles_get_shadowColor(_, _)
+RECURSIVE CanvasShadowStyles_set_shadowColor(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_lang(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_lang(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_font(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_font(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_textAlign(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_textAlign(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_textBaseline(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_textBaseline(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_direction(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_direction(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_fontKerning(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_fontKerning(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_fontStretch(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_fontStretch(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_fontVariantCaps(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_fontVariantCaps(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_textRendering(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_textRendering(_, _, _)
+RECURSIVE CanvasLengthText(_)
+RECURSIVE CanvasSetLength(_, _, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_letterSpacing(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_letterSpacing(_, _, _)
+RECURSIVE CanvasTextDrawingStyles_get_wordSpacing(_, _)
+RECURSIVE CanvasTextDrawingStyles_set_wordSpacing(_, _, _)
+RECURSIVE CanvasIsStyled(_, _)
+RECURSIVE CanvasInks(_, _)
+RECURSIVE CanvasColorOf(_, _, _)
+RECURSIVE CanvasColorText(_)
+RECURSIVE CanvasShowStyle(_, _)
+RECURSIVE CanvasSetStyle(_, _, _, _)
+RECURSIVE CanvasFillStrokeStyles_get_fillStyle(_, _)
+RECURSIVE CanvasFillStrokeStyles_set_fillStyle(_, _, _)
+RECURSIVE CanvasFillStrokeStyles_get_strokeStyle(_, _)
+RECURSIVE CanvasFillStrokeStyles_set_strokeStyle(_, _, _)
+RECURSIVE CanvasNewGradient(_, _, _, _, _, _)
+RECURSIVE CanvasFillStrokeStyles_createLinearGradient(_, _, _)
+RECURSIVE CanvasFillStrokeStyles_createRadialGradient(_, _, _)
+RECURSIVE CanvasFillStrokeStyles_createConicGradient(_, _, _)
+RECURSIVE CanvasGradient_addColorStop(_, _, _)
+RECURSIVE CanvasFillStrokeStyles_createPattern(_, _, _)
+RECURSIVE CanvasPattern_setTransform(_, _, _)
+RECURSIVE CanvasChannels(_, _)
+RECURSIVE CanvasAlphaOf(_)
+RECURSIVE CanvasPixelOf(_, _)
+RECURSIVE CanvasPaintOf(_, _, _, _)
+RECURSIVE CanvasFilters_get_filter(_, _)
+RECURSIVE CanvasFilters_set_filter(_, _, _)
+RECURSIVE CanvasMatrixOf(_)
+RECURSIVE CanvasFilterOf(_, _)
+RECURSIVE CanvasFloods(_, _)
+RECURSIVE CanvasPush(_, _, _)
+RECURSIVE CanvasDraw(_, _, _, _)
+RECURSIVE CanvasPainted(_, _, _, _)
+RECURSIVE CanvasStyleOf(_)
+RECURSIVE CanvasFilled(_, _, _, _)
+RECURSIVE CanvasStroked(_, _, _)
+RECURSIVE CanvasRect_fillRect(_, _, _)
+RECURSIVE CanvasRect_clearRect(_, _, _)
+RECURSIVE CanvasRect_strokeRect(_, _, _)
+RECURSIVE CanvasMatrix(_, _)
+RECURSIVE CanvasAt(_, _, _, _)
+RECURSIVE CanvasPutPath(_, _, _)
+RECURSIVE CanvasPath_closePath(_, _, _)
+RECURSIVE CanvasPath_moveTo(_, _, _)
+RECURSIVE CanvasPath_lineTo(_, _, _)
+RECURSIVE CanvasPath_quadraticCurveTo(_, _, _)
+RECURSIVE CanvasPath_bezierCurveTo(_, _, _)
+RECURSIVE CanvasPath_rect(_, _, _)
+RECURSIVE CanvasEllipse(_, _, _, _, _, _, _, _, _, _)
+RECURSIVE CanvasPath_arc(_, _, _)
+RECURSIVE CanvasPath_ellipse(_, _, _)
+RECURSIVE CanvasPath_arcTo(_, _, _)
+RECURSIVE CanvasPath_roundRect(_, _, _)
+RECURSIVE Path2D_new(_, _, _)
+RECURSIVE Path2D_addPath(_, _, _)
+RECURSIVE CanvasGiven(_, _, _)
+RECURSIVE CanvasIsEvenOdd(_, _)
+RECURSIVE CanvasDrawPath_beginPath(_, _, _)
+RECURSIVE CanvasDrawPath_fill(_, _, _)
+RECURSIVE CanvasDrawPath_stroke(_, _, _)
+RECURSIVE CanvasDrawPath_clip(_, _, _)
+RECURSIVE CanvasDrawPath_isPointInPath(_, _, _)
+RECURSIVE CanvasDrawPath_isPointInStroke(_, _, _)
+RECURSIVE CanvasUserInterface_drawFocusIfNeeded(_, _, _)
+RECURSIVE JpegQuants(_, _, _, _)
+RECURSIVE JpegCodes(_, _, _, _)
+RECURSIVE JpegHead(_, _, _)
+RECURSIVE JpegRuns(_, _, _, _)
+RECURSIVE JpegBits(_, _, _)
+RECURSIVE JpegSymbol(_, _, _, _, _)
+RECURSIVE JpegValue(_, _, _)
+RECURSIVE JpegOthers(_, _, _, _, _)
+RECURSIVE JpegPass(_)
+RECURSIVE JpegHeld(_)
+RECURSIVE JpegBlock(_, _, _)
+RECURSIVE JpegUnits(_, _, _, _, _, _)
+RECURSIVE JpegSegments(_, _, _, _)
+RECURSIVE JpegPicture(_)
+RECURSIVE JpegDecode(_)
+RECURSIVE JpegTurn(_, _)
+RECURSIVE CanvasWhole(_)
+RECURSIVE CanvasFloor(_)
+RECURSIVE CanvasCeil(_)
+RECURSIVE CanvasMeet(_, _)
+RECURSIVE CanvasEdge(_, _)
+RECURSIVE CanvasShape(_, _)
+RECURSIVE CanvasFillShape(_, _)
+RECURSIVE CanvasCorners(_, _, _, _)
+RECURSIVE CanvasBoxShape(_, _, _, _, _)
+RECURSIVE CanvasPut(_, _)
+RECURSIVE CanvasSpans(_, _)
+RECURSIVE CanvasShare(_, _)
+RECURSIVE CanvasRow(_, _, _, _)
+RECURSIVE CanvasCover(_, _)
+RECURSIVE CanvasRuns(_)
+RECURSIVE CanvasDashed(_, _, _, _, _, _)
+RECURSIVE CanvasMoved(_, _, _, _)
+RECURSIVE CanvasFan(_, _, _, _)
+RECURSIVE CanvasOutlines(_, _, _, _)
+RECURSIVE CanvasStrokeShape(_, _, _)
+RECURSIVE CanvasIsFlat(_)
+RECURSIVE CanvasHolds(_, _)
+RECURSIVE CanvasLast(_)
+RECURSIVE CanvasPiece(_, _, _)
+RECURSIVE CanvasMove(_, _)
+RECURSIVE CanvasLine(_, _)
+RECURSIVE CanvasBegun(_, _)
+RECURSIVE CanvasStartOf(_)
+RECURSIVE CanvasClose(_)
+RECURSIVE CanvasArc(_, _, _, _, _, _, _, _, _, _)
+RECURSIVE PictureOf(_, _, _)
+RECURSIVE PictureSample(_, _, _)
+RECURSIVE PictureTurned(_, _)
+RECURSIVE PngChunks(_, _, _)
+RECURSIVE PngPaeth(_, _, _)
+RECURSIVE PngUnfiltered(_, _, _, _, _, _)
+RECURSIVE PngRows(_, _, _, _, _, _, _)
+RECURSIVE PngDecode(_)
+RECURSIVE PngEncode(_)
+RECURSIVE GifBlocks(_, _, _)
+RECURSIVE GifTable(_)
+RECURSIVE GifUnpacked(_, _, _, _, _, _, _, _)
+RECURSIVE GifFrame(_, _, _, _)
+RECURSIVE GifDecode(_)
+RECURSIVE PictureDecode(_)
+RECURSIVE CanvasScaled(_, _)
+RECURSIVE CanvasSum(_, _)
+RECURSIVE CanvasRounded(_)
+RECURSIVE CanvasMultiplied(_, _)
+RECURSIVE CanvasStraight(_)
+RECURSIVE CanvasSpaced(_, _, _)
+RECURSIVE CanvasOctet(_)
+RECURSIVE CanvasOctets(_)
+RECURSIVE CanvasMixed(_, _, _)
+RECURSIVE CanvasStopAt(_, _)
+RECURSIVE CanvasGradientAt(_, _)
+RECURSIVE CanvasPlace(_)
+RECURSIVE CanvasWrap(_, _)
+RECURSIVE CanvasPixels(_, _, _)
+RECURSIVE CanvasSampled(_, _, _, _, _)
+RECURSIVE CanvasNeeded(_, _)
+RECURSIVE CanvasBare(_, _, _)
+RECURSIVE CanvasRadius(_)
+RECURSIVE CanvasGrown(_, _)
+RECURSIVE CanvasBlurred(_, _, _)
+RECURSIVE CanvasRecolored(_, _)
+RECURSIVE CanvasStage(_, _, _, _)
+RECURSIVE CanvasCast(_, _, _, _, _)
+RECURSIVE CanvasReach(_, _, _)
+RECURSIVE CanvasClipped(_, _)
+RECURSIVE CanvasLaid(_, _, _, _, _)
+RECURSIVE CanvasDrawn(_, _, _, _, _)
+RECURSIVE CanvasRendered(_, _)
+RECURSIVE CanvasRead(_, _)
+RECURSIVE IccTag(_, _)
+RECURSIVE IccShort(_, _)
+RECURSIVE IccNumber(_, _)
+RECURSIVE IccCurved(_, _, _)
+RECURSIVE IccLooked(_, _, _)
+RECURSIVE IccColor(_, _)
+RECURSIVE IccSpace(_)
+RECURSIVE IccIsPlain(_)
+RECURSIVE IccPicture(_, _, _, _, _)
+RECURSIVE JpegScanEnd(_, _)
+RECURSIVE JpegScans(_, _, _)
+RECURSIVE JpegRefined(_, _, _, _, _, _, _)
+RECURSIVE JpegBands(_, _, _, _, _, _)
+RECURSIVE JpegBandsAgain(_, _, _, _, _, _)
+RECURSIVE JpegProgressed(_, _, _, _)
+RECURSIVE CanvasStyler(_, _)
+RECURSIVE CanvasUnits(_, _)
+RECURSIVE CanvasFontOf(_, _, _)
+RECURSIVE GlyphContour(_)
+RECURSIVE GlyphFlags(_, _, _, _)
+RECURSIVE GlyphPlaces(_, _, _, _, _)
+RECURSIVE GlyphPieces(_, _, _)
+RECURSIVE GlyphParts(_, _, _, _)
+RECURSIVE GlyphBaseline(_, _)
+RECURSIVE CanvasHostGlyph(_, _)
+RECURSIVE CanvasOutlined(_)
+RECURSIVE CanvasFonts(_, _, _, _)
+RECURSIVE CanvasDirection(_, _, _)
+RECURSIVE CanvasTextLine(_, _, _, _)
+RECURSIVE CanvasTextPieces(_, _)
+RECURSIVE CanvasDrawText(_, _, _, _)
+RECURSIVE CanvasText_fillText(_, _, _)
+RECURSIVE CanvasText_strokeText(_, _, _)
+RECURSIVE CanvasText_measureText(_, _, _)
+RECURSIVE CanvasVector(_, _, _, _)
+RECURSIVE CanvasSize(_, _, _)
+RECURSIVE CanvasSolid(_, _, _, _)
+RECURSIVE VectorParams(_)
+RECURSIVE VectorViewed(_, _, _)
+RECURSIVE VectorPicture(_, _, _, _, _, _)
+RECURSIVE VectorKids(_, _, _, _, _, _)
+RECURSIVE VectorNumber(_, _, _)
+RECURSIVE VectorDraw(_, _, _)
+RECURSIVE VectorOps(_, _, _, _, _, _)
+RECURSIVE VectorClip(_, _, _, _)
+RECURSIVE VectorUnit(_)
+RECURSIVE VectorPaint(_, _, _, _, _, _)
+RECURSIVE VectorGradient(_, _, _, _, _, _)
+RECURSIVE VectorServers(_, _, _)
+RECURSIVE VectorStops(_, _)
 RECURSIVE ImageOf(_, _)
 RECURSIVE ImageIs(_, _)
+RECURSIVE ImageIsSvg(_, _)
+RECURSIVE ImageSrc(_, _)
+RECURSIVE ImageSrcOr(_, _)
 RECURSIVE ImageInPicture(_, _)
 RECURSIVE ImageUsesSet(_, _)
 RECURSIVE ImageIsLazy(_, _)
@@ -8391,6 +8797,8 @@ RECURSIVE ImageStart(_, _, _)
 RECURSIVE ImageRun(_, _)
 RECURSIVE ImageSelected(_, _)
 RECURSIVE ImageResume(_, _)
+RECURSIVE ImageParted(_)
+RECURSIVE ImageMarks(_, _, _, _)
 RECURSIVE ImageFetch(_, _, _, _, _)
 RECURSIVE ImageLoaded(_, _)
 RECURSIVE ImageRunTask(_, _)
@@ -8414,6 +8822,7 @@ RECURSIVE ImageSizeIn(_, _, _, _)
 RECURSIVE ImageLittle(_, _, _)
 RECURSIVE ImageBig(_, _, _)
 RECURSIVE ImageSided(_, _)
+RECURSIVE ImageIsVector(_)
 RECURSIVE ImageDecode(_, _, _)
 RECURSIVE ImageJpeg(_, _, _)
 RECURSIVE ImageTurned(_, _, _)
@@ -8430,6 +8839,154 @@ RECURSIVE HTMLImageElement_get_currentSrc(_, _)
 RECURSIVE HTMLImageElement_get_complete(_, _)
 RECURSIVE HTMLImageElement_decode(_, _, _)
 RECURSIVE ImageDecodeRun(_, _)
+RECURSIVE ReelNum(_, _, _)
+RECURSIVE ReelFile(_, _, _, _, _)
+RECURSIVE ReelMost(_)
+RECURSIVE ReelRead(_)
+RECURSIVE ReelVintSize(_)
+RECURSIVE ReelElements(_, _, _, _)
+RECURSIVE ReelWebm(_)
+RECURSIVE ReelBoxes(_, _, _, _)
+RECURSIVE ReelIsMp4Codec(_, _)
+RECURSIVE ReelMp4(_)
+RECURSIVE ReelRun(_, _, _)
+RECURSIVE ReelOgg(_)
+RECURSIVE ReelLittle(_, _, _)
+RECURSIVE ReelPages(_, _, _)
+RECURSIVE ReelWave(_, _, _)
+RECURSIVE ReelFlac(_, _)
+RECURSIVE ReelFrame(_, _)
+RECURSIVE ReelFrames(_, _)
+RECURSIVE ReelCount(_, _, _)
+RECURSIVE ReelCanPlay(_)
+RECURSIVE MediaIs(_, _)
+RECURSIVE MediaOf(_, _)
+RECURSIVE MediaPut(_, _, _)
+RECURSIVE MediaTask(_, _, _)
+RECURSIVE MediaFire(_, _, _)
+RECURSIVE MediaJob(_, _, _)
+RECURSIVE MediaDelays(_, _, _)
+RECURSIVE MediaDuration(_)
+RECURSIVE MediaBound(_, _)
+RECURSIVE MediaPosition(_, _)
+RECURSIVE MediaIsForward(_)
+RECURSIVE MediaHasEnded(_, _)
+RECURSIVE MediaIsPlaying(_, _)
+RECURSIVE MediaPlayed(_, _, _)
+RECURSIVE MediaSettle(_, _)
+RECURSIVE MediaTick(_, _)
+RECURSIVE MediaReached(_, _)
+RECURSIVE MediaMayAutoplay(_, _)
+RECURSIVE MediaSetReady(_, _, _)
+RECURSIVE MediaIsAllowed(_)
+RECURSIVE MediaOpen(_, _)
+RECURSIVE MediaShow(_, _)
+RECURSIVE MediaNotify(_, _)
+RECURSIVE MediaResolve(_, _)
+RECURSIVE MediaReject(_, _, _)
+RECURSIVE MediaLoad(_, _)
+RECURSIVE MediaForget(_, _)
+RECURSIVE MediaSelect(_, _)
+RECURSIVE MediaIsLazy(_, _)
+RECURSIVE MediaSelected(_, _)
+RECURSIVE MediaTry(_, _)
+RECURSIVE MediaFailed(_, _)
+RECURSIVE MediaNext(_, _)
+RECURSIVE MediaResumed(_, _)
+RECURSIVE MediaFetch(_, _, _)
+RECURSIVE MediaWatch(_, _)
+RECURSIVE MediaSeen(_, _)
+RECURSIVE MediaResume(_, _)
+RECURSIVE MediaGet(_, _, _)
+RECURSIVE MediaAsk(_, _, _, _, _)
+RECURSIVE MediaBegin(_)
+RECURSIVE MediaGot(_, _)
+RECURSIVE MediaTracks(_, _, _, _)
+RECURSIVE MediaSeek(_, _, _)
+RECURSIVE MediaSought(_, _)
+RECURSIVE MediaPlay(_, _)
+RECURSIVE MediaPause(_, _)
+RECURSIVE MediaEnded(_, _)
+RECURSIVE MediaFailure(_, _)
+RECURSIVE MediaRunTask(_, _)
+RECURSIVE MediaRunJob(_, _)
+RECURSIVE MediaAttrChanged(_, _, _, _)
+RECURSIVE MediaGained(_, _, _)
+RECURSIVE MediaLosing(_, _, _)
+RECURSIVE MediaGone(_, _)
+RECURSIVE MediaParsed(_, _)
+RECURSIVE MediaPoster(_, _)
+RECURSIVE MediaPosterGet(_, _)
+RECURSIVE MediaNatural(_, _)
+RECURSIVE HTMLMediaElement_get_error(_, _)
+RECURSIVE HTMLMediaElement_get_srcObject(_, _)
+RECURSIVE HTMLMediaElement_set_srcObject(_, _, _)
+RECURSIVE HTMLMediaElement_get_currentSrc(_, _)
+RECURSIVE HTMLMediaElement_get_networkState(_, _)
+RECURSIVE HTMLMediaElement_get_readyState(_, _)
+RECURSIVE HTMLMediaElement_get_seeking(_, _)
+RECURSIVE HTMLMediaElement_load(_, _, _)
+RECURSIVE HTMLMediaElement_canPlayType(_, _, _)
+RECURSIVE HTMLMediaElement_get_currentTime(_, _)
+RECURSIVE HTMLMediaElement_set_currentTime(_, _, _)
+RECURSIVE HTMLMediaElement_fastSeek(_, _, _)
+RECURSIVE HTMLMediaElement_get_duration(_, _)
+RECURSIVE HTMLMediaElement_getStartDate(_, _, _)
+RECURSIVE HTMLMediaElement_get_paused(_, _)
+RECURSIVE HTMLMediaElement_get_ended(_, _)
+RECURSIVE HTMLMediaElement_get_defaultPlaybackRate(_, _)
+RECURSIVE HTMLMediaElement_set_defaultPlaybackRate(_, _, _)
+RECURSIVE HTMLMediaElement_get_playbackRate(_, _)
+RECURSIVE HTMLMediaElement_set_playbackRate(_, _, _)
+RECURSIVE HTMLMediaElement_get_preservesPitch(_, _)
+RECURSIVE HTMLMediaElement_set_preservesPitch(_, _, _)
+RECURSIVE MediaRanges(_, _)
+RECURSIVE MediaWhole(_, _)
+RECURSIVE HTMLMediaElement_get_buffered(_, _)
+RECURSIVE HTMLMediaElement_get_seekable(_, _)
+RECURSIVE HTMLMediaElement_get_played(_, _)
+RECURSIVE HTMLMediaElement_play(_, _, _)
+RECURSIVE HTMLMediaElement_pause(_, _, _)
+RECURSIVE MediaLouder(_, _)
+RECURSIVE HTMLMediaElement_get_volume(_, _)
+RECURSIVE HTMLMediaElement_set_volume(_, _, _)
+RECURSIVE MediaIsMuted(_, _)
+RECURSIVE HTMLMediaElement_get_muted(_, _)
+RECURSIVE HTMLMediaElement_set_muted(_, _, _)
+RECURSIVE HTMLMediaElement_get_audioTracks(_, _)
+RECURSIVE HTMLMediaElement_get_videoTracks(_, _)
+RECURSIVE HTMLVideoElement_get_videoWidth(_, _)
+RECURSIVE HTMLVideoElement_get_videoHeight(_, _)
+RECURSIVE MediaError_get_code(_, _)
+RECURSIVE MediaError_get_message(_, _)
+RECURSIVE TimeRanges_get_length(_, _)
+RECURSIVE MediaRangeAt(_, _, _, _)
+RECURSIVE TimeRanges_start(_, _, _)
+RECURSIVE TimeRanges_end(_, _, _)
+RECURSIVE MediaTrackById(_, _, _)
+RECURSIVE AudioTrackList_count(_, _)
+RECURSIVE AudioTrackList_at(_, _, _)
+RECURSIVE AudioTrackList_get_length(_, _)
+RECURSIVE AudioTrackList_getTrackById(_, _, _)
+RECURSIVE VideoTrackList_count(_, _)
+RECURSIVE VideoTrackList_at(_, _, _)
+RECURSIVE VideoTrackList_get_length(_, _)
+RECURSIVE VideoTrackList_getTrackById(_, _, _)
+RECURSIVE VideoTrackList_get_selectedIndex(_, _)
+RECURSIVE AudioTrack_get_id(_, _)
+RECURSIVE AudioTrack_get_kind(_, _)
+RECURSIVE AudioTrack_get_label(_, _)
+RECURSIVE AudioTrack_get_language(_, _)
+RECURSIVE AudioTrack_get_enabled(_, _)
+RECURSIVE MediaTrackChanged(_, _, _)
+RECURSIVE AudioTrack_set_enabled(_, _, _)
+RECURSIVE VideoTrack_get_id(_, _)
+RECURSIVE VideoTrack_get_kind(_, _)
+RECURSIVE VideoTrack_get_label(_, _)
+RECURSIVE VideoTrack_get_language(_, _)
+RECURSIVE VideoTrack_get_selected(_, _)
+RECURSIVE VideoTrack_set_selected(_, _, _)
+RECURSIVE TrackEvent_get_track(_, _)
 RECURSIVE SocketProtocols(_)
 RECURSIVE WebSocket_new(_, _, _)
 RECURSIVE SocketUnder(_)
@@ -8626,6 +9183,87 @@ RECURSIVE IdbIndexOne(_, _, _, _)
 RECURSIVE IdbBuild(_, _, _, _, _)
 RECURSIVE IdbIterate(_, _, _)
 RECURSIVE IdbSeek(_, _, _, _, _, _)
+RECURSIVE TrackOf(_, _)
+RECURSIVE TrackMedia(_, _)
+RECURSIVE TrackKind(_, _)
+RECURSIVE TrackElements(_, _)
+RECURSIVE TracksOf(_, _)
+RECURSIVE MediaIsPending(_, _)
+RECURSIVE TrackTell(_, _, _, _)
+RECURSIVE TrackSetMode(_, _, _)
+RECURSIVE TracksFound(_, _, _)
+RECURSIVE TrackGained(_, _, _)
+RECURSIVE TrackLosing(_, _, _)
+RECURSIVE TrackPick(_, _)
+RECURSIVE TrackUrl(_, _)
+RECURSIVE TrackAttrChanged(_, _, _, _)
+RECURSIVE TrackBeginLater(_, _)
+RECURSIVE TrackBegin(_, _)
+RECURSIVE TrackGot(_, _)
+RECURSIVE TrackRunTask(_, _)
+RECURSIVE CueIsEarlier(_, _, _)
+RECURSIVE CuePlace(_, _, _)
+RECURSIVE CueCount(_, _, _, _, _)
+RECURSIVE CuesOff(_, _)
+RECURSIVE CueQuiet(_, _)
+RECURSIVE CueRun(_, _)
+RECURSIVE CueAdd(_, _, _)
+RECURSIVE CueDrop(_, _)
+RECURSIVE CueMoved(_, _)
+RECURSIVE CuesOf(_, _)
+RECURSIVE CueEdges(_, _)
+RECURSIVE MediaMarch(_, _, _)
+RECURSIVE HTMLMediaElement_get_textTracks(_, _)
+RECURSIVE HTMLMediaElement_addTextTrack(_, _, _)
+RECURSIVE HTMLTrackElement_get_track(_, _)
+RECURSIVE HTMLTrackElement_get_readyState(_, _)
+RECURSIVE TextTrackList_count(_, _)
+RECURSIVE TextTrackList_at(_, _, _)
+RECURSIVE TextTrackList_get_length(_, _)
+RECURSIVE TextTrackList_getTrackById(_, _, _)
+RECURSIVE TextTrack_get_kind(_, _)
+RECURSIVE TextTrack_get_label(_, _)
+RECURSIVE TextTrack_get_language(_, _)
+RECURSIVE TextTrack_get_id(_, _)
+RECURSIVE TextTrack_get_inBandMetadataTrackDispatchType(_, _)
+RECURSIVE TextTrack_get_mode(_, _)
+RECURSIVE TextTrack_set_mode(_, _, _)
+RECURSIVE TextTrack_get_cues(_, _)
+RECURSIVE TextTrack_get_activeCues(_, _)
+RECURSIVE TextTrack_addCue(_, _, _)
+RECURSIVE TextTrack_removeCue(_, _, _)
+RECURSIVE CueListed(_, _)
+RECURSIVE TextTrackCueList_count(_, _)
+RECURSIVE TextTrackCueList_at(_, _, _)
+RECURSIVE TextTrackCueList_get_length(_, _)
+RECURSIVE TextTrackCueList_getCueById(_, _, _)
+RECURSIVE TextTrackCue_get_track(_, _)
+RECURSIVE TextTrackCue_get_startTime(_, _)
+RECURSIVE TextTrackCue_get_endTime(_, _)
+RECURSIVE TextTrackCue_set_startTime(_, _, _)
+RECURSIVE CueCanEnd(_)
+RECURSIVE TextTrackCue_set_endTime(_, _, _)
+RECURSIVE VttRead(_)
+RECURSIVE VttBlocks(_, _, _)
+RECURSIVE VttBlock(_, _, _, _, _, _)
+RECURSIVE VttPercent(_)
+RECURSIVE VttSettings(_)
+RECURSIVE VttPair(_)
+RECURSIVE VttRegionOf(_)
+RECURSIVE VttTime(_, _)
+RECURSIVE VttTimed(_, _)
+RECURSIVE VttMake(_, _)
+RECURSIVE VttData(_, _, _)
+RECURSIVE VttClasses(_, _, _)
+RECURSIVE VttBuild(_, _, _, _, _)
+RECURSIVE HtmlNoted(_)
+RECURSIVE VttStamp(_)
+RECURSIVE VttIsShare(_)
+RECURSIVE VTTCue_set(_, _, _, _)
+RECURSIVE VTTCue_new(_, _, _)
+RECURSIVE VTTCue_getCueAsHTML(_, _, _)
+RECURSIVE VTTRegion_set(_, _, _, _)
+RECURSIVE VTTRegion_new(_, _, _)
 RECURSIVE EventSource_new(_, _, _)
 RECURSIVE EventSource_get_url(_, _)
 RECURSIVE EventSource_get_readyState(_, _)
@@ -10017,9 +10655,7 @@ DomInterfaces ==
      [name |-> "NavigationEvent", units |-> N("NavigationEvent"), tag |-> N("NavigationEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "NavigationHistoryEntry", units |-> N("NavigationHistoryEntry"), tag |-> N("NavigationHistoryEntry"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "NavigationPrecommitController", units |-> N("NavigationPrecommitController"), tag |-> N("NavigationPrecommitController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigationPreloadManager", units |-> N("NavigationPreloadManager"), tag |-> N("NavigationPreloadManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "NavigationTransition", units |-> N("NavigationTransition"), tag |-> N("NavigationTransition"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Navigator", units |-> N("Navigator"), tag |-> N("Navigator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "NavigatorLogin", units |-> N("NavigatorLogin"), tag |-> N("NavigatorLogin"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "NavigatorManagedData", units |-> N("NavigatorManagedData"), tag |-> N("NavigatorManagedData"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "NavigatorUAData", units |-> N("NavigatorUAData"), tag |-> N("NavigatorUAData"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -10278,9 +10914,6 @@ DomInterfaces ==
      [name |-> "SequenceEffect", units |-> N("SequenceEffect"), tag |-> N("SequenceEffect"), parent |-> "GroupEffect", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "Serial", units |-> N("Serial"), tag |-> N("Serial"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "SerialPort", units |-> N("SerialPort"), tag |-> N("SerialPort"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ServiceWorker", units |-> N("ServiceWorker"), tag |-> N("ServiceWorker"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ServiceWorkerContainer", units |-> N("ServiceWorkerContainer"), tag |-> N("ServiceWorkerContainer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ServiceWorkerRegistration", units |-> N("ServiceWorkerRegistration"), tag |-> N("ServiceWorkerRegistration"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "ShadowAnimation", units |-> N("ShadowAnimation"), tag |-> N("ShadowAnimation"), parent |-> "Animation", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "ShadowRoot", units |-> N("ShadowRoot"), tag |-> N("ShadowRoot"), parent |-> "DocumentFragment", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "SnapEvent", units |-> N("SnapEvent"), tag |-> N("SnapEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -16771,96 +17404,11 @@ DomRealmMembers ==
      WebM("WebNavigationHistoryEntryPrototype", SV("getState"), "WebNavigationHistoryEntry", "getState", 0, TRUE),
      WebM("WebNavigationPrecommitControllerPrototype", SV("redirect"), "WebNavigationPrecommitController", "redirect", 1, TRUE),
      WebM("WebNavigationPrecommitControllerPrototype", SV("addHandler"), "WebNavigationPrecommitController", "addHandler", 1, TRUE),
-     WebM("WebNavigationPreloadManagerPrototype", SV("enable"), "WebNavigationPreloadManager", "enable", 0, TRUE),
-     WebM("WebNavigationPreloadManagerPrototype", SV("disable"), "WebNavigationPreloadManager", "disable", 0, TRUE),
-     WebM("WebNavigationPreloadManagerPrototype", SV("setHeaderValue"), "WebNavigationPreloadManager", "setHeaderValue", 1, TRUE),
-     WebM("WebNavigationPreloadManagerPrototype", SV("getState"), "WebNavigationPreloadManager", "getState", 0, TRUE),
      WebG("WebNavigationTransitionPrototype", SV("navigationType"), "WebNavigationTransition", "get navigationType", "", TRUE),
      WebG("WebNavigationTransitionPrototype", SV("from"), "WebNavigationTransition", "get from", "", TRUE),
      WebG("WebNavigationTransitionPrototype", SV("to"), "WebNavigationTransition", "get to", "", TRUE),
      WebG("WebNavigationTransitionPrototype", SV("committed"), "WebNavigationTransition", "get committed", "", TRUE),
      WebG("WebNavigationTransitionPrototype", SV("finished"), "WebNavigationTransition", "get finished", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("attribution"), "WebNavigator", "get attribution", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("audioSession"), "WebNavigator", "get audioSession", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("bluetooth"), "WebNavigator", "get bluetooth", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("clipboard"), "WebNavigator", "get clipboard", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("contacts"), "WebNavigator", "get contacts", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("cpuPerformance"), "WebNavigator", "get cpuPerformance", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("credentials"), "WebNavigator", "get credentials", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("devicePosture"), "WebNavigator", "get devicePosture", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("geolocation"), "WebNavigator", "get geolocation", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("hid"), "WebNavigator", "get hid", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("userActivation"), "WebNavigator", "get userActivation", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("ink"), "WebNavigator", "get ink", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("scheduling"), "WebNavigator", "get scheduling", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("keyboard"), "WebNavigator", "get keyboard", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("login"), "WebNavigator", "get login", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("managed"), "WebNavigator", "get managed", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("mediaCapabilities"), "WebNavigator", "get mediaCapabilities", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("mediaDevices"), "WebNavigator", "get mediaDevices", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("preferences"), "WebNavigator", "get preferences", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("mediaSession"), "WebNavigator", "get mediaSession", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("permissions"), "WebNavigator", "get permissions", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("maxTouchPoints"), "WebNavigator", "get maxTouchPoints", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("presentation"), "WebNavigator", "get presentation", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("wakeLock"), "WebNavigator", "get wakeLock", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("serial"), "WebNavigator", "get serial", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("serviceWorker"), "WebNavigator", "get serviceWorker", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("usb"), "WebNavigator", "get usb", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("virtualKeyboard"), "WebNavigator", "get virtualKeyboard", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("xr"), "WebNavigator", "get xr", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("windowControlsOverlay"), "WebNavigator", "get windowControlsOverlay", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("crossOriginStorage"), "WebNavigator", "get crossOriginStorage", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("deviceMemory"), "WebNavigator", "get deviceMemory", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("globalPrivacyControl"), "WebNavigator", "get globalPrivacyControl", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("appCodeName"), "WebNavigator", "get appCodeName", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("appName"), "WebNavigator", "get appName", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("appVersion"), "WebNavigator", "get appVersion", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("platform"), "WebNavigator", "get platform", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("product"), "WebNavigator", "get product", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("productSub"), "WebNavigator", "get productSub", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("userAgent"), "WebNavigator", "get userAgent", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("vendor"), "WebNavigator", "get vendor", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("vendorSub"), "WebNavigator", "get vendorSub", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("oscpu"), "WebNavigator", "get oscpu", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("language"), "WebNavigator", "get language", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("languages"), "WebNavigator", "get languages", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("onLine"), "WebNavigator", "get onLine", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("cookieEnabled"), "WebNavigator", "get cookieEnabled", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("plugins"), "WebNavigator", "get plugins", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("mimeTypes"), "WebNavigator", "get mimeTypes", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("pdfViewerEnabled"), "WebNavigator", "get pdfViewerEnabled", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("hardwareConcurrency"), "WebNavigator", "get hardwareConcurrency", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("connection"), "WebNavigator", "get connection", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("storageBuckets"), "WebNavigator", "get storageBuckets", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("storage"), "WebNavigator", "get storage", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("userAgentData"), "WebNavigator", "get userAgentData", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("locks"), "WebNavigator", "get locks", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("webdriver"), "WebNavigator", "get webdriver", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("gpu"), "WebNavigator", "get gpu", "", TRUE),
-     WebG("WebNavigatorPrototype", SV("ml"), "WebNavigator", "get ml", "", TRUE),
-     WebM("WebNavigatorPrototype", SV("getAutoplayPolicy"), "WebNavigator", "getAutoplayPolicy", 1, TRUE),
-     WebM("WebNavigatorPrototype", SV("getBattery"), "WebNavigator", "getBattery", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("sendBeacon"), "WebNavigator", "sendBeacon", 1, TRUE),
-     WebM("WebNavigatorPrototype", SV("requestMediaKeySystemAccess"), "WebNavigator", "requestMediaKeySystemAccess", 2, TRUE),
-     WebM("WebNavigatorPrototype", SV("deprecatedReplaceInURN"), "WebNavigator", "deprecatedReplaceInURN", 2, TRUE),
-     WebM("WebNavigatorPrototype", SV("deprecatedURNtoURL"), "WebNavigator", "deprecatedURNtoURL", 1, TRUE),
-     WebM("WebNavigatorPrototype", SV("adAuctionComponents"), "WebNavigator", "adAuctionComponents", 1, TRUE),
-     WebM("WebNavigatorPrototype", SV("getGamepads"), "WebNavigator", "getGamepads", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("getInstalledRelatedApps"), "WebNavigator", "getInstalledRelatedApps", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("queryHandwritingRecognizer"), "WebNavigator", "queryHandwritingRecognizer", 1, TRUE),
-     WebM("WebNavigatorPrototype", SV("createHandwritingRecognizer"), "WebNavigator", "createHandwritingRecognizer", 1, TRUE),
-     WebM("WebNavigatorPrototype", SV("install"), "WebNavigator", "install", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("vibrate"), "WebNavigator", "vibrate", 1, TRUE),
-     WebM("WebNavigatorPrototype", SV("share"), "WebNavigator", "share", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("canShare"), "WebNavigator", "canShare", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("requestMIDIAccess"), "WebNavigator", "requestMIDIAccess", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("setAppBadge"), "WebNavigator", "setAppBadge", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("clearAppBadge"), "WebNavigator", "clearAppBadge", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("taintEnabled"), "WebNavigator", "taintEnabled", 0, TRUE),
-     WebM("WebNavigatorPrototype", SV("registerProtocolHandler"), "WebNavigator", "registerProtocolHandler", 2, TRUE),
-     WebM("WebNavigatorPrototype", SV("unregisterProtocolHandler"), "WebNavigator", "unregisterProtocolHandler", 2, TRUE),
-     WebM("WebNavigatorPrototype", SV("javaEnabled"), "WebNavigator", "javaEnabled", 0, TRUE),
      WebM("WebNavigatorLoginPrototype", SV("setStatus"), "WebNavigatorLogin", "setStatus", 1, TRUE),
      WebG("WebNavigatorManagedDataPrototype", SV("onmanagedconfigurationchange"), "WebNavigatorManagedData", "get onmanagedconfigurationchange", "set onmanagedconfigurationchange", TRUE),
      WebM("WebNavigatorManagedDataPrototype", SV("getManagedConfiguration"), "WebNavigatorManagedData", "getManagedConfiguration", 1, TRUE),
@@ -18808,38 +19356,6 @@ DomRealmMembers ==
      WebM("WebSerialPortPrototype", SV("getSignals"), "WebSerialPort", "getSignals", 0, TRUE),
      WebM("WebSerialPortPrototype", SV("close"), "WebSerialPort", "close", 0, TRUE),
      WebM("WebSerialPortPrototype", SV("forget"), "WebSerialPort", "forget", 0, TRUE),
-     WebG("WebServiceWorkerPrototype", SV("scriptURL"), "WebServiceWorker", "get scriptURL", "", TRUE),
-     WebG("WebServiceWorkerPrototype", SV("state"), "WebServiceWorker", "get state", "", TRUE),
-     WebG("WebServiceWorkerPrototype", SV("onstatechange"), "WebServiceWorker", "get onstatechange", "set onstatechange", TRUE),
-     WebG("WebServiceWorkerPrototype", SV("onerror"), "WebServiceWorker", "get onerror", "set onerror", TRUE),
-     WebM("WebServiceWorkerPrototype", SV("postMessage"), "WebServiceWorker", "postMessage", 1, TRUE),
-     WebG("WebServiceWorkerContainerPrototype", SV("controller"), "WebServiceWorkerContainer", "get controller", "", TRUE),
-     WebG("WebServiceWorkerContainerPrototype", SV("ready"), "WebServiceWorkerContainer", "get ready", "", TRUE),
-     WebG("WebServiceWorkerContainerPrototype", SV("oncontrollerchange"), "WebServiceWorkerContainer", "get oncontrollerchange", "set oncontrollerchange", TRUE),
-     WebG("WebServiceWorkerContainerPrototype", SV("onmessage"), "WebServiceWorkerContainer", "get onmessage", "set onmessage", TRUE),
-     WebG("WebServiceWorkerContainerPrototype", SV("onmessageerror"), "WebServiceWorkerContainer", "get onmessageerror", "set onmessageerror", TRUE),
-     WebM("WebServiceWorkerContainerPrototype", SV("register"), "WebServiceWorkerContainer", "register", 1, TRUE),
-     WebM("WebServiceWorkerContainerPrototype", SV("getRegistration"), "WebServiceWorkerContainer", "getRegistration", 0, TRUE),
-     WebM("WebServiceWorkerContainerPrototype", SV("getRegistrations"), "WebServiceWorkerContainer", "getRegistrations", 0, TRUE),
-     WebM("WebServiceWorkerContainerPrototype", SV("startMessages"), "WebServiceWorkerContainer", "startMessages", 0, TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("installing"), "WebServiceWorkerRegistration", "get installing", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("waiting"), "WebServiceWorkerRegistration", "get waiting", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("active"), "WebServiceWorkerRegistration", "get active", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("navigationPreload"), "WebServiceWorkerRegistration", "get navigationPreload", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("scope"), "WebServiceWorkerRegistration", "get scope", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("updateViaCache"), "WebServiceWorkerRegistration", "get updateViaCache", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("onupdatefound"), "WebServiceWorkerRegistration", "get onupdatefound", "set onupdatefound", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("backgroundFetch"), "WebServiceWorkerRegistration", "get backgroundFetch", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("sync"), "WebServiceWorkerRegistration", "get sync", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("index"), "WebServiceWorkerRegistration", "get index", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("cookies"), "WebServiceWorkerRegistration", "get cookies", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("periodicSync"), "WebServiceWorkerRegistration", "get periodicSync", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("paymentManager"), "WebServiceWorkerRegistration", "get paymentManager", "", TRUE),
-     WebG("WebServiceWorkerRegistrationPrototype", SV("pushManager"), "WebServiceWorkerRegistration", "get pushManager", "", TRUE),
-     WebM("WebServiceWorkerRegistrationPrototype", SV("update"), "WebServiceWorkerRegistration", "update", 0, TRUE),
-     WebM("WebServiceWorkerRegistrationPrototype", SV("unregister"), "WebServiceWorkerRegistration", "unregister", 0, TRUE),
-     WebM("WebServiceWorkerRegistrationPrototype", SV("showNotification"), "WebServiceWorkerRegistration", "showNotification", 1, TRUE),
-     WebM("WebServiceWorkerRegistrationPrototype", SV("getNotifications"), "WebServiceWorkerRegistration", "getNotifications", 0, TRUE),
      WebG("WebShadowAnimationPrototype", SV("sourceAnimation"), "WebShadowAnimation", "get sourceAnimation", "", TRUE),
      WebG("WebShadowRootPrototype", SV("mode"), "WebShadowRoot", "get mode", "", TRUE),
      WebG("WebShadowRootPrototype", SV("delegatesFocus"), "WebShadowRoot", "get delegatesFocus", "", TRUE),
@@ -22613,7 +23129,7 @@ DomRealmMembers ==
      WebM("Webconsole", SV("timeEnd"), "Webconsole", "timeEnd", 0, TRUE) >>
 WebRealmMembers == DomRealmMembers
 DomSecureNames ==
-  << <<"GlobalObject", {SV("Sensor"), SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioDecoder"), SV("AudioEncoder"), SV("AudioPlaybackStats"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("BarcodeDetector"), SV("BatteryManager"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("Cache"), SV("CacheStorage"), SV("CaptureController"), SV("Clipboard"), SV("ClipboardItem"), SV("ContactsManager"), SV("CookieChangeEvent"), SV("CookieStore"), SV("CookieStoreManager"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CrossOriginStorageManager"), SV("CryptoKey"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("EyeDropper"), SV("FaceDetector"), SV("FederatedCredential"), SV("FileSystemHandle"), SV("FileSystemDirectoryHandle"), SV("FileSystemFileHandle"), SV("FileSystemWritableFileStream"), SV("GPU"), SV("GPUAdapter"), SV("GPUAdapterInfo"), SV("GPUBindGroup"), SV("GPUBindGroupLayout"), SV("GPUBuffer"), SV("GPUBufferUsage"), SV("GPUCanvasContext"), SV("GPUColorWrite"), SV("GPUCommandBuffer"), SV("GPUCommandEncoder"), SV("GPUCompilationInfo"), SV("GPUCompilationMessage"), SV("GPUComputePassEncoder"), SV("GPUComputePipeline"), SV("GPUDevice"), SV("GPUDeviceLostInfo"), SV("GPUError"), SV("GPUExternalTexture"), SV("GPUInternalError"), SV("GPUMapMode"), SV("GPUOutOfMemoryError"), SV("GPUPipelineError"), SV("GPUPipelineLayout"), SV("GPUQuerySet"), SV("GPUQueue"), SV("GPURenderBundle"), SV("GPURenderBundleEncoder"), SV("GPURenderPassEncoder"), SV("GPURenderPipeline"), SV("GPUSampler"), SV("GPUShaderModule"), SV("GPUShaderStage"), SV("GPUSupportedFeatures"), SV("GPUSupportedLimits"), SV("GPUTexture"), SV("GPUTextureUsage"), SV("GPUTextureView"), SV("GPUUncapturedErrorEvent"), SV("GPUValidationError"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GravitySensor"), SV("Gyroscope"), SV("HID"), SV("HIDConnectionEvent"), SV("HIDDevice"), SV("HIDInputReportEvent"), SV("HTMLModelElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDetector"), SV("ImageCapture"), SV("ImageDecoder"), SV("ImageTrack"), SV("ImageTrackList"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("Keyboard"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LinearAccelerationSensor"), SV("Lock"), SV("LockManager"), SV("MIDIAccess"), SV("MIDIConnectionEvent"), SV("MIDIPort"), SV("MIDIInput"), SV("MIDIInputMap"), SV("MIDIMessageEvent"), SV("MIDIOutput"), SV("MIDIOutputMap"), SV("ML"), SV("MLContext"), SV("MLGraph"), SV("MLGraphBuilder"), SV("MLOperand"), SV("MLTensor"), SV("Magnetometer"), SV("MediaDevices"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("ModelContext"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NavigationPreloadManager"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("OTPCredential"), SV("PasswordCredential"), SV("PaymentManager"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("PressureObserver"), SV("PressureRecord"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("PushManager"), SV("PushSubscription"), SV("PushSubscriptionOptions"), SV("RelativeOrientationSensor"), SV("Rewriter"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("SensorErrorEvent"), SV("Serial"), SV("SerialPort"), SV("ServiceWorker"), SV("ServiceWorkerContainer"), SV("ServiceWorkerRegistration"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("StorageBucket"), SV("StorageBucketManager"), SV("StorageManager"), SV("SubtleCrypto"), SV("Summarizer"), SV("TextDetector"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Translator"), SV("USB"), SV("USBAlternateInterface"), SV("USBConfiguration"), SV("USBConnectionEvent"), SV("USBDevice"), SV("USBEndpoint"), SV("USBInTransferResult"), SV("USBInterface"), SV("USBIsochronousInTransferPacket"), SV("USBIsochronousInTransferResult"), SV("USBIsochronousOutTransferPacket"), SV("USBIsochronousOutTransferResult"), SV("USBOutTransferResult"), SV("UncalibratedMagnetometer"), SV("ValueEvent"), SV("VideoDecoder"), SV("VideoEncoder"), SV("VirtualKeyboard"), SV("WGSLLanguageFeatures"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WebTransport"), SV("WebTransportBidirectionalStream"), SV("WebTransportDatagramDuplexStream"), SV("WebTransportDatagramsWritable"), SV("WebTransportError"), SV("WebTransportReceiveStream"), SV("WebTransportSendGroup"), SV("WebTransportSendStream"), SV("WebTransportWriter"), SV("cookieStore"), SV("getDigitalGoodsService"), SV("documentPictureInPicture"), SV("fetchLater"), SV("showOpenFilePicker"), SV("showSaveFilePicker"), SV("showDirectoryPicker"), SV("queryLocalFonts"), SV("ondeviceorientation"), SV("ondeviceorientationabsolute"), SV("ondevicemotion"), SV("toolManager"), SV("getScreenDetails"), SV("minimize"), SV("maximize"), SV("restore"), SV("setResizable"), SV("onpointerrawupdate"), SV("caches"), SV("pushManager"), SV("Writer"), SV("XRAnchor"), SV("XRSpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUSubImage"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLLayer")}>>,
+  << <<"GlobalObject", {SV("Sensor"), SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioDecoder"), SV("AudioEncoder"), SV("AudioPlaybackStats"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("BarcodeDetector"), SV("BatteryManager"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("Cache"), SV("CacheStorage"), SV("CaptureController"), SV("Clipboard"), SV("ClipboardItem"), SV("ContactsManager"), SV("CookieChangeEvent"), SV("CookieStore"), SV("CookieStoreManager"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CrossOriginStorageManager"), SV("CryptoKey"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("EyeDropper"), SV("FaceDetector"), SV("FederatedCredential"), SV("FileSystemHandle"), SV("FileSystemDirectoryHandle"), SV("FileSystemFileHandle"), SV("FileSystemWritableFileStream"), SV("GPU"), SV("GPUAdapter"), SV("GPUAdapterInfo"), SV("GPUBindGroup"), SV("GPUBindGroupLayout"), SV("GPUBuffer"), SV("GPUBufferUsage"), SV("GPUCanvasContext"), SV("GPUColorWrite"), SV("GPUCommandBuffer"), SV("GPUCommandEncoder"), SV("GPUCompilationInfo"), SV("GPUCompilationMessage"), SV("GPUComputePassEncoder"), SV("GPUComputePipeline"), SV("GPUDevice"), SV("GPUDeviceLostInfo"), SV("GPUError"), SV("GPUExternalTexture"), SV("GPUInternalError"), SV("GPUMapMode"), SV("GPUOutOfMemoryError"), SV("GPUPipelineError"), SV("GPUPipelineLayout"), SV("GPUQuerySet"), SV("GPUQueue"), SV("GPURenderBundle"), SV("GPURenderBundleEncoder"), SV("GPURenderPassEncoder"), SV("GPURenderPipeline"), SV("GPUSampler"), SV("GPUShaderModule"), SV("GPUShaderStage"), SV("GPUSupportedFeatures"), SV("GPUSupportedLimits"), SV("GPUTexture"), SV("GPUTextureUsage"), SV("GPUTextureView"), SV("GPUUncapturedErrorEvent"), SV("GPUValidationError"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GravitySensor"), SV("Gyroscope"), SV("HID"), SV("HIDConnectionEvent"), SV("HIDDevice"), SV("HIDInputReportEvent"), SV("HTMLModelElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDetector"), SV("ImageCapture"), SV("ImageDecoder"), SV("ImageTrack"), SV("ImageTrackList"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("Keyboard"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LinearAccelerationSensor"), SV("Lock"), SV("LockManager"), SV("MIDIAccess"), SV("MIDIConnectionEvent"), SV("MIDIPort"), SV("MIDIInput"), SV("MIDIInputMap"), SV("MIDIMessageEvent"), SV("MIDIOutput"), SV("MIDIOutputMap"), SV("ML"), SV("MLContext"), SV("MLGraph"), SV("MLGraphBuilder"), SV("MLOperand"), SV("MLTensor"), SV("Magnetometer"), SV("MediaDevices"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("ModelContext"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("OTPCredential"), SV("PasswordCredential"), SV("PaymentManager"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("PressureObserver"), SV("PressureRecord"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("PushManager"), SV("PushSubscription"), SV("PushSubscriptionOptions"), SV("RelativeOrientationSensor"), SV("Rewriter"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("SensorErrorEvent"), SV("Serial"), SV("SerialPort"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("StorageBucket"), SV("StorageBucketManager"), SV("StorageManager"), SV("SubtleCrypto"), SV("Summarizer"), SV("TextDetector"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Translator"), SV("USB"), SV("USBAlternateInterface"), SV("USBConfiguration"), SV("USBConnectionEvent"), SV("USBDevice"), SV("USBEndpoint"), SV("USBInTransferResult"), SV("USBInterface"), SV("USBIsochronousInTransferPacket"), SV("USBIsochronousInTransferResult"), SV("USBIsochronousOutTransferPacket"), SV("USBIsochronousOutTransferResult"), SV("USBOutTransferResult"), SV("UncalibratedMagnetometer"), SV("ValueEvent"), SV("VideoDecoder"), SV("VideoEncoder"), SV("VirtualKeyboard"), SV("WGSLLanguageFeatures"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WebTransport"), SV("WebTransportBidirectionalStream"), SV("WebTransportDatagramDuplexStream"), SV("WebTransportDatagramsWritable"), SV("WebTransportError"), SV("WebTransportReceiveStream"), SV("WebTransportSendGroup"), SV("WebTransportSendStream"), SV("WebTransportWriter"), SV("cookieStore"), SV("getDigitalGoodsService"), SV("documentPictureInPicture"), SV("fetchLater"), SV("showOpenFilePicker"), SV("showSaveFilePicker"), SV("showDirectoryPicker"), SV("queryLocalFonts"), SV("ondeviceorientation"), SV("ondeviceorientationabsolute"), SV("ondevicemotion"), SV("toolManager"), SV("getScreenDetails"), SV("minimize"), SV("maximize"), SV("restore"), SV("setResizable"), SV("onpointerrawupdate"), SV("caches"), SV("pushManager"), SV("Writer"), SV("XRAnchor"), SV("XRSpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUSubImage"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLLayer")}>>,
      <<"WebAttributionPrototype", {SV("saveImpression"), SV("measureConversion")}>>,
      <<"WebBaseAudioContextPrototype", {SV("audioWorklet")}>>,
      <<"WebAudioContextPrototype", {SV("sinkId"), SV("setSinkId")}>>,
@@ -22630,13 +23146,11 @@ DomSecureNames ==
      <<"WebHTMLMediaElementPrototype", {SV("sinkId"), SV("setSinkId"), SV("mediaKeys"), SV("setMediaKeys")}>>,
      <<"WebHTMLIFrameElementPrototype", {SV("privateToken")}>>,
      <<"WebMathMLElementPrototype", {SV("onpointerrawupdate")}>>,
-     <<"WebNavigatorPrototype", {SV("attribution"), SV("getBattery"), SV("bluetooth"), SV("clipboard"), SV("contacts"), SV("cpuPerformance"), SV("credentials"), SV("devicePosture"), SV("requestMediaKeySystemAccess"), SV("getInstalledRelatedApps"), SV("queryHandwritingRecognizer"), SV("createHandwritingRecognizer"), SV("hid"), SV("install"), SV("keyboard"), SV("login"), SV("managed"), SV("mediaDevices"), SV("preferences"), SV("presentation"), SV("wakeLock"), SV("serial"), SV("serviceWorker"), SV("usb"), SV("virtualKeyboard"), SV("share"), SV("canShare"), SV("requestMIDIAccess"), SV("xr"), SV("windowControlsOverlay"), SV("setAppBadge"), SV("clearAppBadge"), SV("crossOriginStorage"), SV("deviceMemory"), SV("registerProtocolHandler"), SV("unregisterProtocolHandler"), SV("storageBuckets"), SV("storage"), SV("userAgentData"), SV("locks"), SV("gpu"), SV("ml")}>>,
      <<"WebPasswordCredentialPrototype", {SV("name"), SV("iconURL")}>>,
      <<"WebPointerEventPrototype", {SV("getCoalescedEvents")}>>,
      <<"WebRestrictionTarget", {SV("fromElement")}>>,
      <<"WebSVGElementPrototype", {SV("onpointerrawupdate")}>>,
      <<"WebScreenPrototype", {SV("isExtended"), SV("onchange")}>>,
-     <<"WebServiceWorkerRegistrationPrototype", {SV("pushManager")}>>,
      <<"WebStorageManagerPrototype", {SV("getDirectory")}>>,
      <<"WebSubtleCryptoPrototype", {SV("encapsulateKey"), SV("encapsulateBits"), SV("decapsulateKey"), SV("decapsulateBits"), SV("getPublicKey")}>>,
      <<"WebSubtleCrypto", {SV("supports")}>>,
@@ -24466,1542 +24980,1527 @@ DomIntrinsicIndex ==
    WebNavigationPrecommitController |-> 1818,
    WebNavigationPrecommitControllerPrototype |-> 1819,
    WebOwnNavigationPrecommitController |-> 1820,
-   WebNavigationPreloadManager |-> 1821,
-   WebNavigationPreloadManagerPrototype |-> 1822,
-   WebOwnNavigationPreloadManager |-> 1823,
-   WebNavigationTransition |-> 1824,
-   WebNavigationTransitionPrototype |-> 1825,
-   WebOwnNavigationTransition |-> 1826,
-   WebNavigator |-> 1827,
-   WebNavigatorPrototype |-> 1828,
-   WebOwnNavigator |-> 1829,
-   WebNavigatorLogin |-> 1830,
-   WebNavigatorLoginPrototype |-> 1831,
-   WebOwnNavigatorLogin |-> 1832,
-   WebNavigatorManagedData |-> 1833,
-   WebNavigatorManagedDataPrototype |-> 1834,
-   WebOwnNavigatorManagedData |-> 1835,
-   WebNavigatorUAData |-> 1836,
-   WebNavigatorUADataPrototype |-> 1837,
-   WebOwnNavigatorUAData |-> 1838,
-   WebNetworkInformation |-> 1839,
-   WebNetworkInformationPrototype |-> 1840,
-   WebOwnNetworkInformation |-> 1841,
-   WebNodeFilter |-> 1842,
-   WebNodeFilterPrototype |-> 1843,
-   WebOwnNodeFilter |-> 1844,
-   WebNodeIterator |-> 1845,
-   WebNodeIteratorPrototype |-> 1846,
-   WebOwnNodeIterator |-> 1847,
-   WebNodeList |-> 1848,
-   WebNodeListPrototype |-> 1849,
-   WebOwnNodeList |-> 1850,
-   WebNodeRange |-> 1851,
-   WebNodeRangePrototype |-> 1852,
-   WebOwnNodeRange |-> 1853,
-   WebNotRestoredReasonDetails |-> 1854,
-   WebNotRestoredReasonDetailsPrototype |-> 1855,
-   WebOwnNotRestoredReasonDetails |-> 1856,
-   WebNotRestoredReasons |-> 1857,
-   WebNotRestoredReasonsPrototype |-> 1858,
-   WebOwnNotRestoredReasons |-> 1859,
-   WebNotification |-> 1860,
-   WebNotificationPrototype |-> 1861,
-   WebOwnNotification |-> 1862,
-   WebOES_draw_buffers_indexed |-> 1863,
-   WebOES_draw_buffers_indexedPrototype |-> 1864,
-   WebOwnOES_draw_buffers_indexed |-> 1865,
-   WebOES_element_index_uint |-> 1866,
-   WebOES_element_index_uintPrototype |-> 1867,
-   WebOwnOES_element_index_uint |-> 1868,
-   WebOES_fbo_render_mipmap |-> 1869,
-   WebOES_fbo_render_mipmapPrototype |-> 1870,
-   WebOwnOES_fbo_render_mipmap |-> 1871,
-   WebOES_sample_variables |-> 1872,
-   WebOES_sample_variablesPrototype |-> 1873,
-   WebOwnOES_sample_variables |-> 1874,
-   WebOES_shader_multisample_interpolation |-> 1875,
-   WebOES_shader_multisample_interpolationPrototype |-> 1876,
-   WebOwnOES_shader_multisample_interpolation |-> 1877,
-   WebOES_standard_derivatives |-> 1878,
-   WebOES_standard_derivativesPrototype |-> 1879,
-   WebOwnOES_standard_derivatives |-> 1880,
-   WebOES_texture_float |-> 1881,
-   WebOES_texture_floatPrototype |-> 1882,
-   WebOwnOES_texture_float |-> 1883,
-   WebOES_texture_float_linear |-> 1884,
-   WebOES_texture_float_linearPrototype |-> 1885,
-   WebOwnOES_texture_float_linear |-> 1886,
-   WebOES_texture_half_float |-> 1887,
-   WebOES_texture_half_floatPrototype |-> 1888,
-   WebOwnOES_texture_half_float |-> 1889,
-   WebOES_texture_half_float_linear |-> 1890,
-   WebOES_texture_half_float_linearPrototype |-> 1891,
-   WebOwnOES_texture_half_float_linear |-> 1892,
-   WebOES_vertex_array_object |-> 1893,
-   WebOES_vertex_array_objectPrototype |-> 1894,
-   WebOwnOES_vertex_array_object |-> 1895,
-   WebOTPCredential |-> 1896,
-   WebOTPCredentialPrototype |-> 1897,
-   WebOwnOTPCredential |-> 1898,
-   WebOVR_multiview2 |-> 1899,
-   WebOVR_multiview2Prototype |-> 1900,
-   WebOwnOVR_multiview2 |-> 1901,
-   WebObservable |-> 1902,
-   WebObservablePrototype |-> 1903,
-   WebOwnObservable |-> 1904,
-   WebOfflineAudioCompletionEvent |-> 1905,
-   WebOfflineAudioCompletionEventPrototype |-> 1906,
-   WebOwnOfflineAudioCompletionEvent |-> 1907,
-   WebOfflineAudioContext |-> 1908,
-   WebOfflineAudioContextPrototype |-> 1909,
-   WebOwnOfflineAudioContext |-> 1910,
-   WebOffscreenCanvas |-> 1911,
-   WebOffscreenCanvasPrototype |-> 1912,
-   WebOwnOffscreenCanvas |-> 1913,
-   WebOffscreenCanvasRenderingContext2D |-> 1914,
-   WebOffscreenCanvasRenderingContext2DPrototype |-> 1915,
-   WebOwnOffscreenCanvasRenderingContext2D |-> 1916,
-   WebOrigin |-> 1917,
-   WebOriginPrototype |-> 1918,
-   WebOwnOrigin |-> 1919,
-   WebOscillatorNode |-> 1920,
-   WebOscillatorNodePrototype |-> 1921,
-   WebOwnOscillatorNode |-> 1922,
-   WebOverconstrainedError |-> 1923,
-   WebOverconstrainedErrorPrototype |-> 1924,
-   WebOwnOverconstrainedError |-> 1925,
-   WebOverscrollEvent |-> 1926,
-   WebOverscrollEventPrototype |-> 1927,
-   WebOwnOverscrollEvent |-> 1928,
-   WebPageRevealEvent |-> 1929,
-   WebPageRevealEventPrototype |-> 1930,
-   WebOwnPageRevealEvent |-> 1931,
-   WebPageSwapEvent |-> 1932,
-   WebPageSwapEventPrototype |-> 1933,
-   WebOwnPageSwapEvent |-> 1934,
-   WebPageTransitionEvent |-> 1935,
-   WebPageTransitionEventPrototype |-> 1936,
-   WebOwnPageTransitionEvent |-> 1937,
-   WebPannerNode |-> 1938,
-   WebPannerNodePrototype |-> 1939,
-   WebOwnPannerNode |-> 1940,
-   WebPasswordCredential |-> 1941,
-   WebPasswordCredentialPrototype |-> 1942,
-   WebOwnPasswordCredential |-> 1943,
-   WebPath2D |-> 1944,
-   WebPath2DPrototype |-> 1945,
-   WebOwnPath2D |-> 1946,
-   WebPaymentManager |-> 1947,
-   WebPaymentManagerPrototype |-> 1948,
-   WebOwnPaymentManager |-> 1949,
-   WebPaymentRequestUpdateEvent |-> 1950,
-   WebPaymentRequestUpdateEventPrototype |-> 1951,
-   WebOwnPaymentRequestUpdateEvent |-> 1952,
-   WebPaymentMethodChangeEvent |-> 1953,
-   WebPaymentMethodChangeEventPrototype |-> 1954,
-   WebOwnPaymentMethodChangeEvent |-> 1955,
-   WebPaymentRequest |-> 1956,
-   WebPaymentRequestPrototype |-> 1957,
-   WebOwnPaymentRequest |-> 1958,
-   WebPaymentResponse |-> 1959,
-   WebPaymentResponsePrototype |-> 1960,
-   WebOwnPaymentResponse |-> 1961,
-   WebPerformance |-> 1962,
-   WebPerformancePrototype |-> 1963,
-   WebOwnPerformance |-> 1964,
-   WebPerformanceContainerTiming |-> 1965,
-   WebPerformanceContainerTimingPrototype |-> 1966,
-   WebOwnPerformanceContainerTiming |-> 1967,
-   WebPerformanceElementTiming |-> 1968,
-   WebPerformanceElementTimingPrototype |-> 1969,
-   WebOwnPerformanceElementTiming |-> 1970,
-   WebPerformanceEventTiming |-> 1971,
-   WebPerformanceEventTimingPrototype |-> 1972,
-   WebOwnPerformanceEventTiming |-> 1973,
-   WebPerformanceLongAnimationFrameTiming |-> 1974,
-   WebPerformanceLongAnimationFrameTimingPrototype |-> 1975,
-   WebOwnPerformanceLongAnimationFrameTiming |-> 1976,
-   WebPerformanceLongTaskTiming |-> 1977,
-   WebPerformanceLongTaskTimingPrototype |-> 1978,
-   WebOwnPerformanceLongTaskTiming |-> 1979,
-   WebPerformanceMark |-> 1980,
-   WebPerformanceMarkPrototype |-> 1981,
-   WebOwnPerformanceMark |-> 1982,
-   WebPerformanceMeasure |-> 1983,
-   WebPerformanceMeasurePrototype |-> 1984,
-   WebOwnPerformanceMeasure |-> 1985,
-   WebPerformanceNavigation |-> 1986,
-   WebPerformanceNavigationPrototype |-> 1987,
-   WebOwnPerformanceNavigation |-> 1988,
-   WebPerformanceResourceTiming |-> 1989,
-   WebPerformanceResourceTimingPrototype |-> 1990,
-   WebOwnPerformanceResourceTiming |-> 1991,
-   WebPerformanceNavigationTiming |-> 1992,
-   WebPerformanceNavigationTimingPrototype |-> 1993,
-   WebOwnPerformanceNavigationTiming |-> 1994,
-   WebPerformanceObserver |-> 1995,
-   WebPerformanceObserverPrototype |-> 1996,
-   WebOwnPerformanceObserver |-> 1997,
-   WebPerformanceObserverEntryList |-> 1998,
-   WebPerformanceObserverEntryListPrototype |-> 1999,
-   WebOwnPerformanceObserverEntryList |-> 2000,
-   WebPerformancePaintTiming |-> 2001,
-   WebPerformancePaintTimingPrototype |-> 2002,
-   WebOwnPerformancePaintTiming |-> 2003,
-   WebPerformanceScriptTiming |-> 2004,
-   WebPerformanceScriptTimingPrototype |-> 2005,
-   WebOwnPerformanceScriptTiming |-> 2006,
-   WebPerformanceServerTiming |-> 2007,
-   WebPerformanceServerTimingPrototype |-> 2008,
-   WebOwnPerformanceServerTiming |-> 2009,
-   WebPerformanceSoftNavigation |-> 2010,
-   WebPerformanceSoftNavigationPrototype |-> 2011,
-   WebOwnPerformanceSoftNavigation |-> 2012,
-   WebPerformanceTiming |-> 2013,
-   WebPerformanceTimingPrototype |-> 2014,
-   WebOwnPerformanceTiming |-> 2015,
-   WebPerformanceTimingConfidence |-> 2016,
-   WebPerformanceTimingConfidencePrototype |-> 2017,
-   WebOwnPerformanceTimingConfidence |-> 2018,
-   WebPeriodicSyncManager |-> 2019,
-   WebPeriodicSyncManagerPrototype |-> 2020,
-   WebOwnPeriodicSyncManager |-> 2021,
-   WebPeriodicWave |-> 2022,
-   WebPeriodicWavePrototype |-> 2023,
-   WebOwnPeriodicWave |-> 2024,
-   WebPermissions |-> 2025,
-   WebPermissionsPrototype |-> 2026,
-   WebOwnPermissions |-> 2027,
-   WebPermissionsPolicy |-> 2028,
-   WebPermissionsPolicyPrototype |-> 2029,
-   WebOwnPermissionsPolicy |-> 2030,
-   WebPictureInPictureEvent |-> 2031,
-   WebPictureInPictureEventPrototype |-> 2032,
-   WebOwnPictureInPictureEvent |-> 2033,
-   WebPictureInPictureWindow |-> 2034,
-   WebPictureInPictureWindowPrototype |-> 2035,
-   WebOwnPictureInPictureWindow |-> 2036,
-   WebPlugin |-> 2037,
-   WebPluginPrototype |-> 2038,
-   WebOwnPlugin |-> 2039,
-   WebPluginArray |-> 2040,
-   WebPluginArrayPrototype |-> 2041,
-   WebOwnPluginArray |-> 2042,
-   WebPointerEvent |-> 2043,
-   WebPointerEventPrototype |-> 2044,
-   WebOwnPointerEvent |-> 2045,
-   WebPointerTimeline |-> 2046,
-   WebPointerTimelinePrototype |-> 2047,
-   WebOwnPointerTimeline |-> 2048,
-   WebPopStateEvent |-> 2049,
-   WebPopStateEventPrototype |-> 2050,
-   WebOwnPopStateEvent |-> 2051,
-   WebPortalActivateEvent |-> 2052,
-   WebPortalActivateEventPrototype |-> 2053,
-   WebOwnPortalActivateEvent |-> 2054,
-   WebPortalHost |-> 2055,
-   WebPortalHostPrototype |-> 2056,
-   WebOwnPortalHost |-> 2057,
-   WebPreferenceManager |-> 2058,
-   WebPreferenceManagerPrototype |-> 2059,
-   WebOwnPreferenceManager |-> 2060,
-   WebPreferenceObject |-> 2061,
-   WebPreferenceObjectPrototype |-> 2062,
-   WebOwnPreferenceObject |-> 2063,
-   WebPresentation |-> 2064,
-   WebPresentationPrototype |-> 2065,
-   WebOwnPresentation |-> 2066,
-   WebPresentationAvailability |-> 2067,
-   WebPresentationAvailabilityPrototype |-> 2068,
-   WebOwnPresentationAvailability |-> 2069,
-   WebPresentationConnection |-> 2070,
-   WebPresentationConnectionPrototype |-> 2071,
-   WebOwnPresentationConnection |-> 2072,
-   WebPresentationConnectionAvailableEvent |-> 2073,
-   WebPresentationConnectionAvailableEventPrototype |-> 2074,
-   WebOwnPresentationConnectionAvailableEvent |-> 2075,
-   WebPresentationConnectionCloseEvent |-> 2076,
-   WebPresentationConnectionCloseEventPrototype |-> 2077,
-   WebOwnPresentationConnectionCloseEvent |-> 2078,
-   WebPresentationConnectionList |-> 2079,
-   WebPresentationConnectionListPrototype |-> 2080,
-   WebOwnPresentationConnectionList |-> 2081,
-   WebPresentationReceiver |-> 2082,
-   WebPresentationReceiverPrototype |-> 2083,
-   WebOwnPresentationReceiver |-> 2084,
-   WebPresentationRequest |-> 2085,
-   WebPresentationRequestPrototype |-> 2086,
-   WebOwnPresentationRequest |-> 2087,
-   WebPressureObserver |-> 2088,
-   WebPressureObserverPrototype |-> 2089,
-   WebOwnPressureObserver |-> 2090,
-   WebPressureRecord |-> 2091,
-   WebPressureRecordPrototype |-> 2092,
-   WebOwnPressureRecord |-> 2093,
-   WebProcessingInstruction |-> 2094,
-   WebProcessingInstructionPrototype |-> 2095,
-   WebOwnProcessingInstruction |-> 2096,
-   WebProfiler |-> 2097,
-   WebProfilerPrototype |-> 2098,
-   WebOwnProfiler |-> 2099,
-   WebProgressEvent |-> 2100,
-   WebProgressEventPrototype |-> 2101,
-   WebOwnProgressEvent |-> 2102,
-   WebPromiseRejectionEvent |-> 2103,
-   WebPromiseRejectionEventPrototype |-> 2104,
-   WebOwnPromiseRejectionEvent |-> 2105,
-   WebProofreader |-> 2106,
-   WebProofreaderPrototype |-> 2107,
-   WebOwnProofreader |-> 2108,
-   WebProximitySensor |-> 2109,
-   WebProximitySensorPrototype |-> 2110,
-   WebOwnProximitySensor |-> 2111,
-   WebPublicKeyCredential |-> 2112,
-   WebPublicKeyCredentialPrototype |-> 2113,
-   WebOwnPublicKeyCredential |-> 2114,
-   WebPushManager |-> 2115,
-   WebPushManagerPrototype |-> 2116,
-   WebOwnPushManager |-> 2117,
-   WebPushSubscription |-> 2118,
-   WebPushSubscriptionPrototype |-> 2119,
-   WebOwnPushSubscription |-> 2120,
-   WebPushSubscriptionOptions |-> 2121,
-   WebPushSubscriptionOptionsPrototype |-> 2122,
-   WebOwnPushSubscriptionOptions |-> 2123,
-   WebQuotaExceededError |-> 2124,
-   WebQuotaExceededErrorPrototype |-> 2125,
-   WebOwnQuotaExceededError |-> 2126,
-   WebRTCCertificate |-> 2127,
-   WebRTCCertificatePrototype |-> 2128,
-   WebOwnRTCCertificate |-> 2129,
-   WebRTCDTMFSender |-> 2130,
-   WebRTCDTMFSenderPrototype |-> 2131,
-   WebOwnRTCDTMFSender |-> 2132,
-   WebRTCDTMFToneChangeEvent |-> 2133,
-   WebRTCDTMFToneChangeEventPrototype |-> 2134,
-   WebOwnRTCDTMFToneChangeEvent |-> 2135,
-   WebRTCDataChannel |-> 2136,
-   WebRTCDataChannelPrototype |-> 2137,
-   WebOwnRTCDataChannel |-> 2138,
-   WebRTCDataChannelEvent |-> 2139,
-   WebRTCDataChannelEventPrototype |-> 2140,
-   WebOwnRTCDataChannelEvent |-> 2141,
-   WebRTCDtlsTransport |-> 2142,
-   WebRTCDtlsTransportPrototype |-> 2143,
-   WebOwnRTCDtlsTransport |-> 2144,
-   WebRTCEncodedAudioFrame |-> 2145,
-   WebRTCEncodedAudioFramePrototype |-> 2146,
-   WebOwnRTCEncodedAudioFrame |-> 2147,
-   WebRTCEncodedVideoFrame |-> 2148,
-   WebRTCEncodedVideoFramePrototype |-> 2149,
-   WebOwnRTCEncodedVideoFrame |-> 2150,
-   WebRTCError |-> 2151,
-   WebRTCErrorPrototype |-> 2152,
-   WebOwnRTCError |-> 2153,
-   WebRTCErrorEvent |-> 2154,
-   WebRTCErrorEventPrototype |-> 2155,
-   WebOwnRTCErrorEvent |-> 2156,
-   WebRTCIceCandidate |-> 2157,
-   WebRTCIceCandidatePrototype |-> 2158,
-   WebOwnRTCIceCandidate |-> 2159,
-   WebRTCIceCandidatePair |-> 2160,
-   WebRTCIceCandidatePairPrototype |-> 2161,
-   WebOwnRTCIceCandidatePair |-> 2162,
-   WebRTCIceCandidatePairEvent |-> 2163,
-   WebRTCIceCandidatePairEventPrototype |-> 2164,
-   WebOwnRTCIceCandidatePairEvent |-> 2165,
-   WebRTCIceTransport |-> 2166,
-   WebRTCIceTransportPrototype |-> 2167,
-   WebOwnRTCIceTransport |-> 2168,
-   WebRTCIdentityAssertion |-> 2169,
-   WebRTCIdentityAssertionPrototype |-> 2170,
-   WebOwnRTCIdentityAssertion |-> 2171,
-   WebRTCPeerConnection |-> 2172,
-   WebRTCPeerConnectionPrototype |-> 2173,
-   WebOwnRTCPeerConnection |-> 2174,
-   WebRTCPeerConnectionIceErrorEvent |-> 2175,
-   WebRTCPeerConnectionIceErrorEventPrototype |-> 2176,
-   WebOwnRTCPeerConnectionIceErrorEvent |-> 2177,
-   WebRTCPeerConnectionIceEvent |-> 2178,
-   WebRTCPeerConnectionIceEventPrototype |-> 2179,
-   WebOwnRTCPeerConnectionIceEvent |-> 2180,
-   WebRTCRtpReceiver |-> 2181,
-   WebRTCRtpReceiverPrototype |-> 2182,
-   WebOwnRTCRtpReceiver |-> 2183,
-   WebRTCRtpSFrameDecryptor |-> 2184,
-   WebRTCRtpSFrameDecryptorPrototype |-> 2185,
-   WebOwnRTCRtpSFrameDecryptor |-> 2186,
-   WebRTCRtpSFrameEncryptor |-> 2187,
-   WebRTCRtpSFrameEncryptorPrototype |-> 2188,
-   WebOwnRTCRtpSFrameEncryptor |-> 2189,
-   WebRTCRtpScriptTransform |-> 2190,
-   WebRTCRtpScriptTransformPrototype |-> 2191,
-   WebOwnRTCRtpScriptTransform |-> 2192,
-   WebRTCRtpSender |-> 2193,
-   WebRTCRtpSenderPrototype |-> 2194,
-   WebOwnRTCRtpSender |-> 2195,
-   WebRTCRtpTransceiver |-> 2196,
-   WebRTCRtpTransceiverPrototype |-> 2197,
-   WebOwnRTCRtpTransceiver |-> 2198,
-   WebRTCSctpTransport |-> 2199,
-   WebRTCSctpTransportPrototype |-> 2200,
-   WebOwnRTCSctpTransport |-> 2201,
-   WebRTCSessionDescription |-> 2202,
-   WebRTCSessionDescriptionPrototype |-> 2203,
-   WebOwnRTCSessionDescription |-> 2204,
-   WebRTCStatsReport |-> 2205,
-   WebRTCStatsReportPrototype |-> 2206,
-   WebOwnRTCStatsReport |-> 2207,
-   WebRTCTrackEvent |-> 2208,
-   WebRTCTrackEventPrototype |-> 2209,
-   WebOwnRTCTrackEvent |-> 2210,
-   WebRadioNodeList |-> 2211,
-   WebRadioNodeListPrototype |-> 2212,
-   WebOwnRadioNodeList |-> 2213,
-   WebRange |-> 2214,
-   WebRangePrototype |-> 2215,
-   WebOwnRange |-> 2216,
-   WebReadableByteStreamController |-> 2217,
-   WebReadableByteStreamControllerPrototype |-> 2218,
-   WebOwnReadableByteStreamController |-> 2219,
-   WebReadableStream |-> 2220,
-   WebReadableStreamPrototype |-> 2221,
-   WebOwnReadableStream |-> 2222,
-   WebReadableStreamBYOBReader |-> 2223,
-   WebReadableStreamBYOBReaderPrototype |-> 2224,
-   WebOwnReadableStreamBYOBReader |-> 2225,
-   WebReadableStreamBYOBRequest |-> 2226,
-   WebReadableStreamBYOBRequestPrototype |-> 2227,
-   WebOwnReadableStreamBYOBRequest |-> 2228,
-   WebReadableStreamDefaultController |-> 2229,
-   WebReadableStreamDefaultControllerPrototype |-> 2230,
-   WebOwnReadableStreamDefaultController |-> 2231,
-   WebReadableStreamDefaultReader |-> 2232,
-   WebReadableStreamDefaultReaderPrototype |-> 2233,
-   WebOwnReadableStreamDefaultReader |-> 2234,
-   WebRelativeOrientationSensor |-> 2235,
-   WebRelativeOrientationSensorPrototype |-> 2236,
-   WebOwnRelativeOrientationSensor |-> 2237,
-   WebRemotePlayback |-> 2238,
-   WebRemotePlaybackPrototype |-> 2239,
-   WebOwnRemotePlayback |-> 2240,
-   WebReportingObserver |-> 2241,
-   WebReportingObserverPrototype |-> 2242,
-   WebOwnReportingObserver |-> 2243,
-   WebRequest |-> 2244,
-   WebRequestPrototype |-> 2245,
-   WebOwnRequest |-> 2246,
-   WebResizeObserver |-> 2247,
-   WebResizeObserverPrototype |-> 2248,
-   WebOwnResizeObserver |-> 2249,
-   WebResizeObserverEntry |-> 2250,
-   WebResizeObserverEntryPrototype |-> 2251,
-   WebOwnResizeObserverEntry |-> 2252,
-   WebResizeObserverSize |-> 2253,
-   WebResizeObserverSizePrototype |-> 2254,
-   WebOwnResizeObserverSize |-> 2255,
-   WebResponse |-> 2256,
-   WebResponsePrototype |-> 2257,
-   WebOwnResponse |-> 2258,
-   WebRestrictionTarget |-> 2259,
-   WebRestrictionTargetPrototype |-> 2260,
-   WebOwnRestrictionTarget |-> 2261,
-   WebRewriter |-> 2262,
-   WebRewriterPrototype |-> 2263,
-   WebOwnRewriter |-> 2264,
-   WebSFrameDecryptorStream |-> 2265,
-   WebSFrameDecryptorStreamPrototype |-> 2266,
-   WebOwnSFrameDecryptorStream |-> 2267,
-   WebSFrameEncryptorStream |-> 2268,
-   WebSFrameEncryptorStreamPrototype |-> 2269,
-   WebOwnSFrameEncryptorStream |-> 2270,
-   WebSFrameTransformErrorEvent |-> 2271,
-   WebSFrameTransformErrorEventPrototype |-> 2272,
-   WebOwnSFrameTransformErrorEvent |-> 2273,
-   WebSVGElement |-> 2274,
-   WebSVGElementPrototype |-> 2275,
-   WebOwnSVGElement |-> 2276,
-   WebSVGGraphicsElement |-> 2277,
-   WebSVGGraphicsElementPrototype |-> 2278,
-   WebOwnSVGGraphicsElement |-> 2279,
-   WebSVGAElement |-> 2280,
-   WebSVGAElementPrototype |-> 2281,
-   WebOwnSVGAElement |-> 2282,
-   WebSVGAngle |-> 2283,
-   WebSVGAnglePrototype |-> 2284,
-   WebOwnSVGAngle |-> 2285,
-   WebSVGAnimationElement |-> 2286,
-   WebSVGAnimationElementPrototype |-> 2287,
-   WebOwnSVGAnimationElement |-> 2288,
-   WebSVGAnimateElement |-> 2289,
-   WebSVGAnimateElementPrototype |-> 2290,
-   WebOwnSVGAnimateElement |-> 2291,
-   WebSVGAnimateMotionElement |-> 2292,
-   WebSVGAnimateMotionElementPrototype |-> 2293,
-   WebOwnSVGAnimateMotionElement |-> 2294,
-   WebSVGAnimateTransformElement |-> 2295,
-   WebSVGAnimateTransformElementPrototype |-> 2296,
-   WebOwnSVGAnimateTransformElement |-> 2297,
-   WebSVGAnimatedAngle |-> 2298,
-   WebSVGAnimatedAnglePrototype |-> 2299,
-   WebOwnSVGAnimatedAngle |-> 2300,
-   WebSVGAnimatedBoolean |-> 2301,
-   WebSVGAnimatedBooleanPrototype |-> 2302,
-   WebOwnSVGAnimatedBoolean |-> 2303,
-   WebSVGAnimatedEnumeration |-> 2304,
-   WebSVGAnimatedEnumerationPrototype |-> 2305,
-   WebOwnSVGAnimatedEnumeration |-> 2306,
-   WebSVGAnimatedInteger |-> 2307,
-   WebSVGAnimatedIntegerPrototype |-> 2308,
-   WebOwnSVGAnimatedInteger |-> 2309,
-   WebSVGAnimatedLength |-> 2310,
-   WebSVGAnimatedLengthPrototype |-> 2311,
-   WebOwnSVGAnimatedLength |-> 2312,
-   WebSVGAnimatedLengthList |-> 2313,
-   WebSVGAnimatedLengthListPrototype |-> 2314,
-   WebOwnSVGAnimatedLengthList |-> 2315,
-   WebSVGAnimatedNumber |-> 2316,
-   WebSVGAnimatedNumberPrototype |-> 2317,
-   WebOwnSVGAnimatedNumber |-> 2318,
-   WebSVGAnimatedNumberList |-> 2319,
-   WebSVGAnimatedNumberListPrototype |-> 2320,
-   WebOwnSVGAnimatedNumberList |-> 2321,
-   WebSVGAnimatedPreserveAspectRatio |-> 2322,
-   WebSVGAnimatedPreserveAspectRatioPrototype |-> 2323,
-   WebOwnSVGAnimatedPreserveAspectRatio |-> 2324,
-   WebSVGAnimatedRect |-> 2325,
-   WebSVGAnimatedRectPrototype |-> 2326,
-   WebOwnSVGAnimatedRect |-> 2327,
-   WebSVGAnimatedString |-> 2328,
-   WebSVGAnimatedStringPrototype |-> 2329,
-   WebOwnSVGAnimatedString |-> 2330,
-   WebSVGAnimatedTransformList |-> 2331,
-   WebSVGAnimatedTransformListPrototype |-> 2332,
-   WebOwnSVGAnimatedTransformList |-> 2333,
-   WebSVGGeometryElement |-> 2334,
-   WebSVGGeometryElementPrototype |-> 2335,
-   WebOwnSVGGeometryElement |-> 2336,
-   WebSVGCircleElement |-> 2337,
-   WebSVGCircleElementPrototype |-> 2338,
-   WebOwnSVGCircleElement |-> 2339,
-   WebSVGClipPathElement |-> 2340,
-   WebSVGClipPathElementPrototype |-> 2341,
-   WebOwnSVGClipPathElement |-> 2342,
-   WebSVGComponentTransferFunctionElement |-> 2343,
-   WebSVGComponentTransferFunctionElementPrototype |-> 2344,
-   WebOwnSVGComponentTransferFunctionElement |-> 2345,
-   WebSVGDefsElement |-> 2346,
-   WebSVGDefsElementPrototype |-> 2347,
-   WebOwnSVGDefsElement |-> 2348,
-   WebSVGDescElement |-> 2349,
-   WebSVGDescElementPrototype |-> 2350,
-   WebOwnSVGDescElement |-> 2351,
-   WebSVGEllipseElement |-> 2352,
-   WebSVGEllipseElementPrototype |-> 2353,
-   WebOwnSVGEllipseElement |-> 2354,
-   WebSVGFEBlendElement |-> 2355,
-   WebSVGFEBlendElementPrototype |-> 2356,
-   WebOwnSVGFEBlendElement |-> 2357,
-   WebSVGFEColorMatrixElement |-> 2358,
-   WebSVGFEColorMatrixElementPrototype |-> 2359,
-   WebOwnSVGFEColorMatrixElement |-> 2360,
-   WebSVGFEComponentTransferElement |-> 2361,
-   WebSVGFEComponentTransferElementPrototype |-> 2362,
-   WebOwnSVGFEComponentTransferElement |-> 2363,
-   WebSVGFECompositeElement |-> 2364,
-   WebSVGFECompositeElementPrototype |-> 2365,
-   WebOwnSVGFECompositeElement |-> 2366,
-   WebSVGFEConvolveMatrixElement |-> 2367,
-   WebSVGFEConvolveMatrixElementPrototype |-> 2368,
-   WebOwnSVGFEConvolveMatrixElement |-> 2369,
-   WebSVGFEDiffuseLightingElement |-> 2370,
-   WebSVGFEDiffuseLightingElementPrototype |-> 2371,
-   WebOwnSVGFEDiffuseLightingElement |-> 2372,
-   WebSVGFEDisplacementMapElement |-> 2373,
-   WebSVGFEDisplacementMapElementPrototype |-> 2374,
-   WebOwnSVGFEDisplacementMapElement |-> 2375,
-   WebSVGFEDistantLightElement |-> 2376,
-   WebSVGFEDistantLightElementPrototype |-> 2377,
-   WebOwnSVGFEDistantLightElement |-> 2378,
-   WebSVGFEDropShadowElement |-> 2379,
-   WebSVGFEDropShadowElementPrototype |-> 2380,
-   WebOwnSVGFEDropShadowElement |-> 2381,
-   WebSVGFEFloodElement |-> 2382,
-   WebSVGFEFloodElementPrototype |-> 2383,
-   WebOwnSVGFEFloodElement |-> 2384,
-   WebSVGFEFuncAElement |-> 2385,
-   WebSVGFEFuncAElementPrototype |-> 2386,
-   WebOwnSVGFEFuncAElement |-> 2387,
-   WebSVGFEFuncBElement |-> 2388,
-   WebSVGFEFuncBElementPrototype |-> 2389,
-   WebOwnSVGFEFuncBElement |-> 2390,
-   WebSVGFEFuncGElement |-> 2391,
-   WebSVGFEFuncGElementPrototype |-> 2392,
-   WebOwnSVGFEFuncGElement |-> 2393,
-   WebSVGFEFuncRElement |-> 2394,
-   WebSVGFEFuncRElementPrototype |-> 2395,
-   WebOwnSVGFEFuncRElement |-> 2396,
-   WebSVGFEGaussianBlurElement |-> 2397,
-   WebSVGFEGaussianBlurElementPrototype |-> 2398,
-   WebOwnSVGFEGaussianBlurElement |-> 2399,
-   WebSVGFEImageElement |-> 2400,
-   WebSVGFEImageElementPrototype |-> 2401,
-   WebOwnSVGFEImageElement |-> 2402,
-   WebSVGFEMergeElement |-> 2403,
-   WebSVGFEMergeElementPrototype |-> 2404,
-   WebOwnSVGFEMergeElement |-> 2405,
-   WebSVGFEMergeNodeElement |-> 2406,
-   WebSVGFEMergeNodeElementPrototype |-> 2407,
-   WebOwnSVGFEMergeNodeElement |-> 2408,
-   WebSVGFEMorphologyElement |-> 2409,
-   WebSVGFEMorphologyElementPrototype |-> 2410,
-   WebOwnSVGFEMorphologyElement |-> 2411,
-   WebSVGFEOffsetElement |-> 2412,
-   WebSVGFEOffsetElementPrototype |-> 2413,
-   WebOwnSVGFEOffsetElement |-> 2414,
-   WebSVGFEPointLightElement |-> 2415,
-   WebSVGFEPointLightElementPrototype |-> 2416,
-   WebOwnSVGFEPointLightElement |-> 2417,
-   WebSVGFESpecularLightingElement |-> 2418,
-   WebSVGFESpecularLightingElementPrototype |-> 2419,
-   WebOwnSVGFESpecularLightingElement |-> 2420,
-   WebSVGFESpotLightElement |-> 2421,
-   WebSVGFESpotLightElementPrototype |-> 2422,
-   WebOwnSVGFESpotLightElement |-> 2423,
-   WebSVGFETileElement |-> 2424,
-   WebSVGFETileElementPrototype |-> 2425,
-   WebOwnSVGFETileElement |-> 2426,
-   WebSVGFETurbulenceElement |-> 2427,
-   WebSVGFETurbulenceElementPrototype |-> 2428,
-   WebOwnSVGFETurbulenceElement |-> 2429,
-   WebSVGFilterElement |-> 2430,
-   WebSVGFilterElementPrototype |-> 2431,
-   WebOwnSVGFilterElement |-> 2432,
-   WebSVGForeignObjectElement |-> 2433,
-   WebSVGForeignObjectElementPrototype |-> 2434,
-   WebOwnSVGForeignObjectElement |-> 2435,
-   WebSVGGElement |-> 2436,
-   WebSVGGElementPrototype |-> 2437,
-   WebOwnSVGGElement |-> 2438,
-   WebSVGGradientElement |-> 2439,
-   WebSVGGradientElementPrototype |-> 2440,
-   WebOwnSVGGradientElement |-> 2441,
-   WebSVGImageElement |-> 2442,
-   WebSVGImageElementPrototype |-> 2443,
-   WebOwnSVGImageElement |-> 2444,
-   WebSVGLength |-> 2445,
-   WebSVGLengthPrototype |-> 2446,
-   WebOwnSVGLength |-> 2447,
-   WebSVGLengthList |-> 2448,
-   WebSVGLengthListPrototype |-> 2449,
-   WebOwnSVGLengthList |-> 2450,
-   WebSVGLineElement |-> 2451,
-   WebSVGLineElementPrototype |-> 2452,
-   WebOwnSVGLineElement |-> 2453,
-   WebSVGLinearGradientElement |-> 2454,
-   WebSVGLinearGradientElementPrototype |-> 2455,
-   WebOwnSVGLinearGradientElement |-> 2456,
-   WebSVGMPathElement |-> 2457,
-   WebSVGMPathElementPrototype |-> 2458,
-   WebOwnSVGMPathElement |-> 2459,
-   WebSVGMarkerElement |-> 2460,
-   WebSVGMarkerElementPrototype |-> 2461,
-   WebOwnSVGMarkerElement |-> 2462,
-   WebSVGMaskElement |-> 2463,
-   WebSVGMaskElementPrototype |-> 2464,
-   WebOwnSVGMaskElement |-> 2465,
-   WebSVGMetadataElement |-> 2466,
-   WebSVGMetadataElementPrototype |-> 2467,
-   WebOwnSVGMetadataElement |-> 2468,
-   WebSVGNumber |-> 2469,
-   WebSVGNumberPrototype |-> 2470,
-   WebOwnSVGNumber |-> 2471,
-   WebSVGNumberList |-> 2472,
-   WebSVGNumberListPrototype |-> 2473,
-   WebOwnSVGNumberList |-> 2474,
-   WebSVGPathElement |-> 2475,
-   WebSVGPathElementPrototype |-> 2476,
-   WebOwnSVGPathElement |-> 2477,
-   WebSVGPathSegment |-> 2478,
-   WebSVGPathSegmentPrototype |-> 2479,
-   WebOwnSVGPathSegment |-> 2480,
-   WebSVGPatternElement |-> 2481,
-   WebSVGPatternElementPrototype |-> 2482,
-   WebOwnSVGPatternElement |-> 2483,
-   WebSVGPointList |-> 2484,
-   WebSVGPointListPrototype |-> 2485,
-   WebOwnSVGPointList |-> 2486,
-   WebSVGPolygonElement |-> 2487,
-   WebSVGPolygonElementPrototype |-> 2488,
-   WebOwnSVGPolygonElement |-> 2489,
-   WebSVGPolylineElement |-> 2490,
-   WebSVGPolylineElementPrototype |-> 2491,
-   WebOwnSVGPolylineElement |-> 2492,
-   WebSVGPreserveAspectRatio |-> 2493,
-   WebSVGPreserveAspectRatioPrototype |-> 2494,
-   WebOwnSVGPreserveAspectRatio |-> 2495,
-   WebSVGRadialGradientElement |-> 2496,
-   WebSVGRadialGradientElementPrototype |-> 2497,
-   WebOwnSVGRadialGradientElement |-> 2498,
-   WebSVGRectElement |-> 2499,
-   WebSVGRectElementPrototype |-> 2500,
-   WebOwnSVGRectElement |-> 2501,
-   WebSVGSVGElement |-> 2502,
-   WebSVGSVGElementPrototype |-> 2503,
-   WebOwnSVGSVGElement |-> 2504,
-   WebSVGScriptElement |-> 2505,
-   WebSVGScriptElementPrototype |-> 2506,
-   WebOwnSVGScriptElement |-> 2507,
-   WebSVGSetElement |-> 2508,
-   WebSVGSetElementPrototype |-> 2509,
-   WebOwnSVGSetElement |-> 2510,
-   WebSVGStopElement |-> 2511,
-   WebSVGStopElementPrototype |-> 2512,
-   WebOwnSVGStopElement |-> 2513,
-   WebSVGStringList |-> 2514,
-   WebSVGStringListPrototype |-> 2515,
-   WebOwnSVGStringList |-> 2516,
-   WebSVGStyleElement |-> 2517,
-   WebSVGStyleElementPrototype |-> 2518,
-   WebOwnSVGStyleElement |-> 2519,
-   WebSVGSwitchElement |-> 2520,
-   WebSVGSwitchElementPrototype |-> 2521,
-   WebOwnSVGSwitchElement |-> 2522,
-   WebSVGSymbolElement |-> 2523,
-   WebSVGSymbolElementPrototype |-> 2524,
-   WebOwnSVGSymbolElement |-> 2525,
-   WebSVGTextContentElement |-> 2526,
-   WebSVGTextContentElementPrototype |-> 2527,
-   WebOwnSVGTextContentElement |-> 2528,
-   WebSVGTextPositioningElement |-> 2529,
-   WebSVGTextPositioningElementPrototype |-> 2530,
-   WebOwnSVGTextPositioningElement |-> 2531,
-   WebSVGTSpanElement |-> 2532,
-   WebSVGTSpanElementPrototype |-> 2533,
-   WebOwnSVGTSpanElement |-> 2534,
-   WebSVGTextElement |-> 2535,
-   WebSVGTextElementPrototype |-> 2536,
-   WebOwnSVGTextElement |-> 2537,
-   WebSVGTextPathElement |-> 2538,
-   WebSVGTextPathElementPrototype |-> 2539,
-   WebOwnSVGTextPathElement |-> 2540,
-   WebSVGTitleElement |-> 2541,
-   WebSVGTitleElementPrototype |-> 2542,
-   WebOwnSVGTitleElement |-> 2543,
-   WebSVGTransform |-> 2544,
-   WebSVGTransformPrototype |-> 2545,
-   WebOwnSVGTransform |-> 2546,
-   WebSVGTransformList |-> 2547,
-   WebSVGTransformListPrototype |-> 2548,
-   WebOwnSVGTransformList |-> 2549,
-   WebSVGUnitTypes |-> 2550,
-   WebSVGUnitTypesPrototype |-> 2551,
-   WebOwnSVGUnitTypes |-> 2552,
-   WebSVGUseElement |-> 2553,
-   WebSVGUseElementPrototype |-> 2554,
-   WebOwnSVGUseElement |-> 2555,
-   WebSVGViewElement |-> 2556,
-   WebSVGViewElementPrototype |-> 2557,
-   WebOwnSVGViewElement |-> 2558,
-   WebSanitizer |-> 2559,
-   WebSanitizerPrototype |-> 2560,
-   WebOwnSanitizer |-> 2561,
-   WebScheduler |-> 2562,
-   WebSchedulerPrototype |-> 2563,
-   WebOwnScheduler |-> 2564,
-   WebScheduling |-> 2565,
-   WebSchedulingPrototype |-> 2566,
-   WebOwnScheduling |-> 2567,
-   WebScreen |-> 2568,
-   WebScreenPrototype |-> 2569,
-   WebOwnScreen |-> 2570,
-   WebScreenDetailed |-> 2571,
-   WebScreenDetailedPrototype |-> 2572,
-   WebOwnScreenDetailed |-> 2573,
-   WebScreenDetails |-> 2574,
-   WebScreenDetailsPrototype |-> 2575,
-   WebOwnScreenDetails |-> 2576,
-   WebScreenOrientation |-> 2577,
-   WebScreenOrientationPrototype |-> 2578,
-   WebOwnScreenOrientation |-> 2579,
-   WebScriptProcessorNode |-> 2580,
-   WebScriptProcessorNodePrototype |-> 2581,
-   WebOwnScriptProcessorNode |-> 2582,
-   WebScrollTimeline |-> 2583,
-   WebScrollTimelinePrototype |-> 2584,
-   WebOwnScrollTimeline |-> 2585,
-   WebSecurityPolicyViolationEvent |-> 2586,
-   WebSecurityPolicyViolationEventPrototype |-> 2587,
-   WebOwnSecurityPolicyViolationEvent |-> 2588,
-   WebSelection |-> 2589,
-   WebSelectionPrototype |-> 2590,
-   WebOwnSelection |-> 2591,
-   WebSensorErrorEvent |-> 2592,
-   WebSensorErrorEventPrototype |-> 2593,
-   WebOwnSensorErrorEvent |-> 2594,
-   WebSequenceEffect |-> 2595,
-   WebSequenceEffectPrototype |-> 2596,
-   WebOwnSequenceEffect |-> 2597,
-   WebSerial |-> 2598,
-   WebSerialPrototype |-> 2599,
-   WebOwnSerial |-> 2600,
-   WebSerialPort |-> 2601,
-   WebSerialPortPrototype |-> 2602,
-   WebOwnSerialPort |-> 2603,
-   WebServiceWorker |-> 2604,
-   WebServiceWorkerPrototype |-> 2605,
-   WebOwnServiceWorker |-> 2606,
-   WebServiceWorkerContainer |-> 2607,
-   WebServiceWorkerContainerPrototype |-> 2608,
-   WebOwnServiceWorkerContainer |-> 2609,
-   WebServiceWorkerRegistration |-> 2610,
-   WebServiceWorkerRegistrationPrototype |-> 2611,
-   WebOwnServiceWorkerRegistration |-> 2612,
-   WebShadowAnimation |-> 2613,
-   WebShadowAnimationPrototype |-> 2614,
-   WebOwnShadowAnimation |-> 2615,
-   WebShadowRoot |-> 2616,
-   WebShadowRootPrototype |-> 2617,
-   WebOwnShadowRoot |-> 2618,
-   WebSnapEvent |-> 2619,
-   WebSnapEventPrototype |-> 2620,
-   WebOwnSnapEvent |-> 2621,
-   WebSourceBufferList |-> 2622,
-   WebSourceBufferListPrototype |-> 2623,
-   WebOwnSourceBufferList |-> 2624,
-   WebSpeechGrammar |-> 2625,
-   WebSpeechGrammarPrototype |-> 2626,
-   WebOwnSpeechGrammar |-> 2627,
-   WebSpeechGrammarList |-> 2628,
-   WebSpeechGrammarListPrototype |-> 2629,
-   WebOwnSpeechGrammarList |-> 2630,
-   WebSpeechRecognition |-> 2631,
-   WebSpeechRecognitionPrototype |-> 2632,
-   WebOwnSpeechRecognition |-> 2633,
-   WebSpeechRecognitionAlternative |-> 2634,
-   WebSpeechRecognitionAlternativePrototype |-> 2635,
-   WebOwnSpeechRecognitionAlternative |-> 2636,
-   WebSpeechRecognitionErrorEvent |-> 2637,
-   WebSpeechRecognitionErrorEventPrototype |-> 2638,
-   WebOwnSpeechRecognitionErrorEvent |-> 2639,
-   WebSpeechRecognitionEvent |-> 2640,
-   WebSpeechRecognitionEventPrototype |-> 2641,
-   WebOwnSpeechRecognitionEvent |-> 2642,
-   WebSpeechRecognitionPhrase |-> 2643,
-   WebSpeechRecognitionPhrasePrototype |-> 2644,
-   WebOwnSpeechRecognitionPhrase |-> 2645,
-   WebSpeechRecognitionResult |-> 2646,
-   WebSpeechRecognitionResultPrototype |-> 2647,
-   WebOwnSpeechRecognitionResult |-> 2648,
-   WebSpeechRecognitionResultList |-> 2649,
-   WebSpeechRecognitionResultListPrototype |-> 2650,
-   WebOwnSpeechRecognitionResultList |-> 2651,
-   WebSpeechSynthesis |-> 2652,
-   WebSpeechSynthesisPrototype |-> 2653,
-   WebOwnSpeechSynthesis |-> 2654,
-   WebSpeechSynthesisEvent |-> 2655,
-   WebSpeechSynthesisEventPrototype |-> 2656,
-   WebOwnSpeechSynthesisEvent |-> 2657,
-   WebSpeechSynthesisErrorEvent |-> 2658,
-   WebSpeechSynthesisErrorEventPrototype |-> 2659,
-   WebOwnSpeechSynthesisErrorEvent |-> 2660,
-   WebSpeechSynthesisUtterance |-> 2661,
-   WebSpeechSynthesisUtterancePrototype |-> 2662,
-   WebOwnSpeechSynthesisUtterance |-> 2663,
-   WebSpeechSynthesisVoice |-> 2664,
-   WebSpeechSynthesisVoicePrototype |-> 2665,
-   WebOwnSpeechSynthesisVoice |-> 2666,
-   WebStaticRange |-> 2667,
-   WebStaticRangePrototype |-> 2668,
-   WebOwnStaticRange |-> 2669,
-   WebStereoPannerNode |-> 2670,
-   WebStereoPannerNodePrototype |-> 2671,
-   WebOwnStereoPannerNode |-> 2672,
-   WebStorage |-> 2673,
-   WebStoragePrototype |-> 2674,
-   WebOwnStorage |-> 2675,
-   WebStorageAccessHandle |-> 2676,
-   WebStorageAccessHandlePrototype |-> 2677,
-   WebOwnStorageAccessHandle |-> 2678,
-   WebStorageBucket |-> 2679,
-   WebStorageBucketPrototype |-> 2680,
-   WebOwnStorageBucket |-> 2681,
-   WebStorageBucketManager |-> 2682,
-   WebStorageBucketManagerPrototype |-> 2683,
-   WebOwnStorageBucketManager |-> 2684,
-   WebStorageEvent |-> 2685,
-   WebStorageEventPrototype |-> 2686,
-   WebOwnStorageEvent |-> 2687,
-   WebStorageManager |-> 2688,
-   WebStorageManagerPrototype |-> 2689,
-   WebOwnStorageManager |-> 2690,
-   WebStylePropertyMapReadOnly |-> 2691,
-   WebStylePropertyMapReadOnlyPrototype |-> 2692,
-   WebOwnStylePropertyMapReadOnly |-> 2693,
-   WebStylePropertyMap |-> 2694,
-   WebStylePropertyMapPrototype |-> 2695,
-   WebOwnStylePropertyMap |-> 2696,
-   WebStyleSheetList |-> 2697,
-   WebStyleSheetListPrototype |-> 2698,
-   WebOwnStyleSheetList |-> 2699,
-   WebSubmitEvent |-> 2700,
-   WebSubmitEventPrototype |-> 2701,
-   WebOwnSubmitEvent |-> 2702,
-   WebSubscriber |-> 2703,
-   WebSubscriberPrototype |-> 2704,
-   WebOwnSubscriber |-> 2705,
-   WebSubtleCrypto |-> 2706,
-   WebSubtleCryptoPrototype |-> 2707,
-   WebOwnSubtleCrypto |-> 2708,
-   WebSummarizer |-> 2709,
-   WebSummarizerPrototype |-> 2710,
-   WebOwnSummarizer |-> 2711,
-   WebSyncManager |-> 2712,
-   WebSyncManagerPrototype |-> 2713,
-   WebOwnSyncManager |-> 2714,
-   WebTable |-> 2715,
-   WebTablePrototype |-> 2716,
-   WebOwnTable |-> 2717,
-   WebTag |-> 2718,
-   WebTagPrototype |-> 2719,
-   WebOwnTag |-> 2720,
-   WebTaskAttributionTiming |-> 2721,
-   WebTaskAttributionTimingPrototype |-> 2722,
-   WebOwnTaskAttributionTiming |-> 2723,
-   WebTaskController |-> 2724,
-   WebTaskControllerPrototype |-> 2725,
-   WebOwnTaskController |-> 2726,
-   WebTaskPriorityChangeEvent |-> 2727,
-   WebTaskPriorityChangeEventPrototype |-> 2728,
-   WebOwnTaskPriorityChangeEvent |-> 2729,
-   WebTaskSignal |-> 2730,
-   WebTaskSignalPrototype |-> 2731,
-   WebOwnTaskSignal |-> 2732,
-   WebTextDecoder |-> 2733,
-   WebTextDecoderPrototype |-> 2734,
-   WebOwnTextDecoder |-> 2735,
-   WebTextDecoderStream |-> 2736,
-   WebTextDecoderStreamPrototype |-> 2737,
-   WebOwnTextDecoderStream |-> 2738,
-   WebTextDetector |-> 2739,
-   WebTextDetectorPrototype |-> 2740,
-   WebOwnTextDetector |-> 2741,
-   WebTextEncoder |-> 2742,
-   WebTextEncoderPrototype |-> 2743,
-   WebOwnTextEncoder |-> 2744,
-   WebTextEncoderStream |-> 2745,
-   WebTextEncoderStreamPrototype |-> 2746,
-   WebOwnTextEncoderStream |-> 2747,
-   WebTextEvent |-> 2748,
-   WebTextEventPrototype |-> 2749,
-   WebOwnTextEvent |-> 2750,
-   WebTextFormat |-> 2751,
-   WebTextFormatPrototype |-> 2752,
-   WebOwnTextFormat |-> 2753,
-   WebTextFormatUpdateEvent |-> 2754,
-   WebTextFormatUpdateEventPrototype |-> 2755,
-   WebOwnTextFormatUpdateEvent |-> 2756,
-   WebTextMetrics |-> 2757,
-   WebTextMetricsPrototype |-> 2758,
-   WebOwnTextMetrics |-> 2759,
-   WebTextTrack |-> 2760,
-   WebTextTrackPrototype |-> 2761,
-   WebOwnTextTrack |-> 2762,
-   WebTextTrackCueList |-> 2763,
-   WebTextTrackCueListPrototype |-> 2764,
-   WebOwnTextTrackCueList |-> 2765,
-   WebTextTrackList |-> 2766,
-   WebTextTrackListPrototype |-> 2767,
-   WebOwnTextTrackList |-> 2768,
-   WebTextUpdateEvent |-> 2769,
-   WebTextUpdateEventPrototype |-> 2770,
-   WebOwnTextUpdateEvent |-> 2771,
-   WebTimeEvent |-> 2772,
-   WebTimeEventPrototype |-> 2773,
-   WebOwnTimeEvent |-> 2774,
-   WebTimeRanges |-> 2775,
-   WebTimeRangesPrototype |-> 2776,
-   WebOwnTimeRanges |-> 2777,
-   WebTimelineTriggerRange |-> 2778,
-   WebTimelineTriggerRangePrototype |-> 2779,
-   WebOwnTimelineTriggerRange |-> 2780,
-   WebToggleEvent |-> 2781,
-   WebToggleEventPrototype |-> 2782,
-   WebOwnToggleEvent |-> 2783,
-   WebTool |-> 2784,
-   WebToolPrototype |-> 2785,
-   WebOwnTool |-> 2786,
-   WebToolActivatedEvent |-> 2787,
-   WebToolActivatedEventPrototype |-> 2788,
-   WebOwnToolActivatedEvent |-> 2789,
-   WebToolCancelEvent |-> 2790,
-   WebToolCancelEventPrototype |-> 2791,
-   WebOwnToolCancelEvent |-> 2792,
-   WebToolManager |-> 2793,
-   WebToolManagerPrototype |-> 2794,
-   WebOwnToolManager |-> 2795,
-   WebTouch |-> 2796,
-   WebTouchPrototype |-> 2797,
-   WebOwnTouch |-> 2798,
-   WebTouchEvent |-> 2799,
-   WebTouchEventPrototype |-> 2800,
-   WebOwnTouchEvent |-> 2801,
-   WebTouchList |-> 2802,
-   WebTouchListPrototype |-> 2803,
-   WebOwnTouchList |-> 2804,
-   WebTrackEvent |-> 2805,
-   WebTrackEventPrototype |-> 2806,
-   WebOwnTrackEvent |-> 2807,
-   WebTransformStream |-> 2808,
-   WebTransformStreamPrototype |-> 2809,
-   WebOwnTransformStream |-> 2810,
-   WebTransformStreamDefaultController |-> 2811,
-   WebTransformStreamDefaultControllerPrototype |-> 2812,
-   WebOwnTransformStreamDefaultController |-> 2813,
-   WebTransitionEvent |-> 2814,
-   WebTransitionEventPrototype |-> 2815,
-   WebOwnTransitionEvent |-> 2816,
-   WebTranslator |-> 2817,
-   WebTranslatorPrototype |-> 2818,
-   WebOwnTranslator |-> 2819,
-   WebTreeWalker |-> 2820,
-   WebTreeWalkerPrototype |-> 2821,
-   WebOwnTreeWalker |-> 2822,
-   WebTrustedHTML |-> 2823,
-   WebTrustedHTMLPrototype |-> 2824,
-   WebOwnTrustedHTML |-> 2825,
-   WebTrustedHTMLParserOptions |-> 2826,
-   WebTrustedHTMLParserOptionsPrototype |-> 2827,
-   WebOwnTrustedHTMLParserOptions |-> 2828,
-   WebTrustedScript |-> 2829,
-   WebTrustedScriptPrototype |-> 2830,
-   WebOwnTrustedScript |-> 2831,
-   WebTrustedScriptURL |-> 2832,
-   WebTrustedScriptURLPrototype |-> 2833,
-   WebOwnTrustedScriptURL |-> 2834,
-   WebTrustedTypePolicy |-> 2835,
-   WebTrustedTypePolicyPrototype |-> 2836,
-   WebOwnTrustedTypePolicy |-> 2837,
-   WebTrustedTypePolicyFactory |-> 2838,
-   WebTrustedTypePolicyFactoryPrototype |-> 2839,
-   WebOwnTrustedTypePolicyFactory |-> 2840,
-   WebURL |-> 2841,
-   WebURLPrototype |-> 2842,
-   WebOwnURL |-> 2843,
-   WebURLPattern |-> 2844,
-   WebURLPatternPrototype |-> 2845,
-   WebOwnURLPattern |-> 2846,
-   WebURLSearchParams |-> 2847,
-   WebURLSearchParamsPrototype |-> 2848,
-   WebOwnURLSearchParams |-> 2849,
-   WebUSB |-> 2850,
-   WebUSBPrototype |-> 2851,
-   WebOwnUSB |-> 2852,
-   WebUSBAlternateInterface |-> 2853,
-   WebUSBAlternateInterfacePrototype |-> 2854,
-   WebOwnUSBAlternateInterface |-> 2855,
-   WebUSBConfiguration |-> 2856,
-   WebUSBConfigurationPrototype |-> 2857,
-   WebOwnUSBConfiguration |-> 2858,
-   WebUSBConnectionEvent |-> 2859,
-   WebUSBConnectionEventPrototype |-> 2860,
-   WebOwnUSBConnectionEvent |-> 2861,
-   WebUSBDevice |-> 2862,
-   WebUSBDevicePrototype |-> 2863,
-   WebOwnUSBDevice |-> 2864,
-   WebUSBEndpoint |-> 2865,
-   WebUSBEndpointPrototype |-> 2866,
-   WebOwnUSBEndpoint |-> 2867,
-   WebUSBInTransferResult |-> 2868,
-   WebUSBInTransferResultPrototype |-> 2869,
-   WebOwnUSBInTransferResult |-> 2870,
-   WebUSBInterface |-> 2871,
-   WebUSBInterfacePrototype |-> 2872,
-   WebOwnUSBInterface |-> 2873,
-   WebUSBIsochronousInTransferPacket |-> 2874,
-   WebUSBIsochronousInTransferPacketPrototype |-> 2875,
-   WebOwnUSBIsochronousInTransferPacket |-> 2876,
-   WebUSBIsochronousInTransferResult |-> 2877,
-   WebUSBIsochronousInTransferResultPrototype |-> 2878,
-   WebOwnUSBIsochronousInTransferResult |-> 2879,
-   WebUSBIsochronousOutTransferPacket |-> 2880,
-   WebUSBIsochronousOutTransferPacketPrototype |-> 2881,
-   WebOwnUSBIsochronousOutTransferPacket |-> 2882,
-   WebUSBIsochronousOutTransferResult |-> 2883,
-   WebUSBIsochronousOutTransferResultPrototype |-> 2884,
-   WebOwnUSBIsochronousOutTransferResult |-> 2885,
-   WebUSBOutTransferResult |-> 2886,
-   WebUSBOutTransferResultPrototype |-> 2887,
-   WebOwnUSBOutTransferResult |-> 2888,
-   WebUSBPermissionResult |-> 2889,
-   WebUSBPermissionResultPrototype |-> 2890,
-   WebOwnUSBPermissionResult |-> 2891,
-   WebUncalibratedMagnetometer |-> 2892,
-   WebUncalibratedMagnetometerPrototype |-> 2893,
-   WebOwnUncalibratedMagnetometer |-> 2894,
-   WebUserActivation |-> 2895,
-   WebUserActivationPrototype |-> 2896,
-   WebOwnUserActivation |-> 2897,
-   WebVTTCue |-> 2898,
-   WebVTTCuePrototype |-> 2899,
-   WebOwnVTTCue |-> 2900,
-   WebVTTRegion |-> 2901,
-   WebVTTRegionPrototype |-> 2902,
-   WebOwnVTTRegion |-> 2903,
-   WebValidityState |-> 2904,
-   WebValidityStatePrototype |-> 2905,
-   WebOwnValidityState |-> 2906,
-   WebValueEvent |-> 2907,
-   WebValueEventPrototype |-> 2908,
-   WebOwnValueEvent |-> 2909,
-   WebVideoColorSpace |-> 2910,
-   WebVideoColorSpacePrototype |-> 2911,
-   WebOwnVideoColorSpace |-> 2912,
-   WebVideoDecoder |-> 2913,
-   WebVideoDecoderPrototype |-> 2914,
-   WebOwnVideoDecoder |-> 2915,
-   WebVideoEncoder |-> 2916,
-   WebVideoEncoderPrototype |-> 2917,
-   WebOwnVideoEncoder |-> 2918,
-   WebVideoFrame |-> 2919,
-   WebVideoFramePrototype |-> 2920,
-   WebOwnVideoFrame |-> 2921,
-   WebVideoPlaybackQuality |-> 2922,
-   WebVideoPlaybackQualityPrototype |-> 2923,
-   WebOwnVideoPlaybackQuality |-> 2924,
-   WebVideoTrack |-> 2925,
-   WebVideoTrackPrototype |-> 2926,
-   WebOwnVideoTrack |-> 2927,
-   WebVideoTrackList |-> 2928,
-   WebVideoTrackListPrototype |-> 2929,
-   WebOwnVideoTrackList |-> 2930,
-   WebViewTimeline |-> 2931,
-   WebViewTimelinePrototype |-> 2932,
-   WebOwnViewTimeline |-> 2933,
-   WebViewTransition |-> 2934,
-   WebViewTransitionPrototype |-> 2935,
-   WebOwnViewTransition |-> 2936,
-   WebViewTransitionTypeSet |-> 2937,
-   WebViewTransitionTypeSetPrototype |-> 2938,
-   WebOwnViewTransitionTypeSet |-> 2939,
-   WebViewport |-> 2940,
-   WebViewportPrototype |-> 2941,
-   WebOwnViewport |-> 2942,
-   WebVirtualKeyboard |-> 2943,
-   WebVirtualKeyboardPrototype |-> 2944,
-   WebOwnVirtualKeyboard |-> 2945,
-   WebVisibilityStateEntry |-> 2946,
-   WebVisibilityStateEntryPrototype |-> 2947,
-   WebOwnVisibilityStateEntry |-> 2948,
-   WebVisualViewport |-> 2949,
-   WebVisualViewportPrototype |-> 2950,
-   WebOwnVisualViewport |-> 2951,
-   WebWEBGL_blend_equation_advanced_coherent |-> 2952,
-   WebWEBGL_blend_equation_advanced_coherentPrototype |-> 2953,
-   WebOwnWEBGL_blend_equation_advanced_coherent |-> 2954,
-   WebWEBGL_blend_func_extended |-> 2955,
-   WebWEBGL_blend_func_extendedPrototype |-> 2956,
-   WebOwnWEBGL_blend_func_extended |-> 2957,
-   WebWEBGL_clip_cull_distance |-> 2958,
-   WebWEBGL_clip_cull_distancePrototype |-> 2959,
-   WebOwnWEBGL_clip_cull_distance |-> 2960,
-   WebWEBGL_color_buffer_float |-> 2961,
-   WebWEBGL_color_buffer_floatPrototype |-> 2962,
-   WebOwnWEBGL_color_buffer_float |-> 2963,
-   WebWEBGL_compressed_texture_astc |-> 2964,
-   WebWEBGL_compressed_texture_astcPrototype |-> 2965,
-   WebOwnWEBGL_compressed_texture_astc |-> 2966,
-   WebWEBGL_compressed_texture_etc |-> 2967,
-   WebWEBGL_compressed_texture_etcPrototype |-> 2968,
-   WebOwnWEBGL_compressed_texture_etc |-> 2969,
-   WebWEBGL_compressed_texture_etc1 |-> 2970,
-   WebWEBGL_compressed_texture_etc1Prototype |-> 2971,
-   WebOwnWEBGL_compressed_texture_etc1 |-> 2972,
-   WebWEBGL_compressed_texture_pvrtc |-> 2973,
-   WebWEBGL_compressed_texture_pvrtcPrototype |-> 2974,
-   WebOwnWEBGL_compressed_texture_pvrtc |-> 2975,
-   WebWEBGL_compressed_texture_s3tc |-> 2976,
-   WebWEBGL_compressed_texture_s3tcPrototype |-> 2977,
-   WebOwnWEBGL_compressed_texture_s3tc |-> 2978,
-   WebWEBGL_compressed_texture_s3tc_srgb |-> 2979,
-   WebWEBGL_compressed_texture_s3tc_srgbPrototype |-> 2980,
-   WebOwnWEBGL_compressed_texture_s3tc_srgb |-> 2981,
-   WebWEBGL_debug_renderer_info |-> 2982,
-   WebWEBGL_debug_renderer_infoPrototype |-> 2983,
-   WebOwnWEBGL_debug_renderer_info |-> 2984,
-   WebWEBGL_debug_shaders |-> 2985,
-   WebWEBGL_debug_shadersPrototype |-> 2986,
-   WebOwnWEBGL_debug_shaders |-> 2987,
-   WebWEBGL_depth_texture |-> 2988,
-   WebWEBGL_depth_texturePrototype |-> 2989,
-   WebOwnWEBGL_depth_texture |-> 2990,
-   WebWEBGL_draw_buffers |-> 2991,
-   WebWEBGL_draw_buffersPrototype |-> 2992,
-   WebOwnWEBGL_draw_buffers |-> 2993,
-   WebWEBGL_draw_instanced_base_vertex_base_instance |-> 2994,
-   WebWEBGL_draw_instanced_base_vertex_base_instancePrototype |-> 2995,
-   WebOwnWEBGL_draw_instanced_base_vertex_base_instance |-> 2996,
-   WebWEBGL_lose_context |-> 2997,
-   WebWEBGL_lose_contextPrototype |-> 2998,
-   WebOwnWEBGL_lose_context |-> 2999,
-   WebWEBGL_multi_draw |-> 3000,
-   WebWEBGL_multi_drawPrototype |-> 3001,
-   WebOwnWEBGL_multi_draw |-> 3002,
-   WebWEBGL_multi_draw_instanced_base_vertex_base_instance |-> 3003,
-   WebWEBGL_multi_draw_instanced_base_vertex_base_instancePrototype |-> 3004,
-   WebOwnWEBGL_multi_draw_instanced_base_vertex_base_instance |-> 3005,
-   WebWEBGL_polygon_mode |-> 3006,
-   WebWEBGL_polygon_modePrototype |-> 3007,
-   WebOwnWEBGL_polygon_mode |-> 3008,
-   WebWEBGL_provoking_vertex |-> 3009,
-   WebWEBGL_provoking_vertexPrototype |-> 3010,
-   WebOwnWEBGL_provoking_vertex |-> 3011,
-   WebWEBGL_render_shared_exponent |-> 3012,
-   WebWEBGL_render_shared_exponentPrototype |-> 3013,
-   WebOwnWEBGL_render_shared_exponent |-> 3014,
-   WebWEBGL_shader_pixel_local_storage |-> 3015,
-   WebWEBGL_shader_pixel_local_storagePrototype |-> 3016,
-   WebOwnWEBGL_shader_pixel_local_storage |-> 3017,
-   WebWEBGL_stencil_texturing |-> 3018,
-   WebWEBGL_stencil_texturingPrototype |-> 3019,
-   WebOwnWEBGL_stencil_texturing |-> 3020,
-   WebWGSLLanguageFeatures |-> 3021,
-   WebWGSLLanguageFeaturesPrototype |-> 3022,
-   WebOwnWGSLLanguageFeatures |-> 3023,
-   WebWakeLock |-> 3024,
-   WebWakeLockPrototype |-> 3025,
-   WebOwnWakeLock |-> 3026,
-   WebWakeLockSentinel |-> 3027,
-   WebWakeLockSentinelPrototype |-> 3028,
-   WebOwnWakeLockSentinel |-> 3029,
-   WebWaveShaperNode |-> 3030,
-   WebWaveShaperNodePrototype |-> 3031,
-   WebOwnWaveShaperNode |-> 3032,
-   WebWebAssembly |-> 3033,
-   WebWebAssemblyPrototype |-> 3034,
-   WebOwnWebAssembly |-> 3035,
-   WebWebGL2RenderingContext |-> 3036,
-   WebWebGL2RenderingContextPrototype |-> 3037,
-   WebOwnWebGL2RenderingContext |-> 3038,
-   WebWebGLActiveInfo |-> 3039,
-   WebWebGLActiveInfoPrototype |-> 3040,
-   WebOwnWebGLActiveInfo |-> 3041,
-   WebWebGLObject |-> 3042,
-   WebWebGLObjectPrototype |-> 3043,
-   WebOwnWebGLObject |-> 3044,
-   WebWebGLBuffer |-> 3045,
-   WebWebGLBufferPrototype |-> 3046,
-   WebOwnWebGLBuffer |-> 3047,
-   WebWebGLContextEvent |-> 3048,
-   WebWebGLContextEventPrototype |-> 3049,
-   WebOwnWebGLContextEvent |-> 3050,
-   WebWebGLFramebuffer |-> 3051,
-   WebWebGLFramebufferPrototype |-> 3052,
-   WebOwnWebGLFramebuffer |-> 3053,
-   WebWebGLProgram |-> 3054,
-   WebWebGLProgramPrototype |-> 3055,
-   WebOwnWebGLProgram |-> 3056,
-   WebWebGLQuery |-> 3057,
-   WebWebGLQueryPrototype |-> 3058,
-   WebOwnWebGLQuery |-> 3059,
-   WebWebGLRenderbuffer |-> 3060,
-   WebWebGLRenderbufferPrototype |-> 3061,
-   WebOwnWebGLRenderbuffer |-> 3062,
-   WebWebGLRenderingContext |-> 3063,
-   WebWebGLRenderingContextPrototype |-> 3064,
-   WebOwnWebGLRenderingContext |-> 3065,
-   WebWebGLSampler |-> 3066,
-   WebWebGLSamplerPrototype |-> 3067,
-   WebOwnWebGLSampler |-> 3068,
-   WebWebGLShader |-> 3069,
-   WebWebGLShaderPrototype |-> 3070,
-   WebOwnWebGLShader |-> 3071,
-   WebWebGLShaderPrecisionFormat |-> 3072,
-   WebWebGLShaderPrecisionFormatPrototype |-> 3073,
-   WebOwnWebGLShaderPrecisionFormat |-> 3074,
-   WebWebGLSync |-> 3075,
-   WebWebGLSyncPrototype |-> 3076,
-   WebOwnWebGLSync |-> 3077,
-   WebWebGLTexture |-> 3078,
-   WebWebGLTexturePrototype |-> 3079,
-   WebOwnWebGLTexture |-> 3080,
-   WebWebGLTimerQueryEXT |-> 3081,
-   WebWebGLTimerQueryEXTPrototype |-> 3082,
-   WebOwnWebGLTimerQueryEXT |-> 3083,
-   WebWebGLTransformFeedback |-> 3084,
-   WebWebGLTransformFeedbackPrototype |-> 3085,
-   WebOwnWebGLTransformFeedback |-> 3086,
-   WebWebGLUniformLocation |-> 3087,
-   WebWebGLUniformLocationPrototype |-> 3088,
-   WebOwnWebGLUniformLocation |-> 3089,
-   WebWebGLVertexArrayObject |-> 3090,
-   WebWebGLVertexArrayObjectPrototype |-> 3091,
-   WebOwnWebGLVertexArrayObject |-> 3092,
-   WebWebGLVertexArrayObjectOES |-> 3093,
-   WebWebGLVertexArrayObjectOESPrototype |-> 3094,
-   WebOwnWebGLVertexArrayObjectOES |-> 3095,
-   WebWebSocket |-> 3096,
-   WebWebSocketPrototype |-> 3097,
-   WebOwnWebSocket |-> 3098,
-   WebWebTransport |-> 3099,
-   WebWebTransportPrototype |-> 3100,
-   WebOwnWebTransport |-> 3101,
-   WebWebTransportBidirectionalStream |-> 3102,
-   WebWebTransportBidirectionalStreamPrototype |-> 3103,
-   WebOwnWebTransportBidirectionalStream |-> 3104,
-   WebWebTransportDatagramDuplexStream |-> 3105,
-   WebWebTransportDatagramDuplexStreamPrototype |-> 3106,
-   WebOwnWebTransportDatagramDuplexStream |-> 3107,
-   WebWebTransportDatagramsWritable |-> 3108,
-   WebWebTransportDatagramsWritablePrototype |-> 3109,
-   WebOwnWebTransportDatagramsWritable |-> 3110,
-   WebWebTransportError |-> 3111,
-   WebWebTransportErrorPrototype |-> 3112,
-   WebOwnWebTransportError |-> 3113,
-   WebWebTransportReceiveStream |-> 3114,
-   WebWebTransportReceiveStreamPrototype |-> 3115,
-   WebOwnWebTransportReceiveStream |-> 3116,
-   WebWebTransportSendGroup |-> 3117,
-   WebWebTransportSendGroupPrototype |-> 3118,
-   WebOwnWebTransportSendGroup |-> 3119,
-   WebWebTransportSendStream |-> 3120,
-   WebWebTransportSendStreamPrototype |-> 3121,
-   WebOwnWebTransportSendStream |-> 3122,
-   WebWritableStreamDefaultWriter |-> 3123,
-   WebWritableStreamDefaultWriterPrototype |-> 3124,
-   WebOwnWritableStreamDefaultWriter |-> 3125,
-   WebWebTransportWriter |-> 3126,
-   WebWebTransportWriterPrototype |-> 3127,
-   WebOwnWebTransportWriter |-> 3128,
-   WebWheelEvent |-> 3129,
-   WebWheelEventPrototype |-> 3130,
-   WebOwnWheelEvent |-> 3131,
-   WebWindow |-> 3132,
-   WebWindowPrototype |-> 3133,
-   WebOwnWindow |-> 3134,
-   WebWindowControlsOverlay |-> 3135,
-   WebWindowControlsOverlayPrototype |-> 3136,
-   WebOwnWindowControlsOverlay |-> 3137,
-   WebWindowControlsOverlayGeometryChangeEvent |-> 3138,
-   WebWindowControlsOverlayGeometryChangeEventPrototype |-> 3139,
-   WebOwnWindowControlsOverlayGeometryChangeEvent |-> 3140,
-   WebWorkletAnimation |-> 3141,
-   WebWorkletAnimationPrototype |-> 3142,
-   WebOwnWorkletAnimation |-> 3143,
-   WebWritableStreamDefaultController |-> 3144,
-   WebWritableStreamDefaultControllerPrototype |-> 3145,
-   WebOwnWritableStreamDefaultController |-> 3146,
-   WebWriter |-> 3147,
-   WebWriterPrototype |-> 3148,
-   WebOwnWriter |-> 3149,
-   WebXMLDocument |-> 3150,
-   WebXMLDocumentPrototype |-> 3151,
-   WebOwnXMLDocument |-> 3152,
-   WebXMLHttpRequestEventTarget |-> 3153,
-   WebXMLHttpRequestEventTargetPrototype |-> 3154,
-   WebOwnXMLHttpRequestEventTarget |-> 3155,
-   WebXMLHttpRequest |-> 3156,
-   WebXMLHttpRequestPrototype |-> 3157,
-   WebOwnXMLHttpRequest |-> 3158,
-   WebXMLHttpRequestUpload |-> 3159,
-   WebXMLHttpRequestUploadPrototype |-> 3160,
-   WebOwnXMLHttpRequestUpload |-> 3161,
-   WebXMLSerializer |-> 3162,
-   WebXMLSerializerPrototype |-> 3163,
-   WebOwnXMLSerializer |-> 3164,
-   WebXPathEvaluator |-> 3165,
-   WebXPathEvaluatorPrototype |-> 3166,
-   WebOwnXPathEvaluator |-> 3167,
-   WebXPathExpression |-> 3168,
-   WebXPathExpressionPrototype |-> 3169,
-   WebOwnXPathExpression |-> 3170,
-   WebXPathResult |-> 3171,
-   WebXPathResultPrototype |-> 3172,
-   WebOwnXPathResult |-> 3173,
-   WebXRAnchor |-> 3174,
-   WebXRAnchorPrototype |-> 3175,
-   WebOwnXRAnchor |-> 3176,
-   WebXRAnchorSet |-> 3177,
-   WebXRAnchorSetPrototype |-> 3178,
-   WebOwnXRAnchorSet |-> 3179,
-   WebXRBody |-> 3180,
-   WebXRBodyPrototype |-> 3181,
-   WebOwnXRBody |-> 3182,
-   WebXRSpace |-> 3183,
-   WebXRSpacePrototype |-> 3184,
-   WebOwnXRSpace |-> 3185,
-   WebXRBodySpace |-> 3186,
-   WebXRBodySpacePrototype |-> 3187,
-   WebOwnXRBodySpace |-> 3188,
-   WebXRReferenceSpace |-> 3189,
-   WebXRReferenceSpacePrototype |-> 3190,
-   WebOwnXRReferenceSpace |-> 3191,
-   WebXRBoundedReferenceSpace |-> 3192,
-   WebXRBoundedReferenceSpacePrototype |-> 3193,
-   WebOwnXRBoundedReferenceSpace |-> 3194,
-   WebXRDepthInformation |-> 3195,
-   WebXRDepthInformationPrototype |-> 3196,
-   WebOwnXRDepthInformation |-> 3197,
-   WebXRCPUDepthInformation |-> 3198,
-   WebXRCPUDepthInformationPrototype |-> 3199,
-   WebOwnXRCPUDepthInformation |-> 3200,
-   WebXRCamera |-> 3201,
-   WebXRCameraPrototype |-> 3202,
-   WebOwnXRCamera |-> 3203,
-   WebXRLayer |-> 3204,
-   WebXRLayerPrototype |-> 3205,
-   WebOwnXRLayer |-> 3206,
-   WebXRCompositionLayer |-> 3207,
-   WebXRCompositionLayerPrototype |-> 3208,
-   WebOwnXRCompositionLayer |-> 3209,
-   WebXRCubeLayer |-> 3210,
-   WebXRCubeLayerPrototype |-> 3211,
-   WebOwnXRCubeLayer |-> 3212,
-   WebXRCylinderLayer |-> 3213,
-   WebXRCylinderLayerPrototype |-> 3214,
-   WebOwnXRCylinderLayer |-> 3215,
-   WebXREquirectLayer |-> 3216,
-   WebXREquirectLayerPrototype |-> 3217,
-   WebOwnXREquirectLayer |-> 3218,
-   WebXRFisheyeLayer |-> 3219,
-   WebXRFisheyeLayerPrototype |-> 3220,
-   WebOwnXRFisheyeLayer |-> 3221,
-   WebXRFrame |-> 3222,
-   WebXRFramePrototype |-> 3223,
-   WebOwnXRFrame |-> 3224,
-   WebXRGPUBinding |-> 3225,
-   WebXRGPUBindingPrototype |-> 3226,
-   WebOwnXRGPUBinding |-> 3227,
-   WebXRGPUDepthInformation |-> 3228,
-   WebXRGPUDepthInformationPrototype |-> 3229,
-   WebOwnXRGPUDepthInformation |-> 3230,
-   WebXRSubImage |-> 3231,
-   WebXRSubImagePrototype |-> 3232,
-   WebOwnXRSubImage |-> 3233,
-   WebXRGPUSubImage |-> 3234,
-   WebXRGPUSubImagePrototype |-> 3235,
-   WebOwnXRGPUSubImage |-> 3236,
-   WebXRHand |-> 3237,
-   WebXRHandPrototype |-> 3238,
-   WebOwnXRHand |-> 3239,
-   WebXRHitTestResult |-> 3240,
-   WebXRHitTestResultPrototype |-> 3241,
-   WebOwnXRHitTestResult |-> 3242,
-   WebXRHitTestSource |-> 3243,
-   WebXRHitTestSourcePrototype |-> 3244,
-   WebOwnXRHitTestSource |-> 3245,
-   WebXRInputSource |-> 3246,
-   WebXRInputSourcePrototype |-> 3247,
-   WebOwnXRInputSource |-> 3248,
-   WebXRInputSourceArray |-> 3249,
-   WebXRInputSourceArrayPrototype |-> 3250,
-   WebOwnXRInputSourceArray |-> 3251,
-   WebXRInputSourceEvent |-> 3252,
-   WebXRInputSourceEventPrototype |-> 3253,
-   WebOwnXRInputSourceEvent |-> 3254,
-   WebXRInputSourcesChangeEvent |-> 3255,
-   WebXRInputSourcesChangeEventPrototype |-> 3256,
-   WebOwnXRInputSourcesChangeEvent |-> 3257,
-   WebXRPose |-> 3258,
-   WebXRPosePrototype |-> 3259,
-   WebOwnXRPose |-> 3260,
-   WebXRJointPose |-> 3261,
-   WebXRJointPosePrototype |-> 3262,
-   WebOwnXRJointPose |-> 3263,
-   WebXRJointSpace |-> 3264,
-   WebXRJointSpacePrototype |-> 3265,
-   WebOwnXRJointSpace |-> 3266,
-   WebXRLayerEvent |-> 3267,
-   WebXRLayerEventPrototype |-> 3268,
-   WebOwnXRLayerEvent |-> 3269,
-   WebXRLightEstimate |-> 3270,
-   WebXRLightEstimatePrototype |-> 3271,
-   WebOwnXRLightEstimate |-> 3272,
-   WebXRLightProbe |-> 3273,
-   WebXRLightProbePrototype |-> 3274,
-   WebOwnXRLightProbe |-> 3275,
-   WebXRMediaBinding |-> 3276,
-   WebXRMediaBindingPrototype |-> 3277,
-   WebOwnXRMediaBinding |-> 3278,
-   WebXRMesh |-> 3279,
-   WebXRMeshPrototype |-> 3280,
-   WebOwnXRMesh |-> 3281,
-   WebXRMeshSet |-> 3282,
-   WebXRMeshSetPrototype |-> 3283,
-   WebOwnXRMeshSet |-> 3284,
-   WebXRPermissionStatus |-> 3285,
-   WebXRPermissionStatusPrototype |-> 3286,
-   WebOwnXRPermissionStatus |-> 3287,
-   WebXRPlane |-> 3288,
-   WebXRPlanePrototype |-> 3289,
-   WebOwnXRPlane |-> 3290,
-   WebXRPlaneSet |-> 3291,
-   WebXRPlaneSetPrototype |-> 3292,
-   WebOwnXRPlaneSet |-> 3293,
-   WebXRProjectionLayer |-> 3294,
-   WebXRProjectionLayerPrototype |-> 3295,
-   WebOwnXRProjectionLayer |-> 3296,
-   WebXRQuadLayer |-> 3297,
-   WebXRQuadLayerPrototype |-> 3298,
-   WebOwnXRQuadLayer |-> 3299,
-   WebXRRay |-> 3300,
-   WebXRRayPrototype |-> 3301,
-   WebOwnXRRay |-> 3302,
-   WebXRReferenceSpaceEvent |-> 3303,
-   WebXRReferenceSpaceEventPrototype |-> 3304,
-   WebOwnXRReferenceSpaceEvent |-> 3305,
-   WebXRRenderState |-> 3306,
-   WebXRRenderStatePrototype |-> 3307,
-   WebOwnXRRenderState |-> 3308,
-   WebXRRigidTransform |-> 3309,
-   WebXRRigidTransformPrototype |-> 3310,
-   WebOwnXRRigidTransform |-> 3311,
-   WebXRSession |-> 3312,
-   WebXRSessionPrototype |-> 3313,
-   WebOwnXRSession |-> 3314,
-   WebXRSessionEvent |-> 3315,
-   WebXRSessionEventPrototype |-> 3316,
-   WebOwnXRSessionEvent |-> 3317,
-   WebXRSystem |-> 3318,
-   WebXRSystemPrototype |-> 3319,
-   WebOwnXRSystem |-> 3320,
-   WebXRTransientInputHitTestResult |-> 3321,
-   WebXRTransientInputHitTestResultPrototype |-> 3322,
-   WebOwnXRTransientInputHitTestResult |-> 3323,
-   WebXRTransientInputHitTestSource |-> 3324,
-   WebXRTransientInputHitTestSourcePrototype |-> 3325,
-   WebOwnXRTransientInputHitTestSource |-> 3326,
-   WebXRView |-> 3327,
-   WebXRViewPrototype |-> 3328,
-   WebOwnXRView |-> 3329,
-   WebXRViewerPose |-> 3330,
-   WebXRViewerPosePrototype |-> 3331,
-   WebOwnXRViewerPose |-> 3332,
-   WebXRViewport |-> 3333,
-   WebXRViewportPrototype |-> 3334,
-   WebOwnXRViewport |-> 3335,
-   WebXRVisibilityMaskChangeEvent |-> 3336,
-   WebXRVisibilityMaskChangeEventPrototype |-> 3337,
-   WebOwnXRVisibilityMaskChangeEvent |-> 3338,
-   WebXRWebGLBinding |-> 3339,
-   WebXRWebGLBindingPrototype |-> 3340,
-   WebOwnXRWebGLBinding |-> 3341,
-   WebXRWebGLDepthInformation |-> 3342,
-   WebXRWebGLDepthInformationPrototype |-> 3343,
-   WebOwnXRWebGLDepthInformation |-> 3344,
-   WebXRWebGLLayer |-> 3345,
-   WebXRWebGLLayerPrototype |-> 3346,
-   WebOwnXRWebGLLayer |-> 3347,
-   WebXRWebGLSubImage |-> 3348,
-   WebXRWebGLSubImagePrototype |-> 3349,
-   WebOwnXRWebGLSubImage |-> 3350,
-   WebXSLTProcessor |-> 3351,
-   WebXSLTProcessorPrototype |-> 3352,
-   WebOwnXSLTProcessor |-> 3353,
-   Webconsole |-> 3354,
-   WebconsolePrototype |-> 3355,
-   WebOwnconsole |-> 3356]
+   WebNavigationTransition |-> 1821,
+   WebNavigationTransitionPrototype |-> 1822,
+   WebOwnNavigationTransition |-> 1823,
+   WebNavigatorLogin |-> 1824,
+   WebNavigatorLoginPrototype |-> 1825,
+   WebOwnNavigatorLogin |-> 1826,
+   WebNavigatorManagedData |-> 1827,
+   WebNavigatorManagedDataPrototype |-> 1828,
+   WebOwnNavigatorManagedData |-> 1829,
+   WebNavigatorUAData |-> 1830,
+   WebNavigatorUADataPrototype |-> 1831,
+   WebOwnNavigatorUAData |-> 1832,
+   WebNetworkInformation |-> 1833,
+   WebNetworkInformationPrototype |-> 1834,
+   WebOwnNetworkInformation |-> 1835,
+   WebNodeFilter |-> 1836,
+   WebNodeFilterPrototype |-> 1837,
+   WebOwnNodeFilter |-> 1838,
+   WebNodeIterator |-> 1839,
+   WebNodeIteratorPrototype |-> 1840,
+   WebOwnNodeIterator |-> 1841,
+   WebNodeList |-> 1842,
+   WebNodeListPrototype |-> 1843,
+   WebOwnNodeList |-> 1844,
+   WebNodeRange |-> 1845,
+   WebNodeRangePrototype |-> 1846,
+   WebOwnNodeRange |-> 1847,
+   WebNotRestoredReasonDetails |-> 1848,
+   WebNotRestoredReasonDetailsPrototype |-> 1849,
+   WebOwnNotRestoredReasonDetails |-> 1850,
+   WebNotRestoredReasons |-> 1851,
+   WebNotRestoredReasonsPrototype |-> 1852,
+   WebOwnNotRestoredReasons |-> 1853,
+   WebNotification |-> 1854,
+   WebNotificationPrototype |-> 1855,
+   WebOwnNotification |-> 1856,
+   WebOES_draw_buffers_indexed |-> 1857,
+   WebOES_draw_buffers_indexedPrototype |-> 1858,
+   WebOwnOES_draw_buffers_indexed |-> 1859,
+   WebOES_element_index_uint |-> 1860,
+   WebOES_element_index_uintPrototype |-> 1861,
+   WebOwnOES_element_index_uint |-> 1862,
+   WebOES_fbo_render_mipmap |-> 1863,
+   WebOES_fbo_render_mipmapPrototype |-> 1864,
+   WebOwnOES_fbo_render_mipmap |-> 1865,
+   WebOES_sample_variables |-> 1866,
+   WebOES_sample_variablesPrototype |-> 1867,
+   WebOwnOES_sample_variables |-> 1868,
+   WebOES_shader_multisample_interpolation |-> 1869,
+   WebOES_shader_multisample_interpolationPrototype |-> 1870,
+   WebOwnOES_shader_multisample_interpolation |-> 1871,
+   WebOES_standard_derivatives |-> 1872,
+   WebOES_standard_derivativesPrototype |-> 1873,
+   WebOwnOES_standard_derivatives |-> 1874,
+   WebOES_texture_float |-> 1875,
+   WebOES_texture_floatPrototype |-> 1876,
+   WebOwnOES_texture_float |-> 1877,
+   WebOES_texture_float_linear |-> 1878,
+   WebOES_texture_float_linearPrototype |-> 1879,
+   WebOwnOES_texture_float_linear |-> 1880,
+   WebOES_texture_half_float |-> 1881,
+   WebOES_texture_half_floatPrototype |-> 1882,
+   WebOwnOES_texture_half_float |-> 1883,
+   WebOES_texture_half_float_linear |-> 1884,
+   WebOES_texture_half_float_linearPrototype |-> 1885,
+   WebOwnOES_texture_half_float_linear |-> 1886,
+   WebOES_vertex_array_object |-> 1887,
+   WebOES_vertex_array_objectPrototype |-> 1888,
+   WebOwnOES_vertex_array_object |-> 1889,
+   WebOTPCredential |-> 1890,
+   WebOTPCredentialPrototype |-> 1891,
+   WebOwnOTPCredential |-> 1892,
+   WebOVR_multiview2 |-> 1893,
+   WebOVR_multiview2Prototype |-> 1894,
+   WebOwnOVR_multiview2 |-> 1895,
+   WebObservable |-> 1896,
+   WebObservablePrototype |-> 1897,
+   WebOwnObservable |-> 1898,
+   WebOfflineAudioCompletionEvent |-> 1899,
+   WebOfflineAudioCompletionEventPrototype |-> 1900,
+   WebOwnOfflineAudioCompletionEvent |-> 1901,
+   WebOfflineAudioContext |-> 1902,
+   WebOfflineAudioContextPrototype |-> 1903,
+   WebOwnOfflineAudioContext |-> 1904,
+   WebOffscreenCanvas |-> 1905,
+   WebOffscreenCanvasPrototype |-> 1906,
+   WebOwnOffscreenCanvas |-> 1907,
+   WebOffscreenCanvasRenderingContext2D |-> 1908,
+   WebOffscreenCanvasRenderingContext2DPrototype |-> 1909,
+   WebOwnOffscreenCanvasRenderingContext2D |-> 1910,
+   WebOrigin |-> 1911,
+   WebOriginPrototype |-> 1912,
+   WebOwnOrigin |-> 1913,
+   WebOscillatorNode |-> 1914,
+   WebOscillatorNodePrototype |-> 1915,
+   WebOwnOscillatorNode |-> 1916,
+   WebOverconstrainedError |-> 1917,
+   WebOverconstrainedErrorPrototype |-> 1918,
+   WebOwnOverconstrainedError |-> 1919,
+   WebOverscrollEvent |-> 1920,
+   WebOverscrollEventPrototype |-> 1921,
+   WebOwnOverscrollEvent |-> 1922,
+   WebPageRevealEvent |-> 1923,
+   WebPageRevealEventPrototype |-> 1924,
+   WebOwnPageRevealEvent |-> 1925,
+   WebPageSwapEvent |-> 1926,
+   WebPageSwapEventPrototype |-> 1927,
+   WebOwnPageSwapEvent |-> 1928,
+   WebPageTransitionEvent |-> 1929,
+   WebPageTransitionEventPrototype |-> 1930,
+   WebOwnPageTransitionEvent |-> 1931,
+   WebPannerNode |-> 1932,
+   WebPannerNodePrototype |-> 1933,
+   WebOwnPannerNode |-> 1934,
+   WebPasswordCredential |-> 1935,
+   WebPasswordCredentialPrototype |-> 1936,
+   WebOwnPasswordCredential |-> 1937,
+   WebPath2D |-> 1938,
+   WebPath2DPrototype |-> 1939,
+   WebOwnPath2D |-> 1940,
+   WebPaymentManager |-> 1941,
+   WebPaymentManagerPrototype |-> 1942,
+   WebOwnPaymentManager |-> 1943,
+   WebPaymentRequestUpdateEvent |-> 1944,
+   WebPaymentRequestUpdateEventPrototype |-> 1945,
+   WebOwnPaymentRequestUpdateEvent |-> 1946,
+   WebPaymentMethodChangeEvent |-> 1947,
+   WebPaymentMethodChangeEventPrototype |-> 1948,
+   WebOwnPaymentMethodChangeEvent |-> 1949,
+   WebPaymentRequest |-> 1950,
+   WebPaymentRequestPrototype |-> 1951,
+   WebOwnPaymentRequest |-> 1952,
+   WebPaymentResponse |-> 1953,
+   WebPaymentResponsePrototype |-> 1954,
+   WebOwnPaymentResponse |-> 1955,
+   WebPerformance |-> 1956,
+   WebPerformancePrototype |-> 1957,
+   WebOwnPerformance |-> 1958,
+   WebPerformanceContainerTiming |-> 1959,
+   WebPerformanceContainerTimingPrototype |-> 1960,
+   WebOwnPerformanceContainerTiming |-> 1961,
+   WebPerformanceElementTiming |-> 1962,
+   WebPerformanceElementTimingPrototype |-> 1963,
+   WebOwnPerformanceElementTiming |-> 1964,
+   WebPerformanceEventTiming |-> 1965,
+   WebPerformanceEventTimingPrototype |-> 1966,
+   WebOwnPerformanceEventTiming |-> 1967,
+   WebPerformanceLongAnimationFrameTiming |-> 1968,
+   WebPerformanceLongAnimationFrameTimingPrototype |-> 1969,
+   WebOwnPerformanceLongAnimationFrameTiming |-> 1970,
+   WebPerformanceLongTaskTiming |-> 1971,
+   WebPerformanceLongTaskTimingPrototype |-> 1972,
+   WebOwnPerformanceLongTaskTiming |-> 1973,
+   WebPerformanceMark |-> 1974,
+   WebPerformanceMarkPrototype |-> 1975,
+   WebOwnPerformanceMark |-> 1976,
+   WebPerformanceMeasure |-> 1977,
+   WebPerformanceMeasurePrototype |-> 1978,
+   WebOwnPerformanceMeasure |-> 1979,
+   WebPerformanceNavigation |-> 1980,
+   WebPerformanceNavigationPrototype |-> 1981,
+   WebOwnPerformanceNavigation |-> 1982,
+   WebPerformanceResourceTiming |-> 1983,
+   WebPerformanceResourceTimingPrototype |-> 1984,
+   WebOwnPerformanceResourceTiming |-> 1985,
+   WebPerformanceNavigationTiming |-> 1986,
+   WebPerformanceNavigationTimingPrototype |-> 1987,
+   WebOwnPerformanceNavigationTiming |-> 1988,
+   WebPerformanceObserver |-> 1989,
+   WebPerformanceObserverPrototype |-> 1990,
+   WebOwnPerformanceObserver |-> 1991,
+   WebPerformanceObserverEntryList |-> 1992,
+   WebPerformanceObserverEntryListPrototype |-> 1993,
+   WebOwnPerformanceObserverEntryList |-> 1994,
+   WebPerformancePaintTiming |-> 1995,
+   WebPerformancePaintTimingPrototype |-> 1996,
+   WebOwnPerformancePaintTiming |-> 1997,
+   WebPerformanceScriptTiming |-> 1998,
+   WebPerformanceScriptTimingPrototype |-> 1999,
+   WebOwnPerformanceScriptTiming |-> 2000,
+   WebPerformanceServerTiming |-> 2001,
+   WebPerformanceServerTimingPrototype |-> 2002,
+   WebOwnPerformanceServerTiming |-> 2003,
+   WebPerformanceSoftNavigation |-> 2004,
+   WebPerformanceSoftNavigationPrototype |-> 2005,
+   WebOwnPerformanceSoftNavigation |-> 2006,
+   WebPerformanceTiming |-> 2007,
+   WebPerformanceTimingPrototype |-> 2008,
+   WebOwnPerformanceTiming |-> 2009,
+   WebPerformanceTimingConfidence |-> 2010,
+   WebPerformanceTimingConfidencePrototype |-> 2011,
+   WebOwnPerformanceTimingConfidence |-> 2012,
+   WebPeriodicSyncManager |-> 2013,
+   WebPeriodicSyncManagerPrototype |-> 2014,
+   WebOwnPeriodicSyncManager |-> 2015,
+   WebPeriodicWave |-> 2016,
+   WebPeriodicWavePrototype |-> 2017,
+   WebOwnPeriodicWave |-> 2018,
+   WebPermissions |-> 2019,
+   WebPermissionsPrototype |-> 2020,
+   WebOwnPermissions |-> 2021,
+   WebPermissionsPolicy |-> 2022,
+   WebPermissionsPolicyPrototype |-> 2023,
+   WebOwnPermissionsPolicy |-> 2024,
+   WebPictureInPictureEvent |-> 2025,
+   WebPictureInPictureEventPrototype |-> 2026,
+   WebOwnPictureInPictureEvent |-> 2027,
+   WebPictureInPictureWindow |-> 2028,
+   WebPictureInPictureWindowPrototype |-> 2029,
+   WebOwnPictureInPictureWindow |-> 2030,
+   WebPlugin |-> 2031,
+   WebPluginPrototype |-> 2032,
+   WebOwnPlugin |-> 2033,
+   WebPluginArray |-> 2034,
+   WebPluginArrayPrototype |-> 2035,
+   WebOwnPluginArray |-> 2036,
+   WebPointerEvent |-> 2037,
+   WebPointerEventPrototype |-> 2038,
+   WebOwnPointerEvent |-> 2039,
+   WebPointerTimeline |-> 2040,
+   WebPointerTimelinePrototype |-> 2041,
+   WebOwnPointerTimeline |-> 2042,
+   WebPopStateEvent |-> 2043,
+   WebPopStateEventPrototype |-> 2044,
+   WebOwnPopStateEvent |-> 2045,
+   WebPortalActivateEvent |-> 2046,
+   WebPortalActivateEventPrototype |-> 2047,
+   WebOwnPortalActivateEvent |-> 2048,
+   WebPortalHost |-> 2049,
+   WebPortalHostPrototype |-> 2050,
+   WebOwnPortalHost |-> 2051,
+   WebPreferenceManager |-> 2052,
+   WebPreferenceManagerPrototype |-> 2053,
+   WebOwnPreferenceManager |-> 2054,
+   WebPreferenceObject |-> 2055,
+   WebPreferenceObjectPrototype |-> 2056,
+   WebOwnPreferenceObject |-> 2057,
+   WebPresentation |-> 2058,
+   WebPresentationPrototype |-> 2059,
+   WebOwnPresentation |-> 2060,
+   WebPresentationAvailability |-> 2061,
+   WebPresentationAvailabilityPrototype |-> 2062,
+   WebOwnPresentationAvailability |-> 2063,
+   WebPresentationConnection |-> 2064,
+   WebPresentationConnectionPrototype |-> 2065,
+   WebOwnPresentationConnection |-> 2066,
+   WebPresentationConnectionAvailableEvent |-> 2067,
+   WebPresentationConnectionAvailableEventPrototype |-> 2068,
+   WebOwnPresentationConnectionAvailableEvent |-> 2069,
+   WebPresentationConnectionCloseEvent |-> 2070,
+   WebPresentationConnectionCloseEventPrototype |-> 2071,
+   WebOwnPresentationConnectionCloseEvent |-> 2072,
+   WebPresentationConnectionList |-> 2073,
+   WebPresentationConnectionListPrototype |-> 2074,
+   WebOwnPresentationConnectionList |-> 2075,
+   WebPresentationReceiver |-> 2076,
+   WebPresentationReceiverPrototype |-> 2077,
+   WebOwnPresentationReceiver |-> 2078,
+   WebPresentationRequest |-> 2079,
+   WebPresentationRequestPrototype |-> 2080,
+   WebOwnPresentationRequest |-> 2081,
+   WebPressureObserver |-> 2082,
+   WebPressureObserverPrototype |-> 2083,
+   WebOwnPressureObserver |-> 2084,
+   WebPressureRecord |-> 2085,
+   WebPressureRecordPrototype |-> 2086,
+   WebOwnPressureRecord |-> 2087,
+   WebProcessingInstruction |-> 2088,
+   WebProcessingInstructionPrototype |-> 2089,
+   WebOwnProcessingInstruction |-> 2090,
+   WebProfiler |-> 2091,
+   WebProfilerPrototype |-> 2092,
+   WebOwnProfiler |-> 2093,
+   WebProgressEvent |-> 2094,
+   WebProgressEventPrototype |-> 2095,
+   WebOwnProgressEvent |-> 2096,
+   WebPromiseRejectionEvent |-> 2097,
+   WebPromiseRejectionEventPrototype |-> 2098,
+   WebOwnPromiseRejectionEvent |-> 2099,
+   WebProofreader |-> 2100,
+   WebProofreaderPrototype |-> 2101,
+   WebOwnProofreader |-> 2102,
+   WebProximitySensor |-> 2103,
+   WebProximitySensorPrototype |-> 2104,
+   WebOwnProximitySensor |-> 2105,
+   WebPublicKeyCredential |-> 2106,
+   WebPublicKeyCredentialPrototype |-> 2107,
+   WebOwnPublicKeyCredential |-> 2108,
+   WebPushManager |-> 2109,
+   WebPushManagerPrototype |-> 2110,
+   WebOwnPushManager |-> 2111,
+   WebPushSubscription |-> 2112,
+   WebPushSubscriptionPrototype |-> 2113,
+   WebOwnPushSubscription |-> 2114,
+   WebPushSubscriptionOptions |-> 2115,
+   WebPushSubscriptionOptionsPrototype |-> 2116,
+   WebOwnPushSubscriptionOptions |-> 2117,
+   WebQuotaExceededError |-> 2118,
+   WebQuotaExceededErrorPrototype |-> 2119,
+   WebOwnQuotaExceededError |-> 2120,
+   WebRTCCertificate |-> 2121,
+   WebRTCCertificatePrototype |-> 2122,
+   WebOwnRTCCertificate |-> 2123,
+   WebRTCDTMFSender |-> 2124,
+   WebRTCDTMFSenderPrototype |-> 2125,
+   WebOwnRTCDTMFSender |-> 2126,
+   WebRTCDTMFToneChangeEvent |-> 2127,
+   WebRTCDTMFToneChangeEventPrototype |-> 2128,
+   WebOwnRTCDTMFToneChangeEvent |-> 2129,
+   WebRTCDataChannel |-> 2130,
+   WebRTCDataChannelPrototype |-> 2131,
+   WebOwnRTCDataChannel |-> 2132,
+   WebRTCDataChannelEvent |-> 2133,
+   WebRTCDataChannelEventPrototype |-> 2134,
+   WebOwnRTCDataChannelEvent |-> 2135,
+   WebRTCDtlsTransport |-> 2136,
+   WebRTCDtlsTransportPrototype |-> 2137,
+   WebOwnRTCDtlsTransport |-> 2138,
+   WebRTCEncodedAudioFrame |-> 2139,
+   WebRTCEncodedAudioFramePrototype |-> 2140,
+   WebOwnRTCEncodedAudioFrame |-> 2141,
+   WebRTCEncodedVideoFrame |-> 2142,
+   WebRTCEncodedVideoFramePrototype |-> 2143,
+   WebOwnRTCEncodedVideoFrame |-> 2144,
+   WebRTCError |-> 2145,
+   WebRTCErrorPrototype |-> 2146,
+   WebOwnRTCError |-> 2147,
+   WebRTCErrorEvent |-> 2148,
+   WebRTCErrorEventPrototype |-> 2149,
+   WebOwnRTCErrorEvent |-> 2150,
+   WebRTCIceCandidate |-> 2151,
+   WebRTCIceCandidatePrototype |-> 2152,
+   WebOwnRTCIceCandidate |-> 2153,
+   WebRTCIceCandidatePair |-> 2154,
+   WebRTCIceCandidatePairPrototype |-> 2155,
+   WebOwnRTCIceCandidatePair |-> 2156,
+   WebRTCIceCandidatePairEvent |-> 2157,
+   WebRTCIceCandidatePairEventPrototype |-> 2158,
+   WebOwnRTCIceCandidatePairEvent |-> 2159,
+   WebRTCIceTransport |-> 2160,
+   WebRTCIceTransportPrototype |-> 2161,
+   WebOwnRTCIceTransport |-> 2162,
+   WebRTCIdentityAssertion |-> 2163,
+   WebRTCIdentityAssertionPrototype |-> 2164,
+   WebOwnRTCIdentityAssertion |-> 2165,
+   WebRTCPeerConnection |-> 2166,
+   WebRTCPeerConnectionPrototype |-> 2167,
+   WebOwnRTCPeerConnection |-> 2168,
+   WebRTCPeerConnectionIceErrorEvent |-> 2169,
+   WebRTCPeerConnectionIceErrorEventPrototype |-> 2170,
+   WebOwnRTCPeerConnectionIceErrorEvent |-> 2171,
+   WebRTCPeerConnectionIceEvent |-> 2172,
+   WebRTCPeerConnectionIceEventPrototype |-> 2173,
+   WebOwnRTCPeerConnectionIceEvent |-> 2174,
+   WebRTCRtpReceiver |-> 2175,
+   WebRTCRtpReceiverPrototype |-> 2176,
+   WebOwnRTCRtpReceiver |-> 2177,
+   WebRTCRtpSFrameDecryptor |-> 2178,
+   WebRTCRtpSFrameDecryptorPrototype |-> 2179,
+   WebOwnRTCRtpSFrameDecryptor |-> 2180,
+   WebRTCRtpSFrameEncryptor |-> 2181,
+   WebRTCRtpSFrameEncryptorPrototype |-> 2182,
+   WebOwnRTCRtpSFrameEncryptor |-> 2183,
+   WebRTCRtpScriptTransform |-> 2184,
+   WebRTCRtpScriptTransformPrototype |-> 2185,
+   WebOwnRTCRtpScriptTransform |-> 2186,
+   WebRTCRtpSender |-> 2187,
+   WebRTCRtpSenderPrototype |-> 2188,
+   WebOwnRTCRtpSender |-> 2189,
+   WebRTCRtpTransceiver |-> 2190,
+   WebRTCRtpTransceiverPrototype |-> 2191,
+   WebOwnRTCRtpTransceiver |-> 2192,
+   WebRTCSctpTransport |-> 2193,
+   WebRTCSctpTransportPrototype |-> 2194,
+   WebOwnRTCSctpTransport |-> 2195,
+   WebRTCSessionDescription |-> 2196,
+   WebRTCSessionDescriptionPrototype |-> 2197,
+   WebOwnRTCSessionDescription |-> 2198,
+   WebRTCStatsReport |-> 2199,
+   WebRTCStatsReportPrototype |-> 2200,
+   WebOwnRTCStatsReport |-> 2201,
+   WebRTCTrackEvent |-> 2202,
+   WebRTCTrackEventPrototype |-> 2203,
+   WebOwnRTCTrackEvent |-> 2204,
+   WebRadioNodeList |-> 2205,
+   WebRadioNodeListPrototype |-> 2206,
+   WebOwnRadioNodeList |-> 2207,
+   WebRange |-> 2208,
+   WebRangePrototype |-> 2209,
+   WebOwnRange |-> 2210,
+   WebReadableByteStreamController |-> 2211,
+   WebReadableByteStreamControllerPrototype |-> 2212,
+   WebOwnReadableByteStreamController |-> 2213,
+   WebReadableStream |-> 2214,
+   WebReadableStreamPrototype |-> 2215,
+   WebOwnReadableStream |-> 2216,
+   WebReadableStreamBYOBReader |-> 2217,
+   WebReadableStreamBYOBReaderPrototype |-> 2218,
+   WebOwnReadableStreamBYOBReader |-> 2219,
+   WebReadableStreamBYOBRequest |-> 2220,
+   WebReadableStreamBYOBRequestPrototype |-> 2221,
+   WebOwnReadableStreamBYOBRequest |-> 2222,
+   WebReadableStreamDefaultController |-> 2223,
+   WebReadableStreamDefaultControllerPrototype |-> 2224,
+   WebOwnReadableStreamDefaultController |-> 2225,
+   WebReadableStreamDefaultReader |-> 2226,
+   WebReadableStreamDefaultReaderPrototype |-> 2227,
+   WebOwnReadableStreamDefaultReader |-> 2228,
+   WebRelativeOrientationSensor |-> 2229,
+   WebRelativeOrientationSensorPrototype |-> 2230,
+   WebOwnRelativeOrientationSensor |-> 2231,
+   WebRemotePlayback |-> 2232,
+   WebRemotePlaybackPrototype |-> 2233,
+   WebOwnRemotePlayback |-> 2234,
+   WebReportingObserver |-> 2235,
+   WebReportingObserverPrototype |-> 2236,
+   WebOwnReportingObserver |-> 2237,
+   WebRequest |-> 2238,
+   WebRequestPrototype |-> 2239,
+   WebOwnRequest |-> 2240,
+   WebResizeObserver |-> 2241,
+   WebResizeObserverPrototype |-> 2242,
+   WebOwnResizeObserver |-> 2243,
+   WebResizeObserverEntry |-> 2244,
+   WebResizeObserverEntryPrototype |-> 2245,
+   WebOwnResizeObserverEntry |-> 2246,
+   WebResizeObserverSize |-> 2247,
+   WebResizeObserverSizePrototype |-> 2248,
+   WebOwnResizeObserverSize |-> 2249,
+   WebResponse |-> 2250,
+   WebResponsePrototype |-> 2251,
+   WebOwnResponse |-> 2252,
+   WebRestrictionTarget |-> 2253,
+   WebRestrictionTargetPrototype |-> 2254,
+   WebOwnRestrictionTarget |-> 2255,
+   WebRewriter |-> 2256,
+   WebRewriterPrototype |-> 2257,
+   WebOwnRewriter |-> 2258,
+   WebSFrameDecryptorStream |-> 2259,
+   WebSFrameDecryptorStreamPrototype |-> 2260,
+   WebOwnSFrameDecryptorStream |-> 2261,
+   WebSFrameEncryptorStream |-> 2262,
+   WebSFrameEncryptorStreamPrototype |-> 2263,
+   WebOwnSFrameEncryptorStream |-> 2264,
+   WebSFrameTransformErrorEvent |-> 2265,
+   WebSFrameTransformErrorEventPrototype |-> 2266,
+   WebOwnSFrameTransformErrorEvent |-> 2267,
+   WebSVGElement |-> 2268,
+   WebSVGElementPrototype |-> 2269,
+   WebOwnSVGElement |-> 2270,
+   WebSVGGraphicsElement |-> 2271,
+   WebSVGGraphicsElementPrototype |-> 2272,
+   WebOwnSVGGraphicsElement |-> 2273,
+   WebSVGAElement |-> 2274,
+   WebSVGAElementPrototype |-> 2275,
+   WebOwnSVGAElement |-> 2276,
+   WebSVGAngle |-> 2277,
+   WebSVGAnglePrototype |-> 2278,
+   WebOwnSVGAngle |-> 2279,
+   WebSVGAnimationElement |-> 2280,
+   WebSVGAnimationElementPrototype |-> 2281,
+   WebOwnSVGAnimationElement |-> 2282,
+   WebSVGAnimateElement |-> 2283,
+   WebSVGAnimateElementPrototype |-> 2284,
+   WebOwnSVGAnimateElement |-> 2285,
+   WebSVGAnimateMotionElement |-> 2286,
+   WebSVGAnimateMotionElementPrototype |-> 2287,
+   WebOwnSVGAnimateMotionElement |-> 2288,
+   WebSVGAnimateTransformElement |-> 2289,
+   WebSVGAnimateTransformElementPrototype |-> 2290,
+   WebOwnSVGAnimateTransformElement |-> 2291,
+   WebSVGAnimatedAngle |-> 2292,
+   WebSVGAnimatedAnglePrototype |-> 2293,
+   WebOwnSVGAnimatedAngle |-> 2294,
+   WebSVGAnimatedBoolean |-> 2295,
+   WebSVGAnimatedBooleanPrototype |-> 2296,
+   WebOwnSVGAnimatedBoolean |-> 2297,
+   WebSVGAnimatedEnumeration |-> 2298,
+   WebSVGAnimatedEnumerationPrototype |-> 2299,
+   WebOwnSVGAnimatedEnumeration |-> 2300,
+   WebSVGAnimatedInteger |-> 2301,
+   WebSVGAnimatedIntegerPrototype |-> 2302,
+   WebOwnSVGAnimatedInteger |-> 2303,
+   WebSVGAnimatedLength |-> 2304,
+   WebSVGAnimatedLengthPrototype |-> 2305,
+   WebOwnSVGAnimatedLength |-> 2306,
+   WebSVGAnimatedLengthList |-> 2307,
+   WebSVGAnimatedLengthListPrototype |-> 2308,
+   WebOwnSVGAnimatedLengthList |-> 2309,
+   WebSVGAnimatedNumber |-> 2310,
+   WebSVGAnimatedNumberPrototype |-> 2311,
+   WebOwnSVGAnimatedNumber |-> 2312,
+   WebSVGAnimatedNumberList |-> 2313,
+   WebSVGAnimatedNumberListPrototype |-> 2314,
+   WebOwnSVGAnimatedNumberList |-> 2315,
+   WebSVGAnimatedPreserveAspectRatio |-> 2316,
+   WebSVGAnimatedPreserveAspectRatioPrototype |-> 2317,
+   WebOwnSVGAnimatedPreserveAspectRatio |-> 2318,
+   WebSVGAnimatedRect |-> 2319,
+   WebSVGAnimatedRectPrototype |-> 2320,
+   WebOwnSVGAnimatedRect |-> 2321,
+   WebSVGAnimatedString |-> 2322,
+   WebSVGAnimatedStringPrototype |-> 2323,
+   WebOwnSVGAnimatedString |-> 2324,
+   WebSVGAnimatedTransformList |-> 2325,
+   WebSVGAnimatedTransformListPrototype |-> 2326,
+   WebOwnSVGAnimatedTransformList |-> 2327,
+   WebSVGGeometryElement |-> 2328,
+   WebSVGGeometryElementPrototype |-> 2329,
+   WebOwnSVGGeometryElement |-> 2330,
+   WebSVGCircleElement |-> 2331,
+   WebSVGCircleElementPrototype |-> 2332,
+   WebOwnSVGCircleElement |-> 2333,
+   WebSVGClipPathElement |-> 2334,
+   WebSVGClipPathElementPrototype |-> 2335,
+   WebOwnSVGClipPathElement |-> 2336,
+   WebSVGComponentTransferFunctionElement |-> 2337,
+   WebSVGComponentTransferFunctionElementPrototype |-> 2338,
+   WebOwnSVGComponentTransferFunctionElement |-> 2339,
+   WebSVGDefsElement |-> 2340,
+   WebSVGDefsElementPrototype |-> 2341,
+   WebOwnSVGDefsElement |-> 2342,
+   WebSVGDescElement |-> 2343,
+   WebSVGDescElementPrototype |-> 2344,
+   WebOwnSVGDescElement |-> 2345,
+   WebSVGEllipseElement |-> 2346,
+   WebSVGEllipseElementPrototype |-> 2347,
+   WebOwnSVGEllipseElement |-> 2348,
+   WebSVGFEBlendElement |-> 2349,
+   WebSVGFEBlendElementPrototype |-> 2350,
+   WebOwnSVGFEBlendElement |-> 2351,
+   WebSVGFEColorMatrixElement |-> 2352,
+   WebSVGFEColorMatrixElementPrototype |-> 2353,
+   WebOwnSVGFEColorMatrixElement |-> 2354,
+   WebSVGFEComponentTransferElement |-> 2355,
+   WebSVGFEComponentTransferElementPrototype |-> 2356,
+   WebOwnSVGFEComponentTransferElement |-> 2357,
+   WebSVGFECompositeElement |-> 2358,
+   WebSVGFECompositeElementPrototype |-> 2359,
+   WebOwnSVGFECompositeElement |-> 2360,
+   WebSVGFEConvolveMatrixElement |-> 2361,
+   WebSVGFEConvolveMatrixElementPrototype |-> 2362,
+   WebOwnSVGFEConvolveMatrixElement |-> 2363,
+   WebSVGFEDiffuseLightingElement |-> 2364,
+   WebSVGFEDiffuseLightingElementPrototype |-> 2365,
+   WebOwnSVGFEDiffuseLightingElement |-> 2366,
+   WebSVGFEDisplacementMapElement |-> 2367,
+   WebSVGFEDisplacementMapElementPrototype |-> 2368,
+   WebOwnSVGFEDisplacementMapElement |-> 2369,
+   WebSVGFEDistantLightElement |-> 2370,
+   WebSVGFEDistantLightElementPrototype |-> 2371,
+   WebOwnSVGFEDistantLightElement |-> 2372,
+   WebSVGFEDropShadowElement |-> 2373,
+   WebSVGFEDropShadowElementPrototype |-> 2374,
+   WebOwnSVGFEDropShadowElement |-> 2375,
+   WebSVGFEFloodElement |-> 2376,
+   WebSVGFEFloodElementPrototype |-> 2377,
+   WebOwnSVGFEFloodElement |-> 2378,
+   WebSVGFEFuncAElement |-> 2379,
+   WebSVGFEFuncAElementPrototype |-> 2380,
+   WebOwnSVGFEFuncAElement |-> 2381,
+   WebSVGFEFuncBElement |-> 2382,
+   WebSVGFEFuncBElementPrototype |-> 2383,
+   WebOwnSVGFEFuncBElement |-> 2384,
+   WebSVGFEFuncGElement |-> 2385,
+   WebSVGFEFuncGElementPrototype |-> 2386,
+   WebOwnSVGFEFuncGElement |-> 2387,
+   WebSVGFEFuncRElement |-> 2388,
+   WebSVGFEFuncRElementPrototype |-> 2389,
+   WebOwnSVGFEFuncRElement |-> 2390,
+   WebSVGFEGaussianBlurElement |-> 2391,
+   WebSVGFEGaussianBlurElementPrototype |-> 2392,
+   WebOwnSVGFEGaussianBlurElement |-> 2393,
+   WebSVGFEImageElement |-> 2394,
+   WebSVGFEImageElementPrototype |-> 2395,
+   WebOwnSVGFEImageElement |-> 2396,
+   WebSVGFEMergeElement |-> 2397,
+   WebSVGFEMergeElementPrototype |-> 2398,
+   WebOwnSVGFEMergeElement |-> 2399,
+   WebSVGFEMergeNodeElement |-> 2400,
+   WebSVGFEMergeNodeElementPrototype |-> 2401,
+   WebOwnSVGFEMergeNodeElement |-> 2402,
+   WebSVGFEMorphologyElement |-> 2403,
+   WebSVGFEMorphologyElementPrototype |-> 2404,
+   WebOwnSVGFEMorphologyElement |-> 2405,
+   WebSVGFEOffsetElement |-> 2406,
+   WebSVGFEOffsetElementPrototype |-> 2407,
+   WebOwnSVGFEOffsetElement |-> 2408,
+   WebSVGFEPointLightElement |-> 2409,
+   WebSVGFEPointLightElementPrototype |-> 2410,
+   WebOwnSVGFEPointLightElement |-> 2411,
+   WebSVGFESpecularLightingElement |-> 2412,
+   WebSVGFESpecularLightingElementPrototype |-> 2413,
+   WebOwnSVGFESpecularLightingElement |-> 2414,
+   WebSVGFESpotLightElement |-> 2415,
+   WebSVGFESpotLightElementPrototype |-> 2416,
+   WebOwnSVGFESpotLightElement |-> 2417,
+   WebSVGFETileElement |-> 2418,
+   WebSVGFETileElementPrototype |-> 2419,
+   WebOwnSVGFETileElement |-> 2420,
+   WebSVGFETurbulenceElement |-> 2421,
+   WebSVGFETurbulenceElementPrototype |-> 2422,
+   WebOwnSVGFETurbulenceElement |-> 2423,
+   WebSVGFilterElement |-> 2424,
+   WebSVGFilterElementPrototype |-> 2425,
+   WebOwnSVGFilterElement |-> 2426,
+   WebSVGForeignObjectElement |-> 2427,
+   WebSVGForeignObjectElementPrototype |-> 2428,
+   WebOwnSVGForeignObjectElement |-> 2429,
+   WebSVGGElement |-> 2430,
+   WebSVGGElementPrototype |-> 2431,
+   WebOwnSVGGElement |-> 2432,
+   WebSVGGradientElement |-> 2433,
+   WebSVGGradientElementPrototype |-> 2434,
+   WebOwnSVGGradientElement |-> 2435,
+   WebSVGImageElement |-> 2436,
+   WebSVGImageElementPrototype |-> 2437,
+   WebOwnSVGImageElement |-> 2438,
+   WebSVGLength |-> 2439,
+   WebSVGLengthPrototype |-> 2440,
+   WebOwnSVGLength |-> 2441,
+   WebSVGLengthList |-> 2442,
+   WebSVGLengthListPrototype |-> 2443,
+   WebOwnSVGLengthList |-> 2444,
+   WebSVGLineElement |-> 2445,
+   WebSVGLineElementPrototype |-> 2446,
+   WebOwnSVGLineElement |-> 2447,
+   WebSVGLinearGradientElement |-> 2448,
+   WebSVGLinearGradientElementPrototype |-> 2449,
+   WebOwnSVGLinearGradientElement |-> 2450,
+   WebSVGMPathElement |-> 2451,
+   WebSVGMPathElementPrototype |-> 2452,
+   WebOwnSVGMPathElement |-> 2453,
+   WebSVGMarkerElement |-> 2454,
+   WebSVGMarkerElementPrototype |-> 2455,
+   WebOwnSVGMarkerElement |-> 2456,
+   WebSVGMaskElement |-> 2457,
+   WebSVGMaskElementPrototype |-> 2458,
+   WebOwnSVGMaskElement |-> 2459,
+   WebSVGMetadataElement |-> 2460,
+   WebSVGMetadataElementPrototype |-> 2461,
+   WebOwnSVGMetadataElement |-> 2462,
+   WebSVGNumber |-> 2463,
+   WebSVGNumberPrototype |-> 2464,
+   WebOwnSVGNumber |-> 2465,
+   WebSVGNumberList |-> 2466,
+   WebSVGNumberListPrototype |-> 2467,
+   WebOwnSVGNumberList |-> 2468,
+   WebSVGPathElement |-> 2469,
+   WebSVGPathElementPrototype |-> 2470,
+   WebOwnSVGPathElement |-> 2471,
+   WebSVGPathSegment |-> 2472,
+   WebSVGPathSegmentPrototype |-> 2473,
+   WebOwnSVGPathSegment |-> 2474,
+   WebSVGPatternElement |-> 2475,
+   WebSVGPatternElementPrototype |-> 2476,
+   WebOwnSVGPatternElement |-> 2477,
+   WebSVGPointList |-> 2478,
+   WebSVGPointListPrototype |-> 2479,
+   WebOwnSVGPointList |-> 2480,
+   WebSVGPolygonElement |-> 2481,
+   WebSVGPolygonElementPrototype |-> 2482,
+   WebOwnSVGPolygonElement |-> 2483,
+   WebSVGPolylineElement |-> 2484,
+   WebSVGPolylineElementPrototype |-> 2485,
+   WebOwnSVGPolylineElement |-> 2486,
+   WebSVGPreserveAspectRatio |-> 2487,
+   WebSVGPreserveAspectRatioPrototype |-> 2488,
+   WebOwnSVGPreserveAspectRatio |-> 2489,
+   WebSVGRadialGradientElement |-> 2490,
+   WebSVGRadialGradientElementPrototype |-> 2491,
+   WebOwnSVGRadialGradientElement |-> 2492,
+   WebSVGRectElement |-> 2493,
+   WebSVGRectElementPrototype |-> 2494,
+   WebOwnSVGRectElement |-> 2495,
+   WebSVGSVGElement |-> 2496,
+   WebSVGSVGElementPrototype |-> 2497,
+   WebOwnSVGSVGElement |-> 2498,
+   WebSVGScriptElement |-> 2499,
+   WebSVGScriptElementPrototype |-> 2500,
+   WebOwnSVGScriptElement |-> 2501,
+   WebSVGSetElement |-> 2502,
+   WebSVGSetElementPrototype |-> 2503,
+   WebOwnSVGSetElement |-> 2504,
+   WebSVGStopElement |-> 2505,
+   WebSVGStopElementPrototype |-> 2506,
+   WebOwnSVGStopElement |-> 2507,
+   WebSVGStringList |-> 2508,
+   WebSVGStringListPrototype |-> 2509,
+   WebOwnSVGStringList |-> 2510,
+   WebSVGStyleElement |-> 2511,
+   WebSVGStyleElementPrototype |-> 2512,
+   WebOwnSVGStyleElement |-> 2513,
+   WebSVGSwitchElement |-> 2514,
+   WebSVGSwitchElementPrototype |-> 2515,
+   WebOwnSVGSwitchElement |-> 2516,
+   WebSVGSymbolElement |-> 2517,
+   WebSVGSymbolElementPrototype |-> 2518,
+   WebOwnSVGSymbolElement |-> 2519,
+   WebSVGTextContentElement |-> 2520,
+   WebSVGTextContentElementPrototype |-> 2521,
+   WebOwnSVGTextContentElement |-> 2522,
+   WebSVGTextPositioningElement |-> 2523,
+   WebSVGTextPositioningElementPrototype |-> 2524,
+   WebOwnSVGTextPositioningElement |-> 2525,
+   WebSVGTSpanElement |-> 2526,
+   WebSVGTSpanElementPrototype |-> 2527,
+   WebOwnSVGTSpanElement |-> 2528,
+   WebSVGTextElement |-> 2529,
+   WebSVGTextElementPrototype |-> 2530,
+   WebOwnSVGTextElement |-> 2531,
+   WebSVGTextPathElement |-> 2532,
+   WebSVGTextPathElementPrototype |-> 2533,
+   WebOwnSVGTextPathElement |-> 2534,
+   WebSVGTitleElement |-> 2535,
+   WebSVGTitleElementPrototype |-> 2536,
+   WebOwnSVGTitleElement |-> 2537,
+   WebSVGTransform |-> 2538,
+   WebSVGTransformPrototype |-> 2539,
+   WebOwnSVGTransform |-> 2540,
+   WebSVGTransformList |-> 2541,
+   WebSVGTransformListPrototype |-> 2542,
+   WebOwnSVGTransformList |-> 2543,
+   WebSVGUnitTypes |-> 2544,
+   WebSVGUnitTypesPrototype |-> 2545,
+   WebOwnSVGUnitTypes |-> 2546,
+   WebSVGUseElement |-> 2547,
+   WebSVGUseElementPrototype |-> 2548,
+   WebOwnSVGUseElement |-> 2549,
+   WebSVGViewElement |-> 2550,
+   WebSVGViewElementPrototype |-> 2551,
+   WebOwnSVGViewElement |-> 2552,
+   WebSanitizer |-> 2553,
+   WebSanitizerPrototype |-> 2554,
+   WebOwnSanitizer |-> 2555,
+   WebScheduler |-> 2556,
+   WebSchedulerPrototype |-> 2557,
+   WebOwnScheduler |-> 2558,
+   WebScheduling |-> 2559,
+   WebSchedulingPrototype |-> 2560,
+   WebOwnScheduling |-> 2561,
+   WebScreen |-> 2562,
+   WebScreenPrototype |-> 2563,
+   WebOwnScreen |-> 2564,
+   WebScreenDetailed |-> 2565,
+   WebScreenDetailedPrototype |-> 2566,
+   WebOwnScreenDetailed |-> 2567,
+   WebScreenDetails |-> 2568,
+   WebScreenDetailsPrototype |-> 2569,
+   WebOwnScreenDetails |-> 2570,
+   WebScreenOrientation |-> 2571,
+   WebScreenOrientationPrototype |-> 2572,
+   WebOwnScreenOrientation |-> 2573,
+   WebScriptProcessorNode |-> 2574,
+   WebScriptProcessorNodePrototype |-> 2575,
+   WebOwnScriptProcessorNode |-> 2576,
+   WebScrollTimeline |-> 2577,
+   WebScrollTimelinePrototype |-> 2578,
+   WebOwnScrollTimeline |-> 2579,
+   WebSecurityPolicyViolationEvent |-> 2580,
+   WebSecurityPolicyViolationEventPrototype |-> 2581,
+   WebOwnSecurityPolicyViolationEvent |-> 2582,
+   WebSelection |-> 2583,
+   WebSelectionPrototype |-> 2584,
+   WebOwnSelection |-> 2585,
+   WebSensorErrorEvent |-> 2586,
+   WebSensorErrorEventPrototype |-> 2587,
+   WebOwnSensorErrorEvent |-> 2588,
+   WebSequenceEffect |-> 2589,
+   WebSequenceEffectPrototype |-> 2590,
+   WebOwnSequenceEffect |-> 2591,
+   WebSerial |-> 2592,
+   WebSerialPrototype |-> 2593,
+   WebOwnSerial |-> 2594,
+   WebSerialPort |-> 2595,
+   WebSerialPortPrototype |-> 2596,
+   WebOwnSerialPort |-> 2597,
+   WebShadowAnimation |-> 2598,
+   WebShadowAnimationPrototype |-> 2599,
+   WebOwnShadowAnimation |-> 2600,
+   WebShadowRoot |-> 2601,
+   WebShadowRootPrototype |-> 2602,
+   WebOwnShadowRoot |-> 2603,
+   WebSnapEvent |-> 2604,
+   WebSnapEventPrototype |-> 2605,
+   WebOwnSnapEvent |-> 2606,
+   WebSourceBufferList |-> 2607,
+   WebSourceBufferListPrototype |-> 2608,
+   WebOwnSourceBufferList |-> 2609,
+   WebSpeechGrammar |-> 2610,
+   WebSpeechGrammarPrototype |-> 2611,
+   WebOwnSpeechGrammar |-> 2612,
+   WebSpeechGrammarList |-> 2613,
+   WebSpeechGrammarListPrototype |-> 2614,
+   WebOwnSpeechGrammarList |-> 2615,
+   WebSpeechRecognition |-> 2616,
+   WebSpeechRecognitionPrototype |-> 2617,
+   WebOwnSpeechRecognition |-> 2618,
+   WebSpeechRecognitionAlternative |-> 2619,
+   WebSpeechRecognitionAlternativePrototype |-> 2620,
+   WebOwnSpeechRecognitionAlternative |-> 2621,
+   WebSpeechRecognitionErrorEvent |-> 2622,
+   WebSpeechRecognitionErrorEventPrototype |-> 2623,
+   WebOwnSpeechRecognitionErrorEvent |-> 2624,
+   WebSpeechRecognitionEvent |-> 2625,
+   WebSpeechRecognitionEventPrototype |-> 2626,
+   WebOwnSpeechRecognitionEvent |-> 2627,
+   WebSpeechRecognitionPhrase |-> 2628,
+   WebSpeechRecognitionPhrasePrototype |-> 2629,
+   WebOwnSpeechRecognitionPhrase |-> 2630,
+   WebSpeechRecognitionResult |-> 2631,
+   WebSpeechRecognitionResultPrototype |-> 2632,
+   WebOwnSpeechRecognitionResult |-> 2633,
+   WebSpeechRecognitionResultList |-> 2634,
+   WebSpeechRecognitionResultListPrototype |-> 2635,
+   WebOwnSpeechRecognitionResultList |-> 2636,
+   WebSpeechSynthesis |-> 2637,
+   WebSpeechSynthesisPrototype |-> 2638,
+   WebOwnSpeechSynthesis |-> 2639,
+   WebSpeechSynthesisEvent |-> 2640,
+   WebSpeechSynthesisEventPrototype |-> 2641,
+   WebOwnSpeechSynthesisEvent |-> 2642,
+   WebSpeechSynthesisErrorEvent |-> 2643,
+   WebSpeechSynthesisErrorEventPrototype |-> 2644,
+   WebOwnSpeechSynthesisErrorEvent |-> 2645,
+   WebSpeechSynthesisUtterance |-> 2646,
+   WebSpeechSynthesisUtterancePrototype |-> 2647,
+   WebOwnSpeechSynthesisUtterance |-> 2648,
+   WebSpeechSynthesisVoice |-> 2649,
+   WebSpeechSynthesisVoicePrototype |-> 2650,
+   WebOwnSpeechSynthesisVoice |-> 2651,
+   WebStaticRange |-> 2652,
+   WebStaticRangePrototype |-> 2653,
+   WebOwnStaticRange |-> 2654,
+   WebStereoPannerNode |-> 2655,
+   WebStereoPannerNodePrototype |-> 2656,
+   WebOwnStereoPannerNode |-> 2657,
+   WebStorage |-> 2658,
+   WebStoragePrototype |-> 2659,
+   WebOwnStorage |-> 2660,
+   WebStorageAccessHandle |-> 2661,
+   WebStorageAccessHandlePrototype |-> 2662,
+   WebOwnStorageAccessHandle |-> 2663,
+   WebStorageBucket |-> 2664,
+   WebStorageBucketPrototype |-> 2665,
+   WebOwnStorageBucket |-> 2666,
+   WebStorageBucketManager |-> 2667,
+   WebStorageBucketManagerPrototype |-> 2668,
+   WebOwnStorageBucketManager |-> 2669,
+   WebStorageEvent |-> 2670,
+   WebStorageEventPrototype |-> 2671,
+   WebOwnStorageEvent |-> 2672,
+   WebStorageManager |-> 2673,
+   WebStorageManagerPrototype |-> 2674,
+   WebOwnStorageManager |-> 2675,
+   WebStylePropertyMapReadOnly |-> 2676,
+   WebStylePropertyMapReadOnlyPrototype |-> 2677,
+   WebOwnStylePropertyMapReadOnly |-> 2678,
+   WebStylePropertyMap |-> 2679,
+   WebStylePropertyMapPrototype |-> 2680,
+   WebOwnStylePropertyMap |-> 2681,
+   WebStyleSheetList |-> 2682,
+   WebStyleSheetListPrototype |-> 2683,
+   WebOwnStyleSheetList |-> 2684,
+   WebSubmitEvent |-> 2685,
+   WebSubmitEventPrototype |-> 2686,
+   WebOwnSubmitEvent |-> 2687,
+   WebSubscriber |-> 2688,
+   WebSubscriberPrototype |-> 2689,
+   WebOwnSubscriber |-> 2690,
+   WebSubtleCrypto |-> 2691,
+   WebSubtleCryptoPrototype |-> 2692,
+   WebOwnSubtleCrypto |-> 2693,
+   WebSummarizer |-> 2694,
+   WebSummarizerPrototype |-> 2695,
+   WebOwnSummarizer |-> 2696,
+   WebSyncManager |-> 2697,
+   WebSyncManagerPrototype |-> 2698,
+   WebOwnSyncManager |-> 2699,
+   WebTable |-> 2700,
+   WebTablePrototype |-> 2701,
+   WebOwnTable |-> 2702,
+   WebTag |-> 2703,
+   WebTagPrototype |-> 2704,
+   WebOwnTag |-> 2705,
+   WebTaskAttributionTiming |-> 2706,
+   WebTaskAttributionTimingPrototype |-> 2707,
+   WebOwnTaskAttributionTiming |-> 2708,
+   WebTaskController |-> 2709,
+   WebTaskControllerPrototype |-> 2710,
+   WebOwnTaskController |-> 2711,
+   WebTaskPriorityChangeEvent |-> 2712,
+   WebTaskPriorityChangeEventPrototype |-> 2713,
+   WebOwnTaskPriorityChangeEvent |-> 2714,
+   WebTaskSignal |-> 2715,
+   WebTaskSignalPrototype |-> 2716,
+   WebOwnTaskSignal |-> 2717,
+   WebTextDecoder |-> 2718,
+   WebTextDecoderPrototype |-> 2719,
+   WebOwnTextDecoder |-> 2720,
+   WebTextDecoderStream |-> 2721,
+   WebTextDecoderStreamPrototype |-> 2722,
+   WebOwnTextDecoderStream |-> 2723,
+   WebTextDetector |-> 2724,
+   WebTextDetectorPrototype |-> 2725,
+   WebOwnTextDetector |-> 2726,
+   WebTextEncoder |-> 2727,
+   WebTextEncoderPrototype |-> 2728,
+   WebOwnTextEncoder |-> 2729,
+   WebTextEncoderStream |-> 2730,
+   WebTextEncoderStreamPrototype |-> 2731,
+   WebOwnTextEncoderStream |-> 2732,
+   WebTextEvent |-> 2733,
+   WebTextEventPrototype |-> 2734,
+   WebOwnTextEvent |-> 2735,
+   WebTextFormat |-> 2736,
+   WebTextFormatPrototype |-> 2737,
+   WebOwnTextFormat |-> 2738,
+   WebTextFormatUpdateEvent |-> 2739,
+   WebTextFormatUpdateEventPrototype |-> 2740,
+   WebOwnTextFormatUpdateEvent |-> 2741,
+   WebTextMetrics |-> 2742,
+   WebTextMetricsPrototype |-> 2743,
+   WebOwnTextMetrics |-> 2744,
+   WebTextTrack |-> 2745,
+   WebTextTrackPrototype |-> 2746,
+   WebOwnTextTrack |-> 2747,
+   WebTextTrackCueList |-> 2748,
+   WebTextTrackCueListPrototype |-> 2749,
+   WebOwnTextTrackCueList |-> 2750,
+   WebTextTrackList |-> 2751,
+   WebTextTrackListPrototype |-> 2752,
+   WebOwnTextTrackList |-> 2753,
+   WebTextUpdateEvent |-> 2754,
+   WebTextUpdateEventPrototype |-> 2755,
+   WebOwnTextUpdateEvent |-> 2756,
+   WebTimeEvent |-> 2757,
+   WebTimeEventPrototype |-> 2758,
+   WebOwnTimeEvent |-> 2759,
+   WebTimeRanges |-> 2760,
+   WebTimeRangesPrototype |-> 2761,
+   WebOwnTimeRanges |-> 2762,
+   WebTimelineTriggerRange |-> 2763,
+   WebTimelineTriggerRangePrototype |-> 2764,
+   WebOwnTimelineTriggerRange |-> 2765,
+   WebToggleEvent |-> 2766,
+   WebToggleEventPrototype |-> 2767,
+   WebOwnToggleEvent |-> 2768,
+   WebTool |-> 2769,
+   WebToolPrototype |-> 2770,
+   WebOwnTool |-> 2771,
+   WebToolActivatedEvent |-> 2772,
+   WebToolActivatedEventPrototype |-> 2773,
+   WebOwnToolActivatedEvent |-> 2774,
+   WebToolCancelEvent |-> 2775,
+   WebToolCancelEventPrototype |-> 2776,
+   WebOwnToolCancelEvent |-> 2777,
+   WebToolManager |-> 2778,
+   WebToolManagerPrototype |-> 2779,
+   WebOwnToolManager |-> 2780,
+   WebTouch |-> 2781,
+   WebTouchPrototype |-> 2782,
+   WebOwnTouch |-> 2783,
+   WebTouchEvent |-> 2784,
+   WebTouchEventPrototype |-> 2785,
+   WebOwnTouchEvent |-> 2786,
+   WebTouchList |-> 2787,
+   WebTouchListPrototype |-> 2788,
+   WebOwnTouchList |-> 2789,
+   WebTrackEvent |-> 2790,
+   WebTrackEventPrototype |-> 2791,
+   WebOwnTrackEvent |-> 2792,
+   WebTransformStream |-> 2793,
+   WebTransformStreamPrototype |-> 2794,
+   WebOwnTransformStream |-> 2795,
+   WebTransformStreamDefaultController |-> 2796,
+   WebTransformStreamDefaultControllerPrototype |-> 2797,
+   WebOwnTransformStreamDefaultController |-> 2798,
+   WebTransitionEvent |-> 2799,
+   WebTransitionEventPrototype |-> 2800,
+   WebOwnTransitionEvent |-> 2801,
+   WebTranslator |-> 2802,
+   WebTranslatorPrototype |-> 2803,
+   WebOwnTranslator |-> 2804,
+   WebTreeWalker |-> 2805,
+   WebTreeWalkerPrototype |-> 2806,
+   WebOwnTreeWalker |-> 2807,
+   WebTrustedHTML |-> 2808,
+   WebTrustedHTMLPrototype |-> 2809,
+   WebOwnTrustedHTML |-> 2810,
+   WebTrustedHTMLParserOptions |-> 2811,
+   WebTrustedHTMLParserOptionsPrototype |-> 2812,
+   WebOwnTrustedHTMLParserOptions |-> 2813,
+   WebTrustedScript |-> 2814,
+   WebTrustedScriptPrototype |-> 2815,
+   WebOwnTrustedScript |-> 2816,
+   WebTrustedScriptURL |-> 2817,
+   WebTrustedScriptURLPrototype |-> 2818,
+   WebOwnTrustedScriptURL |-> 2819,
+   WebTrustedTypePolicy |-> 2820,
+   WebTrustedTypePolicyPrototype |-> 2821,
+   WebOwnTrustedTypePolicy |-> 2822,
+   WebTrustedTypePolicyFactory |-> 2823,
+   WebTrustedTypePolicyFactoryPrototype |-> 2824,
+   WebOwnTrustedTypePolicyFactory |-> 2825,
+   WebURL |-> 2826,
+   WebURLPrototype |-> 2827,
+   WebOwnURL |-> 2828,
+   WebURLPattern |-> 2829,
+   WebURLPatternPrototype |-> 2830,
+   WebOwnURLPattern |-> 2831,
+   WebURLSearchParams |-> 2832,
+   WebURLSearchParamsPrototype |-> 2833,
+   WebOwnURLSearchParams |-> 2834,
+   WebUSB |-> 2835,
+   WebUSBPrototype |-> 2836,
+   WebOwnUSB |-> 2837,
+   WebUSBAlternateInterface |-> 2838,
+   WebUSBAlternateInterfacePrototype |-> 2839,
+   WebOwnUSBAlternateInterface |-> 2840,
+   WebUSBConfiguration |-> 2841,
+   WebUSBConfigurationPrototype |-> 2842,
+   WebOwnUSBConfiguration |-> 2843,
+   WebUSBConnectionEvent |-> 2844,
+   WebUSBConnectionEventPrototype |-> 2845,
+   WebOwnUSBConnectionEvent |-> 2846,
+   WebUSBDevice |-> 2847,
+   WebUSBDevicePrototype |-> 2848,
+   WebOwnUSBDevice |-> 2849,
+   WebUSBEndpoint |-> 2850,
+   WebUSBEndpointPrototype |-> 2851,
+   WebOwnUSBEndpoint |-> 2852,
+   WebUSBInTransferResult |-> 2853,
+   WebUSBInTransferResultPrototype |-> 2854,
+   WebOwnUSBInTransferResult |-> 2855,
+   WebUSBInterface |-> 2856,
+   WebUSBInterfacePrototype |-> 2857,
+   WebOwnUSBInterface |-> 2858,
+   WebUSBIsochronousInTransferPacket |-> 2859,
+   WebUSBIsochronousInTransferPacketPrototype |-> 2860,
+   WebOwnUSBIsochronousInTransferPacket |-> 2861,
+   WebUSBIsochronousInTransferResult |-> 2862,
+   WebUSBIsochronousInTransferResultPrototype |-> 2863,
+   WebOwnUSBIsochronousInTransferResult |-> 2864,
+   WebUSBIsochronousOutTransferPacket |-> 2865,
+   WebUSBIsochronousOutTransferPacketPrototype |-> 2866,
+   WebOwnUSBIsochronousOutTransferPacket |-> 2867,
+   WebUSBIsochronousOutTransferResult |-> 2868,
+   WebUSBIsochronousOutTransferResultPrototype |-> 2869,
+   WebOwnUSBIsochronousOutTransferResult |-> 2870,
+   WebUSBOutTransferResult |-> 2871,
+   WebUSBOutTransferResultPrototype |-> 2872,
+   WebOwnUSBOutTransferResult |-> 2873,
+   WebUSBPermissionResult |-> 2874,
+   WebUSBPermissionResultPrototype |-> 2875,
+   WebOwnUSBPermissionResult |-> 2876,
+   WebUncalibratedMagnetometer |-> 2877,
+   WebUncalibratedMagnetometerPrototype |-> 2878,
+   WebOwnUncalibratedMagnetometer |-> 2879,
+   WebUserActivation |-> 2880,
+   WebUserActivationPrototype |-> 2881,
+   WebOwnUserActivation |-> 2882,
+   WebVTTCue |-> 2883,
+   WebVTTCuePrototype |-> 2884,
+   WebOwnVTTCue |-> 2885,
+   WebVTTRegion |-> 2886,
+   WebVTTRegionPrototype |-> 2887,
+   WebOwnVTTRegion |-> 2888,
+   WebValidityState |-> 2889,
+   WebValidityStatePrototype |-> 2890,
+   WebOwnValidityState |-> 2891,
+   WebValueEvent |-> 2892,
+   WebValueEventPrototype |-> 2893,
+   WebOwnValueEvent |-> 2894,
+   WebVideoColorSpace |-> 2895,
+   WebVideoColorSpacePrototype |-> 2896,
+   WebOwnVideoColorSpace |-> 2897,
+   WebVideoDecoder |-> 2898,
+   WebVideoDecoderPrototype |-> 2899,
+   WebOwnVideoDecoder |-> 2900,
+   WebVideoEncoder |-> 2901,
+   WebVideoEncoderPrototype |-> 2902,
+   WebOwnVideoEncoder |-> 2903,
+   WebVideoFrame |-> 2904,
+   WebVideoFramePrototype |-> 2905,
+   WebOwnVideoFrame |-> 2906,
+   WebVideoPlaybackQuality |-> 2907,
+   WebVideoPlaybackQualityPrototype |-> 2908,
+   WebOwnVideoPlaybackQuality |-> 2909,
+   WebVideoTrack |-> 2910,
+   WebVideoTrackPrototype |-> 2911,
+   WebOwnVideoTrack |-> 2912,
+   WebVideoTrackList |-> 2913,
+   WebVideoTrackListPrototype |-> 2914,
+   WebOwnVideoTrackList |-> 2915,
+   WebViewTimeline |-> 2916,
+   WebViewTimelinePrototype |-> 2917,
+   WebOwnViewTimeline |-> 2918,
+   WebViewTransition |-> 2919,
+   WebViewTransitionPrototype |-> 2920,
+   WebOwnViewTransition |-> 2921,
+   WebViewTransitionTypeSet |-> 2922,
+   WebViewTransitionTypeSetPrototype |-> 2923,
+   WebOwnViewTransitionTypeSet |-> 2924,
+   WebViewport |-> 2925,
+   WebViewportPrototype |-> 2926,
+   WebOwnViewport |-> 2927,
+   WebVirtualKeyboard |-> 2928,
+   WebVirtualKeyboardPrototype |-> 2929,
+   WebOwnVirtualKeyboard |-> 2930,
+   WebVisibilityStateEntry |-> 2931,
+   WebVisibilityStateEntryPrototype |-> 2932,
+   WebOwnVisibilityStateEntry |-> 2933,
+   WebVisualViewport |-> 2934,
+   WebVisualViewportPrototype |-> 2935,
+   WebOwnVisualViewport |-> 2936,
+   WebWEBGL_blend_equation_advanced_coherent |-> 2937,
+   WebWEBGL_blend_equation_advanced_coherentPrototype |-> 2938,
+   WebOwnWEBGL_blend_equation_advanced_coherent |-> 2939,
+   WebWEBGL_blend_func_extended |-> 2940,
+   WebWEBGL_blend_func_extendedPrototype |-> 2941,
+   WebOwnWEBGL_blend_func_extended |-> 2942,
+   WebWEBGL_clip_cull_distance |-> 2943,
+   WebWEBGL_clip_cull_distancePrototype |-> 2944,
+   WebOwnWEBGL_clip_cull_distance |-> 2945,
+   WebWEBGL_color_buffer_float |-> 2946,
+   WebWEBGL_color_buffer_floatPrototype |-> 2947,
+   WebOwnWEBGL_color_buffer_float |-> 2948,
+   WebWEBGL_compressed_texture_astc |-> 2949,
+   WebWEBGL_compressed_texture_astcPrototype |-> 2950,
+   WebOwnWEBGL_compressed_texture_astc |-> 2951,
+   WebWEBGL_compressed_texture_etc |-> 2952,
+   WebWEBGL_compressed_texture_etcPrototype |-> 2953,
+   WebOwnWEBGL_compressed_texture_etc |-> 2954,
+   WebWEBGL_compressed_texture_etc1 |-> 2955,
+   WebWEBGL_compressed_texture_etc1Prototype |-> 2956,
+   WebOwnWEBGL_compressed_texture_etc1 |-> 2957,
+   WebWEBGL_compressed_texture_pvrtc |-> 2958,
+   WebWEBGL_compressed_texture_pvrtcPrototype |-> 2959,
+   WebOwnWEBGL_compressed_texture_pvrtc |-> 2960,
+   WebWEBGL_compressed_texture_s3tc |-> 2961,
+   WebWEBGL_compressed_texture_s3tcPrototype |-> 2962,
+   WebOwnWEBGL_compressed_texture_s3tc |-> 2963,
+   WebWEBGL_compressed_texture_s3tc_srgb |-> 2964,
+   WebWEBGL_compressed_texture_s3tc_srgbPrototype |-> 2965,
+   WebOwnWEBGL_compressed_texture_s3tc_srgb |-> 2966,
+   WebWEBGL_debug_renderer_info |-> 2967,
+   WebWEBGL_debug_renderer_infoPrototype |-> 2968,
+   WebOwnWEBGL_debug_renderer_info |-> 2969,
+   WebWEBGL_debug_shaders |-> 2970,
+   WebWEBGL_debug_shadersPrototype |-> 2971,
+   WebOwnWEBGL_debug_shaders |-> 2972,
+   WebWEBGL_depth_texture |-> 2973,
+   WebWEBGL_depth_texturePrototype |-> 2974,
+   WebOwnWEBGL_depth_texture |-> 2975,
+   WebWEBGL_draw_buffers |-> 2976,
+   WebWEBGL_draw_buffersPrototype |-> 2977,
+   WebOwnWEBGL_draw_buffers |-> 2978,
+   WebWEBGL_draw_instanced_base_vertex_base_instance |-> 2979,
+   WebWEBGL_draw_instanced_base_vertex_base_instancePrototype |-> 2980,
+   WebOwnWEBGL_draw_instanced_base_vertex_base_instance |-> 2981,
+   WebWEBGL_lose_context |-> 2982,
+   WebWEBGL_lose_contextPrototype |-> 2983,
+   WebOwnWEBGL_lose_context |-> 2984,
+   WebWEBGL_multi_draw |-> 2985,
+   WebWEBGL_multi_drawPrototype |-> 2986,
+   WebOwnWEBGL_multi_draw |-> 2987,
+   WebWEBGL_multi_draw_instanced_base_vertex_base_instance |-> 2988,
+   WebWEBGL_multi_draw_instanced_base_vertex_base_instancePrototype |-> 2989,
+   WebOwnWEBGL_multi_draw_instanced_base_vertex_base_instance |-> 2990,
+   WebWEBGL_polygon_mode |-> 2991,
+   WebWEBGL_polygon_modePrototype |-> 2992,
+   WebOwnWEBGL_polygon_mode |-> 2993,
+   WebWEBGL_provoking_vertex |-> 2994,
+   WebWEBGL_provoking_vertexPrototype |-> 2995,
+   WebOwnWEBGL_provoking_vertex |-> 2996,
+   WebWEBGL_render_shared_exponent |-> 2997,
+   WebWEBGL_render_shared_exponentPrototype |-> 2998,
+   WebOwnWEBGL_render_shared_exponent |-> 2999,
+   WebWEBGL_shader_pixel_local_storage |-> 3000,
+   WebWEBGL_shader_pixel_local_storagePrototype |-> 3001,
+   WebOwnWEBGL_shader_pixel_local_storage |-> 3002,
+   WebWEBGL_stencil_texturing |-> 3003,
+   WebWEBGL_stencil_texturingPrototype |-> 3004,
+   WebOwnWEBGL_stencil_texturing |-> 3005,
+   WebWGSLLanguageFeatures |-> 3006,
+   WebWGSLLanguageFeaturesPrototype |-> 3007,
+   WebOwnWGSLLanguageFeatures |-> 3008,
+   WebWakeLock |-> 3009,
+   WebWakeLockPrototype |-> 3010,
+   WebOwnWakeLock |-> 3011,
+   WebWakeLockSentinel |-> 3012,
+   WebWakeLockSentinelPrototype |-> 3013,
+   WebOwnWakeLockSentinel |-> 3014,
+   WebWaveShaperNode |-> 3015,
+   WebWaveShaperNodePrototype |-> 3016,
+   WebOwnWaveShaperNode |-> 3017,
+   WebWebAssembly |-> 3018,
+   WebWebAssemblyPrototype |-> 3019,
+   WebOwnWebAssembly |-> 3020,
+   WebWebGL2RenderingContext |-> 3021,
+   WebWebGL2RenderingContextPrototype |-> 3022,
+   WebOwnWebGL2RenderingContext |-> 3023,
+   WebWebGLActiveInfo |-> 3024,
+   WebWebGLActiveInfoPrototype |-> 3025,
+   WebOwnWebGLActiveInfo |-> 3026,
+   WebWebGLObject |-> 3027,
+   WebWebGLObjectPrototype |-> 3028,
+   WebOwnWebGLObject |-> 3029,
+   WebWebGLBuffer |-> 3030,
+   WebWebGLBufferPrototype |-> 3031,
+   WebOwnWebGLBuffer |-> 3032,
+   WebWebGLContextEvent |-> 3033,
+   WebWebGLContextEventPrototype |-> 3034,
+   WebOwnWebGLContextEvent |-> 3035,
+   WebWebGLFramebuffer |-> 3036,
+   WebWebGLFramebufferPrototype |-> 3037,
+   WebOwnWebGLFramebuffer |-> 3038,
+   WebWebGLProgram |-> 3039,
+   WebWebGLProgramPrototype |-> 3040,
+   WebOwnWebGLProgram |-> 3041,
+   WebWebGLQuery |-> 3042,
+   WebWebGLQueryPrototype |-> 3043,
+   WebOwnWebGLQuery |-> 3044,
+   WebWebGLRenderbuffer |-> 3045,
+   WebWebGLRenderbufferPrototype |-> 3046,
+   WebOwnWebGLRenderbuffer |-> 3047,
+   WebWebGLRenderingContext |-> 3048,
+   WebWebGLRenderingContextPrototype |-> 3049,
+   WebOwnWebGLRenderingContext |-> 3050,
+   WebWebGLSampler |-> 3051,
+   WebWebGLSamplerPrototype |-> 3052,
+   WebOwnWebGLSampler |-> 3053,
+   WebWebGLShader |-> 3054,
+   WebWebGLShaderPrototype |-> 3055,
+   WebOwnWebGLShader |-> 3056,
+   WebWebGLShaderPrecisionFormat |-> 3057,
+   WebWebGLShaderPrecisionFormatPrototype |-> 3058,
+   WebOwnWebGLShaderPrecisionFormat |-> 3059,
+   WebWebGLSync |-> 3060,
+   WebWebGLSyncPrototype |-> 3061,
+   WebOwnWebGLSync |-> 3062,
+   WebWebGLTexture |-> 3063,
+   WebWebGLTexturePrototype |-> 3064,
+   WebOwnWebGLTexture |-> 3065,
+   WebWebGLTimerQueryEXT |-> 3066,
+   WebWebGLTimerQueryEXTPrototype |-> 3067,
+   WebOwnWebGLTimerQueryEXT |-> 3068,
+   WebWebGLTransformFeedback |-> 3069,
+   WebWebGLTransformFeedbackPrototype |-> 3070,
+   WebOwnWebGLTransformFeedback |-> 3071,
+   WebWebGLUniformLocation |-> 3072,
+   WebWebGLUniformLocationPrototype |-> 3073,
+   WebOwnWebGLUniformLocation |-> 3074,
+   WebWebGLVertexArrayObject |-> 3075,
+   WebWebGLVertexArrayObjectPrototype |-> 3076,
+   WebOwnWebGLVertexArrayObject |-> 3077,
+   WebWebGLVertexArrayObjectOES |-> 3078,
+   WebWebGLVertexArrayObjectOESPrototype |-> 3079,
+   WebOwnWebGLVertexArrayObjectOES |-> 3080,
+   WebWebSocket |-> 3081,
+   WebWebSocketPrototype |-> 3082,
+   WebOwnWebSocket |-> 3083,
+   WebWebTransport |-> 3084,
+   WebWebTransportPrototype |-> 3085,
+   WebOwnWebTransport |-> 3086,
+   WebWebTransportBidirectionalStream |-> 3087,
+   WebWebTransportBidirectionalStreamPrototype |-> 3088,
+   WebOwnWebTransportBidirectionalStream |-> 3089,
+   WebWebTransportDatagramDuplexStream |-> 3090,
+   WebWebTransportDatagramDuplexStreamPrototype |-> 3091,
+   WebOwnWebTransportDatagramDuplexStream |-> 3092,
+   WebWebTransportDatagramsWritable |-> 3093,
+   WebWebTransportDatagramsWritablePrototype |-> 3094,
+   WebOwnWebTransportDatagramsWritable |-> 3095,
+   WebWebTransportError |-> 3096,
+   WebWebTransportErrorPrototype |-> 3097,
+   WebOwnWebTransportError |-> 3098,
+   WebWebTransportReceiveStream |-> 3099,
+   WebWebTransportReceiveStreamPrototype |-> 3100,
+   WebOwnWebTransportReceiveStream |-> 3101,
+   WebWebTransportSendGroup |-> 3102,
+   WebWebTransportSendGroupPrototype |-> 3103,
+   WebOwnWebTransportSendGroup |-> 3104,
+   WebWebTransportSendStream |-> 3105,
+   WebWebTransportSendStreamPrototype |-> 3106,
+   WebOwnWebTransportSendStream |-> 3107,
+   WebWritableStreamDefaultWriter |-> 3108,
+   WebWritableStreamDefaultWriterPrototype |-> 3109,
+   WebOwnWritableStreamDefaultWriter |-> 3110,
+   WebWebTransportWriter |-> 3111,
+   WebWebTransportWriterPrototype |-> 3112,
+   WebOwnWebTransportWriter |-> 3113,
+   WebWheelEvent |-> 3114,
+   WebWheelEventPrototype |-> 3115,
+   WebOwnWheelEvent |-> 3116,
+   WebWindow |-> 3117,
+   WebWindowPrototype |-> 3118,
+   WebOwnWindow |-> 3119,
+   WebWindowControlsOverlay |-> 3120,
+   WebWindowControlsOverlayPrototype |-> 3121,
+   WebOwnWindowControlsOverlay |-> 3122,
+   WebWindowControlsOverlayGeometryChangeEvent |-> 3123,
+   WebWindowControlsOverlayGeometryChangeEventPrototype |-> 3124,
+   WebOwnWindowControlsOverlayGeometryChangeEvent |-> 3125,
+   WebWorkletAnimation |-> 3126,
+   WebWorkletAnimationPrototype |-> 3127,
+   WebOwnWorkletAnimation |-> 3128,
+   WebWritableStreamDefaultController |-> 3129,
+   WebWritableStreamDefaultControllerPrototype |-> 3130,
+   WebOwnWritableStreamDefaultController |-> 3131,
+   WebWriter |-> 3132,
+   WebWriterPrototype |-> 3133,
+   WebOwnWriter |-> 3134,
+   WebXMLDocument |-> 3135,
+   WebXMLDocumentPrototype |-> 3136,
+   WebOwnXMLDocument |-> 3137,
+   WebXMLHttpRequestEventTarget |-> 3138,
+   WebXMLHttpRequestEventTargetPrototype |-> 3139,
+   WebOwnXMLHttpRequestEventTarget |-> 3140,
+   WebXMLHttpRequest |-> 3141,
+   WebXMLHttpRequestPrototype |-> 3142,
+   WebOwnXMLHttpRequest |-> 3143,
+   WebXMLHttpRequestUpload |-> 3144,
+   WebXMLHttpRequestUploadPrototype |-> 3145,
+   WebOwnXMLHttpRequestUpload |-> 3146,
+   WebXMLSerializer |-> 3147,
+   WebXMLSerializerPrototype |-> 3148,
+   WebOwnXMLSerializer |-> 3149,
+   WebXPathEvaluator |-> 3150,
+   WebXPathEvaluatorPrototype |-> 3151,
+   WebOwnXPathEvaluator |-> 3152,
+   WebXPathExpression |-> 3153,
+   WebXPathExpressionPrototype |-> 3154,
+   WebOwnXPathExpression |-> 3155,
+   WebXPathResult |-> 3156,
+   WebXPathResultPrototype |-> 3157,
+   WebOwnXPathResult |-> 3158,
+   WebXRAnchor |-> 3159,
+   WebXRAnchorPrototype |-> 3160,
+   WebOwnXRAnchor |-> 3161,
+   WebXRAnchorSet |-> 3162,
+   WebXRAnchorSetPrototype |-> 3163,
+   WebOwnXRAnchorSet |-> 3164,
+   WebXRBody |-> 3165,
+   WebXRBodyPrototype |-> 3166,
+   WebOwnXRBody |-> 3167,
+   WebXRSpace |-> 3168,
+   WebXRSpacePrototype |-> 3169,
+   WebOwnXRSpace |-> 3170,
+   WebXRBodySpace |-> 3171,
+   WebXRBodySpacePrototype |-> 3172,
+   WebOwnXRBodySpace |-> 3173,
+   WebXRReferenceSpace |-> 3174,
+   WebXRReferenceSpacePrototype |-> 3175,
+   WebOwnXRReferenceSpace |-> 3176,
+   WebXRBoundedReferenceSpace |-> 3177,
+   WebXRBoundedReferenceSpacePrototype |-> 3178,
+   WebOwnXRBoundedReferenceSpace |-> 3179,
+   WebXRDepthInformation |-> 3180,
+   WebXRDepthInformationPrototype |-> 3181,
+   WebOwnXRDepthInformation |-> 3182,
+   WebXRCPUDepthInformation |-> 3183,
+   WebXRCPUDepthInformationPrototype |-> 3184,
+   WebOwnXRCPUDepthInformation |-> 3185,
+   WebXRCamera |-> 3186,
+   WebXRCameraPrototype |-> 3187,
+   WebOwnXRCamera |-> 3188,
+   WebXRLayer |-> 3189,
+   WebXRLayerPrototype |-> 3190,
+   WebOwnXRLayer |-> 3191,
+   WebXRCompositionLayer |-> 3192,
+   WebXRCompositionLayerPrototype |-> 3193,
+   WebOwnXRCompositionLayer |-> 3194,
+   WebXRCubeLayer |-> 3195,
+   WebXRCubeLayerPrototype |-> 3196,
+   WebOwnXRCubeLayer |-> 3197,
+   WebXRCylinderLayer |-> 3198,
+   WebXRCylinderLayerPrototype |-> 3199,
+   WebOwnXRCylinderLayer |-> 3200,
+   WebXREquirectLayer |-> 3201,
+   WebXREquirectLayerPrototype |-> 3202,
+   WebOwnXREquirectLayer |-> 3203,
+   WebXRFisheyeLayer |-> 3204,
+   WebXRFisheyeLayerPrototype |-> 3205,
+   WebOwnXRFisheyeLayer |-> 3206,
+   WebXRFrame |-> 3207,
+   WebXRFramePrototype |-> 3208,
+   WebOwnXRFrame |-> 3209,
+   WebXRGPUBinding |-> 3210,
+   WebXRGPUBindingPrototype |-> 3211,
+   WebOwnXRGPUBinding |-> 3212,
+   WebXRGPUDepthInformation |-> 3213,
+   WebXRGPUDepthInformationPrototype |-> 3214,
+   WebOwnXRGPUDepthInformation |-> 3215,
+   WebXRSubImage |-> 3216,
+   WebXRSubImagePrototype |-> 3217,
+   WebOwnXRSubImage |-> 3218,
+   WebXRGPUSubImage |-> 3219,
+   WebXRGPUSubImagePrototype |-> 3220,
+   WebOwnXRGPUSubImage |-> 3221,
+   WebXRHand |-> 3222,
+   WebXRHandPrototype |-> 3223,
+   WebOwnXRHand |-> 3224,
+   WebXRHitTestResult |-> 3225,
+   WebXRHitTestResultPrototype |-> 3226,
+   WebOwnXRHitTestResult |-> 3227,
+   WebXRHitTestSource |-> 3228,
+   WebXRHitTestSourcePrototype |-> 3229,
+   WebOwnXRHitTestSource |-> 3230,
+   WebXRInputSource |-> 3231,
+   WebXRInputSourcePrototype |-> 3232,
+   WebOwnXRInputSource |-> 3233,
+   WebXRInputSourceArray |-> 3234,
+   WebXRInputSourceArrayPrototype |-> 3235,
+   WebOwnXRInputSourceArray |-> 3236,
+   WebXRInputSourceEvent |-> 3237,
+   WebXRInputSourceEventPrototype |-> 3238,
+   WebOwnXRInputSourceEvent |-> 3239,
+   WebXRInputSourcesChangeEvent |-> 3240,
+   WebXRInputSourcesChangeEventPrototype |-> 3241,
+   WebOwnXRInputSourcesChangeEvent |-> 3242,
+   WebXRPose |-> 3243,
+   WebXRPosePrototype |-> 3244,
+   WebOwnXRPose |-> 3245,
+   WebXRJointPose |-> 3246,
+   WebXRJointPosePrototype |-> 3247,
+   WebOwnXRJointPose |-> 3248,
+   WebXRJointSpace |-> 3249,
+   WebXRJointSpacePrototype |-> 3250,
+   WebOwnXRJointSpace |-> 3251,
+   WebXRLayerEvent |-> 3252,
+   WebXRLayerEventPrototype |-> 3253,
+   WebOwnXRLayerEvent |-> 3254,
+   WebXRLightEstimate |-> 3255,
+   WebXRLightEstimatePrototype |-> 3256,
+   WebOwnXRLightEstimate |-> 3257,
+   WebXRLightProbe |-> 3258,
+   WebXRLightProbePrototype |-> 3259,
+   WebOwnXRLightProbe |-> 3260,
+   WebXRMediaBinding |-> 3261,
+   WebXRMediaBindingPrototype |-> 3262,
+   WebOwnXRMediaBinding |-> 3263,
+   WebXRMesh |-> 3264,
+   WebXRMeshPrototype |-> 3265,
+   WebOwnXRMesh |-> 3266,
+   WebXRMeshSet |-> 3267,
+   WebXRMeshSetPrototype |-> 3268,
+   WebOwnXRMeshSet |-> 3269,
+   WebXRPermissionStatus |-> 3270,
+   WebXRPermissionStatusPrototype |-> 3271,
+   WebOwnXRPermissionStatus |-> 3272,
+   WebXRPlane |-> 3273,
+   WebXRPlanePrototype |-> 3274,
+   WebOwnXRPlane |-> 3275,
+   WebXRPlaneSet |-> 3276,
+   WebXRPlaneSetPrototype |-> 3277,
+   WebOwnXRPlaneSet |-> 3278,
+   WebXRProjectionLayer |-> 3279,
+   WebXRProjectionLayerPrototype |-> 3280,
+   WebOwnXRProjectionLayer |-> 3281,
+   WebXRQuadLayer |-> 3282,
+   WebXRQuadLayerPrototype |-> 3283,
+   WebOwnXRQuadLayer |-> 3284,
+   WebXRRay |-> 3285,
+   WebXRRayPrototype |-> 3286,
+   WebOwnXRRay |-> 3287,
+   WebXRReferenceSpaceEvent |-> 3288,
+   WebXRReferenceSpaceEventPrototype |-> 3289,
+   WebOwnXRReferenceSpaceEvent |-> 3290,
+   WebXRRenderState |-> 3291,
+   WebXRRenderStatePrototype |-> 3292,
+   WebOwnXRRenderState |-> 3293,
+   WebXRRigidTransform |-> 3294,
+   WebXRRigidTransformPrototype |-> 3295,
+   WebOwnXRRigidTransform |-> 3296,
+   WebXRSession |-> 3297,
+   WebXRSessionPrototype |-> 3298,
+   WebOwnXRSession |-> 3299,
+   WebXRSessionEvent |-> 3300,
+   WebXRSessionEventPrototype |-> 3301,
+   WebOwnXRSessionEvent |-> 3302,
+   WebXRSystem |-> 3303,
+   WebXRSystemPrototype |-> 3304,
+   WebOwnXRSystem |-> 3305,
+   WebXRTransientInputHitTestResult |-> 3306,
+   WebXRTransientInputHitTestResultPrototype |-> 3307,
+   WebOwnXRTransientInputHitTestResult |-> 3308,
+   WebXRTransientInputHitTestSource |-> 3309,
+   WebXRTransientInputHitTestSourcePrototype |-> 3310,
+   WebOwnXRTransientInputHitTestSource |-> 3311,
+   WebXRView |-> 3312,
+   WebXRViewPrototype |-> 3313,
+   WebOwnXRView |-> 3314,
+   WebXRViewerPose |-> 3315,
+   WebXRViewerPosePrototype |-> 3316,
+   WebOwnXRViewerPose |-> 3317,
+   WebXRViewport |-> 3318,
+   WebXRViewportPrototype |-> 3319,
+   WebOwnXRViewport |-> 3320,
+   WebXRVisibilityMaskChangeEvent |-> 3321,
+   WebXRVisibilityMaskChangeEventPrototype |-> 3322,
+   WebOwnXRVisibilityMaskChangeEvent |-> 3323,
+   WebXRWebGLBinding |-> 3324,
+   WebXRWebGLBindingPrototype |-> 3325,
+   WebOwnXRWebGLBinding |-> 3326,
+   WebXRWebGLDepthInformation |-> 3327,
+   WebXRWebGLDepthInformationPrototype |-> 3328,
+   WebOwnXRWebGLDepthInformation |-> 3329,
+   WebXRWebGLLayer |-> 3330,
+   WebXRWebGLLayerPrototype |-> 3331,
+   WebOwnXRWebGLLayer |-> 3332,
+   WebXRWebGLSubImage |-> 3333,
+   WebXRWebGLSubImagePrototype |-> 3334,
+   WebOwnXRWebGLSubImage |-> 3335,
+   WebXSLTProcessor |-> 3336,
+   WebXSLTProcessorPrototype |-> 3337,
+   WebOwnXSLTProcessor |-> 3338,
+   Webconsole |-> 3339,
+   WebconsolePrototype |-> 3340,
+   WebOwnconsole |-> 3341]
 WebIntrinsicIndex == DomIntrinsicIndex
 DomHiddenNames ==
   << <<"WebFileSystemFileHandlePrototype", {SV("createSyncAccessHandle")}>>,
@@ -27057,7 +27556,21 @@ WebEventInits ==
    XRReferenceSpaceEvent |-> "XRReferenceSpaceEventInit",
    XRSessionEvent |-> "XRSessionEventInit",
    XRVisibilityMaskChangeEvent |-> "XRVisibilityMaskChangeEventInit",
-   KeyFrameRequestEvent |-> "DOMString"]
+   ExtendableEvent |-> "ExtendableEventInit",
+   BackgroundFetchEvent |-> "BackgroundFetchEventInit",
+   BackgroundFetchUpdateUIEvent |-> "BackgroundFetchEventInit",
+   ContentIndexEvent |-> "ContentIndexEventInit",
+   ExtendableCookieChangeEvent |-> "ExtendableCookieChangeEventInit",
+   ExtendableMessageEvent |-> "ExtendableMessageEventInit",
+   FetchEvent |-> "FetchEventInit",
+   InstallEvent |-> "ExtendableEventInit",
+   KeyFrameRequestEvent |-> "DOMString",
+   NotificationEvent |-> "NotificationEventInit",
+   PaymentRequestEvent |-> "PaymentRequestEventInit",
+   PeriodicSyncEvent |-> "PeriodicSyncEventInit",
+   PushEvent |-> "PushEventInit",
+   PushSubscriptionChangeEvent |-> "PushSubscriptionChangeEventInit",
+   SyncEvent |-> "SyncEventInit"]
 WebHandlerNames ==
   {N("animationstart"), N("animationiteration"), N("animationend"), N("animationcancel"), N("overscrollstart"), N("overscrollchanging"), N("overscrollend"), N("overscrollcancel"), N("snapchanged"), N("snapchanging"), N("transitionrun"), N("transitionstart"), N("transitionend"), N("transitioncancel"), N("fencedtreeclick"), N("abort"), N("auxclick"), N("beforeinput"), N("beforematch"), N("beforetoggle"), N("blur"), N("cancel"), N("canplay"), N("canplaythrough"), N("change"), N("click"), N("close"), N("command"), N("contextlost"), N("contextmenu"), N("contextrestored"), N("copy"), N("cuechange"), N("cut"), N("dblclick"), N("drag"), N("dragend"), N("dragenter"), N("dragleave"), N("dragover"), N("dragstart"), N("drop"), N("durationchange"), N("emptied"), N("ended"), N("error"), N("focus"), N("formdata"), N("input"), N("invalid"), N("keydown"), N("keypress"), N("keyup"), N("load"), N("loadeddata"), N("loadedmetadata"), N("loadstart"), N("mousedown"), N("mouseenter"), N("mouseleave"), N("mousemove"), N("mouseout"), N("mouseover"), N("mouseup"), N("paste"), N("pause"), N("play"), N("playing"), N("progress"), N("ratechange"), N("reset"), N("resize"), N("scroll"), N("scrollend"), N("securitypolicyviolation"), N("seeked"), N("seeking"), N("select"), N("slotchange"), N("stalled"), N("submit"), N("suspend"), N("timeupdate"), N("toggle"), N("volumechange"), N("waiting"), N("webkitanimationend"), N("webkitanimationiteration"), N("webkitanimationstart"), N("webkittransitionend"), N("wheel"), N("installresult"), N("pointerover"), N("pointerenter"), N("pointerdown"), N("pointermove"), N("pointerrawupdate"), N("pointerup"), N("pointercancel"), N("pointerout"), N("pointerleave"), N("gotpointercapture"), N("lostpointercapture"), N("selectstart"), N("selectionchange"), N("touchstart"), N("touchend"), N("touchmove"), N("touchcancel"), N("beforexrselect"), N("orientationchange"), N("gamepadconnected"), N("gamepaddisconnected"), N("afterprint"), N("beforeprint"), N("beforeunload"), N("hashchange"), N("languagechange"), N("message"), N("messageerror"), N("offline"), N("online"), N("pagehide"), N("pagereveal"), N("pageshow"), N("pageswap"), N("popstate"), N("rejectionhandled"), N("storage"), N("unhandledrejection"), N("unload"), N("portalactivate")}
 WebEnums ==
@@ -27900,7 +28413,7 @@ WebStyleList ==
      <<N("frame-sizing"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("content-width"), N("content-height"), N("content-block-size"), N("content-inline-size")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("front-limit"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("max")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>], initial |-> N("TBD"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("gap"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("row-gap")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("column-gap")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("row-gap"), N("column-gap")>>, longhands |-> <<N("row-gap"), N("column-gap")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
-     <<N("glyph-orientation-vertical"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("0deg"), N("90deg"), N("0"), N("90")}], initial |-> N("n/a"), isInherited |-> FALSE, subs |-> <<N("text-orientation")>>, longhands |-> <<N("text-orientation")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
+     <<N("glyph-orientation-vertical"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "angle", least |-> N("0deg"), most |-> N("0deg")], [k |-> "type", name |-> "angle", least |-> N("90deg"), most |-> N("90deg")], [k |-> "type", name |-> "number", least |-> N("0"), most |-> N("0")], [k |-> "type", name |-> "number", least |-> N("90"), most |-> N("90")]>>], initial |-> N("n/a"), isInherited |-> FALSE, subs |-> <<N("text-orientation")>>, longhands |-> <<N("text-orientation")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("grid"), [syntax |-> [k |-> "one", items |-> <<[k |-> "property", name |-> N("grid-template")], [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("grid-template-rows")], [k |-> "char", v |-> 47], [k |-> "all", items |-> <<[k |-> "words", words |-> {N("auto-flow")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("dense")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "repeat", item |-> [k |-> "property", name |-> N("grid-auto-columns")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "all", items |-> <<[k |-> "words", words |-> {N("auto-flow")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("dense")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "repeat", item |-> [k |-> "property", name |-> N("grid-auto-rows")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 47], [k |-> "property", name |-> N("grid-template-columns")]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<N("grid-template-rows"), N("grid-template-columns"), N("grid-template-areas"), N("grid-auto-rows"), N("grid-auto-columns"), N("grid-auto-flow")>>, longhands |-> <<N("grid-template-rows"), N("grid-template-columns"), N("grid-template-areas"), N("grid-auto-rows"), N("grid-auto-columns"), N("grid-auto-flow")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
      <<N("grid-area"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 3, isComma |-> FALSE]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("grid-row-start"), N("grid-column-start"), N("grid-row-end"), N("grid-column-end")>>, longhands |-> <<N("grid-row-start"), N("grid-column-start"), N("grid-row-end"), N("grid-column-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, takesPercent |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "discrete"]>>,
      <<N("grid-auto-columns"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "track-size", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid")>>, isBox |-> FALSE, takesPercent |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE, motion |-> "value"]>>,
@@ -32123,16 +32636,17 @@ WebNumericKinds == {"integer", "float"}
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+  [serving |-> Absent, clusters |-> <<>>, domains |-> <<>>, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, hasFaces |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+   backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
 WebPageStart ==
-  [declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
+  [served |-> WebServedStart, group |-> 0, isKeyed |-> FALSE, arrived |-> Absent, ancestors |-> <<>>, focusedAt |-> 0, declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
    worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   fontSets |-> <<>>, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
+   fontSets |-> <<>>, drawn |-> {}, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, redirects |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
-   isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, unfull |-> Empty, policy |-> Absent, viewed |-> Absent, flags |-> {}, origin |-> Absent, domain |-> Absent, isSecure |-> FALSE,
+   isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, unfull |-> Empty, policy |-> Absent, viewed |-> Absent, flags |-> {}, origin |-> Absent, tuple |-> 0, isSecure |-> FALSE,
    csp |-> CspNone, status |-> 200, endpoints |-> <<>>, reports |-> <<>>, outbox |-> <<>>, observers |-> <<>>]
 WebRealmState == WebRealm(InitialState, "Window")
 WebInitialState == WebStartDocument(WebRealmState)
@@ -32514,7 +33028,7 @@ WebXmlNamespace == SV("http://www.w3.org/XML/1998/namespace")
 WebXmlnsNamespace == SV("http://www.w3.org/2000/xmlns/")
 WebSpaces == {9, 10, 12, 13, 32}
 WebFramers == {N("iframe"), N("frame")}
-WebLoaders == {N("object"), N("embed"), N("video"), N("audio"), N("source"), N("track")}
+WebLoaders == {N("object"), N("embed")}
 WebLoadAttributes == {N("src"), N("data")}
 WebMutation == [name |-> Null, ns |-> Null, old |-> Null, added |-> <<>>, removed |-> <<>>, prev |-> Null, next |-> Null]
 WebShadowHosts ==
@@ -33579,7 +34093,7 @@ HtmlWindows1252 ==
 HtmlTagList ==
   <<
     <<N("a"), "a">>, <<N("address"), "address">>, <<N("applet"), "applet">>, <<N("area"), "area">>, <<N("article"), "article">>,
-    <<N("aside"), "aside">>, <<N("b"), "b">>, <<N("base"), "base">>, <<N("basefont"), "basefont">>, <<N("bgsound"), "bgsound">>,
+    <<N("aside"), "aside">>, <<N("audio"), "audio">>, <<N("b"), "b">>, <<N("base"), "base">>, <<N("basefont"), "basefont">>, <<N("bgsound"), "bgsound">>,
     <<N("big"), "big">>, <<N("blockquote"), "blockquote">>, <<N("body"), "body">>, <<N("br"), "br">>, <<N("button"), "button">>,
     <<N("caption"), "caption">>, <<N("center"), "center">>, <<N("code"), "code">>, <<N("col"), "col">>, <<N("colgroup"), "colgroup">>,
     <<N("dd"), "dd">>, <<N("details"), "details">>, <<N("dialog"), "dialog">>, <<N("dir"), "dir">>, <<N("div"), "div">>, <<N("dl"), "dl">>,
@@ -33599,7 +34113,7 @@ HtmlTagList ==
     <<N("sup"), "sup">>, <<N("svg"), "svg">>, <<N("table"), "table">>, <<N("tbody"), "tbody">>, <<N("td"), "td">>,
     <<N("template"), "template">>, <<N("textarea"), "textarea">>, <<N("tfoot"), "tfoot">>, <<N("th"), "th">>, <<N("thead"), "thead">>,
     <<N("title"), "title">>, <<N("tr"), "tr">>, <<N("track"), "track">>, <<N("tt"), "tt">>, <<N("u"), "u">>, <<N("ul"), "ul">>,
-    <<N("var"), "var">>, <<N("wbr"), "wbr">>, <<N("xmp"), "xmp">>
+    <<N("var"), "var">>, <<N("video"), "video">>, <<N("wbr"), "wbr">>, <<N("xmp"), "xmp">>
   >>
 HtmlTags == HtmlTable(HtmlTagList, 1, Len(HtmlTagList))
 HtmlSvgTagList ==
@@ -33832,7 +34346,7 @@ WebErrorNames ==
    SyntaxError |-> SV("SyntaxError"), TypeError |-> SV("TypeError"), URIError |-> SV("URIError")]
 WebSerializables ==
   {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
-   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle"}
+   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle", "ImageBitmap"}
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
 SanitizerSvg == SV("http://www.w3.org/2000/svg")
 SanitizerMath == SV("http://www.w3.org/1998/Math/MathML")
@@ -34544,10 +35058,23 @@ MotionChosen(s, Test(_)) == MotionSorted(s, SelectSeq(WebState(s).moving, LAMBDA
 NetPolicies ==
   {N("no-referrer"), N("no-referrer-when-downgrade"), N("same-origin"), N("origin"), N("strict-origin"), N("origin-when-cross-origin"), N("strict-origin-when-cross-origin"), N("unsafe-url")}
 FetchBadPorts == {0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080}
+DrawnReferring == {N("fill"), N("stroke"), N("filter"), N("clip-path"), N("marker-start"), N("marker-mid"), N("marker-end")}
+DrawnShared == {N("mask-image"), N("shape-outside")} \cup DrawnReferring
+DrawnNames == {N("background-image"), N("border-image-source"), N("list-style-image"), N("content"), N("cursor")} \cup DrawnShared
 MotionProperties == {name \in DOMAIN WebStyles : FetchStarts(name, N("animation")) \/ FetchStarts(name, N("transition"))}
 MotionNarrowed(cx, Test(_)) ==
   LET Narrow(entries) == LET fitting == SelectSeq(entries, LAMBDA entry : Test(entry.block)) IN [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.queries = <<>>]] \o <<>>
   IN [cx EXCEPT !.laid = [tree \in DOMAIN cx.laid |-> [cx.laid[tree] EXCEPT !.entries = Narrow(@)]]]
+MotionTargets(s, named, node, Test(_)) ==
+  LET entries == named.laid[WebRoot(s, node)].entries
+      others == UNION {Range(named.laid[tree].entries) : tree \in DOMAIN named.laid}
+      shadow == WebShadowOf(s, node)
+      isOpen == others # {} /\ (WebLink(s, node, "assigned") # Null \/ WebHasAttr(s, node, N("part")) \/ (IF shadow = Null THEN FALSE ELSE named.laid[shadow].entries # <<>>))
+      Applies(pseudo) == isOpen \/ CssApplies(s, named, [node |-> node, pseudo |-> pseudo], entries, node, pseudo, CssBase(2, 0, CssEmptyLaid)) # <<>>
+      own == {O(s, anim).slots.owner.pseudo : anim \in Range(WebSlotOr(s, node, "owns", <<>>))}
+      isMain == <<>> \in own \/ Test(CssInlineOf(s, node)) \/ Applies(<<>>)
+      wanted == SortCodeUnits({pseudo \in {entry.pseudo : entry \in others} \cup own : pseudo # <<>> /\ ~\E one \in CssHighlights : FetchStarts(pseudo, <<58, 58>> \o one) /\ (pseudo \in own \/ Applies(pseudo))})
+  IN (IF isMain THEN <<[node |-> node, pseudo |-> <<>>]>> ELSE <<>>) \o [i \in DOMAIN wanted |-> [node |-> node, pseudo |-> wanted[i]]]
 TimelineHundred == NumFromInt(100)
 TimelineNames == {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-crossing"), N("exit-crossing"), N("scroll")}
 TimelineStart == [origin |-> PosZero, shot |-> Absent, isFresh |-> TRUE, kind |-> "nearest", given |-> Null, from |-> [node |-> Null, pseudo |-> <<>>], inset |-> <<N("auto"), N("auto")>>, isOwn |-> FALSE]
@@ -34782,10 +35309,60 @@ TrustUnsafe(s, this, a, sink, Run(_, _)) ==
 TrustStream(s, this, a, sink, Run(_, _)) ==
   LET got == TrustOptions(s, WebHomeOf(s, this), a[1], TRUE, sink, TRUE) IN IF IsAbrupt(got) THEN got ELSE Run(got.s, <<Val(got)>>)
 TrustSetText(s, this, v, sink, Run(_, _)) == TrustThen(s, WebHomeOf(s, this), "TrustedScript", v, sink, LAMBDA t, text : Run(SetSlots(t, this, [scriptText |-> text.value]), text))
+CanvasPlain == [space |-> N("srgb"), isRounded |-> TRUE, isOpaque |-> FALSE]
+CanvasBlack == CssColorOf(N("rgb"), <<PosZero, PosZero, PosZero>>, OneNum)
+CanvasFontStart == [size |-> NumFromInt(10), style |-> N("normal"), weight |-> N("400"), width |-> N("normal"), isSmall |-> FALSE, family |-> N("sans-serif"), text |-> N("10px sans-serif")]
+CanvasPenStart ==
+  [matrix |-> MatrixIdentity, clips |-> <<>>, stroke |-> [k |-> "color", color |-> CanvasBlack], fill |-> [k |-> "color", color |-> CanvasBlack], alpha |-> OneNum, way |-> N("source-over"),
+   width |-> OneNum, cap |-> N("butt"), join |-> N("miter"), miter |-> NumFromInt(10), dashes |-> <<>>, offset |-> PosZero,
+   shadowX |-> PosZero, shadowY |-> PosZero, shadowBlur |-> PosZero, shadowColor |-> [CanvasBlack EXCEPT !.alpha = PosZero], filter |-> [text |-> N("none"), list |-> <<>>], isSmooth |-> TRUE, quality |-> N("low"),
+   font |-> CanvasFontStart, align |-> N("start"), baseline |-> N("alphabetic"), direction |-> N("inherit"), letter |-> [n |-> PosZero, unit |-> N("px")], word |-> [n |-> PosZero, unit |-> N("px")],
+   kerning |-> N("auto"), stretch |-> N("normal"), caps |-> N("normal"), rendering |-> N("auto"), lang |-> N("inherit")]
+CanvasFresh == [pen |-> CanvasPenStart, stack |-> <<>>, pieces |-> <<>>]
+JpegZigzag ==
+  <<0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31,
+    39, 46, 53, 60, 61, 54, 47, 55, 62, 63>>
+JpegStart == [quants |-> <<>>, codes |-> <<>>, frame |-> Absent, every |-> 0, scan |-> Absent, at |-> 0]
+CanvasLeast == 0 - 100000000
+CanvasLines == <<StrToNum(N("0.125")), StrToNum(N("0.375")), StrToNum(N("0.625")), StrToNum(N("0.875"))>>
+PngPasses == <<<<0, 0, 8, 8>>, <<4, 0, 8, 8>>, <<0, 4, 4, 8>>, <<2, 0, 4, 4>>, <<0, 2, 2, 4>>, <<1, 0, 2, 2>>, <<0, 1, 1, 2>>>>
+PngSpaces == (<<12, 13, 0, 1>> :> N("display-p3")) @@ (<<12, 8, 0, 1>> :> N("display-p3-linear")) @@ (<<1, 8, 0, 1>> :> N("srgb-linear"))
+CanvasNone == <<PosZero, PosZero, PosZero, PosZero>>
+CanvasByte == NumFromInt(255)
+CanvasBlends == {N("multiply"), N("screen"), N("overlay"), N("darken"), N("lighten"), N("color-dodge"), N("color-burn"), N("hard-light"), N("soft-light"), N("difference"), N("exclusion"), N("hue"), N("saturation"), N("color"), N("luminosity")}
+CanvasWides == {N("source-in"), N("source-out"), N("destination-in"), N("destination-atop"), N("copy"), N("clear")}
+CanvasWays == CanvasBlends \cup CanvasWides \cup {N("source-over"), N("source-atop"), N("destination-over"), N("destination-out"), N("xor"), N("lighter")}
+IccBetween(count, most, x, Entry(_)) ==
+  LET place == NumMul(MathMin2(OneNum, MathMax2(PosZero, x)), NumFromInt(count - 1))
+      low == NumToInt(MathFloor(place))
+      part == NumSub(place, NumFromInt(low))
+      Value(i) == NumDiv(NumFromInt(Entry(i)), NumFromInt(most))
+  IN IF low >= count - 1 THEN Value(count - 1) ELSE NumAdd(NumMul(Value(low), NumSub(OneNum, part)), NumMul(Value(low + 1), part))
 ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent]
 ImageTypes ==
   {N("image/png"), N("image/apng"), N("image/jpeg"), N("image/gif"), N("image/webp"), N("image/avif"), N("image/bmp"), N("image/svg+xml"), N("image/x-icon"), N("image/vnd.microsoft.icon")}
 ImageNoTags == [turn |-> 1, unit |-> 2, dimX |-> 0, dimY |-> 0, resX |-> Absent, resY |-> Absent]
+ReelTrack == [id |-> <<>>, kind |-> <<>>, label |-> <<>>, language |-> <<>>]
+ReelWebmCodecs == {N("V_VP8"), N("V_VP9"), N("V_AV1"), N("A_OPUS"), N("A_VORBIS")}
+ReelWebmTexts == (N("D_WEBVTT/SUBTITLES") :> N("subtitles")) @@ (N("D_WEBVTT/CAPTIONS") :> N("captions")) @@ (N("D_WEBVTT/DESCRIPTIONS") :> N("descriptions")) @@ (N("D_WEBVTT/METADATA") :> N("metadata"))
+ReelRates == [first |-> <<44100, 48000, 32000>>, second |-> <<22050, 24000, 16000>>, other |-> <<11025, 12000, 8000>>]
+ReelAdtsRates == <<96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350>>
+ReelKilobits ==
+  [firstI |-> <<32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448>>, firstII |-> <<32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384>>,
+   firstIII |-> <<32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320>>, secondI |-> <<32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256>>,
+   second |-> <<8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160>>]
+ReelTypes ==
+  <<<<{N("video/webm")}, {N("vp8"), N("vp8.0"), N("vp9"), N("vp9.0"), N("vp08*"), N("vp09*"), N("av01*"), N("opus"), N("vorbis")}>>, <<{N("audio/webm")}, {N("opus"), N("vorbis")}>>,
+    <<{N("video/mp4"), N("video/x-m4v")}, {N("avc1*"), N("avc3*"), N("vp09*"), N("av01*"), N("mp4a.40*"), N("mp4a.67"), N("opus"), N("flac")}>>,
+    <<{N("audio/mp4"), N("audio/x-m4a")}, {N("mp4a.40*"), N("mp4a.67"), N("opus"), N("flac")}>>, <<{N("audio/ogg"), N("video/ogg"), N("application/ogg")}, {N("opus"), N("vorbis"), N("flac")}>>,
+    <<{N("audio/wav"), N("audio/x-wav")}, {N("1")}>>, <<{N("audio/mpeg"), N("audio/mp3"), N("audio/x-mp3")}, {N("mp3")}>>, <<{N("audio/flac")}, {N("flac")}>>, <<{N("audio/aac")}, {}>>>>
+MediaStart ==
+  [network |-> 0, ready |-> 0, source |-> <<>>, error |-> Null, isPaused |-> TRUE, run |-> 0, file |-> Absent, start |-> PosZero, position |-> PosZero, since |-> Absent, seek |-> 0,
+   isSeeking |-> FALSE, rate |-> OneNum, defaultRate |-> OneNum, isPitched |-> TRUE, volume |-> OneNum, muted |-> Absent, canAutoplay |-> TRUE, hasPoster |-> TRUE, hasData |-> FALSE,
+   promises |-> <<>>, provider |-> Null, before |-> Null, candidate |-> Null, isWaiting |-> FALSE, resume |-> Absent, played |-> <<>>, tick |-> 0, told |-> 0,
+   audio |-> <<>>, video |-> <<>>, texts |-> <<>>, inband |-> <<>>, fresh |-> <<>>, last |-> Absent, isBlocked |-> FALSE, hasPicked |-> FALSE, isChanging |-> FALSE, delays |-> 0, isHeld |-> FALSE]
+MediaNames == {N("video"), N("audio")}
+MediaIn(s, element, Op(_)) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> Op(t)]).s
 IdbInvalid == [kind |-> "invalid"]
 IdbUntyped == [kind |-> "untyped"]
 IdbRanks == [number |-> 1, date |-> 2, string |-> 3, binary |-> 4, array |-> 5]
@@ -34797,6 +35374,14 @@ IdbChange(s, this, Change(_)) ==
       at == IdbPlace(stores, slots.store)
   IN IdbChangeStores(s, tx.db, [stores EXCEPT ![at] = Change(@)])
 IdbLimit == NumExp(NumFromInt(2), NumFromInt(53))
+TextTrackStart == [element |-> Null, media |-> Null, kind |-> <<>>, label |-> <<>>, language |-> <<>>, id |-> <<>>, mode |-> "disabled", state |-> 0, cues |-> <<>>, run |-> 0, isRunning |-> FALSE, url |-> <<>>]
+VttCue ==
+  [track |-> Null, order |-> 0, isActive |-> FALSE, id |-> EmptyStr, pauseOnExit |-> False, start |-> PosZero, end |-> PosZero, text |-> EmptyStr, region |-> Null, vertical |-> EmptyStr, snapToLines |-> True,
+   line |-> SV("auto"), lineAlign |-> SV("start"), position |-> SV("auto"), positionAlign |-> SV("auto"), size |-> IntV(100), align |-> SV("center")]
+VttRegion ==
+  [id |-> EmptyStr, width |-> IntV(100), lines |-> IntV(3), regionAnchorX |-> IntV(0), regionAnchorY |-> IntV(100), viewportAnchorX |-> IntV(0), viewportAnchorY |-> IntV(100), scroll |-> EmptyStr]
+VttBlockStart == [at |-> 0, count |-> 0, buffer |-> <<>>, cue |-> Absent, type |-> "none", hasArrow |-> FALSE]
+VttTagNames == {N("c"), N("i"), N("b"), N("u"), N("ruby"), N("rt"), N("v"), N("lang")}
 SourceStream == [bytes |-> <<>>, isStarted |-> FALSE, isAfterCr |-> FALSE, data |-> <<>>, type |-> <<>>, id |-> <<>>, origin |-> <<>>]
 BrotliRows ==
   <<"HEGJGNGFGEGPHHGOGMGJGGGFGMGFGGHEGCGBGDGLGDGPGEGFGEGBHEGBHDGIGPHHGPGOGMHJHDGJHEGFGDGJHEHJGPHAGFGOGKHFHDHEGMGJGLGFGGHCGFGFHHGPHCGLHEGFHIHEHJGFGBHCGPHGGFHCGCGPGEHJGMGPHGGFGGGPHCGNGCGPGPGLHAGMGBHJGMGJHGGFGMGJGOGFGIGFGMHAGIGPGNGFHDGJGEGFGNGPHCGFHHGPHCGEGMGPGOGHHEGIGFGNHGGJGFHHGGGJGOGEHAGBGHGFGEGBHJHDGGHFGMGMGIGFGBGEHEGFHCGNGFGBGDGIGBHCGFGBGGHCGPGNHEHCHFGFGNGBHCGLGBGCGMGFHFHAGPGOGIGJGHGIGEGBHEGFGMGBGOGEGOGFHHHDGFHGGFGOGOGFHIHEGDGBHDGFGCGPHEGIHAGPHDHEHFHDGFGEGNGBGEGFGIGBGOGEGIGFHCGFHHGIGBHEGOGBGNGFEMGJGOGLGCGMGPGHHDGJHKGFGCGBHDGFGIGFGMGEGNGBGLGFGNGBGJGOHFHDGFHCCHCJCACLGIGPGMGEGFGOGEHDHHGJHEGIEOGFHHHDHCGFGBGEHHGFHCGFHDGJGHGOHEGBGLGFGIGBHGGFGHGBGNGFHDGFGFGOGDGBGMGMHAGBHEGIHHGFGMGMHAGMHFHDGNGFGOHFGGGJGMGNHAGBHCHEGKGPGJGOHEGIGJHDGMGJHDHEGHGPGPGEGOGFGFGEHHGBHJHDHHGFHDHEGKGPGCHDGNGJGOGEGBGMHDGPGMGPGHGPHCGJGDGIHFHDGFHDGMGBHDHEHEGFGBGNGBHCGNHJGGGPGPGEGLGJGOGHHHGJGMGMGFGBHDHEHHGBHCGEGCGFHDHEGGGJHCGFFAGBGHGFGLGOGPHHGBHHGBHJCOHAGOGHGNGPHGGFHEGIGBGOGMGPGBGEGHGJHGGFHDGFGMGGGOGPHEGFGNHFGDGIGGGFGFGEGNGBGOHJHCGPGDGLGJGDGPGOGPGOGDGFGMGPGPGLGIGJGEGFGEGJGFGEEIGPGNGFHCHFGMGFGIGPHDHEGBGKGBHIGJGOGGGPGDGMHFGCGMGBHHHDGMGFHDHDGIGBGMGGHDGPGNGFHDHFGDGIHKGPGOGFDBDADACFGPGOGFHDGDGBHCGFFEGJGNGFHCGBGDGFGCGMHFGFGGGPHFHCHHGFGFGLGGGBGDGFGIGPHAGFGHGBHGGFGIGBHCGEGMGPHDHEHHGIGFGOHAGBHCGLGLGFHAHEHAGBHDHDHDGIGJHAHCGPGPGNEIFEENEMHAGMGBGOFEHJHAGFGEGPGOGFHDGBHGGFGLGFGFHAGGGMGBGHGMGJGOGLHDGPGMGEGGGJHGGFHEGPGPGLHCGBHEGFHEGPHHGOGKHFGNHAHEGIHFHDGEGBHCGLGDGBHCGEGGGJGMGFGGGFGBHCHDHEGBHJGLGJGMGMHEGIGBHEGGGBGMGMGBHFHEGPGFHGGFHCCOGDGPGNHEGBGMGLHDGIGPHAHGGPHEGFGEGFGFHAGNGPGEGFHCGFHDHEHEHFHCGOGCGPHCGOGCGBGOGEGGGFGMGMHCGPHDGFHFHCGMCIHDGLGJGOHCGPGMGFGDGPGNGFGBGDHEHDGBGHGFHDGNGFGFHEGHGPGMGECOGKHAGHGJHEGFGNHGGBHCHJGGGFGMHEHEGIGFGOHDGFGOGEGEHCGPHAFGGJGFHHGDGPHAHJDBCODACCDMCPGBDOHDHEGPHAGFGMHDGFGMGJGFHDHEGPHFHCHAGBGDGLCOGHGJGGHAGBHDHEGDHDHDDPGHHCGBHJGNGFGBGOCGGHHEDLHCGJGEGFHDGIGPHEGMGBHEGFHDGBGJGEHCGPGBGEHGGBHCCAGGGFGFGMGKGPGIGOHCGJGDGLHAGPHCHEGGGBHDHECHFFEBCNGEGFGBGEDMCPGCDOHAGPGPHCGCGJGMGMHEHJHAGFFFCOFDCOHHGPGPGEGNHFHDHEDCHAHIDLEJGOGGGPHCGBGOGLHHGJGEGFHHGBGOHEHHGBGMGMGMGFGBGEFLDAFNDLHAGBHFGMHHGBHGGFHDHFHCGFCECICHCDHHGBGJHEGNGBHDHDGBHCGNHDGHGPGFHDGHGBGJGOGMGBGOGHHAGBGJGECBCNCNCAGMGPGDGLHFGOGJHEHCGPGPHEHHGBGMGLGGGJHCGNHHGJGGGFHIGNGMCCHDGPGOGHHEGFHDHEDCDAHAHIGLGJGOGEHCGPHHHDHEGPGPGMGGGPGOHEGNGBGJGMHDGBGGGFHDHEGBHCGNGBHAHDGDGPHCGFHCGBGJGOGGGMGPHHGCGBGCHJHDHAGBGOHDGBHJHDDEHAHIDLDGHAHIDLGBHCHEHDGGGPGPHEHCGFGBGMHHGJGLGJGIGFGBHEHDHEGFHAHEHCGJHAGPHCGHCPGMGBGLGFHHGFGBGLHEGPGMGEEGGPHCGNGDGBHDHEGGGBGOHDGCGBGOGLHGGFHCHJHCHFGOHDGKHFGMHJHEGBHDGLDBHAHIDLGHGPGBGMGHHCGFHHHDGMGPHHGFGEGHGFGJGEDNCCHDGFHEHDDFHAHIDLCOGKHDDPDEDAHAHIGJGGCACIHDGPGPGOHDGFGBHEGOGPGOGFHEHFGCGFHKGFHCGPHDGFGOHEHCGFGFGEGGGBGDHEGJGOHEGPGHGJGGHEGIGBHCGNDBDIHAHIGDGBGNGFGIGJGMGMGCGPGMGEHKGPGPGNHGGPGJGEGFGBHDHJHCGJGOGHGGGJGMGMHAGFGBGLGJGOGJHEGDGPHDHEDDHAHIDLGKGBGDGLHEGBGHHDGCGJHEHDHCGPGMGMGFGEGJHEGLGOGFHHGOGFGBHCDMCBCNCNGHHCGPHHEKFDEPEOGEHFHEHJEOGBGNGFHDGBGMGFHJGPHFCAGMGPHEHDHAGBGJGOGKGBHKHKGDGPGMGEGFHJGFHDGGGJHDGIHHHHHHCOHCGJHDGLHEGBGCHDHAHCGFHGDBDAHAHIHCGJHDGFDCDFHAHIECGMHFGFGEGJGOGHDDDADACMGCGBGMGMGGGPHCGEGFGBHCGOHHGJGMGEGCGPHICOGGGBGJHCGMGBGDGLHGGFHCHDHAGBGJHCGKHFGOGFHEGFGDGIGJGGCICBHAGJGDGLGFHGGJGMCECICCCDHHGBHCGNGMGPHCGEGEGPGFHDHAHFGMGMCMDADADAGJGEGFGBGEHCGBHHGIHFGHGFHDHAGPHEGGHFGOGEGCHFHCGOGIHCGFGGGDGFGMGMGLGFHJHDHEGJGDGLGIGPHFHCGMGPHDHDGGHFGFGMDBDCHAHIHDHFGJHEGEGFGBGMFCFDFDCCGBGHGFGEGHHCGFHJEHEFFECCGFGBHDGFGBGJGNHDGHGJHCGMGBGJGEHDDIHAHIDLGOGBHGHJGHHCGJGEHEGJHAHDCDDJDJDJHHGBHCHDGMGBGEHJGDGBHCHDCJDLCAHNHAGIHADPGIGFGMGMHEGBGMGMHHGIGPGNHKGIDKOFCKCPANAKCADBDADAGIGBGMGMCOAKAKEBDHHAHIDLHAHFHDGIGDGIGBHEDAHAHIDLGDHCGFHHCKCPDMCPGIGBHDGIDHDFHAHIGGGMGBHEHCGBHCGFCACGCGCAHEGFGMGMGDGBGNHAGPGOHEGPGMGBGJGEGNGJHDHDHDGLGJHAHEGFGOHEGGGJGOGFGNGBGMGFGHGFHEHDHAGMGPHEDEDADACMANAKANAKGDGPGPGMGGGFGFHECOHAGIHADMGCHCDOGFHCGJGDGNGPHDHEGHHFGJGEGCGFGMGMGEGFHDGDGIGBGJHCGNGBHEGIGBHEGPGNCPGJGNGHCGCDDIDCGMHFGDGLGDGFGOHEDADADADLHEGJGOHJGHGPGOGFGIHEGNGMHDGFGMGMGEHCHFGHEGFCEFEFGOGPGEGFGOGJGDGLDPGJGEDNGMGPHDGFGOHFGMGMHGGBHDHEHHGJGOGEFCFDFDCAHHGFGBHCHCGFGMHJGCGFGFGOHDGBGNGFGEHFGLGFGOGBHDGBGDGBHAGFHHGJHDGIGHHFGMGGFEDCDDDKGIGJHEHDHDGMGPHEGHGBHEGFGLGJGDGLGCGMHFHCHEGIGFHJ",
@@ -35208,10 +35793,14 @@ WebPairs(s, this, name) ==
 WebItemCount(s, this) ==
   CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_count(s, this)
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_count(s, this)
+    [] WebIs(s, this, "VideoTrackList") -> VideoTrackList_count(s, this)
+    [] WebIs(s, this, "TextTrackList") -> TextTrackList_count(s, this)
     [] WebIs(s, this, "CSSUnparsedValue") -> CSSUnparsedValue_count(s, this)
     [] WebIs(s, this, "CSSTransformValue") -> CSSTransformValue_count(s, this)
     [] WebIs(s, this, "CSSKeyframesRule") -> CSSKeyframesRule_count(s, this)
+    [] WebIs(s, this, "AudioTrackList") -> AudioTrackList_count(s, this)
     [] WebIs(s, this, "TouchList") -> TouchList_count(s, this)
+    [] WebIs(s, this, "TextTrackCueList") -> TextTrackCueList_count(s, this)
     [] WebIs(s, this, "StyleSheetList") -> StyleSheetList_count(s, this)
     [] WebIs(s, this, "SVGTransformList") -> SVGNumberList_count(s, this)
     [] WebIs(s, this, "SVGStringList") -> SVGNumberList_count(s, this)
@@ -35238,10 +35827,14 @@ WebItemCount(s, this) ==
 WebItemAt(s, this, i) ==
   CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_at(s, this, i)
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_at(s, this, i)
+    [] WebIs(s, this, "VideoTrackList") -> VideoTrackList_at(s, this, i)
+    [] WebIs(s, this, "TextTrackList") -> TextTrackList_at(s, this, i)
     [] WebIs(s, this, "CSSUnparsedValue") -> CSSUnparsedValue_at(s, this, i)
     [] WebIs(s, this, "CSSTransformValue") -> CSSTransformValue_at(s, this, i)
     [] WebIs(s, this, "CSSKeyframesRule") -> CSSKeyframesRule_at(s, this, i)
+    [] WebIs(s, this, "AudioTrackList") -> AudioTrackList_at(s, this, i)
     [] WebIs(s, this, "TouchList") -> TouchList_at(s, this, i)
+    [] WebIs(s, this, "TextTrackCueList") -> TextTrackCueList_at(s, this, i)
     [] WebIs(s, this, "StyleSheetList") -> StyleSheetList_at(s, this, i)
     [] WebIs(s, this, "SVGTransformList") -> SVGNumberList_at(s, this, i)
     [] WebIs(s, this, "SVGStringList") -> SVGNumberList_at(s, this, i)
@@ -35579,15 +36172,23 @@ WebAudioSinkInfoBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AudioSinkInfo", m>>)
 WebAudioTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get id" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE AudioTrack_get_id(s, this)
+    [] m = "get kind" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE AudioTrack_get_kind(s, this)
+    [] m = "get label" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE AudioTrack_get_label(s, this)
+    [] m = "get language" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE AudioTrack_get_language(s, this)
+    [] m = "get enabled" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE AudioTrack_get_enabled(s, this)
+    [] m = "set enabled" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioTrack_set_enabled(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"AudioTrack", m>>)
 WebAudioTrackListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "AudioTrackList") THEN ThrowTypeError(s) ELSE AudioTrackList_get_length(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "AudioTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "AudioTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
     [] m = "get onaddtrack" -> IF ~WebIs(s, this, "AudioTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("addtrack"))
     [] m = "set onaddtrack" -> IF ~WebIs(s, this, "AudioTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("addtrack"), Val(r))
     [] m = "get onremovetrack" -> IF ~WebIs(s, this, "AudioTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("removetrack"))
     [] m = "set onremovetrack" -> IF ~WebIs(s, this, "AudioTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("removetrack"), Val(r))
+    [] m = "getTrackById" -> LET r == WebOperation(s, "AudioTrackList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioTrackList_getTrackById(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"AudioTrackList", m>>)
 WebWorkletBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -36773,12 +37374,114 @@ WebCanvasCaptureMediaStreamTrackBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CanvasCaptureMediaStreamTrack", m>>)
 WebCanvasGradientBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "addColorStop" -> LET r == WebOperation(s, "CanvasGradient", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasGradient_addColorStop(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CanvasGradient", m>>)
 WebCanvasPatternBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "setTransform" -> LET r == WebOperation(s, "CanvasPattern", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMMatrix2DInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPattern_setTransform(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CanvasPattern", m>>)
 WebCanvasRenderingContext2DBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get canvas" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasRenderingContext2D_get_canvas(s, this)
+    [] m = "get globalAlpha" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasCompositing_get_globalAlpha(s, this)
+    [] m = "set globalAlpha" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasCompositing_set_globalAlpha(r.s, this, Val(r))
+    [] m = "get globalCompositeOperation" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasCompositing_get_globalCompositeOperation(s, this)
+    [] m = "set globalCompositeOperation" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasCompositing_set_globalCompositeOperation(r.s, this, Val(r))
+    [] m = "get imageSmoothingEnabled" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasImageSmoothing_get_imageSmoothingEnabled(s, this)
+    [] m = "set imageSmoothingEnabled" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasImageSmoothing_set_imageSmoothingEnabled(r.s, this, Val(r))
+    [] m = "get imageSmoothingQuality" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasImageSmoothing_get_imageSmoothingQuality(s, this)
+    [] m = "set imageSmoothingQuality" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "ImageSmoothingQuality"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasImageSmoothing_set_imageSmoothingQuality(r.s, this, Val(r))
+    [] m = "get strokeStyle" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasFillStrokeStyles_get_strokeStyle(s, this)
+    [] m = "set strokeStyle" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "CanvasGradient"], [k |-> "interface", name |-> "CanvasPattern"]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasFillStrokeStyles_set_strokeStyle(r.s, this, Val(r))
+    [] m = "get fillStyle" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasFillStrokeStyles_get_fillStyle(s, this)
+    [] m = "set fillStyle" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "CanvasGradient"], [k |-> "interface", name |-> "CanvasPattern"]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasFillStrokeStyles_set_fillStyle(r.s, this, Val(r))
+    [] m = "get shadowOffsetX" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasShadowStyles_get_shadowOffsetX(s, this)
+    [] m = "set shadowOffsetX" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasShadowStyles_set_shadowOffsetX(r.s, this, Val(r))
+    [] m = "get shadowOffsetY" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasShadowStyles_get_shadowOffsetY(s, this)
+    [] m = "set shadowOffsetY" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasShadowStyles_set_shadowOffsetY(r.s, this, Val(r))
+    [] m = "get shadowBlur" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasShadowStyles_get_shadowBlur(s, this)
+    [] m = "set shadowBlur" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasShadowStyles_set_shadowBlur(r.s, this, Val(r))
+    [] m = "get shadowColor" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasShadowStyles_get_shadowColor(s, this)
+    [] m = "set shadowColor" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasShadowStyles_set_shadowColor(r.s, this, Val(r))
+    [] m = "get filter" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasFilters_get_filter(s, this)
+    [] m = "set filter" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasFilters_set_filter(r.s, this, Val(r))
+    [] m = "get lineWidth" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_lineWidth(s, this)
+    [] m = "set lineWidth" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_lineWidth(r.s, this, Val(r))
+    [] m = "get lineCap" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_lineCap(s, this)
+    [] m = "set lineCap" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasLineCap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_lineCap(r.s, this, Val(r))
+    [] m = "get lineJoin" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_lineJoin(s, this)
+    [] m = "set lineJoin" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasLineJoin"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_lineJoin(r.s, this, Val(r))
+    [] m = "get miterLimit" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_miterLimit(s, this)
+    [] m = "set miterLimit" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_miterLimit(r.s, this, Val(r))
+    [] m = "get lineDashOffset" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_lineDashOffset(s, this)
+    [] m = "set lineDashOffset" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_lineDashOffset(r.s, this, Val(r))
+    [] m = "get lang" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_lang(s, this)
+    [] m = "set lang" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_lang(r.s, this, Val(r))
+    [] m = "get font" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_font(s, this)
+    [] m = "set font" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_font(r.s, this, Val(r))
+    [] m = "get textAlign" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_textAlign(s, this)
+    [] m = "set textAlign" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasTextAlign"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_textAlign(r.s, this, Val(r))
+    [] m = "get textBaseline" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_textBaseline(s, this)
+    [] m = "set textBaseline" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasTextBaseline"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_textBaseline(r.s, this, Val(r))
+    [] m = "get direction" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_direction(s, this)
+    [] m = "set direction" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasDirection"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_direction(r.s, this, Val(r))
+    [] m = "get letterSpacing" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_letterSpacing(s, this)
+    [] m = "set letterSpacing" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_letterSpacing(r.s, this, Val(r))
+    [] m = "get fontKerning" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_fontKerning(s, this)
+    [] m = "set fontKerning" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasFontKerning"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_fontKerning(r.s, this, Val(r))
+    [] m = "get fontStretch" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_fontStretch(s, this)
+    [] m = "set fontStretch" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasFontStretch"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_fontStretch(r.s, this, Val(r))
+    [] m = "get fontVariantCaps" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_fontVariantCaps(s, this)
+    [] m = "set fontVariantCaps" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasFontVariantCaps"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_fontVariantCaps(r.s, this, Val(r))
+    [] m = "get textRendering" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_textRendering(s, this)
+    [] m = "set textRendering" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasTextRendering"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_textRendering(r.s, this, Val(r))
+    [] m = "get wordSpacing" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_wordSpacing(s, this)
+    [] m = "set wordSpacing" -> IF ~WebIs(s, this, "CanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_wordSpacing(r.s, this, Val(r))
+    [] m = "getContextAttributes" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasSettings_getContextAttributes(r.s, Val(r).this, Val(r).args)
+    [] m = "save" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasState_save(r.s, Val(r).this, Val(r).args)
+    [] m = "restore" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasState_restore(r.s, Val(r).this, Val(r).args)
+    [] m = "reset" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasState_reset(r.s, Val(r).this, Val(r).args)
+    [] m = "isContextLost" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasState_isContextLost(r.s, Val(r).this, Val(r).args)
+    [] m = "scale" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_scale(r.s, Val(r).this, Val(r).args)
+    [] m = "rotate" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_rotate(r.s, Val(r).this, Val(r).args)
+    [] m = "translate" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_translate(r.s, Val(r).this, Val(r).args)
+    [] m = "transform" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_transform(r.s, Val(r).this, Val(r).args)
+    [] m = "getTransform" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_getTransform(r.s, Val(r).this, Val(r).args)
+    [] m = "setTransform" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "dictionary", name |-> "DOMMatrix2DInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_setTransform(r.s, Val(r).this, Val(r).args)
+    [] m = "resetTransform" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_resetTransform(r.s, Val(r).this, Val(r).args)
+    [] m = "createLinearGradient" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createLinearGradient(r.s, Val(r).this, Val(r).args)
+    [] m = "createRadialGradient" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createRadialGradient(r.s, Val(r).this, Val(r).args)
+    [] m = "createConicGradient" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createConicGradient(r.s, Val(r).this, Val(r).args)
+    [] m = "createPattern" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createPattern(r.s, Val(r).this, Val(r).args)
+    [] m = "clearRect" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_clearRect(r.s, Val(r).this, Val(r).args)
+    [] m = "fillRect" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_fillRect(r.s, Val(r).this, Val(r).args)
+    [] m = "strokeRect" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_strokeRect(r.s, Val(r).this, Val(r).args)
+    [] m = "beginPath" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_beginPath(r.s, Val(r).this, Val(r).args)
+    [] m = "fill" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_fill(r.s, Val(r).this, Val(r).args)
+    [] m = "stroke" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_stroke(r.s, Val(r).this, Val(r).args)
+    [] m = "clip" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_clip(r.s, Val(r).this, Val(r).args)
+    [] m = "isPointInPath" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_isPointInPath(r.s, Val(r).this, Val(r).args)
+    [] m = "isPointInStroke" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_isPointInStroke(r.s, Val(r).this, Val(r).args)
+    [] m = "drawFocusIfNeeded" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Element"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "Element"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasUserInterface_drawFocusIfNeeded(r.s, Val(r).this, Val(r).args)
+    [] m = "fillText" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_fillText(r.s, Val(r).this, Val(r).args)
+    [] m = "strokeText" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_strokeText(r.s, Val(r).this, Val(r).args)
+    [] m = "measureText" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_measureText(r.s, Val(r).this, Val(r).args)
+    [] m = "drawImage" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawImage_drawImage(r.s, Val(r).this, Val(r).args)
+    [] m = "createImageData" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_createImageData(r.s, Val(r).this, Val(r).args)
+    [] m = "getImageData" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_getImageData(r.s, Val(r).this, Val(r).args)
+    [] m = "putImageData" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_putImageData(r.s, Val(r).this, Val(r).args)
+    [] m = "setLineDash" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPathDrawingStyles_setLineDash(r.s, Val(r).this, Val(r).args)
+    [] m = "getLineDash" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPathDrawingStyles_getLineDash(r.s, Val(r).this, Val(r).args)
+    [] m = "closePath" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_closePath(r.s, Val(r).this, Val(r).args)
+    [] m = "moveTo" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_moveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "lineTo" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_lineTo(r.s, Val(r).this, Val(r).args)
+    [] m = "quadraticCurveTo" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_quadraticCurveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "bezierCurveTo" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_bezierCurveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "arcTo" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_arcTo(r.s, Val(r).this, Val(r).args)
+    [] m = "rect" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_rect(r.s, Val(r).this, Val(r).args)
+    [] m = "roundRect" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], [k |-> "dictionary", name |-> "DOMPointInit"], [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], [k |-> "dictionary", name |-> "DOMPointInit"]>>]]>>], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_roundRect(r.s, Val(r).this, Val(r).args)
+    [] m = "arc" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_arc(r.s, Val(r).this, Val(r).args)
+    [] m = "ellipse" -> LET r == WebOperation(s, "CanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_ellipse(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CanvasRenderingContext2D", m>>)
 WebCaptureActionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CaptureActionEvent", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "CaptureActionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -37194,6 +37897,15 @@ WebDOMTokenListBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DOMTokenList", m>>)
 WebTextTrackCueBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get track" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE TextTrackCue_get_track(s, this)
+    [] m = "get id" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).id)
+    [] m = "set id" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [id |-> Val(r)]), Undefined)
+    [] m = "get startTime" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE TextTrackCue_get_startTime(s, this)
+    [] m = "set startTime" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE TextTrackCue_set_startTime(r.s, this, Val(r))
+    [] m = "get endTime" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE TextTrackCue_get_endTime(s, this)
+    [] m = "set endTime" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE TextTrackCue_set_endTime(r.s, this, Val(r))
+    [] m = "get pauseOnExit" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).pauseOnExit)
+    [] m = "set pauseOnExit" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [pauseOnExit |-> Val(r)]), Undefined)
     [] m = "get onenter" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("enter"))
     [] m = "set onenter" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("enter"), Val(r))
     [] m = "get onexit" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("exit"))
@@ -38988,26 +39700,61 @@ WebHTMLAreaElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLAreaElement", m>>)
 WebHTMLMediaElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get error" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_error(s, this)
     [] m = "get src" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLMediaElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set src" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("src"), attribute |-> <<"HTMLMediaElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get srcObject" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_srcObject(s, this)
+    [] m = "set srcObject" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "MediaStream"], [k |-> "interface", name |-> "MediaSource"], [k |-> "interface", name |-> "Blob"]>>]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_srcObject(r.s, this, Val(r))
+    [] m = "get currentSrc" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_currentSrc(s, this)
     [] m = "get crossOrigin" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_crossOrigin(s, this)
     [] m = "set crossOrigin" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLMediaElement_set_crossOrigin(WebReactions(r.s), this, Val(r)))
+    [] m = "get networkState" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_networkState(s, this)
     [] m = "get preload" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_preload(s, this)
     [] m = "set preload" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLMediaElement_set_preload(WebReactions(r.s), this, Val(r)))
+    [] m = "get buffered" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_buffered(s, this)
+    [] m = "get readyState" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_readyState(s, this)
+    [] m = "get seeking" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_seeking(s, this)
+    [] m = "get currentTime" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_currentTime(s, this)
+    [] m = "set currentTime" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_currentTime(r.s, this, Val(r))
+    [] m = "get duration" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_duration(s, this)
+    [] m = "get paused" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_paused(s, this)
+    [] m = "get defaultPlaybackRate" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_defaultPlaybackRate(s, this)
+    [] m = "set defaultPlaybackRate" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_defaultPlaybackRate(r.s, this, Val(r))
+    [] m = "get playbackRate" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_playbackRate(s, this)
+    [] m = "set playbackRate" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_playbackRate(r.s, this, Val(r))
+    [] m = "get preservesPitch" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_preservesPitch(s, this)
+    [] m = "set preservesPitch" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_preservesPitch(r.s, this, Val(r))
+    [] m = "get played" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_played(s, this)
+    [] m = "get seekable" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_seekable(s, this)
+    [] m = "get ended" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_ended(s, this)
     [] m = "get autoplay" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("autoplay"), attribute |-> <<"HTMLMediaElement", "autoplay">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set autoplay" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("autoplay"), attribute |-> <<"HTMLMediaElement", "autoplay">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get loop" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("loop"), attribute |-> <<"HTMLMediaElement", "loop">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set loop" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("loop"), attribute |-> <<"HTMLMediaElement", "loop">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get controls" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("controls"), attribute |-> <<"HTMLMediaElement", "controls">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set controls" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("controls"), attribute |-> <<"HTMLMediaElement", "controls">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get volume" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_volume(s, this)
+    [] m = "set volume" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_volume(r.s, this, Val(r))
+    [] m = "get muted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_muted(s, this)
+    [] m = "set muted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_muted(r.s, this, Val(r))
     [] m = "get defaultMuted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("muted"), attribute |-> <<"HTMLMediaElement", "defaultMuted">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set defaultMuted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("muted"), attribute |-> <<"HTMLMediaElement", "defaultMuted">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get loading" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_loading(s, this)
     [] m = "set loading" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLMediaElement_set_loading(WebReactions(r.s), this, Val(r)))
+    [] m = "get audioTracks" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_audioTracks(s, this)
+    [] m = "get videoTracks" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_videoTracks(s, this)
+    [] m = "get textTracks" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_textTracks(s, this)
     [] m = "get onencrypted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("encrypted"))
     [] m = "set onencrypted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("encrypted"), Val(r))
     [] m = "get onwaitingforkey" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("waitingforkey"))
     [] m = "set onwaitingforkey" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("waitingforkey"), Val(r))
+    [] m = "load" -> LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_load(r.s, Val(r).this, Val(r).args)
+    [] m = "canPlayType" -> LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_canPlayType(r.s, Val(r).this, Val(r).args)
+    [] m = "fastSeek" -> LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_fastSeek(r.s, Val(r).this, Val(r).args)
+    [] m = "getStartDate" -> LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_getStartDate(r.s, Val(r).this, Val(r).args)
+    [] m = "play" -> WebPromise(LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_play(r.s, Val(r).this, Val(r).args))
+    [] m = "pause" -> LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_pause(r.s, Val(r).this, Val(r).args)
+    [] m = "addTextTrack" -> LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "TextTrackKind"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_addTextTrack(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLMediaElement", m>>)
 WebHTMLAudioElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLAudioElement", nt)
@@ -39132,6 +39879,14 @@ WebHTMLCameraElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLCameraElement", m>>)
 WebHTMLCanvasElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLCanvasElement", nt)
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLCanvasElement") THEN ThrowTypeError(s) ELSE HTMLCanvasElement_get_width(s, this)
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLCanvasElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLCanvasElement_set_width(WebReactions(r.s), this, Val(r)))
+    [] m = "get height" -> IF ~WebIs(s, this, "HTMLCanvasElement") THEN ThrowTypeError(s) ELSE HTMLCanvasElement_get_height(s, this)
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLCanvasElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLCanvasElement_set_height(WebReactions(r.s), this, Val(r)))
+    [] m = "getContext" -> LET r == WebOperation(s, "HTMLCanvasElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCanvasElement_getContext(r.s, Val(r).this, Val(r).args)
+    [] m = "toDataURL" -> LET r == WebOperation(s, "HTMLCanvasElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("image/png"))], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCanvasElement_toDataURL(r.s, Val(r).this, Val(r).args)
+    [] m = "toBlob" -> LET r == WebOperation(s, "HTMLCanvasElement", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("image/png"))], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCanvasElement_toBlob(r.s, Val(r).this, Val(r).args)
+    [] m = "transferControlToOffscreen" -> LET r == WebOperation(s, "HTMLCanvasElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCanvasElement_transferControlToOffscreen(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLCanvasElement", m>>)
 WebHTMLCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -40225,6 +40980,8 @@ WebHTMLTrackElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set label" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("label"), attribute |-> <<"HTMLTrackElement", "label">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get default" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("default"), attribute |-> <<"HTMLTrackElement", "default">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set default" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("default"), attribute |-> <<"HTMLTrackElement", "default">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get readyState" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE HTMLTrackElement_get_readyState(s, this)
+    [] m = "get track" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE HTMLTrackElement_get_track(s, this)
     [] OTHER -> WebStop(<<"HTMLTrackElement", m>>)
 WebHTMLUListElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLUListElement", nt)
@@ -40251,6 +41008,8 @@ WebHTMLVideoElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set width" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("width"), attribute |-> <<"HTMLVideoElement", "width">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get height" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("height"), attribute |-> <<"HTMLVideoElement", "height">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
     [] m = "set height" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("height"), attribute |-> <<"HTMLVideoElement", "height">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get videoWidth" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE HTMLVideoElement_get_videoWidth(s, this)
+    [] m = "get videoHeight" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE HTMLVideoElement_get_videoHeight(s, this)
     [] m = "get poster" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("poster"), attribute |-> <<"HTMLVideoElement", "poster">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set poster" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("poster"), attribute |-> <<"HTMLVideoElement", "poster">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get playsInline" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("playsinline"), attribute |-> <<"HTMLVideoElement", "playsInline">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
@@ -40470,14 +41229,25 @@ WebIdleDetectorBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"IdleDetector", m>>)
 WebImageBitmapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get width" -> IF ~WebIs(s, this, "ImageBitmap") THEN ThrowTypeError(s) ELSE ImageBitmap_get_width(s, this)
+    [] m = "get height" -> IF ~WebIs(s, this, "ImageBitmap") THEN ThrowTypeError(s) ELSE ImageBitmap_get_height(s, this)
+    [] m = "close" -> LET r == WebOperation(s, "ImageBitmap", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageBitmap_close(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ImageBitmap", m>>)
 WebImageBitmapRenderingContextBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get canvas" -> IF ~WebIs(s, this, "ImageBitmapRenderingContext") THEN ThrowTypeError(s) ELSE ImageBitmapRenderingContext_get_canvas(s, this)
+    [] m = "transferFromImageBitmap" -> LET r == WebOperation(s, "ImageBitmapRenderingContext", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "ImageBitmap"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageBitmapRenderingContext_transferFromImageBitmap(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ImageBitmapRenderingContext", m>>)
 WebImageCaptureBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"ImageCapture", m>>)
 WebImageDataBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ImageData", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ImageData", args, nt, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "Float16Array"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageData_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get width" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE ImageData_get_width(s, this)
+    [] m = "get height" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE ImageData_get_height(s, this)
+    [] m = "get data" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).data)
+    [] m = "get pixelFormat" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE ImageData_get_pixelFormat(s, this)
+    [] m = "get colorSpace" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE ImageData_get_colorSpace(s, this)
+    [] OTHER -> WebStop(<<"ImageData", m>>)
 WebImageDecoderBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"ImageDecoder", m>>)
 WebImageTrackBuiltin(s, f, m, this, args, nt) ==
@@ -41041,6 +41811,8 @@ WebMediaEncryptedEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"MediaEncryptedEvent", m>>)
 WebMediaErrorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get code" -> IF ~WebIs(s, this, "MediaError") THEN ThrowTypeError(s) ELSE MediaError_get_code(s, this)
+    [] m = "get message" -> IF ~WebIs(s, this, "MediaError") THEN ThrowTypeError(s) ELSE MediaError_get_message(s, this)
     [] OTHER -> WebStop(<<"MediaError", m>>)
 WebMediaKeyMessageEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaKeyMessageEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaKeyMessageEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -41334,9 +42106,6 @@ WebNavigationPrecommitControllerBuiltin(s, f, m, this, args, nt) ==
     [] m = "redirect" -> LET r == WebOperation(s, "NavigationPrecommitController", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "NavigationNavigateOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigationPrecommitController_redirect(r.s, Val(r).this, Val(r).args)
     [] m = "addHandler" -> LET r == WebOperation(s, "NavigationPrecommitController", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigationPrecommitController_addHandler(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"NavigationPrecommitController", m>>)
-WebNavigationPreloadManagerBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> ThrowTypeError(s)
-    [] OTHER -> WebStop(<<"NavigationPreloadManager", m>>)
 WebNavigationTransitionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get navigationType" -> IF ~WebIs(s, this, "NavigationTransition") THEN ThrowTypeError(s) ELSE NavigationTransition_get_navigationType(s, this)
@@ -41345,59 +42114,6 @@ WebNavigationTransitionBuiltin(s, f, m, this, args, nt) ==
     [] m = "get committed" -> IF ~WebIs(s, this, "NavigationTransition") THEN ThrowTypeError(s) ELSE NavigationTransition_get_committed(s, this)
     [] m = "get finished" -> IF ~WebIs(s, this, "NavigationTransition") THEN ThrowTypeError(s) ELSE NavigationTransition_get_finished(s, this)
     [] OTHER -> WebStop(<<"NavigationTransition", m>>)
-WebNavigatorBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get bluetooth" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_bluetooth(s, this)
-    [] m = "get contacts" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_contacts(s, this)
-    [] m = "get devicePosture" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_devicePosture(s, this)
-    [] m = "get geolocation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_geolocation(s, this)
-    [] m = "get hid" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_hid(s, this)
-    [] m = "get userActivation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_userActivation(s, this)
-    [] m = "get keyboard" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_keyboard(s, this)
-    [] m = "get managed" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_managed(s, this)
-    [] m = "get permissions" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_permissions(s, this)
-    [] m = "get maxTouchPoints" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_maxTouchPoints(s, this)
-    [] m = "get presentation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_presentation(s, this)
-    [] m = "get wakeLock" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_wakeLock(s, this)
-    [] m = "get serial" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_serial(s, this)
-    [] m = "get usb" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_usb(s, this)
-    [] m = "get virtualKeyboard" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_virtualKeyboard(s, this)
-    [] m = "get appCodeName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appCodeName(s, this)
-    [] m = "get appName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appName(s, this)
-    [] m = "get appVersion" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appVersion(s, this)
-    [] m = "get platform" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_platform(s, this)
-    [] m = "get product" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_product(s, this)
-    [] m = "get productSub" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_productSub(s, this)
-    [] m = "get userAgent" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_userAgent(s, this)
-    [] m = "get vendor" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_vendor(s, this)
-    [] m = "get vendorSub" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_vendorSub(s, this)
-    [] m = "get oscpu" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_oscpu(s, this)
-    [] m = "get language" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorLanguage_get_language(s, this)
-    [] m = "get languages" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorLanguage_get_languages(s, this)
-    [] m = "get onLine" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorOnLine_get_onLine(s, this)
-    [] m = "get cookieEnabled" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorCookies_get_cookieEnabled(s, this)
-    [] m = "get plugins" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_plugins(s, this)
-    [] m = "get mimeTypes" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_mimeTypes(s, this)
-    [] m = "get pdfViewerEnabled" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_pdfViewerEnabled(s, this)
-    [] m = "get hardwareConcurrency" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorConcurrentHardware_get_hardwareConcurrency(s, this)
-    [] m = "get connection" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorNetworkInformation_get_connection(s, this)
-    [] m = "get storageBuckets" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorStorageBuckets_get_storageBuckets(s, this)
-    [] m = "get storage" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorStorage_get_storage(s, this)
-    [] m = "get locks" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorLocks_get_locks(s, this)
-    [] m = "getBattery" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getBattery(r.s, Val(r).this, Val(r).args))
-    [] m = "sendBeacon" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_sendBeacon(r.s, Val(r).this, Val(r).args)
-    [] m = "getGamepads" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getGamepads(r.s, Val(r).this, Val(r).args)
-    [] m = "vibrate" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], [k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_vibrate(r.s, Val(r).this, Val(r).args)
-    [] m = "share" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ShareData"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_share(r.s, Val(r).this, Val(r).args))
-    [] m = "canShare" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ShareData"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_canShare(r.s, Val(r).this, Val(r).args)
-    [] m = "requestMIDIAccess" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "MIDIOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_requestMIDIAccess(r.s, Val(r).this, Val(r).args))
-    [] m = "setAppBadge" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorBadge_setAppBadge(r.s, Val(r).this, Val(r).args))
-    [] m = "clearAppBadge" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorBadge_clearAppBadge(r.s, Val(r).this, Val(r).args))
-    [] m = "taintEnabled" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorID_taintEnabled(r.s, Val(r).this, Val(r).args)
-    [] m = "registerProtocolHandler" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorContentUtils_registerProtocolHandler(r.s, Val(r).this, Val(r).args)
-    [] m = "unregisterProtocolHandler" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorContentUtils_unregisterProtocolHandler(r.s, Val(r).this, Val(r).args)
-    [] m = "javaEnabled" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorPlugins_javaEnabled(r.s, Val(r).this, Val(r).args)
-    [] OTHER -> WebStop(<<"Navigator", m>>)
 WebNavigatorLoginBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"NavigatorLogin", m>>)
@@ -41538,13 +42254,120 @@ WebOfflineAudioContextBuiltin(s, f, m, this, args, nt) ==
     [] m = "set oncomplete" -> IF ~WebIs(s, this, "OfflineAudioContext") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("complete"), Val(r))
     [] OTHER -> WebStop(<<"OfflineAudioContext", m>>)
 WebOffscreenCanvasBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get oncontextlost" -> IF ~WebIs(s, this, "OffscreenCanvas") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("contextlost"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "OffscreenCanvas", args, nt, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OffscreenCanvas_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get width" -> IF ~WebIs(s, this, "OffscreenCanvas") THEN ThrowTypeError(s) ELSE OffscreenCanvas_get_width(s, this)
+    [] m = "set width" -> IF ~WebIs(s, this, "OffscreenCanvas") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE OffscreenCanvas_set_width(r.s, this, Val(r))
+    [] m = "get height" -> IF ~WebIs(s, this, "OffscreenCanvas") THEN ThrowTypeError(s) ELSE OffscreenCanvas_get_height(s, this)
+    [] m = "set height" -> IF ~WebIs(s, this, "OffscreenCanvas") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE OffscreenCanvas_set_height(r.s, this, Val(r))
+    [] m = "get oncontextlost" -> IF ~WebIs(s, this, "OffscreenCanvas") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("contextlost"))
     [] m = "set oncontextlost" -> IF ~WebIs(s, this, "OffscreenCanvas") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("contextlost"), Val(r))
     [] m = "get oncontextrestored" -> IF ~WebIs(s, this, "OffscreenCanvas") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("contextrestored"))
     [] m = "set oncontextrestored" -> IF ~WebIs(s, this, "OffscreenCanvas") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("contextrestored"), Val(r))
+    [] m = "getContext" -> LET r == WebOperation(s, "OffscreenCanvas", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "OffscreenRenderingContextId"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE OffscreenCanvas_getContext(r.s, Val(r).this, Val(r).args)
+    [] m = "transferToImageBitmap" -> LET r == WebOperation(s, "OffscreenCanvas", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE OffscreenCanvas_transferToImageBitmap(r.s, Val(r).this, Val(r).args)
+    [] m = "convertToBlob" -> WebPromise(LET r == WebOperation(s, "OffscreenCanvas", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ImageEncodeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE OffscreenCanvas_convertToBlob(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"OffscreenCanvas", m>>)
 WebOffscreenCanvasRenderingContext2DBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get canvas" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE OffscreenCanvasRenderingContext2D_get_canvas(s, this)
+    [] m = "get globalAlpha" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasCompositing_get_globalAlpha(s, this)
+    [] m = "set globalAlpha" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasCompositing_set_globalAlpha(r.s, this, Val(r))
+    [] m = "get globalCompositeOperation" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasCompositing_get_globalCompositeOperation(s, this)
+    [] m = "set globalCompositeOperation" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasCompositing_set_globalCompositeOperation(r.s, this, Val(r))
+    [] m = "get imageSmoothingEnabled" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasImageSmoothing_get_imageSmoothingEnabled(s, this)
+    [] m = "set imageSmoothingEnabled" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasImageSmoothing_set_imageSmoothingEnabled(r.s, this, Val(r))
+    [] m = "get imageSmoothingQuality" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasImageSmoothing_get_imageSmoothingQuality(s, this)
+    [] m = "set imageSmoothingQuality" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "ImageSmoothingQuality"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasImageSmoothing_set_imageSmoothingQuality(r.s, this, Val(r))
+    [] m = "get strokeStyle" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasFillStrokeStyles_get_strokeStyle(s, this)
+    [] m = "set strokeStyle" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "CanvasGradient"], [k |-> "interface", name |-> "CanvasPattern"]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasFillStrokeStyles_set_strokeStyle(r.s, this, Val(r))
+    [] m = "get fillStyle" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasFillStrokeStyles_get_fillStyle(s, this)
+    [] m = "set fillStyle" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "CanvasGradient"], [k |-> "interface", name |-> "CanvasPattern"]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasFillStrokeStyles_set_fillStyle(r.s, this, Val(r))
+    [] m = "get shadowOffsetX" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasShadowStyles_get_shadowOffsetX(s, this)
+    [] m = "set shadowOffsetX" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasShadowStyles_set_shadowOffsetX(r.s, this, Val(r))
+    [] m = "get shadowOffsetY" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasShadowStyles_get_shadowOffsetY(s, this)
+    [] m = "set shadowOffsetY" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasShadowStyles_set_shadowOffsetY(r.s, this, Val(r))
+    [] m = "get shadowBlur" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasShadowStyles_get_shadowBlur(s, this)
+    [] m = "set shadowBlur" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasShadowStyles_set_shadowBlur(r.s, this, Val(r))
+    [] m = "get shadowColor" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasShadowStyles_get_shadowColor(s, this)
+    [] m = "set shadowColor" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasShadowStyles_set_shadowColor(r.s, this, Val(r))
+    [] m = "get filter" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasFilters_get_filter(s, this)
+    [] m = "set filter" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasFilters_set_filter(r.s, this, Val(r))
+    [] m = "get lineWidth" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_lineWidth(s, this)
+    [] m = "set lineWidth" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_lineWidth(r.s, this, Val(r))
+    [] m = "get lineCap" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_lineCap(s, this)
+    [] m = "set lineCap" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasLineCap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_lineCap(r.s, this, Val(r))
+    [] m = "get lineJoin" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_lineJoin(s, this)
+    [] m = "set lineJoin" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasLineJoin"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_lineJoin(r.s, this, Val(r))
+    [] m = "get miterLimit" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_miterLimit(s, this)
+    [] m = "set miterLimit" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_miterLimit(r.s, this, Val(r))
+    [] m = "get lineDashOffset" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasPathDrawingStyles_get_lineDashOffset(s, this)
+    [] m = "set lineDashOffset" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasPathDrawingStyles_set_lineDashOffset(r.s, this, Val(r))
+    [] m = "get lang" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_lang(s, this)
+    [] m = "set lang" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_lang(r.s, this, Val(r))
+    [] m = "get font" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_font(s, this)
+    [] m = "set font" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_font(r.s, this, Val(r))
+    [] m = "get textAlign" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_textAlign(s, this)
+    [] m = "set textAlign" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasTextAlign"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_textAlign(r.s, this, Val(r))
+    [] m = "get textBaseline" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_textBaseline(s, this)
+    [] m = "set textBaseline" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasTextBaseline"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_textBaseline(r.s, this, Val(r))
+    [] m = "get direction" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_direction(s, this)
+    [] m = "set direction" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasDirection"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_direction(r.s, this, Val(r))
+    [] m = "get letterSpacing" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_letterSpacing(s, this)
+    [] m = "set letterSpacing" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_letterSpacing(r.s, this, Val(r))
+    [] m = "get fontKerning" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_fontKerning(s, this)
+    [] m = "set fontKerning" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasFontKerning"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_fontKerning(r.s, this, Val(r))
+    [] m = "get fontStretch" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_fontStretch(s, this)
+    [] m = "set fontStretch" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasFontStretch"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_fontStretch(r.s, this, Val(r))
+    [] m = "get fontVariantCaps" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_fontVariantCaps(s, this)
+    [] m = "set fontVariantCaps" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasFontVariantCaps"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_fontVariantCaps(r.s, this, Val(r))
+    [] m = "get textRendering" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_textRendering(s, this)
+    [] m = "set textRendering" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "CanvasTextRendering"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_textRendering(r.s, this, Val(r))
+    [] m = "get wordSpacing" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE CanvasTextDrawingStyles_get_wordSpacing(s, this)
+    [] m = "set wordSpacing" -> IF ~WebIs(s, this, "OffscreenCanvasRenderingContext2D") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CanvasTextDrawingStyles_set_wordSpacing(r.s, this, Val(r))
+    [] m = "getContextAttributes" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasSettings_getContextAttributes(r.s, Val(r).this, Val(r).args)
+    [] m = "save" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasState_save(r.s, Val(r).this, Val(r).args)
+    [] m = "restore" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasState_restore(r.s, Val(r).this, Val(r).args)
+    [] m = "reset" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasState_reset(r.s, Val(r).this, Val(r).args)
+    [] m = "isContextLost" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasState_isContextLost(r.s, Val(r).this, Val(r).args)
+    [] m = "scale" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_scale(r.s, Val(r).this, Val(r).args)
+    [] m = "rotate" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_rotate(r.s, Val(r).this, Val(r).args)
+    [] m = "translate" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_translate(r.s, Val(r).this, Val(r).args)
+    [] m = "transform" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_transform(r.s, Val(r).this, Val(r).args)
+    [] m = "getTransform" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_getTransform(r.s, Val(r).this, Val(r).args)
+    [] m = "setTransform" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "dictionary", name |-> "DOMMatrix2DInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_setTransform(r.s, Val(r).this, Val(r).args)
+    [] m = "resetTransform" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasTransform_resetTransform(r.s, Val(r).this, Val(r).args)
+    [] m = "createLinearGradient" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createLinearGradient(r.s, Val(r).this, Val(r).args)
+    [] m = "createRadialGradient" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createRadialGradient(r.s, Val(r).this, Val(r).args)
+    [] m = "createConicGradient" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createConicGradient(r.s, Val(r).this, Val(r).args)
+    [] m = "createPattern" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasFillStrokeStyles_createPattern(r.s, Val(r).this, Val(r).args)
+    [] m = "clearRect" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_clearRect(r.s, Val(r).this, Val(r).args)
+    [] m = "fillRect" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_fillRect(r.s, Val(r).this, Val(r).args)
+    [] m = "strokeRect" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasRect_strokeRect(r.s, Val(r).this, Val(r).args)
+    [] m = "beginPath" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_beginPath(r.s, Val(r).this, Val(r).args)
+    [] m = "fill" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_fill(r.s, Val(r).this, Val(r).args)
+    [] m = "stroke" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_stroke(r.s, Val(r).this, Val(r).args)
+    [] m = "clip" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_clip(r.s, Val(r).this, Val(r).args)
+    [] m = "isPointInPath" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "CanvasFillRule"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("nonzero"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_isPointInPath(r.s, Val(r).this, Val(r).args)
+    [] m = "isPointInStroke" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawPath_isPointInStroke(r.s, Val(r).this, Val(r).args)
+    [] m = "fillText" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_fillText(r.s, Val(r).this, Val(r).args)
+    [] m = "strokeText" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_strokeText(r.s, Val(r).this, Val(r).args)
+    [] m = "measureText" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasText_measureText(r.s, Val(r).this, Val(r).args)
+    [] m = "drawImage" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasDrawImage_drawImage(r.s, Val(r).this, Val(r).args)
+    [] m = "createImageData" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_createImageData(r.s, Val(r).this, Val(r).args)
+    [] m = "getImageData" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_getImageData(r.s, Val(r).this, Val(r).args)
+    [] m = "putImageData" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "ImageData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasImageData_putImageData(r.s, Val(r).this, Val(r).args)
+    [] m = "setLineDash" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPathDrawingStyles_setLineDash(r.s, Val(r).this, Val(r).args)
+    [] m = "getLineDash" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPathDrawingStyles_getLineDash(r.s, Val(r).this, Val(r).args)
+    [] m = "closePath" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_closePath(r.s, Val(r).this, Val(r).args)
+    [] m = "moveTo" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_moveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "lineTo" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_lineTo(r.s, Val(r).this, Val(r).args)
+    [] m = "quadraticCurveTo" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_quadraticCurveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "bezierCurveTo" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_bezierCurveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "arcTo" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_arcTo(r.s, Val(r).this, Val(r).args)
+    [] m = "rect" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_rect(r.s, Val(r).this, Val(r).args)
+    [] m = "roundRect" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], [k |-> "dictionary", name |-> "DOMPointInit"], [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], [k |-> "dictionary", name |-> "DOMPointInit"]>>]]>>], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_roundRect(r.s, Val(r).this, Val(r).args)
+    [] m = "arc" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_arc(r.s, Val(r).this, Val(r).args)
+    [] m = "ellipse" -> LET r == WebOperation(s, "OffscreenCanvasRenderingContext2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_ellipse(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"OffscreenCanvasRenderingContext2D", m>>)
 WebOriginBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "Origin", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Origin_new(r.s, Val(r).this, Val(r).args)
@@ -41580,7 +42403,19 @@ WebPannerNodeBuiltin(s, f, m, this, args, nt) ==
 WebPasswordCredentialBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"PasswordCredential", m>>)
 WebPath2DBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Path2D", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Path2D", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Path2D"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Path2D_new(r.s, Val(r).this, Val(r).args)
+    [] m = "addPath" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Path2D"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DOMMatrix2DInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Path2D_addPath(r.s, Val(r).this, Val(r).args)
+    [] m = "closePath" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_closePath(r.s, Val(r).this, Val(r).args)
+    [] m = "moveTo" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_moveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "lineTo" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_lineTo(r.s, Val(r).this, Val(r).args)
+    [] m = "quadraticCurveTo" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_quadraticCurveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "bezierCurveTo" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_bezierCurveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "arcTo" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_arcTo(r.s, Val(r).this, Val(r).args)
+    [] m = "rect" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_rect(r.s, Val(r).this, Val(r).args)
+    [] m = "roundRect" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], [k |-> "dictionary", name |-> "DOMPointInit"], [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], [k |-> "dictionary", name |-> "DOMPointInit"]>>]]>>], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_roundRect(r.s, Val(r).this, Val(r).args)
+    [] m = "arc" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_arc(r.s, Val(r).this, Val(r).args)
+    [] m = "ellipse" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_ellipse(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"Path2D", m>>)
 WebPaymentManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"PaymentManager", m>>)
@@ -43532,27 +44367,6 @@ WebSerialPortBuiltin(s, f, m, this, args, nt) ==
     [] m = "get ondisconnect" -> IF ~WebIs(s, this, "SerialPort") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("disconnect"))
     [] m = "set ondisconnect" -> IF ~WebIs(s, this, "SerialPort") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("disconnect"), Val(r))
     [] OTHER -> WebStop(<<"SerialPort", m>>)
-WebServiceWorkerBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get onstatechange" -> IF ~WebIs(s, this, "ServiceWorker") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
-    [] m = "set onstatechange" -> IF ~WebIs(s, this, "ServiceWorker") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
-    [] m = "get onerror" -> IF ~WebIs(s, this, "ServiceWorker") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
-    [] m = "set onerror" -> IF ~WebIs(s, this, "ServiceWorker") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
-    [] OTHER -> WebStop(<<"ServiceWorker", m>>)
-WebServiceWorkerContainerBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get oncontrollerchange" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("controllerchange"))
-    [] m = "set oncontrollerchange" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("controllerchange"), Val(r))
-    [] m = "get onmessage" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("message"))
-    [] m = "set onmessage" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("message"), Val(r))
-    [] m = "get onmessageerror" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("messageerror"))
-    [] m = "set onmessageerror" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("messageerror"), Val(r))
-    [] OTHER -> WebStop(<<"ServiceWorkerContainer", m>>)
-WebServiceWorkerRegistrationBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get onupdatefound" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("updatefound"))
-    [] m = "set onupdatefound" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("updatefound"), Val(r))
-    [] OTHER -> WebStop(<<"ServiceWorkerRegistration", m>>)
 WebShadowAnimationBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"ShadowAnimation", m>>)
 WebShadowRootBuiltin(s, f, m, this, args, nt) ==
@@ -43877,23 +44691,50 @@ WebTextFormatUpdateEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"TextFormatUpdateEvent", m>>)
 WebTextMetricsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get width" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).width)
+    [] m = "get actualBoundingBoxLeft" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).actualBoundingBoxLeft)
+    [] m = "get actualBoundingBoxRight" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).actualBoundingBoxRight)
+    [] m = "get fontBoundingBoxAscent" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).fontBoundingBoxAscent)
+    [] m = "get fontBoundingBoxDescent" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).fontBoundingBoxDescent)
+    [] m = "get actualBoundingBoxAscent" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).actualBoundingBoxAscent)
+    [] m = "get actualBoundingBoxDescent" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).actualBoundingBoxDescent)
+    [] m = "get emHeightAscent" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).emHeightAscent)
+    [] m = "get emHeightDescent" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).emHeightDescent)
+    [] m = "get hangingBaseline" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).hangingBaseline)
+    [] m = "get alphabeticBaseline" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).alphabeticBaseline)
+    [] m = "get ideographicBaseline" -> IF ~WebIs(s, this, "TextMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).ideographicBaseline)
     [] OTHER -> WebStop(<<"TextMetrics", m>>)
 WebTextTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get kind" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_kind(s, this)
+    [] m = "get label" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_label(s, this)
+    [] m = "get language" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_language(s, this)
+    [] m = "get id" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_id(s, this)
+    [] m = "get inBandMetadataTrackDispatchType" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_inBandMetadataTrackDispatchType(s, this)
+    [] m = "get mode" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_mode(s, this)
+    [] m = "set mode" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "TextTrackMode"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE TextTrack_set_mode(r.s, this, Val(r))
+    [] m = "get cues" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_cues(s, this)
+    [] m = "get activeCues" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_activeCues(s, this)
     [] m = "get oncuechange" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("cuechange"))
     [] m = "set oncuechange" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cuechange"), Val(r))
+    [] m = "addCue" -> LET r == WebOperation(s, "TextTrack", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "TextTrackCue"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextTrack_addCue(r.s, Val(r).this, Val(r).args)
+    [] m = "removeCue" -> LET r == WebOperation(s, "TextTrack", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "TextTrackCue"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextTrack_removeCue(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TextTrack", m>>)
 WebTextTrackCueListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "TextTrackCueList") THEN ThrowTypeError(s) ELSE TextTrackCueList_get_length(s, this)
+    [] m = "getCueById" -> LET r == WebOperation(s, "TextTrackCueList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextTrackCueList_getCueById(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TextTrackCueList", m>>)
 WebTextTrackListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "TextTrackList") THEN ThrowTypeError(s) ELSE TextTrackList_get_length(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "TextTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "TextTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
     [] m = "get onaddtrack" -> IF ~WebIs(s, this, "TextTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("addtrack"))
     [] m = "set onaddtrack" -> IF ~WebIs(s, this, "TextTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("addtrack"), Val(r))
     [] m = "get onremovetrack" -> IF ~WebIs(s, this, "TextTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("removetrack"))
     [] m = "set onremovetrack" -> IF ~WebIs(s, this, "TextTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("removetrack"), Val(r))
+    [] m = "getTrackById" -> LET r == WebOperation(s, "TextTrackList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextTrackList_getTrackById(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TextTrackList", m>>)
 WebTextUpdateEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TextUpdateEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TextUpdateEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -43908,6 +44749,9 @@ WebTimeEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"TimeEvent", m>>)
 WebTimeRangesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "TimeRanges") THEN ThrowTypeError(s) ELSE TimeRanges_get_length(s, this)
+    [] m = "start" -> LET r == WebOperation(s, "TimeRanges", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TimeRanges_start(r.s, Val(r).this, Val(r).args)
+    [] m = "end" -> LET r == WebOperation(s, "TimeRanges", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TimeRanges_end(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TimeRanges", m>>)
 WebTimelineTriggerRangeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"TimelineTriggerRange", m>>)
@@ -43971,6 +44815,7 @@ WebTouchListBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"TouchList", m>>)
 WebTrackEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TrackEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TrackEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
+    [] m = "get track" -> IF ~WebIs(s, this, "TrackEvent") THEN ThrowTypeError(s) ELSE TrackEvent_get_track(s, this)
     [] OTHER -> WebStop(<<"TrackEvent", m>>)
 WebTransformStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TransformStream", args, nt, <<<<[t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "QueuingStrategy"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined], [t |-> [k |-> "dictionary", name |-> "QueuingStrategy"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TransformStream_new(r.s, Val(r).this, Val(r).args)
@@ -44178,9 +45023,48 @@ WebUserActivationBuiltin(s, f, m, this, args, nt) ==
     [] m = "get isActive" -> IF ~WebIs(s, this, "UserActivation") THEN ThrowTypeError(s) ELSE UserActivation_get_isActive(s, this)
     [] OTHER -> WebStop(<<"UserActivation", m>>)
 WebVTTCueBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"VTTCue", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "VTTCue", args, nt, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VTTCue_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get region" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).region)
+    [] m = "set region" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "VTTRegion"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "region", Val(r))
+    [] m = "get vertical" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).vertical)
+    [] m = "set vertical" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "DirectionSetting"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "vertical", Val(r))
+    [] m = "get snapToLines" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).snapToLines)
+    [] m = "set snapToLines" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "snapToLines", Val(r))
+    [] m = "get line" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).line)
+    [] m = "set line" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], [k |-> "enum", name |-> "AutoKeyword"]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "line", Val(r))
+    [] m = "get lineAlign" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).lineAlign)
+    [] m = "set lineAlign" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "LineAlignSetting"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "lineAlign", Val(r))
+    [] m = "get position" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).position)
+    [] m = "set position" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], [k |-> "enum", name |-> "AutoKeyword"]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "position", Val(r))
+    [] m = "get positionAlign" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).positionAlign)
+    [] m = "set positionAlign" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "PositionAlignSetting"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "positionAlign", Val(r))
+    [] m = "get size" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).size)
+    [] m = "set size" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "size", Val(r))
+    [] m = "get align" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).align)
+    [] m = "set align" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "AlignSetting"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "align", Val(r))
+    [] m = "get text" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).text)
+    [] m = "set text" -> IF ~WebIs(s, this, "VTTCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTCue_set(r.s, this, "text", Val(r))
+    [] m = "getCueAsHTML" -> LET r == WebOperation(s, "VTTCue", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VTTCue_getCueAsHTML(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"VTTCue", m>>)
 WebVTTRegionBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"VTTRegion", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "VTTRegion", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VTTRegion_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get id" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).id)
+    [] m = "set id" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTRegion_set(r.s, this, "id", Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).width)
+    [] m = "set width" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTRegion_set(r.s, this, "width", Val(r))
+    [] m = "get lines" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).lines)
+    [] m = "set lines" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTRegion_set(r.s, this, "lines", Val(r))
+    [] m = "get regionAnchorX" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).regionAnchorX)
+    [] m = "set regionAnchorX" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTRegion_set(r.s, this, "regionAnchorX", Val(r))
+    [] m = "get regionAnchorY" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).regionAnchorY)
+    [] m = "set regionAnchorY" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTRegion_set(r.s, this, "regionAnchorY", Val(r))
+    [] m = "get viewportAnchorX" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).viewportAnchorX)
+    [] m = "set viewportAnchorX" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTRegion_set(r.s, this, "viewportAnchorX", Val(r))
+    [] m = "get viewportAnchorY" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).viewportAnchorY)
+    [] m = "set viewportAnchorY" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTRegion_set(r.s, this, "viewportAnchorY", Val(r))
+    [] m = "get scroll" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).scroll)
+    [] m = "set scroll" -> IF ~WebIs(s, this, "VTTRegion") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "ScrollSetting"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VTTRegion_set(r.s, this, "scroll", Val(r))
+    [] OTHER -> WebStop(<<"VTTRegion", m>>)
 WebValidityStateBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get valueMissing" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_valueMissing(s, this)
@@ -44217,15 +45101,24 @@ WebVideoPlaybackQualityBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"VideoPlaybackQuality", m>>)
 WebVideoTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get id" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE VideoTrack_get_id(s, this)
+    [] m = "get kind" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE VideoTrack_get_kind(s, this)
+    [] m = "get label" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE VideoTrack_get_label(s, this)
+    [] m = "get language" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE VideoTrack_get_language(s, this)
+    [] m = "get selected" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE VideoTrack_get_selected(s, this)
+    [] m = "set selected" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VideoTrack_set_selected(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"VideoTrack", m>>)
 WebVideoTrackListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE VideoTrackList_get_length(s, this)
+    [] m = "get selectedIndex" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE VideoTrackList_get_selectedIndex(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
     [] m = "get onaddtrack" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("addtrack"))
     [] m = "set onaddtrack" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("addtrack"), Val(r))
     [] m = "get onremovetrack" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("removetrack"))
     [] m = "set onremovetrack" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("removetrack"), Val(r))
+    [] m = "getTrackById" -> LET r == WebOperation(s, "VideoTrackList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoTrackList_getTrackById(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"VideoTrackList", m>>)
 WebViewTimelineBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ViewTimeline", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "ViewTimelineOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ViewTimeline_new(r.s, Val(r).this, Val(r).args)
@@ -44903,6 +45796,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "setInterval" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "interface", name |-> "TrustedScript"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_setInterval(r.s, Val(r).this, Val(r).args)
     [] m = "clearInterval" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_clearInterval(r.s, Val(r).this, Val(r).args)
     [] m = "queueMicrotask" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_queueMicrotask(r.s, Val(r).this, Val(r).args)
+    [] m = "createImageBitmap" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageBitmapOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageBitmapOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WindowOrWorkerGlobalScope_createImageBitmap(r.s, Val(r).this, Val(r).args))
     [] m = "structuredClone" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StructuredSerializeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_structuredClone(r.s, Val(r).this, Val(r).args)
     [] m = "requestAnimationFrame" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnimationFrameProvider_requestAnimationFrame(r.s, Val(r).this, Val(r).args)
     [] m = "cancelAnimationFrame" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnimationFrameProvider_cancelAnimationFrame(r.s, Val(r).this, Val(r).args)
@@ -45664,22 +46558,22 @@ AddWebIterable(s, owner, p) ==
 WebUnitsOf(name) ==
   CASE name = "entries" -> N("entries") [] name = "forEach" -> N("forEach") [] name = "has" -> N("has") [] name = "keys" -> N("keys") [] name = "values" -> N("values")
     [] name = "get" -> N("get") [] name = "clear" -> N("clear") [] name = "delete" -> N("delete") [] name = "set" -> N("set") [] name = "add" -> N("add")
-AddWebProperties(s, first, last) ==
-  IF first = last THEN AddWebProperty(s, WebRealmMembers[first])
+AddWebProperties(s, members, first, last) ==
+  IF first = last THEN AddWebProperty(s, members[first])
   ELSE LET middle == (first + last) \div 2
-           half == AddWebProperties(s, first, middle)
-       IN IF half.objs.size = 0 THEN half ELSE AddWebProperties(half, middle + 1, last)
+           half == AddWebProperties(s, members, first, middle)
+       IN IF half.objs.size = 0 THEN half ELSE AddWebProperties(half, members, middle + 1, last)
 AddWebGlobal(s, x) ==
   LET global == Intrinsic(s, "GlobalObject")
       desc == DataDesc(Intrinsic(s, "Web" \o x.name), TRUE, FALSE, TRUE)
       Put(state, units) == SetO(state, global, PutProp(O(state, global), Str(units), desc))
       s1 == IF x.isShown THEN Put(s, x.units) ELSE s
   IN IF x.aliases = <<>> THEN s1 ELSE IF Len(x.aliases) = 1 THEN Put(s1, x.aliases[1]) ELSE Put(Put(s1, x.aliases[1]), x.aliases[2])
-AddWebGlobals(s, first, last) ==
-  IF first = last THEN AddWebGlobal(s, WebInterfaces[first])
+AddWebGlobals(s, interfaces, first, last) ==
+  IF first = last THEN AddWebGlobal(s, interfaces[first])
   ELSE LET middle == (first + last) \div 2
-           half == AddWebGlobals(s, first, middle)
-       IN IF half.objs.size = 0 THEN half ELSE AddWebGlobals(half, middle + 1, last)
+           half == AddWebGlobals(s, interfaces, first, middle)
+       IN IF half.objs.size = 0 THEN half ELSE AddWebGlobals(half, interfaces, middle + 1, last)
 WebHideSecure(s) == WebHideNames(s, WebSecureNames)
 WebHideNames(s, list) ==
   LET Hide(state, entry) ==
@@ -45690,29 +46584,38 @@ WebHideNames(s, list) ==
   IN WebFold(Hide, s, list)
 WebRealm(s, scope) ==
   LET offset == s.objs.size
-      realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
+      places == WebIntrinsicIndex
+      interfaces == WebInterfaces
+      members == WebRealmMembers
+      realm == s.realm @@ [name \in DOMAIN places |-> offset + places[name]]
       agent == MakeObject(Null, "cell", WebAgentStart @@ WebPageStart)
       named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE, page |-> s.realmId]) EXCEPT !.class = "exotic"],
                        SymToStringTag, DataDesc(SV("WindowProperties"), FALSE, FALSE, TRUE))
-      objects == <<agent, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
+      objects == <<agent, named>> \o ConcatMap(interfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       interface == IF scope = "Window" THEN scope ELSE scope \o "GlobalScope"
       \* The realm of a plain script has the host's setTimeout, which would hide a worker's inherited one.
       s1 == SetO(s0, global, [DropProp(O(s0, global), SV("setTimeout")) EXCEPT !.proto = Intrinsic(s0, "Web" \o interface \o "Prototype"), !.class = "immutableProto",
                                                    !.slots = [iface |-> interface, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
-      made == WebHideNames(WebInheritOwn(AddWebProperties(AddWebGlobals(s1, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1), WebHiddenNames[scope])
+      made == WebHideNames(WebInheritOwn(AddWebProperties(AddWebGlobals(s1, interfaces, 1, Len(interfaces)), members, 1, Len(members)), WebHeirs, 1), WebHiddenNames[scope])
       own == O(made, Intrinsic(made, "WebOwn" \o interface))
   IN SetO(made, global, WebPutProps(O(made, global), own, own.keys, 1))
-WebInheritOwn(s, i) ==
-  IF i > Len(WebHeirs) THEN s ELSE
-  LET own == Intrinsic(s, WebHeirs[i][1])
-      parent == O(s, Intrinsic(s, WebHeirs[i][2]))
-  IN WebInheritOwn(SetO(s, own, WebPutProps(O(s, own), parent, parent.keys, 1)), i + 1)
+WebInheritOwn(s, heirs, i) ==
+  IF i > Len(heirs) THEN s ELSE
+  LET own == Intrinsic(s, heirs[i][1])
+      parent == O(s, Intrinsic(s, heirs[i][2]))
+  IN WebInheritOwn(SetO(s, own, WebPutProps(O(s, own), parent, parent.keys, 1)), heirs, i + 1)
 WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutProp(o, keys[i], OrdinaryGetOwnProperty(from, keys[i])), from, keys, i + 1)
 WebRunWorkerTask(s, task) == WebStopWhere("a worker without Worker.tla")
 WebLeaveWorkers(s, id) == s
 WebFailWorker(s, v, fields) == WebStopWhere("a worker without Worker.tla")
+WebServeNet(s, q) == [s |-> s, r |-> Absent]
+WebServeHold(s, after, task) == WebStopWhere("a worker without Worker.tla")
+WebServeParsed(s) == s
+WebServeAborted(s, cell, reason) == s
+WebServeStep(s, m, data, args) == WebStopWhere("a worker without Worker.tla")
+WebIsServed(s) == WebPage(s).served.controller # 0
 WebIsBroken(code, text) == FALSE
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])
 WebState(s) == O(s, WebAgent(s)).slots
@@ -46694,7 +47597,10 @@ WebReport(s, v) ==
       column == IF at # <<>> THEN IntV(at[4]) ELSE line
       own == IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url
       file == WebFileAt(at, own)
-      fields == IF script.isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
+      place == <<s.realmId, IF at = <<>> THEN 0 ELSE PositionFile(at)>>
+      thrower == IF place \in DOMAIN WebState(s).scripts THEN WebState(s).scripts[place] ELSE Null
+      isMuted == script.isMuted \/ (IF thrower = Null THEN FALSE ELSE thrower.isMuted)
+      fields == IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
                 ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
   IN WebReportFields(s, v, fields)
 WebReportFields(s, v, fields) ==
@@ -46834,6 +47740,7 @@ WebRunJobsFrom(s, mark) ==
              [] job.kind = "motion" -> Ok(MotionTold(s1, job.anim), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] job.kind = "image" -> Ok(ImageRun(s1, job), Undefined)
+             [] job.kind = "media" -> Ok(MediaRunJob(s1, job), Undefined)
              [] job.kind = "imageDecode" -> Ok(ImageDecodeRun(s1, job), Undefined)
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
              [] OTHER ->
@@ -46914,7 +47821,9 @@ WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
-    [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE IF WebPage(s).delays = {} THEN WebLoad(s) ELSE WebLoadLater(s, task)
+    [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE
+         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF WebPage(styled).delays = {} THEN WebLoad(styled) ELSE WebLoadLater(styled, task)
+    [] task.kind = "drawn" -> SetWebPage(s, [delays |-> WebPage(s).delays \ {task.delay}])
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
     [] task.kind = "device" -> DeviceRunTask(s, task)
     [] task.kind = "sensor" -> SensorRunTask(s, task)
@@ -46965,7 +47874,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
-    [] task.kind = "worker" -> WebRunWorkerTask(s, task)
+    [] task.kind \in {"worker", "serve"} -> WebRunWorkerTask(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "xhr" -> XhrRun(s, task)
@@ -46974,6 +47883,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "xhrEnd" -> XhrEnd(s, task)
     [] task.kind = "bodyPart" -> WebLeaveScript(Ok(FetchPart(WebEnterScript(s), task), Undefined)).s
     [] task.kind = "bodyEnd" -> WebLeaveScript(Ok(FetchBodyEnd(WebEnterScript(s), task), Undefined)).s
+    [] task.kind = "duct" -> DuctRunTask(s, task)
     [] task.kind = "xhrTimeout" -> XhrTimedOut(s, task)
     [] task.kind = "fetchGot" -> WebFetchGot(s, task)
     [] task.kind = "beacon" -> BeaconRun(s, task)
@@ -46991,6 +47901,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
     [] task.kind = "source" -> SourceRun(s, task)
     [] task.kind = "wasm" -> WasmRunTask(s, task)
+    [] task.kind = "canvas" -> CanvasRunTask(s, task)
+    [] task.kind = "media" -> MediaRunTask(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "scroll" -> ViewRunTask(s, task)
@@ -47020,7 +47932,7 @@ WebRunTasksFrom(s, mark) ==
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
-         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
+         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
          rest == SetWebState(next, [nesting |-> 0])
      IN WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))
@@ -47412,13 +48324,14 @@ WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
       noted == IF WebState(s).hasMotion THEN SetWebState(s, [uprooted |-> WebState(s).uprooted \cup {node}]) ELSE s
       s0 == IF WebState(s).hasFrames THEN WebCloseFrames(noted, WebIncludingDescendants(s, node)) ELSE noted
-      s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(s0, node), node), node), node)
+      lost == IF MediaIs(s, parent) THEN MediaLosing(s0, parent, node) ELSE s0
+      s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(lost, node), node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
       shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
-      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, O(s, node).slots.next) ELSE shown
+      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, O(s, node).slots.next) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
   IN IF WebState(s5).hasObservers THEN WebAddTransient(s5, node, parent) ELSE s5
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
@@ -47460,7 +48373,7 @@ WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnecte
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
   LET placed == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
-      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), child) ELSE placed
+      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), child) ELSE IF MediaIs(s, parent) THEN MediaGained(placed, parent, Head(nodes)) ELSE placed
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
 WebIsLoading(s, node) ==
   /\ WebIsHtml(s, node, WebLoaders)
@@ -47993,7 +48906,7 @@ WebAttr(ns, prefix, local, value) ==
   [ns |-> ns, prefix |-> prefix, local |-> local, name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local,
    value |-> value, node |-> Null]
 WebAttrChanged(given, element, attr, old, value) ==
-  LET changed == IF attr.ns = Null /\ attr.local = N("style") /\ value # Null THEN MotionNoticed(CspStyle(given, element, value.value), MotionIsInText(value.value)) ELSE given
+  LET changed == IF attr.ns = Null /\ attr.local = N("style") /\ value # Null THEN DrawnText(CspStyle(given, element, value.value), value.value) ELSE IF attr.ns = Null /\ value # Null THEN DrawnNoticed(given, DrawnIsHint(attr.local, value.value)) ELSE given
       s == WebQueueRecord(IF attr.ns = Null THEN SvgAttrChanged(changed, element, attr.local) ELSE changed, "attributes", element,
                           [WebMutation EXCEPT !.name = Str(attr.local), !.ns = attr.ns, !.old = IF old = Absent THEN Null ELSE Str(old)])
       controlled == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s
@@ -48010,11 +48923,13 @@ WebAttrChanged(given, element, attr, old, value) ==
   ELSE IF attr.ns = Null /\ attr.local = N("href") /\ WebIsHtml(s, element, {N("base")}) /\ WebIsConnected(s, element) THEN CspBaseSeen(s1, element)
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("link")}) THEN WebLinkChanged(s1, element, attr.local, value)
   ELSE IF attr.local = N("href") /\ value # Null /\ WebIs(s, element, "SVGScriptElement") THEN WebConnectScript(s1, element)
+  ELSE IF attr.local = N("href") /\ ImageIsSvg(s, element) THEN ImageUpdate(s1, element, FALSE)
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("img"), N("source")}) /\ (ImageIs(s, element) \/ ImageInPicture(s, element)) THEN ImageAttrChanged(s1, element, attr.local, old, value)
+  ELSE IF attr.ns = Null /\ attr.local \in {N("width"), N("height")} /\ WebIsHtml(s, element, {N("canvas")}) THEN CanvasAttrChanged(s1, element)
+  ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("video"), N("audio"), N("track")}) THEN MediaAttrChanged(s1, element, attr.local, value)
   ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
-          /\ WebPageOfNode(s, element) # 0
-          /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("video"), N("audio")}))
+          /\ WebPageOfNode(s, element) # 0 /\ WebIsConnected(s, element)
   THEN IF WebIsHtml(s, element, {N("script")}) THEN IF attr.local = N("src") /\ value # Null THEN WebConnectScript(s1, element) ELSE s1
        ELSE WebStopWhere("an attribute that loads a resource")
   ELSE IF WebIsHtml(s, element, {N("script")}) /\ attr.ns = Null /\ attr.local = N("async") /\ value # Null
@@ -48482,13 +49397,14 @@ ParentNode_moveBefore(s, this, a) ==
                   WebIs(s, siblings[i], "DocumentType") /\ i >= (CHOOSE j \in DOMAIN siblings : siblings[j] = child) -> Bad
        [] OTHER ->
             LET slots == O(s, node).slots
-                s1 == WebRangesInserted(WebDropLink(WebBeforeRemove(s, node), node), this, child, 1)
+                s1 == WebRangesInserted(WebDropLink(IF MediaIs(s, slots.parent) THEN MediaLosing(WebBeforeRemove(s, node), slots.parent, node) ELSE WebBeforeRemove(s, node), node), this, child, 1)
                 before == IF child = Null THEN O(s1, this).slots.last ELSE O(s1, child).slots.prev
                 s2 == WebQueueTree(WebPutLink(s1, node, this, child), slots.parent, <<>>, <<node>>, slots.prev, slots.next)
                 s3 == IF WebState(s2).hasShadows THEN WebSlotsInserted(WebSlotsRemoved(s2, node, slots.parent), node, this) ELSE s2
                 s4 == IF WebState(s3).definitions = <<>> \/ ~WebIsConnected(s3, this) THEN s3 ELSE WebCustomMoved(s3, WebIncludingDescendants(s3, node))
                 s5 == IF WebState(s4).hasForms THEN WebControlsMoved(s4, node) ELSE s4
-            IN Ok(WebQueueTree(s5, this, <<node>>, <<>>, before, child), Undefined)
+                s6 == IF MediaIs(s5, this) THEN MediaGained(s5, this, node) ELSE s5
+            IN Ok(WebQueueTree(s6, this, <<node>>, <<>>, before, child), Undefined)
 NonDocumentTypeChildNode_get_previousElementSibling(s, this) == Ok(s, WebElementBefore(s, WebLink(s, this, "prev")))
 NonDocumentTypeChildNode_get_nextElementSibling(s, this) == Ok(s, WebElementFrom(s, WebLink(s, this, "next")))
 ChildNode_before(s, this, a) ==
@@ -49777,6 +50693,7 @@ WebParsedEach(s, elements) ==
   LET Step(acc, element) ==
         LET select == WebSlotOr(acc, element, "select", Null) IN
         CASE WebIsHtml(acc, element, {N("style")}) -> WebStyleChanged(SetSlots(acc, element, [isOpen |-> FALSE]), element)
+          [] MediaIs(acc, element) -> MediaParsed(acc, element)
           [] WebIsHtml(acc, element, {N("select")}) ->
                LET s1 == SetSlots(acc, element, [isParsing |-> FALSE]) IN IF WebIsMultiple(acc, element) THEN WebCloneOptions(s1, element) ELSE s1
           [] WebIsHtml(acc, element, {N("option")}) /\ WebFlag(acc, element, "isSelected") /\ select # Null ->
@@ -51454,7 +52371,7 @@ Request_new(s, this, a) ==
        [] isText /\ WebHasCredentials(from.url) -> ThrowTypeError(s)
        [] (IF HasInit("window") THEN init["window"] # Null ELSE FALSE) -> ThrowTypeError(s)
        [] IsAbrupt(referrer) -> referrer
-       [] mode = SV("navigate") \/ (cache = SV("only-if-cached") /\ mode # SV("same-origin")) -> ThrowTypeError(s)
+       [] (HasInit("mode") /\ mode = SV("navigate")) \/ (cache = SV("only-if-cached") /\ mode # SV("same-origin")) -> ThrowTypeError(s)
        [] ~MimeIsToken(method) \/ WebLower(method) \in FetchForbiddenMethods -> ThrowTypeError(s)
        [] mode = SV("no-cors") /\ method \notin {N("GET"), N("HEAD"), N("POST")} -> ThrowTypeError(s)
        [] IsAbrupt(filled) -> filled
@@ -51484,8 +52401,8 @@ Request_get_cache(s, this) == FetchSlot(s, this, "cache")
 Request_get_redirect(s, this) == FetchSlot(s, this, "redirect")
 Request_get_integrity(s, this) == FetchSlot(s, this, "integrity")
 Request_get_keepalive(s, this) == Ok(s, Bool(O(s, this).slots.keepalive))
-Request_get_isReloadNavigation(s, this) == Ok(s, False)
-Request_get_isHistoryNavigation(s, this) == Ok(s, False)
+Request_get_isReloadNavigation(s, this) == Ok(s, Bool(WebSlotOr(s, this, "isReload", FALSE)))
+Request_get_isHistoryNavigation(s, this) == Ok(s, Bool(WebSlotOr(s, this, "isTraversal", FALSE)))
 Request_get_signal(s, this) == FetchSlot(s, this, "signal")
 Request_get_duplex(s, this) == Ok(s, SV("half"))
 Request_clone(s, this, a) ==
@@ -51546,7 +52463,7 @@ FetchPlan(s, request, bytes) == LET slots == O(s, request).slots IN
   [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
    redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
-   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, mayHold |-> TRUE]
 FetchStart(s, a) ==
   LET made == WebAlloc(s, "Request", <<>>) IN Request_new(made.s, made.v, a)
 Window_fetch(s, this, a) ==
@@ -51559,11 +52476,63 @@ Window_fetch(s, this, a) ==
       reader == ReaderAcquire(s1, body.stream, "ReadableStreamDefaultReader")
       all == StreamReadAll(reader.s, Val(reader))
       isStream == IF body = Null THEN FALSE ELSE body.source = Absent
+      serving == IF FetchIsServed(s) THEN WebState(s).serving.workers[WebPage(s).served.controller].page ELSE 0
+      duct == DuctOpen(s1, body.stream, serving, cell.v)
   IN IF IsAbrupt(request) THEN Ok(StreamReject(request.s, promise.v, request.c.value), promise.v)
      ELSE IF WebIsAborted(request.s, signal) THEN Ok(FetchAborted(cell.s, cell.v, O(request.s, signal).slots.reason), promise.v)
+     ELSE IF isStream /\ serving # 0 THEN Ok(FetchAsk(duct.s, cell.v, <<>>, [duct |-> duct.v]), promise.v)
      ELSE IF isStream THEN Ok(StreamUpon(all.s, all.v, "fetchSent", "fetchUnsent", cell.v), promise.v)
      ELSE Ok(FetchSend(s1, cell.v, IF body = Null THEN Absent ELSE body.source), promise.v)
-FetchSend(s, cell, bytes) == WebAddTimer(s, NumFromInt(0), [kind |-> "fetched", cell |-> cell, plan |-> FetchPlan(s, Slots(s, cell).request, bytes)]).s
+FetchSend(s, cell, bytes) == FetchAsk(s, cell, bytes, <<>>)
+FetchAsk(s, cell, bytes, fields) == LET plan == FetchPlan(s, Slots(s, cell).request, bytes) IN WebAddTimer(s, NumFromInt(0), [kind |-> "fetched", cell |-> cell, plan |-> IF fields = <<>> THEN plan ELSE fields @@ plan]).s
+FetchIsServed(s) ==
+  LET at == WebPage(s).served.controller IN IF at = 0 THEN FALSE ELSE LET it == WebState(s).serving.workers[at] IN N("fetch") \in it.types /\ it.rules = <<>>
+DuctOpen(s, stream, to, fetch) ==
+  LET reader == ReaderAcquire(s, stream, "ReadableStreamDefaultReader")
+  IN StreamCell(reader.s, [from |-> s.realmId, to |-> to, reader |-> Val(reader), stream |-> Null, kept |-> <<>>, fetch |-> fetch, isDrained |-> FALSE, isShut |-> FALSE, isAnswered |-> FALSE, resource |-> Absent, count |-> 0, isOpaque |-> FALSE])
+DuctBody(s, duct) ==
+  LET Run(op) == [kind |-> "duct", op |-> op, cell |-> duct]
+      made == ReadableCreateBytes(s, Run("pull"), Run("cancel"), OneNum)
+  IN [s |-> SetSlots(made.s, duct, [stream |-> made.v]), v |-> made.v]
+DuctTell(s, duct, side, task) ==
+  LET slots == Slots(s, duct) IN EnterRealm(WebAddTimer(EnterRealm(s, IF side = "from" THEN slots.from ELSE slots.to), NumFromInt(0), [kind |-> "duct", duct |-> duct] @@ task).s, s.realmId)
+DuctRead(s, duct) == ReaderRead(s, Slots(s, duct).reader, [kind |-> "duct", duct |-> duct])
+DuctChunk(s, duct, chunk) ==
+  LET slots == Slots(s, duct)
+      isBytes == IF IsObject(chunk) THEN O(s, chunk).class = "typedArray" /\ O(s, chunk).slots.name = "Uint8Array" ELSE FALSE
+      view == StreamViewOf(s, chunk)
+      bytes == BufferBytes(s, view.buffer, view.offset, view.length)
+      s1 == IF slots.fetch = Null THEN s ELSE SetSlots(s, duct, [kept |-> slots.kept \o bytes])
+      s2 == IF slots.isShut THEN s1 ELSE DuctTell(s1, duct, "to", [step |-> "chunk", bytes |-> bytes])
+  IN IF ~isBytes THEN DuctFailed(s, duct) ELSE IF slots.isDrained \/ bytes = <<>> THEN DuctRead(s2, duct) ELSE s2
+DuctEnded(s, duct) ==
+  LET slots == Slots(s, duct)
+      told == DuctTell(s, duct, "to", [step |-> "end"])
+  IN IF slots.isDrained THEN FetchAsk(told, slots.fetch, slots.kept, [isUnserved |-> TRUE]) ELSE told
+DuctFailed(s, duct) ==
+  LET slots == Slots(s, duct)
+      told == DuctTell(s, duct, "to", [step |-> "fail"])
+  IN IF slots.isDrained THEN FetchUnsent(told, slots.fetch) ELSE told
+DuctShut(s, duct, fields) ==
+  LET s1 == SetSlots(s, duct, fields)
+      slots == Slots(s1, duct)
+      canceled == ReadableCancel(s1, Slots(s1, slots.reader).stream, Undefined)
+  IN IF slots.isShut /\ ~slots.isDrained /\ (slots.fetch = Null \/ slots.isAnswered) /\ Slots(s1, Slots(s1, slots.reader).stream).state = "readable" THEN StreamHandled(canceled.s, canceled.v) ELSE s1
+DuctTimed(s, duct) ==
+  LET slots == Slots(s, duct) IN IF slots.resource = Absent THEN s ELSE PerfResource(s, [slots.resource EXCEPT !.timing.size = slots.count])
+DuctPart(s, duct, bytes) ==
+  LET s1 == SetSlots(s, duct, [count |-> Slots(s, duct).count + Len(bytes)]) IN
+  IF Slots(s, duct).isOpaque THEN DuctTell(s1, duct, "from", [step |-> "read"]) ELSE IF bytes = <<>> THEN s ELSE FetchPart(s1, [cell |-> duct, bytes |-> bytes])
+DuctStep(s, task) ==
+  LET duct == task.duct IN
+  CASE task.step = "read" -> DuctRead(s, duct)
+    [] task.step = "drain" -> DuctRead(SetSlots(s, duct, [isDrained |-> TRUE]), duct)
+    [] task.step = "shut" -> DuctShut(s, duct, [isShut |-> TRUE])
+    [] task.step = "answered" -> DuctShut(s, duct, [isAnswered |-> TRUE])
+    [] task.step = "chunk" -> DuctPart(s, duct, task.bytes)
+    [] Slots(s, duct).isOpaque -> DuctTimed(s, duct)
+    [] OTHER -> FetchBodyEnd(DuctTimed(s, duct), [cell |-> duct, isError |-> task.step = "fail"])
+DuctRunTask(s, task) == WebLeaveScript(Ok(DuctStep(WebEnterScript(s), task), Undefined)).s
 FetchUnsent(s, cell) == LET e == StreamTypeError(s) IN IF Slots(s, cell).isDone THEN s ELSE StreamReject(e.s, Slots(s, cell).promise, e.v)
 FetchAborted(s, cell, reason) ==
   LET slots == Slots(s, cell)
@@ -51574,9 +52543,11 @@ FetchAborted(s, cell, reason) ==
       s2 == IF IsOpen(s1, request) THEN LET canceled == ReadableCancel(s1, request.stream, reason) IN StreamHandled(canceled.s, canceled.v) ELSE s1
       controller == Slots(s2, response.stream).controller
       cancel == Slots(s2, controller).cancel
-      s3 == IF cancel.kind = "parts" THEN NetGone(s2, Slots(s2, cancel.cell).rest) ELSE s2
-  IN IF IsOpen(s2, response) THEN ControllerFail(s3, controller, reason) ELSE s2
-FetchBodyInParts(s, bytes, rest) ==
+      s3 == CASE cancel.kind = "parts" -> NetGone(s2, Slots(s2, cancel.cell).rest) [] cancel.kind = "duct" -> DuctTell(s2, cancel.cell, "from", [step |-> "shut"]) [] OTHER -> s2
+      told == IF WebState(s2).serving = Absent THEN s2 ELSE WebServeAborted(s2, cell, reason)
+  IN IF IsOpen(s2, response) THEN ControllerFail(s3, controller, reason) ELSE told
+FetchBodyInParts(s, bytes, rest) == IF "duct" \in DOMAIN rest THEN DuctBody(s, rest.duct) ELSE FetchBodyOfParts(s, bytes, rest)
+FetchBodyOfParts(s, bytes, rest) ==
   LET cell == StreamCell(s, [stream |-> Null, rest |-> rest])
       Run(op) == [kind |-> "parts", op |-> op, cell |-> cell.v]
       made == ReadableCreateBytes(cell.s, Run("pull"), Run("cancel"), PosZero)
@@ -51598,7 +52569,7 @@ FetchResponse(s, r) ==
   LET body == IF r.rest = Absent THEN ReadableOfBytes(s, r.bytes) ELSE FetchBodyInParts(s, r.bytes, r.rest)
       kinds == [basic |-> SV("basic"), cors |-> SV("cors"), opaque |-> SV("opaque"), opaqueredirect |-> SV("opaqueredirect")]
       slots == [kind |-> kinds[r.kind], url |-> IF r.urls = <<>> THEN Null ELSE r.urls[Len(r.urls)], isRedirected |-> Len(r.urls) > 1, status |-> r.status, statusText |-> Str(r.text),
-                body |-> IF r.bytes = Absent THEN Null ELSE [stream |-> body.v, source |-> Absent]]
+                body |-> IF r.bytes = Absent THEN Null ELSE [stream |-> body.v, source |-> Absent], inner |-> [r.inner EXCEPT !.bytes = IF r.rest = Absent \/ r.kind \notin {"opaque", "opaqueredirect"} THEN @ ELSE @ \o ConcatMap(r.rest.parts, LAMBDA part : part.bytes)]]
   IN FetchNewResponse(IF r.bytes = Absent THEN s ELSE body.s, slots, r.list, "immutable")
 WebFetched(s, task) ==
   LET tasks == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind = "fetchGot" /\ x.page = s.realmId)
@@ -51607,7 +52578,7 @@ WebFetched(s, task) ==
       size == IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
       later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size, start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("fetch")]
       delay == WebState(got.s).netDelay
-  IN IF Slots(s, task.cell).isDone THEN s ELSE IF WebState(got.s).isHeld THEN NetHold(s, task) ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
+  IN IF Slots(s, task.cell).isDone THEN s ELSE IF WebState(got.s).isHeld THEN NetHold(s, got.s, task) ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
 WebFetchGot(s, got) ==
   LET response == FetchResponse(s, got.r)
       e == StreamTypeError(s)
@@ -52266,7 +53237,7 @@ HtmlPlaceOf(entries, i, el) == IF i = 0 \/ entries[i].el = el THEN i ELSE HtmlPl
 HtmlWithout(entries, i) == SubSeq(entries, 1, i - 1) \o SubSeq(entries, i + 1, Len(entries))
 HtmlCut(h, i) ==
   LET popped == [k \in 1..(Len(h.stack) - i + 1) |-> h.stack[Len(h.stack) - k + 1]]
-      parsed == SelectSeq(popped, LAMBDA entry : entry.tag \in {"select", "option", "style"})
+      parsed == SelectSeq(popped, LAMBDA entry : entry.tag \in {"select", "option", "style", "video", "audio"})
   IN IF parsed = <<>> THEN [h EXCEPT !.stack = SubSeq(@, 1, i - 1)]
      ELSE LET flushed == HtmlFlush(h) IN [flushed EXCEPT !.stack = SubSeq(@, 1, i - 1), !.s = WebParsedEach(@, [k \in DOMAIN parsed |-> parsed[k].el])]
 HtmlPop(h) == HtmlCut(h, Len(h.stack))
@@ -52339,7 +53310,7 @@ HtmlCreate(h, given, ns, at) ==
       free == IF isCustom THEN HtmlGuard(element.s, doc, -1) ELSE element.s
       s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(free, element.v, [registry |-> above]) ELSE free
       s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc])
-            ELSE IF ns # "html" THEN s0 ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
+            ELSE IF ns # "html" THEN s0 ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag \in {"video", "audio"} THEN MediaPut(s0, element.v, [isBlocked |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
   IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==
@@ -54100,7 +55071,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       asked == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ (IF isShared THEN options ELSE [options EXCEPT !.credentials = N("include")])
       query == ScriptQuery(s, url.url, asked)
       isMoved == CspIsGated(s) /\ CspUpgraded(s, query) # query
-      resource == IF ~isPlain \/ file = Absent \/ isMoved THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
+      resource == IF ~isPlain \/ file = Absent \/ isMoved \/ WebIsServed(s) THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
       policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
       s1 == SetSlots(IF policed.isBlocked THEN policed.s ELSE PerfFile(policed.s, url.url, resource, N("script"), WebIsRenderBlocking(s, element, isParserInserted /\ ~isAsync /\ ~WebHasAttr(s, element, N("defer")))), element, [isExternal |-> TRUE])
       allowed == FetchGet(resource.list, N("access-control-allow-origin"))
@@ -54117,7 +55088,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       charset == IF sentCharset # Absent THEN sentCharset ELSE IF ownCharset # Absent THEN ownCharset ELSE WebSlotOr(s, O(s, element).slots.doc, "charset", "UTF-8")
       text == EncodingText(got.r.bytes, charset)
       isNear == got.r.kind # "opaque"
-      sent == [kind |-> "classic", at |-> IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0, text |-> text, script |-> [script EXCEPT !.url = IF isNear THEN WebWriteUrl(got.r.urls[Len(got.r.urls)]) ELSE @, !.isMuted = ~isNear]]
+      sent == [kind |-> "classic", at |-> IF "script" \in DOMAIN got.r THEN got.r.script ELSE IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0, text |-> text, script |-> [script EXCEPT !.url = IF isNear THEN WebWriteUrl(got.r.urls[Len(got.r.urls)]) ELSE @, !.isMuted = ~isNear]]
       failed == [kind |-> "failed"]
       isSent == resource = Absent
       isBad == IF isSent THEN got.r = Absent \/ (IF got.r = Absent THEN TRUE ELSE got.r.status \notin 200..299) ELSE resource.status = 404 \/ isRefused \/ policed.isBlocked
@@ -54181,7 +55152,7 @@ WebLoadStyleIn(s, element) ==
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
       isSheet == N("stylesheet") \in rels
-      resource == IF CspIsGated(s) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
+      resource == IF CspIsGated(s) \/ WebIsServed(s) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
       isPreload == N("preload") \in rels /\ WebLower(WebAttrOr(s, element, N("as"), <<>>)) \in WebPreloads
       isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE isPreload \/ N("prefetch") \in rels
       Loaded == IF resource.status # 200 \/ (isSheet /\ resource.type # N("text/css")) THEN N("error") ELSE N("load")
@@ -54212,7 +55183,8 @@ WebFinishParsing(s) ==
       s2 == WebAddTimer(SetWebPage(run.s, [run |-> run.v]), NumFromInt(0), [kind |-> "contentLoaded"]).s
   IN IF deferred # <<>> THEN WebAddTimer(s1, NumFromInt(Head(deferred).ready - WebState(s1).time), [kind |-> "deferred"]).s
      ELSE WebAddTimer(s2, NumFromInt(0), [kind |-> "load", run |-> run.v]).s
-WebContentLoaded(s) == PerfStep(WebFireWith(PerfStep(s, "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd")
+WebContentLoaded(s) ==
+  LET s1 == PerfStep(WebFireWith(PerfStep(s, "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd") IN IF WebState(s1).serving = Absent THEN SetWebPage(s1, [served |-> [WebPage(s1).served EXCEPT !.isOpen = TRUE]]) ELSE WebServeParsed(s1)
 WebLoad(s) ==
   LET s1 == PerfStep(WebSetReadiness(PerfStep(ViewToFragment(MotionStyled(s, WebPage(s).document), WebPage(s).document), "complete"), WebPage(s).document, "complete"), "loadStart")
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
@@ -54227,7 +55199,7 @@ WebParsePage(s, doc, source) ==
       s1 == SetSlots(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, [charset |-> EncodingGet(source.charset)] @@ (IF isXml THEN [type |-> "xml", contentType |-> source.type, mode |-> "no-quirks"] ELSE IF kind \in {"html", "error"} THEN [type |-> "html"] ELSE [type |-> "html", contentType |-> source.type, mode |-> "no-quirks", isFixedMode |-> TRUE]))
       read == XmlEvents(source.text, <<>>)
       parser == [HtmlNewParser(s1, doc, <<>>) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]
-      parsed == IF "parts" \in DOMAIN source THEN MarkupStream(s1, doc, parser, source.text, source.parts, source.end) ELSE IF isXml THEN XmlBuildPage(s1, doc, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]).s
+      parsed == IF "parts" \in DOMAIN source THEN MarkupStream(s1, doc, parser, source.text, source.parts, source.end) ELSE IF isXml THEN XmlBuildPage(s1, doc, <<doc>>, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]).s
   IN IF MarkupParser(parsed, doc) # Absent THEN parsed ELSE IF WebSlotOr(parsed, doc, "isAborted", FALSE) THEN WebSetReadiness(WebSetReadiness(parsed, doc, "interactive"), doc, "complete") ELSE WebEndParsing(parsed)
 WebHosted(s, message, origin, seed, user) == SetWebState(s, [hostMessage |-> message, timeOrigin |-> origin, random |-> seed, userName |-> user])
 WebRunPage(s, url, markup) ==
@@ -54237,7 +55209,8 @@ WebRunPage(s, url, markup) ==
       list == IF resource = Absent THEN <<>> ELSE resource.list
       csp == CspSent(list, address)
       flags == CspFlags(csp)
-      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
+      keyed == NavKeyed(s, 0, IF "origin" \in flags THEN NavOpaque(0) ELSE address, NetIsSafeOrigin(address) /\ NavAsksKeyed(list))
+      s1 == SetWebPage(SetSlots(keyed.s, doc, [url |-> url]), [isKeyed |-> keyed.isKeyed, csp |-> csp, endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
       s2 == WebRunTasks(WebParsePage(UserGiven(SetWebState(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
@@ -55513,7 +56486,7 @@ WebStyleUpdate(s, this, block) ==
       kind == O(s, slots.rule).slots.k
       kept == IF kind = "page" THEN SelectSeq(block, LAMBDA one : CssIsPaged(one.name)) ELSE IF kind = "keyframe" THEN SelectSeq(block, LAMBDA one : CssIsFramed(one.name)) ELSE block
       text == WebStyleText(block)
-  IN IF "rule" \in DOMAIN slots THEN Ok(SetSlots(MotionNoticed(s, MotionIsNamed(kept)), slots.rule, [block |-> kept]), Undefined)
+  IN IF "rule" \in DOMAIN slots THEN Ok(SetSlots(DrawnBlock(s, kept), slots.rule, [block |-> kept]), Undefined)
      ELSE Ok(WebPutStyle(s, slots.element, text, block), Undefined)
 WebPutStyle(s, element, text, block) ==
   WebRestyled(s, WebPutAttr(SetSlots(s, element, [styleKept |-> [text |-> text, block |-> block]]), element, Null, Null, N("style"), text), element)
@@ -55727,7 +56700,9 @@ WebMoveFocus(s, to) ==
       new == SubSeq(goal, 1, Len(goal) - same)
       nav == NaviOf(s)
       noted == IF nav = Null THEN s ELSE NaviSet(s, nav, [isFocusMoved |-> TRUE])
-      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(noted, [isFocusing |-> TRUE]), old)
+      turn == WebNextId(noted)
+      Turned(acc, entry) == IF entry.node = Null THEN SetWebPageAt(acc, entry.id, [focusedAt |-> turn.v]) ELSE acc
+      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(WebFold(Turned, turn.s, goal), [isFocusing |-> TRUE]), old)
       blurred == FocusBlurred(cleared, old, FocusOuter(new))
       quiet == WebFold(LAMBDA acc, entry : IF entry.node = Null THEN acc ELSE SetWebPageAt(acc, entry.id, [focused |-> entry.node]), cleared, new)
   IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN quiet
@@ -55735,7 +56710,8 @@ WebMoveFocus(s, to) ==
 FocusFront(s, top) ==
   LET front == WebState(s).front
       left == IF front = 0 THEN s ELSE IF WebPageAt(s, front).isClosed THEN s ELSE FocusBlurred(s, FocusNow(s, front), Null)
-      moved == SetWebState(left, [front |-> top])
+      turn == WebNextId(left)
+      moved == IF top = 0 THEN SetWebState(left, [front |-> 0]) ELSE SetWebPageAt(SetWebState(turn.s, [front |-> top]), top, [focusedAt |-> turn.v])
   IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE FocusGained(moved, FocusNow(moved, top), top, Null)
 FocusBehind(s, gone) ==
   LET opener == WebPageAt(s, gone).opener
@@ -55865,14 +56841,25 @@ WebNewRealmOf(s, base) ==
       s1 == WebMovePages(s, base.objs.pages, offset, id)
   IN HoldEnvs([s1 EXCEPT !.envs = HeapAppendFrom(@, GlobalEnvironments(offset, s.envs.size), 1),
                          !.realms = Append(@, [intrinsics |-> intrinsics, globalEnv |-> s.envs.size + 3])])
+WebFramePolicy(s, container) ==
+  IF container = Null THEN <<>> ELSE IF WebIsHtml(s, container, {N("iframe")}) THEN WebLower(WebAttrOr(s, container, N("referrerpolicy"), <<>>)) ELSE <<>>
+WebAncestorsOf(s, container, policy, origin) ==
+  LET parent == IF container = Null THEN 0 ELSE WebPageOfNode(s, container)
+      above == NavOriginAt(s, parent)
+      isMasked == policy = N("no-referrer") \/ (policy = N("same-origin") /\ ~NavSameOrigin(above, origin))
+      list == <<above>> \o WebPageAt(s, parent).ancestors
+  IN IF parent = 0 THEN <<>> ELSE WebWhole([i \in DOMAIN list |-> IF isMasked /\ NavSameOrigin(list[i], above) THEN NavOpaque(0) ELSE list[i]])
 WebOpenPage(s, container, opener, name) ==
   LET s1 == WebNewRealm(s)
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
       flags == IF container # Null THEN NavContainerFlags(s, container) ELSE IF "escape" \in WebPage(s).flags THEN WebPage(s).flags ELSE {}
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+      origin == IF "origin" \in flags THEN NavOpaque(id) ELSE WebOriginUrl(s)
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+                                                    group |-> IF container = Null /\ opener = Null THEN id ELSE WebPage(s).group, isKeyed |-> IF "origin" \in flags THEN TRUE ELSE WebPage(s).isKeyed,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
-                                                    origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, domain |-> IF "origin" \in flags THEN Absent ELSE WebPage(s).domain] @@ WebPageStart])
+                                                    origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, tuple |-> IF "origin" \in flags THEN 0 - id ELSE WebPage(s).tuple,
+                                                    served |-> [WebServedStart EXCEPT !.controller = IF "origin" \in flags THEN 0 ELSE WebPage(s).served.controller]] @@ WebPageStart])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks"]), doc.v, doc.v, N("html"))
       head == WebUnder(html.s, doc.v, html.v, N("head"))
@@ -56033,7 +57020,7 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
       plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
-  IN IF slots.iface \notin WebSerializables \/ (slots.iface = "Module" /\ r.isStored) THEN WebCloneError(r)
+  IN IF slots.iface \notin WebSerializables \/ (slots.iface = "Module" /\ r.isStored) \/ (slots.iface = "ImageBitmap" /\ ~CanvasIsSendable(slots)) THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
   IF nested = <<>> THEN WebCloneEntries(r, n, acc) ELSE
@@ -56094,7 +57081,7 @@ WebDeserializeSlots(r, entries) ==
   LET entry == Head(entries)
       all == WebDeserializeEach(r.d, entry.items, <<>>)
   IN WebDeserializeSlots([r EXCEPT !.d = [all.d EXCEPT !.s = SetSlots(@, r.v, (entry.name :> (IF entry.isMany THEN all.v ELSE all.v[1])))]], Tail(entries))
-WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ StreamIsTransferable(s, v)
+WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ CanvasIsMoved(s, v) \/ StreamIsTransferable(s, v)
 WebSerializeWith(s, value, transfer) == WebSerializeFrom(s, value, transfer, FALSE)
 WebSerializeStored(s, value) == WebSerializeFrom(s, value, <<>>, TRUE)
 WebSerializeFrom(s, value, transfer, isStored) ==
@@ -56103,7 +57090,7 @@ WebSerializeFrom(s, value, transfer, isStored) ==
                                         !.records = [i \in 1..n |-> [kind |-> "transferred"]]]
       r == WebSerialize(start, value)
       isBad == (\E i \in 1..n : ~WebIsTransferable(s, transfer[i])) \/ Cardinality(DOMAIN start.known) # n
-      isGone == \E i \in 1..n : ~StreamIsTransferable(s, transfer[i]) /\ O(r.s, transfer[i]).slots["detached"]
+      isGone == \E i \in 1..n : ~StreamIsTransferable(s, transfer[i]) /\ WebSlotOr(r.s, transfer[i], "detached", FALSE)
   IN IF isBad THEN WebThrow(s, "DataCloneError") ELSE IF IsAbrupt(r) THEN Abrupt(r.s, r.c) ELSE IF isGone THEN WebThrow(r.s, "DataCloneError")
      ELSE LET taken == WebTakeEach(r.s, transfer, <<>>)
           IN IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, [value |-> Val(r), records |-> r.records, holders |-> Val(taken), from |-> s.realmId])
@@ -56112,8 +57099,10 @@ WebTakeEach(s, transfer, acc) ==
   LET v == Head(transfer)
       slots == O(s, v).slots
       sent == StreamSend(s, v)
+      moved == CanvasSend(s, v)
   IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
      ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
+     ELSE IF CanvasIsMoved(s, v) THEN IF IsAbrupt(moved) THEN moved ELSE WebTakeEach(moved.s, Tail(transfer), Append(acc, Val(moved)))
      ELSE IF slots.immutable THEN ThrowTypeError(s)
      ELSE IF HasDetachKey(s, v) THEN ThrowTypeError(s)
      ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
@@ -56122,6 +57111,7 @@ WebReceiveEach(s, holders, acc) ==
   LET holder == Head(holders)
       made == IF holder.kind = "port" THEN WebReceivePort(s, holder.port)
               ELSE IF holder.kind \in {"readable", "writable", "transform"} THEN StreamReceive(s, holder)
+              ELSE IF holder.kind \in {"bitmap", "offscreen"} THEN CanvasReceive(s, holder)
               ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
                                        [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
   IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))
@@ -56131,8 +57121,10 @@ WebSharesCluster(s, one, two) ==
       second == WebClusterPage(s, two)
       from == WebOriginUrl(EnterRealm(s, first))
       to == WebOriginUrl(EnterRealm(s, second))
-  IN IF first = second THEN TRUE ELSE IF WebPageAt(s, first).worker # Absent \/ WebPageAt(s, second).worker # Absent THEN FALSE
-     ELSE NavSameOrigin(from, to) \/ (WebWriteOrigin(from) # N("null") /\ WebWriteOrigin(to) # N("null") /\ WebSameSite(from, to))
+      home == WebPageAt(s, first)
+      away == WebPageAt(s, second)
+  IN IF first = second THEN TRUE ELSE IF home.worker # Absent \/ away.worker # Absent \/ home.group # away.group THEN FALSE
+     ELSE NavSameOrigin(from, to) \/ (~home.isKeyed /\ ~away.isKeyed /\ WebWriteOrigin(from) # N("null") /\ WebWriteOrigin(to) # N("null") /\ WebSameSite(from, to))
 WebDeserializeWith(s, message) ==
   LET received == WebReceiveEach(s, message.holders, <<>>)
       r == WebDeserialize([s |-> received.s, made |-> received.v, records |-> message.records], message.value)
@@ -56140,7 +57132,8 @@ WebDeserializeWith(s, message) ==
       hasForeign == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind # "platform" THEN FALSE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle", "CryptoKey"} /\ ~WebIsSecure(s) THEN TRUE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle"} THEN WebSplitOn(record.slots.key[1], 32)[1] # WebUrlOrigin(WebOriginUrl(s)) ELSE FALSE
-  IN IF hasForeign THEN WebThrow(received.s, "DataCloneError") ELSE IF hasModule /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
+      isBound == hasModule \/ \E i \in DOMAIN message.holders : message.holders[i].kind = "offscreen"
+  IN IF hasForeign THEN WebThrow(received.s, "DataCloneError") ELSE IF isBound /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
 WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
 Window_structuredClone(s, this, a) ==
   LET message == WebSerializeWith(s, a[1], WebTransferOf(a[2]))
@@ -56171,8 +57164,10 @@ Window_postMessage(s, this, a) ==
       isWanted == options.origin = N("*") \/ (IF options.origin = N("/") THEN NavSameOrigin(WebOriginUrl(caller), WebOriginUrl(s)) ELSE wanted = WebWriteOrigin(WebOriginUrl(s)) /\ wanted # N("null"))
       task == [kind |-> "message", target |-> Intrinsic(s, "GlobalObject"), message |-> Val(message), isWanted |-> isWanted,
                fields |-> [origin |-> Str(origin), source |-> WebProxy(s, from)]]
+      \* Browsers fire load in the task that ends a document, before what the document has posted gets there.
+      delay == IF WebPageAt(s, from).worker = Absent /\ WebPageAt(s, from).document # Null /\ ~WebPageAt(s, from).isLoaded /\ from # s.realmId THEN 1 ELSE 0
   IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, from, "SyntaxError")
-     ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebAddTimer(message.s, NumFromInt(0), task).s, Undefined)
+     ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebAddTimer(message.s, NumFromInt(delay), task).s, Undefined)
 WebThrowIn(s, page, name) == WebInPage(s, page, LAMBDA t : WebThrow(t, name))
 WebRunMessage(s, task) == IF task.isWanted THEN WebFireMessage(s, task.target, task.message, task.fields) ELSE s
 MessageEvent_get_source(s, this) == WebEventGet(s, this, "source", Null)
@@ -56536,6 +57531,7 @@ StreamRun(s, algorithm, args) ==
     [] algorithm.kind = "port" -> StreamPortRun(s, algorithm, args)
     [] algorithm.kind = "markup" -> InsertionRun(s, algorithm, args)
     [] algorithm.kind = "parts" -> StreamResolved(IF algorithm.op = "cancel" THEN NetGone(s, Slots(s, algorithm.cell).rest) ELSE s, Undefined)
+    [] algorithm.kind = "duct" -> StreamResolved(DuctTell(s, algorithm.cell, "from", [step |-> IF algorithm.op = "pull" THEN "read" ELSE "shut"]), Undefined)
     [] algorithm.kind = "bytes" -> IF algorithm.op = "pull" THEN StreamGiveBytes(s, algorithm.cell) ELSE StreamResolved(s, Undefined)
     [] algorithm.kind = "enqueue" ->
          LET r == TransformEnqueue(s, algorithm.controller, args[1]) IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE StreamResolved(r.s, Undefined)
@@ -56627,18 +57623,21 @@ StreamChunk(s, request, chunk) ==
     [] request.kind = "next" -> FulfillPromise(s, request.promise, [item |-> chunk])
     [] request.kind = "tee" -> StreamMicrotask(s, "teeChunk", request, chunk)
     [] request.kind = "pipe" -> PipeChunk(s, request.cell, chunk)
+    [] request.kind = "duct" -> DuctChunk(s, request.duct, chunk)
     [] request.kind = "all" -> StreamAllChunk(s, request, chunk)
 StreamClosed(s, request, chunk) ==
   CASE request.kind = "read" -> LET result == CreateIterResultObject(s, chunk, TRUE) IN StreamResolve(result.s, request.promise, Val(result))
     [] request.kind = "next" -> FulfillPromise(ReaderRelease(s, request.reader), request.promise, Empty)
     [] request.kind = "tee" -> TeeClosed(s, request, chunk)
     [] request.kind = "pipe" -> s
+    [] request.kind = "duct" -> DuctEnded(s, request.duct)
     [] request.kind = "all" -> FulfillPromise(s, request.promise, [item |-> Slots(s, request.cell).bytes])
 StreamFailed(s, request, e) ==
   CASE request.kind = "read" -> StreamReject(s, request.promise, e)
     [] request.kind = "next" -> StreamReject(ReaderRelease(s, request.reader), request.promise, e)
     [] request.kind = "tee" -> SetSlots(s, request.cell, [isReading |-> FALSE])
     [] request.kind = "pipe" -> s
+    [] request.kind = "duct" -> DuctFailed(s, request.duct)
     [] request.kind = "all" -> StreamReject(s, request.promise, e)
 StreamReadAll(s, reader) ==
   LET promise == StreamNewPromise(s)
@@ -57621,6 +58620,7 @@ AsyncStep(s, m, data, v) ==
        [] m = "asyncReturned" -> CreateIterResultObject(s, data.v, TRUE)
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
+    [] m \in {"serveKept", "serveLost", "serveDown", "serveGiven", "serveRefused", "serveBody", "serveBroken", "serveRouted"} -> WebServeStep(s, m, data, args)
     [] m \in {"cacheGot", "cacheBody", "cacheFailed"} -> CacheStep(s, m, data, args)
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
     [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)
@@ -58065,7 +59065,7 @@ FormData_new(s, this, a) ==
   IN IF form = Null THEN Ok(SetSlots(s, this, [entries |-> <<>>]), this)
      ELSE IF submitter # Null /\ ~isButton THEN ThrowTypeError(s)
      ELSE IF submitter # Null /\ WebFormOwner(s, submitter) # form THEN WebThrow(s, "NotFoundError")
-     ELSE IF list.v = Null THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(list.s, this, [entries |-> list.v]), this)
+     ELSE IF list.v = Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(list.s, this, [entries |-> list.v]), this)
 WebIsSubmitButton(s, node) ==
   \/ WebIsHtml(s, node, {N("button")}) /\ WebButtonType(s, node) = N("submit")
   \/ WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) \in {N("submit"), N("image")}
@@ -58091,7 +59091,7 @@ FormEntries(s, form, submitter) ==
       list == FormEntriesOf(SetSlots(s, form, [isListing |-> TRUE]), controls, submitter, <<>>)
       data == WebAlloc(list.s, "FormData", [entries |-> list.v])
       fired == WebFireWith(data.s, form, "FormDataEvent", N("formdata"), [bubbles |-> True, formData |-> data.v])
-  IN IF WebFlag(s, form, "isListing") THEN [s |-> s, v |-> Null] ELSE [s |-> SetSlots(fired.s, form, [isListing |-> FALSE]), v |-> Slots(fired.s, data.v).entries]
+  IN IF WebFlag(s, form, "isListing") THEN [s |-> s, v |-> Absent] ELSE [s |-> SetSlots(fired.s, form, [isListing |-> FALSE]), v |-> Slots(fired.s, data.v).entries]
 FormEntriesOf(s, controls, submitter, acc) ==
   IF controls = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET field == Head(controls)
@@ -58920,6 +59920,24 @@ PathPlain(segments, i, from, start, last, acc) ==
             [] u = 84 -> Next(Point(1), mirrored, <<Piece("curve", PathElevated(from, mirrored, Point(1)))>>)
             [] OTHER -> Next(Point(6), Point(6), PathArc(from, v, Point(6), i))
 PathPieces(segments) == PathPlain(segments, 1, PathOrigin, PathOrigin, PathOrigin, <<>>)
+PathSpan(center, radii, cosine, sine, theta, sweep, from, to, i) ==
+  LET quarters == NumDiv(NumAbs(sweep), NumDiv(MatrixPi, NumFromInt(2)))
+      Below(k) == NumLess(NumAdd(NumFromInt(k), StrToNum(N("1e-7"))), quarters)
+      count == IF Below(3) THEN 4 ELSE IF Below(2) THEN 3 ELSE IF Below(1) THEN 2 ELSE 1
+      step == NumDiv(sweep, NumFromInt(count))
+      kappa == NumMul(NumDiv(NumFromInt(4), NumFromInt(3)), MathTan(NumDiv(step, NumFromInt(4))))
+      Angle(k) == NumAdd(theta, NumMul(step, NumFromInt(k)))
+      Place(p) ==
+        LET along == NumMul(p[1], radii[1])
+            aside == NumMul(p[2], radii[2])
+        IN PathAdd(<<NumSub(NumMul(cosine, along), NumMul(sine, aside)), NumAdd(NumMul(sine, along), NumMul(cosine, aside))>>, center)
+      On(k) == <<MathCos(Angle(k)), MathSin(Angle(k))>>
+      Tangent(k) == <<NumNeg(MathSin(Angle(k))), MathCos(Angle(k))>>
+      End(k) == IF k = 0 THEN from ELSE IF k = count THEN to ELSE Place(On(k))
+      Curve(k) ==
+        [kind |-> "curve", from |-> End(k - 1), i |-> i,
+         points |-> <<Place(PathAdd(On(k - 1), PathTimes(Tangent(k - 1), kappa))), Place(PathMinus(On(k), PathTimes(Tangent(k), kappa))), End(k)>>]
+  IN [k \in 1..count |-> Curve(k)] \o <<>>
 PathArc(from, v, to, i) ==
   LET phi == MatrixRadians(v[3])
       cosine == MathCos(phi)
@@ -58943,22 +59961,9 @@ PathArc(from, v, to, i) ==
       raw == MathAtan2(PathCross(begin, finish), PathDot(begin, finish))
       full == NumMul(NumFromInt(2), MatrixPi)
       sweep == IF NumIsZero(v[5]) THEN IF NumLess(PosZero, raw) THEN NumSub(raw, full) ELSE raw ELSE IF NumLess(raw, PosZero) THEN NumAdd(raw, full) ELSE raw
-      quarters == NumDiv(NumAbs(sweep), NumDiv(MatrixPi, NumFromInt(2)))
-      Below(k) == NumLess(NumAdd(NumFromInt(k), StrToNum(N("1e-7"))), quarters)
-      count == IF Below(3) THEN 4 ELSE IF Below(2) THEN 3 ELSE IF Below(1) THEN 2 ELSE 1
-      step == NumDiv(sweep, NumFromInt(count))
-      kappa == NumMul(NumDiv(NumFromInt(4), NumFromInt(3)), MathTan(NumDiv(step, NumFromInt(4))))
-      Angle(k) == NumAdd(theta, NumMul(step, NumFromInt(k)))
-      Place(p) == PathAdd(Turn(<<NumMul(p[1], rx), NumMul(p[2], ry)>>), center)
-      On(k) == <<MathCos(Angle(k)), MathSin(Angle(k))>>
-      Tangent(k) == <<NumNeg(MathSin(Angle(k))), MathCos(Angle(k))>>
-      End(k) == IF k = 0 THEN from ELSE IF k = count THEN to ELSE Place(On(k))
-      Curve(k) ==
-        [kind |-> "curve", from |-> End(k - 1), i |-> i,
-         points |-> <<Place(PathAdd(On(k - 1), PathTimes(Tangent(k - 1), kappa))), Place(PathMinus(On(k), PathTimes(Tangent(k), kappa))), End(k)>>]
   IN IF from = to THEN <<>>
      ELSE IF NumIsZero(v[1]) \/ NumIsZero(v[2]) THEN <<[kind |-> "line", from |-> from, points |-> <<to>>, i |-> i]>>
-     ELSE [k \in 1..count |-> Curve(k)]
+     ELSE PathSpan(center, <<rx, ry>>, cosine, sine, theta, sweep, from, to, i)
 PathSlope(c, t) ==
   LET u == NumSub(OneNum, t) IN
   PathTimes(PathAdd(PathAdd(PathTimes(PathMinus(c[2], c[1]), NumMul(u, u)), PathTimes(PathMinus(c[3], c[2]), NumMul(NumFromInt(2), NumMul(u, t)))), PathTimes(PathMinus(c[4], c[3]), NumMul(t, t))), NumFromInt(3))
@@ -59034,9 +60039,11 @@ PathSubpaths(pieces) ==
   LET Step(list, piece) ==
         LET last == list[Len(list)]
             fresh == IF list = <<>> THEN TRUE ELSE last.isClosed
-            open == IF fresh THEN Append(list, [points |-> <<piece.from>>, isClosed |-> FALSE]) ELSE list
-            More(points) == [open EXCEPT ![Len(open)].points = @ \o points]
-        IN CASE piece.kind = "move" -> Append(list, [points |-> piece.points, isClosed |-> FALSE])
+            open == IF fresh THEN Append(list, [points |-> <<piece.from>>, isClosed |-> FALSE, smooth |-> {}]) ELSE list
+            now == open[Len(open)]
+            size == Len(now.points)
+            More(points) == [open EXCEPT ![Len(open)] = [now EXCEPT !.points = @ \o points, !.smooth = @ \cup (size + 1)..(size + Len(points) - 1)]]
+        IN CASE piece.kind = "move" -> Append(list, [points |-> piece.points, isClosed |-> FALSE, smooth |-> {}])
              [] piece.kind = "line" -> More(piece.points)
              [] piece.kind = "curve" -> More(PathChords(PathCurve(piece), 8))
              [] OTHER -> [open EXCEPT ![Len(open)].isClosed = TRUE]
@@ -59572,7 +60579,7 @@ CssNested(list, outer, isRelative) ==
         IN [k \in DOMAIN full |-> [comb |-> full[k].comb, simple |-> [j \in DOMAIN full[k].simple |-> Simple(full[k].simple[j])]]]
   IN [i \in DOMAIN list |-> Each(list[i])]
 CssMake(s, sheet, parent, rule) ==
-  LET made == WebAlloc(MotionNoticed(s, MotionIsNamed(rule.block)), CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
+  LET made == WebAlloc(IF rule.k = "font-face" THEN SetWebState(s, [hasFaces |-> TRUE]) ELSE DrawnBlock(s, rule.block), CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
       inner == CssMakeAll(made.s, sheet, made.v, rule.rules, <<>>)
       done == IF rule.rules = <<>> THEN made.s ELSE SetSlots(inner.s, made.v, [rules |-> inner.v])
   IN IF rule.k = "import" THEN [s |-> CssImported(done, sheet, made.v, rule), v |-> made.v] ELSE [s |-> done, v |-> made.v]
@@ -59581,12 +60588,12 @@ CssMakeAll(s, sheet, parent, rules, acc) ==
 CssBaseOf(s, sheet) == LET slots == O(s, sheet).slots IN slots.base
 CssImported(s, sheet, v, rule) ==
   LET url == WebParseUrl(rule.url, CssBaseOf(s, sheet))
-      found == IF url.ok /\ rule.mods = <<>> THEN WebTextAt(url.url) ELSE Absent
+      found == IF url.ok /\ rule.mods = <<>> /\ ~WebIsServed(s) THEN WebTextAt(url.url) ELSE Absent
       isNeeded == url.ok /\ found = Absent /\ CssImportDepth(s, sheet) <= 8 /\ rule.isMet
-      got == SheetGet(s, url.url, CssRequested([initiator |-> IF O(s, sheet).slots.isClean THEN N("css") ELSE Absent, isBlocking |-> CssIsBlocking(s, sheet), mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], rule.mods), "UTF-8", FALSE)
+      got == SheetGet(s, url.url, CssRequested([initiator |-> IF O(s, sheet).slots.isClean THEN N("css") ELSE Absent, isBlocking |-> CssIsBlocking(s, sheet), mode |-> N("no-cors"), credentials |-> N("include"), integrity |-> <<>>, destination |-> N("style")] @@ DrawnFrom(s, sheet), rule.mods), "UTF-8", "none")
       resource == IF isNeeded THEN IF got.text = Absent THEN Absent ELSE [text |-> got.text] ELSE IF found = Absent THEN Absent ELSE IF found.status = 200 /\ found.type = N("text/css") THEN found ELSE Absent
       isClean == IF isNeeded THEN got.isClean ELSE NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme = N("data")
-      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, parentSheet |-> sheet, isQuirky |-> WebSlotOr(s, sheet, "isQuirky", FALSE), base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
+      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, sent |-> IF isNeeded THEN got.sent ELSE Absent, parentSheet |-> sheet, isQuirky |-> WebSlotOr(s, sheet, "isQuirky", FALSE), base |-> IF isNeeded THEN got.base ELSE IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
   IN IF CssImportDepth(s, sheet) > 8 \/ ~rule.isMet THEN s ELSE SetSlots(made.s, v, [imported |-> made.v])
 CssIsBlocking(s, sheet) ==
   LET slots == O(s, sheet).slots IN IF slots.parentSheet # Null THEN CssIsBlocking(s, slots.parentSheet) ELSE slots.owner # Null /\ WebFlag(s, slots.owner, "isBlocking")
@@ -59608,9 +60615,11 @@ SheetGet(s, url, options, charset, isLoose) ==
       start == N("@charset \"")
       declared == IF FetchStarts(got.r.bytes, start) THEN EncodingGet(SubSeq(got.r.bytes, Len(start) + 1, WebFirstOf(got.r.bytes, {34}, Len(start) + 1) - 1)) ELSE Absent
       name == CASE sent # Absent -> sent [] declared \in {"UTF-16LE", "UTF-16BE"} -> "UTF-8" [] declared # Absent -> declared [] OTHER -> charset
-      isSheet == isLoose \/ (IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("text/css"))
+      isSheet == isLoose = "all" \/ (isLoose = "near" /\ got.r.kind # "opaque") \/ (IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("text/css"))
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299 /\ isSheet
-  IN [s |-> got.s, text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, ready |-> got.ready, isClean |-> IF got.r = Absent THEN TRUE ELSE got.r.kind # "opaque"]
+      urls == IF got.r = Absent THEN <<>> ELSE IF "inner" \in DOMAIN got.r THEN got.r.inner.urls ELSE got.r.urls
+  IN [s |-> got.s, base |-> IF urls = <<>> THEN url ELSE urls[Len(urls)], text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, ready |-> got.ready, isClean |-> IF got.r = Absent THEN TRUE ELSE got.r.kind # "opaque",
+      sent |-> IF urls = <<>> THEN Absent ELSE [url |-> WebWriteUrl(urls[1]), policy |-> NetListPolicy(IF "inner" \in DOMAIN got.r THEN got.r.inner.list ELSE got.r.list, <<>>)]]
 SheetLoad(s, element, url, isSheet) ==
   LET doc == O(s, element).slots.doc
       isInstruction == SheetIsInstruction(s, element)
@@ -59618,12 +60627,12 @@ SheetLoad(s, element, url, isSheet) ==
       options == IF isInstruction THEN [credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("style")] ELSE ScriptElementOptions(s, element)
       mode == IF ~isInstruction /\ WebHasAttr(s, element, N("crossorigin")) THEN N("cors") ELSE N("no-cors")
       asked == [options EXCEPT !.credentials = IF mode = N("cors") THEN @ ELSE N("include"), !.destination = IF isSheet THEN N("style") ELSE IF as = N("fetch") THEN <<>> ELSE as]
-      isLoose == ~isSheet \/ (O(s, doc).slots.mode = "quirks" /\ NetIsSame(WebOriginUrl(s), url))
+      isLoose == IF ~isSheet THEN "all" ELSE IF O(s, doc).slots.mode = "quirks" THEN "near" ELSE "none"
       got == SheetGet(s, url, [mode |-> mode, isBlocking |-> WebFlag(s, element, "isBlocking")] @@ asked, WebSlotOr(s, doc, "charset", "UTF-8"), isLoose)
       parser == MarkupParser(s, doc)
       isParsing == isSheet /\ O(s, doc).slots.readiness = "loading" /\ (IF parser = Absent THEN TRUE ELSE parser.nesting = 0)
       next == WebNextId(got.s)
-      kept == IF isSheet THEN SetSlots(next.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready, id |-> next.v, isClean |-> got.isClean]]) ELSE next.s
+      kept == IF isSheet THEN SetSlots(next.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready, id |-> next.v, isClean |-> got.isClean, base |-> got.base, sent |-> got.sent]]) ELSE next.s
       wait == [type |-> "sheet", id |-> next.v]
       s1 == IF isParsing THEN SetSlots(kept, doc, [sheetsReady |-> SheetsWait(kept, doc, got.ready)]) ELSE kept
       task == [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> IF got.text = Absent THEN N("error") ELSE N("load")]
@@ -59650,23 +60659,25 @@ SheetInstruct(s, pi) ==
   LET url == WebEncodingParse(s, O(s, pi).slots.doc, SheetAttr(s, pi, N("href"), <<>>))
       isWanted == SheetIsNamed(s, pi) /\ SheetAttr(s, pi, N("href"), <<>>) # <<>> /\ url.ok /\ SheetAttr(s, pi, N("type"), N("text/css")) \in {<<>>, N("text/css")} /\ (N("alternate") \in SheetRels(s, pi) => SheetAttr(s, pi, N("title"), <<>>) # <<>>)
       Loaded(t) == [s |-> SheetLoad(WebPrefer(t, pi), pi, url.url, TRUE)]
-  IN IF WebPageOfNode(s, pi) = 0 \/ ~isWanted THEN s ELSE IF WebTextAt(url.url) # Absent THEN WebPrefer(s, pi) ELSE WebInPage(s, WebPageOfNode(s, pi), Loaded).s
+  IN IF WebPageOfNode(s, pi) = 0 \/ ~isWanted THEN s ELSE IF WebTextAt(url.url) # Absent /\ ~WebIsServed(s) THEN WebPrefer(s, pi) ELSE WebInPage(s, WebPageOfNode(s, pi), Loaded).s
 CssSource(s, element) ==
   LET rels == SheetRels(s, element)
       type == WebLower(SheetAttr(s, element, N("type"), N("text/css")))
       href == SheetAttr(s, element, N("href"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
-      resource == WebTextAt(url.url)
+      fetched == WebSlotOr(s, element, "fetched", Absent)
+      isFetched == IF fetched = Absent THEN FALSE ELSE fetched.url = WebWriteUrl(url.url)
+      resource == IF isFetched THEN Absent ELSE WebTextAt(url.url)
       sent == SheetFetched(s, element, url.url)
       isInstruction == SheetIsInstruction(s, element)
       isInline == ~isInstruction /\ ~WebIsHtml(s, element, {N("link")})
       isDisabled == ~isInstruction /\ WebHasAttr(s, element, N("disabled"))
       isNear == NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme \in {N("data"), N("blob")}
-      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE]
+      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE, sent |-> Absent]
   IN CASE ~WebIsConnected(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
        [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
-       [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = sent.isClean]
+       [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, sent.base, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = sent.isClean, !.sent = sent.sent]
        [] resource.status # 200 \/ resource.type # N("text/css") -> Absent
        [] OTHER -> [Text(resource.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = isNear]
 CssSheetOf(from, element) ==
@@ -59675,7 +60686,7 @@ CssSheetOf(from, element) ==
       old == WebSlotOr(s, element, "sheetSource", Absent)
       title == SheetAttr(s, element, N("title"), <<>>)
       isEnabled == title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) \/ WebFlag(s, element, "isEnabled") \/ WebSlotOr(s, O(s, element).slots.doc, "preferred", <<>>) = title
-      made == CssNewSheet(s, source.text, [isQuirky |-> WebMode(s, O(s, element).slots.doc) = "quirks", isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, queries |-> CssMediaQueries(CssTokensOf(source.media))])
+      made == CssNewSheet(s, source.text, [isQuirky |-> WebMode(s, O(s, element).slots.doc) = "quirks", isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, sent |-> source.sent, queries |-> CssMediaQueries(CssTokensOf(source.media))])
       dropped == IF old = Absent THEN s ELSE SetSlots(s, O(s, element).slots.sheet, [owner |-> Null])
   IN IF WebIs(s, element, "ProcessingInstruction") /\ source = Absent /\ old = Absent THEN [s |-> s, v |-> Null]
      ELSE IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
@@ -60105,7 +61116,8 @@ CssReadyFor(s, node, trees) ==
      ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
 CssViewOf(s, doc) == LET size == CssViewSize(s, doc) IN IF WebState(s).posture = N("continuous") THEN size ELSE Append(size, WebState(s).posture)
 CssViewSize(s, doc) ==
-  LET container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
+  LET sides == WebSlotOr(s, doc, "sides", Absent)
+      container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
       Side(name, default) ==
         LET text == WebStyleFind(CssInlineOf(s, container), name)
             given == IF text = Absent THEN Absent ELSE CssPixels(text.value)
@@ -60117,7 +61129,7 @@ CssViewSize(s, doc) ==
       isPlain == CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ \A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent
       laid == ViewOf(s, container)
       box == laid.own[1]
-  IN IF container = Null THEN IF bounds = Absent THEN TurnSize(s) ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>>
+  IN IF sides # Absent THEN sides ELSE IF container = Null THEN IF bounds = Absent THEN TurnSize(s) ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>>
      ELSE IF isPlain THEN <<Side(N("width"), 300), Side(N("height"), 150)>> ELSE IF laid.own = <<>> THEN <<PosZero, PosZero>>
      ELSE <<LayoutNum(box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4]), LayoutNum(box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3])>>
 CssPixels(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "dimension" /\ WebLower(ts[1].v) = N("px") THEN StrToNum(ts[1].raw) ELSE Absent
@@ -60285,11 +61297,13 @@ CssSubstitute(s, cx, target, token, seen) ==
       nth == IF "nth" \in DOMAIN token THEN token.nth ELSE 1
       options == CssSplit(SubSeq(args, comma + 1, Len(args)), 1, 1, <<>>)
       share == CssItemShare(s, cx, target, CssNoSpace(CssKeyArgs(CssUnbraced(CssTrim(led.ts)), N("ua-early-") \o cx.naming, nth, TRUE)))
+      params == WebSlotOr(s, cx.doc, "params", <<>>)
+      isParam == IF Len(lead) = 0 THEN FALSE ELSE lead[1].v \in DOMAIN params
       words == LET list == CssNoSpace(inner.ts) IN [i \in DOMAIN list |-> Word(list[i])] \o <<>>
   IN CASE token.t \notin {"function", "block"} -> CssFine(<<token>>)
        [] token.t = "function" /\ name = N("var") -> Marked(IF isVar THEN Or(IF CssIsStill(cx.naming) /\ CssAreAnimated(value.ts) THEN CssUnfit(Absent) ELSE value) ELSE IF led.loop # Absent THEN led ELSE fallback)
        [] token.t = "function" /\ name = N("ident") -> IF ~inner.ok THEN inner ELSE IF cx.naming = Absent /\ CssHasRandom(inner.ts) THEN CssUnfit(Absent) ELSE IF words = <<>> \/ (\E i \in DOMAIN words : words[i] = Absent) THEN CssUnfit(Absent) ELSE IF \A i \in DOMAIN words : words[i] = <<>> THEN CssUnfit(Absent) ELSE LET made == CssFine(<<[t |-> "ident", v |-> FoldLeftSeq(words)]>>) IN CssMarkedAs(inner.ts, made)
-       [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left")} THEN CssFine(CssTokensOf(N("0px"))) ELSE fallback
+       [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left")} THEN CssFine(CssTokensOf(N("0px"))) ELSE IF isParam THEN CssFine(params[lead[1].v]) ELSE fallback
        [] token.t = "function" /\ name = N("inherit") -> Marked(IF ~isVar THEN fallback ELSE IF cx.env # Absent THEN Or(CssAbove(s, cx, target, own, seen)) ELSE IF parent = Absent THEN Or(CssFirstCustom(s, cx, target, own)) ELSE Or(CssCustomOf(s, cx, parent, own, {})))
        [] token.t = "function" /\ name = N("attr") -> CssTainted(CssAttrValue(s, cx, target, lead, attr, fallback, commas # {}, seen, nth))
        [] token.t = "function" /\ name = N("if") -> CssIfValue(s, cx, target, args, seen)
@@ -60579,13 +61593,13 @@ CssTreeCounts(s, target) ==
       list == IF parent = Null THEN <<target.node>> ELSE WebElementChildren(s, parent)
   IN
   (CssChannelKey(N("sibling-index()")) :> NumFromInt(CHOOSE i \in DOMAIN list : list[i] = target.node)) @@ (CssChannelKey(N("sibling-count()")) :> NumFromInt(Len(list)))
+CssSchemeOf(s, cx, target) == LET schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>) IN IF N("dark") \in Range(schemes) /\ N("light") \notin Range(schemes) THEN 2 ELSE 1
 CssPartsComputed(s, cx, target, name, parts, base) ==
   LET all == CssPartUnits(parts)
       used == all \cap CssRelativeUnits
       counts == IF all \cap {CssChannelKey(N("sibling-index()")), CssChannelKey(N("sibling-count()"))} = {} THEN <<>> ELSE CssTreeCounts(s, target)
       hasColor == \E i \in DOMAIN parts : parts[i].t \in {"tint", "function"} \/ parts[i] = CssWord(N("currentcolor"))
-      schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>)
-      scheme == CssChannelKey(N("scheme")) :> IF N("dark") \in Range(schemes) /\ N("light") \notin Range(schemes) THEN 2 ELSE 1
+      scheme == CssChannelKey(N("scheme")) :> CssSchemeOf(s, cx, target)
       parent == CssParentOf(s, target)
       up == IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE CssColorOfText(CssComputed(s, cx, parent, name), CssAbsolute)
       colored == IF ~hasColor \/ name = N("color-scheme") THEN <<>> ELSE IF name = N("color") THEN (CssChannelKey(N("currentcolor")) :> up) @@ scheme ELSE scheme
@@ -61759,6 +62773,7 @@ FontFace_load(s, this, a) == LET slots == O(s, this).slots IN Ok(IF slots.src = 
 FontTry(s, face, sources, ready) ==
   LET source == CssNoSpace(Head(sources))
       first == source[1]
+      rule == O(s, face).slots.rule
       isLocal == first.t = "function" /\ WebLower(first.v) = N("local")
       name == IF isLocal THEN FontName(CssRawText(CssTrim(first.args))) ELSE <<>>
       address == IF first.t = "url" THEN first.v ELSE IF first.t = "function" /\ CssNoSpace(first.args) # <<>> THEN CssNoSpace(first.args)[1].v ELSE <<>>
@@ -61766,7 +62781,7 @@ FontTry(s, face, sources, ready) ==
       IsFit(token) == token.t # "function" \/ ((WebLower(token.v) = N("format") => Named(token) \subseteq FontFormats) /\ (WebLower(token.v) = N("tech") => Named(token) \subseteq FontTechs))
       isKnown == \A i \in 2..Len(source) : IsFit(source[i])
       url == WebParseUrl(address, O(s, face).slots.base)
-      got == ScriptTimed(ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("font")], CssModifiersOf(first)), ready), url.url, IF O(s, face).slots.isClean THEN N("css") ELSE Absent, ready, FALSE)
+      got == ScriptTimed(ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), integrity |-> <<>>, destination |-> N("font")] @@ DrawnFrom(s, IF rule = Null THEN Absent ELSE O(s, rule).slots.sheet), CssModifiersOf(first)), ready), url.url, IF O(s, face).slots.isClean THEN N("css") ELSE Absent, ready, FALSE)
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299
       font == IF isGood THEN FontRead(got.r.bytes) ELSE Absent
   IN IF sources = <<>> THEN [s |-> s, font |-> Absent, ready |-> ready]
@@ -61975,14 +62990,17 @@ FontSettle(s, set) ==
       slots == O(s1, set).slots
       isDocument == WebIs(s, slots.source, "Document")
   IN IF isDocument /\ FontIsPending(s, set) THEN s ELSE LET t == IF isDocument THEN s1 ELSE s IN IF O(t, set).slots.isStuck /\ O(t, set).slots.loading = <<>> THEN FontSetRest(t, set) ELSE t
-FontsSettled(s) == WebFold(LAMBDA t, id : IF WebPageAt(t, id).fontSets = <<>> THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> WebFold(FontSettle, u, WebPage(u).fontSets)]).s, s, FontPages(s))
+FontsSettled(s) == WebFold(LAMBDA t, id : IF WebPageAt(t, id).fontSets = <<>> THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> WebFold(FontSettle, u, WebPage(u).fontSets)]).s, FontsFound(s), FontPages(s))
+FontsFound(s) ==
+  LET Found(t, doc) == LET rules == FontRules(t, doc) IN IF WebSlotOr(t, doc, "fonts", Absent) # Absent THEN t ELSE IF rules.v = <<>> THEN rules.s ELSE WebInPage(rules.s, WebPageOf(t, doc), LAMBDA u : FontSetFor(u, doc)).s
+  IN IF WebState(s).hasFaces THEN WebFold(Found, s, MotionDocuments(s)) ELSE s
 FontPages(s) == SelectSeq([i \in DOMAIN s.realms |-> i], LAMBDA id : ~WebPageAt(s, id).isClosed)
 FontFacesFor(s, cx, target, families) ==
-  LET doc == cx.doc
-      faces == FontOrdered(s, cx, O(s, doc).slots.fonts)
-      ready == SelectSeq(faces, LAMBDA face : O(s, face).slots.status = "loaded")
-      wish == FontWish(s, cx, target)
-      Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))
+  LET faces == FontOrdered(s, cx, O(s, cx.doc).slots.fonts)
+      used == FontFacesOf(s, faces, families, FontWish(s, cx, target))
+  IN IF \A i \in DOMAIN faces : O(s, faces[i]).slots.status # "loaded" THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE used
+FontFacesOf(s, faces, families, wish) ==
+  LET Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))
       Host(isAhem) == [font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, high |-> Tenths(IF isAhem THEN 8 ELSE 5), ascent |-> Tenths(IF isAhem THEN 8 ELSE 10), descent |-> Tenths(2), gap |-> PosZero]
       Share(text, default) == IF text = N("normal") THEN default ELSE NumDiv(StrToNum(CssTokensOf(text)[1].raw), NumFromInt(100))
       Shown(face) ==
@@ -61997,7 +63015,7 @@ FontFacesFor(s, cx, target, families) ==
       all == ConcatMap(families, Of)
       hosts == {i \in DOMAIN all : ~all[i].isOwn}
       used == IF hosts = {} THEN Append(all, Host(FALSE)) ELSE SubSeq(all, 1, CHOOSE i \in hosts : \A other \in hosts : i <= other)
-  IN IF ready = <<>> THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE used
+  IN used
 FontAxes(font) ==
   LET at == font.tables[N("fvar")].at
       bytes == font.bytes
@@ -62155,7 +63173,7 @@ CssSvgHints(s, node) ==
         IN IF name = <<100>> THEN <<[name |-> name, value |-> N("path(") \o CssStringText(text) \o <<41>>]>>
            ELSE IF name = N("transform") THEN LET matrix == SvgHintTransform(text) IN IF matrix = Absent THEN <<>> ELSE <<[name |-> name, value |-> matrix]>>
            ELSE IF direct # Absent THEN direct ELSE IF scaled # Absent THEN scaled ELSE <<>>
-      Hint(attr) == IF attr.ns # Null THEN <<>> ELSE LET name == Property(attr.local) IN IF name = <<>> \/ name \notin DOMAIN WebStyles THEN <<>> ELSE Value(name, attr.value)
+      Hint(attr) == IF attr.ns # Null THEN <<>> ELSE LET name == WebStyleName(Property(attr.local)) IN IF name = <<>> \/ name \notin DOMAIN WebStyles THEN <<>> ELSE Value(name, attr.value)
   IN WebStyleAddEach(<<>>, ConcatMap(slots.attrs, Hint), FALSE)
 SvgHintTransform(text) ==
   LET parts == CssTokensOf(text)
@@ -63976,6 +64994,7 @@ LayoutNatural(g, kid) ==
   LET node == kid.node
       font == LayoutFont(kid.v)
       image == ImageNatural(g.s, node)
+      video == MediaNatural(g.s, node)
       type == WebLower(WebAttrOr(g.s, node, N("type"), N("text")))
       zoom == kid.v[N("-zoom")]
       Sized(w, h, isScaled) == [w |-> w, h |-> h, isScaled |-> isScaled]
@@ -63989,8 +65008,10 @@ LayoutNatural(g, kid) ==
        [] WebIsHtml(g.s, node, {N("frame")}) -> Sized(0, 0, FALSE)
        [] WebIsHtml(g.s, node, {N("frameset")}) -> Sized(g.view[1], g.view[2], FALSE)
        [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent THEN Sized(0, 0, FALSE) ELSE Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
-       [] WebIsHtml(g.s, node, {N("canvas")}) -> Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
-       [] WebIsHtml(g.s, node, {N("iframe"), N("video"), N("embed"), N("object")}) -> Zoomed(64 * 300, 64 * 150, WebIsHtml(g.s, node, {N("video")}))
+       [] WebIsHtml(g.s, node, {N("canvas")}) -> LET own == WebSlotOr(g.s, node, "canvas", Absent) IN
+            IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
+       [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
+       [] WebIsHtml(g.s, node, {N("iframe"), N("embed"), N("object")}) -> Zoomed(64 * 300, 64 * 150, FALSE)
        [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized(Side(N("cols"), 20) * (font.advance \div 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
        [] WebIsHtml(g.s, node, {N("meter")}) -> Sized(5 * font.size, font.size, FALSE)
        [] WebIsHtml(g.s, node, {N("progress")}) -> Sized(10 * font.size, font.size, FALSE)
@@ -65847,7 +66868,7 @@ ViewCrossed(s, doc) ==
         IF slots.queue = <<>> THEN t ELSE IF ViewRootDoc(t, slots.root, WebHomeOf(t, one)) # doc THEN t ELSE ViewCall(SetSlots(t, one, [queue |-> <<>>]), one, slots.queue)
   IN WebFold(Tell, SetSlots(s, doc, [isCrossing |-> FALSE]), WebState(s).intersectors)
 ViewLazy(s, element) == IF element \in Range(WebState(s).lazies) THEN s ELSE ViewWatch(SetWebState(s, [lazies |-> Append(WebState(s).lazies, element)]))
-ViewLoad(s, element) == IF ImageIs(s, element) THEN ImageResume(s, element) ELSE WebFrameResume(s, element)
+ViewLoad(s, element) == IF ImageIs(s, element) THEN ImageResume(s, element) ELSE IF MediaIs(s, element) THEN MediaSeen(s, element) ELSE WebFrameResume(s, element)
 ViewObserved(s) ==
   LET pages == WebUnique(ConcatMap(WebState(s).resizers, LAMBDA one : IF O(s, one).slots.targets = <<>> THEN <<>> ELSE <<WebHomeOf(s, one)>>), 1, <<>>) IN ViewIntersecting(WebFold(LAMBDA t, page : ViewResizing(t, page, 0), s, pages))
 ViewGiven(got, target, v) ==
@@ -66698,14 +67719,14 @@ Document_get_referrer(s, this) ==
       url == IF from = Null THEN Empty ELSE WebBaseUrl(s, from)
   IN Ok(s, IF ~WebIsActive(s, this) THEN EmptyStr ELSE IF WebSlotOr(s, this, "referrer", Absent) # Absent THEN Str(O(s, this).slots.referrer) ELSE IF from = Null THEN EmptyStr ELSE IF url.scheme \in {N("http"), N("https")} THEN Str(WebWriteUrlWithout(url)) ELSE EmptyStr)
 Document_get_domain(s, this) ==
-  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> IF WebPage(t).domain # Absent THEN WebPage(t).domain ELSE WebUrlPart(WebOriginUrl(t).host)]).v IN Ok(s, Str(url))
+  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> IF NavDomainAt(t, t.realmId) # Absent THEN NavDomainAt(t, t.realmId) ELSE WebUrlPart(WebOriginUrl(t).host)]).v IN Ok(s, Str(url))
 Document_set_domain(s, this, v) ==
   LET id == WebPageOf(s, this)
       host == Val(Document_get_domain(s, this)).value
       given == WebUrlPart(WebParseUrl(N("http://") \o v.value, Empty).url.host)
       isSuffix == given = host \/ (Len(given) < Len(host) /\ SubSeq(host, Len(host) - Len(given), Len(host)) = <<46>> \o given /\ 46 \in Range(given))
   IN IF id = 0 \/ host = <<>> \/ given = <<>> \/ ~isSuffix THEN WebThrow(s, "SecurityError") ELSE IF "domain" \in WebPageAt(s, id).flags THEN WebThrow(s, "SecurityError")
-     ELSE Ok(NavLook(SetWebPageAt(s, id, [domain |-> given])), Undefined)
+     ELSE IF WebPageAt(s, id).isKeyed THEN Ok(s, Undefined) ELSE Ok(NavLook(SetWebState(s, [domains |-> (WebPageAt(s, id).tuple :> given) @@ WebState(s).domains])), Undefined)
 WebNowOf(s) ==
   LET origin == WebState(s).timeOrigin IN
   IF origin = Absent THEN WebStopWhere("a date without the page's time origin") ELSE NumAdd(NumAdd(NumMul(NumFromInt(origin[1]), NumFromInt(1000000)), NumFromInt(origin[2])), NumFromInt(WebState(s).time))
@@ -66869,7 +67890,7 @@ Window_set_status(s, this, v) == Ok(SetSlots(s, this, [status |-> v]), Undefined
 Window_get_external(s, this) == WebSame(s, this, "external", "External", <<>>)
 External_AddSearchProvider(s, this, a) == Ok(s, Undefined)
 External_IsSearchProviderInstalled(s, this, a) == Ok(s, Undefined)
-Window_get_originAgentCluster(s, this) == Ok(s, False)
+Window_get_originAgentCluster(s, this) == Ok(s, Bool(WebPageAt(s, WebPageOf(s, this)).isKeyed))
 Window_alert(s, this, a) == Ok(s, Undefined)
 Window_confirm(s, this, a) == Ok(s, False)
 Window_prompt(s, this, a) == Ok(s, Null)
@@ -66878,10 +67899,7 @@ DOMStringList_count(s, this) == Len(O(s, this).slots.names)
 DOMStringList_at(s, this, i) == Ok(s, O(s, this).slots.names[i + 1])
 DOMStringList_get_length(s, this) == Ok(s, IntV(DOMStringList_count(s, this)))
 DOMStringList_contains(s, this, a) == Ok(s, Bool(a[1] \in Range(O(s, this).slots.names)))
-WebAncestorOrigins(s, id) ==
-  LET container == WebPageAt(s, id).container
-      parent == WebPageOfNode(s, container)
-  IN IF container = Null THEN <<>> ELSE IF parent = 0 THEN <<>> ELSE <<Str(WebWriteOrigin(WebOriginUrl(EnterRealm(s, parent))))>> \o WebAncestorOrigins(s, parent)
+WebAncestorOrigins(s, id) == LET list == WebPageAt(s, id).ancestors IN WebWhole([i \in DOMAIN list |-> Str(WebWriteOrigin(list[i]))])
 Location_get_ancestorOrigins(s, this) == WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, s.realmId)])
 WebStateValue(s, message) == IF message = Absent THEN [s |-> s, v |-> Null] ELSE LET r == WebDeserializeWith(s, message) IN [s |-> r.s, v |-> Val(r).value]
 WebShowState(s, message) == LET r == WebStateValue(s, message) IN SetWebPage(r.s, [shownState |-> r.v])
@@ -68380,12 +69398,12 @@ NetMetaPolicy(units) ==
   CASE lower \in NetPolicies -> lower
     [] lower = N("never") -> N("no-referrer") [] lower = N("default") -> N("strict-origin-when-cross-origin")
     [] lower = N("always") -> N("unsafe-url") [] lower = N("origin-when-crossorigin") -> N("origin-when-cross-origin") [] OTHER -> <<>>
+NetListPolicy(list, policy) == LET tokens == NetTokens(list, N("referrer-policy")) IN IF tokens = Absent THEN policy ELSE NetPolicyIn(tokens, policy)
 NetPagePolicy(s) ==
   LET IsPolicy(node) == WebIsHtml(s, node, {N("meta")}) /\ WebLower(WebAttrOf(s, node, N("name"))) = N("referrer") /\ NetMetaPolicy(WebAttrOf(s, node, N("content"))) # <<>>
       found == SelectSeq(WebInclusiveDescendants(s, WebPage(s).document), IsPolicy)
       page == WebResourceOf(WebPageUrl(s))
-      sent == NetTokens(IF page = Absent THEN <<>> ELSE page.list, N("referrer-policy"))
-      policy == IF sent = Absent THEN N("strict-origin-when-cross-origin") ELSE NetPolicyIn(sent, N("strict-origin-when-cross-origin"))
+      policy == NetListPolicy(IF page = Absent THEN <<>> ELSE page.list, N("strict-origin-when-cross-origin"))
   IN IF found = <<>> THEN policy ELSE NetMetaPolicy(WebAttrOf(s, found[Len(found)], N("content")))
 NetReferrer(s, q, url) ==
   LET from == IF q.referrer = N("about:client") THEN WebOriginUrl(s) ELSE WebParseUrl(q.referrer, Empty).url
@@ -68404,12 +69422,22 @@ NetReferrer(s, q, url) ==
             [] q.policy = N("origin-when-cross-origin") -> IF isSame THEN full ELSE origin
             [] q.policy = N("no-referrer-when-downgrade") -> IF isDowngrade THEN <<>> ELSE full
             [] OTHER -> IF isSame THEN full ELSE IF isDowngrade THEN <<>> ELSE origin
-NetHold(s, task) == LET waited == WebFieldOr(task.plan, "waited", 0) + 500 IN WebAddTimer(s, NumFromInt(500), [task EXCEPT !.plan = [waited |-> waited] @@ @]).s
+NetHeld(task) == [task EXCEPT !.plan = [waited |-> WebFieldOr(task.plan, "waited", 0) + 500] @@ @]
+NetHold(s, after, task) == IF WebState(after).serving = Absent THEN WebAddTimer(s, NumFromInt(500), NetHeld(task)).s ELSE WebServeHold(s, after, task)
+NetChecked(got, q) ==
+  LET isElsewhere == IF got.r.kind = "error" THEN FALSE ELSE IF ~WebFieldOr(got.r, "isServed", FALSE) \/ got.r.urls = <<>> THEN FALSE ELSE WebWriteUrl(got.r.urls[Len(got.r.urls)]) # WebWriteUrl(NetUrl(q))
+      asked == [q EXCEPT !.urls = got.r.urls]
+      checked == CspRequest(got.s, asked)
+  IN IF ~isElsewhere THEN got ELSE IF checked.isBlocked \/ NetIsMixed(got.s, q, NetUrl(asked)) THEN NetFail(checked.s) ELSE [got EXCEPT !.s = checked.s]
 NetFetch(s, q) ==
-  LET got == NetVerified(NetMain(s, q), q)
+  LET serving == WebState(s).serving
+      got == NetVerified(NetChecked(NetMain(IF serving = Absent THEN s ELSE SetWebState(s, [serving |-> [serving EXCEPT !.info = Absent]]), q), q), q)
+      serve == IF WebState(got.s).serving = Absent THEN Absent ELSE WebState(got.s).serving.info
       mime == FetchMime(got.r.list)
-      timing == [isShared |-> ~got.r.isUntimed, status |-> got.r.status, size |-> Len(got.r.bytes), content |-> IF mime = Absent THEN <<>> ELSE MimeEssence(mime), server |-> FetchGet(got.r.list, N("server-timing"))]
-  IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE [timing |-> timing, inner |-> [list |-> got.r.list, bytes |-> got.r.bytes, urls |-> got.r.urls]] @@ NetFiltered(q, @)]
+      rest == WebFieldOr(got.r, "rest", Absent)
+      later == IF rest = Absent THEN 0 ELSE WebFold(LAMBDA total, part : total + Len(part.bytes), 0, rest.parts)
+      timing == [serve |-> serve, isServed |-> WebFieldOr(got.r, "isServed", FALSE), isShared |-> ~got.r.isUntimed, status |-> got.r.status, size |-> IF got.r.bytes = Absent THEN 0 ELSE Len(got.r.bytes) + later, coded |-> WebFieldOr(got.r, "coded", Absent), content |-> IF mime = Absent THEN <<>> ELSE MimeEssence(mime), server |-> FetchGet(got.r.list, N("server-timing"))]
+  IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE [timing |-> timing, inner |-> [list |-> got.r.list, bytes |-> got.r.bytes, urls |-> got.r.urls, status |-> got.r.status, text |-> got.r.text]] @@ NetFiltered(q, @)]
 NetVerified(got, q) ==
   LET rest == IF got.r.kind = "error" THEN Absent ELSE WebFieldOr(got.r, "rest", Absent)
       bytes == IF rest = Absent THEN got.r.bytes ELSE got.r.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
@@ -68426,6 +69454,7 @@ NetFiltered(q, r) ==
       IsOpen(x) == WebLower(x[1]) \notin {N("set-cookie"), N("set-cookie2")} /\ (r.kind # "cors" \/ isAll \/ WebLower(x[1]) \in names)
       isEmpty == q.method = N("HEAD") \/ r.status \in {101, 103, 204, 205, 304}
   IN IF r.kind \in {"opaque", "opaqueredirect"} THEN [r EXCEPT !.status = 0, !.text = <<>>, !.list = <<>>, !.bytes = Absent, !.urls = IF r.kind = "opaque" THEN <<>> ELSE @]
+     ELSE IF WebFieldOr(r, "isFiltered", FALSE) THEN r
      ELSE [r EXCEPT !.list = SelectSeq(@, IsOpen), !.bytes = IF isEmpty THEN Absent ELSE @]
 NetIsOwnBlob(s, url, origin) == LET entry == BlobUrlEntry(s, url) IN IF entry = Absent \/ origin.scheme # N("opaque") THEN FALSE ELSE NavSameOrigin(NavOriginAt(s, entry.page), origin)
 NetProhibitsMixed(s, id) ==
@@ -68491,41 +69520,59 @@ NetRange(units) ==
   IN IF units = Absent THEN Absent ELSE IF ~isFit THEN Absent
      ELSE IF first # <<>> /\ last # <<>> /\ NumLess(StrToNum(last), StrToNum(first)) THEN Absent ELSE <<Number(first), Number(last)>>
 NetHttp(s, q, isPreflighted) ==
+  LET kept == WebServeNet(s, q)
+      isMoving == q.mode = N("navigate")
+      isManual == isMoving \/ q.redirect = N("manual")
+      r == kept.r
+      policy == FetchGet(r.list, N("cross-origin-resource-policy"))
+      isGuarded == (q.taint = "opaque" \/ r.kind = "opaque") /\ (policy = N("same-origin") \/ (policy = N("same-site") /\ ~WebSameSite(q.origin, NetUrl(q))))
+      isBad == (q.mode = N("same-origin") /\ r.kind = "cors") \/ (q.mode # N("no-cors") /\ r.kind = "opaque") \/ (~isManual /\ r.kind = "opaqueredirect")
+               \/ ((isManual \/ q.redirect # N("follow")) /\ Len(r.urls) > 1)
+      got == [s |-> kept.s, r |-> [r EXCEPT !.kind = IF @ = "default" THEN q.taint ELSE @, !.urls = IF @ = <<>> THEN q.urls ELSE @] @@ [isMade |-> r.urls = <<>>]]
+  IN IF WebState(s).serving = Absent \/ WebFieldOr(q, "isUnserved", FALSE) THEN NetWire(s, q, isPreflighted)
+     ELSE IF kept.r = Absent THEN NetWire(kept.s, IF isManual \/ q.redirect # N("follow") THEN q ELSE [isUnserved |-> TRUE] @@ q, isPreflighted)
+     ELSE IF r.kind = "error" THEN kept ELSE IF isBad \/ isGuarded THEN NetFail(kept.s) ELSE NetTurned(got, q)
+NetTurned(got, q) ==
+  IF got.r.status \notin {301, 302, 303, 307, 308} THEN got
+  ELSE CASE q.redirect = N("error") -> NetFail(got.s)
+         [] q.redirect = N("manual") -> [got EXCEPT !.r.kind = "opaqueredirect"]
+         [] OTHER -> NetRedirect(got.s, q, got)
+NetWire(s, q, isPreflighted) ==
   LET preflight == NetPreflight(s, q)
       isAsked == isPreflighted /\ ~NetIsKnown(s, q)
       got == NetSend(IF isAsked THEN preflight.s ELSE s, q)
       policy == FetchGet(got.r.list, N("cross-origin-resource-policy"))
       isGuarded == q.taint = "opaque" /\ (policy = N("same-origin") \/ (policy = N("same-site") /\ ~WebSameSite(q.origin, NetUrl(q))))
-      isRedirect == got.r.status \in {301, 302, 303, 307, 308}
       timed == NetTokens(got.r.list, N("timing-allow-origin"))
-      isUntimed == q.isUntimed \/ (q.taint # "basic" /\ (IF timed = Absent THEN TRUE ELSE Range(timed) \cap {<<42>>, NetOrigin(q)} = {}))
+      isUntimed == q.isUntimed \/ (q.mode = N("navigate") /\ ~NetIsSame(q.origin, NetUrl(q))) \/ (q.taint # "basic" /\ (IF timed = Absent THEN TRUE ELSE Range(timed) \cap {<<42>>, NetOrigin(q)} = {}))
       cleared == SetWebState(got.s, [preflights |-> SelectSeq(WebState(got.s).preflights, LAMBDA x : x.origin # NetOrigin(q) \/ x.url # WebWriteUrl(NetUrl(q)))])
   IN IF isAsked /\ (IF isAsked THEN preflight.r.kind = "error" ELSE FALSE) THEN preflight
      ELSE IF got.r.kind = "error" THEN got
      ELSE IF q.taint = "cors" /\ ~NetIsShared(q, got.r.list) THEN NetFail(IF isPreflighted THEN cleared ELSE got.s)
      ELSE IF isGuarded THEN NetFail(got.s)
-     ELSE IF ~isRedirect THEN [got EXCEPT !.r.isUntimed = isUntimed]
-     ELSE CASE q.redirect = N("error") -> NetFail(got.s)
-            [] q.redirect = N("manual") -> [got EXCEPT !.r.kind = "opaqueredirect"]
-            [] OTHER -> NetRedirect(got.s, [q EXCEPT !.isUntimed = isUntimed], got)
+     ELSE NetTurned([got EXCEPT !.r.isUntimed = isUntimed], [q EXCEPT !.isUntimed = isUntimed])
 NetRedirect(s, q, got) ==
   LET location == FetchGet(got.r.list, N("location"))
       url == NetUrl(q)
-      parsed == WebParseUrl(IF location = Absent THEN <<>> ELSE WebUtf8Decode(location), url)
+      \* A response that a worker made has no URL to resolve its location with (§2.2.6).
+      base == IF ~WebFieldOr(got.r, "isServed", FALSE) THEN url ELSE IF got.r.isMade THEN Empty ELSE got.r.urls[Len(got.r.urls)]
+      parsed == WebParseUrl(IF location = Absent THEN <<>> ELSE WebUtf8Decode(location), base)
       next == IF parsed.url.fragment = Empty THEN [parsed.url EXCEPT !.fragment = url.fragment] ELSE parsed.url
       isDropped == (got.r.status \in {301, 302} /\ q.method = N("POST")) \/ (got.r.status = 303 /\ q.method \notin {N("GET"), N("HEAD")})
       bodied == {N("content-encoding"), N("content-language"), N("content-location"), N("content-type")}
       isAway == ~NetIsSame(url, next)
       list == SelectSeq(q.list, LAMBDA x : ~(isDropped /\ WebLower(x[1]) \in bodied) /\ ~(isAway /\ WebLower(x[1]) = N("authorization")))
-      policy == NetTokens(got.r.list, N("referrer-policy"))
       hasCredentials == WebHasCredentials(next)
-  IN CASE location = Absent -> got
+      again == [q EXCEPT !.urls = Append(@, next), !.count = @ + 1, !.method = IF isDropped THEN N("GET") ELSE @, !.body = IF isDropped THEN Absent ELSE @, !.list = list,
+                         !.isTainted = @ \/ (isAway /\ ~NetIsSame(q.origin, url)), !.policy = NetListPolicy(got.r.list, @)]
+      turned == NetMain(s, again)
+  IN CASE location = Absent -> [got EXCEPT !.r.kind = IF @ = "opaqueredirect" /\ q.mode = N("navigate") THEN "basic" ELSE @]
        [] ~parsed.ok -> NetFail(s)
        [] ~NetIsHttp(next) \/ q.count = 20 -> NetFail(s)
        [] hasCredentials /\ ((q.mode = N("cors") /\ ~NetIsSame(q.origin, next)) \/ q.taint = "cors") -> NetFail(s)
        [] got.r.status # 303 /\ q.body # Absent /\ ~q.hasSource -> NetFail(s)
-       [] OTHER -> NetMain(s, [q EXCEPT !.urls = Append(@, next), !.count = @ + 1, !.method = IF isDropped THEN N("GET") ELSE @, !.body = IF isDropped THEN Absent ELSE @, !.list = list,
-                                        !.isTainted = @ \/ (isAway /\ ~NetIsSame(q.origin, url)), !.policy = IF policy = Absent THEN @ ELSE NetPolicyIn(policy, @)])
+       [] q.mode = N("navigate") -> [turned EXCEPT !.r = @ @@ [referrer |-> NetReferrer(s, again, next)]]
+       [] OTHER -> turned
 NetOrigin(q) == IF q.isTainted THEN N("null") ELSE WebWriteOrigin(q.origin)
 NetIsShared(q, list) ==
   LET origin == FetchGet(list, N("access-control-allow-origin"))
@@ -68562,6 +69609,32 @@ NetPreflight(s, q) ==
       entries == [i \in DOMAIN methods |-> [entry EXCEPT !.method = methods[i]]] \o [i \in DOMAIN names |-> [entry EXCEPT !.name = names[i]]]
       isFit == NetIsShared(q, got.r.list) /\ got.r.status \in 200..299 /\ NetAreTokens(methods) /\ NetAreTokens(names) /\ isMethod /\ isNamed
   IN IF got.r.kind = "error" THEN got ELSE IF ~isFit THEN NetFail(got.s) ELSE [got EXCEPT !.s = IF seconds = 0 THEN @ ELSE SetWebState(@, [preflights |-> WebState(@).preflights \o entries])]
+NetCodings(list) == LET text == FetchGet(list, N("content-encoding")) IN IF text = Absent THEN <<>> ELSE LET parts == FetchSplit(text, 1, 1, <<>>) IN [i \in DOMAIN parts |-> WebLower(MimeTrim(parts[i]))]
+NetFormat(coding) == CASE coding \in {N("gzip"), N("x-gzip")} -> "gzip" [] coding = N("deflate") -> "deflate" [] coding = N("br") -> "brotli" [] OTHER -> Absent
+NetUnpack(format, bytes) ==
+  LET ran == PackRun(PackStart(format), bytes)
+      out == FoldLeftSeq(ran.out.pages)
+      after == WebFrom(bytes, ran.at \div 8 + 1)
+      more == NetUnpack(format, after)
+  IN IF ran.mode # "done" THEN Absent ELSE IF format # "gzip" \/ ~FetchStarts(after, <<31, 139>>) THEN out ELSE IF more = Absent THEN Absent ELSE out \o more
+NetUncoded(codings, bytes) ==
+  IF codings = <<>> \/ bytes = Absent THEN bytes ELSE NetUncoded(SubSeq(codings, 1, Len(codings) - 1), NetUnpack(NetFormat(codings[Len(codings)]), bytes))
+NetDecoded(r) ==
+  LET codings == NetCodings(r.list)
+      isKnown == \A i \in DOMAIN codings : NetFormat(codings[i]) # Absent
+      name == CASE codings = <<>> -> <<>> [] Len(codings) > 1 -> N("multiple") [] codings[1] = <<>> \/ isKnown -> codings[1] [] OTHER -> N("@unknown")
+      size == IF r.bytes = Absent THEN 0 ELSE Len(r.bytes)
+      bytes == NetUncoded(codings, r.bytes)
+  IN IF codings = <<>> THEN r
+     ELSE IF ~isKnown \/ size = 0 THEN r @@ [coded |-> [size |-> size, name |-> name]]
+     ELSE IF r.rest # Absent THEN WebStopWhere("a response with a content coding that comes in parts")
+     ELSE [r EXCEPT !.bytes = IF bytes = Absent THEN <<>> ELSE bytes, !.rest = IF bytes = Absent THEN [parts |-> <<>>, end |-> [at |-> 0, kind |-> "error"], gone |-> <<>>] ELSE Absent] @@ [coded |-> [size |-> size, name |-> name]]
+NetSpace(url) ==
+  LET path == WebWritePath(url)
+      slashes == SelectSeq([i \in DOMAIN path |-> i], LAMBDA i : path[i] = 47)
+  IN WebWriteOrigin(url) \o (IF slashes = <<>> THEN <<47>> ELSE SubSeq(path, 1, slashes[Len(slashes)]))
+NetLogin(s, url) ==
+  LET found == SelectSeq(WebState(s).logins, LAMBDA x : FetchStarts(NetSpace(url), x.space)) IN IF found = <<>> THEN Absent ELSE found[Len(found)].value
 NetSend(s, q) ==
   LET url == NetUrl(q)
       isIncluded == q.credentials = N("include") \/ (q.credentials = N("same-origin") /\ q.taint = "basic")
@@ -68574,6 +69647,7 @@ NetSend(s, q) ==
                   [] q.policy = N("same-origin") -> IF isSame THEN NetOrigin(q) ELSE N("null")
                   [] OTHER -> NetOrigin(q)
       cookies == WebCookiesSent(s, url, NetIsNear(q, url))
+      login == IF isIncluded /\ ~FetchHas(q.list, N("authorization")) /\ ~(q.isPassword /\ WebHasCredentials(url)) THEN NetLogin(s, url) ELSE Absent
       Missing(name) == ~FetchHas(q.list, name)
       conditions == {N("if-modified-since"), N("if-none-match"), N("if-unmodified-since"), N("if-match"), N("if-range")}
       cache == IF q.cache = N("default") /\ (\E i \in DOMAIN q.list : WebLower(q.list[i][1]) \in conditions) THEN N("no-store") ELSE q.cache
@@ -68593,7 +69667,7 @@ NetSend(s, q) ==
               \o One(Validator(N("etag")) # Absent, N("If-None-Match"), Validator(N("etag"))) \o One(Validator(N("last-modified")) # Absent, N("If-Modified-Since"), Validator(N("last-modified")))
               \o One(Missing(N("accept")), N("Accept"), N("*/*")) \o One(Missing(N("accept-language")), N("Accept-Language"), N("en-US,en;q=0.5"))
               \o One(TRUE, N("Accept-Encoding"), IF Missing(N("range")) THEN N("gzip, deflate, br") ELSE N("identity"))
-              \o One(isIncluded /\ cookies # <<>>, N("Cookie"), cookies)
+              \o One(isIncluded /\ cookies # <<>>, N("Cookie"), cookies) \o One(login # Absent, N("Authorization"), login)
       sent == [i \in DOMAIN list |-> <<list[i][1], FetchGet(list, WebLower(list[i][1]))>>]
       IsFirst(i) == \A j \in 1..(i - 1) : WebLower(list[j][1]) # WebLower(list[i][1])
       firsts == SelectSeq([i \in DOMAIN list |-> i], IsFirst)
@@ -68601,9 +69675,12 @@ NetSend(s, q) ==
       resource == WebResourceOf(url)
       delay == IF answer.response = Absent THEN 0 ELSE answer.response.delay
       isHeld == IF answer.response = Absent THEN FALSE ELSE WebFieldOr(answer.response, "isHeld", FALSE)
-      kept == SetWebState(s, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay, isHeld |-> isHeld])
+      isLogin == IF answer.response = Absent THEN FALSE ELSE WebFieldOr(q, "isLogin", FALSE) /\ answer.response.status # 401
+      logged == IF isLogin THEN SetWebState(s, [logins |-> Append(SelectSeq(WebState(s).logins, LAMBDA x : x.space # NetSpace(url)), [space |-> NetSpace(url), value |-> FetchGet(q.list, N("authorization"))])]) ELSE s
+      kept == SetWebState(logged, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay, isHeld |-> isHeld])
       cookied == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(acc, url, x[2], TRUE) ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
-      From(state, r) == LET given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r.rest = r.rest]
+      From(state, sentBack) == LET r == NetDecoded(sentBack)
+                                   given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r = [rest |-> r.rest] @@ @ @@ (IF "coded" \in DOMAIN r THEN [coded |-> r.coded] ELSE <<>>) @@ (IF "script" \in DOMAIN r THEN [script |-> r.script] ELSE <<>>)]
       isValidated == stored # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 304)
       freshened == [stored.response EXCEPT !.list = WebFold(LAMBDA acc, x : FetchPut(acc, x[1], x[2]), @, answer.response.list)]
       cached == NetStore(cookied, q, cache, IF isValidated THEN freshened ELSE answer.response)
@@ -68611,12 +69688,13 @@ NetSend(s, q) ==
   IN CASE q.keepalive /\ q.body # Absent /\ (IF q.body = Absent THEN FALSE ELSE Len(q.body) + q.inFlight > 65536) -> NetFail(s)
        [] isStored -> From(s, stored.response)
        [] cache = N("only-if-cached") -> NetFail(s)
-       [] isAsked -> NetSend(cookied, [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
+       [] isAsked -> NetSend(cookied, [isLogin |-> TRUE] @@ [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
        [] answer.response # Absent -> IF answer.response.status = 0 THEN [s |-> cookied, r |-> [kind |-> "error", isDropped |-> TRUE]]
             ELSE IF (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN freshened ELSE answer.response)
        [] resource = Absent -> WebStopWhere("a fetch of " \o WebText(WebWriteUrlWithout(url)) \o ", which the page's host doesn't have")
        [] resource.status = 0 -> NetFail(s)
        [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
+       [] resource.bytes = Absent /\ resource.text = Absent -> From(s, [script |-> resource.code] @@ WebAnswerFile([resource EXCEPT !.bytes = <<>>]))
        [] OTHER -> LET file == WebAnswerFile(resource) IN From(s, [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])
 NetCacheUrl(q) == [NetUrl(q) EXCEPT !.fragment = Empty]
 NetStored(s, q) ==
@@ -68651,7 +69729,7 @@ WebAnswerFile(resource) ==
                  [] OTHER -> EncodingEncode(EncodingGet(resource.charset), resource.text, LAMBDA point : <<63>>)
       type == IF resource.type = <<>> \/ FetchHas(resource.list, N("content-type")) THEN <<>> ELSE <<<<N("Content-Type"), resource.type>>>>
   IN [status |-> resource.status, text |-> resource.statusText, bytes |-> bytes, delay |-> 0, rest |-> Absent, list |-> type \o resource.list]
-NetIsNear(q, url) == ~q.isTainted /\ (NetIsSame(q.origin, url) \/ (NetIsHttp(q.origin) /\ WebUrlPart(q.origin.host) = WebUrlPart(url.host)) \/ WebSameSite(q.origin, url))
+NetIsNear(q, url) == NetIsSame(q.origin, url) \/ (NetIsHttp(q.origin) /\ WebUrlPart(q.origin.host) = WebUrlPart(url.host)) \/ WebSameSite(q.origin, url)
 NetMetadata(q, url) ==
   LET away == {i \in DOMAIN q.urls : ~NetIsSame(q.origin, q.urls[i])}
       isNear == \A i \in away : WebSameSite(q.origin, q.urls[i])
@@ -68671,6 +69749,88 @@ WebDataType(url) ==
       semicolon == IF isBase64 /\ bare # <<>> THEN IF bare[Len(bare)] = 59 THEN SubSeq(bare, 1, Len(bare) - 1) ELSE type ELSE type
       mime == MimeParse(IF semicolon # <<>> /\ (IF semicolon = <<>> THEN FALSE ELSE semicolon[1] = 59) THEN N("text/plain") \o semicolon ELSE semicolon)
   IN IF mime = Absent THEN N("text/plain;charset=US-ASCII") ELSE MimeWrite(mime)
+DrawnIsInText(units) == \E part \in {N("url("), N("src("), N("image-set(")} : FetchFind(units, part, 1) # 0
+DrawnIsGiven(one) == one.name \in DrawnNames /\ \E i \in DOMAIN one.value : one.value[i] = 40
+DrawnIsNamed(block) == \E i \in DOMAIN block : DrawnIsGiven(block[i])
+DrawnIsHint(local, value) == local = N("background") \/ (local \in DrawnReferring \cup {N("mask")} /\ DrawnIsInText(value))
+DrawnNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasDrawings THEN s ELSE SetWebState(s, [hasDrawings |-> TRUE])
+DrawnBlock(s, block) ==
+  DrawnNoticed(MotionNoticed(s, MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
+DrawnText(s, units) == DrawnNoticed(MotionNoticed(s, MotionIsInText(units)), DrawnIsInText(units))
+DrawnIn(tokens) ==
+  ConcatMap(tokens, LAMBDA token :
+    LET part == CssUrlPart(token) IN
+    IF token.t \notin {"url", "function"} THEN <<>>
+    ELSE IF part # Absent THEN IF part.v = <<>> THEN <<>> ELSE IF part.v[1] = 35 THEN <<>> ELSE <<[url |-> part.v, mods |-> CssModifiersOf(token)]>>
+    ELSE IF WebLower(token.v) \in {N("image-set"), N("-webkit-image-set")} THEN DrawnIn(DrawnBest(token)) ELSE DrawnIn(token.args))
+DrawnBest(token) ==
+  LET sides == CssCommas(token.args)
+      options == [i \in DOMAIN sides |-> CssNoSpace(sides[i])] \o <<>>
+      Named(option, name) == SelectSeq(Tail(option), LAMBDA one : one.t = "function" /\ WebLower(one.v) = name)
+      IsKnown(option) ==
+        LET types == Named(option, N("type"))
+            mime == MimeParse(CssNoSpace(types[1].args)[1].v)
+        IN IF option = <<>> THEN FALSE ELSE IF types = <<>> THEN TRUE ELSE IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in ImageTypes
+      known == SelectSeq(options, IsKnown)
+      Density(option) ==
+        LET sized == SelectSeq(Tail(option), LAMBDA one : one.t = "dimension") IN IF sized = <<>> THEN OneNum ELSE DrawnDensity(StrToNum(sized[1].raw), WebLower(sized[1].v))
+      IsBetter(i, j) ==
+        LET x == Density(known[i])
+            y == Density(known[j])
+            isEnough == ~NumLess(x, OneNum)
+        IN IF isEnough # ~NumLess(y, OneNum) THEN isEnough ELSE IF NumEqual(x, y) THEN i < j ELSE NumLess(x, y) = isEnough
+      first == known[CHOOSE i \in DOMAIN known : \A j \in DOMAIN known \ {i} : IsBetter(i, j)][1]
+  IN IF known = <<>> THEN <<>> ELSE IF first.t = "string" THEN <<[t |-> "url", v |-> first.v]>> ELSE <<first>>
+DrawnDensity(number, unit) == CASE unit = N("dpi") -> NumDivide(number, NumFromInt(96)) [] unit = N("dpcm") -> NumDivide(NumMul(number, NumFromInt(254)), NumFromInt(9600)) [] OTHER -> number
+DrawnSheet(s, sheets, base) ==
+  LET sheet == Head(sheets)
+      rules == O(s, sheet).slots.rules
+      inner == ConcatMap(rules, LAMBDA rule : LET slots == O(s, rule).slots IN IF slots.k = "import" /\ slots.imported # Null THEN <<slots.imported>> ELSE <<>>)
+  IN IF sheets = <<>> THEN Absent ELSE IF O(s, sheet).slots.href # Null /\ O(s, sheet).slots.base = base THEN sheet ELSE DrawnSheet(s, inner \o Tail(sheets), base)
+DrawnFrom(s, sheet) ==
+  LET sent == IF sheet = Absent THEN Absent ELSE WebSlotOr(s, sheet, "sent", Absent) IN
+  IF sheet = Absent THEN [policy |-> <<>>, referrer |-> N("about:client")]
+  ELSE [policy |-> IF sent = Absent THEN <<>> ELSE sent.policy, referrer |-> IF O(s, sheet).slots.href = Null THEN N("about:client") ELSE IF sent = Absent THEN WebWriteUrl(CssBaseOf(s, sheet)) ELSE sent.url]
+DrawnLoaded(s, doc, touched) ==
+  IF ~WebState(s).hasDrawings \/ WebDocumentElement(s, doc) = Null THEN s
+  ELSE WebInPage(s, WebPageOf(s, doc), LAMBDA t : [s |-> DrawnAsk(t, doc, touched)]).s
+DrawnAsk(s, doc, touched) ==
+  LET root == WebDocumentElement(s, doc)
+      trees == LayoutShadows(s, root, {})
+      ready == CssReadyFor(s, root, trees)
+      named == MotionNarrowed(ready.cx, DrawnIsNamed)
+      isWide == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : MotionIsWide(ready.cx.laid[tree].entries[i])
+      nodes == IF touched = {} \/ isWide THEN WebIncludingDescendants(s, root) ELSE MotionScope(s, touched)
+      Targets(node) ==
+        LET list == MotionTargets(s, named, node, DrawnIsNamed)
+            own == [node |-> node, pseudo |-> <<>>]
+            attrs == O(s, node).slots.attrs
+        IN IF (\E i \in DOMAIN attrs : attrs[i].ns = Null /\ DrawnIsHint(attrs[i].local, attrs[i].value)) /\ own \notin Range(list) THEN <<own>> \o list ELSE list
+      targets == ConcatMap(nodes, LAMBDA node : IF WebIs(s, node, "Element") THEN Targets(node) ELSE <<>>)
+      asks == ConcatMap(targets, LAMBDA target : DrawnOf(ready.s, ready.cx, target))
+      sheets == ConcatMap(SetToSeqFrom({doc} \cup trees, <<>>), LAMBDA tree : CssSheets(ready.s, tree).v \o CssAdopted(ready.s, tree))
+  IN IF asks = <<>> THEN s ELSE WebFold(LAMBDA t, ask : DrawnFetch(t, doc, sheets, ask), ready.s, asks)
+DrawnOf(s, cx, target) ==
+  LET known == MotionKnow(s, cx, target)
+      Of(name) ==
+        LET won == CssSettled(s, known, target, CssCandidates(CssMatchesOf(s, known, target), {name})) IN
+        IF won = Absent THEN <<>> ELSE IF ~\E i \in DOMAIN won.value : won.value[i] = 40 THEN <<>>
+        ELSE [i \in DOMAIN DrawnIn(CssTokensOf(CssValued(s, known, target, name, won))) |-> [name |-> name, base |-> won.base] @@ DrawnIn(CssTokensOf(CssValued(s, known, target, name, won)))[i]]
+  IN IF ~CssIsShown(s, known, target) \/ (target.pseudo # <<>> /\ ~MotionIsMade(s, known, target)) THEN <<>> ELSE ConcatMap(SortCodeUnits(DrawnNames), Of)
+DrawnFetch(s, doc, sheets, ask) ==
+  LET isShared == ask.name \in DrawnShared
+      key == <<ask.url, isShared, ask.mods>>
+      url == WebParseUrl(ask.url, WebBaseUrl(s, doc))
+      isHere == ask.name \in DrawnReferring /\ (IF url.ok THEN WebWriteUrlWithout(url.url) = WebWriteUrlWithout(WebPageUrl(s)) ELSE FALSE)
+      sheet == DrawnSheet(s, sheets, ask.base)
+      options == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors"), credentials |-> IF isShared THEN N("same-origin") ELSE N("include"), integrity |-> <<>>, destination |-> N("image")] @@ DrawnFrom(s, sheet)
+      now == WebState(s).time
+      isClean == IF sheet = Absent THEN TRUE ELSE O(s, sheet).slots.isClean
+      next == WebNextId(SetWebPage(s, [drawn |-> WebPage(s).drawn \cup {key}]))
+      got == ScriptTimed(ScriptGet(next.s, url.url, CssRequested(options, ask.mods), now), url.url, IF isClean THEN N("css") ELSE Absent, now, FALSE)
+      delay == [element |-> doc, image |-> next.v]
+  IN IF key \in WebPage(s).drawn \/ ~url.ok \/ isHere THEN s
+     ELSE WebAddTimer(SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]), NumFromInt(got.ready - now), [kind |-> "drawn", delay |-> delay]).s
 MotionIsNamed(block) == \E i \in DOMAIN block : block[i].name \in MotionProperties
 MotionIsInText(units) == FetchFind(units, N("transition"), 1) # 0 \/ FetchFind(units, N("animation"), 1) # 0
 MotionNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasMotion THEN s ELSE SetWebState(s, [hasMotion |-> TRUE])
@@ -68686,7 +69846,7 @@ MotionStyled(s, doc) ==
       \* New animations may resize the containers that others depend on.
       Settle(done) == IF WebState(done).owned = state.owned THEN done ELSE MotionStyled(WebUnsized(done), doc)
   IN IF state.isStyling \/ (isNoted /\ touched = {}) THEN s ELSE IF ~WebIsActive(s, doc) THEN s
-     ELSE Settle(MotionNoted(IF WebState(made).hasMotion THEN SetWebState(MotionShifted(SetWebState(laid, [isStyling |-> TRUE]), doc, IF isNoted THEN touched ELSE {}), [isStyling |-> FALSE]) ELSE laid, doc))
+     ELSE Settle(DrawnLoaded(MotionNoted(IF WebState(made).hasMotion THEN SetWebState(MotionShifted(SetWebState(laid, [isStyling |-> TRUE]), doc, IF isNoted THEN touched ELSE {}), [isStyling |-> FALSE]) ELSE laid, doc), doc, IF isNoted THEN touched ELSE {}))
 MotionNoted(s, doc) ==
   LET past == WebState(s).past
       held == [one \in {one \in DOMAIN past : WebIsActive(s, one)} |-> past[one]]
@@ -68718,7 +69878,7 @@ MotionShifted(given, doc, touched) ==
       hasQueries == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : MotionIsWide(ready.cx.laid[tree].entries[i])
       isWhole == touched = {} \/ ~isKnown \/ hasQueries
       nodes == IF isWhole THEN WebIncludingDescendants(s, root) ELSE MotionScope(s, touched)
-      targets == ConcatMap(nodes, LAMBDA node : IF WebIs(s, node, "Element") THEN MotionTargets(s, named, node) ELSE <<>>)
+      targets == ConcatMap(nodes, LAMBDA node : IF WebIs(s, node, "Element") THEN MotionTargets(s, named, node, MotionIsNamed) ELSE <<>>)
       owned == IF isWhole THEN SelectSeq(WebState(s).owned, LAMBDA anim : O(s, O(s, anim).slots.owner.node).slots.doc = doc) ELSE ConcatMap(nodes, LAMBDA node : WebSlotOr(s, node, "owns", <<>>))
       others == {target \in WebState(s).veiled : O(s, target.node).slots.doc # doc \/ (~isWhole /\ target.node \notin Range(nodes))}
       hasStarting == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : ready.cx.laid[tree].entries[i].isStarting
@@ -68727,16 +69887,6 @@ MotionShifted(given, doc, touched) ==
       done == WebFold(LAMBDA acc, target : MotionStep(s, IF isKnown THEN old.s ELSE Absent, hasStarting, acc, target), start, targets)
       left == SelectSeq(owned, LAMBDA anim : IF O(done.s, anim).slots.owner = Absent THEN FALSE ELSE O(done.s, anim).slots.owner \notin Range(targets))
   IN IF root = Null THEN WebFold(MotionDropped, given, SelectSeq(WebState(given).owned, LAMBDA anim : O(given, O(given, anim).slots.owner.node).slots.doc = doc)) ELSE SetWebState(WebFold(MotionDropped, done.s, left), [veiled |-> done.held])
-MotionTargets(s, named, node) ==
-  LET entries == named.laid[WebRoot(s, node)].entries
-      others == UNION {Range(named.laid[tree].entries) : tree \in DOMAIN named.laid}
-      shadow == WebShadowOf(s, node)
-      isOpen == others # {} /\ (WebLink(s, node, "assigned") # Null \/ WebHasAttr(s, node, N("part")) \/ (IF shadow = Null THEN FALSE ELSE named.laid[shadow].entries # <<>>))
-      Applies(pseudo) == isOpen \/ CssApplies(s, named, [node |-> node, pseudo |-> pseudo], entries, node, pseudo, CssBase(2, 0, CssEmptyLaid)) # <<>>
-      own == {O(s, anim).slots.owner.pseudo : anim \in Range(WebSlotOr(s, node, "owns", <<>>))}
-      isMain == <<>> \in own \/ MotionIsNamed(CssInlineOf(s, node)) \/ Applies(<<>>)
-      wanted == SortCodeUnits({pseudo \in {entry.pseudo : entry \in others} \cup own : pseudo # <<>> /\ ~\E one \in CssHighlights : FetchStarts(pseudo, <<58, 58>> \o one) /\ (pseudo \in own \/ Applies(pseudo))})
-  IN (IF isMain THEN <<[node |-> node, pseudo |-> <<>>]>> ELSE <<>>) \o [i \in DOMAIN wanted |-> [node |-> node, pseudo |-> wanted[i]]]
 MotionKnow(s, cx, target) ==
   LET up == MotionKnow(s, cx, CssParentOf(s, target)) IN
   IF target = Absent THEN cx ELSE IF target \in DOMAIN cx.known THEN cx ELSE [up EXCEPT !.known = (target :> [matches |-> CssMatchesFor(s, up, target), values |-> <<>>, moves |-> IF cx.moves = Absent THEN <<>> ELSE MotionMovesOn(cx.moves.from, target)]) @@ @]
@@ -69367,7 +70517,7 @@ TimelineTargets(s, cx, root) ==
   LET named == MotionNarrowed(cx, TimelineIsNamed)
       Main(node) == [node |-> node, pseudo |-> <<>>]
       Targets(node) ==
-        LET list == MotionTargets(s, named, node) IN
+        LET list == MotionTargets(s, named, node, MotionIsNamed) IN
         IF ~WebIs(s, node, "Element") THEN <<>> ELSE IF TimelineIsNamed(CssInlineOf(s, node)) /\ Main(node) \notin Range(list) THEN <<Main(node)>> \o list ELSE list
       Of(target) == [target |-> target, lines |-> TimelineDefined(s, cx, target), scope |-> CssComputed(s, cx, target, N("timeline-scope"))]
       all == ConcatMap(WebIncludingDescendants(s, root), Targets)
@@ -69944,7 +71094,7 @@ XMLHttpRequest_send(s, this, a) ==
       plan == [urls |-> <<slots.url>>, method |-> slots.method, body |-> bytes, hasSource |-> TRUE, mode |-> N("cors"), credentials |-> IF slots.isShared THEN N("include") ELSE N("same-origin"), cache |-> N("default"),
                list |-> list,
                redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE,
-               isPassword |-> WebHasCredentials(slots.url), isUpload |-> isHeard, count |-> 0, inFlight |-> 0]
+               isPassword |-> WebHasCredentials(slots.url), isUpload |-> isHeard, count |-> 0, inFlight |-> 0, mayHold |-> TRUE]
       s2 == WebFireProgress(s1, this, N("loadstart"), 0, 0)
       IsOn(state) == Xhr(state, this).fetch = fetch.v
       s3 == IF isHeard /\ IsOn(s2) /\ ~Xhr(s2, this).isUploaded THEN WebFireProgress(s2, slots.upload, N("loadstart"), 0, Len(bytes)) ELSE s2
@@ -69953,7 +71103,7 @@ XMLHttpRequest_send(s, this, a) ==
      ELSE IF ~IsOn(s3) THEN Ok(s3, Undefined)
      ELSE Ok(XhrTimer(WebAddTimer(s3, NumFromInt(0), [kind |-> "xhr", xhr |-> this, fetch |-> fetch.v, plan |-> plan]).s, this), Undefined)
 XhrWait(s, this, plan) ==
-  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), [waited |-> 1000000] @@ plan)
+  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), [waited |-> 1000000, mayHold |-> FALSE] @@ plan)
       s1 == SetWebState(got.s, [time |-> WebState(got.s).time + WebState(got.s).netDelay + (IF got.r.kind = "error" THEN 0 ELSE IF got.r.rest = Absent THEN 0 ELSE got.r.rest.end.at)])
       failed == SetSlots(s1, this, [state |-> 4, isSent |-> FALSE, response |-> XhrNoResponse, fetch |-> 0])
       rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
@@ -69963,10 +71113,10 @@ XhrWait(s, this, plan) ==
 XhrRun(s, task) ==
   LET this == task.xhr
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), task.plan)
-      later == [kind |-> "xhrGot", xhr |-> this, fetch |-> task.fetch, r |-> got.r, sent |-> IF got.r.kind = "error" \/ task.plan.body = Absent THEN Absent ELSE Len(task.plan.body),
+      later == [kind |-> "xhrGot", xhr |-> this, fetch |-> task.fetch, r |-> got.r, sent |-> IF got.r.kind = "error" \/ task.plan.body = Absent \/ WebFieldOr(got.r, "isServed", FALSE) THEN Absent ELSE Len(task.plan.body),
                 start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("xmlhttprequest")]
       delay == WebState(got.s).netDelay
-  IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF WebState(got.s).isHeld THEN NetHold(s, task) ELSE IF delay = 0 THEN XhrGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
+  IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF WebState(got.s).isHeld THEN NetHold(s, got.s, task) ELSE IF delay = 0 THEN XhrGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
 XhrLength(r) == LET length == FetchGet(r.list, N("content-length")) IN IF length = Absent THEN 0 ELSE IF WebDigitsOf(length) < 0 THEN 0 ELSE WebDigitsOf(length)
 XhrSent(s, got) ==
   LET upload == Xhr(s, got.xhr).upload
@@ -70925,10 +72075,24 @@ XmlOpen(x) ==
   IN IF ~WebIsXmlName(name) \/ ~read.ok THEN XmlBad(x) ELSE IF ~isEnded \/ ~isFine THEN XmlBad(x)
      ELSE IF isEmpty THEN [opened EXCEPT !.events = Append(@, [k |-> "close"]), !.hasRoot = TRUE] ELSE [opened EXCEPT !.open = Append(@, [name |-> name, spaces |-> spaces]), !.hasRoot = TRUE]
 XmlOrNull(units) == IF units = <<>> THEN Null ELSE Str(units)
-XmlBuild(s, parent, events) == XmlBuildWith(s, parent, events, FALSE)
-XmlBuildPage(s, doc, events) == XmlBuildWith(s, doc, events, TRUE)
-XmlBuildWith(s, parent, events, isPage) ==
-  LET doc == O(s, parent).slots.doc
+XmlBuild(s, parent, events) == XmlBuildWith(s, <<parent>>, events, FALSE).s
+XmlBuildPage(s, doc, stack, events) ==
+  LET built == XmlBuildWith(s, stack, events, TRUE)
+      p == MarkupParser(built.s, doc)
+      parked == [xml |-> [stack |-> built.stack, events |-> SubSeq(events, built.at + 1, Len(events))]] @@ [p EXCEPT !.nesting = 0, !.isClosed = TRUE]
+  IN IF built.isBlocked THEN MarkupUnblockLater(MarkupKeep(built.s, doc, parked), doc) ELSE MarkupKeep(built.s, doc, Absent)
+XmlResume(s, doc) ==
+  LET p == MarkupParser(s, doc)
+      ran == WebExecuteScript(MarkupKeep(s, doc, [p EXCEPT !.blocking = Absent, !.nesting = 1]), p.blocking.element, p.blocking.code)
+      built == IF WebSlotOr(ran, doc, "isAborted", FALSE) THEN ran ELSE XmlBuildPage(MarkupKeep(ran, doc, Absent), doc, p.xml.stack, p.xml.events)
+  IN IF MarkupParser(built, doc) # Absent THEN built ELSE WebInPage(built, WebPageOf(built, doc), LAMBDA t : [s |-> WebEndParsing(t)]).s
+XmlBuildWith(s, parents, events, isPage) ==
+  LET doc == O(s, parents[1]).slots.doc
+      Scripted(state, element, stack) ==
+        LET held == MarkupKeep(state, doc, [xml |-> [stack |-> stack, events |-> <<>>]] @@ [MarkupStart([s |-> Absent, isDone |-> FALSE]) EXCEPT !.nesting = 1])
+            ran == WebPrepareScript(held, element)
+            p == MarkupParser(ran, doc)
+        IN IF p.blocking = Absent THEN [s |-> MarkupKeep(ran, doc, Absent), isBlocked |-> FALSE] ELSE [s |-> ran, isBlocked |-> TRUE]
       Home(state, node) == IF WebIsHtml(state, node, {N("template")}) THEN O(state, node).slots.content ELSE node
       Step(acc, event) ==
         LET top == acc.stack[Len(acc.stack)]
@@ -70942,10 +72106,14 @@ XmlBuildWith(s, parent, events, isPage) ==
                       [] event.k = "section" -> WebNewNode(acc.s, "CDATASection", doc, [data |-> event.text])
                       [] event.k = "instruction" -> WebNewNode(acc.s, "ProcessingInstruction", doc, [piTarget |-> event.name, data |-> event.text])
                       [] event.k = "type" -> WebNewDoctype(acc.s, doc, event.name, event.publicId, event.systemId)
-        IN CASE event.k = "close" -> [s |-> IF OwnScript(acc.s, top) THEN WebPrepareScript(WebCheckpoint(TrustParsed(acc.s, top)), top) ELSE TrustParsed(acc.s, top), stack |-> SubSeq(acc.stack, 1, Len(acc.stack) - 1)]
-             [] event.k = "open" -> [s |-> WebInsert(named, element.v, top, Null), stack |-> Append(acc.stack, Home(named, element.v))]
-             [] OTHER -> [acc EXCEPT !.s = WebInsert(node.s, node.v, top, Null)]
-  IN WebFold(Step, [s |-> s, stack |-> <<parent>>], events).s
+            left == SubSeq(acc.stack, 1, Len(acc.stack) - 1)
+            isMedia == WebIsHtml(acc.s, top, {N("video"), N("audio")})
+            ended == TrustParsed(IF isMedia THEN WebParsedEach(acc.s, <<top>>) ELSE acc.s, top)
+            scripted == Scripted(WebCheckpoint(ended), top, left)
+        IN IF acc.isBlocked THEN acc ELSE CASE event.k = "close" -> [acc EXCEPT !.at = @ + 1, !.stack = left, !.s = IF OwnScript(acc.s, top) THEN scripted.s ELSE ended, !.isBlocked = OwnScript(acc.s, top) /\ scripted.isBlocked]
+             [] event.k = "open" -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(IF WebIsHtml(named, element.v, {N("video"), N("audio")}) THEN MediaPut(named, element.v, [isBlocked |-> TRUE]) ELSE named, element.v, top, Null), !.stack = Append(@, Home(named, element.v))]
+             [] OTHER -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(node.s, node.v, top, Null)]
+  IN WebFold(Step, [s |-> s, stack |-> parents, at |-> 0, isBlocked |-> FALSE], events)
 XmlParseDocument(s, text, type, url) ==
   LET read == XmlEvents(text, <<>>)
       doc == WebNewDocument(s, "Document", "xml", type, url)
@@ -71526,13 +72694,17 @@ WindowOrWorkerGlobalScope_get_performance(s, this) == Window_get_performance(s, 
 PerfHere(s) == LET made == PerfNavigated(Window_get_performance(s, Intrinsic(s, "GlobalObject"))) IN [s |-> made.s, v |-> Val(made)]
 PerfNavigated(r) ==
   LET v == Val(r)
-      kinds == [handlers |-> <<>>]
       page == WebResourceOf(WebPageUrl(r.s))
       entry == PerfEntry(r.s, "PerformanceNavigationTiming", WebPageUrlUnits(r.s), N("navigation"), PosZero, PosZero,
-                         [initiator |-> N("navigation"), times |-> [fetch |-> PerfTenths(1), response |-> PerfAfter(r.s, 5), end |-> PerfAfter(r.s, 8)], size |-> IF page = Absent THEN 0 ELSE -1, status |-> 200, content |-> N("text/html"), isShared |-> TRUE, server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))])
+                         [initiator |-> N("navigation"), times |-> [fetch |-> PerfTenths(1), response |-> PerfAfter(r.s, 5), end |-> PerfAfter(r.s, 8)], isShared |-> TRUE]
+                         @@ (IF WebPage(r.s).arrived # Absent THEN WebPage(r.s).arrived ELSE [size |-> IF page = Absent THEN 0 ELSE -1, status |-> 200, content |-> N("text/html"), server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))]))
       seen == PerfEntry(entry.s, "VisibilityStateEntry", N("visible"), N("visibility-state"), PosZero, PosZero, <<>>)
-      s1 == SetSlots(seen.s, v, [isNavigated |-> TRUE, buffer |-> <<entry.v, seen.v>>])
+      s1 == SetSlots(seen.s, v, [isNavigated |-> TRUE, buffer |-> <<entry.v, seen.v>> \o Slots(r.s, v).buffer])
   IN IF Slots(r.s, v).isNavigated THEN r ELSE Ok(PerfPaint(WebFold(PerfResource, SetWebPage(s1, [resources |-> <<>>]), WebPage(s1).resources), v), v)
+PerfRenewed(s) ==
+  LET v == WebSlotOr(s, Intrinsic(s, "GlobalObject"), "performance", Null)
+      kept == SelectSeq(Slots(s, v).buffer, LAMBDA entry : PerfKind(s, entry) \notin {N("navigation"), N("visibility-state")})
+  IN IF v = Null THEN s ELSE SetSlots(s, v, [isNavigated |-> FALSE, buffer |-> kept])
 PerfAfter(s, n) == NumAdd(PerfLoadTime(s, "respond"), PerfTenths(n))
 PerfTenths(n) == NumDivide(NumFromInt(n), NumFromInt(10))
 WebPageUrlUnits(s) == WebWriteUrlWithout(WebPageUrl(s))
@@ -71738,6 +72910,8 @@ PerfFetch(s, got) ==
       resource == [url |-> WebWriteUrlWithout(got.url), initiator |-> got.initiator, start |-> got.start, response |-> now, timing |-> timing]
       rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
   IN IF ~NetIsHttp(got.url) THEN s ELSE IF rest = Absent THEN PerfResource(s, resource)
+     ELSE IF "duct" \in DOMAIN rest
+     THEN IF got.r.kind \in {"opaque", "opaqueredirect"} THEN DuctTell(SetSlots(s, rest.duct, [resource |-> resource, isOpaque |-> TRUE]), rest.duct, "from", [step |-> "read"]) ELSE SetSlots(s, rest.duct, [resource |-> resource])
      ELSE IF rest.end.kind = "never" THEN s ELSE WebAddTimer(s, NumFromInt(rest.end.at), [kind |-> "resource", resource |-> resource]).s
 PerfFile(s, url, file, initiator, isBlocking) ==
   LET allowed == NetTokens(file.list, N("timing-allow-origin"))
@@ -71746,15 +72920,21 @@ PerfFile(s, url, file, initiator, isBlocking) ==
       now == WebNowNumber(s)
   IN IF file = Absent \/ ~NetIsHttp(url) THEN s
      ELSE PerfResource(s, [url |-> WebWriteUrlWithout(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> now, response |-> now, timing |-> [isShared |-> isShared, status |-> file.status, size |-> -1, content |-> file.type, server |-> FetchGet(file.list, N("server-timing"))]])
+PerfClocked(s, time) == NumSubtract(time, NumFromInt(WebPage(s).born))
 PerfResource(s, resource) ==
   LET window == Intrinsic(s, "GlobalObject")
       isAsked == IF "performance" \in DOMAIN O(s, window).slots THEN Slots(s, O(s, window).slots.performance).isNavigated ELSE FALSE
       here == O(s, window).slots.performance
-      now == WebNowNumber(s)
+      serve == WebFieldOr(resource.timing, "serve", Absent)
+      isAwaited == IF serve = Absent THEN FALSE ELSE serve.since # Absent
+      start == IF isAwaited THEN PerfClocked(s, serve.since) ELSE resource.start
+      \* No resource comes in no time.
+      s1 == IF "end" \in DOMAIN resource \/ NumLess(start, WebNowNumber(s)) THEN s ELSE WebClockTick(s)
+      now == WebNowNumber(s1)
       end == IF "end" \in DOMAIN resource THEN resource.end ELSE now
-      entry == PerfEntry(s, "PerformanceResourceTiming", resource.url, N("resource"), resource.start, NumSubtract(end, resource.start),
-                         [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE), times |-> [fetch |-> resource.start, response |-> resource.response, end |-> end]] @@ resource.timing)
-  IN IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE SetWebPage(s, [resources |-> Append(WebPage(s).resources, [end |-> now] @@ resource)])
+      entry == PerfEntry(s1, "PerformanceResourceTiming", resource.url, N("resource"), start, NumSubtract(end, start),
+                         [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE), times |-> [fetch |-> start, response |-> resource.response, end |-> end]] @@ resource.timing)
+  IN IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE SetWebPage(s1, [resources |-> Append(WebPage(s1).resources, [end |-> now] @@ resource)])
 PerfResources(s, here) == Len(SelectSeq(Slots(s, here).buffer, LAMBDA v : PerfKind(s, v) = N("resource")))
 PerfHasRoom(s, here) == PerfResources(s, here) < Slots(s, here).limit
 PerfAddResource(s, here, entry) ==
@@ -71776,8 +72956,15 @@ Performance_setResourceTimingBufferSize(s, this, a) == Ok(SetSlots(PerfNavigated
 PerfAt(s, this, name) == LET more == PerfMore(s, this) IN Ok(s, Num(IF more.isShared THEN more.times[name] ELSE PosZero))
 PerformanceResourceTiming_get_initiatorType(s, this) == Ok(s, Str(PerfMore(s, this).initiator))
 PerformanceResourceTiming_get_deliveryType(s, this) == Ok(s, EmptyStr)
-PerformanceResourceTiming_get_nextHopProtocol(s, this) == Ok(s, IF PerfMore(s, this).isShared THEN SV("http/1.1") ELSE EmptyStr)
-PerformanceResourceTiming_get_workerStart(s, this) == Ok(s, IntV(0))
+PerfServed(s, this) == LET more == PerfMore(s, this) IN IF more.isShared THEN WebFieldOr(more, "serve", Absent) ELSE Absent
+PerfServedAt(s, this, name) ==
+  LET serve == PerfServed(s, this)
+      at == PerfClocked(s, serve[name])
+      isGiven == IF serve = Absent THEN FALSE ELSE serve[name] # Absent
+  IN Ok(s, Num(IF ~isGiven THEN PosZero ELSE IF PerfKind(s, this) = N("navigation") /\ NumLess(at, PerfTenths(1)) THEN PerfTenths(1) ELSE at))
+PerfServedBy(s, this, name) == LET serve == PerfServed(s, this) IN Ok(s, IF serve = Absent THEN EmptyStr ELSE Str(serve[name]))
+PerformanceResourceTiming_get_nextHopProtocol(s, this) == Ok(s, IF PerfMore(s, this).isShared /\ ~WebFieldOr(PerfMore(s, this), "isServed", FALSE) THEN SV("http/1.1") ELSE EmptyStr)
+PerformanceResourceTiming_get_workerStart(s, this) == PerfServedAt(s, this, "start")
 PerformanceResourceTiming_get_redirectStart(s, this) == Ok(s, IntV(0))
 PerformanceResourceTiming_get_redirectEnd(s, this) == Ok(s, IntV(0))
 PerformanceResourceTiming_get_fetchStart(s, this) == Ok(s, Num(PerfMore(s, this).times.fetch))
@@ -71791,18 +72978,20 @@ PerformanceResourceTiming_get_finalResponseHeadersStart(s, this) == PerfAt(s, th
 PerformanceResourceTiming_get_firstInterimResponseStart(s, this) == Ok(s, IntV(0))
 PerformanceResourceTiming_get_responseStart(s, this) == PerfAt(s, this, "response")
 PerformanceResourceTiming_get_responseEnd(s, this) == Ok(s, Num(PerfMore(s, this).times.end))
-PerformanceResourceTiming_get_workerRouterEvaluationStart(s, this) == Ok(s, IntV(0))
-PerformanceResourceTiming_get_workerCacheLookupStart(s, this) == Ok(s, IntV(0))
-PerformanceResourceTiming_get_workerMatchedSourceType(s, this) == Ok(s, EmptyStr)
-PerformanceResourceTiming_get_workerFinalSourceType(s, this) == Ok(s, EmptyStr)
+PerformanceResourceTiming_get_workerRouterEvaluationStart(s, this) == PerfServedAt(s, this, "router")
+PerformanceResourceTiming_get_workerCacheLookupStart(s, this) == PerfServedAt(s, this, "lookup")
+PerformanceResourceTiming_get_workerMatchedSourceType(s, this) == PerfServedBy(s, this, "matched")
+PerformanceResourceTiming_get_workerFinalSourceType(s, this) == PerfServedBy(s, this, "final")
 PerfSize(s, this) == LET size == PerfMore(s, this).size IN IF size >= 0 THEN size ELSE Len(WebAnswerFile(WebResourceOf(WebParseUrl(PerfNamed(s, this), Empty).url)).bytes)
-PerformanceResourceTiming_get_transferSize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfSize(s, this) + 300 ELSE 0))
-PerformanceResourceTiming_get_encodedBodySize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfSize(s, this) ELSE 0))
-PerformanceResourceTiming_get_decodedBodySize(s, this) == PerformanceResourceTiming_get_encodedBodySize(s, this)
+PerfCoded(s, this) == WebFieldOr(PerfMore(s, this), "coded", Absent)
+PerfEncodedSize(s, this) == LET coded == PerfCoded(s, this) IN IF coded = Absent THEN PerfSize(s, this) ELSE coded.size
+PerformanceResourceTiming_get_transferSize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfEncodedSize(s, this) + 300 ELSE 0))
+PerformanceResourceTiming_get_encodedBodySize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfEncodedSize(s, this) ELSE 0))
+PerformanceResourceTiming_get_decodedBodySize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfSize(s, this) ELSE 0))
 PerformanceResourceTiming_get_responseStatus(s, this) == LET more == PerfMore(s, this) IN Ok(s, IntV(IF more.isShared THEN more.status ELSE 0))
 PerformanceResourceTiming_get_renderBlockingStatus(s, this) == Ok(s, IF PerfMore(s, this).isBlocking THEN SV("blocking") ELSE SV("non-blocking"))
 PerformanceResourceTiming_get_contentType(s, this) == LET more == PerfMore(s, this) IN Ok(s, IF more.isShared THEN Str(more.content) ELSE EmptyStr)
-PerformanceResourceTiming_get_contentEncoding(s, this) == Ok(s, EmptyStr)
+PerformanceResourceTiming_get_contentEncoding(s, this) == LET coded == PerfCoded(s, this) IN Ok(s, IF coded = Absent \/ ~PerfMore(s, this).isShared THEN EmptyStr ELSE Str(coded.name))
 ServerTokenEnd(units, i) == WebSkip(units, i, {33} \cup (35..39) \cup {42, 43, 45, 46} \cup (48..57) \cup (65..90) \cup (94..122) \cup {124, 126})
 ServerQuoted(units, i, acc) ==
   CASE i > Len(units) -> <<Absent, i>>
@@ -73523,9 +74712,10 @@ StorageBucket_getDirectory(s, this, a) ==
 NavOpaque(id) == [WebNoUrl EXCEPT !.scheme = N("opaque"), !.path = <<IntUnits(id)>>]
 NavSameOrigin(one, other) == IF WebUrlOrigin(one) = <<>> THEN one = other ELSE WebUrlOrigin(one) = WebUrlOrigin(other)
 NavOriginAt(s, id) == IF id = s.realmId THEN WebOriginUrl(s) ELSE WebOriginUrl(EnterRealm(s, id))
+NavDomainAt(s, id) == LET tuple == WebPageAt(s, id).tuple IN IF tuple \in DOMAIN WebState(s).domains THEN WebState(s).domains[tuple] ELSE Absent
 NavIsNear(s, one, other) ==
-  LET a == WebPageAt(s, one).domain
-      b == WebPageAt(s, other).domain
+  LET a == NavDomainAt(s, one)
+      b == NavDomainAt(s, other)
   IN one = other \/ (IF a = Absent /\ b = Absent THEN NavSameOrigin(NavOriginAt(s, one), NavOriginAt(s, other))
                      ELSE a # Absent /\ b # Absent /\ (IF a = Absent \/ b = Absent THEN FALSE ELSE a = b) /\ NavOriginAt(s, one).scheme = NavOriginAt(s, other).scheme)
 NavIsAbove(s, one, other) == LET parent == WebParentPage(s, other) IN IF parent = other THEN FALSE ELSE parent = one \/ NavIsAbove(s, one, parent)
@@ -73546,6 +74736,7 @@ NavMay(s, id) ==
       isTop == WebPageAt(s, id).container = Null
   IN \/ flags = {} \/ id = s.realmId \/ NavIsAbove(s, s.realmId, id)
      \/ IF isTop /\ NavIsAbove(s, id, s.realmId) THEN (IF UserIsActive(s, s.realmId) THEN "activeNavigation" ELSE "topNavigation") \notin flags ELSE "navigation" \notin flags \/ (isTop /\ WebPageAt(s, id).opener = WebProxy(s, s.realmId))
+NavAim(s, id) == LET page == WebPageAt(s, id) IN [policy |-> WebFramePolicy(s, page.container), flags |-> IF page.container = Null THEN page.flags ELSE NavContainerFlags(s, page.container)]
 NavGo(s, id, url, how) ==
   LET page == WebPageAt(s, id)
       old == WebDocumentUrl(s, page.document)
@@ -73565,8 +74756,8 @@ NavStart(s, id, url, how) ==
       parent == WebPageOfNode(s, container)
       s1 == SetWebPageAt(order.s, id, [navigation |-> order.v])
       s2 == IF container = Null THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \cup {container}])
-      from == IF how.from # Absent THEN how.from ELSE [csp |-> WebPage(s).csp, client |-> s.realmId, origin |-> WebOriginUrl(s), base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF how.policy = <<>> THEN NetPagePolicy(s) ELSE how.policy]
-      task == [kind |-> "page", url |-> url, how |-> [how EXCEPT !.from = from], navigation |-> order.v, began |-> WebState(s).time]
+      from == IF how.from # Absent THEN how.from ELSE [csp |-> WebPage(s).csp, client |-> s.realmId, origin |-> WebOriginUrl(s), tuple |-> WebPage(s).tuple, base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF how.policy = <<>> THEN NetPagePolicy(s) ELSE how.policy]
+      task == [kind |-> "page", url |-> url, how |-> [how EXCEPT !.from = from], navigation |-> order.v, began |-> WebState(s).time, plan |-> <<>>, isWarned |-> FALSE, aim |-> NavAim(s, id)]
   IN EnterRealm(WebAddTimer(EnterRealm(s2, id), NumFromInt(0), task).s, s.realmId)
 NavFragment(s, url, how) ==
   LET doc == WebPage(s).document
@@ -73582,17 +74773,18 @@ NavFragment(s, url, how) ==
       scrolled == ViewToFragment(popped.s, doc)
   IN IF ~fired.v THEN fired.s ELSE IF url.fragment = old.fragment THEN scrolled ELSE WebAddTimer(scrolled, NumFromInt(0), changed).s
 WebRunNavigation(s, task) ==
-  LET warned == NavWarn(s)
-      asked == NavAsk(SetWebState(warned, [netDelay |-> 0]), task)
+  LET warned == IF task.isWarned THEN s ELSE NavWarn(s)
+      asked == NavAsk(SetWebState(warned, [netDelay |-> 0, isHeld |-> FALSE]), task)
       rest == IF asked.r = Absent THEN Absent ELSE IF asked.r.kind = "error" THEN Absent ELSE WebFieldOr(asked.r, "rest", Absent)
       waited == WebState(asked.s).netDelay
       isStream == rest # Absent /\ (IF rest = Absent THEN FALSE ELSE LET mime == FetchMime(asked.r.list) IN IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("text/html"))
       delay == IF waited = 0 /\ task.url.scheme \in {N("http"), N("https")} THEN 1 ELSE waited + (IF rest = Absent \/ isStream THEN 0 ELSE rest.end.at)
       whole == IF rest = Absent \/ isStream THEN asked.r ELSE [asked.r EXCEPT !.bytes = IF @ = Absent THEN @ ELSE @ \o ConcatMap(rest.parts, LAMBDA part : part.bytes)]
-      later == [kind |-> "pageGot", url |-> task.url, how |-> task.how, navigation |-> task.navigation, began |-> task.began, r |-> whole]
+      later == [kind |-> "pageGot", url |-> task.url, aim |-> task.aim, how |-> task.how, navigation |-> task.navigation, began |-> task.began, r |-> whole]
   IN IF WebPage(s).navigation # task.navigation THEN s
      ELSE IF task.url.scheme = N("javascript") THEN NavScript(s, task)
      ELSE IF WebPage(warned).navigation # task.navigation \/ WebPage(warned).isClosed THEN warned
+     ELSE IF WebState(asked.s).isHeld THEN NetHold(warned, asked.s, [task EXCEPT !.isWarned = TRUE])
      ELSE IF rest # Absent /\ ~isStream /\ (IF rest = Absent THEN FALSE ELSE rest.end.kind = "never") THEN asked.s
      ELSE IF delay = 0 THEN NavGot(asked.s, later) ELSE WebAddTimer(asked.s, NumFromInt(delay), later).s
 NavWarn(s) ==
@@ -73615,24 +74807,31 @@ NavAsk(s, task) ==
             cache |-> IF how.isReload THEN N("no-cache") ELSE N("default"), redirect |-> N("follow"), referrer |-> IF NetIsHttp(from.origin) THEN WebWriteUrl(from.origin) ELSE <<>>,
             policy |-> from.policy, destination |-> IF container = Null THEN N("document") ELSE O(s, container).slots.local, integrity |-> <<>>, keepalive |-> FALSE, origin |-> from.origin,
             taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0,
-            csp |-> from.csp, client |-> from.client, isForm |-> how.isForm]
+            csp |-> from.csp, client |-> from.client, isForm |-> how.isForm, isReload |-> how.isReload, isTraversal |-> how.at # 0, reserved |-> <<task.navigation>>, flags |-> task.aim.flags, waited |-> WebFieldOr(task.plan, "waited", 0), mayHold |-> TRUE]
       got == NetFetch(s, q)
       blank == [kind |-> "basic", status |-> 200, list |-> <<>>, bytes |-> <<>>, urls |-> <<url>>]
   IN IF how.markup # Absent \/ (url.scheme = N("about") /\ WebWritePath(url) = N("blank")) THEN [s |-> s, r |-> blank]
      ELSE IF url.scheme \notin {N("http"), N("https"), N("data"), N("blob"), N("about"), N("file")} THEN [s |-> s, r |-> Absent]
-     ELSE [s |-> got.s, r |-> [referrer |-> NetReferrer(s, q, url)] @@ got.r]
+     ELSE [s |-> got.s, r |-> got.r @@ [referrer |-> NetReferrer(s, q, url), served |-> NavServed(got.s)]]
+NavServed(s) == IF WebState(s).serving = Absent THEN <<0, 0>> ELSE WebState(s).serving.reserved
 NavStay(s) ==
   LET container == WebPage(s).container
       parent == WebPageOfNode(s, container)
   IN IF container = Null THEN s ELSE IF parent = 0 THEN s ELSE SetWebPageAt(s, parent, [delays |-> WebPageAt(s, parent).delays \ {container}])
+NavTimed(s, task) ==
+  LET container == WebPage(s).container
+      parent == WebPageOfNode(s, container)
+      Tell(t) == [s |-> PerfFetch(t, [r |-> task.r, url |-> task.url, start |-> NumSubtract(WebNowNumber(t), WebClockSince(t, task.began)), initiator |-> O(t, container).slots.local])]
+  IN IF container = Null \/ task.r = Absent \/ task.how.at # 0 \/ task.how.isReload THEN s ELSE IF parent = 0 \/ WebFieldOr(task.how.from, "client", 0) # parent THEN s ELSE WebInPage(s, parent, Tell).s
 NavGot(s, task) ==
   LET r == task.r
-      url == IF r = Absent THEN task.url ELSE IF r.kind = "error" THEN task.url ELSE IF r.urls = <<>> THEN task.url ELSE r.urls[Len(r.urls)]
+      there == IF r = Absent THEN task.url ELSE IF r.kind = "error" THEN task.url ELSE IF r.urls = <<>> THEN task.url ELSE r.urls[Len(r.urls)]
+      url == IF r = Absent THEN there ELSE WebFieldOr(r, "asked", there)
       isGiven == IF r = Absent THEN FALSE ELSE r.kind # "error"
-      csp == CspSent(r.list, url)
+      csp == CspSent(r.list, there)
       refusals == IF isGiven THEN CspRefusals(s, csp) ELSE <<>>
-      told == WebFold(LAMBDA t, policy : CspRefuse(t, policy, url), s, refusals)
       source == IF \E i \in DOMAIN refusals : refusals[i].isEnforced THEN NavError ELSE NavSource(s, task.how, url, r)
+      told == WebFold(LAMBDA t, policy : CspRefuse(t, policy, url), IF source = Absent THEN s ELSE NavTimed(s, task), refusals)
   IN IF WebPage(s).navigation # task.navigation THEN s ELSE IF source = Absent THEN NavStay(told) ELSE NavShow(told, task, url, source)
 WebFieldOr(record, name, default) == IF name \in DOMAIN record THEN record[name] ELSE default
 NavSource(s, how, url, r) ==
@@ -73674,7 +74873,7 @@ NavIsRefused(s, list, url) ==
 NavText(s, url, r, mime) ==
   LET file == WebResourceOf(url)
       sent == MimeParameter(mime, N("charset"))
-      isFile == file # Absent /\ sent = Absent /\ (IF file = Absent THEN FALSE ELSE file.text # Absent) /\ (IF url.query = Empty THEN TRUE ELSE FetchFind(url.query, N("pipe="), 1) = 0)
+      isFile == file # Absent /\ ~WebFieldOr(r, "isServed", FALSE) /\ sent = Absent /\ (IF file = Absent THEN FALSE ELSE file.text # Absent) /\ (IF url.query = Empty THEN TRUE ELSE FetchFind(url.query, N("pipe="), 1) = 0)
       start == WebLower(SubSeq(r.bytes, 1, IF Len(r.bytes) < 1024 THEN Len(r.bytes) ELSE 1024))
       meta == FetchFind(start, N("<meta"), 1)
       at == IF meta = 0 THEN 0 ELSE FetchFind(start, N("charset="), meta)
@@ -73685,50 +74884,66 @@ NavText(s, url, r, mime) ==
       sniffed == EncodingSniff(r.bytes, name).name
   IN IF isFile THEN [charset |-> file.charset, units |-> file.text] ELSE [charset |-> WebEncodingLabel(sniffed), units |-> EncodingText(r.bytes, name)]
 WebEncodingLabel(name) == CHOOSE label \in DOMAIN EncodingLabels : EncodingLabels[label] = name
+NavIsKept(s, origin) == WebPage(s).isInitial /\ NavDomainAt(s, s.realmId) = Absent /\ NavSameOrigin(WebOriginUrl(s), origin)
+NavServedBy(s, task, isKept, isCopy, isOpaque) ==
+  LET matched == WebFieldOr(task.r, "served", <<0, 0>>)
+      active == IF matched[1] = 0 THEN 0 ELSE WebState(s).serving.regs[matched[1]].active
+      from == WebFieldOr(task.how.from, "client", 0)
+      copied == IF from = 0 THEN 0 ELSE WebPageAt(s, from).served.controller
+  IN [WebServedStart EXCEPT !.id = IF isKept /\ matched[2] = 0 THEN (IF WebPage(s).served.id = <<>> THEN <<0, s.realmId>> ELSE WebPage(s).served.id) ELSE <<task.navigation, matched[2]>>, !.controller = IF WebState(s).serving = Absent \/ isOpaque THEN 0 ELSE IF isCopy THEN copied ELSE active]
 NavShow(s, task, url, source) ==
   LET page == WebPage(s)
       how == task.how
       unique == WebNextId(s)
       isAbout == url.scheme = N("about") \/ how.markup # Absent
+      urls == WebFieldOr(task.r, "urls", <<>>)
+      \* A worker's response gives the origin with its own URL, and the request gives the document's URL.
+      there == IF "asked" \in DOMAIN task.r /\ urls # <<>> THEN urls[Len(urls)] ELSE url
       csp == CASE "csp" \in DOMAIN task -> task.csp [] source.kind = "error" -> CspNone [] how.markup # Absent /\ page.container # Null -> WebPageAt(s, WebPageOfNode(s, page.container)).csp
-               [] isAbout \/ url.scheme \in {N("data"), N("blob")} -> how.from.csp [] OTHER -> CspSent(task.r.list, url)
-      flags == (IF page.container = Null THEN page.flags ELSE NavContainerFlags(s, page.container)) \cup CspFlags(csp)
+               [] isAbout \/ url.scheme \in {N("data"), N("blob")} -> how.from.csp [] OTHER -> CspSent(task.r.list, there)
+      flags == task.aim.flags \cup CspFlags(csp)
       origin == CASE "origin" \in flags \/ source.kind = "error" \/ url.scheme = N("data") -> NavOpaque(unique.v)
                   [] isAbout -> how.from.origin
                   [] url.scheme = N("blob") -> LET inner == WebParseUrl(WebWritePath(url), Empty) IN IF inner.ok /\ NetIsHttp(inner.url) THEN inner.url ELSE NavOpaque(unique.v)
-                  [] OTHER -> url
-      isReused == page.isInitial /\ page.domain = Absent /\ NavSameOrigin(WebOriginUrl(s), origin)
+                  [] OTHER -> there
+      isReused == NavIsKept(s, origin)
       top == WebTopPage(s, s.realmId)
       gone == UNION {NavStepsOf(s, id) : id \in Range(NavTree(s, s.realmId)) \ {s.realmId}}
       kept == IF gone = {} THEN unique.s ELSE SetWebPageAt(unique.s, top, [lost |-> WebPageAt(s, top).lost \cup gone])
       unloading == WebClockTick(kept)
-      left == IF page.isInitial THEN unique.s ELSE WebClockTick(NavLeave(unloading, s.realmId))
+      left == IF page.isInitial THEN IF isReused THEN unique.s ELSE WebClosePage(unique.s, s.realmId) ELSE WebClockTick(NavLeave(unloading, s.realmId))
       swapped == IF isReused THEN [s |-> left, v |-> s.realmId] ELSE NavReplace(left, s.realmId)
       t == EnterRealm(swapped.s, swapped.v)
       parent == IF page.container = Null THEN 0 ELSE WebPageOfNode(s, page.container)
       isSecure == IF parent # 0 THEN WebIsSecure(EnterRealm(s, parent)) ELSE NetIsSafeOrigin(IF isAbout \/ url.scheme = N("blob") THEN how.from.origin ELSE url) \/ (isAbout /\ NavIsSecureOrigin(s, how))
       secured == IF isReused THEN t ELSE SetWebPage(UserGiven(IF isSecure THEN t ELSE WebHideSecure(t)), [isSecure |-> isSecure])
       units == WebWriteUrl(url)
-      doc == WebNewPageDocument(secured, units)
+      doc == WebNewPageDocument(IF isReused THEN PerfRenewed(secured) ELSE secured, units)
       hasReferrer == "referrer" \in DOMAIN task.r
       based == IF isAbout THEN SetSlots(doc.s, doc.v, [aboutBase |-> how.from.base]) ELSE doc.s
       s1 == SetSlots(based, doc.v, [readiness |-> "loading", isSrcdoc |-> how.markup # Absent, referrer |-> IF hasReferrer THEN task.r.referrer ELSE IF isAbout /\ NetIsHttp(how.from.origin) THEN WebWriteUrlWithout(how.from.origin) ELSE <<>>])
       isReplacing == how.isReplacing \/ page.isInitial
       type == IF how.at # 0 THEN "traverse" ELSE IF how.isReload THEN "reload" ELSE IF isReplacing THEN "replace" ELSE "push"
       isAway == page.container = Null /\ page.opener = Null /\ ~NavSameOrigin(WebOriginUrl(s), origin)
-      urls == WebFieldOr(task.r, "urls", <<>>)
       isFar == \E i \in 1..(Len(urls) - 1) : ~NavSameOrigin(urls[i], urls[i + 1]) /\ ~NavSameOrigin(urls[i], how.from.origin)
       redirects == IF Len(urls) < 2 \/ (\E i \in 1..(Len(urls) - 1) : ~NavSameOrigin(urls[i], urls[i + 1])) THEN 0 ELSE Len(urls) - 1
       isActed == UserHasActed(s, s.realmId) /\ NavSameOrigin(WebOriginUrl(s), origin) /\ ~isFar /\ (how.isReload \/ (NavSameOrigin(how.from.origin, origin) /\ ~how.isFar))
       wasNear == ~page.isInitial /\ ~isFar /\ NavSameOrigin(WebOriginUrl(s), origin)
       steps == [respond |-> WebClockSince(s, task.began)] @@ (IF redirects > 0 THEN [redirect |-> PosZero] ELSE [unredirected |-> PosZero])
                @@ (IF wasNear THEN [unloadStart |-> WebClockSince(unloading, task.began), unloadEnd |-> WebClockSince(left, task.began)] ELSE [unredirected |-> PosZero])
-      s2 == SetWebPage(s1, [isInitial |-> FALSE, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
-                            created |-> IF isAbout THEN Absent ELSE units] @@ (IF isAway THEN [name |-> EmptyStr] ELSE <<>>))
+      keyed == NavKeyed(s1, page.group, origin, isSecure /\ ~isAbout /\ NavAsksKeyed(WebFieldOr(task.r, "list", <<>>)))
+      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, tuple |-> IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
+                            created |-> IF isAbout THEN Absent ELSE units, ancestors |-> WebAncestorsOf(s, page.container, task.aim.policy, origin), arrived |-> WebFieldOr(task.r, "timing", Absent), served |-> NavServedBy(s, task, isReused, isAbout \/ url.scheme = N("blob"), origin.scheme = N("opaque"))] @@ (IF isAway THEN [name |-> EmptyStr] ELSE <<>>))
       entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.tracker = 0, !.isFar = @ \/ isFar], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin]
       s3 == CASE how.at # 0 -> NavReturn(s2, how.at, doc.v) [] how.isReload -> NavReturn(s2, WebEntryAt(s), doc.v) [] OTHER -> NavPut(s2, entry, isReplacing)
   IN IF WebPage(left).isClosed /\ ~page.isInitial /\ page.container # Null /\ WebPageAt(left, s.realmId).container = Null /\ ~WebIsConnected(left, page.container) THEN left
      ELSE WebParsePage(NavLook(s3), doc.v, source)
+NavAsksKeyed(list) == LET given == FetchGet(list, N("origin-agent-cluster")) IN IF given = Absent THEN FALSE ELSE LET words == WebSplitOn(WebStrip(given), 59) IN WebStrip(words[1]) = N("?1")
+NavKeyed(s, group, origin, isAsked) ==
+  LET key == <<group, WebWriteOrigin(origin)>>
+      clusters == WebState(s).clusters
+  IN IF origin.scheme = N("opaque") THEN [s |-> s, isKeyed |-> TRUE] ELSE IF key \in DOMAIN clusters THEN [s |-> s, isKeyed |-> clusters[key]]
+     ELSE [s |-> SetWebState(s, [clusters |-> (key :> isAsked) @@ clusters]), isKeyed |-> isAsked]
 NavIsSecureOrigin(s, how) == how.from.origin.scheme = N("opaque") /\ WebIsSecure(s)
 NavLook(s) ==
   LET Mark(state, v) == SetO(state, v, [O(state, v) EXCEPT !.class = "exotic"])
@@ -73766,7 +74981,7 @@ NavReplace(s, id) ==
       s4 == SetE(SetE(s3, after, [E(s3, after) EXCEPT !.this = proxy]), E(s3, after).objRec, [E(s3, E(s3, after).objRec) EXCEPT !.obj = proxy])
       s5 == SetE(s4, E(s4, before).objRec, [E(s4, E(s4, before).objRec) EXCEPT !.obj = made])
       old == WebPageAt(s, id)
-      kept == [container |-> old.was, opener |-> old.opener, name |-> old.name, entries |-> old.entries, entry |-> old.entry, step |-> old.step, lost |-> old.lost, first |-> old.first, isOpened |-> old.isOpened, was |-> old.was, bounds |-> old.bounds, isPopup |-> old.isPopup]
+      kept == [group |-> old.group, container |-> old.was, opener |-> old.opener, name |-> old.name, entries |-> old.entries, entry |-> old.entry, step |-> old.step, lost |-> old.lost, first |-> old.first, isOpened |-> old.isOpened, was |-> old.was, bounds |-> old.bounds, isPopup |-> old.isPopup]
       cell == WebPageCell(s5, n)
       s6 == SetO(s5, cell, [O(s5, cell) EXCEPT !.slots = kept @@ WebPageStart])
       s7 == IF old.was = Null THEN s6 ELSE SetSlots(s6, old.was, [frame |-> n])
@@ -73788,7 +75003,7 @@ NavScript(begun, task) ==
       left == WebLeaveScript([ran EXCEPT !.s = IF ran.c.type = "throw" THEN WebReport(WebNoteThrow(ran.s, ran.c), ran.c.value) ELSE ran.s])
       isString == ran.c.type # "throw" /\ (IF ran.c.type = "throw" THEN FALSE ELSE IsString(Val(ran)))
       url == WebDocumentUrl(left.s, page.document)
-      shown == [url |-> url, how |-> [task.how EXCEPT !.isReplacing = TRUE, !.from = [from EXCEPT !.base = WebBaseUrl(s, page.document)]], navigation |-> 0, began |-> task.began, csp |-> page.csp, r |-> [list |-> <<>>, referrer |-> Val(Document_get_referrer(s, page.document)).value]]
+      shown == [url |-> url, how |-> [task.how EXCEPT !.isReplacing = TRUE, !.from = [from EXCEPT !.base = WebBaseUrl(s, page.document)]], navigation |-> 0, aim |-> NavAim(s, s.realmId), began |-> task.began, csp |-> page.csp, r |-> [list |-> <<>>, referrer |-> Val(Document_get_referrer(s, page.document)).value]]
       given == [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> Val(ran).value]
       stayed == NavStay(left.s)
       isFirst == page.isInitial /\ page.container # Null
@@ -74009,7 +75224,7 @@ NavSubmit(s, form, submitter) ==
       result == CASE submitter = form -> Null [] WebIsHtml(s, submitter, {N("input")}) /\ WebInputType(s, submitter) = N("image") -> Str(JoinUnits(WebPointOf(s, submitter), <<44>>))
                   [] OTHER -> LET value == WebAttrOrAbsent(s, submitter, N("value")) IN IF value = Absent THEN Null ELSE Str(value)
       CanGo(state) == WebPageOfNode(state, form) # 0 /\ WebIsConnected(state, form)
-  IN CASE ~CanGo(s) \/ "forms" \in WebPageAt(s, WebPageOfNode(s, form)).flags \/ list.v = Null -> s
+  IN CASE ~CanGo(s) \/ "forms" \in WebPageAt(s, WebPageOfNode(s, form)).flags \/ list.v = Absent -> s
        [] ~CanGo(list.s) -> list.s
        [] method = N("dialog") -> IF dialog = Null THEN list.s ELSE IF ~WebHasAttr(s, dialog, N("open")) THEN list.s ELSE WebCloseDialog(list.s, dialog, result, Null)
        [] ~parsed.ok -> list.s
@@ -74166,7 +75381,7 @@ CacheKeep(s, data, bytes) ==
   LET slots == Slots(s, data.cell)
       request == Slots(s, data.request)
       response == Slots(s, data.response)
-      item == [request |-> [name \in CacheRequestSlots |-> request[name]], response |-> [name \in CacheResponseSlots |-> response[name]],
+      item == [request |-> [name \in CacheRequestSlots \cup ({"isReload", "isTraversal"} \cap DOMAIN request) |-> request[name]], response |-> [name \in CacheResponseSlots \cup ({"inner"} \cap DOMAIN response) |-> response[name]],
                list |-> CacheHeaders(s, data.request), answer |-> CacheHeaders(s, data.response), bytes |-> bytes]
   IN CacheStore(SetSlots(s, data.cell, [left |-> slots.left - 1, items |-> [slots.items EXCEPT ![data.at] = item]]), data.cell)
 CacheRead(s, data) ==
@@ -74265,7 +75480,7 @@ MarkupResume(s, doc) ==
       kept == MarkupKeep(h.s, doc, [now EXCEPT !.h = [h EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1], !.written = SubSeq(h.in, h.pos, Len(h.in)) \o p.written])
       fed == IF now = Absent THEN h.s ELSE IF "writable" \in DOMAIN O(s, doc).slots THEN InsertionFeed(kept, doc, <<>>) ELSE MarkupFeed(kept, doc, <<>>)
       after == MarkupParser(fed, doc)
-  IN IF p = Absent THEN s ELSE IF p.blocking = Absent THEN s
+  IN IF p = Absent THEN s ELSE IF p.blocking = Absent THEN s ELSE IF "xml" \in DOMAIN p THEN XmlResume(s, doc)
      ELSE IF after = Absent THEN fed ELSE IF after.isClosed /\ after.blocking = Absent THEN MarkupEnd(fed, doc) ELSE fed
 MarkupEnd(s, doc) ==
   LET p == MarkupParser(s, doc)
@@ -74688,7 +75903,7 @@ Navigation_traverseTo(s, this, a) ==
 WebParseModule(s, source) == Assert(FALSE, "tla-ts can't parse a module script without the page")
 ScriptHostOf(s, script) ==
   [base |-> IF script.isMuted THEN WebParseUrl(N("about:blank"), Empty).url ELSE IF script.base # Absent THEN script.base ELSE IF script.url = Absent THEN WebBaseUrl(s, WebPage(s).document) ELSE WebParseUrl(script.url, Empty).url,
-   credentials |-> script.credentials, policy |-> script.policy] @@ CspTrust(script)
+   credentials |-> script.credentials, policy |-> script.policy, isMuted |-> script.isMuted] @@ CspTrust(script)
 WebKnowScript(s, file) ==
   LET key == <<s.realmId, file>>
       scripts == WebState(s).scripts
@@ -74811,10 +76026,11 @@ ScriptAccept(destination) ==
   CASE destination = N("json") -> N("application/json,*/*;q=0.5") [] destination = N("style") -> N("text/css,*/*;q=0.1") [] destination = N("text") -> N("text/plain,*/*;q=0.5")
     [] destination = N("image") -> N("image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5") [] OTHER -> N("*/*")
 ScriptQuery(s, url, options) ==
-  [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), ScriptAccept(options.destination)>>>>, body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> N("default"),
-   redirect |-> N("follow"), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN NetPagePolicy(s) ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
+  [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), ScriptAccept(options.destination)>>>> \o WebFieldOr(options, "list", <<>>), body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> IF "cache" \in DOMAIN options THEN options.cache ELSE IF WebPage(s).worker = Absent THEN N("default") ELSE WebFieldOr(WebPage(s).worker, "cache", N("default")), isUnserved |-> WebFieldOr(options, "isUnserved", FALSE),
+   redirect |-> WebFieldOr(options, "redirect", N("follow")), mayHold |-> WebFieldOr(options, "mayHold", FALSE), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN NetPagePolicy(s) ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
    keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, isImageSet |-> WebFieldOr(options, "isImageSet", FALSE)] @@ CspTrust(options)
-ScriptGet(s, url, options, start) ==
+ScriptGet(s, url, options, start) == IF "got" \in DOMAIN options THEN [s |-> s] @@ options.got ELSE ScriptAsk(s, url, options, start)
+ScriptAsk(s, url, options, start) ==
   LET got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), [waited |-> WebFieldOr(options, "waited", 0)] @@ ScriptQuery(s, url, options))
       isError == got.r.kind = "error"
       inner == IF isError THEN Absent ELSE got.r.inner
@@ -74822,7 +76038,7 @@ ScriptGet(s, url, options, start) ==
       isBroken == IF rest = Absent THEN FALSE ELSE rest.end.kind = "error"
       bytes == IF isError THEN <<>> ELSE IF rest = Absent THEN inner.bytes ELSE inner.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
-  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> got.r.timing.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
+  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> got.r.timing.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
 ScriptTimed(got, url, initiator, start, isBlocking) ==
   LET now == WebState(got.s).time
       At(time) == NumAdd(WebNowNumber(got.s), NumFromInt(time - now))
@@ -74838,18 +76054,20 @@ ScriptFetch(s, url, type, options, start) ==
       mime == FetchMime(got.r.list)
       essence == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
       isRight == CASE type = <<>> -> essence \in WebScriptTypes [] type = N("json") -> ScriptIsJson(essence) [] type = N("css") -> essence = N("text/css") [] OTHER -> TRUE
-      tokens == NetTokens(got.r.list, N("referrer-policy"))
-      policy == IF tokens = Absent THEN options.policy ELSE NetPolicyIn(tokens, options.policy)
+      policy == NetListPolicy(got.r.list, options.policy)
       host == [base |-> got.r.urls[Len(got.r.urls)], credentials |-> options.credentials, policy |-> policy] @@ CspTrust(options)
       made == ScriptCreate(got.s, type, WebUtf8Decode(got.r.bytes), host, got.ready)
+      \* A service worker's update compares the texts of its modules.
+      isServer == IF WebPage(s).worker = Absent THEN FALSE ELSE WebPage(s).worker.kind = "ServiceWorker"
+      entry == IF isServer THEN [text |-> WebUtf8Decode(got.r.bytes)] @@ made.entry ELSE made.entry
       \* A fetch that others join before it fails.
-      Fail(end) == LET ready == IF end = start THEN end + 1 ELSE end IN [s |-> SetWebPage(got.s, [modules |-> (key :> [m |-> 0, error |-> Absent, ready |-> ready]) @@ known]), entry |-> Absent, ready |-> ready]
+      Fail(end) == LET ready == IF end = start THEN end + 1 ELSE end IN [s |-> SetWebPage(got.s, [modules |-> (key :> [m |-> 0, error |-> Absent, ready |-> ready]) @@ known]), entry |-> Absent, ready |-> ready, r |-> got.r, isBroken |-> got.isBroken]
       isKnown == key \in DOMAIN known /\ (IF key \in DOMAIN known THEN known[key].error # Absent \/ known[key].ready > start ELSE FALSE)
   IN IF isKnown THEN [s |-> s, entry |-> IF known[key].error = Absent THEN Absent ELSE known[key], ready |-> known[key].ready]
      ELSE IF ~isGood THEN Fail(got.ready)
      ELSE IF type = <<>> /\ essence = N("application/wasm") THEN LET wasm == WasmModule(got.s, got.r.bytes, host, got.ready) IN [s |-> SetWebPage(wasm.s, [modules |-> (key :> wasm.entry) @@ WebPage(wasm.s).modules]), entry |-> wasm.entry, ready |-> got.ready, list |-> got.r.list]
      ELSE IF ~isRight THEN Fail(got.ready)
-     ELSE [s |-> SetWebPage(made.s, [modules |-> (key :> made.entry) @@ WebPage(made.s).modules]), entry |-> made.entry, ready |-> got.ready, list |-> got.r.list]
+     ELSE [s |-> SetWebPage(made.s, [modules |-> (key :> entry) @@ WebPage(made.s).modules]), entry |-> entry, ready |-> got.ready, list |-> got.r.list, r |-> got.r, isBroken |-> FALSE]
 ScriptTypeOf(request) == IF N("type") \in DOMAIN request.attributes THEN request.attributes[N("type")] ELSE <<>>
 ScriptAllows(request) == N("type") \notin DOMAIN request.attributes \/ ScriptTypeOf(request) \in {N("css"), N("json"), N("text")}
 ScriptBlame(r) == IF WebState(r.s).loadError # <<>> THEN r ELSE [r EXCEPT !.s = SetWebState(@, [loadError |-> <<r.c.value>>])]
@@ -74858,20 +76076,20 @@ ScriptCheck(s, base, requests) ==
   LET url == ScriptResolve(s, base, Head(requests).specifier) IN
   IF ~(DOMAIN Head(requests).attributes \subseteq {N("type")}) THEN ThrowError(s, "SyntaxError")
   ELSE IF IsAbrupt(url) THEN url ELSE IF ~ScriptAllows(Head(requests)) THEN ThrowTypeError(url.s) ELSE ScriptCheck(url.s, base, Tail(requests))
-ScriptOptions(s, host, url, type) ==
+ScriptOptions(s, host, url, type, destination) ==
   [credentials |-> host.credentials, policy |-> host.policy, referrer |-> WebWriteUrl(host.base), integrity |-> ScriptIntegrity(s, url),
-   destination |-> CASE type = N("css") -> N("style") [] type = N("json") -> N("json") [] type = N("text") -> N("text") [] OTHER -> N("script")] @@ CspTrust(host)
+   destination |-> CASE type = N("css") -> N("style") [] type = N("json") -> N("json") [] type = N("text") -> N("text") [] OTHER -> destination] @@ CspTrust(host)
 WebLoadImported(s, m, request) ==
   LET record == ModuleAt(s, m)
       checked == IF request = record.requests[1] THEN ScriptCheck(s, record.host.base, record.requests) ELSE Ok(s, Empty)
       url == ScriptResolve(checked.s, record.host.base, request.specifier)
       type == ScriptTypeOf(request)
-      got == ScriptFetch(url.s, Val(url), type, ScriptOptions(url.s, record.host, Val(url), type), record.ready)
+      got == ScriptFetch(url.s, Val(url), type, ScriptOptions(url.s, record.host, Val(url), type, WebState(s).loadTo), record.ready)
       s1 == SetWebState(got.s, [loadEnd |-> IF got.ready > WebState(got.s).loadEnd THEN got.ready ELSE WebState(got.s).loadEnd])
   IN IF IsAbrupt(checked) THEN ScriptBlame(checked) ELSE IF IsAbrupt(url) THEN ScriptBlame(url)
      ELSE IF got.entry = Absent THEN [ThrowTypeError(s1) EXCEPT !.s = SetWebState(@, [loadError |-> <<Absent>>])] ELSE IF got.entry.error # Empty THEN ScriptBlame(ThrowValue(s1, got.entry.error)) ELSE Ok(s1, got.entry.m)
-ScriptGraph(s, entry) ==
-  LET loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> entry.ready]), entry.m)
+ScriptGraph(s, entry, destination) ==
+  LET loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> entry.ready, loadTo |-> destination]), entry.m)
       slots == O(loading.s, Val(loading)).slots
       s1 == StreamHandled(loading.s, Val(loading))
       blamed == WebState(s1).loadError
@@ -74889,13 +76107,13 @@ ScriptLoadModule(s, element, url) ==
   LET options == ScriptElementOptions(s, element)
       now == WebState(s).time
       got == ScriptFetch(s, url, <<>>, IF WebHasAttr(s, element, N("integrity")) THEN options ELSE [options EXCEPT !.integrity = ScriptIntegrity(s, url)], now)
-      graph == ScriptGraph(got.s, got.entry)
+      graph == ScriptGraph(got.s, got.entry, options.destination)
   IN IF got.entry = Absent THEN [s |-> got.s, result |-> Absent, ready |-> got.ready] ELSE graph
 ScriptInlineModule(s, element) ==
   LET options == ScriptElementOptions(s, element)
       host == [base |-> WebBaseUrl(s, O(s, element).slots.doc), credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
       made == ScriptCreate(s, <<>>, TrustScriptText(s, element), host, WebState(s).time)
-  IN ScriptGraph(made.s, made.entry)
+  IN ScriptGraph(made.s, made.entry, N("script"))
 ScriptPrepareModule(s, element, isParserInserted, isAsync) ==
   LET src == WebAttrOrAbsent(s, element, N("src"))
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
@@ -74927,7 +76145,7 @@ WebImportCall(s, ctx, file, phase, specifier, options) ==
       request == [specifier |-> Val(str).value, attributes |-> Val(attributes)]
       url == IF ScriptAllows(request) THEN ScriptResolve(attributes.s, host.base, request.specifier) ELSE ThrowTypeError(attributes.s)
       type == ScriptTypeOf(request)
-      got == ScriptFetch(url.s, Val(url), type, ScriptOptions(url.s, host, Val(url), type), WebState(s).time)
+      got == ScriptFetch(url.s, Val(url), type, ScriptOptions(url.s, host, Val(url), type, N("script")), WebState(s).time)
       task == [kind |-> "imported", entry |-> got.entry, capability |-> Val(cap), phase |-> phase]
       isNew == <<WebWriteUrl(Val(url)), type>> \notin DOMAIN WebPage(url.s).modules
       wait == got.ready - WebState(s).time
@@ -74935,7 +76153,7 @@ WebImportCall(s, ctx, file, phase, specifier, options) ==
   IN IF IsAbrupt(attributes) THEN RejectWith(attributes, Val(cap)) ELSE IF IsAbrupt(url) THEN RejectWith(url, Val(cap)) ELSE Ok(s1, Val(cap).promise)
 ScriptImported(s, task) ==
   LET error == IF task.entry = Absent THEN ThrowTypeError(s) ELSE ThrowValue(s, task.entry.error)
-      loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> WebState(s).time]), task.entry.m)
+      loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> WebState(s).time, loadTo |-> N("script")]), task.entry.m)
       slots == O(loading.s, Val(loading)).slots
       s1 == StreamHandled(loading.s, Val(loading))
       wait == WebState(s1).loadEnd - WebState(s).time
@@ -75053,7 +76271,7 @@ InsertionStop(s, doc) ==
   LET p == MarkupParser(s, doc)
       scripts == SelectSeq(p.h.stack, LAMBDA entry : WebIsScript(s, entry.el))
       s1 == WebFold(LAMBDA t, entry : SetSlots(t, entry.el, [isStarted |-> TRUE]), s, scripts)
-      open == SelectSeq(p.h.stack, LAMBDA entry : entry.tag \in {"select", "option", "style"})
+      open == SelectSeq(p.h.stack, LAMBDA entry : entry.tag \in {"select", "option", "style", "video", "audio"})
       s2 == WebParsedEach(s1, [i \in DOMAIN open |-> open[Len(open) - i + 1].el])
   IN IF p = Absent THEN s ELSE MarkupKeep(SetSlots(s2, doc, [isStopped |-> TRUE]), doc, [p EXCEPT !.h.isDone = TRUE, !.written = <<>>, !.blocking = Absent])
 InsertionFail(s, doc, name) ==
@@ -75587,8 +76805,1816 @@ WebMayCompileFunction(s, kind, strings, body, args) ==
       isTrusted == args # <<>> /\ \A i \in DOMAIN args : TrustIs(s, args[i], "TrustedScript") /\ TrustUnits(s, args[i]) = texts[i]
       start == CASE kind = "normal" -> N("function") [] kind = "generator" -> N("function*") [] kind = "async" -> N("async function") [] OTHER -> N("async function*")
   IN TrustCompile(s, start \o N(" anonymous(") \o JoinWithCommas(strings) \o <<10>> \o N(") {") \o <<10>> \o body \o <<10, 125>>, N("Function"), isTrusted)
+CanvasUsable(s, v, room) ==
+  LET slots == Slots(s, v)
+      Whole(image, isClean) == [image |-> image, sides |-> <<NumFromInt(image.width), NumFromInt(image.height)>>, isClean |-> isClean]
+      own == CanvasOf(s, v)
+      request == ImageOf(s, v).current
+      natural == ImageNatural(s, v)
+      size == IF request.data.isVector THEN CanvasSize(s, v, room) ELSE Absent
+      picture == PictureDecode(request.data.bytes)
+      s1 == ImagePut(s, v, [current |-> [request EXCEPT !.data = [picture |-> picture] @@ @]])
+      kept == WebFieldOr(request.data, "picture", Absent)
+      media == MediaOf(s, v)
+  IN CASE slots.iface = "ImageBitmap" -> IF slots.image = Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(slots.image, slots.isClean))
+       [] slots.iface \in {"HTMLCanvasElement", "OffscreenCanvas"} -> IF own.image.width = 0 \/ own.image.height = 0 \/ CanvasIsGone(s, v) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(own.image, own.isClean))
+       [] slots.iface = "HTMLVideoElement" ->
+            Ok(s, IF media.ready < 2 THEN Absent ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
+       [] slots.iface \notin {"HTMLImageElement", "SVGImageElement"} -> Ok(s, Absent)
+       [] request.state = "broken" -> WebThrow(s, "InvalidStateError")
+       [] request.data = Absent -> Ok(s, Absent)
+       [] NumIsZero(natural.width) \/ NumIsZero(natural.height) -> Ok(s, Absent)
+       [] request.data.isVector -> Ok(s, IF size = Absent THEN Absent ELSE [image |-> CanvasVector(s, v, request, size), sides |-> size, isClean |-> request.data.isShared])
+       [] kept # Absent -> Ok(s, [image |-> kept, sides |-> <<natural.width, natural.height>>, isClean |-> request.data.isShared])
+       [] picture = Absent -> WebThrow(s, "InvalidStateError")
+       [] OTHER -> Ok(s1, [image |-> picture, sides |-> <<natural.width, natural.height>>, isClean |-> request.data.isShared])
+CanvasDrawImage_drawImage(s, this, a) ==
+  LET output == CanvasOf(s, Slots(s, this).canvas).image
+      found == CanvasUsable(s, a[1], <<NumFromInt(output.width), NumFromInt(output.height)>>)
+      asked == Val(found)
+      n == Len(a)
+      Side(i) == a[i].value
+      from == IF n = 9 THEN <<Side(2), Side(3), Side(4), Side(5)>> ELSE <<PosZero, PosZero, asked.sides[1], asked.sides[2]>>
+      to == IF n = 9 THEN <<Side(6), Side(7), Side(8), Side(9)>> ELSE IF n = 5 THEN <<Side(2), Side(3), Side(4), Side(5)>> ELSE <<Side(2), Side(3), asked.sides[1], asked.sides[2]>>
+      Straight(box) == <<MathMin2(box[1], NumAdd(box[1], box[3])), MathMin2(box[2], NumAdd(box[2], box[4])), NumAbs(box[3]), NumAbs(box[4])>>
+      given == Straight(from)
+      aim == Straight(to)
+      left == MathMax2(PosZero, given[1])
+      top == MathMax2(PosZero, given[2])
+      right == MathMin2(asked.sides[1], NumAdd(given[1], given[3]))
+      bottom == MathMin2(asked.sides[2], NumAdd(given[2], given[4]))
+      scale == <<NumDiv(aim[3], given[3]), NumDiv(aim[4], given[4])>>
+      Placed(p) == <<NumAdd(aim[1], NumMul(NumSub(p[1], given[1]), scale[1])), NumAdd(aim[2], NumMul(NumSub(p[2], given[2]), scale[2]))>>
+      start == Placed(<<left, top>>)
+      end == Placed(<<right, bottom>>)
+      pen == CanvasPen(s, this)
+      m == pen.matrix.m
+      source == CanvasSolid(s, asked, <<NumMul(scale[1], MathHypot(<<m[1], m[2]>>)), NumMul(scale[2], MathHypot(<<m[5], m[6]>>))>>, CanvasOf(s, Slots(s, this).canvas).image.space)
+      dense == <<NumDiv(NumFromInt(source.image.width), source.sides[1]), NumDiv(NumFromInt(source.image.height), source.sides[2])>>
+      step == <<NumDiv(scale[1], dense[1]), NumDiv(scale[2], dense[2])>>
+      matrix == MatrixTimes(pen.matrix, MatrixOf2D(<<step[1], PosZero, PosZero, step[2], NumSub(aim[1], NumMul(given[1], scale[1])), NumSub(aim[2], NumMul(given[2], scale[2]))>>))
+      paint == [k |-> "image", image |-> source.image, inverse |-> MatrixInverse(matrix), repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE,
+                frame |-> <<NumMul(left, dense[1]), NumMul(top, dense[2]), NumMul(right, dense[1]), NumMul(bottom, dense[2])>>]
+      s1 == IF asked.isClean THEN found.s ELSE CanvasPutOn(found.s, Slots(s, this).canvas, [isClean |-> FALSE])
+      isNone == \E size \in {given[3], given[4], aim[3], aim[4]} : NumIsZero(size)
+  IN IF ~CanvasAreFinite(SubSeq(a, 2, n)) THEN Ok(s, Undefined) ELSE IF IsAbrupt(found) THEN found ELSE IF asked = Absent THEN Ok(found.s, Undefined)
+     ELSE IF isNone \/ CanvasIsFlat(pen.matrix) \/ ~NumLess(left, right) \/ ~NumLess(top, bottom) THEN Ok(s1, Undefined)
+     ELSE CanvasDraw(s1, this, CanvasBoxShape(pen.matrix, start[1], start[2], NumSub(end[1], start[1]), NumSub(end[2], start[2])), paint)
+CanvasIsHalf(format) == format = N("rgba-float16")
+ImageDataOf(s, this, width, height, format, space, data) ==
+  LET size == IF CanvasIsHalf(format) THEN 8 ELSE 4
+      buffer == StreamBuffer(s, IF data = Absent THEN ZeroBlock(size * width * height) ELSE data)
+      view == StreamView(buffer.s, IF CanvasIsHalf(format) THEN "Float16Array" ELSE "Uint8ClampedArray", buffer.v, 0, size * width * height, size \div 4)
+  IN IF NumLess(NumFromInt(67108864), NumMul(NumFromInt(size), NumMul(NumFromInt(width), NumFromInt(height)))) THEN ThrowError(s, "RangeError")
+     ELSE Ok(SetSlots(view.s, this, [width |-> width, height |-> height, data |-> view.v, format |-> format, space |-> space]), this)
+CanvasNewData(s, width, height, settings, space, data) ==
+  LET made == WebAlloc(s, "ImageData", <<>>) IN ImageDataOf(made.s, made.v, width, height, settings["pixelFormat"].value, IF "colorSpace" \in DOMAIN settings THEN settings["colorSpace"].value ELSE space, data)
+ImageData_new(s, this, a) ==
+  LET isSized == a[1].type = "number"
+      settings == a[IF isSized THEN 3 ELSE 4]
+      space == IF "colorSpace" \in DOMAIN settings THEN settings["colorSpace"].value ELSE N("srgb")
+      Side(v) == CanvasWhole(v.value)
+      format == settings["pixelFormat"].value
+      slots == Slots(s, a[1])
+      count == IF CanvasIsHalf(format) THEN 8 ELSE 4
+      length == TypedArrayByteLength(s, a[1])
+      width == Side(a[2])
+      height == IF width = 0 THEN 0 ELSE (length \div count) \div width
+      isKind == slots.name = (IF CanvasIsHalf(format) THEN "Float16Array" ELSE "Uint8ClampedArray")
+  IN IF isSized THEN IF NumIsZero(a[1].value) \/ NumIsZero(a[2].value) THEN WebThrow(s, "IndexSizeError") ELSE ImageDataOf(s, this, Side(a[1]), Side(a[2]), format, space, Absent)
+     ELSE IF ~isKind \/ length = 0 \/ length % count # 0 THEN WebThrow(s, "InvalidStateError")
+     ELSE IF width = 0 THEN WebThrow(s, "IndexSizeError") ELSE IF (length \div count) % width # 0 \/ (IF a[3] = Absent THEN FALSE ELSE Side(a[3]) # height) THEN WebThrow(s, "IndexSizeError")
+     ELSE Ok(SetSlots(s, this, [width |-> width, height |-> height, data |-> a[1], format |-> format, space |-> space]), this)
+ImageData_get_width(s, this) == Ok(s, IntV(Slots(s, this).width))
+ImageData_get_height(s, this) == Ok(s, IntV(Slots(s, this).height))
+ImageData_get_pixelFormat(s, this) == Ok(s, Str(Slots(s, this).format))
+ImageData_get_colorSpace(s, this) == Ok(s, Str(Slots(s, this).space))
+CanvasDataImage(s, data) ==
+  LET slots == Slots(s, data)
+      view == StreamViewOf(s, slots.data)
+      size == (IF CanvasIsHalf(slots.format) THEN 8 ELSE 4) * slots.width * slots.height
+      block == BufferBlock(s, view.buffer)
+  IN [k |-> IF CanvasIsHalf(slots.format) THEN "halves" ELSE "octets", width |-> slots.width, height |-> slots.height, space |-> slots.space,
+      block |-> IF view.offset = 0 /\ block.size = size THEN block ELSE BlockStore(ZeroBlock(size), 0, BlockBytes(block, view.offset, size))]
+CanvasBytes(pixels, format) ==
+  LET Half(n) == NumericToRawBytes("float16", Num(n), TRUE)
+      One(p) == LET c == CanvasStraight(p) IN IF CanvasIsHalf(format) THEN Half(c[1]) \o Half(c[2]) \o Half(c[3]) \o Half(p[4]) ELSE CanvasOctets(p)
+  IN FoldLeftSeq([i \in DOMAIN pixels |-> One(pixels[i])] \o <<>>)
+CanvasImageData_createImageData(s, this, a) ==
+  LET isSized == a[1].type = "number"
+      slots == Slots(s, a[1])
+      own == CanvasOf(s, Slots(s, this).canvas).image
+      Side(v) == IntegerMax(CanvasWhole(v.value), 0 - CanvasWhole(v.value))
+  IN IF ~isSized THEN CanvasNewData(s, slots.width, slots.height, [pixelFormat |-> Str(slots.format), colorSpace |-> Str(slots.space)], slots.space, Absent)
+     ELSE IF NumIsZero(a[1].value) \/ NumIsZero(a[2].value) THEN WebThrow(s, "IndexSizeError") ELSE CanvasNewData(s, Side(a[1]), Side(a[2]), a[3], own.space, Absent)
+CanvasImageData_getImageData(s, this, a) ==
+  LET own == CanvasOf(s, Slots(s, this).canvas)
+      Side(i) == CanvasWhole(a[i].value)
+      width == IntegerMax(Side(3), 0 - Side(3))
+      height == IntegerMax(Side(4), 0 - Side(4))
+      box == <<IF Side(3) < 0 THEN Side(1) + Side(3) ELSE Side(1), IF Side(4) < 0 THEN Side(2) + Side(4) ELSE Side(2), width, height>>
+      settings == a[5]
+      space == IF "colorSpace" \in DOMAIN settings THEN settings["colorSpace"].value ELSE own.image.space
+      pixels == CanvasRead(own.image, box)
+      moved == IF space = own.image.space THEN pixels ELSE [i \in DOMAIN pixels |-> CanvasSpaced(pixels[i], own.image.space, space)] \o <<>>
+      size == (IF CanvasIsHalf(settings["pixelFormat"].value) THEN 8 ELSE 4) * width * height
+  IN IF width = 0 \/ height = 0 THEN WebThrow(s, "IndexSizeError") ELSE IF ~own.isClean THEN WebThrow(s, "SecurityError")
+     ELSE IF NumLess(NumFromInt(16777216), NumMul(NumFromInt(width), NumFromInt(height))) THEN ThrowError(s, "RangeError")
+     ELSE CanvasNewData(s, width, height, settings, space, BlockStore(ZeroBlock(size), 0, CanvasBytes(moved, settings["pixelFormat"].value)))
+CanvasImageData_putImageData(s, this, a) ==
+  LET slots == Slots(s, a[1])
+      image == CanvasDataImage(s, a[1])
+      Side(i) == CanvasWhole(a[i].value)
+      dirty == IF Len(a) > 3 THEN <<Side(4), Side(5), Side(6), Side(7)>> ELSE <<0, 0, slots.width, slots.height>>
+      Straight(at, size) == IF size < 0 THEN <<at + size, 0 - size>> ELSE <<at, size>>
+      across == Straight(dirty[1], dirty[3])
+      down == Straight(dirty[2], dirty[4])
+      met == CanvasMeet(<<across[1], down[1], across[2], down[2]>>, <<0, 0, slots.width, slots.height>>)
+      isGone == IsDetachedBuffer(s, O(s, slots.data).slots.buffer)
+  IN IF isGone THEN WebThrow(s, "InvalidStateError") ELSE IF met = Absent THEN Ok(s, Undefined)
+     ELSE CanvasPush(s, this, [k |-> "put", clips |-> <<>>, image |-> image, from |-> <<met[1], met[2]>>, box |-> <<Side(2) + met[1], Side(3) + met[2], met[3], met[4]>>])
+CanvasFile(image) ==
+  LET pixels == CanvasRead(image, <<0, 0, image.width, image.height>>)
+      isDeep == IF image.k = "ops" THEN ~image.isRounded ELSE image.k = "halves"
+      Word(n) == LET word == NumToInt(MathRound(NumMul(MathMin2(OneNum, MathMax2(PosZero, n)), NumFromInt(65535)))) IN <<word \div 256, word % 256>>
+      Words(p) == LET c == CanvasStraight(p) IN Word(c[1]) \o Word(c[2]) \o Word(c[3]) \o Word(p[4])
+  IN PngEncode([width |-> image.width, height |-> image.height, space |-> image.space, bits |-> IF isDeep THEN 16 ELSE 8,
+                octets |-> IF isDeep THEN FoldLeftSeq([i \in DOMAIN pixels |-> Words(pixels[i])] \o <<>>) ELSE CanvasBytes(pixels, N("rgba-unorm8"))])
+HTMLCanvasElement_toDataURL(s, this, a) ==
+  LET own == CanvasOf(s, this)
+      isNone == own.image.width = 0 \/ own.image.height = 0
+  IN IF ~own.isClean THEN WebThrow(s, "SecurityError") ELSE Ok(s, Str(IF isNone THEN N("data:,") ELSE N("data:image/png;base64,") \o EncodeBase64(CanvasFile(own.image), 1, Base64Digits, FALSE)))
+CanvasTask(s, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "canvas"] @@ task).s
+HTMLCanvasElement_toBlob(s, this, a) ==
+  LET own == CanvasOf(s, this)
+      isNone == own.image.width = 0 \/ own.image.height = 0
+  IN IF ~own.isClean THEN WebThrow(s, "SecurityError") ELSE Ok(CanvasTask(s, [step |-> "file", callback |-> a[1], image |-> IF isNone THEN Absent ELSE own.image]), Undefined)
+CanvasRunTask(s, task) ==
+  LET made == IF task.image = Absent THEN [s |-> s, v |-> Null] ELSE BlobMake(s, CanvasFile(task.image), N("image/png"))
+      r == WebLeaveScript(Call(WebEnterScript(made.s), task.callback, Undefined, <<made.v>>))
+  IN CASE task.step = "file" -> IF r.c.type = "throw" THEN WebReportFor(r.s, task.callback, r.c.value) ELSE r.s
+       [] task.step = "blob" -> StreamResolve(made.s, task.promise, made.v)
+       [] OTHER -> CanvasBitmapOf(s, task)
+HTMLCanvasElement_transferControlToOffscreen(s, this, a) ==
+  LET sides == CanvasSides(s, this)
+      made == WebAlloc(s, "OffscreenCanvas", [sides |-> sides, shower |-> this])
+  IN IF CanvasOf(s, this).mode # "none" THEN WebThrow(s, "InvalidStateError") ELSE Ok(CanvasPutOn(made.s, this, [mode |-> "placeholder", source |-> made.v]), made.v)
+OffscreenCanvas_new(s, this, a) == Ok(SetSlots(s, this, [sides |-> <<CanvasWhole(a[1].value), CanvasWhole(a[2].value)>>]), this)
+OffscreenCanvas_get_width(s, this) == Ok(s, IntV(CanvasSides(s, this)[1]))
+OffscreenCanvas_get_height(s, this) == Ok(s, IntV(CanvasSides(s, this)[2]))
+CanvasSetSides(s, this, sides) ==
+  LET s1 == SetSlots(s, this, [sides |-> sides]) IN Ok(IF WebSlotOr(s, this, "canvas", Absent) = Absent THEN s1 ELSE CanvasReset(s1, this), Undefined)
+OffscreenCanvas_set_width(s, this, v) == CanvasSetSides(s, this, <<CanvasWhole(v.value), CanvasSides(s, this)[2]>>)
+OffscreenCanvas_set_height(s, this, v) == CanvasSetSides(s, this, <<CanvasSides(s, this)[1], CanvasWhole(v.value)>>)
+OffscreenCanvas_getContext(s, this, a) == IF CanvasIsGone(s, this) THEN WebThrow(s, "InvalidStateError") ELSE CanvasGetContext(s, this, a[1].value, a[2], "OffscreenCanvasRenderingContext2D")
+CanvasNewBitmap(s, image, isClean) == WebAlloc(s, "ImageBitmap", [image |-> image, isClean |-> isClean, detached |-> FALSE])
+OffscreenCanvas_transferToImageBitmap(s, this, a) ==
+  LET own == CanvasOf(s, this)
+      made == CanvasNewBitmap(s, own.image, own.isClean)
+  IN IF CanvasIsGone(s, this) \/ own.mode = "none" THEN WebThrow(s, "InvalidStateError") ELSE Ok(CanvasPutOn(made.s, this, [image |-> [own.image EXCEPT !.ops = <<>>], isClean |-> TRUE]), made.v)
+OffscreenCanvas_convertToBlob(s, this, a) ==
+  LET own == CanvasOf(s, this)
+      promise == StreamNewPromise(s)
+  IN WebPromise(IF CanvasIsGone(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF ~own.isClean THEN WebThrow(s, "SecurityError")
+                ELSE IF own.image.width = 0 \/ own.image.height = 0 THEN WebThrow(s, "IndexSizeError") ELSE Ok(CanvasTask(promise.s, [step |-> "blob", promise |-> promise.v, image |-> own.image]), promise.v))
+ImageBitmap_get_width(s, this) == LET image == Slots(s, this).image IN Ok(s, IntV(IF image = Absent THEN 0 ELSE image.width))
+ImageBitmap_get_height(s, this) == LET image == Slots(s, this).image IN Ok(s, IntV(IF image = Absent THEN 0 ELSE image.height))
+ImageBitmap_close(s, this, a) == Ok(SetSlots(s, this, [image |-> Absent, detached |-> TRUE]), Undefined)
+ImageBitmapRenderingContext_get_canvas(s, this) == Ok(s, Slots(s, this).canvas)
+ImageBitmapRenderingContext_transferFromImageBitmap(s, this, a) ==
+  LET canvas == Slots(s, this).canvas
+      sides == CanvasSides(s, canvas)
+      given == Slots(s, a[1])
+      image == IF Slots(s, this).isOpaque THEN CanvasBacked(given.image) ELSE given.image
+      blank == CanvasImage(sides[1], sides[2], [CanvasPlain EXCEPT !.isOpaque = Slots(s, this).isOpaque])
+  IN IF a[1] = Null THEN Ok(CanvasPutOn(s, canvas, [image |-> blank, isClean |-> TRUE]), Undefined) ELSE IF given.detached THEN WebThrow(s, "InvalidStateError")
+     ELSE Ok(SetSlots(CanvasPutOn(s, canvas, [image |-> image, isClean |-> given.isClean]), a[1], [image |-> Absent, detached |-> TRUE]), Undefined)
+CanvasBacked(image) == CanvasCut(image, <<0, 0, image.width, image.height>>, image.width, image.height, FALSE, TRUE, TRUE)
+CanvasCut(image, box, width, height, isFlipped, isSmooth, isOpaque) ==
+  LET scale == <<NumDiv(NumFromInt(width), NumFromInt(box[3])), NumDiv(NumFromInt(height), NumFromInt(box[4]))>>
+      matrix == IF isFlipped THEN MatrixOf2D(<<scale[1], PosZero, PosZero, NumNeg(scale[2]), NumNeg(NumMul(NumFromInt(box[1]), scale[1])), NumMul(NumFromInt(box[2] + box[4]), scale[2])>>)
+                ELSE MatrixOf2D(<<scale[1], PosZero, PosZero, scale[2], NumNeg(NumMul(NumFromInt(box[1]), scale[1])), NumNeg(NumMul(NumFromInt(box[2]), scale[2]))>>)
+      paint == [k |-> "image", image |-> image, inverse |-> MatrixInverse(matrix), repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
+      shape == CanvasBoxShape(matrix, PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height))
+      settings == [space |-> image.space, isRounded |-> IF image.k = "ops" THEN image.isRounded ELSE image.k = "octets", isOpaque |-> isOpaque]
+  IN [CanvasImage(width, height, settings) EXCEPT !.ops = <<[k |-> "draw", shape |-> shape, paint |-> paint, alpha |-> OneNum, way |-> N("source-over"), clips |-> <<>>, shadow |-> Absent, filters |-> <<>>, reach |-> shape.box, isSmooth |-> isSmooth]>>]
+CanvasFormatted(image, given, options) ==
+  LET box == IF given = Absent THEN <<0, 0, image.width, image.height>> ELSE given
+      Asked(name) == IF name \in DOMAIN options THEN CanvasWhole(options[name].value) ELSE 0
+      wide == Asked("resizeWidth")
+      high == Asked("resizeHeight")
+      Share(side, asked, other) == CanvasCeil(NumDiv(NumMul(NumFromInt(box[side]), NumFromInt(asked)), NumFromInt(box[other])))
+      width == IF wide # 0 THEN wide ELSE IF high # 0 THEN Share(3, high, 4) ELSE box[3]
+      height == IF high # 0 THEN high ELSE IF wide # 0 THEN Share(4, wide, 3) ELSE box[4]
+      isFlipped == options["imageOrientation"].value = N("flipY")
+  IN IF box = <<0, 0, width, height>> /\ width = image.width /\ height = image.height /\ ~isFlipped THEN image ELSE CanvasCut(image, box, width, height, isFlipped, options["resizeQuality"].value # N("pixelated"), FALSE)
+CanvasIsHuge(image) == NumLess(NumFromInt(268435456), NumMul(NumFromInt(image.width), NumFromInt(image.height)))
+WindowOrWorkerGlobalScope_createImageBitmap(s, this, a) ==
+  LET isCropped == Len(a) > 2
+      Side(i) == CanvasWhole(a[i].value)
+      options == a[Len(a)]
+      width == IntegerMax(Side(4), 0 - Side(4))
+      height == IntegerMax(Side(5), 0 - Side(5))
+      box == IF ~isCropped THEN Absent ELSE <<IF Side(4) < 0 THEN Side(2) + Side(4) ELSE Side(2), IF Side(5) < 0 THEN Side(3) + Side(5) ELSE Side(3), width, height>>
+      isEmpty == isCropped /\ (IF isCropped THEN width = 0 \/ height = 0 ELSE FALSE)
+      IsZero(name) == IF name \in DOMAIN options THEN NumIsZero(options[name].value) ELSE FALSE
+      iface == Slots(s, a[1]).iface
+      isFile == iface \in {"Blob", "File"}
+      isData == iface = "ImageData"
+      isGone == IF isData THEN IsDetachedBuffer(s, O(s, Slots(s, a[1]).data).slots.buffer) ELSE FALSE
+      Asked(name) == name \in DOMAIN options
+      found == CanvasUsable(s, a[1], IF Asked("resizeWidth") /\ Asked("resizeHeight") THEN <<options["resizeWidth"].value, options["resizeHeight"].value>> ELSE Absent)
+      usable == Val(found)
+      source == IF isData THEN [image |-> CanvasDataImage(s, a[1]), isClean |-> TRUE] ELSE IF usable = Absent THEN Absent ELSE CanvasSolid(s, usable, <<OneNum, OneNum>>, N("srgb"))
+      formatted == CanvasFormatted(source.image, box, options)
+      promise == StreamNewPromise(IF isData \/ isFile THEN s ELSE found.s)
+      Task(fields) == Ok(CanvasTask(promise.s, fields @@ [step |-> "bitmap", promise |-> promise.v, box |-> box, options |-> options, image |-> Absent, bytes |-> <<>>, mime |-> <<>>, isClean |-> TRUE]), promise.v)
+  IN WebPromise(IF isEmpty THEN ThrowError(s, "RangeError") ELSE IF IsZero("resizeWidth") \/ IsZero("resizeHeight") \/ isGone THEN WebThrow(s, "InvalidStateError")
+                ELSE IF isFile THEN Task([bytes |-> Slots(s, a[1]).bytes, mime |-> Slots(s, a[1]).mime]) ELSE IF ~isData /\ IsAbrupt(found) THEN found ELSE IF source = Absent THEN WebThrow(s, "InvalidStateError")
+                ELSE IF CanvasIsHuge(formatted) THEN WebThrow(s, "InvalidStateError") ELSE Task([image |-> formatted, isClean |-> source.isClean]))
+CanvasBitmapOf(s, task) ==
+  LET sized == ImageDecode(s, task.bytes, <<<<N("content-type"), task.mime>>>>)
+      picture == PictureDecode(task.bytes)
+      error == WebException(s, "InvalidStateError", N("The file isn't an image"))
+      image == IF task.image # Absent THEN task.image ELSE CanvasFormatted(picture, task.box, task.options)
+      made == CanvasNewBitmap(s, image, task.isClean)
+  IN IF task.image = Absent /\ (IF sized = Absent THEN TRUE ELSE sized.width = Absent \/ sized.height = Absent \/ picture = Absent \/ CanvasIsHuge(image)) THEN StreamReject(error.s, task.promise, error.v) ELSE StreamResolve(made.s, task.promise, made.v)
+CanvasIsMoved(s, v) == WebIs(s, v, "ImageBitmap") \/ WebIs(s, v, "OffscreenCanvas")
+CanvasIsSendable(slots) == slots.isClean /\ ~slots.detached
+CanvasSend(s, v) ==
+  LET slots == Slots(s, v)
+      own == CanvasOf(s, v)
+      gone == SetSlots(s, v, [detached |-> TRUE])
+  IN IF slots.iface = "ImageBitmap" THEN IF slots.isClean THEN Ok(SetSlots(gone, v, [image |-> Absent]), [kind |-> "bitmap", image |-> slots.image]) ELSE WebThrow(s, "DataCloneError")
+     ELSE IF own.mode # "none" THEN WebThrow(s, "InvalidStateError") ELSE Ok(CanvasSetSides(gone, v, <<0, 0>>).s, [kind |-> "offscreen", sides |-> slots.sides, shower |-> WebSlotOr(s, v, "shower", Null)])
+CanvasReceive(s, holder) ==
+  LET made == WebAlloc(s, "OffscreenCanvas", [sides |-> holder.sides, shower |-> holder.shower]) IN
+  IF holder.kind = "bitmap" THEN CanvasNewBitmap(s, holder.image, TRUE) ELSE IF holder.shower = Null THEN made ELSE [made EXCEPT !.s = CanvasPutOn(@, holder.shower, [mode |-> "placeholder", source |-> made.v])]
+CanvasImage(width, height, settings) ==
+  [k |-> "ops", width |-> width, height |-> height, ops |-> <<>>, space |-> settings.space, isRounded |-> settings.isRounded, isOpaque |-> settings.isOpaque]
+CanvasSide(s, element, name, default) == LET n == WebParseInteger(WebAttrOr(s, element, name, <<>>)) IN IF n = Absent THEN default ELSE IF NumLess(n, PosZero) \/ NumLess(NumFromInt(2147483647), n) THEN default ELSE NumToInt(n)
+CanvasSides(s, canvas) == IF WebIs(s, canvas, "HTMLCanvasElement") THEN <<CanvasSide(s, canvas, N("width"), 300), CanvasSide(s, canvas, N("height"), 150)>> ELSE Slots(s, canvas).sides
+CanvasStart(s, canvas) == LET sides == CanvasSides(s, canvas) IN [mode |-> "none", context |-> Null, image |-> CanvasImage(sides[1], sides[2], CanvasPlain), isClean |-> TRUE, source |-> Null]
+CanvasOf(s, canvas) ==
+  LET own == WebSlotOr(s, canvas, "canvas", Absent) IN
+  IF own = Absent THEN CanvasStart(s, canvas) ELSE IF own.mode # "placeholder" THEN own ELSE LET from == CanvasOf(s, own.source) IN [own EXCEPT !.image = from.image, !.isClean = from.isClean]
+CanvasPutOn(s, canvas, fields) == SetSlots(s, canvas, [canvas |-> fields @@ CanvasOf(s, canvas)])
+CanvasIsGone(s, canvas) == WebSlotOr(s, canvas, "detached", FALSE)
+CanvasPen(s, this) == Slots(s, this).pen
+CanvasShow(s, this, field) == Ok(s, Str(CanvasPen(s, this)[field]))
+CanvasKeep(s, this, field, value) == Ok(SetSlots(s, this, [pen |-> [CanvasPen(s, this) EXCEPT ![field] = value]]), Undefined)
+CanvasKeepIf(s, this, isGood, field, value) == IF isGood THEN CanvasKeep(s, this, field, value) ELSE Ok(s, Undefined)
+CanvasAreFinite(list) == \A i \in DOMAIN list : NumIsFinite(list[i].value)
+CanvasReset(s, canvas) ==
+  LET own == CanvasOf(s, canvas)
+      sides == CanvasSides(s, canvas)
+      image == [k |-> "ops", ops |-> <<>>, width |-> sides[1], height |-> sides[2]] @@ own.image
+      s1 == CanvasPutOn(s, canvas, [image |-> image, isClean |-> TRUE])
+  IN IF own.mode = "2d" THEN SetSlots(s1, own.context, CanvasFresh) ELSE s1
+CanvasAttrChanged(s, element) == IF WebSlotOr(s, element, "canvas", Absent) = Absent THEN s ELSE IF CanvasOf(s, element).mode \in {"2d", "bitmaprenderer"} THEN CanvasReset(s, element) ELSE s
+HTMLCanvasElement_get_width(s, this) == Ok(s, IntV(CanvasSides(s, this)[1]))
+HTMLCanvasElement_get_height(s, this) == Ok(s, IntV(CanvasSides(s, this)[2]))
+CanvasSetSide(s, this, name, v, default) ==
+  IF CanvasOf(s, this).mode = "placeholder" THEN WebThrow(s, "InvalidStateError") ELSE WebSetText(s, this, name, NumToString(IF NumLess(NumFromInt(2147483647), v.value) THEN NumFromInt(default) ELSE v.value))
+HTMLCanvasElement_set_width(s, this, v) == CanvasSetSide(s, this, N("width"), v, 300)
+HTMLCanvasElement_set_height(s, this, v) == CanvasSetSide(s, this, N("height"), v, 150)
+CanvasGetContext(s, canvas, kind, options, iface) ==
+  LET own == CanvasOf(s, canvas)
+      name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
+      given == WebConvert(s, IF IsObject(options) THEN options ELSE Null, [k |-> "dictionary", name |-> name])
+      dict == Val(given)
+      isAlpha == dict["alpha"] = True
+      settings == [space |-> dict["colorSpace"].value, isRounded |-> dict["colorType"].value = N("unorm8"), isOpaque |-> ~isAlpha]
+      sides == CanvasSides(s, canvas)
+      made == IF kind = N("2d") THEN WebAlloc(given.s, iface, [canvas |-> canvas, settings |-> dict] @@ CanvasFresh) ELSE WebAlloc(given.s, "ImageBitmapRenderingContext", [canvas |-> canvas, isOpaque |-> ~isAlpha])
+      image == CanvasImage(sides[1], sides[2], IF kind = N("2d") THEN settings ELSE [CanvasPlain EXCEPT !.isOpaque = ~isAlpha])
+      mode == IF kind = N("2d") THEN "2d" ELSE "bitmaprenderer"
+  IN IF kind \notin {N("2d"), N("bitmaprenderer"), N("webgl"), N("webgl2")} THEN Ok(s, Null) ELSE IF IsAbrupt(given) THEN given
+     ELSE IF kind \in {N("webgl"), N("webgl2")} THEN IF own.mode = "placeholder" THEN WebThrow(given.s, "InvalidStateError") ELSE Ok(given.s, Null)
+     ELSE IF own.mode = "placeholder" THEN WebThrow(given.s, "InvalidStateError") ELSE IF own.mode = mode THEN Ok(given.s, own.context) ELSE IF own.mode # "none" THEN Ok(given.s, Null)
+     ELSE Ok(CanvasPutOn(made.s, canvas, [mode |-> mode, context |-> made.v, image |-> image]), made.v)
+HTMLCanvasElement_getContext(s, this, a) == CanvasGetContext(s, this, a[1].value, a[2], "CanvasRenderingContext2D")
+CanvasSettings_getContextAttributes(s, this, a) ==
+  LET settings == Slots(s, this).settings
+      mapping == WebRecord(s, <<<<SV("mode"), WebFieldOr(settings["toneMapping"], "mode", SV("standard"))>>>>)
+      made == WebRecord(mapping.s, <<<<SV("alpha"), settings["alpha"]>>, <<SV("colorSpace"), settings["colorSpace"]>>, <<SV("colorType"), settings["colorType"]>>, <<SV("desynchronized"), settings["desynchronized"]>>,
+                                     <<SV("toneMapping"), mapping.v>>, <<SV("willReadFrequently"), settings["willReadFrequently"]>>>>)
+  IN Ok(made.s, made.v)
+CanvasRenderingContext2D_get_canvas(s, this) == Ok(s, Slots(s, this).canvas)
+OffscreenCanvasRenderingContext2D_get_canvas(s, this) == Ok(s, Slots(s, this).canvas)
+CanvasState_save(s, this, a) == LET slots == Slots(s, this) IN Ok(SetSlots(s, this, [stack |-> Append(slots.stack, slots.pen)]), Undefined)
+CanvasState_restore(s, this, a) ==
+  LET stack == Slots(s, this).stack
+      n == Len(stack)
+  IN Ok(IF n = 0 THEN s ELSE SetSlots(s, this, [pen |-> stack[n], stack |-> SubSeq(stack, 1, n - 1)]), Undefined)
+CanvasState_reset(s, this, a) == Ok(CanvasReset(s, Slots(s, this).canvas), Undefined)
+CanvasState_isContextLost(s, this, a) == Ok(s, False)
+CanvasTurnBy(s, this, matrix) == CanvasKeep(s, this, "matrix", MatrixTimes(CanvasPen(s, this).matrix, matrix))
+CanvasTransform_scale(s, this, a) == IF CanvasAreFinite(a) THEN CanvasTurnBy(s, this, MatrixScale(a[1].value, a[2].value, OneNum)) ELSE Ok(s, Undefined)
+CanvasTransform_rotate(s, this, a) ==
+  LET cosine == MathCos(a[1].value)
+      sine == MathSin(a[1].value)
+  IN IF CanvasAreFinite(a) THEN CanvasTurnBy(s, this, MatrixOf2D(<<cosine, sine, NumNeg(sine), cosine, PosZero, PosZero>>)) ELSE Ok(s, Undefined)
+CanvasTransform_translate(s, this, a) == IF CanvasAreFinite(a) THEN CanvasTurnBy(s, this, MatrixMove(a[1].value, a[2].value, PosZero)) ELSE Ok(s, Undefined)
+CanvasSix(a) == MatrixOf2D([i \in 1..6 |-> a[i].value])
+CanvasTransform_transform(s, this, a) == IF CanvasAreFinite(a) THEN CanvasTurnBy(s, this, CanvasSix(a)) ELSE Ok(s, Undefined)
+CanvasTransform_getTransform(s, this, a) == GeometryMake(s, "DOMMatrix", CanvasPen(s, this).matrix)
+CanvasIsFinite(matrix) == \A i \in 1..16 : NumIsFinite(matrix.m[i])
+CanvasTransform_setTransform(s, this, a) ==
+  LET matrix == IF Len(a) = 6 THEN CanvasSix(a) ELSE MatrixOfInit(a[1]) IN IF matrix = Absent THEN ThrowTypeError(s) ELSE CanvasKeepIf(s, this, CanvasIsFinite(matrix), "matrix", matrix)
+CanvasTransform_resetTransform(s, this, a) == CanvasKeep(s, this, "matrix", MatrixIdentity)
+CanvasCompositing_get_globalAlpha(s, this) == Ok(s, Num(CanvasPen(s, this).alpha))
+CanvasCompositing_set_globalAlpha(s, this, v) == CanvasKeepIf(s, this, ~NumLess(v.value, PosZero) /\ ~NumLess(OneNum, v.value) /\ ~NumIsNaN(v.value), "alpha", v.value)
+CanvasCompositing_get_globalCompositeOperation(s, this) == CanvasShow(s, this, "way")
+CanvasCompositing_set_globalCompositeOperation(s, this, v) == CanvasKeepIf(s, this, v.value \in CanvasWays, "way", v.value)
+CanvasImageSmoothing_get_imageSmoothingEnabled(s, this) == Ok(s, Bool(CanvasPen(s, this).isSmooth))
+CanvasImageSmoothing_set_imageSmoothingEnabled(s, this, v) == CanvasKeep(s, this, "isSmooth", v = True)
+CanvasImageSmoothing_get_imageSmoothingQuality(s, this) == CanvasShow(s, this, "quality")
+CanvasImageSmoothing_set_imageSmoothingQuality(s, this, v) == CanvasKeep(s, this, "quality", v.value)
+CanvasIsPositive(n) == NumIsFinite(n) /\ NumLess(PosZero, n)
+CanvasPathDrawingStyles_get_lineWidth(s, this) == Ok(s, Num(CanvasPen(s, this).width))
+CanvasPathDrawingStyles_set_lineWidth(s, this, v) == CanvasKeepIf(s, this, CanvasIsPositive(v.value), "width", v.value)
+CanvasPathDrawingStyles_get_lineCap(s, this) == CanvasShow(s, this, "cap")
+CanvasPathDrawingStyles_set_lineCap(s, this, v) == CanvasKeep(s, this, "cap", v.value)
+CanvasPathDrawingStyles_get_lineJoin(s, this) == CanvasShow(s, this, "join")
+CanvasPathDrawingStyles_set_lineJoin(s, this, v) == CanvasKeep(s, this, "join", v.value)
+CanvasPathDrawingStyles_get_miterLimit(s, this) == Ok(s, Num(CanvasPen(s, this).miter))
+CanvasPathDrawingStyles_set_miterLimit(s, this, v) == CanvasKeepIf(s, this, CanvasIsPositive(v.value), "miter", v.value)
+CanvasPathDrawingStyles_setLineDash(s, this, a) ==
+  LET list == a[1]
+      isGood == \A i \in DOMAIN list : NumIsFinite(list[i].value) /\ ~NumLess(list[i].value, PosZero)
+      values == [i \in DOMAIN list |-> list[i].value] \o <<>>
+  IN CanvasKeepIf(s, this, isGood, "dashes", IF Len(values) % 2 = 1 THEN values \o values ELSE values)
+CanvasPathDrawingStyles_getLineDash(s, this, a) == LET dashes == CanvasPen(s, this).dashes IN CreateArrayFromList(s, [i \in DOMAIN dashes |-> Num(dashes[i])] \o <<>>)
+CanvasPathDrawingStyles_get_lineDashOffset(s, this) == Ok(s, Num(CanvasPen(s, this).offset))
+CanvasPathDrawingStyles_set_lineDashOffset(s, this, v) == CanvasKeepIf(s, this, NumIsFinite(v.value), "offset", v.value)
+CanvasShadowStyles_get_shadowOffsetX(s, this) == Ok(s, Num(CanvasPen(s, this).shadowX))
+CanvasShadowStyles_set_shadowOffsetX(s, this, v) == CanvasKeepIf(s, this, NumIsFinite(v.value), "shadowX", v.value)
+CanvasShadowStyles_get_shadowOffsetY(s, this) == Ok(s, Num(CanvasPen(s, this).shadowY))
+CanvasShadowStyles_set_shadowOffsetY(s, this, v) == CanvasKeepIf(s, this, NumIsFinite(v.value), "shadowY", v.value)
+CanvasShadowStyles_get_shadowBlur(s, this) == Ok(s, Num(CanvasPen(s, this).shadowBlur))
+CanvasShadowStyles_set_shadowBlur(s, this, v) == CanvasKeepIf(s, this, NumIsFinite(v.value) /\ ~NumLess(v.value, PosZero), "shadowBlur", v.value)
+CanvasShadowStyles_get_shadowColor(s, this) == Ok(s, Str(CanvasColorText(CanvasPen(s, this).shadowColor)))
+CanvasShadowStyles_set_shadowColor(s, this, v) == LET color == CanvasColorOf(s, Slots(s, this).canvas, v.value) IN CanvasKeepIf(s, this, color # Absent, "shadowColor", color)
+CanvasTextDrawingStyles_get_lang(s, this) == CanvasShow(s, this, "lang")
+CanvasTextDrawingStyles_set_lang(s, this, v) == CanvasKeep(s, this, "lang", v.value)
+CanvasTextDrawingStyles_get_font(s, this) == Ok(s, Str(CanvasPen(s, this).font.text))
+CanvasTextDrawingStyles_set_font(s, this, v) == LET font == CanvasFontOf(s, Slots(s, this).canvas, v.value) IN CanvasKeepIf(s, this, font # Absent, "font", font)
+CanvasTextDrawingStyles_get_textAlign(s, this) == CanvasShow(s, this, "align")
+CanvasTextDrawingStyles_set_textAlign(s, this, v) == CanvasKeep(s, this, "align", v.value)
+CanvasTextDrawingStyles_get_textBaseline(s, this) == CanvasShow(s, this, "baseline")
+CanvasTextDrawingStyles_set_textBaseline(s, this, v) == CanvasKeep(s, this, "baseline", v.value)
+CanvasTextDrawingStyles_get_direction(s, this) == CanvasShow(s, this, "direction")
+CanvasTextDrawingStyles_set_direction(s, this, v) == CanvasKeep(s, this, "direction", v.value)
+CanvasTextDrawingStyles_get_fontKerning(s, this) == CanvasShow(s, this, "kerning")
+CanvasTextDrawingStyles_set_fontKerning(s, this, v) == CanvasKeep(s, this, "kerning", v.value)
+CanvasTextDrawingStyles_get_fontStretch(s, this) == CanvasShow(s, this, "stretch")
+CanvasTextDrawingStyles_set_fontStretch(s, this, v) == CanvasKeep(s, this, "stretch", v.value)
+CanvasTextDrawingStyles_get_fontVariantCaps(s, this) == CanvasShow(s, this, "caps")
+CanvasTextDrawingStyles_set_fontVariantCaps(s, this, v) == CanvasKeep(s, this, "caps", v.value)
+CanvasTextDrawingStyles_get_textRendering(s, this) == CanvasShow(s, this, "rendering")
+CanvasTextDrawingStyles_set_textRendering(s, this, v) == CanvasKeep(s, this, "rendering", v.value)
+CanvasLengthText(length) == CssNumberText(length.n) \o length.unit
+CanvasSetLength(s, this, field, v) ==
+  LET ts == CssNoSpace(CssTokensOf(v.value))
+      isLength == IF Len(ts) # 1 THEN FALSE ELSE (ts[1].t = "dimension" /\ (IF ts[1].t = "dimension" THEN WebLower(ts[1].v) \in WebLengthUnits ELSE FALSE)) \/ (ts[1].t = "number" /\ (IF ts[1].t = "number" THEN NumIsZero(StrToNum(ts[1].raw)) ELSE FALSE))
+  IN CanvasKeepIf(s, this, isLength, field, [n |-> StrToNum(ts[1].raw), unit |-> IF ts[1].t = "number" THEN N("px") ELSE WebLower(ts[1].v)])
+CanvasTextDrawingStyles_get_letterSpacing(s, this) == Ok(s, Str(CanvasLengthText(CanvasPen(s, this).letter)))
+CanvasTextDrawingStyles_set_letterSpacing(s, this, v) == CanvasSetLength(s, this, "letter", v)
+CanvasTextDrawingStyles_get_wordSpacing(s, this) == Ok(s, Str(CanvasLengthText(CanvasPen(s, this).word)))
+CanvasTextDrawingStyles_set_wordSpacing(s, this, v) == CanvasSetLength(s, this, "word", v)
+CanvasIsStyled(s, element) == IF element = Null THEN FALSE ELSE WebIsConnected(s, element) /\ WebPageOfNode(s, element) # 0
+CanvasInks(s, canvas) ==
+  LET element == CanvasStyler(s, canvas)
+      ready == CssReady(s, element)
+      target == [node |-> element, pseudo |-> <<>>]
+      isStyled == CanvasIsStyled(s, element)
+      ink == IF isStyled THEN CssColorOfText(CssComputed(ready.s, ready.cx, target, N("color")), CssAbsolute) ELSE CanvasBlack
+  IN (CssChannelKey(N("currentcolor")) :> ink) @@ (CssChannelKey(N("scheme")) :> IF isStyled THEN CssSchemeOf(ready.s, ready.cx, target) ELSE 1)
+CanvasColorOf(s, canvas, text) ==
+  LET ts == CssNoSpace(CssTokensOf(text))
+      parts == CssGivenParts(N("color"), ts)
+      isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] # CssWord(N("currentcolor"))
+      units == IF isPlain THEN CssAbsolute ELSE CanvasInks(s, canvas) @@ CssAbsolute
+      color == CssTintColor(CssTintComputed(parts[1], units), units)
+  IN IF ts = <<>> \/ CssHasSubstitution(ts) THEN Absent ELSE IF parts = Absent THEN Absent ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ (IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in WebStyleWide ELSE FALSE) THEN Absent
+     ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
+CanvasColorText(color) ==
+  LET Octet(i) == LET n == NumToInt(MathRound(CssClamp(color.c[i], 0, 255))) IN <<HexDigits[(n \div 16) + 1], HexDigits[(n % 16) + 1]>> IN
+  IF color.space = N("rgb") /\ color.alpha = OneNum THEN <<35>> \o Octet(1) \o Octet(2) \o Octet(3) ELSE CssColorText(color)
+CanvasShowStyle(s, style) == Ok(s, IF style.k = "color" THEN Str(CanvasColorText(style.color)) ELSE style.v)
+CanvasSetStyle(s, this, field, v) ==
+  LET canvas == Slots(s, this).canvas
+      color == CanvasColorOf(s, canvas, v.value)
+      s1 == IF v.type = "object" THEN IF WebIs(s, v, "CanvasPattern") THEN IF Slots(s, v).isClean THEN s ELSE CanvasPutOn(s, canvas, [isClean |-> FALSE]) ELSE s ELSE s
+  IN IF v.type = "object" THEN CanvasKeep(s1, this, field, [k |-> "object", v |-> v]) ELSE CanvasKeepIf(s, this, color # Absent, field, [k |-> "color", color |-> color])
+CanvasFillStrokeStyles_get_fillStyle(s, this) == CanvasShowStyle(s, CanvasPen(s, this).fill)
+CanvasFillStrokeStyles_set_fillStyle(s, this, v) == CanvasSetStyle(s, this, "fill", v)
+CanvasFillStrokeStyles_get_strokeStyle(s, this) == CanvasShowStyle(s, CanvasPen(s, this).stroke)
+CanvasFillStrokeStyles_set_strokeStyle(s, this, v) == CanvasSetStyle(s, this, "stroke", v)
+CanvasNewGradient(s, k, from, to, start, end) == LET made == WebAlloc(s, "CanvasGradient", [k |-> k, from |-> from, to |-> to, start |-> start, end |-> end, stops |-> <<>>]) IN Ok(made.s, made.v)
+CanvasFillStrokeStyles_createLinearGradient(s, this, a) == CanvasNewGradient(s, "linear", <<a[1].value, a[2].value>>, <<a[3].value, a[4].value>>, PosZero, PosZero)
+CanvasFillStrokeStyles_createRadialGradient(s, this, a) ==
+  IF NumLess(a[3].value, PosZero) \/ NumLess(a[6].value, PosZero) THEN WebThrow(s, "IndexSizeError") ELSE CanvasNewGradient(s, "radial", <<a[1].value, a[2].value>>, <<a[4].value, a[5].value>>, a[3].value, a[6].value)
+CanvasFillStrokeStyles_createConicGradient(s, this, a) == CanvasNewGradient(s, "conic", <<a[2].value, a[3].value>>, <<a[2].value, a[3].value>>, a[1].value, PosZero)
+CanvasGradient_addColorStop(s, this, a) ==
+  LET at == a[1].value
+      color == CanvasColorOf(s, Null, a[2].value)
+      stops == Slots(s, this).stops
+      before == SelectSeq(stops, LAMBDA stop : ~NumLess(at, stop.at))
+  IN IF NumLess(at, PosZero) \/ NumLess(OneNum, at) THEN WebThrow(s, "IndexSizeError") ELSE IF color = Absent THEN WebThrow(s, "SyntaxError")
+     ELSE Ok(SetSlots(s, this, [stops |-> before \o <<[at |-> at, color |-> color]>> \o SubSeq(stops, Len(before) + 1, Len(stops))]), Undefined)
+CanvasFillStrokeStyles_createPattern(s, this, a) ==
+  LET output == CanvasOf(s, Slots(s, this).canvas).image
+      found == CanvasUsable(s, a[1], <<NumFromInt(output.width), NumFromInt(output.height)>>)
+      word == a[2].value
+      source == IF Val(found) = Absent THEN Absent ELSE CanvasSolid(s, Val(found), <<OneNum, OneNum>>, output.space)
+      made == WebAlloc(found.s, "CanvasPattern", [image |-> source.image, repeats |-> <<word \in {<<>>, N("repeat"), N("repeat-x")}, word \in {<<>>, N("repeat"), N("repeat-y")}>>, matrix |-> MatrixIdentity, isClean |-> source.isClean])
+  IN IF IsAbrupt(found) THEN found ELSE IF source = Absent THEN Ok(found.s, Null) ELSE IF word \notin {<<>>, N("repeat"), N("repeat-x"), N("repeat-y"), N("no-repeat")} THEN WebThrow(found.s, "SyntaxError") ELSE Ok(made.s, made.v)
+CanvasPattern_setTransform(s, this, a) ==
+  LET matrix == MatrixOfInit(a[1]) IN IF matrix = Absent THEN ThrowTypeError(s) ELSE IF CanvasIsFinite(matrix) THEN Ok(SetSlots(s, this, [matrix |-> matrix]), Undefined) ELSE Ok(s, Undefined)
+CanvasChannels(color, space) == LET c == CssConverted(color, space).c IN [i \in 1..3 |-> IF c[i] = Absent THEN PosZero ELSE c[i]] \o <<>>
+CanvasAlphaOf(color) == IF color.alpha = Absent THEN PosZero ELSE color.alpha
+CanvasPixelOf(color, image) == LET pixel == CanvasMultiplied(CanvasChannels(color, image.space), CanvasAlphaOf(color)) IN IF image.isRounded THEN CanvasRounded(pixel) ELSE pixel
+CanvasPaintOf(s, style, matrix, image) ==
+  LET slots == Slots(s, style.v)
+      inverse == MatrixInverse(MatrixTimes(matrix, slots.matrix))
+      size == <<slots.image.width, slots.image.height>>
+  IN IF style.k = "color" THEN [k |-> "color", c |-> CanvasPixelOf(style.color, image)]
+     ELSE IF WebIs(s, style.v, "CanvasGradient")
+     THEN [k |-> slots.k, from |-> slots.from, to |-> slots.to, start |-> slots.start, end |-> slots.end, inverse |-> MatrixInverse(matrix),
+           stops |-> [i \in DOMAIN slots.stops |-> [at |-> slots.stops[i].at, c |-> CanvasChannels(slots.stops[i].color, image.space), alpha |-> CanvasAlphaOf(slots.stops[i].color)]] \o <<>>]
+     ELSE IF CanvasIsFlat(slots.matrix) THEN Absent
+     ELSE [k |-> "image", image |-> slots.image, inverse |-> inverse, repeats |-> slots.repeats, frame |-> <<PosZero, PosZero, NumFromInt(size[1]), NumFromInt(size[2])>>, isCut |-> TRUE]
+CanvasFilters_get_filter(s, this) == Ok(s, Str(CanvasPen(s, this).filter.text))
+CanvasFilters_set_filter(s, this, v) ==
+  LET canvas == Slots(s, this).canvas
+      tokens == CssNoSpace(CssTokensOf(v.value))
+      isWide == Len(tokens) = 1 /\ (IF Len(tokens) = 1 THEN tokens[1].t = "ident" /\ WebLower(tokens[1].v) \in WebStyleWide ELSE FALSE)
+      parts == CssGivenParts(N("filter"), tokens)
+      isNone == WebLower(WebStrip(v.value)) = N("none")
+      units == CanvasInks(s, canvas) @@ CanvasUnits(s, canvas).units
+      list == CssEachComputed(parts, units, Empty, FALSE)
+  IN IF isNone THEN CanvasKeep(s, this, "filter", [text |-> N("none"), list |-> <<>>]) ELSE IF tokens = <<>> \/ isWide \/ CssHasSubstitution(tokens) THEN Ok(s, Undefined) ELSE IF parts = Absent THEN Ok(s, Undefined)
+     ELSE CanvasKeep(s, this, "filter", [text |-> v.value, list |-> list])
+CanvasMatrixOf(rows) == FoldLeftSeq([i \in DOMAIN rows |-> [k \in DOMAIN rows[i] |-> rows[i][k]] \o <<>>] \o <<>>)
+CanvasFilterOf(part, image) ==
+  LET name == WebLower(part.v)
+      numbers == SelectSeq(part.args, LAMBDA arg : arg.t = "number")
+      colors == SelectSeq(part.args, LAMBDA arg : arg.t \in {"color", "tint", "word"})
+      Amount(default) == IF numbers = <<>> THEN default ELSE IF numbers[1].unit = <<37>> THEN NumDiv(numbers[1].n, NumFromInt(100)) ELSE numbers[1].n
+      At(i) == IF Len(numbers) < i THEN PosZero ELSE numbers[i].n
+      D(text) == StrToNum(text)
+      Held(n) == MathMin2(OneNum, n)
+      Diagonal(n, shift) == LET row(i) == [k \in 1..5 |-> IF k = 5 THEN shift ELSE IF k = i THEN n ELSE PosZero] IN CanvasMatrixOf(<<row(1), row(2), row(3), <<PosZero, PosZero, PosZero, OneNum, PosZero>>>>)
+      \* A mix of a matrix and the identity by the amount left.
+      Mixed(m, rest) == LET row(i) == [k \in 1..5 |-> IF k > 3 THEN PosZero ELSE NumAdd(NumMul(m[3 * i - 3 + k], NumSub(OneNum, rest)), IF k = i THEN rest ELSE PosZero)] IN CanvasMatrixOf(<<row(1), row(2), row(3), <<PosZero, PosZero, PosZero, OneNum, PosZero>>>>)
+      light == <<D(N("0.2126")), D(N("0.7152")), D(N("0.0722"))>>
+      gray == light \o light \o light
+      sepia == <<D(N("0.393")), D(N("0.769")), D(N("0.189")), D(N("0.349")), D(N("0.686")), D(N("0.168")), D(N("0.272")), D(N("0.534")), D(N("0.131"))>>
+      turn == MatrixRadians(IF numbers = <<>> THEN PosZero ELSE numbers[1].n)
+      cosine == MathCos(turn)
+      sine == MathSin(turn)
+      base == <<D(N("0.213")), D(N("0.715")), D(N("0.072"))>>
+      waves == <<D(N("-0.213")), D(N("-0.715")), D(N("0.928")), D(N("0.143")), D(N("0.140")), D(N("-0.283")), D(N("-0.787")), D(N("0.715")), D(N("0.072"))>>
+      hue == [n \in 1..9 |-> LET i == (n - 1) \div 3 k == ((n - 1) % 3) + 1 own == base[k] IN NumAdd(NumAdd(own, NumMul(cosine, NumSub(IF i + 1 = k THEN OneNum ELSE PosZero, own))), NumMul(sine, waves[n]))]
+      matrix ==
+        CASE name = N("brightness") -> Diagonal(Amount(OneNum), PosZero)
+          [] name = N("contrast") -> LET n == Amount(OneNum) IN Diagonal(n, NumMul(NumSub(OneNum, n), PathHalf))
+          [] name = N("invert") -> LET n == Held(Amount(OneNum)) IN Diagonal(NumSub(OneNum, NumMul(n, NumFromInt(2))), n)
+          [] name = N("opacity") -> LET n == Held(Amount(OneNum)) IN [Diagonal(OneNum, PosZero) EXCEPT ![19] = n]
+          [] name = N("grayscale") -> Mixed(gray, NumSub(OneNum, Held(Amount(OneNum)))) [] name = N("sepia") -> Mixed(sepia, NumSub(OneNum, Held(Amount(OneNum))))
+          [] name = N("saturate") -> Mixed(gray, Amount(OneNum)) [] OTHER -> Mixed(hue, PosZero)
+  IN CASE part.t # "function" \/ name = N("url") -> WebStopWhere("a canvas filter of an SVG document")
+       [] name = N("blur") -> [k |-> "blur", deviation |-> At(1)]
+       [] name = N("drop-shadow") -> [k |-> "shadow", x |-> At(1), y |-> At(2), deviation |-> At(3), c |-> CanvasPixelOf(IF colors = <<>> THEN CanvasBlack ELSE CssTintColor(colors[1], CssAbsolute), image)]
+       [] OTHER -> [k |-> "matrix", m |-> matrix]
+CanvasFloods(op, image) ==
+  LET edges == op.shape.edges
+      Across(x, isLeft) == IF isLeft THEN ~NumLess(PosZero, x) ELSE ~NumLess(x, NumFromInt(image.width))
+      isBox == Len(edges) = 2 /\ (IF Len(edges) = 2 THEN /\ \A i \in 1..2 : NumIsZero(edges[i].run) /\ ~NumLess(PosZero, edges[i].top) /\ ~NumLess(edges[i].bottom, NumFromInt(image.height))
+                                                          /\ ((Across(edges[1].x, TRUE) /\ Across(edges[2].x, FALSE)) \/ (Across(edges[2].x, TRUE) /\ Across(edges[1].x, FALSE))) ELSE FALSE)
+  IN CASE op.k = "put" -> FALSE
+       [] op.clips # <<>> \/ ~isBox -> FALSE
+       [] op.k = "erase" -> TRUE
+       [] OTHER -> op.way = N("source-over") /\ op.filters = <<>> /\ op.alpha = OneNum /\ op.paint.k = "color" /\ (IF op.paint.k = "color" THEN op.paint.c[4] = OneNum ELSE FALSE)
+CanvasPush(s, this, op) ==
+  LET canvas == Slots(s, this).canvas
+      image == CanvasOf(s, canvas).image
+      isNone == image.width = 0 \/ image.height = 0
+      kept == IF CanvasFloods(op, image) THEN <<>> ELSE image.ops
+  IN Ok(IF isNone THEN s ELSE CanvasPutOn(s, canvas, [image |-> [image EXCEPT !.ops = IF op.k = "erase" /\ kept = <<>> THEN <<>> ELSE Append(kept, op)]]), Undefined)
+CanvasDraw(s, this, shape, paint) ==
+  LET pen == CanvasPen(s, this)
+      image == CanvasOf(s, Slots(s, this).canvas).image
+      hasShadow == ~NumIsZero(CanvasAlphaOf(pen.shadowColor)) /\ ~(NumIsZero(pen.shadowBlur) /\ NumIsZero(pen.shadowX) /\ NumIsZero(pen.shadowY))
+      shadow == IF hasShadow THEN [x |-> pen.shadowX, y |-> pen.shadowY, deviation |-> NumMul(pen.shadowBlur, PathHalf), c |-> CanvasPixelOf(pen.shadowColor, image)] ELSE Absent
+      filters == [i \in DOMAIN pen.filter.list |-> CanvasFilterOf(pen.filter.list[i], image)] \o <<>>
+      reach == CanvasReach(shape, filters, shadow)
+  IN IF paint = Absent \/ (reach = Absent /\ pen.way \notin CanvasWides) THEN Ok(s, Undefined)
+     ELSE CanvasPush(s, this, [k |-> "draw", shape |-> shape, paint |-> paint, alpha |-> pen.alpha, way |-> pen.way, clips |-> pen.clips, shadow |-> shadow, filters |-> filters, reach |-> reach, isSmooth |-> pen.isSmooth])
+CanvasPainted(s, this, shape, style) == LET image == CanvasOf(s, Slots(s, this).canvas).image IN CanvasDraw(s, this, shape, CanvasPaintOf(s, style, CanvasPen(s, this).matrix, image))
+CanvasStyleOf(pen) ==
+  LET Word(units) == CASE units = N("round") -> "round" [] units = N("square") -> "square" [] units = N("bevel") -> "bevel" [] units = N("miter") -> "miter" [] OTHER -> "butt" IN
+  [width |-> pen.width, cap |-> Word(pen.cap), join |-> Word(pen.join), miter |-> pen.miter, dashes |-> pen.dashes, offset |-> pen.offset]
+CanvasFilled(s, this, pieces, isEvenOdd) == LET pen == CanvasPen(s, this) IN IF CanvasIsFlat(pen.matrix) THEN Ok(s, Undefined) ELSE CanvasPainted(s, this, CanvasFillShape(pieces, isEvenOdd), pen.fill)
+CanvasStroked(s, this, pieces) == LET pen == CanvasPen(s, this) IN IF CanvasIsFlat(pen.matrix) THEN Ok(s, Undefined) ELSE CanvasPainted(s, this, CanvasStrokeShape(pieces, CanvasStyleOf(pen), pen.matrix), pen.stroke)
+CanvasRect_fillRect(s, this, a) ==
+  LET pen == CanvasPen(s, this) IN
+  IF ~CanvasAreFinite(a) \/ CanvasIsFlat(pen.matrix) THEN Ok(s, Undefined) ELSE IF NumIsZero(a[3].value) \/ NumIsZero(a[4].value) THEN Ok(s, Undefined) ELSE CanvasPainted(s, this, CanvasBoxShape(pen.matrix, a[1].value, a[2].value, a[3].value, a[4].value), pen.fill)
+CanvasRect_clearRect(s, this, a) ==
+  LET pen == CanvasPen(s, this) IN
+  IF ~CanvasAreFinite(a) \/ CanvasIsFlat(pen.matrix) THEN Ok(s, Undefined) ELSE CanvasPush(s, this, [k |-> "erase", shape |-> CanvasBoxShape(pen.matrix, a[1].value, a[2].value, a[3].value, a[4].value), clips |-> pen.clips])
+CanvasRect_strokeRect(s, this, a) ==
+  LET pen == CanvasPen(s, this)
+      corners == CanvasCorners(a[1].value, a[2].value, a[3].value, a[4].value)
+      isLine == NumIsZero(a[3].value) \/ NumIsZero(a[4].value)
+      pieces == IF isLine THEN CanvasLine(CanvasMove(<<>>, corners[1]), corners[3]) ELSE CanvasOutlined(corners)
+  IN IF ~CanvasAreFinite(a) \/ (NumIsZero(a[3].value) /\ NumIsZero(a[4].value)) THEN Ok(s, Undefined) ELSE CanvasStroked(s, this, PathMappedAll(pen.matrix, pieces))
+CanvasMatrix(s, this) == LET slots == Slots(s, this) IN IF "pen" \in DOMAIN slots THEN slots.pen.matrix ELSE MatrixIdentity
+CanvasAt(s, this, x, y) == PathMapped(CanvasMatrix(s, this), <<x.value, y.value>>)
+CanvasPutPath(s, this, pieces) == Ok(SetSlots(s, this, [pieces |-> pieces]), Undefined)
+CanvasPath_closePath(s, this, a) == CanvasPutPath(s, this, CanvasClose(Slots(s, this).pieces))
+CanvasPath_moveTo(s, this, a) == IF CanvasAreFinite(a) THEN CanvasPutPath(s, this, CanvasMove(Slots(s, this).pieces, CanvasAt(s, this, a[1], a[2]))) ELSE Ok(s, Undefined)
+CanvasPath_lineTo(s, this, a) == IF CanvasAreFinite(a) THEN CanvasPutPath(s, this, CanvasLine(Slots(s, this).pieces, CanvasAt(s, this, a[1], a[2]))) ELSE Ok(s, Undefined)
+CanvasPath_quadraticCurveTo(s, this, a) ==
+  LET control == CanvasAt(s, this, a[1], a[2])
+      begun == CanvasBegun(Slots(s, this).pieces, control)
+  IN IF CanvasAreFinite(a) THEN CanvasPutPath(s, this, CanvasPiece(begun, "curve", PathElevated(CanvasLast(begun), control, CanvasAt(s, this, a[3], a[4])))) ELSE Ok(s, Undefined)
+CanvasPath_bezierCurveTo(s, this, a) ==
+  LET points == <<CanvasAt(s, this, a[1], a[2]), CanvasAt(s, this, a[3], a[4]), CanvasAt(s, this, a[5], a[6])>> IN
+  IF CanvasAreFinite(a) THEN CanvasPutPath(s, this, CanvasPiece(CanvasBegun(Slots(s, this).pieces, points[1]), "curve", points)) ELSE Ok(s, Undefined)
+CanvasPath_rect(s, this, a) ==
+  LET corners == CanvasCorners(a[1].value, a[2].value, a[3].value, a[4].value)
+      Moved(p) == PathMapped(CanvasMatrix(s, this), p)
+      moved == CanvasMove(Slots(s, this).pieces, Moved(corners[1]))
+  IN IF CanvasAreFinite(a) THEN CanvasPutPath(s, this, CanvasClose(WebFold(LAMBDA pieces, p : CanvasLine(pieces, Moved(p)), moved, Tail(corners)))) ELSE Ok(s, Undefined)
+CanvasEllipse(s, this, x, y, radiusX, radiusY, rotation, start, end, isReversed) ==
+  IF NumLess(radiusX.value, PosZero) \/ NumLess(radiusY.value, PosZero) THEN WebThrow(s, "IndexSizeError")
+  ELSE CanvasPutPath(s, this, CanvasArc(Slots(s, this).pieces, CanvasMatrix(s, this), x.value, y.value, radiusX.value, radiusY.value, rotation, start.value, end.value, isReversed = True))
+CanvasPath_arc(s, this, a) == IF CanvasAreFinite(SubSeq(a, 1, 5)) THEN CanvasEllipse(s, this, a[1], a[2], a[3], a[3], PosZero, a[4], a[5], a[6]) ELSE Ok(s, Undefined)
+CanvasPath_ellipse(s, this, a) == IF CanvasAreFinite(SubSeq(a, 1, 7)) THEN CanvasEllipse(s, this, a[1], a[2], a[3], a[4], a[5].value, a[6], a[7], a[8]) ELSE Ok(s, Undefined)
+CanvasPath_arcTo(s, this, a) ==
+  LET matrix == CanvasMatrix(s, this)
+      corner == <<a[1].value, a[2].value>>
+      to == <<a[3].value, a[4].value>>
+      radius == a[5].value
+      begun == CanvasBegun(Slots(s, this).pieces, PathMapped(matrix, corner))
+      from == PathMapped(MatrixInverse(matrix), CanvasLast(begun))
+      u == PathUnitOf(<<corner, from>>)
+      w == PathUnitOf(<<corner, to>>)
+      turn == PathCross(u, w)
+      along == PathDot(u, w)
+      \* The distance from the corner to where the circle touches, which is the radius over the tangent of half the angle.
+      distance == NumDiv(NumMul(radius, NumAdd(OneNum, along)), NumAbs(turn))
+      start == PathAdd(corner, PathTimes(u, distance))
+      end == PathAdd(corner, PathTimes(w, distance))
+      middle == PathMix(start, end, PathHalf)
+      reach == PathDistance(corner, middle)
+      center == PathAdd(corner, PathTimes(PathMinus(middle, corner), NumDiv(MathHypot(<<radius, distance>>), reach)))
+      Angle(p) == MathAtan2(NumSub(p[2], center[2]), NumSub(p[1], center[1]))
+      straight == CanvasLine(begun, PathMapped(matrix, corner))
+      isStraight == from = corner \/ corner = to \/ NumIsZero(radius)
+  IN IF ~CanvasAreFinite(a) THEN Ok(s, Undefined) ELSE IF NumLess(radius, PosZero) THEN WebThrow(CanvasPutPath(s, this, begun).s, "IndexSizeError")
+     ELSE IF isStraight THEN CanvasPutPath(s, this, straight) ELSE IF NumLess(NumAbs(turn), StrToNum(N("1e-9"))) THEN CanvasPutPath(s, this, straight)
+     ELSE CanvasPutPath(s, this, CanvasArc(begun, matrix, center[1], center[2], radius, radius, PosZero, Angle(start), Angle(end), NumLess(PosZero, turn)))
+CanvasPath_roundRect(s, this, a) ==
+  LET matrix == CanvasMatrix(s, this)
+      given == a[5]
+      Pair(one) == IF "type" \in DOMAIN one THEN <<one.value, one.value>> ELSE <<one["x"].value, one["y"].value>>
+      items == IF "items" \in DOMAIN given THEN given.items ELSE <<given>>
+      list == [i \in DOMAIN items |-> Pair(items[i])] \o <<>>
+      n == Len(list)
+      isEndless == \E i \in 1..n : ~NumIsFinite(list[i][1]) \/ ~NumIsFinite(list[i][2])
+      isNegative == \E i \in 1..n : NumLess(list[i][1], PosZero) \/ NumLess(list[i][2], PosZero)
+      Radius(i) == list[CASE i <= n -> i [] i = 4 /\ n > 1 -> 2 [] OTHER -> 1]
+      x == a[1].value
+      y == a[2].value
+      w == a[3].value
+      h == a[4].value
+      Scale(size, one, other) == LET sum == NumAdd(one, other) IN IF NumIsZero(sum) THEN OneNum ELSE MathMin2(OneNum, NumDiv(NumAbs(size), sum))
+      scale == MathMin2(MathMin2(Scale(w, Radius(1)[1], Radius(2)[1]), Scale(h, Radius(2)[2], Radius(3)[2])), MathMin2(Scale(w, Radius(3)[1], Radius(4)[1]), Scale(h, Radius(4)[2], Radius(1)[2])))
+      \* The corners as they are for a box with positive sides, which negative ones mirror.
+      sign == <<IF NumLess(w, PosZero) THEN NumNeg(OneNum) ELSE OneNum, IF NumLess(h, PosZero) THEN NumNeg(OneNum) ELSE OneNum>>
+      At(right, low, dx, dy) == PathMapped(matrix, <<NumAdd(NumAdd(x, IF right THEN w ELSE PosZero), NumMul(dx, sign[1])), NumAdd(NumAdd(y, IF low THEN h ELSE PosZero), NumMul(dy, sign[2]))>>)
+      kappa == StrToNum(N("0.5522847498307936"))
+      Corner(pieces, i) ==
+        LET rx == NumMul(Radius(i)[1], scale)
+            ry == NumMul(Radius(i)[2], scale)
+            right == i \in {2, 3}
+            low == i \in {3, 4}
+            inX == IF right THEN NumNeg(rx) ELSE rx
+            inY == IF low THEN NumNeg(ry) ELSE ry
+            Near(n1) == NumMul(n1, NumSub(OneNum, kappa))
+            across == <<At(right, low, inX, PosZero), At(right, low, Near(inX), PosZero)>>
+            down == <<At(right, low, PosZero, inY), At(right, low, PosZero, Near(inY))>>
+            first == IF i \in {1, 3} THEN down ELSE across
+            second == IF i \in {1, 3} THEN across ELSE down
+            led == IF i = 1 THEN CanvasMove(pieces, first[1]) ELSE CanvasLine(pieces, first[1])
+        IN IF NumIsZero(rx) \/ NumIsZero(ry) THEN (IF i = 1 THEN CanvasMove(pieces, At(right, low, PosZero, PosZero)) ELSE CanvasLine(pieces, At(right, low, PosZero, PosZero))) ELSE CanvasPiece(led, "curve", <<first[2], second[2], second[1]>>)
+      drawn == CanvasClose(WebFold(Corner, Slots(s, this).pieces, <<1, 2, 3, 4>>))
+  IN IF ~CanvasAreFinite(SubSeq(a, 1, 4)) THEN Ok(s, Undefined) ELSE IF n \notin 1..4 THEN ThrowError(s, "RangeError") ELSE IF isEndless THEN Ok(s, Undefined) ELSE IF isNegative THEN ThrowError(s, "RangeError")
+     ELSE CanvasPutPath(s, this, CanvasMove(drawn, PathMapped(matrix, <<x, y>>)))
+Path2D_new(s, this, a) ==
+  LET pieces == IF a[1] = Absent THEN <<>> ELSE IF a[1].type = "string" THEN PathPieces(PathParse(a[1].value)) ELSE Slots(s, a[1]).pieces IN Ok(SetSlots(s, this, [pieces |-> pieces]), this)
+Path2D_addPath(s, this, a) ==
+  LET matrix == MatrixOfInit(a[2])
+      added == PathMappedAll(matrix, Slots(s, a[1]).pieces)
+      \* The path goes on in a new subpath at its last point.
+      joined == Slots(s, this).pieces \o added
+  IN IF matrix = Absent THEN ThrowTypeError(s) ELSE IF Slots(s, a[1]).pieces = <<>> \/ ~CanvasIsFinite(matrix) THEN Ok(s, Undefined) ELSE CanvasPutPath(s, this, CanvasMove(joined, CanvasLast(joined)))
+CanvasGiven(s, this, a) ==
+  LET isGiven == IF a = <<>> THEN FALSE ELSE IF a[1] = Absent THEN FALSE ELSE IF a[1].type = "object" THEN WebIs(s, a[1], "Path2D") ELSE FALSE IN
+  IF isGiven THEN [pieces |-> PathMappedAll(CanvasPen(s, this).matrix, Slots(s, a[1]).pieces), rest |-> Tail(a)] ELSE [pieces |-> Slots(s, this).pieces, rest |-> a]
+CanvasIsEvenOdd(rest, i) == rest[i].value = N("evenodd")
+CanvasDrawPath_beginPath(s, this, a) == CanvasPutPath(s, this, <<>>)
+CanvasDrawPath_fill(s, this, a) == LET given == CanvasGiven(s, this, a) IN CanvasFilled(s, this, given.pieces, CanvasIsEvenOdd(given.rest, 1))
+CanvasDrawPath_stroke(s, this, a) == CanvasStroked(s, this, CanvasGiven(s, this, a).pieces)
+CanvasDrawPath_clip(s, this, a) ==
+  LET given == CanvasGiven(s, this, a)
+      pen == CanvasPen(s, this)
+  IN CanvasKeep(s, this, "clips", Append(pen.clips, CanvasFillShape(given.pieces, CanvasIsEvenOdd(given.rest, 1))))
+CanvasDrawPath_isPointInPath(s, this, a) ==
+  LET given == CanvasGiven(s, this, a)
+      rest == given.rest
+  IN Ok(s, Bool(IF CanvasAreFinite(SubSeq(rest, 1, 2)) THEN CanvasHolds(CanvasFillShape(given.pieces, CanvasIsEvenOdd(rest, 3)), <<rest[1].value, rest[2].value>>) ELSE FALSE))
+CanvasDrawPath_isPointInStroke(s, this, a) ==
+  LET given == CanvasGiven(s, this, a)
+      rest == given.rest
+      pen == CanvasPen(s, this)
+  IN Ok(s, Bool(IF CanvasAreFinite(SubSeq(rest, 1, 2)) /\ ~CanvasIsFlat(pen.matrix) THEN CanvasHolds(CanvasStrokeShape(given.pieces, CanvasStyleOf(pen), pen.matrix), <<rest[1].value, rest[2].value>>) ELSE FALSE))
+CanvasUserInterface_drawFocusIfNeeded(s, this, a) ==
+  LET given == CanvasGiven(s, this, a)
+      element == given.rest[1]
+      pen == CanvasPen(s, this)
+      style == [CanvasStyleOf(CanvasPenStart) EXCEPT !.width = NumFromInt(2)]
+      ring == [k |-> "color", color |-> CssColorOf(N("rgb"), <<PosZero, NumFromInt(95), NumFromInt(204)>>, OneNum)]
+      isFocused == WebIsInclusiveAncestor(s, Slots(s, this).canvas, element) /\ WebFocusedOf(s, element) = element
+  IN IF isFocused /\ ~CanvasIsFlat(pen.matrix) THEN CanvasPainted(s, this, CanvasStrokeShape(given.pieces, style, MatrixIdentity), ring) ELSE Ok(s, Undefined)
+JpegQuants(bytes, at, end, acc) ==
+  LET isWide == bytes[at] >= 16
+      size == IF isWide THEN 128 ELSE 64
+  IN IF at >= end THEN acc
+     ELSE JpegQuants(bytes, at + 1 + size, end, (bytes[at] % 16 :> [k \in 1..64 |-> IF isWide THEN ImageBig(bytes, at + 2 * k - 1, 2) ELSE bytes[at + k]] \o <<>>) @@ acc)
+JpegCodes(bytes, at, end, acc) ==
+  LET counts == SubSeq(bytes, at + 1, at + 16)
+      Step(rows, count) ==
+        LET first == IF rows.list = <<>> THEN 0 ELSE 2 * (rows.list[Len(rows.list)].first + Len(rows.list[Len(rows.list)].symbols)) IN
+        [at |-> rows.at + count, list |-> Append(rows.list, [first |-> first, symbols |-> SubSeq(bytes, rows.at, rows.at + count - 1)])]
+      rows == WebFold(Step, [at |-> at + 17, list |-> <<>>], counts)
+  IN IF at >= end THEN acc ELSE JpegCodes(bytes, rows.at, end, (bytes[at] :> rows.list) @@ acc)
+JpegHead(bytes, at, j) ==
+  LET marker == bytes[at + 1]
+      end == at + 2 + ImageBig(bytes, at + 2, 2)
+      Part(k) == LET i == at + 7 + 3 * k IN [id |-> bytes[i], wide |-> bytes[i + 1] \div 16, high |-> bytes[i + 1] % 16, quant |-> bytes[i + 2]]
+      Picked(k) == LET i == at + 3 + 2 * k IN [id |-> bytes[i], direct |-> bytes[i + 1] \div 16, other |-> bytes[i + 1] % 16]
+  IN IF at + 3 > Len(bytes) THEN j ELSE IF end > Len(bytes) \/ bytes[at] # 255 THEN j
+     ELSE CASE marker = 255 -> JpegHead(bytes, at + 1, j)
+            [] marker = 219 -> JpegHead(bytes, end, [j EXCEPT !.quants = JpegQuants(bytes, at + 4, end, @)])
+            [] marker = 196 -> JpegHead(bytes, end, [j EXCEPT !.codes = JpegCodes(bytes, at + 4, end, @)])
+            [] marker = 221 -> JpegHead(bytes, end, [j EXCEPT !.every = ImageBig(bytes, at + 4, 2)])
+            [] marker \in {192, 193, 194} -> JpegHead(bytes, end, [j EXCEPT !.frame = [isProgressive |-> marker = 194, height |-> ImageBig(bytes, at + 5, 2), width |-> ImageBig(bytes, at + 7, 2), parts |-> [k \in 1..bytes[at + 9] |-> Part(k)] \o <<>>]])
+            [] marker = 218 -> [j EXCEPT !.scan = [k \in 1..bytes[at + 4] |-> Picked(k)] \o <<>>, !.at = end]
+            [] OTHER -> JpegHead(bytes, end, j)
+JpegRuns(bytes, at, open, acc) ==
+  LET isMark == bytes[at] = 255
+      next == IF at < Len(bytes) THEN bytes[at + 1] ELSE 217
+  IN IF at > Len(bytes) THEN Append(acc, ChunkValues(open)) ELSE IF ~isMark THEN JpegRuns(bytes, at + 1, ChunkAppend(open, bytes[at]), acc)
+     ELSE IF next = 0 THEN JpegRuns(bytes, at + 2, ChunkAppend(open, 255), acc) ELSE IF next \in 208..215 THEN JpegRuns(bytes, at + 2, NoChunks, Append(acc, ChunkValues(open))) ELSE Append(acc, ChunkValues(open))
+JpegBits(data, at, count) ==
+  LET first == at \div 8
+      Octet(i) == IF first + i <= Len(data) THEN data[first + i] ELSE 0
+  IN ((65536 * Octet(1) + 256 * Octet(2) + Octet(3)) \div (2 ^ (24 - (at % 8) - count))) % (2 ^ count)
+JpegSymbol(data, at, rows, size, value) ==
+  LET next == 2 * value + JpegBits(data, at, 1)
+      row == rows[size]
+  IN IF size > 16 THEN [v |-> 0, at |-> at] ELSE IF next - row.first \in 0..(Len(row.symbols) - 1) THEN [v |-> row.symbols[next - row.first + 1], at |-> at + 1] ELSE JpegSymbol(data, at + 1, rows, size + 1, next)
+JpegValue(data, at, size) == IF size = 0 THEN 0 ELSE LET n == JpegBits(data, at, size) IN IF n < 2 ^ (size - 1) THEN (n - 2 ^ size) + 1 ELSE n
+JpegOthers(data, at, rows, k, acc) ==
+  LET symbol == JpegSymbol(data, at, rows, 1, 0)
+      size == symbol.v % 16
+      place == k + symbol.v \div 16
+  IN IF k > 63 THEN [at |-> at, list |-> acc] ELSE IF symbol.v = 0 THEN [at |-> symbol.at, list |-> acc] ELSE IF size = 0 THEN JpegOthers(data, symbol.at, rows, place + 1, acc)
+     ELSE JpegOthers(data, symbol.at + size, rows, place + 1, IF place > 63 THEN acc ELSE Append(acc, <<place, JpegValue(data, symbol.at, size)>>))
+JpegPass(v) ==
+  LET a == (v[3] + v[7]) * 4433
+      two == a - v[7] * 15137
+      three == a + v[3] * 6270
+      sum == (v[1] + v[5]) * 8192
+      gap == (v[1] - v[5]) * 8192
+      e0 == sum + three
+      e3 == sum - three
+      e1 == gap + two
+      e2 == gap - two
+      z5 == (v[8] + v[4] + v[6] + v[2]) * 9633
+      z1 == 0 - (v[8] + v[2]) * 7373
+      z2 == 0 - (v[6] + v[4]) * 20995
+      z3 == z5 - (v[8] + v[4]) * 16069
+      z4 == z5 - (v[6] + v[2]) * 3196
+      o0 == v[8] * 2446 + z1 + z3
+      o1 == v[6] * 16819 + z2 + z4
+      o2 == v[4] * 25172 + z2 + z3
+      o3 == v[2] * 12299 + z1 + z4
+  IN <<e0 + o3, e1 + o2, e2 + o1, e3 + o0, e3 - o0, e2 - o1, e1 - o2, e0 - o3>>
+JpegHeld(n) == IF n < 0 THEN 0 ELSE IF n > 255 THEN 255 ELSE n
+JpegBlock(direct, others, quant) ==
+  LET flat == JpegHeld((direct * quant[1] * 4 + 16) \div 32 + 128)
+      places == {others[i][1] : i \in DOMAIN others}
+      natural == [n \in 1..64 |-> 0]
+      filled == WebFold(LAMBDA block, one : [block EXCEPT ![JpegZigzag[one[1] + 1] + 1] = one[2] * quant[one[1] + 1]], [natural \o <<>> EXCEPT ![1] = direct * quant[1]], others)
+      Column(x) ==
+        LET v == [y \in 1..8 |-> filled[8 * y - 8 + x]] \o <<>>
+            pass == JpegPass(v)
+        IN IF \A y \in 2..8 : v[y] = 0 THEN Repeat(4 * v[1], 8) \o <<>> ELSE [y \in 1..8 |-> (pass[y] + 1024) \div 2048] \o <<>>
+      columns == [x \in 1..8 |-> Column(x)] \o <<>>
+      Row(y) == LET pass == JpegPass([x \in 1..8 |-> columns[x][y]] \o <<>>) IN [x \in 1..8 |-> JpegHeld((pass[x] + 131072) \div 262144 + 128)] \o <<>>
+  IN IF places = {} THEN Repeat(flat, 64) \o <<>> ELSE FoldLeftSeq([y \in 1..8 |-> Row(y)] \o <<>>)
+JpegUnits(j, runs, order, d, unit, count) ==
+  LET isFresh == j.every # 0 /\ unit > 0 /\ (IF j.every = 0 THEN FALSE ELSE unit % j.every = 0)
+      start == IF isFresh THEN [d EXCEPT !.run = @ + 1, !.at = 0, !.before = [k \in DOMAIN @ |-> 0] \o <<>>] ELSE d
+      data == IF start.run > Len(runs) THEN <<>> ELSE runs[start.run]
+      Block(acc, k) ==
+        LET picked == j.scan[k]
+            part == CHOOSE one \in Range(j.frame.parts) : one.id = picked.id
+            size == JpegSymbol(data, acc.at, j.codes[picked.direct], 1, 0)
+            direct == acc.before[k] + JpegValue(data, size.at, size.v)
+            others == JpegOthers(data, size.at + size.v, j.codes[16 + picked.other], 1, <<>>)
+        IN [acc EXCEPT !.at = others.at, !.before[k] = direct, !.blocks[k] = ChunkAppend(@, JpegBlock(direct, others.list, j.quants[part.quant]))]
+  IN IF ChunkLen(d.blocks[1]) >= 0 /\ unit = count THEN d ELSE JpegUnits(j, runs, order, WebFold(Block, start, order), unit + 1, count)
+JpegSegments(bytes, at, kind, acc) ==
+  IF at + 3 > Len(bytes) THEN acc ELSE IF bytes[at] # 255 \/ bytes[at + 1] = 218 THEN acc
+  ELSE LET size == ImageBig(bytes, at + 2, 2) IN IF size < 2 THEN acc ELSE JpegSegments(bytes, at + 2 + size, kind, IF bytes[at + 1] = kind THEN Append(acc, SubSeq(bytes, at + 4, IntegerMin(Len(bytes), at + 1 + size))) ELSE acc)
+JpegPicture(bytes) ==
+  LET j == JpegHead(bytes, 3, JpegStart)
+      frame == j.frame
+      parts == IF frame.isProgressive THEN frame.parts ELSE [k \in DOMAIN j.scan |-> CHOOSE one \in Range(frame.parts) : one.id = j.scan[k].id] \o <<>>
+      count == Len(parts)
+      wide == IF count = 1 THEN 1 ELSE CHOOSE n \in {parts[k].wide : k \in 1..count} : \A k \in 1..count : parts[k].wide <= n
+      high == IF count = 1 THEN 1 ELSE CHOOSE n \in {parts[k].high : k \in 1..count} : \A k \in 1..count : parts[k].high <= n
+      Wide(k) == IF count = 1 THEN 1 ELSE parts[k].wide
+      High(k) == IF count = 1 THEN 1 ELSE parts[k].high
+      across == (frame.width + 8 * wide - 1) \div (8 * wide)
+      down == (frame.height + 8 * high - 1) \div (8 * high)
+      order == FoldLeftSeq([k \in 1..count |-> Repeat(k, Wide(k) * High(k)) \o <<>>] \o <<>>)
+      read == JpegUnits(j, JpegRuns(bytes, j.at, NoChunks, <<>>), order, [run |-> 1, at |-> 0, before |-> Repeat(0, count) \o <<>>, blocks |-> Repeat(NoChunks, count) \o <<>>], 0, across * down)
+      one == [parts EXCEPT ![1].wide = 1, ![1].high = 1]
+      blocks == IF frame.isProgressive THEN JpegProgressed(bytes, IF count = 1 THEN [frame EXCEPT !.parts = one] ELSE frame, [wide |-> wide, high |-> high, across |-> across, down |-> down], JpegScans(bytes, j, <<>>))
+                ELSE [k \in 1..count |-> ChunkValues(read.blocks[k])] \o <<>>
+      \* A sample of a part, whose sides are held at the part's own size.
+      Sample(k, x, y) ==
+        LET column == IntegerMax(0, IntegerMin((frame.width * Wide(k) + wide - 1) \div wide - 1, x))
+            row == IntegerMax(0, IntegerMin(8 * down * High(k) - 1, y))
+            unit == (row \div (8 * High(k))) * across + column \div (8 * Wide(k))
+            place == ((row \div 8) % High(k)) * Wide(k) + ((column \div 8) % Wide(k))
+        IN blocks[k][unit * Wide(k) * High(k) + place + 1][(row % 8) * 8 + (column % 8) + 1]
+      Part(k, x, y) ==
+        LET column == x \div 2
+            row == y \div 2
+            size == (frame.width * Wide(k) + wide - 1) \div wide
+            aside == IF x % 2 = 0 THEN column - 1 ELSE column + 1
+            isEnd == aside < 0 \/ aside >= size
+            Sum(i) == 3 * Sample(k, i, row) + Sample(k, i, IF y % 2 = 0 THEN row - 1 ELSE row + 1)
+        IN CASE Wide(k) = wide /\ High(k) = high -> Sample(k, x, y)
+             [] 2 * Wide(k) = wide /\ High(k) = high -> IF isEnd THEN Sample(k, column, y) ELSE (3 * Sample(k, column, y) + Sample(k, aside, y) + 1 + (x % 2)) \div 4
+             [] 2 * Wide(k) = wide /\ 2 * High(k) = high -> (3 * Sum(column) + Sum(IF isEnd THEN column ELSE aside) + 8 - (x % 2)) \div 16
+             [] OTHER -> Sample(k, (x * Wide(k)) \div wide, (y * High(k)) \div high)
+      adobe == JpegSegments(bytes, 3, 238, <<>>)
+      way == IF adobe = <<>> THEN 1 ELSE IF FetchStarts(adobe[1], N("Adobe")) /\ Len(adobe[1]) >= 12 THEN adobe[1][12] ELSE 1
+      Pixel(x, y) ==
+        LET light == Part(1, x, y)
+            blue == Part(2, x, y) - 128
+            red == Part(3, x, y) - 128
+        IN IF count = 1 THEN <<light, light, light, 255>> ELSE IF count = 3 /\ way = 0 THEN <<light, blue + 128, red + 128, 255>>
+           ELSE <<JpegHeld(light + (91881 * red + 32768) \div 65536), JpegHeld(light + (32768 - 22554 * blue - 46802 * red) \div 65536), JpegHeld(light + (116130 * blue + 32768) \div 65536), 255>>
+      profile == ConcatMap(SelectSeq(JpegSegments(bytes, 3, 226, <<>>), LAMBDA segment : FetchStarts(segment, N("ICC_PROFILE"))), LAMBDA segment : WebFrom(segment, 15))
+      isProfiled == IF profile = <<>> THEN FALSE ELSE count = 3 /\ IccSpace(profile) = N("RGB ") /\ ~IccIsPlain(profile)
+      \* How little of each ink a pixel has, as the files of Adobe's programs have it.
+      Inks(x, y) == LET color == Pixel(x, y) IN IF way = 2 THEN <<255 - color[1], 255 - color[2], 255 - color[3], Part(4, x, y)>> ELSE <<Part(1, x, y), Part(2, x, y), Part(3, x, y), Part(4, x, y)>>
+      inks == [i \in 1..(frame.width * frame.height) |-> Inks((i - 1) % frame.width, (i - 1) \div frame.width)] \o <<>>
+  IN IF frame = Absent \/ j.scan = Absent THEN WebStopWhere("a canvas with a JPEG image of another coding")
+     ELSE IF count \notin {1, 3, 4} THEN Absent
+     ELSE IF count = 4 THEN IF profile # <<>> /\ IccSpace(profile) = N("CMYK") THEN IccPicture(profile, frame.width, frame.height, [i \in DOMAIN inks |-> <<[k \in 1..4 |-> 255 - inks[i][k]] \o <<>>, 255>>] \o <<>>, 255)
+                            ELSE PictureOf(frame.width, frame.height, FoldLeftSeq([i \in DOMAIN inks |-> LET ink == inks[i] IN <<(ink[1] * ink[4] + 127) \div 255, (ink[2] * ink[4] + 127) \div 255, (ink[3] * ink[4] + 127) \div 255, 255>>] \o <<>>))
+     ELSE IF isProfiled THEN IccPicture(profile, frame.width, frame.height, [i \in 1..(frame.width * frame.height) |-> <<SubSeq(Pixel((i - 1) % frame.width, (i - 1) \div frame.width), 1, 3), 255>>] \o <<>>, 255)
+     ELSE PictureOf(frame.width, frame.height, FoldLeftSeq([i \in 1..(frame.width * frame.height) |-> Pixel((i - 1) % frame.width, (i - 1) \div frame.width)] \o <<>>))
+JpegDecode(bytes) == PictureTurned(JpegPicture(bytes), JpegTurn(bytes, 3))
+JpegTurn(bytes, at) ==
+  LET marker == bytes[at + 1]
+      isExif == marker = 225 /\ (IF at + 9 <= Len(bytes) THEN SubSeq(bytes, at + 4, at + 9) = <<69, 120, 105, 102, 0, 0>> ELSE FALSE)
+  IN IF at + 9 > Len(bytes) THEN 1 ELSE IF marker \in 192..195 \cup {218} THEN 1 ELSE IF isExif THEN ImageTags(bytes, at + 10, ImageNoTags).turn ELSE JpegTurn(bytes, at + 2 + ImageBig(bytes, at + 2, 2))
+CanvasWhole(n) ==
+  LET most == NumFromInt(100000000) IN
+  IF NumIsNaN(n) THEN 0 ELSE IF NumLess(most, n) THEN 100000000 ELSE IF NumLess(n, NumNeg(most)) THEN CanvasLeast ELSE NumToInt(n)
+CanvasFloor(n) == IF NumIsFinite(n) THEN CanvasWhole(MathFloor(n)) ELSE CanvasWhole(n)
+CanvasCeil(n) == IF NumIsFinite(n) THEN CanvasWhole(MathCeil(n)) ELSE CanvasWhole(n)
+CanvasMeet(one, other) ==
+  LET left == IntegerMax(one[1], other[1])
+      top == IntegerMax(one[2], other[2])
+      width == IntegerMin(one[1] + one[3], other[1] + other[3]) - left
+      height == IntegerMin(one[2] + one[4], other[2] + other[4]) - top
+  IN IF width <= 0 \/ height <= 0 THEN Absent ELSE <<left, top, width, height>>
+CanvasEdge(from, to) ==
+  LET run == NumDiv(NumSub(to[1], from[1]), NumSub(to[2], from[2])) IN
+  IF NumLess(from[2], to[2]) THEN [top |-> from[2], bottom |-> to[2], x |-> from[1], run |-> run, way |-> 1]
+  ELSE [top |-> to[2], bottom |-> from[2], x |-> to[1], run |-> run, way |-> -1]
+CanvasShape(outlines, isEvenOdd) ==
+  LET Around(points) == [i \in DOMAIN points |-> <<points[i], points[(i % Len(points)) + 1]>>] \o <<>>
+      pairs == ConcatMap(outlines, Around)
+      sloped == SelectSeq(pairs, LAMBDA pair : ~NumEqual(pair[1][2], pair[2][2]))
+      box == PathBoxOf([i \in DOMAIN sloped |-> sloped[i][1]] \o [i \in DOMAIN sloped |-> sloped[i][2]])
+      left == CanvasFloor(box[1])
+      top == CanvasFloor(box[2])
+  IN IF sloped = <<>> THEN [edges |-> <<>>, isEvenOdd |-> isEvenOdd, box |-> Absent]
+     ELSE [edges |-> [i \in DOMAIN sloped |-> CanvasEdge(sloped[i][1], sloped[i][2])] \o <<>>, isEvenOdd |-> isEvenOdd,
+           box |-> <<left, top, IntegerMax(1, CanvasCeil(box[3]) - left), IntegerMax(1, CanvasCeil(box[4]) - top)>>]
+CanvasFillShape(pieces, isEvenOdd) == LET subpaths == PathSubpaths(pieces) IN CanvasShape([i \in DOMAIN subpaths |-> subpaths[i].points] \o <<>>, isEvenOdd)
+CanvasCorners(x, y, w, h) == LET right == NumAdd(x, w) low == NumAdd(y, h) IN <<<<x, y>>, <<right, y>>, <<right, low>>, <<x, low>>>>
+CanvasBoxShape(matrix, x, y, w, h) == LET corners == CanvasCorners(x, y, w, h) IN CanvasShape(<<[i \in 1..4 |-> PathMapped(matrix, corners[i])]>>, FALSE)
+CanvasPut(list, one) ==
+  LET n == Len(list) IN
+  IF n = 0 THEN <<one>> ELSE IF ~NumLess(one[1], list[n][1]) THEN Append(list, one)
+  ELSE LET i == CHOOSE k \in 1..n : NumLess(one[1], list[k][1]) /\ \A before \in 1..(k - 1) : ~NumLess(one[1], list[before][1]) IN SubSeq(list, 1, i - 1) \o <<one>> \o SubSeq(list, i, n)
+CanvasSpans(shape, y) ==
+  LET met == SelectSeq(shape.edges, LAMBDA edge : ~NumLess(y, edge.top) /\ NumLess(y, edge.bottom))
+      sorted == WebFold(CanvasPut, <<>>, [i \in DOMAIN met |-> <<NumAdd(met[i].x, NumMul(met[i].run, NumSub(y, met[i].top))), met[i].way>>] \o <<>>)
+      IsIn(count) == IF shape.isEvenOdd THEN count % 2 # 0 ELSE count # 0
+      Step(acc, one) ==
+        LET count == acc.count + one[2] IN
+        [count |-> count, from |-> IF IsIn(acc.count) THEN acc.from ELSE one[1], list |-> IF IsIn(acc.count) /\ ~IsIn(count) THEN Append(acc.list, <<acc.from, one[1]>>) ELSE acc.list]
+  IN WebFold(Step, [count |-> 0, from |-> PosZero, list |-> <<>>], sorted).list
+CanvasShare(spans, x) ==
+  LET from == NumFromInt(x)
+      to == NumFromInt(x + 1)
+      One(sum, span) ==
+        LET start == MathMax2(from, span[1])
+            end == MathMin2(to, span[2])
+        IN IF NumLess(start, end) THEN NumAdd(sum, NumSub(end, start)) ELSE sum
+  IN IF spans = <<>> THEN 0 ELSE NumToInt(MathRound(NumMul(WebFold(One, PosZero, spans), NumFromInt(64))))
+CanvasRow(shape, y, left, width) ==
+  LET lines == [k \in 1..4 |-> CanvasSpans(shape, NumAdd(NumFromInt(y), CanvasLines[k]))] \o <<>>
+      isEven == lines[1] = lines[2] /\ lines[2] = lines[3] /\ lines[3] = lines[4]
+      One(x) == IF isEven THEN 4 * CanvasShare(lines[1], x) ELSE CanvasShare(lines[1], x) + CanvasShare(lines[2], x) + CanvasShare(lines[3], x) + CanvasShare(lines[4], x)
+  IN [i \in 1..width |-> One(left + i - 1)] \o <<>>
+CanvasCover(shape, box) ==
+  LET met == IF shape.box = Absent THEN Absent ELSE CanvasMeet(shape.box, box)
+      none == Repeat(0, box[3]) \o <<>>
+  IN IF met = Absent THEN Repeat(0, box[3] * box[4]) \o <<>>
+     ELSE FoldLeftSeq([row \in 1..box[4] |-> LET y == box[2] + row - 1 IN IF y \in met[2]..(met[2] + met[4] - 1) THEN CanvasRow(shape, y, box[1], box[3]) ELSE none] \o <<>>)
+CanvasRuns(subpath) ==
+  LET points == subpath.points
+      n == Len(points)
+      long == SelectSeq([i \in 1..(IF subpath.isClosed THEN n ELSE n - 1) |-> <<points[i], points[(i % n) + 1], i \in subpath.smooth>>] \o <<>>, LAMBDA one : one[1] # one[2])
+  IN [i \in DOMAIN long |-> [a |-> long[i][1], b |-> long[i][2], u |-> PathUnitOf(long[i]), isSmooth |-> long[i][3]]] \o <<>>
+CanvasDashed(edges, dashes, k, left, open, acc) ==
+  LET edge == edges[1]
+      length == PathDistance(edge.a, edge.b)
+      isOn == k % 2 = 1
+      next == (k % Len(dashes)) + 1
+      cut == PathMix(edge.a, edge.b, NumDiv(left, length))
+      run == IF NumIsZero(left) /\ open # <<>> THEN open ELSE Append(open, [edge EXCEPT !.b = cut])
+  IN CASE edges = <<>> -> IF open = <<>> THEN acc ELSE Append(acc, open)
+       [] NumLess(left, length) -> CanvasDashed(<<[edge EXCEPT !.a = cut, !.isSmooth = FALSE]>> \o Tail(edges), dashes, next, dashes[next], <<>>, IF isOn THEN Append(acc, run) ELSE acc)
+       [] OTHER -> CanvasDashed(Tail(edges), dashes, k, NumSub(left, length), IF isOn THEN Append(open, edge) ELSE <<>>, acc)
+CanvasMoved(p, u, along, aside) == <<NumAdd(NumAdd(p[1], NumMul(u[1], along)), NumMul(u[2], aside)), NumSub(NumAdd(p[2], NumMul(u[2], along)), NumMul(u[1], aside))>>
+CanvasFan(c, start, angle, step) ==
+  LET count == IntegerMax(1, IntegerMin(128, CanvasCeil(NumDiv(NumAbs(angle), step))))
+      At(i) ==
+        LET turn == NumDiv(NumMul(angle, NumFromInt(i)), NumFromInt(count))
+            cosine == MathCos(turn)
+            sine == MathSin(turn)
+        IN <<NumAdd(c[1], NumSub(NumMul(start[1], cosine), NumMul(start[2], sine))), NumAdd(c[2], NumAdd(NumMul(start[1], sine), NumMul(start[2], cosine)))>>
+  IN [i \in 1..(count + 1) |-> At(i - 1)] \o <<>>
+CanvasOutlines(edges, isClosed, style, step) ==
+  LET n == Len(edges)
+      half == NumMul(style.width, PathHalf)
+      Extra(isEnd) == IF isEnd /\ ~isClosed /\ style.cap = "square" THEN half ELSE PosZero
+      Box(i) ==
+        LET edge == edges[i]
+            before == NumNeg(Extra(i = 1))
+            after == Extra(i = n)
+        IN <<CanvasMoved(edge.a, edge.u, before, half), CanvasMoved(edge.b, edge.u, after, half), CanvasMoved(edge.b, edge.u, after, NumNeg(half)), CanvasMoved(edge.a, edge.u, before, NumNeg(half))>>
+      Cap(p, u) == CanvasFan(p, PathMinus(CanvasMoved(p, u, PosZero, half), p), MatrixPi, step)
+      Join(one, other) ==
+        LET turn == PathCross(one.u, other.u)
+            along == PathDot(one.u, other.u)
+            angle == MathAtan2(NumAbs(turn), along)
+            aside == IF NumLess(PosZero, turn) THEN half ELSE NumNeg(half)
+            c == one.b
+            a == CanvasMoved(c, one.u, PosZero, aside)
+            b == CanvasMoved(c, other.u, PosZero, aside)
+            join == IF other.isSmooth THEN "round" ELSE style.join
+            ratio == NumDiv(OneNum, MathSqrt(NumMul(NumAdd(OneNum, along), PathHalf)))
+            middle == PathMinus(PathMix(a, b, PathHalf), c)
+            tip == PathAdd(c, PathTimes(middle, NumDiv(NumMul(half, ratio), MathHypot(middle))))
+        IN CASE NumIsZero(turn) /\ NumLess(PosZero, along) -> <<>>
+             [] join = "round" -> <<<<c>> \o CanvasFan(c, PathMinus(a, c), IF NumLess(PosZero, turn) THEN angle ELSE NumNeg(angle), step)>>
+             [] NumIsZero(turn) -> <<>>
+             [] join = "miter" /\ ~NumLess(style.miter, ratio) -> <<<<c, a, tip, b>>>>
+             [] OTHER -> <<<<c, a, b>>>>
+      joins == ConcatMap([i \in 1..(IF isClosed THEN n ELSE n - 1) |-> i] \o <<>>, LAMBDA i : Join(edges[i], edges[(i % n) + 1]))
+      caps == IF isClosed \/ style.cap # "round" THEN <<>> ELSE <<Cap(edges[1].a, PathTimes(edges[1].u, NumNeg(OneNum))), Cap(edges[n].b, edges[n].u)>>
+  IN [i \in 1..n |-> Box(i)] \o joins \o caps
+CanvasStrokeShape(pieces, style, matrix) ==
+  LET inverse == MatrixInverse(matrix)
+      m == matrix.m
+      scale == MathMax2(MathHypot(<<m[1], m[2]>>), MathHypot(<<m[5], m[6]>>))
+      step == MathSqrt(NumDiv(StrToNum(N("0.4")), MathMax2(OneNum, NumMul(NumMul(style.width, PathHalf), scale))))
+      subpaths == PathSubpaths(pieces)
+      total == WebFold(NumAdd, PosZero, style.dashes)
+      offset == NumSub(style.offset, NumMul(total, MathFloor(NumDiv(style.offset, total))))
+      first == PathDashStart(style.dashes, 1, offset)
+      Outlined(subpath) ==
+        LET edges == CanvasRuns([subpath EXCEPT !.points = [i \in DOMAIN @ |-> PathMapped(inverse, @[i])] \o <<>>])
+            dashed == CanvasDashed(edges, style.dashes, first.k, first.left, <<>>, <<>>)
+        IN CASE edges = <<>> -> <<>> [] NumIsZero(total) -> CanvasOutlines(edges, subpath.isClosed, style, step)
+             [] OTHER -> ConcatMap(dashed, LAMBDA run : CanvasOutlines(run, FALSE, style, step))
+      Turned(outline) ==
+        LET points == [i \in DOMAIN outline |-> PathMapped(matrix, outline[i])] \o <<>>
+            area == WebFold(NumAdd, PosZero, [i \in DOMAIN points |-> PathCross(PathMinus(points[i], points[1]), PathMinus(points[(i % Len(points)) + 1], points[1]))])
+        IN IF NumLess(area, PosZero) THEN Reverse(points) ELSE points
+      outlines == ConcatMap(subpaths, Outlined)
+  IN IF CanvasIsFlat(matrix) THEN CanvasShape(<<>>, FALSE) ELSE CanvasShape([i \in DOMAIN outlines |-> Turned(outlines[i])] \o <<>>, FALSE)
+CanvasIsFlat(matrix) == LET m == matrix.m area == NumSub(NumMul(m[1], m[6]), NumMul(m[2], m[5])) IN NumIsZero(area) \/ ~NumIsFinite(area)
+CanvasHolds(shape, p) ==
+  \/ \E y \in {p[2], NumSub(p[2], PathSlack), NumAdd(p[2], PathSlack)} : LET spans == CanvasSpans(shape, y) IN \E i \in DOMAIN spans : ~NumLess(p[1], NumSub(spans[i][1], PathSlack)) /\ ~NumLess(NumAdd(spans[i][2], PathSlack), p[1])
+  \/ \E i \in DOMAIN shape.edges : LET edge == shape.edges[i] end == NumAdd(edge.x, NumMul(edge.run, NumSub(edge.bottom, edge.top))) IN ~NumLess(PathSlack, PathNear(p, <<edge.x, edge.top>>, <<end, edge.bottom>>))
+CanvasLast(pieces) == LET points == pieces[Len(pieces)].points IN points[Len(points)]
+CanvasPiece(pieces, kind, points) == Append(pieces, [kind |-> kind, from |-> IF pieces = <<>> THEN points[1] ELSE CanvasLast(pieces), points |-> points, i |-> 1])
+CanvasMove(pieces, p) == CanvasPiece(pieces, "move", <<p>>)
+CanvasLine(pieces, p) == IF pieces = <<>> THEN CanvasMove(pieces, p) ELSE CanvasPiece(pieces, "line", <<p>>)
+CanvasBegun(pieces, p) == IF pieces = <<>> THEN CanvasMove(pieces, p) ELSE pieces
+CanvasStartOf(pieces) == LET i == CHOOSE k \in DOMAIN pieces : pieces[k].kind = "move" /\ \A later \in (k + 1)..Len(pieces) : pieces[later].kind # "move" IN pieces[i].points[1]
+CanvasClose(pieces) ==
+  IF pieces = <<>> THEN pieces ELSE IF pieces[Len(pieces)].kind \in {"move", "close"} THEN pieces ELSE CanvasPiece(pieces, "close", <<CanvasStartOf(pieces)>>)
+CanvasArc(pieces, matrix, x, y, radiusX, radiusY, rotation, start, end, isReversed) ==
+  LET full == NumMul(NumFromInt(2), MatrixPi)
+      apart == IF isReversed THEN NumSub(start, end) ELSE NumSub(end, start)
+      rest == NumSub(apart, NumMul(full, MathFloor(NumDiv(apart, full))))
+      \* Different angles of the same point go all the way round, as in every browser.
+      size == IF ~NumLess(apart, full) \/ (NumIsZero(rest) /\ ~NumIsZero(apart)) THEN full ELSE rest
+      sweep == IF isReversed THEN NumNeg(size) ELSE size
+      \* An angle too large to add a turn to.
+      begin == IF NumLess(NumMul(full, full), NumAbs(start)) THEN MathAtan2(MathSin(start), MathCos(start)) ELSE start
+      cosine == MathCos(rotation)
+      sine == MathSin(rotation)
+      At(angle) ==
+        LET along == NumMul(radiusX, MathCos(angle)) aside == NumMul(radiusY, MathSin(angle)) IN
+        <<NumAdd(x, NumSub(NumMul(cosine, along), NumMul(sine, aside))), NumAdd(y, NumAdd(NumMul(sine, along), NumMul(cosine, aside)))>>
+      from == At(start)
+      led == CanvasLine(pieces, PathMapped(matrix, from))
+      curves == PathMappedAll(matrix, PathSpan(<<x, y>>, <<radiusX, radiusY>>, cosine, sine, begin, sweep, from, At(NumAdd(begin, sweep)), 1))
+  IN IF NumIsZero(size) \/ (NumIsZero(radiusX) /\ NumIsZero(radiusY)) THEN CanvasLine(led, PathMapped(matrix, At(end))) ELSE led \o curves
+PictureOf(width, height, octets) == [k |-> "octets", width |-> width, height |-> height, block |-> BlockStore(ZeroBlock(Len(octets)), 0, octets), space |-> N("srgb")]
+PictureSample(row, i, bits) ==
+  LET place == (i - 1) * bits
+      octet == row[place \div 8 + 1]
+  IN CASE bits = 8 -> octet [] bits = 16 -> 256 * row[2 * i - 1] + row[2 * i] [] OTHER -> (octet \div (2 ^ (8 - bits - (place % 8)))) % (2 ^ bits)
+PictureTurned(picture, turn) ==
+  LET wide == picture.width
+      high == picture.height
+      From(x, y) ==
+        CASE turn = 2 -> <<wide - 1 - x, y>> [] turn = 3 -> <<wide - 1 - x, high - 1 - y>> [] turn = 4 -> <<x, high - 1 - y>> [] turn = 5 -> <<y, x>>
+          [] turn = 6 -> <<y, high - 1 - x>> [] turn = 7 -> <<wide - 1 - y, high - 1 - x>> [] turn = 8 -> <<wide - 1 - y, x>> [] OTHER -> <<x, y>>
+      width == IF turn \in 5..8 THEN high ELSE wide
+      height == IF turn \in 5..8 THEN wide ELSE high
+      size == IF picture.k = "halves" THEN 8 ELSE 4
+      At(i) == LET p == From(i % width, i \div width) IN BlockBytes(picture.block, size * (p[2] * wide + p[1]), size)
+  IN IF turn \notin 2..8 THEN picture ELSE [PictureOf(width, height, FoldLeftSeq([i \in 1..(width * height) |-> At(i - 1)] \o <<>>)) EXCEPT !.k = picture.k]
+PngChunks(bytes, at, acc) ==
+  LET size == ImageBig(bytes, at + 1, 3) IN
+  IF at + 11 > Len(bytes) \/ (IF at + 11 > Len(bytes) THEN TRUE ELSE bytes[at] # 0 \/ at + 11 + size > Len(bytes)) THEN acc
+  ELSE PngChunks(bytes, at + 12 + size, Append(acc, [name |-> SubSeq(bytes, at + 4, at + 7), data |-> SubSeq(bytes, at + 8, at + 7 + size)]))
+PngPaeth(a, b, c) ==
+  LET Size(n) == IF n < 0 THEN 0 - n ELSE n
+      p == a + b - c
+      one == Size(p - a)
+      two == Size(p - b)
+      three == Size(p - c)
+  IN IF one <= two /\ one <= three THEN a ELSE IF two <= three THEN b ELSE c
+PngUnfiltered(kind, raw, prior, step, i, acc) ==
+  LET left == IF i <= step THEN 0 ELSE acc[i - step]
+      up == prior[i]
+      corner == IF i <= step THEN 0 ELSE prior[i - step]
+      guess == CASE kind = 1 -> left [] kind = 3 -> (left + up) \div 2 [] OTHER -> PngPaeth(left, up, corner)
+  IN IF i > Len(raw) THEN acc ELSE PngUnfiltered(kind, raw, prior, step, i + 1, Append(acc, (raw[i] + guess) % 256))
+PngRows(bytes, at, size, step, count, prior, acc) ==
+  LET raw == SubSeq(bytes, at + 1, at + size)
+      kind == bytes[at]
+      row == CASE kind = 0 -> raw [] kind = 2 -> [i \in 1..size |-> (raw[i] + prior[i]) % 256] \o <<>> [] OTHER -> PngUnfiltered(kind, raw, prior, step, 1, <<>>)
+  IN IF count = 0 THEN acc ELSE IF at + size > Len(bytes) THEN acc ELSE PngRows(bytes, at + size + 1, size, step, count - 1, row, Append(acc, row))
+PngDecode(bytes) ==
+  LET chunks == PngChunks(bytes, 9, <<>>)
+      Data(name) == LET found == SelectSeq(chunks, LAMBDA chunk : chunk.name = name) IN IF found = <<>> THEN <<>> ELSE found[1].data
+      head == Data(N("IHDR"))
+      width == ImageBig(head, 2, 3)
+      height == ImageBig(head, 6, 3)
+      bits == head[9]
+      kind == head[10]
+      samples == CASE kind = 2 -> 3 [] kind = 4 -> 2 [] kind = 6 -> 4 [] OTHER -> 1
+      step == IntegerMax(1, (samples * bits) \div 8)
+      packed == FoldLeftSeq([i \in DOMAIN chunks |-> IF chunks[i].name = N("IDAT") THEN chunks[i].data ELSE <<>>] \o <<>>)
+      raw == FontUnpacked("deflate", packed)
+      palette == Data(N("PLTE"))
+      clear == Data(N("tRNS"))
+      Pixel(row, x) ==
+        LET first == (x - 1) * samples
+            Value(k) == PictureSample(row, first + k, bits)
+            Gray(n) == IF bits >= 8 THEN n ELSE (n * 255) \div (2 ^ bits - 1)
+            Exact(k) == IF bits = 16 THEN <<row[2 * (first + k) - 1], row[2 * (first + k)]>> ELSE <<0, Value(k)>>
+            full == IF bits = 16 THEN 65535 ELSE 255
+            isClear == clear # <<>> /\ (IF clear = <<>> THEN FALSE ELSE \A k \in 1..samples : Exact(k) = SubSeq(clear, 2 * k - 1, 2 * k))
+            entry == Value(1)
+        IN CASE kind = 0 -> LET gray == Gray(entry) IN <<gray, gray, gray, IF isClear THEN 0 ELSE full>>
+             [] kind = 2 -> <<Value(1), Value(2), Value(3), IF isClear THEN 0 ELSE full>>
+             [] kind = 3 -> IF 3 * entry + 3 > Len(palette) THEN <<0, 0, 0, 255>> ELSE SubSeq(palette, 3 * entry + 1, 3 * entry + 3) \o <<IF entry < Len(clear) THEN clear[entry + 1] ELSE 255>>
+             [] kind = 4 -> LET gray == Value(1) IN <<gray, gray, gray, Value(2)>>
+             [] OTHER -> <<Value(1), Value(2), Value(3), Value(4)>>
+      Size(columns) == (columns * samples * bits + 7) \div 8
+      Read(at, columns, rows) == PngRows(raw, at, Size(columns), step, rows, Repeat(0, Size(columns)), <<>>)
+      rows == Read(1, width, height)
+      Row(row) == FoldLeftSeq([x \in 1..width |-> Pixel(row, x)] \o <<>>)
+      Extent(size, first, by) == (size - first + by - 1) \div by
+      Take(acc, pass) ==
+        LET columns == Extent(width, pass[1], pass[3])
+            count == Extent(height, pass[2], pass[4])
+        IN IF columns = 0 \/ count = 0 THEN [acc EXCEPT !.lists = Append(@, <<>>)] ELSE [at |-> acc.at + count * (Size(columns) + 1), lists |-> Append(acc.lists, Read(acc.at, columns, count))]
+      passes == WebFold(Take, [at |-> 1, lists |-> <<>>], PngPasses).lists
+      Woven(x, y) ==
+        LET k == CHOOSE i \in 1..7 : LET pass == PngPasses[i] IN x >= pass[1] /\ y >= pass[2] /\ (x - pass[1]) % pass[3] = 0 /\ (y - pass[2]) % pass[4] = 0
+                                          /\ \A before \in 1..(i - 1) : LET other == PngPasses[before] IN x < other[1] \/ y < other[2] \/ (x - other[1]) % other[3] # 0 \/ (y - other[2]) % other[4] # 0
+            pass == PngPasses[k]
+        IN Pixel(passes[k][(y - pass[2]) \div pass[4] + 1], (x - pass[1]) \div pass[3] + 1)
+      Made(values) ==
+        LET Half(n) == NumericToRawBytes("float16", Num(NumDiv(NumFromInt(n), NumFromInt(65535))), TRUE)
+            packing == Data(N("iCCP"))
+            mark == WebFirstOf(packing, {0}, 1)
+            profile == IF packing = <<>> \/ Data(N("cICP")) # <<>> \/ kind \in {0, 4} THEN <<>> ELSE FontUnpacked("deflate", WebFrom(packing, mark + 2))
+            isProfiled == IF profile \in {<<>>, Absent} THEN FALSE ELSE IccSpace(profile) = N("RGB ") /\ ~IccIsPlain(profile)
+            pixels == [i \in 1..(Len(values) \div 4) |-> <<SubSeq(values, 4 * i - 3, 4 * i - 1), values[4 * i]>>] \o <<>>
+        IN IF isProfiled THEN IccPicture(profile, width, height, pixels, IF bits = 16 THEN 65535 ELSE 255) ELSE
+        [IF bits = 16 THEN [PictureOf(width, height, FoldLeftSeq([i \in DOMAIN values |-> Half(values[i])] \o <<>>)) EXCEPT !.k = "halves"] ELSE PictureOf(width, height, values)
+           EXCEPT !.space = LET code == Data(N("cICP")) IN IF code \in DOMAIN PngSpaces THEN PngSpaces[code] ELSE @]
+  IN IF Len(head) # 13 THEN Absent ELSE IF raw = Absent THEN Absent
+     ELSE IF head[13] = 1 THEN Made(FoldLeftSeq([i \in 1..(width * height) |-> Woven((i - 1) % width, (i - 1) \div width)] \o <<>>))
+     ELSE IF Len(rows) < height THEN Absent ELSE Made(FoldLeftSeq([y \in 1..height |-> Row(rows[y])] \o <<>>))
+PngEncode(picture) ==
+  LET Word(n) == <<n \div 16777216, (n \div 65536) % 256, (n \div 256) % 256, n % 256>>
+      Chunk(name, data) == LET crc == PackCrc(PackHeap(name \o data), 1, 65535, 65535) IN Word(Len(data)) \o name \o data \o <<crc[1] \div 256, crc[1] % 256, crc[2] \div 256, crc[2] % 256>>
+      size == (picture.bits \div 2) * picture.width
+      raw == FoldLeftSeq([y \in 1..picture.height |-> <<0>> \o SubSeq(picture.octets, (y - 1) * size + 1, y * size)] \o <<>>)
+      profile == IF picture.space = N("srgb") THEN Chunk(N("sRGB"), <<0>>) ELSE Chunk(N("cICP"), CHOOSE code \in DOMAIN PngSpaces : PngSpaces[code] = picture.space)
+  IN <<137, 80, 78, 71, 13, 10, 26, 10>> \o Chunk(N("IHDR"), Word(picture.width) \o Word(picture.height) \o <<picture.bits, 6, 0, 0, 0>>) \o profile \o Chunk(N("IDAT"), PackAll("deflate", raw)) \o Chunk(N("IEND"), <<>>)
+GifBlocks(bytes, at, acc) == IF at > Len(bytes) THEN [at |-> at, data |-> acc] ELSE IF bytes[at] = 0 THEN [at |-> at + 1, data |-> acc] ELSE GifBlocks(bytes, at + bytes[at] + 1, acc \o FetchAt(bytes, at + 1, bytes[at]))
+GifTable(flags) == IF flags >= 128 THEN 3 * 2 ^ ((flags % 8) + 1) ELSE 0
+GifUnpacked(data, at, size, least, table, last, out, count) ==
+  LET code == PackBits(data, at, size)
+      free == 2 ^ least + 2
+      isKnown == code < free + Len(table)
+      string == IF code < 2 ^ least THEN <<code>> ELSE IF isKnown THEN table[code - free + 1] ELSE Append(last, last[1])
+      grown == IF last = <<>> \/ Len(table) + free > 4095 THEN table ELSE Append(table, Append(last, string[1]))
+      wider == IF Len(grown) + free = 2 ^ size /\ size < 12 THEN size + 1 ELSE size
+  IN IF ChunkLen(out) >= count \/ at + size > 8 * Len(data) \/ code = 2 ^ least + 1 THEN ChunkValues(out)
+     ELSE IF code = 2 ^ least THEN GifUnpacked(data, at + size, least + 1, least, <<>>, <<>>, out, count)
+     ELSE IF code > free + Len(table) \/ (~isKnown /\ last = <<>>) THEN ChunkValues(out)
+     ELSE GifUnpacked(data, at + size, wider, least, grown, string, WebFold(ChunkAppend, out, string), count)
+GifFrame(bytes, at, colors, clear) ==
+  LET kind == bytes[at]
+      isControl == kind = 33 /\ bytes[at + 1] = 249
+      flags == bytes[at + 9]
+      own == GifTable(flags)
+      wide == ImageLittle(bytes, at + 5, 2)
+      high == ImageLittle(bytes, at + 7, 2)
+      start == at + 10 + own
+      least == bytes[start]
+  IN IF at + 1 > Len(bytes) THEN Absent
+     ELSE IF kind = 33 THEN GifFrame(bytes, GifBlocks(bytes, at + 2, <<>>).at, colors, IF ~isControl THEN clear ELSE IF bytes[at + 3] % 2 = 1 THEN bytes[at + 6] ELSE -1)
+     ELSE IF kind # 44 THEN Absent
+     ELSE [left |-> ImageLittle(bytes, at + 1, 2), top |-> ImageLittle(bytes, at + 3, 2), width |-> wide, height |-> high, isWoven |-> (flags \div 64) % 2 = 1, clear |-> clear,
+           colors |-> IF own = 0 THEN colors ELSE SubSeq(bytes, at + 10, at + 9 + own),
+           list |-> GifUnpacked(GifBlocks(bytes, start + 1, <<>>).data, 0, least + 1, least, <<>>, <<>>, NoChunks, wide * high)]
+GifDecode(bytes) ==
+  LET width == ImageLittle(bytes, 7, 2)
+      height == ImageLittle(bytes, 9, 2)
+      table == GifTable(bytes[11])
+      frame == GifFrame(bytes, 14 + table, SubSeq(bytes, 14, 13 + table), -1)
+      Rows(first, by) == IntegerMax(0, (frame.height - first + by - 1) \div by)
+      Line(y) == IF ~frame.isWoven THEN y ELSE CASE y % 8 = 0 -> y \div 8 [] y % 8 = 4 -> Rows(0, 8) + y \div 8 [] y % 4 = 2 -> Rows(0, 8) + Rows(4, 8) + y \div 4 [] OTHER -> Rows(0, 8) + Rows(4, 8) + Rows(2, 4) + y \div 2
+      Pixel(x, y) ==
+        LET place == Line(y) * frame.width + x + 1
+            entry == IF x \in 0..(frame.width - 1) /\ y \in 0..(frame.height - 1) /\ place <= Len(frame.list) THEN frame.list[place] ELSE -1
+        IN IF entry < 0 \/ entry = frame.clear THEN <<0, 0, 0, 0>> ELSE IF 3 * entry + 3 > Len(frame.colors) THEN <<0, 0, 0, 0>> ELSE SubSeq(frame.colors, 3 * entry + 1, 3 * entry + 3) \o <<255>>
+  IN IF frame = Absent THEN Absent ELSE PictureOf(width, height, FoldLeftSeq([i \in 1..(width * height) |-> Pixel(((i - 1) % width) - frame.left, (i - 1) \div width - frame.top)] \o <<>>))
+PictureDecode(bytes) ==
+  CASE FetchStarts(bytes, <<137, 80, 78, 71>>) -> PngDecode(bytes)
+    [] FetchStarts(bytes, N("GIF8")) -> GifDecode(bytes)
+    [] FetchStarts(bytes, <<255, 216, 255>>) -> JpegDecode(bytes)
+    [] OTHER -> WebStopWhere("a canvas with an image of this format")
+CanvasScaled(p, n) == IF n = OneNum THEN p ELSE <<NumMul(p[1], n), NumMul(p[2], n), NumMul(p[3], n), NumMul(p[4], n)>>
+CanvasSum(p, q) == <<NumAdd(p[1], q[1]), NumAdd(p[2], q[2]), NumAdd(p[3], q[3]), NumAdd(p[4], q[4])>>
+CanvasRounded(p) ==
+  LET One(n, most) == IF n = PosZero \/ (n = OneNum /\ most = OneNum) THEN n ELSE NumDiv(MathRound(NumMul(MathMin2(most, MathMax2(PosZero, n)), CanvasByte)), CanvasByte)
+  IN <<One(p[1], p[4]), One(p[2], p[4]), One(p[3], p[4]), One(p[4], OneNum)>>
+CanvasMultiplied(c, alpha) == <<NumMul(c[1], alpha), NumMul(c[2], alpha), NumMul(c[3], alpha), alpha>>
+CanvasStraight(p) == IF NumIsZero(p[4]) THEN <<PosZero, PosZero, PosZero>> ELSE IF p[4] = OneNum THEN <<p[1], p[2], p[3]>> ELSE <<NumDiv(p[1], p[4]), NumDiv(p[2], p[4]), NumDiv(p[3], p[4])>>
+CanvasSpaced(p, from, to) == IF from = to THEN p ELSE LET color == CssConverted(CssColorOf(from, CanvasStraight(p), p[4]), to) IN CanvasMultiplied(color.c, p[4])
+CanvasOctet(n) == NumToInt(MathRound(NumMul(MathMin2(OneNum, MathMax2(PosZero, n)), CanvasByte)))
+CanvasOctets(p) == LET c == CanvasStraight(p) IN <<CanvasOctet(c[1]), CanvasOctet(c[2]), CanvasOctet(c[3]), CanvasOctet(p[4])>>
+CanvasMixed(way, source, back) ==
+  LET left == NumSub(OneNum, source[4])
+      open == NumSub(OneNum, back[4])
+      Of(a, b) == CanvasSum(CanvasScaled(source, a), CanvasScaled(back, b))
+      sum == CanvasSum(source, back)
+      blended == CssBlended(way, CanvasStraight(back), CanvasStraight(source))
+      both == NumMul(source[4], back[4])
+  IN CASE way = N("source-over") -> IF source[4] = OneNum THEN source ELSE Of(OneNum, left)
+       [] way = N("copy") -> source
+       [] way = N("clear") -> CanvasNone
+       [] way = N("source-in") -> CanvasScaled(source, back[4])
+       [] way = N("source-out") -> CanvasScaled(source, open)
+       [] way = N("source-atop") -> Of(back[4], left)
+       [] way = N("destination-over") -> Of(open, OneNum)
+       [] way = N("destination-in") -> CanvasScaled(back, source[4])
+       [] way = N("destination-out") -> CanvasScaled(back, left)
+       [] way = N("destination-atop") -> Of(open, source[4])
+       [] way = N("xor") -> Of(open, left)
+       [] way = N("lighter") -> <<MathMin2(OneNum, sum[1]), MathMin2(OneNum, sum[2]), MathMin2(OneNum, sum[3]), MathMin2(OneNum, sum[4])>>
+       [] OTHER -> CanvasSum(Of(open, left), <<NumMul(both, blended[1]), NumMul(both, blended[2]), NumMul(both, blended[3]), both>>)
+CanvasStopAt(stops, at) ==
+  LET n == Len(stops)
+      passed == SelectSeq(stops, LAMBDA stop : ~NumLess(at, stop.at))
+      i == Len(passed)
+      one == stops[i]
+      other == stops[i + 1]
+      share == NumDiv(NumSub(at, one.at), NumSub(other.at, one.at))
+      Mix(a, b) == NumAdd(a, NumMul(NumSub(b, a), share))
+  IN IF n = 0 THEN CanvasNone ELSE IF i = 0 THEN CanvasMultiplied(stops[1].c, stops[1].alpha) ELSE IF i = n THEN CanvasMultiplied(stops[n].c, stops[n].alpha)
+     ELSE CanvasMultiplied(<<Mix(one.c[1], other.c[1]), Mix(one.c[2], other.c[2]), Mix(one.c[3], other.c[3])>>, Mix(one.alpha, other.alpha))
+CanvasGradientAt(paint, p) ==
+  LET d == PathMinus(paint.to, paint.from)
+      q == PathMinus(p, paint.from)
+      grow == NumSub(paint.end, paint.start)
+      \* The greatest w for which the circle at w passes through the point and has a radius of at least 0.
+      a == NumSub(PathDot(d, d), NumMul(grow, grow))
+      b == NumAdd(PathDot(q, d), NumMul(paint.start, grow))
+      c == NumSub(PathDot(q, q), NumMul(paint.start, paint.start))
+      disc == NumSub(NumMul(b, b), NumMul(a, c))
+      root == MathSqrt(disc)
+      Fits(w) == ~NumLess(NumAdd(paint.start, NumMul(w, grow)), PosZero)
+      isLine == NumLess(NumAbs(a), StrToNum(N("1e-9")))
+      one == NumDiv(NumAdd(b, root), a)
+      other == NumDiv(NumSub(b, root), a)
+      line == NumDiv(c, NumMul(NumFromInt(2), b))
+      full == NumMul(NumFromInt(2), MatrixPi)
+      turn == NumDiv(NumSub(MathAtan2(q[2], q[1]), paint.start), full)
+  IN CASE paint.k = "linear" -> IF d = PathOrigin THEN Absent ELSE NumDiv(PathDot(q, d), PathDot(d, d))
+       [] paint.k = "conic" -> NumSub(turn, MathFloor(turn))
+       [] NumIsZero(d[1]) /\ NumIsZero(d[2]) /\ NumIsZero(grow) -> Absent
+       [] isLine -> IF NumIsZero(b) THEN Absent ELSE IF Fits(line) THEN line ELSE Absent
+       [] NumLess(disc, PosZero) -> Absent
+       [] OTHER -> LET high == MathMax2(one, other) low == MathMin2(one, other) IN IF Fits(high) THEN high ELSE IF Fits(low) THEN low ELSE Absent
+CanvasPlace(n) ==
+  LET near == MathRound(n)
+      low == MathFloor(n)
+  IN IF NumLess(NumAbs(NumSub(n, near)), StrToNum(N("1e-6"))) THEN [i |-> CanvasWhole(near), part |-> PosZero] ELSE [i |-> CanvasWhole(low), part |-> NumSub(n, low)]
+CanvasWrap(i, size) == LET rest == i % size IN IF rest < 0 THEN rest + size ELSE rest
+CanvasPixels(image, box, space) ==
+  LET Row(y) ==
+        LET bytes == BlockBytes(image.block, 4 * ((box[2] + y - 1) * image.width + box[1]), 4 * box[3])
+            One(x) ==
+              LET at == 4 * x - 4
+                  alpha == NumDiv(NumFromInt(bytes[at + 4]), CanvasByte)
+              IN IF bytes[at + 4] = 0 THEN CanvasNone ELSE CanvasMultiplied(<<NumDiv(NumFromInt(bytes[at + 1]), CanvasByte), NumDiv(NumFromInt(bytes[at + 2]), CanvasByte), NumDiv(NumFromInt(bytes[at + 3]), CanvasByte)>>, alpha)
+        IN [x \in 1..box[3] |-> CanvasSpaced(One(x), image.space, space)] \o <<>>
+      drawn == CanvasRendered(image, box)
+      Half(y) ==
+        LET bytes == BlockBytes(image.block, 8 * ((box[2] + y - 1) * image.width + box[1]), 8 * box[3])
+            Channel(x, i) == RawBytesToNumeric("float16", SubSeq(bytes, 8 * x + 2 * i - 9, 8 * x + 2 * i - 8), TRUE).value
+        IN [x \in 1..box[3] |-> CanvasSpaced(CanvasMultiplied(<<Channel(x, 1), Channel(x, 2), Channel(x, 3)>>, Channel(x, 4)), image.space, space)] \o <<>>
+  IN IF image.k = "octets" THEN FoldLeftSeq([y \in 1..box[4] |-> Row(y)] \o <<>>) ELSE IF image.k = "halves" THEN FoldLeftSeq([y \in 1..box[4] |-> Half(y)] \o <<>>)
+     ELSE IF image.k = "vector" THEN WebStopWhere("a canvas with a vector image") ELSE IF image.k = "frame" THEN WebStopWhere("a canvas with a frame of a video") ELSE IF image.space = space THEN drawn ELSE [i \in DOMAIN drawn |-> CanvasSpaced(drawn[i], image.space, space)] \o <<>>
+CanvasSampled(paint, texels, box, p, isSmooth) ==
+  LET size == <<paint.image.width, paint.image.height>>
+      frame == paint.frame
+      Pick(x, axis) ==
+        LET low == CanvasFloor(frame[axis])
+            high == CanvasCeil(frame[axis + 2]) - 1
+        IN IF paint.repeats[axis] THEN CanvasWrap(x, size[axis]) ELSE IntegerMax(IntegerMax(0, low), IntegerMin(IntegerMin(size[axis] - 1, high), x))
+      At(x, y) == texels[(Pick(y, 2) - box[2]) * box[3] + Pick(x, 1) - box[1] + 1]
+      Outside(axis) == ~paint.repeats[axis] /\ (NumLess(p[axis], frame[axis]) \/ ~NumLess(p[axis], frame[axis + 2]))
+      x == CanvasPlace(NumSub(p[1], PathHalf))
+      y == CanvasPlace(NumSub(p[2], PathHalf))
+      Mix(one, other, part) == IF part = PosZero THEN one ELSE CanvasSum(CanvasScaled(one, NumSub(OneNum, part)), CanvasScaled(other, part))
+  IN IF paint.isCut /\ (Outside(1) \/ Outside(2)) THEN CanvasNone
+     ELSE IF ~isSmooth THEN At(CanvasCeil(p[1]) - 1, CanvasCeil(p[2]) - 1)
+     ELSE Mix(Mix(At(x.i, y.i), At(x.i + 1, y.i), x.part), Mix(At(x.i, y.i + 1), At(x.i + 1, y.i + 1), x.part), y.part)
+CanvasNeeded(paint, box) ==
+  LET corners == CanvasCorners(NumFromInt(box[1]), NumFromInt(box[2]), NumFromInt(box[3]), NumFromInt(box[4]))
+      reach == PathBoxOf([i \in 1..4 |-> PathMapped(paint.inverse, corners[i])])
+      size == <<paint.image.width, paint.image.height>>
+      frame == paint.frame
+      Span(axis) ==
+        LET from == IF paint.repeats[axis] THEN reach[axis] ELSE MathMin2(MathMax2(reach[axis], frame[axis]), NumSub(frame[axis + 2], PathHalf))
+            to == IF paint.repeats[axis] THEN reach[axis + 2] ELSE MathMax2(MathMin2(reach[axis + 2], frame[axis + 2]), frame[axis])
+            low == CanvasFloor(from) - 1
+            high == CanvasCeil(to) + 1
+        IN IF paint.repeats[axis] /\ (low < 0 \/ high > size[axis]) THEN <<0, size[axis]>> ELSE LET start == IntegerMax(0, low) IN <<start, IntegerMin(size[axis], high) - start>>
+      across == Span(1)
+      down == Span(2)
+  IN <<across[1], down[1], across[2], down[2]>>
+CanvasBare(op, box, space) ==
+  LET cover == CanvasCover(op.shape, box)
+      paint == op.paint
+      seen == CanvasNeeded(paint, box)
+      texels == IF paint.k = "image" THEN CanvasPixels(paint.image, seen, space) ELSE <<>>
+      Center(i) == <<NumAdd(NumFromInt(box[1] + ((i - 1) % box[3])), PathHalf), NumAdd(NumFromInt(box[2] + (i - 1) \div box[3]), PathHalf)>>
+      Paint(i) ==
+        IF paint.k = "color" THEN paint.c ELSE
+        LET p == PathMapped(paint.inverse, Center(i))
+            at == CanvasGradientAt(paint, p)
+        IN IF paint.k = "image" THEN CanvasSampled(paint, texels, seen, p, op.isSmooth) ELSE IF at = Absent THEN CanvasNone ELSE CanvasStopAt(paint.stops, at)
+      Share(i) == IF cover[i] = 256 THEN op.alpha ELSE NumMul(op.alpha, NumDiv(NumFromInt(cover[i]), NumFromInt(256)))
+  IN [i \in DOMAIN cover |-> IF cover[i] = 0 THEN CanvasNone ELSE CanvasScaled(Paint(i), Share(i))] \o <<>>
+CanvasRadius(deviation) == IF NumIsZero(deviation) THEN 0 ELSE IntegerMin(300, CanvasCeil(NumMul(deviation, NumFromInt(3))))
+CanvasGrown(box, radius) == <<box[1] - radius, box[2] - radius, box[3] + 2 * radius, box[4] + 2 * radius>>
+CanvasBlurred(pixels, box, deviation) ==
+  LET radius == CanvasRadius(deviation)
+      width == box[3] + 2 * radius
+      span == NumMul(NumFromInt(2), NumMul(deviation, deviation))
+      raw == [k \in 1..(2 * radius + 1) |-> LET x == NumFromInt(k - 1 - radius) IN MathExp(NumNeg(NumDiv(NumMul(x, x), span)))] \o <<>>
+      total == WebFold(NumAdd, PosZero, raw)
+      weights == [k \in DOMAIN raw |-> NumDiv(raw[k], total)] \o <<>>
+      Gathered(At(_)) == WebFold(LAMBDA sum, k : LET p == At(k - 1) IN IF p = CanvasNone THEN sum ELSE CanvasSum(sum, CanvasScaled(p, weights[k])), CanvasNone, [k \in DOMAIN weights |-> k])
+      rows == [i \in 1..(box[3] * (box[4] + 2 * radius)) |-> LET first == ((i - 1) \div box[3]) * width + ((i - 1) % box[3]) + 1 IN Gathered(LAMBDA k : pixels[first + k])] \o <<>>
+  IN IF radius = 0 THEN pixels ELSE [i \in 1..(box[3] * box[4]) |-> Gathered(LAMBDA k : rows[i + k * box[3]])] \o <<>>
+CanvasRecolored(m, p) ==
+  LET c == CanvasStraight(p) \o <<p[4]>>
+      Row(i) == WebFold(LAMBDA sum, k : NumAdd(sum, NumMul(m[5 * i - 5 + k], c[k])), m[5 * i], <<1, 2, 3, 4>>)
+      Held(n) == MathMin2(OneNum, MathMax2(PosZero, n))
+  IN CanvasMultiplied(<<Held(Row(1)), Held(Row(2)), Held(Row(3))>>, Held(Row(4)))
+CanvasStage(op, i, box, space) ==
+  LET filter == op.filters[i]
+      before == CanvasStage(op, i - 1, box, space)
+      wide == CanvasGrown(box, CanvasRadius(filter.deviation))
+      shaded == CanvasCast(op, i - 1, box, filter, space)
+  IN IF i = 0 THEN CanvasBare(op, box, space)
+     ELSE CASE filter.k = "matrix" -> [k \in DOMAIN before |-> CanvasRecolored(filter.m, before[k])] \o <<>>
+            [] filter.k = "blur" -> CanvasBlurred(CanvasStage(op, i - 1, wide, space), box, filter.deviation)
+            [] OTHER -> [k \in DOMAIN before |-> CanvasMixed(N("source-over"), before[k], shaded[k])] \o <<>>
+CanvasCast(op, i, box, shadow, space) ==
+  LET from == <<box[1] - CanvasWhole(MathRound(shadow.x)), box[2] - CanvasWhole(MathRound(shadow.y)), box[3], box[4]>>
+      wide == CanvasGrown(from, CanvasRadius(shadow.deviation))
+      image == CanvasBlurred(CanvasStage(op, i, wide, space), from, shadow.deviation)
+  IN [k \in DOMAIN image |-> CanvasScaled(shadow.c, image[k][4])] \o <<>>
+CanvasReach(shape, filters, shadow) ==
+  LET Shifted(box, by) == <<box[1] + CanvasWhole(MathRound(by.x)), box[2] + CanvasWhole(MathRound(by.y)), box[3], box[4]>>
+      Join(one, other) ==
+        LET left == IntegerMin(one[1], other[1])
+            top == IntegerMin(one[2], other[2])
+        IN <<left, top, IntegerMax(one[1] + one[3], other[1] + other[3]) - left, IntegerMax(one[2] + one[4], other[2] + other[4]) - top>>
+      Cast(box, by) == Join(box, CanvasGrown(Shifted(box, by), CanvasRadius(by.deviation)))
+      Step(box, filter) == CASE filter.k = "blur" -> CanvasGrown(box, CanvasRadius(filter.deviation)) [] filter.k = "shadow" -> Cast(box, filter) [] OTHER -> box
+      box == WebFold(Step, shape.box, filters)
+  IN IF shape.box = Absent THEN Absent ELSE IF shadow = Absent THEN box ELSE Cast(box, shadow)
+CanvasClipped(clips, box) ==
+  LET covers == [i \in DOMAIN clips |-> CanvasCover(clips[i], box)] \o <<>> IN
+  IF clips = <<>> THEN Absent ELSE [k \in 1..(box[3] * box[4]) |-> WebFold(LAMBDA share, cover : IF cover[k] = 256 THEN share ELSE IF cover[k] = 0 THEN PosZero ELSE NumMul(share, NumDiv(NumFromInt(cover[k]), NumFromInt(256))), OneNum, covers)] \o <<>>
+CanvasLaid(pixels, source, way, clip, isRounded) ==
+  LET One(i) ==
+        LET back == pixels[i]
+            mixed == CanvasMixed(way, source[i], back)
+            share == IF clip = Absent THEN OneNum ELSE clip[i]
+            result == IF share = OneNum THEN mixed ELSE CanvasSum(CanvasScaled(mixed, share), CanvasScaled(back, NumSub(OneNum, share)))
+        IN IF NumIsZero(share) \/ (source[i] = CanvasNone /\ way \notin CanvasWides) THEN back ELSE IF isRounded THEN CanvasRounded(result) ELSE result
+  IN [i \in DOMAIN pixels |-> One(i)] \o <<>>
+CanvasDrawn(pixels, op, box, space, isRounded) ==
+  LET met == IF op.k = "put" THEN CanvasMeet(op.box, box) ELSE IF op.k = "erase" THEN IF op.shape.box = Absent THEN Absent ELSE CanvasMeet(op.shape.box, box) ELSE IF op.reach = Absent THEN Absent ELSE CanvasMeet(op.reach, box)
+      isWide == op.k = "draw" /\ (IF op.k = "draw" THEN op.way \in CanvasWides ELSE FALSE)
+      clip == CanvasClipped(op.clips, box)
+      count == Len(op.filters)
+      source == CanvasStage(op, count, box, space)
+      shaded == IF op.shadow = Absent \/ op.way = N("copy") THEN pixels ELSE CanvasLaid(pixels, CanvasCast(op, count, box, op.shadow, space), op.way, clip, isRounded)
+      cover == CanvasCover(op.shape, box)
+      Erased(i) ==
+        LET share == NumMul(IF clip = Absent THEN OneNum ELSE clip[i], NumDiv(NumFromInt(cover[i]), NumFromInt(256)))
+            result == CanvasScaled(pixels[i], NumSub(OneNum, share))
+        IN IF NumIsZero(share) THEN pixels[i] ELSE IF share = OneNum THEN CanvasNone ELSE IF isRounded THEN CanvasRounded(result) ELSE result
+      given == CanvasPixels(op.image, <<met[1] - op.box[1] + op.from[1], met[2] - op.box[2] + op.from[2], met[3], met[4]>>, space)
+      Copied(i) ==
+        LET x == box[1] + ((i - 1) % box[3])
+            y == box[2] + (i - 1) \div box[3]
+            p == given[(y - met[2]) * met[3] + x - met[1] + 1]
+        IN IF x \in met[1]..(met[1] + met[3] - 1) /\ y \in met[2]..(met[2] + met[4] - 1) THEN IF isRounded THEN CanvasRounded(p) ELSE p ELSE pixels[i]
+  IN CASE met = Absent /\ ~isWide -> pixels
+       [] op.k = "put" -> [i \in DOMAIN pixels |-> Copied(i)] \o <<>>
+       [] op.k = "erase" -> [i \in DOMAIN pixels |-> Erased(i)] \o <<>>
+       [] OTHER -> CanvasLaid(shaded, source, op.way, clip, isRounded)
+CanvasRendered(image, box) ==
+  LET start == Repeat(IF image.isOpaque THEN <<PosZero, PosZero, PosZero, OneNum>> ELSE CanvasNone, box[3] * box[4]) \o <<>>
+      Filled(pixels) == IF image.isOpaque THEN [i \in DOMAIN pixels |-> [pixels[i] EXCEPT ![4] = OneNum]] \o <<>> ELSE pixels
+  IN WebFold(LAMBDA pixels, op : Filled(CanvasDrawn(pixels, op, box, image.space, image.isRounded)), start, image.ops)
+CanvasRead(image, box) ==
+  LET met == CanvasMeet(box, <<0, 0, image.width, image.height>>)
+      pixels == CanvasPixels(image, met, image.space)
+      One(i) ==
+        LET x == box[1] + ((i - 1) % box[3])
+            y == box[2] + (i - 1) \div box[3]
+        IN IF x \in met[1]..(met[1] + met[3] - 1) /\ y \in met[2]..(met[2] + met[4] - 1) THEN pixels[(y - met[2]) * met[3] + x - met[1] + 1] ELSE CanvasNone
+  IN IF met = Absent THEN Repeat(CanvasNone, box[3] * box[4]) \o <<>> ELSE IF met = box THEN pixels ELSE [i \in 1..(box[3] * box[4]) |-> One(i)] \o <<>>
+IccTag(profile, name) ==
+  LET Entry(i) == 133 + 12 * (i - 1)
+      found == SelectSeq([i \in 1..ImageBig(profile, 130, 3) |-> i] \o <<>>, LAMBDA i : SubSeq(profile, Entry(i), Entry(i) + 3) = name)
+  IN IF Len(profile) < 144 THEN 0 ELSE IF found = <<>> THEN 0 ELSE ImageBig(profile, Entry(found[1]) + 5, 3) + 1
+IccShort(bytes, at) == bytes[at] * 256 + bytes[at + 1]
+IccNumber(profile, at) == NumAdd(NumFromInt(LET n == IccShort(profile, at) IN IF n > 32767 THEN n - 65536 ELSE n), NumDiv(NumFromInt(IccShort(profile, at + 2)), NumFromInt(65536)))
+IccCurved(profile, at, x) ==
+  LET count == ImageBig(profile, at + 9, 3)
+      kind == IccShort(profile, at + 8)
+      Given(i) == IccNumber(profile, at + 12 + 4 * i)
+      raised == NumExp(NumAdd(NumMul(Given(1), x), Given(2)), Given(0))
+      isAbove == IF kind \in {1, 2} THEN ~NumLess(NumAdd(NumMul(Given(1), x), Given(2)), PosZero) ELSE ~NumLess(x, Given(4))
+  IN IF SubSeq(profile, at, at + 3) = N("curv")
+     THEN IF count = 0 THEN x ELSE IF count = 1 THEN NumExp(x, NumDiv(NumFromInt(IccShort(profile, at + 12)), NumFromInt(256))) ELSE IccBetween(count, 65535, x, LAMBDA i : IccShort(profile, at + 12 + 2 * i))
+     ELSE CASE kind = 0 -> NumExp(x, Given(0))
+            [] kind = 1 -> IF isAbove THEN raised ELSE PosZero
+            [] kind = 2 -> IF isAbove THEN NumAdd(raised, Given(3)) ELSE Given(3)
+            [] kind = 3 -> IF isAbove THEN raised ELSE NumMul(Given(3), x)
+            [] OTHER -> IF isAbove THEN NumAdd(raised, Given(5)) ELSE NumAdd(NumMul(Given(3), x), Given(6))
+IccLooked(profile, at, c) ==
+  LET isShort == SubSeq(profile, at, at + 3) = N("mft2")
+      inputs == Len(c)
+      outputs == profile[at + 9]
+      grid == profile[at + 10]
+      before == IF isShort THEN IccShort(profile, at + 48) ELSE 256
+      after == IF isShort THEN IccShort(profile, at + 50) ELSE 256
+      size == IF isShort THEN 2 ELSE 1
+      most == IF isShort THEN 65535 ELSE 255
+      first == at + (IF isShort THEN 52 ELSE 48)
+      Read(i) == IF isShort THEN IccShort(profile, i) ELSE profile[i]
+      cube == first + size * before * inputs
+      last == cube + size * outputs * grid ^ inputs
+      p == [k \in 1..inputs |-> NumMul(IccBetween(before, most, c[k], LAMBDA i : Read(first + size * ((k - 1) * before + i))), NumFromInt(grid - 1))] \o <<>>
+      low == [k \in 1..inputs |-> IntegerMin(grid - 2, NumToInt(MathFloor(p[k])))] \o <<>>
+      \* The corners of the cell, as the bits of a number.
+      Corner(corner, output) ==
+        LET Bit(k) == (corner \div 2 ^ (k - 1)) % 2
+            place == WebFold(LAMBDA acc, k : acc * grid + low[k] + Bit(k), 0, [k \in 1..inputs |-> k])
+            share == WebFold(LAMBDA acc, k : LET part == NumSub(p[k], NumFromInt(low[k])) IN NumMul(acc, IF Bit(k) = 1 THEN part ELSE NumSub(OneNum, part)), OneNum, [k \in 1..inputs |-> k])
+        IN IF NumIsZero(share) THEN PosZero ELSE NumMul(share, NumDiv(NumFromInt(Read(cube + size * (place * outputs + output - 1))), NumFromInt(most)))
+      Mixed(output) == WebFold(LAMBDA acc, corner : NumAdd(acc, Corner(corner, output)), PosZero, [i \in 1..(2 ^ inputs) |-> i - 1])
+      values == [k \in 1..outputs |-> IccBetween(after, most, Mixed(k), LAMBDA i : Read(last + size * ((k - 1) * after + i)))] \o <<>>
+      Times(n, whole) == NumMul(n, NumFromInt(whole))
+      \* The 16 bits of a table reach a little above 100 and 127.
+      wide == IF isShort THEN NumDiv(NumFromInt(65535), NumFromInt(65280)) ELSE OneNum
+  IN IF SubSeq(profile, 21, 24) = N("Lab ")
+     THEN CssColorOf(N("lab"), <<NumMul(Times(values[1], 100), wide), NumSub(NumMul(Times(values[2], 255), wide), NumFromInt(128)), NumSub(NumMul(Times(values[3], 255), wide), NumFromInt(128))>>, OneNum)
+     ELSE WebStopWhere("a canvas with an image whose color profile has a table of XYZ")
+IccColor(profile, c) ==
+  LET table == IccTag(profile, N("A2B0"))
+      columns == <<IccTag(profile, N("rXYZ")), IccTag(profile, N("gXYZ")), IccTag(profile, N("bXYZ"))>>
+      curves == <<IccTag(profile, N("rTRC")), IccTag(profile, N("gTRC")), IccTag(profile, N("bTRC"))>>
+      linear == [k \in 1..3 |-> IccCurved(profile, curves[k], c[k])] \o <<>>
+      Sum(row) == NumAdd(NumAdd(NumMul(linear[1], IccNumber(profile, columns[1] + 8 + 4 * row)), NumMul(linear[2], IccNumber(profile, columns[2] + 8 + 4 * row))), NumMul(linear[3], IccNumber(profile, columns[3] + 8 + 4 * row)))
+      color == IF 0 \notin (Range(columns) \cup Range(curves)) THEN CssColorOf(N("xyz-d50"), <<Sum(0), Sum(1), Sum(2)>>, OneNum)
+               ELSE IF table = 0 THEN WebStopWhere("a canvas with an image whose color profile has neither curves nor a table")
+               ELSE IF SubSeq(profile, table, table + 3) \notin {N("mft1"), N("mft2")} THEN WebStopWhere("a canvas with an image whose color profile has a table of version 4") ELSE IccLooked(profile, table, c)
+  IN CssConverted(color, N("srgb")).c
+IccSpace(profile) == SubSeq(profile, 17, 20)
+IccIsPlain(profile) ==
+  LET Half == NumDiv(OneNum, NumFromInt(2))
+      Is(c) == LET other == IccColor(profile, c) IN \A k \in 1..3 : NumLess(NumAbs(NumSub(c[k], other[k])), NumDiv(OneNum, NumFromInt(300)))
+  IN IccSpace(profile) = N("RGB ") /\ Is(<<OneNum, PosZero, PosZero>>) /\ Is(<<PosZero, OneNum, PosZero>>) /\ Is(<<PosZero, PosZero, OneNum>>) /\ Is(<<Half, Half, Half>>) /\ Is(<<NumMul(Half, Half), Half, OneNum>>)
+IccPicture(profile, width, height, pixels, most) ==
+  LET Share(n) == NumDiv(NumFromInt(n), NumFromInt(most))
+      Half(n) == NumericToRawBytes("float16", Num(n), TRUE)
+      colors == [c \in {pixels[i][1] : i \in DOMAIN pixels} |-> LET color == IccColor(profile, [k \in DOMAIN c |-> Share(c[k])] \o <<>>) IN Half(color[1]) \o Half(color[2]) \o Half(color[3])] @@ <<>>
+  IN [PictureOf(width, height, FoldLeftSeq([i \in DOMAIN pixels |-> colors[pixels[i][1]] \o Half(Share(pixels[i][2]))] \o <<>>)) EXCEPT !.k = "halves"]
+JpegScanEnd(bytes, at) ==
+  IF at >= Len(bytes) THEN Len(bytes) + 1 ELSE IF bytes[at] = 255 /\ bytes[at + 1] \notin {0, 255} \cup (208..215) THEN at ELSE JpegScanEnd(bytes, at + 1)
+JpegScans(bytes, j, acc) ==
+  LET i == j.at - 3
+      scan == j @@ [band |-> [first |-> bytes[i], last |-> bytes[i + 1], high |-> bytes[i + 2] \div 16, low |-> bytes[i + 2] % 16]]
+      next == JpegHead(bytes, JpegScanEnd(bytes, j.at), [j EXCEPT !.scan = Absent])
+  IN IF j.scan = Absent THEN acc ELSE JpegScans(bytes, next, Append(acc, scan))
+JpegRefined(data, at, block, k, last, skip, step) ==
+  LET isSet == block[k + 1] # 0
+      grown == IF JpegBits(data, at, 1) = 0 THEN block ELSE [block EXCEPT ![k + 1] = IF @ < 0 THEN @ - step ELSE @ + step]
+  IN IF k > last THEN [at |-> at, k |-> k, block |-> block]
+     ELSE IF isSet THEN JpegRefined(data, at + 1, grown, k + 1, last, skip, step)
+     ELSE IF skip = 0 THEN [at |-> at, k |-> k, block |-> block] ELSE JpegRefined(data, at, block, k + 1, last, skip - 1, step)
+JpegBands(data, at, rows, band, k, block) ==
+  LET symbol == JpegSymbol(data, at, rows, 1, 0)
+      run == symbol.v \div 16
+      size == symbol.v % 16
+      rest == 2 ^ run + (IF run = 0 THEN 0 ELSE JpegBits(data, symbol.at, run))
+      place == k + run
+      value == JpegValue(data, symbol.at, size) * 2 ^ band.low
+  IN IF k > band.last THEN [at |-> at, rest |-> 0, block |-> block]
+     ELSE IF size = 0 THEN IF run < 15 THEN [at |-> symbol.at + run, rest |-> rest - 1, block |-> block] ELSE JpegBands(data, symbol.at, rows, band, k + 16, block)
+     ELSE JpegBands(data, symbol.at + size, rows, band, place + 1, IF place > 63 THEN block ELSE [block EXCEPT ![place + 1] = value])
+JpegBandsAgain(data, at, rows, band, k, block) ==
+  LET symbol == JpegSymbol(data, at, rows, 1, 0)
+      run == symbol.v \div 16
+      size == symbol.v % 16
+      step == 2 ^ band.low
+      rest == 2 ^ run + (IF run = 0 THEN 0 ELSE JpegBits(data, symbol.at, run))
+      isLast == size = 0 /\ run < 15
+      sign == IF JpegBits(data, symbol.at, 1) = 1 THEN step ELSE 0 - step
+      walked == IF isLast THEN JpegRefined(data, symbol.at + run, block, k, band.last, 64, step) ELSE JpegRefined(data, IF size = 0 THEN symbol.at ELSE symbol.at + 1, block, k, band.last, run, step)
+      put == IF size = 0 \/ walked.k > band.last THEN walked.block ELSE [walked.block EXCEPT ![walked.k + 1] = sign]
+  IN IF k > band.last THEN [at |-> at, rest |-> 0, block |-> block] ELSE IF isLast THEN [at |-> walked.at, rest |-> rest - 1, block |-> walked.block] ELSE JpegBandsAgain(data, walked.at, rows, band, walked.k + 1, put)
+JpegProgressed(bytes, frame, sides, scans) ==
+  LET Place(part, x, y) == ((y \div part.high) * sides.across + x \div part.wide) * part.wide * part.high + (y % part.high) * part.wide + (x % part.wide) + 1
+      Scan(heaps, j) ==
+        LET parts == [k \in DOMAIN j.scan |-> CHOOSE i \in DOMAIN frame.parts : frame.parts[i].id = j.scan[k].id] \o <<>>
+            band == j.band
+            runs == JpegRuns(bytes, j.at, NoChunks, <<>>)
+            alone == frame.parts[parts[1]]
+            columns == ((frame.width * alone.wide + sides.wide - 1) \div sides.wide + 7) \div 8
+            rows == ((frame.height * alone.high + sides.high - 1) \div sides.high + 7) \div 8
+            isAlone == Len(parts) = 1
+            count == IF isAlone THEN columns * rows ELSE sides.across * sides.down
+            order == IF isAlone THEN <<<<1, 0, 0>>>>
+                     ELSE FoldLeftSeq([k \in DOMAIN parts |-> LET part == frame.parts[parts[k]] IN [i \in 1..(part.wide * part.high) |-> <<k, (i - 1) % part.wide, (i - 1) \div part.wide>>] \o <<>>] \o <<>>)
+            Unit(d, unit) ==
+              LET isFresh == IF j.every = 0 \/ unit = 0 THEN FALSE ELSE unit % j.every = 0
+                  start == IF isFresh THEN [d EXCEPT !.run = @ + 1, !.at = 0, !.rest = 0, !.before = [k \in DOMAIN @ |-> 0] \o <<>>] ELSE d
+                  data == IF start.run > Len(runs) THEN <<>> ELSE runs[start.run]
+                  Block(acc, one) ==
+                    LET k == one[1]
+                        part == frame.parts[parts[k]]
+                        place == IF isAlone THEN Place(part, unit % columns, unit \div columns) ELSE unit * part.wide * part.high + one[3] * part.wide + one[2] + 1
+                        old == HeapGet(acc.heaps[parts[k]], place)
+                        size == JpegSymbol(data, acc.at, j.codes[j.scan[k].direct], 1, 0)
+                        direct == acc.before[k] + JpegValue(data, size.at, size.v)
+                        codes == j.codes[16 + j.scan[k].other]
+                        done == IF band.first = 0
+                                THEN IF band.high = 0 THEN [at |-> size.at + size.v, rest |-> 0, block |-> [old EXCEPT ![1] = direct * 2 ^ band.low]]
+                                     ELSE [at |-> acc.at + 1, rest |-> 0, block |-> [old EXCEPT ![1] = @ + JpegBits(data, acc.at, 1) * 2 ^ band.low]]
+                                ELSE IF acc.rest > 0 THEN LET kept == IF band.high = 0 THEN [at |-> acc.at, block |-> old] ELSE JpegRefined(data, acc.at, old, band.first, band.last, 64, 2 ^ band.low)
+                                                          IN [at |-> kept.at, rest |-> acc.rest - 1, block |-> kept.block]
+                                ELSE IF band.high = 0 THEN JpegBands(data, acc.at, codes, band, band.first, old) ELSE JpegBandsAgain(data, acc.at, codes, band, band.first, old)
+                        heap == HeapSet(acc.heaps[parts[k]], place, done.block)
+                    IN IF done.at >= 0 /\ heap.size >= 0 THEN [acc EXCEPT !.at = done.at, !.rest = done.rest, !.heaps[parts[k]] = heap, !.before[k] = IF band.first = 0 /\ band.high = 0 THEN direct ELSE @] ELSE acc
+              IN WebFold(Block, start, order)
+        IN WebFold(Unit, [run |-> 1, at |-> 0, before |-> Repeat(0, Len(parts)) \o <<>>, rest |-> 0, heaps |-> heaps], [i \in 1..count |-> i - 1]).heaps
+      empty == Repeat(0, 64) \o <<>>
+      heaps == WebFold(Scan, [i \in DOMAIN frame.parts |-> HeapOf(Repeat(empty, sides.across * sides.down * frame.parts[i].wide * frame.parts[i].high) \o <<>>)] \o <<>>, scans)
+      quants == scans[Len(scans)].quants
+      Shown(coefficients, quant) == JpegBlock(coefficients[1], SelectSeq([k \in 1..63 |-> <<k, coefficients[k + 1]>>] \o <<>>, LAMBDA one : one[2] # 0), quant)
+  IN [i \in DOMAIN frame.parts |-> LET list == FoldLeftSeq(heaps[i].pages) IN [n \in DOMAIN list |-> Shown(list[n], quants[frame.parts[i].quant])] \o <<>>] \o <<>>
+CanvasStyler(s, canvas) == IF WebIs(s, canvas, "HTMLCanvasElement") THEN canvas ELSE Null
+CanvasUnits(s, canvas) ==
+  LET element == CanvasStyler(s, canvas)
+      isStyled == CanvasIsStyled(s, element)
+      ready == CssReady(s, element)
+      target == [node |-> element, pseudo |-> <<>>]
+      size == IF isStyled THEN CssFontSize(ready.s, ready.cx, target) ELSE NumFromInt(10)
+      root == IF isStyled THEN CssFontSize(ready.s, ready.cx, [node |-> WebDocumentElement(s, O(s, element).slots.doc), pseudo |-> <<>>]) ELSE NumFromInt(16)
+      Of(n) == <<n, N("px")>>
+      relative == [unit \in WebLengthUnits \cap CssRelativeUnits |->
+                     Of(CASE unit = N("em") -> size [] unit = N("rem") -> root [] unit \in {N("ex"), N("ch"), N("cap")} -> NumMul(size, PathHalf) [] unit = N("ic") -> size
+                          [] isStyled -> CssUnitSize(ready.s, ready.cx, target, N("width"), unit) [] OTHER -> size)]
+      weight == IF isStyled THEN CssComputed(ready.s, ready.cx, target, N("font-weight")) ELSE N("400")
+  IN [units |-> relative @@ (N("%") :> Of(NumDiv(size, NumFromInt(100)))) @@ CssAbsolute, size |-> size, weight |-> StrToNum(weight)]
+CanvasFontOf(s, canvas, text) ==
+  LET tokens == CssTokensOf(text)
+      words == {WebLower(tokens[i].v) : i \in {j \in DOMAIN tokens : tokens[j].t = "ident"}}
+      list == WebStyleValue(N("font"), tokens)
+      isSystem == "from" \in DOMAIN list[1]
+      Of(name) == IF isSystem THEN CssSystemFont(name) ELSE (CHOOSE one \in Range(list) : one.name = name).value
+      held == CanvasUnits(s, canvas)
+      sized == CssPartsOfText(N("font-size"), Of(N("font-size")))
+      size == CssEachComputed(sized, held.units, Empty, FALSE)[1]
+      word == IF sized[1].t = "word" THEN sized[1].v ELSE <<>>
+      pixels == CASE word = N("larger") -> NumMul(held.size, CssRatio(6, 5)) [] word = N("smaller") -> NumDiv(held.size, CssRatio(6, 5)) [] word = N("math") -> held.size [] word \in DOMAIN CssFontSizes -> NumFromInt(CssFontSizes[word])
+                  [] size.unit = <<37>> -> NumMul(held.size, NumDiv(size.n, NumFromInt(100))) [] OTHER -> size.n
+      Less(than) == NumLess(held.weight, NumFromInt(than))
+      asked == Of(N("font-weight"))
+      weight == CASE asked = N("normal") -> N("400") [] asked = N("bold") -> N("700")
+                  [] asked = N("bolder") -> IF Less(350) THEN N("400") ELSE IF Less(550) THEN N("700") ELSE N("900")
+                  [] asked = N("lighter") -> IF Less(550) THEN N("100") ELSE IF Less(750) THEN N("400") ELSE N("700") [] OTHER -> asked
+      style == Of(N("font-style"))
+      width == Of(N("font-width"))
+      isSmall == Of(N("font-variant-caps")) = N("small-caps")
+      Part(shown, units) == IF shown THEN units \o <<32>> ELSE <<>>
+      family == Of(N("font-family"))
+      isBad == words \cap (WebStyleWide \cup {N("default")}) # {} \/ CssHasSubstitution(tokens)
+  IN IF isBad THEN Absent ELSE IF list = Absent THEN Absent
+     ELSE [size |-> pixels, style |-> style, weight |-> weight, width |-> width, isSmall |-> isSmall, family |-> family,
+           text |-> Part(style # N("normal"), style) \o Part(isSmall, N("small-caps")) \o Part(weight # N("400"), IF weight = N("700") THEN N("bold") ELSE weight) \o Part(width # N("normal"), width)
+                    \o CssNumberText(pixels) \o N("px ") \o family]
+GlyphContour(points) ==
+  LET n == Len(points)
+      At(i) == points[((i - 1) % n) + 1]
+      Middle(p, q) == PathMix(p, q, PathHalf)
+      on == {i \in 1..n : points[i].isOn}
+      first == IF on = {} THEN 1 ELSE CHOOSE i \in on : \A other \in on : i <= other
+      start == IF on = {} THEN Middle(points[n].p, points[1].p) ELSE points[first].p
+      Step(pieces, k) ==
+        LET i == first + k - (IF on = {} THEN 1 ELSE 0)
+            point == At(i)
+            next == At(i + 1)
+            to == IF k = n THEN start ELSE IF next.isOn THEN next.p ELSE Middle(point.p, next.p)
+        IN CASE point.isOn /\ k < n -> IF At(i - 1).isOn THEN CanvasPiece(pieces, "line", <<point.p>>) ELSE pieces
+             [] point.isOn -> pieces
+             [] OTHER -> CanvasPiece(pieces, "curve", PathElevated(CanvasLast(pieces), point.p, to))
+  IN IF n = 0 THEN <<>> ELSE CanvasClose(WebFold(Step, CanvasMove(<<>>, start), [k \in 1..n |-> k]))
+GlyphFlags(bytes, at, count, acc) ==
+  LET flag == bytes[at + 1]
+      times == IF (flag \div 8) % 2 = 1 THEN bytes[at + 2] + 1 ELSE 1
+  IN IF Len(acc) >= count THEN [at |-> at, list |-> SubSeq(acc, 1, count)] ELSE GlyphFlags(bytes, IF times > 1 THEN at + 2 ELSE at + 1, count, acc \o Repeat(flag, times))
+GlyphPlaces(bytes, at, flags, short, same) ==
+  LET Step(acc, flag) ==
+        LET isShort == (flag \div short) % 2 = 1
+            isSame == (flag \div same) % 2 = 1
+            by == IF isShort THEN IF isSame THEN bytes[acc.at + 1] ELSE 0 - bytes[acc.at + 1] ELSE IF isSame THEN 0 ELSE FontSigned(bytes, acc.at)
+            now == acc.now + by
+        IN [at |-> acc.at + (IF isShort THEN 1 ELSE IF isSame THEN 0 ELSE 2), now |-> now, list |-> Append(acc.list, now)]
+  IN WebFold(Step, [at |-> at, now |-> 0, list |-> <<>>], flags)
+GlyphPieces(font, glyph, depth) ==
+  LET bytes == font.bytes
+      isLong == FontShort(bytes, font.tables[N("head")].at + 50) = 1
+      loca == font.tables[N("loca")].at
+      Offset(i) == IF isLong THEN FontLong(bytes, loca + 4 * i) ELSE 2 * FontShort(bytes, loca + 2 * i)
+      at == font.tables[N("glyf")].at + Offset(glyph)
+      count == FontSigned(bytes, at)
+      End(i) == FontShort(bytes, at + 8 + 2 * i) + 1
+      total == End(count)
+      flags == GlyphFlags(bytes, at + 12 + 2 * count + FontShort(bytes, at + 10 + 2 * count), total, <<>>)
+      across == GlyphPlaces(bytes, flags.at, flags.list, 2, 16)
+      up == GlyphPlaces(bytes, across.at, flags.list, 4, 32)
+      Contour(i) == GlyphContour([k \in 1..(End(i) - (IF i = 1 THEN 0 ELSE End(i - 1))) |-> LET j == k + (IF i = 1 THEN 0 ELSE End(i - 1)) IN [p |-> <<NumFromInt(across.list[j]), NumFromInt(up.list[j])>>, isOn |-> flags.list[j] % 2 = 1]] \o <<>>)
+  IN IF N("glyf") \notin DOMAIN font.tables THEN WebStopWhere("a canvas with text in a font of PostScript outlines")
+     ELSE IF depth > 8 \/ Offset(glyph) = Offset(glyph + 1) THEN <<>> ELSE IF count >= 0 THEN FoldLeftSeq([i \in 1..count |-> Contour(i)] \o <<>>) ELSE GlyphParts(font, at + 10, depth, <<>>)
+GlyphParts(font, at, depth, acc) ==
+  LET bytes == font.bytes
+      flags == FontShort(bytes, at)
+      Has2(bit) == (flags \div bit) % 2 = 1
+      Octet(i) == LET n == bytes[i + 1] IN IF n > 127 THEN n - 256 ELSE n
+      isWide == Has2(1)
+      dx == IF ~Has2(2) THEN 0 ELSE IF isWide THEN FontSigned(bytes, at + 4) ELSE Octet(at + 4)
+      dy == IF ~Has2(2) THEN 0 ELSE IF isWide THEN FontSigned(bytes, at + 6) ELSE Octet(at + 5)
+      from == IF isWide THEN at + 8 ELSE at + 6
+      Fixed(i) == NumDiv(NumFromInt(FontSigned(bytes, from + 2 * i)), NumFromInt(16384))
+      m == CASE Has2(8) -> <<Fixed(0), PosZero, PosZero, Fixed(0)>> [] Has2(64) -> <<Fixed(0), PosZero, PosZero, Fixed(1)>> [] Has2(128) -> <<Fixed(0), Fixed(1), Fixed(2), Fixed(3)>> [] OTHER -> <<OneNum, PosZero, PosZero, OneNum>>
+      next == from + (IF Has2(8) THEN 2 ELSE IF Has2(64) THEN 4 ELSE IF Has2(128) THEN 8 ELSE 0)
+      all == acc \o PathMappedAll(MatrixOf2D(m \o <<NumFromInt(dx), NumFromInt(dy)>>), GlyphPieces(font, FontShort(bytes, at + 2), depth + 1))
+  IN IF Has2(32) THEN GlyphParts(font, next, depth, all) ELSE all
+GlyphBaseline(font, tag) ==
+  LET bytes == font.bytes
+      table == font.tables[N("BASE")].at
+      axis == table + FontShort(bytes, table + 4)
+      tags == axis + FontShort(bytes, axis)
+      scripts == axis + FontShort(bytes, axis + 2)
+      places == {i \in 1..FontShort(bytes, tags) : FontTag(bytes, tags + 4 * i - 2) = tag}
+      script == scripts + FontShort(bytes, scripts + 6)
+      values == script + FontShort(bytes, script)
+      place == CHOOSE i \in places : TRUE
+      coordinate == values + FontShort(bytes, values + 2 + 2 * place)
+  IN IF N("BASE") \notin DOMAIN font.tables THEN Absent ELSE IF FontShort(bytes, table + 4) = 0 THEN Absent ELSE IF FontShort(bytes, axis) = 0 \/ places = {} THEN Absent
+     ELSE IF FontShort(bytes, scripts) = 0 \/ FontShort(bytes, script) = 0 THEN Absent ELSE NumFromInt(FontSigned(bytes, coordinate + 2))
+CanvasHostGlyph(code, isAhem) ==
+  LET Tenth(n) == NumDiv(NumFromInt(n), NumFromInt(10))
+      Box(width, low, high) == CanvasOutlined(CanvasCorners(PosZero, Tenth(low), Tenth(width), Tenth(high - low)))
+  IN IF code \in {32, 160, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 12288} \cup FontHidden \cup 0..31 THEN <<>>
+     ELSE IF ~isAhem THEN Box(5, 0, 5) ELSE Box(10, IF code = 201 THEN 0 ELSE -2, IF code = 112 THEN 0 ELSE 8)
+CanvasOutlined(corners) == CanvasClose(WebFold(CanvasLine, CanvasMove(<<>>, corners[1]), Tail(corners)))
+CanvasFonts(s, canvas, pen, codes) ==
+  LET element == CanvasStyler(s, canvas)
+      source == IF element # Null THEN O(s, element).slots.doc ELSE IF WebPage(s).worker # Absent THEN Intrinsic(s, "GlobalObject") ELSE WebPage(s).document
+      set == FontSetFor(s, source)
+      faces == FontFacesIn(set.s, set.v)
+      font == pen.font
+      width == IF pen.stretch = N("normal") THEN font.width ELSE pen.stretch
+      wish == [weight |-> FontWeightOf(font.weight), width |-> FontPercent(width), slope |-> FontSlope(font.style)]
+      families == FontFamilies(font.family)
+      IsWanted(face) == /\ O(set.s, face).slots.status = "unloaded" /\ O(set.s, face).slots.src # Absent
+                        /\ \E code \in Range(codes) : FontCovers(FontRanges(FontValue(set.s, face, "unicodeRange")), code)
+      wanted == SelectSeq(ConcatMap(families, LAMBDA family : FontPicked(set.s, faces, family.name, wish)), IsWanted)
+  IN [s |-> WebFold(FontLoad, set.s, wanted), faces |-> FontFacesOf(set.s, faces, families, wish)]
+CanvasDirection(s, canvas, pen) ==
+  LET element == CanvasStyler(s, canvas)
+      root == WebDocumentElement(s, WebPage(s).document)
+  IN IF pen.direction # N("inherit") THEN pen.direction ELSE IF element # Null THEN WebDirection(s, element) ELSE IF WebPage(s).worker # Absent THEN N("ltr") ELSE IF root = Null THEN N("ltr") ELSE WebDirection(s, root)
+CanvasTextLine(s, canvas, pen, given) ==
+  LET text == [i \in DOMAIN given |-> IF given[i] \in WebAsciiSpace THEN 32 ELSE given[i]] \o <<>>
+      codes == StringToCodePoints(text, 0, <<>>)
+      fonts == CanvasFonts(s, canvas, pen, codes)
+      size == pen.font.size
+      units == CanvasUnits(s, canvas).units
+      near == [unit \in {N("em"), N("ic")} |-> size] @@ [unit \in {N("ex"), N("ch"), N("cap")} |-> NumMul(size, PathHalf)]
+      Length(length) == NumMul(length.n, IF length.unit \in DOMAIN near THEN near[length.unit] ELSE units[length.unit][1])
+      letter == Length(pen.letter)
+      word == Length(pen.word)
+      Face(code) == LET able == IF code < 32 THEN {1} ELSE {i \in DOMAIN fonts.faces : FontTakes(fonts.faces[i], code)} IN fonts.faces[IF able = {} THEN Len(fonts.faces) ELSE CHOOSE i \in able : \A other \in able : i <= other]
+      \* Small capitals are capitals of seven tenths of the size, as in Chromium.
+      caps == IF pen.caps = N("normal") /\ pen.font.isSmall THEN N("small-caps") ELSE pen.caps
+      isSmall == caps \in {N("small-caps"), N("petite-caps"), N("all-small-caps"), N("all-petite-caps")}
+      One(written) ==
+        LET upper == IF isSmall THEN StringToCodePoints(ToUppercase(CodePointsToUnits(<<written>>)), 0, <<>>) ELSE <<written>>
+            code == IF Len(upper) = 1 THEN upper[1] ELSE written
+            isLess == code # written \/ (caps \in {N("all-small-caps"), N("all-petite-caps")} /\ WebLower(<<code>>) # <<code>>)
+            face == Face(code)
+            glyph == FontGlyph(face.font, code)
+            em == IF face.font = Absent THEN OneNum ELSE NumFromInt(face.font.units)
+            scale == NumDiv(NumMul(IF isLess THEN NumMul(size, CssRatio(7, 10)) ELSE size, face.scale), em)
+            wide == IF code \in FontHidden THEN PosZero ELSE IF face.font # Absent THEN NumFromInt(FontWidth(face.font, glyph)) ELSE IF face.isAhem \/ LayoutIsWide(code) \/ code = 12288 THEN OneNum ELSE PathHalf
+        IN [pieces |-> IF face.font = Absent THEN CanvasHostGlyph(code, face.isAhem) ELSE GlyphPieces(face.font, glyph, 0), scale |-> scale,
+            width |-> NumAdd(NumAdd(NumMul(wide, scale), IF code \in FontHidden THEN PosZero ELSE letter), IF code \in {32, 160} THEN word ELSE PosZero)]
+      side == WebStrongSide(text)
+      shown == [i \in DOMAIN codes |-> One(codes[IF side = N("rtl") THEN Len(codes) + 1 - i ELSE i])] \o <<>>
+      Place(acc, glyph) == [x |-> NumAdd(acc.x, glyph.width), list |-> Append(acc.list, [pieces |-> glyph.pieces, scale |-> glyph.scale, x |-> acc.x])]
+      placed == WebFold(Place, [x |-> PosZero, list |-> <<>>], shown)
+      direction == CanvasDirection(s, canvas, pen)
+      align == CASE pen.align = N("start") -> IF direction = N("rtl") THEN N("right") ELSE N("left") [] pen.align = N("end") -> IF direction = N("rtl") THEN N("left") ELSE N("right") [] OTHER -> pen.align
+      main == fonts.faces[1]
+      Em(n) == NumMul(NumMul(n, main.scale), size)
+      high == NumDiv(main.ascent, NumAdd(main.ascent, main.descent))
+      Based(tag, default) == LET own == IF main.font = Absent THEN Absent ELSE GlyphBaseline(main.font, tag) IN IF own = Absent THEN Em(default) ELSE Em(NumDiv(own, NumFromInt(main.font.units)))
+      hanging == Based(N("hang"), NumMul(main.ascent, CssRatio(4, 5)))
+      low == Based(N("ideo"), NumNeg(main.descent))
+      top == NumMul(size, high)
+      bottom == NumSub(top, size)
+  IN [s |-> fonts.s, glyphs |-> placed.list, width |-> placed.x, ascent |-> Em(main.ascent), descent |-> Em(main.descent), top |-> top, bottom |-> bottom, hanging |-> hanging, low |-> low,
+      shift |-> CASE align = N("left") -> PosZero [] align = N("right") -> NumNeg(placed.x) [] OTHER -> NumNeg(NumMul(placed.x, PathHalf)),
+      up |-> CASE pen.baseline = N("top") -> top [] pen.baseline = N("hanging") -> hanging [] pen.baseline = N("middle") -> NumMul(NumAdd(top, bottom), PathHalf) [] pen.baseline = N("ideographic") -> low
+               [] pen.baseline = N("bottom") -> bottom [] OTHER -> PosZero]
+CanvasTextPieces(line, squeeze) ==
+  ConcatMap(line.glyphs, LAMBDA glyph : PathMappedAll(MatrixOf2D(<<NumMul(glyph.scale, squeeze), PosZero, PosZero, NumNeg(glyph.scale), NumMul(NumAdd(glyph.x, line.shift), squeeze), line.up>>), glyph.pieces))
+CanvasDrawText(s, this, a, isStroked) ==
+  LET slots == Slots(s, this)
+      pen == slots.pen
+      most == IF Len(a) > 3 THEN a[4] ELSE Absent
+      line == CanvasTextLine(s, slots.canvas, pen, a[1].value)
+      squeeze == IF most = Absent THEN OneNum ELSE IF NumLess(most.value, line.width) THEN NumDiv(most.value, line.width) ELSE OneNum
+      pieces == PathMappedAll(MatrixTimes(pen.matrix, MatrixMove(a[2].value, a[3].value, PosZero)), CanvasTextPieces(line, squeeze))
+      isNone == IF most = Absent THEN FALSE ELSE ~NumLess(PosZero, most.value)
+  IN IF ~CanvasAreFinite(SubSeq(a, 2, 3)) \/ isNone \/ (IF most = Absent THEN FALSE ELSE NumIsNaN(most.value)) THEN Ok(s, Undefined)
+     ELSE IF isStroked THEN CanvasStroked(line.s, this, pieces) ELSE CanvasFilled(line.s, this, pieces, FALSE)
+CanvasText_fillText(s, this, a) == CanvasDrawText(s, this, a, FALSE)
+CanvasText_strokeText(s, this, a) == CanvasDrawText(s, this, a, TRUE)
+CanvasText_measureText(s, this, a) ==
+  LET slots == Slots(s, this)
+      line == CanvasTextLine(s, slots.canvas, slots.pen, a[1].value)
+      box == PathBox(CanvasTextPieces(line, OneNum))
+      Side(i, sign) == Num(IF box = Absent THEN PosZero ELSE IF sign < 0 THEN NumSub(PosZero, box[i]) ELSE box[i])
+      Above(n) == Num(NumSub(n, line.up))
+      Below(n) == Num(NumAdd(n, line.up))
+      made == WebAlloc(line.s, "TextMetrics",
+                [width |-> Num(line.width), actualBoundingBoxLeft |-> Side(1, -1), actualBoundingBoxRight |-> Side(3, 1), actualBoundingBoxAscent |-> Side(2, -1), actualBoundingBoxDescent |-> Side(4, 1),
+                 fontBoundingBoxAscent |-> Above(line.ascent), fontBoundingBoxDescent |-> Below(line.descent), emHeightAscent |-> Above(line.top), emHeightDescent |-> Below(NumNeg(line.bottom)),
+                 hangingBaseline |-> Above(line.hanging), alphabeticBaseline |-> Above(PosZero), ideographicBaseline |-> Above(line.low)])
+  IN Ok(made.s, made.v)
+CanvasVector(s, element, request, size) ==
+  LET fragment == WebFrom(request.url, WebFirstOf(request.url, {35}, 1) + 1)
+      text == WebUtf8Decode(WebPercentDecode(WebUtf8Encode(fragment)))
+      at == FetchFind(text, N(":~:"), 1)
+      ready == CssReady(s, element)
+      own == IF WebIsConnected(s, element) THEN CssTokensOf(CssComputed(ready.s, ready.cx, LayoutTarget(element), N("link-parameters"))) ELSE <<>>
+  IN [k |-> "vector", width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> IF at = 0 THEN text ELSE SubSeq(text, 1, at - 1),
+      params |-> VectorParams(own \o (IF at = 0 THEN <<>> ELSE CssTokensOf(WebFrom(text, at + 3))))]
+CanvasSize(s, element, room) ==
+  LET request == ImageOf(s, element).current
+      data == request.data
+      Dense(side) == IF side = Absent THEN Absent ELSE NumDiv(side, request.density)
+      wide == Dense(data.width)
+      high == Dense(data.height)
+      ratio == data.ratio
+      isWide == NumLess(NumDiv(room[1], room[2]), ratio)
+  IN CASE wide # Absent /\ high # Absent -> <<wide, high>>
+       [] wide # Absent /\ ratio # Absent -> <<wide, NumDiv(wide, ratio)>>
+       [] high # Absent /\ ratio # Absent -> <<NumMul(high, ratio), high>>
+       [] room = Absent -> Absent
+       [] wide # Absent -> <<wide, room[2]>>
+       [] high # Absent -> <<room[1], high>>
+       [] ratio = Absent -> room
+       [] OTHER -> IF isWide THEN <<room[1], NumDiv(room[1], ratio)>> ELSE <<NumMul(room[2], ratio), room[2]>>
+CanvasSolid(s, source, scale, space) ==
+  LET Side(i) == IntegerMax(1, IntegerMin(16384, CanvasCeil(NumSub(NumMul(source.sides[i], scale[i]), PathSlack)))) IN
+  IF source.image.k # "vector" THEN source ELSE [source EXCEPT !.image = VectorPicture(s, source.image, source.sides, Side(1), Side(2), space)]
+VectorParams(tokens) ==
+  LET Add(acc, token) ==
+        LET colon == WebFold(LAMBDA found, i : IF found # 0 THEN found ELSE IF token.args[i].t = "char" THEN IF token.args[i].v = 58 THEN i ELSE 0 ELSE 0, 0, [i \in DOMAIN token.args |-> i])
+            before == CssNoSpace(SubSeq(token.args, 1, colon - 1))
+        IN IF token.t # "function" THEN acc ELSE IF WebLower(token.v) # N("param") THEN acc
+           ELSE IF colon = 0 \/ Len(before) # 1 THEN WebStopWhere("a link parameter with a type or without a value")
+           ELSE (before[1].v :> CssTrim(WebFrom(token.args, colon + 1))) @@ acc
+  IN WebFold(Add, <<>>, tokens)
+VectorViewed(s, root, text) ==
+  LET ts == CssNoSpace(CssTokensOf(text))
+      isView == IF Len(ts) # 1 THEN FALSE ELSE ts[1].t = "function" /\ (IF ts[1].t = "function" THEN ts[1].v = N("svgView") ELSE FALSE)
+      calls == SelectSeq(ts[1].args, LAMBDA one : one.t = "function")
+      views == SelectSeq(WebDescendants(s, root), LAMBDA one : SvgIs(s, one, {N("view")}) /\ WebAttrOf(s, one, N("id")) = text)
+      names == <<N("viewBox"), N("preserveAspectRatio")>>
+      Called(name) == LET found == SelectSeq(calls, LAMBDA one : one.v = name) IN IF found = <<>> THEN Absent ELSE CssRawText(found[1].args)
+      Taken(state, name) ==
+        LET value == IF isView THEN Called(name) ELSE IF views = <<>> THEN Absent ELSE WebAttrOrAbsent(s, views[1], name) IN IF value = Absent THEN state ELSE WebSetText(state, root, name, value).s
+  IN IF text = <<>> THEN s ELSE WebFold(Taken, s, names)
+VectorPicture(s, vector, size, width, height, space) ==
+  LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
+      root == WebDocumentElement(read.s, read.v)
+      s1 == SetSlots(VectorViewed(read.s, root, vector.view), read.v, [sides |-> size, params |-> vector.params])
+      ready == CssReadyFor(s1, root, {})
+      g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
+      port == ShapeViewport(g.s, root, size)
+      scale == MatrixScale(NumDiv(NumFromInt(width), size[1]), NumDiv(NumFromInt(height), size[2]), OneNum)
+      image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space])
+  IN IF port.m = Absent THEN image ELSE [image EXCEPT !.ops = VectorKids(g, root, port.view, MatrixTimes(scale, port.m), {}, image)]
+VectorKids(g, node, view, m, users, image) ==
+  LET Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent THEN <<>> ELSE VectorOps(g, kid, own.view, MatrixTimes(m, own.m), users, image) IN
+  ConcatMap(ShapeKids(g, node), Kid)
+VectorNumber(g, node, name) == LET ts == CssTokensOf(ShapeValue(g, node, name)) IN IF ts[1].t = "percentage" THEN NumDiv(StrToNum(ts[1].raw), NumFromInt(100)) ELSE StrToNum(ts[1].raw)
+VectorDraw(shape, paint, alpha) ==
+  IF paint = Absent \/ shape.box = Absent THEN <<>>
+  ELSE <<[k |-> "draw", shape |-> shape, paint |-> paint, alpha |-> alpha, way |-> N("source-over"), clips |-> <<>>, shadow |-> Absent, filters |-> <<>>, reach |-> shape.box, isSmooth |-> TRUE]>>
+VectorOps(g, node, view, m, users, image) ==
+  LET local == ShapeLocal(g.s, node)
+      pieces == ShapePieces(g, node, view)
+      filled == VectorDraw(CanvasFillShape(PathMappedAll(m, pieces), ShapeValue(g, node, N("fill-rule")) = N("evenodd")), VectorPaint(g, node, view, m, N("fill"), image), VectorNumber(g, node, N("fill-opacity")))
+      isFixed == ShapeIsFixed(g, node)
+      stroke == CanvasStrokeShape(PathMappedAll(m, pieces), ShapeStroke(g, node, view), IF isFixed THEN MatrixIdentity ELSE m)
+      stroked == IF ~ShapeIsStroked(g, node) THEN <<>> ELSE VectorDraw(stroke, VectorPaint(g, node, view, m, N("stroke"), image), VectorNumber(g, node, N("stroke-opacity")))
+      isBehind == LET order == WebSplit(ShapeValue(g, node, N("paint-order")), 1, 1, <<>>) IN order[1] = N("stroke")
+      isHidden == ShapeValue(g, node, N("visibility")) # N("visible")
+      use == ShapeUse(g, node, view, users)
+      within == users \cup {node}
+      box == CanvasBoxShape(MatrixIdentity, PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height))
+      frame == CanvasBoxShape(m, view[1], view[2], PosZero, PosZero)
+      ops == CASE local \in ShapeGeometry -> IF isHidden THEN <<>> ELSE IF isBehind THEN stroked \o filled ELSE filled \o stroked
+               [] local \in ShapeGroups -> VectorKids(g, node, view, m, users, image)
+               [] local = N("use") -> IF use = Absent THEN <<>> ELSE IF ShapeLocal(g.s, use.of) \in {N("svg"), N("symbol")} THEN VectorKids(g, use.of, use.view, MatrixTimes(m, use.m), within, image)
+                                      ELSE VectorOps(g, use.of, use.view, MatrixTimes(m, use.m), within, image)
+               [] local = N("text") /\ WebStripSpaces(Val(Node_get_textContent(g.s, node)).value) = <<>> -> <<>>
+               [] local = N("foreignObject") /\ LayoutKids(g.s, node) = <<>> -> <<>>
+               [] OTHER -> WebStopWhere("a canvas with an SVG image of text or other images")
+      opacity == MathMax2(PosZero, MathMin2(OneNum, VectorNumber(g, node, N("opacity"))))
+      clip == VectorClip(g, node, view, m)
+      clipped == IF clip = Absent THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = Append(@, clip)]] \o <<>>
+      layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
+      isPlain == \A name \in {N("filter"), N("mask-image")} : ShapeValue(g, node, name) = N("none")
+  IN IF ops = <<>> THEN <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+VectorClip(g, node, view, m) ==
+  LET text == ShapeValue(g, node, N("clip-path"))
+      clip == IF text = N("none") THEN Null ELSE ShapeReferent(g.s, node, ShapeUrl(text))
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      isBoxed == WebAttrOf(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
+      inner == IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m
+      kids == ShapeKids(g, clip)
+      pieces == ConcatMap(kids, LAMBDA kid : PathMappedAll(MatrixTimes(inner, ShapeTurn(g, kid, view)), ShapePieces(g, kid, view)))
+  IN IF text = N("none") THEN Absent ELSE IF ShapeUrl(text) = <<>> THEN WebStopWhere("a canvas with an SVG image that basic shapes clip") ELSE IF ShapeLocal(g.s, clip) # N("clipPath") THEN Absent
+     ELSE CanvasFillShape(pieces, IF kids = <<>> THEN FALSE ELSE ShapeValue(g, kids[1], N("clip-rule")) = N("evenodd"))
+VectorUnit(box) == MatrixTimes(MatrixMove(box[1], box[2], PosZero), MatrixScale(NumSub(box[3], box[1]), NumSub(box[4], box[2]), OneNum))
+VectorPaint(g, node, view, m, name, image) ==
+  LET text == ShapeValue(g, node, name)
+      ink == CssColorOfText(ShapeValue(g, node, N("color")), CssAbsolute)
+      Colored(words) == CanvasPixelOf(CssColorOfText(words, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute), image)
+      url == ShapeUrl(text)
+      server == ShapeReferent(g.s, node, url)
+  IN CASE text = N("none") -> Absent
+       [] url = <<>> -> [k |-> "color", c |-> Colored(text)]
+       [] ShapeLocal(g.s, server) \in {N("linearGradient"), N("radialGradient")} -> VectorGradient(g, node, server, view, m, image)
+       [] OTHER -> WebStopWhere("a canvas with an SVG image that a pattern paints")
+VectorGradient(g, node, server, view, m, image) ==
+  LET chain == VectorServers(g, server, <<>>)
+      Asked(name, default) == LET found == SelectSeq(chain, LAMBDA one : WebHasAttr(g.s, one, name)) IN IF found = <<>> THEN default ELSE WebAttrOf(g.s, found[1], name)
+      isBoxed == Asked(N("gradientUnits"), N("objectBoundingBox")) # N("userSpaceOnUse")
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
+      At(name, default) == LET length == SvgParseLength(Asked(name, default)) IN ShapeMeasured(g, server, length.n, length.unit, ShapeBase(name, room))
+      turns == SvgParseTransforms(Asked(N("gradientTransform"), <<>>))
+      turn == IF turns = Absent THEN MatrixIdentity ELSE WebFold(LAMBDA acc, one : MatrixTimes(acc, one.matrix), MatrixIdentity, turns)
+      whole == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, turn)
+      holders == SelectSeq(chain, LAMBDA one : VectorStops(g, one) # <<>>)
+      Stop(acc, one) ==
+        LET words == WebStrip(WebAttrOr(g.s, one, N("offset"), N("0")))
+            isShare == IF words = <<>> THEN FALSE ELSE words[Len(words)] = 37
+            n == WebParseFloat(words)
+            at == MathMin2(OneNum, MathMax2(IF acc = <<>> THEN PosZero ELSE acc[Len(acc)].at, IF n = Absent THEN PosZero ELSE IF isShare THEN NumDiv(n, NumFromInt(100)) ELSE n))
+            color == CssColorOfText(ShapeValue(g, one, N("stop-color")), (CssChannelKey(N("currentcolor")) :> CssColorOfText(ShapeValue(g, one, N("color")), CssAbsolute)) @@ CssAbsolute)
+        IN Append(acc, [at |-> at, c |-> CanvasChannels(color, image.space), alpha |-> NumMul(CanvasAlphaOf(color), VectorNumber(g, one, N("stop-opacity")))])
+      stops == IF holders = <<>> THEN <<>> ELSE WebFold(Stop, <<>>, VectorStops(g, holders[1]))
+      isLinear == ShapeLocal(g.s, server) = N("linearGradient")
+      half == N("50%")
+      cx == Asked(N("cx"), half)
+      cy == Asked(N("cy"), half)
+      from == IF isLinear THEN <<At(N("x1"), N("0%")), At(N("y1"), N("0%"))>> ELSE <<At(N("fx"), cx), At(N("fy"), cy)>>
+      to == IF isLinear THEN <<At(N("x2"), N("100%")), At(N("y2"), N("0%"))>> ELSE <<At(N("cx"), half), At(N("cy"), half)>>
+      isFlat == isBoxed /\ ShapeIsEmpty(own)
+      last == stops[Len(stops)]
+  IN IF Asked(N("spreadMethod"), N("pad")) # N("pad") THEN WebStopWhere("a canvas with an SVG image whose gradient repeats") ELSE IF stops = <<>> \/ isFlat THEN Absent
+     ELSE IF isLinear /\ from = to THEN [k |-> "color", c |-> CanvasMultiplied(last.c, last.alpha)]
+     ELSE [k |-> IF isLinear THEN "linear" ELSE "radial", from |-> from, to |-> to, start |-> IF isLinear THEN PosZero ELSE At(N("fr"), N("0%")), end |-> IF isLinear THEN PosZero ELSE At(<<114>>, half), stops |-> stops, inverse |-> MatrixInverse(whole)]
+VectorServers(g, server, acc) ==
+  LET at == SvgHref(g.s, server)
+      href == IF at = 0 THEN WebAttrOrAbsent(g.s, server, N("href")) ELSE O(g.s, server).slots.attrs[at].value
+      next == IF href = Absent THEN Null ELSE ShapeReferent(g.s, server, href)
+  IN IF server \in Range(acc) THEN acc ELSE IF ShapeLocal(g.s, next) \notin {N("linearGradient"), N("radialGradient")} THEN Append(acc, server) ELSE VectorServers(g, next, Append(acc, server))
+VectorStops(g, server) == SelectSeq(WebChildren(g.s, server), LAMBDA one : SvgIs(g.s, one, {N("stop")}))
 ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent])
-ImageIs(s, node) == WebIsHtml(s, node, {N("img")})
+ImageIs(s, node) == WebIsHtml(s, node, {N("img")}) \/ ImageIsSvg(s, node)
+ImageIsSvg(s, node) == WebIs(s, node, "SVGImageElement")
+ImageSrc(s, element) == IF ImageIsSvg(s, element) THEN LET i == SvgHref(s, element) IN IF i = 0 THEN WebAttrOrAbsent(s, element, N("href")) ELSE O(s, element).slots.attrs[i].value ELSE WebAttrOrAbsent(s, element, N("src"))
+ImageSrcOr(s, element) == LET src == ImageSrc(s, element) IN IF src = Absent THEN <<>> ELSE src
 ImageInPicture(s, node) == WebIsHtml(s, O(s, node).slots.parent, {N("picture")})
 ImageUsesSet(s, element) == WebHasAttr(s, element, N("srcset")) \/ ImageInPicture(s, element)
 ImageIsLazy(s, element) == WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy")
@@ -75613,7 +78639,7 @@ ImageKnown(s, element, url) ==
 ImageStart(s, element, isQuiet) ==
   LET run == WebNextId(s)
       image == ImageOf(s, element)
-      src == WebAttrOr(s, element, N("src"), <<>>)
+      src == ImageSrcOr(s, element)
       isPlain == ~ImageUsesSet(s, element) /\ src # <<>>
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
       text == WebWriteUrl(url.url)
@@ -75638,7 +78664,7 @@ ImageSelected(s, job) ==
       isFirst == image.current.state \in {"unavailable", "broken"}
       placed == ImagePut(s, element, [source |-> selected.url] @@ (IF isFirst THEN [current |-> request, pending |-> Absent] ELSE [pending |-> request]))
       isLazy == ImageIsLazy(s, element) /\ NavCanScript(s)
-  IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
+  IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element))
        [] ~url.ok -> Broken(selected.density, selected.url, selected.url, TRUE)
        [] (IF image.pending = Absent THEN FALSE ELSE image.pending.url = text) -> ImagePut(s, element, [pending |-> [image.pending EXCEPT !.density = selected.density], source |-> selected.url])
        [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ViewLazy(waiting, element) ELSE waiting
@@ -75646,6 +78672,20 @@ ImageSelected(s, job) ==
 ImageResume(s, element) ==
   LET resume == ImageOf(s, element).resume IN
   IF resume = Absent THEN s ELSE ImageFetch(ImagePut(s, element, [resume |-> Absent]), element, resume.url, resume.job, FALSE)
+ImageParted(answer) ==
+  LET mime == FetchMime(answer.list)
+      isParted == IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("multipart/x-mixed-replace")
+      mark == <<45, 45>> \o MimeParameter(mime, N("boundary"))
+      marks == ImageMarks(answer.bytes, mark, 1, IF FetchStarts(answer.bytes, mark) THEN <<>> ELSE <<1>>)
+      Part(i) == SubSeq(answer.bytes, marks[i], marks[i + 1] - 1)
+      heads == SelectSeq([i \in 1..(Len(marks) - 1) |-> i] \o <<>>, LAMBDA i : FetchFind(Part(i), <<13, 10, 13, 10>>, 1) # 0)
+      part == Part(heads[Len(heads)])
+      head == FetchFind(part, <<13, 10, 13, 10>>, 1)
+      type == FetchFields(WebSplitOn(SelectSeq(SubSeq(part, 1, head - 1), LAMBDA c : c # 13), 10)).type
+  IN IF ~isParted THEN [bytes |-> answer.bytes, list |-> answer.list] ELSE IF heads = <<>> THEN [bytes |-> <<>>, list |-> <<>>]
+     ELSE [bytes |-> WebFrom(part, head + 4), list |-> IF type = Absent THEN <<>> ELSE <<<<N("content-type"), type>>>>]
+ImageMarks(bytes, mark, i, acc) ==
+  LET at == FetchFind(bytes, mark, i) IN IF at = 0 THEN acc ELSE ImageMarks(bytes, mark, at + Len(mark), Append(acc, at))
 ImageFetch(s, element, url, job, isDelaying) ==
   LET key == ImageKey(s, element, WebWriteUrl(url))
       options == ScriptElementOptions(s, element)
@@ -75653,8 +78693,9 @@ ImageFetch(s, element, url, job, isDelaying) ==
                @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>] @@ [isImageSet |-> ImageUsesSet(s, element)]
       now == WebState(s).time
       got == ScriptGet(s, url, asked, now)
-      decoded == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, got.r.bytes, got.r.list)
-      data == IF decoded = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque"] @@ decoded
+      shown == ImageParted(got.r)
+      decoded == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, shown.bytes, shown.list)
+      data == IF decoded = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque", bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
       delay == [element |-> element, image |-> job.run]
       s1 == IF isDelaying THEN SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]) ELSE got.s
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
@@ -75700,7 +78741,7 @@ ImageAttrChanged(s, element, local, old, value) ==
 ImagePlaced(s, node, next) == IF ImageIs(s, node) THEN ImageUpdate(s, node, FALSE) ELSE IF WebIsHtml(s, node, {N("source")}) THEN ImageUpdateEach(s, ImageFollowing(s, next)) ELSE s
 ImageConnected(s, element) ==
   LET image == ImageOf(s, element)
-      isNew == image.run = 0 /\ (WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
+      isNew == image.run = 0 /\ (ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element))
       page == WebPageOfNode(s, element)
   IN IF isNew THEN ImageUpdate(s, element, FALSE) ELSE IF image.resume = Absent \/ page = 0 THEN s
      ELSE WebInPage(s, page, LAMBDA t : [s |-> ViewLazy(t, element)]).s
@@ -75714,7 +78755,7 @@ ImageSelect(s, element) ==
   IN IF set = <<>> THEN Absent ELSE set[CHOOSE i \in DOMAIN set : \A j \in DOMAIN set \ {i} : IsBetter(i, j)]
 ImageSources(s, element) ==
   LET sizes == WebAttrOrAbsent(s, element, N("sizes"))
-      src == WebAttrOr(s, element, N("src"), <<>>)
+      src == ImageSrcOr(s, element)
       view == CssViewOf(s, O(s, element).slots.doc)
       Sourced(list, text) ==
         LET size == ImageSize(s, element, text, view)
@@ -75803,16 +78844,15 @@ ImageSizeIn(parts, i, view, auto) ==
 ImageLittle(bytes, at, n) == IF n = 0 THEN 0 ELSE bytes[at] + 256 * ImageLittle(bytes, at + 1, n - 1)
 ImageBig(bytes, at, n) == IF n = 0 THEN 0 ELSE ImageBig(bytes, at, n - 1) * 256 + bytes[at + n - 1]
 ImageSided(width, height) == IF width = 0 \/ height = 0 THEN Absent ELSE [width |-> NumFromInt(width), height |-> NumFromInt(height), ratio |-> NumDivide(NumFromInt(width), NumFromInt(height))]
+ImageIsVector(list) == LET mime == FetchMime(list) IN IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("image/svg+xml")
 ImageDecode(s, bytes, list) ==
   LET size == Len(bytes)
-      mime == FetchMime(list)
-      type == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
       Starts(least, start) == size >= least /\ FetchStarts(bytes, start)
       chunk == SubSeq(bytes, 13, 16)
       Side(n) == IF n = 0 THEN 256 ELSE n
       height == ImageLittle(bytes, 23, 3)
       box == FetchFind(SubSeq(bytes, 1, IF size > 600 THEN 600 ELSE size), N("ispe"), 1)
-  IN CASE type = N("image/svg+xml") -> ImageVector(s, bytes)
+  IN CASE ImageIsVector(list) -> ImageVector(s, bytes)
        [] Starts(33, <<137, 80, 78, 71, 13, 10, 26, 10>>) -> IF chunk = N("IHDR") THEN ImageSided(ImageBig(bytes, 18, 3), ImageBig(bytes, 22, 3)) ELSE Absent
        [] Starts(13, N("GIF87a")) \/ Starts(13, N("GIF89a")) -> ImageSided(ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2))
        [] Starts(26, N("BM")) -> ImageSided(ImageLittle(bytes, 19, 3), IF bytes[26] = 255 THEN 16777216 - height ELSE height)
@@ -75923,6 +78963,663 @@ ImageDecodeRun(s, job) ==
   IN IF ~isStuck /\ state = "unavailable" THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
      ELSE WebInPage(s, WebHomeOf(s, job.element), LAMBDA t : [s |-> IF isStuck THEN ImageRunTask(t, [element |-> job.element, step |-> "settle", promise |-> job.promise, isOk |-> FALSE])
                                                                 ELSE ImageTask(t, job.element, [step |-> "settle", promise |-> job.promise, isOk |-> TRUE])]).s
+ReelNum(bytes, at, n) == IF n = 0 THEN PosZero ELSE NumAdd(NumMul(ReelNum(bytes, at, n - 1), NumFromInt(256)), NumFromInt(bytes[at + n - 1]))
+ReelFile(duration, audio, video, width, height) ==
+  IF audio = <<>> /\ video = <<>> THEN Absent
+  ELSE [duration |-> duration, width |-> IF video = <<>> THEN 0 ELSE width, height |-> IF video = <<>> THEN 0 ELSE height, audio |-> audio, video |-> video, texts |-> <<>>]
+ReelMost(times) == WebFold(LAMBDA most, time : MathMax2(most, time), PosZero, times)
+ReelRead(bytes) ==
+  LET Holds(text, at) == Len(bytes) >= at + Len(text) /\ SubSeq(bytes, at, at + Len(text) - 1) = text
+      size == Len(bytes)
+      start == IF Holds(N("ID3"), 1) /\ size > 10 THEN 11 + bytes[7] * 2097152 + bytes[8] * 16384 + bytes[9] * 128 + bytes[10] ELSE 1
+  IN CASE Holds(<<26, 69, 223, 163>>, 1) -> ReelWebm(bytes)
+       [] Holds(N("ftyp"), 5) \/ Holds(N("moov"), 5) -> ReelMp4(bytes)
+       [] Holds(N("OggS"), 1) -> ReelOgg(bytes)
+       [] Holds(N("RIFF"), 1) /\ Holds(N("WAVE"), 9) -> ReelWave(bytes, 13, Absent)
+       [] Holds(N("fLaC"), 1) /\ size > 42 -> ReelFlac(bytes, 9)
+       [] OTHER -> ReelFrames(bytes, start)
+ReelVintSize(first) ==
+  CASE first >= 128 -> 1 [] first >= 64 -> 2 [] first >= 32 -> 3 [] first >= 16 -> 4 [] first >= 8 -> 5 [] first >= 4 -> 6 [] first >= 2 -> 7 [] OTHER -> 8
+ReelElements(bytes, at, end, acc) ==
+  LET named == ReelVintSize(bytes[at])
+      sized == at + named
+      count == ReelVintSize(bytes[sized])
+      first == bytes[sized] % 2 ^ (8 - count)
+      from == sized + count
+      isUnknown == first = 2 ^ (8 - count) - 1 /\ \A i \in (sized + 1)..(from - 1) : bytes[i] = 255
+      size == NumAdd(NumMul(NumFromInt(first), NumExp(NumFromInt(256), NumFromInt(count - 1))), ReelNum(bytes, sized + 1, count - 1))
+      to == IF isUnknown \/ ~NumLess(size, NumFromInt(end - from + 1)) THEN end ELSE from + size.i - 1
+      id == IF named > 4 THEN 0 ELSE ImageBig(bytes, at, named)
+      \* A cluster of an unknown size ends where another starts.
+      next == IF isUnknown /\ id = 524531317 THEN from ELSE to + 1
+  IN IF at + 1 > end THEN acc ELSE IF sized > end \/ from > end + 1 THEN acc
+     ELSE LET list == Append(acc, [id |-> id, from |-> from, to |-> to]) IN IF Len(list) = 0 THEN acc ELSE ReelElements(bytes, next, end, list)
+ReelWebm(bytes) ==
+  LET Kids(element) == IF element = Absent THEN <<>> ELSE ReelElements(bytes, element.from, element.to, <<>>)
+      Find(list, id) == LET found == SelectSeq(list, LAMBDA one : one.id = id) IN IF found = <<>> THEN Absent ELSE found[1]
+      Whole(element, default) == IF element = Absent THEN default ELSE ReelNum(bytes, element.from, element.to - element.from + 1).i
+      Text(element, default) == IF element = Absent THEN default ELSE SelectSeq(SubSeq(bytes, element.from, element.to), LAMBDA c : c # 0)
+      root == ReelElements(bytes, 1, Len(bytes), <<>>)
+      segment == Kids(Find(root, 408125543))
+      info == Kids(Find(segment, 357149030))
+      long == Find(info, 17545)
+      scale == IF Find(info, 2807729) = Absent THEN NumFromInt(1000000) ELSE LET one == Find(info, 2807729) IN ReelNum(bytes, one.from, one.to - one.from + 1)
+      count == RawBytesToNumeric(IF long.to - long.from = 3 THEN "float32" ELSE "float64", SubSeq(bytes, long.from, long.to), FALSE)
+      entries == SelectSeq(Kids(Find(segment, 374648427)), LAMBDA one : one.id = 174)
+      tracks == [i \in DOMAIN entries |-> Kids(entries[i])] \o <<>>
+      Of(type) == SelectSeq(tracks, LAMBDA track : Whole(Find(track, 131), 0) = type /\ Text(Find(track, 134), <<>>) \in ReelWebmCodecs)
+      Told(track) == [id |-> IntUnits(Whole(Find(track, 215), 0)), kind |-> IF Whole(Find(track, 136), 1) = 1 THEN N("main") ELSE <<>>,
+                      label |-> WebUtf8Decode(Text(Find(track, 21358), <<>>)), language |-> LET tag == Text(Find(track, 2274716), N("eng")) IN IF tag = N("und") THEN <<>> ELSE tag]
+      Each(list) == [i \in DOMAIN list |-> Told(list[i])] \o <<>>
+      view == IF Of(1) = <<>> THEN <<>> ELSE Kids(Find(Of(1)[1], 224))
+      unit == Whole(Find(view, 21682), 0)
+      width == Whole(Find(view, 176), 0)
+      height == Whole(Find(view, 186), 0)
+      texts == SelectSeq(tracks, LAMBDA track : Whole(Find(track, 131), 0) = 17 /\ Text(Find(track, 134), <<>>) \in DOMAIN ReelWebmTexts)
+      Seconds(ticks) == NumDivide(NumMul(ticks, scale), NumFromInt(1000000000))
+      \* A cue's block holds its identifier, its settings and its text, each on lines of their own (WebVTT in WebM).
+      Cued(group, start) ==
+        LET kids == Kids(group)
+            block == Find(kids, 161)
+            at == block.from + ReelVintSize(bytes[block.from])
+            from == NumAdd(start, NumFromInt(bytes[at] * 256 + bytes[at + 1] - (IF bytes[at] > 127 THEN 65536 ELSE 0)))
+            to == NumAdd(from, NumFromInt(Whole(Find(kids, 155), 0)))
+            lines == WebUtf8Decode(SubSeq(bytes, at + 3, block.to))
+            first == WebFirstOf(lines, {10}, 1)
+            second == WebFirstOf(lines, {10}, first + 1)
+            cue == VttTimed(VttStamp(Seconds(from)) \o N(" --> ") \o VttStamp(Seconds(to)) \o <<32>> \o SubSeq(lines, first + 1, second - 1), <<>>)
+        IN [track |-> bytes[block.from] % 128, cue |-> [cue EXCEPT !.id = Str(SubSeq(lines, 1, first - 1)), !.text = Str(WebFrom(lines, second + 1))]]
+      Clustered(cluster) ==
+        LET kids == Kids(cluster)
+            time == Find(kids, 231)
+            start == IF time = Absent THEN PosZero ELSE ReelNum(bytes, time.from, time.to - time.from + 1)
+            groups == SelectSeq(kids, LAMBDA one : IF one.id # 160 THEN FALSE ELSE Find(Kids(one), 161) # Absent)
+        IN SelectSeq([i \in DOMAIN groups |-> Cued(groups[i], start)] \o <<>>, LAMBDA one : \E i \in DOMAIN texts : Whole(Find(texts[i], 215), 0) = one.track)
+      cues == IF texts = <<>> THEN <<>> ELSE ConcatMap(SelectSeq(segment, LAMBDA one : one.id = 524531317), Clustered)
+      Texted(track) ==
+        LET own == SelectSeq(cues, LAMBDA one : one.track = Whole(Find(track, 215), 0))
+        IN [Told(track) EXCEPT !.kind = ReelWebmTexts[Text(Find(track, 134), <<>>)]] @@ [cues |-> [i \in DOMAIN own |-> own[i].cue] \o <<>>]
+      With(file) == IF file = Absent THEN file ELSE [file EXCEPT !.texts = [i \in DOMAIN texts |-> Texted(texts[i])] \o <<>>]
+  IN With(ReelFile(IF long = Absent THEN PosInf ELSE NumDivide(NumMul(count.value, scale), NumFromInt(1000000000)), Each(Of(2)), Each(Of(1)),
+              IF unit # 0 THEN width ELSE Whole(Find(view, 21680), width), IF unit # 0 THEN height ELSE Whole(Find(view, 21690), height)))
+ReelBoxes(bytes, at, end, acc) ==
+  LET size == ReelNum(bytes, at, 4)
+      isLong == size = OneNum
+      from == IF isLong THEN at + 16 ELSE at + 8
+      long == IF isLong THEN ReelNum(bytes, at + 8, 8) ELSE size
+      to == IF long = PosZero \/ ~NumLess(long, NumFromInt(end - at + 1)) THEN end ELSE at + long.i - 1
+  IN IF at + 7 > end THEN acc ELSE IF from > end + 1 THEN acc
+     ELSE LET list == Append(acc, [type |-> SubSeq(bytes, at + 4, at + 7), from |-> from, to |-> to]) IN
+          IF Len(list) = 0 \/ to < from - 1 THEN acc ELSE ReelBoxes(bytes, to + 1, end, list)
+ReelIsMp4Codec(name, format) ==
+  IF name = N("vide") THEN format \in {N("avc1"), N("avc3"), N("vp08"), N("vp09"), N("av01")} ELSE IF name = N("soun") THEN format \in {N("mp4a"), N("Opus"), N("fLaC")} ELSE FALSE
+ReelMp4(bytes) ==
+  LET Kids(box) == IF box = Absent THEN <<>> ELSE ReelBoxes(bytes, box.from, box.to, <<>>)
+      Find(list, type) == LET found == SelectSeq(list, LAMBDA one : one.type = type) IN IF found = <<>> THEN Absent ELSE found[1]
+      All(list, type) == SelectSeq(list, LAMBDA one : one.type = type)
+      root == ReelBoxes(bytes, 1, Len(bytes), <<>>)
+      moov == Kids(Find(root, N("moov")))
+      \* The time scale and the duration of a movie's or a track's header.
+      Timed(box) == IF bytes[box.from] = 1 THEN <<ReelNum(bytes, box.from + 20, 4), ReelNum(bytes, box.from + 24, 8)>> ELSE <<ReelNum(bytes, box.from + 12, 4), ReelNum(bytes, box.from + 16, 4)>>
+      Told(box) ==
+        LET trak == Kids(box)
+            mdia == Kids(Find(trak, N("mdia")))
+            tkhd == Find(trak, N("tkhd"))
+            mdhd == Find(mdia, N("mdhd"))
+            hdlr == Find(mdia, N("hdlr"))
+            stsd == Find(Kids(Find(Kids(Find(mdia, N("minf"))), N("stbl"))), N("stsd"))
+            wide == IF bytes[tkhd.from] = 1 THEN 12 ELSE 0
+            code == LET at == mdhd.from + (IF bytes[mdhd.from] = 1 THEN 32 ELSE 20) IN bytes[at] * 256 + bytes[at + 1]
+            tag == <<96 + ((code \div 1024) % 32), 96 + ((code \div 32) % 32), 96 + (code % 32)>>
+        IN [type |-> SubSeq(bytes, hdlr.from + 8, hdlr.from + 11), format |-> SubSeq(bytes, stsd.from + 12, stsd.from + 15), scale |-> Timed(mdhd)[1],
+            number |-> ImageBig(bytes, tkhd.from + 12 + (IF wide = 0 THEN 0 ELSE 8), 4), width |-> ImageBig(bytes, tkhd.from + 76 + wide, 2), height |-> ImageBig(bytes, tkhd.from + 80 + wide, 2),
+            language |-> IF tag = N("und") \/ code = 0 THEN <<>> ELSE tag]
+      traks == All(moov, N("trak"))
+      told == [i \in DOMAIN traks |-> Told(traks[i])] \o <<>>
+      Of(type) == SelectSeq(told, LAMBDA track : track.type = type /\ ReelIsMp4Codec(type, track.format))
+      Each(list, kind) == [i \in DOMAIN list |-> [id |-> IntUnits(list[i].number), kind |-> IF i = 1 THEN N("main") ELSE <<>>, label |-> <<>>, language |-> list[i].language]] \o <<>>
+      mvex == Kids(Find(moov, N("mvex")))
+      mehd == Find(mvex, N("mehd"))
+      header == Timed(Find(moov, N("mvhd")))
+      given == IF mehd = Absent THEN header[2] ELSE IF bytes[mehd.from] = 1 THEN ReelNum(bytes, mehd.from + 4, 8) ELSE ReelNum(bytes, mehd.from + 4, 4)
+      Default(number) == LET own == SelectSeq(All(mvex, N("trex")), LAMBDA box : ImageBig(bytes, box.from + 4, 4) = number) IN IF own = <<>> THEN PosZero ELSE ReelNum(bytes, own[1].from + 12, 4)
+      Scale(number) == LET own == SelectSeq(told, LAMBDA track : track.number = number) IN IF own = <<>> THEN OneNum ELSE own[1].scale
+      \* When a track's fragment ends, in seconds.
+      Ends(box) ==
+        LET traf == Kids(box)
+            tfhd == Find(traf, N("tfhd"))
+            tfdt == Find(traf, N("tfdt"))
+            flags == bytes[tfhd.from + 3]
+            number == ImageBig(bytes, tfhd.from + 4, 4)
+            place == tfhd.from + 8 + (IF flags % 2 = 1 THEN 8 ELSE 0) + (IF (flags \div 2) % 2 = 1 THEN 4 ELSE 0)
+            default == IF (flags \div 8) % 2 = 1 THEN ReelNum(bytes, place, 4) ELSE Default(number)
+            begun == IF tfdt = Absent THEN PosZero ELSE ReelNum(bytes, tfdt.from + 4, IF bytes[tfdt.from] = 1 THEN 8 ELSE 4)
+        IN NumDivide(WebFold(LAMBDA total, run : NumAdd(total, ReelRun(bytes, run, default)), begun, All(traf, N("trun"))), Scale(number))
+      fragments == ConcatMap(ConcatMap(All(root, N("moof")), Kids), LAMBDA box : IF box.type = N("traf") THEN <<Ends(box)>> ELSE <<>>)
+      video == Of(N("vide"))
+  IN IF moov = <<>> THEN Absent
+     ELSE ReelFile(IF given # PosZero THEN NumDivide(given, header[1]) ELSE ReelMost(fragments), Each(Of(N("soun")), "audio"), Each(video, "video"),
+                   IF video = <<>> THEN 0 ELSE video[1].width, IF video = <<>> THEN 0 ELSE video[1].height)
+ReelRun(bytes, run, default) ==
+  LET low == bytes[run.from + 3]
+      high == bytes[run.from + 2]
+      count == ImageBig(bytes, run.from + 4, 4)
+      place == run.from + 8 + (IF low % 2 = 1 THEN 4 ELSE 0) + (IF (low \div 4) % 2 = 1 THEN 4 ELSE 0)
+      size == 4 * ((high % 2) + ((high \div 2) % 2) + ((high \div 4) % 2) + ((high \div 8) % 2))
+  IN IF high % 2 = 0 THEN NumMul(default, NumFromInt(count)) ELSE WebFold(LAMBDA total, i : NumAdd(total, ReelNum(bytes, place + size * (i - 1), 4)), PosZero, [i \in 1..count |-> i])
+ReelOgg(bytes) ==
+  LET streams == ReelPages(bytes, 1, <<>>)
+      Lasts(one) == IF one.last = Absent THEN PosZero ELSE NumDivide(MathMax2(PosZero, NumSubtract(one.last, NumFromInt(one.skip))), one.rate)
+      known == SelectSeq(streams, LAMBDA one : one.rate # Absent)
+  IN IF known = <<>> THEN Absent
+     ELSE ReelFile(ReelMost([i \in DOMAIN known |-> Lasts(known[i])]), [i \in DOMAIN known |-> [ReelTrack EXCEPT !.id = IntUnits(i), !.kind = IF i = 1 THEN N("main") ELSE <<>>]] \o <<>>, <<>>, 0, 0)
+ReelLittle(bytes, at, n) == ReelNum([i \in 1..n |-> bytes[at + n - i]], 1, n)
+ReelPages(bytes, at, streams) ==
+  LET count == bytes[at + 26]
+      sizes == SubSeq(bytes, at + 27, at + 26 + count)
+      body == at + 27 + count
+      next == WebFold(LAMBDA total, size : total + size, body, sizes)
+      serial == SubSeq(bytes, at + 14, at + 17)
+      isEmpty == \A i \in (at + 6)..(at + 13) : bytes[i] = 255
+      place == ReelLittle(bytes, at + 6, 8)
+      Starts(text) == body + Len(text) - 1 <= Len(bytes) /\ SubSeq(bytes, body, body + Len(text) - 1) = text
+      begun == [serial |-> serial, last |-> Absent,
+                rate |-> CASE Starts(<<1>> \o N("vorbis")) -> ReelLittle(bytes, body + 12, 4) [] Starts(N("OpusHead")) -> NumFromInt(48000)
+                           [] Starts(<<127>> \o N("FLAC")) -> NumFromInt(bytes[body + 27] * 4096 + bytes[body + 28] * 16 + bytes[body + 29] \div 16) [] OTHER -> Absent,
+                skip |-> IF Starts(N("OpusHead")) THEN ImageLittle(bytes, body + 10, 2) ELSE 0]
+      isFirst == (bytes[at + 5] \div 2) % 2 = 1
+      list == IF isFirst THEN Append(streams, begun) ELSE [i \in DOMAIN streams |-> IF streams[i].serial = serial /\ ~isEmpty THEN [streams[i] EXCEPT !.last = place] ELSE streams[i]] \o <<>>
+  IN IF at + 27 > Len(bytes) THEN streams ELSE IF SubSeq(bytes, at, at + 3) # N("OggS") \/ next > Len(bytes) + 1 THEN streams
+     ELSE IF Len(list) = 0 THEN streams ELSE ReelPages(bytes, next, list)
+ReelWave(bytes, at, rate) ==
+  LET type == SubSeq(bytes, at, at + 3)
+      size == ReelLittle(bytes, at + 4, 4)
+      length == IF NumLess(size, NumFromInt(Len(bytes) - at - 7)) THEN size.i ELSE Len(bytes) - at - 7
+      isPlain == ImageLittle(bytes, at + 8, 2) \in {1, 3, 65534}
+  IN CASE at + 7 > Len(bytes) -> Absent
+       [] type = N("fmt ") -> IF isPlain THEN ReelWave(bytes, at + 8 + length + (length % 2), ReelLittle(bytes, at + 16, 4)) ELSE Absent
+       [] type = N("data") -> IF rate = Absent THEN Absent ELSE ReelFile(NumDivide(NumFromInt(length), rate), <<[ReelTrack EXCEPT !.id = N("1"), !.kind = N("main")]>>, <<>>, 0, 0)
+       [] OTHER -> ReelWave(bytes, at + 8 + length + (length % 2), rate)
+ReelFlac(bytes, at) ==
+  LET rate == bytes[at + 10] * 4096 + bytes[at + 11] * 16 + bytes[at + 12] \div 16
+      samples == NumAdd(NumMul(NumFromInt(bytes[at + 13] % 16), NumExp(NumFromInt(2), NumFromInt(32))), ReelNum(bytes, at + 14, 4))
+  IN IF rate = 0 THEN Absent ELSE ReelFile(IF samples = PosZero THEN PosInf ELSE NumDivide(samples, NumFromInt(rate)), <<[ReelTrack EXCEPT !.id = N("1"), !.kind = N("main")]>>, <<>>, 0, 0)
+ReelFrame(bytes, at) ==
+  LET two == bytes[at + 1]
+      three == bytes[at + 2]
+      version == (two \div 8) % 4
+      layer == (two \div 2) % 4
+      isFirst == version = 3
+      place == three \div 16
+      speed == (three \div 4) % 4
+      pad == (three \div 2) % 2
+      rate == (IF isFirst THEN ReelRates.first ELSE IF version = 2 THEN ReelRates.second ELSE ReelRates.other)[speed + 1]
+      bits == (CASE isFirst /\ layer = 3 -> ReelKilobits.firstI [] isFirst /\ layer = 2 -> ReelKilobits.firstII [] isFirst -> ReelKilobits.firstIII
+                 [] layer = 3 -> ReelKilobits.secondI [] OTHER -> ReelKilobits.second)[place] * 1000
+      samples == IF layer = 3 THEN 384 ELSE IF layer = 1 /\ ~isFirst THEN 576 ELSE 1152
+      isMono == bytes[at + 3] \div 64 = 3
+      other == (three \div 4) % 16
+      size == (bytes[at + 3] % 4) * 2048 + bytes[at + 4] * 8 + bytes[at + 5] \div 32
+  IN IF at + 5 > Len(bytes) THEN Absent ELSE IF bytes[at] # 255 \/ two < 224 THEN Absent
+     ELSE IF layer = 0 THEN IF two < 240 \/ other > 12 \/ size < 7 THEN Absent ELSE [size |-> size, samples |-> 1024, rate |-> ReelAdtsRates[other + 1], info |-> at]
+     ELSE IF version = 1 \/ place \in {0, 15} \/ speed = 3 THEN Absent
+     ELSE [size |-> IF layer = 3 THEN ((12 * bits) \div rate + pad) * 4 ELSE ((samples \div 8) * bits) \div rate + pad, samples |-> samples, rate |-> rate,
+           info |-> at + 4 + (IF isFirst THEN IF isMono THEN 17 ELSE 32 ELSE IF isMono THEN 9 ELSE 17)]
+ReelFrames(bytes, at) ==
+  LET first == ReelFrame(bytes, at)
+      next == IF first = Absent THEN Absent ELSE ReelFrame(bytes, at + first.size)
+      name == SubSeq(bytes, first.info, first.info + 3)
+      isTold == IF first.info + 11 > Len(bytes) THEN FALSE ELSE name \in {N("Xing"), N("Info")} /\ bytes[first.info + 7] % 2 = 1
+      count == IF isTold THEN ReelNum(bytes, first.info + 8, 4) ELSE NumFromInt(ReelCount(bytes, at, 0))
+      \* What the encoder added before and after the sound.
+      fields == bytes[first.info + 7]
+      tag == first.info + 12 + (IF (fields \div 2) % 2 = 1 THEN 4 ELSE 0) + (IF (fields \div 4) % 2 = 1 THEN 100 ELSE 0) + (IF (fields \div 8) % 2 = 1 THEN 4 ELSE 0)
+      added == IF ~isTold THEN 0 ELSE IF tag + 23 > Len(bytes) THEN 0 ELSE IF SubSeq(bytes, tag, tag + 2) \notin {N("LAM"), N("Lav")} THEN 0
+               ELSE bytes[tag + 21] * 16 + bytes[tag + 22] \div 16 + (bytes[tag + 22] % 16) * 256 + bytes[tag + 23]
+  IN IF first = Absent THEN Absent ELSE IF next = Absent /\ at + first.size <= Len(bytes) THEN Absent
+     ELSE ReelFile(NumDivide(NumSubtract(NumMul(count, NumFromInt(first.samples)), NumFromInt(added)), NumFromInt(first.rate)), <<[ReelTrack EXCEPT !.id = N("1"), !.kind = N("main")]>>, <<>>, 0, 0)
+ReelCount(bytes, at, count) == LET frame == ReelFrame(bytes, at) IN IF frame = Absent THEN count ELSE ReelCount(bytes, at + frame.size, count + 1)
+ReelCanPlay(text) ==
+  LET mime == MimeParse(text)
+      known == IF mime = Absent THEN <<>> ELSE SelectSeq(ReelTypes, LAMBDA one : MimeEssence(mime) \in one[1])
+      listed == MimeParameter(mime, N("codecs"))
+      codecs == WebSplitOn(listed, 44)
+      Named(codec) == WebStripSpaces(codec)
+      IsKnown(codec) == \E name \in known[1][2] : IF name[Len(name)] = 42 THEN FetchStarts(Named(codec), SubSeq(name, 1, Len(name) - 1)) ELSE WebLower(Named(codec)) = name
+  IN IF known = <<>> THEN <<>> ELSE IF listed = Absent THEN N("maybe") ELSE IF listed = <<>> THEN N("maybe")
+     ELSE IF \A i \in DOMAIN codecs : IsKnown(codecs[i]) THEN N("probably") ELSE <<>>
+MediaIs(s, node) == WebIsHtml(s, node, MediaNames)
+MediaOf(s, element) == WebSlotOr(s, element, "media", MediaStart)
+MediaPut(s, element, fields) == SetSlots(SetWebState(s, [hasMedia |-> TRUE]), element, [media |-> fields @@ MediaOf(s, element)])
+MediaTask(s, element, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "media", element |-> element] @@ task).s
+MediaFire(s, element, type) == MediaTask(s, element, [step |-> "fire", target |-> element, type |-> type])
+MediaJob(s, element, job) == EnqueueJob(s, [kind |-> "media", element |-> element] @@ job)
+MediaDelays(s, element, isDelaying) ==
+  LET page == WebPageOfNode(s, element)
+      delay == [media |-> element]
+      old == MediaOf(s, element).delays
+      s1 == IF old = 0 THEN s ELSE MediaPut(SetWebPageAt(s, old, [delays |-> WebPageAt(s, old).delays \ {delay}]), element, [delays |-> 0])
+  IN IF page = 0 \/ ~isDelaying THEN s1 ELSE MediaPut(SetWebPageAt(s1, page, [delays |-> WebPageAt(s1, page).delays \cup {delay}]), element, [delays |-> page])
+MediaDuration(m) == IF m.file = Absent THEN NaN ELSE m.file.duration
+MediaBound(m, time) == IF NumLess(time, PosZero) THEN PosZero ELSE IF NumLess(MediaDuration(m), time) THEN MediaDuration(m) ELSE time
+MediaPosition(s, m) ==
+  IF m.since = Absent THEN m.position ELSE MediaBound(m, NumAdd(m.position, NumDivide(NumMul(m.rate, NumFromInt(WebState(s).time - m.since)), NumFromInt(1000))))
+MediaIsForward(m) == ~NumLess(m.rate, PosZero)
+MediaHasEnded(s, element) ==
+  LET m == MediaOf(s, element)
+      now == MediaPosition(s, m)
+  IN IF m.ready = 0 THEN FALSE ELSE IF MediaIsForward(m) THEN now = MediaDuration(m) /\ ~WebHasAttr(s, element, N("loop")) ELSE now = PosZero
+MediaIsPlaying(s, element) == LET m == MediaOf(s, element) IN ~m.isPaused /\ m.ready >= 3 /\ ~MediaHasEnded(s, element)
+MediaPlayed(list, from, to) ==
+  LET low == MathMin2(from, to)
+      high == MathMax2(from, to)
+      apart == SelectSeq(list, LAMBDA range : NumLess(range[2], low) \/ NumLess(high, range[1]))
+      met == SelectSeq(list, LAMBDA range : ~(NumLess(range[2], low) \/ NumLess(high, range[1])))
+      whole == WebFold(LAMBDA acc, range : <<MathMin2(acc[1], range[1]), MathMax2(acc[2], range[2])>>, <<low, high>>, met)
+  IN SelectSeq(apart, LAMBDA range : NumLess(range[1], low)) \o <<whole>> \o SelectSeq(apart, LAMBDA range : ~NumLess(range[1], low))
+MediaSettle(s, element) ==
+  LET m == MediaOf(s, element)
+      now == MediaPosition(s, m)
+      time == WebState(s).time
+      moved == IF m.since = Absent \/ now = m.position THEN m.played ELSE MediaPlayed(m.played, m.position, now)
+      s1 == MediaPut(s, element, [position |-> now, since |-> Absent, played |-> moved, tick |-> m.tick + 1])
+      isPlaying == MediaIsPlaying(s1, element) /\ m.rate # PosZero /\ ~m.isSeeking
+      s2 == MediaPut(s1, element, [since |-> time])
+      Within(place) == NumToSmallInt(MathMax2(OneNum, MathMin2(NumFromInt(251), MathCeil(NumAbs(NumDivide(NumMul(NumSubtract(place, now), NumFromInt(1000)), m.rate))))))
+      places == SelectSeq(<<IF MediaIsForward(m) THEN MediaDuration(m) ELSE PosZero>> \o CueEdges(s, element), LAMBDA place : IF MediaIsForward(m) THEN NumLess(now, place) ELSE NumLess(place, now))
+      wait == WebFold(LAMBDA least, place : IntegerMin(least, Within(place) + 1), IF m.told + 250 > time THEN m.told + 250 - time ELSE 250, places)
+      isExact == \E i \in DOMAIN places : Within(places[i]) = wait
+  IN IF ~isPlaying THEN s1 ELSE WebAddTimer(s2, NumFromInt(IF isExact THEN wait + 1 ELSE wait), [kind |-> "media", element |-> element, step |-> "tick", tick |-> m.tick + 1]).s
+MediaTick(s, element) ==
+  LET s1 == MediaSettle(s, element)
+      m == MediaOf(s1, element)
+      isAtEnd == m.position = (IF MediaIsForward(m) THEN MediaDuration(m) ELSE PosZero)
+      isDue == WebState(s).time - m.told >= 250
+      s2 == IF isDue THEN MediaFire(MediaPut(s1, element, [told |-> WebState(s).time]), element, N("timeupdate")) ELSE s1
+      s3 == MediaMarch(s2, element, TRUE)
+  IN IF isAtEnd THEN MediaReached(s3, element) ELSE s3
+MediaReached(s, element) ==
+  LET m == MediaOf(s, element) IN
+  IF ~MediaIsForward(m) THEN MediaFire(s, element, N("timeupdate"))
+  ELSE IF WebHasAttr(s, element, N("loop")) THEN IF m.isPaused THEN s ELSE MediaSeek(s, element, PosZero)
+  ELSE MediaTask(MediaSetReady(s, element, 2), element, [step |-> "ended"])
+MediaMayAutoplay(s, element) ==
+  LET m == MediaOf(s, element) IN
+  /\ m.canAutoplay /\ m.isPaused /\ WebHasAttr(s, element, N("autoplay")) /\ m.resume = Absent
+  /\ "automaticFeatures" \notin WebPage(s).flags /\ PolicyAllows(s, s.realmId, N("autoplay"))
+MediaSetReady(s, element, ready) ==
+  LET m == MediaOf(s, element)
+      isFirst == m.ready <= 1 /\ ready >= 2 /\ ~m.hasData
+      s1 == MediaPut(s, element, [ready |-> ready, hasData |-> m.hasData \/ ready >= 2])
+      named == IF m.ready = 0 /\ ready >= 1 THEN MediaFire(s1, element, N("loadedmetadata")) ELSE s1
+      loaded == IF isFirst THEN MediaTask(MediaFire(named, element, N("loadeddata")), element, [step |-> "undelay"]) ELSE named
+      isOpen == m.ready <= 2 /\ ready >= 3
+      can == IF isOpen THEN MediaFire(loaded, element, N("canplay")) ELSE loaded
+      told == IF isOpen /\ ~m.isPaused THEN MediaNotify(can, element) ELSE can
+      through == IF ready = 4 /\ m.ready < 4 THEN MediaFire(told, element, N("canplaythrough")) ELSE told
+      begun == MediaNotify(MediaFire(MediaShow(MediaPut(through, element, [isPaused |-> FALSE]), element), element, N("play")), element)
+  IN IF m.ready = ready THEN s ELSE MediaSettle(IF ready = 4 /\ MediaMayAutoplay(through, element) THEN begun ELSE through, element)
+MediaIsAllowed(s) == UserHasActed(s, s.realmId) \/ PolicyAllows(s, s.realmId, N("autoplay"))
+MediaOpen(s, element) ==
+  LET m == MediaOf(s, element) IN
+  IF m.file = Absent \/ m.ready = 0 THEN s ELSE IF MediaIsPending(s, element) THEN MediaSetReady(s, element, IF m.ready < 2 THEN 2 ELSE m.ready)
+  ELSE IF MediaHasEnded(s, element) THEN MediaSetReady(s, element, 2) ELSE MediaSetReady(s, element, 4)
+MediaShow(s, element) == IF MediaOf(s, element).hasPoster THEN MediaMarch(MediaPut(s, element, [hasPoster |-> FALSE]), element, FALSE) ELSE s
+MediaNotify(s, element) == MediaTask(MediaPut(s, element, [promises |-> <<>>]), element, [step |-> "playing", promises |-> MediaOf(s, element).promises])
+MediaResolve(s, promises) == WebFold(LAMBDA t, promise : StreamResolve(t, promise, Undefined), s, promises)
+MediaReject(s, promises, name) == WebFold(LAMBDA t, promise : LET e == WebException(t, name, <<>>) IN StreamReject(e.s, promise, e.v), s, promises)
+MediaLoad(s, element) ==
+  LET m == MediaOf(s, element)
+      IsOwn(timer) == IF timer.task.kind = "media" THEN timer.task.element = element /\ timer.task.step \notin {"pick", "poster"} ELSE FALSE
+      pending == SelectSeq(WebState(s).tasks, IsOwn)
+      Settle(t, timer) ==
+        CASE timer.task.step = "playing" -> MediaResolve(t, timer.task.promises) [] timer.task.step = "resolve" -> MediaResolve(t, timer.task.promises)
+          [] timer.task.step = "paused" -> MediaReject(t, timer.task.promises, "AbortError") [] timer.task.step = "failed" -> MediaReject(t, timer.task.promises, "NotSupportedError") [] OTHER -> t
+      s1 == SetWebState(s, [tasks |-> SelectSeq(WebState(s).tasks, LAMBDA timer : ~IsOwn(timer))])
+      s2 == WebFold(Settle, s1, pending)
+      s3 == IF m.network \in {1, 2} THEN MediaFire(s2, element, N("abort")) ELSE s2
+      s4 == MediaForget(MediaFire(s3, element, N("emptied")), element)
+      s5 == MediaReject(MediaPut(s4, element, [ready |-> 0, isPaused |-> TRUE, isSeeking |-> FALSE, position |-> PosZero, since |-> Absent, tick |-> m.tick + 1, file |-> Absent, hasData |-> FALSE, promises |-> <<>>, played |-> <<>>]),
+                        IF m.isPaused THEN <<>> ELSE m.promises, "AbortError")
+      s6 == CueQuiet(IF MediaPosition(s, m) = PosZero THEN s5 ELSE MediaFire(s5, element, N("timeupdate")), element)
+      s7 == IF m.network = 0 THEN s3 ELSE s6
+      s8 == IF m.rate = m.defaultRate THEN s7 ELSE MediaFire(MediaPut(s7, element, [rate |-> m.defaultRate]), element, N("ratechange"))
+  IN MediaSelect(MediaPut(s8, element, [error |-> Null, canAutoplay |-> TRUE, resume |-> Absent, isChanging |-> FALSE]), element)
+MediaForget(s, element) == MediaPut(s, element, [audio |-> <<>>, video |-> <<>>, inband |-> <<>>])
+MediaSelect(s, element) ==
+  LET run == WebNextId(s) IN MediaJob(MediaPut(run.s, element, [run |-> run.v, network |-> 3, hasPoster |-> TRUE, isWaiting |-> FALSE, before |-> Null, candidate |-> Null]), element, [step |-> "select", run |-> run.v])
+MediaIsLazy(s, element) == WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") /\ NavCanScript(s)
+MediaSelected(s, element) ==
+  LET m == MediaOf(s, element)
+      src == WebAttrOrAbsent(s, element, N("src"))
+      sources == SelectSeq(WebChildren(s, element), LAMBDA node : WebIsHtml(s, node, {N("source")}))
+      delayed == MediaDelays(s, element, ~MediaIsLazy(s, element))
+      s2 == MediaFire(MediaPut(delayed, element, [network |-> 2]), element, N("loadstart"))
+      url == WebEncodingParse(s, O(s, element).slots.doc, src)
+      sourced == MediaPut(s2, element, [source |-> WebWriteUrl(url.url)])
+  IN CASE m.provider # Null -> MediaFetch(MediaPut(s2, element, [source |-> <<>>]), element, m.provider)
+       [] src # Absent -> IF src = <<>> \/ ~url.ok THEN MediaFailed(s2, element) ELSE MediaFetch(sourced, element, url.url)
+       [] sources # <<>> -> MediaTry(MediaPut(s2, element, [before |-> sources[1], candidate |-> sources[1]]), element)
+       [] OTHER -> MediaDelays(MediaPut(delayed, element, [network |-> 0]), element, FALSE)
+MediaTry(s, element) ==
+  LET candidate == MediaOf(s, element).candidate
+      src == WebAttrOr(s, candidate, N("src"), <<>>)
+      media == WebAttrOrAbsent(s, candidate, N("media"))
+      type == WebAttrOrAbsent(s, candidate, N("type"))
+      url == WebEncodingParse(s, O(s, candidate).slots.doc, src)
+      isMet == IF media = Absent THEN TRUE ELSE CssMediaMet(CssMediaQueriesIn(CssTokensOf(media), CssViewOf(s, O(s, element).slots.doc)))
+      isKnown == IF type = Absent THEN TRUE ELSE WebStrip(type) = <<>> \/ WebLower(WebStrip(type)) = N("application/octet-stream") \/ ReelCanPlay(type) # <<>>
+  IN IF src = <<>> \/ ~isMet \/ ~url.ok \/ ~isKnown THEN MediaFailed(s, element) ELSE MediaFetch(MediaPut(s, element, [source |-> WebWriteUrl(url.url)]), element, url.url)
+MediaFailed(s, element) ==
+  LET m == MediaOf(s, element)
+      s1 == IF m.candidate = Null THEN s ELSE MediaTask(s, element, [step |-> "fire", target |-> m.candidate, type |-> N("error")])
+  IN IF m.before # Null THEN MediaJob(s1, element, [step |-> "next", run |-> m.run])
+     ELSE MediaTask(MediaPut(s, element, [promises |-> <<>>]), element, [step |-> "failed", promises |-> m.promises])
+MediaNext(s, element) ==
+  LET m == MediaOf(s, element)
+      after == IF m.before = element THEN WebLink(s, element, "first") ELSE WebLink(s, m.before, "next")
+      s1 == MediaPut(MediaForget(s, element), element, [before |-> after, candidate |-> after])
+      s2 == MediaPut(MediaForget(s, element), element, [network |-> 3, candidate |-> Null, hasPoster |-> TRUE, isWaiting |-> TRUE])
+  IN IF after = Null THEN MediaTask(s2, element, [step |-> "undelay"]) ELSE IF WebIsHtml(s, after, {N("source")}) THEN MediaTry(s1, element) ELSE MediaNext(MediaPut(s, element, [before |-> after]), element)
+MediaResumed(s, element) ==
+  IF ~MediaOf(s, element).isWaiting THEN s
+  ELSE MediaNext(MediaPut(IF MediaIsLazy(s, element) THEN s ELSE MediaDelays(s, element, TRUE), element, [network |-> 2, isWaiting |-> FALSE]), element)
+MediaFetch(s, element, input) ==
+  LET m == MediaOf(s, element)
+      isUrl == "type" \notin DOMAIN input
+      waiting == MediaPut(s, element, [resume |-> [input |-> input, isIdle |-> FALSE]])
+      isIdle == WebLower(WebAttrOr(s, element, N("preload"), <<>>)) = N("none") /\ ~WebHasAttr(s, element, N("autoplay")) /\ m.isPaused /\ isUrl
+      idle == MediaTask(MediaFire(MediaPut(s, element, [network |-> 1, resume |-> [input |-> input, isIdle |-> TRUE]]), element, N("suspend")), element, [step |-> "undelay"])
+  IN IF MediaIsLazy(s, element) THEN MediaWatch(waiting, element)
+     ELSE IF isIdle THEN idle ELSE MediaGet(s, element, input)
+MediaWatch(s, element) == IF WebPageOfNode(s, element) = 0 THEN s ELSE ViewLazy(s, element)
+MediaSeen(s, element) ==
+  LET m == MediaOf(s, element)
+      s1 == IF m.isHeld THEN MediaPosterGet(MediaPut(s, element, [isHeld |-> FALSE]), element) ELSE s
+  IN IF m.resume = Absent THEN s1 ELSE IF m.resume.isIdle THEN s1 ELSE MediaResume(s1, element)
+MediaResume(s, element) ==
+  LET resume == MediaOf(s, element).resume
+      s1 == MediaPut(s, element, [resume |-> Absent, network |-> 2])
+  IN IF resume = Absent THEN s ELSE MediaGet(IF resume.isIdle THEN MediaDelays(s1, element, TRUE) ELSE s1, element, resume.input)
+MediaGet(s, element, input) ==
+  LET m == MediaOf(s, element)
+      now == WebState(s).time
+      isUrl == "type" \notin DOMAIN input
+      got == MediaAsk(s, element, input, 0, now)
+      slots == O(s, input).slots
+      isBlob == IF isUrl THEN FALSE ELSE WebIs(s, input, "Blob")
+      file == IF got.bytes = Absent THEN Absent ELSE ReelRead(got.bytes)
+      task == [kind |-> "media", element |-> element, step |-> "got", run |-> m.run]
+      entry == IF got.r = Absent \/ ~NetIsHttp(input) THEN Absent
+               ELSE [url |-> WebWriteUrlWithout(input), initiator |-> WebLink(s, element, "local"), start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
+  IN IF isUrl THEN WebAddTimer(got.s, NumFromInt(got.ready - now), [file |-> IF file = Absent THEN Absent ELSE [isShared |-> got.isShared, begin |-> MediaBegin(input)] @@ file, entry |-> entry] @@ task).s
+     ELSE IF isBlob THEN LET own == ReelRead(slots.bytes) IN WebAddTimer(s, NumFromInt(0), [file |-> IF own = Absent THEN Absent ELSE [isShared |-> TRUE, begin |-> PosZero] @@ own, entry |-> Absent] @@ task).s
+     ELSE WebStopWhere("a media element that plays a stream")
+MediaAsk(s, element, url, from, start) ==
+  LET shared == WebAttrOrAbsent(s, element, N("crossorigin"))
+      options == [ScriptElementOptions(s, element) EXCEPT !.credentials = IF shared = Absent THEN N("include") ELSE @, !.destination = WebLink(s, element, "local"), !.integrity = <<>>]
+                 @@ [mode |-> IF shared = Absent THEN N("no-cors") ELSE N("cors")] @@ (IF NetIsHttp(url) THEN [list |-> <<<<N("Range"), N("bytes=") \o IntUnits(from) \o N("-")>>>>] ELSE <<>>)
+      got == ScriptGet(s, url, options, start)
+      range == IF got.r = Absent THEN Absent ELSE FetchGet(got.r.list, N("content-range"))
+      parts == WebSplitOn(IF range = Absent THEN <<>> ELSE SelectSeq(range, LAMBDA c : c \notin {32}), 47)
+      ends == WebSplitOn(SubSeq(parts[1], 6, Len(parts[1])), 45)
+      isRange == IF range = Absent THEN FALSE ELSE FetchStarts(WebLower(range), N("bytes")) /\ Len(parts) = 2 /\ Len(ends) = 2
+      first == WebDigitsOf(ends[1])
+      last == WebDigitsOf(ends[2])
+      total == WebDigitsOf(parts[2])
+      isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in {0, 200} \/ (got.r.status = 206 /\ isRange) \/ ~NetIsHttp(url)
+      isPart == IF ~isGood THEN FALSE ELSE got.r.status = 206 /\ first = from /\ last + 1 < total /\ got.r.bytes # <<>>
+      rest == MediaAsk(got.s, element, url, last + 1, got.ready)
+      isShared == got.r.kind # "opaque"
+      Bare == [s |-> got.s, bytes |-> Absent, r |-> got.r, ready |-> got.ready, isShared |-> FALSE]
+      \* Parts of different origins aren't put together, where the element can't read one of them (§4.8.11.5).
+      isMixed == ~NetIsSame(got.r.urls[Len(got.r.urls)], rest.r.urls[Len(rest.r.urls)]) /\ ~(isShared /\ rest.isShared)
+  IN IF ~isGood THEN Bare ELSE IF ~isPart THEN [Bare EXCEPT !.bytes = IF got.r.status = 206 /\ first # from THEN Absent ELSE got.r.bytes, !.isShared = isShared]
+     ELSE IF rest.bytes = Absent THEN rest ELSE IF isMixed THEN [Bare EXCEPT !.s = rest.s, !.ready = rest.ready]
+     ELSE [Bare EXCEPT !.s = rest.s, !.ready = rest.ready, !.bytes = got.r.bytes \o rest.bytes, !.isShared = isShared /\ rest.isShared]
+MediaBegin(url) ==
+  LET pairs == SelectSeq(WebSplitOn(IF url.fragment = Empty THEN <<>> ELSE url.fragment, 38), LAMBDA pair : FetchStarts(pair, N("t=")))
+      text == WebPercentDecode(WebFrom(pairs[Len(pairs)], 3))
+      plain == IF FetchStarts(text, N("npt:")) THEN WebFrom(text, 5) ELSE text
+      start == WebSplitOn(plain, 44)[1]
+      parts == WebSplitOn(start, 58)
+      numbers == [i \in DOMAIN parts |-> IF parts[i] # <<>> /\ \A j \in DOMAIN parts[i] : parts[i][j] \in 48..57 \cup {46} THEN WebParseFloat(parts[i]) ELSE Absent] \o <<>>
+  IN IF pairs = <<>> THEN PosZero ELSE IF start = <<>> \/ Len(parts) > 3 \/ Absent \in Range(numbers) THEN PosZero
+     ELSE WebFold(LAMBDA total, n : NumAdd(NumMul(total, NumFromInt(60)), n), PosZero, numbers)
+MediaGot(s, task) ==
+  LET element == task.element
+      timed == IF task.entry = Absent THEN s ELSE PerfResource(s, task.entry)
+      file == task.file
+      told == MediaPut(timed, element, [file |-> file, position |-> PosZero])
+      s1 == TracksFound(MediaTracks(MediaTracks(told, element, "audio", file.audio), element, "video", file.video), element, file.texts)
+      s2 == MediaFire(s1, element, N("durationchange"))
+      s3 == IF file.width > 0 /\ WebIs(s, element, "HTMLVideoElement") THEN MediaFire(s2, element, N("resize")) ELSE s2
+      start == MediaOf(s, element).start
+      s4 == MediaPut(MediaSetReady(s3, element, 1), element, [start |-> PosZero])
+      s5 == IF NumLess(PosZero, start) THEN MediaSeek(s4, element, start) ELSE IF NumLess(PosZero, file.begin) THEN MediaSeek(s4, element, file.begin) ELSE s4
+      s6 == MediaTask(MediaFire(s5, element, N("progress")), element, [step |-> "whole"])
+  IN IF task.run # MediaOf(s, element).run THEN timed ELSE IF file = Absent THEN MediaFailed(timed, element) ELSE MediaOpen(s6, element)
+MediaTracks(s, element, kind, list) ==
+  LET isAudio == kind = "audio"
+      Add(t, one) ==
+        LET own == MediaOf(t, element)[kind]
+            made == WebAlloc(t, IF isAudio THEN "AudioTrack" ELSE "VideoTrack", [media |-> element, isOn |-> own = <<>>] @@ one)
+            to == IF isAudio THEN HTMLMediaElement_get_audioTracks(made.s, element) ELSE HTMLMediaElement_get_videoTracks(made.s, element)
+        IN WebFireWith(MediaPut(to.s, element, kind :> Append(own, made.v)), Val(to), "TrackEvent", N("addtrack"), [track |-> made.v]).s
+      first == IF isAudio THEN HTMLMediaElement_get_audioTracks(s, element) ELSE HTMLMediaElement_get_videoTracks(s, element)
+      s1 == WebFold(Add, first.s, list)
+  IN IF list = <<>> THEN s ELSE MediaTask(s1, element, [step |-> "fire", target |-> Val(first), type |-> N("change")])
+MediaSeek(s, element, place) ==
+  LET m == MediaOf(s, element)
+      s1 == MediaPut(MediaSettle(s, element), element, [hasPoster |-> FALSE])
+      to == MediaBound(m, place)
+      s2 == MediaFire(MediaPut(s1, element, [isSeeking |-> TRUE, seek |-> m.seek + 1, position |-> to, since |-> Absent]), element, N("seeking"))
+  IN IF m.ready = 0 THEN s1 ELSE MediaTask(MediaSettle(s2, element), element, [step |-> "sought", seek |-> m.seek + 1])
+MediaSought(s, element) ==
+  LET s1 == MediaMarch(MediaPut(s, element, [isSeeking |-> FALSE]), element, FALSE)
+      s2 == MediaFire(MediaFire(s1, element, N("timeupdate")), element, N("seeked"))
+      m == MediaOf(s1, element)
+      isAtEnd == m.position = MediaDuration(m) /\ MediaIsForward(m)
+  IN IF isAtEnd THEN MediaReached(s2, element) ELSE MediaSettle(MediaOpen(s2, element), element)
+MediaPlay(s, element) ==
+  LET s1 == IF MediaOf(s, element).network = 0 THEN MediaSelect(s, element) ELSE s
+      s2 == IF MediaHasEnded(s1, element) /\ MediaIsForward(MediaOf(s1, element)) THEN MediaSeek(s1, element, PosZero) ELSE s1
+      m == MediaOf(s2, element)
+      s3 == MediaFire(MediaShow(MediaPut(s2, element, [isPaused |-> FALSE]), element), element, N("play"))
+      s4 == IF m.ready <= 2 THEN MediaFire(s3, element, N("waiting")) ELSE MediaNotify(s3, element)
+      s5 == IF m.isPaused THEN s4 ELSE IF m.ready <= 2 THEN s2 ELSE MediaTask(MediaPut(s2, element, [promises |-> <<>>]), element, [step |-> "resolve", promises |-> m.promises])
+  IN MediaSettle(MediaPut(s5, element, [canAutoplay |-> FALSE]), element)
+MediaPause(s, element) ==
+  LET s1 == MediaPut(MediaSettle(s, element), element, [canAutoplay |-> FALSE])
+      m == MediaOf(s1, element)
+  IN IF m.isPaused THEN s1
+     ELSE MediaSettle(MediaTask(MediaPut(s1, element, [isPaused |-> TRUE, promises |-> <<>>]), element, [step |-> "paused", promises |-> m.promises]), element)
+MediaEnded(s, element) ==
+  LET s1 == WebFire(s, element, N("timeupdate")).s
+      m == MediaOf(s1, element)
+      isOver == MediaHasEnded(s1, element) /\ MediaIsForward(m) /\ ~m.isPaused
+      s2 == WebFire(MediaPut(s1, element, [isPaused |-> TRUE]), element, N("pause")).s
+      s3 == MediaReject(MediaPut(s2, element, [promises |-> <<>>]), MediaOf(s2, element).promises, "AbortError")
+  IN WebFire(IF isOver THEN s3 ELSE s1, element, N("ended")).s
+MediaFailure(s, task) ==
+  LET element == task.element
+      error == WebAlloc(s, "MediaError", [code |-> 4])
+      s1 == MediaPut(MediaForget(error.s, element), element, [error |-> error.v, network |-> 3, hasPoster |-> TRUE])
+  IN MediaDelays(MediaReject(WebFire(s1, element, N("error")).s, task.promises, "NotSupportedError"), element, FALSE)
+MediaRunTask(s, task) ==
+  LET element == task.element
+      m == MediaOf(s, element)
+      Fired(type) == WebFire(s, element, type).s
+  IN CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
+       [] task.step = "event" -> WebFireWith(s, task.target, "TrackEvent", task.type, [track |-> task.track]).s
+       [] task.step = "undelay" -> MediaDelays(s, element, FALSE)
+       [] task.step = "got" -> MediaGot(s, task)
+       [] task.step = "whole" -> WebFire(MediaPut(s, element, [network |-> 1]), element, N("suspend")).s
+       [] task.step = "failed" -> MediaFailure(s, task)
+       [] task.step = "tick" -> IF m.tick # task.tick THEN s ELSE MediaTick(s, element)
+       [] task.step = "sought" -> IF m.seek # task.seek THEN s ELSE MediaSought(s, element)
+       [] task.step = "ended" -> MediaEnded(s, element)
+       [] task.step = "playing" -> MediaResolve(Fired(N("playing")), task.promises)
+       [] task.step = "resolve" -> MediaResolve(s, task.promises)
+       [] task.step = "paused" -> MediaReject(WebFire(Fired(N("timeupdate")), element, N("pause")).s, task.promises, "AbortError")
+       [] task.step = "poster" -> SetWebPage(SetSlots(s, element, [poster |-> task.poster]), [delays |-> WebPage(s).delays \ {[poster |-> element]}])
+       [] OTHER -> TrackRunTask(s, task)
+MediaRunJob(s, job) ==
+  MediaIn(s, job.element, LAMBDA t :
+    LET element == job.element IN
+    CASE job.step = "track" -> TrackBegin(t, element)
+      [] job.step = "gone" -> IF WebIsConnected(t, element) THEN t ELSE MediaPause(t, element)
+      [] MediaOf(t, element).run # job.run -> t
+      [] job.step = "select" -> MediaSelected(t, element)
+      [] job.step = "next" -> MediaNext(t, element)
+      [] OTHER -> MediaResumed(t, element))
+MediaAttrChanged(s, element, local, value) ==
+  CASE WebIsHtml(s, element, {N("track")}) -> TrackAttrChanged(s, element, local, value)
+    [] ~MediaIs(s, element) -> s
+    [] local = N("src") /\ value # Null -> MediaIn(s, element, LAMBDA t : MediaLoad(t, element))
+    [] local = N("poster") /\ WebIs(s, element, "HTMLVideoElement") -> MediaIn(s, element, LAMBDA t : MediaPoster(t, element))
+    [] local = N("loading") -> MediaIn(s, element, LAMBDA t : IF MediaIsLazy(t, element) THEN t ELSE MediaSeen(t, element))
+    [] local \in {N("preload"), N("autoplay")} /\ MediaOf(s, element).resume # Absent ->
+         MediaIn(s, element, LAMBDA t : LET isWanted == WebLower(WebAttrOr(t, element, N("preload"), <<>>)) # N("none") \/ WebHasAttr(t, element, N("autoplay"))
+                                        IN IF MediaOf(t, element).resume.isIdle /\ isWanted THEN MediaResume(t, element) ELSE t)
+    [] OTHER -> s
+MediaGained(s, element, node) ==
+  LET m == MediaOf(s, element) IN
+  CASE m.isWaiting -> MediaJob(s, element, [step |-> "more", run |-> m.run])
+    [] WebIsHtml(s, node, {N("source")}) /\ m.network = 0 /\ ~WebHasAttr(s, element, N("src")) /\ m.provider = Null -> MediaIn(s, element, LAMBDA t : MediaSelect(t, element))
+    [] WebIsHtml(s, node, {N("track")}) -> MediaIn(s, element, LAMBDA t : TrackGained(t, element, node))
+    [] OTHER -> s
+MediaLosing(s, element, node) ==
+  LET m == MediaOf(s, element)
+      before == WebLink(s, node, "prev")
+      s1 == IF m.before # node THEN s ELSE MediaPut(s, element, [before |-> IF before = Null THEN element ELSE before])
+      s2 == IF m.candidate # node THEN s1 ELSE MediaPut(s1, element, [candidate |-> Null])
+  IN IF WebIsHtml(s, node, {N("track")}) THEN MediaIn(s2, element, LAMBDA t : TrackLosing(t, element, node)) ELSE s2
+MediaGone(s, nodes) == LET own == SelectSeq(nodes, LAMBDA node : MediaIs(s, node)) IN WebFold(LAMBDA t, element : MediaJob(t, element, [step |-> "gone"]), s, own)
+MediaParsed(s, element) ==
+  MediaIn(MediaPut(s, element, [isBlocked |-> FALSE]), element, LAMBDA t : MediaOpen(TrackPick(t, element), element))
+MediaPoster(s, element) ==
+  IF MediaIsLazy(s, element) /\ WebAttrOr(s, element, N("poster"), <<>>) # <<>> THEN MediaWatch(MediaPut(s, element, [isHeld |-> TRUE]), element)
+  ELSE MediaPosterGet(MediaPut(s, element, [isHeld |-> FALSE]), element)
+MediaPosterGet(s, element) ==
+  LET src == WebAttrOr(s, element, N("poster"), <<>>)
+      url == WebEncodingParse(s, O(s, element).slots.doc, src)
+      now == WebState(s).time
+      asked == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
+      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("video"), now, FALSE)
+      poster == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, got.r.bytes, got.r.list)
+      s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {[poster |-> element]}])
+  IN IF src = <<>> \/ ~url.ok THEN SetSlots(s, element, [poster |-> Absent])
+     ELSE WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "media", element |-> element, step |-> "poster", poster |-> poster]).s
+MediaNatural(s, element) ==
+  LET m == MediaOf(s, element)
+      poster == WebSlotOr(s, element, "poster", Absent)
+      isShown == poster # Absent /\ (m.hasPoster \/ m.ready < 2)
+  IN IF isShown THEN IF poster.width = Absent \/ poster.height = Absent THEN Absent ELSE [width |-> poster.width, height |-> poster.height]
+     ELSE IF m.ready = 0 THEN Absent ELSE IF m.file.width = 0 THEN Absent ELSE [width |-> NumFromInt(m.file.width), height |-> NumFromInt(m.file.height)]
+HTMLMediaElement_get_error(s, this) == Ok(s, MediaOf(s, this).error)
+HTMLMediaElement_get_srcObject(s, this) == Ok(s, MediaOf(s, this).provider)
+HTMLMediaElement_set_srcObject(s, this, v) == Ok(MediaIn(MediaPut(s, this, [provider |-> v]), this, LAMBDA t : MediaLoad(t, this)), Undefined)
+HTMLMediaElement_get_currentSrc(s, this) == Ok(s, Str(MediaOf(s, this).source))
+HTMLMediaElement_get_networkState(s, this) == Ok(s, IntV(MediaOf(s, this).network))
+HTMLMediaElement_get_readyState(s, this) == Ok(s, IntV(MediaOf(s, this).ready))
+HTMLMediaElement_get_seeking(s, this) == Ok(s, Bool(MediaOf(s, this).isSeeking))
+HTMLMediaElement_load(s, this, a) == Ok(MediaIn(s, this, LAMBDA t : MediaLoad(t, this)), Undefined)
+HTMLMediaElement_canPlayType(s, this, a) == Ok(s, Str(ReelCanPlay(a[1].value)))
+HTMLMediaElement_get_currentTime(s, this) == LET m == MediaOf(s, this) IN Ok(s, Num(IF m.start # PosZero THEN m.start ELSE MediaPosition(s, m)))
+HTMLMediaElement_set_currentTime(s, this, v) ==
+  Ok(IF MediaOf(s, this).ready = 0 THEN MediaPut(s, this, [start |-> v.value]) ELSE MediaIn(s, this, LAMBDA t : MediaSeek(t, this, v.value)), Undefined)
+HTMLMediaElement_fastSeek(s, this, a) == Ok(MediaIn(s, this, LAMBDA t : MediaSeek(t, this, a[1].value)), Undefined)
+HTMLMediaElement_get_duration(s, this) == Ok(s, Num(MediaDuration(MediaOf(s, this))))
+HTMLMediaElement_getStartDate(s, this, a) == Construct(s, Intrinsic(s, "Date"), <<Num(NaN)>>, Intrinsic(s, "Date"))
+HTMLMediaElement_get_paused(s, this) == Ok(s, Bool(MediaOf(s, this).isPaused))
+HTMLMediaElement_get_ended(s, this) == Ok(s, Bool(MediaHasEnded(s, this) /\ MediaIsForward(MediaOf(s, this))))
+HTMLMediaElement_get_defaultPlaybackRate(s, this) == Ok(s, Num(MediaOf(s, this).defaultRate))
+HTMLMediaElement_set_defaultPlaybackRate(s, this, v) ==
+  Ok(IF MediaOf(s, this).defaultRate = v.value THEN s ELSE MediaIn(MediaPut(s, this, [defaultRate |-> v.value]), this, LAMBDA t : MediaFire(t, this, N("ratechange"))), Undefined)
+HTMLMediaElement_get_playbackRate(s, this) == Ok(s, Num(MediaOf(s, this).rate))
+HTMLMediaElement_set_playbackRate(s, this, v) ==
+  LET s1 == MediaPut(MediaSettle(s, this), this, [rate |-> v.value]) IN
+  IF NumLess(NumFromInt(16), NumAbs(v.value)) THEN WebThrow(s, "NotSupportedError") ELSE IF MediaOf(s, this).rate = v.value THEN Ok(s, Undefined)
+  ELSE Ok(MediaIn(s1, this, LAMBDA t : MediaSettle(MediaFire(t, this, N("ratechange")), this)), Undefined)
+HTMLMediaElement_get_preservesPitch(s, this) == Ok(s, Bool(MediaOf(s, this).isPitched))
+HTMLMediaElement_set_preservesPitch(s, this, v) == Ok(MediaPut(s, this, [isPitched |-> v = True]), Undefined)
+MediaRanges(s, ranges) == LET made == WebAlloc(s, "TimeRanges", [ranges |-> ranges]) IN Ok(made.s, made.v)
+MediaWhole(s, this) == LET m == MediaOf(s, this) IN MediaRanges(s, IF m.file = Absent \/ m.ready = 0 THEN <<>> ELSE <<<<PosZero, m.file.duration>>>>)
+HTMLMediaElement_get_buffered(s, this) == MediaWhole(s, this)
+HTMLMediaElement_get_seekable(s, this) == MediaWhole(s, this)
+HTMLMediaElement_get_played(s, this) ==
+  LET m == MediaOf(s, this)
+      now == MediaPosition(s, m)
+  IN MediaRanges(s, IF m.since = Absent \/ now = m.position THEN m.played ELSE MediaPlayed(m.played, m.position, now))
+HTMLMediaElement_play(s, this, a) ==
+  LET m == MediaOf(s, this)
+      isBroken == IF m.error = Null THEN FALSE ELSE O(s, m.error).slots.code = 4
+      isAllowed == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : [s |-> t, v |-> MediaIsAllowed(t)]).v
+      refused == WebException(s, IF isAllowed THEN "NotSupportedError" ELSE "NotAllowedError", <<>>)
+      promise == StreamNewPromise(s)
+      s1 == MediaPut(promise.s, this, [promises |-> Append(m.promises, promise.v)])
+  IN IF isBroken \/ ~isAllowed THEN LET p == StreamRejected(refused.s, refused.v) IN Ok(p.s, p.v)
+     ELSE Ok(MediaIn(s1, this, LAMBDA t : MediaPlay(MediaResume(t, this), this)), promise.v)
+HTMLMediaElement_pause(s, this, a) == Ok(MediaIn(s, this, LAMBDA t : MediaPause(IF MediaOf(t, this).network = 0 THEN MediaSelect(t, this) ELSE t, this)), Undefined)
+MediaLouder(s, element) == MediaFire(IF MediaIsAllowed(s) THEN s ELSE MediaPause(s, element), element, N("volumechange"))
+HTMLMediaElement_get_volume(s, this) == Ok(s, Num(MediaOf(s, this).volume))
+HTMLMediaElement_set_volume(s, this, v) ==
+  IF NumLess(v.value, PosZero) \/ NumLess(OneNum, v.value) THEN WebThrow(s, "IndexSizeError") ELSE IF MediaOf(s, this).volume = v.value THEN Ok(s, Undefined)
+  ELSE Ok(MediaIn(MediaPut(s, this, [volume |-> v.value]), this, LAMBDA t : MediaLouder(t, this)), Undefined)
+MediaIsMuted(s, this) == LET m == MediaOf(s, this) IN IF m.muted = Absent THEN WebHasAttr(s, this, N("muted")) ELSE m.muted
+HTMLMediaElement_get_muted(s, this) == Ok(s, Bool(MediaIsMuted(s, this) \/ ~MediaIsForward(MediaOf(s, this))))
+HTMLMediaElement_set_muted(s, this, v) ==
+  LET muted == MediaOf(s, this).muted
+      isSame == IF muted = Absent THEN FALSE ELSE muted = (v = True)
+  IN IF isSame THEN Ok(s, Undefined) ELSE Ok(MediaIn(MediaPut(s, this, [muted |-> v = True]), this, LAMBDA t : MediaLouder(t, this)), Undefined)
+HTMLMediaElement_get_audioTracks(s, this) == WebSame(s, this, "audioTracks", "AudioTrackList", [media |-> this])
+HTMLMediaElement_get_videoTracks(s, this) == WebSame(s, this, "videoTracks", "VideoTrackList", [media |-> this])
+HTMLVideoElement_get_videoWidth(s, this) == LET m == MediaOf(s, this) IN Ok(s, IntV(IF m.ready = 0 THEN 0 ELSE m.file.width))
+HTMLVideoElement_get_videoHeight(s, this) == LET m == MediaOf(s, this) IN Ok(s, IntV(IF m.ready = 0 THEN 0 ELSE m.file.height))
+MediaError_get_code(s, this) == Ok(s, IntV(O(s, this).slots.code))
+MediaError_get_message(s, this) == Ok(s, EmptyStr)
+TimeRanges_get_length(s, this) == Ok(s, IntV(Len(O(s, this).slots.ranges)))
+MediaRangeAt(s, this, index, side) ==
+  LET ranges == O(s, this).slots.ranges IN IF index.value.k # "int" \/ index.value.i >= Len(ranges) THEN WebThrow(s, "IndexSizeError") ELSE Ok(s, Num(ranges[index.value.i + 1][side]))
+TimeRanges_start(s, this, a) == MediaRangeAt(s, this, a[1], 1)
+TimeRanges_end(s, this, a) == MediaRangeAt(s, this, a[1], 2)
+MediaTrackById(s, list, id) == LET found == SelectSeq(list, LAMBDA track : O(s, track).slots.id = id.value) IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
+AudioTrackList_count(s, this) == Len(MediaOf(s, O(s, this).slots.media).audio)
+AudioTrackList_at(s, this, i) == Ok(s, MediaOf(s, O(s, this).slots.media).audio[i + 1])
+AudioTrackList_get_length(s, this) == Ok(s, IntV(AudioTrackList_count(s, this)))
+AudioTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaOf(s, O(s, this).slots.media).audio, a[1])
+VideoTrackList_count(s, this) == Len(MediaOf(s, O(s, this).slots.media).video)
+VideoTrackList_at(s, this, i) == Ok(s, MediaOf(s, O(s, this).slots.media).video[i + 1])
+VideoTrackList_get_length(s, this) == Ok(s, IntV(VideoTrackList_count(s, this)))
+VideoTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaOf(s, O(s, this).slots.media).video, a[1])
+VideoTrackList_get_selectedIndex(s, this) ==
+  LET list == MediaOf(s, O(s, this).slots.media).video
+      on == {i \in DOMAIN list : O(s, list[i]).slots.isOn}
+  IN Ok(s, IntV(IF on = {} THEN -1 ELSE (CHOOSE i \in on : TRUE) - 1))
+AudioTrack_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
+AudioTrack_get_kind(s, this) == Ok(s, Str(O(s, this).slots.kind))
+AudioTrack_get_label(s, this) == Ok(s, Str(O(s, this).slots.label))
+AudioTrack_get_language(s, this) == Ok(s, Str(O(s, this).slots.language))
+AudioTrack_get_enabled(s, this) == Ok(s, Bool(O(s, this).slots.isOn))
+MediaTrackChanged(s, media, list) == MediaIn(list.s, media, LAMBDA t : MediaTask(t, media, [step |-> "fire", target |-> Val(list), type |-> N("change")]))
+AudioTrack_set_enabled(s, this, v) ==
+  LET slots == O(s, this).slots
+      s1 == SetSlots(s, this, [isOn |-> v = True])
+  IN Ok(IF slots.isOn = (v = True) \/ this \notin Range(MediaOf(s, slots.media).audio) THEN s1 ELSE MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_audioTracks(s1, slots.media)), Undefined)
+VideoTrack_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
+VideoTrack_get_kind(s, this) == Ok(s, Str(O(s, this).slots.kind))
+VideoTrack_get_label(s, this) == Ok(s, Str(O(s, this).slots.label))
+VideoTrack_get_language(s, this) == Ok(s, Str(O(s, this).slots.language))
+VideoTrack_get_selected(s, this) == Ok(s, Bool(O(s, this).slots.isOn))
+VideoTrack_set_selected(s, this, v) ==
+  LET slots == O(s, this).slots
+      list == MediaOf(s, slots.media).video
+      isIn == this \in Range(list)
+      others == IF v = True /\ isIn THEN WebFold(LAMBDA t, track : SetSlots(t, track, [isOn |-> FALSE]), s, list) ELSE s
+      s1 == SetSlots(others, this, [isOn |-> v = True])
+  IN Ok(IF slots.isOn = (v = True) \/ ~isIn THEN s1 ELSE MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_videoTracks(s1, slots.media)), Undefined)
+TrackEvent_get_track(s, this) == WebEventGet(s, this, "track", Null)
 SocketProtocols(v) == IF v = Absent THEN <<>> ELSE IF "type" \notin DOMAIN v THEN <<>> ELSE IF v.type = "string" THEN <<v.value>> ELSE [i \in DOMAIN v.items |-> v.items[i].value]
 WebSocket_new(s, this, a) ==
   LET parsed == WebParseUrl(a[1].value, WebBaseUrl(s, WebPage(s).document))
@@ -76792,6 +80489,364 @@ IdbSeek(records, slots, operation, position, spot, count) ==
       place == IF isForward THEN start ELSE IF isUnique THEN IdbRank(records, records[end].key, Absent, FALSE) + 1 ELSE end
   IN IF ~isFound THEN 0 ELSE IF count = 1 THEN place
      ELSE IdbSeek(records, slots, operation, records[place].key, IF slots.index = 0 THEN Absent ELSE records[place].primary, count - 1)
+TrackOf(s, element) == WebSame(s, element, "track", "TextTrack", [TextTrackStart EXCEPT !.element = element])
+TrackMedia(s, track) ==
+  LET slots == O(s, track).slots
+      parent == WebLink(s, slots.element, "parent")
+  IN IF slots.element = Null THEN slots.media ELSE IF parent = Null THEN Null ELSE IF MediaIs(s, parent) THEN parent ELSE Null
+TrackKind(s, track) == LET slots == O(s, track).slots IN IF slots.element = Null THEN slots.kind ELSE Val(HTMLTrackElement_get_kind(s, slots.element)).value
+TrackElements(s, media) == SelectSeq(WebChildren(s, media), LAMBDA node : WebIsHtml(s, node, {N("track")}))
+TracksOf(s, media) == LET own == TrackElements(s, media) IN ([i \in DOMAIN own |-> Val(TrackOf(s, own[i]))] \o <<>>) \o MediaOf(s, media).texts \o MediaOf(s, media).inband
+MediaIsPending(s, media) == MediaOf(s, media).isBlocked \/ \E track \in Range(TracksOf(s, media)) : O(s, track).slots.mode # "disabled" /\ O(s, track).slots.state \in {0, 1}
+TrackTell(s, media, track, type) == LET list == HTMLMediaElement_get_textTracks(s, media) IN MediaTask(list.s, media, [step |-> "event", target |-> Val(list), type |-> type, track |-> track])
+TrackSetMode(s, track, mode) ==
+  LET slots == O(s, track).slots
+      media == TrackMedia(s, track)
+      s1 == SetSlots(s, track, [mode |-> mode])
+      s2 == IF mode = "disabled" THEN CuesOff(s1, slots.cues) ELSE s1
+      s3 == IF media = Null THEN s2 ELSE IF MediaOf(s, media).isChanging THEN s2 ELSE MediaTask(MediaPut(s2, media, [isChanging |-> TRUE]), media, [step |-> "changed"])
+      s4 == IF slots.element = Null THEN s3 ELSE TrackBeginLater(s3, slots.element)
+  IN IF slots.mode = mode THEN s ELSE IF media = Null THEN s4 ELSE MediaIn(s4, media, LAMBDA t : MediaSettle(MediaOpen(t, media), media))
+TracksFound(s, media, texts) ==
+  LET Add(t, one) ==
+        LET cues == VttMake(t, [cues |-> one.cues, regions |-> <<>>])
+            made == WebAlloc(cues.s, "TextTrack", [TextTrackStart EXCEPT !.media = media, !.kind = one.kind, !.label = one.label, !.language = one.language, !.id = one.id, !.state = 2])
+            filled == WebFold(LAMBDA u, cue : CueAdd(u, made.v, cue), made.s, cues.v)
+            list == HTMLMediaElement_get_textTracks(MediaPut(filled, media, [inband |-> Append(MediaOf(t, media).inband, made.v)]), media)
+        IN WebFireWith(list.s, Val(list), "TrackEvent", N("addtrack"), [track |-> made.v]).s
+  IN WebFold(Add, s, texts)
+TrackGained(s, media, node) ==
+  LET track == TrackOf(s, node)
+      s1 == MediaPut(track.s, media, [fresh |-> MediaOf(s, media).fresh \o O(track.s, Val(track)).slots.cues])
+  IN TrackBeginLater(MediaTask(TrackTell(s1, media, Val(track), N("addtrack")), media, [step |-> "pick"]), node)
+TrackLosing(s, media, node) ==
+  LET track == TrackOf(s, node) IN TrackTell(CuesOff(track.s, O(track.s, Val(track)).slots.cues), media, Val(track), N("removetrack"))
+TrackPick(s, media) ==
+  LET HasDefault(t, track) == LET element == O(t, track).slots.element IN IF element = Null THEN FALSE ELSE WebHasAttr(t, element, N("default")) /\ O(t, track).slots.mode = "disabled"
+      Perform(t, kinds) ==
+        LET candidates == SelectSeq(TracksOf(t, media), LAMBDA track : TrackKind(t, track) \in kinds)
+            chosen == SelectSeq(candidates, LAMBDA track : HasDefault(t, track))
+        IN IF chosen = <<>> \/ \E i \in DOMAIN candidates : O(t, candidates[i]).slots.mode = "showing" THEN t ELSE TrackSetMode(t, chosen[1], "showing")
+      s1 == Perform(Perform(s, {N("subtitles"), N("captions")}), {N("descriptions")})
+      others == SelectSeq(TracksOf(s1, media), LAMBDA track : TrackKind(s1, track) \in {N("chapters"), N("metadata")} /\ HasDefault(s1, track))
+      made == WebFold(LAMBDA t, node : TrackOf(t, node).s, s, TrackElements(s, media))
+  IN IF TrackElements(s, media) = <<>> THEN MediaPut(s, media, [hasPicked |-> TRUE])
+     ELSE MediaPut(WebFold(LAMBDA t, track : TrackSetMode(t, track, "hidden"), s1, others), media, [hasPicked |-> TRUE])
+TrackUrl(s, element) ==
+  LET src == WebAttrOr(s, element, N("src"), <<>>)
+      url == WebEncodingParse(s, O(s, element).slots.doc, src)
+  IN IF "trackUrl" \in DOMAIN O(s, element).slots THEN O(s, element).slots.trackUrl ELSE IF src = <<>> \/ ~url.ok THEN <<>> ELSE WebWriteUrl(url.url)
+TrackAttrChanged(s, element, local, value) ==
+  LET url == WebEncodingParse(s, O(s, element).slots.doc, value.value)
+      track == TrackOf(s, element)
+      slots == O(track.s, Val(track)).slots
+      s1 == SetSlots(track.s, element, [trackUrl |-> IF value = EmptyStr \/ ~url.ok THEN <<>> ELSE WebWriteUrl(url.url)])
+      s2 == SetSlots(CuesOff(s1, slots.cues), Val(track), [cues |-> <<>>])
+      s3 == WebFold(LAMBDA t, cue : SetSlots(t, cue, [track |-> Null]), s2, slots.cues)
+  IN IF local # N("src") \/ value = Null THEN s ELSE TrackBeginLater(s3, element)
+TrackBeginLater(s, element) ==
+  LET track == TrackOf(s, element)
+      slots == O(track.s, Val(track)).slots
+      isReady == slots.mode # "disabled" /\ TrackMedia(track.s, Val(track)) # Null
+      isOther == TrackUrl(s, element) # slots.url
+      s1 == MediaJob(SetSlots(track.s, Val(track), [isRunning |-> TRUE]), element, [step |-> "track"])
+      id == WebNextId(track.s)
+      stopped == SetSlots(id.s, Val(track), [run |-> id.v, url |-> TrackUrl(s, element)])
+  IN IF ~isReady THEN track.s ELSE IF ~slots.isRunning \/ (slots.state \in {2, 3} /\ isOther) THEN s1
+     ELSE IF slots.state = 1 /\ isOther THEN MediaIn(stopped, element, LAMBDA t : MediaTask(t, element, [step |-> "trackGot", track |-> Val(track), run |-> id.v, bytes |-> Absent, isAgain |-> TRUE])) ELSE track.s
+TrackBegin(s, element) ==
+  LET track == Val(TrackOf(s, element))
+      parent == TrackMedia(s, track)
+      shared == IF parent = Null THEN Absent ELSE WebAttrOrAbsent(s, parent, N("crossorigin"))
+      isAll == IF shared = Absent THEN TRUE ELSE WebLower(shared) = N("use-credentials")
+      address == TrackUrl(s, element)
+      url == WebParseUrl(address, Empty).url
+      now == WebState(s).time
+      options == [ScriptElementOptions(s, element) EXCEPT !.credentials = IF isAll THEN N("include") ELSE N("same-origin"), !.destination = N("track"), !.integrity = <<>>, !.policy = <<>>]
+                 @@ [mode |-> IF shared = Absent THEN N("same-origin") ELSE N("cors")]
+      id == WebNextId(s)
+      s1 == SetSlots(id.s, track, [state |-> 1, run |-> id.v, url |-> address])
+      got == ScriptTimed(ScriptGet(s1, url, options, now), url, N("track"), now, FALSE)
+      isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in {0} \cup 200..299
+      task == [kind |-> "media", element |-> element, step |-> "trackGot", track |-> track, run |-> id.v, isAgain |-> FALSE]
+  IN IF address = <<>> THEN MediaTask(s1, element, [bytes |-> Absent] @@ task) ELSE WebAddTimer(got.s, NumFromInt(got.ready - now), [bytes |-> IF isGood THEN got.r.bytes ELSE Absent] @@ task).s
+TrackGot(s, task) ==
+  LET element == task.element
+      media == TrackMedia(s, task.track)
+      file == IF task.bytes = Absent THEN Absent ELSE VttRead(WebUtf8Decode(task.bytes))
+      made == VttMake(s, file)
+      s1 == IF file = Absent THEN SetSlots(s, task.track, [state |-> 3]) ELSE SetSlots(WebFold(LAMBDA t, cue : CueAdd(t, task.track, cue), made.s, made.v), task.track, [state |-> 2])
+      s3 == WebFire(s1, element, IF file = Absent THEN N("error") ELSE N("load")).s
+      s4 == IF media = Null THEN s3 ELSE MediaOpen(s3, media)
+  IN IF O(s, task.track).slots.run # task.run THEN s ELSE IF task.isAgain THEN MediaJob(s3, element, [step |-> "track"]) ELSE s4
+TrackRunTask(s, task) ==
+  LET element == task.element
+      m == MediaOf(s, element)
+      list == HTMLMediaElement_get_textTracks(s, element)
+      told == WebFire(MediaPut(list.s, element, [isChanging |-> FALSE]), Val(list), N("change")).s
+      cued == WebFire(s, task.track, N("cuechange")).s
+      from == O(s, task.track).slots.element
+  IN CASE task.step = "pick" -> IF m.isBlocked \/ m.hasPicked THEN s ELSE TrackPick(s, element)
+       [] task.step = "changed" -> IF m.hasPoster THEN told ELSE MediaMarch(told, element, FALSE)
+       [] task.step = "cuechange" -> IF from = Null THEN cued ELSE WebFire(cued, from, N("cuechange")).s
+       [] task.step = "trackGot" -> TrackGot(s, task)
+CueIsEarlier(s, one, other) ==
+  LET x == O(s, one).slots
+      y == O(s, other).slots
+  IN IF x.start # y.start THEN NumLess(x.start, y.start) ELSE IF x.end # y.end THEN NumLess(y.end, x.end) ELSE x.order < y.order
+CuePlace(s, track, cue) ==
+  LET list == SelectSeq(O(s, track).slots.cues, LAMBDA one : one # cue)
+      count == CueCount(s, list, cue, 1, Len(list) + 1)
+  IN SetSlots(s, track, [cues |-> SubSeq(list, 1, count) \o <<cue>> \o SubSeq(list, count + 1, Len(list))])
+CueCount(s, list, cue, low, high) ==
+  LET middle == (low + high) \div 2 IN IF low = high THEN low - 1 ELSE IF CueIsEarlier(s, list[middle], cue) THEN CueCount(s, list, cue, middle + 1, high) ELSE CueCount(s, list, cue, low, middle)
+CuesOff(s, cues) == WebFold(LAMBDA t, cue : IF O(t, cue).slots.isActive THEN SetSlots(t, cue, [isActive |-> FALSE]) ELSE t, s, cues)
+CueQuiet(s, media) == WebFold(LAMBDA t, track : CuesOff(t, O(t, track).slots.cues), s, TracksOf(s, media))
+CueRun(s, track) ==
+  LET media == TrackMedia(s, track) IN
+  IF media = Null THEN s ELSE IF MediaOf(s, media).hasPoster THEN s ELSE MediaIn(s, media, LAMBDA t : MediaSettle(MediaMarch(t, media, FALSE), media))
+CueAdd(s, track, cue) ==
+  LET id == WebNextId(s)
+      s1 == CuePlace(SetSlots(id.s, cue, [track |-> track, order |-> id.v]), track, cue)
+      media == TrackMedia(s, track)
+  IN IF media = Null THEN s1 ELSE CueRun(MediaPut(s1, media, [fresh |-> Append(MediaOf(s1, media).fresh, cue)]), track)
+CueDrop(s, cue) ==
+  LET track == O(s, cue).slots.track IN
+  CueRun(SetSlots(SetSlots(s, track, [cues |-> SelectSeq(O(s, track).slots.cues, LAMBDA one : one # cue)]), cue, [track |-> Null, isActive |-> FALSE]), track)
+CueMoved(s, cue) == LET track == O(s, cue).slots.track IN IF track = Null THEN s ELSE CueRun(CuePlace(s, track, cue), track)
+CuesOf(s, media) == ConcatMap(TracksOf(s, media), LAMBDA track : IF O(s, track).slots.mode = "disabled" THEN <<>> ELSE O(s, track).slots.cues)
+CueEdges(s, media) == SelectSeq(ConcatMap(CuesOf(s, media), LAMBDA cue : <<O(s, cue).slots.start, O(s, cue).slots.end>>), NumIsFinite)
+MediaMarch(s, media, isNormal) ==
+  LET m == MediaOf(s, media)
+      now == MediaPosition(s, m)
+      cues == CuesOf(s, media)
+      Of(cue) == O(s, cue).slots
+      IsCurrent(cue) == ~NumLess(now, Of(cue).start) /\ NumLess(now, Of(cue).end)
+      \* Deviation from HTML: a cue that ends before it starts isn't missed before playback has come to its start.
+      IsMissed(cue) == IF ~isNormal \/ m.last = Absent THEN FALSE ELSE ~IsCurrent(cue) /\ ~NumLess(Of(cue).start, m.last) /\ ~NumLess(now, MathMax2(Of(cue).start, Of(cue).end)) /\ cue \notin Range(m.fresh)
+      s1 == MediaPut(s, media, [last |-> now, fresh |-> <<>>])
+      isSame == \A i \in DOMAIN cues : Of(cues[i]).isActive = IsCurrent(cues[i]) /\ ~IsMissed(cues[i])
+      hasStop == \E i \in DOMAIN cues : ~IsCurrent(cues[i]) /\ Of(cues[i]).pauseOnExit = True /\ (Of(cues[i]).isActive \/ IsMissed(cues[i]))
+      paused == IF isNormal /\ hasStop THEN MediaPause(s1, media) ELSE s1
+      Told(i) ==
+        LET cue == cues[i]
+            enter == [at |-> Of(cue).start, cue |-> cue, type |-> N("enter")]
+            exit == [at |-> MathMax2(Of(cue).start, Of(cue).end), cue |-> cue, type |-> N("exit")]
+        IN CASE IsMissed(cue) -> <<enter, exit>> [] ~IsCurrent(cue) -> IF Of(cue).isActive THEN <<exit>> ELSE <<>> [] OTHER -> IF Of(cue).isActive THEN <<>> ELSE <<enter>>
+      events == ConcatMap([i \in DOMAIN cues |-> i] \o <<>>, Told)
+      \* Events of the same time stay in the order of their cues.
+      Place(list, event) == LET before == SelectSeq(list, LAMBDA one : ~NumLess(event.at, one.at)) IN before \o <<event>> \o SelectSeq(list, LAMBDA one : NumLess(event.at, one.at))
+      sorted == WebFold(Place, <<>>, events)
+      s2 == WebFold(LAMBDA t, event : MediaTask(t, media, [step |-> "fire", target |-> event.cue, type |-> event.type]), paused, sorted)
+      met == {Of(events[i].cue).track : i \in DOMAIN events}
+      s3 == WebFold(LAMBDA t, track : IF track \in met THEN MediaTask(t, media, [step |-> "cuechange", track |-> track]) ELSE t, s2, TracksOf(s, media))
+  IN IF isSame THEN s1 ELSE WebFold(LAMBDA t, cue : SetSlots(t, cue, [isActive |-> IsCurrent(cue)]), s3, cues)
+HTMLMediaElement_get_textTracks(s, this) == WebSame(s, this, "textTracks", "TextTrackList", [media |-> this])
+HTMLMediaElement_addTextTrack(s, this, a) ==
+  LET made == WebAlloc(s, "TextTrack", [TextTrackStart EXCEPT !.media = this, !.kind = a[1].value, !.label = a[2].value, !.language = a[3].value, !.mode = "hidden", !.state = 2])
+      s1 == MediaPut(made.s, this, [texts |-> Append(MediaOf(s, this).texts, made.v)])
+  IN Ok(MediaIn(s1, this, LAMBDA t : TrackTell(t, this, made.v, N("addtrack"))), made.v)
+HTMLTrackElement_get_track(s, this) == TrackOf(s, this)
+HTMLTrackElement_get_readyState(s, this) == LET track == TrackOf(s, this) IN Ok(track.s, IntV(O(track.s, Val(track)).slots.state))
+TextTrackList_count(s, this) == Len(TracksOf(s, O(s, this).slots.media))
+TextTrackList_at(s, this, i) ==
+  LET media == O(s, this).slots.media
+      own == TrackElements(s, media)
+  IN IF i < Len(own) THEN TrackOf(s, own[i + 1]) ELSE Ok(s, TracksOf(s, media)[i + 1])
+TextTrackList_get_length(s, this) == Ok(s, IntV(TextTrackList_count(s, this)))
+TextTrackList_getTrackById(s, this, a) ==
+  LET found == SelectSeq(TracksOf(s, O(s, this).slots.media), LAMBDA track : Val(TextTrack_get_id(s, track)) = a[1])
+  IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
+TextTrack_get_kind(s, this) == Ok(s, Str(TrackKind(s, this)))
+TextTrack_get_label(s, this) == LET slots == O(s, this).slots IN Ok(s, Str(IF slots.element = Null THEN slots.label ELSE WebAttrOr(s, slots.element, N("label"), <<>>)))
+TextTrack_get_language(s, this) == LET slots == O(s, this).slots IN Ok(s, Str(IF slots.element = Null THEN slots.language ELSE WebAttrOr(s, slots.element, N("srclang"), <<>>)))
+TextTrack_get_id(s, this) == LET slots == O(s, this).slots IN Ok(s, Str(IF slots.element = Null THEN slots.id ELSE WebAttrOr(s, slots.element, N("id"), <<>>)))
+TextTrack_get_inBandMetadataTrackDispatchType(s, this) == Ok(s, EmptyStr)
+TextTrack_get_mode(s, this) == LET mode == O(s, this).slots.mode IN Ok(s, Str(CASE mode = "disabled" -> N("disabled") [] mode = "hidden" -> N("hidden") [] OTHER -> N("showing")))
+TextTrack_set_mode(s, this, v) == Ok(TrackSetMode(s, this, CASE v.value = N("disabled") -> "disabled" [] v.value = N("hidden") -> "hidden" [] OTHER -> "showing"), Undefined)
+TextTrack_get_cues(s, this) == IF O(s, this).slots.mode = "disabled" THEN Ok(s, Null) ELSE WebSame(s, this, "cueList", "TextTrackCueList", [track |-> this, isActive |-> FALSE])
+TextTrack_get_activeCues(s, this) == IF O(s, this).slots.mode = "disabled" THEN Ok(s, Null) ELSE WebSame(s, this, "activeList", "TextTrackCueList", [track |-> this, isActive |-> TRUE])
+TextTrack_addCue(s, this, a) == Ok(CueAdd(IF O(s, a[1]).slots.track = Null THEN s ELSE CueDrop(s, a[1]), this, a[1]), Undefined)
+TextTrack_removeCue(s, this, a) == IF O(s, a[1]).slots.track # this THEN WebThrow(s, "NotFoundError") ELSE Ok(CueDrop(s, a[1]), Undefined)
+CueListed(s, this) ==
+  LET slots == O(s, this).slots IN SelectSeq(O(s, slots.track).slots.cues, LAMBDA cue : IF slots.isActive THEN O(s, cue).slots.isActive ELSE ~NumLess(O(s, cue).slots.end, PosZero))
+TextTrackCueList_count(s, this) == Len(CueListed(s, this))
+TextTrackCueList_at(s, this, i) == Ok(s, CueListed(s, this)[i + 1])
+TextTrackCueList_get_length(s, this) == Ok(s, IntV(TextTrackCueList_count(s, this)))
+TextTrackCueList_getCueById(s, this, a) ==
+  LET found == SelectSeq(CueListed(s, this), LAMBDA cue : O(s, cue).slots.id = a[1]) IN Ok(s, IF found = <<>> \/ a[1] = EmptyStr THEN Null ELSE found[1])
+TextTrackCue_get_track(s, this) == Ok(s, O(s, this).slots.track)
+TextTrackCue_get_startTime(s, this) == Ok(s, Num(O(s, this).slots.start))
+TextTrackCue_get_endTime(s, this) == Ok(s, Num(O(s, this).slots.end))
+TextTrackCue_set_startTime(s, this, v) == Ok(CueMoved(SetSlots(s, this, [start |-> v.value]), this), Undefined)
+CueCanEnd(time) == time.k # "nan" /\ time # NumNeg(PosInf)
+TextTrackCue_set_endTime(s, this, v) == IF ~CueCanEnd(v.value) THEN ThrowTypeError(s) ELSE Ok(CueMoved(SetSlots(s, this, [end |-> v.value]), this), Undefined)
+VttRead(units) ==
+  LET own == IF units = <<>> THEN units ELSE IF units[1] = 65279 THEN Tail(units) ELSE units
+      Kept(i) == CASE own[i] = 0 -> <<65533>> [] own[i] = 13 -> <<10>> [] own[i] = 10 -> IF i > 1 THEN IF own[i - 1] = 13 THEN <<>> ELSE <<10>> ELSE <<10>> [] OTHER -> <<own[i]>>
+      isPlain == {0, 13} \cap Range(own) = {}
+      text == IF isPlain THEN own ELSE ConcatMap([i \in DOMAIN own |-> i] \o <<>>, Kept)
+      lines == WebSplitOn(text, 10)
+      isSigned == IF Len(text) < 6 THEN FALSE ELSE SubSeq(text, 1, 6) = N("WEBVTT") /\ (IF Len(text) = 6 THEN TRUE ELSE text[7] \in {9, 10, 32})
+      header == VttBlock(lines, 2, VttBlockStart, TRUE, FALSE, <<>>)
+      first == IF lines[2] = <<>> THEN 3 ELSE header.at
+  IN IF ~isSigned THEN Absent ELSE IF Len(lines) < 2 THEN [cues |-> <<>>, regions |-> <<>>] ELSE VttBlocks(lines, first, [cues |-> <<>>, regions |-> <<>>])
+VttBlocks(lines, i, file) ==
+  LET block == VttBlock(lines, i, VttBlockStart, FALSE, file.cues # <<>>, file.regions)
+      next == [cues |-> IF block.cue = Absent THEN file.cues ELSE Append(file.cues, [block.cue EXCEPT !.text = Str(block.buffer)]),
+               regions |-> IF block.type = "region" THEN Append(file.regions, VttRegionOf(block.buffer)) ELSE file.regions]
+  IN IF i > Len(lines) THEN file ELSE IF lines[i] = <<>> THEN VttBlocks(lines, i + 1, file)
+     ELSE IF Len(next.cues) + Len(next.regions) = 0 THEN VttBlocks(lines, block.at, file) ELSE VttBlocks(lines, block.at, next)
+VttBlock(lines, i, block, isHeader, isAfterCue, regions) ==
+  LET line == lines[i]
+      count == block.count + 1
+      cue == VttTimed(line, regions)
+      isStart == ~isHeader /\ (count = 1 \/ (count = 2 /\ ~block.hasArrow))
+      word == IF FetchStarts(block.buffer, N("STYLE")) THEN "style" ELSE IF FetchStarts(block.buffer, N("REGION")) THEN "region" ELSE "none"
+      type == IF isHeader \/ count # 2 \/ isAfterCue \/ block.cue # Absent \/ word = "none" THEN "none"
+              ELSE IF WebStrip(WebFrom(block.buffer, IF word = "style" THEN 6 ELSE 7)) = <<>> THEN word ELSE "none"
+      buffer == IF type # "none" THEN <<>> ELSE block.buffer
+      begun == [block EXCEPT !.count = count, !.hasArrow = TRUE, !.cue = IF cue = Absent THEN Absent ELSE [cue EXCEPT !.id = Str(block.buffer)], !.buffer = IF cue = Absent THEN @ ELSE <<>>]
+      added == [block EXCEPT !.count = count, !.type = IF type = "none" THEN @ ELSE type, !.buffer = IF buffer = <<>> THEN line ELSE buffer \o <<10>> \o line]
+  IN IF i > Len(lines) THEN [block EXCEPT !.at = i]
+     ELSE IF FetchFind(line, <<45, 45, 62>>, 1) # 0 THEN IF isStart THEN VttBlock(lines, i + 1, begun, isHeader, isAfterCue, regions) ELSE [block EXCEPT !.at = i]
+     ELSE IF line = <<>> THEN [block EXCEPT !.at = i + 1] ELSE VttBlock(lines, i + 1, added, isHeader, isAfterCue, regions)
+VttPercent(text) ==
+  LET number == SubSeq(text, 1, Len(text) - 1)
+      parts == WebSplitOn(number, 46)
+      isGood == Len(parts) <= 2 /\ \A i \in DOMAIN parts : parts[i] # <<>> /\ \A j \in DOMAIN parts[i] : parts[i][j] \in 48..57
+      value == WebParseFloat(number)
+  IN IF Len(text) < 2 THEN Absent ELSE IF text[Len(text)] # 37 \/ ~isGood THEN Absent ELSE IF NumLess(NumFromInt(100), value) THEN Absent ELSE Num(value)
+VttSettings(text) ==
+  LET words == WebSplit(text, 1, 1, <<>>)
+      Colon(word) == WebFirstOf(word, {58}, 1)
+      good == SelectSeq(words, LAMBDA word : Colon(word) > 1 /\ Colon(word) < Len(word))
+  IN [i \in DOMAIN good |-> <<SubSeq(good[i], 1, Colon(good[i]) - 1), WebFrom(good[i], Colon(good[i]) + 1)>>] \o <<>>
+VttPair(value) == LET comma == WebFirstOf(value, {44}, 1) IN <<SubSeq(value, 1, comma - 1), IF comma > Len(value) THEN Absent ELSE WebFrom(value, comma + 1)>>
+VttRegionOf(text) ==
+  LET Step(region, setting) ==
+        LET name == setting[1]
+            value == setting[2]
+            pair == VttPair(value)
+            width == VttPercent(value)
+            first == VttPercent(pair[1])
+            second == IF pair[2] = Absent THEN Absent ELSE VttPercent(pair[2])
+        IN CASE name = N("id") -> [region EXCEPT !.id = Str(value)]
+             [] name = N("width") -> IF width = Absent THEN region ELSE [region EXCEPT !.width = width]
+             [] name = N("lines") -> IF \E i \in DOMAIN value : value[i] \notin 48..57 THEN region ELSE [region EXCEPT !.lines = Num(StrToNum(value))]
+             [] name = N("regionanchor") -> IF first = Absent \/ second = Absent THEN region ELSE [region EXCEPT !.regionAnchorX = first, !.regionAnchorY = second]
+             [] name = N("viewportanchor") -> IF first = Absent \/ second = Absent THEN region ELSE [region EXCEPT !.viewportAnchorX = first, !.viewportAnchorY = second]
+             [] name = N("scroll") -> IF value = N("up") THEN [region EXCEPT !.scroll = SV("up")] ELSE region
+             [] OTHER -> region
+  IN WebFold(Step, VttRegion, VttSettings(text))
+VttTime(units, i) ==
+  LET one == WebDigitsEnd(units, i)
+      two == WebDigitsEnd(units, one + 1)
+      three == WebDigitsEnd(units, two + 1)
+      At(place, code) == IF place > Len(units) THEN FALSE ELSE units[place] = code
+      hasHours == one - i # 2 \/ At(two, 58) \/ (IF one - i = 2 THEN units[i] > 53 ELSE TRUE)
+      point == IF hasHours THEN three ELSE two
+      end == WebDigitsEnd(units, point + 1)
+      Of(from, to) == StrToNum(SubSeq(units, from, to - 1))
+      minutes == IF hasHours THEN Of(one + 1, two) ELSE Of(i, one)
+      seconds == IF hasHours THEN Of(two + 1, three) ELSE Of(one + 1, two)
+      hours == IF hasHours THEN Of(i, one) ELSE PosZero
+      most == NumFromInt(59)
+      whole == NumAdd(NumAdd(NumMul(hours, NumFromInt(3600)), NumMul(minutes, NumFromInt(60))), seconds)
+  IN IF i > Len(units) \/ one = i \/ ~At(one, 58) THEN Absent ELSE IF two - one # 3 THEN Absent
+     ELSE IF hasHours /\ (~At(two, 58) \/ three - two # 3) THEN Absent ELSE IF ~At(point, 46) THEN Absent ELSE IF end - point # 4 THEN Absent
+     ELSE IF NumLess(most, minutes) \/ NumLess(most, seconds) THEN Absent ELSE [time |-> NumAdd(whole, NumDivide(Of(point + 1, end), NumFromInt(1000))), at |-> end]
+VttTimed(line, regions) ==
+  LET start == VttTime(line, WebSkipSpace(line, 1))
+      arrow == WebSkipSpace(line, start.at)
+      end == VttTime(line, WebSkipSpace(line, arrow + 3))
+      Step(cue, setting) ==
+        LET name == setting[1]
+            value == setting[2]
+            pair == VttPair(value)
+            number == pair[1]
+            found == {i \in DOMAIN regions : regions[i].id = Str(value)}
+            percent == VttPercent(IF name = N("size") THEN value ELSE number)
+            isPercent == IF number = <<>> THEN FALSE ELSE number[Len(number)] = 37
+            digits == {48, 49, 50, 51, 52, 53, 54, 55, 56, 57}
+            points == {i \in DOMAIN number : number[i] = 46}
+            isNumber == /\ \A i \in DOMAIN number : number[i] \in digits \cup {45, 46} /\ (number[i] = 45 => i = 1)
+                        /\ \A i \in points : points = {i} /\ i > 1 /\ i < Len(number) /\ (IF i > 1 /\ i < Len(number) THEN number[i - 1] \in digits /\ number[i + 1] \in digits ELSE FALSE)
+            parsed == WebParseFloat(number)
+            place == IF Range(number) \cap digits = {} THEN Absent ELSE IF isPercent THEN percent ELSE IF ~isNumber \/ parsed = Absent THEN Absent ELSE Num(NumAdd(parsed, PosZero))
+        IN CASE name = N("region") -> [cue EXCEPT !.region = IF found = {} THEN 0 ELSE CHOOSE i \in found : \A j \in found : j <= i]
+             [] name = N("vertical") -> IF value \notin {N("rl"), N("lr")} THEN cue ELSE [cue EXCEPT !.vertical = Str(value), !.region = 0]
+             [] name = N("line") ->
+                  IF place = Absent \/ pair[2] \notin {Absent, N("start"), N("center"), N("end")} THEN cue
+                  ELSE [cue EXCEPT !.lineAlign = IF pair[2] = Absent THEN @ ELSE Str(pair[2]), !.line = place, !.snapToLines = Bool(~isPercent), !.region = 0]
+             [] name = N("position") ->
+                  IF percent = Absent \/ pair[2] \notin {Absent, N("line-left"), N("center"), N("line-right")} THEN cue
+                  ELSE [cue EXCEPT !.positionAlign = IF pair[2] = Absent THEN @ ELSE Str(pair[2]), !.position = percent]
+             [] name = N("size") -> IF percent = Absent THEN cue ELSE [cue EXCEPT !.size = percent, !.region = IF percent = IntV(100) THEN @ ELSE 0]
+             [] name = N("align") -> IF value \notin {N("start"), N("center"), N("end"), N("left"), N("right")} THEN cue ELSE [cue EXCEPT !.align = Str(value)]
+             [] OTHER -> cue
+  IN IF start = Absent THEN Absent ELSE IF arrow + 2 > Len(line) THEN Absent ELSE IF SubSeq(line, arrow, arrow + 2) # <<45, 45, 62>> \/ end = Absent THEN Absent
+     ELSE WebFold(Step, [VttCue EXCEPT !.start = start.time, !.end = end.time, !.region = 0], VttSettings(WebFrom(line, end.at)))
+VttMake(s, file) ==
+  LET Region(acc, region) == LET one == WebAlloc(acc.s, "VTTRegion", region) IN [s |-> one.s, v |-> Append(acc.v, one.v)]
+      regions == WebFold(Region, [s |-> s, v |-> <<>>], file.regions)
+      Cue(acc, cue) == LET one == WebAlloc(acc.s, "VTTCue", [cue EXCEPT !.region = IF @ = 0 THEN Null ELSE regions.v[@]]) IN [s |-> one.s, v |-> Append(acc.v, one.v)]
+  IN IF file = Absent THEN [s |-> s, v |-> <<>>] ELSE WebFold(Cue, [s |-> regions.s, v |-> <<>>], file.cues)
+VttData(text, i, acc) ==
+  LET next == WebFirstOf(text, {38, 60}, i)
+      reference == HtmlReference(text, next, FALSE)
+      whole == acc \o SubSeq(text, i, next - 1)
+  IN IF next > Len(text) THEN [data |-> whole, at |-> next] ELSE IF text[next] = 60 THEN [data |-> whole, at |-> next] ELSE VttData(text, reference.pos, whole \o reference.data)
+VttClasses(text, i, acc) ==
+  LET end == WebFirstOf(text, {9, 10, 12, 32, 46}, i)
+      list == IF end = i THEN acc ELSE Append(acc, SubSeq(text, i, end - 1))
+  IN IF end > Len(text) THEN [list |-> list, at |-> end] ELSE IF text[end] = 46 THEN VttClasses(text, end + 1, list) ELSE [list |-> list, at |-> end]
+VttBuild(s, text, i, open, langs) ==
+  LET top == open[Len(open)]
+      doc == O(s, top.el).slots.doc
+      data == VttData(text, i, <<>>)
+      node == WebNewText(s, doc, data.data)
+      end == WebFirstOf(text, {62}, i)
+      tag == SubSeq(text, i + 1, end - 1)
+      nameEnd == WebFirstOf(tag, {9, 10, 12, 32, 46}, 1)
+      name == SubSeq(tag, 1, nameEnd - 1)
+      classes == IF nameEnd > Len(tag) THEN [list |-> <<>>, at |-> nameEnd] ELSE IF tag[nameEnd] = 46 THEN VttClasses(tag, nameEnd + 1, <<>>) ELSE [list |-> <<>>, at |-> nameEnd]
+      note == WebStripSpaces(HtmlNoted(WebFrom(tag, classes.at)))
+      element == WebNewHtml(s, doc, IF name \in {N("c"), N("v"), N("lang")} THEN N("span") ELSE name)
+      lang == IF name = N("lang") THEN Append(langs, note) ELSE langs
+      s1 == IF name = N("v") THEN WebSetText(element.s, element.v, N("title"), note).s ELSE IF name = N("lang") THEN WebSetText(element.s, element.v, N("lang"), note).s ELSE element.s
+      s2 == IF classes.list = <<>> THEN s1 ELSE WebSetText(s1, element.v, N("class"), WebJoined(classes.list)).s
+      closed == Tail(tag)
+      time == VttTime(tag, 1)
+      stamp == WebNewNode(s, "ProcessingInstruction", doc, [piTarget |-> N("timestamp"), data |-> VttStamp(time.time)])
+      Back(n) == SubSeq(open, 1, Len(open) - n)
+      Next(state, stack, languages) == VttBuild(state, text, end + 1, stack, languages)
+  IN IF i > Len(text) THEN s
+     ELSE IF text[i] # 60 THEN IF data.data = <<>> THEN VttBuild(s, text, data.at, open, langs) ELSE VttBuild(WebInsert(node.s, node.v, top.el, Null), text, data.at, open, langs)
+     ELSE IF tag = <<>> THEN Next(s, open, langs)
+     ELSE IF tag[1] = 47 THEN CASE closed = top.name -> Next(s, Back(1), IF closed = N("lang") THEN SubSeq(langs, 1, Len(langs) - 1) ELSE langs)
+                                [] closed = N("ruby") /\ top.name = N("rt") -> Next(s, Back(2), langs) [] OTHER -> Next(s, open, langs)
+     ELSE IF tag[1] \in 48..57 THEN IF time = Absent THEN Next(s, open, langs) ELSE IF time.at <= Len(tag) THEN Next(s, open, langs) ELSE Next(WebInsert(stamp.s, stamp.v, top.el, Null), open, langs)
+     ELSE IF name \notin VttTagNames \/ (name = N("rt") /\ top.name # N("ruby")) THEN Next(s, open, langs)
+     ELSE Next(WebInsert(s2, element.v, top.el, Null), Append(open, [el |-> element.v, name |-> name]), lang)
+HtmlNoted(units) ==
+  LET at == WebFirstOf(units, {38}, 1)
+      reference == HtmlReference(units, at, FALSE)
+  IN IF at > Len(units) THEN units ELSE SubSeq(units, 1, at - 1) \o reference.data \o HtmlNoted(WebFrom(units, reference.pos))
+VttStamp(time) ==
+  LET all == MathRound(NumMul(time, NumFromInt(1000)))
+      Part(unit, count) == NumRemainder(MathFloor(NumDivide(all, NumFromInt(unit))), NumFromInt(count))
+      Padded(number, least) == LET digits == NumToString(number) IN Repeat(48, IF Len(digits) < least THEN least - Len(digits) ELSE 0) \o digits
+  IN Padded(MathFloor(NumDivide(all, NumFromInt(3600000))), 2) \o <<58>> \o Padded(Part(60000, 60), 2) \o <<58>> \o Padded(Part(1000, 60), 2) \o <<46>> \o Padded(Part(1, 1000), 3)
+VttIsShare(v) == IsNumber(v) => ~NumLess(v.value, PosZero) /\ ~NumLess(NumFromInt(100), v.value)
+VTTCue_set(s, this, name, v) == IF name \in {"position", "size"} /\ ~VttIsShare(v) THEN WebThrow(s, "IndexSizeError") ELSE Ok(SetSlots(s, this, name :> v), Undefined)
+VTTCue_new(s, this, a) ==
+  IF ~CueCanEnd(a[2].value) THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [VttCue EXCEPT !.start = a[1].value, !.end = a[2].value, !.text = a[3]]), this)
+VTTCue_getCueAsHTML(s, this, a) ==
+  LET fragment == WebNewNode(s, "DocumentFragment", WebPage(s).document, <<>>)
+  IN Ok(VttBuild(fragment.s, O(s, this).slots.text.value, 1, <<[el |-> fragment.v, name |-> <<>>]>>, <<>>), fragment.v)
+VTTRegion_set(s, this, name, v) == IF name # "lines" /\ ~VttIsShare(v) THEN WebThrow(s, "IndexSizeError") ELSE Ok(SetSlots(s, this, name :> v), Undefined)
+VTTRegion_new(s, this, a) == Ok(SetSlots(s, this, VttRegion), this)
 EventSource_new(s, this, a) ==
   LET parsed == WebEncodingParse(s, WebPage(s).document, a[1].value)
       s1 == SetSlots(s, this, [url |-> parsed.url, withCredentials |-> a[2]["withCredentials"], state |-> 0, pause |-> 3000, lastId |-> <<>>, fetch |-> 0, stream |-> SourceStream, page |-> s.realmId])
@@ -76806,7 +80861,7 @@ SourceConnect(s, this) ==
       plan == [urls |-> <<slots.url>>, method |-> N("GET"), body |-> Absent, hasSource |-> TRUE, mode |-> N("cors"), credentials |-> IF isShared THEN N("include") ELSE N("same-origin"), cache |-> N("no-store"),
                list |-> <<<<N("Accept"), N("text/event-stream")>>>> \o (IF slots.lastId = <<>> THEN <<>> ELSE <<<<N("Last-Event-ID"), WebUtf8Encode(slots.lastId)>>>>), isSimple |-> TRUE,
                redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE,
-               isPassword |-> WebHasCredentials(slots.url), isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+               isPassword |-> WebHasCredentials(slots.url), isUpload |-> FALSE, count |-> 0, inFlight |-> 0, mayHold |-> TRUE]
   IN WebAddTimer(SetSlots(id.s, this, [fetch |-> id.v, stream |-> SourceStream]), NumFromInt(0), [kind |-> "source", step |-> "fetch", source |-> this, fetch |-> id.v, plan |-> plan]).s
 SourceRun(s, task) ==
   LET this == task.source
@@ -76814,7 +80869,7 @@ SourceRun(s, task) ==
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), task.plan)
       later == [kind |-> "source", step |-> "got", source |-> this, fetch |-> task.fetch, r |-> got.r, start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("other")]
   IN CASE slots.fetch # task.fetch -> s
-       [] task.step = "fetch" -> IF WebState(got.s).isHeld THEN NetHold(s, task) ELSE WebAddTimer(got.s, NumFromInt(WebState(got.s).netDelay), later).s
+       [] task.step = "fetch" -> IF WebState(got.s).isHeld THEN NetHold(s, got.s, task) ELSE WebAddTimer(got.s, NumFromInt(WebState(got.s).netDelay), later).s
        [] task.step = "got" -> SourceGot(PerfFetch(s, task), task)
        [] task.step = "part" -> SourcePart(s, this, task.bytes)
        [] task.step = "end" -> SourceAgain(s, this)

@@ -41,14 +41,14 @@ Document_get_referrer(s, this) ==
       url == IF from = Null THEN Empty ELSE WebBaseUrl(s, from)
   IN Ok(s, IF ~WebIsActive(s, this) THEN EmptyStr ELSE IF WebSlotOr(s, this, "referrer", Absent) # Absent THEN Str(O(s, this).slots.referrer) ELSE IF from = Null THEN EmptyStr ELSE IF url.scheme \in {N("http"), N("https")} THEN Str(WebWriteUrlWithout(url)) ELSE EmptyStr)
 Document_get_domain(s, this) ==
-  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> IF WebPage(t).domain # Absent THEN WebPage(t).domain ELSE WebUrlPart(WebOriginUrl(t).host)]).v IN Ok(s, Str(url))
+  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> IF NavDomainAt(t, t.realmId) # Absent THEN NavDomainAt(t, t.realmId) ELSE WebUrlPart(WebOriginUrl(t).host)]).v IN Ok(s, Str(url))
 Document_set_domain(s, this, v) ==
   LET id == WebPageOf(s, this)
       host == Val(Document_get_domain(s, this)).value
       given == WebUrlPart(WebParseUrl(N("http://") \o v.value, Empty).url.host)
       isSuffix == given = host \/ (Len(given) < Len(host) /\ SubSeq(host, Len(host) - Len(given), Len(host)) = <<46>> \o given /\ 46 \in Range(given))
   IN IF id = 0 \/ host = <<>> \/ given = <<>> \/ ~isSuffix THEN WebThrow(s, "SecurityError") ELSE IF "domain" \in WebPageAt(s, id).flags THEN WebThrow(s, "SecurityError")
-     ELSE Ok(NavLook(SetWebPageAt(s, id, [domain |-> given])), Undefined)
+     ELSE IF WebPageAt(s, id).isKeyed THEN Ok(s, Undefined) ELSE Ok(NavLook(SetWebState(s, [domains |-> (WebPageAt(s, id).tuple :> given) @@ WebState(s).domains])), Undefined)
 WebNowOf(s) ==
   LET origin == WebState(s).timeOrigin IN
   IF origin = Absent THEN WebStopWhere("a date without the page's time origin") ELSE NumAdd(NumAdd(NumMul(NumFromInt(origin[1]), NumFromInt(1000000)), NumFromInt(origin[2])), NumFromInt(WebState(s).time))
@@ -226,7 +226,7 @@ Window_set_status(s, this, v) == Ok(SetSlots(s, this, [status |-> v]), Undefined
 Window_get_external(s, this) == WebSame(s, this, "external", "External", <<>>)
 External_AddSearchProvider(s, this, a) == Ok(s, Undefined)
 External_IsSearchProviderInstalled(s, this, a) == Ok(s, Undefined)
-Window_get_originAgentCluster(s, this) == Ok(s, False)
+Window_get_originAgentCluster(s, this) == Ok(s, Bool(WebPageAt(s, WebPageOf(s, this)).isKeyed))
 \* A window that can't show simple dialogs (§8.8.1), since nobody is there to answer them.
 Window_alert(s, this, a) == Ok(s, Undefined)
 Window_confirm(s, this, a) == Ok(s, False)
@@ -236,10 +236,7 @@ DOMStringList_count(s, this) == Len(O(s, this).slots.names)
 DOMStringList_at(s, this, i) == Ok(s, O(s, this).slots.names[i + 1])
 DOMStringList_get_length(s, this) == Ok(s, IntV(DOMStringList_count(s, this)))
 DOMStringList_contains(s, this, a) == Ok(s, Bool(a[1] \in Range(O(s, this).slots.names)))
-WebAncestorOrigins(s, id) ==
-  LET container == WebPageAt(s, id).container
-      parent == WebPageOfNode(s, container)
-  IN IF container = Null THEN <<>> ELSE IF parent = 0 THEN <<>> ELSE <<Str(WebWriteOrigin(WebOriginUrl(EnterRealm(s, parent))))>> \o WebAncestorOrigins(s, parent)
+WebAncestorOrigins(s, id) == LET list == WebPageAt(s, id).ancestors IN WebWhole([i \in DOMAIN list |-> Str(WebWriteOrigin(list[i]))])
 Location_get_ancestorOrigins(s, this) == WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, s.realmId)])
 
 WebStateValue(s, message) == IF message = Absent THEN [s |-> s, v |-> Null] ELSE LET r == WebDeserializeWith(s, message) IN [s |-> r.s, v |-> Val(r).value]

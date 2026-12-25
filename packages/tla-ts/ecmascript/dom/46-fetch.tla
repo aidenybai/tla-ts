@@ -305,7 +305,7 @@ Request_new(s, this, a) ==
        [] isText /\ WebHasCredentials(from.url) -> ThrowTypeError(s)
        [] (IF HasInit("window") THEN init["window"] # Null ELSE FALSE) -> ThrowTypeError(s)
        [] IsAbrupt(referrer) -> referrer
-       [] mode = SV("navigate") \/ (cache = SV("only-if-cached") /\ mode # SV("same-origin")) -> ThrowTypeError(s)
+       [] (HasInit("mode") /\ mode = SV("navigate")) \/ (cache = SV("only-if-cached") /\ mode # SV("same-origin")) -> ThrowTypeError(s)
        [] ~MimeIsToken(method) \/ WebLower(method) \in FetchForbiddenMethods -> ThrowTypeError(s)
        [] mode = SV("no-cors") /\ method \notin {N("GET"), N("HEAD"), N("POST")} -> ThrowTypeError(s)
        [] IsAbrupt(filled) -> filled
@@ -336,8 +336,8 @@ Request_get_cache(s, this) == FetchSlot(s, this, "cache")
 Request_get_redirect(s, this) == FetchSlot(s, this, "redirect")
 Request_get_integrity(s, this) == FetchSlot(s, this, "integrity")
 Request_get_keepalive(s, this) == Ok(s, Bool(O(s, this).slots.keepalive))
-Request_get_isReloadNavigation(s, this) == Ok(s, False)
-Request_get_isHistoryNavigation(s, this) == Ok(s, False)
+Request_get_isReloadNavigation(s, this) == Ok(s, Bool(WebSlotOr(s, this, "isReload", FALSE)))
+Request_get_isHistoryNavigation(s, this) == Ok(s, Bool(WebSlotOr(s, this, "isTraversal", FALSE)))
 Request_get_signal(s, this) == FetchSlot(s, this, "signal")
 Request_get_duplex(s, this) == Ok(s, SV("half"))
 Request_clone(s, this, a) ==
@@ -402,7 +402,7 @@ FetchPlan(s, request, bytes) == LET slots == O(s, request).slots IN
   [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
    redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
-   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, mayHold |-> TRUE]
 FetchStart(s, a) ==
   LET made == WebAlloc(s, "Request", <<>>) IN Request_new(made.s, made.v, a)
 \* A fetch's cell is [promise, response, request, isDone].
@@ -416,11 +416,69 @@ Window_fetch(s, this, a) ==
       reader == ReaderAcquire(s1, body.stream, "ReadableStreamDefaultReader")
       all == StreamReadAll(reader.s, Val(reader))
       isStream == IF body = Null THEN FALSE ELSE body.source = Absent
+      serving == IF FetchIsServed(s) THEN WebState(s).serving.workers[WebPage(s).served.controller].page ELSE 0
+      duct == DuctOpen(s1, body.stream, serving, cell.v)
   IN IF IsAbrupt(request) THEN Ok(StreamReject(request.s, promise.v, request.c.value), promise.v)
      ELSE IF WebIsAborted(request.s, signal) THEN Ok(FetchAborted(cell.s, cell.v, O(request.s, signal).slots.reason), promise.v)
+     ELSE IF isStream /\ serving # 0 THEN Ok(FetchAsk(duct.s, cell.v, <<>>, [duct |-> duct.v]), promise.v)
      ELSE IF isStream THEN Ok(StreamUpon(all.s, all.v, "fetchSent", "fetchUnsent", cell.v), promise.v)
      ELSE Ok(FetchSend(s1, cell.v, IF body = Null THEN Absent ELSE body.source), promise.v)
-FetchSend(s, cell, bytes) == WebAddTimer(s, NumFromInt(0), [kind |-> "fetched", cell |-> cell, plan |-> FetchPlan(s, Slots(s, cell).request, bytes)]).s
+FetchSend(s, cell, bytes) == FetchAsk(s, cell, bytes, <<>>)
+FetchAsk(s, cell, bytes, fields) == LET plan == FetchPlan(s, Slots(s, cell).request, bytes) IN WebAddTimer(s, NumFromInt(0), [kind |-> "fetched", cell |-> cell, plan |-> IF fields = <<>> THEN plan ELSE fields @@ plan]).s
+\* Whether a service worker's fetch event gets the current page's requests.
+FetchIsServed(s) ==
+  LET at == WebPage(s).served.controller IN IF at = 0 THEN FALSE ELSE LET it == WebState(s).serving.workers[at] IN N("fetch") \in it.types /\ it.rules = <<>>
+\* A duct takes a body from one page to another a chunk at a time. Its cell is [from, to, reader, stream, kept, fetch, isDrained, isShut,
+\* isAnswered, resource, count, isOpaque]: the pages, the reader of the first, the stream of the second, the octets so far, and, for the body of a request, its fetch,
+\* whether the network gets it instead of the second page, whether that page canceled it, whether the request has an answer,
+\* what the second page's timeline gets at the end of a response with its count of octets, and whether nothing there reads them.
+DuctOpen(s, stream, to, fetch) ==
+  LET reader == ReaderAcquire(s, stream, "ReadableStreamDefaultReader")
+  IN StreamCell(reader.s, [from |-> s.realmId, to |-> to, reader |-> Val(reader), stream |-> Null, kept |-> <<>>, fetch |-> fetch, isDrained |-> FALSE, isShut |-> FALSE, isAnswered |-> FALSE, resource |-> Absent, count |-> 0, isOpaque |-> FALSE])
+DuctBody(s, duct) ==
+  LET Run(op) == [kind |-> "duct", op |-> op, cell |-> duct]
+      made == ReadableCreateBytes(s, Run("pull"), Run("cancel"), OneNum)
+  IN [s |-> SetSlots(made.s, duct, [stream |-> made.v]), v |-> made.v]
+DuctTell(s, duct, side, task) ==
+  LET slots == Slots(s, duct) IN EnterRealm(WebAddTimer(EnterRealm(s, IF side = "from" THEN slots.from ELSE slots.to), NumFromInt(0), [kind |-> "duct", duct |-> duct] @@ task).s, s.realmId)
+DuctRead(s, duct) == ReaderRead(s, Slots(s, duct).reader, [kind |-> "duct", duct |-> duct])
+DuctChunk(s, duct, chunk) ==
+  LET slots == Slots(s, duct)
+      isBytes == IF IsObject(chunk) THEN O(s, chunk).class = "typedArray" /\ O(s, chunk).slots.name = "Uint8Array" ELSE FALSE
+      view == StreamViewOf(s, chunk)
+      bytes == BufferBytes(s, view.buffer, view.offset, view.length)
+      s1 == IF slots.fetch = Null THEN s ELSE SetSlots(s, duct, [kept |-> slots.kept \o bytes])
+      s2 == IF slots.isShut THEN s1 ELSE DuctTell(s1, duct, "to", [step |-> "chunk", bytes |-> bytes])
+  IN IF ~isBytes THEN DuctFailed(s, duct) ELSE IF slots.isDrained \/ bytes = <<>> THEN DuctRead(s2, duct) ELSE s2
+DuctEnded(s, duct) ==
+  LET slots == Slots(s, duct)
+      told == DuctTell(s, duct, "to", [step |-> "end"])
+  IN IF slots.isDrained THEN FetchAsk(told, slots.fetch, slots.kept, [isUnserved |-> TRUE]) ELSE told
+DuctFailed(s, duct) ==
+  LET slots == Slots(s, duct)
+      told == DuctTell(s, duct, "to", [step |-> "fail"])
+  IN IF slots.isDrained THEN FetchUnsent(told, slots.fetch) ELSE told
+\* The other page cancels a request's body only once the request has its answer too.
+DuctShut(s, duct, fields) ==
+  LET s1 == SetSlots(s, duct, fields)
+      slots == Slots(s1, duct)
+      canceled == ReadableCancel(s1, Slots(s1, slots.reader).stream, Undefined)
+  IN IF slots.isShut /\ ~slots.isDrained /\ (slots.fetch = Null \/ slots.isAnswered) /\ Slots(s1, Slots(s1, slots.reader).stream).state = "readable" THEN StreamHandled(canceled.s, canceled.v) ELSE s1
+DuctTimed(s, duct) ==
+  LET slots == Slots(s, duct) IN IF slots.resource = Absent THEN s ELSE PerfResource(s, [slots.resource EXCEPT !.timing.size = slots.count])
+DuctPart(s, duct, bytes) ==
+  LET s1 == SetSlots(s, duct, [count |-> Slots(s, duct).count + Len(bytes)]) IN
+  IF Slots(s, duct).isOpaque THEN DuctTell(s1, duct, "from", [step |-> "read"]) ELSE IF bytes = <<>> THEN s ELSE FetchPart(s1, [cell |-> duct, bytes |-> bytes])
+DuctStep(s, task) ==
+  LET duct == task.duct IN
+  CASE task.step = "read" -> DuctRead(s, duct)
+    [] task.step = "drain" -> DuctRead(SetSlots(s, duct, [isDrained |-> TRUE]), duct)
+    [] task.step = "shut" -> DuctShut(s, duct, [isShut |-> TRUE])
+    [] task.step = "answered" -> DuctShut(s, duct, [isAnswered |-> TRUE])
+    [] task.step = "chunk" -> DuctPart(s, duct, task.bytes)
+    [] Slots(s, duct).isOpaque -> DuctTimed(s, duct)
+    [] OTHER -> FetchBodyEnd(DuctTimed(s, duct), [cell |-> duct, isError |-> task.step = "fail"])
+DuctRunTask(s, task) == WebLeaveScript(Ok(DuctStep(WebEnterScript(s), task), Undefined)).s
 FetchUnsent(s, cell) == LET e == StreamTypeError(s) IN IF Slots(s, cell).isDone THEN s ELSE StreamReject(e.s, Slots(s, cell).promise, e.v)
 FetchAborted(s, cell, reason) ==
   LET slots == Slots(s, cell)
@@ -431,10 +489,12 @@ FetchAborted(s, cell, reason) ==
       s2 == IF IsOpen(s1, request) THEN LET canceled == ReadableCancel(s1, request.stream, reason) IN StreamHandled(canceled.s, canceled.v) ELSE s1
       controller == Slots(s2, response.stream).controller
       cancel == Slots(s2, controller).cancel
-      s3 == IF cancel.kind = "parts" THEN NetGone(s2, Slots(s2, cancel.cell).rest) ELSE s2
-  IN IF IsOpen(s2, response) THEN ControllerFail(s3, controller, reason) ELSE s2
+      s3 == CASE cancel.kind = "parts" -> NetGone(s2, Slots(s2, cancel.cell).rest) [] cancel.kind = "duct" -> DuctTell(s2, cancel.cell, "from", [step |-> "shut"]) [] OTHER -> s2
+      told == IF WebState(s2).serving = Absent THEN s2 ELSE WebServeAborted(s2, cell, reason)
+  IN IF IsOpen(s2, response) THEN ControllerFail(s3, controller, reason) ELSE told
 \* A body whose octets come in parts, as [s, v].
-FetchBodyInParts(s, bytes, rest) ==
+FetchBodyInParts(s, bytes, rest) == IF "duct" \in DOMAIN rest THEN DuctBody(s, rest.duct) ELSE FetchBodyOfParts(s, bytes, rest)
+FetchBodyOfParts(s, bytes, rest) ==
   LET cell == StreamCell(s, [stream |-> Null, rest |-> rest])
       Run(op) == [kind |-> "parts", op |-> op, cell |-> cell.v]
       made == ReadableCreateBytes(cell.s, Run("pull"), Run("cancel"), PosZero)
@@ -456,7 +516,7 @@ FetchResponse(s, r) ==
   LET body == IF r.rest = Absent THEN ReadableOfBytes(s, r.bytes) ELSE FetchBodyInParts(s, r.bytes, r.rest)
       kinds == [basic |-> SV("basic"), cors |-> SV("cors"), opaque |-> SV("opaque"), opaqueredirect |-> SV("opaqueredirect")]
       slots == [kind |-> kinds[r.kind], url |-> IF r.urls = <<>> THEN Null ELSE r.urls[Len(r.urls)], isRedirected |-> Len(r.urls) > 1, status |-> r.status, statusText |-> Str(r.text),
-                body |-> IF r.bytes = Absent THEN Null ELSE [stream |-> body.v, source |-> Absent]]
+                body |-> IF r.bytes = Absent THEN Null ELSE [stream |-> body.v, source |-> Absent], inner |-> [r.inner EXCEPT !.bytes = IF r.rest = Absent \/ r.kind \notin {"opaque", "opaqueredirect"} THEN @ ELSE @ \o ConcatMap(r.rest.parts, LAMBDA part : part.bytes)]]
   IN FetchNewResponse(IF r.bytes = Absent THEN s ELSE body.s, slots, r.list, "immutable")
 WebFetched(s, task) ==
   LET tasks == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind = "fetchGot" /\ x.page = s.realmId)
@@ -465,7 +525,7 @@ WebFetched(s, task) ==
       size == IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
       later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size, start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("fetch")]
       delay == WebState(got.s).netDelay
-  IN IF Slots(s, task.cell).isDone THEN s ELSE IF WebState(got.s).isHeld THEN NetHold(s, task) ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
+  IN IF Slots(s, task.cell).isDone THEN s ELSE IF WebState(got.s).isHeld THEN NetHold(s, got.s, task) ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
 WebFetchGot(s, got) ==
   LET response == FetchResponse(s, got.r)
       e == StreamTypeError(s)
