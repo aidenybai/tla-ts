@@ -66,6 +66,43 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
       "new_Box_1",
     ]);
   });
+
+  it.each([
+    [
+      "that differs only in the names it binds",
+      "constructor(readonly value: T)",
+      ["boolean", "unknown", "unknown"],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "with a record field that has the name of a variable it binds",
+      "constructor(readonly value: Record<string, T>)",
+      ["boolean", "boolean"],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "with a string that has the name of a variable it binds",
+      "constructor(readonly value: T)",
+      ["boolean", '{ name: "index"; value: unknown }', '{ name: "index"; value: unknown }'],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "of arrays, whose lengths it bounds by a variable",
+      "constructor(readonly value: T)",
+      ["number[]", "number[]", "boolean[]"],
+      ["new_Box", "new_Box_1"],
+    ],
+  ])("names a field for a domain %s", (_title, member, types, fields) => {
+    const uses = types.map(
+      (type, index) => `export const read${index} = (box: Box<${type}>) => box.value;`,
+    );
+    const frame = frameModel(
+      `export class Box<T> { ${member} {} }\n${uses.join("\n")}\n`,
+      "/project/box.ts",
+    );
+    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    expect([...frame.constructors.keys()]).toEqual(fields);
+  });
 });
 
 describe("call no function that tells a missing optional argument from undefined", () => {
@@ -87,6 +124,50 @@ export const safe = () => !missed;
 
   it("calls a function that reads arguments and takes no optional parameter", () => {
     expect(frameModel(getSource("value: boolean"), "/project/optional.ts").notes).toEqual([]);
+  });
+});
+
+describe("note a collection whose values no call tries", () => {
+  const getNotes = (source: string) => frameModel(source, "/project/tested.ts").notes;
+
+  it.each([
+    [
+      "a Map's keys",
+      `const known = new Map([["x7", { count: 0 }]]);
+export const bump = (id: string) => { if (known.has(id)) return 1; return 0; };`,
+      "it tries only what a Set or an array holds",
+    ],
+    [
+      "a WeakSet",
+      `const known = new WeakSet<object>();
+export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
+      "it tries only what a Set or an array holds",
+    ],
+    [
+      "a Set that the function makes",
+      `export const bump = (id: string) => { const known = new Set(["x7"]); return known.has(id); };`,
+      "only the function can read it",
+    ],
+    [
+      "a Set that holds other types",
+      `const known = new Set<string | number>(["x7", 7]);
+export const bump = (id: string) => known.has(id);`,
+      "it can hold values that id can't take",
+    ],
+  ])("notes %s", (_title, source, reason) => {
+    expect(getNotes(source)).toContain(
+      `tla-ts doesn't call bump with the values that known holds as id: ${reason}`,
+    );
+  });
+
+  it.each([
+    ["a Set", 'new Set(["x7"])', "has"],
+    ["an array", '["x7"]', "includes"],
+    ["a string", '"x7"', "includes"],
+  ])("notes nothing for %s", (_title, known, method) => {
+    expect(
+      getNotes(`const known = ${known};\nexport const bump = (id: string) => known.${method}(id);`),
+    ).toEqual([]);
   });
 });
 

@@ -69,7 +69,7 @@ export const proveAssertion = (context: Hyp[], step: Assertion, time: Time) => {
     hyp.kind === "Fact" ? { ...hyp, visibility } : hyp,
   );
   const body = placeAt({ kind: "List", bullet: "Refs", items: getAssumedFacts(2, sequent) }, step);
-  const scopeTime = getScopeTime(sequent.context, time);
+  const scopeTime = getScopeTime(context, sequent.context, time);
   return {
     context: [
       ...context,
@@ -451,7 +451,7 @@ export const createGenerator = (
           const proof = generate(
             { context: innerContext, active: binding.sequent.active },
             unit.proof,
-            getScopeTime(innerContext, "Always"),
+            getScopeTime([], innerContext, "Always"),
             theorem,
           );
           collect(proof, obligations);
