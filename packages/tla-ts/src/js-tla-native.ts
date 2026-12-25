@@ -146,7 +146,10 @@ const getTruth = (value: Value) => {
         : undefined;
 };
 
-const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
+const getTruthy = (value: Value) => {
+  const type = getType(value);
+  return type === "object" || COMPOSITES.has(type ?? "") ? true : getTruth(value);
+};
 
 const SMALL_INT_MIN = -16;
 const SMALL_INT_MAX = 128;
@@ -784,6 +787,23 @@ const createPlainOperators = (callReplaced: CallReplaced): Builtin[] => {
       evaluateBinary,
     };
   };
+  const defineRead = (name: string, read: (element: Value) => Value): Builtin => {
+    const evaluateBinary = (list: Value, index: Value) => {
+      const elements = getTuple(list);
+      if (elements === undefined || typeof index !== "number") {
+        return callReplaced(name, [list, index], undefined);
+      }
+      return index < 0 || index >= elements.length ? PLAIN_BAIL : read(elements[index]);
+    };
+    return {
+      kind: "Builtin",
+      name,
+      arity: 2,
+      evaluate: (args) => evaluateBinary(args[0], args[1]),
+      evaluateUnary: undefined,
+      evaluateBinary,
+    };
+  };
   return [
     define("PlainAdd", (left, right) => getPlainInt(left + right)),
     define("PlainSub", (left, right) => getPlainInt(left - right)),
@@ -801,6 +821,14 @@ const createPlainOperators = (callReplaced: CallReplaced): Builtin[] => {
     define("PlainLe", (left, right) => (left <= right ? 1 : 0)),
     define("PlainGt", (left, right) => (left > right ? 1 : 0)),
     define("PlainGe", (left, right) => (left >= right ? 1 : 0)),
+    define("PlainAnd", (left, right) => getPlainInt(left & right)),
+    define("PlainOr", (left, right) => getPlainInt(left | right)),
+    define("PlainXor", (left, right) => getPlainInt(left ^ right)),
+    define("PlainShiftLeft", (left, right) => getPlainInt(left << right)),
+    define("PlainShiftRight", (left, right) => getPlainInt(left >> right)),
+    define("PlainShiftRightZero", (left, right) => getPlainInt(left >>> right)),
+    defineRead("PlainElement", (element) => getInt(element) ?? PLAIN_BAIL),
+    defineRead("PlainEntry", (element) => element),
   ];
 };
 
@@ -1074,8 +1102,12 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         if (args[0] === args[1]) return nc.trueVal;
         return valuesEqual(args[0], args[1]) ? nc.trueVal : nc.falseVal;
       }
-      return (isPrimitiveType(leftType) && isCompositeType(rightType)) ||
-        (isCompositeType(leftType) && isPrimitiveType(rightType))
+      if (leftType === "object" && rightType === "object") {
+        return valuesEqual(args[0], args[1]) ? nc.trueVal : nc.falseVal;
+      }
+      return (isPrimitiveType(leftType) &&
+        (rightType === "object" || isCompositeType(rightType))) ||
+        ((leftType === "object" || isCompositeType(leftType)) && isPrimitiveType(rightType))
         ? nc.falseVal
         : nc.bailVal;
     }),

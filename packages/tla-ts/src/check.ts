@@ -3147,6 +3147,6 @@ const searchStates = (
   if (finalLiveness) options.onProgress?.({ kind: "liveness-finished" });
   return (
     checkFinalPostconditions(outDegrees) ??
-    (continuedStatus ? createResult(continuedStatus) : createSuccess())
+    (continuedStatus ? withOutDegrees(createResult(continuedStatus)) : createSuccess())
   );
 };

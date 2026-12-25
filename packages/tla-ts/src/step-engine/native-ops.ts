@@ -18,9 +18,11 @@ import {
   createRecord,
   createSet,
   createSortedFunction,
+  createSortedRecord,
   createTuple,
   EMPTY_SET,
   getPageRecord,
+  getRecordShape,
   getStringOrderEpoch,
   isCanonicalPage,
   isFunctionValue,
@@ -7065,7 +7067,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getFieldOf(slots, FIELDS.realm) === heap().realmId) {
       const wasWritten = heap().isWritten;
       const constructor = intrinsic("RegExp");
-      const constructorSlots = heap().getSlots(constructor.id);
+      const constructorSlots = getFunction(heap().getSlots(constructor.id));
       const isLegacy = getFieldOf(slots, FIELDS.legacy) === true;
       let nextData: Value = registers.constants.empty;
       if (isLegacy) {
@@ -7088,10 +7090,12 @@ export const createNativePorts = (program: Program): NativePorts => {
           createTuple(parens),
         ]);
       }
-      heap().setSlots(
-        constructor.id,
-        updateFunction(constructorSlots, ["data"], 0, () => nextData),
-      );
+      const shape = getRecordShape(constructorSlots.domain);
+      const range = constructorSlots.range.slice();
+      range[FIELDS.data.slots[shape]] = nextData;
+      const nextSlots = createSortedRecord(constructorSlots.domain, range, shape);
+      nextSlots.writtenKeys = constructorSlots.writtenKeys;
+      heap().setSlots(constructor.id, nextSlots);
       heap().isWritten = wasWritten;
     }
     const values: NativeValue[] = [];

@@ -2856,14 +2856,29 @@ runs.cancel("a") returns undefined
         "calls += 1;",
         "tla-ts doesn't show the variables of these modules in a trace: ../count.cjs\n",
       ],
+      [
+        "changes another name of",
+        "const same = store;\n  same.count += 1;",
+        "tla-ts doesn't show the variables of these modules in a trace: ../count.cjs\n",
+      ],
+      [
+        "changes an argument that is",
+        "change(store);",
+        "tla-ts doesn't show the variables of these modules in a trace: ../count.cjs\n",
+      ],
       ["reads", "void calls;", ""],
+      [
+        "changes a variable of its own with the name of",
+        "const calls = { count: 0 };\n  calls.count += 1;",
+        "",
+      ],
     ])(
       "names a CommonJS module that a trace leaves out only where its function changes its variable: it %s it",
       (_value, body, note) => {
         const directory = copyFixtures("service");
         writeFileSync(
           join(directory, "count.cjs"),
-          `let calls = 0;\nexports.count = () => {\n  ${body}\n};\n`,
+          `let calls = 0;\nconst store = { count: 0 };\nconst change = (held) => {\n  held.count += 1;\n};\nexports.count = () => {\n  ${body}\n};\n`,
         );
         mkdirSync(join(directory, "counted"));
         writeFileSync(
