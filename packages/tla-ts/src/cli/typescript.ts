@@ -1223,15 +1223,12 @@ const getStrippingSnippet = (text: string, start: number, end: number) => {
 };
 
 const getStrippingNotes = async (error: TlaStrippingError, file: string) => {
-  const { getProject, parseFile } = await import("../typescript/program");
-  const { hasNonErasableSyntax } = await import("../typescript/spec/strip-types");
+  const { getProject, isCompilable } = await import("../typescript/program");
   const { getHostSystem } = await import("../typescript/system");
-  const isCompilable =
-    error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" &&
-    hasNonErasableSyntax(
-      parseFile(error.fileName, fileSystem.readFileSync(error.fileName, "utf8")),
-    );
-  return isCompilable && getProject(error.fileName, getHostSystem()) === undefined
+  const system = getHostSystem();
+  return error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" &&
+    isCompilable(error.fileName, fileSystem.readFileSync(error.fileName, "utf8"), system) &&
+    getProject(error.fileName, system) === undefined
     ? [
         `Node can't run this syntax. If your project compiles ${file}, add a tsconfig.json that includes it, and tla-ts will compile it too.`,
       ]

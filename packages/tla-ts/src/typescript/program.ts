@@ -1665,6 +1665,17 @@ const hasRequireSyntax = (sourceFile: ts.SourceFile) =>
       (isExportAssignment(statement) && statement.isExportEquals === true),
   );
 
+export const isCompilable = (path: string, text: string, system: ProgramSystem) => {
+  const sourceFile = parseFile(path, text);
+  return (
+    hasNonErasableSyntax(sourceFile) &&
+    !(
+      hasRequireSyntax(sourceFile) &&
+      getDeclaredFormat(system, system.resolvePath(path)) === "module"
+    )
+  );
+};
+
 const DECORATOR_TEXT =
   /^(?!\s*(?:\/\/(?!.*\*\/)|\*(?!\/|.*(?:\*\/|[(,]\s*@))|\/\*(?:(?!\*\/).)*(?:\*\/\s*)?$))(?:.*[^'"`])?@/m;
 
