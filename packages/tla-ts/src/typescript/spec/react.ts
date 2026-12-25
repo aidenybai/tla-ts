@@ -39,6 +39,7 @@ export const DRIVER = {
   timed: "$tlaTsTimed",
   act: "$tlaTsAct",
   rethrow: "$tlaTsRethrow",
+  navigation: "$tlaTsNavigation",
 };
 
 const NAMESPACES = [
@@ -1174,15 +1175,43 @@ export const createContainer = () => {
 
 const getRendered = () => getElements(document.body).filter((element) => !containers.includes(element));
 
-const isInLink = (node) =>
-  node.nodeType === 1 && ((node.tagName === "A" && node.hasAttribute("href")) || isInLink(node.parentNode));
+const getLink = (node) =>
+  node.nodeType !== 1 ? null : node.tagName === "A" && node.hasAttribute("href") ? node : getLink(node.parentNode);
+
+const ACTIVATED = ["A", "AREA", "BUTTON", "INPUT", "LABEL", "SELECT", "SUMMARY", "TEXTAREA"];
+
+const getActivated = (node, link) =>
+  node === link ? null : ACTIVATED.includes(node.tagName) ? node : getActivated(node.parentNode, link);
+
+let navigation = [];
+
+export const getNavigation = () => navigation;
+
+const followLink = (link, isActivated) => {
+  if (!link.hasAttribute("href")) return;
+  const href = link.getAttribute("href");
+  const url = href.replace(/[\\t\\n\\r]/g, "").replace(/^[\\u0000-\\u0020]+|[\\u0000-\\u0020]+$/g, "");
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(url)?.[0].toLowerCase();
+  const isFragment = url.startsWith("#");
+  const isKnown =
+    isActivated &&
+    !link.hasAttribute("target") &&
+    !link.hasAttribute("download") &&
+    getElements(document).every((element) => element.tagName !== "BASE") &&
+    (scheme === undefined || scheme === "http:" || scheme === "https:") &&
+    (isFragment
+      ? window.listeners.every((entry) => entry.type !== "hashchange" && entry.type !== "popstate")
+      : !url.includes("#"));
+  if (!isKnown) navigation = ["unknown", href];
+  else if (!isFragment) navigation = ["follow", href];
+};
 
 const CHANGED = ["", "a", "b"];
 
 export const getEvents = () =>
   getRendered().flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
-    if (element.hasAttribute("disabled") || isInLink(element)) return [];
+    if (element.hasAttribute("disabled")) return [];
     const isTyped =
       element.tagName === "TEXTAREA" ||
       (element.tagName === "INPUT" &&
@@ -1265,6 +1294,10 @@ export const fire = (kind, label, value) => {
     const wasChecked = element.checked === true;
     element.checked = element.type === "radio" || !wasChecked;
     if (dispatch(element, "click").defaultPrevented) element.checked = wasChecked;
+  } else if (kind === "click") {
+    const link = getLink(element);
+    const isActivated = link !== null && getActivated(element, link) === null;
+    if (!dispatch(element, kind).defaultPrevented && link !== null) followLink(link, isActivated);
   } else dispatch(element, kind);
 };
 
@@ -1325,7 +1358,7 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as ${DRIVER.rethrow}, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getNavigation as ${DRIVER.navigation}, getRenderedHtml as $tlaTsDomHtml, rethrow as ${DRIVER.rethrow}, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
 
 export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
