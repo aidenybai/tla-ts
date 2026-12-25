@@ -428,7 +428,7 @@ const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder
 const UTF8_ENCODER = new TextEncoder();
 const MAX_DATA_BLOCK_BYTES = 67_108_864;
 const MOST_NATIVE_LIMBS = 71_000_000;
-const MOST_FACTOR_BITS = 983_025;
+const MOST_NATIVE_FACTOR_BITS = 2 ** 29 - 64;
 const DATA_BLOCK_PAGE_SIZE = 256;
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
@@ -487,7 +487,7 @@ const bigIntToTla = (value: bigint) => {
   return constants.makeTyped(["bigint", constants.makeBigInt([isNegative, createTuple(limbs)])]);
 };
 
-const isLargeFactor = (value: bigint) => BigInt.asIntN(MOST_FACTOR_BITS, value) !== value;
+const isLargeFactor = (value: bigint) => BigInt.asIntN(MOST_NATIVE_FACTOR_BITS, value) !== value;
 
 const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
   switch (operator) {
@@ -496,7 +496,7 @@ const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | type
     case "-":
       return bigIntToTla(left - right);
     case "*":
-      return isLargeFactor(left) && isLargeFactor(right) ? NONE : bigIntToTla(left * right);
+      return isLargeFactor(left) || isLargeFactor(right) ? NONE : bigIntToTla(left * right);
     case "/":
       return right === 0n ? NONE : bigIntToTla(left / right);
     case "%":

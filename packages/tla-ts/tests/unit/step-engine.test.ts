@@ -3909,6 +3909,26 @@ export const mix = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("multiplies two BigInts too large for JS.tla", () => {
+  const source = `
+export const square = () => {
+  const factor = 1n << 1000000n;
+  if (factor * factor !== 1n << 2000000n) throw new Error("wrong");
+  return true;
+};
+`;
+
+  it("gives V8's product natively", async () => {
+    expect((await checkModel(source, "on")).status).toBe("success");
+  });
+
+  it("stops in JS.tla", async () => {
+    expect((await checkModel(source, "off")).message).toContain(
+      "tla-ts can't multiply two BigInts of more than 983,025 bits",
+    );
+  });
+});
+
 describe("reads the type of a BigInt natively", () => {
   const getSource = (expected: string) =>
     `const values: unknown[] = [0n, -123456789012345678901234567890n, 1, "x", undefined, null, true, Symbol.iterator, {}, () => 0];
