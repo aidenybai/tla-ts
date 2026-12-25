@@ -3606,6 +3606,7 @@ const CHARACTER_CODES = new Map([
 const PRIMORDIAL_OWNERS = [
   "Array",
   "ArrayBuffer",
+  "BigInt",
   "BigInt64Array",
   "BigUint64Array",
   "Boolean",
