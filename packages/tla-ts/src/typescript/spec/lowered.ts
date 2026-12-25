@@ -189,6 +189,8 @@ const HEAP_OBJECT_CALLS = new Set([
   "setPrototypeOf",
 ]);
 
+const HOST_NAMES = new Set(["atob", "btoa", "console", "process", "structuredClone"]);
+
 const ELEMENT_METHODS = new Set(["at", "find", "findLast", "get", "pop", "shift"]);
 
 const PASSING_OPERATORS = new Set([
@@ -308,10 +310,31 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     ts.isBinaryExpression(node.parent) &&
     node.parent.operatorToken.kind === SK.InstanceOfKeyword &&
     node.parent.right === node;
+  const isCalled = (node: ts.Node) =>
+    ts.isCallExpression(node.parent) && node.parent.expression === node;
+  const isHeldHost = (node: ts.Identifier) =>
+    HOST_NAMES.has(node.text) &&
+    isReference(node) &&
+    !isCalled(node) &&
+    !(
+      ts.isPropertyAccessExpression(node.parent) &&
+      (node.text === "process" || isCalled(node.parent))
+    );
+  const isDrawn = (node: ts.Node): boolean =>
+    !ts.isFunctionLike(node) &&
+    ((ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "Math" &&
+      node.name.text === "random") ||
+      (forEachChild(node, isDrawn) ?? false));
+  if (bindings.some((binding) => binding.initializer && isDrawn(binding.initializer))) {
+    return undefined;
+  }
   const isUsingHeap = (node: ts.Node): boolean =>
     !ts.isTypeNode(node) &&
     (node.kind === SK.AsyncKeyword ||
       ts.isRegularExpressionLiteral(node) ||
+      (ts.isIdentifier(node) && isHeldHost(node)) ||
       (ts.isIdentifier(node) &&
         HEAP_NAMES.has(node.text) &&
         !isThrown(node) &&
@@ -322,8 +345,6 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
         !isThrown(node.expression)) ||
       (forEachChild(node, isUsingHeap) ?? false));
   if (isUsingHeap(file)) return undefined;
-  const isCalled = (node: ts.Node) =>
-    ts.isCallExpression(node.parent) && node.parent.expression === node;
   const isReading = (node: ts.Node): boolean =>
     !ts.isTypeNode(node) &&
     ((ts.isIdentifier(node) &&
