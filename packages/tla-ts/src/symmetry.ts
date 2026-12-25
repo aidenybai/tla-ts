@@ -334,7 +334,7 @@ const permuteValueAbove = (value: Value, images: Images, depth: number): Value =
   const set = convertAndCacheSet(value);
   const elements = permuteElements(set.elements, images, depth);
   sets?.pop();
-  if (!elements) return set;
+  if (!elements) return value;
   try {
     return createSet(elements);
   } catch (error) {
