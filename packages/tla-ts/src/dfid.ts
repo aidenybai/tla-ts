@@ -48,9 +48,9 @@ import { getOptimisticProbability, getActualProbability } from "./tlc/summary";
 import { formatTraceSpecState } from "./tlc/trace-spec";
 import {
   formatErrorState,
-  formatFingerprintedState,
   formatInitialState,
   formatState,
+  markFingerprinted,
   getSetBound,
   isSameValue,
   type Value,
@@ -318,7 +318,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (status !== 0) continue;
       if (isInModel) {
         initialEntries.push({ state, fingerprint, level: 1 });
-        stateWriter?.writeInitialState(search.getGraphState(state, fingerprint, 1));
+        stateWriter?.writeInitialState(search.getGraphState(state, 1, fingerprint));
       }
       const alias = () =>
         config.alias === undefined
@@ -460,16 +460,14 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         output({
           kind: "state",
           number: index + 1,
-          text: isInvariant
-            ? formatFingerprintedState(
-                record,
-                options.isDiffTrace ? records[index - 1] : undefined,
-                Object.values(record),
-                index + 1,
-              )
-            : formatState(record, undefined, index + 1),
+          text: formatState(
+            record,
+            isInvariant && options.isDiffTrace ? records[index - 1] : undefined,
+            index + 1,
+          ),
           isInvariant,
         });
+        if (isInvariant) for (const item of Object.values(record)) markFingerprinted(item);
       }
     } catch (error) {
       // TLC's DFIDWorker drops an exception it raises printing a trace, since its error state is already set.
@@ -485,7 +483,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const state = entry.state;
     evaluatedState = state;
     evaluatedLevel = entry.level;
-    const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1);
+    const source = stateWriter && search.getGraphState(state, depth + 1, entry.fingerprint);
     let isDeadlocked = true;
     let isAllDone = true;
     let isNoLeaf = true;
@@ -519,7 +517,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             if (source) {
               stateWriter?.writeUnlabeledSuccessor(
                 source,
-                search.getGraphState(successor, fingerprint, depth + 2),
+                search.getGraphState(successor, depth + 2, fingerprint),
                 status !== 0,
               );
             }
@@ -655,7 +653,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const level = entry.level;
     evaluatedState = entry.state;
     evaluatedLevel = level;
-    const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
+    const source = stateWriter && search.getGraphState(entry.state, level, entry.fingerprint);
     let isViolated = false;
     let unfinished = 0;
     try {
@@ -678,7 +676,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
               if (source) {
                 stateWriter?.writeUnlabeledSuccessor(
                   source,
-                  search.getGraphState(successor, fingerprint, level + 1),
+                  search.getGraphState(successor, level + 1, fingerprint),
                   !isNew,
                 );
               }

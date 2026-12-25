@@ -277,7 +277,8 @@ const prepareTsRefinement = (
   const edges = new Map<string, Set<string>>();
 
   const recordState = (state: GraphState): string => {
-    const existing = stateByFp.get(state.fingerprint);
+    const fingerprint = state.getFingerprint();
+    const existing = stateByFp.get(fingerprint);
     if (existing !== undefined) return existing;
     let record: Record<string, Value> | undefined;
     if (compiled.hasView) {
@@ -310,7 +311,7 @@ const prepareTsRefinement = (
       }
     }
     const formatted = formatRecordValue(record, variables);
-    stateByFp.set(state.fingerprint, formatted);
+    stateByFp.set(fingerprint, formatted);
     return formatted;
   };
 
