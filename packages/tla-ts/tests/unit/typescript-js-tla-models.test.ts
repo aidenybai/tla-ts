@@ -67,8 +67,12 @@ const worker = new Worker(
       // the one that renames every record anew.
       loaded.canonicalCounts.isDifferential = isCompared;
       const isOperators = spec.mode === "operators";
-      const mutate = (text, isMutated) =>
-        isMutated ? text.replace(spec.mutation?.[0] ?? "", spec.mutation?.[1] ?? "") : text;
+      let didMutate = spec.mutation === undefined;
+      const mutate = (text, isMutated) => {
+        if (!isMutated || !text.includes(spec.mutation?.[0] ?? "")) return text;
+        didMutate = true;
+        return text.replace(spec.mutation?.[0] ?? "", spec.mutation?.[1] ?? "");
+      };
       // A mutation runs ESNative's TLA+, which tla-ts otherwise runs natively where it can, as the
       // module ESNativeTla.
       const nativeName = spec.mutation !== undefined && !isCompared && !isOperators ? "ESNativeTla" : "ESNative";
@@ -93,10 +97,13 @@ const worker = new Worker(
       // written, with spec.mutation replaced in it.
       const canonical = compiled.loadModule("ESCanonical");
       const names = [...canonical.matchAll(/^([A-Z]\\w*)(?:\\(.*\\))? ==/gm)].map((match) => match[1]);
-      const plain = canonical
-        .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
-        .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1")
-        .replace(isCompared ? (spec.mutation?.[0] ?? "") : "", isCompared ? (spec.mutation?.[1] ?? "") : "");
+      const plain = mutate(
+        canonical
+          .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
+          .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1"),
+        isCompared,
+      );
+      if (!didMutate) throw new Error("the model has no " + spec.mutation[0]);
       const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
       if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
       const changed = code.replace(stepEnd, (line, state) =>
@@ -4903,8 +4910,8 @@ export const small = () => count < 2;
 
     it("tells a native array that leaves out its first element", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        'LSpreadElemsOwned(v) == IF v.type \\in {"larray", "lset"} THEN v.elems',
-        'LSpreadElemsOwned(v) == IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
+        'LSpreadElemsOwned(v) ==\n  IF v.type \\in {"larray", "lset"} THEN v.elems',
+        'LSpreadElemsOwned(v) ==\n  IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
       ]);
       expect(result.message).toContain("differs from JS.tla's");
     });
@@ -6671,8 +6678,8 @@ export const small = () => count < 2;
 
     it("tells a spread that drops the last element", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        "THEN v.elems ELSE <<LBail>>",
-        "THEN SubSeq(v.elems, 1, Len(v.elems) - 1) ELSE <<LBail>>",
+        'THEN v.elems ELSE IF v.type = "lmap"',
+        'THEN SubSeq(v.elems, 1, Len(v.elems) - 1) ELSE IF v.type = "lmap"',
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
     });
