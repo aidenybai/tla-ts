@@ -353,6 +353,16 @@ LMethod(c, m, args) ==
          ELSE [c |-> [c EXCEPT !.keys = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@)),
                                !.vals = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@))], v |-> True]
     [] OTHER -> [c |-> LBail, v |-> LBail]
+LPattern(source, flags) ==
+  LET pattern == ParsePattern(source, 117 \in Range(flags), FALSE).pattern
+  IN [flags |-> flags, groups |-> pattern.groups, foldedSingles |-> {},
+      matcher |-> RxCompilePattern(pattern, [ic |-> 105 \in Range(flags), multiline |-> 109 \in Range(flags), dotAll |-> 115 \in Range(flags),
+                                            u |-> 117 \in Range(flags), v |-> FALSE, groups |-> pattern.groups])]
+LTest(pattern, v) ==
+  IF v.type # "string" THEN LBail
+  ELSE LET isUnicode == 117 \in Range(pattern.flags)
+           input == RxMatchInput(pattern, v.value, isUnicode, 0)
+       IN Bool(RxExecFrom(pattern, v.value, input, isUnicode, FALSE, 0) # None)
 RECURSIVE LSplitUnits(_, _)
 LSplitUnits(units, separator) ==
   LET at == StringIndexOf(units, separator, 0) IN
