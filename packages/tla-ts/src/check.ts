@@ -3106,11 +3106,17 @@ const searchStates = (
     return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
   };
   const runTrial = (counter: Counter, first: number) => {
-    const tried = new Set<Expression>();
+    const tried = new Map<Expression, Map<string, Set<Value>>>();
     const calls = nextActions.filter((action) => {
-      const isTried = tried.has(action.expression);
-      tried.add(action.expression);
-      return !isTried;
+      let isUntried = !tried.has(action.expression);
+      const triedValues = tried.get(action.expression) ?? new Map<string, Set<Value>>();
+      tried.set(action.expression, triedValues);
+      for (const [name, value] of action.context) {
+        const values = triedValues.get(name) ?? new Set();
+        isUntried ||= !values.has(value);
+        triedValues.set(name, values.add(value));
+      }
+      return isUntried;
     });
     return runProof(counter, first, (unknownStates, _levels, position, _isSeen, onSuccessor) => {
       let count = 0;
