@@ -362,10 +362,10 @@ ReturnedOf(r, returns) ==
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
 \* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
 \* returns and changes what existed, and ReturnedOf it.
-AssumedOf(s, name, args, returns) ==
-  LET r == ModelCall(s, name, args) IN
+AssumedResult(s, r, returns) ==
   [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
    returned |-> ReturnedOf(r, returns)]
+AssumedOf(s, name, args, returns) == AssumedResult(s, ModelCall(s, name, args), returns)
 \* AssumedOf of the arguments that c converts, [s, args], with them, which the later checks of
 \* functions of the same parameters' domains call with rather than converting them again.
 ConvertedAssumedOf(c, name, returns) ==
@@ -835,7 +835,8 @@ type CheckKind =
   | "SettledStepOf"
   | "AwaitedSettledOf"
   | "AwaitedSettledStepOf"
-  | "AssumedOf";
+  | "AssumedOf"
+  | "AwaitedSettledAssumedOf";
 
 const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
   const changed = String.raw`IF ~n.w THEN {} ELSE IF n.m = a[1] THEN ${operator}(a) ELSE {n.m}`;
@@ -852,6 +853,7 @@ const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
     AwaitedSettledOf: `${operator}(a)`,
     AwaitedSettledStepOf: `${operator}(a)`,
     AssumedOf: String.raw`IF n.w /\ n.m = a[1] THEN ${operator}(a) ELSE [thrown |-> <<>>, changed |-> n.w, returned |-> ""]`,
+    AwaitedSettledAssumedOf: `${operator}(a)`,
   };
   return outcomes[kind];
 };
@@ -2634,6 +2636,9 @@ const planModel = (
     const getValue = (index: number) => `a[${index + 2}]`;
     const operator = define("Check", (operatorName) => {
       const check = `${operatorName}(a) ==\n  LET converted == ${getArguments(name, start, getValue).replaceAll("\n", "\n      ")}\n  IN ${kind}(converted.s, ${getBinding(name)}, converted.args${documented})`;
+      if (kind === "AwaitedSettledAssumedOf") {
+        return `${operatorName}(a) ==\n  LET converted == ${getArguments(name, start, getValue)}\n      r == ModelCall(converted.s, ${getBinding(name)}, converted.args)\n  IN AssumedResult(converted.s, r, ${getReturns(name)}) @@ [isFalse |-> r.c.type # "throw" /\\ IsFulfilledFalse(r)]`;
+      }
       // TLC prints ProgramCode's lines and columns in a trace, so the fused twin moves none.
       return fused === undefined
         ? check
@@ -2932,7 +2937,13 @@ const planModel = (
       if (isShared) convertingCalls.set(key, calls);
       return calls;
     }
-    const check = defineCheck(name, "AssumedOf", bounds);
+    const check = defineCheck(
+      name,
+      today.unsettled.has(name) && today.awaited.has(name)
+        ? "AwaitedSettledAssumedOf"
+        : "AssumedOf",
+      bounds,
+    );
     if (bounds.length === 0) return defineTable("{<<>>}", check(started, []));
     const sets = bounds.map((bound) => `(${printExpression(rewriteGuards(bound.set))})`);
     return defineTable(
@@ -3006,10 +3017,14 @@ const planModel = (
         returns === undefined
           ? ""
           : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} ${isAwaited ? "resolves to" : "returns"} `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
+      const settled =
+        today.unsettled.has(name) && isAwaited
+          ? `\n     ELSE IF \\E v \\in DOMAIN ${calls} : ${calls}[v].isFalse THEN LET m == AwaitedText(${getBinding(name)})\n                         IN <<m, TRUE, <<>>, m>>`
+          : "";
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const location = getLocation(name);

@@ -1078,6 +1078,103 @@ ${Array.from(
     });
   });
 
+  describe("stops where an async export that reads no state resolves to false", () => {
+    const STATE = "let count = 0;\nexport const add = () => {\n  if (count < 2) count += 1;\n};\n";
+    const STOP =
+      "tla-ts can't tell whether isOk is an invariant: it resolves to false, and only a function that returns a boolean is one";
+    const CASES = [
+      {
+        name: "resolves to false",
+        body: "(): Promise<boolean> => {\n  await null;\n  return false;\n}",
+        node: "false",
+        status: 75,
+        text: STOP,
+      },
+      {
+        name: "resolves to false at once",
+        body: "() => false",
+        node: "false",
+        status: 75,
+        text: STOP,
+      },
+      {
+        name: "resolves to true",
+        body: "() => true",
+        node: "true",
+        status: 0,
+        text: "Model checking completed. No error has been found.",
+      },
+      {
+        name: "resolves to 0",
+        body: "() => 0",
+        node: "0",
+        status: 0,
+        text: "Model checking completed. No error has been found.",
+      },
+      {
+        name: "rejects",
+        body: '(): Promise<boolean> => {\n  throw new Error("no");\n}',
+        node: "rejects no",
+        status: 0,
+        text: "isOk rejects (not a violation): Error: no",
+      },
+      {
+        name: "never settles",
+        body: "() => new Promise<boolean>(() => {})",
+        node: "pending",
+        status: 0,
+        text: "Model checking completed. No error has been found.",
+      },
+    ];
+    const runMode = (directory: string, mode: string) =>
+      spawnSync(process.execPath, [DIST_CLI, "model.ts"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+      });
+
+    describe.each([
+      ["no state", ""],
+      ["state", STATE],
+    ])("in a module with %s", (_kind, state) => {
+      it.each(CASES)("checks one that $name", (entry) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "model.ts"),
+          `${state}export const isOk = async ${entry.body};\n`,
+        );
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); const pending = new Promise((resolve) => setImmediate(resolve, "pending")); console.log(await Promise.race([model.isOk(), pending]).catch((error) => "rejects " + error.message));`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stdout.trim()).toBe(entry.node);
+        for (const mode of ["differential", "off"]) {
+          const result = runMode(directory, mode);
+          expect(result.stdout).toContain(entry.text);
+          expect(result.status).toBe(entry.status);
+        }
+      });
+    });
+
+    it("reports the violation of an export before it", () => {
+      const directory = copyFixtures("passing");
+      const read = "export const read = () => (undefined as any).size;\n";
+      const isOk = "export const isOk = async () => false;\n";
+      writeFileSync(join(directory, "model.ts"), read + isOk);
+      writeFileSync(join(directory, "after.ts"), isOk + read);
+      expect(runCli(directory, ["model.ts"]).status).toBe(10);
+      const after = runCli(directory, ["after.ts"]);
+      expect(after.status).toBe(75);
+      expect(after.stdout).toContain(STOP);
+      expect(after.stdout).toContain("read throws: TypeError");
+    });
+  });
+
   describe("calls no export whose record of optional fields has more values than TLC lists", () => {
     const getModel = (count: number, throws: string) =>
       `export const pick = (options: { ${Array.from({ length: count }, (_value, index) => `f${index}?: boolean`).join("; ")} }) => {\n  if (${throws}) throw new Error("pick " + Object.keys(options).join());\n  return Object.keys(options).length;\n};\n`;
