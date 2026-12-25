@@ -1,11 +1,11 @@
 import type { Expression } from "./ast";
 import { defineContextOperator, defineLazyOperator, getThunk, getValue } from "./builtins";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
-import { type Context, evaluate, getStartupValue, NULL_STATE } from "./evaluate";
+import { type Context, type Environment, evaluate, getStartupValue, NULL_STATE } from "./evaluate";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
-import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "./js-tla-frames";
+import { FRAME_ARG_KINDS, FRAME_ARGS, STATE_CAPTURES, type FrameArg } from "./js-tla-frames";
 import { createField, FIELDS, type Field } from "./step-engine/heap";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { permuteValue, type Images } from "./symmetry";
@@ -364,24 +364,6 @@ const PLAN_OBJ_ID_HASH = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unu
 const PLAN_OBJ_ID_FP = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unused, n) =>
   finalizePlanFp((PLAN_ID_FP_MUL + PLAN_NUM_FP[n]) | 0),
 );
-
-interface RawNodeWalkCacheEntry {
-  readonly realmObjects: number;
-  readonly realmEnvironments: number;
-  readonly isClockScan: boolean;
-  readonly refs: Int32Array;
-  readonly located: Int32Array | undefined;
-  readonly hasClock: boolean;
-  readonly isWeakMap: boolean;
-  readonly isWeak: boolean;
-  readonly isEntry: boolean;
-  canonicalSource?: FunctionValue;
-  canonicalHash?: number;
-  canonicalFp?: number;
-  canonicalPlan?: Int32Array;
-}
-
-const rawNodeWalkCache = new WeakMap<object, RawNodeWalkCacheEntry>();
 
 const slotPlanCache = new WeakMap<
   object,
@@ -1305,9 +1287,10 @@ const asyncResourceRefs = (data: Value, realm: Realm, refs: number[], path: Path
   fieldRefs(data, FIELDS.destroy, realm, refs, path, objectRef);
 };
 
-const getCodeArgKinds = (realm: Realm, id: Value) => {
-  const environment = realm.context?.environment;
-  const definition = environment?.definitions.get("ProgramCodeArgs@ProgramCode");
+export const CODE_FRAME_KINDS = "ProgramCodeArgs@ProgramCode";
+
+export const getCodeFrameKinds = (environment: Environment | undefined, id: Value) => {
+  const definition = environment?.definitions.get(CODE_FRAME_KINDS);
   const table =
     environment === undefined || definition === undefined
       ? undefined
@@ -1315,17 +1298,7 @@ const getCodeArgKinds = (realm: Realm, id: Value) => {
   if (table === undefined || typeof id !== "number") {
     throw new TlaEvaluationError("A suspended call has no types for its captures");
   }
-  return getList(getList(table)[id - 1]);
-};
-
-const getFrameKinds = (frame: Value, realm: Realm): readonly FrameArg[] => {
-  const step = getString(frame, FIELDS.step);
-  if (step !== "Code") {
-    const kinds = FRAME_ARGS.get(step);
-    if (kinds === undefined) throw createUnkeptError("a call that test262's agent suspended");
-    return kinds;
-  }
-  const captures = getCodeArgKinds(realm, getList(get(frame, FIELDS.args))[0]);
+  const captures = getList(getList(table)[id - 1]);
   const kinds: FrameArg[] = ["plain"];
   for (let index = 0; index < captures.length; index++) {
     const code = captures[index];
@@ -1333,6 +1306,16 @@ const getFrameKinds = (frame: Value, realm: Realm): readonly FrameArg[] => {
     kinds.push(FRAME_ARG_KINDS[code]);
   }
   return kinds;
+};
+
+const getFrameKinds = (frame: Value, environment: Environment | undefined): readonly FrameArg[] => {
+  const step = getString(frame, FIELDS.step);
+  if (step !== "Code") {
+    const kinds = FRAME_ARGS.get(step);
+    if (kinds === undefined) throw createUnkeptError("a call that test262's agent suspended");
+    return kinds;
+  }
+  return getCodeFrameKinds(environment, getList(get(frame, FIELDS.args))[0]);
 };
 
 const capabilityRefs = (capability: Value, realm: Realm, refs: number[], path: Path) => {
@@ -1420,7 +1403,7 @@ const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], pat
 };
 
 const frameArgsRefs = (frame: Value, realm: Realm, refs: number[], path: Path) => {
-  const kinds = getFrameKinds(frame, realm);
+  const kinds = getFrameKinds(frame, realm.context?.environment);
   const args = getList(get(frame, FIELDS.args));
   path.steps.push(getFieldIndex(toFiniteFunction(frame), FIELDS.args) * 2);
   for (let index = 0; index < args.length; index++) {
@@ -2611,6 +2594,88 @@ const getSlotEdges = (page: CanonicalPage, slot: number) =>
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
+const CAPTURES_OF_STATE = new Set<FrameArg>(STATE_CAPTURES);
+
+const mapTuplePairs = (
+  native: Value,
+  tla: Value,
+  change: (native: Value, tla: Value, index: number) => Value,
+) => {
+  const elements = isCanonicalPage(native) ? native.range : getList(native);
+  const others = isCanonicalPage(tla) ? createTuple(tla.range) : tla;
+  return elements.length === getList(others).length
+    ? mapTuple(others, (inner, index) => change(elements[index], inner, index))
+    : tla;
+};
+
+export const alignCapturedStates = (
+  native: Value,
+  tla: Value,
+  environment: Environment,
+  onEmptied: () => void,
+): Value => {
+  const alignCapture = (nativeArg: Value, tlaArg: Value) =>
+    except(tlaArg, {
+      s: (state) => {
+        const captured = get(nativeArg, FIELDS.s);
+        if (isModelValue(state, "Empty")) return state;
+        if (!isModelValue(captured, "Empty")) {
+          return alignCapturedStates(captured, state, environment, onEmptied);
+        }
+        onEmptied();
+        return captured;
+      },
+    });
+  const alignFrame = (nativeFrame: Value, tlaFrame: Value) => {
+    const kinds = getFrameKinds(tlaFrame, environment);
+    return except(tlaFrame, {
+      args: (args) =>
+        mapTuplePairs(get(nativeFrame, FIELDS.args), args, (nativeArg, tlaArg, index) =>
+          CAPTURES_OF_STATE.has(kinds[index]) ? alignCapture(nativeArg, tlaArg) : tlaArg,
+        ),
+    });
+  };
+  const alignFrames = (nativeHolder: Value, tlaHolder: Value) =>
+    except(tlaHolder, {
+      frames: (frames) => mapTuplePairs(get(nativeHolder, FIELDS.frames), frames, alignFrame),
+    });
+  const alignObject = (nativeObject: Value, tlaObject: Value) => {
+    if (valuesEqual(nativeObject, tlaObject)) return tlaObject;
+    const nativeSlots = get(nativeObject, FIELDS.slots);
+    const objectClass = getString(tlaObject, FIELDS.class);
+    if (getString(nativeObject, FIELDS.class) !== objectClass) return tlaObject;
+    return except(tlaObject, {
+      slots: (slots) => {
+        if (objectClass === "generator" || objectClass === "asyncGenerator") {
+          return alignFrames(nativeSlots, slots);
+        }
+        return objectClass === "builtin"
+          ? except(slots, {
+              data: (data) =>
+                isRecordValue(data) && getFieldIndex(data, FIELDS.frames) !== -1
+                  ? alignFrames(get(nativeSlots, FIELDS.data), data)
+                  : data,
+            })
+          : slots;
+      },
+    });
+  };
+  return except(tla, {
+    objs: (objects) =>
+      except(objects, {
+        pages: (pages) =>
+          mapTuplePairs(get(get(native, FIELDS.objs), FIELDS.pages), pages, (nativePage, tlaPage) =>
+            mapTuplePairs(nativePage, tlaPage, alignObject),
+          ),
+      }),
+  });
+};
+
+interface StateCaptureChanges {
+  s: () => Value;
+  c?: (completion: Value) => Value;
+}
+
 interface SuspendedChanges {
   pendingPromise: Record<string, (inner: Value) => Value>;
   generator: Record<string, (inner: Value) => Value>;
@@ -2661,31 +2726,33 @@ const createSuspendedChanges = (
   const switchChanges = { input: renameMaybe };
   const resourceChanges = { value: renameMaybe, method: renameMaybe };
   const empty = createModelValue("Empty");
-  const resultChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, valueChanges),
-  };
   const renameReference = (reference: Value) =>
     isModelValue(reference, "Empty") || getString(reference, FIELDS.type) !== "reference"
       ? renameMaybe(reference)
       : except(reference, referenceChanges);
   const referenceValueChanges = { value: renameReference };
-  const bindingChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, referenceValueChanges),
-  };
-  const indexChanges = { s: () => empty };
   const listValueChanges = { value: renameValues };
-  const listChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, listValueChanges),
-  };
   const calleeFieldChanges = { f: renameMaybe, this: renameMaybe };
   const calleeValueChanges = { value: (callee: Value) => except(callee, calleeFieldChanges) };
-  const calleeChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, calleeValueChanges),
-  };
+  const stateCaptureChanges = {
+    result: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, valueChanges),
+    },
+    binding: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, referenceValueChanges),
+    },
+    index: { s: () => empty },
+    list: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, listValueChanges),
+    },
+    callee: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, calleeValueChanges),
+    },
+  } satisfies Record<(typeof STATE_CAPTURES)[number], StateCaptureChanges>;
   const renameArg = (kind: FrameArg, value: Value) => {
     switch (kind) {
       case "value":
@@ -2709,15 +2776,11 @@ const createSuspendedChanges = (
       case "resources":
         return mapTuple(value, (resource) => except(resource, resourceChanges));
       case "result":
-        return except(value, resultChanges);
       case "binding":
-        return except(value, bindingChanges);
       case "index":
-        return except(value, indexChanges);
       case "list":
-        return except(value, listChanges);
       case "callee":
-        return except(value, calleeChanges);
+        return except(value, stateCaptureChanges[kind]);
       case "state":
       case "class":
       case "plain":
@@ -2726,7 +2789,7 @@ const createSuspendedChanges = (
     }
   };
   const renameFrame = (frame: Value) => {
-    const kinds = getFrameKinds(frame, realm);
+    const kinds = getFrameKinds(frame, realm.context?.environment);
     return except(frame, {
       args: (args) => mapTuple(args, (argument, index) => renameArg(kinds[index], argument)),
     });
@@ -3118,12 +3181,6 @@ const canonicalStateOf = (
   const walkedObjLocations = new Array<Int32Array | undefined>(objectNumbers.length);
   // eslint-disable-next-line unicorn/no-new-array
   const walkedEnvLocations = new Array<Int32Array | undefined>(environmentNumbers.length);
-  // eslint-disable-next-line unicorn/no-new-array
-  const walkedObjCachedRaw = new Array<RawNodeWalkCacheEntry | undefined>(objectNumbers.length);
-  // eslint-disable-next-line unicorn/no-new-array
-  const walkedEnvCachedRaw = new Array<RawNodeWalkCacheEntry | undefined>(
-    environmentNumbers.length,
-  );
   const refs: number[] = [];
   const nodeLocations: number[] = [];
   const path: Path = { steps: [], located: nodeLocations };
@@ -3147,92 +3204,38 @@ const canonicalStateOf = (
     let flags = 0;
     if (page === undefined) {
       const rawRecord = node < 0 ? getEnvironment(-node) : getObject(node);
-      const cached = typeof rawRecord === "object" ? rawNodeWalkCache.get(rawRecord) : undefined;
-      if (
-        cached !== undefined &&
-        cached.realmObjects === realm.objects &&
-        cached.realmEnvironments === realm.environments &&
-        cached.isClockScan === realm.isClockScan
-      ) {
-        isWeakMap = cached.isWeakMap;
-        isWeak = cached.isWeak;
-        if (node > 0) {
-          walkedObjLocations[node] = cached.located;
-          walkedObjCachedRaw[node] = cached;
-        } else {
-          walkedEnvLocations[-node] = cached.located;
-          walkedEnvCachedRaw[-node] = cached;
-        }
-        flags =
-          BY_RECORD |
-          reachEdges(walk, number, cached.refs, 0, cached.refs.length) |
-          (cached.hasClock ? HAS_CLOCK : 0);
-      } else {
-        refs.length = 0;
-        realm.foundClock = false;
-        let isEntry = false;
-        if (node < 0) environmentRefs(rawRecord, realm, refs, path);
-        else {
-          objectRefs(rawRecord, realm, refs, path);
-          const objectClass = getString(rawRecord, FIELDS.class);
-          isWeakMap = objectClass === "weakMap";
-          isWeak = WEAK_CLASSES.has(objectClass);
-          isEntry = ENTRY_CLASSES.has(objectClass);
-          if (!realm.foundClock) {
-            if (CLOCK_DATA_CLASSES.has(objectClass)) {
-              if (hasClockValue(get(get(rawRecord, FIELDS.slots), FIELDS.data)))
+      refs.length = 0;
+      realm.foundClock = false;
+      if (node < 0) environmentRefs(rawRecord, realm, refs, path);
+      else {
+        objectRefs(rawRecord, realm, refs, path);
+        const objectClass = getString(rawRecord, FIELDS.class);
+        isWeakMap = objectClass === "weakMap";
+        isWeak = WEAK_CLASSES.has(objectClass);
+        if (!realm.foundClock) {
+          if (CLOCK_DATA_CLASSES.has(objectClass)) {
+            if (hasClockValue(get(get(rawRecord, FIELDS.slots), FIELDS.data)))
+              realm.foundClock = true;
+          } else if (isWeakMap) {
+            const data = toFiniteFunction(get(get(rawRecord, FIELDS.slots), FIELDS.weakMapData));
+            const range = data.range;
+            for (let index = 0; index < range.length; index++) {
+              if (hasClockValue(range[index])) {
                 realm.foundClock = true;
-            } else if (isWeakMap) {
-              const data = toFiniteFunction(get(get(rawRecord, FIELDS.slots), FIELDS.weakMapData));
-              const range = data.range;
-              for (let index = 0; index < range.length; index++) {
-                if (hasClockValue(range[index])) {
-                  realm.foundClock = true;
-                  break;
-                }
+                break;
               }
             }
           }
         }
-        const sortedLoc = sortLocated(nodeLocations);
-        nodeLocations.length = 0;
-        if (
-          typeof rawRecord === "object" &&
-          rawRecord.kind === "Function" &&
-          !isCanonicalPage(rawRecord) &&
-          !(rawRecord instanceof TextUnits)
-        ) {
-          const packedRefs = new Int32Array(refs.length);
-          for (let ri = 0; ri < refs.length; ri++) packedRefs[ri] = refs[ri];
-          const entry: RawNodeWalkCacheEntry = {
-            realmObjects: realm.objects,
-            realmEnvironments: realm.environments,
-            isClockScan: realm.isClockScan,
-            refs: packedRefs,
-            located: sortedLoc,
-            hasClock: realm.foundClock,
-            isWeakMap,
-            isWeak,
-            isEntry,
-          };
-          rawNodeWalkCache.set(rawRecord, entry);
-          if (node > 0) {
-            walkedObjLocations[node] = sortedLoc;
-            walkedObjCachedRaw[node] = entry;
-          } else {
-            walkedEnvLocations[-node] = sortedLoc;
-            walkedEnvCachedRaw[-node] = entry;
-          }
-        } else if (node > 0) {
-          walkedObjLocations[node] = sortedLoc;
-        } else {
-          walkedEnvLocations[-node] = sortedLoc;
-        }
-        flags =
-          BY_RECORD |
-          reachEdges(walk, number, refs, 0, refs.length) |
-          (realm.foundClock ? HAS_CLOCK : 0);
       }
+      const located = sortLocated(nodeLocations);
+      nodeLocations.length = 0;
+      if (node > 0) walkedObjLocations[node] = located;
+      else walkedEnvLocations[-node] = located;
+      flags =
+        BY_RECORD |
+        reachEdges(walk, number, refs, 0, refs.length) |
+        (realm.foundClock ? HAS_CLOCK : 0);
     } else {
       const edgeStart = EDGE_STARTS + slot;
       flags =
@@ -4193,40 +4196,6 @@ const canonicalStateOf = (
       );
     }
     const record = page === undefined ? getRecord(node) : getPageRecord(page, slot);
-    const cachedRaw =
-      page === undefined
-        ? node > 0
-          ? walkedObjCachedRaw[node]
-          : walkedEnvCachedRaw[-node]
-        : undefined;
-    if (
-      isIncremental &&
-      cachedRaw !== undefined &&
-      cachedRaw.realmObjects === realm.objects &&
-      cachedRaw.realmEnvironments === realm.environments &&
-      cachedRaw.canonicalSource !== undefined &&
-      cachedRaw.located !== undefined &&
-      !cachedRaw.isWeak &&
-      !cachedRaw.isEntry
-    ) {
-      if (cachedRaw.located.length === 0) {
-        pushSlot(
-          slots,
-          cachedRaw.canonicalSource,
-          cachedRaw.canonicalSource,
-          undefined,
-          cachedRaw.canonicalHash!,
-          cachedRaw.canonicalFp!,
-          false,
-        );
-        return;
-      }
-      makeLater(cachedRaw.canonicalSource, cachedRaw.located, cachedRaw.canonicalPlan, slots);
-      if (cachedRaw.canonicalPlan === undefined) {
-        cachedRaw.canonicalPlan = slots.plans[slots.count - 1];
-      }
-      return;
-    }
     const isCanonicalRecord = isIncremental && (page !== undefined || isCanonical(record));
     const objectClass =
       isCanonicalRecord && node > 0 && page === undefined ? getString(record, FIELDS.class) : "";
@@ -4257,22 +4226,6 @@ const canonicalStateOf = (
     }
     const hash = ensureValueHashAndFingerprint(renamed);
     const fp = getFingerprintOf(renamed, hash);
-    if (
-      isIncremental &&
-      isEveryPositionKept &&
-      cachedRaw !== undefined &&
-      cachedRaw.canonicalSource === undefined &&
-      cachedRaw.realmObjects === realm.objects &&
-      cachedRaw.realmEnvironments === realm.environments &&
-      cachedRaw.located !== undefined &&
-      !cachedRaw.isWeak &&
-      !cachedRaw.isEntry &&
-      !isUnfingerprintableHash(hash)
-    ) {
-      cachedRaw.canonicalSource = renamed;
-      cachedRaw.canonicalHash = hash;
-      cachedRaw.canonicalFp = fp;
-    }
     pushSlot(slots, renamed, renamed, undefined, hash, fp, false);
   };
   const isPageInPlace = (walk: HeapWalk, first: number, count: number, previous: CanonicalPage) => {

@@ -2218,6 +2218,88 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("computes BigInts up to the size that V8 allows", () => {
+    const getSource = (expected: string) => `
+      const top = 2n ** 30n;
+      const huge = 2n ** 70n;
+      const text = [
+        () => 2n ** top,
+        () => (-2n) ** top,
+        () => 3n ** top,
+        () => 0n ** huge,
+        () => 1n ** huge,
+        () => (-1n) ** (huge + 1n),
+        () => 1n << top,
+        () => -1n << top,
+        () => 3n << (top - 1n),
+        () => 1n << huge,
+        () => 0n << top,
+        () => 0n << huge,
+        () => 1n >> -top,
+        () => 0n >> -huge,
+        () => 5n >> top,
+        () => -5n >> top,
+        () => 5n >> huge,
+        () => -5n >> huge,
+        () => 5n << -huge,
+        () => -5n << -huge,
+        () => (2n ** 100000n) % 1000007n,
+        () => (1n << 100000n) % 1000007n,
+        () => (-2n) ** 100001n % 1000007n,
+        () => (1n << 100000n) * 0n,
+        () => ((1n << 1000000n) * 3n) >> 999999n,
+        () => 2n ** 2000000n >> 1999999n,
+      ]
+        .map((run) => {
+          try {
+            return String(run());
+          } catch (error) {
+            return error.name;
+          }
+        })
+        .join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected =
+      "RangeError,RangeError,RangeError,0,1,-1,RangeError,RangeError,RangeError,RangeError,0,0,RangeError,0,0,-1,0,-1,0,-1,351226,351226,-702452,0,6,2";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("RangeError,RangeError", "0,RangeError");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+
+    it.each(["3n ** (2n ** 30n - 1n)", "3n ** 677900000n", "(10n ** 20n) ** 16200000n"])(
+      "throws at %s, as Node does",
+      async (expression) => {
+        const source = `
+        let name = "none";
+        try {
+          ${expression};
+        } catch (error) {
+          name = error.name;
+        }
+        if (name !== "RangeError") throw new Error(name);
+      `;
+        expect((await checkScript(source)).message).toBeUndefined();
+      },
+    );
+
+    it.each(["3n ** 677400000n", "(10n ** 20n) ** 16100000n"])(
+      "stops at %s, whose value Node computes",
+      async (expression) => {
+        expect((await checkScript(`${expression};`)).message).toContain(
+          "tla-ts can't multiply two BigInts of more than 983,025 bits",
+        );
+      },
+    );
+  });
+
   describe("compares values of different types as unequal", () => {
     const getSource = (expected: string) => `
       const values: unknown[] = [null, true, "", 0];
@@ -4464,6 +4546,20 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           'Error.stackTraceLimit = 1;\nconst error = new Error("m");\nconst child: Error = Object.create(error, { message: { value: "child" } });\nconst captured: { stack?: string } = {};\nError.captureStackTrace(captured);\nconst heir: { stack?: string } = Object.create(captured);\nconst before = [child.stack, heir.stack].join("|");\nheir.stack = "set";\nconst result = before + "|" + captured.stack + "|" + Object.keys(heir).length;',
         expected:
           "Error: m\n    at file:///tla-ts/stack.ts:2:15|Error\n    at file:///tla-ts/stack.ts:5:7|set|0",
+      },
+      {
+        name: "a call and a new through a proxy at their positions",
+        program:
+          'Error.stackTraceLimit = 2;\nfunction target() { return new Error(); }\nconst wrapped = new Proxy(target, {});\nclass Made { error: Error; constructor() { this.error = new Error(); } }\nconst Wrapped = new Proxy(Made, {});\nclass Derived extends Wrapped { constructor() { super(); } }\nfunction call() { return wrapped(); }\nfunction callNested() { return new Proxy(wrapped, {})(); }\nfunction callBound() { return wrapped.bind(null)(); }\nfunction make() { return new Wrapped().error; }\nfunction makeNested() { return new (new Proxy(Wrapped, {}))().error; }\nfunction makeDerived() { return new Derived().error; }\nconst result = [call(), callNested(), callBound(), make(), makeNested(), makeDerived()].map((error) => error.stack).join("|");',
+        expected:
+          "Error\n    at target (file:///tla-ts/stack.ts:2:28)\n    at call (file:///tla-ts/stack.ts:7:26)|Error\n    at target (file:///tla-ts/stack.ts:2:28)\n    at callNested (file:///tla-ts/stack.ts:8:54)|Error\n    at target (file:///tla-ts/stack.ts:2:28)\n    at callBound (file:///tla-ts/stack.ts:9:49)|Error\n    at new Made (file:///tla-ts/stack.ts:4:57)\n    at make (file:///tla-ts/stack.ts:10:26)|Error\n    at new Made (file:///tla-ts/stack.ts:4:57)\n    at makeNested (file:///tla-ts/stack.ts:11:32)|Error\n    at new Made (file:///tla-ts/stack.ts:4:57)\n    at new Derived (file:///tla-ts/stack.ts:6:49)",
+      },
+      {
+        name: "a proxy's apply and construct traps at the positions of the call and the new",
+        program:
+          'Error.stackTraceLimit = 2;\nlet error = new Error();\nconst applied = new Proxy(function () {}, { apply() { error = new Error(); } });\nconst constructed = new Proxy(class {}, { construct() { error = new Error(); return {}; } });\nfunction call() { applied(); return error.stack; }\nfunction make() { new constructed(); return error.stack; }\nconst result = [call(), make()].join("|");',
+        expected:
+          "Error\n    at Object.apply (file:///tla-ts/stack.ts:3:63)\n    at call (file:///tla-ts/stack.ts:5:19)|Error\n    at Object.construct (file:///tla-ts/stack.ts:4:65)\n    at make (file:///tla-ts/stack.ts:6:19)",
       },
     ];
     const getSource = (program: string, expected: string) =>
@@ -7787,6 +7883,19 @@ describe.concurrent("suspends test262's agent where it calls $262.agent's method
         "tla-ts can't suspend test262's agent other than in calls of its own functions",
       );
     }
+  });
+
+  it("suspends in the target and the apply trap of a proxy, and stops in a construct trap", async () => {
+    const source = `const agent = $262.agent;
+      const plain = new Proxy((a, b) => { agent.sleep(1); return a + b; }, {});
+      const trapped = new Proxy(plain, { apply(target, _receiver, args) { agent.sleep(1); return target(...args) * 10; } });
+      if (plain(1, 2) + trapped(3, 4) !== 73) throw new Error("another sum");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toBeUndefined();
+    const construct = `const agent = $262.agent;
+      new (new Proxy(class {}, { construct() { agent.sleep(1); return {}; } }))();`;
+    expect((await checkScript(construct, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't suspend test262's agent in a construct trap",
+    );
   });
 
   it("stops where it suspends in eval code", async () => {

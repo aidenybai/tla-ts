@@ -295,6 +295,10 @@ describe("kSubset overridden in Java, as TLC does", () => {
     ["ToString(kSubset(2, 1..3))", '"{{1, 2}, {1, 3}, {2, 3}}"'],
     ["ToString(kSubset(2, 1..20))", '"{s \\\\in SUBSET (1..20) : Cardinality(s) = 2}"'],
     [
+      "ToString(kSubset(1, {(LET Pair(q, p) == [p |-> p, q |-> q] IN Pair(2, 1))} \\X {1, 2}))",
+      '"{{<<[p |-> 1, q |-> 2], 1>>}, {<<[p |-> 1, q |-> 2], 2>>}}"',
+    ],
+    [
       "kSubset(2, {<<1>>, <<2, 1>>, <<0, 5>>})",
       "{{<<1>>, <<0, 5>>}, {<<1>>, <<2, 1>>}, {<<0, 5>>, <<2, 1>>}}",
     ],

@@ -1533,6 +1533,7 @@ export class NativeHeap {
   fields = new Map<string, Value>();
   completion = new NCompletion("normal", undefined, 0);
   readonly iterateCompletion = new NCompletion("iterate", undefined, 0, undefined);
+  suspendedFrames: Value[] = [];
   frame: NativeValue[] | undefined = undefined;
   frameTla: Value | undefined = undefined;
   callers: NFrame | Value = 0;
