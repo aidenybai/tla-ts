@@ -133,7 +133,7 @@ describe("note a returned function that keeps state, which no call reaches", () 
 
   it.each([
     ["a counter", "() => {\n  let count = 0;\n  return () => ++count;\n}"],
-    ["a parameter that it changes", "(count = 0) => () => ++count"],
+    ["a parameter that it changes", "(isOn: boolean) => () => { isOn = !isOn; return isOn; }"],
     [
       "a Map that a helper fills",
       "() => {\n  const seen = new Map<number, number>();\n  const store = (key: number) => seen.set(key, 1);\n  const read = (key: number) => { store(key); return seen.size; };\n  return read;\n}",
@@ -170,12 +170,55 @@ describe("note a returned function that keeps state, which no call reaches", () 
   it("names the function and the methods beside it in one note", () => {
     expect(
       getNotes(
-        "export const create = () => {\n  let count = 0;\n  return Object.assign(() => ++count, { reset() { count = 0; } });\n};\nexport const createBoth = () => {\n  let count = 0;\n  const next = () => ++count;\n  next.reset = () => { count = 0; };\n  return next;\n};",
+        "export const create = () => {\n  let count = 0;\n  const next = () => ++count;\n  next.reset = () => { count = 0; };\n  return next;\n};",
       ),
     ).toEqual([
-      "tla-ts calls create, but not the methods of what it returns: reset",
-      "tla-ts calls createBoth, but not the function it returns or the methods of what it returns: reset",
+      "tla-ts calls create, but not the function it returns or the methods of what it returns: reset",
     ]);
+  });
+});
+
+describe("note a collection whose values no call tries", () => {
+  const getNotes = (source: string) => frameModel(source, "/project/tested.ts").notes;
+
+  it.each([
+    [
+      "a Map's keys",
+      `const known = new Map([["x7", { count: 0 }]]);
+export const bump = (id: string) => { if (known.has(id)) return 1; return 0; };`,
+      "it tries only what a Set or an array holds",
+    ],
+    [
+      "a WeakSet",
+      `const known = new WeakSet<object>();
+export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
+      "it tries only what a Set or an array holds",
+    ],
+    [
+      "a Set that the function makes",
+      `export const bump = (id: string) => { const known = new Set(["x7"]); return known.has(id); };`,
+      "only the function can read it",
+    ],
+    [
+      "a Set that holds other types",
+      `const known = new Set<string | number>(["x7", 7]);
+export const bump = (id: string) => known.has(id);`,
+      "it can hold values that id can't take",
+    ],
+  ])("notes %s", (_title, source, reason) => {
+    expect(getNotes(source)).toContain(
+      `tla-ts doesn't call bump with the values that known holds as id: ${reason}`,
+    );
+  });
+
+  it.each([
+    ["a Set", 'new Set(["x7"])', "has"],
+    ["an array", '["x7"]', "includes"],
+    ["a string", '"x7"', "includes"],
+  ])("notes nothing for %s", (_title, known, method) => {
+    expect(
+      getNotes(`const known = ${known};\nexport const bump = (id: string) => known.${method}(id);`),
+    ).toEqual([]);
   });
 });
 

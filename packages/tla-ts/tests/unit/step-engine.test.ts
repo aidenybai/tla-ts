@@ -458,6 +458,41 @@ export const add = (n: 1 | 2) => {
   });
 });
 
+describe("compares the state before and after a checked call that writes to an older object", () => {
+  it.each([
+    [
+      "finds the states where the older object refers to one the call made",
+      `const makeKeeper = () => {
+  const kept = new Map<string, { size: number }>();
+  return (size: number) => {
+    const before = kept.get("last")?.size ?? 0;
+    kept.set("last", { size });
+    return before;
+  };
+};
+const keep = makeKeeper();
+export const swap = (size: 1 | 2): number => keep(size);
+`,
+      3,
+    ],
+    [
+      "finds no state where a WeakMap gains only a key that the call made",
+      `const cache = new WeakMap<object, number>();
+export const count = (size: 1 | 2): number => {
+  const key = { size };
+  cache.set(key, size);
+  return cache.get(key) ?? 0;
+};
+`,
+      0,
+    ],
+  ])("%s", async (_title, source, distinct) => {
+    const native = await checkModel(source, "on");
+    expect(native).toMatchObject({ status: "success", distinct });
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("shares property buckets across steps", () => {
   it("keeps writes on both sides of a bucket boundary local to each step", async () => {
     const source = `const scores = { 0: 0, 99: 0, 100: 0, 199: 0, last: 0 };
@@ -1046,6 +1081,48 @@ export const make = (n: 0 | 1) => {
     expect(native.message).toContain("wrong: 2");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off")));
   });
+});
+
+describe("keeps the position of a call through a proxy as JS.tla does", () => {
+  const cases = [
+    ["a call", "new Proxy(fail, {})();"],
+    ["an apply trap", "new Proxy(function () {}, { apply: fail })();"],
+    ["a proxy of a proxy", "new Proxy(new Proxy(fail, {}), {})();"],
+    ["a new", "const Wrapped = new Proxy(Failing, {}); new Wrapped();"],
+    ["a construct trap", "const Trapped = new Proxy(Failing, { construct: fail }); new Trapped();"],
+    [
+      "super",
+      "class Derived extends new Proxy(Failing, {}) { constructor() { super(); } } new Derived();",
+    ],
+  ];
+  for (const [name, call] of cases) {
+    it(`agrees on ${name}`, async () => {
+      const native = await checkTest262Script(
+        `
+        const errors = [];
+        const fail = () => { errors.push(new Error("made")); return {}; };
+        class Failing { constructor() { fail(); } }
+        const run = () => { ${call} };
+        run();
+        if (errors.length !== 1) throw new Error("made " + errors.length);
+      `,
+        "differential",
+      );
+      expect(native.message).toBeUndefined();
+      expect(native.status).toBe("success");
+      expect(getEntries(native, "Program compared")).toBe(1);
+      expect(
+        getCrossed(native, [
+          "CallObjectAt@",
+          "ConstructObjectAt@",
+          "Call@",
+          "NewNamedAt@",
+          "NewArgumentsAt@",
+          "SuperCallAt@",
+        ]),
+      ).toEqual([]);
+    });
+  }
 });
 
 describe("runs the builtins a step calls most natively", () => {
@@ -4012,6 +4089,117 @@ export const mix = (n: 0 | 1 | 2) => {
     expect(native.message).toContain("wrong: 966503571|31031");
     expect(getCounts(native)).toEqual(
       getCounts(await checkModel(getSource("966503571|31030"), "off")),
+    );
+  });
+});
+
+describe("multiplies two BigInts too large for JS.tla", () => {
+  const source = `
+export const multiply = () => {
+  const factor = 1n << 1000000n;
+  const product = (factor - 12345n) * (factor + 6789n);
+  if (product % 1000007n !== 631496n) throw new Error("wrong");
+  return true;
+};
+`;
+
+  it("gives V8's product natively", async () => {
+    expect((await checkModel(source, "on")).status).toBe("success");
+  });
+
+  it("stops in JS.tla", async () => {
+    expect((await checkModel(source, "off")).message).toContain(
+      "tla-ts can't multiply two BigInts of more than 983,025 bits",
+    );
+  });
+
+  it("multiplies in JS.tla where only one of them is too large", async () => {
+    const oneLarge = `
+export const multiply = () => {
+  const factor = 1n << 1000000n;
+  if ((factor * 3n) >> 999999n !== 6n || (-5n * factor) >> 999999n !== -10n) throw new Error("wrong");
+  return true;
+};
+`;
+    expect((await checkModel(oneLarge, "off")).status).toBe("success");
+    expect((await checkModel(oneLarge.replace("6n", "7n"), "off")).message).toContain("wrong");
+  });
+});
+
+describe("raises a BigInt to a power too large for JS.tla", () => {
+  const getSource = (expression: string, value: string) => `
+export const raise = () => {
+  const rest = (${expression}) % 1000007n;
+  if (rest !== ${value}) throw new Error("wrong: " + rest);
+  return true;
+};
+`;
+
+  it.each([
+    ["3n ** 1000000n", "81323n"],
+    ["3n ** 1000001n", "243969n"],
+    ["4n ** 1000001n", "599907n"],
+    ["3n ** 1300000n", "486002n"],
+    ["(-7n) ** 1000001n", "-595013n"],
+  ])("gives V8's value of %s natively", async (expression, value) => {
+    expect((await checkModel(getSource(expression, value), "on")).status).toBe("success");
+    expect((await checkModel(getSource(expression, "0n"), "on")).message).toContain(
+      `wrong: ${value.slice(0, -1)}`,
+    );
+  });
+
+  it.each([
+    ["(-1n) ** 1065000000n", "1n", 0],
+    ["(-1n) ** 1065000001n", "-1n", 1],
+    ["1n ** 532500000n", "1n", 0],
+    ["1n ** 532500001n", "1n", 1],
+    ["0n ** (10n ** 30n)", "0n", 0],
+    ["1n ** (10n ** 30n)", "1n", 1],
+    ["(-1n) ** (10n ** 30n + 1n)", "-1n", 1],
+  ])("computes %s natively up to its size limit", async (expression, value, crossed) => {
+    const native = await checkModel(getSource(expression, value), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["BinaryRightThen"])).toHaveLength(crossed);
+  });
+
+  it("stops at the first power of 3n over that limit", async () => {
+    const native = await checkModel(getSource("3n ** 355000001n", "0n"), "on");
+    expect(native.message).toContain("tla-ts can't multiply two BigInts of more than 983,025 bits");
+  });
+
+  it("throws Node's RangeError for a huge exponent", async () => {
+    const source = `
+export const raise = () => {
+  try {
+    return String(3n ** (10n ** 30n));
+  } catch (error) {
+    const name = (error as Error).name;
+    if (name !== "RangeError") throw new Error("wrong: " + name);
+    return name;
+  }
+};
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["BinaryRightThen"])).toHaveLength(1);
+    expect(
+      (await checkModel(source.replace('!== "RangeError"', '!== "TypeError"'), "on")).message,
+    ).toContain("wrong: RangeError");
+  });
+
+  it.each(["4n ** 1000001n", "3n ** 1300000n"])("stops at %s in JS.tla", async (expression) => {
+    const source = `
+export const raise = () => {
+  try {
+    if (${expression} === 0n) throw new Error("zero");
+  } catch {
+    throw new Error("caught");
+  }
+  return true;
+};
+`;
+    expect((await checkModel(source, "off")).message).toContain(
+      "tla-ts can't multiply two BigInts of more than 983,025 bits",
     );
   });
 });
