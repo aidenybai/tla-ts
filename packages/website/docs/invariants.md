@@ -75,6 +75,8 @@ A check is an exported function that returns any value other than a boolean. TLA
 
 An async function returns a promise, so it is a check. If one with no parameters resolves to `false`, the run stops, because TLA-ts can't tell whether you meant it as an invariant.
 
+The run stops the same way when a function with no parameters returns `false` and its return type may be a boolean but needn't be, such as `boolean | undefined`, `any` or `unknown`. Give it the return type `boolean` to make it an invariant. A React component that renders `false` doesn't stop the run.
+
 A function that returns a boolean but takes parameters is a check too, so a call that returns `false` doesn't fail the run. In a model with state, TLA-ts prints a note that says so.
 
 This model keeps a list of accounts. `aliceBalance` returns a number, so it is a check:
