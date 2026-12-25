@@ -326,11 +326,23 @@ const PLAIN_OPERATORS = new Map<ts.SyntaxKind, { name: string; kind: PlainKind }
   [SK.GreaterThanEqualsToken, { name: "PlainGe", kind: "bool" }],
 ]);
 
+const PLAIN_COMPOUND = new Map([
+  [SK.PlusEqualsToken, "PlainAdd"],
+  [SK.MinusEqualsToken, "PlainSub"],
+  [SK.AsteriskEqualsToken, "PlainMul"],
+  [SK.PercentEqualsToken, "PlainMod"],
+  [SK.AsteriskAsteriskEqualsToken, "PlainPow"],
+]);
+
 const PLAIN_LIMIT = 2 ** 30;
 
 const LOOP_LIMIT = 1000;
+const PLAIN_LOOP_LIMIT = 100_000;
+const PLAIN_STATEMENT_LIMIT = 1000;
 
 const LOCAL_ROOT = "#";
+const keepLocals = (locals: PlainLocals, outer: PlainLocals): PlainLocals =>
+  new Map([...locals].filter((local) => outer.has(local[0])));
 const getFlag = (name: string) => `${name}${LOCAL_ROOT}`;
 
 type PlainKind = "int" | "bool";
@@ -340,12 +352,28 @@ interface PlainValue {
   kind: PlainKind;
 }
 
+interface PlainLocal extends PlainValue {
+  isConst: boolean;
+}
+
+type PlainLocals = ReadonlyMap<string, PlainLocal>;
+
+type PlainRest = (locals: PlainLocals) => PlainValue | undefined;
+
+interface PlainExits {
+  onBreak?: PlainRest;
+  onContinue?: PlainRest;
+}
+
 interface PlainFunction {
   node: FunctionNode;
   operator: string;
   arity: number;
   kind: PlainKind;
   isRecursive: boolean;
+  isKindUsed: boolean;
+  statementCount: number;
+  loops: { name: string; formals: string[]; body: string }[];
 }
 
 export const isIndexKey = (text: string) =>
@@ -4863,10 +4891,7 @@ export const getNativeFunctions = (
   const plainCompiled = new Map<FunctionNode, PlainFunction | undefined>();
   const plainCompiling: PlainFunction[] = [];
 
-  const compilePlain = (
-    node: ts.Expression,
-    locals: ReadonlyMap<string, string>,
-  ): PlainValue | undefined => {
+  const compilePlain = (node: ts.Expression, locals: PlainLocals): PlainValue | undefined => {
     if (
       isParenthesizedExpression(node) ||
       isAsExpression(node) ||
@@ -4885,7 +4910,15 @@ export const getNativeFunctions = (
     if (node.kind === SK.FalseKeyword) return { text: "0", kind: "bool" };
     if (isIdentifier(node)) {
       const local = locals.get(node.text);
-      return local === undefined ? undefined : { text: local, kind: "int" };
+      if (local !== undefined) return local;
+      const functionNode = plainCompiling.at(-1)?.node;
+      const constant =
+        functionNode !== undefined && getDeclarations(functionNode, node.text).length > 0
+          ? undefined
+          : units.findDeclaration(node, node.text);
+      return constant === undefined || isFunctionLike(constant)
+        ? undefined
+        : compilePlain(constant, new Map());
     }
     if (isPrefixUnaryExpression(node)) {
       const operand = compilePlain(node.operand, locals);
@@ -4990,6 +5023,7 @@ export const getNativeFunctions = (
     const innermost = plainCompiling.at(-1);
     if (innermost?.node === functionNode) {
       innermost.isRecursive = true;
+      innermost.isKindUsed = true;
       return innermost;
     }
     if (plainCompiling.some((entry) => entry.node === functionNode)) return undefined;
@@ -5013,7 +5047,7 @@ export const getNativeFunctions = (
     const locals = new Map(
       functionNode.parameters.map((parameter, index) => [
         getParameterName(parameter),
-        params[index],
+        { text: params[index], kind: "int" as const, isConst: false },
       ]),
     );
     for (const kind of ["int", "bool"] as const) {
@@ -5023,18 +5057,27 @@ export const getNativeFunctions = (
         arity: params.length,
         kind,
         isRecursive: false,
+        isKindUsed: false,
+        statementCount: 0,
+        loops: [],
       };
       plainCompiling.push(entry);
       const value = isBlock(body)
-        ? compilePlainReturns(body.statements, locals)
+        ? compilePlainStatements(body.statements, locals, {}, () => undefined)
         : compilePlain(body, locals);
       plainCompiling.pop();
-      if (value === undefined && !entry.isRecursive) break;
-      if (value === undefined || (entry.isRecursive && value.kind !== kind)) continue;
+      if (value === undefined && !entry.isKindUsed) break;
+      if (value === undefined || (entry.isKindUsed && value.kind !== kind)) continue;
       entry.kind = value.kind;
       if (entry.isRecursive) {
         definitions.push(`RECURSIVE ${entry.operator}(${params.map(() => "_").join(", ")})`);
       }
+      definitions.push(
+        ...entry.loops.map(
+          (loop) => `RECURSIVE ${loop.name}(${loop.formals.map(() => "_").join(", ")})`,
+        ),
+        ...entry.loops.map((loop) => `${loop.name}(${loop.formals.join(", ")}) ==\n  ${loop.body}`),
+      );
       definitions.push(`${entry.operator}(${params.join(", ")}) ==\n  ${value.text}`);
       plainCompiled.set(functionNode, entry);
       return entry;
@@ -5043,39 +5086,247 @@ export const getNativeFunctions = (
     return undefined;
   };
 
-  const compilePlainReturns = (
-    statements: readonly ts.Statement[],
-    locals: ReadonlyMap<string, string>,
+  const bindPlain = (
+    value: PlainValue | undefined,
+    rest: (text: string) => PlainValue | undefined,
   ): PlainValue | undefined => {
-    const [first, ...rest] = statements;
-    if (first === undefined) return undefined;
-    if (isReturnStatement(first)) {
-      return rest.length === 0 && first.expression !== undefined
-        ? compilePlain(first.expression, locals)
-        : undefined;
+    if (value !== undefined && /^\w+$/.test(value.text)) return rest(value.text);
+    const name = fresh("pl");
+    const body = value && rest(name);
+    return (
+      body && {
+        text: `(LET ${name} == ${value.text} IN IF ${name} = PlainBail THEN PlainBail ELSE ${body.text})`,
+        kind: body.kind,
+      }
+    );
+  };
+
+  const choosePlain = (
+    condition: PlainValue | undefined,
+    whenTrue: () => PlainValue | undefined,
+    whenFalse: () => PlainValue | undefined,
+  ): PlainValue | undefined =>
+    condition?.kind !== "bool"
+      ? undefined
+      : bindPlain(condition, (test) => {
+          const taken = whenTrue();
+          const other = taken && whenFalse();
+          return taken === undefined || taken.kind !== other?.kind
+            ? undefined
+            : { text: `IF ${test} = 1 THEN ${taken.text} ELSE ${other.text}`, kind: taken.kind };
+        });
+
+  const compilePlainEffect = (
+    node: ts.Expression,
+    locals: PlainLocals,
+    next: PlainRest,
+  ): PlainValue | undefined => {
+    if (isParenthesizedExpression(node)) return compilePlainEffect(node.expression, locals, next);
+    if (isBinaryExpression(node) && node.operatorToken.kind === SK.CommaToken) {
+      return compilePlainEffect(node.left, locals, (inner) =>
+        compilePlainEffect(node.right, inner, next),
+      );
     }
-    if (!isIfStatement(first)) return undefined;
-    const condition = compilePlain(first.expression, locals);
-    const branch = (statement: ts.Statement | undefined) =>
-      statement === undefined
-        ? compilePlainReturns(rest, locals)
-        : compilePlainReturns(isBlock(statement) ? statement.statements : [statement], locals);
-    const whenTrue = branch(first.thenStatement);
-    const whenFalse =
-      first.elseStatement === undefined ? branch(undefined) : branch(first.elseStatement);
-    if (
-      condition?.kind !== "bool" ||
-      whenTrue === undefined ||
-      whenTrue.kind !== whenFalse?.kind ||
-      (first.elseStatement !== undefined && rest.length > 0)
-    ) {
+    const target = isBinaryExpression(node)
+      ? node.left
+      : isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)
+        ? node.operand
+        : undefined;
+    const local = target && isIdentifier(target) ? locals.get(target.text) : undefined;
+    if (target === undefined || !isIdentifier(target) || local === undefined || local.isConst) {
       return undefined;
     }
-    const name = fresh("pc");
-    return {
-      text: `(LET ${name} == ${condition.text} IN IF ${name} = PlainBail THEN PlainBail ELSE IF ${name} = 1 THEN ${whenTrue.text} ELSE ${whenFalse.text})`,
-      kind: whenTrue.kind,
+    const getStored = (): PlainValue | undefined => {
+      if (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) {
+        return isStepping(node) && local.kind === "int"
+          ? {
+              text: `${node.operator === SK.PlusPlusToken ? "PlainAdd" : "PlainSub"}(${local.text}, 1)`,
+              kind: "int",
+            }
+          : undefined;
+      }
+      if (!isBinaryExpression(node)) return undefined;
+      const value = compilePlain(node.right, locals);
+      if (node.operatorToken.kind === SK.EqualsToken) return value;
+      const operator = PLAIN_COMPOUND.get(node.operatorToken.kind);
+      return operator !== undefined && value?.kind === "int" && local.kind === "int"
+        ? { text: `${operator}(${local.text}, ${value.text})`, kind: "int" }
+        : undefined;
     };
+    const stored = getStored();
+    return stored?.kind !== local.kind
+      ? undefined
+      : bindPlain(stored, (text) => next(new Map(locals).set(target.text, { ...local, text })));
+  };
+
+  const compilePlainDeclarations = (
+    list: ts.VariableDeclarationList,
+    locals: PlainLocals,
+    next: PlainRest,
+  ): PlainValue | undefined => {
+    const isConst = (list.flags & NF.BlockScoped) === NF.Const;
+    if (!isConst && (list.flags & NF.BlockScoped) !== NF.Let) return undefined;
+    return list.declarations.reduceRight<PlainRest>(
+      (rest, declaration) => (inner) => {
+        const name = declaration.name;
+        if (!isIdentifier(name) || inner.has(name.text) || declaration.initializer === undefined) {
+          return undefined;
+        }
+        const value = compilePlain(declaration.initializer, inner);
+        return (
+          value &&
+          bindPlain(value, (text) =>
+            rest(new Map(inner).set(name.text, { text, kind: value.kind, isConst })),
+          )
+        );
+      },
+      next,
+    )(locals);
+  };
+
+  const isPlainStore = (statement: ts.Statement): boolean =>
+    isExpressionStatement(statement) ||
+    (isBlock(statement) && statement.statements.every(isPlainStore)) ||
+    (isIfStatement(statement) &&
+      isPlainStore(statement.thenStatement) &&
+      (statement.elseStatement === undefined || isPlainStore(statement.elseStatement)));
+
+  const compilePlainIf = (
+    node: ts.IfStatement,
+    locals: PlainLocals,
+    exits: PlainExits,
+    next: PlainRest,
+  ): PlainValue | undefined => {
+    const condition = compilePlain(node.expression, locals);
+    const branch = (statement: ts.Statement | undefined, inner: PlainLocals, rest: PlainRest) =>
+      compilePlainStatements(statement === undefined ? [] : [statement], inner, exits, rest);
+    if (isPlainStore(node)) {
+      if (condition?.kind !== "bool") return undefined;
+      const stored = [...locals.keys()].filter((name) => isAssignedIn(node, name));
+      return bindPlain(condition, (test) =>
+        stored.reduceRight<PlainRest>(
+          (rest, name) => (inner) => {
+            const take = (statement: ts.Statement | undefined) =>
+              branch(statement, locals, (last) => last.get(name));
+            const taken = take(node.thenStatement);
+            const other = take(node.elseStatement);
+            const local = locals.get(name);
+            return taken === undefined || other === undefined || local === undefined
+              ? undefined
+              : bindPlain(
+                  {
+                    text: `IF ${test} = 1 THEN ${taken.text} ELSE ${other.text}`,
+                    kind: local.kind,
+                  },
+                  (text) => rest(new Map(inner).set(name, { ...local, text })),
+                );
+          },
+          next,
+        )(locals),
+      );
+    }
+    return !isExiting(node.thenStatement) &&
+      (node.elseStatement === undefined || !isExiting(node.elseStatement))
+      ? undefined
+      : choosePlain(
+          condition,
+          () => branch(node.thenStatement, locals, next),
+          () => branch(node.elseStatement, locals, next),
+        );
+  };
+
+  const compilePlainLoop = (
+    node: ts.ForStatement | ts.WhileStatement | ts.DoStatement,
+    outer: PlainLocals,
+    next: PlainRest,
+  ): PlainValue | undefined => {
+    const entry = plainCompiling.at(-1);
+    if (entry === undefined || !options.isLoopNative) return undefined;
+    entry.isKindUsed = true;
+    const name = fresh("PlainLoop");
+    const count = fresh("n");
+    const counter = `${LOCAL_ROOT}${name}`;
+    const formals = new Map<string, PlainLocal>([
+      [counter, { text: count, kind: "int", isConst: true }],
+      ...[...outer].map((local): [string, PlainLocal] => [
+        local[0],
+        { ...local[1], text: fresh("pp") },
+      ]),
+    ]);
+    const repeat: PlainRest = (locals) => ({
+      text: `${name}(${[`${locals.get(counter)?.text} + 1`, ...[...outer.keys()].map((local) => locals.get(local)?.text)].join(", ")})`,
+      kind: entry.kind,
+    });
+    const test = isForStatement(node) ? node.condition : node.expression;
+    const runTest = (locals: PlainLocals, whenTrue: PlainRest) =>
+      test === undefined
+        ? whenTrue(locals)
+        : choosePlain(
+            compilePlain(test, locals),
+            () => whenTrue(locals),
+            () => next(locals),
+          );
+    const onContinue: PlainRest = (inner) => {
+      const locals = keepLocals(inner, formals);
+      return isDoStatement(node)
+        ? runTest(locals, repeat)
+        : isForStatement(node) && node.incrementor !== undefined
+          ? compilePlainEffect(node.incrementor, locals, repeat)
+          : repeat(locals);
+    };
+    const runBody: PlainRest = (locals) =>
+      compilePlainStatements([node.statement], locals, { onBreak: next, onContinue }, onContinue);
+    const body = isDoStatement(node) ? runBody(formals) : runTest(formals, runBody);
+    if (body === undefined) return undefined;
+    entry.loops.push({
+      name,
+      formals: [...formals.values()].map((local) => local.text),
+      body: `IF ${count} = ${PLAIN_LOOP_LIMIT} THEN PlainBail ELSE ${body.text}`,
+    });
+    return {
+      text: `${name}(${["0", ...[...outer.values()].map((local) => local.text)].join(", ")})`,
+      kind: body.kind,
+    };
+  };
+
+  const compilePlainStatements = (
+    statements: readonly ts.Statement[],
+    locals: PlainLocals,
+    exits: PlainExits,
+    next: PlainRest,
+  ): PlainValue | undefined => {
+    const first = statements.at(0);
+    if (first === undefined) return next(locals);
+    const entry = plainCompiling.at(-1);
+    if (entry === undefined || entry.statementCount === PLAIN_STATEMENT_LIMIT) return undefined;
+    entry.statementCount += 1;
+    const rest: PlainRest = (inner) =>
+      compilePlainStatements(statements.slice(1), inner, exits, next);
+    const leaveBlock: PlainRest = (inner) => rest(keepLocals(inner, locals));
+    if (isReturnStatement(first)) return first.expression && compilePlain(first.expression, locals);
+    if (isBreakStatement(first))
+      return first.label === undefined ? exits.onBreak?.(locals) : undefined;
+    if (isContinueStatement(first)) {
+      return first.label === undefined ? exits.onContinue?.(locals) : undefined;
+    }
+    if (isEmptyStatement(first)) return rest(locals);
+    if (isBlock(first)) return compilePlainStatements(first.statements, locals, exits, leaveBlock);
+    if (isIfStatement(first)) return compilePlainIf(first, locals, exits, rest);
+    if (isVariableStatement(first)) {
+      return compilePlainDeclarations(first.declarationList, locals, rest);
+    }
+    if (isExpressionStatement(first)) return compilePlainEffect(first.expression, locals, rest);
+    if (isWhileStatement(first) || isDoStatement(first)) {
+      return compilePlainLoop(first, locals, leaveBlock);
+    }
+    if (!isForStatement(first)) return undefined;
+    const initializer = first.initializer;
+    const runLoop: PlainRest = (inner) => compilePlainLoop(first, inner, leaveBlock);
+    return initializer === undefined
+      ? runLoop(locals)
+      : isVariableDeclarationList(initializer)
+        ? compilePlainDeclarations(initializer, locals, runLoop)
+        : compilePlainEffect(initializer, locals, runLoop);
   };
 
   const compileBody = (functionNode: FunctionNode, scope: Scope, state: FunctionState) => {
