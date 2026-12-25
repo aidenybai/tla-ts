@@ -841,6 +841,7 @@ export const createHeap = (
     equals,
     test,
     isOld,
+    listRecord,
     findEntry,
     toPrimitive,
     toText,
