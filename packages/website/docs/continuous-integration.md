@@ -52,7 +52,7 @@ The output has one section per file. Each section starts with a `Checking` line:
 
 ```text
 Checking broken.ts
-TLC2 Version 0.0.24 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Running breadth-first search Model-Checking with fp 22 and seed 995147984226833060 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 12929] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file broken.ts
 Starting... (2026-12-24 04:54:48)
@@ -63,13 +63,13 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <increment line 807, col 14 to line 807, col 55 of module ProgramCode>
+State 2: <increment line 841, col 14 to line 841, col 55 of module ProgramCode>
 count = 1
 
-State 3: <increment line 807, col 14 to line 807, col 55 of module ProgramCode>
+State 3: <increment line 841, col 14 to line 841, col 55 of module ProgramCode>
 count = 2
 
-State 4: <increment line 807, col 14 to line 807, col 55 of module ProgramCode>
+State 4: <increment line 841, col 14 to line 841, col 55 of module ProgramCode>
 count = 3
 
 4 states generated, 4 distinct states found, 0 states left on queue.
@@ -77,7 +77,7 @@ The depth of the complete state graph search is 4.
 Finished in 00s at (2026-12-24 04:54:48)
 
 Checking counter.ts
-TLC2 Version 0.0.24 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Running breadth-first search Model-Checking with fp 75 and seed -4279864148194693100 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 12929] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file counter.ts
 Starting... (2026-12-24 04:54:48)

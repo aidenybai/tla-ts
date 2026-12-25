@@ -51,7 +51,7 @@ Error: The following behavior constitutes a counter-example:
 State 1: <Initial predicate>
 status = "queued"
 
-State 2: <start line 851, col 10 to line 851, col 51 of module ProgramCode>
+State 2: <start line 885, col 10 to line 885, col 51 of module ProgramCode>
 status = "running"
 
 State 3: Stuttering
@@ -113,11 +113,11 @@ State 1: <Initial predicate>
 /\ server = "up"
 /\ isSent = FALSE
 
-State 2: <flap line 853, col 9 to line 853, col 50 of module ProgramCode>
+State 2: <flap line 887, col 9 to line 887, col 50 of module ProgramCode>
 /\ server = "down"
 /\ isSent = FALSE
 
-Back to state 1: <flap line 853, col 9 to line 853, col 50 of module ProgramCode>
+Back to state 1: <flap line 887, col 9 to line 887, col 50 of module ProgramCode>
 ```
 
 `Back to state 1` means the run loops. The server flaps forever and `send` is never called. Change the tag on `send` to `@strongFair` and the run passes. Strong fairness requires the call when the action can run again and again, even with breaks.
@@ -149,10 +149,10 @@ Error: The following behavior constitutes a counter-example:
 State 1: <Initial predicate>
 light = "red"
 
-State 2: <toggle line 827, col 11 to line 827, col 52 of module ProgramCode>
+State 2: <toggle line 861, col 11 to line 861, col 52 of module ProgramCode>
 light = "green"
 
-Back to state 1: <toggle line 827, col 11 to line 827, col 52 of module ProgramCode>
+Back to state 1: <toggle line 861, col 11 to line 861, col 52 of module ProgramCode>
 ```
 
 `turnsGreen` holds, because the light is green again and again. A run with only that property passes. `staysGreen` fails, because the light never settles on green.
@@ -195,16 +195,16 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <step(1) line 860, col 13 to line 860, col 58 of module ProgramCode>
+State 2: <step(1) line 896, col 13 to line 896, col 58 of module ProgramCode>
 count = 1
 
-State 3: <step(2) line 860, col 13 to line 860, col 58 of module ProgramCode>
+State 3: <step(2) line 896, col 13 to line 896, col 58 of module ProgramCode>
 count = 3
 
-State 4: <step(2) line 860, col 13 to line 860, col 58 of module ProgramCode>
+State 4: <step(2) line 896, col 13 to line 896, col 58 of module ProgramCode>
 count = 5
 
-State 5: <reset line 868, col 10 to line 868, col 51 of module ProgramCode>
+State 5: <reset line 904, col 10 to line 904, col 51 of module ProgramCode>
 count = 0
 ```
 

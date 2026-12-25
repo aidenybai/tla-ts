@@ -52,7 +52,7 @@ npx tla deposit.ts
 ```
 
 ```text
-TLC2 Version 0.0.24 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Running breadth-first search Model-Checking with fp 97 and seed 6018519156728443155 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10827] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file deposit.ts
 Starting... (2026-12-24 04:38:44)
@@ -65,22 +65,22 @@ State 1: <Initial predicate>
 /\ seen = [alice |-> Null, bob |-> Null]
 /\ done = [alice |-> FALSE, bob |-> FALSE]
 
-State 2: <read("alice") line 929, col 17 to line 929, col 66 of module ProgramCode>
+State 2: <read("alice") line 966, col 17 to line 966, col 66 of module ProgramCode>
 /\ balance = 0
 /\ seen = [alice |-> 0, bob |-> Null]
 /\ done = [alice |-> FALSE, bob |-> FALSE]
 
-State 3: <read("bob") line 929, col 17 to line 929, col 66 of module ProgramCode>
+State 3: <read("bob") line 966, col 17 to line 966, col 66 of module ProgramCode>
 /\ balance = 0
 /\ seen = [alice |-> 0, bob |-> 0]
 /\ done = [alice |-> FALSE, bob |-> FALSE]
 
-State 4: <write("alice") line 939, col 20 to line 939, col 71 of module ProgramCode>
+State 4: <write("alice") line 976, col 20 to line 976, col 71 of module ProgramCode>
 /\ balance = 1
 /\ seen = [alice |-> Null, bob |-> 0]
 /\ done = [alice |-> TRUE, bob |-> FALSE]
 
-State 5: <write("bob") line 939, col 20 to line 939, col 71 of module ProgramCode>
+State 5: <write("bob") line 976, col 20 to line 976, col 71 of module ProgramCode>
 /\ balance = 1
 /\ seen = [alice |-> Null, bob |-> Null]
 /\ done = [alice |-> TRUE, bob |-> TRUE]
@@ -135,7 +135,7 @@ npx tla deposit.ts
 ```
 
 ```text
-TLC2 Version 0.0.24 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Running breadth-first search Model-Checking with fp 23 and seed 508975900331749179 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10842] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file deposit.ts
 Starting... (2026-12-24 04:38:45)

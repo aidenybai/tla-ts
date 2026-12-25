@@ -57,12 +57,12 @@ npx tla
 ```
 
 ```text
-TLC2 Version 0.0.24 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Error: Error: Missing input TLA+ module.
 Usage: java tlc2.TLC [-help] [-option] inputfile
 ```
 
-The first line names the package version, here `0.0.24`. The banner says `TLC2` because TLA-ts prints the same output format as TLC. The run exits with status 1 because it had no input.
+The first line names the package version, here `0.0.25`. The banner says `TLC2` because TLA-ts prints the same output format as TLC. The run exits with status 1 because it had no input.
 
 ## Print the options
 

@@ -65,7 +65,7 @@ npx tla bank.ts
 ```
 
 ```text
-TLC2 Version 0.0.24 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Running breadth-first search Model-Checking with fp 9 and seed 1097081265861969295 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10695] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file bank.ts
 Starting... (2026-12-24 04:38:35)
@@ -93,10 +93,10 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 balances = [alice |-> 2, bob |-> 2]
 
-State 2: <transfer("bob","alice",1) line 817, col 31 to line 817, col 90 of module ProgramCode>
+State 2: <transfer("bob","alice",1) line 854, col 31 to line 854, col 90 of module ProgramCode>
 balances = [alice |-> 3, bob |-> 1]
 
-State 3: <transfer("bob","alice",2) line 817, col 31 to line 817, col 90 of module ProgramCode>
+State 3: <transfer("bob","alice",2) line 854, col 31 to line 854, col 90 of module ProgramCode>
 balances = [alice |-> 5, bob |-> -1]
 
 15 states generated, 6 distinct states found, 3 states left on queue.

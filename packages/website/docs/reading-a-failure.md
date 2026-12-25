@@ -29,7 +29,7 @@ npx tla stock.ts
 ```
 
 ```text
-TLC2 Version 0.0.24 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Running breadth-first search Model-Checking with fp 18 and seed 8878943126397742710 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10798] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file stock.ts
 Starting... (2026-12-24 04:38:42)
@@ -41,27 +41,27 @@ State 1: <Initial predicate>
 /\ stock = 2
 /\ reserved = 0
 
-State 2: <reserve line 858, col 12 to line 858, col 53 of module ProgramCode>
+State 2: <reserve line 892, col 12 to line 892, col 53 of module ProgramCode>
 /\ stock = 2
 /\ reserved = 1
 
-State 3: <reserve line 858, col 12 to line 858, col 53 of module ProgramCode>
+State 3: <reserve line 892, col 12 to line 892, col 53 of module ProgramCode>
 /\ stock = 2
 /\ reserved = 2
 
-State 4: <reserve line 858, col 12 to line 858, col 53 of module ProgramCode>
+State 4: <reserve line 892, col 12 to line 892, col 53 of module ProgramCode>
 /\ stock = 2
 /\ reserved = 3
 
-State 5: <ship line 866, col 9 to line 866, col 50 of module ProgramCode>
+State 5: <ship line 900, col 9 to line 900, col 50 of module ProgramCode>
 /\ stock = 1
 /\ reserved = 2
 
-State 6: <ship line 866, col 9 to line 866, col 50 of module ProgramCode>
+State 6: <ship line 900, col 9 to line 900, col 50 of module ProgramCode>
 /\ stock = 0
 /\ reserved = 1
 
-State 7: <ship line 866, col 9 to line 866, col 50 of module ProgramCode>
+State 7: <ship line 900, col 9 to line 900, col 50 of module ProgramCode>
 /\ stock = -1
 /\ reserved = 0
 

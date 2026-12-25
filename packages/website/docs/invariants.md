@@ -33,10 +33,10 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 balances = [alice |-> 2, bob |-> 2]
 
-State 2: <transfer("bob","alice",1) line 817, col 31 to line 817, col 90 of module ProgramCode>
+State 2: <transfer("bob","alice",1) line 854, col 31 to line 854, col 90 of module ProgramCode>
 balances = [alice |-> 3, bob |-> 1]
 
-State 3: <transfer("bob","alice",2) line 817, col 31 to line 817, col 90 of module ProgramCode>
+State 3: <transfer("bob","alice",2) line 854, col 31 to line 854, col 90 of module ProgramCode>
 balances = [alice |-> 5, bob |-> -1]
 
 15 states generated, 6 distinct states found, 3 states left on queue.
@@ -102,7 +102,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 accounts = <<[owner |-> "alice", balance |-> 2], [owner |-> "bob", balance |-> 2]>>
 
-State 2: <close("alice") line 841, col 17 to line 841, col 65 of module ProgramCode>
+State 2: <close("alice") line 878, col 17 to line 878, col 65 of module ProgramCode>
 accounts = <<[owner |-> "bob", balance |-> 2]>>
 ```
 
@@ -137,7 +137,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 accounts = <<[owner |-> "alice", balance |-> 2], [owner |-> "bob", balance |-> 2]>>
 
-State 2: <close("alice") line 700, col 17 to line 700, col 57 of module ProgramCode>
+State 2: <close("alice") line 906, col 17 to line 906, col 65 of module ProgramCode>
 accounts = <<[owner |-> "bob", balance |-> 2]>>
 ```
 

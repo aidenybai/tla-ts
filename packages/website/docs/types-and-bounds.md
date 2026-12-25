@@ -111,7 +111,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 balances = [alice |-> 2, bob |-> 2]
 
-State 2: <transfer("bob","alice",-3) line 825, col 31 to line 825, col 90 of module ProgramCode>
+State 2: <transfer("bob","alice",-3) line 862, col 31 to line 862, col 90 of module ProgramCode>
 balances = [alice |-> -1, bob |-> 5]
 ```
 

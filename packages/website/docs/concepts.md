@@ -32,7 +32,7 @@ An invariant is an exported function with no parameters that returns a boolean. 
 A trace is the sequence of states from the start to a violation. Run `npx tla counter.ts` on the file above:
 
 ```text
-TLC2 Version 0.0.24 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Running breadth-first search Model-Checking with fp 126 and seed 7102841752409184086 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10624] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file counter.ts
 Starting... (2026-12-24 04:38:29)
@@ -43,10 +43,10 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <increment(1) line 821, col 18 to line 821, col 63 of module ProgramCode>
+State 2: <increment(1) line 855, col 18 to line 855, col 63 of module ProgramCode>
 count = 1
 
-State 3: <increment(2) line 821, col 18 to line 821, col 63 of module ProgramCode>
+State 3: <increment(2) line 855, col 18 to line 855, col 63 of module ProgramCode>
 count = 3
 
 5 states generated, 4 distinct states found, 1 states left on queue.
@@ -86,7 +86,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <increment(2) line 824, col 18 to line 824, col 63 of module ProgramCode>
+State 2: <increment(2) line 858, col 18 to line 858, col 63 of module ProgramCode>
 count = 2
 ```
 
@@ -113,7 +113,7 @@ Error: The following behavior constitutes a counter-example:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <increment(1) line 841, col 18 to line 841, col 63 of module ProgramCode>
+State 2: <increment(1) line 875, col 18 to line 875, col 63 of module ProgramCode>
 count = 1
 
 State 3: Stuttering

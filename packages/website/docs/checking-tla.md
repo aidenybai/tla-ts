@@ -44,7 +44,7 @@ npx tla Counter.tla
 ```
 
 ```text
-TLC2 Version 0.0.24 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Running breadth-first search Model-Checking with fp 46 and seed 8020112601701561422 with 1 worker on 4 cores with 2144MB heap and 64MB offheap memory [pid: 13177] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file Counter.tla
 Parsing file Naturals.tla

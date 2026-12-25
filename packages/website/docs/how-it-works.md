@@ -85,7 +85,7 @@ RootOrder(r) == r.c.type = "throw"
 
 `Program` extends two kinds of modules:
 
-- `ProgramCode` holds your file. `spec.loadModule("ProgramCode")` returns it. For the counter it is 832 lines long.
+- `ProgramCode` holds your file. `spec.loadModule("ProgramCode")` returns it. For the counter it is 867 lines long.
 - `ESRuntime`, `ESNumber` and `ESBigNat` describe JavaScript itself in TLA+. TLA-ts builds them from the TLA+ files in the package's `ecmascript` folder.
 
 These lines of `ProgramCode` define the counter's state, action and invariant:
@@ -115,17 +115,13 @@ A file with no exports takes a shorter path. TLA-ts runs the file's top-level co
 
 `JS.tla` is a JavaScript interpreter written in TLA+. It's in the package's `ecmascript` folder, and `ESRuntime` is built from it. It keeps objects on a heap, as a JavaScript engine does, so it can run code with shared objects, classes and promises. It's also the slow way to check a model.
 
-Many models don't need the heap. A model does need it if two of its variables share an object, or if it catches errors or exports an async function.
+Many models don't need the heap. A model does need it if two of its variables share an object, if a variable holds an instance of a class, or if it exports an async function.
 
 If plain TLA+ values can hold the whole state, TLA-ts keeps it in one variable named `model`. It then translates your functions straight to TLA+ operators. `NativeStep2` above is the operator for `increment`. If an operator can't handle a call, that call runs through `JS.tla`.
 
-A model that imports your code can take the fast path too. TLA-ts starts from the imported names the model uses, and follows the functions those call. The whole model runs on `JS.tla` if that code reaches any of these:
+A model that imports your code can take the fast path too. TLA-ts starts from the imported names the model uses, and follows the functions those call. The whole model runs on `JS.tla` if that code uses a `let` at the top level of its module.
 
-- A class, a `let`, or a constant that holds an object
-- A function that its module reassigns
-- A `Map`, a `catch`, a `Date`, a timer, a regular expression or an async function
-
-Code that the model never reaches doesn't count. A `Map` at the top level of an imported file is fine if the model never uses it.
+Code that the model never reaches doesn't count. A top-level `let` in an imported file is fine if the model never uses it.
 
 Both ways find the same states. The difference is time. [#2878](https://github.com/aidenybai/tla-ts/pull/2878) measured a model of 21,845 states that imports its functions from another file. It took 11.19 s on `JS.tla` and 2.07 s on the fast path.
 
@@ -151,13 +147,13 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <increment line 807, col 14 to line 807, col 55 of module ProgramCode>
+State 2: <increment line 841, col 14 to line 841, col 55 of module ProgramCode>
 count = 1
 
-State 3: <increment line 807, col 14 to line 807, col 55 of module ProgramCode>
+State 3: <increment line 841, col 14 to line 841, col 55 of module ProgramCode>
 count = 2
 
-State 4: <increment line 807, col 14 to line 807, col 55 of module ProgramCode>
+State 4: <increment line 841, col 14 to line 841, col 55 of module ProgramCode>
 count = 3
 
 4 states generated, 4 distinct states found, 0 states left on queue.

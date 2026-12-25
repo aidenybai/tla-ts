@@ -63,10 +63,10 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 balances = [alice |-> 2, bob |-> 2]
 
-State 2: <transfer("bob","alice",1) line 879, col 31 to line 879, col 84 of module ProgramCode>
+State 2: <transfer("bob","alice",1) line 937, col 31 to line 937, col 90 of module ProgramCode>
 balances = [alice |-> 3, bob |-> 1]
 
-State 3: <transfer("bob","alice",2) line 879, col 31 to line 879, col 84 of module ProgramCode>
+State 3: <transfer("bob","alice",2) line 937, col 31 to line 937, col 90 of module ProgramCode>
 balances = [alice |-> 5, bob |-> -1]
 ```
 
@@ -107,7 +107,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 heap = 996
 
-State 2: <bump line 677, col 9 to line 677, col 43 of module ProgramCode>
+State 2: <bump line 711, col 9 to line 711, col 43 of module ProgramCode>
 heap = 996
 ```
 
@@ -169,10 +169,10 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 History$this = [index |-> 0, entries |-> <<>>]
 
-State 2: <History_push("a") line 800, col 24 to line 800, col 64 of module ProgramCode>
+State 2: <History_push("a") line 1026, col 24 to line 1026, col 72 of module ProgramCode>
 History$this = [index |-> 0, entries |-> <<"a">>]
 
-State 3: <History_undo line 805, col 17 to line 805, col 50 of module ProgramCode>
+State 3: <History_undo line 1034, col 17 to line 1034, col 58 of module ProgramCode>
 History$this = [index |-> -1, entries |-> <<"a">>]
 ```
 
@@ -227,19 +227,19 @@ State 1: <Initial predicate>
 /\ pending = Null
 /\ isDirty = FALSE
 
-State 2: <beginSave line 922, col 14 to line 922, col 55 of module ProgramCode>
+State 2: <beginSave line 956, col 14 to line 956, col 55 of module ProgramCode>
 /\ draft = 0
 /\ saved = 0
 /\ pending = 0
 /\ isDirty = FALSE
 
-State 3: <edit(1) line 914, col 16 to line 914, col 64 of module ProgramCode>
+State 3: <edit(1) line 948, col 16 to line 948, col 64 of module ProgramCode>
 /\ draft = 1
 /\ saved = 0
 /\ pending = 0
 /\ isDirty = TRUE
 
-State 4: <finishSave line 930, col 15 to line 930, col 56 of module ProgramCode>
+State 4: <finishSave line 964, col 15 to line 964, col 56 of module ProgramCode>
 /\ draft = 1
 /\ saved = 0
 /\ pending = Null
@@ -290,28 +290,36 @@ export const neverOversold = () => countSold() <= 1;
 npx tla src
 ```
 
-The run fails with status 12, because two calls both read a stock of 1. The trace lists the open requests, the running calls and what the finished calls returned. These are its last four states:
+The run fails with status 12, because two calls both read a stock of 1. The trace lists the running calls, what the finished calls returned, the open requests and the variables of `store.ts`. These are its last four states:
 
 ```text
-State 4: <CompleteRequest line 1239, col 20 to line 1239, col 177 of module ProgramCode>
+State 4: <CompleteRequest line 1273, col 20 to line 1273, col 177 of module ProgramCode>
+/\ running = <<"shop.buy()", "shop.buy()">>
+/\ returned = <<>>
 /\ openRequests = <<"read stock", "sell">>
+/\ store.stock = 1
+/\ store.sold = 0
+
+State 5: <CompleteRequest line 1273, col 20 to line 1273, col 177 of module ProgramCode>
 /\ running = <<"shop.buy()", "shop.buy()">>
 /\ returned = <<>>
-
-State 5: <CompleteRequest line 1239, col 20 to line 1239, col 177 of module ProgramCode>
 /\ openRequests = <<"sell", "sell">>
-/\ running = <<"shop.buy()", "shop.buy()">>
-/\ returned = <<>>
+/\ store.stock = 1
+/\ store.sold = 0
 
-State 6: <CompleteRequest line 1239, col 20 to line 1239, col 177 of module ProgramCode>
-/\ openRequests = <<"sell">>
+State 6: <CompleteRequest line 1273, col 20 to line 1273, col 177 of module ProgramCode>
 /\ running = <<"shop.buy()">>
 /\ returned = <<"shop.buy() returns TRUE">>
+/\ openRequests = <<"sell">>
+/\ store.stock = 0
+/\ store.sold = 1
 
-State 7: <CompleteRequest line 1239, col 20 to line 1239, col 177 of module ProgramCode>
-/\ openRequests = <<>>
+State 7: <CompleteRequest line 1273, col 20 to line 1273, col 177 of module ProgramCode>
 /\ running = <<>>
 /\ returned = <<"shop.buy() returns TRUE">>
+/\ openRequests = <<>>
+/\ store.stock = -1
+/\ store.sold = 2
 ```
 
 To fix it, read and sell in one request. With the check inside the effect of a single `request`, the run passes with 13 distinct states.

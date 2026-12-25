@@ -30,7 +30,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 level = 0
 
-State 2: <setLevel(5) line 813, col 19 to line 813, col 66 of module ProgramCode>
+State 2: <setLevel(5) line 847, col 19 to line 847, col 66 of module ProgramCode>
 level = 5
 ```
 
@@ -155,7 +155,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 balances = [alice |-> 2, bob |-> 2]
 
-State 2: <transfer("alice","alice",1) line 838, col 31 to line 838, col 90 of module ProgramCode>
+State 2: <transfer("alice","alice",1) line 875, col 31 to line 875, col 90 of module ProgramCode>
 balances = [alice |-> 1, bob |-> 2]
 ```
 
