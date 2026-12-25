@@ -257,16 +257,16 @@ ArgumentsChecked(s, args, id) ==
          p == checked.parameters[lie[1]]
      IN Assert(FALSE, <<checked.name \o " is called with " \o PrintedText(s, Arg(args, lie[2]), p.type) \o (IF p.isRest THEN ", outside the type of an element of " \o p.written \o ", its parameter " ELSE ", outside the type " \o p.written \o " of its parameter ") \o p.name,
           [function |-> checked.name, arguments |-> PrintedArguments(s, args), at |-> CalledLine(s, checked, p)]>>)
-\* What a failure says of v, a value that the function checked returns, outside its return type.
-ReturnText(s, v, checked) ==
-  checked.name \o " returns " \o PrintedText(s, v, checked.returned[1].type) \o ", outside its return type " \o checked.returned[1].written
+\* What a failure says of v, a value outside the return type of the function checked.
+ReturnText(s, v, checked, verb) ==
+  checked.name \o verb \o PrintedText(s, v, checked.returned[1].type) \o ", outside its return type " \o checked.returned[1].written
 \* What a call of function id with args returns, r, where it holds the function's return type.
 ReturnChecked(r, args, id) ==
   LET checked == FunctionTypes[id]
       v == IF r.c.type = "return" THEN r.c.value ELSE Undefined
       line == IF r.c.type = "return" /\ r.c.target # Empty THEN r.c.target[1] ELSE checked.returnLine
   IN IF checked.returned = <<>> \/ r.c.type = "throw" \/ IsExiting(r.s) \/ IsOfType(r.s, v, checked.returned[1].type) THEN r ELSE
-     Assert(FALSE, <<ReturnText(r.s, v, checked),
+     Assert(FALSE, <<ReturnText(r.s, v, checked, " returns "),
        [function |-> checked.name, arguments |-> PrintedArguments(r.s, args), at |-> checked.file \o ":" \o ToString(line)]>>)
 \* The result r of a call of the async function id with args, whose promise holds the function's return type, or keeps id until it settles.
 SettledChecked(r, args, id) ==
@@ -284,7 +284,7 @@ CheckedSettle(s, promise, state, value) ==
       kept == [k \in DOMAIN slots \ {"typeCheck"} |-> slots[k]]
   IN IF state = "rejected" \/ IsOfType(s, value, checked.returned[1].type)
      THEN SettlePromise(SetO(s, promise, [O(s, promise) EXCEPT !.slots = kept]), promise, state, value)
-     ELSE Assert(FALSE, <<ReturnText(s, value, checked),
+     ELSE Assert(FALSE, <<ReturnText(s, value, checked, " returned a promise that later settled to "),
             [function |-> checked.name, at |-> checked.file \o ":" \o ToString(checked.returnLine)]>>)
 CheckedFulfillPromise(s, promise, value) == CheckedSettle(s, promise, "fulfilled", value)
 CheckedRejectPromise(s, promise, reason) == CheckedSettle(s, promise, "rejected", reason)

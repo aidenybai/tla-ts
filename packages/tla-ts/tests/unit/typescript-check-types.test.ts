@@ -101,7 +101,7 @@ const CASES = [
     honest: "1",
     lie: '"1"',
     node: "1",
-    text: 'load returns "1", outside its return type Promise<number>',
+    text: 'load returned a promise that later settled to "1", outside its return type Promise<number>',
     at: "model.ts:1",
   },
   {
@@ -112,7 +112,7 @@ const CASES = [
     honest: "1",
     lie: '"1"',
     node: "1",
-    text: 'load returns "1", outside its return type Promise<number>',
+    text: 'load returned a promise that later settled to "1", outside its return type Promise<number>',
     at: "model.ts:3",
   },
 ];
@@ -141,6 +141,25 @@ describe("-checkTypes", () => {
       expect(result.status).toBe(0);
     });
   });
+
+  it.each([
+    ["right", "wrong"],
+    ["wrong", "right"],
+  ])(
+    "checks the %s and the %s type of two functions that return one pending promise",
+    (first, second) => {
+      const directory = writeModel(
+        `const shared = (): Promise<any> =>\n  new Promise((resolve) => queueMicrotask(() => resolve("1")));\nconst right = async (value: Promise<any>): Promise<string> => value;\nconst wrong = async (value: Promise<any>): Promise<number> => value;\nexport const read = async () => {\n  const value = shared();\n  const results = [${first}(value), ${second}(value)];\n  return (await Promise.all(results)).length;\n};\n`,
+      );
+      expect(runNode(directory, "await model.read()")).toBe("2");
+      expect(runCli(directory, ["model.ts"]).status).toBe(0);
+      const result = checkTypes(directory);
+      expect(result.stdout).toContain(
+        'wrong returned a promise that later settled to \\"1\\", outside its return type Promise<number>',
+      );
+      expect(result.status).toBe(10);
+    },
+  );
 
   describe("a step", () => {
     const source =
