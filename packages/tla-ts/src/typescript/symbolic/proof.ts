@@ -632,6 +632,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           }
         }
       }
+      for (const object of held.whole) {
+        if (object.term !== undefined) heap.listRecord(object.term);
+      }
       const whole = new Set(held.whole);
       if (whole.size < held.whole.length || held.records.some((record) => whole.has(record))) {
         throw heap.refuse(
