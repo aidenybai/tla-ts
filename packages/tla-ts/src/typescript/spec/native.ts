@@ -5132,7 +5132,7 @@ export const getNativeFunctions = (
       return undefined;
     }
     const getStored = (): PlainValue | undefined => {
-      if (!isBinaryExpression(node)) {
+      if (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) {
         return isStepping(node) && local.kind === "int"
           ? {
               text: `${node.operator === SK.PlusPlusToken ? "PlainAdd" : "PlainSub"}(${local.text}, 1)`,
@@ -5140,6 +5140,7 @@ export const getNativeFunctions = (
             }
           : undefined;
       }
+      if (!isBinaryExpression(node)) return undefined;
       const value = compilePlain(node.right, locals);
       if (node.operatorToken.kind === SK.EqualsToken) return value;
       const operator = PLAIN_COMPOUND.get(node.operatorToken.kind);
