@@ -3267,6 +3267,66 @@ log.push(Buffer.allocUnsafe(8).fill(0)[0], Buffer.from("aGk", "base64").toString
       "tla-ts can't tell where a Buffer from Node's pool or an aligned allocation starts in its ArrayBuffer, which depends on what the host allocated before it",
     );
   });
+
+  const SPY = `let start = -1;
+class Spy extends Uint8Array {
+  constructor(...args) {
+    super(...args);
+    if (args.length > 1) start = args[1];
+  }
+}
+const spyOn = (view, species) => {
+  Object.defineProperty(view, "constructor", { value: { [Symbol.species]: species } });
+  return Uint8Array.prototype.subarray.call(view, 1);
+};
+const NodeBuffer = Buffer[Symbol.species];
+`;
+
+  it.each([
+    'spyOn(Buffer.from("key"), Spy);',
+    'spyOn(Buffer.from("12345678"), Uint16Array);',
+    'spyOn(Buffer.from("key"), class extends Spy {});',
+    'spyOn(Buffer.from("key"), new Proxy(Uint8Array, { construct: (target, args) => Reflect.construct(target, args) }));',
+  ])("stops at %s, whose constructor gets the pool's memory", async (use) => {
+    expect((await checkModules({ "main.js": `${SPY}${use}` })).message).toContain(
+      "tla-ts can't tell where a Buffer from Node's pool or an aligned allocation starts in its ArrayBuffer, which depends on what the host allocated before it",
+    );
+  });
+
+  const getSpeciesFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `${SPY}const log = [];
+for (const view of [new Uint8Array(4), Buffer.alloc(4), Buffer.allocUnsafeSlow(8)]) {
+  spyOn(view, Spy);
+  log.push(start);
+}
+class Plain extends Uint8Array {}
+for (const species of [Uint8Array, NodeBuffer, Plain]) {
+  const buffer = Buffer.from("key");
+  const part = spyOn(buffer, species);
+  part[0] = 65;
+  log.push(buffer.toString(), part.length, Buffer.isBuffer(part));
+}`,
+      expected,
+    ),
+  });
+
+  it("gives a program's constructor a buffer that is not from the pool, as Node does", async () => {
+    const result = await checkEntry(
+      getSpeciesFiles("1,1,1,kAy,2,false,kAy,2,true,kAy,2,false"),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another start of that buffer", async () => {
+    const result = await checkEntry(
+      getSpeciesFiles("1,1,0,kAy,2,false,kAy,2,true,kAy,2,false"),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
 });
 
 describe("defines the global Buffer as an accessor, as Node's bootstrap does", () => {

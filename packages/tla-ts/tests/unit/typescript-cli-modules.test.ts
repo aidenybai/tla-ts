@@ -1991,6 +1991,66 @@ registerHooks({
     },
   );
 
+  describe("calls in every state an export that reaches state only through a file it imports", () => {
+    const checkStep = (step: string) => {
+      const directory = writeBundlerProject({
+        "queue.ts": `export const inbox: number[] = [];
+export const outbox: number[] = [];
+export const move = () => {
+  if (inbox.length > 0) outbox.push(inbox.shift()!);
+  return outbox.length;
+};
+export const moveLater = async () => {
+  await null;
+  move();
+};
+export const readFirst = () => {
+  if (inbox.length > 0) (undefined as unknown as number[]).push(1);
+  return 0;
+};
+`,
+        "middle.ts": 'import { move } from "./queue";\nexport const moveOne = () => move();\n',
+        "main.ts": `import * as queue from "./queue";
+import { inbox, move, moveLater, outbox, readFirst } from "./queue";
+import { moveOne } from "./middle";
+let isStarted = false;
+let isDone = false;
+export const start = () => {
+  if (isStarted) return;
+  isStarted = true;
+  inbox.push(1);
+};
+export const step = ${step};
+export const finish = () => {
+  if (outbox.length > 0) isDone = true;
+};
+export const neverFinishes = () => !isDone;
+`,
+      });
+      return runCli(directory, ["main.ts"]);
+    };
+
+    it.each([
+      ["a function that returns a value", "() => move()"],
+      ["a member of a namespace", "() => queue.move()"],
+      ["a function of a second file", "() => moveOne()"],
+      ["an async function", "async () => { await moveLater(); }"],
+    ])("finds the step that calls %s", (_name, step) => {
+      const result = checkStep(step);
+      expect(result.stdout).toContain("Error: Invariant neverFinishes is violated.");
+      expect(
+        [...result.stdout.matchAll(/^State \d+: <(\w+) line /gm)].map((state) => state[1]),
+      ).toEqual(["start", "step", "finish"]);
+      expect(result.status).toBe(12);
+    });
+
+    it("finds a call that throws a TypeError in a later state", () => {
+      expect(checkStep("() => readFirst()").stdout).toContain(
+        "TypeError: Cannot read properties of undefined (reading 'push')",
+      );
+    });
+  });
+
   it("checks TypeScript and TLA+ files together", () => {
     const directory = copyFixtures("failing");
     cpSync(join(FIXTURES, "../examples/hour-clock"), directory, { recursive: true });
@@ -3156,6 +3216,47 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     expect(result.stdout).toContain(
       "tla-ts can't print what Node prints for this uncaught exception",
     );
+  });
+});
+
+describe("takes each way of a load whose modules compare the clock 18 times in all", () => {
+  const LOADS = 18;
+  const writeLoads = (check: string) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "note.ts"),
+      "let calls = 0;\nlet last = 0;\nexport const note = () => {\n  const now = Date.now();\n  calls = now - last < 16 ? calls + 1 : 0;\n  last = now;\n};\nexport const getCalls = () => calls;\n",
+    );
+    const files = Array.from({ length: LOADS }, (_value, index) => `load-${index}.ts`);
+    for (const file of files) {
+      writeFileSync(join(directory, file), 'import { note } from "./note.ts";\nnote();\n');
+    }
+    writeFileSync(
+      join(directory, "main.ts"),
+      `${files.map((file) => `import "./${file}";\n`).join("")}import { getCalls } from "./note.ts";\nlet seen = 0;\nexport const read = () => {\n  seen = getCalls();\n};\nexport const isExpected = () => ${check};\n`,
+    );
+    return directory;
+  };
+
+  it("finds no other count of quick calls", () => {
+    const result = runCli(writeLoads(`seen <= ${LOADS}`), ["main.ts"]);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.stdout).toContain(" 54 distinct states found, 0 states left on queue.");
+  });
+
+  it.each([1, 9, LOADS])("reaches %i quick calls, as Node does on such a clock", (count) => {
+    const directory = writeLoads(`seen !== ${count}`);
+    const result = runCli(directory, ["main.ts"]);
+    expect(result.stdout).toContain("Error: Invariant isExpected is violated.");
+    const clock = `let reads = 0; let now = 0; Date.now = () => (now += reads++ < ${LOADS - count} ? 100 : 1);`;
+    const node = runNodeWith(directory, [
+      "--import",
+      `data:text/javascript,${encodeURIComponent(clock)}`,
+      "--input-type=module",
+      "--eval",
+      'import { isExpected, read } from "./main.ts"; read(); console.log(isExpected());',
+    ]);
+    expect(node.stdout).toBe("false\n");
   });
 });
 

@@ -1516,6 +1516,7 @@ export class NativeHeap {
   fields = new Map<string, Value>();
   completion = new NCompletion("normal", undefined, 0);
   readonly iterateCompletion = new NCompletion("iterate", undefined, 0, undefined);
+  suspendedFrames: Value[] = [];
   frame: NativeValue[] | undefined = undefined;
   frameTla: Value | undefined = undefined;
   callers: NFrame | Value = 0;
@@ -3882,6 +3883,27 @@ export class NativeHeap {
     this.sharedBindings[id] = row.bindings;
     this.isEnvironmentShared[id] = true;
     return row;
+  }
+
+  materializeWrites(): FunctionValue {
+    return this.getStateWith(
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.objs),
+        this.objectPages,
+        this.baseObjectSize,
+        Math.min(this.baseObjectSize, this.objectSize),
+        this.dirtyObjects,
+        true,
+      ),
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.envs),
+        this.environmentPages,
+        this.baseEnvironmentSize,
+        Math.min(this.baseEnvironmentSize, this.environmentSize),
+        this.dirtyEnvironments,
+        false,
+      ),
+    );
   }
 
   materialize(): FunctionValue {
