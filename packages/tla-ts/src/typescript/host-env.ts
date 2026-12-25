@@ -69,9 +69,13 @@ export const getLiveHostProcess = (): HostProcess => ({
 });
 
 export const getLiveHostNavigator = (): HostNavigator => ({
-  userAgent: navigator.userAgent,
+  // Bun's navigator names Bun as the user agent and has no language.
+  userAgent: `Node.js/${process.versions.node.split(".")[0]}`,
   platform: navigator.platform,
-  language: navigator.language,
+  language:
+    "language" in navigator
+      ? navigator.language
+      : new Intl.DateTimeFormat().resolvedOptions().locale,
 });
 
 export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: string): string => {
