@@ -36,7 +36,7 @@ import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
-import { createCanonicalizer, getUnorderedString, type Value } from "./values";
+import { createCanonicalizer, createRecord, getUnorderedString, type Value } from "./values";
 import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
@@ -265,6 +265,16 @@ export const checkWithClock = async (
       );
       if (hostKeys.length === 0) {
         const stopMessage = result.failure?.message ?? result.violation?.message;
+        if (
+          natives !== undefined &&
+          stopMessage !== undefined &&
+          (await import("./typescript/spec/stop")).isUnnamedStop(stopMessage)
+        ) {
+          return checkLearning({
+            ...attemptOptions,
+            ...(await learnKeys([createRecord([["goal", "names"]])])),
+          });
+        }
         const recompiled =
           stopMessage === undefined || attemptOptions.preparedModules === undefined
             ? undefined
