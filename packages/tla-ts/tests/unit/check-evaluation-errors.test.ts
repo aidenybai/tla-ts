@@ -10712,4 +10712,48 @@ describe("evaluation errors match TLC", () => {
       ["Line 4, column 9 to line 4, column 16 in M"],
     ]);
   });
+
+  it.each<[string, string, string, string[] | undefined]>([
+    [
+      'C = {m1, "s"}',
+      "x \\in SUBSET C",
+      'Evaluating invariant Inv failed.\nAttempted to check equality of string "s" with non-string:\n[a |-> 1]',
+      undefined,
+    ],
+    [
+      "C = {m1, 2, 1}",
+      "x \\subseteq UNION {C, {}}",
+      "Evaluating invariant Inv failed.\nAttempted to check equality of integer 2 with non-integer:\n[a |-> 1]",
+      undefined,
+    ],
+    [
+      'C = [M]{m1, "s"}',
+      "x \\in SUBSET C",
+      'Evaluating invariant Inv failed.\nAttempted to check equality of string "s" with non-string:\n[a |-> 1]',
+      undefined,
+    ],
+    [
+      'C = [M]{1, "s"}',
+      "x \\in SUBSET {v \\in C : v = v}",
+      'Attempted to compare string "s" with non-string:\n1',
+      [
+        "Line 6, column 9 to line 6, column 14 in M",
+        "Line 8, column 8 to line 8, column 37 in M",
+        "Line 8, column 14 to line 8, column 37 in M",
+        "Line 8, column 21 to line 8, column 37 in M",
+      ],
+    ],
+  ])(
+    "reports the set that CONSTANT %s gives a definition unsorted and without a source in %s, as TLC does",
+    async (assignment, invariant, message, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT m1\nC == {5}\nVARIABLE x\nInit == x = {}\nNext == x' = {[a |-> 1]}\nInv == ${invariant}\n====`,
+        config: `CONSTANTS\nm1 = m1\n${assignment}\nINIT Init\nNEXT Next\nINVARIANT Inv`,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint === undefined ? formatCallStackLines(result) : undefined,
+      ]).toEqual([message, callStack]);
+    },
+  );
 });
