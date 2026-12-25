@@ -142,6 +142,13 @@ export const turn = () => {
 
 describe("finds the same fault as a search without a proof", () => {
   it.each([
+    [
+      "a call that reads it only for its last argument",
+      `${STORE}${ADD}export const check = (id: 0 | 1 | 2) => {
+  if (id === 2 && store.count === 12) throw new Error("read");
+};
+`,
+    ],
     ["a number that a call waits for", getReader("store.count === 12")],
     [
       "a number past which an invariant is false",
@@ -276,18 +283,19 @@ describe("where the text of a thrown error holds the counter", () => {
   const checkDefault = (harness: typeof early, source: string, settings?: CheckSettings) =>
     harness.checkModel(source, "default", undefined, undefined, { isStrict: false, ...settings });
 
-  it("proves a call that nothing catches, as a check of a counter that ends passes", async () => {
+  it("stops a proof where nothing catches the error", async () => {
+    const source = `${STORE}${ADD}export const show = (isShown: boolean) => {
+  if (isShown) throw new Error(\`count ${"${store.count}"}\`);
+};
+`;
     const ended = await checkDefault(
       late,
-      `${STORE}${ADD.replace("store.count++", "if (store.count < 3) store.count++")}${SHOW}`,
+      source.replace("store.count++", "if (store.count < 3) store.count++"),
     );
     expect(ended).toMatchObject({ status: "success", distinct: 4, message: undefined });
-    expect(await checkDefault(early, `${STORE}${ADD}${SHOW}`)).toMatchObject({
-      status: "success",
-      message: undefined,
-      prints: ended.prints,
-      counter: { name: "store.count", isCountingUp: true },
-    });
+    expect(await checkDefault(early, source, { maxStoredValues: MOST_VALUES })).toMatchObject(
+      OVER_LIMIT,
+    );
   });
 
   it.each<[string, string, boolean, string]>([

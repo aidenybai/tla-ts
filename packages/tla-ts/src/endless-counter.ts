@@ -214,7 +214,7 @@ interface CounterRoot {
   level: number;
 }
 
-interface CounterSearch {
+export interface CounterSearch {
   roots: CounterRoot[];
   expand: (
     states: Value[][],

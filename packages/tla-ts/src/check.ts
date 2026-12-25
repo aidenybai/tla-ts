@@ -49,6 +49,7 @@ import {
   COUNTED_SUCCESSORS,
   type CounterFault,
   type CounterProof,
+  type CounterSearch,
   findCounter,
   getCounterName,
   proveCounter,
@@ -3079,13 +3080,13 @@ const searchStates = (
     }
     return undefined;
   };
-  const proveEndlessCounter = (counter: Counter, first: number): CounterProof => {
-    const isParallel = isWorkerStartDue || successorWorkers !== undefined;
-    successorWorkers?.stop();
-    successorWorkers = undefined;
+  const runProof = (
+    counter: Counter,
+    first: number,
+    expand: CounterSearch["expand"],
+  ): CounterProof => {
     const rankedCount = getRankedCount();
     const askedCount = options.hostKeys?.length ?? 0;
-    let proofWorkers: SuccessorWorkers | undefined;
     const proved = captureOutput(() => {
       try {
         return proveCounter(counter, {
@@ -3093,28 +3094,63 @@ const searchStates = (
             state,
             level: depths[first + offset],
           })),
-          expand: (unknownStates, levels, position, isSeen, onSuccessor) => {
-            if (isParallel) proofWorkers ??= startWorkers(position, unknownStates, levels);
-            const visitTaken = proofWorkers?.take(position, isSeen);
-            const visit = (successor: Successor) => {
-              onSuccessor(successor);
-              return false;
-            };
-            return visitTaken
-              ? visitTaken(visit, () => onSuccessor(undefined))
-              : forEachSuccessor(next, unknownStates[position], environment, visit, spec.scope);
-          },
+          expand,
           isViolated: (state) => search.findViolatedInvariant(state) !== undefined,
           isDeadlockChecked: config.checkDeadlock,
         });
       } finally {
-        proofWorkers?.stop();
         truncateStringOrder(rankedCount);
         options.hostKeys?.splice(askedCount);
       }
     });
-    isWorkerStartDue = isParallel;
     return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
+  };
+  const runTrial = (counter: Counter, first: number) => {
+    const tried = new Set<Expression>();
+    const calls = nextActions.filter((action) => {
+      const isTried = tried.has(action.expression);
+      tried.add(action.expression);
+      return !isTried;
+    });
+    return runProof(counter, first, (unknownStates, _levels, position, _isSeen, onSuccessor) => {
+      let count = 0;
+      for (const call of calls) {
+        count += forEachSuccessor(
+          call.expression,
+          unknownStates[position],
+          environment,
+          (successor) => {
+            onSuccessor(successor);
+            return false;
+          },
+          call.scope,
+        );
+      }
+      return count;
+    });
+  };
+  const proveEndlessCounter = (counter: Counter, first: number): CounterProof => {
+    if (runTrial(counter, first).kind === "unproved") return { kind: "unproved" };
+    const isParallel = isWorkerStartDue || successorWorkers !== undefined;
+    successorWorkers?.stop();
+    successorWorkers = undefined;
+    let proofWorkers: SuccessorWorkers | undefined;
+    try {
+      return runProof(counter, first, (unknownStates, levels, position, isSeen, onSuccessor) => {
+        if (isParallel) proofWorkers ??= startWorkers(position, unknownStates, levels);
+        const visitTaken = proofWorkers?.take(position, isSeen);
+        const visit = (successor: Successor) => {
+          onSuccessor(successor);
+          return false;
+        };
+        return visitTaken
+          ? visitTaken(visit, () => onSuccessor(undefined))
+          : forEachSuccessor(next, unknownStates[position], environment, visit, spec.scope);
+      });
+    } finally {
+      proofWorkers?.stop();
+      isWorkerStartDue = isParallel;
+    }
   };
   const expandQueued = (index: number) => {
     checkStored(kept.count, states.length);
