@@ -382,21 +382,7 @@ const concatRandomString = (left: string | Value, right: string | Value): Value 
     ["parts", createTuple(joined)],
   ]);
 };
-const REGEXP_METHOD_SYMBOLS = [
-  { method: "match", symbol: "SymMatch@ESRuntime" },
-  { method: "matchAll", symbol: "SymMatchAll@ESRuntime" },
-  { method: "replace", symbol: "SymReplace@ESRuntime" },
-  { method: "search", symbol: "SymSearch@ESRuntime" },
-  { method: "split", symbol: "SymSplit@ESRuntime" },
-];
 const REGEXP_SPECIES = createTuple(["RegExp", "species"]);
-const REGEXP_FIELDS = {
-  matcher: createField("matcher"),
-  str: createField("str"),
-  global: createField("global"),
-  unicode: createField("unicode"),
-  running: createField("running"),
-};
 const REGEXP_FLAGS = createTuple(["RegExp", "flags"]);
 const REGEXP_FLAG_GETTERS = [
   "hasIndices",
@@ -411,6 +397,7 @@ const REGEXP_FLAG_GETTERS = [
 const FUNCTION_HAS_INSTANCE = createTuple(["Function", "hasInstance"]);
 const MODULE_REQUIRE_ID = createTuple(["Module", "require"]);
 const MODULE_HOST_STOP_ID = createTuple(["Module", "hostStop"]);
+const FIELD_MATCHER = createField("matcher");
 const FIELD_TARGETS = createField("targets");
 const FIELD_FILENAME = createField("filename");
 const FIELD_DIRNAME = createField("dirname");
@@ -3909,12 +3896,14 @@ export const createNativePorts = (program: Program): NativePorts => {
   const speciesSymbol = getSymbol("SymSpecies@ESRuntime");
   const hasInstanceSymbol = getSymbol("SymHasInstance@ESRuntime");
   const matchSymbol = getSymbol("SymMatch@ESRuntime");
-  const regExpMethods = new Map(
-    REGEXP_METHOD_SYMBOLS.map((entry) => [
-      entry.method,
-      { symbol: getSymbol(entry.symbol), id: createTuple(["RegExp", entry.method]) },
-    ]),
-  );
+  const regExpMethods = new Map([
+    ["match", { symbol: matchSymbol, id: createTuple(["RegExp", "match"]) }],
+    [
+      "replace",
+      { symbol: getSymbol("SymReplace@ESRuntime"), id: createTuple(["RegExp", "replace"]) },
+    ],
+    ["split", { symbol: getSymbol("SymSplit@ESRuntime"), id: createTuple(["RegExp", "split"]) }],
+  ]);
   const isConcatSpreadableSymbol = getSymbol("SymIsConcatSpreadable@ESRuntime");
   const toStringTagSymbol = getSymbol("SymToStringTag@ESRuntime");
 
@@ -7023,155 +7012,109 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const toCodeUnitSequence = (text: string) =>
     text.length === 0 ? registers.constants.emptyTuple : stringToUnits(text);
-  const isBuiltinWithId = (value: NativeValue | typeof NONE | undefined, id: Value) =>
-    value instanceof NObj &&
-    heap().getClass(value.id) === "builtin" &&
-    valuesEqual(getFieldOf(heap().getSlots(value.id), FIELDS.id), id);
-  const getHostRegExp = (slots: Value): RegExp | undefined => {
+  const isBuiltinGetter = (descriptor: NDesc | undefined, id: Value) =>
+    descriptor !== undefined &&
+    descriptor.get instanceof NObj &&
+    heap().getClass(descriptor.get.id) === "builtin" &&
+    valuesEqual(getFieldOf(heap().getSlots(descriptor.get.id), FIELDS.id), id);
+  const regExpBuiltinExec = (target: NativeValue, input: NativeValue): Result | typeof NONE => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "regexp") return NONE;
+    if (typeof input !== "string") return NONE;
+    const ownLastIndex = heap().getOwn(target.id, "lastIndex");
+    if (
+      ownLastIndex === undefined ||
+      !isData(ownLastIndex) ||
+      typeof ownLastIndex.value !== "number"
+    ) {
+      return NONE;
+    }
+    const slots = heap().getSlots(target.id);
     const foldedSingles = getFieldOf(slots, FIELDS.foldedSingles);
     if (
       typeof foldedSingles !== "object" ||
       foldedSingles.kind !== "Set" ||
       foldedSingles.elements.length > 0
     ) {
-      return undefined;
+      return NONE;
     }
     const flags = unitsToString(getFieldOf(slots, FIELDS.flags));
-    if (flags.includes("d") || flags.includes("v")) return undefined;
-    try {
-      return new RegExp(unitsToString(getFieldOf(slots, FIELDS.source)), flags);
-    } catch {
-      return undefined;
-    }
-  };
-  const getLastIndex = (target: NObj) => {
-    const lastIndex = heap().getOwn(target.id, "lastIndex");
-    return lastIndex !== undefined && isData(lastIndex) && typeof lastIndex.value === "number"
-      ? { value: lastIndex.value, isWritable: lastIndex.writable === true }
-      : undefined;
-  };
-  const toLength = (value: number) =>
-    Math.min(Math.max(Math.trunc(value) || 0, 0), Number.MAX_SAFE_INTEGER);
-  const updateLegacyRegExpStatics = (slots: Value, match: RegExpExecArray) => {
-    if (getFieldOf(slots, FIELDS.realm) !== heap().realmId) return;
-    const wasWritten = heap().isWritten;
-    const constructor = intrinsic("RegExp");
-    const constructorSlots = getFunction(heap().getSlots(constructor.id));
-    let nextData: Value = registers.constants.empty;
-    if (getFieldOf(slots, FIELDS.legacy) === true) {
-      const parens: Value[] = [];
-      for (let index = 1; index <= 9; index++) parens.push(toCodeUnitSequence(match[index] ?? ""));
-      const lastCapture = match.length <= 1 ? undefined : match[match.length - 1];
-      nextData = registers.constants.makeLegacyRegExp([
-        toCodeUnitSequence(match.input),
-        toCodeUnitSequence(match[0]),
-        toCodeUnitSequence(lastCapture ?? ""),
-        toCodeUnitSequence(match.input.slice(0, match.index)),
-        toCodeUnitSequence(match.input.slice(match.index + match[0].length)),
-        createTuple(parens),
-      ]);
-    }
-    const shape = getRecordShape(constructorSlots.domain);
-    const range = constructorSlots.range.slice();
-    range[FIELDS.data.slots[shape]] = nextData;
-    const nextSlots = createSortedRecord(constructorSlots.domain, range, shape);
-    nextSlots.writtenKeys = constructorSlots.writtenKeys;
-    heap().setSlots(constructor.id, nextSlots);
-    heap().isWritten = wasWritten;
-  };
-  const hasNamedGroup = (groups: readonly Value[]) => {
-    for (let index = 0; index < groups.length; index++) {
-      if (!isModelValue(getFieldOf(groups[index], FIELDS.name))) return true;
-    }
-    return false;
-  };
-  const createRegExpGroups = (slots: Value, match: RegExpExecArray): NativeValue => {
+    if (flags.includes("d") || flags.includes("v")) return NONE;
     const groups = getList(getFieldOf(slots, FIELDS.groups));
-    if (!hasNamedGroup(groups)) return undefined;
-    const id = heap().allocObject(null, "ordinary", registers.constants.makeNone([true]));
-    const captured = new Set<string>();
     for (let index = 0; index < groups.length; index++) {
-      const units = getFieldOf(groups[index], FIELDS.name);
-      if (isModelValue(units)) continue;
-      const name = unitsToString(units);
-      if (captured.has(name)) continue;
-      const capture = match[index + 1];
-      heap().putOwn(id, name, dataDesc(capture, true, true, true));
-      if (capture !== undefined) captured.add(name);
+      if (!isModelValue(getFieldOf(groups[index], FIELDS.name))) return NONE;
     }
-    return heap().getRef(id);
-  };
-  const createMatchArray = (slots: Value, match: RegExpExecArray) => {
-    const array = createArrayFromList(match.slice());
-    const groups = createRegExpGroups(slots, match);
-    heap().putOwn(array.id, "index", dataDesc(match.index, true, true, true));
-    heap().putOwn(array.id, "input", dataDesc(match.input, true, true, true));
-    heap().putOwn(array.id, "groups", dataDesc(groups, true, true, true));
-    return array;
-  };
-  const checkMatchStart = (compiled: RegExp, match: RegExpExecArray) => {
-    // Deviation from Node: V8 matches \B and (?<!b) inside a surrogate pair, where the spec doesn't look.
-    if (advanceStringIndex(match.input, match.index - 1, compiled.unicode) > match.index) {
-      throw new TlaStepEngineFallback("regexp match inside a surrogate pair");
+    const source = unitsToString(getFieldOf(slots, FIELDS.source));
+    let compiled: RegExp;
+    try {
+      compiled = new RegExp(source, flags);
+    } catch {
+      return NONE;
     }
-  };
-  const matchRegExp = (
-    target: NObj,
-    compiled: RegExp,
-    lastIndex: number,
-    input: string,
-  ): RegExpExecArray | null | typeof ABRUPT => {
-    const isStateful = compiled.global || compiled.sticky;
-    compiled.lastIndex = isStateful ? toLength(lastIndex) : 0;
-    const match = compiled.exec(input);
-    if (match !== null) checkMatchStart(compiled, match);
-    if (isStateful && setOrThrow(target, "lastIndex", compiled.lastIndex) === ABRUPT) return ABRUPT;
-    if (match !== null) updateLegacyRegExpStatics(heap().getSlots(target.id), match);
-    return match;
-  };
-  const execRegExp = (target: NObj, compiled: RegExp, lastIndex: number, input: string): Result => {
-    const match = matchRegExp(target, compiled, lastIndex, input);
-    return match === null || match === ABRUPT
-      ? match
-      : createMatchArray(heap().getSlots(target.id), match);
-  };
-  const regExpBuiltinExec = (target: NativeValue, input: NativeValue): Result | typeof NONE => {
-    if (!(target instanceof NObj) || heap().getClass(target.id) !== "regexp") return NONE;
-    if (typeof input !== "string") return NONE;
-    const lastIndex = getLastIndex(target);
-    const compiled = getHostRegExp(heap().getSlots(target.id));
-    if (lastIndex === undefined || compiled === undefined) return NONE;
-    return execRegExp(target, compiled, lastIndex.value, input);
-  };
-  const execGlobalRegExp = (target: NObj, compiled: RegExp, input: string) => {
-    const slots = heap().getSlots(target.id);
-    const matches = [...input.matchAll(compiled)];
-    for (let index = 0; index < matches.length; index++) checkMatchStart(compiled, matches[index]);
-    if (matches.length > 0) updateLegacyRegExpStatics(slots, matches[matches.length - 1]);
-    for (let index = 0; index < matches.length; index++) createMatchArray(slots, matches[index]);
-    return matches;
-  };
-  const hasPlainExec = (target: NObj) => {
-    const regExpProto = intrinsic("RegExpPrototype");
-    if (
-      heap().getProto(target.id) !== regExpProto ||
-      heap().getOwn(target.id, "exec") !== undefined ||
-      heap().getOwn(target.id, "flags") !== undefined ||
-      !isBuiltinWithId(getChainData(target, "exec"), REGEXP_EXEC) ||
-      !isBuiltinWithId(heap().getOwn(regExpProto.id, "flags")?.get, REGEXP_FLAGS)
-    ) {
-      return false;
-    }
-    for (let index = 0; index < REGEXP_FLAG_GETTERS.length; index++) {
-      const getter = REGEXP_FLAG_GETTERS[index];
-      if (
-        heap().getOwn(target.id, getter.flagName) !== undefined ||
-        !isBuiltinWithId(heap().getOwn(regExpProto.id, getter.flagName)?.get, getter.id)
-      ) {
-        return false;
+    const isGlobal = flags.includes("g");
+    const isSticky = flags.includes("y");
+    const rawLastIndex = ownLastIndex.value;
+    const clampedIndex =
+      !isGlobal && !isSticky
+        ? 0
+        : rawLastIndex <= 0 || Number.isNaN(rawLastIndex)
+          ? 0
+          : rawLastIndex >= Number.MAX_SAFE_INTEGER
+            ? Number.MAX_SAFE_INTEGER
+            : Math.trunc(rawLastIndex);
+    compiled.lastIndex = clampedIndex;
+    const match = clampedIndex > input.length ? null : compiled.exec(input);
+    if (match === null) {
+      if (isGlobal || isSticky) {
+        if (setOrThrow(target, "lastIndex", 0) === ABRUPT) return ABRUPT;
       }
+      return null;
     }
-    return true;
+    const end = match.index + match[0].length;
+    if (isGlobal || isSticky) {
+      if (setOrThrow(target, "lastIndex", end) === ABRUPT) return ABRUPT;
+    }
+    if (getFieldOf(slots, FIELDS.realm) === heap().realmId) {
+      const wasWritten = heap().isWritten;
+      const constructor = intrinsic("RegExp");
+      const constructorSlots = getFunction(heap().getSlots(constructor.id));
+      const isLegacy = getFieldOf(slots, FIELDS.legacy) === true;
+      let nextData: Value = registers.constants.empty;
+      if (isLegacy) {
+        const parens: Value[] = [];
+        for (let index = 1; index <= 9; index++) {
+          const capture = match[index];
+          parens.push(
+            capture === undefined ? registers.constants.emptyTuple : toCodeUnitSequence(capture),
+          );
+        }
+        const lastCapture = match.length <= 1 ? undefined : match[match.length - 1];
+        nextData = registers.constants.makeLegacyRegExp([
+          toCodeUnitSequence(input),
+          toCodeUnitSequence(match[0]),
+          lastCapture === undefined
+            ? registers.constants.emptyTuple
+            : toCodeUnitSequence(lastCapture),
+          toCodeUnitSequence(input.slice(0, match.index)),
+          toCodeUnitSequence(input.slice(end)),
+          createTuple(parens),
+        ]);
+      }
+      const shape = getRecordShape(constructorSlots.domain);
+      const range = constructorSlots.range.slice();
+      range[FIELDS.data.slots[shape]] = nextData;
+      const nextSlots = createSortedRecord(constructorSlots.domain, range, shape);
+      nextSlots.writtenKeys = constructorSlots.writtenKeys;
+      heap().setSlots(constructor.id, nextSlots);
+      heap().isWritten = wasWritten;
+    }
+    const values: NativeValue[] = [];
+    values.length = match.length;
+    for (let index = 0; index < match.length; index++) values[index] = match[index];
+    const array = createArrayFromList(values);
+    heap().putOwn(array.id, "index", dataDesc(match.index, true, true, true));
+    heap().putOwn(array.id, "input", dataDesc(input, true, true, true));
+    heap().putOwn(array.id, "groups", dataDesc(undefined, true, true, true));
+    return array;
   };
   const applyReplaceTemplate = (
     matched: string,
@@ -7241,35 +7184,114 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return index + 1;
   };
-  const regExpReplace = (
+  const isPlainRegExp = (target: NativeValue): target is NObj => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "regexp") return false;
+    const regExpProto = intrinsic("RegExpPrototype");
+    if (heap().getProto(target.id) !== regExpProto) return false;
+    if (
+      heap().getOwn(target.id, "exec") !== undefined ||
+      heap().getOwn(target.id, "flags") !== undefined
+    ) {
+      return false;
+    }
+    const execMethod = getChainData(target, "exec");
+    if (
+      !(execMethod instanceof NObj) ||
+      heap().getClass(execMethod.id) !== "builtin" ||
+      !valuesEqual(getFieldOf(heap().getSlots(execMethod.id), FIELDS.id), REGEXP_EXEC)
+    ) {
+      return false;
+    }
+    if (!isBuiltinGetter(heap().getOwn(regExpProto.id, "flags"), REGEXP_FLAGS)) return false;
+    for (let index = 0; index < REGEXP_FLAG_GETTERS.length; index++) {
+      const getter = REGEXP_FLAG_GETTERS[index];
+      if (
+        heap().getOwn(target.id, getter.flagName) !== undefined ||
+        !isBuiltinGetter(heap().getOwn(regExpProto.id, getter.flagName), getter.id)
+      ) {
+        return false;
+      }
+    }
+    const ownLastIndex = heap().getOwn(target.id, "lastIndex");
+    if (
+      ownLastIndex === undefined ||
+      !isData(ownLastIndex) ||
+      typeof ownLastIndex.value !== "number"
+    ) {
+      return false;
+    }
+    const slots = heap().getSlots(target.id);
+    const foldedSingles = getFieldOf(slots, FIELDS.foldedSingles);
+    if (
+      typeof foldedSingles !== "object" ||
+      foldedSingles.kind !== "Set" ||
+      foldedSingles.elements.length > 0
+    ) {
+      return false;
+    }
+    const flags = unitsToString(getFieldOf(slots, FIELDS.flags));
+    if (flags.includes("d") || flags.includes("v")) return false;
+    const groups = getList(getFieldOf(slots, FIELDS.groups));
+    for (let index = 0; index < groups.length; index++) {
+      if (!isModelValue(getFieldOf(groups[index], FIELDS.name))) return false;
+    }
+    return true;
+  };
+  const execRegExpRepeatedly = (
     target: NObj,
     input: string,
+  ): NObj[] | typeof NONE | typeof ABRUPT => {
+    const flags = unitsToString(getFieldOf(heap().getSlots(target.id), FIELDS.flags));
+    const isGlobal = flags.includes("g");
+    const isFullUnicode = flags.includes("u");
+    if (isGlobal && setOrThrow(target, "lastIndex", 0) === ABRUPT) return ABRUPT;
+    const results: NObj[] = [];
+    for (;;) {
+      const execResult = regExpBuiltinExec(target, input);
+      if (execResult === NONE) return NONE;
+      if (execResult === ABRUPT) return ABRUPT;
+      if (execResult === null) break;
+      const matchObj = toObject(execResult);
+      results.push(matchObj);
+      if (!isGlobal) break;
+      const matched = getChainData(matchObj, "0");
+      if (matched === "") {
+        const lastIdx = getChainData(target, "lastIndex");
+        if (typeof lastIdx !== "number") throw new TlaStepEngineFallback("regexp lastIndex");
+        const nextIdx = advanceStringIndex(input, Math.trunc(lastIdx) || 0, isFullUnicode);
+        if (setOrThrow(target, "lastIndex", nextIdx) === ABRUPT) return ABRUPT;
+      }
+    }
+    return results;
+  };
+  const regExpReplace = (
+    target: NativeValue,
+    input: NativeValue,
     replaceValue: NativeValue,
   ): Result | typeof NONE => {
+    if (typeof input !== "string") return NONE;
     const isFunctional = isCallable(replaceValue);
     if (!isFunctional && typeof replaceValue !== "string") return NONE;
-    const slots = heap().getSlots(target.id);
-    const lastIndex = getLastIndex(target);
-    const compiled = getHostRegExp(slots);
-    if (lastIndex === undefined || compiled === undefined) return NONE;
-    if (hasNamedGroup(getList(getFieldOf(slots, FIELDS.groups)))) return NONE;
-    let matches: RegExpExecArray[];
-    if (compiled.global) {
-      if (setOrThrow(target, "lastIndex", 0) === ABRUPT) return ABRUPT;
-      matches = execGlobalRegExp(target, compiled, input);
-    } else {
-      const match = matchRegExp(target, compiled, lastIndex.value, input);
-      if (match === ABRUPT) return ABRUPT;
-      matches = match === null ? [] : [match];
-      if (match !== null) createMatchArray(slots, match);
-    }
+    if (!isPlainRegExp(target)) return NONE;
+    const results = execRegExpRepeatedly(target, input);
+    if (results === NONE || results === ABRUPT) return results;
+    if (results.length === 0) return input;
     let out = "";
     let nextSourcePos = 0;
-    for (let index = 0; index < matches.length; index++) {
-      const match = matches[index];
-      const matched = match[0];
-      const position = match.index;
-      const captures: (string | undefined)[] = match.slice(1);
+    for (let index = 0; index < results.length; index++) {
+      const matchObj = results[index];
+      const matchLen = getOrdinaryLength(matchObj) ?? 0;
+      const matched = String(getChainData(matchObj, "0") ?? "");
+      const rawPos = getChainData(matchObj, "index");
+      const position = Math.max(
+        0,
+        Math.min(typeof rawPos === "number" ? Math.trunc(rawPos) : 0, input.length),
+      );
+      const captures: (string | undefined)[] = [];
+      for (let cap = 1; cap < matchLen; cap++) {
+        const value = getChainData(matchObj, String(cap));
+        captures.push(value === undefined ? undefined : String(value));
+      }
       let replacement: string;
       if (isFunctional) {
         const callArgs: NativeValue[] = [matched, ...captures, position, input];
@@ -7300,163 +7322,76 @@ export const createNativePorts = (program: Program): NativePorts => {
         nextSourcePos = position + matched.length;
       }
     }
-    return out + input.slice(nextSourcePos);
+    return nextSourcePos < input.length ? out + input.slice(nextSourcePos) : out;
   };
-  const putArrayItems = (array: NObj, values: NativeValue[]) => {
-    if (values.length > 0) {
-      heap().putOwn(array.id, "length", dataDesc(values.length, true, false, false));
+  const getUnmodifiedRegExp = (target: NativeValue): RegExp | undefined => {
+    if (!isPlainRegExp(target)) return undefined;
+    const constructor = intrinsic("RegExp");
+    const slots = heap().getSlots(target.id);
+    const flags = unitsToString(getFieldOf(slots, FIELDS.flags));
+    // V8 matches \B inside a surrogate pair with the u flag, where the spec doesn't look.
+    if (
+      flags.includes("u") ||
+      flags.includes("y") ||
+      heap().getOwn(target.id, "lastIndex")?.writable !== true ||
+      getChainData(target, "constructor") !== constructor ||
+      getChainData(target, matchSymbol) === NONE ||
+      !isBuiltinGetter(heap().getOwn(constructor.id, speciesSymbol), REGEXP_SPECIES)
+    ) {
+      return undefined;
     }
+    try {
+      return new RegExp(unitsToString(getFieldOf(slots, FIELDS.source)), flags);
+    } catch {
+      return undefined;
+    }
+  };
+  const putArrayItems = (array: NObj, values: readonly NativeValue[]) => {
+    heap().putOwn(array.id, "length", dataDesc(values.length, true, false, false));
     for (let index = 0; index < values.length; index++) {
       heap().putOwn(array.id, String(index), dataDesc(values[index], true, true, true));
     }
     return array;
   };
-  const regExpMatch = (
-    target: NObj,
-    compiled: RegExp,
-    input: string,
-    lastIndex: number,
-  ): Result => {
-    if (!compiled.global) return execRegExp(target, compiled, lastIndex, input);
-    if (setOrThrow(target, "lastIndex", 0) === ABRUPT) return ABRUPT;
+  const regExpMatch = (target: NObj, input: string): Result | typeof NONE => {
     const array = createArrayFromList([]);
-    const matches = execGlobalRegExp(target, compiled, input);
-    return matches.length === 0
-      ? null
-      : putArrayItems(
-          array,
-          matches.map((match) => match[0]),
-        );
-  };
-  const regExpSearch = (
-    target: NObj,
-    compiled: RegExp,
-    input: string,
-    lastIndex: number,
-  ): Result => {
-    if (!Object.is(lastIndex, 0) && setOrThrow(target, "lastIndex", 0) === ABRUPT) return ABRUPT;
-    const match = matchRegExp(target, compiled, 0, input);
-    if (match === ABRUPT) return ABRUPT;
-    if (match !== null) createMatchArray(heap().getSlots(target.id), match);
-    if (
-      !Object.is(getLastIndex(target)?.value, lastIndex) &&
-      setOrThrow(target, "lastIndex", lastIndex) === ABRUPT
-    ) {
-      return ABRUPT;
-    }
-    return match === null ? -1 : match.index;
-  };
-  const constructsDefaultRegExp = (target: NObj) => {
-    const constructor = intrinsic("RegExp");
-    return (
-      getChainData(target, "constructor") === constructor &&
-      isBuiltinWithId(heap().getOwn(constructor.id, speciesSymbol)?.get, REGEXP_SPECIES) &&
-      getChainData(target, matchSymbol) !== NONE
+    const results = execRegExpRepeatedly(target, input);
+    if (results === NONE || results === ABRUPT) return results;
+    if (results.length === 0) return null;
+    return putArrayItems(
+      array,
+      results.map((result) => String(getChainData(result, "0"))),
     );
   };
-  const copyRegExp = (target: NObj, flags: string) => {
+  const regExpSplit = (target: NObj, compiled: RegExp, input: string): Result | typeof NONE => {
     const slots = heap().getSlots(target.id);
-    return HELPERS.createRegExp([
+    const splitter = HELPERS.createRegExp([
       getFieldOf(slots, FIELDS.source),
-      stringToUnits(flags),
-      getFieldOf(slots, REGEXP_FIELDS.matcher),
+      stringToUnits(`${compiled.flags}y`),
+      getFieldOf(slots, FIELD_MATCHER),
       getFieldOf(slots, FIELDS.groups),
       getFieldOf(slots, FIELDS.foldedSingles),
     ]);
-  };
-  const regExpSplit = (
-    target: NObj,
-    compiled: RegExp,
-    input: string,
-    limit: NativeValue,
-  ): Result | typeof NONE => {
-    if (!isOptionalNumber(limit)) return NONE;
-    const splitter = copyRegExp(target, compiled.sticky ? compiled.flags : `${compiled.flags}y`);
     const array = createArrayFromList([]);
-    const most = limit === undefined ? 0xffffffff : limit >>> 0;
-    if (most === 0) return array;
-    const slots = heap().getSlots(splitter.id);
-    const searcher = new RegExp(compiled, `${compiled.flags.replace(/[gy]/g, "")}g`);
+    const scanner = new RegExp(compiled, `${compiled.flags.replace("g", "")}g`);
     const pieces: (string | undefined)[] = [];
-    let last: RegExpExecArray | undefined;
-    let lastIndex = 0;
     let pieceStart = 0;
-    for (const match of input.matchAll(searcher)) {
-      if (match.index === input.length && input !== "") break;
-      checkMatchStart(compiled, match);
-      createMatchArray(slots, match);
-      last = match;
+    while (scanner.lastIndex < input.length) {
+      const match = scanner.exec(input);
+      if (match === null || match.index === input.length) {
+        heap().putOwn(splitter.id, "lastIndex", dataDesc(0, true, false, false));
+        break;
+      }
+      heap().putOwn(splitter.id, "lastIndex", dataDesc(match.index, true, false, false));
+      const result = regExpBuiltinExec(splitter, input);
+      if (result === NONE || result === ABRUPT) return result;
       const end = match.index + match[0].length;
-      const next = match[0] === "" ? advanceStringIndex(input, end, compiled.unicode) : end;
-      lastIndex = next < input.length ? 0 : end;
+      scanner.lastIndex = end === pieceStart ? end + 1 : end;
       if (end === pieceStart) continue;
       pieces.push(input.slice(pieceStart, match.index), ...match.slice(1));
       pieceStart = end;
-      if (pieces.length >= most) {
-        lastIndex = end;
-        break;
-      }
-      if (match[0] === "") createMatchArray(slots, match);
     }
-    if (last !== undefined) updateLegacyRegExpStatics(slots, last);
-    if (lastIndex > 0) {
-      heap().putOwn(splitter.id, "lastIndex", dataDesc(lastIndex, true, false, false));
-    }
-    if (pieces.length < most && (input !== "" || last === undefined)) {
-      pieces.push(input.slice(pieceStart));
-    }
-    return putArrayItems(array, pieces.slice(0, most));
-  };
-  const regExpMatchAll = (target: NObj, compiled: RegExp, input: string, lastIndex: number) => {
-    const matcher = copyRegExp(target, compiled.flags);
-    heap().putOwn(matcher.id, "lastIndex", dataDesc(toLength(lastIndex), true, false, false));
-    const id = heap().allocObject(
-      intrinsic("RegExpStringIteratorPrototype"),
-      "regexpStringIterator",
-      createRecord([
-        ["r", toTla(matcher)],
-        ["str", toTla(input)],
-        ["global", true],
-        ["unicode", compiled.unicode],
-        ["done", false],
-        ["running", false],
-      ]),
-    );
-    return heap().getRef(id);
-  };
-  const regExpStringIteratorNext = (iterator: NativeValue): Result | typeof NONE => {
-    if (!(iterator instanceof NObj) || heap().getClass(iterator.id) !== "regexpStringIterator") {
-      return NONE;
-    }
-    const slots = heap().getSlots(iterator.id);
-    if (
-      getFieldOf(slots, REGEXP_FIELDS.running) === true ||
-      getFieldOf(slots, REGEXP_FIELDS.global) !== true
-    ) {
-      return NONE;
-    }
-    if (getFieldOf(slots, FIELDS.done) === true) return createIterResult(undefined, true);
-    const target = fromTla(getFieldOf(slots, FIELDS.r));
-    const input = fromTla(getFieldOf(slots, REGEXP_FIELDS.str));
-    if (!(target instanceof NObj) || typeof input !== "string" || !hasPlainExec(target)) {
-      return NONE;
-    }
-    const lastIndex = getLastIndex(target);
-    const compiled = getHostRegExp(heap().getSlots(target.id));
-    if (lastIndex?.isWritable !== true || compiled === undefined) return NONE;
-    const match = matchRegExp(target, compiled, lastIndex.value, input);
-    if (match === ABRUPT) return ABRUPT;
-    const array = match === null ? undefined : createMatchArray(heap().getSlots(target.id), match);
-    if (match !== null && match[0] === "") {
-      const isUnicode = getFieldOf(slots, REGEXP_FIELDS.unicode) === true;
-      const next = advanceStringIndex(input, compiled.lastIndex, isUnicode);
-      if (setOrThrow(target, "lastIndex", next) === ABRUPT) return ABRUPT;
-    }
-    heap().setSlots(
-      iterator.id,
-      updateFunction(slots, ["done"], 0, () => match === null),
-    );
-    return createIterResult(array, match === null);
+    return putArrayItems(array, [...pieces, input.slice(pieceStart)]);
   };
   const runRegExpMethod = (
     method: string,
@@ -7465,44 +7400,31 @@ export const createNativePorts = (program: Program): NativePorts => {
     second: NativeValue,
   ): Result | typeof NONE => {
     if (method === "exec") return regExpBuiltinExec(thisValue, first);
-    if (method === "iteratorNext") return regExpStringIteratorNext(thisValue);
-    if (method === "test") {
-      if (!(thisValue instanceof NObj)) return NONE;
-      if (!isBuiltinWithId(getChainData(thisValue, "exec"), REGEXP_EXEC)) return NONE;
-      const result = regExpBuiltinExec(thisValue, first);
-      return result === NONE || result === ABRUPT ? result : result !== null;
+    if (method === "replace") return regExpReplace(thisValue, first, second);
+    if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "regexp") return NONE;
+    if (typeof first !== "string") return NONE;
+    if (method === "match" || method === "split") {
+      const compiled = getUnmodifiedRegExp(thisValue);
+      if (compiled === undefined) return NONE;
+      if (method === "split") {
+        return first === "" || second !== undefined
+          ? NONE
+          : regExpSplit(thisValue, compiled, first);
+      }
+      return compiled.global ? regExpMatch(thisValue, first) : regExpBuiltinExec(thisValue, first);
     }
+    if (method !== "test") return NONE;
+    const execMethod = getChainData(thisValue, "exec");
     if (
-      !regExpMethods.has(method) ||
-      !(thisValue instanceof NObj) ||
-      heap().getClass(thisValue.id) !== "regexp" ||
-      typeof first !== "string" ||
-      !hasPlainExec(thisValue)
+      !(execMethod instanceof NObj) ||
+      heap().getClass(execMethod.id) !== "builtin" ||
+      !valuesEqual(getFieldOf(heap().getSlots(execMethod.id), FIELDS.id), REGEXP_EXEC)
     ) {
       return NONE;
     }
-    if (method === "replace") return regExpReplace(thisValue, first, second);
-    const lastIndex = getLastIndex(thisValue);
-    const compiled = getHostRegExp(heap().getSlots(thisValue.id));
-    if (lastIndex === undefined || compiled === undefined) return NONE;
-    switch (method) {
-      case "match":
-        return lastIndex.isWritable
-          ? regExpMatch(thisValue, compiled, first, lastIndex.value)
-          : NONE;
-      case "search":
-        return lastIndex.isWritable
-          ? regExpSearch(thisValue, compiled, first, lastIndex.value)
-          : NONE;
-      case "split":
-        return constructsDefaultRegExp(thisValue)
-          ? regExpSplit(thisValue, compiled, first, second)
-          : NONE;
-      default:
-        return compiled.global && constructsDefaultRegExp(thisValue)
-          ? regExpMatchAll(thisValue, compiled, first, lastIndex.value)
-          : NONE;
-    }
+    const result = regExpBuiltinExec(thisValue, first);
+    if (result === NONE || result === ABRUPT) return result;
+    return result !== null;
   };
   const textEncode = (thisValue: NativeValue, input: NativeValue): Result | typeof NONE => {
     if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "proxy") return NONE;
@@ -9592,7 +9514,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         const regExpMethod = regExpMethods.get(method);
         if (regExpMethod !== undefined && typeof thisValue === "string" && first instanceof NObj) {
           const called = getChainData(first, regExpMethod.symbol);
-          if (isBuiltinWithId(called, regExpMethod.id)) {
+          if (
+            called instanceof NObj &&
+            heap().getClass(called.id) === "builtin" &&
+            valuesEqual(getFieldOf(heap().getSlots(called.id), FIELDS.id), regExpMethod.id)
+          ) {
             return runRegExpMethod(method, first, thisValue, second);
           }
           if (method === "replace" && called !== NONE && isCallable(called)) {
