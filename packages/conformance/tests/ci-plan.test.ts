@@ -217,6 +217,22 @@ describe("npm CI plans", () => {
     expect(plan.get("test-jobs")).not.toContain("tests/unit/typescript-js-tla-corpus.test.ts");
   });
 
+  it.each([
+    ["packages/tla-ts/src/values.ts", "true"],
+    ["packages/tla-ts/vite.config.ts", "true"],
+    ["packages/tla-ts/package.json", "true"],
+    ["packages/tla-ts/scripts/js-tla-runtime.ts", "true"],
+    ["packages/tla-ts/tests/fixtures/typescript/windows/ok.ts", "true"],
+    ["pnpm-lock.yaml", "true"],
+    [".github/workflows/ci.yml", "true"],
+    ["packages/tla-ts/tests/unit/check.test.ts", "false"],
+    ["packages/conformance/npm-studies.ts", "false"],
+    ["packages/website/src/app/page.tsx", "false"],
+    ["AGENTS.md", "false"],
+  ])("plans the Windows package check after a change to %s: %s", (path, isAffected) => {
+    expect(getPlan([path]).get("is-package-affected")).toBe(isAffected);
+  });
+
   it("runs the whole corpus in one job when an engine change requires the full suite", () => {
     const plan = getPlan(["packages/tla-ts/src/evaluate.ts"]);
     const jobs = JSON.parse(plan.get("test-jobs") ?? "");
