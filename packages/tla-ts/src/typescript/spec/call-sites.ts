@@ -278,6 +278,13 @@ export const createCallSiteFinder = (
       for (const call of caller.calls) {
         const name = getCalleeName(call);
         if (name === undefined || (!targetNames.has(name) && !caller.imported.has(name))) continue;
+        const args: LiteralValue[] = [];
+        for (const argument of call.arguments) {
+          const value = ts.isSpreadElement(argument) ? undefined : getLiteral(checker, argument);
+          if (value === undefined) break;
+          args.push(value);
+        }
+        if (args.length < call.arguments.length) continue;
         const callee = skipCasts(call.expression);
         if (
           !reachesTarget(
@@ -288,13 +295,6 @@ export const createCallSiteFinder = (
           )
         )
           continue;
-        const args: LiteralValue[] = [];
-        for (const argument of call.arguments) {
-          const value = ts.isSpreadElement(argument) ? undefined : getLiteral(checker, argument);
-          if (value === undefined) break;
-          args.push(value);
-        }
-        if (args.length < call.arguments.length) continue;
         const fileName = caller.file.fileName;
         sites.push({
           origin: `${loaded.root !== undefined && fileName.startsWith(`${loaded.root}/`) ? fileName.slice(loaded.root.length + 1) : fileName}:${caller.file.getLineAndCharacterOfPosition(call.getStart()).line + 1}`,
