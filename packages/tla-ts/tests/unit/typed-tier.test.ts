@@ -751,6 +751,31 @@ describe("typed tier matches TLC", () => {
     ).toEqual({ isTierDeclined: false, counts: [16, 16, 4] });
   });
 
+  it("joins strings and takes their lengths on the typed tier, with TLC's counts", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "JoinedLabels"))).toEqual({
+      isTierDeclined: false,
+      counts: [28, 14, 6],
+      message: undefined,
+    });
+  });
+
+  it("orders joined strings by when a step creates them, as TLC does", async () => {
+    const result = await checkFixture("JoinedOrder", true);
+    expect([result.status, result.violation?.name, result.distinctStates]).toEqual([
+      "invariant-violation",
+      "IsLaterNameFirst",
+      4,
+    ]);
+  });
+
+  it("leaves a spec whose joined strings first appear late to the interpreter", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "LateLabels"))).toEqual({
+      isTierDeclined: true,
+      counts: [51_521, 25_921, 321],
+      message: undefined,
+    });
+  });
+
   it("checks nine integer variables on the typed tier with TLC's counts", async () => {
     expect(
       await checkOnTier({
@@ -1759,6 +1784,72 @@ Next ==
         config: "INIT Init\nNEXT Next",
       }),
     ).toEqual({ isTierDeclined: false, counts: [40, 20, 1], message: undefined });
+  });
+
+  it.each([
+    ["[b : 1..7000, a : 1..7000]", "x.a + x.b = 7001", "x.a < 5000", "[b |-> 1, a |-> 7000]"],
+    ["(1..7000) \\X (1..7000)", "x[1] + x[2] = 7001", "x[2] < 5000", "<<1, 7000>>"],
+    [
+      "[b : 1..7000, a : 1..7000] \\cup {[c |-> 1]}",
+      "x \\in [b : 1..1, a : 1..7000]",
+      "x.a < 5000",
+      "[b |-> 1, a |-> 5000]",
+    ],
+  ])(
+    "streams the initial values of %s, which it can't hold at once",
+    async (set, predicate, invariant, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in ${set} /\\ ${predicate}\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.status,
+        result.violation?.trace.map((step) => formatValue(step.state.x)),
+      ]).toEqual(["invariant-violation", [expected]]);
+    },
+  );
+
+  it.each([
+    [
+      "an invariant",
+      "[1..40 -> {0, 1}]",
+      "INVARIANT Bad",
+      "Attempted to check equality of the function",
+    ],
+    [
+      "an invariant",
+      "((1..100000) \\X (1..100000)) \\cap ((5..9) \\X Nat)",
+      "INVARIANT Bad",
+      "Attempted to check equality of the function <<5, 1>> with the value:\n0",
+    ],
+    [
+      "a constraint",
+      "SUBSET (1..60)",
+      "CONSTRAINT Bad",
+      "Attempted to check equality of the set {} with the value:\n0",
+    ],
+  ])(
+    "stops at the first initial state where %s fails to evaluate, not after all of %s",
+    async (_kind, set, property, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in ${set}\nNext == UNCHANGED x\nBad == x = 0\n====`,
+        config: `INIT Init\nNEXT Next\n${property}`,
+      });
+      expect([result.status, result.generatedStates]).toEqual(["error", 1]);
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
+  it("doesn't list the left side of a \\cap in Next to size the set", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x' \\in ((1..100000) \\X (1..100000)) \\cap ((5..9) \\X Nat) /\\ x' # 7\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to check equality of the function <<5, 1>> with the value:\n7`,
+    ]);
   });
 
   it("streams the bound of an ASSUME that filters a power set too large to keep as a constant", async () => {

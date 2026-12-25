@@ -5,28 +5,50 @@ const CONSTANTS = Int32Array.from({ length: 64 }, (_value, index) =>
 );
 
 const TEXT_ENCODER = new TextEncoder();
-const HEX = "0123456789abcdef";
+const BYTE_HEX: string[] = Array.from({ length: 256 }, (_v, i) => i.toString(16).padStart(2, "0"));
 
 const rotate = (value: number, count: number) => (value << count) | (value >>> (32 - count));
 
-const encodeUtf8 = (text: string): Uint8Array => {
-  const length = text.length;
-  const ascii = new Uint8Array(length);
-  for (let index = 0; index < length; index++) {
-    const code = text.charCodeAt(index);
-    if (code >= 128) return TEXT_ENCODER.encode(text);
-    ascii[index] = code;
+let scratchBytes = new Uint8Array(4096);
+const scratchWords = new Int32Array(16);
+
+const ensureScratch = (size: number) => {
+  if (scratchBytes.length < size) {
+    let cap = scratchBytes.length;
+    while (cap < size) cap <<= 1;
+    scratchBytes = new Uint8Array(cap);
   }
-  return ascii;
+  return scratchBytes;
 };
 
+const toHex = (word: number) =>
+  BYTE_HEX[word & 0xff] +
+  BYTE_HEX[(word >>> 8) & 0xff] +
+  BYTE_HEX[(word >>> 16) & 0xff] +
+  BYTE_HEX[(word >>> 24) & 0xff];
+
 export const getMd5 = (text: string): string => {
-  const message = encodeUtf8(text);
-  const msgLen = message.length;
+  const textLen = text.length;
+  let bytes = ensureScratch(((textLen + 9 + 63) >> 6) << 6);
+  let msgLen = textLen;
+  let isAscii = true;
+  for (let index = 0; index < textLen; index++) {
+    const code = text.charCodeAt(index);
+    if (code >= 128) {
+      isAscii = false;
+      break;
+    }
+    bytes[index] = code;
+  }
+  if (!isAscii) {
+    const encoded = TEXT_ENCODER.encode(text);
+    msgLen = encoded.length;
+    bytes = ensureScratch(((msgLen + 9 + 63) >> 6) << 6);
+    bytes.set(encoded);
+  }
   const length = ((msgLen + 9 + 63) >> 6) << 6;
-  const bytes = new Uint8Array(length);
-  bytes.set(message);
   bytes[msgLen] = 0x80;
+  bytes.fill(0, msgLen + 1, length - 8);
   const bitLenLow = (msgLen * 8) >>> 0;
   const bitLenHigh = Math.floor(msgLen / 0x20000000);
   bytes[length - 8] = bitLenLow & 0xff;
@@ -41,7 +63,7 @@ export const getMd5 = (text: string): string => {
   let state1 = 0xefcdab89 | 0;
   let state2 = 0x98badcfe | 0;
   let state3 = 0x10325476;
-  const words = new Int32Array(16);
+  const words = scratchWords;
   for (let offset = 0; offset < length; offset += 64) {
     for (let index = 0; index < 16; index++) {
       const base = offset + (index << 2);
@@ -80,14 +102,5 @@ export const getMd5 = (text: string): string => {
     state2 = (state2 + c) | 0;
     state3 = (state3 + d) | 0;
   }
-  const toHex = (word: number) =>
-    HEX[(word >>> 4) & 15] +
-    HEX[word & 15] +
-    HEX[(word >>> 12) & 15] +
-    HEX[(word >>> 8) & 15] +
-    HEX[(word >>> 20) & 15] +
-    HEX[(word >>> 16) & 15] +
-    HEX[(word >>> 28) & 15] +
-    HEX[(word >>> 24) & 15];
   return toHex(state0) + toHex(state1) + toHex(state2) + toHex(state3);
 };
