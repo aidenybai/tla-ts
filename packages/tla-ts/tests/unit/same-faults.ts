@@ -202,4 +202,44 @@ export const FAULTS: Fault[] = [
       export const second = (_value: number) => undefined;`,
     reason: "it doesn't model this: unknown",
   },
+  {
+    title: "a callback that isn't a function, for an array that can be empty",
+    source: `
+      export const first = () => { [].forEach(null as never); return 0; };
+      export const second = () => 0;`,
+    reason: "it doesn't model [].forEach(null as never)",
+  },
+  {
+    title: "a method of null, which throws before its arguments run",
+    source: `
+      const fail = (): number => { throw new Error("low"); };
+      export const first = (values: number[] | null) => values!.includes(fail());
+      export const second = (values: number[] | null) => fail();`,
+    reason: "it doesn't model the TypeError that Node throws for values!.includes",
+  },
+  {
+    title: "a class that Node doesn't have, which throws before its arguments run",
+    source: `/// <reference lib="dom" />
+      const fail = (): string => { throw new Error("low"); };
+      export const first = () => { new Worker(fail()); };
+      export const second = () => { fail(); };`,
+    reason: "it doesn't model new Worker(fail())",
+  },
+  {
+    title: "an object that Node doesn't have, which throws before its arguments run",
+    source: `/// <reference lib="dom" />
+      const fail = (): string => { throw new Error("low"); };
+      export const first = () => { document.getElementById(fail()); };
+      export const second = () => { fail(); };`,
+    reason: "it doesn't model document",
+  },
+  {
+    title: "a copy of a function that has a property",
+    source: `
+      const make = () => 1;
+      make.count = 1;
+      export const first = () => ({ ...make });
+      export const second = () => ({});`,
+    reason: "it doesn't model ...make",
+  },
 ];

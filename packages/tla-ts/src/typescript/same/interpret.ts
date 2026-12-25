@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getPresent } from "../../get-present";
 import { isModuleFile, isPlain, skipCasts, type FunctionNode } from "../context";
-import { BUILTIN_FUNCTIONS, createBuiltins } from "./builtins";
+import { BUILTIN_FUNCTIONS, createBuiltins, ERROR_NAMES, STATIC_OWNERS } from "./builtins";
 import type { Loops } from "./loops";
 import { joinStates, type Machine } from "./machine";
 import { createOperators } from "./operators";
@@ -195,7 +195,9 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
   const listProperties = (value: Value, node: ts.Node) => {
     let listed: readonly Property[] = [];
     machine.split(value, (item) => {
-      if (item.kind !== "reference" && item.kind !== "string") return machine.UNDEFINED;
+      const isObject =
+        item.kind === "reference" || item.kind === "function" || item.kind === "builtin";
+      if (!isObject && item.kind !== "string") return machine.UNDEFINED;
       const object = item.kind === "reference" ? machine.getObject(item.id) : undefined;
       if (object?.kind !== "record") return refuse(node);
       if (object.origin !== undefined) {
@@ -418,7 +420,7 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
     }
     if (node.questionDotToken !== undefined) return refuse(node);
     const owner = getGlobalName(callee.expression);
-    if (owner !== undefined && !GLOBAL_NUMBERS.has(owner)) {
+    if (owner !== undefined && STATIC_OWNERS.has(owner)) {
       return builtins.callStatic(owner, callee.name.text, evaluateArguments(), node);
     }
     const receiver = evaluateInner(callee.expression);
@@ -435,6 +437,9 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
     node: ts.CallExpression,
   ) =>
     machine.split(receiver, (item) => {
+      if (item.kind === "undefined" || item.kind === "null") {
+        return readProperty(machine.toValue(item), name, node.expression);
+      }
       const object = item.kind === "reference" ? machine.getObject(item.id) : undefined;
       if (object?.kind !== "record") {
         return builtins.callMethod(machine.toValue(item), name, getGiven(), node);
@@ -628,7 +633,7 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
 
   const evaluateNew = (node: ts.NewExpression | ts.CallExpression, scope: Scope): Value => {
     const name = getGlobalName(node.expression);
-    return name === undefined
+    return name === undefined || !ERROR_NAMES.has(name)
       ? refuse(node)
       : builtins.createError(
           name,
@@ -678,7 +683,7 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
       if (constant !== undefined) return operators.string(constant);
     }
     if (ts.isNewExpression(node)) return evaluateNew(node, scope);
-    if (ts.isCallExpression(node) && getGlobalName(node.expression)?.endsWith("Error") === true) {
+    if (ts.isCallExpression(node) && ERROR_NAMES.has(getGlobalName(node.expression) ?? "")) {
       return evaluateNew(node, scope);
     }
     return ts.isPropertyAccessExpression(node) ||

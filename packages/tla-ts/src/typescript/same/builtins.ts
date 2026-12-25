@@ -31,7 +31,9 @@ const TEXT_CHANGES = new Map<string, Operator>([
   ["trim", "trim"],
 ]);
 
-const ERROR_NAMES = new Set([
+const CALLBACK_METHODS = new Set(["every", "filter", "find", "forEach", "map", "reduce", "some"]);
+
+export const ERROR_NAMES = new Set([
   "Error",
   "EvalError",
   "RangeError",
@@ -40,6 +42,8 @@ const ERROR_NAMES = new Set([
   "TypeError",
   "URIError",
 ]);
+
+export const STATIC_OWNERS = new Set(["Array", "Math", "Number"]);
 
 export const BUILTIN_FUNCTIONS = new Set(["Boolean", "Number", "String"]);
 
@@ -159,6 +163,13 @@ export const createBuiltins = (
       return collect((add) => loops.iterate(id, {}, add, node));
     }
     if (given.length === 0) return machine.stop(node, getUnsupported(node));
+    if (CALLBACK_METHODS.has(name)) {
+      machine.split(first, (item) =>
+        item.kind === "function" || item.kind === "builtin"
+          ? machine.UNDEFINED
+          : machine.stop(node, getUnsupported(node)),
+      );
+    }
     if (name === "includes" && given.length === 1) {
       return search(
         id,
@@ -315,7 +326,7 @@ export const createBuiltins = (
   };
 
   const createError = (name: string, given: readonly Value[], node: ts.Node): Value => {
-    if (!ERROR_NAMES.has(name) || given.length > 1) return machine.stop(node, getUnsupported(node));
+    if (given.length > 1) return machine.stop(node, getUnsupported(node));
     const message = machine.split(given[0] ?? machine.UNDEFINED, (item) =>
       item.kind === "undefined"
         ? operators.string("")
