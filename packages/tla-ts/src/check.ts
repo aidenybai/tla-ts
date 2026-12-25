@@ -1048,7 +1048,7 @@ const searchStates = (
         try {
           const addFingerprint = () => {
             if (!addReplayed(state).isUnseen) return;
-            stateWriter?.writeInitialState(getGraphState(state, 1));
+            stateWriter?.writeInitialState(search.getGraphState(state, 1));
             runtime.queueSize++;
             liveness?.addInitialState(runtime.distinctStates - 1, state, tracing);
           };
@@ -1116,7 +1116,7 @@ const searchStates = (
                 if (sourceState) {
                   stateWriter?.writeSuccessor(
                     sourceState,
-                    getGraphState(next, depths[index] + 1),
+                    search.getGraphState(next, depths[index] + 1),
                     !replayed.isUnseen,
                     isNamingEdges ? getGraphAction(action) : undefined,
                   );
@@ -1163,7 +1163,6 @@ const searchStates = (
   const setTlcFingerprint = (index: number, fingerprintState: Value[]) => {
     tlcFingerprints[index] = Number(BigInt.asIntN(32, search.toTlcFingerprint(fingerprintState)));
   };
-  const isViewRepeated = search.isViewed && (coverage !== undefined || !search.isViewPure);
   if (search.properties.liveness.length > 0) {
     options.onProgress?.({
       kind: "liveness-initializing",
@@ -1184,7 +1183,7 @@ const searchStates = (
           getLevel: (index) => depths[index],
           isChargedSame:
             coverage && ((left, right) => isEqualState(left, right, search.getTlcOrder())),
-          fingerprintView: isViewRepeated ? search.fingerprintView : undefined,
+          fingerprintView: search.isViewRepeated ? search.fingerprintView : undefined,
           forEachActionSuccessors: (sourceState, onSuccessors, replay) => {
             const state = sourceState.state;
             const generated: State[] = [];
@@ -1207,7 +1206,6 @@ const searchStates = (
             for (let position = 0; position < actionCount; position++) {
               generated.length = 0;
               generatedActions.length = 0;
-              const successors: LiveSuccessor[] = [];
               const livenessSource = current.livenessSource;
               current.livenessSource = sourceState;
               try {
@@ -1265,18 +1263,20 @@ const searchStates = (
                   if (search.isFingerprintedFirst) canonicalizeState(successor);
                   const hash = getStateHash(fingerprintState);
                   const index = findStateIndex(seenStates, hash, fingerprintState);
-                  successors.push({
+                  const liveSuccessor: LiveSuccessor = {
                     index: index === -1 ? getPendingIndex(hash, fingerprintState) : index,
                     state: successor,
-                  });
+                  };
+                  current.livenessSource = livenessSource;
+                  onSuccessors([liveSuccessor]);
+                  current.livenessSource = sourceState;
                 }
               } finally {
                 current.livenessSource = livenessSource;
               }
-              onSuccessors(successors);
             }
           },
-          getGraphState: (index, state) => getStoredGraphState(index, state, depths[index] ?? 1),
+          getGraphState: (index, state, level) => getStoredGraphState(index, state, level),
         },
         livenessDump?.createWriter,
         isStepTaken ? nextActions : undefined,
@@ -1296,7 +1296,7 @@ const searchStates = (
 
   const states: Value[][] = [];
   const storedTlcFingerprints: (bigint | undefined)[] = [];
-  const canReuseStoredFingerprint = !search.isSymmetric && search.isViewPure;
+  const isStoredFingerprintReused = !search.isSymmetric && !search.isViewRepeated;
   const fingerprintStates: Value[][] = [];
   const parents: number[] = [];
   const actions: (string | undefined)[] = [];
@@ -1710,8 +1710,6 @@ const searchStates = (
     signature: getActionSignature(action),
     label: getActionLabel(action, { version: options.version }),
   });
-  const getGraphState = (state: Value[], level: number) =>
-    search.getGraphState(state, runtime.getFingerprint(state), level);
   // TLC's DoInitFunctor builds the message of a violation before it prints it, so a state it can't print fails the initial state.
   const traceInitialViolation = (state: Value[]) => {
     const behavior = traces.toTrace([{ action: undefined, state }], []);
@@ -1739,7 +1737,7 @@ const searchStates = (
     level: number,
     fingerprintState?: Value[],
   ) => {
-    if (!canReuseStoredFingerprint || stateIndex < 0) return getGraphState(state, level);
+    if (!isStoredFingerprintReused || stateIndex < 0) return search.getGraphState(state, level);
     let fingerprint = storedTlcFingerprints[stateIndex];
     if (fingerprint === undefined) {
       fingerprint =
@@ -1748,7 +1746,7 @@ const searchStates = (
           : runtime.getFingerprint(state);
       storedTlcFingerprints[stateIndex] = fingerprint;
     }
-    return search.getGraphState(state, fingerprint, level);
+    return search.getGraphState(state, level, fingerprint);
   };
 
   const visitInitialState = (state: Value[]) => {
@@ -1899,13 +1897,13 @@ const searchStates = (
                 depths[index] + 1,
                 found.fingerprintState,
               )
-            : getGraphState(successor.state, depths[index] + 1),
+            : search.getGraphState(successor.state, depths[index] + 1),
         found.isSeen,
         action && getGraphAction(action),
       );
     }
     if (sourceState && !found.isInModel && options.dump?.constrained) {
-      const excluded = getGraphState(successor.state, depths[index] + 1);
+      const excluded = search.getGraphState(successor.state, depths[index] + 1);
       for (const constraint of search.getExcludingConstraints(state, successor.state))
         stateWriter?.writeConstrained(
           sourceState,
@@ -1938,7 +1936,7 @@ const searchStates = (
       liveSuccessors.push({ index: states.length, state: successor.state, action });
     }
     // TLC's Worker#isSeenState compares each successor with those before it as Next yields it, which can convert a lazy set they share.
-    if ((coverage || isViewRepeated) && found.isInModel) {
+    if ((coverage || search.isViewRepeated) && found.isInModel) {
       liveness?.storeSuccessors(index, state, liveSuccessors);
     }
     unstoredFingerprint = isNew ? found.fingerprintState : undefined;
@@ -2706,13 +2704,13 @@ const searchStates = (
   ) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
-    const sourceState = stateWriter && getGraphState(state, depths[index]);
+    const sourceState = stateWriter && search.getGraphState(state, depths[index]);
     const writeUnsatisfied =
       sourceState && options.dump?.constrained
         ? (successor: Value[], conjunct: Expression, action?: SpecAction) =>
             stateWriter?.writeConstrained(
               sourceState,
-              getGraphState(successor, depths[index] + 1),
+              search.getGraphState(successor, depths[index] + 1),
               action && getGraphAction(action),
               describeRange(conjunct),
             )

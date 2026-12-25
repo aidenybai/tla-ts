@@ -12,6 +12,7 @@ export interface NativeUnit {
   functions: ReadonlyMap<string, FunctionNode>;
   constants: ReadonlyMap<string, ts.Expression>;
   declared: ReadonlySet<string>;
+  topLevel: ReadonlySet<string>;
   isEntry: boolean;
 }
 
@@ -46,12 +47,13 @@ const isPrimitive = (node: ts.Expression): boolean =>
 
 const getFileNames = (file: ts.SourceFile) => {
   const declared = new Set<string>();
+  const topLevel = new Set<string>();
   const written = new Set<string>();
   const addWritten = (node: ts.Node) => {
     if (ts.isIdentifier(node)) written.add(node.text);
     ts.forEachChild(node, addWritten);
   };
-  const visit = (node: ts.Node) => {
+  const visit = (node: ts.Node, isTopLevel: boolean) => {
     const target = getAssignedTarget(node);
     if (target !== undefined) addWritten(target);
     if (
@@ -69,11 +71,13 @@ const getFileNames = (file: ts.SourceFile) => {
       ts.isIdentifier(node.name)
     ) {
       declared.add(node.name.text);
+      if (isTopLevel) topLevel.add(node.name.text);
     }
-    ts.forEachChild(node, visit);
+    const isOuter = isTopLevel && !ts.isFunctionLike(node);
+    ts.forEachChild(node, (child) => visit(child, isOuter));
   };
-  visit(file);
-  return { declared, written };
+  visit(file, true);
+  return { declared, topLevel, written };
 };
 
 const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
@@ -144,7 +148,13 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
     }
   }
   return {
-    unit: { functions, constants, declared: fileNames.declared, isEntry },
+    unit: {
+      functions,
+      constants,
+      declared: fileNames.declared,
+      topLevel: fileNames.topLevel,
+      isEntry,
+    },
     source: file,
     names,
     functionNames,

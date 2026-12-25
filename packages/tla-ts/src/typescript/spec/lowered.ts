@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { hasModifier } from "../context";
 import { foldNames } from "./library";
+import { isReference } from "./locals";
 
 const SK = ts.SyntaxKind;
 const NF = ts.NodeFlags;
@@ -188,6 +189,8 @@ const HEAP_OBJECT_CALLS = new Set([
   "setPrototypeOf",
 ]);
 
+const HOST_NAMES = new Set(["atob", "btoa", "console", "process", "structuredClone"]);
+
 const ELEMENT_METHODS = new Set(["at", "find", "findLast", "get", "pop", "shift"]);
 
 const PASSING_OPERATORS = new Set([
@@ -303,28 +306,60 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     (ts.isNewExpression(node.parent) || ts.isCallExpression(node.parent)) &&
     node.parent.expression === node &&
     ts.isThrowStatement(node.parent.parent);
-  const isUsingHeap = (node: ts.Node): boolean =>
-    node.kind === SK.AsyncKeyword ||
-    ts.isCatchClause(node) ||
-    ts.isRegularExpressionLiteral(node) ||
-    (ts.isIdentifier(node) && HEAP_NAMES.has(node.text) && !isThrown(node)) ||
-    (ts.isNewExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      imported.has(node.expression.text) &&
-      !isThrown(node.expression)) ||
-    (forEachChild(node, isUsingHeap) ?? false);
-  if (isUsingHeap(file)) return undefined;
+  const isTestedClass = (node: ts.Identifier) =>
+    ts.isBinaryExpression(node.parent) &&
+    node.parent.operatorToken.kind === SK.InstanceOfKeyword &&
+    node.parent.right === node;
   const isCalled = (node: ts.Node) =>
     ts.isCallExpression(node.parent) && node.parent.expression === node;
+  const isHeldHost = (node: ts.Identifier) =>
+    HOST_NAMES.has(node.text) &&
+    isReference(node) &&
+    !isCalled(node) &&
+    !(
+      ts.isPropertyAccessExpression(node.parent) &&
+      (node.text === "process" || isCalled(node.parent))
+    );
+  const isDrawn = (node: ts.Node): boolean =>
+    !ts.isFunctionLike(node) &&
+    ((ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "Math" &&
+      node.name.text === "random") ||
+      (forEachChild(node, isDrawn) ?? false));
+  if (bindings.some((binding) => binding.initializer && isDrawn(binding.initializer))) {
+    return undefined;
+  }
+  const isUsingHeap = (node: ts.Node): boolean =>
+    !ts.isTypeNode(node) &&
+    (node.kind === SK.AsyncKeyword ||
+      ts.isRegularExpressionLiteral(node) ||
+      (ts.isIdentifier(node) && isHeldHost(node)) ||
+      (ts.isIdentifier(node) &&
+        HEAP_NAMES.has(node.text) &&
+        !isThrown(node) &&
+        !isTestedClass(node)) ||
+      (ts.isNewExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        imported.has(node.expression.text) &&
+        !isThrown(node.expression)) ||
+      (forEachChild(node, isUsingHeap) ?? false));
+  if (isUsingHeap(file)) return undefined;
   const isReading = (node: ts.Node): boolean =>
     !ts.isTypeNode(node) &&
     ((ts.isIdentifier(node) &&
+      isReference(node) &&
       (chosen.has(node.text) ||
         ((functions.has(node.text) || imported.has(node.text)) && !isCalled(node)))) ||
       ts.isClassLike(node) ||
       (forEachChild(node, isReading) ?? false));
   const names = new Set(bindings.map((binding) => binding.name));
   const primitives = new Set<string>();
+  const flat = new Set<string>();
+  const isFlatMember = (node: ts.Expression) =>
+    (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+    ts.isIdentifier(node.expression) &&
+    flat.has(node.expression.text);
   const isPrimitive = (node: ts.Expression): boolean =>
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
@@ -344,35 +379,55 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
             node.kind === SK.TrueKeyword ||
             node.kind === SK.FalseKeyword ||
             node.kind === SK.NullKeyword ||
+            isFlatMember(node) ||
             (ts.isIdentifier(node) && (node.text === "undefined" || primitives.has(node.text)));
+  const isFlat = (node: ts.Expression): boolean =>
+    ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
+      ? isFlat(node.expression)
+      : ts.isObjectLiteralExpression(node)
+        ? node.properties.every(
+            (property) => ts.isPropertyAssignment(property) && isPrimitive(property.initializer),
+          )
+        : ts.isArrayLiteralExpression(node) && node.elements.every(isPrimitive);
   for (const binding of bindings) {
     if (binding.initializer === undefined || isPrimitive(binding.initializer)) {
       primitives.add(binding.name);
+    } else if (isFlat(binding.initializer)) {
+      flat.add(binding.name);
     }
   }
+  const isSharingSpread = (node: ts.Expression) =>
+    !(ts.isIdentifier(node) && flat.has(node.text)) && isSharing(node);
   const isSharing = (node: ts.Expression): boolean =>
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
     ts.isSatisfiesExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isElementAccessExpression(node) ||
-    ts.isSpreadElement(node)
+    ts.isNonNullExpression(node)
       ? isSharing(node.expression)
       : ts.isConditionalExpression(node)
         ? isSharing(node.whenTrue) || isSharing(node.whenFalse)
         : ts.isBinaryExpression(node) && PASSING_OPERATORS.has(node.operatorToken.kind)
           ? isSharing(node.left) || isSharing(node.right)
-          : ts.isPropertyAccessExpression(node)
-            ? node.name.text !== "length" && node.name.text !== "size" && isSharing(node.expression)
+          : ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)
+            ? !isFlatMember(node) &&
+              !(
+                ts.isPropertyAccessExpression(node) &&
+                (node.name.text === "length" || node.name.text === "size")
+              ) &&
+              isSharing(node.expression)
             : ts.isArrayLiteralExpression(node)
-              ? node.elements.some(isSharing)
+              ? node.elements.some((element) =>
+                  ts.isSpreadElement(element)
+                    ? isSharingSpread(element.expression)
+                    : isSharing(element),
+                )
               : ts.isObjectLiteralExpression(node)
                 ? node.properties.some((property) =>
                     ts.isPropertyAssignment(property)
                       ? isSharing(property.initializer)
                       : ts.isShorthandPropertyAssignment(property)
                         ? isSharing(property.name)
-                        : ts.isSpreadAssignment(property) && isSharing(property.expression),
+                        : ts.isSpreadAssignment(property) && isSharingSpread(property.expression),
                   )
                 : ts.isCallExpression(node)
                   ? ts.isPropertyAccessExpression(node.expression) &&

@@ -14,6 +14,7 @@ import {
   getPlainValues,
   getRankedStrings,
   getValueHash,
+  getValueOrder,
   type Value,
 } from "../../values";
 import {
@@ -258,6 +259,7 @@ const prepareModules = (
         }),
       ),
     };
+    const valueOrder = getValueOrder(valued.values.values());
     const viewTables = isRuntime ? getViewTables(valued) : undefined;
     const definitions = viewTables
       ? createModuleView({ ...valued, viewTables })(
@@ -266,6 +268,7 @@ const prepareModules = (
       : valued.module.definitions;
     return {
       ...valued,
+      valueOrder,
       facts: getFacts(definitions),
       letOwners,
       hasLetInstances: getLetInstanceExpansion(valued.module, () => []) !== undefined,
@@ -289,6 +292,7 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
       levels: prepared.levels?.map((levels) => lazyValue(levels)),
       texts: prepared.texts,
       values: new Map(entries[index].map((entry) => [entry[0], lazyValue(plain[position++])])),
+      valueOrder: prepared.valueOrder,
       facts: getPackedPreparedFacts(prepared.facts),
       hasLetInstances: prepared.hasLetInstances,
       hasRuntimeVariables: prepared.hasRuntimeVariables,

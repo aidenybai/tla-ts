@@ -15,6 +15,12 @@ import {
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
+import {
+  getInstanceDefinitions,
+  getLoweredInstance,
+  getModuleInstance,
+  type LoweredInstance,
+} from "./lowered-instance";
 import { getClockRuns } from "./clock";
 import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
@@ -277,6 +283,10 @@ CheckKept(s, t) ==
 \* Whether a check's call r, from s, changed what existed as it started, where CheckKept can't
 \* show that nothing reads the change.
 IsChanged(s, r) == r.s.written /\ ~CheckKept(s, r.s)
+\* s without RegExp's last match, which no model reads, as ModelCallBuiltin stops there.
+WithoutMatch(s) ==
+  LET ctor == Intrinsic(s, "RegExp") IN
+  IF O(s, ctor).slots.data = Empty THEN s ELSE SetO(s, ctor, [O(s, ctor) EXCEPT !.slots.data = Empty])
 ChangedStop(name) ==
   Assert(FALSE, "tla-ts can't check " \o ShownName(name) \o " as a function that changes nothing: its call changes the program's state")
 \* The kind of a value that a return type's term names: typeof's, but for null's own.
@@ -724,24 +734,55 @@ const filterStaticBlocks = (
   );
 };
 
-const getLoweredSteps = (names: string[], isModule: boolean, loweredText = LOWERED_DEFINITIONS) => {
+const getLoweredSteps = (
+  names: string[],
+  isModule: boolean,
+  instance: LoweredInstance | undefined,
+  loweredText = LOWERED_DEFINITIONS,
+) => {
+  const fields = instance?.fields.map((field) => field.name) ?? [];
+  const bound = names.filter((name) => !fields.includes(name));
+  const getKey = (name: string) => getUnitsOf(instance?.parameters.get(name) ?? name);
+  const isChosen = instance !== undefined && instance.parameters.size > 0;
   const reset = (environment: string) =>
-    `[${environment} EXCEPT ${names.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
+    bound.length === 0
+      ? environment
+      : `[${environment} EXCEPT ${bound.map((name) => `!.b[${getKey(name)}].value = Undefined`).join(", ")}]`;
+  const withoutFields = (state: string, environment: string) =>
+    instance === undefined ? state : `WithoutInstanceFields(${state}, ${environment})`;
+  const getHeld = (name: string, environment: string) =>
+    fields.includes(name)
+      ? `fields[${fields.indexOf(name) + 1}]`
+      : `${environment}.b[${getKey(name)}].value`;
+  const getFields = (state: string, environment: string) =>
+    instance === undefined ? "" : `fields == InstanceFields(InstanceOf(${state}, ${environment})) `;
   const runEnv = isModule ? "ModelRawEnv" : "ModelEnv";
+  const getBase = (state: string, environment: string) =>
+    `CanonicalState([${withoutFields(state, `E(${state}, ${environment})`)} EXCEPT !.envs = HeapSet(@, ${environment}, ${reset(`E(${state}, ${environment})`)}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`;
+  const last = `v${names.length}`;
+  const written = `[${last}.s EXCEPT !.envs = HeapSet(@, ModelEnv, ${bound.length === 0 ? "E(ModelBase, ModelEnv)" : `[E(${last}.s, ModelEnv) EXCEPT ${bound.map((name) => `!.b[${getKey(name)}].value = v${names.indexOf(name) + 1}.v`).join(", ")}]`})]`;
   return [
     loweredText,
-    "ModelRun == ApplyTo(ModelStart, InitialState)",
+    ...(instance === undefined ? [] : getInstanceDefinitions(instance)),
+    ...(isChosen
+      ? ["RECURSIVE ChosenRun(_)", "ModelRun == ChosenRun(InitialState)"]
+      : ["ModelRun == ApplyTo(ModelStart, InitialState)"]),
     ...(isModule
       ? [
           "EntryEnvironment(s) == ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env",
           "ModelRawEnv == EntryEnvironment(ModelRun)",
         ]
       : ["ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec"]),
-    `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ${runEnv}, ${reset(`E(ModelRun, ${runEnv})`)}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
+    `ModelBase == ${getBase("ModelRun", runEnv)}`,
     ...(isModule ? ["ModelEnv == EntryEnvironment(ModelBase)"] : []),
-    `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ${runEnv}).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isModule ? 'ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that another module holds") ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
-    `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN [v${names.length}.s EXCEPT !.envs = HeapSet(@, ModelEnv, [E(v${names.length}.s, ModelEnv) EXCEPT ${names.map((name, index) => `!.b[${getUnitsOf(name)}].value = v${index + 1}.v`).join(", ")}])]`,
-    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnitsOf(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isModule ? '\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that another module holds")' : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, ${getHeld(name, `E(ModelRun, ${runEnv})`)}, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isModule ? 'ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that another module holds") ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN ${instance === undefined ? written : `WithInstanceFields(${bound.length === 0 ? `${last}.s` : written}, E(ModelBase, ModelEnv), <<${fields.map((name) => `v${names.indexOf(name) + 1}.v`).join(", ")}>>)`}`,
+    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isModule ? '\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that another module holds")' : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, ${withoutFields("s", "env")}, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    ...(isChosen
+      ? [
+          `ChosenModel(s) ==\n  LET env == ${isModule ? "EntryEnvironment(s)" : "E(s, ModelEnv)"}\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ${getBase("s", isModule ? "EntryEnvironment(s)" : "ModelEnv")} # ModelBase THEN LowerStop("what a constructor's arguments change outside the class's fields")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+        ]
+      : []),
     "StepEnd(s) == LowerModel(s)",
     "StartState(s) == ModelStart(s)",
   ];
@@ -797,7 +838,7 @@ type CheckKind =
   | "AssumedOf";
 
 const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
-  const changed = String.raw`IF n.w /\ n.m # a[1] THEN {n.m} ELSE {}`;
+  const changed = String.raw`IF ~n.w THEN {} ELSE IF n.m = a[1] THEN ${operator}(a) ELSE {n.m}`;
   const settled = (rest: string) =>
     `IF n.v = False THEN Assert(FALSE, UnsettledText(${name})) ELSE ${rest}`;
   const outcomes: Record<CheckKind, string> = {
@@ -810,7 +851,7 @@ const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
     SettledStepOf: settled(changed),
     AwaitedSettledOf: `${operator}(a)`,
     AwaitedSettledStepOf: `${operator}(a)`,
-    AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1], returned |-> ""]`,
+    AssumedOf: String.raw`IF n.w /\ n.m = a[1] THEN ${operator}(a) ELSE [thrown |-> <<>>, changed |-> n.w, returned |-> ""]`,
   };
   return outcomes[kind];
 };
@@ -969,6 +1010,8 @@ interface ModelOptions {
   isClassKept?: boolean;
 }
 
+const STATELESS_GLOBALS = new Set(["console", "structuredClone", "atob", "btoa"]);
+
 const planModel = (
   written: string,
   fileName: string,
@@ -1024,11 +1067,16 @@ const planModel = (
     isModuleFormat &&
     (hasTopLevelAwait(file) ||
       findTimerValue(file) !== undefined ||
-      hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+      hostGlobals.some(
+        (name) => name !== "process" && !STATELESS_GLOBALS.has(name) && identifiers.has(name),
+      ) ||
       isReadingImportMeta(file));
-  const isModuleFile = moduleReasons.length > 0 || isHostModule;
-  const isImportingOnly =
-    moduleReasons.length > 0 &&
+  const isModuleFile =
+    moduleReasons.length > 0 ||
+    isHostModule ||
+    (isModuleFormat && [...STATELESS_GLOBALS].some((name) => identifiers.has(name)));
+  const isPlainModule =
+    isModuleFile &&
     moduleReasons.every((statement) => ts.isImportDeclaration(statement)) &&
     !isHostModule;
   const today = frameModel(source, fileName, {
@@ -2176,11 +2224,34 @@ const planModel = (
       : [],
   );
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
-  const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const isLowerableModule =
-    isImportingOnly &&
+    isPlainModule &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
+  const instance = builtInstances.length === 0 ? getModuleInstance(file) : builtInstances[0];
+  const loweredInstance =
+    instance !== undefined &&
+    builtInstances.length <= 1 &&
+    choices.every((choice) =>
+      instance.parameters.some(
+        (parameter) => parameter.binding === (bindings.get(choice.name) ?? choice.name),
+      ),
+    ) &&
+    config.actionConstraints.length === 0 &&
+    config.properties.length === 0 &&
+    config.view === undefined
+      ? getLoweredInstance(file, instance)
+      : undefined;
+  const loweredFile = loweredInstance?.file ?? file;
+  const isRenamed = today.variables.some((stateVariable) => {
+    const binding = bindings.get(stateVariable.name);
+    return (
+      binding !== undefined &&
+      (loweredInstance === undefined ||
+        (binding !== loweredInstance.binding &&
+          ![...loweredInstance.parameters.values()].includes(binding)))
+    );
+  });
   const lowerable =
     (isModule && !isLowerableModule) ||
     isCommonJs ||
@@ -2190,9 +2261,9 @@ const planModel = (
     isDriven ||
     today.prevConstBindings.length > 0
       ? undefined
-      : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
+      : getLoweredBindings(loweredFile, new Set(choices.map((choice) => choice.name)));
   const lowered =
-    lowerable !== undefined && isModule && createNativeUnits(file, system).isChangingImport()
+    lowerable !== undefined && isModule && createNativeUnits(loweredFile, system).isChangingImport()
       ? undefined
       : lowerable;
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
@@ -2247,7 +2318,7 @@ const planModel = (
     return false;
   });
   const eligibleSymmetric =
-    lowered === undefined
+    lowered === undefined || loweredInstance !== undefined
       ? today.symmetric.filter((type) => type.explicit === true)
       : today.symmetric;
   const canUseTlcSymmetry =
@@ -2278,7 +2349,9 @@ const planModel = (
   const native =
     lowered === undefined || useTlcSymmetry
       ? undefined
-      : getNativeFunctions(file, lowered, system, { isLoopNative: options.isLoopNative ?? true });
+      : getNativeFunctions(loweredFile, lowered, system, {
+          isLoopNative: options.isLoopNative ?? true,
+        });
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
     return definitions.has(term)
@@ -2327,16 +2400,24 @@ const planModel = (
     );
     return `<<${values.join(", ")}>>${isSpread ? ` \\o e${total}.args` : ""}`;
   };
+  const getNativeName = (name: string) => {
+    const method = today.methods.get(bindings.get(name) ?? "");
+    return method === undefined ? name : loweredInstance?.methods.get(method.name);
+  };
   const getNativeCall = (
     name: string,
     model: string,
     values: (index: number) => string,
     argumentsOf = name,
+    isStep = false,
   ) => {
+    const nativeName = getNativeName(name);
     const operator =
-      hasRest(argumentsOf) || today.callSites.has(argumentsOf)
+      hasRest(argumentsOf) || today.callSites.has(argumentsOf) || nativeName === undefined
         ? undefined
-        : native?.getOperator(name);
+        : isStep
+          ? native?.getStepOperator(nativeName)
+          : native?.getOperator(nativeName);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
     const args = parameters.map((_value, index) => {
       const guard = guardChoices.get(argumentsOf)?.get(index);
@@ -2504,7 +2585,7 @@ const planModel = (
       );
       continue;
     }
-    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`);
+    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`, action, true);
     const run =
       nativeCall === undefined
         ? step
@@ -3081,6 +3162,7 @@ const planModel = (
   const settle = isDriven
     ? `ModelRethrow(s) == LET g == GetValue(s, Val(ResolveBinding(s, ModelContext(s), ${getUnitsOf(DRIVER.rethrow)}, TRUE))) IN IF IsAbrupt(g) THEN g ELSE Call(g.s, Val(g), Undefined, <<>>) ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE LET e == ModelRethrow(t.s) IN IF IsAbrupt(e) THEN e ELSE [e EXCEPT !.c = r.c]`
     : "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
+  const isChosenAtLoad = lowered === undefined || loweredInstance !== undefined;
   const isChoiceLowered = !useTlcSymmetry && choose.every((choice) => choice.lowered !== undefined);
   const loweredInitialSteps = [
     `InitialModel(a) ==\n  LET s0 == ModelBase${choose
@@ -3126,6 +3208,8 @@ const planModel = (
       return `LET e${index + 1} == Get(s, Intrinsic(s, "GlobalObject"), Str(${getUnitsOf(instance.thrown)}))\n         ${thrown} == ThrowValue(s, Val(e${index + 1}))\n     IN IF ~IsAbrupt(e${index + 1}) /\\ Val(e${index + 1}) # Undefined THEN IF ${isStrict ? "TRUE" : `IsFault(${thrown}, {${documented.join(", ")}})`} THEN {[fault |-> [text |-> ${thrownText}(${thrown}), shown |-> ${JSON.stringify(`${shown} throws: `)} \\o ${thrownText}(${thrown}), call |-> [function |-> ${JSON.stringify(shown)}, arguments |-> ${chosen.length === 0 ? "<<>>" : chosen.join(" \\o ")}]]]} ELSE {}\n     ELSE `;
     })
     .join("")}{}`;
+  const isLoadingInstance =
+    lowered !== undefined && loweredInstance !== undefined && choose.length > 0;
   const initialSet = [
     // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
     thrownInstances.length === 0
@@ -3133,9 +3217,8 @@ const planModel = (
       : 'InitialOutcomes == ApplyTo(InitialStates, InitialState)\nConstructedFaults == {o \\in InitialOutcomes : "fault" \\in DOMAIN o}\nInitialSet == InitialOutcomes \\ ConstructedFaults',
     `Init == ${variable} \\in InitialSet${idleInit}`,
   ];
-  const initialSteps = [
-    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {StepEnd(s)}`,
-    `InitialChoice(a) ==\n  LET s0 == a[1]${choose
+  const getLoadedChoice = () =>
+    `LET s0 == a[1]${choose
       .map(
         (choice, index) =>
           `\n      c${index + 1} == ${choice.converter}(${index === 0 ? "s0" : `c${index}.s`}, a[${index + 2}])`,
@@ -3144,8 +3227,18 @@ const planModel = (
       choose.length === 0
         ? "\n      runs == ModelLoads(s0)"
         : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      runs == ModelLoads(g.s)`
-    }\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
+    }`;
+  const initialSteps = [
+    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel" : "StepEnd"}(s)}`,
+    `InitialChoice(a) ==\n  ${getLoadedChoice()}\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
+    ...(isLoadingInstance
+      ? [
+          `LoadChosen(a) ==\n  ${getLoadedChoice()}\n  IN runs`,
+          `ChosenArguments == {<<${choose.map((choice) => choice.bound).join(", ")}>> : ${choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
+          `ChosenRun(s) == IF \\A arguments \\in ChosenArguments : \\A run \\in ApplyTo(LoadChosen, <<s>> \\o arguments) : IsExiting(run) THEN LowerStop("a class whose every constructor call throws") ELSE CHOOSE run \\in ApplyTo(LoadChosen, <<s>> \\o CHOOSE arguments \\in ChosenArguments : \\E run \\in ApplyTo(LoadChosen, <<s>> \\o arguments) : ~IsExiting(run)) : ~IsExiting(run)`,
+        ]
+      : []),
     ...initialSet,
   ];
   const mounts = [...today.components].map((name) => {
@@ -3169,7 +3262,7 @@ const planModel = (
     const events = define(
       "Events",
       (operatorName) =>
-        `${operatorName}(m) == LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>)) IN Range(Shown(r.s, Val(r), 0))`,
+        `${operatorName}(m) ==\n  LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>))\n      events == Range(Shown(r.s, Val(r), 0))\n  IN IF \\E x \\in events : x[1] = "stop" THEN Assert(FALSE, "tla-ts can't choose the values a user enters in an input of type " \\o (CHOOSE x \\in events : x[1] = "stop")[3])\n     ELSE events`,
     );
     const fire = define(
       "Fire",
@@ -3232,7 +3325,7 @@ const planModel = (
           "ModuleRuns == ModelStartState.objs.size > 0",
           "ASSUME ModuleRuns",
         ]
-      : lowered !== undefined
+      : lowered !== undefined && !isLoadingInstance
         ? [...loweredInitialSteps, ...initialSet]
         : isMounting
           ? [
@@ -3345,7 +3438,7 @@ const planModel = (
             )
           : [],
   );
-  const replaced = (lowered === undefined ? choose : [])
+  const replaced = (isChosenAtLoad ? choose : [])
     .map((choice, index) => {
       const declaration = declarations.find(
         (candidate) =>
@@ -3378,13 +3471,13 @@ const planModel = (
   const augmented = [
     replaced,
     ...appended,
-    ...(choose.length === 0 || lowered !== undefined ? [] : [`delete globalThis.${INITIAL};`]),
+    ...(choose.length === 0 || !isChosenAtLoad ? [] : [`delete globalThis.${INITIAL};`]),
     "",
   ].join("\n");
   const endlessEvents = getFreeName("EndlessEvents");
   if (isMounting) {
     steps.push(
-      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
+      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events${actions.length === 0 ? "" : `, counting calls of ${actions.map((action) => getShownName(action[0])).join(", ")}`}. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
     );
   }
   if (today.endlessCount !== undefined) {
@@ -3474,12 +3567,12 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            "StepEnd(s) == ClockStepEnd(CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
+            "StepEnd(s) == ClockStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, isModule, "").slice(1),
+            ...getLoweredSteps(lowered, isModule, loweredInstance, "").slice(1),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ];
@@ -3511,7 +3604,7 @@ const planModel = (
         ? loweredTail
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, isModule, filteredLowered),
+            ...getLoweredSteps(lowered, isModule, loweredInstance, filteredLowered),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),

@@ -2,7 +2,7 @@ import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError, TlaInvariantError } from "./errors";
 import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
-import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
+import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import {
   createStepEngineOperators,
@@ -961,6 +961,9 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         const key = getField(args[1], FIELDS.value);
         return key === undefined ? undefined : getProperty(nc, args[0], key);
       }
+      const keyType = getType(args[1]);
+      if (type === "lmap" && keyType === "lkey") return undefined;
+      if (type === "lobject" && keyType === "number") return undefined;
       return type === undefined || getType(args[1]) === undefined ? undefined : nc.bailVal;
     }),
     defineValues("LRead", 3, (args) => {
@@ -1041,6 +1044,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const values = getField(args[0], FIELDS.vals);
       if (!isFunctionValue(values)) return undefined;
       if (hasKey(values, args[1])) return setProperty(args[0], args[1], args[2]);
+      if (isArrayIndexUnitsValue(args[1]) !== false) return undefined;
       const keys = getList(getField(args[0], FIELDS.keys));
       if (keys === undefined) return undefined;
       const added = createKeyedFunction([args[1]], [args[2]]);
@@ -1233,6 +1237,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineValues("LSpreadElems", 1, (args) => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
+      if (type === "lmap") return undefined;
       if (type !== "larray" && type !== "lset") return nc.bailTupleVal;
       const elems = getField(args[0], FIELDS.elems);
       const list = getList(elems);
@@ -1247,6 +1252,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineValues("LSpreadElemsOwned", 1, (args) => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
+      if (type === "lmap") return undefined;
       if (type !== "larray" && type !== "lset") return nc.bailTupleVal;
       const elems = getField(args[0], FIELDS.elems);
       return getList(elems) === undefined ? undefined : elems;
