@@ -1772,7 +1772,7 @@ const createEnumerator = (
   let count = 0;
   while (elements.next()) count++;
   if (node !== undefined) coverage.secondary[node] += count;
-  return createListEnumerator(coverage, node, operation ? size : count);
+  return createListEnumerator(coverage, node, size);
 };
 
 // TLC's isSubsetEq draws elements until one isn't a member, or once past the end.
