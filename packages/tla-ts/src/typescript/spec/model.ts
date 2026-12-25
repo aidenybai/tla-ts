@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
-import { TlaTypeScriptError } from "../../errors";
+import { TlaTakenNameError, TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
 import {
@@ -34,7 +34,7 @@ import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
-import { compileToJsTla, createParseProgram, type JsTlaSpec } from "./compile";
+import { compileToJsTla, createParseProgram, getOutcome, type JsTlaSpec } from "./compile";
 import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
@@ -853,7 +853,7 @@ const getLoweredSteps = (
     `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isShared ? `\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that ${holder} holds")` : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, ${withoutFields("s", "env")}, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     ...(isChosen
       ? [
-          `ChosenModel(s) ==\n  LET env == ${isModule ? "EntryEnvironment(s)" : "E(s, ModelEnv)"}\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ${getBase("s", isModule ? "EntryEnvironment(s)" : "ModelEnv")} # ModelBase THEN LowerStop("what a constructor's arguments change outside the class's fields")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+          `ChosenModel(s) ==\n  LET env == E(s, ${isModule ? "EntryEnvironment(s)" : "ModelEnv"})\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ${getBase("s", isModule ? "EntryEnvironment(s)" : "ModelEnv")} # ModelBase THEN LowerStop("what a constructor's arguments change outside the class's fields")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
         ]
       : []),
     `StepEnd(s) == LowerModel(${withoutMatch("s")})`,
@@ -1095,6 +1095,8 @@ interface ModelOptions {
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
   compiledText?: string;
+  /** The names that the spec takes for its own operators and variables, so no export gets one. */
+  takenNames?: ReadonlySet<string>;
   /** Disable symmetry reduction (used internally when exploring abstract specs for @refines). */
   isSymmetric?: boolean;
   /** Active @refines resolution stack to prevent cycles. */
@@ -1187,7 +1189,10 @@ const planModel = (
     !isHostModule;
   const today = frameModel(source, fileName, {
     library: options.library,
-    reserved: runtime.names,
+    reserved:
+      options.takenNames === undefined
+        ? runtime.names
+        : new Set([...runtime.names, ...options.takenNames]),
     setBound: options.setBound,
     localNames: LOCAL_NAMES,
     system,
@@ -3939,7 +3944,7 @@ export const compileModelToJsTla = (
   const system = options.system ?? getHostSystem();
   const plan = planModel(source, fileName, runtime, { ...options, system });
   if (plan.isScript) return plan;
-  return plan.finish(
+  const compiled = getOutcome(() =>
     compileToJsTla(plan.code, fileName, runtime, {
       isModule: plan.isModule,
       releaseParsedFiles: options.releaseParsedFiles,
@@ -3959,4 +3964,13 @@ export const compileModelToJsTla = (
       system,
     }),
   );
+  if ("value" in compiled) return plan.finish(compiled.value);
+  const takenNames = options.takenNames ?? new Set<string>();
+  if (!(compiled.error instanceof TlaTakenNameError) || takenNames.has(compiled.error.taken)) {
+    throw compiled.error;
+  }
+  return compileModelToJsTla(source, fileName, runtime, {
+    ...options,
+    takenNames: new Set([...takenNames, compiled.error.taken]),
+  });
 };

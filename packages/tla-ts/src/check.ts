@@ -1001,12 +1001,8 @@ const searchStates = (
           callStack.isFrozen = true;
           callStack.fingerprint = fingerprint;
         }
-        if (!viewTracing.callStack.isFrozen) {
-          // TLC's TLCStateMut#fingerPrint fails as it sorts the values a symmetry permuted, and a value a permutation moved has no source.
-          if (search.isSymmetric && error instanceof TlaEvaluationError) {
-            throw traceFingerprintFailure(error, getViewTracedState, state, callStack, coverage);
-          }
-          fingerprintReplayed(state, search.getTlcOrder(), callStack);
+        if (!viewTracing.callStack.isFrozen && error instanceof TlaEvaluationError) {
+          throw traceFingerprintFailure(error, getViewTracedState, state, callStack, coverage);
         }
         throw error;
       }

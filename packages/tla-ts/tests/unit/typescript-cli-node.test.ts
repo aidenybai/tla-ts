@@ -425,6 +425,15 @@ describe("the CLI with TypeScript files", () => {
           "package.json": '{ "type": "module" }\n',
         },
       ],
+      [
+        "a file that a project with erasableSyntaxOnly only imports",
+        {
+          "a.ts": source,
+          "b.ts": 'import "./a.js";\n',
+          "tsconfig.json":
+            '{ "compilerOptions": { "module": "nodenext", "erasableSyntaxOnly": true }, "files": ["b.ts"] }\n',
+        },
+      ],
       ["a module keyword, which a project keeps", { "a.ts": "module M { export type T = 1; }\n" }],
       ["syntax that is invalid", { "a.ts": "class C { m(public a: number) {} }\n" }],
     ])("leaves the note out for %s", (_name, files) => {
