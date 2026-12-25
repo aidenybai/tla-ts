@@ -212,6 +212,62 @@ it("reads in Init a register that ASSUME sets, as model checking does", () => {
   expect(messages.at(-1)).toBe("3 states generated, 2 distinct states found.");
 });
 
+it("evaluates the VIEW at each state's level before it prints the state of a violated invariant, as TLC does", () => {
+  const lines: string[] = [];
+  checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nView == <<x, PrintT(<<x, TLCGet("level")>>)>>\nInv == x < 2\n====',
+    config: "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+    maxDepth: 4,
+    onPrint: (text) => lines.push(text),
+    onOutput: (output) => {
+      if (output.kind === "state") lines.push(`State ${output.number}`);
+    },
+  });
+  expect(lines.slice(-6)).toEqual([
+    "<<0, 1>>",
+    "State 1",
+    "<<1, 2>>",
+    "State 2",
+    "<<2, 3>>",
+    "State 3",
+  ]);
+});
+
+it("evaluates the VIEW of the last expanded state before it replays the expansion for the nested expressions, as TLC's DFIDModelChecker does", () => {
+  const lines: string[] = [];
+  checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nView == <<x, PrintT(<<x, TLCGet("level")>>)>>\nInv == x < 2 \\/ 1 \\div 0 = 1\n====',
+    config: "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+    maxDepth: 4,
+    onPrint: (text) => lines.push(text),
+    onOutput: (output) => {
+      if (output.kind === "state") lines.push(`State ${output.number}`);
+    },
+  });
+  expect(lines.slice(lines.indexOf("State 3"))).toEqual(["State 3", "<<1, 2>>", "<<2, 3>>"]);
+});
+
+it("expands a set each time TLC formats a state of a violated invariant", () => {
+  const reports: (string | undefined)[] = [];
+  checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1, 2}\nNext == x' = x + 1 /\\ y' = y\nView == <<x, {e \\in y : TRUE}>>\nInv == x < 2\n====",
+    config: "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+    maxDepth: 4,
+    coverage: 1,
+    onOutput: (output) => {
+      if (output.kind !== "coverage") return;
+      const expression = output.coverage.relations
+        .flatMap((relation) => relation.expressions)
+        .find((item) => item.location.startsWith("line 4, col 22 to"));
+      reports.push(expression && `${expression.location}: ${expression.count}:${expression.cost}`);
+    },
+  });
+  expect(reports.at(-1)).toBe("line 4, col 22 to line 4, col 34 of module M: 1:24");
+});
+
 it("splits the next-state relation before it checks the assumptions, as TLC's Tool does", () => {
   const prints: string[] = [];
   checkDepthFirst({
