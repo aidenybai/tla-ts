@@ -31,6 +31,7 @@ import {
   Overflow,
   type Origin,
   type Shape,
+  type Held,
 } from "./shapes";
 import { createSnapshots } from "./snapshots";
 import {
@@ -575,7 +576,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     };
 
     const getChanges = (opened: readonly Opened[]): Change[] => {
-      const held: JsObject[] = [];
       const changed = heap.getChanges();
 
       const getChange = (cell: Cell, before: Stored, after: Stored): Change[] => {
@@ -585,10 +585,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           isSame(after, known === undefined ? before : known.value) &&
           choices.every((choice) => shapes.isKept(choice))
         ) {
-          for (const choice of choices) snapshots.listObjects(choice, held);
           return [];
         }
-        const value = shapes.settle(after, getOrigin(cell), held);
+        const value = shapes.settle(after, getOrigin(cell));
         return known?.value instanceof Choice &&
           value instanceof Choice &&
           value.member?.text === known.value.member?.text
@@ -603,7 +602,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (isWhole(object)) {
           const cell: Cell = { kind: "contents", object };
           const member = copyWhole(object);
-          snapshots.listContents(object, held);
           const known = opened.find((inner) => isSameCell(inner.cell, cell))?.value;
           if (known instanceof Choice && known.member?.text === member.text) continue;
           changes.push({ cell, value: shapes.createKnownChoice(member) });
@@ -619,7 +617,23 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           }
         }
       }
-      if (new Set(held).size < held.length) {
+      const held: Held = { whole: [], records: [] };
+      for (const binding of changed.bindings.keys()) {
+        shapes.listHeld(binding.value, getOrigin({ kind: "binding", binding }), held);
+      }
+      for (const object of changed.objects.keys()) {
+        if (isWhole(object)) {
+          snapshots.listContents(object, held.whole);
+          continue;
+        }
+        for (const [key, property] of object.properties) {
+          if (property.kind === "data") {
+            shapes.listHeld(property.value, getOrigin({ kind: "property", object, key }), held);
+          }
+        }
+      }
+      const whole = new Set(held.whole);
+      if (whole.size < held.whole.length || held.records.some((record) => whole.has(record))) {
         throw heap.refuse(
           "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
         );
