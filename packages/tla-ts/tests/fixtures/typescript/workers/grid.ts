@@ -10,7 +10,7 @@ let label = "start";
 
 const mix = (seed: number) => {
   let total = 0;
-  for (let round = 0; round < 150; round++) total = (total * 31 + seed + round) % 1009;
+  for (const round of Array(150).keys()) total = (total * 31 + seed + round) % 1009;
   return total;
 };
 

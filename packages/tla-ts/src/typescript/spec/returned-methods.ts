@@ -1,6 +1,5 @@
 import ts from "@typescript/typescript6";
-import { skipCasts } from "../context";
-import { getReturned } from "./react";
+import { getReturned, skipCasts } from "../context";
 
 const isCreated = (expression: ts.Expression) =>
   ts.isObjectLiteralExpression(expression) ||
