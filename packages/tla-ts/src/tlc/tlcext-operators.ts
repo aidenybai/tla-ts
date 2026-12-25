@@ -413,6 +413,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
     },
     defineOperator("TLCFP", 1, (args) => {
       const value = getValue(args, 0, "TLCFP");
+      normalizeDeeply(value);
       checkFingerprint(value);
       return Number(BigInt.asIntN(32, getTlcFingerprint([value])));
     }),

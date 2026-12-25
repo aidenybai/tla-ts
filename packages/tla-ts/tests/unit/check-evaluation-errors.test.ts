@@ -4328,6 +4328,19 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ['[{} -> {1, "a"}]', 'string "a" with non-string:\n1'],
+    ['[{1, "a"} -> {}]', 'string "a" with non-string:\n1'],
+    ['{1, "a"} \\X {}', 'string "a" with non-string:\n1'],
+    ['[f : {1, "a"}, g : {}]', 'string "a" with non-string:\n1'],
+    ['SUBSET {{2, "b"}, {1, "a"}}', 'string "b" with non-string:\n2'],
+  ])("sorts every set in %s before TLCFP fingerprints it, like TLC", async (set, comparison) => {
+    const result = await checkModule(`T == INSTANCE TLCExt\nASSUME T!TLCFP(${set}) = 0`);
+    expect(result.violation?.message).toBe(
+      `Attempted to apply the operator overridden by the Java method\npublic static synchronized tlc2.value.impl.IntValue tlc2.module.TLCExt.tlcFingerprint(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare ${comparison}`,
+    );
+  });
+
+  it.each([
     ["1.7.4" as const, "Append(v, s)"],
     [undefined, "Append(s, v)"],
   ])("words a failed Append like TLC %s", async (version, form) => {
