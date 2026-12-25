@@ -808,6 +808,7 @@ const logoFiles = (): Plugin => ({
 });
 
 const SHELL_ROUTES = [DOCS_ROUTE, BUGS_ROUTE];
+const STATIC_ROUTES = ["/font"];
 const ROUTES = ["/playground", "/blog", "/blog/cyber", ...SHELL_ROUTES];
 const CHAPTER_ROUTES = [
   ...DOCS_SLUGS.slice(1).map(getDocsRoute),
@@ -883,7 +884,7 @@ const pages = (): Plugin => ({
     this.emitFile({
       type: "asset",
       fileName: "sitemap.xml",
-      source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", ...ROUTES, ...CHAPTER_ROUTES].map((route) => `  <url><loc>${ORIGIN}${route}</loc></url>`).join("\n")}\n</urlset>\n`,
+      source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", ...ROUTES, ...STATIC_ROUTES, ...CHAPTER_ROUTES].map((route) => `  <url><loc>${ORIGIN}${route}</loc></url>`).join("\n")}\n</urlset>\n`,
     });
   },
   configureServer(server) {
@@ -899,7 +900,8 @@ const pages = (): Plugin => ({
     });
     server.middlewares.use((request, _response, next) => {
       const route = request.url?.replace(/\/$/, "");
-      if (route !== undefined && ROUTES.includes(route)) request.url = `${route}.html`;
+      if (route !== undefined && [...ROUTES, ...STATIC_ROUTES].includes(route))
+        request.url = `${route}.html`;
       if (route !== undefined && CHAPTER_ROUTES.includes(route))
         request.url = `${getShellRoute(route)}.html`;
       next();
