@@ -107,11 +107,7 @@ export const usePlaygroundState = () => {
           }),
     [tlaLines, compilation, isSkeleton, outline, foldLineMarks, openFolds, pinnedLines],
   );
-  const tlaTokens = useTlaTokens(
-    tlaLines,
-    isSkeleton ? outline.tokens : compiler.tlaTokens,
-    outputRows,
-  );
+  const tlaTokens = useTlaTokens(tlaLines, compiler.tlaTokens ?? outline.tokens, outputRows);
   const isRunning = runner.state === "running";
   const isRunnable =
     !isRunning && compilation !== undefined && !compiler.isCompiling && !compiler.error;

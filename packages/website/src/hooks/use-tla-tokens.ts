@@ -7,7 +7,7 @@ const NO_STYLE = {};
 
 export const useTlaTokens = (
   lines: string[],
-  ready: Record<number, Token[]> | undefined,
+  ready: Record<number, Token[]>,
   rows: OutputRow[],
 ) => {
   const [highlight, setHighlight] = useState<Awaited<ReturnType<typeof createHighlighter>>>();
@@ -30,7 +30,7 @@ export const useTlaTokens = (
   const getTokens = useMemo(
     () =>
       (number: number): Token[] =>
-        ready?.[number] ??
+        ready[number] ??
         highlight?.(lines[number - 1], "tlaplus").lines[0] ?? [
           { content: lines[number - 1], style: NO_STYLE },
         ],
