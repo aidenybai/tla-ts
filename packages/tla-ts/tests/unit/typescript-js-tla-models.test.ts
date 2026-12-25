@@ -9044,6 +9044,7 @@ export const small = () => count < 2;
       const list: Item[] = [{ count: 0 }];
       const ids = ["x7"];
       const byId = new Map([["x7", { count: 0 }]]);
+      const costs = new Map<Item, number>([[{ count: 0 }, 5]]);
       const write = (id: string) => { const item = byId.get(id); if (item !== undefined) item.count = 1; };
     `;
 
@@ -9083,6 +9084,17 @@ export const small = () => count < 2;
         step: "(id: string) => { if (!ids.includes(id)) return false; write(id); return true; }",
         holder: "[...byId.values()]",
         argument: "ids[0]",
+      },
+      {
+        shape: "a Map with objects as keys",
+        step: "(item: Item) => { if (costs.has(item)) item.count = 1; }",
+        holder: "[...costs.keys()]",
+      },
+      {
+        shape: "a Map with ids as keys",
+        step: "(id: string) => { if (!byId.has(id)) return; write(id); }",
+        holder: "[...byId.values()]",
+        argument: "[...byId.keys()][0]",
       },
     ])("agrees with Node on $shape", async (example) => {
       const isBelow = (limit: number) =>
