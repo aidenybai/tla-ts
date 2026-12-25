@@ -1,4 +1,4 @@
-import { advancePermutation } from "./permutation";
+import { advancePermutation, countOrbitPermutations, getOrbits } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
 
@@ -1228,27 +1228,14 @@ const permuteTies = (sums: Int32Array, order: Int32Array, starts: Int32Array) =>
 export const getFullOrbits = (preimages: Int32Array[]): Orbits | undefined => {
   if (preimages.length < MINIMUM_SORTED_IMAGES) return undefined;
   const moved = preimages[0];
-  const roots = Int32Array.from({ length: Math.max(0, ...moved) + 1 }, (_value, atom) => atom);
-  const findRoot = (atom: number): number =>
-    roots[atom] === atom ? atom : (roots[atom] = findRoot(roots[atom]));
-  for (const preimage of preimages) {
-    for (let position = 0; position < preimage.length; position++) {
-      const atom = preimage[position];
-      roots[findRoot(atom)] = findRoot(moved[position]);
-    }
-  }
-  const orbits = [...Map.groupBy(moved.keys(), (position) => findRoot(moved[position])).values()];
+  const orbits = getOrbits(moved, preimages);
   const positions = orbits.flat();
   const starts = new Int32Array(orbits.length + 1);
   for (let index = 0; index < orbits.length; index++) {
     const orbit = orbits[index];
     starts[index + 1] = starts[index] + orbit.length;
   }
-  const count = orbits.reduce(
-    (product, orbit) =>
-      orbit.reduce((factorial, _value, index) => factorial * (index + 1), product),
-    1,
-  );
+  const count = countOrbitPermutations(orbits);
   if (count !== preimages.length) return undefined;
   const images = new Int32Array(count).fill(-1);
   for (let image = 0; image < preimages.length; image++) {
