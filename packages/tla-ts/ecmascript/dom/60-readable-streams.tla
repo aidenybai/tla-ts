@@ -44,6 +44,7 @@ StreamRun(s, algorithm, args) ==
     [] algorithm.kind = "fs" -> FsRun(s, algorithm, args)
     [] algorithm.kind = "port" -> StreamPortRun(s, algorithm, args)
     [] algorithm.kind = "markup" -> InsertionRun(s, algorithm, args)
+    [] algorithm.kind = "feed" -> FeedRun(s, algorithm, args)
     [] algorithm.kind = "parts" -> StreamResolved(IF algorithm.op = "cancel" THEN NetGone(s, Slots(s, algorithm.cell).rest) ELSE s, Undefined)
     [] algorithm.kind = "duct" -> StreamResolved(DuctTell(s, algorithm.cell, "from", [step |-> IF algorithm.op = "pull" THEN "read" ELSE "shut"]), Undefined)
     [] algorithm.kind = "bytes" -> IF algorithm.op = "pull" THEN StreamGiveBytes(s, algorithm.cell) ELSE StreamResolved(s, Undefined)

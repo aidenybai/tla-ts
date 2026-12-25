@@ -50,9 +50,9 @@ CaptureListTracks(s, element, kind, entries) ==
       Lose(t, track) == MediaTask(MediaPut(t, element, kind :> SelectSeq(MediaOf(t, element)[kind], LAMBDA one : one # track)), element, [step |-> "event", target |-> Val(list), type |-> N("removetrack"), track |-> track])
   IN IF gone = <<>> /\ fresh = <<>> THEN s ELSE MediaTracks(WebFold(Lose, list.s, gone), element, kind, fresh)
 \* The picture that an element with a stream shows: a track that is disabled or muted is black.
-CapturePicture(s, element) ==
-  LET shown == CaptureShown(s, CaptureLive(s, MediaOf(s, element).provider, "video"))
-      slots == O(s, shown.track).slots
+CapturePicture(s, element) == CapturePictured(s, CaptureShown(s, CaptureLive(s, MediaOf(s, element).provider, "video")))
+CapturePictured(s, shown) ==
+  LET slots == O(s, shown.track).slots
       image == O(s, slots.source).slots.image
       black == CanvasImage(shown.width, shown.height, [CanvasPlain EXCEPT !.isOpaque = TRUE])
       own == CanvasImage(shown.width, shown.height, CanvasPlain)
@@ -114,6 +114,13 @@ HTMLCanvasElement_captureStream(s, this, a) ==
      ELSE Ok(IF isFresh THEN CaptureDrawn(s1, this) ELSE s1, stream.v)
 CaptureDrawn(s, canvas) ==
   IF WebSlotOr(s, canvas, "captures", <<>>) = <<>> \/ WebFlag(s, canvas, "isPaintDue") THEN s ELSE CaptureTask(SetSlots(s, canvas, [isPaintDue |-> TRUE]), [step |-> "paint", canvas |-> canvas])
+\* Gives the tracks of a source whose frames have another size now their settings.
+CaptureFitted(s, source) ==
+  LET Fit(t, track) ==
+        LET chosen == CaptureSelect(O(t, source).slots, O(t, track).slots.constraints).settings
+            free == CaptureSelect(O(t, source).slots, <<>>).settings
+        IN CaptureTold(SetSlots(t, track, [settings |-> IF chosen = Absent THEN free ELSE chosen]), track)
+  IN WebFold(Fit, s, O(s, source).slots.tracks)
 CapturePainted(s, canvas) ==
   LET own == CanvasOf(s, canvas)
       now == WebState(s).time
@@ -123,12 +130,8 @@ CapturePainted(s, canvas) ==
             isDue == IF ~isTimed THEN TRUE ELSE slots.isAsked \/ (NumLess(PosZero, slots.rate) /\ ~NumLess(NumMul(NumFromInt(now - slots.askedAt), slots.rate), NumFromInt(1000)))
             rate == IF ~isTimed THEN NumFromInt(60) ELSE IF NumIsZero(slots.rate) THEN NumFromInt(60) ELSE slots.rate
             s1 == SetSlots(t, source, [image |-> own.image, count |-> slots.count + 1, isAsked |-> FALSE, askedAt |-> now, modes |-> <<<<own.image.width, own.image.height, rate>>>>])
-            Fit(u, track) ==
-              LET chosen == CaptureSelect(O(u, source).slots, O(u, track).slots.constraints).settings
-                  free == CaptureSelect(O(u, source).slots, <<>>).settings
-              IN CaptureTold(SetSlots(u, track, [settings |-> IF chosen = Absent THEN free ELSE chosen]), track)
         IN IF slots.isStopped THEN t ELSE IF ~own.isClean THEN IF slots.isMuted THEN t ELSE CaptureMuteAll(t, source, TRUE)
-           ELSE IF ~isDue \/ own.image.width = 0 \/ own.image.height = 0 THEN t ELSE WebFold(Fit, s1, slots.tracks)
+           ELSE IF ~isDue \/ own.image.width = 0 \/ own.image.height = 0 THEN t ELSE FeedPlain(CaptureFitted(s1, source), source)
   IN WebFold(Give, SetSlots(s, canvas, [isPaintDue |-> FALSE]), O(s, canvas).slots.captures)
 CanvasCaptureMediaStreamTrack_get_canvas(s, this) == Ok(s, O(s, O(s, this).slots.source).slots.owner)
 CanvasCaptureMediaStreamTrack_requestFrame(s, this, a) == Ok(SetSlots(s, O(s, this).slots.source, [isAsked |-> TRUE]), Undefined)

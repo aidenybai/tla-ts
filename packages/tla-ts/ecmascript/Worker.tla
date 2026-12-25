@@ -1428,7 +1428,11 @@ WebLayoutWorkletGlobalScopeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"LayoutWorkletGlobalScope", m>>)
 WebMediaStreamTrackProcessorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"MediaStreamTrackProcessor", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaStreamTrackProcessor", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "MediaStreamTrackProcessorInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrackProcessor_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get readable" -> IF ~WebIs(s, this, "MediaStreamTrackProcessor") THEN ThrowTypeError(s) ELSE MediaStreamTrackProcessor_get_readable(s, this)
+    [] m = "get discardedFrames" -> IF ~WebIs(s, this, "MediaStreamTrackProcessor") THEN ThrowTypeError(s) ELSE MediaStreamTrackProcessor_get_discardedFrames(s, this)
+    [] m = "get totalFrames" -> IF ~WebIs(s, this, "MediaStreamTrackProcessor") THEN ThrowTypeError(s) ELSE MediaStreamTrackProcessor_get_totalFrames(s, this)
+    [] OTHER -> WebStop(<<"MediaStreamTrackProcessor", m>>)
 WebNavigationPreloadManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "enable" -> WebPromise(LET r == WebOperation(s, "NavigationPreloadManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigationPreloadManager_enable(r.s, Val(r).this, Val(r).args))
@@ -1761,7 +1765,12 @@ WebSyncManagerBuiltin(s, f, m, this, args, nt) ==
     [] m = "getTags" -> WebPromise(LET r == WebOperation(s, "SyncManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SyncManager_getTags(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"SyncManager", m>>)
 WebVideoTrackGeneratorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"VideoTrackGenerator", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "VideoTrackGenerator", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoTrackGenerator_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get writable" -> IF ~WebIs(s, this, "VideoTrackGenerator") THEN ThrowTypeError(s) ELSE VideoTrackGenerator_get_writable(s, this)
+    [] m = "get muted" -> IF ~WebIs(s, this, "VideoTrackGenerator") THEN ThrowTypeError(s) ELSE VideoTrackGenerator_get_muted(s, this)
+    [] m = "set muted" -> IF ~WebIs(s, this, "VideoTrackGenerator") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VideoTrackGenerator_set_muted(r.s, this, Val(r))
+    [] m = "get track" -> IF ~WebIs(s, this, "VideoTrackGenerator") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).track)
+    [] OTHER -> WebStop(<<"VideoTrackGenerator", m>>)
 WebWindowClientBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get visibilityState" -> IF ~WebIs(s, this, "WindowClient") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).visibilityState)

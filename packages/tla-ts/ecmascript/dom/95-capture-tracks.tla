@@ -14,7 +14,7 @@ CaptureTrack(s, source) ==
       settings == CaptureSelect(from, <<>>).settings
       made == WebAlloc(id.s, CaptureFace(from),
                        [source |-> source, id |-> id.v, kind |-> from.type, label |-> from.label, isLive |-> TRUE, isEnabled |-> TRUE, isMuted |-> from.isMuted, constraints |-> <<>>, settings |-> settings,
-                        hint |-> <<>>, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, from.kind), crop |-> Null, bound |-> Null, actions |-> IF CaptureFace(from) = "BrowserCaptureMediaStreamTrack" THEN WebPageAt(s, WebTopPage(s, from.page)).capture.actions ELSE <<>>, listeners |-> <<>>, handlers |-> <<>>])
+                        hint |-> <<>>, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, from.kind), crop |-> Null, bound |-> Null, sinks |-> <<>>, actions |-> IF CaptureFace(from) = "BrowserCaptureMediaStreamTrack" THEN WebPageAt(s, WebTopPage(s, from.page)).capture.actions ELSE <<>>, listeners |-> <<>>, handlers |-> <<>>])
   IN [s |-> SetSlots(made.s, source, [tracks |-> Append(from.tracks, made.v)]), v |-> made.v]
 CaptureClone(s, track) ==
   LET old == O(s, track).slots
@@ -25,7 +25,7 @@ CaptureClone(s, track) ==
 CaptureDrop(s, track) ==
   LET source == O(s, track).slots.source
       rest == SelectSeq(O(s, source).slots.tracks, LAMBDA one : one # track)
-  IN SetSlots(s, source, [tracks |-> rest, isStopped |-> rest = <<>>])
+  IN FeedEnd(SetSlots(s, source, [tracks |-> rest, isStopped |-> rest = <<>>]), track)
 \* Media elements notice in a task that the tracks of their stream changed.
 CaptureNoted(s, stream) == WebFold(LAMBDA t, element : MediaIn(t, element, LAMBDA u : MediaTask(u, element, [step |-> "stream"])), s, O(s, stream).slots.players)
 CaptureTold(s, track) == WebFold(CaptureNoted, s, O(s, track).slots.streams)
@@ -55,16 +55,17 @@ CaptureTied(s, source) == CaptureOwnPut(s, [sources |-> Append(SelectSeq(Capture
 \* Constraints (§11). Settings are records of script values. What a constraint asks for is [min, max, exact, ideal], each Absent or a list of values, any of which will do.
 CaptureInherent == {"deviceId", "groupId", "facingMode"}
 CaptureVideoNames ==
-  <<"deviceId", "groupId", "facingMode", "resizeMode", "width", "height", "aspectRatio", "frameRate", "backgroundBlur", "gestureReactions", "faceFraming", "eyeGazeCorrection", "humanFaceDetectionMode", "backgroundSegmentationMask", "displaySurface", "logicalSurface", "cursor">>
+  <<"deviceId", "groupId", "facingMode", "resizeMode", "width", "height", "aspectRatio", "frameRate", "backgroundBlur", "gestureReactions", "faceFraming", "eyeGazeCorrection", "humanFaceDetectionMode", "backgroundSegmentationMask", "displaySurface", "logicalSurface", "cursor",
+  "whiteBalanceMode", "exposureMode", "focusMode", "pointsOfInterest", "exposureCompensation", "exposureTime", "colorTemperature", "iso", "brightness", "contrast", "saturation", "sharpness", "focusDistance", "pan", "tilt", "zoom", "torch">>
 CaptureAudioNames == <<"deviceId", "groupId", "sampleRate", "sampleSize", "echoCancellation", "autoGainControl", "noiseSuppression", "latency", "channelCount", "voiceIsolation", "restrictOwnAudio", "suppressLocalAudioPlayback">>
-CaptureUnits(name) == CASE name = "deviceId" -> N("deviceId") [] name = "groupId" -> N("groupId") [] name = "facingMode" -> N("facingMode") [] name = "resizeMode" -> N("resizeMode") [] name = "width" -> N("width") [] name = "height" -> N("height") [] name = "aspectRatio" -> N("aspectRatio") [] name = "frameRate" -> N("frameRate") [] name = "backgroundBlur" -> N("backgroundBlur") [] name = "gestureReactions" -> N("gestureReactions") [] name = "faceFraming" -> N("faceFraming") [] name = "eyeGazeCorrection" -> N("eyeGazeCorrection") [] name = "humanFaceDetectionMode" -> N("humanFaceDetectionMode") [] name = "backgroundSegmentationMask" -> N("backgroundSegmentationMask") [] name = "sampleRate" -> N("sampleRate") [] name = "sampleSize" -> N("sampleSize") [] name = "echoCancellation" -> N("echoCancellation") [] name = "autoGainControl" -> N("autoGainControl") [] name = "noiseSuppression" -> N("noiseSuppression") [] name = "latency" -> N("latency") [] name = "channelCount" -> N("channelCount") [] name = "voiceIsolation" -> N("voiceIsolation") [] name = "displaySurface" -> N("displaySurface") [] name = "logicalSurface" -> N("logicalSurface") [] name = "cursor" -> N("cursor") [] name = "restrictOwnAudio" -> N("restrictOwnAudio") [] name = "suppressLocalAudioPlayback" -> N("suppressLocalAudioPlayback") [] OTHER -> <<>>
+CaptureUnits(name) == CASE name = "deviceId" -> N("deviceId") [] name = "whiteBalanceMode" -> N("whiteBalanceMode") [] name = "exposureMode" -> N("exposureMode") [] name = "focusMode" -> N("focusMode") [] name = "pointsOfInterest" -> N("pointsOfInterest") [] name = "exposureCompensation" -> N("exposureCompensation") [] name = "exposureTime" -> N("exposureTime") [] name = "colorTemperature" -> N("colorTemperature") [] name = "iso" -> N("iso") [] name = "brightness" -> N("brightness") [] name = "contrast" -> N("contrast") [] name = "saturation" -> N("saturation") [] name = "sharpness" -> N("sharpness") [] name = "focusDistance" -> N("focusDistance") [] name = "pan" -> N("pan") [] name = "tilt" -> N("tilt") [] name = "zoom" -> N("zoom") [] name = "torch" -> N("torch") [] name = "groupId" -> N("groupId") [] name = "facingMode" -> N("facingMode") [] name = "resizeMode" -> N("resizeMode") [] name = "width" -> N("width") [] name = "height" -> N("height") [] name = "aspectRatio" -> N("aspectRatio") [] name = "frameRate" -> N("frameRate") [] name = "backgroundBlur" -> N("backgroundBlur") [] name = "gestureReactions" -> N("gestureReactions") [] name = "faceFraming" -> N("faceFraming") [] name = "eyeGazeCorrection" -> N("eyeGazeCorrection") [] name = "humanFaceDetectionMode" -> N("humanFaceDetectionMode") [] name = "backgroundSegmentationMask" -> N("backgroundSegmentationMask") [] name = "sampleRate" -> N("sampleRate") [] name = "sampleSize" -> N("sampleSize") [] name = "echoCancellation" -> N("echoCancellation") [] name = "autoGainControl" -> N("autoGainControl") [] name = "noiseSuppression" -> N("noiseSuppression") [] name = "latency" -> N("latency") [] name = "channelCount" -> N("channelCount") [] name = "voiceIsolation" -> N("voiceIsolation") [] name = "displaySurface" -> N("displaySurface") [] name = "logicalSurface" -> N("logicalSurface") [] name = "cursor" -> N("cursor") [] name = "restrictOwnAudio" -> N("restrictOwnAudio") [] name = "suppressLocalAudioPlayback" -> N("suppressLocalAudioPlayback") [] OTHER -> <<>>
 CaptureNames(type) == IF type = "video" THEN CaptureVideoNames ELSE CaptureAudioNames
 CaptureNone == [min |-> Absent, max |-> Absent, exact |-> Absent, ideal |-> Absent]
 CaptureRatio(x) == NumDivide(MathRound(NumMul(x, StrToNum(N("1e10")))), StrToNum(N("1e10")))
 CaptureWant(constraint, name, isAdvanced) ==
   LET Rounded(v) == IF name = "aspectRatio" THEN Num(CaptureRatio(v.value)) ELSE v
       Items(v) == LET list == IF v.type = "sequence" THEN v.items ELSE <<v>> IN IF list = <<>> THEN Absent ELSE [i \in DOMAIN list |-> Rounded(list[i])] \o <<>>
-      At(side) == IF side \in DOMAIN constraint THEN Items(constraint[side]) ELSE Absent
+      At(side) == IF side \notin DOMAIN constraint THEN Absent ELSE IF name = "pointsOfInterest" THEN constraint[side] ELSE Items(constraint[side])
   IN IF "type" \in DOMAIN constraint THEN IF isAdvanced THEN [CaptureNone EXCEPT !.exact = Items(constraint)] ELSE [CaptureNone EXCEPT !.ideal = Items(constraint)]
      ELSE [min |-> At("min"), max |-> At("max"), exact |-> At("exact"), ideal |-> At("ideal")]
 \* The constraints of a set that apply to a type of track, each <<name, what it asks for>>.
@@ -147,7 +148,7 @@ CaptureCapabilities(from) ==
                 aspectRatio |-> Upto(CaptureRatio(NumDivide(OneNum, NumFromInt(most[2]))), NumFromInt(most[1]))]
       ratio == CaptureRatio(NumDivide(NumFromInt(most[1]), NumFromInt(most[2])))
       audio == [echoCancellation |-> CaptureEchoes, autoGainControl |-> <<True, False>>, noiseSuppression |-> <<True, False>>, voiceIsolation |-> <<False, True>>, channelCount |-> Upto(OneNum, NumFromInt(2))]
-  IN IF from.type = "video" THEN IF from.modes = <<>> THEN own ELSE IF from.kind = "camera" THEN video @@ CaptureToggles @@ own ELSE IF from.kind = "screen" THEN [aspectRatio |-> Upto(ratio, ratio), cursor |-> CaptureCursors] @@ video @@ own ELSE video @@ own ELSE IF from.kind = "microphone" THEN audio @@ own ELSE own
+  IN IF from.type = "video" THEN IF from.kind = "generator" THEN FeedCapabilities @@ own ELSE IF from.modes = <<>> THEN own ELSE IF from.kind = "camera" THEN video @@ CaptureToggles @@ own ELSE IF from.kind = "screen" THEN [aspectRatio |-> Upto(ratio, ratio), cursor |-> CaptureCursors] @@ video @@ own ELSE video @@ own ELSE IF from.kind = "microphone" THEN audio @@ own ELSE own
 CaptureGive(s, name, dictionary) == LET made == WebOfDictionary(s, name, dictionary) IN Ok(made.s, made.v)
 
 MediaStreamTrack_get_kind(s, this) == Ok(s, IF O(s, this).slots.kind = "audio" THEN SV("audio") ELSE SV("video"))
@@ -213,20 +214,21 @@ MediaStream_clone(s, this, a) ==
   IN Ok(made.s, made.v)
 
 \* The transfer of a track (§4.3.5). The one that was sent stands for the track on its way.
-CaptureIsMoved(s, v) == WebIs(s, v, "MediaStreamTrack")
+CaptureIsMoved(s, v) == WebIs(s, v, "MediaStreamTrack") \/ WebIs(s, v, "MediaStreamTrackHandle")
 CaptureSend(s, track) ==
   LET slots == O(s, track).slots
       holder == [kind |-> "track", old |-> track, isLive |-> slots.isLive, source |-> slots.source, settings |-> slots.settings, constraints |-> slots.constraints,
                  kept |-> [id |-> slots.id, kind |-> slots.kind, label |-> slots.label, isEnabled |-> slots.isEnabled, isMuted |-> slots.isMuted, hint |-> slots.hint]]
-  IN IF slots.isDetached THEN WebThrow(s, "DataCloneError") ELSE Ok(CaptureTold(SetSlots(s, track, [isDetached |-> TRUE, isLive |-> FALSE]), track), holder)
+  IN IF slots.iface = "MediaStreamTrackHandle" THEN Ok(SetSlots(s, track, [track |-> Null, detached |-> TRUE]), [kind |-> "track", handled |-> slots.track])
+     ELSE IF slots.isDetached THEN WebThrow(s, "DataCloneError") ELSE Ok(FeedEnd(CaptureTold(SetSlots(s, track, [isDetached |-> TRUE, isLive |-> FALSE]), track), track), holder)
 CaptureReceive(s, holder) ==
-  LET made == WebAlloc(s, "MediaStreamTrack", [source |-> holder.source, isLive |-> holder.isLive, settings |-> holder.settings, constraints |-> holder.constraints, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, O(s, holder.source).slots.kind),
+  LET made == WebAlloc(s, "MediaStreamTrack", [source |-> holder.source, isLive |-> holder.isLive, settings |-> holder.settings, constraints |-> holder.constraints, streams |-> <<>>, sinks |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, O(s, holder.source).slots.kind),
                                                listeners |-> <<>>, handlers |-> <<>>] @@ holder.kept)
       from == O(made.s, holder.source).slots
       s1 == IF ~holder.isLive THEN made.s ELSE SetSlots(made.s, holder.source, [tracks |-> [i \in DOMAIN from.tracks |-> IF from.tracks[i] = holder.old THEN made.v ELSE from.tracks[i]] \o <<>>])
       own == CaptureOwn(s1)
       s2 == IF ~holder.isLive \/ from.page = s1.realmId THEN s1 ELSE CaptureOwnPut(s1, [guests |-> Append(SelectSeq(own.guests, LAMBDA one : O(s1, one).slots.isLive), made.v)])
-  IN [s |-> CaptureTask(s2, [step |-> "came", track |-> made.v]), v |-> made.v]
+  IN IF "handled" \in DOMAIN holder THEN WebAlloc(s, "MediaStreamTrackHandle", [track |-> holder.handled, detached |-> FALSE]) ELSE [s |-> CaptureTask(s2, [step |-> "came", track |-> made.v]), v |-> made.v]
 CaptureCame(s, track) ==
   LET slots == O(s, track).slots
       from == O(s, slots.source).slots
@@ -245,4 +247,9 @@ CaptureRunTask(s, task) ==
     [] task.step = "ask" -> CaptureAsked(s, task)
     [] task.step = "sink" -> CaptureSinkGot(s, task)
     [] task.step = "paint" -> CapturePainted(s, task.canvas)
+    [] task.step = "tick" -> FeedTick(s, task.feed)
+    [] task.step = "read" -> FeedRead(s, task.feed)
+    [] task.step = "settle" -> FeedSettled(s, task.generator)
+    [] task.step = "grab" -> FeedGrabbed(s, task)
+    [] task.step = "photo" -> FeedTold(s, task)
     [] task.step = "frame" -> WebFold(LAMBDA t, track : CaptureTold(t, track), s, O(s, task.source).slots.tracks)

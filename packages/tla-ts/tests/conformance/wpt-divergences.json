@@ -10108,5 +10108,10 @@
     "test": "webcodecs/audio-encoder-config.https.any.js",
     "subtest": "Test that AudioEncoder.configure() rejects invalid config: Bitrate is too low for Opus",
     "reason": "The test expects a TypeError for some bit rates. WebCodecs (valid AudioEncoderConfig) and the Opus registration have no rule about them."
+  },
+  {
+    "test": "mediacapture-image/ImageCapture-creation.https.html",
+    "subtest": "grabFrame() of a disabled Track",
+    "reason": "The test expects grabFrame() of a disabled track to fail. MediaStream Image Capture (grabFrame) refuses only a track that isn't live, and a disabled one gives black frames."
   }
 ]

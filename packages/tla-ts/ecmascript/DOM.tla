@@ -9536,15 +9536,57 @@ RECURSIVE CaptureEntries(_, _)
 RECURSIVE CapturePlayed(_, _)
 RECURSIVE CaptureListTracks(_, _, _, _)
 RECURSIVE CapturePicture(_, _)
+RECURSIVE CapturePictured(_, _)
 RECURSIVE CaptureSoon(_, _)
 RECURSIVE CaptureFollow(_, _)
 RECURSIVE HTMLMediaElement_captureStream(_, _, _)
 RECURSIVE CaptureCopy(_, _, _)
 RECURSIVE HTMLCanvasElement_captureStream(_, _, _)
 RECURSIVE CaptureDrawn(_, _)
+RECURSIVE CaptureFitted(_, _)
 RECURSIVE CapturePainted(_, _)
 RECURSIVE CanvasCaptureMediaStreamTrack_get_canvas(_, _)
 RECURSIVE CanvasCaptureMediaStreamTrack_requestFrame(_, _, _)
+RECURSIVE FeedJoin(_, _, _)
+RECURSIVE FeedPart(_, _, _)
+RECURSIVE FeedEnd(_, _)
+RECURSIVE FeedGive(_, _, _)
+RECURSIVE FeedMicros(_)
+RECURSIVE FeedPicture(_, _)
+RECURSIVE FeedShot(_, _)
+RECURSIVE FeedPlain(_, _)
+RECURSIVE FeedTask(_, _, _, _)
+RECURSIVE FeedTake(_, _, _)
+RECURSIVE FeedRead(_, _)
+RECURSIVE FeedClose(_, _)
+RECURSIVE FeedTick(_, _)
+RECURSIVE MediaStreamTrackHandle_new(_, _, _)
+RECURSIVE MediaStreamTrackProcessor_new(_, _, _)
+RECURSIVE MediaStreamTrackProcessor_get_readable(_, _)
+RECURSIVE MediaStreamTrackProcessor_get_discardedFrames(_, _)
+RECURSIVE MediaStreamTrackProcessor_get_totalFrames(_, _)
+RECURSIVE FeedRun(_, _, _)
+RECURSIVE FeedModes(_, _)
+RECURSIVE VideoTrackGenerator_new(_, _, _)
+RECURSIVE VideoTrackGenerator_get_writable(_, _)
+RECURSIVE FeedStop(_, _)
+RECURSIVE FeedWrite(_, _, _)
+RECURSIVE VideoTrackGenerator_get_muted(_, _)
+RECURSIVE VideoTrackGenerator_set_muted(_, _, _)
+RECURSIVE FeedSettled(_, _)
+RECURSIVE ImageCapture_new(_, _, _)
+RECURSIVE FeedAsk(_, _, _, _)
+RECURSIVE ImageCapture_grabFrame(_, _, _)
+RECURSIVE ImageCapture_takePhoto(_, _, _)
+RECURSIVE ImageCapture_getPhotoCapabilities(_, _, _)
+RECURSIVE ImageCapture_getPhotoSettings(_, _, _)
+RECURSIVE FeedRefused(_, _, _)
+RECURSIVE FeedGrabbed(_, _)
+RECURSIVE FeedCaught(_, _)
+RECURSIVE FeedMissed(_, _)
+RECURSIVE FeedPhotoSize(_, _, _)
+RECURSIVE FeedDone(_, _)
+RECURSIVE FeedTold(_, _)
 RECURSIVE CaptureShareNames(_)
 RECURSIVE CaptureGiven(_)
 RECURSIVE CaptureAsks(_)
@@ -36508,6 +36550,11 @@ CaptureGear ==
     [name |-> "speakers", iface |-> "MediaDeviceInfo", kind |-> N("audiooutput"), label |-> N("Built-in speakers"), group |-> 1]>>
 CaptureRequired ==
   {"width", "height", "aspectRatio", "frameRate", "facingMode", "resizeMode", "sampleRate", "sampleSize", "echoCancellation", "autoGainControl", "noiseSuppression", "latency", "channelCount", "deviceId", "groupId"}
+FeedIn(s, object, Op(_)) == LET id == WebHomeOf(s, object) IN IF WebPageAt(s, id).isClosed THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> Op(t)]).s
+FeedCapabilities ==
+  LET Upto(least, limit) == [max |-> Num(limit), min |-> Num(least)]
+      most == NumFromInt(16384)
+  IN [width |-> Upto(OneNum, most), height |-> Upto(OneNum, most), frameRate |-> Upto(PosZero, NumFromInt(60)), aspectRatio |-> Upto(CaptureRatio(NumDivide(OneNum, most)), most), resizeMode |-> <<SV("none"), SV("crop-and-scale")>>]
 CaptureActions == {N("next"), N("previous"), N("first"), N("last")}
 CaptureTell(s, stats, Of(_)) ==
   LET slots == O(s, stats).slots
@@ -36519,7 +36566,8 @@ CaptureTell(s, stats, Of(_)) ==
   IN Ok(now, Of(O(now, stats).slots))
 CaptureInherent == {"deviceId", "groupId", "facingMode"}
 CaptureVideoNames ==
-  <<"deviceId", "groupId", "facingMode", "resizeMode", "width", "height", "aspectRatio", "frameRate", "backgroundBlur", "gestureReactions", "faceFraming", "eyeGazeCorrection", "humanFaceDetectionMode", "backgroundSegmentationMask", "displaySurface", "logicalSurface", "cursor">>
+  <<"deviceId", "groupId", "facingMode", "resizeMode", "width", "height", "aspectRatio", "frameRate", "backgroundBlur", "gestureReactions", "faceFraming", "eyeGazeCorrection", "humanFaceDetectionMode", "backgroundSegmentationMask", "displaySurface", "logicalSurface", "cursor",
+  "whiteBalanceMode", "exposureMode", "focusMode", "pointsOfInterest", "exposureCompensation", "exposureTime", "colorTemperature", "iso", "brightness", "contrast", "saturation", "sharpness", "focusDistance", "pan", "tilt", "zoom", "torch">>
 CaptureAudioNames == <<"deviceId", "groupId", "sampleRate", "sampleSize", "echoCancellation", "autoGainControl", "noiseSuppression", "latency", "channelCount", "voiceIsolation", "restrictOwnAudio", "suppressLocalAudioPlayback">>
 CaptureNone == [min |-> Absent, max |-> Absent, exact |-> Absent, ideal |-> Absent]
 CaptureToggles == [name \in {"backgroundBlur", "faceFraming", "eyeGazeCorrection", "backgroundSegmentationMask"} |-> <<False, True>>]
@@ -42769,7 +42817,13 @@ WebImageBitmapRenderingContextBuiltin(s, f, m, this, args, nt) ==
     [] m = "transferFromImageBitmap" -> LET r == WebOperation(s, "ImageBitmapRenderingContext", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "ImageBitmap"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageBitmapRenderingContext_transferFromImageBitmap(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ImageBitmapRenderingContext", m>>)
 WebImageCaptureBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ImageCapture", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ImageCapture", args, nt, <<<<[t |-> [k |-> "interface", name |-> "MediaStreamTrack"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageCapture_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get track" -> IF ~WebIs(s, this, "ImageCapture") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).track)
+    [] m = "takePhoto" -> WebPromise(LET r == WebOperation(s, "ImageCapture", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "PhotoSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageCapture_takePhoto(r.s, Val(r).this, Val(r).args))
+    [] m = "getPhotoCapabilities" -> WebPromise(LET r == WebOperation(s, "ImageCapture", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageCapture_getPhotoCapabilities(r.s, Val(r).this, Val(r).args))
+    [] m = "getPhotoSettings" -> WebPromise(LET r == WebOperation(s, "ImageCapture", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageCapture_getPhotoSettings(r.s, Val(r).this, Val(r).args))
+    [] m = "grabFrame" -> WebPromise(LET r == WebOperation(s, "ImageCapture", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageCapture_grabFrame(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"ImageCapture", m>>)
 WebImageDataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ImageData", args, nt, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ImageDataSettings"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageData_new(r.s, Val(r).this, Val(r).args)
     [] m = "get width" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE ImageData_get_width(s, this)
@@ -43519,7 +43573,8 @@ WebMediaStreamTrackEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get track" -> IF ~WebIs(s, this, "MediaStreamTrackEvent") THEN ThrowTypeError(s) ELSE MediaStreamTrackEvent_get_track(s, this)
     [] OTHER -> WebStop(<<"MediaStreamTrackEvent", m>>)
 WebMediaStreamTrackHandleBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"MediaStreamTrackHandle", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaStreamTrackHandle", args, nt, <<<<[t |-> [k |-> "interface", name |-> "MediaStreamTrack"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrackHandle_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"MediaStreamTrackHandle", m>>)
 WebMediaStreamTrackVideoStatsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get deliveredFrames" -> IF ~WebIs(s, this, "MediaStreamTrackVideoStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackVideoStats_get_deliveredFrames(s, this)
@@ -59381,6 +59436,7 @@ StreamRun(s, algorithm, args) ==
     [] algorithm.kind = "fs" -> FsRun(s, algorithm, args)
     [] algorithm.kind = "port" -> StreamPortRun(s, algorithm, args)
     [] algorithm.kind = "markup" -> InsertionRun(s, algorithm, args)
+    [] algorithm.kind = "feed" -> FeedRun(s, algorithm, args)
     [] algorithm.kind = "parts" -> StreamResolved(IF algorithm.op = "cancel" THEN NetGone(s, Slots(s, algorithm.cell).rest) ELSE s, Undefined)
     [] algorithm.kind = "duct" -> StreamResolved(DuctTell(s, algorithm.cell, "from", [step |-> IF algorithm.op = "pull" THEN "read" ELSE "shut"]), Undefined)
     [] algorithm.kind = "bytes" -> IF algorithm.op = "pull" THEN StreamGiveBytes(s, algorithm.cell) ELSE StreamResolved(s, Undefined)
@@ -83882,9 +83938,9 @@ CaptureListTracks(s, element, kind, entries) ==
       list == IF kind = "audio" THEN HTMLMediaElement_get_audioTracks(s, element) ELSE HTMLMediaElement_get_videoTracks(s, element)
       Lose(t, track) == MediaTask(MediaPut(t, element, kind :> SelectSeq(MediaOf(t, element)[kind], LAMBDA one : one # track)), element, [step |-> "event", target |-> Val(list), type |-> N("removetrack"), track |-> track])
   IN IF gone = <<>> /\ fresh = <<>> THEN s ELSE MediaTracks(WebFold(Lose, list.s, gone), element, kind, fresh)
-CapturePicture(s, element) ==
-  LET shown == CaptureShown(s, CaptureLive(s, MediaOf(s, element).provider, "video"))
-      slots == O(s, shown.track).slots
+CapturePicture(s, element) == CapturePictured(s, CaptureShown(s, CaptureLive(s, MediaOf(s, element).provider, "video")))
+CapturePictured(s, shown) ==
+  LET slots == O(s, shown.track).slots
       image == O(s, slots.source).slots.image
       black == CanvasImage(shown.width, shown.height, [CanvasPlain EXCEPT !.isOpaque = TRUE])
       own == CanvasImage(shown.width, shown.height, CanvasPlain)
@@ -83941,6 +83997,12 @@ HTMLCanvasElement_captureStream(s, this, a) ==
      ELSE Ok(IF isFresh THEN CaptureDrawn(s1, this) ELSE s1, stream.v)
 CaptureDrawn(s, canvas) ==
   IF WebSlotOr(s, canvas, "captures", <<>>) = <<>> \/ WebFlag(s, canvas, "isPaintDue") THEN s ELSE CaptureTask(SetSlots(s, canvas, [isPaintDue |-> TRUE]), [step |-> "paint", canvas |-> canvas])
+CaptureFitted(s, source) ==
+  LET Fit(t, track) ==
+        LET chosen == CaptureSelect(O(t, source).slots, O(t, track).slots.constraints).settings
+            free == CaptureSelect(O(t, source).slots, <<>>).settings
+        IN CaptureTold(SetSlots(t, track, [settings |-> IF chosen = Absent THEN free ELSE chosen]), track)
+  IN WebFold(Fit, s, O(s, source).slots.tracks)
 CapturePainted(s, canvas) ==
   LET own == CanvasOf(s, canvas)
       now == WebState(s).time
@@ -83950,15 +84012,151 @@ CapturePainted(s, canvas) ==
             isDue == IF ~isTimed THEN TRUE ELSE slots.isAsked \/ (NumLess(PosZero, slots.rate) /\ ~NumLess(NumMul(NumFromInt(now - slots.askedAt), slots.rate), NumFromInt(1000)))
             rate == IF ~isTimed THEN NumFromInt(60) ELSE IF NumIsZero(slots.rate) THEN NumFromInt(60) ELSE slots.rate
             s1 == SetSlots(t, source, [image |-> own.image, count |-> slots.count + 1, isAsked |-> FALSE, askedAt |-> now, modes |-> <<<<own.image.width, own.image.height, rate>>>>])
-            Fit(u, track) ==
-              LET chosen == CaptureSelect(O(u, source).slots, O(u, track).slots.constraints).settings
-                  free == CaptureSelect(O(u, source).slots, <<>>).settings
-              IN CaptureTold(SetSlots(u, track, [settings |-> IF chosen = Absent THEN free ELSE chosen]), track)
         IN IF slots.isStopped THEN t ELSE IF ~own.isClean THEN IF slots.isMuted THEN t ELSE CaptureMuteAll(t, source, TRUE)
-           ELSE IF ~isDue \/ own.image.width = 0 \/ own.image.height = 0 THEN t ELSE WebFold(Fit, s1, slots.tracks)
+           ELSE IF ~isDue \/ own.image.width = 0 \/ own.image.height = 0 THEN t ELSE FeedPlain(CaptureFitted(s1, source), source)
   IN WebFold(Give, SetSlots(s, canvas, [isPaintDue |-> FALSE]), O(s, canvas).slots.captures)
 CanvasCaptureMediaStreamTrack_get_canvas(s, this) == Ok(s, O(s, O(s, this).slots.source).slots.owner)
 CanvasCaptureMediaStreamTrack_requestFrame(s, this, a) == Ok(SetSlots(s, O(s, this).slots.source, [isAsked |-> TRUE]), Undefined)
+FeedJoin(s, track, sink) == SetSlots(s, track, [sinks |-> Append(O(s, track).slots.sinks, sink)])
+FeedPart(s, track, sink) == SetSlots(s, track, [sinks |-> SelectSeq(O(s, track).slots.sinks, LAMBDA one : one # sink)])
+FeedEnd(s, track) ==
+  LET from == O(s, O(s, track).slots.source).slots
+      End(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedMissed(u, sink) ELSE FeedClose(u, sink))
+      s1 == WebFold(End, SetSlots(s, track, [sinks |-> <<>>]), O(s, track).slots.sinks)
+  IN IF from.kind = "generator" /\ from.isStopped THEN FeedIn(s1, from.owner, LAMBDA u : FeedStop(u, from.owner)) ELSE s1
+FeedGive(s, track, frame) ==
+  LET Give(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedCaught(u, sink) ELSE FeedTake(u, sink, frame)) IN WebFold(Give, s, O(s, track).slots.sinks)
+FeedMicros(s) == Num(MathRound(NumMul(WebClockNumber(s), NumFromInt(1000))))
+FeedPicture(s, track) ==
+  LET slots == O(s, track).slots
+      image == O(s, slots.source).slots.image
+      isSized == "width" \in DOMAIN slots.settings
+  IN CapturePictured(s, [track |-> track, width |-> IF isSized THEN slots.settings["width"].value.i ELSE image.width, height |-> IF isSized THEN slots.settings["height"].value.i ELSE image.height])
+FeedShot(s, track) == LET picture == FeedPicture(s, track) IN FrameOf(picture, <<NumFromInt(picture.width), NumFromInt(picture.height)>>, FeedMicros(s), Null)
+FeedPlain(s, source) == WebFold(LAMBDA t, track : IF CaptureFlows(O(t, track).slots) /\ O(t, track).slots.sinks # <<>> THEN FeedGive(t, track, FeedShot(t, track)) ELSE t, s, O(s, source).slots.tracks)
+FeedTask(s, this, step, delay) == WebAddTimer(s, NumFromInt(delay), [kind |-> "capture", step |-> step, feed |-> this]).s
+FeedTake(s, this, frame) ==
+  LET slots == Slots(s, this)
+      isFull == Len(slots.queue) >= slots.limit
+      s1 == SetSlots(s, this, [queue |-> Append(IF isFull THEN Tail(slots.queue) ELSE slots.queue, frame), dropped |-> slots.dropped + (IF isFull THEN 1 ELSE 0), total |-> slots.total + 1])
+  IN IF slots.isClosed THEN s ELSE FeedTask(s1, this, "read", 0)
+FeedRead(s, this) ==
+  LET slots == Slots(s, this)
+      made == WebAlloc(SetSlots(s, this, [queue |-> Tail(slots.queue), reads |-> slots.reads - 1]), IF slots.isSound THEN "AudioData" ELSE "VideoFrame", Head(slots.queue))
+  IN IF slots.queue = <<>> \/ slots.reads = 0 THEN s ELSE FeedRead(DefaultEnqueue(made.s, Slots(made.s, slots.readable).controller, made.v).s, this)
+FeedClose(s, this) ==
+  LET slots == Slots(s, this)
+      s1 == FeedPart(SetSlots(s, this, [isClosed |-> TRUE, queue |-> <<>>, track |-> Null]), slots.track, this)
+  IN IF slots.isClosed THEN s ELSE IF slots.readable = Absent THEN s1 ELSE DefaultClose(s1, Slots(s1, slots.readable).controller)
+FeedTick(s, this) ==
+  LET slots == Slots(s, this)
+      own == O(s, slots.track).slots
+      from == O(s, own.source).slots
+      size == 480 * own.settings["channelCount"].value.i
+      sound == [block |-> ZeroBlock(4 * size), at |-> 0, format |-> N("f32-planar"), rate |-> NumFromInt(48000), frames |-> 480, channels |-> own.settings["channelCount"].value.i, timestamp |-> FeedMicros(s), detached |-> FALSE]
+      rate == IF slots.isSound THEN NumFromInt(100) ELSE own.settings["frameRate"].value
+      delay == NumToInt(MathMax2(OneNum, MathRound(NumDivide(NumFromInt(1000), rate))))
+  IN IF slots.isClosed THEN s ELSE IF slots.isSound /\ from.kind # "microphone" THEN WebStopWhere("a track processor for the sound of a page")
+     ELSE FeedTask(IF ~CaptureFlows(own) THEN s ELSE IF slots.isSound THEN FeedTake(s, this, sound) ELSE IF from.image = Absent THEN s ELSE FeedTake(s, this, FeedShot(s, slots.track)), this, "tick", delay)
+MediaStreamTrackHandle_new(s, this, a) == Ok(SetSlots(s, this, [track |-> a[1], detached |-> FALSE]), this)
+MediaStreamTrackProcessor_new(s, this, a) ==
+  LET given == a[1]["track"]
+      track == IF WebIs(s, given, "MediaStreamTrackHandle") THEN Slots(s, given).track ELSE given
+      own == O(s, track).slots
+      limit == IF "maxBufferSize" \in DOMAIN a[1] THEN IntegerMax(1, NumToInt(a[1]["maxBufferSize"].value)) ELSE 1
+      s1 == SetSlots(s, this, [track |-> track, limit |-> limit, queue |-> <<>>, reads |-> 0, dropped |-> 0, total |-> 0, isClosed |-> ~own.isLive, readable |-> Absent, isSound |-> own.kind = "audio"])
+      isTimed == O(s, own.source).slots.kind \notin {"canvas", "generator"}
+  IN IF track = Null THEN ThrowTypeError(s) ELSE IF own.isDetached THEN ThrowTypeError(s) ELSE IF ~own.isLive THEN Ok(s1, this)
+     ELSE Ok(IF isTimed THEN FeedTask(FeedJoin(s1, track, this), this, "tick", 0) ELSE FeedJoin(s1, track, this), this)
+MediaStreamTrackProcessor_get_readable(s, this) ==
+  LET slots == Slots(s, this)
+      Run(op) == [kind |-> "feed", feed |-> this, op |-> op]
+      stream == ReadableCreate(s, StreamNone, Run("pull"), Run("cancel"), PosZero, Absent)
+      s1 == SetSlots(stream.s, this, [readable |-> stream.v])
+  IN IF slots.readable # Absent THEN Ok(s, slots.readable) ELSE Ok(IF slots.isClosed THEN DefaultClose(s1, Slots(s1, stream.v).controller) ELSE s1, stream.v)
+MediaStreamTrackProcessor_get_discardedFrames(s, this) == Ok(s, IntV(Slots(s, this).dropped))
+MediaStreamTrackProcessor_get_totalFrames(s, this) == Ok(s, IntV(Slots(s, this).total))
+FeedRun(s, algorithm, args) ==
+  LET this == algorithm.feed IN
+  CASE algorithm.op = "pull" -> StreamResolved(FeedTask(SetSlots(s, this, [reads |-> Slots(s, this).reads + 1]), this, "read", 0), Undefined)
+    [] algorithm.op = "cancel" -> StreamResolved(IF Slots(s, this).isClosed THEN s ELSE FeedPart(SetSlots(s, this, [isClosed |-> TRUE, queue |-> <<>>, track |-> Null]), Slots(s, this).track, this), Undefined)
+    [] algorithm.op = "write" -> FeedWrite(s, this, args[1])
+    [] OTHER -> StreamResolved(WebFold(CaptureEnd, s, O(s, Slots(s, this).source).slots.tracks), Undefined)
+FeedModes(width, height) == <<<<width, height, NumFromInt(30)>>>>
+VideoTrackGenerator_new(s, this, a) ==
+  LET source == CaptureSource(s, [kind |-> "generator", type |-> "video", owner |-> this])
+      track == CaptureTrack(source.s, source.v)
+  IN Ok(SetSlots(track.s, this, [source |-> source.v, track |-> track.v, isMuted |-> FALSE, isDue |-> FALSE, writable |-> Absent]), this)
+VideoTrackGenerator_get_writable(s, this) ==
+  LET slots == Slots(s, this)
+      Run(op) == [kind |-> "feed", feed |-> this, op |-> op]
+      stream == WritableCreate(s, StreamNone, Run("write"), Run("close"), Run("close"), OneNum, Absent)
+      s1 == SetSlots(stream.s, this, [writable |-> stream.v])
+  IN IF slots.writable # Absent THEN Ok(s, slots.writable) ELSE Ok(IF O(s, slots.source).slots.isStopped THEN FeedStop(s1, this) ELSE s1, stream.v)
+FeedStop(s, this) ==
+  LET stream == Slots(s, this).writable
+      closed == WritableClose(s, stream)
+  IN IF stream = Absent THEN s ELSE IF WritableIsClosing(s, stream) \/ Slots(s, stream).state # "writable" THEN s ELSE StreamHandled(closed.s, closed.v)
+FeedWrite(s, this, chunk) ==
+  LET slots == Slots(s, this)
+      isFrame == IF IsObject(chunk) THEN WebIs(s, chunk, "VideoFrame") ELSE FALSE
+      frame == FramePlain(Slots(s, chunk))
+      width == NumToInt(frame.shown[1])
+      height == NumToInt(frame.shown[2])
+      from == O(s, slots.source).slots
+      s1 == SetSlots(s, slots.source, [image |-> FrameImage(Slots(s, chunk)), count |-> from.count + 1, modes |-> FeedModes(width, height)])
+      isSame == from.modes = FeedModes(width, height)
+      Give(t, track) ==
+        LET own == O(t, track).slots
+            isWhole == own.settings["width"] = IntV(width) /\ own.settings["height"] = IntV(height)
+        IN IF ~own.isEnabled \/ own.sinks = <<>> THEN t ELSE FeedGive(t, track, IF isWhole THEN frame ELSE [FeedShot(t, track) EXCEPT !.timestamp = frame.timestamp, !.duration = frame.duration])
+      s2 == IF isSame THEN s1 ELSE CaptureFitted(s1, slots.source)
+      s3 == CaptureTask(WebFold(Give, s2, from.tracks), [step |-> "frame", source |-> slots.source])
+  IN IF ~isFrame THEN StreamRejectType(s) ELSE IF Slots(s, chunk).detached THEN StreamRejectType(s) ELSE StreamResolved(FrameClose(IF slots.isMuted THEN s ELSE s3, chunk), Undefined)
+VideoTrackGenerator_get_muted(s, this) == Ok(s, Bool(Slots(s, this).isMuted))
+VideoTrackGenerator_set_muted(s, this, v) ==
+  LET slots == Slots(s, this)
+      s1 == SetSlots(s, this, [isMuted |-> v = True, isDue |-> TRUE])
+  IN IF slots.isMuted = (v = True) THEN Ok(s, Undefined) ELSE Ok(IF slots.isDue THEN s1 ELSE CaptureTask(s1, [step |-> "settle", generator |-> this]), Undefined)
+FeedSettled(s, this) == LET slots == Slots(s, this) IN CaptureMuteAll(SetSlots(s, this, [isDue |-> FALSE]), slots.source, slots.isMuted)
+ImageCapture_new(s, this, a) == IF O(s, a[1]).slots.kind # "video" THEN WebThrow(s, "NotSupportedError") ELSE Ok(SetSlots(s, this, [track |-> a[1]]), this)
+FeedAsk(s, this, step, fields) ==
+  LET track == Slots(s, this).track
+      promise == StreamNewPromise(s)
+  IN WebPromise(IF ~O(s, track).slots.isLive THEN WebThrow(s, "InvalidStateError") ELSE Ok(CaptureTask(promise.s, [step |-> step, promise |-> promise.v, track |-> track] @@ fields), promise.v))
+ImageCapture_grabFrame(s, this, a) == FeedAsk(s, this, "grab", [isPhoto |-> FALSE, photo |-> <<>>])
+ImageCapture_takePhoto(s, this, a) == FeedAsk(s, this, "grab", [isPhoto |-> TRUE, photo |-> a[1]])
+ImageCapture_getPhotoCapabilities(s, this, a) == FeedAsk(s, this, "photo", [isSettings |-> FALSE])
+ImageCapture_getPhotoSettings(s, this, a) == FeedAsk(s, this, "photo", [isSettings |-> TRUE])
+FeedRefused(s, promise, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN StreamReject(e.s, promise, e.v)
+FeedGrabbed(s, task) ==
+  LET own == O(s, task.track).slots
+      ask == WebAlloc(s, "ImageCapture", [promise |-> task.promise, track |-> task.track, isPhoto |-> task.isPhoto, photo |-> task.photo])
+      isOdd == WebFieldOr(task.photo, "fillLightMode", SV("off")) = SV("flash") \/ WebFieldOr(task.photo, "redEyeReduction", False) = True
+  IN IF ~own.isLive \/ isOdd THEN FeedRefused(s, task.promise, "UnknownError") ELSE IF O(s, own.source).slots.image = Absent THEN FeedJoin(ask.s, task.track, ask.v) ELSE FeedDone(s, task)
+FeedCaught(s, ask) == LET slots == Slots(s, ask) IN FeedDone(FeedPart(s, slots.track, ask), slots)
+FeedMissed(s, ask) == FeedRefused(s, Slots(s, ask).promise, "UnknownError")
+FeedPhotoSize(s, track, photo) ==
+  LET modes == O(s, O(s, track).slots.source).slots.modes
+      Far(mode) == NumAdd(IF "imageWidth" \in DOMAIN photo THEN NumAbs(NumSubtract(photo["imageWidth"].value, NumFromInt(mode[1]))) ELSE PosZero, IF "imageHeight" \in DOMAIN photo THEN NumAbs(NumSubtract(photo["imageHeight"].value, NumFromInt(mode[2]))) ELSE PosZero)
+      Better(best, mode) == IF best = <<>> THEN mode ELSE IF NumLess(Far(mode), Far(best)) \/ (NumEqual(Far(mode), Far(best)) /\ mode[1] > best[1]) THEN mode ELSE best
+  IN WebFold(Better, <<>>, modes)
+FeedDone(s, ask) ==
+  LET size == FeedPhotoSize(s, ask.track, ask.photo)
+      picture == IF ask.isPhoto THEN CapturePictured(s, [track |-> ask.track, width |-> size[1], height |-> size[2]]) ELSE FeedPicture(s, ask.track)
+      blob == BlobMake(s, CanvasFile(picture), N("image/png"))
+      bitmap == CanvasNewBitmap(s, picture, TRUE)
+  IN IF ask.isPhoto THEN StreamResolve(blob.s, ask.promise, blob.v) ELSE StreamResolve(bitmap.s, ask.promise, bitmap.v)
+FeedTold(s, task) ==
+  LET modes == O(s, O(s, task.track).slots.source).slots.modes
+      best == FeedPhotoSize(s, task.track, <<>>)
+      Side(k) == LET sizes == {modes[i][k] : i \in DOMAIN modes}
+                     least == CHOOSE n \in sizes : \A m \in sizes : n <= m
+                 IN [max |-> IntV(best[k]), min |-> IntV(least), step |-> IntV(IntegerMax(1, best[k] - least))]
+      sides == IF modes = <<>> THEN <<>> ELSE [imageWidth |-> Side(1), imageHeight |-> Side(2)]
+      whole == IF modes = <<>> THEN <<>> ELSE [imageWidth |-> IntV(best[1]), imageHeight |-> IntV(best[2])]
+      made == IF task.isSettings THEN WebOfDictionary(s, "PhotoSettings", [redEyeReduction |-> False] @@ whole) ELSE WebOfDictionary(s, "PhotoCapabilities", [redEyeReduction |-> SV("never"), fillLightMode |-> <<>>] @@ sides)
+  IN IF ~O(s, task.track).slots.isLive THEN FeedRefused(s, task.promise, "OperationError") ELSE StreamResolve(made.s, task.promise, made.v)
 CaptureShareNames(type) == IF type = "video" THEN <<"resizeMode", "width", "height", "aspectRatio", "frameRate", "deviceId", "displaySurface", "logicalSurface", "cursor">> ELSE <<"restrictOwnAudio", "suppressLocalAudioPlayback">>
 CaptureGiven(v) == IF "type" \in DOMAIN v THEN <<>> ELSE v
 CaptureAsks(v) == IF "type" \in DOMAIN v THEN v = True ELSE TRUE
@@ -84222,7 +84420,7 @@ CaptureTrack(s, source) ==
       settings == CaptureSelect(from, <<>>).settings
       made == WebAlloc(id.s, CaptureFace(from),
                        [source |-> source, id |-> id.v, kind |-> from.type, label |-> from.label, isLive |-> TRUE, isEnabled |-> TRUE, isMuted |-> from.isMuted, constraints |-> <<>>, settings |-> settings,
-                        hint |-> <<>>, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, from.kind), crop |-> Null, bound |-> Null, actions |-> IF CaptureFace(from) = "BrowserCaptureMediaStreamTrack" THEN WebPageAt(s, WebTopPage(s, from.page)).capture.actions ELSE <<>>, listeners |-> <<>>, handlers |-> <<>>])
+                        hint |-> <<>>, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, from.kind), crop |-> Null, bound |-> Null, sinks |-> <<>>, actions |-> IF CaptureFace(from) = "BrowserCaptureMediaStreamTrack" THEN WebPageAt(s, WebTopPage(s, from.page)).capture.actions ELSE <<>>, listeners |-> <<>>, handlers |-> <<>>])
   IN [s |-> SetSlots(made.s, source, [tracks |-> Append(from.tracks, made.v)]), v |-> made.v]
 CaptureClone(s, track) ==
   LET old == O(s, track).slots
@@ -84232,7 +84430,7 @@ CaptureClone(s, track) ==
 CaptureDrop(s, track) ==
   LET source == O(s, track).slots.source
       rest == SelectSeq(O(s, source).slots.tracks, LAMBDA one : one # track)
-  IN SetSlots(s, source, [tracks |-> rest, isStopped |-> rest = <<>>])
+  IN FeedEnd(SetSlots(s, source, [tracks |-> rest, isStopped |-> rest = <<>>]), track)
 CaptureNoted(s, stream) == WebFold(LAMBDA t, element : MediaIn(t, element, LAMBDA u : MediaTask(u, element, [step |-> "stream"])), s, O(s, stream).slots.players)
 CaptureTold(s, track) == WebFold(CaptureNoted, s, O(s, track).slots.streams)
 CaptureStopped(s, track) == CaptureTold(CaptureDrop(CaptureChange(s, track, [isLive |-> FALSE]), track), track)
@@ -84254,13 +84452,13 @@ CaptureLeave(s, id) ==
 CaptureOwn(s) == WebPage(s).capture
 CaptureOwnPut(s, fields) == SetWebPage(s, [capture |-> fields @@ CaptureOwn(s)])
 CaptureTied(s, source) == CaptureOwnPut(s, [sources |-> Append(SelectSeq(CaptureOwn(s).sources, LAMBDA one : ~O(s, one).slots.isStopped), source)])
-CaptureUnits(name) == CASE name = "deviceId" -> N("deviceId") [] name = "groupId" -> N("groupId") [] name = "facingMode" -> N("facingMode") [] name = "resizeMode" -> N("resizeMode") [] name = "width" -> N("width") [] name = "height" -> N("height") [] name = "aspectRatio" -> N("aspectRatio") [] name = "frameRate" -> N("frameRate") [] name = "backgroundBlur" -> N("backgroundBlur") [] name = "gestureReactions" -> N("gestureReactions") [] name = "faceFraming" -> N("faceFraming") [] name = "eyeGazeCorrection" -> N("eyeGazeCorrection") [] name = "humanFaceDetectionMode" -> N("humanFaceDetectionMode") [] name = "backgroundSegmentationMask" -> N("backgroundSegmentationMask") [] name = "sampleRate" -> N("sampleRate") [] name = "sampleSize" -> N("sampleSize") [] name = "echoCancellation" -> N("echoCancellation") [] name = "autoGainControl" -> N("autoGainControl") [] name = "noiseSuppression" -> N("noiseSuppression") [] name = "latency" -> N("latency") [] name = "channelCount" -> N("channelCount") [] name = "voiceIsolation" -> N("voiceIsolation") [] name = "displaySurface" -> N("displaySurface") [] name = "logicalSurface" -> N("logicalSurface") [] name = "cursor" -> N("cursor") [] name = "restrictOwnAudio" -> N("restrictOwnAudio") [] name = "suppressLocalAudioPlayback" -> N("suppressLocalAudioPlayback") [] OTHER -> <<>>
+CaptureUnits(name) == CASE name = "deviceId" -> N("deviceId") [] name = "whiteBalanceMode" -> N("whiteBalanceMode") [] name = "exposureMode" -> N("exposureMode") [] name = "focusMode" -> N("focusMode") [] name = "pointsOfInterest" -> N("pointsOfInterest") [] name = "exposureCompensation" -> N("exposureCompensation") [] name = "exposureTime" -> N("exposureTime") [] name = "colorTemperature" -> N("colorTemperature") [] name = "iso" -> N("iso") [] name = "brightness" -> N("brightness") [] name = "contrast" -> N("contrast") [] name = "saturation" -> N("saturation") [] name = "sharpness" -> N("sharpness") [] name = "focusDistance" -> N("focusDistance") [] name = "pan" -> N("pan") [] name = "tilt" -> N("tilt") [] name = "zoom" -> N("zoom") [] name = "torch" -> N("torch") [] name = "groupId" -> N("groupId") [] name = "facingMode" -> N("facingMode") [] name = "resizeMode" -> N("resizeMode") [] name = "width" -> N("width") [] name = "height" -> N("height") [] name = "aspectRatio" -> N("aspectRatio") [] name = "frameRate" -> N("frameRate") [] name = "backgroundBlur" -> N("backgroundBlur") [] name = "gestureReactions" -> N("gestureReactions") [] name = "faceFraming" -> N("faceFraming") [] name = "eyeGazeCorrection" -> N("eyeGazeCorrection") [] name = "humanFaceDetectionMode" -> N("humanFaceDetectionMode") [] name = "backgroundSegmentationMask" -> N("backgroundSegmentationMask") [] name = "sampleRate" -> N("sampleRate") [] name = "sampleSize" -> N("sampleSize") [] name = "echoCancellation" -> N("echoCancellation") [] name = "autoGainControl" -> N("autoGainControl") [] name = "noiseSuppression" -> N("noiseSuppression") [] name = "latency" -> N("latency") [] name = "channelCount" -> N("channelCount") [] name = "voiceIsolation" -> N("voiceIsolation") [] name = "displaySurface" -> N("displaySurface") [] name = "logicalSurface" -> N("logicalSurface") [] name = "cursor" -> N("cursor") [] name = "restrictOwnAudio" -> N("restrictOwnAudio") [] name = "suppressLocalAudioPlayback" -> N("suppressLocalAudioPlayback") [] OTHER -> <<>>
 CaptureNames(type) == IF type = "video" THEN CaptureVideoNames ELSE CaptureAudioNames
 CaptureRatio(x) == NumDivide(MathRound(NumMul(x, StrToNum(N("1e10")))), StrToNum(N("1e10")))
 CaptureWant(constraint, name, isAdvanced) ==
   LET Rounded(v) == IF name = "aspectRatio" THEN Num(CaptureRatio(v.value)) ELSE v
       Items(v) == LET list == IF v.type = "sequence" THEN v.items ELSE <<v>> IN IF list = <<>> THEN Absent ELSE [i \in DOMAIN list |-> Rounded(list[i])] \o <<>>
-      At(side) == IF side \in DOMAIN constraint THEN Items(constraint[side]) ELSE Absent
+      At(side) == IF side \notin DOMAIN constraint THEN Absent ELSE IF name = "pointsOfInterest" THEN constraint[side] ELSE Items(constraint[side])
   IN IF "type" \in DOMAIN constraint THEN IF isAdvanced THEN [CaptureNone EXCEPT !.exact = Items(constraint)] ELSE [CaptureNone EXCEPT !.ideal = Items(constraint)]
      ELSE [min |-> At("min"), max |-> At("max"), exact |-> At("exact"), ideal |-> At("ideal")]
 CaptureWants(set, type, isAdvanced) ==
@@ -84335,7 +84533,7 @@ CaptureCapabilities(from) ==
                 aspectRatio |-> Upto(CaptureRatio(NumDivide(OneNum, NumFromInt(most[2]))), NumFromInt(most[1]))]
       ratio == CaptureRatio(NumDivide(NumFromInt(most[1]), NumFromInt(most[2])))
       audio == [echoCancellation |-> CaptureEchoes, autoGainControl |-> <<True, False>>, noiseSuppression |-> <<True, False>>, voiceIsolation |-> <<False, True>>, channelCount |-> Upto(OneNum, NumFromInt(2))]
-  IN IF from.type = "video" THEN IF from.modes = <<>> THEN own ELSE IF from.kind = "camera" THEN video @@ CaptureToggles @@ own ELSE IF from.kind = "screen" THEN [aspectRatio |-> Upto(ratio, ratio), cursor |-> CaptureCursors] @@ video @@ own ELSE video @@ own ELSE IF from.kind = "microphone" THEN audio @@ own ELSE own
+  IN IF from.type = "video" THEN IF from.kind = "generator" THEN FeedCapabilities @@ own ELSE IF from.modes = <<>> THEN own ELSE IF from.kind = "camera" THEN video @@ CaptureToggles @@ own ELSE IF from.kind = "screen" THEN [aspectRatio |-> Upto(ratio, ratio), cursor |-> CaptureCursors] @@ video @@ own ELSE video @@ own ELSE IF from.kind = "microphone" THEN audio @@ own ELSE own
 CaptureGive(s, name, dictionary) == LET made == WebOfDictionary(s, name, dictionary) IN Ok(made.s, made.v)
 MediaStreamTrack_get_kind(s, this) == Ok(s, IF O(s, this).slots.kind = "audio" THEN SV("audio") ELSE SV("video"))
 MediaStreamTrack_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
@@ -84395,20 +84593,21 @@ MediaStream_clone(s, this, a) ==
       copies == WebFold(Copy, [s |-> s, list |-> <<>>], O(s, this).slots.tracks)
       made == CaptureStream(copies.s, copies.list)
   IN Ok(made.s, made.v)
-CaptureIsMoved(s, v) == WebIs(s, v, "MediaStreamTrack")
+CaptureIsMoved(s, v) == WebIs(s, v, "MediaStreamTrack") \/ WebIs(s, v, "MediaStreamTrackHandle")
 CaptureSend(s, track) ==
   LET slots == O(s, track).slots
       holder == [kind |-> "track", old |-> track, isLive |-> slots.isLive, source |-> slots.source, settings |-> slots.settings, constraints |-> slots.constraints,
                  kept |-> [id |-> slots.id, kind |-> slots.kind, label |-> slots.label, isEnabled |-> slots.isEnabled, isMuted |-> slots.isMuted, hint |-> slots.hint]]
-  IN IF slots.isDetached THEN WebThrow(s, "DataCloneError") ELSE Ok(CaptureTold(SetSlots(s, track, [isDetached |-> TRUE, isLive |-> FALSE]), track), holder)
+  IN IF slots.iface = "MediaStreamTrackHandle" THEN Ok(SetSlots(s, track, [track |-> Null, detached |-> TRUE]), [kind |-> "track", handled |-> slots.track])
+     ELSE IF slots.isDetached THEN WebThrow(s, "DataCloneError") ELSE Ok(FeedEnd(CaptureTold(SetSlots(s, track, [isDetached |-> TRUE, isLive |-> FALSE]), track), track), holder)
 CaptureReceive(s, holder) ==
-  LET made == WebAlloc(s, "MediaStreamTrack", [source |-> holder.source, isLive |-> holder.isLive, settings |-> holder.settings, constraints |-> holder.constraints, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, O(s, holder.source).slots.kind),
+  LET made == WebAlloc(s, "MediaStreamTrack", [source |-> holder.source, isLive |-> holder.isLive, settings |-> holder.settings, constraints |-> holder.constraints, streams |-> <<>>, sinks |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, O(s, holder.source).slots.kind),
                                                listeners |-> <<>>, handlers |-> <<>>] @@ holder.kept)
       from == O(made.s, holder.source).slots
       s1 == IF ~holder.isLive THEN made.s ELSE SetSlots(made.s, holder.source, [tracks |-> [i \in DOMAIN from.tracks |-> IF from.tracks[i] = holder.old THEN made.v ELSE from.tracks[i]] \o <<>>])
       own == CaptureOwn(s1)
       s2 == IF ~holder.isLive \/ from.page = s1.realmId THEN s1 ELSE CaptureOwnPut(s1, [guests |-> Append(SelectSeq(own.guests, LAMBDA one : O(s1, one).slots.isLive), made.v)])
-  IN [s |-> CaptureTask(s2, [step |-> "came", track |-> made.v]), v |-> made.v]
+  IN IF "handled" \in DOMAIN holder THEN WebAlloc(s, "MediaStreamTrackHandle", [track |-> holder.handled, detached |-> FALSE]) ELSE [s |-> CaptureTask(s2, [step |-> "came", track |-> made.v]), v |-> made.v]
 CaptureCame(s, track) ==
   LET slots == O(s, track).slots
       from == O(s, slots.source).slots
@@ -84427,6 +84626,11 @@ CaptureRunTask(s, task) ==
     [] task.step = "ask" -> CaptureAsked(s, task)
     [] task.step = "sink" -> CaptureSinkGot(s, task)
     [] task.step = "paint" -> CapturePainted(s, task.canvas)
+    [] task.step = "tick" -> FeedTick(s, task.feed)
+    [] task.step = "read" -> FeedRead(s, task.feed)
+    [] task.step = "settle" -> FeedSettled(s, task.generator)
+    [] task.step = "grab" -> FeedGrabbed(s, task)
+    [] task.step = "photo" -> FeedTold(s, task)
     [] task.step = "frame" -> WebFold(LAMBDA t, track : CaptureTold(t, track), s, O(s, task.source).slots.tracks)
 IdbState(s) == WebState(s).idb
 SetIdb(s, idb) == SetWebState(s, [idb |-> idb])

@@ -1476,15 +1476,8 @@
   },
   "image-capture": {
     "members": 6,
-    "implemented": 0,
-    "missing": [
-      "ImageCapture.constructor",
-      "ImageCapture.takePhoto",
-      "ImageCapture.getPhotoCapabilities",
-      "ImageCapture.getPhotoSettings",
-      "ImageCapture.grabFrame",
-      "ImageCapture.track"
-    ],
+    "implemented": 6,
+    "missing": [],
     "unreachable": []
   },
   "ink-enhancement": {
@@ -1761,18 +1754,8 @@
   },
   "mediacapture-transform": {
     "members": 9,
-    "implemented": 0,
-    "missing": [
-      "MediaStreamTrackHandle.constructor",
-      "MediaStreamTrackProcessor.constructor",
-      "MediaStreamTrackProcessor.readable",
-      "MediaStreamTrackProcessor.discardedFrames",
-      "MediaStreamTrackProcessor.totalFrames",
-      "VideoTrackGenerator.constructor",
-      "VideoTrackGenerator.writable",
-      "VideoTrackGenerator.muted",
-      "VideoTrackGenerator.track"
-    ],
+    "implemented": 9,
+    "missing": [],
     "unreachable": []
   },
   "mediacapture-viewport": {
