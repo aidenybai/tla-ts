@@ -128,6 +128,7 @@ import {
   createSortedRecord,
   createSortedSet,
   createTuple,
+  findSortedIndex,
   getFunctionClass,
   getIntervalSize,
   getMaximumSetSize,
@@ -152,6 +153,8 @@ import {
   type Value,
   isCartesianProduct,
   type IntervalValue,
+  isNormalizedSet,
+  setNormalized,
 } from "./values";
 
 configureTypedTierRuntime({
@@ -412,6 +415,7 @@ const NULL_FIELD = "\u0000";
 const MAXIMUM_COMPARISONS = 8;
 const MAXIMUM_INSERTION_SORT = 32;
 const MAXIMUM_SCANNED_KEYS = 16;
+const MAXIMUM_SCANNED_FIELDS = 100;
 const MAXIMUM_INLINES = 10_000;
 const MAXIMUM_JOINED_STRINGS = 32;
 const MAXIMUM_DISCARDED_PASSES = 3;
@@ -801,7 +805,11 @@ const getFieldType = (record: RecType, name: string) => {
   return type;
 };
 
-const getField = (value: FunctionValue, name: string) => value.range[value.domain.indexOf(name)];
+const findFieldIndex = (domain: Value[], name: string) =>
+  domain.length > MAXIMUM_SCANNED_FIELDS ? findSortedIndex(domain, name) : domain.indexOf(name);
+
+const getField = (value: FunctionValue, name: string) =>
+  value.range[findFieldIndex(value.domain, name)];
 
 const getIntervalBounds = (elements: Value[]) => {
   if (elements.length === 0) return undefined;
@@ -4993,7 +5001,7 @@ const compileTable = (
       throw error;
     }
   }
-  if (!values.every(isTableValue)) return undefined;
+  if (!values.every((value) => isTableValue(value) && !isKindHidden(value))) return undefined;
   return compileApplication(
     program,
     compileConstant(program, createSortedFunction(keys, values)),
@@ -5075,11 +5083,7 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
   // TLC filters an enumerated set as it builds the filter, and any other set lazily.
   if (expression.kind === "SetFilter") {
     const base = expression.bound.set;
-    return (
-      isStructural(program, base, frame) ||
-      base.kind === "Product" ||
-      isInfiniteConstant(program, base, frame)
-    );
+    return isStructural(program, base, frame) || base.kind === "Product";
   }
   if (
     expression.kind === "Apply" &&
@@ -5100,7 +5104,8 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
         (expression.args.length === 1 &&
           expression.args[0].kind === "SetMap" &&
           isStructural(program, expression.args[0].expression, frame) &&
-          isBuiltin(program, frame, expression.operator, "UNION"))))
+          isBuiltin(program, frame, expression.operator, "UNION")))) ||
+    isUnenumerableConstant(program, expression, frame)
   );
 };
 
@@ -5408,9 +5413,7 @@ const compileMembership = (
   const sets =
     setExpression.kind !== "Apply"
       ? undefined
-      : isUnion(program, setExpression, frame) &&
-          (isStructural(program, setExpression, frame) ||
-            setExpression.args.some((set) => isInfiniteConstant(program, set, frame)))
+      : isUnion(program, setExpression, frame) && isStructural(program, setExpression, frame)
         ? setExpression.args
         : setExpression.args.length === 1 &&
             isBuiltin(program, frame, setExpression.operator, "UNION") &&
@@ -11260,6 +11263,11 @@ const getRankOrder = (ranks: Int32Array) => {
   return order;
 };
 
+const getUnsortedSets = (value: Value): SetValue[] =>
+  typeof value === "object" && value.kind === "Set" && !isNormalizedSet(value)
+    ? [value, ...value.elements.flatMap(getUnsortedSets)]
+    : [];
+
 const runPasses = <Result>(
   environment: Environment,
   pass: (plains: Plains) => Result,
@@ -11267,10 +11275,22 @@ const runPasses = <Result>(
   const runtime = environment.runtime;
   const warn = runtime.warn;
   runtime.warn = HELPERS.deopt;
+  // TLC keeps the set a configuration gives a definition as written until something enumerates it.
+  const unsortedSets = [
+    ...environment.constants.values(),
+    ...environment.bodyValues.values(),
+  ].flatMap(getUnsortedSets);
+  const runUnsorted = (plains: Plains) => {
+    try {
+      return pass(plains);
+    } finally {
+      for (const set of unsortedSets) setNormalized(set, false);
+    }
+  };
   const run = (plains: Plains): Result => {
     for (const text of plains.joined) getAtom(plains, rankString(text));
     try {
-      return pass(plains);
+      return runUnsorted(plains);
     } catch (error) {
       const retry = (flags: Partial<Plains>) =>
         run({

@@ -1001,12 +1001,8 @@ const searchStates = (
           callStack.isFrozen = true;
           callStack.fingerprint = fingerprint;
         }
-        if (!viewTracing.callStack.isFrozen) {
-          // TLC's TLCStateMut#fingerPrint fails as it sorts the values a symmetry permuted, and a value a permutation moved has no source.
-          if (search.isSymmetric && error instanceof TlaEvaluationError) {
-            throw traceFingerprintFailure(error, getViewTracedState, state, callStack, coverage);
-          }
-          fingerprintReplayed(state, search.getTlcOrder(), callStack);
+        if (!viewTracing.callStack.isFrozen && error instanceof TlaEvaluationError) {
+          throw traceFingerprintFailure(error, getViewTracedState, state, callStack, coverage);
         }
         throw error;
       }
@@ -1206,7 +1202,6 @@ const searchStates = (
             for (let position = 0; position < actionCount; position++) {
               generated.length = 0;
               generatedActions.length = 0;
-              const successors: LiveSuccessor[] = [];
               const livenessSource = current.livenessSource;
               current.livenessSource = sourceState;
               try {
@@ -1264,15 +1259,17 @@ const searchStates = (
                   if (search.isFingerprintedFirst) canonicalizeState(successor);
                   const hash = getStateHash(fingerprintState);
                   const index = findStateIndex(seenStates, hash, fingerprintState);
-                  successors.push({
+                  const liveSuccessor: LiveSuccessor = {
                     index: index === -1 ? getPendingIndex(hash, fingerprintState) : index,
                     state: successor,
-                  });
+                  };
+                  current.livenessSource = livenessSource;
+                  onSuccessors([liveSuccessor]);
+                  current.livenessSource = sourceState;
                 }
               } finally {
                 current.livenessSource = livenessSource;
               }
-              onSuccessors(successors);
             }
           },
           getGraphState: (index, state, level) => getStoredGraphState(index, state, level),
@@ -3146,6 +3143,6 @@ const searchStates = (
   if (finalLiveness) options.onProgress?.({ kind: "liveness-finished" });
   return (
     checkFinalPostconditions(outDegrees) ??
-    (continuedStatus ? createResult(continuedStatus) : createSuccess())
+    (continuedStatus ? withOutDegrees(createResult(continuedStatus)) : createSuccess())
   );
 };

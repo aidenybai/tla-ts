@@ -1904,6 +1904,122 @@ describe("the CLI reports results like TLC", () => {
   });
 
   it.each([
+    { mode: "without coverage", args: [], coverage: [] },
+    {
+      mode: "with -coverage 1",
+      args: ["-coverage", "1"],
+      coverage: [
+        "The coverage statistics at _ (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).",
+        "<v line 3, col 10 to line 3, col 10 of module M>: 2",
+        "<Init line 4, col 1 to line 4, col 4 of module M>: 3:3",
+        "  line 4, col 9 to line 4, col 35 of module M: 3",
+        "<Next line 5, col 1 to line 5, col 4 of module M>: 3:7",
+        "  line 5, col 9 to line 5, col 22 of module M: 6",
+        "  line 5, col 27 to line 5, col 49 of module M: 6",
+        "  |line 5, col 32 to line 5, col 49 of module M: 7",
+        "<Inv line 6, col 1 to line 6, col 3 of module M>",
+        "  line 6, col 8 to line 6, col 15 of module M: 4",
+        "End of statistics.",
+      ],
+    },
+  ])("ends a trace at the first state it can't print $mode, as TLC does", (row) => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-unprintable-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----
+EXTENDS Integers, TLC
+VARIABLE v
+Init == v = <<[{1, "a"} -> {}], 1>>
+Next == PrintT("next") /\\ v' = <<v[1], v[2] + 1>>
+Inv == v[2] < 4
+====
+`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const result = cli.runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...row.args]);
+    const lines = getSteadyLines(result.stdout);
+    expect(result.status).toBe(12);
+    expect(lines.slice(lines.indexOf("Error: Invariant Inv is violated."), -2)).toEqual([
+      "Error: Invariant Inv is violated.",
+      '"next"',
+      "Error: The behavior up to this point is:",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ': Attempted to compare string "a" with non-string:',
+      "1",
+      '"next"',
+      '"next"',
+      '"next"',
+      ...row.coverage,
+      "4 states generated, 4 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 4.",
+    ]);
+  });
+
+  it.each([
+    {
+      alias: "that shows its value",
+      fields: "v |-> v, w |-> w",
+      trace: [
+        "State 1: <Initial predicate>",
+        "/\\ v = 1",
+        "/\\ w = 0",
+        "",
+        "Error: TLC threw an unexpected exception.",
+        "This was probably caused by an error in the spec or model.",
+        "See the User Output or TLC Console for clues to what happened.",
+        "The exception was a java.lang.RuntimeException",
+        ': Attempted to compare string "a" with non-string:',
+        "1",
+      ],
+    },
+    {
+      alias: "that leaves its value out, where TLC ends the trace",
+      fields: "v |-> v",
+      trace: [
+        "State 1: <Initial predicate>",
+        "v = 1",
+        "",
+        "State 2: <Next line 5, col 9 to line 5, col 82 of module M>",
+        "v = 2",
+        "",
+        "State 3: <Next line 5, col 9 to line 5, col 82 of module M>",
+        "v = 3",
+        "",
+      ],
+    },
+  ])("reports a violation after a state it can't print, with an ALIAS $alias", (row) => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-unprintable-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----
+EXTENDS Integers, TLC
+VARIABLES v, w
+Init == v = 1 /\\ w = 0
+Next == PrintT("next") /\\ v' = v + 1 /\\ w' = IF v = 1 THEN [{1, "a"} -> {}] ELSE 0
+Inv == v < 3
+Shown == [${row.fields}]
+====
+`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Shown\n");
+    const result = cli.runCliWith(directory, ["M.tla", "-noGenerateSpecTE"]);
+    const lines = getSteadyLines(result.stdout).filter((line) => line !== '"next"');
+    expect(result.status).toBe(12);
+    expect(lines.slice(lines.indexOf("Error: Invariant Inv is violated."), -2)).toEqual([
+      "Error: Invariant Inv is violated.",
+      "Error: The behavior up to this point is:",
+      ...row.trace,
+      "3 states generated, 3 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 3.",
+    ]);
+  });
+
+  it.each([
     [
       '(SUBSET ({1} \\cup {2})) \\subseteq (SUBSET {"a"})',
       [
@@ -3185,6 +3301,26 @@ describe("the CLI repeats an EXCEPT warning on a successor that leaves the varia
       readFileSync(join(cli.fixtures, "reused-warnings", `${name}.out`), "utf8").split("\n"),
     );
   });
+});
+
+it("reports an initial state that a simulation can't sort as an unexpected exception, as TLC does", () => {
+  const result = cli.runCliWith("tool-output", [
+    "-simulate",
+    "num=1",
+    "-depth",
+    "3",
+    "UncomparableInitialSet.tla",
+  ]);
+  const lines = result.stdout.split("\n");
+  expect(lines.slice(lines.indexOf("Computed 1 initial states...") + 2, -2)).toEqual([
+    "Error: TLC threw an unexpected exception.",
+    "This was probably caused by an error in the spec or model.",
+    "See the User Output or TLC Console for clues to what happened.",
+    "The exception was a java.lang.RuntimeException",
+    ': Attempted to compare string "a" with non-string:',
+    "1",
+  ]);
+  expect(result.status).toBe(255);
 });
 
 describe("the CLI reports an ACTION_CONSTRAINT that is not a boolean like TLC", () => {

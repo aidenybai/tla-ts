@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { Session } from "node:inspector/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue, TlaError, type CheckProgress, type CheckResult } from "../../src";
@@ -90,6 +91,100 @@ describe("liveness matches TLC", () => {
       97,
       96,
     ]);
+  });
+
+  it("finds a violation that starts with a step its strong fairness and property rule out of the cycle, as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE Reach ----
+EXTENDS Naturals
+VARIABLE x
+Go == x < 2 /\\ x' = x + 1
+Spin == x = 2 /\\ x' = 3
+Back == x = 3 /\\ x' = 2
+Next == Go \\/ Spin \\/ Back
+Spec == x = 0 /\\ [][Next]_x /\\ SF_x(Go)
+Live == []<>(x = 0)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Live",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Live", [0, 1, 2], 2]);
+  });
+
+  it("finds a violation that starts from the second of two initial states, as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE Two ----
+EXTENDS Naturals
+VARIABLE x
+Init == x \\in {0, 1}
+Step == x < 2 /\\ x' = x + 1
+Next == Step \\/ (x = 2 /\\ UNCHANGED x)
+Spec == Init /\\ [][Next]_x /\\ WF_x(Step)
+Settle == (<>[](x = 0) \\/ <>[](x = 1)) /\\ (<>[](x = 0) \\/ <>[](x = 2))
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Settle",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Settle", [1, 2], 1]);
+  });
+
+  it("reports the same one of several violating cycles as TLC under two strongly fair actions", async () => {
+    const result = await check({
+      source: `---- MODULE Order ----
+EXTENDS Naturals
+VARIABLE x
+Start == x = 0 /\\ x' \\in {1, 4}
+A == x = 1 /\\ x' = 2
+B == (x = 2 /\\ x' = 1) \\/ (x = 4 /\\ x' = 5)
+Back == x = 5 /\\ x' = 4
+Next == Start \\/ A \\/ B \\/ Back
+Spec == x = 0 /\\ [][Next]_x /\\ SF_x(A) /\\ SF_x(B) /\\ WF_x(Next)
+Live == []<>(x = 0)
+Settles == <>[](x # 1)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTIES Settles Live",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Live", [0, 4, 5], 1]);
+  });
+
+  it("searches the behavior graph a bounded number of times under eight strongly fair actions", async () => {
+    const session = new Session();
+    session.connect();
+    await session.post("Profiler.enable");
+    await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    const result = await check({
+      source: `---- MODULE Ring ----
+EXTENDS Naturals
+VARIABLES token, tick
+vars == <<token, tick>>
+Pass(node) == token = node /\\ token' = (node % 8) + 1 /\\ UNCHANGED tick
+Tick == tick' = 1 - tick /\\ UNCHANGED token
+Next == Tick \\/ \\E node \\in 1..8 : Pass(node)
+Spec == token = 1 /\\ tick = 0 /\\ [][Next]_vars /\\ \\A node \\in 1..8 : SF_vars(Pass(node))
+Live == []<>(token = 1)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Live",
+      livenessCheck: "final",
+    });
+    const coverage = await session.post("Profiler.takePreciseCoverage");
+    session.disconnect();
+    const calls = coverage.result
+      .filter((script) => script.url.endsWith("/src/liveness-checker.ts"))
+      .flatMap((script) => script.functions)
+      .reduce((count, block) => count + block.ranges[0].count, 0);
+    expect([result.status, result.distinctStates]).toEqual(["success", 16]);
+    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBeLessThan(20000);
   });
 
   it("evaluates a fairness check that prints on each step, as TLC does", async () => {
@@ -253,6 +348,34 @@ describe("liveness matches TLC", () => {
         },
       });
       expect(prints.slice(0, prints.indexOf("checks")).join(" ")).toBe(expected);
+    },
+  );
+
+  it.each([
+    [
+      "a constraint",
+      "CONSTRAINT Reach\nPROPERTY Later",
+      "constraint 0, constraint 1, constraint 2, property 2, constraint 2, constraint 3, property 2, property 3, constraint 2, property 2, constraint 3, property 3, constraint 2, property 2, constraint 3, property 3, constraint 3, constraint 4, property 3, property 4, property 2, property 3, property 4",
+    ],
+    [
+      "an action constraint",
+      "ACTION_CONSTRAINT Step\nPROPERTY Later",
+      "step 0 1, step 0 2, property 2, step 1 2, step 1 3, property 2, property 3, step 1 2, property 2, step 1 3, property 3, step 1 2, property 2, step 1 3, property 3, step 2 3, step 2 4, property 3, property 4, property 2, property 3, property 4",
+    ],
+  ])(
+    "finishes each successor it generates again for a tableau node before the next, with %s that prints",
+    async (_title, config, expected) => {
+      const prints: string[] = [];
+      await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x\' \\in x + 1..x + 2\nSpec == Init /\\ [][Next]_x\nReach == PrintT(<<"constraint", x>>)\nStep == PrintT(<<"step", x, x\'>>)\nLater == [](x = 1 => <>[](x > 1 /\\ PrintT(<<"property", x>>)))\n====',
+        config: `SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\n${config}`,
+        onPrint: (text) => prints.push(text.replaceAll(/[<>",]/g, "")),
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") prints.push("checks");
+        },
+      });
+      expect(prints.slice(0, prints.indexOf("checks")).join(", ")).toBe(expected);
     },
   );
 

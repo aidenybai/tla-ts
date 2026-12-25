@@ -107,6 +107,7 @@ export interface LivenessChecks {
   findTraceViolation: (
     trace: Value[][],
     getFingerprint: (state: Value[]) => bigint,
+    fingerprintView: ((state: Value[]) => void) | undefined,
   ) => TraceViolation | undefined;
 }
 
@@ -288,8 +289,8 @@ const writeToPool = <Data extends Int32Array | Uint8Array>(
 
 const getActionWords = (solution: Solution) => (solution.actionChecks.length + 31) >>> 5;
 
-const getActionMask = (solution: Solution, positions: number[]) => {
-  const mask = new Int32Array(getActionWords(solution));
+const createMask = (words: number, positions: number[]) => {
+  const mask = new Int32Array(words);
   for (const position of positions) mask[position >>> 5] |= 1 << (position & 31);
   return mask;
 };
@@ -566,8 +567,15 @@ export const createLivenessChecks = (
   const isShared = isSharingResults(formula, environment);
   return {
     solutions,
-    findTraceViolation: (trace, getFingerprint) => {
-      const lasso = findTraceLasso(trace, getFingerprint, solutions, atoms, isShared);
+    findTraceViolation: (trace, getFingerprint, fingerprintView) => {
+      const lasso = findTraceLasso(
+        trace,
+        getFingerprint,
+        solutions,
+        atoms,
+        isShared,
+        fingerprintView,
+      );
       if (!lasso) return undefined;
       const failures: TlaEvaluationError[] = [];
       const violated = getViolatedProperties(
@@ -766,27 +774,138 @@ export const createLivenessChecker = (
   };
 };
 
-interface ComponentBits {
-  rows: Int32Array;
-  words: number;
+interface FairnessModel {
+  position: number;
+  eventuallyAlways: number[];
+  allowed: Int32Array;
+  actions: Int32Array;
+  states: Int32Array;
 }
 
-const getComponents = <State>(behavior: BehaviorGraph<State>) => {
+interface FairnessRegion {
+  nodes: Int32Array;
+  models: FairnessModel[];
+}
+
+const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
+  const solution = behavior.solution;
   const nodeCount = behavior.nodeStates.length;
+  const promiseCount = solution.promises.length;
+  const actionWords = getActionWords(solution);
+  const stateWords = behavior.stateResults.length;
   const edgeStarts = behavior.edgeStarts.data;
   const edgeCounts = behavior.edgeCounts.data;
+  const edgeActions = behavior.edgeActions.data;
   const targets = behavior.edgeTargets.data;
-  const components = new Int32Array(nodeCount).fill(NO_NODE);
+  const components = new Int32Array(nodeCount);
   const links = new Int32Array(nodeCount).fill(UNVISITED);
   const lowLinks = new Int32Array(nodeCount);
-  const scannedEdges = new Int32Array(nodeCount);
+  const nextEdges = new Int32Array(nodeCount);
   const path = new Int32Array(nodeCount);
   const members = new Int32Array(nodeCount);
-  let nextLink = 0;
-  let memberCount = 0;
-  let count = 0;
-  for (let start = 0; start < nodeCount; start++) {
-    if (links[start] !== UNVISITED || !isWritten(behavior, start)) continue;
+  const taken = new Int32Array(actionWords);
+  const held = new Int32Array(stateWords);
+  const pending: FairnessRegion[] = [];
+  let lastRegion = 0;
+  let firstModel = solution.models.length;
+
+  const isFulfilled = (start: number, end: number, promise: number) => {
+    for (let position = start; position < end; position++) {
+      const tableauNode = behavior.nodeTableaux.data[members[position]];
+      if (behavior.fulfillments[tableauNode * promiseCount + promise] === 1) return true;
+    }
+    return false;
+  };
+
+  const popComponent = (root: number, end: number) => {
+    let start = end;
+    do components[members[--start]] = NO_NODE - 1 - root;
+    while (members[start] !== root);
+    return start;
+  };
+
+  const checkComponent = (
+    start: number,
+    end: number,
+    allowed: Int32Array,
+    models: FairnessModel[],
+  ) => {
+    const component = components[members[start]];
+    if (end - start === 1) {
+      const edge = behavior.selfEdges.data[members[start]];
+      if (edge === NO_NODE || !hasActions(edgeActions, edge * actionWords, allowed)) return;
+    }
+    for (let promise = 0; promise < promiseCount; promise++) {
+      if (!isFulfilled(start, end, promise)) return;
+    }
+    for (let word = 0; word < actionWords; word++) taken[word] = 0;
+    for (let word = 0; word < stateWords; word++) held[word] = 0;
+    for (let position = start; position < end; position++) {
+      const node = members[position];
+      for (let word = 0; word < stateWords; word++) {
+        held[word] |= behavior.nodeResults.data[node * stateWords + word];
+      }
+      const lastEdge = edgeStarts[node] + edgeCounts[node];
+      for (let edge = edgeStarts[node]; edge < lastEdge; edge++) {
+        if (
+          components[targets[edge]] !== component ||
+          !hasActions(edgeActions, edge * actionWords, allowed)
+        ) {
+          continue;
+        }
+        for (let word = 0; word < actionWords; word++) {
+          taken[word] |= edgeActions[edge * actionWords + word];
+        }
+      }
+    }
+    let remaining: FairnessModel[] = [];
+    for (let position = 0; position < models.length; position++) {
+      const model = models[position];
+      if (
+        model.position < firstModel &&
+        hasActions(taken, 0, model.actions) &&
+        hasActions(held, 0, model.states)
+      ) {
+        remaining.push(model);
+      }
+    }
+    if (remaining.length === 0) return;
+    const nodes = members.slice(start, end);
+    const findUnmet = (model: FairnessModel) =>
+      model.eventuallyAlways.find((check) => ((allowed[check >>> 5] >>> (check & 31)) & 1) === 0);
+    while (remaining.length > 0) {
+      const last = remaining[remaining.length - 1];
+      const unmet = findUnmet(last);
+      if (unmet === undefined) {
+        firstModel = last.position;
+        break;
+      }
+      pending.push({
+        nodes,
+        models: remaining.filter((model) => model.eventuallyAlways.includes(unmet)),
+      });
+      remaining = remaining.filter((model) => !model.eventuallyAlways.includes(unmet));
+    }
+    if (remaining.length === 0) return;
+    const unmet = findUnmet(remaining[0]);
+    if (unmet === undefined) {
+      firstModel = remaining[0].position;
+      return;
+    }
+    pending.push(
+      { nodes, models: remaining.filter((model) => !model.eventuallyAlways.includes(unmet)) },
+      { nodes, models: remaining.filter((model) => model.eventuallyAlways.includes(unmet)) },
+    );
+  };
+
+  const searchFrom = (
+    start: number,
+    region: number,
+    allowed: Int32Array,
+    models: FairnessModel[],
+  ) => {
+    let nextLink = 0;
+    let memberCount = 0;
     let depth = 0;
     path[0] = start;
     while (depth >= 0) {
@@ -794,83 +913,69 @@ const getComponents = <State>(behavior: BehaviorGraph<State>) => {
       if (links[node] === UNVISITED) {
         links[node] = nextLink;
         lowLinks[node] = nextLink++;
+        nextEdges[node] = edgeStarts[node];
         members[memberCount++] = node;
       }
-      if (scannedEdges[node] < edgeCounts[node]) {
-        const next = targets[edgeStarts[node] + scannedEdges[node]++];
-        if (!isWritten(behavior, next)) continue;
-        if (links[next] === UNVISITED) path[++depth] = next;
-        else if (components[next] === NO_NODE) {
-          lowLinks[node] = Math.min(lowLinks[node], links[next]);
+      if (nextEdges[node] < edgeStarts[node] + edgeCounts[node]) {
+        const edge = nextEdges[node]++;
+        const next = targets[edge];
+        if (components[next] !== region || !hasActions(edgeActions, edge * actionWords, allowed)) {
+          continue;
         }
+        if (links[next] === UNVISITED) path[++depth] = next;
+        else lowLinks[node] = Math.min(lowLinks[node], links[next]);
         continue;
       }
       if (lowLinks[node] === links[node]) {
-        while (components[node] === NO_NODE) components[members[--memberCount]] = count;
-        count++;
+        const end = memberCount;
+        memberCount = popComponent(node, end);
+        checkComponent(memberCount, end, allowed, models);
+        if (models[0].position >= firstModel) return;
       }
       depth--;
       if (depth >= 0) lowLinks[path[depth]] = Math.min(lowLinks[path[depth]], lowLinks[node]);
     }
-  }
-  return { components, count };
-};
+  };
 
-const getComponentBits = <State>(behavior: BehaviorGraph<State>): ComponentBits => {
-  const found = getComponents(behavior);
-  const components = found.components;
-  const promiseCount = behavior.solution.promises.length;
-  const actionWords = getActionWords(behavior.solution);
-  const stateWords = behavior.stateResults.length;
-  const promiseStart = actionWords + stateWords;
-  const words = promiseStart + (promiseCount >>> 5) + 1;
-  const rows = new Int32Array(found.count * words);
-  const targets = behavior.edgeTargets.data;
-  for (let node = 0; node < components.length; node++) {
-    if (components[node] === NO_NODE) continue;
-    const row = components[node] * words;
-    for (let word = 0; word < stateWords; word++) {
-      rows[row + actionWords + word] |= behavior.nodeResults.data[node * stateWords + word];
-    }
-    const fulfilled = behavior.nodeTableaux.data[node] * promiseCount;
-    for (let promise = 0; promise < promiseCount; promise++) {
-      if (behavior.fulfillments[fulfilled + promise] === 1) {
-        rows[row + promiseStart + (promise >>> 5)] |= 1 << (promise & 31);
+  const searchRegion = (
+    nodes: ArrayLike<number>,
+    region: number,
+    allowed: Int32Array,
+    models: FairnessModel[],
+  ) => {
+    for (let position = 0; position < nodes.length; position++) {
+      if (models[0].position >= firstModel) return;
+      if (components[nodes[position]] === region) {
+        searchFrom(nodes[position], region, allowed, models);
       }
     }
-    const start = behavior.edgeStarts.data[node];
-    const end = start + behavior.edgeCounts.data[node];
-    for (let edge = start; edge < end; edge++) {
-      if (components[targets[edge]] !== components[node]) continue;
-      rows[row + promiseStart + (promiseCount >>> 5)] |= 1 << (promiseCount & 31);
-      for (let word = 0; word < actionWords; word++) {
-        rows[row + word] |= behavior.edgeActions.data[edge * actionWords + word];
-      }
-    }
-  }
-  return { rows, words };
-};
+  };
 
-const canHoldLasso = (
-  solution: Solution,
-  model: Solution["models"][number],
-  componentBits: ComponentBits,
-) => {
-  const actionWords = getActionWords(solution);
-  const promiseCount = solution.promises.length;
-  const promiseStart = componentBits.words - (promiseCount >>> 5) - 1;
-  const needed = new Int32Array(componentBits.words);
-  needed.set(getActionMask(solution, [...model.eventuallyAlways, ...model.infinitelyOftenActions]));
-  for (const position of model.infinitelyOftenStates) {
-    needed[actionWords + (position >>> 5)] |= 1 << (position & 31);
+  const models = solution.models.map((model, position): FairnessModel => ({
+    position,
+    eventuallyAlways: model.eventuallyAlways,
+    allowed: createMask(actionWords, model.eventuallyAlways),
+    actions: createMask(actionWords, [...model.eventuallyAlways, ...model.infinitelyOftenActions]),
+    states: createMask(stateWords, model.infinitelyOftenStates),
+  }));
+  for (let node = 0; node < nodeCount; node++) {
+    components[node] = isWritten(behavior, node) ? 0 : NO_NODE;
   }
-  for (let bit = 0; bit <= promiseCount; bit++) {
-    needed[promiseStart + (bit >>> 5)] |= 1 << (bit & 31);
+  searchRegion(behavior.initial, 0, new Int32Array(actionWords), models);
+  for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
+    const candidates = item.models.filter((model) => model.position < firstModel);
+    if (candidates.length === 0) continue;
+    const region = ++lastRegion;
+    for (let position = 0; position < item.nodes.length; position++) {
+      components[item.nodes[position]] = region;
+      links[item.nodes[position]] = UNVISITED;
+    }
+    const allowed = candidates[0].allowed.map((bits, word) =>
+      candidates.reduce((common, model) => common & model.allowed[word], bits),
+    );
+    searchRegion(item.nodes, region, allowed, candidates);
   }
-  for (let row = 0; row < componentBits.rows.length; row += componentBits.words) {
-    if (hasActions(componentBits.rows, row, needed)) return true;
-  }
-  return false;
+  return solution.models[firstModel];
 };
 
 export const createLiveGraph = <State>(
@@ -1623,7 +1728,7 @@ export const createLiveGraph = <State>(
     const words = getActionWords(solution);
     const edgeActions = behavior.edgeActions.data;
     const targets = behavior.edgeTargets.data;
-    const allowed = getActionMask(solution, model.eventuallyAlways);
+    const allowed = createMask(words, model.eventuallyAlways);
     const getAction = (node: number, edge: number, position: number) =>
       ((edgeActions[(behavior.edgeStarts.data[node] + edge) * words + (position >>> 5)] >>>
         (position & 31)) &
@@ -2024,12 +2129,9 @@ export const createLiveGraph = <State>(
     findViolation: () => {
       for (const behavior of behaviors) {
         const solution = behavior.solution;
-        const componentBits = solution.models.length > 1 ? getComponentBits(behavior) : undefined;
-        for (const model of solution.models) {
-          if (componentBits && !canHoldLasso(solution, model, componentBits)) continue;
-          const lasso = findLassoInModel(behavior, model);
-          if (lasso) return lasso;
-        }
+        const model = solution.models.length === 1 ? solution.models[0] : findFirstModel(behavior);
+        const lasso = model && findLassoInModel(behavior, model);
+        if (lasso) return lasso;
       }
       return undefined;
     },

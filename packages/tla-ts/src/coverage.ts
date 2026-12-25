@@ -61,10 +61,12 @@ import {
   shareSubsetBase,
   MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
+  isPowerSet,
   createInfiniteCheckError,
   createInfiniteFilterError,
   everyChargedElement,
   isFiniteSet,
+  hasLazyPart,
   isCostedSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
@@ -225,8 +227,18 @@ export const getCoverageEnvironment = (
   // TLC enumerates until it decides membership, then once more to find the end.
   const isMember = (element: Value, set: Value): boolean => {
     if (typeof set !== "object") return isElementOf(element, set);
-    if (set.kind === "Set" && isCostedSet(coverage, element))
+    if (
+      set.kind === "Set" &&
+      (isCostedSet(coverage, element) || (coverage.hasHashedSet && hasLazyPart(element)))
+    ) {
       return isElementOfSetLikeTlc(element, set);
+    }
+    if (set.kind === "KSubset") {
+      if (isChargedEmpty(coverage, set) || chargeSize(coverage, element) !== set.size) return false;
+      return isTlcEnumerable(element)
+        ? isMember(element, { kind: "Subset", base: set.base, cost: set.cost })
+        : isElementOf(element, set);
+    }
     if (set.kind !== "Subset" && set.kind !== "Union")
       return isElementOfWith(element, set, isMember);
     const isDrawnMember = isChargedMember(coverage, element, set);
@@ -253,6 +265,7 @@ export const getCoverageEnvironment = (
   };
   const coverage: Coverage = {
     current: -1,
+    hasHashedSet: false,
     expressions: [],
     ranges: [],
     firstChild: [],
@@ -1317,6 +1330,7 @@ export const chargeSetOperation = (
           createSetOperation(result.operator, result.left, result.right, {
             node: costNode,
             charges: coverage,
+            isConverted: false,
           }),
         )
       : result;
@@ -1331,6 +1345,7 @@ export const chargeSetOperation = (
             createSetOperation(result.operator, result.left, result.right, {
               node: unionNode,
               charges: coverage,
+              isConverted: false,
             }),
           )
         : result;
@@ -1440,7 +1455,7 @@ const createProductSetEnumerator = (
   size: number | undefined,
 ) => {
   if (typeof set !== "object" || !isCartesianProduct(set)) return undefined;
-  if (set.cost?.charges === undefined) return undefined;
+  if (set.cost?.isConverted !== false) return undefined;
   const sizes = computeOnFailure(getComponentSizes, () => null, set, size);
   if (sizes === null) {
     chargeNormalizingDraws(coverage, set);
@@ -1472,7 +1487,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
   if (typeof set === "object" && coverage.values.get(set) === filterNode) {
     return createListEnumerator(coverage, filterNode, getCardinality(set));
   }
-  if (typeof set === "object" && set.kind === "Subset" && set.cost?.charges !== undefined) {
+  if (typeof set === "object" && set.kind === "Subset" && set.cost?.isConverted === false) {
     if (getKnownSize(set.base) !== undefined) convertSubsetBase(set, coverage);
     return undefined;
   }
@@ -1481,6 +1496,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
     (set.kind === "SetOperation" ||
       set.kind === "Union" ||
       set.kind === "Subset" ||
+      set.kind === "KSubset" ||
       set.kind === "FilteredSet")
   ) {
     return getSetEnumerator(coverage, set);
@@ -1491,7 +1507,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
     node === undefined ||
     typeof set !== "object" ||
     !isCartesianProduct(set) ||
-    set.cost?.charges !== undefined
+    set.cost?.isConverted === false
   ) {
     return typeof set === "object" &&
       set.kind === "FunctionSet" &&
@@ -1504,12 +1520,16 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
 
 const getKnownSize = (set: Value): number | undefined => {
   if (typeof set !== "object") return undefined;
+  if ("isCached" in set && set.isCached && set.enumerated !== undefined) {
+    return set.enumerated.elements.length;
+  }
   switch (set.kind) {
     case "Set":
     case "MixedSet":
     case "Interval":
       return getCardinality(set);
     case "Subset":
+    case "KSubset":
       return getKnownSize(set.base) === undefined ? undefined : getCardinality(set);
     case "FilteredSet":
       return set.isCached ? getCardinality(set) : undefined;
@@ -1535,17 +1555,11 @@ const getKnownSize = (set: Value): number | undefined => {
     }
     case "SetOperation": {
       if (set.operator !== "\\cup") return set.enumerated?.elements.length;
-      if (set.isCached && set.enumerated !== undefined) {
-        return set.enumerated.elements.length;
-      }
       const leftSize = getKnownSize(set.left);
       const rightSize = getKnownSize(set.right);
       return leftSize === undefined || rightSize === undefined ? undefined : leftSize + rightSize;
     }
     case "Union": {
-      if (set.isCached && set.enumerated !== undefined) {
-        return set.enumerated.elements.length;
-      }
       if (getKnownSize(set.base) === undefined) return undefined;
       const sets = getStreamedElements(set.base);
       let size = 0;
@@ -1570,6 +1584,7 @@ const hasKnownSize = (set: Value): boolean => {
     case "Interval":
       return true;
     case "Subset":
+    case "KSubset":
       return hasKnownSize(set.base);
     case "FilteredSet":
       return set.isCached === true;
@@ -1610,7 +1625,7 @@ const createUnionEnumerator = (
   set: SetOperationValue,
   size: number | undefined,
 ): ChargedEnumerator | undefined => {
-  if (set.cost?.charges === undefined) return undefined;
+  if (set.cost?.isConverted !== false) return undefined;
   const node = set.cost.node;
   const knownLeft = getComponentDrawCount(set.left);
   const knownRight = getComponentDrawCount(set.right);
@@ -1645,7 +1660,7 @@ const createUnionOfSetsEnumerator = (
 ): ChargedEnumerator | undefined => {
   const node = set.cost?.node;
   const baseSize = getKnownSize(set.base);
-  if (set.cost?.charges === undefined || (baseSize === undefined && !hasKnownSize(set.base))) {
+  if (set.cost?.isConverted !== false || (baseSize === undefined && !hasKnownSize(set.base))) {
     return undefined;
   }
   const sets = getStreamedElements(set.base);
@@ -1695,7 +1710,7 @@ const createIntersectionEnumerator = (
   coverage: ChargeTable,
   set: SetOperationValue,
 ): ChargedEnumerator | undefined => {
-  if (set.cost?.charges === undefined || isReducibleSet(set.left)) return undefined;
+  if (set.cost?.isConverted !== false || isReducibleSet(set.left)) return undefined;
   const isDifference = set.operator === "\\";
   if (!isDifference && isReducibleSet(set.right)) return undefined;
   const drawn = getDrawnSet(set);
@@ -1737,8 +1752,8 @@ const createEnumerator = (
   isNormalized: boolean,
 ): ChargedEnumerator => {
   const node = getValueNode(coverage, set);
-  if (typeof set === "object" && set.kind === "Subset") {
-    if (set.cost !== undefined && set.cost.charges === undefined) {
+  if (isPowerSet(set)) {
+    if (set.kind === "Subset" && set.cost?.isConverted) {
       return createListEnumerator(coverage, set.cost.node, size);
     }
     convertSubsetBase(set, coverage);
@@ -1780,7 +1795,7 @@ const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator 
   const isOperation =
     typeof set === "object" &&
     (set.kind === "SetOperation" || set.kind === "Union") &&
-    set.cost?.charges !== undefined;
+    set.cost?.isConverted === false;
   const size = isOperation ? undefined : getKnownSize(set);
   const enumerator = isOperation
     ? createOperationEnumerator(coverage, set, undefined)
@@ -1799,7 +1814,7 @@ const chargeSetEnumeration = (coverage: ChargeTable, set: CostedSetValue) => {
       ? getSetEnumerator(coverage, set)
       : createProductSetEnumerator(coverage, set, productSize);
   if (!enumerator) return false;
-  const limit = set.kind === "Subset" ? Infinity : getMaximumSetSize();
+  const limit = isPowerSet(set) ? Infinity : getMaximumSetSize();
   let size = 0;
   while (enumerator.next()) {
     if (size === limit) return true;
@@ -1871,9 +1886,13 @@ const convertCharged = (
   isSortedRead: boolean,
   isCached: boolean,
 ) => {
-  if (set.kind === "Subset") {
+  if (isPowerSet(set)) {
+    if (set.kind === "KSubset") chargeSize(coverage, set);
     // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
-    if (getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
+    if (
+      set.kind === "KSubset" ||
+      getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE
+    ) {
       set.enumerated = toFiniteSet(shareSubsetBase(set, coverage));
     }
     const node = set.cost?.node;
@@ -1936,6 +1955,8 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
       return set.operator === "\\cap";
     case "Subset":
       return chargeIsFinite(coverage, set.base);
+    case "KSubset":
+      return set.size <= 0 || chargeIsFinite(coverage, set.base);
     case "FilteredSet":
       if (!chargeIsFinite(coverage, set.base)) throw createInfiniteFilterError(set);
       return true;
