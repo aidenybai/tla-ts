@@ -9,8 +9,8 @@ const BUN_JSC_MODULE = "bun:jsc";
 export const getHeapLimitMb = () => {
   // Bun has no heap limit, and its getHeapStatistics walks every live object.
   if (globalThis.process?.versions?.bun !== undefined) {
-    const os: typeof import("node:os") = globalThis.process.getBuiltinModule(OS_MODULE);
-    return Math.min(MAX_DEFAULT_HEAP_MB, Math.floor(os.totalmem() / 4 / 2 ** 20));
+    const system: typeof import("node:os") = globalThis.process.getBuiltinModule(OS_MODULE);
+    return Math.min(MAX_DEFAULT_HEAP_MB, Math.floor(system.totalmem() / 4 / 2 ** 20));
   }
   const v8: typeof import("node:v8") | undefined =
     globalThis.process?.getBuiltinModule?.(V8_MODULE);
