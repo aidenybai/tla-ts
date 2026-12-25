@@ -55,6 +55,49 @@ describe("a check of a program in a tsconfig.json project", () => {
     },
   );
 
+  it.each([
+    ["entry.ts", "NodeJS.UncaughtExceptionOrigin", "origin"],
+    ["entry.ts", "Origin", "origin"],
+    ["entry.ts", "Report", "Object.values(origin).join()"],
+    ["entry.ts", "Choice", "origin"],
+    ["entry.js", "NodeJS.UncaughtExceptionOrigin", "origin"],
+  ])(
+    "calls a function of %s with each value of %s, which only a package in types declares",
+    (name, type, value) => {
+      const directory = copyFixtures("passing");
+      const write = (file: string, text: string) =>
+        fileSystem.writeFileSync(join(directory, file), text);
+      write("package.json", '{"type":"module"}');
+      write(
+        "tsconfig.json",
+        '{"compilerOptions":{"strict":true,"allowJs":true,"module":"nodenext","allowImportingTsExtensions":true,"noEmit":true,"types":["node"]}}',
+      );
+      const types = join(directory, "node_modules/@types/node");
+      fileSystem.mkdirSync(types, { recursive: true });
+      fileSystem.writeFileSync(
+        join(types, "package.json"),
+        '{"name":"@types/node","version":"1.0.0","types":"index.d.ts"}',
+      );
+      fileSystem.writeFileSync(
+        join(types, "index.d.ts"),
+        'declare namespace NodeJS {\n  type UncaughtExceptionOrigin = "uncaughtException" | "unhandledRejection";\n  interface Exit { origin: UncaughtExceptionOrigin }\n}\n',
+      );
+      write(
+        "names.ts",
+        'export type Origin = NodeJS.UncaughtExceptionOrigin;\nexport interface Report extends NodeJS.Exit { isLast: boolean }\nexport type Choice = "exit" extends Origin ? "none" : "none" | "unhandledRejection";\n',
+      );
+      write(
+        name,
+        name === "entry.js"
+          ? `let last = "";\n/** @param {${type}} origin */\nexport const set = (origin) => { last = ${value}; };\nexport const isShort = () => !last.includes("unhandledRejection");\n`
+          : `import type { Choice, Origin, Report } from "./names.ts";\nlet last = "";\nexport const set = (origin: ${type}) => { last = ${value}; };\nexport const isShort = () => !last.includes("unhandledRejection");\n`,
+      );
+      const result = runCli(directory, [name]);
+      expect(result.stdout).toContain("Error: Invariant isShort is violated.");
+      expect(result.status).toBe(12);
+    },
+  );
+
   it.each([3, 4])("checks the imported total against %i as Node does", (expected) => {
     const entry = writeModel(expected);
     fileSystem.writeFileSync(

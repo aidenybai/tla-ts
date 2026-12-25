@@ -1792,6 +1792,16 @@ export const shareParsedFiles = async <Result>(
   }
 };
 
+// TypeScript returns an alias without declarations for a type name that it can't resolve.
+const isResolvedSymbol = (symbol: ts.Symbol | undefined) =>
+  symbol !== undefined &&
+  ((symbol.flags & ts.SymbolFlags.TypeAlias) === 0 || symbol.declarations !== undefined);
+
+const getOwnJsDoc = (node: ts.Node) =>
+  (node.flags & NF.JavaScriptFile) === 0
+    ? []
+    : ts.getJSDocCommentsAndTags(node).filter((comment) => comment.parent === node);
+
 const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): boolean => {
   if (rootFile.typeReferenceDirectives.length > 0) return false;
   const checker = program.getTypeChecker();
@@ -1833,16 +1843,91 @@ const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): b
         (isJsxAttribute(parent) && parent.name === node) ||
         (isJsxOpeningElement(parent) && parent.tagName === node) ||
         (isJsxClosingElement(parent) && parent.tagName === node) ||
-        (isJsxSelfClosingElement(parent) && parent.tagName === node);
-      if (!isSkipped && checker.getSymbolAtLocation(node) === undefined) {
+        (isJsxSelfClosingElement(parent) && parent.tagName === node) ||
+        (ts.isJSDocTag(parent) && parent.tagName === node);
+      if (!isSkipped && !isResolvedSymbol(checker.getSymbolAtLocation(node))) {
         isResolved = false;
         return;
       }
     }
     forEachChild(node, visit);
+    getOwnJsDoc(node).forEach(visit);
   };
   visit(rootFile);
   return isResolved;
+};
+
+const getHiddenPart = (node: ts.Node): ts.Node | undefined =>
+  (isVariableDeclaration(node) || isPropertyDeclaration(node) || isParameter(node)) &&
+  node.type !== undefined
+    ? node.initializer
+    : isFunctionLike(node) && node.type !== undefined && "body" in node
+      ? node.body
+      : undefined;
+
+const isMemberName = (node: ts.Identifier) => {
+  const parent = node.parent;
+  return (
+    (isBindingElement(parent) && parent.propertyName === node) ||
+    (ts.isJSDocTag(parent) && parent.tagName === node) ||
+    ts.isNamedTupleMember(parent) ||
+    isLabeledStatement(parent) ||
+    isBreakOrContinueStatement(parent)
+  );
+};
+
+const areImportsResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): boolean => {
+  const checker = program.getTypeChecker();
+  const reached = new Set<ts.Node>();
+  const pending: ts.Node[] = [rootFile];
+  const isReachResolved = (name: ts.Identifier) => {
+    const parent = name.parent;
+    const symbol = isShorthandPropertyAssignment(parent)
+      ? checker.getShorthandAssignmentValueSymbol(parent)
+      : checker.getSymbolAtLocation(name);
+    if (symbol === undefined || !isResolvedSymbol(symbol)) return name.getSourceFile() === rootFile;
+    const isAlias = (symbol.flags & ts.SymbolFlags.Alias) !== 0;
+    const declarations = (isAlias ? checker.getAliasedSymbol(symbol) : symbol).declarations;
+    for (const declaration of declarations ?? []) {
+      const file = declaration.getSourceFile();
+      if (
+        file === rootFile ||
+        file === declaration ||
+        reached.has(declaration) ||
+        program.isSourceFileDefaultLibrary(file)
+      ) {
+        continue;
+      }
+      reached.add(declaration);
+      pending.push(declaration);
+      if ((declaration.flags & NF.JavaScriptFile) !== 0) {
+        pending.push(...ts.getJSDocCommentsAndTags(declaration));
+      }
+    }
+    return !isAlias || declarations !== undefined;
+  };
+  const isUnresolved = (node: ts.Node): boolean => {
+    const isEntry = node.getSourceFile() === rootFile;
+    if (isIdentifier(node)) {
+      const parent = node.parent;
+      const isDeclared = "name" in parent && parent.name === node;
+      return (
+        (!isDeclared ||
+          (isEntry && isPropertyAccessExpression(parent)) ||
+          isShorthandPropertyAssignment(parent)) &&
+        !isMemberName(node) &&
+        !isReachResolved(node)
+      );
+    }
+    if (ts.isConstTypeReference(node)) return false;
+    const hiddenPart = isEntry ? undefined : getHiddenPart(node);
+    return (
+      forEachChild(node, (child) => child !== hiddenPart && isUnresolved(child)) === true ||
+      getOwnJsDoc(node).some(isUnresolved)
+    );
+  };
+  for (const node of pending) if (isUnresolved(node)) return false;
+  return true;
 };
 
 const parseAllJsDoc = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => ({
@@ -2134,7 +2219,8 @@ const createRootsProgram = (
       rootFile !== undefined &&
       (isResolvedWithoutTypes(withoutTypes, rootFile) ||
         (canReadDiagnostics(rootFile) &&
-          withoutTypes.getSemanticDiagnostics(rootFile).length === 0))
+          withoutTypes.getSemanticDiagnostics(rootFile).length === 0)) &&
+      areImportsResolvedWithoutTypes(withoutTypes, rootFile)
     ) {
       if (!system.isHost && project?.projectReferences === undefined) {
         const mergedPkgJsons = new Map<string, string | undefined>(
