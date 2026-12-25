@@ -19590,6 +19590,22 @@ Next == /\\ x = 0
     expect(lines?.at(-1)).toEqual(expected);
   });
 
+  it("lists S once to draw x' \\in SUBSET S under coverage, as TLC's SubsetValue#elements does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = {}\nNext == x' \\in SUBSET UNION {q \\in SUBSET (Cardinality(x)..1) : q # {7}}\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 72 of module M: 9",
+      "|line 5, col 16 to line 5, col 72 of module M: 4",
+      "||line 5, col 23 to line 5, col 72 of module M: 4",
+      "|||line 5, col 29 to line 5, col 72 of module M: 4:26",
+      "||||line 5, col 65 to line 5, col 71 of module M: 9",
+      "||||line 5, col 36 to line 5, col 61 of module M: 4:15",
+      "|||||line 5, col 44 to line 5, col 60 of module M: 4",
+    ]);
+  });
+
   it("charges the element IsFiniteSet(UNION {1, 2}) draws before it fails, as TLC's UnionValue#isFinite does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nS == {1, 2, 3}\nT == 1..2\nInit == x = IsFiniteSet(UNION {1, 2})\nNext == UNCHANGED x\n====",
