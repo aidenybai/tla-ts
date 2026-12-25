@@ -66,7 +66,7 @@ import {
   isComplete,
 } from "./evaluate";
 import { forEachChild } from "./instances";
-import { createRandomOrder, nextPrime, type JavaRandom } from "./tlc/random";
+import { nextPrime, someRandomElement, type JavaRandom } from "./tlc/random";
 import {
   bindUnchangedApplication,
   createBoundValueError,
@@ -735,12 +735,14 @@ const compileMembership = (
       throw createRunError(run, getNotEnumerableMessage(run, expression));
     const generator = run.generator;
     const runtime = run.environment.runtime;
-    if (generator) {
-      const order = createRandomOrder(value, runtime.getRandom(), runtime.version);
-      for (let element = order.next(); element !== undefined; element = order.next()) {
+    if (
+      generator &&
+      someRandomElement(value, runtime.getRandom(), runtime.version, undefined, (element) => {
         onComplete(assign(partial, index, element), action);
-        if (generator.kept > 0 || run.isStopped) return;
-      }
+        return generator.kept > 0 || run.isStopped;
+      })
+    ) {
+      return;
     }
     if (typeof value === "object" && value.kind === "Set") {
       markSortedSet(value);
@@ -1350,7 +1352,8 @@ const compileRandomExists = (
       (set) => evaluate(set, context),
       (value, set) => createBoundOrder(value, set, environment.runtime),
     );
-    forEachRandomBinding(expression.bounds, orders, scope, (boundScope) => {
+    const random = environment.runtime.getRandom();
+    forEachRandomBinding(expression.bounds, orders, scope, random, (boundScope) => {
       body(run, boundScope, partial, action, isFixed, onComplete);
       return (run.generator?.kept ?? 0) > 0 || run.isStopped;
     });

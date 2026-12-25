@@ -34,6 +34,7 @@ export interface JavaRandom {
   nextInt: (bound: number) => number;
   nextLong: () => bigint;
   nextDouble: () => number;
+  getState: () => bigint;
 }
 
 const MULTIPLIER = 0x5deece66dn;
@@ -60,6 +61,7 @@ export const createJavaRandom = (seed: bigint): JavaRandom => {
     },
     nextLong: () => BigInt.asIntN(64, (BigInt(next(32)) << 32n) + BigInt(next(32))),
     nextDouble: () => (next(26) * 2 ** 27 + next(27)) * 2 ** -53,
+    getState: () => state,
   };
 };
 
@@ -418,9 +420,12 @@ const isConvertedApart = (set: Value) =>
 export interface RandomOrder {
   next: () => Value | undefined;
   restart: () => void;
+  retry: () => void;
 }
 
-const EMPTY_ORDER: RandomOrder = { next: () => undefined, restart: () => {} };
+const EMPTY_ORDER: RandomOrder = { next: () => undefined, restart: () => {}, retry: () => {} };
+
+const MAXIMUM_RETRIED_DRAWS = 1000;
 
 const createKSubsetOrder = (
   set: KSubsetValue,
@@ -432,10 +437,12 @@ const createKSubsetOrder = (
   const count = Number(getBinomialCoefficient(elements.length, set.size));
   const drawn = new Set<string>();
   let isDrawnOut = false;
+  let drawCount = 0;
   return {
     next: () => {
-      // Deviation from TLC: RandomSubsetGenerator never ends, so TLC hangs when no subset gives a state, where tla-ts stops after a draw past the last new subset.
+      // Deviation from TLC: RandomSubsetGenerator never ends, so TLC hangs when no subset gives a state, where tla-ts stops after a draw past the last new subset. It draws up to 1000 subsets if the body draws random numbers, since the body may then take a subset it rejected before.
       if (isDrawnOut) return undefined;
+      drawCount++;
       isDrawnOut = drawn.size === count;
       const positions: number[] = [];
       for (let position = 0; position < elements.length; position++) {
@@ -447,6 +454,12 @@ const createKSubsetOrder = (
       return createSet(positions.map((position) => elements[position]));
     },
     restart: () => {
+      drawn.clear();
+      isDrawnOut = false;
+      drawCount = 0;
+    },
+    retry: () => {
+      if (drawCount >= MAXIMUM_RETRIED_DRAWS) return;
       drawn.clear();
       isDrawnOut = false;
     },
@@ -479,7 +492,35 @@ export const createRandomOrder = (
     restart: () => {
       position = 0;
     },
+    retry: () => {},
   };
+};
+
+export const visitRandomDraw = (
+  orders: RandomOrder[],
+  random: JavaRandom,
+  visit: () => boolean,
+) => {
+  const state = random.getState();
+  if (visit()) return true;
+  if (random.getState() !== state) for (const order of orders) order.retry();
+  return false;
+};
+
+export const someRandomElement = (
+  set: Value,
+  random: JavaRandom,
+  version: TlcVersion,
+  charges: ChargeTable | undefined,
+  visit: (element: Value) => boolean,
+) => {
+  const order = createRandomOrder(set, random, version, charges);
+  const orders = [order];
+  for (let element = order.next(); element !== undefined; element = order.next()) {
+    const drawn = element;
+    if (visitRandomDraw(orders, random, () => visit(drawn))) return true;
+  }
+  return false;
 };
 
 export const getRandomElement = (set: Value, random: JavaRandom): Value => {

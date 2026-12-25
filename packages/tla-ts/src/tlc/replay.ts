@@ -108,7 +108,7 @@ import { getKeyName, untracedExpressions } from "../resolve";
 import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
-import { createRandomOrder, nextPrime } from "./random";
+import { nextPrime, someRandomElement } from "./random";
 import { withRangeEnd } from "../source-location";
 
 interface ReplayAction {
@@ -960,11 +960,18 @@ const visitAssignment = (
   };
   if (generator) {
     const runtime = replay.environment.runtime;
-    const order = createRandomOrder(set, runtime.getRandom(), runtime.version, coverage);
-    for (let element = order.next(); element !== undefined; element = order.next()) {
-      const isKeptProduced = proceed(replay, items, assign(partial, index, element), node);
-      if (generator.kept > 0) return isKeptProduced;
-    }
+    let isKeptProduced = false;
+    const isKept = someRandomElement(
+      set,
+      runtime.getRandom(),
+      runtime.version,
+      coverage,
+      (element) => {
+        isKeptProduced = proceed(replay, items, assign(partial, index, element), node);
+        return generator.kept > 0;
+      },
+    );
+    if (isKept) return isKeptProduced;
   }
   if (coverage && forEachChargedElement(coverage, set, proceedWith)) {
     return isProduced;
@@ -1039,7 +1046,8 @@ const forEachExistentialBinding = (
         (value, set) => createBoundOrder(value, set, replay.environment.runtime, replay.coverage),
       ),
     );
-    return forEachRandomBinding(bounds, orders, context.scope, visitBinding);
+    const random = replay.environment.runtime.getRandom();
+    return forEachRandomBinding(bounds, orders, context.scope, random, visitBinding);
   }
   return replay.coverage
     ? forEachChargedBinding(bounds, context, replay.coverage, visitBinding, node)

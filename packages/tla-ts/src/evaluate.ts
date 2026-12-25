@@ -199,7 +199,12 @@ import {
   stopFirstAttempt,
 } from "./values";
 import type { TlcOrder } from "./tlc/order";
-import { createRandomOrder, type RandomOrder } from "./tlc/random";
+import {
+  createRandomOrder,
+  type JavaRandom,
+  type RandomOrder,
+  visitRandomDraw,
+} from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
 import { withRangeEnd } from "./source-location";
@@ -1215,6 +1220,7 @@ export const forEachRandomBinding = (
   bounds: Bound[],
   orders: RandomOrder[],
   scope: Scope | undefined,
+  random: JavaRandom,
   visit: (scope: Scope | undefined) => boolean,
 ): boolean => {
   const elements: Value[] = [];
@@ -1229,7 +1235,7 @@ export const forEachRandomBinding = (
       bound = bindPattern(bound, bounds[index].pattern, elements[index]);
     }
     hasNext = advanceRandomElements(orders, elements);
-    if (visit(bound)) return true;
+    if (visitRandomDraw(orders, random, () => visit(bound))) return true;
   }
   return false;
 };

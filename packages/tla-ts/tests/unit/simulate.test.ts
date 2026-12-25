@@ -1031,6 +1031,14 @@ const RANDOM_SUBSET_PICKS: [next: string, picks: string[]][] = [
   ],
   ["x' \\in kSubset(3, 1..9) /\\ 9 \\in x' /\\ n' = n + 1", ["{5, 6, 9}", "{2, 3, 9}"]],
   [
+    "x' \\in kSubset(3, 3..5) /\\ RandomElement(1..9) = 1 /\\ n' = n + 1",
+    ["{3, 4, 5}", "{3, 4, 5}"],
+  ],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(1, 1..2), i \\in 1..2 : RandomElement(1..20) = 1 /\\ x' = <<e, i>> /\\ n' = n + 1",
+    ["<<{2}, 1>>", "<<{2}, 1>>"],
+  ],
+  [
     "x' \\in kSubset(20, 1..40) /\\ n' = n + 1",
     [
       "{5, 6, 9, 12, 16, 17, 19, 20, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 39, 40}",
@@ -1051,12 +1059,15 @@ it.each(
   },
 );
 
-// Deviation from TLC: RandomSubsetGenerator never ends when no subset gives a state, and fails on an infinite set.
-it("ends -generate over a kSubset whose subsets give no state, and draws from kSubset(0, Nat)", () => {
-  expect(generateSubsets("x' \\in kSubset(2, 1..3) /\\ 9 \\in x' /\\ n' = n + 1", false)).toEqual([
-    11,
-    ["0"],
-  ]);
+it.each([
+  "x' \\in kSubset(2, 1..3) /\\ 9 \\in x' /\\ n' = n + 1",
+  "x' \\in kSubset(1, 1..2) /\\ RandomElement(1..3) = 7 /\\ n' = n + 1",
+  "n >= 0 /\\ \\E e \\in kSubset(1, 1..2), f \\in kSubset(1, 1..3) : x' = e \\cup f /\\ 9 \\in x' /\\ n' = n + 1",
+])("ends -generate over a kSubset whose subsets give no state (%s)", (next) => {
+  expect(generateSubsets(next, false)).toEqual([11, ["0"]]);
+});
+
+it("draws the empty set from kSubset(0, Nat) in -generate", () => {
   expect(generateSubsets("x' \\in kSubset(0, Nat) /\\ n' = n + 1", false)).toEqual([
     12,
     ["0", "{}", "{}"],
