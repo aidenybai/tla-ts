@@ -2816,7 +2816,7 @@ const getDefinitionBlocks = (
   return result;
 };
 
-const createParseProgram = (
+export const createParseProgram = (
   fileName: string,
   isModule: boolean,
   getSourceFile: (languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions) => ts.SourceFile,

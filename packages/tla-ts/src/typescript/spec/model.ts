@@ -28,7 +28,8 @@ import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
-import { compileToJsTla, type JsTlaSpec } from "./compile";
+import { compileToJsTla, createParseProgram, type JsTlaSpec } from "./compile";
+import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
   frameModel,
@@ -3711,13 +3712,22 @@ const planModel = (
   ];
   const finish = (compiled: JsTlaSpec): JsTlaModel => {
     const shown = new Set(shownIds);
+    const isChangingItsVariables = (serviceFile: ProgramFile) => {
+      const moduleFile = serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile;
+      const program = createParseProgram(
+        moduleFile.fileName,
+        serviceFile.kind === "module",
+        () => moduleFile,
+      );
+      return hasWriterOfModuleVariable(moduleFile, program.getTypeChecker());
+    };
     const unshown = compiled.serviceFiles.flatMap((serviceFile) =>
       serviceFile.path.startsWith("/") &&
       serviceFile.path !== fileName &&
       (serviceFile.kind === "commonjs" ||
         (serviceFile.kind === "module" &&
           !shown.has(getModuleId(getModuleKeys([serviceFile], system)[0])))) &&
-      hasWriterOfModuleVariable(serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile)
+      isChangingItsVariables(serviceFile)
         ? [
             serviceFile.path.includes("/node_modules/")
               ? serviceFile.path.slice(serviceFile.path.lastIndexOf("/node_modules/") + 1)
