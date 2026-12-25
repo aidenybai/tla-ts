@@ -316,7 +316,7 @@ RECURSIVE NodeDataGet(_, _, _)
 NodeDataGet(s, o, k) ==
   IF o = Null THEN Undefined ELSE
   LET d == OrdinaryGetOwnProperty(O(s, o), k) IN
-  IF d = Absent THEN NodeDataGet(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) THEN d.value ELSE Empty
+  IF d = Absent THEN NodeDataGet(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) /\ (d.value = Empty \/ ~IsRandomValue(d.value)) THEN d.value ELSE Empty
 \* getNodeConstructorName: the name of the first constructor of the prototypes of v, or Empty.
 RECURSIVE NodeConstructorName(_, _, _)
 NodeConstructorName(s, v, p) ==
@@ -347,7 +347,7 @@ NodeImproveStack(stack, constructor, name, tag) ==
 \* The stack that Node's inspect reads, but for its frames past the first, or Empty.
 NodeErrorStack(s, v) ==
   LET o == O(s, v) IN
-  IF "stack" \in DOMAIN o.slots THEN (IF IsString(o.slots.stack) THEN o.slots.stack.value ELSE Empty)
+  IF "stack" \in DOMAIN o.slots THEN (IF IsString(o.slots.stack) /\ ~IsRandomValue(o.slots.stack) THEN o.slots.stack.value ELSE Empty)
   ELSE IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace THEN Empty ELSE
   LET t == o.slots.trace
       h == IF t.limit < 0 THEN ErrorBuiltin(s, Undefined, "toString", v, <<>>, Undefined) ELSE StackHeader(s, v, t)
@@ -362,7 +362,8 @@ NodeInspectKey(k, d) ==
     [] k.value # <<>> /\ NodeIsKeyStart(k.value[1]) /\ (\A i \in DOMAIN k.value : NodeIsKeyStart(k.value[i]) \/ (k.value[i] >= 48 /\ k.value[i] <= 57)) -> k.value
     [] OTHER -> <<39>> \o k.value \o <<39>>
 NodeInspectValue(v) ==
-  CASE IsString(v) -> IF NodeIsPlain(v.value) THEN <<39>> \o v.value \o <<39>> ELSE Empty
+  CASE IsRandomValue(v) -> Empty
+    [] IsString(v) -> IF NodeIsPlain(v.value) THEN <<39>> \o v.value \o <<39>> ELSE Empty
     [] v.type = "number" /\ v.value = NegZero -> N("-0")
     [] v.type = "bigint" -> PrimitiveToUnits(v) \o N("n")
     [] v.type \in {"number", "boolean", "undefined", "null"} -> PrimitiveToUnits(v)

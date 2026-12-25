@@ -138,7 +138,7 @@ ClockTermOf(v) ==
   ELSE LET k == ClockUnits(v) IN IF k = Empty THEN Empty ELSE [p |-> 0, n |-> 0, c |-> k]
 ClockNumberOf(v) ==
   CASE IsClock(v) -> v
-    [] "host" \in DOMAIN v -> RandomReadStop
+    [] "host" \in DOMAIN v -> RandomReadStop(<<v>>)
     [] v.type = "bigint" -> ClockStop
     [] OTHER -> PrimitiveToNumber(v)
 ClockIsNaN(v) == ~IsClock(v) /\ "host" \notin DOMAIN v /\ v.type # "bigint" /\ NumIsNaN(PrimitiveToNumber(v).value)
