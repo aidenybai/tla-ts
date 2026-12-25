@@ -520,13 +520,14 @@ LoadMerge(found, runs) ==
       isPaused == "frames" \in DOMAIN r
       end == IF isPaused \/ ~(IsAbrupt(r) \/ IsExiting(r.s)) THEN [r EXCEPT !.s = ClockStepEnd(${STEP_END})] ELSE r
       id == TLCFP(end)
-      merged == IF id \in found.ids THEN found
-                ELSE [ids |-> found.ids \cup {id}, paused |-> IF isPaused THEN Append(found.paused, end) ELSE found.paused,
-                      ended |-> IF isPaused THEN found.ended ELSE Append(found.ended, end)]
+      ends == IF isPaused THEN found.paused ELSE found.ended
+      merged == IF \E i \in DOMAIN ends : ends[i].id = id /\ ends[i].end = end THEN found
+                ELSE IF isPaused THEN [found EXCEPT !.paused = Append(@, [id |-> id, end |-> end])]
+                ELSE [found EXCEPT !.ended = Append(@, [id |-> id, end |-> end])]
   IN LoadMerge(merged, Tail(runs))
 RECURSIVE LoadExplore(_, _)
 LoadExplore(loads, found) ==
-  IF loads # <<>> THEN LoadExplore(Tail(loads), LoadMerge(found, LoadForks(Head(loads), Head(loads).s)))
+  IF loads # <<>> THEN LoadExplore(Tail(loads), LoadMerge(found, LoadForks(Head(loads).end, Head(loads).end.s)))
   ELSE IF found.paused = <<>> THEN found.ended
   ELSE IF Len(found.paused) > ${2 ** MOST_CLOCK_FORKS} THEN ClockForksStop
   ELSE LoadExplore(found.paused, [found EXCEPT !.paused = <<>>])
@@ -536,10 +537,10 @@ LoadWays(s) ==
       loading == LoadRequestedModules(loaded.s, Val(loaded))
       link == ModuleLink(loading.s, Val(loaded))
       entered == LoadEnter([s |-> link.s, frames |-> <<>>, stack |-> <<>>, index |-> 0], Val(loaded))
-      ended == LoadExplore(<<entered>>, [ids |-> {}, paused |-> <<>>, ended |-> <<>>])
+      ended == LoadExplore(<<[end |-> entered]>>, [paused |-> <<>>, ended |-> <<>>])
   IN IF IsAbrupt(setup) \/ IsAbrupt(loaded) \/ Slots(loading.s, Val(loading)).state = "rejected" \/ IsAbrupt(link) \/ IsAsyncGraph(link.s, <<Val(loaded)>>, {})
      THEN {Completed(r).s : r \in ClockRuns(<<>>, s)}
-     ELSE {Completed(ended[i]).s : i \in DOMAIN ended}
+     ELSE {Completed(ended[i].end).s : i \in DOMAIN ended}
 ModelLoads(s) ==
   LET probe == ApplyTo(RunProgram, [s EXCEPT !.time.forced = ClockProbe, !.time.taken = <<>>])
   IN IF probe.s.time.taken # <<>> THEN LoadWays(s) ELSE {Completed([probe EXCEPT !.s.time.forced = s.time.forced]).s}`;
