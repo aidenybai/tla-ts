@@ -112,11 +112,12 @@ export const createHighlighter = async () => {
         lang: TLA_GRAMMAR.name,
         themes: { light: LIGHT_NAME, dark: DARK_NAME },
         defaultColor: false,
+        tokenizeTimeLimit: 0,
       })
       .tokens.map((line) =>
         line.map((token) => getToken(token.content, token.htmlStyle ?? {}, "--shiki-")),
       );
-  // HACK: Shiki leaves a line plain after 500 ms, and on a slow device the first line takes that long to compile the grammar.
+  // HACK: Shiki compiles the grammar on the first line, so a short one here keeps that wait out of the first render.
   getTlaLines("x");
   return (code: string, language: Language): Source => ({
     code,

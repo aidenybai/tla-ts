@@ -44,6 +44,13 @@ const getShownNumbers = (compilation: Compilation) =>
   getFoldedRows(compilation).flatMap((row) => (row.kind === "line" ? [row.number] : []));
 
 describe("highlight the TLA+ that the playground shows", () => {
+  it("colors the end of a line that takes longer than Shiki's limit of 500 ms", () => {
+    const line = `Units == <<${"7, ".repeat(150_000)}7>>`;
+    expect(highlight(line, "tlaplus").lines[0].at(-2)).toEqual(
+      highlight("<<7>>", "tlaplus").lines[0].at(-2),
+    );
+  });
+
   it.each(programs)("gives each line of $fileName its tokens in the whole module", (program) => {
     const tla = program.compilation.tla;
     expect(tla.split("\n").map((line) => highlight(line, "tlaplus").lines)).toEqual(
