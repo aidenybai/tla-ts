@@ -35,6 +35,7 @@ export interface TypeChecks {
   definitions: string[];
   functions: CheckedFunction[];
   casts: CheckedCast[];
+  unsettled: string[];
   files: Map<string, FileTypeChecks>;
 }
 
@@ -51,6 +52,7 @@ interface TypeCheckOptions {
   getWrittenType: (node: ts.TypeNode, isOptional: boolean) => WrittenType | undefined;
   getElementType: (node: ts.TypeNode) => WrittenType | undefined;
   getReturned: (node: ts.SignatureDeclaration) => WrittenType | undefined;
+  isUnsettled: (node: ts.SignatureDeclaration) => boolean;
 }
 
 export const getFunctionPosition = (node: ts.Node, sourceFile: ts.SourceFile) =>
@@ -94,6 +96,7 @@ export const collectTypeChecks = (options: TypeCheckOptions): TypeChecks => {
     definitions: [],
     functions: [],
     casts: [],
+    unsettled: [],
     files: new Map(),
   };
   for (const sourceFile of options.sourceFiles) {
@@ -133,6 +136,11 @@ export const collectTypeChecks = (options: TypeCheckOptions): TypeChecks => {
               ];
         });
       const returned = options.getReturned(node);
+      if (options.isUnsettled(node)) {
+        checks.unsettled.push(
+          `${getOwnName(node)} (${fileName}:${getLine(node.getStart(sourceFile))})`,
+        );
+      }
       if (parameters.length === 0 && returned === undefined) return;
       const isAsync =
         ts.canHaveModifiers(node) &&

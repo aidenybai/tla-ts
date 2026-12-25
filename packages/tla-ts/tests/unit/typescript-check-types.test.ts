@@ -181,6 +181,19 @@ describe("-checkTypes", () => {
     });
   });
 
+  it("names each function that isn't async and returns a promise, whose settled value it doesn't check", () => {
+    const directory = writeModel(
+      'const load = (): Promise<number> => Promise.resolve<any>("1");\nfunction wait(): Promise<string> | string {\n  return "a";\n}\nconst parse = async (): Promise<number> => 1;\nconst fetchAny = (): Promise<any> => Promise.resolve(1);\nconst pass = <T>(value: T): T => value;\nexport const read = async () =>\n  [await load(), await wait(), await parse(), await fetchAny(), pass(1)].length;\n',
+    );
+    const result = checkTypes(directory);
+    expect(result.stdout).toContain(
+      "where a function that isn't async returns the promise: load (model.ts:1), wait (model.ts:2)\n",
+    );
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.status).toBe(0);
+    expect(runCli(directory, ["model.ts"]).stdout).not.toContain("isn't async");
+  });
+
   it("notes a brand once, whose own part no value holds", () => {
     const directory = writeModel(
       'type UserId = number & { readonly __brand: "UserId" };\nconst make = (id: number): UserId => id as UserId;\nexport const read = () => Number(make(1));\n',

@@ -3737,6 +3737,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               false,
             );
           },
+          isUnsettled: (node) => {
+            const written = node.type ?? ts.getJSDocReturnType(node);
+            if (written === undefined || isAwaited(node)) return false;
+            const type = checker.getTypeFromTypeNode(written);
+            const settled = checker.getAwaitedType(type) ?? type;
+            return settled !== type && getTypeTerm(settled, []).text !== ANY_TERM;
+          },
         })
       : undefined;
   const getBases = (type: ts.Type): ts.Type[] => {
@@ -4172,6 +4179,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   if (options.isTypeChecked === true && !hasNullChecks) {
     notes.push(
       "tla-ts checks no type of this program, whose TypeScript project turns strictNullChecks off",
+    );
+  }
+  if (typeChecks !== undefined && typeChecks.unsettled.length > 0) {
+    notes.push(
+      `tla-ts checks no value that a promise settles to where a function that isn't async returns the promise: ${typeChecks.unsettled.join(", ")}`,
     );
   }
   for (const brand of brands) {
