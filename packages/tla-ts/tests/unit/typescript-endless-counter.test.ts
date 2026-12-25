@@ -363,12 +363,17 @@ export const turn = () => {
       "where two copies of the counter are equal",
       `${STORE}let first = -1;
 let second = -2;
+let isMarking = false;
 export const add = () => {
   store.count++;
   first = -1;
   second = -2;
 };
+export const start = () => {
+  isMarking = true;
+};
 export const mark = () => {
+  if (!isMarking) return;
   first = store.count;
   second = store.count;
 };
@@ -558,7 +563,6 @@ describe("doesn't start or finish a proof", () => {
   });
 
   const CHECKED = `${STORE}${ADD}export const isStore = () => typeof store === "object";
-export const getCount = () => store.count;
 `;
 
   it.each<[string, CheckSettings]>([
@@ -566,12 +570,16 @@ export const getCount = () => store.count;
     ["an action constraint", { config: "ACTION_CONSTRAINT isStore" }],
     ["a postcondition", { config: "POSTCONDITION isStore" }],
     ["a property", { config: "PROPERTY isStore" }],
-    ["a view of the number", { config: "VIEW getCount" }],
     ["-continue", { isContinued: true }],
     ["-coverage", { coverage: 1 }],
     ["-dump", { dump: { path: "states" } }],
   ])("under %s", async (_title, settings) => {
     expect(await checkLimited(CHECKED, settings)).toMatchObject(OVER_LIMIT);
+  });
+
+  it("under a view of the number", async () => {
+    const source = `${STORE}${ADD}/** @view */\nexport const getCount = () => store.count;\n`;
+    expect(await checkLimited(source)).toMatchObject(OVER_LIMIT);
   });
 
   it("under a view, which ends the search", async () => {
