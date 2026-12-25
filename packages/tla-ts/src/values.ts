@@ -5366,6 +5366,7 @@ const isConvertedNormalizedLikeTlc = (value: Value) => {
     case "ProductSet":
       return isNormalizedLikeTlc(value);
     case "Subset":
+    case "KSubset":
     case "MixedSet":
       return true;
     default:
