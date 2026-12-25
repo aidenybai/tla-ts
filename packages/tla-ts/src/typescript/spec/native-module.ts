@@ -39,6 +39,24 @@ PlainLt(a, b) == IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE IF a < b 
 PlainLe(a, b) == IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE IF a <= b THEN 1 ELSE 0
 PlainGt(a, b) == IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE IF a > b THEN 1 ELSE 0
 PlainGe(a, b) == IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE IF a >= b THEN 1 ELSE 0
+PlainOfNumber(x) == IF x.k = "int" THEN x.i ELSE PlainBail
+PlainAnd(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumBitwiseAND(NumIntNum(a), NumIntNum(b)))
+PlainOr(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumBitwiseOR(NumIntNum(a), NumIntNum(b)))
+PlainXor(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumBitwiseXOR(NumIntNum(a), NumIntNum(b)))
+PlainShiftLeft(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumLeftShift(NumIntNum(a), NumIntNum(b)))
+PlainShiftRight(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumSignedRightShift(NumIntNum(a), NumIntNum(b)))
+PlainShiftRightZero(a, b) ==
+  IF a = PlainBail \/ b = PlainBail THEN PlainBail ELSE PlainOfNumber(NumUnsignedRightShift(NumIntNum(a), NumIntNum(b)))
+\* An element of an array's lowered values, and one of a tuple of integers.
+PlainElement(list, i) ==
+  IF i < 0 \/ i >= Len(list) THEN PlainBail
+  ELSE LET v == list[i + 1] IN IF v.type = "number" THEN PlainOfNumber(v.value) ELSE PlainBail
+PlainEntry(list, i) == IF i < 0 \/ i >= Len(list) THEN PlainBail ELSE list[i + 1]
 IsLComposite(v) == v.type \in {"lobject", "larray", "lset", "lmap"}
 LIsPrimitive(v) == v.type \in {"undefined", "null", "boolean", "number", "string"}
 \* A value that a call stores or passes, which mustn't be an object the state holds.
@@ -50,7 +68,7 @@ LWrite(args) ==
   IF \E i \in DOMAIN args : args[i].type = "bail" THEN LBail
   ELSE IF (\E i \in DOMAIN args : IsLComposite(args[i])) /\ args[1].type = "string" /\ 37 \in Range(args[1].value) THEN LBail
   ELSE Undefined
-LTruthy(v) == IF IsLComposite(v) THEN TRUE ELSE ToBooleanValue(v)
+LTruthy(v) == IF IsLComposite(v) \/ v.type = "object" THEN TRUE ELSE ToBooleanValue(v)
 LNot(v) == IF v.type = "bail" THEN v ELSE Bool(~LTruthy(v))
 LIsNullish(v) == IF v.type = "bail" THEN v ELSE Bool(v.type \in {"undefined", "null"})
 LValue(r) == IF r.type = "bail" THEN r ELSE r.v
@@ -122,6 +140,8 @@ LTemplate(parts) ==
   IF \E i \in DOMAIN parts : ~LIsPrimitive(parts[i]) THEN LBail ELSE Str(ConcatMap(parts, PrimitiveToUnits))
 LStrict(a, b) ==
   IF LIsPrimitive(a) /\ LIsPrimitive(b) THEN Bool(IsStrictlyEqual(a, b))
+  ELSE IF a.type = "object" /\ b.type = "object" THEN Bool(a.id = b.id)
+  ELSE IF (LIsPrimitive(a) /\ b.type = "object") \/ (a.type = "object" /\ LIsPrimitive(b)) THEN False
   ELSE IF (LIsPrimitive(a) /\ IsLComposite(b)) \/ (IsLComposite(a) /\ LIsPrimitive(b)) THEN False
   ELSE LBail
 LLoose(a, b) ==
@@ -328,7 +348,7 @@ LMethod(c, m, args) ==
          LET k == IF a.value.i < 0 THEN Len(c.elems) + a.value.i ELSE a.value.i IN
          [c |-> c, v |-> IF k < 0 \/ k >= Len(c.elems) THEN Undefined ELSE c.elems[k + 1]]
     [] c.type = "larray" /\ m = "join" /\ (a.type = "string" \/ args = <<>>) ->
-         [c |-> c, v |-> IF LPrimitives(c) THEN LJoin(c.elems, IF args = <<>> THEN <<44>> ELSE a.value) ELSE LBail]
+         [c |-> c, v |-> IF LPrimitives(c) /\ \A i \in DOMAIN c.elems : c.elems[i].type # "object" THEN LJoin(c.elems, IF args = <<>> THEN <<44>> ELSE a.value) ELSE LBail]
     [] c.type = "string" /\ m \in {"includes", "indexOf"} /\ Len(args) = 1 /\ a.type = "string" ->
          LET at == StringIndexOf(c.value, a.value, 0) IN [c |-> c, v |-> IF m = "indexOf" THEN IntV(at) ELSE Bool(at # -1)]
     [] c.type = "string" /\ m = "at" /\ Len(args) = 1 /\ a.type = "number" /\ a.value.k = "int" ->
