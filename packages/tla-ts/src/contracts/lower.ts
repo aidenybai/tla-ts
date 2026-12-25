@@ -268,6 +268,16 @@ export const createLowering = (program: SpecProgram) => {
   const getType = (node: ts.Node) => checker.getTypeAtLocation(node);
   const running = new Set<Definition>();
 
+  const enterDefinition = (definition: Definition, node: ts.Node) => {
+    if (running.has(definition)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't expand ${definition.name}, which calls itself`,
+        node,
+      );
+    }
+    running.add(definition);
+  };
+
   const getDefinition = (symbol: ts.Symbol | undefined) => {
     const declaration = symbol?.valueDeclaration;
     const specFile =
@@ -1022,13 +1032,7 @@ export const createLowering = (program: SpecProgram) => {
         node,
       );
     }
-    if (running.has(definition)) {
-      throw new TlaTypeScriptError(
-        `tla-ts can't expand ${definition.name}, which calls itself`,
-        node,
-      );
-    }
-    running.add(definition);
+    enterDefinition(definition, node);
     const result = lowerBody(definition.lambda.body, {
       ...scope,
       locals: bindParameters(parameters, args),
@@ -1209,9 +1213,16 @@ export const createLowering = (program: SpecProgram) => {
     const declaration = symbol.valueDeclaration;
     if (definition?.kind === "value") {
       const writer = scope.writer;
-      return writer?.specFile.definitions.has(symbol) === true
-        ? simple(writer.define(definition))
-        : lower(getPresent(definition.node.initializer), { ...scope, locals: new Map() });
+      if (writer?.specFile.definitions.has(symbol) === true) {
+        return simple(writer.define(definition));
+      }
+      enterDefinition(definition, node);
+      const value = lower(getPresent(definition.node.initializer), {
+        ...scope,
+        locals: new Map(),
+      });
+      running.delete(definition);
+      return value;
     }
     if (
       definition === undefined &&

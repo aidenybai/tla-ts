@@ -263,6 +263,7 @@ A definition or a field of `State` keeps its name in TLA+. tla-ts stops with an 
 ## What you can't write
 
 - **Proofs**: the language has no `BY` or `QED`. Write the proof in a `.tla` file that extends the module from `tla translate`.
+- **Imported recursion**: a file can define a formula that calls itself, but another `.tla.ts` file can't import it.
 - **Selectors**: TLA+ can name a part of a formula, as `F!1` or by its label. Give the part a name of its own.
 - **Your own infix symbols**: TLA+ can define `a \prec b`. Write a function with a name.
 - **TLC's operators with effects**: `Print`, `TLCGet`, `TLCSet`, `RandomElement` and `JavaTime` have no form here, because they aren't mathematics.

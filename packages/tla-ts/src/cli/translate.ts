@@ -19,9 +19,9 @@ const translate = (path: string) => {
       `${path} holds contracts of a TypeScript module: tla translate writes specifications`,
     );
   }
-  const outputs = Array.from(writeSpecModules(program), ([name, text]) => ({
-    path: join(dirname(path), `${name}.tla`),
-    text: `${MARK}${text}`,
+  const outputs = Array.from(writeSpecModules(program), (written) => ({
+    path: join(dirname(path), `${written[0]}.tla`),
+    text: `${MARK}${written[1]}`,
   }));
   const kept = outputs.find(
     (output) =>
@@ -44,6 +44,6 @@ export const runTranslate = (args: string[]) => {
   if (parsed.positionals.length === 0 || parsed.unknown.length > 0) {
     throw new TlaTypeScriptError(`Usage: ${TRANSLATE_COMMAND.usage}`);
   }
-  parsed.positionals.forEach(translate);
+  for (const path of parsed.positionals) translate(path);
   return EXIT_STATUS.success;
 };

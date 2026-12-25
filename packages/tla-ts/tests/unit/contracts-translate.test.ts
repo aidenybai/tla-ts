@@ -153,6 +153,20 @@ TLA.assume(TLA.eq(First, [[1, 2, 4], [3, 4]]));
     expect(check("Joined", text, "")).toContain("No error has been found");
   });
 
+  it("rejects an imported function that calls itself", () => {
+    writeFileSync(
+      join(harness.fixtures, "Sums.tla.ts"),
+      `import { TLA } from "tla";
+export const Sum: TLA.Function<number, number> = TLA.mapsTo(TLA.Nat, (index) => index === 0 ? 0 : TLA.apply(Sum, index - 1) + index);
+`,
+    );
+    const text = `import { Sum } from "./Sums.tla";
+import { TLA } from "tla";
+TLA.assume(TLA.apply(Sum, 4) === 10);
+`;
+    expect(check("Total", text, "")).toContain("tla-ts can't expand Sum, which calls itself");
+  });
+
   it("names a field that starts with an underscore", () => {
     const text = `import { TLA } from "tla";
 const some = { _tag: "Some", value: 1 };

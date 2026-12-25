@@ -301,7 +301,7 @@ export const readSubject = (subjectFile: ts.SourceFile, checker: ts.TypeChecker)
   }
   const readUses = createUseReader(checker, new Set(values.keys()), new Set(functions.keys()));
   const functionCode = new Map(
-    Array.from(functions, ([symbol, moduleFunction]) => [symbol, readUses(moduleFunction.node)]),
+    Array.from(functions, (entry) => [entry[0], readUses(entry[1].node)]),
   );
   const otherCode = [
     ...Array.from(values.values(), (declaration) => getPresent(declaration.initializer)),
@@ -322,8 +322,8 @@ export const readSubject = (subjectFile: ts.SourceFile, checker: ts.TypeChecker)
   }
   const state = new Map(
     [...values].filter(
-      ([symbol, declaration]) =>
-        (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) === 0 || written.has(symbol),
+      (entry) =>
+        (ts.getCombinedNodeFlags(entry[1]) & ts.NodeFlags.Const) === 0 || written.has(entry[0]),
     ),
   );
   for (const [symbol, declaration] of state) {
@@ -354,11 +354,11 @@ export const readSubject = (subjectFile: ts.SourceFile, checker: ts.TypeChecker)
     state: [...state.values()],
     isMutatingObjects,
     functions: new Map(
-      Array.from(functions, ([symbol, moduleFunction]) => [
-        symbol,
+      Array.from(functions, (entry) => [
+        entry[0],
         {
-          ...moduleFunction,
-          isWriting: isWriting(getPresent(functionCode.get(symbol)).uses, new Set([symbol])),
+          ...entry[1],
+          isWriting: isWriting(getPresent(functionCode.get(entry[0])).uses, new Set([entry[0]])),
         },
       ]),
     ),
