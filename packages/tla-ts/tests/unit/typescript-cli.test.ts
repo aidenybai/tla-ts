@@ -3696,6 +3696,17 @@ export const double = (value: 1 | 2): number => value * 2;
       "() => { throw missing; }",
       "(size = missing) => size",
       "({ size = missing } = {}) => size",
+      "() => 1 && missing",
+      "() => (state.size = 1 && missing)",
+      "() => read(true ? missing : 1)",
+      "() => { let size; size = 1 && `size ${missing(1)}`; }",
+      "() => { if (0 || missing) {} }",
+      "() => { if ((1 && missing) ?? state) {} }",
+      "() => { while (null ?? missing(1)) {} }",
+      "() => { while (null ?? missing.size ?? 1) {} }",
+      "() => { while (`size ${missing(1)}` && 1) {} }",
+      "() => (missing(1) ?? 1) ?? 2",
+      "() => ((missing(1), 1), 2)",
     ];
     const getSource = (last: string) => `const state = { read: () => 1 };
 const read = () => 1;
@@ -3748,6 +3759,19 @@ ${last}
       const [node, cli] = getRun(directory, [...places.slice(0, -1), `${places.at(-1)}0`]);
       expect(node[0]).toBe(1);
       expect(cli).toEqual(node);
+    });
+
+    it.each([
+      ["behind another name in a template", "const text = `size ${new Map(missing(1))}`;\n"],
+      ["behind a constant and a name in a condition", "if (1 && (Map && missing(1))) {}\n"],
+    ])("leaves out the place of a call %s", (_name, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "call.mjs"), source);
+      expect(runNode(directory, "call.mjs").status).toBe(1);
+      const result = runCli(directory, ["call.mjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain("tla-ts can't print what Node prints");
+      expect(result.stderr).toBe("");
     });
 
     it.each([

@@ -1132,10 +1132,14 @@ const getExpressionOffset = (
   if (isPrefixUnaryExpression(node) && isUpdate(node)) return node.operand.getStart(sourceFile);
   if (isBinaryExpression(node)) {
     const operator = node.operatorToken.kind;
-    let first = getUnwrapped(node.left);
+    const getLeft = (inner: ts.BinaryExpression) =>
+      operator === SK.CommaToken || operator === SK.QuestionQuestionToken
+        ? inner.left
+        : getUnwrapped(inner.left);
+    let first = getLeft(node);
     const isChain = isBinaryExpression(first) && first.operatorToken.kind === operator;
     while (isBinaryExpression(first) && first.operatorToken.kind === operator) {
-      first = getUnwrapped(first.left);
+      first = getLeft(first);
     }
     if (isChain && !COMPARISON_OPERATORS.includes(operator)) {
       return getExpressionOffset(first, sourceFile);
@@ -1205,13 +1209,13 @@ const isEvaluatedFirst = (parent: ts.Node, child: ts.Node) =>
     isSpreadAssignment(child) &&
     parent.properties[0] === child);
 
-const isUnplacedLoad = (node: ts.Identifier) => {
+const getUnplacedUse = (node: ts.Identifier) => {
   let child: ts.Node = node;
   while (isParenthesizedExpression(child.parent) || isTypeWrapper(child.parent)) {
     child = child.parent;
   }
   const parent = child.parent;
-  return (
+  const isUnplaced =
     (isCallExpression(parent) && parent.expression === child) ||
     (isTaggedTemplateExpression(parent) && parent.tag === child) ||
     isPostfixUnaryExpression(parent) ||
@@ -1219,8 +1223,8 @@ const isUnplacedLoad = (node: ts.Identifier) => {
     (isBinaryExpression(parent) &&
       parent.left === child &&
       !isPlainBinary(parent) &&
-      parent.operatorToken.kind !== SK.CommaToken)
-  );
+      parent.operatorToken.kind !== SK.CommaToken);
+  return isUnplaced ? parent : undefined;
 };
 
 const getEarlierParts = (parent: ts.Node, child: ts.Node): readonly ts.Expression[] | undefined => {
@@ -1236,11 +1240,8 @@ const getEarlierParts = (parent: ts.Node, child: ts.Node): readonly ts.Expressio
     return parent.elements.slice(0, parent.elements.indexOf(child)).toReversed();
   }
   if (isElementAccessExpression(parent)) return [parent.expression];
-  if (isConditionalExpression(parent)) {
-    return isConstant(parent.condition) ? undefined : [parent.condition];
-  }
+  if (isConditionalExpression(parent)) return [parent.condition];
   if (!isBinaryExpression(parent)) return undefined;
-  if (isLogical(parent) && isConstant(parent.left)) return undefined;
   if (isPropertyAccessExpression(parent.left) && !isPlainBinary(parent)) {
     return parent.operatorToken.kind === SK.EqualsToken ? [parent.left.expression] : undefined;
   }
@@ -1252,6 +1253,29 @@ const getEarlierParts = (parent: ts.Node, child: ts.Node): readonly ts.Expressio
 const isAfterConstant = (parent: ts.Node, child: ts.Node) =>
   (isConditionalExpression(parent) && parent.condition !== child && isConstant(parent.condition)) ||
   (isBinaryExpression(parent) && isLogical(parent) && isConstant(parent.left));
+
+const isTestedOperand = (parent: ts.BinaryExpression, node: ts.Node) => {
+  const operator = parent.operatorToken.kind;
+  return operator === SK.QuestionQuestionToken
+    ? parent.right === node ||
+        (isBinaryExpression(node) && node.operatorToken.kind === SK.QuestionQuestionToken)
+    : isLogical(parent) || (operator === SK.CommaToken && parent.right === node);
+};
+
+const isTested = (node: ts.Node): boolean => {
+  const parent = node.parent;
+  if (isIfStatement(parent) || isWhileStatement(parent) || isDoStatement(parent)) {
+    return parent.expression === node;
+  }
+  if (isForStatement(parent) || isConditionalExpression(parent)) return parent.condition === node;
+  return (
+    (isParenthesizedExpression(parent) ||
+      isTypeWrapper(parent) ||
+      (isPrefixUnaryExpression(parent) && parent.operator === SK.ExclamationToken) ||
+      (isBinaryExpression(parent) && isTestedOperand(parent, node))) &&
+    isTested(parent)
+  );
+};
 
 const getPendingOffset = (parent: ts.Node, child: ts.Node, sourceFile?: ts.SourceFile) => {
   if (
@@ -1287,7 +1311,8 @@ const getPendingOffset = (parent: ts.Node, child: ts.Node, sourceFile?: ts.Sourc
 
 // V8 gives a statement's position to its first bytecode, so a load that starts a statement throws there.
 const getIdentifierOffset = (node: ts.Identifier, sourceFile?: ts.SourceFile) => {
-  const isUnplaced = isUnplacedLoad(node);
+  const use = getUnplacedUse(node);
+  const isUnplaced = use !== undefined;
   let hasEarlierName = false;
   let template: ts.TemplateExpression | undefined;
   for (let child: ts.Node = node; ; child = child.parent) {
@@ -1296,8 +1321,14 @@ const getIdentifierOffset = (node: ts.Identifier, sourceFile?: ts.SourceFile) =>
     if (pending !== undefined) return pending.offset;
     if (isTemplateExpression(parent)) template ??= parent;
     if (isEvaluatedFirst(parent, child)) continue;
-    if (isUnplaced && parent === template && template.templateSpans[0] === child) continue;
-    if (!isUnplaced) return isAfterConstant(parent, child) ? undefined : node.getStart(sourceFile);
+    if (isAfterConstant(parent, child)) {
+      if (!isBinaryExpression(parent) || !isTested(parent)) continue;
+      if (!isUnplaced) return node.getStart(sourceFile);
+      if (isExpression(child) && getUnwrapped(child) === use) continue;
+      return undefined;
+    }
+    if (!isUnplaced) return node.getStart(sourceFile);
+    if (parent === template && template.templateSpans[0] === child && !hasEarlierName) continue;
     if (hasEarlierName) return undefined;
     if (template !== undefined) {
       return parent === template ? undefined : template.getStart(sourceFile);
