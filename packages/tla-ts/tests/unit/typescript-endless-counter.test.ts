@@ -98,10 +98,10 @@ describe("proves that nothing reads a counter", () => {
     });
   });
 
-  it("beside a tagged template's object", async () => {
-    const source = `${STORE}${ADD}const read = (parts: TemplateStringsArray) => parts;
-const parts = read\`first\`;
-export const isKept = () => parts.length === 1;
+  it("beside a built-in module that the program imports", async () => {
+    const source = `import { AsyncLocalStorage } from "node:async_hooks";
+${STORE}${ADD}const local = new AsyncLocalStorage<number>();
+export const isUnset = () => local.getStore() === undefined;
 `;
     expect(await checkEarly(source)).toMatchObject({
       status: "success",
@@ -219,6 +219,23 @@ export const check = () => {
 let text = "";
 export const ask = () => {
   if (mode === 3) text = (1234 + mode).toLocaleString("de-DE");
+};
+export const read = () => {
+  if (mode === 4 && store.count === 5) throw new Error("counted");
+};
+export const turn = () => {
+  mode = Math.min(mode + 1, 4);
+};
+export const watch = () => {
+  if (mode === 2) throw new Error("mode 2");
+};
+`,
+    ],
+    [
+      "a call that throws before another writes a text",
+      `${STORE}${ADD}let mode = 0;
+export const write = () => {
+  if (mode === 3) process.stdout.write("mode " + mode);
 };
 export const read = () => {
   if (mode === 4 && store.count === 5) throw new Error("counted");
