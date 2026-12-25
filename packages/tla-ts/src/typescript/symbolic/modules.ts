@@ -26,6 +26,12 @@ interface ForwardedExport {
   name: string | undefined;
 }
 
+interface ImportedName {
+  local: ts.Identifier;
+  specifier: string;
+  target: ForwardedExport;
+}
+
 interface EcmaModule {
   kind: "module";
   file: ts.SourceFile;
@@ -197,7 +203,7 @@ export const runModules = (
     const names = getExportNames(module);
     return names.includes("default") && !names.includes("__esModule")
       ? createNamespace(module, [["__esModule", true]])
-      : heap.resolve(createNamespaceBinding(module, "namespace").value);
+      : heap.resolve(createNamespaceBinding(module).value);
   };
 
   const executeCommonJs = (module: CommonJsModule) => {
@@ -251,9 +257,38 @@ export const runModules = (
     return module;
   };
 
+  const getImportedNames = (module: EcmaModule) =>
+    module.file.statements.flatMap((statement): ImportedName[] => {
+      const specifier = getSpecifier(statement);
+      const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+      if (specifier === undefined || clause === undefined) return [];
+      const from = getImported(specifier);
+      const createName = (local: ts.Identifier, name: string | undefined): ImportedName => ({
+        local,
+        specifier: specifier.text,
+        target: { kind: "forwarded", module: from, name },
+      });
+      const named = clause.namedBindings;
+      return [
+        ...(clause.name === undefined ? [] : [createName(clause.name, "default")]),
+        ...(named === undefined
+          ? []
+          : ts.isNamespaceImport(named)
+            ? [createName(named.name, undefined)]
+            : named.elements
+                .filter((element) => !element.isTypeOnly)
+                .map((element) =>
+                  createName(element.name, (element.propertyName ?? element.name).text),
+                )),
+      ];
+    });
+
   const addExports = (module: EcmaModule) => {
+    const imported = new Map(
+      getImportedNames(module).map((innerName) => [innerName.local.text, innerName.target]),
+    );
     const addLocal = (name: string, local = name) =>
-      module.exports.set(name, { kind: "local", name: local });
+      module.exports.set(name, imported.get(local) ?? { kind: "local", name: local });
     for (const statement of module.file.statements) {
       if (ts.isExportAssignment(statement)) addLocal("default");
       else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
@@ -312,17 +347,18 @@ export const runModules = (
     }
     const found = module.exports.get(name);
     if (found?.kind === "local") return module.scope.bindings.get(found.name);
-    if (found !== undefined) {
-      return found.name === undefined
-        ? createNamespaceBinding(found.module, name)
-        : resolveExport(found.module, found.name, new Set([...seen, module]));
-    }
+    if (found !== undefined) return resolveForwarded(found, new Set([...seen, module]));
     if (name === "default") return undefined;
     const starred = module.stars.flatMap(
       (star) => resolveExport(star, name, new Set([...seen, module])) ?? [],
     );
     return new Set(starred).size === 1 ? starred[0] : undefined;
   };
+
+  const resolveForwarded = (target: ForwardedExport, seen?: ReadonlySet<Module>) =>
+    target.name === undefined
+      ? createNamespaceBinding(target.module)
+      : resolveExport(target.module, target.name, seen);
 
   const getExportNames = (module: Module, seen = new Set<Module>()): string[] => {
     if (seen.has(module)) return [];
@@ -364,40 +400,24 @@ export const runModules = (
 
   const namespaceBindings = new Map<Module, Binding>();
 
-  const createNamespaceBinding = (module: Module, name: string): Binding => {
+  const createNamespaceBinding = (module: Module): Binding => {
     const known = namespaceBindings.get(module);
     if (known !== undefined) return known;
-    const binding = createValueBinding(name, undefined);
+    const binding = createValueBinding("namespace", undefined);
     namespaceBindings.set(module, binding);
     binding.value = createNamespace(module, []);
     return binding;
   };
 
   const linkImports = (module: EcmaModule) => {
-    for (const statement of module.file.statements) {
-      if (!ts.isImportDeclaration(statement)) continue;
-      const specifier = getSpecifier(statement);
-      const clause = statement.importClause;
-      if (specifier === undefined || clause === undefined) continue;
-      const from = getImported(specifier);
-      const link = (local: ts.Identifier, name: string) => {
-        const target = resolveExport(from, name);
-        if (target !== undefined) module.scope.bindings.set(local.text, target);
-        else if (/\.[cm]?js$/.test(module.file.fileName)) {
-          throw new TlaTypeScriptError(`${specifier.text} exports no ${name}`, local);
-        }
-      };
-      if (clause.name !== undefined) link(clause.name, "default");
-      const named = clause.namedBindings;
-      if (named === undefined) continue;
-      if (ts.isNamespaceImport(named)) {
-        module.scope.bindings.set(named.name.text, createNamespaceBinding(from, named.name.text));
-        continue;
-      }
-      for (const element of named.elements) {
-        if (!element.isTypeOnly) {
-          link(element.name, (element.propertyName ?? element.name).text);
-        }
+    for (const imported of getImportedNames(module)) {
+      const binding = resolveForwarded(imported.target);
+      if (binding !== undefined) module.scope.bindings.set(imported.local.text, binding);
+      else if (/\.[cm]?js$/.test(module.file.fileName)) {
+        throw new TlaTypeScriptError(
+          `${imported.specifier} exports no ${imported.target.name}`,
+          imported.local,
+        );
       }
     }
   };

@@ -28,6 +28,7 @@ import {
   countShapeMembers,
   createShapes,
   isConstantShape,
+  Overflow,
   type Origin,
   type Shape,
   type Held,
@@ -64,10 +65,12 @@ interface Decision {
   isTaken: boolean;
 }
 
-type Cell =
+type PartCell =
   | { kind: "binding"; binding: Binding }
   | { kind: "property"; object: JsObject; key: MemberKey }
   | { kind: "contents"; object: JsObject };
+
+type Cell = PartCell | { kind: "joint" };
 
 interface Place {
   cell: Cell;
@@ -76,6 +79,7 @@ interface Place {
 }
 
 interface Opened {
+  cell: Cell;
   value: Stored;
   choices: readonly Choice[];
 }
@@ -112,19 +116,32 @@ interface Path {
 
 const getKeyName = (key: MemberKey) => (key instanceof PrivateName ? key.text : String(key));
 
+const isSameCell = (left: Cell, right: Cell) => {
+  if (left.kind === "binding") return right.kind === "binding" && left.binding === right.binding;
+  if (left.kind === "joint") return right.kind === "joint";
+  if (left.kind === "contents") return right.kind === "contents" && left.object === right.object;
+  return right.kind === "property" && left.object === right.object && left.key === right.key;
+};
+
 const getCellName = (cell: Cell) =>
   cell.kind === "binding"
     ? cell.binding.name
-    : cell.kind === "property"
-      ? getKeyName(cell.key).replace(/^#/, "")
-      : cell.object.className.toLowerCase();
+    : cell.kind === "joint"
+      ? "state"
+      : cell.kind === "property"
+        ? getKeyName(cell.key).replace(/^#/, "")
+        : cell.object.className.toLowerCase();
 
 const getOrigin = (cell: Cell): Origin =>
   cell.kind === "binding"
     ? { owner: cell.binding, path: "" }
-    : { owner: cell.object, path: cell.kind === "property" ? getKeyName(cell.key) : CONTENTS };
+    : cell.kind === "joint"
+      ? { owner: cell, path: "" }
+      : { owner: cell.object, path: cell.kind === "property" ? getKeyName(cell.key) : CONTENTS };
 
 const CONTENTS = "[]";
+
+const getRoot = (path: string) => path.split(".")[0];
 
 const hasSameShape = (object: JsObject, before: ObjectState) => {
   const entries = [...(object.entries ?? [])];
@@ -187,9 +204,11 @@ const createExplorer = (entry: ts.SourceFile) => {
     if (known !== undefined) return known.isTaken !== test.isNegated;
     if (position === decisions.length) {
       if (position === MOST_DECISIONS) {
-        throw new TlaTypeScriptError(
-          `tla-ts can't prove a function that makes more than ${MOST_DECISIONS} choices: give each loop a bound that the state doesn't change`,
-          entry,
+        throw new Overflow(
+          new TlaTypeScriptError(
+            `tla-ts can't prove a function that makes more than ${MOST_DECISIONS} choices: give each loop a bound that the state doesn't change`,
+            entry,
+          ),
         );
       }
       const value = test.value;
@@ -210,9 +229,11 @@ const createExplorer = (entry: ts.SourceFile) => {
       const outcome = run();
       paths.push({ decisions: decisions.map((decision) => ({ ...decision })), outcome });
       if (paths.length > MOST_PATHS) {
-        throw new TlaTypeScriptError(
-          `tla-ts can't prove a function with more than ${MOST_PATHS} paths`,
-          entry,
+        throw new Overflow(
+          new TlaTypeScriptError(
+            `tla-ts can't prove a function with more than ${MOST_PATHS} paths`,
+            entry,
+          ),
         );
       }
       while (decisions.at(-1)?.isTaken === false) decisions.pop();
@@ -320,6 +341,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   let records = new Map<string, Origin>();
   let infinite: string[] = [];
   let isStale = false;
+  let joined: PartCell[] | undefined;
 
   const addListed = (origin: Origin) => {
     const paths = listed.get(origin.owner) ?? new Set();
@@ -327,7 +349,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     isStale = true;
   };
 
-  const isListed = (origin: Origin) => listed.get(origin.owner)?.has(origin.path) === true;
+  const isListed = (origin: Origin) => {
+    const paths = listed.get(origin.owner);
+    if (paths === undefined) return false;
+    return joined === undefined
+      ? paths.has(origin.path)
+      : [...paths].some((path) => getRoot(path) === getRoot(origin.path));
+  };
   const list = (origin: Origin): never => {
     addListed(origin);
     throw new Restart();
@@ -412,7 +440,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
     const getParameterDomain = (type: ts.Type, node: ts.Node): string => {
       const members = isMixed(type) ? listMembers(type) : undefined;
-      if (members !== undefined) return shapes.getDomain({ kind: "choice", members });
+      if (members !== undefined)
+        return shapes.getDomain({ kind: "choice", members, isNumbered: false });
       if (!hasMixedField(type)) return getDomain(checker, type, node);
       return `[${type
         .getProperties()
@@ -426,32 +455,33 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const functions = readFunctions(entry, checker, loaded, names.getFresh, getParameterDomain);
     const places: Place[] = [];
 
-    const findPlace = (cell: Cell) =>
-      places.find((place) =>
-        cell.kind === "binding"
-          ? place.cell.kind === "binding" && place.cell.binding === cell.binding
-          : cell.kind === "contents"
-            ? place.cell.kind === "contents" && place.cell.object === cell.object
-            : place.cell.kind === "property" &&
-              place.cell.object === cell.object &&
-              place.cell.key === cell.key,
-      );
+    const findPlace = (cell: Cell) => places.find((place) => isSameCell(place.cell, cell));
 
     const isWhole = (object: JsObject) => isListed({ owner: object, path: CONTENTS });
+
+    const parts = (joined ?? []).filter(
+      (cell) => cell.kind !== "property" || !isWhole(cell.object),
+    );
 
     const copyWhole = (object: JsObject): Member => {
       const value = heap.createObject(object.className, object.prototype);
       return { text: snapshots.copyContents(object, value), value };
     };
 
+    const createJoint = (values: readonly JsValue[]) =>
+      shapes.createKnownChoice(snapshots.copyValue(heap.createArray(values)));
+
     const readCell = (cell: Cell): Stored => {
       if (cell.kind === "binding") return cell.binding.value;
+      if (cell.kind === "joint") {
+        return createJoint(parts.map((part) => heap.resolve(readCell(part))));
+      }
       if (cell.kind === "contents") return shapes.createKnownChoice(copyWhole(cell.object));
       const property = getPresent(cell.object.properties.get(cell.key));
       return property.kind === "data" ? property.value : undefined;
     };
 
-    const writeCell = (cell: Cell, value: Stored) => {
+    const writeCell = (cell: PartCell, value: Stored) => {
       if (cell.kind === "binding") {
         heap.setBinding(cell.binding, value);
         return;
@@ -473,7 +503,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
     const openParameter = (type: ts.Type, term: string, origin: Origin, node: ts.Node): Stored => {
       const members = isMixed(type) || isListed(origin) ? listMembers(type) : undefined;
-      if (members !== undefined) return shapes.createChoice(members, term);
+      if (members !== undefined) {
+        return shapes.createChoice({ kind: "choice", members, isNumbered: false }, term);
+      }
       if (isPlainType(type) && isMixed(type)) {
         const object = heap.createPlain(
           type
@@ -504,12 +536,50 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       );
     };
 
-    const getChanges = (opened: ReadonlyMap<Place, Opened>): Change[] => {
+    if (parts.length > 0) {
+      const cell: Cell = { kind: "joint" };
+      const shape = shapes.getShape(readCell(cell), getOrigin(cell));
+      places.push({
+        cell,
+        name: names.getFresh(getCellName(cell)),
+        shape: shape.kind === "choice" ? { ...shape, isNumbered: true } : shape,
+      });
+    }
+
+    const getPart = (joint: Stored, index: number) => {
+      const values = heap.resolve(joint);
+      return values instanceof JsObject ? heap.get(values, String(index)) : undefined;
+    };
+
+    const joinChanges = (changes: readonly Change[], opened: readonly Opened[]): Change[] => {
+      const isPart = (cell: Cell) => parts.some((part) => isSameCell(part, cell));
+      for (const change of changes) {
+        if (
+          change.value instanceof Choice &&
+          change.cell.kind !== "joint" &&
+          !isPart(change.cell)
+        ) {
+          joined?.push(change.cell);
+          throw new Restart();
+        }
+      }
+      const others = changes.filter((change) => !isPart(change.cell));
+      const joint = opened.find((inner) => inner.cell.kind === "joint");
+      if (joint === undefined || others.length === changes.length) return others;
+      const value = createJoint(
+        parts.map((part, index) => {
+          const change = changes.find((inner) => isSameCell(inner.cell, part));
+          return change === undefined ? getPart(joint.value, index) : heap.resolve(change.value);
+        }),
+      );
+      return [...others, { cell: joint.cell, value }];
+    };
+
+    const getChanges = (opened: readonly Opened[]): Change[] => {
       const changed = heap.getChanges();
 
       const getChange = (cell: Cell, before: Stored, after: Stored): Change[] => {
-        const place = findPlace(cell);
-        const known = place === undefined ? undefined : opened.get(place);
+        const known = opened.find((inner) => isSameCell(inner.cell, cell));
         const choices = (known?.choices ?? []).filter((choice) => choice.member !== undefined);
         if (
           isSame(after, known === undefined ? before : known.value) &&
@@ -531,9 +601,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       for (const [object, before] of changed.objects) {
         if (isWhole(object)) {
           const cell: Cell = { kind: "contents", object };
-          const place = findPlace(cell);
           const member = copyWhole(object);
-          const known = place === undefined ? undefined : opened.get(place)?.value;
+          const known = opened.find((inner) => isSameCell(inner.cell, cell))?.value;
           if (known instanceof Choice && known.member?.text === member.text) continue;
           changes.push({ cell, value: shapes.createKnownChoice(member) });
           continue;
@@ -572,20 +641,28 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
         );
       }
-      return changes;
+      return joined === undefined ? changes : joinChanges(changes, opened);
     };
 
     const run = (programFunction: ProgramFunction, news?: News) =>
       explorer.explore(() => {
-        const opened = new Map<Place, Opened>();
+        const opened: Opened[] = [];
         heap.node = programFunction.node;
         try {
           for (const place of places) {
             const choices: Choice[] = [];
             const shape = place === news?.place ? news.shape : place.shape;
             const value = shapes.open(shape, place.name, getOrigin(place.cell), choices);
-            opened.set(place, { value, choices });
-            writeCell(place.cell, value);
+            opened.push({ cell: place.cell, value, choices });
+            if (place.cell.kind !== "joint") {
+              writeCell(place.cell, value);
+              continue;
+            }
+            for (const [index, cell] of parts.entries()) {
+              const part = new Choice(() => snapshots.copyValue(getPart(value, index)));
+              opened.push({ cell, value: part, choices: [part] });
+              writeCell(cell, part);
+            }
           }
           const args = programFunction.parameters.map((parameter, index) =>
             heap.resolve(
@@ -626,7 +703,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (found !== undefined && shapes.isCovering(place.shape, shape)) continue;
         if (shape.kind === "choice") {
           const count = place.shape.kind === "choice" ? place.shape.members.length : 0;
-          news.push({ place, shape: { kind: "choice", members: shape.members.slice(count) } });
+          const members = shape.members.slice(count);
+          if (members.length > 0) news.push({ place, shape: { ...shape, members } });
         }
         place.shape = shape;
         isWider = true;
@@ -669,7 +747,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
     const runs = runAll();
-    return isStale ? undefined : { runs, places, shapes, findPlace, readCell };
+    return isStale ? undefined : { runs, places, parts, shapes, findPlace, readCell };
   };
 
   const proof = (() => {
@@ -678,7 +756,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         const complete = attempt();
         if (complete !== undefined) return complete;
       } catch (error) {
-        if (!(error instanceof Restart)) throw error;
+        if (error instanceof Overflow) {
+          if (joined !== undefined || listed.size === 0) throw error.error;
+          joined = [];
+        } else if (!(error instanceof Restart)) throw error;
       }
     }
   })();
@@ -695,10 +776,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       entry,
     );
   }
-  for (const place of places) {
-    if (place.cell.kind !== "binding" && shapes.copied.has(place.cell.object)) {
+  for (const cell of [...places.map((place) => place.cell), ...proof.parts]) {
+    if ("object" in cell && shapes.copied.has(cell.object)) {
       throw heap.refuse(
-        `a write to ${place.name} of an object that an action also replaces: do one of them`,
+        `a write to ${getCellName(cell)} of an object that an action also replaces: do one of them`,
       );
     }
   }

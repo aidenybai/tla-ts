@@ -1,9 +1,9 @@
 import { getPresent } from "../../get-present";
+import { getLiveHostNavigator } from "../host-env";
 import { getApplication } from "../proof-values";
 import {
   createUnknownTest,
   getArithmetic,
-  getEquality,
   getRelation,
   getRounded,
   getTruth,
@@ -152,8 +152,7 @@ export const createGlobals = (
       return isEqual;
     }
     return (
-      !heap.test(getEquality(left, 0, heap.node)) ||
-      heap.isNegativeZero(left) === heap.isNegativeZero(right)
+      !heap.test(heap.equals(left, 0)) || heap.isNegativeZero(left) === heap.isNegativeZero(right)
     );
   };
 
@@ -1112,6 +1111,9 @@ export const createGlobals = (
   });
   heap.bindHost(hostProcess, process);
   heap.defineHidden(globals, "process", hostProcess);
+  const hostNavigator = heap.createPlain(Object.entries(getLiveHostNavigator()));
+  heap.bindHost(hostNavigator, navigator);
+  heap.defineHidden(globals, "navigator", hostNavigator);
 
   const createArguments = (
     args: readonly JsValue[],
