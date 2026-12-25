@@ -1601,6 +1601,49 @@ registerHooks({
     });
   });
 
+  describe("runs a file in a project that imports a name from itself", () => {
+    const run = (file: string, rest: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "jsx": "react-jsx", "rewriteRelativeImportExtensions": true, "outDir": "out" } }\n',
+        [file]: `import { read } from "./${file}";\nread();\n${rest}`,
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      const project = ts.getParsedCommandLineOfConfigFile(
+        join(directory, "tsconfig.json"),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      );
+      if (project === undefined) throw new Error("no project");
+      ts.createProgram(project.fileNames, project.options).emit();
+      return [runNode(directory, "out/main.js"), runCli(directory, [file])];
+    };
+    const cases = [
+      ["a file that Node can strip", "main.ts", ""],
+      ["a file with an enum", "main.ts", "enum Color {\n    Red\n}\n"],
+      ["a .tsx file", "main.tsx", ""],
+    ];
+
+    it.each(cases)("stops without a crash at a name that %s doesn't export", (_name, file, rest) => {
+      const [node, cli] = run(file, rest);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("does not provide an export named 'read'");
+      expect(cli.status).toBe(75);
+      expect(`${cli.stdout}${cli.stderr}`).toContain(
+        "tla-ts can't print what Node prints for this uncaught exception",
+      );
+    });
+
+    it.each(cases)("agrees with Node on a name that %s exports", (_name, file, rest) => {
+      const [node, cli] = run(file, `${rest}export function read() {}\n`);
+      expect(node.status).toBe(0);
+      expect(cli.status).toBe(0);
+    });
+  });
+
   describe("elides the imports and exports that tsc's emit elides, where the project doesn't keep them", () => {
     const getSource = (expected: string) =>
       `import { type Shape } from "shapes";\nimport { getSize, Size } from "./lib.js";\ninterface Point {\n    x: number;\n}\nconst size: Size = getSize();\nconst shape: Shape = "square";\nif (shape + size !== "${expected}") {\n    throw new Error(shape + size);\n}\nexport { Point };\n`;
