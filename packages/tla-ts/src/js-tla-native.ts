@@ -961,6 +961,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         const key = getField(args[1], FIELDS.value);
         return key === undefined ? undefined : getProperty(nc, args[0], key);
       }
+      if (type === "lmap" && getType(args[1]) === "lkey") return undefined;
       return type === undefined || getType(args[1]) === undefined ? undefined : nc.bailVal;
     }),
     defineValues("LRead", 3, (args) => {

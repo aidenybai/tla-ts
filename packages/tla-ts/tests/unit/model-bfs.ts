@@ -480,7 +480,9 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
               return isIterator(result) ? Iterator.from(result).map(watch) : result;
             };
           }
-          return found.bind(target);
+          return Array.isArray(target)
+            ? found
+            : (...args: unknown[]) => watch(found.apply(target, args));
         },
         set: (target, key, innerValue) => {
           didWrite = true;
@@ -491,7 +493,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
           return Reflect.defineProperty(target, key, descriptor);
         },
         deleteProperty: (target, key) => {
-          didWrite = true;
+          didWrite ||= Object.hasOwn(target, key);
           return Reflect.deleteProperty(target, key);
         },
       });
