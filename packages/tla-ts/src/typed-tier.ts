@@ -35,6 +35,7 @@ import {
   MAXIMUM_INTEGER,
   MAXIMUM_MOVES_PER_ELEMENT,
   mixHash,
+  NewString,
   REC_WIDE,
   RecPool,
   RESERVED_BYTES,
@@ -130,6 +131,7 @@ import {
   getFunctionClass,
   getIntervalSize,
   getMaximumSetSize,
+  getRankedCount,
   getStreamedElements,
   isEnumerable,
   isSameValue,
@@ -138,14 +140,18 @@ import {
   isSetValue,
   isSettledValue,
   isUnenumeratedSet,
+  rankString,
   toFiniteFunction,
   toFiniteSet,
+  truncateStringOrder,
   type FunctionValue,
   type LazyFunctionValue,
   type ModelValue,
   type SetValue,
   type UnionValue,
   type Value,
+  isCartesianProduct,
+  type IntervalValue,
 } from "./values";
 
 configureTypedTierRuntime({
@@ -309,6 +315,7 @@ interface TypedCheck {
   constraints: Expression[];
   actionConstraints: Expression[];
   holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
+  acceptsInitialState: (state: Value[]) => boolean;
   actionProperties: TypedActionProperty[];
   init: Expression;
   initPredicates: ReadonlyMap<Expression, Expression>;
@@ -380,6 +387,10 @@ const createStr = (): StrType => ({
   isStandIn: false,
 });
 
+const createText = (): StrType => ({ ...createStr(), hasString: true });
+
+const isString = (type: Type) => resolveType(type).kind === "Str";
+
 const checkAtoms = (type: StrType) => {
   if (type.modelValueTypes.size > 1 || (type.modelValueTypes.size === 1 && type.hasString)) {
     throw UNSUPPORTED;
@@ -402,6 +413,9 @@ const MAXIMUM_COMPARISONS = 8;
 const MAXIMUM_INSERTION_SORT = 32;
 const MAXIMUM_SCANNED_KEYS = 16;
 const MAXIMUM_INLINES = 10_000;
+const MAXIMUM_JOINED_STRINGS = 32;
+const MAXIMUM_DISCARDED_PASSES = 3;
+const MINIMUM_DISCARDED_STATES = 50_000;
 const MAXIMUM_CONSTANT_SET = 100000;
 const MAXIMUM_TABLE = 1024;
 const MAXIMUM_OPENED_TUPLE = 1024;
@@ -913,7 +927,18 @@ const createFnType = (domain: Value[], range: Type, plains: Plains): FnType => {
   };
 };
 
+interface SearchCounts {
+  generated: number;
+  distinct: number;
+  depth: number;
+}
+
+const createSearchCounts = (): SearchCounts => ({ generated: 0, distinct: 0, depth: 0 });
+
 interface Plains {
+  joined: string[];
+  discardedStates: number;
+  statistics: SearchCounts;
   ids: Map<string | ModelValue, number>;
   values: (string | ModelValue)[];
   isMaskUsed: boolean;
@@ -1297,8 +1322,9 @@ const getSize = (value: Value): number => {
       break;
     case "SetOperation":
       if (
-        value.operator === "\\cup" &&
-        Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
+        value.operator === "\\cup"
+          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
+          : isEnumerable(value.left) && getSize(value.left) > getMaximumSetSize()
       ) {
         throw UNSUPPORTED;
       }
@@ -1306,6 +1332,23 @@ const getSize = (value: Value): number => {
   }
   if (isEnumerable(value)) return toFiniteSet(value).elements.length;
   throw UNSUPPORTED;
+};
+
+const getStreamedSize = (value: Value): number => {
+  if (typeof value !== "object") return 0;
+  switch (value.kind) {
+    case "FilteredSet":
+      return getStreamedSize(value.base);
+    case "SetOperation":
+      return (
+        getStreamedSize(value.left) +
+        (value.operator === "\\cup" ? getStreamedSize(value.right) : 0)
+      );
+    case "Union":
+      return getElements(value.base).reduce<number>((size, set) => size + getStreamedSize(set), 0);
+    default:
+      return getSize(value);
+  }
 };
 
 const getConstantElements = (value: Value) => {
@@ -3006,22 +3049,31 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
   );
 };
 
-const evaluateConstant = (program: Program, expression: Expression, scope: TierScope) =>
-  evaluate(
-    expression,
-    getContext(
-      program.environment,
-      undefined,
-      undefined,
-      [...scope].reduce<Scope | undefined>(
-        (bound, entry) =>
-          entry[1].kind === "Code" && entry[1].constant !== undefined
-            ? bindValue(bound, entry[0], entry[1].constant)
-            : bound,
+// TLC orders strings by when it creates them, so compiling creates none.
+const evaluateConstant = (program: Program, expression: Expression, scope: TierScope) => {
+  const rankedCount = getRankedCount();
+  try {
+    const value = evaluate(
+      expression,
+      getContext(
+        program.environment,
         undefined,
+        undefined,
+        [...scope].reduce<Scope | undefined>(
+          (bound, entry) =>
+            entry[1].kind === "Code" && entry[1].constant !== undefined
+              ? bindValue(bound, entry[0], entry[1].constant)
+              : bound,
+          undefined,
+        ),
       ),
-    ),
-  );
+    );
+    if (getRankedCount() > rankedCount) throw UNSUPPORTED;
+    return value;
+  } finally {
+    truncateStringOrder(rankedCount);
+  }
+};
 
 const isConstantExpression = (
   program: Program,
@@ -3154,7 +3206,7 @@ const foldConstant = (program: Program, expression: Expression, frame: Frame) =>
     const value = evaluateConstant(program, expression, frame.scope);
     return isTableValue(value) ? compileConstant(program, value) : undefined;
   } catch (error) {
-    if (error instanceof TlaError) return undefined;
+    if (error instanceof TlaError || error === UNSUPPORTED) return undefined;
     throw error;
   }
 };
@@ -3188,6 +3240,10 @@ interface SetLoop {
   domain?: Value;
   getSizeCode?: () => string;
   getSetCode?: () => string | undefined;
+}
+
+interface NamedSetLoop extends SetLoop {
+  name: string;
 }
 
 interface StateFunctionBindings {
@@ -3771,7 +3827,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
             bounds: definition.bounds,
             body: definition.body,
             location: definition.location,
-            isRecursive: definition.isSelfReferential,
+            definition,
           },
           { ...frame, scope: new Map() },
         ),
@@ -3960,6 +4016,9 @@ const compileInitialBound = (
     return compileBound(program, setExpression, frame);
   }
   const isStreamed = isUnenumeratedSet(value) && value.isCached !== true;
+  if (isStreamed && isCartesianProduct(value) && getSize(value) > MAXIMUM_CONSTANT_SET) {
+    return getStreamedBound(program, value);
+  }
   const union = isStreamed && value.kind === "Union" ? getUnionBound(program, value) : undefined;
   if (union) return union;
   const definition = isStreamed ? getConstantDefinition(program, setExpression, frame) : undefined;
@@ -3974,6 +4033,7 @@ const compileInitialBound = (
     );
   }
   if (isFiltered) throw UNSUPPORTED;
+  if (getStreamedSize(value) > getMaximumSetSize()) throw DEOPT;
   return getConstantBound(program, getStreamedElements(value), false);
 };
 
@@ -4069,6 +4129,102 @@ const getSequenceLoop = (program: Program, name: string, elements: string, limit
   return `for (let ${items} = ${elements}, ${positions} = H.odometer(${items}, ${limits}), ${name}; ${positions} !== undefined && ((${name} = H.pick(${items}, ${positions})), true); ${positions} = H.advance(${positions}, ${items}.length))`;
 };
 
+const getRecordHeader = (
+  program: Program,
+  element: Type,
+  fieldNames: string[],
+  loops: NamedSetLoop[],
+  name: string,
+) => {
+  const resolved = resolveType(element);
+  if (resolved.kind !== "Rec") throw UNSUPPORTED;
+  const shape = getShapeIndex(resolved, fieldNames);
+  const values = resolved.shapes[shape].map((field) => loops[fieldNames.indexOf(field)].name);
+  const record = resolved.shapes.length === 1 ? values : [shape, ...values];
+  const nested = fieldNames
+    .toSorted((left, right) => compareValues(left, right))
+    .map((field) => loops[fieldNames.indexOf(field)]);
+  return getNestedHeader(program, nested, name, `[${record.join(", ")}]`);
+};
+
+const getNestedHeader = (
+  program: Program,
+  loops: NamedSetLoop[],
+  name: string,
+  element: string,
+) => {
+  const pass = getName(program, "o");
+  return `${loops.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = ${element}, ${pass} = true; ${pass}; ${pass} = false)`;
+};
+
+const getIntervalBound = (program: Program, interval: IntervalValue): SetLoop => {
+  const end = interval.low + getIntervalSize(interval.low, interval.high);
+  return {
+    element: createInt(),
+    header: (name) => {
+      if (interval.low < end) program.intRanges.set(name, [interval.low, end - 1]);
+      return `for (let ${name} = ${interval.low}; ${name} < ${end}; ${name}++)`;
+    },
+    isBounded: end - interval.low <= getMaximumSetSize(),
+    domain: interval,
+  };
+};
+
+const getStreamedBound = (program: Program, value: Value): SetLoop => {
+  if (typeof value !== "object") throw UNSUPPORTED;
+  if (value.kind === "Interval") return getIntervalBound(program, value);
+  if (getSize(value) <= MAXIMUM_CONSTANT_SET) {
+    return getConstantBound(program, getStreamedElements(value), false);
+  }
+  if (value.kind === "Subset") return getSubsetBound(program, compileConstant(program, value.base));
+  if (value.kind === "ProductSet") {
+    const loops = value.factors.map((factor) => ({
+      name: getName(program, "q"),
+      ...getStreamedBound(program, factor),
+    }));
+    const element = createSequenceType(
+      program,
+      loops.map((loop) => loop.element),
+    );
+    return {
+      element,
+      header: (name) =>
+        getNestedHeader(
+          program,
+          loops,
+          name,
+          writeSequence(program, element, `[${loops.map((loop) => loop.name).join(", ")}]`),
+        ),
+      isBounded: false,
+    };
+  }
+  if (value.kind !== "RecordSet") throw UNSUPPORTED;
+  const fields = value.names
+    .map((name, index) => ({ name, set: value.sets[index] }))
+    .sort((left, right) => (left.name < right.name ? -1 : 1));
+  const fieldNames = fields.map((field) => field.name);
+  const loops = fields.map((field) => ({
+    name: getName(program, "q"),
+    ...getStreamedBound(program, field.set),
+  }));
+  const element = createRecord(
+    fieldNames,
+    loops.map((loop) => loop.element),
+  );
+  return {
+    element,
+    header: (name) => getRecordHeader(program, element, fieldNames, loops, name),
+    isBounded: false,
+  };
+};
+
+const createSequenceType = (program: Program, types: Type[]): Type => {
+  if (program.plains.isTupled && types.length > 0) return createTupleType(types);
+  const element: Type = createVar();
+  unifyElements(types, element);
+  return { kind: "Seq", element };
+};
+
 const compileBound = (program: Program, setExpression: Expression, frame: Frame): SetLoop => {
   if (
     !(program.isRunOnce && setExpression.kind === "FunctionSet") &&
@@ -4076,16 +4232,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   ) {
     const value = evaluateConstant(program, setExpression, frame.scope);
     if (typeof value === "object" && value.kind === "Interval") {
-      const end = value.low + getIntervalSize(value.low, value.high);
-      return {
-        element: createInt(),
-        header: (name) => {
-          if (value.low < end) program.intRanges.set(name, [value.low, end - 1]);
-          return `for (let ${name} = ${value.low}; ${name} < ${end}; ${name}++)`;
-        },
-        isBounded: end - value.low <= getMaximumSetSize(),
-        domain: value,
-      };
+      return getIntervalBound(program, value);
     }
     if (
       typeof value === "object" &&
@@ -4136,18 +4283,9 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       fieldNames,
       loops.map((loop) => loop.element),
     );
-    const nested = fieldNames
-      .toSorted((left, right) => compareValues(left, right))
-      .map((name) => loops[fieldNames.indexOf(name)]);
     return {
       element,
       header: (name) => {
-        const resolved = resolveType(element);
-        if (resolved.kind !== "Rec") throw UNSUPPORTED;
-        const shape = getShapeIndex(resolved, fieldNames);
-        const values = resolved.shapes[shape].map((field) => loops[fieldNames.indexOf(field)].name);
-        const record = resolved.shapes.length === 1 ? values : [shape, ...values];
-        const innerOnce = getName(program, "o");
         const counted = getName(program, "o");
         const sizes = loops.map((loop) => {
           if (loop.domain !== undefined) return String(getSize(loop.domain));
@@ -4156,7 +4294,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
           return `(() => { let ${count} = 0; ${loop.header(getName(program, "e"))} ${count}++; return ${count}; })()`;
         });
         // TLC's Tool#contexts builds a set of records with toSetEnum, which fails past -maxSetSize before any record is tried.
-        return `for (let ${counted} = ${sizes.join(" * ")} <= ${getMaximumSetSize()} || H.deopt(); ${counted}; ${counted} = false) ${nested.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = [${record.join(", ")}], ${innerOnce} = true; ${innerOnce}; ${innerOnce} = false)`;
+        return `for (let ${counted} = ${sizes.join(" * ")} <= ${getMaximumSetSize()} || H.deopt(); ${counted}; ${counted} = false) ${getRecordHeader(program, element, fieldNames, loops, name)}`;
       },
       isBounded: false,
     };
@@ -4851,7 +4989,7 @@ const compileTable = (
         ),
       );
     } catch (error) {
-      if (error instanceof TlaError) return undefined;
+      if (error instanceof TlaError || error === UNSUPPORTED) return undefined;
       throw error;
     }
   }
@@ -7006,6 +7144,17 @@ const compileBuiltin = (
       );
     }
     if (operator === "\\o" || operator === "\\circ") {
+      if (isString(left.type) || isString(right.type)) {
+        const type = createText();
+        unify(left.type, type);
+        unify(right.type, type);
+        return binary(
+          left,
+          right,
+          type,
+          (leftCode, rightCode) => `H.join(TX, ${leftCode}, ${rightCode})`,
+        );
+      }
       unify(left.type, { kind: "Seq", element: createVar() });
       unify(right.type, left.type);
       return binary(left, right, left.type, (leftCode, rightCode) =>
@@ -7029,6 +7178,10 @@ const compileBuiltin = (
     }
     const sequence: Type = createVar();
     if (operator === "Len") {
+      if (isString(operand.type)) {
+        unify(operand.type, createText());
+        return { type: createInt(), emit: () => `H.textLength(TX, ${operand.emit()})` };
+      }
       unify(operand.type, { kind: "Seq", element: sequence });
       return {
         type: createInt(),
@@ -7361,13 +7514,10 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         };
       }
       const elements = expression.elements.map((inner) => compileValue(program, inner, frame));
-      const types = elements.map((inner) => inner.type);
-      const element: Type = createVar();
-      if (!program.plains.isTupled || elements.length === 0) unifyElements(types, element);
-      const type: Type =
-        program.plains.isTupled && elements.length > 0
-          ? createTupleType(types)
-          : { kind: "Seq", element };
+      const type = createSequenceType(
+        program,
+        elements.map((inner) => inner.type),
+      );
       return {
         type,
         emit: () =>
@@ -11024,7 +11174,7 @@ const getCodeInputs = (
     lookups: program.lookups,
     atoms,
     preimages,
-    valueCount: program.plains.values.length,
+    texts: program.plains.values.map((value) => (typeof value === "string" ? value : undefined)),
   };
 };
 
@@ -11118,6 +11268,7 @@ const runPasses = <Result>(
   const warn = runtime.warn;
   runtime.warn = HELPERS.deopt;
   const run = (plains: Plains): Result => {
+    for (const text of plains.joined) getAtom(plains, rankString(text));
     try {
       return pass(plains);
     } catch (error) {
@@ -11129,9 +11280,20 @@ const runPasses = <Result>(
           recPools: new Map(),
           recPoolList: [],
           isInitCompiled: false,
+          statistics: createSearchCounts(),
           ...flags,
         });
       if (error === INIT) return retry({});
+      if (error instanceof NewString) {
+        const states = plains.statistics.distinct;
+        const discardedStates = plains.discardedStates + states;
+        if (
+          plains.joined.length < MAXIMUM_JOINED_STRINGS &&
+          discardedStates <= MAXIMUM_DISCARDED_PASSES * states + MINIMUM_DISCARDED_STATES
+        ) {
+          return retry({ joined: [...plains.joined, error.text], discardedStates });
+        }
+      }
       if (error === FN_WIDE && plains.isPackedFnUsed) return retry({ isPackedFnUsed: false });
       if (error === REC_WIDE && plains.isRecMaskUsed) return retry({ isRecMaskUsed: false });
       if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
@@ -11145,6 +11307,9 @@ const runPasses = <Result>(
   };
   try {
     return run({
+      joined: [],
+      discardedStates: 0,
+      statistics: createSearchCounts(),
       ids: new Map(),
       values: [],
       isMaskUsed: true,
@@ -11165,6 +11330,7 @@ const runPasses = <Result>(
       error === UNKNOWN ||
       error === SPARSE ||
       error === DEOPT ||
+      error instanceof NewString ||
       (error instanceof TlaError && !(error instanceof TlaStoreLimitError)) ||
       isStackOverflow(error) ||
       error instanceof EvalError
@@ -11291,7 +11457,7 @@ const search = (
         environment,
         (state) => {
           isStateVisited = true;
-          if (check.holdsInitialPredicates?.(state) === false) throw DEOPT;
+          if (!check.acceptsInitialState(state)) throw DEOPT;
           pushWord(initialStarts, initialBytes.size);
           for (let index = 0; index < state.length; index++) {
             const value = state[index];
@@ -11386,7 +11552,7 @@ const search = (
     zeroIndex: -1,
   };
   const keyHash = new Int32Array(2);
-  const statistics = { generated: 0, distinct: 0, depth: 0 };
+  const statistics = plains.statistics;
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   const violations: { state: Plain[]; queued: number; composed: number }[] = [];
@@ -11624,13 +11790,13 @@ const search = (
     },
   );
   const level = { depth: 1, end: statistics.distinct };
-  const depthEnds: number[] = [];
+  const depthEnds: Words = { data: new Int32Array(1 << 10), size: 0 };
   const getDepth = (index: number) => {
     let low = 0;
-    let high = depthEnds.length;
+    let high = depthEnds.size;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (index >= depthEnds[middle]) low = middle + 1;
+      if (index >= depthEnds.data[middle]) low = middle + 1;
       else high = middle;
     }
     return low + 1;
@@ -11897,7 +12063,7 @@ const search = (
       let byte = 0;
       for (let index = merged; index < chunkEnd; index++) {
         if (index === level.end) {
-          depthEnds.push(level.end);
+          pushWord(depthEnds, level.end);
           level.depth++;
           level.end = statistics.distinct;
         }
@@ -12026,7 +12192,7 @@ const search = (
     const fpWords = stateFingerprinter.words;
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
-        depthEnds.push(level.end);
+        pushWord(depthEnds, level.end);
         level.depth++;
         level.end = statistics.distinct;
       }
@@ -12100,7 +12266,7 @@ const search = (
   } else {
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
-        depthEnds.push(level.end);
+        pushWord(depthEnds, level.end);
         level.depth++;
         level.end = statistics.distinct;
       }

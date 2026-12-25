@@ -4272,6 +4272,42 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       ).toContain(THREW);
     });
 
+    it("gives an object the same accessor where a script captures its stack, as Node does", async () => {
+      const source = `
+        const log: unknown[] = [];
+        const report = (target: any, skipped?: any) => {
+          try {
+            log.push(Error.captureStackTrace(target, skipped));
+          } catch (error: any) {
+            log.push(error.name + ": " + error.message);
+          }
+        };
+        const captured: any = { a: 1 };
+        report(captured);
+        report(7);
+        report(new Proxy({}, {}));
+        report(Object.freeze({}));
+        report(Object.defineProperty({}, "stack", { value: 1 }));
+        const own = Object.getOwnPropertyDescriptor(captured, "stack");
+        log.push(own?.get === Object.getOwnPropertyDescriptor(new Error(), "stack")?.get, own?.enumerable, own?.configurable);
+        log.push(JSON.stringify(captured), "stack" in captured, "captureStackTrace" in Error, Error.captureStackTrace.length);
+        const result = log.join("|");
+      `;
+      const expected =
+        '|TypeError: invalid_argument|TypeError: invalid_argument|TypeError: Cannot define property stack, object is not extensible|TypeError: Cannot redefine property: stack|true|false|true|{"a":1}|true|true|2';
+      const getChecked = (text: string) =>
+        `${source}if (result !== ${JSON.stringify(text)}) throw new Error(result);`;
+      expect(() => runInNewContext(stripTypeScriptTypes(getChecked(expected)))).not.toThrow();
+      expect((await checkScript(getChecked(expected))).message).toBeUndefined();
+      expect((await checkScript(getChecked(`${expected}!`))).message).toContain(THREW);
+    });
+
+    it("stops where code captures a stack on an object that isn't a plain one, an array or an error", async () => {
+      expect((await checkScript("Error.captureStackTrace(new Map());")).message).toContain(
+        "tla-ts can't capture a stack on an object other than a plain one",
+      );
+    });
+
     it("stops where a script reads a frame, whose location a host gives it", async () => {
       expect(
         (await checkScript('if (new Error("m").stack === undefined) throw 1;')).message,
@@ -4384,6 +4420,33 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         name: "the top level of a module that an await resumed",
         program: 'await null;\nconst result = new Error("top").stack;',
         expected: "Error: top\n    at file:///tla-ts/stack.ts:2:16",
+      },
+      {
+        name: "Error.captureStackTrace on a plain object, above the function it's told to skip to",
+        program:
+          'Error.stackTraceLimit = 2;\nconst o: { stack?: string; name: string; message: string } = { name: "N", message: "m" };\nfunction inner() { Error.captureStackTrace(o, inner); }\nfunction outer() { inner(); }\nouter();\nconst result = o.stack;',
+        expected:
+          "N: m\n    at outer (file:///tla-ts/stack.ts:4:20)\n    at file:///tla-ts/stack.ts:5:1",
+      },
+      {
+        name: "Error.captureStackTrace in a class of errors, with the frame of the code that makes one",
+        program:
+          'class Failure extends Error { constructor(message: string) { super(message); Error.captureStackTrace(this, Failure); this.name = "Failure"; } }\nfunction make() { return new Failure("x"); }\nError.stackTraceLimit = 1;\nconst result = make().stack;',
+        expected: "Failure: x\n    at make (file:///tla-ts/stack.ts:2:26)",
+      },
+      {
+        name: "Error.captureStackTrace's own frame, which only a function it's told to skip to can hide",
+        program:
+          'Error.stackTraceLimit = 2;\nconst list: { stack?: string }[] = [{}, {}];\nlist.forEach(Error.captureStackTrace as (value: object) => void);\nconst other: { stack?: string } = {};\nError.captureStackTrace(other, () => {});\nconst result = list[0].stack + "|" + other.stack;',
+        expected:
+          "Error\n    at Array.forEach (<anonymous>)\n    at file:///tla-ts/stack.ts:3:6|Error",
+      },
+      {
+        name: "the stack of the object that holds it where code reads another through its prototype",
+        program:
+          'Error.stackTraceLimit = 1;\nconst error = new Error("m");\nconst child: Error = Object.create(error, { message: { value: "child" } });\nconst captured: { stack?: string } = {};\nError.captureStackTrace(captured);\nconst heir: { stack?: string } = Object.create(captured);\nconst before = [child.stack, heir.stack].join("|");\nheir.stack = "set";\nconst result = before + "|" + captured.stack + "|" + Object.keys(heir).length;',
+        expected:
+          "Error: m\n    at file:///tla-ts/stack.ts:2:15|Error\n    at file:///tla-ts/stack.ts:5:7|set|0",
       },
     ];
     const getSource = (program: string, expected: string) =>

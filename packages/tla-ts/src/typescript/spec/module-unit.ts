@@ -14,7 +14,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 19;
+export const UNIT_FORMAT_VERSION = 20;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -2027,13 +2027,19 @@ export interface CompiledEntryImage {
   readonly specName: string;
   readonly config: string;
   readonly isLowered: boolean;
+  readonly isStartLooping: boolean;
   readonly hasProcessWord: boolean;
   readonly hostProcessKey: string;
   readonly navigatorKey: string;
   readonly notes: readonly string[];
   readonly warnings: readonly { readonly message: string; readonly code: string | undefined }[];
   readonly exportCounts:
-    | { readonly called: number; readonly functions: number; readonly calledOnLiterals: number }
+    | {
+        readonly called: number;
+        readonly functions: number;
+        readonly calledOnLiterals: number;
+        readonly partlyChecked: number;
+      }
     | undefined;
   readonly frame: string | undefined;
   readonly exportTables: readonly (readonly [string, number])[] | undefined;
