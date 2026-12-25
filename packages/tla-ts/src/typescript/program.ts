@@ -1597,6 +1597,7 @@ const emitInProject = (path: string, options: ts.CompilerOptions, system: Progra
       inlineSourceMap: false,
       composite: false,
       incremental: false,
+      preserveConstEnums: true,
     },
   });
   const written: string[] = [];
