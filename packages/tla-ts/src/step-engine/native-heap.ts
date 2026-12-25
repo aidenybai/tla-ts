@@ -252,6 +252,9 @@ class NRandomKey {
 
 type HeapKey = NKey | NRandomKey;
 
+const FIELD_MARKER = createField("marker");
+const FIELD_STACK = createField("stack");
+
 const compareIndexKeys = (left: string, right: string) => Number(left) - Number(right);
 
 const isNativeKey = (key: HeapKey): key is NKey =>
@@ -259,6 +262,11 @@ const isNativeKey = (key: HeapKey): key is NKey =>
 
 const getKeyTla = (key: HeapKey) =>
   typeof key === "string" ? keyToTla(key) : key instanceof NRandomKey ? key.value : key.tla;
+
+const isStackPart = (part: Value) => {
+  const marker = getField(part, FIELD_MARKER);
+  return marker !== undefined && getField(marker, FIELD_STACK) !== undefined;
+};
 
 export const isRandomStringKey = (value: NativeValue): value is Value => {
   if (
@@ -274,6 +282,7 @@ export const isRandomStringKey = (value: NativeValue): value is Value => {
   const partsField = getField(value, FIELDS.parts);
   if (partsField === undefined) return false;
   const parts = getList(partsField);
+  if (parts.some(isStackPart)) return false;
   for (let index = 0; index < parts.length; index++) {
     const units = getField(parts[index], FIELDS.units);
     if (units === undefined) continue;
