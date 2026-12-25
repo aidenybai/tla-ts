@@ -7407,7 +7407,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const compiled = getUnmodifiedRegExp(thisValue);
       if (compiled === undefined || first === "" || second !== undefined) return NONE;
       if (method === "split") return regExpSplit(thisValue, compiled, first);
-      return compiled.global ? regExpMatch(thisValue, first) : NONE;
+      return compiled.global ? regExpMatch(thisValue, first) : regExpBuiltinExec(thisValue, first);
     }
     if (method !== "test") return NONE;
     const execMethod = getChainData(thisValue, "exec");
