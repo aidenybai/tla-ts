@@ -5610,6 +5610,28 @@ export const small = () => count < 2;
       ).toEqual(["success", explored.distinctStates, explored.generatedStates]);
     });
 
+    it("leaves the fast path when another module changes the model's own error class", async () => {
+      const source = `
+        export class Full extends Error {}
+        let total = 0;
+        export const change = () => { total = patch(1); };
+        export const run = () => {
+          try { throw new Full(); } catch (error) { total = (error as Error).name === "Error" ? 2 : 3; }
+        };
+        export const isSmall = () => total < 4;
+      `;
+      const patch =
+        'export const patch = (size: number) => { for (const one of [Full]) one.prototype.name = "Full"; return size; };';
+      writeFileSync(join(directory, "library.ts"), `import { Full } from "./model.tla.ts";${patch}`);
+      const changed = `import { patch } from "./library.ts";${source}`;
+      writeFileSync(path, changed);
+      const lowered = await checkModel(changed, path);
+      expect([lowered.status, lowered.message]).toEqual([
+        "error",
+        expect.stringContaining("tla-ts can't keep a change outside the module's bindings"),
+      ]);
+    });
+
     it("tells a sum that an imported function gets wrong", async () => {
       writeFileSync(join(directory, "library.ts"), library);
       const result = await checkModel(imports + model, path, "native", [
@@ -10926,6 +10948,11 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         "with a message and no constructor",
         "class Full extends Error {}",
         'try { if (total > 0) throw new Full(`no ${id}`); seen = ""; } catch (error) { seen = (error as Error).message; }',
+      ],
+      [
+        "that the model exports",
+        "export class Full extends Error {}",
+        'try { if (total > 0) throw new Full("no"); seen = ""; } catch (error) { seen = (error as Error).name + id; }',
       ],
       [
         "that sets its name and its fields",

@@ -3928,7 +3928,9 @@ export const getNativeFunctions = (
       if (ERRORS.has(name) && isRealmGlobal(name, baseScope)) {
         return name === "Error" ? [...classes, name] : [...classes, name, "Error"];
       }
-      const declaration = baseScope.locals.has(name) ? undefined : units.findEntryClass(base);
+      const declaration: ts.ClassDeclaration | undefined = baseScope.locals.has(name)
+        ? undefined
+        : units.findEntryClass(base);
       if (
         declaration === undefined ||
         classes.includes(declaration) ||
