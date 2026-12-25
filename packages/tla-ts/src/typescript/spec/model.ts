@@ -34,7 +34,14 @@ import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
-import { compileToJsTla, createParseProgram, getOutcome, type JsTlaSpec } from "./compile";
+import {
+  compileToJsTla,
+  createParseProgram,
+  getOutcome,
+  getRuntimeAllGlobals,
+  type JsTlaSpec,
+} from "./compile";
+import { hasEvalOrFunctionCalls } from "./eval-code";
 import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
@@ -48,6 +55,7 @@ import {
   type TestedCollection,
   UNKNOWN_VALUES,
 } from "./frame";
+import { getFileGlobalUse, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
 import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
@@ -1184,16 +1192,20 @@ const planModel = (
   const text =
     compiled === written ? source : `${compiled}${getInstanceText(builtInstances, false)}`;
   const file = text === written ? parsed : parseFile(fileName, text);
-  const identifiers = new Set<string>();
-  const collect = (node: ts.Node): void => {
-    if (ts.isIdentifier(node)) identifiers.add(node.text);
-    ts.forEachChild(node, collect);
-  };
-  collect(file);
   const hostGlobals = [
     ...runtime.realm.scriptGlobals.map((global) => global.name),
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
+  const allGlobals = getRuntimeAllGlobals(runtime);
+  const ownFile = text === compiled ? file : parseFile(fileName, compiled);
+  const globalUse = getFileGlobalUse(ownFile, (name) => allGlobals.has(name));
+  const isUsingHostGlobals =
+    hostGlobals.some(
+      (name) =>
+        name !== "process" && !STATELESS_GLOBALS.has(name) && isNamingGlobal(globalUse, name),
+    ) ||
+    isReadingAnyGlobal(globalUse, () => false) ||
+    hasEvalOrFunctionCalls(file);
   const commonJs = getCommonJsExports(file);
   const moduleFormat = getModuleFormat(fileName, text, system);
   const isCommonJs =
@@ -1219,16 +1231,14 @@ const planModel = (
     isModuleFormat &&
     (hasTopLevelAwait(file) ||
       findTimerValue(file) !== undefined ||
-      hostGlobals.some(
-        (name) => name !== "process" && !STATELESS_GLOBALS.has(name) && identifiers.has(name),
-      ) ||
+      isUsingHostGlobals ||
       isReadingGlobalThis(parsed) ||
       isReadingModuleThis(parsed) ||
       isReadingImportMeta(file));
   const isModuleFile =
     moduleReasons.length > 0 ||
     isHostModule ||
-    (isModuleFormat && [...STATELESS_GLOBALS].some((name) => identifiers.has(name)));
+    (isModuleFormat && [...STATELESS_GLOBALS].some((name) => isNamingGlobal(globalUse, name)));
   const isPlainModule =
     isModuleFile &&
     moduleReasons.every(
