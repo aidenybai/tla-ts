@@ -21,6 +21,10 @@ export const getAssertText = (message: string) => {
   return quoted === undefined ? undefined : getTlcText(quoted.slice(0, -1));
 };
 
+export const UNNAMED_STOP = "tla-ts can't call a function that its script names nowhere else";
+
+export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
+
 export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);
   return (
