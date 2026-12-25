@@ -1144,7 +1144,12 @@ const planModel = (
     (isModuleFormat && [...STATELESS_GLOBALS].some((name) => identifiers.has(name)));
   const isPlainModule =
     isModuleFile &&
-    moduleReasons.every((statement) => ts.isImportDeclaration(statement)) &&
+    moduleReasons.every(
+      (statement) =>
+        ts.isImportDeclaration(statement) ||
+        ts.isExportAssignment(statement) ||
+        ts.isFunctionDeclaration(statement),
+    ) &&
     !isHostModule;
   const today = frameModel(source, fileName, {
     library: options.library,
@@ -1223,7 +1228,11 @@ const planModel = (
         ? statement.exportClause.elements.map(
             (element) => element.propertyName?.getText() ?? element.name.text,
           )
-        : [],
+        : ts.isExportAssignment(statement) &&
+            statement.isExportEquals !== true &&
+            ts.isIdentifier(statement.expression)
+          ? [statement.expression.text]
+          : [],
     ),
   ]);
   const getTags = (node: ts.Node) =>
@@ -2476,8 +2485,9 @@ const planModel = (
     return `<<${values.join(", ")}>>${isSpread ? ` \\o e${total}.args` : ""}`;
   };
   const getNativeName = (name: string) => {
-    const method = today.methods.get(bindings.get(name) ?? "");
-    return method === undefined ? name : loweredInstance?.methods.get(method.name);
+    const binding = bindings.get(name) ?? name;
+    const method = today.methods.get(binding);
+    return method === undefined ? binding : loweredInstance?.methods.get(method.name);
   };
   const getNativeCall = (
     name: string,
