@@ -5520,15 +5520,16 @@ export const getNativeFunctions = (
     const movable = getParameterName(parameter);
     if (
       generic?.isPure !== true ||
-      functionNode.parameters.some(isPattern) ||
+      isPattern(parameter) ||
       generic.captures.length > 0 ||
-      functionNode.parameters.some(isDefaulted) ||
       !isDeclaredOnce(functionNode, movable) ||
       functionNode.parameters.some((other) => isAssignedIn(functionNode, getParameterName(other)))
     ) {
       return undefined;
     }
     const params = functionNode.parameters.map(() => fresh("p"));
+    const opened = openParameters(functionNode, params, new Map());
+    if (opened === undefined) return undefined;
     const state: FunctionState = {
       isPure: true,
       isFresh: true,
@@ -5543,14 +5544,13 @@ export const getNativeFunctions = (
         m: "m",
         w: "w",
         body: functionNode,
-        fresh: new Set(params.filter((_param, position) => given[position])),
-        movable,
-        locals: new Map(
-          functionNode.parameters.map((other, position) => [
-            getParameterName(other),
-            params[position],
-          ]),
+        fresh: new Set(
+          functionNode.parameters.flatMap((other, position) =>
+            given[position] ? (opened.locals.get(getParameterName(other)) ?? []) : [],
+          ),
         ),
+        movable,
+        locals: opened.locals,
       },
       state,
     );
@@ -5558,7 +5558,7 @@ export const getNativeFunctions = (
     const operator = `${generic.operator}Moves${suffix}`;
     definitions.push(
       ...state.loops,
-      `${operator}(${["m", "w", ...params].join(", ")}) ==\n  ${text}`,
+      `${operator}(${["m", "w", ...params].join(", ")}) ==\n  ${openBound(opened, text)}`,
     );
     known.set(suffix, operator);
     return operator;
