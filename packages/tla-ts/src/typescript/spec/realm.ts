@@ -85,6 +85,7 @@ const MODELED_GLOBALS = new Set([
   "MessageChannel",
   "atob",
   "btoa",
+  "structuredClone",
   "Headers",
   "Response",
 ]);
@@ -149,7 +150,8 @@ const getHostProperty = (
               ? `Str(N(${JSON.stringify(value)}))`
               : undefined;
   const kind =
-    MODELED_GLOBALS.has(name) && host !== undefined
+    (MODELED_GLOBALS.has(name) && host !== undefined) ||
+    (owner === "Error" && name === "captureStackTrace")
       ? name
       : isAccessor && host === undefined
         ? "accessor"

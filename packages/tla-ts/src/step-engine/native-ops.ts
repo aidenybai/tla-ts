@@ -38,6 +38,7 @@ import {
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
+import { joinLimbs, splitLimbs } from "./limbs";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
   createField,
@@ -166,6 +167,7 @@ const NO_ENVIRONMENT = 0;
 
 const NONE: unique symbol = Symbol("none");
 const SCANNED_INDICES = 100;
+const SPARSE_ELEMENTS_MOST = 2 ** 23;
 const CREATE_LIST_FROM_ARRAY_LIKE_LIMIT = 10_000_000;
 
 const isPrimitive = (value: unknown) =>
@@ -440,15 +442,20 @@ const isBigInt = (value: NativeValue): value is Value =>
   "kind" in value &&
   getField(value, FIELDS.type) === "bigint";
 
-const getBigInt = (value: Value) => {
-  const bigint = getFieldOf(value, FIELDS.value);
-  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
-  let magnitude = 0n;
-  for (let index = limbs.length - 1; index >= 0; index--) {
-    magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
-  }
+const rawBigIntFromTla = (bigint: Value): bigint => {
+  const magnitude = joinLimbs(getList(getFieldOf(bigint, FIELDS.mag)));
   return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
 };
+
+const rawBigIntToTla = (value: bigint): Value => {
+  const isNegative = value < 0n;
+  return registers.constants.makeBigInt([
+    isNegative,
+    createTuple(splitLimbs(isNegative ? -value : value)),
+  ]);
+};
+
+const getBigInt = (value: Value) => rawBigIntFromTla(getFieldOf(value, FIELDS.value));
 
 const compareMagnitudes = (left: Value[], right: Value[]) => {
   if (left.length !== right.length) return left.length < right.length ? -1 : 1;
@@ -472,15 +479,8 @@ const isBigIntLess = (left: Value, right: Value) => {
     : compareMagnitudes(leftMagnitude, rightMagnitude) < 0;
 };
 
-const bigIntToTla = (value: bigint) => {
-  const isNegative = value < 0n;
-  const limbs: Value[] = [];
-  for (let magnitude = isNegative ? -value : value; magnitude > 0n; magnitude >>= 15n) {
-    limbs.push(Number(magnitude & 32767n));
-  }
-  const constants = registers.constants;
-  return constants.makeTyped(["bigint", constants.makeBigInt([isNegative, createTuple(limbs)])]);
-};
+const bigIntToTla = (value: bigint) =>
+  registers.constants.makeTyped(["bigint", rawBigIntToTla(value)]);
 
 const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
   switch (operator) {
@@ -626,6 +626,8 @@ const isShownStackBuiltin = (builtin: string, method: string): boolean => {
       return method === "forEach" || method === "groupBy";
     case "Set":
       return method === "forEach";
+    case "Module":
+      return method === "captureStackTrace";
     case "Object":
       return STACK_SHOWN_OBJECT_METHODS.has(method);
     default:
@@ -712,24 +714,6 @@ const VARYING_PROCESS_KEYS = new Set([
 
 const CLOCK_RANGE_C = (86400000n * 100000000n) << 9n;
 const CLOCK_TOP_C = (1n << 73n) / 1000000n + 1n;
-
-const rawBigIntFromTla = (bigint: Value): bigint => {
-  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
-  let magnitude = 0n;
-  for (let index = limbs.length - 1; index >= 0; index--) {
-    magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
-  }
-  return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
-};
-
-const rawBigIntToTla = (value: bigint): Value => {
-  const isNegative = value < 0n;
-  const limbs: Value[] = [];
-  for (let magnitude = isNegative ? -value : value; magnitude > 0n; magnitude >>= 15n) {
-    limbs.push(Number(magnitude & 32767n));
-  }
-  return registers.constants.makeBigInt([isNegative, createTuple(limbs)]);
-};
 
 interface ClockBoundNative {
   readonly isInf: boolean;
@@ -1713,10 +1697,18 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return true;
   };
+  const mayPassElementsLimit = (id: number, added: number) =>
+    100 * heap().getMostBuckets(id) + added > SPARSE_ELEMENTS_MOST;
   const defineIndex = (id: number, key: string, descriptor: NDesc): Result | undefined => {
     const length = heap().getOwn(id, "length");
     if (length === undefined || typeof length.value !== "number") return undefined;
     const index = Number(key);
+    if (
+      (index >= MAXIMUM_ARRAY_LENGTH || length.value > MAXIMUM_ARRAY_LENGTH) &&
+      mayPassElementsLimit(id, 1)
+    ) {
+      return undefined;
+    }
     if (index >= length.value && length.writable === false) return false;
     const defined = defineOwn(id, key, descriptor);
     if (defined === undefined || defined === false) return defined;
@@ -1749,6 +1741,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (value === ABSENT) return defineOwn(id, "length", descriptor);
     if (typeof value !== "number" || value >>> 0 !== value) return undefined;
     const length = value >>> 0;
+    if (length > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(id, 0)) return undefined;
     const old = heap().getOwn(id, "length");
     if (old === undefined || typeof old.value !== "number") return undefined;
     const updated = new NDesc(
@@ -5005,6 +4998,19 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return cachedHostEntryFrames;
   };
+  const getStackHolder = (start: NativeValue): NObj | undefined => {
+    let current = start;
+    while (current instanceof NObj) {
+      const currentClass = heap().getClass(current.id);
+      if (currentClass === "proxy") return undefined;
+      if (currentClass === "error") return current;
+      const slots = heap().getSlots(current.id);
+      if (getField(slots, FIELD_TRACE) !== undefined || getField(slots, FIELD_STACK) !== undefined)
+        return current;
+      current = heap().getProto(current.id);
+    }
+    return undefined;
+  };
   const formatStackNative = (errorObj: NObj, trace: Value, limit: number): string | typeof NONE => {
     if (getField(trace, FIELDS.realm) !== 1 || heap().realmId !== 1) return NONE;
     const h = heap();
@@ -5173,9 +5179,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       let b: string | typeof NONE;
       const madeBy = getField(oSlots, FIELD_MADE_BY);
       if (madeBy !== undefined) {
-        const sn = sfiNameOf(fromTla(madeBy));
-        if (sn === NONE) return NONE;
-        b = sn === "Object" ? "" : sn;
+        const maker = valuesEqual(madeBy, empty) ? NONE : literalName(madeBy);
+        if (maker === NONE) return NONE;
+        b = maker === "Object" ? "" : maker;
       } else if (cls === "ordinary" || cls === "error") {
         b = "";
       } else if (cls === "generator") {
@@ -9429,21 +9435,19 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         if (hasFormatStack) {
           if (method === "setStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
-            const slots = heap().getSlots(thisValue.id);
+            const holder = getStackHolder(thisValue);
+            if (holder === undefined) return undefined;
+            const slots = heap().getSlots(holder.id);
             heap().setSlots(
-              thisValue.id,
+              holder.id,
               combineFunctions(createFunction([["stack", toTla(first)]]), getFunction(slots)),
             );
             return undefined;
           }
           if (method === "getStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
-            const slots = heap().getSlots(thisValue.id);
+            const holder = getStackHolder(thisValue);
+            if (holder === undefined) return undefined;
+            const slots = heap().getSlots(holder.id);
             const existingStack = getField(slots, FIELD_STACK);
             if (existingStack !== undefined) return fromTla(existingStack);
             const trace = getField(slots, FIELD_TRACE);
@@ -9451,10 +9455,10 @@ export const createNativePorts = (program: Program): NativePorts => {
             const limit = getField(trace, FIELD_LIMIT);
             if (typeof limit === "number" && limit < 0) return undefined;
             if (typeof limit === "number" && limit >= 0) {
-              const text = formatStackNative(thisValue, trace, limit);
+              const text = formatStackNative(holder, trace, limit);
               if (text !== NONE) {
                 heap().setSlots(
-                  thisValue.id,
+                  holder.id,
                   combineFunctions(createFunction([["stack", toTla(text)]]), getFunction(slots)),
                 );
                 return text;
@@ -10029,6 +10033,17 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
     return heap().getRef(getNumber(lookup(getFieldOf(realm, FIELDS.intrinsics), name)));
   };
+  const getConstructorNaming = (constructor: NObj): Value => {
+    const slots = heap().getSlots(constructor.id);
+    if (heap().getClass(constructor.id) === "builtin") {
+      const name = getFieldOf(slots, FIELD_INITIAL_NAME);
+      return createRecord([
+        ["sfi", name],
+        ["inferred", name],
+      ]);
+    }
+    return getField(getFieldOf(slots, FIELDS.body), FIELD_NAMING) ?? registers.constants.empty;
+  };
   const ordinaryConstruct = (func: NObj, args: NativeValue[], newTarget: NativeValue): Result => {
     const slots = heap().getSlots(func.id);
     const isBase = getField(slots, FIELDS.ctorKind) === "base";
@@ -10045,7 +10060,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (proto === ABRUPT) return ABRUPT;
       const none =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       thisValue = heap().getRef(
         heap().allocObject(
@@ -10559,6 +10574,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const array = toObject(target);
     let index = getRelativeIndex(start, length, 0);
     const final = getRelativeIndex(end, length, length);
+    if (length > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(array.id, final - index)) return NONE;
     const element = dataDesc(value, true, true, true);
     for (; index < final; index++) {
       const key = String(index);
@@ -10751,7 +10767,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           ? [
               ["data", empty],
               ["trace", trace],
-              ["madeBy", toTla(target)],
+              ["madeBy", getConstructorNaming(target)],
             ]
           : [
               ["data", empty],
@@ -11019,7 +11035,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const slots =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       made = heap().getRef(heap().allocObject(prototype.value, "ordinary", slots));
     }
@@ -11114,6 +11130,12 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("BindingValue", ["state", "raw"], "result", (_state: unknown, name: Value) =>
     readModelBinding(unitsToString(name)),
   );
+  const hasRethrow = getTlaDefinition(program, "ModelRethrow@ProgramCode") !== undefined;
+  const rethrowModel = (): Slot => {
+    const rethrow = getFragment(natives, "ModelRethrow@ProgramCode");
+    if (rethrow === null) throw new TlaStepEngineFallback("ModelRethrow that doesn't compile");
+    return runFragment(rethrow, []);
+  };
   const settleModel = (result: Slot): Slot => {
     if (result instanceof NObj && heap().getClass(result.id) === "promise") {
       throw new TlaStepEngineFallback("a model call that returns a promise");
@@ -11121,10 +11143,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
     const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
+    const rethrown = settled === ABRUPT || !hasRethrow ? settled : rethrowModel();
     if (!isEmptyModel(heap().getField(FIELDS.exitCode))) {
       throw new TlaStepEngineFallback("a checked call that exits");
     }
-    return settled === ABRUPT ? ABRUPT : result;
+    return rethrown === ABRUPT ? ABRUPT : result;
   };
   define("SettleModel", ["result"], "result", settleModel);
   define(

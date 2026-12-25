@@ -1,3 +1,0 @@
-$hyp "h" (P (\/ p q))
-$hyp "n" p
-$goal (P T.)

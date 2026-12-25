@@ -4,6 +4,8 @@ import { cn } from "cn";
 import { featuredBugs, npmBugCount, npmHighlights } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
+import { Link } from "@/components/ui/link";
+import { Table } from "@/components/ui/table";
 import { type BugListing, type BugPreview, getDiffSummary } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
@@ -80,15 +82,74 @@ export const ProjectStats = (props: ProjectStatsProps) => (
   </span>
 );
 
-export const BugSource = (props: BugProps) => (
-  <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-    <span className="flex items-center gap-2 text-foreground">
-      <ProjectLogo bug={props.bug} className="h-4 w-6" />
-      {props.bug.project}
-    </span>
-    <ProjectStats bug={props.bug} />
-    <FixLink bug={props.bug} />
-  </p>
+interface FinderLinkProps {
+  finder: string;
+}
+
+const FinderLink = (props: FinderLinkProps) => (
+  <Link href={`https://github.com/${props.finder}`}>@{props.finder}</Link>
+);
+
+const MAX_CONTRIBUTORS = 5;
+
+interface ContributorsProps {
+  bugs: BugListing[];
+}
+
+export const Contributors = (props: ContributorsProps) => {
+  const contributors = [...Map.groupBy(props.bugs, (bug) => bug.finder)]
+    .toSorted((first, second) => second[1].length - first[1].length)
+    .slice(0, MAX_CONTRIBUTORS);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-faint">
+      <h2>Top contributors</h2>
+      <ol className="contents">
+        {contributors.map((contributor) => (
+          <li key={contributor[0]} className="tabular-nums">
+            <FinderLink finder={contributor[0]} /> {contributor[1].length.toLocaleString("en-US")}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+};
+
+export const BugDetails = (props: BugProps) => (
+  <div className="mt-6">
+    <Table.Root>
+      <Table.Head>
+        <Table.HeadCell>Project</Table.HeadCell>
+        {props.bug.stars > 0 && <Table.HeadCell>Stars</Table.HeadCell>}
+        {props.bug.downloads > 0 && <Table.HeadCell>Downloads</Table.HeadCell>}
+        <Table.HeadCell>Patch</Table.HeadCell>
+        <Table.HeadCell>Found by</Table.HeadCell>
+      </Table.Head>
+      <Table.Body>
+        <Table.Row>
+          <Table.Cell>
+            <span className="flex items-center gap-2">
+              <ProjectLogo bug={props.bug} className="size-4" />
+              {props.bug.project}
+            </span>
+          </Table.Cell>
+          {props.bug.stars > 0 && (
+            <Table.Cell label="Stars">{COUNT_FORMAT.format(props.bug.stars)}</Table.Cell>
+          )}
+          {props.bug.downloads > 0 && (
+            <Table.Cell label="Downloads">
+              {COUNT_FORMAT.format(props.bug.downloads)}/week
+            </Table.Cell>
+          )}
+          <Table.Cell label="Patch">
+            <FixLink bug={props.bug} />
+          </Table.Cell>
+          <Table.Cell label="Found by" className="sm:whitespace-nowrap">
+            <FinderLink finder={props.bug.finder} />
+          </Table.Cell>
+        </Table.Row>
+      </Table.Body>
+    </Table.Root>
+  </div>
 );
 
 export const BugName = (props: BugNameProps) => (
@@ -138,13 +199,17 @@ export const FoundBugs = () => (
 
 interface BugMapFrameProps {
   ref?: Ref<HTMLElement>;
+  className?: string;
   children: ReactNode;
 }
 
 export const BugMapFrame = (props: BugMapFrameProps) => (
   <figure
     ref={props.ref}
-    className="relative ml-[calc(50%-min(50vw,430px))] flex h-[min(100vw+4rem,clamp(25rem,60svh,37rem))] w-[min(100vw,860px)] flex-col font-sans text-sm"
+    className={cn(
+      "relative ml-[calc(50%-min(50vw,430px))] flex h-[min(65vw+2rem,clamp(25rem,60svh,37rem))] w-[min(100vw,860px)] flex-col font-sans text-sm",
+      props.className,
+    )}
   >
     {props.children}
   </figure>

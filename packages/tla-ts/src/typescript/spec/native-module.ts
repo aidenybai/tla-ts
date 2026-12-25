@@ -45,25 +45,70 @@ LIsPrimitive(v) == v.type \in {"undefined", "null", "boolean", "number", "string
 LOwn(v) == IF IsLComposite(v) THEN LBail ELSE v
 LTruthy(v) == IF IsLComposite(v) THEN TRUE ELSE ToBooleanValue(v)
 LNot(v) == IF v.type = "bail" THEN v ELSE Bool(~LTruthy(v))
+LIsNullish(v) == IF v.type = "bail" THEN v ELSE Bool(v.type \in {"undefined", "null"})
 LValue(r) == IF r.type = "bail" THEN r ELSE r.v
 LNumber(v) == v.type = "number"
-\* [[Get]] of an own data property, an array's length, and the size of a Set or a Map.
+LTypeOf(v) ==
+  CASE v.type = "undefined" -> Str(N("undefined"))
+    [] v.type = "boolean" -> Str(N("boolean"))
+    [] v.type = "number" -> Str(N("number"))
+    [] v.type = "string" -> Str(N("string"))
+    [] v.type = "bigint" -> Str(N("bigint"))
+    [] v.type \in {"null", "lobject", "larray", "lset", "lmap"} -> Str(N("object"))
+    [] OTHER -> LBail
+\* [[Get]] of an own data property, an array's or a string's length, and the size of a Set or a Map.
 LGet(v, k) ==
   CASE v.type = "lobject" -> IF k \in DOMAIN v.vals THEN v.vals[k] ELSE LBail
     [] v.type = "larray" /\ k = N("length") -> IntV(Len(v.elems))
+    [] v.type = "string" /\ k = N("length") -> IntV(Len(v.value))
     [] v.type = "lset" /\ k = N("size") -> IntV(Len(v.elems))
     [] v.type = "lmap" /\ k = N("size") -> IntV(Len(v.keys))
     [] OTHER -> LBail
+\* The names that an object or an array inherits a property of, from the prototypes as the module's
+\* top level leaves them, which no step changes.
+LInheritedNames(s) ==
+  LET names(prototype) == SelectSeq(OwnKeysOf(O(s, Intrinsic(s, prototype))), IsString)
+      keys == names("ObjectPrototype") \o names("ArrayPrototype")
+  IN {keys[i].value : i \in DOMAIN keys}
 LIsIndex(v, i, n) == i.type = "number" /\ i.value.k = "int" /\ i.value.i >= 0 /\ i.value.i < n
 LIndex(v, i) ==
   CASE v.type = "larray" /\ LIsIndex(v, i, Len(v.elems)) -> v.elems[i.value.i + 1]
     [] v.type = "lobject" /\ i.type = "string" -> IF i.value \in DOMAIN v.vals THEN v.vals[i.value] ELSE LBail
+    [] v.type = "lmap" /\ i.type = "lkey" -> LET k == KeyIndex(v.keys, i.key) IN IF k = 0 THEN LBail ELSE v.vals[k]
     [] OTHER -> LBail
+\* [[Get]] of a property that v may not have, which reads undefined where nothing v inherits from
+\* has it either, or of one of a string's code units.
+LRead(v, i, inherited) ==
+  CASE v.type = "lobject" /\ i.type = "string" ->
+         IF i.value \in DOMAIN v.vals THEN v.vals[i.value] ELSE IF i.value \in inherited THEN LBail ELSE Undefined
+    [] v.type = "larray" /\ LIsIndex(v, i, Len(v.elems)) -> v.elems[i.value.i + 1]
+    [] v.type = "larray" /\ i.type = "number" /\ i.value.k = "int" ->
+         IF NumToString(i.value) \in inherited THEN LBail ELSE Undefined
+    [] v.type = "string" /\ LIsIndex(v, i, Len(v.value)) -> Str(<<v.value[i.value.i + 1]>>)
+    [] i.type = "string" -> LGet(v, i.value)
+    [] OTHER -> LBail
+\* The element at i of an array, a Set or a Map that an array pattern takes apart.
+LElement(v, i) ==
+  IF v.type \in {"larray", "lset"} THEN IF i <= Len(v.elems) THEN v.elems[i] ELSE Undefined
+  ELSE IF v.type = "lmap" THEN IF i <= Len(v.keys) THEN [type |-> "larray", elems |-> <<v.keys[i], v.vals[i]>>] ELSE Undefined
+  ELSE LBail
+LAreText(a, b) == (a.type = "string" \/ b.type = "string") /\ LIsPrimitive(a) /\ LIsPrimitive(b)
 LArith(op, a, b) ==
   IF LNumber(a) /\ LNumber(b) THEN Num(NumberOperation(a.value, op, b.value))
   ELSE IF op = "+" /\ a.type = "string" /\ b.type = "string" THEN Str(a.value \o b.value)
+  ELSE IF op = "+" /\ LAreText(a, b) THEN Str(PrimitiveToUnits(a) \o PrimitiveToUnits(b))
   ELSE LBail
-LRelation(op, a, b) == IF LNumber(a) /\ LNumber(b) THEN NumberRelation(a.value, op, b.value) ELSE LBail
+LRelation(op, a, b) ==
+  CASE LNumber(a) /\ LNumber(b) -> NumberRelation(a.value, op, b.value)
+    [] a.type = "string" /\ b.type = "string" ->
+         Bool(CASE op = "<" -> LexLess(a.value, b.value)
+                [] op = ">" -> LexLess(b.value, a.value)
+                [] op = "<=" -> ~LexLess(b.value, a.value)
+                [] op = ">=" -> ~LexLess(a.value, b.value))
+    [] OTHER -> LBail
+\* A template literal of strings and the primitives between them.
+LTemplate(parts) ==
+  IF \E i \in DOMAIN parts : ~LIsPrimitive(parts[i]) THEN LBail ELSE Str(ConcatMap(parts, PrimitiveToUnits))
 LStrict(a, b) ==
   IF LIsPrimitive(a) /\ LIsPrimitive(b) THEN Bool(IsStrictlyEqual(a, b))
   ELSE IF (LIsPrimitive(a) /\ IsLComposite(b)) \/ (IsLComposite(a) /\ LIsPrimitive(b)) THEN False
@@ -74,6 +119,7 @@ LLoose(a, b) ==
   ELSE LBail
 LNegate(v) == IF LNumber(v) THEN Num(NumUnaryMinus(v.value)) ELSE LBail
 LPlus(v) == IF LNumber(v) THEN v ELSE LBail
+LBitwiseNot(v) == IF LNumber(v) THEN Num(NumBitwiseNOT(v.value)) ELSE LBail
 LIncrement(v, d) == IF LNumber(v) THEN Num(NumAdd(v.value, NumFromInt(d))) ELSE LBail
 LEmptyObject == [type |-> "lobject", keys |-> <<>>, vals |-> <<>>]
 \* CreateDataProperty on an ordinary object, which keeps a key where it was, or adds it last.
@@ -81,51 +127,195 @@ LPut(o, k, v) ==
   IF o.type # "lobject" \/ v.type = "bail" THEN LBail
   ELSE IF k \in DOMAIN o.vals THEN [o EXCEPT !.vals[k] = v]
   ELSE [o EXCEPT !.keys = Append(@, k), !.vals = @ @@ (k :> v)]
+\* LPut of a computed key.
+LPutKey(o, k, v) ==
+  IF k.type = "string" /\ ~IsArrayIndexUnits(k.value) /\ k.value # N("__proto__") THEN LPut(o, k.value, v) ELSE LBail
+\* An object literal of names and their values.
+RECURSIVE LObjectPut(_, _, _)
+LObjectPut(o, keys, values) ==
+  IF keys = <<>> THEN o
+  ELSE LObjectPut(LPut(o, Head(keys), Head(values)), Tail(keys), Tail(values))
+LObject(keys, values) ==
+  IF Len(keys) # Len(values) \/ \E i \in DOMAIN values : values[i].type = "bail" THEN LBail
+  ELSE LObjectPut([type |-> "lobject", keys |-> <<>>, vals |-> <<>>], keys, values)
 RECURSIVE LCopyKeys(_, _, _)
-LCopyKeys(o, a, keys) == IF keys = <<>> THEN o ELSE LCopyKeys(LPut(o, Head(keys), LOwn(a.vals[Head(keys)])), a, Tail(keys))
-\* CopyDataProperties from a primitive, which gives no keys but a string's, or from an object.
-LSpread(o, a) ==
+LCopyKeys(o, a, keys) == IF keys = <<>> THEN o ELSE LCopyKeys(LPut(o, Head(keys), a.vals[Head(keys)]), a, Tail(keys))
+\* CopyDataProperties from a primitive, which gives no keys but a string's, or from an object. LSpread
+\* takes an object of primitives, but for the properties that the literal replaces after the spread.
+LSpreadOwned(o, a) ==
   CASE o.type # "lobject" -> LBail
     [] a.type \in {"undefined", "null", "boolean", "number"} -> o
-    [] a.type = "lobject" /\ \A i \in DOMAIN a.keys : ~IsLComposite(a.vals[a.keys[i]]) ->
+    [] a.type = "lobject" ->
          IF o.keys = <<>> THEN a
          ELSE IF \E i \in DOMAIN a.keys : IsArrayIndexUnits(a.keys[i]) THEN LBail
          ELSE LCopyKeys(o, a, a.keys)
     [] OTHER -> LBail
+LSpread(o, a, replaced) ==
+  IF a.type = "lobject" /\ \E i \in DOMAIN a.keys : a.keys[i] \notin replaced /\ IsLComposite(a.vals[a.keys[i]]) THEN LBail
+  ELSE LSpreadOwned(o, a)
+\* Object.assign of one source, whose Set of __proto__ changes the prototype instead.
+LAssigned(o, a, isOwned) ==
+  IF a.type = "lobject" /\ N("__proto__") \in DOMAIN a.vals THEN LBail
+  ELSE IF isOwned THEN LSpreadOwned(o, a) ELSE LSpread(o, a, {})
+LHasOwn(o, k) == IF o.type = "lobject" /\ k.type = "string" THEN Bool(k.value \in DOMAIN o.vals) ELSE LBail
+LIn(o, k, inherited) ==
+  IF o.type = "lobject" /\ k.type = "string" /\ (k.value \in DOMAIN o.vals \/ k.value \notin inherited)
+  THEN LHasOwn(o, k) ELSE LBail
 LArray(list) == IF \E i \in DOMAIN list : list[i].type = "bail" THEN LBail ELSE [type |-> "larray", elems |-> list]
-\* The elements that a spread of an array or a Set gives an array literal, in the order their
-\* iterators give them, which must be primitives, or <<LBail>>.
+\* The entries that a Map's iterator gives, each a new array of a key and its value.
+LPairs(v) == [i \in DOMAIN v.keys |-> LArray(<<v.keys[i], v.vals[i]>>)]
+LEntriesOf(v) == IF v.type = "lmap" THEN v ELSE LBail
+\* The elements that a spread of an array, a Set or a Map gives an array literal, in the order their
+\* iterators give them, which must hold no object that the source holds, or <<LBail>>.
 LSpreadElems(v) ==
-  IF v.type \in {"larray", "lset"} /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v.elems
+  IF v.type = "lmap" THEN IF \A i \in DOMAIN v.vals : ~IsLComposite(v.vals[i]) THEN LPairs(v) ELSE <<LBail>>
+  ELSE IF v.type \in {"larray", "lset"} /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v.elems
   ELSE <<LBail>>
+\* The elements of an array, a Set or a Map that the array that takes them replaces, so that each
+\* object among them still has one holder, or that a for...of statement gives of a value that
+\* nothing changes while it runs.
+LSpreadElemsOwned(v) ==
+  IF v.type \in {"larray", "lset"} THEN v.elems ELSE IF v.type = "lmap" THEN LPairs(v) ELSE <<LBail>>
+\* The place of a Map's entry of the key k, which LIndex and LAssign take.
+LEntryKey(k) == IF LIsPrimitive(k) THEN [type |-> "lkey", key |-> k] ELSE LBail
+\* The values that forEach passes its callback, and each value with its key or index and its place,
+\* of an array, a Set or a Map that nothing resizes while it runs.
+LVisited(v) == IF v.type = "lmap" THEN v.vals ELSE LSpreadElemsOwned(v)
+LEntries(v) ==
+  LET values == LVisited(v)
+      key(i) == IF v.type = "larray" THEN IntV(i - 1) ELSE IF v.type = "lset" THEN v.elems[i] ELSE v.keys[i]
+      place(i) == IF v.type = "larray" THEN IntV(i - 1) ELSE IF v.type = "lset" THEN LBail ELSE LEntryKey(v.keys[i])
+  IN IF v.type \notin {"larray", "lset", "lmap"} THEN <<LBail>>
+     ELSE [i \in DOMAIN values |-> [type |-> "larray", elems |-> <<values[i], key(i), place(i)>>]]
+\* The entries that Object.entries and Object.values visit, each value with its key and its place.
+LObjectVisited(v) ==
+  IF v.type # "lobject" THEN <<LBail>>
+  ELSE [i \in DOMAIN v.keys |-> [type |-> "larray", elems |-> <<v.vals[v.keys[i]], Str(v.keys[i]), Str(v.keys[i])>>]]
+LMapEntries(v) == IF v.type = "lmap" THEN LEntries(v) ELSE <<LBail>>
+\* The entries of an array whose elements a filter's callback F passes.
+LChosenEntries(list, F(_, _)) ==
+  LET rs == [i \in DOMAIN list |-> IF list[i].type = "bail" THEN LBail ELSE F(list[i].elems[1], list[i].elems[2])] IN
+  IF \E i \in DOMAIN rs : rs[i].type = "bail" THEN <<LBail>>
+  ELSE LET kept == SelectSeq([i \in DOMAIN rs |-> i], LAMBDA i : LTruthy(rs[i]))
+       IN [j \in DOMAIN kept |-> list[kept[j]]]
+\* Array.prototype.concat, of an array and the lists that its arguments add: an array's elements, or
+\* the argument itself. LCopied is an argument that the new array may hold beside what holds it now.
+LCopied(v) == IF v.type = "larray" /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v ELSE LOwn(v)
+LArrayElems(v) == IF v.type = "larray" THEN v.elems ELSE <<LBail>>
+LConcatPart(v) == IF v.type = "larray" THEN v.elems ELSE <<v>>
 \* PutValue of a property: an ordinary object's own data property or a new one that no prototype
-\* sets, or an array's element within it or just after it.
+\* sets, or an array's element within it or just after it, or a length that keeps or cuts its elements.
 LAssign(c, k, v) ==
   CASE v.type = "bail" -> LBail
     [] c.type = "lobject" /\ k.type = "string" ->
          IF k.value \in DOMAIN c.vals \/ (~IsArrayIndexUnits(k.value) /\ k.value # N("__proto__")) THEN LPut(c, k.value, v) ELSE LBail
+    [] c.type = "larray" /\ k.type = "string" /\ k.value = N("length") /\ LIsIndex(c, v, Len(c.elems) + 1) ->
+         [c EXCEPT !.elems = SubSeq(@, 1, v.value.i)]
     [] c.type = "larray" /\ LIsIndex(c, k, Len(c.elems) + 1) ->
          IF k.value.i = Len(c.elems) THEN [c EXCEPT !.elems = Append(@, v)] ELSE [c EXCEPT !.elems[k.value.i + 1] = v]
+    [] c.type = "lmap" /\ k.type = "lkey" ->
+         LET i == KeyIndex(c.keys, k.key) IN IF i = 0 THEN LBail ELSE [c EXCEPT !.vals[i] = v]
     [] OTHER -> LBail
+\* A delete of an ordinary object's own data property, or of one that it lacks, which writes nothing.
+LDelete(c, k) ==
+  IF c.type # "lobject" \/ k.type # "string" THEN [c |-> LBail, v |-> LBail, w |-> FALSE]
+  ELSE IF k.value \notin DOMAIN c.vals THEN [c |-> c, v |-> True, w |-> FALSE]
+  ELSE [c |-> [c EXCEPT !.keys = SelectSeq(@, LAMBDA key : key # k.value),
+                        !.vals = [key \in DOMAIN @ \ {k.value} |-> @[key]]],
+        v |-> True, w |-> TRUE]
+\* Whether one of two paths of keys leads through the other's end, as two that reach one object do.
+LSameKey(a, b) ==
+  IF a.type # b.type THEN FALSE ELSE IF a.type = "lkey" THEN KeyIndex(<<a.key>>, b.key) # 0 ELSE a = b
+LIsWithin(a, b) == \A i \in 1..(IF Len(a) < Len(b) THEN Len(a) ELSE Len(b)) : LSameKey(a[i], b[i])
 \* Whether a method takes its argument at an index as a composite: push its elements, a Map's set
 \* its value and a Set's add its element where the lowering knows the composite just made, which
 \* the collection then owns, and is distinct from every element it holds.
-LIsOwnedArgument(m, i) == m = "push" \/ (m = "setOwned" /\ i = 2) \/ m = "addOwned"
+LIsOwnedArgument(m, i) == m \in {"push", "unshift"} \/ (m = "splice" /\ i > 2) \/ (m = "setOwned" /\ i = 2) \/ m = "addOwned"
+\* Whether a Set's or an array's elements are all primitives, which SameValueZero compares as they are.
+LPrimitives(v) == \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i])
+\* An index of Array.prototype.slice or splice, relative to the end where it's negative, or -1 where it
+\* isn't an integer.
+LRelative(v, n, default) ==
+  CASE v.type = "undefined" -> default
+    [] v.type = "number" /\ v.value.k = "int" ->
+         IF v.value.i < 0 THEN (IF n + v.value.i < 0 THEN 0 ELSE n + v.value.i)
+         ELSE IF v.value.i < n THEN v.value.i ELSE n
+    [] OTHER -> -1
+\* The completion's value, or LBail where a built-in throws.
+LCompleted(r) == IF IsAbrupt(r) THEN LBail ELSE Val(r)
+\* The methods of a string or a number that JS.tla runs on primitives, which change no state.
+LText(s, v, m, args) ==
+  IF \E i \in DOMAIN args : ~LIsPrimitive(args[i]) THEN LBail
+  ELSE IF m = "toString" /\ args = <<>> /\ v.type \in {"string", "number", "boolean"} THEN Str(PrimitiveToUnits(v))
+  ELSE IF m \in {"toString", "toFixed"} THEN
+    IF v.type = "number" THEN LCompleted(NumberBuiltin(s, Undefined, m, v, args, Undefined)) ELSE LBail
+  ELSE IF v.type = "string" THEN LCompleted(StringMethod(s, v.value, m, args)) ELSE LBail
+LNumberFunction(s, m, args) ==
+  IF \E i \in DOMAIN args : ~LIsPrimitive(args[i]) THEN LBail
+  ELSE LCompleted(NumberGlobalBuiltin(s, Undefined, m, Undefined, args, Undefined))
+LNumberTest(s, m, args) ==
+  IF \E i \in DOMAIN args : args[i].type = "bail" THEN LBail
+  ELSE LCompleted(NumberBuiltin(s, Undefined, m, Undefined, args, Undefined))
+\* The rest that a pattern takes of an object, but for the properties of keys, or of an array from i,
+\* of primitives alone, so that no two objects hold one.
+LRestProperties(v, keys) ==
+  IF v.type # "lobject" \/ \E i \in DOMAIN keys : keys[i].type # "string" THEN LBail
+  ELSE LET taken == {keys[i].value : i \in DOMAIN keys}
+           kept == SelectSeq(v.keys, LAMBDA key : key \notin taken)
+       IN IF \E i \in DOMAIN kept : IsLComposite(v.vals[kept[i]]) THEN LBail
+          ELSE LCopyKeys([type |-> "lobject", keys |-> <<>>, vals |-> <<>>], v, kept)
+LRestElements(v, i) ==
+  IF v.type \notin {"larray", "lset"} THEN LBail
+  ELSE LET kept == SubSeq(v.elems, i, Len(v.elems)) IN
+       IF \E k \in DOMAIN kept : IsLComposite(kept[k]) THEN LBail ELSE LArray(kept)
+LJoined(v) == IF v.type \in {"undefined", "null"} THEN <<>> ELSE PrimitiveToUnits(v)
+LReversed(elems) == [i \in DOMAIN elems |-> elems[Len(elems) + 1 - i]]
+LIndexOf(elems, x) ==
+  LET at == {i \in DOMAIN elems : IsStrictlyEqual(elems[i], x)} IN
+  IF at = {} THEN IntV(-1) ELSE IntV((CHOOSE i \in at : \A j \in at : i <= j) - 1)
+LJoin(elems, separator) ==
+  Str(Concat([i \in DOMAIN elems |-> IF i = 1 THEN LJoined(elems[i]) ELSE separator \o LJoined(elems[i])]))
 \* The built-in methods on a lowered receiver, as [c, v]: the receiver after the call and its result,
 \* each LBail where the call bails.
 LMethod(c, m, args) ==
   LET a == IF args = <<>> THEN Undefined ELSE args[1] IN
   CASE \E i \in DOMAIN args : args[i].type = "bail" \/ (IsLComposite(args[i]) /\ ~LIsOwnedArgument(m, i)) -> [c |-> LBail, v |-> LBail]
+    [] c.type = "lset" /\ (m = "add" \/ (m = "addOwned" /\ LIsPrimitive(a))) ->
+         [c |-> IF KeyIndex(c.elems, a) # 0 THEN c ELSE [c EXCEPT !.elems = Append(@, CanonicalizeKeyedCollectionKey(a))], v |-> c]
     [] c.type = "lset" /\ m = "addOwned" -> [c |-> [c EXCEPT !.elems = Append(@, a)], v |-> c]
     [] c.type = "larray" /\ m = "push" -> [c |-> [c EXCEPT !.elems = @ \o args], v |-> IntV(Len(c.elems) + Len(args))]
     [] c.type = "larray" /\ m = "pop" ->
          IF c.elems = <<>> THEN [c |-> c, v |-> Undefined] ELSE [c |-> [c EXCEPT !.elems = SubSeq(@, 1, Len(@) - 1)], v |-> c.elems[Len(c.elems)]]
     [] c.type = "larray" /\ m = "shift" ->
          IF c.elems = <<>> THEN [c |-> c, v |-> Undefined] ELSE [c |-> [c EXCEPT !.elems = Tail(@)], v |-> Head(c.elems)]
+    [] c.type = "larray" /\ m = "reverse" ->
+         LET turned == [c EXCEPT !.elems = LReversed(@)] IN [c |-> turned, v |-> turned]
+    [] c.type = "lset" /\ m = "clear" -> [c |-> [c EXCEPT !.elems = <<>>], v |-> Undefined]
+    [] c.type = "lmap" /\ m = "clear" -> [c |-> [c EXCEPT !.keys = <<>>, !.vals = <<>>], v |-> Undefined]
     [] c.type = "larray" /\ m = "includes" /\ Len(args) = 1 -> [c |-> c, v |-> Bool(KeyIndex(c.elems, a) # 0)]
+    [] c.type = "larray" /\ m = "unshift" -> [c |-> [c EXCEPT !.elems = args \o @], v |-> IntV(Len(c.elems) + Len(args))]
+    [] c.type = "larray" /\ m = "splice" /\ args # <<>> ->
+         LET n == Len(c.elems)
+             k == LRelative(a, n, 0)
+             count == IF Len(args) = 1 THEN n
+                      ELSE IF args[2].type = "number" /\ args[2].value.k = "int" THEN args[2].value.i ELSE -1
+             d == IF count > n - k THEN n - k ELSE count
+         IN IF k < 0 \/ count < 0 THEN [c |-> LBail, v |-> LBail]
+            ELSE [c |-> [c EXCEPT !.elems = SubSeq(@, 1, k) \o SubSeq(args, 3, Len(args)) \o SubSeq(@, k + d + 1, n)],
+                  v |-> LArray(SubSeq(c.elems, k + 1, k + d))]
+    [] c.type = "larray" /\ m = "indexOf" /\ Len(args) = 1 ->
+         [c |-> c, v |-> LIndexOf(c.elems, a)]
+    [] c.type = "larray" /\ m = "at" /\ Len(args) = 1 /\ a.type = "number" /\ a.value.k = "int" ->
+         LET k == IF a.value.i < 0 THEN Len(c.elems) + a.value.i ELSE a.value.i IN
+         [c |-> c, v |-> IF k < 0 \/ k >= Len(c.elems) THEN Undefined ELSE c.elems[k + 1]]
+    [] c.type = "larray" /\ m = "join" /\ (a.type = "string" \/ args = <<>>) ->
+         [c |-> c, v |-> IF LPrimitives(c) THEN LJoin(c.elems, IF args = <<>> THEN <<44>> ELSE a.value) ELSE LBail]
+    [] c.type = "string" /\ m \in {"includes", "indexOf"} /\ Len(args) = 1 /\ a.type = "string" ->
+         LET at == StringIndexOf(c.value, a.value, 0) IN [c |-> c, v |-> IF m = "indexOf" THEN IntV(at) ELSE Bool(at # -1)]
+    [] c.type = "string" /\ m = "at" /\ Len(args) = 1 /\ a.type = "number" /\ a.value.k = "int" ->
+         LET k == IF a.value.i < 0 THEN Len(c.value) + a.value.i ELSE a.value.i IN
+         [c |-> c, v |-> IF k < 0 \/ k >= Len(c.value) THEN Undefined ELSE Str(<<c.value[k + 1]>>)]
     [] c.type = "lset" /\ m = "has" -> [c |-> c, v |-> Bool(KeyIndex(c.elems, a) # 0)]
-    [] c.type = "lset" /\ m = "add" ->
-         [c |-> IF KeyIndex(c.elems, a) # 0 THEN c ELSE [c EXCEPT !.elems = Append(@, CanonicalizeKeyedCollectionKey(a))], v |-> c]
     [] c.type = "lset" /\ m = "delete" ->
          LET i == KeyIndex(c.elems, a) IN
          IF i = 0 THEN [c |-> c, v |-> False]
@@ -144,6 +334,14 @@ LMethod(c, m, args) ==
          ELSE [c |-> [c EXCEPT !.keys = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@)),
                                !.vals = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@))], v |-> True]
     [] OTHER -> [c |-> LBail, v |-> LBail]
+RECURSIVE LSplitUnits(_, _)
+LSplitUnits(units, separator) ==
+  LET at == StringIndexOf(units, separator, 0) IN
+  IF at = -1 THEN <<Str(units)>>
+  ELSE <<Str(SubSeq(units, 1, at))>> \o LSplitUnits(SubSeq(units, at + Len(separator) + 1, Len(units)), separator)
+LSplit(v, separator) ==
+  IF v.type # "string" \/ separator.type # "string" THEN LBail
+  ELSE LArray(IF separator.value = <<>> THEN [i \in DOMAIN v.value |-> Str(<<v.value[i]>>)] ELSE LSplitUnits(v.value, separator.value))
 \* A callback's results on an array's elements and their indices, in order.
 LResults(elems, F(_, _)) == [i \in DOMAIN elems |-> F(elems[i], IntV(i - 1))]
 \* The index of the first result that bails or fails test, or 0, where the method that calls the
@@ -165,27 +363,25 @@ LSome(c, F(_, _)) ==
 \* Array.prototype.map and filter, whose array ArraySpeciesCreate makes an array's constructor's.
 \* filter's, as slice's, holds the elements of the array it's called on, which a store then owns.
 LMap(c, F(_, _)) == IF c.type # "larray" THEN LBail ELSE LArray(LResults(c.elems, F))
+LFlatMap(c, F(_, _)) ==
+  IF c.type # "larray" THEN LBail ELSE
+  LET rs == LResults(c.elems, F) IN
+  IF \E i \in DOMAIN rs : rs[i].type = "bail" THEN LBail ELSE LArray(ConcatMap(rs, LConcatPart))
 LFilter(c, F(_, _)) ==
   IF c.type # "larray" THEN LBail ELSE
   LET rs == LResults(c.elems, F) IN
   IF \E i \in DOMAIN rs : rs[i].type = "bail" THEN LBail ELSE
   LET kept == SelectSeq([i \in DOMAIN rs |-> i], LAMBDA i : LTruthy(rs[i]))
   IN LArray([j \in DOMAIN kept |-> c.elems[kept[j]]])
-\* An index of Array.prototype.slice, relative to the end where it's negative, or -1 where it
-\* isn't an integer.
-LRelative(v, n, default) ==
-  CASE v.type = "undefined" -> default
-    [] v.type = "number" /\ v.value.k = "int" ->
-         IF v.value.i < 0 THEN (IF n + v.value.i < 0 THEN 0 ELSE n + v.value.i)
-         ELSE IF v.value.i < n THEN v.value.i ELSE n
-    [] OTHER -> -1
 LSlice(c, start, end) ==
-  IF c.type # "larray" THEN LBail ELSE
-  LET n == Len(c.elems)
+  IF c.type \notin {"larray", "string"} THEN LBail ELSE
+  LET list == IF c.type = "string" THEN c.value ELSE c.elems
+      n == Len(list)
       k == LRelative(start, n, 0)
       f == LRelative(end, n, n)
   IN IF k < 0 \/ f < 0 THEN LBail
-     ELSE LArray([j \in 1..(IF f > k THEN f - k ELSE 0) |-> c.elems[k + j]])
+     ELSE LET kept == [j \in 1..(IF f > k THEN f - k ELSE 0) |-> list[k + j]] IN
+          IF c.type = "string" THEN Str(kept) ELSE LArray(kept)
 \* Array.prototype.with, a new array of an array's elements with one at an index, relative to the
 \* end where it's negative, replaced: of primitives alone, so that no two arrays hold one object, and
 \* LBail where the index isn't an integer or lies outside the array, where with throws.
@@ -210,6 +406,52 @@ LSort(c, order) ==
   ELSE LET e == c.elems
            rank(i) == Cardinality({j \in DOMAIN e : LSortLess(order, e[j], e[i]) \/ (j < i /\ ~LSortLess(order, e[i], e[j]))})
        IN LArray([k \in DOMAIN e |-> e[CHOOSE i \in DOMAIN e : rank(i) = k - 1]])
+LSortByLess(v) ==
+  IF v.type # "number" THEN 2
+  ELSE IF v.value.k = "nan" THEN 0
+  ELSE IF NumLess(v.value, PosZero) THEN -1
+  ELSE 0
+LSortBySign(v) ==
+  IF v.type # "number" \/ v.value.k = "nan" THEN 2
+  ELSE IF NumLess(v.value, PosZero) THEN -1
+  ELSE IF NumLess(PosZero, v.value) THEN 1
+  ELSE 0
+RECURSIVE LInsertPlace(_, _, _, _, _)
+LInsertPlace(w, F(_, _), pivot, left, right) ==
+  IF left >= right THEN left
+  ELSE LET mid == left + (right - left) \div 2
+           c == LSortByLess(F(pivot, w[mid + 1]))
+       IN IF c = 2 THEN -1
+          ELSE IF c < 0 THEN LInsertPlace(w, F, pivot, left, mid)
+          ELSE LInsertPlace(w, F, pivot, mid + 1, right)
+RECURSIVE LInsertSort(_, _, _, _)
+LInsertSort(w, F(_, _), start, high) ==
+  IF start >= high THEN [type |-> "ok", elems |-> w]
+  ELSE LET pivot == w[start + 1]
+           pos == LInsertPlace(w, F, pivot, 0, start)
+       IN IF pos < 0 THEN LBail
+          ELSE LInsertSort(
+                 [j \in DOMAIN w |-> IF j - 1 = pos THEN pivot
+                                     ELSE IF j - 1 > pos /\ j - 1 <= start THEN w[j - 1] ELSE w[j]],
+                 F, start + 1, high)
+LSortConsistent(w, F(_, _)) ==
+  LET n == Len(w)
+      s == [i \in 1..n |-> [j \in 1..n |-> LSortBySign(F(w[i], w[j]))]]
+      b(i) == Cardinality({t \in 1..(i - 1) : s[t][t + 1] = -1})
+  IN /\ \A i \in 1..n : s[i][i] = 0
+     /\ \A i \in 1..n : \A j \in (i + 1)..n :
+          IF b(i) = b(j) THEN s[i][j] = 0 /\ s[j][i] = 0 ELSE s[i][j] = -1 /\ s[j][i] = 1
+\* Array.prototype.sort with a pure 2-arg comparator on an unaliased array.
+LSortBy(c, F(_, _)) ==
+  IF c.type # "larray" THEN LBail
+  ELSE LET defined == SelectSeq(c.elems, LAMBDA v : v # Undefined)
+           undefineds == [i \in 1..(Len(c.elems) - Len(defined)) |-> Undefined]
+           n == Len(defined)
+       IN IF n < 2 THEN LArray(defined \o undefineds)
+          ELSE LET sorted == LInsertSort(defined, F, 1, n) IN
+               IF sorted.type = "bail" THEN LBail
+               ELSE IF n < 8 \/ LSortConsistent(sorted.elems, F) THEN LArray(sorted.elems \o undefineds)
+               ELSE LBail
 \* Array.from of an array-like object of a length alone, which reads undefined at each index.
 LFrom(length, F(_, _)) ==
   IF length.type = "number" /\ length.value.k = "int" /\ length.value.i >= 0 /\ length.value.i <= 65536
@@ -221,6 +463,31 @@ LFind(c, F(_, _)) ==
   LET rs == LResults(c.elems, F)
       i == LFirst(rs, LAMBDA r : ~LTruthy(r))
   IN IF i = 0 THEN Undefined ELSE IF rs[i].type = "bail" THEN LBail ELSE c.elems[i]
+\* The index of the element that Array.prototype.at gives, or -1 where it gives undefined.
+LAtIndex(v, i) ==
+  IF v.type # "larray" \/ i.type # "number" THEN LBail
+  ELSE IF i.value.k # "int" THEN LBail
+  ELSE LET k == IF i.value.i < 0 THEN Len(v.elems) + i.value.i ELSE i.value.i IN
+       IF k < 0 \/ k >= Len(v.elems) THEN IntV(-1) ELSE IntV(k)
+\* The element that find or at gives of an array, at the index that
+\* findIndex or LAtIndex gives, or that get gives of a Map, at the entry of its key.
+LFound(v, i) ==
+  IF i = IntV(-1) \/ (v.type = "lmap" /\ i.type = "lkey" /\ KeyIndex(v.keys, i.key) = 0) THEN Undefined ELSE LIndex(v, i)
+LFindIndex(c, F(_, _)) ==
+  IF c.type # "larray" THEN LBail ELSE
+  LET rs == LResults(c.elems, F)
+      i == LFirst(rs, LAMBDA r : ~LTruthy(r))
+  IN IF i = 0 THEN IntV(-1) ELSE IF rs[i].type = "bail" THEN LBail ELSE IntV(i - 1)
+\* Array.prototype.reduce of an array of at most 1,000 elements, with an initial value or from the
+\* first element, which an empty array lacks.
+LReduceFrom(c, first, start, F(_, _, _)) ==
+  LET RECURSIVE step(_, _)
+      step(i, acc) == IF acc.type = "bail" \/ i > Len(c.elems) THEN acc ELSE step(i + 1, F(acc, c.elems[i], IntV(i - 1)))
+  IN step(first, start)
+LReduce(c, start, F(_, _, _)) ==
+  IF c.type # "larray" THEN LBail ELSE IF Len(c.elems) > 1000 THEN LBail ELSE LReduceFrom(c, 1, start, F)
+LReduceElements(c, F(_, _, _)) ==
+  IF c.type # "larray" THEN LBail ELSE IF Len(c.elems) \notin 1..1000 THEN LBail ELSE LReduceFrom(c, 2, c.elems[1], F)
 \* The values that a Set's, an array's or a Map's values() iterator gives, and the keys that a Set's
 \* or a Map's keys() iterator gives, as an array, which only iterator helpers and new Set read.
 LValues(v) ==
@@ -233,10 +500,16 @@ LKeys(v) ==
     [] OTHER -> LBail
 \* A Math function of one Number, which ToNumber gives back as it is.
 LMath(m, a) == IF LNumber(a) THEN Num(MathOf(m, a.value)) ELSE LBail
+\* Math.min or Math.max of a list of Numbers.
+LExtreme(m, list) ==
+  IF \E i \in DOMAIN list : ~LNumber(list[i]) THEN LBail
+  ELSE LET numbers == [i \in DOMAIN list |-> list[i].value] IN
+       Num(IF m = "min" THEN MathMin(numbers) ELSE MathMax(numbers))
 \* Object.values of an ordinary object: its data properties' values in its keys' order.
 LObjectValues(o) == IF o.type = "lobject" THEN LArray([i \in DOMAIN o.keys |-> o.vals[o.keys[i]]]) ELSE LBail
-\* Whether a Set's or an array's elements are all primitives, which SameValueZero compares as they are.
-LPrimitives(v) == \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i])
+LObjectKeys(o) == IF o.type = "lobject" THEN LArray([i \in DOMAIN o.keys |-> Str(o.keys[i])]) ELSE LBail
+LObjectEntries(o) ==
+  IF o.type = "lobject" THEN LArray([i \in DOMAIN o.keys |-> LArray(<<Str(o.keys[i]), o.vals[o.keys[i]]>>)]) ELSE LBail
 LSet(list) == [type |-> "lset", elems |-> list]
 LHas(list, v) == KeyIndex(list, v) # 0
 \* The elements of a list of primitives that Set.prototype.add keeps: each once, canonicalized, in
@@ -251,6 +524,30 @@ LNewSet(v) ==
   CASE v.type \in {"undefined", "null"} -> LSet(<<>>)
     [] v.type \in {"larray", "lset"} /\ LPrimitives(v) -> LSet(LDistinct(v.elems, <<>>))
     [] OTHER -> LBail
+\* The entries that new Map and Object.fromEntries take of v: arrays of a primitive key and a value,
+\* which is a primitive too unless the new collection is to hold it alone, or <<LBail>>.
+LTakenEntries(v, isOwned) ==
+  LET list == LSpreadElemsOwned(v) IN
+  IF \A i \in DOMAIN list :
+       /\ list[i].type = "larray"
+       /\ Len(list[i].elems) = 2
+       /\ ~IsLComposite(list[i].elems[1])
+       /\ isOwned \/ ~IsLComposite(list[i].elems[2])
+  THEN list ELSE <<LBail>>
+RECURSIVE LMapPut(_, _)
+LMapPut(c, list) ==
+  IF list = <<>> THEN c
+  ELSE IF Head(list).type = "bail" THEN LBail
+  ELSE LMapPut(LMethod(c, "setOwned", Head(list).elems).c, Tail(list))
+LNewMap(v, isOwned) ==
+  LMapPut([type |-> "lmap", keys |-> <<>>, vals |-> <<>>],
+          IF v.type \in {"undefined", "null"} THEN <<>> ELSE LTakenEntries(v, isOwned))
+RECURSIVE LEntriesPut(_, _)
+LEntriesPut(o, list) ==
+  IF list = <<>> THEN o
+  ELSE IF Head(list).type = "bail" THEN LBail
+  ELSE LEntriesPut(LPutKey(o, Head(list).elems[1], Head(list).elems[2]), Tail(list))
+LFromEntries(v, isOwned) == LEntriesPut(LEmptyObject, LTakenEntries(v, isOwned))
 \* Set.prototype's methods that take another Set (§24.2.4), of primitives: each iterates the
 \* smaller Set where the specification lets the sizes decide, which intersection's order shows.
 LSetMethod(c, m, o) ==

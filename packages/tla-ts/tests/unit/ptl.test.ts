@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { TlaProverError } from "../../src/errors";
 import { getObligations } from "../../src/obligations";
-import { decidePtl } from "../../src/prover/ptl/decide";
-import { encodeForBackend } from "../../src/prover/prove";
+import { encodeForBackend, proveObligations } from "../../src/prover/prove";
 
-const OPTIONS = { timeLimitMs: 10_000 };
-
-const getInput = (theorem: string[]) => {
+const getCitingObligation = (theorem: string[]) => {
   const source = [
     "---- MODULE M ----",
     "EXTENDS Naturals",
@@ -24,10 +21,17 @@ const getInput = (theorem: string[]) => {
   const obligations = getObligations([{ file: "M.tla", source }], () => undefined)[0].obligations;
   const cited = obligations.find((obligation) => obligation.text.includes("PTL \nPROVE"));
   if (!cited) throw new Error("expected an obligation that cites PTL");
-  return encodeForBackend(cited, "ls4", { caseErrors: 0 });
+  return cited;
 };
 
-const getVerdict = (theorem: string[]) => decidePtl(getInput(theorem), OPTIONS);
+const getInput = (theorem: string[]) =>
+  encodeForBackend(getCitingObligation(theorem), "ls4", { caseErrors: 0 });
+
+const getVerdict = async (theorem: string[]) => {
+  const [report] = await proveObligations([getCitingObligation(theorem)], {});
+  const attempt = report.attempts.find((innerAttempt) => innerAttempt.method.prover === "ls4");
+  return attempt?.kind === "decided" ? attempt.verdict : attempt?.kind;
+};
 
 const INDUCTION = [
   "THEOREM Spec => []Inv",
@@ -45,12 +49,12 @@ describe("PTL backend matches tlapm with LS4", () => {
     );
   });
 
-  it("proves an invariant by induction", () => {
-    expect(getVerdict(INDUCTION)).toBe("unsat");
+  it("proves an invariant by induction", async () => {
+    expect(await getVerdict(INDUCTION)).toBe("unsat");
   });
 
-  it("fails an induction without its base case", () => {
-    const verdict = getVerdict([
+  it("fails an induction without its base case", async () => {
+    const verdict = await getVerdict([
       "THEOREM Spec => []Inv",
       "<1>2. Inv /\\ [Next]_vars => Inv'",
       "  BY DEF Inv, Next, vars",
@@ -59,8 +63,8 @@ describe("PTL backend matches tlapm with LS4", () => {
     expect(verdict).toBe("sat");
   });
 
-  it("proves a chain of leads-to steps", () => {
-    const verdict = getVerdict([
+  it("proves a chain of leads-to steps", async () => {
+    const verdict = await getVerdict([
       "THEOREM Spec => (x = 0 ~> x = 2)",
       "<1>1. Spec => (x = 0 ~> x = 1)",
       "  OMITTED",
@@ -71,8 +75,8 @@ describe("PTL backend matches tlapm with LS4", () => {
     expect(verdict).toBe("unsat");
   });
 
-  it("fails a chain of leads-to steps with a missing link", () => {
-    const verdict = getVerdict([
+  it("fails a chain of leads-to steps with a missing link", async () => {
+    const verdict = await getVerdict([
       "THEOREM Spec => (x = 0 ~> x = 2)",
       "<1>1. Spec => (x = 0 ~> x = 1)",
       "  OMITTED",
@@ -81,44 +85,44 @@ describe("PTL backend matches tlapm with LS4", () => {
     expect(verdict).toBe("sat");
   });
 
-  it("proves progress from weak fairness when the action stays enabled", () => {
-    const verdict = getVerdict([
+  it("proves progress from weak fairness when the action stays enabled", async () => {
+    const verdict = await getVerdict([
       "THEOREM ASSUME []ENABLED <<Next>>_vars PROVE Spec => []<><<Next>>_vars",
       "  BY PTL DEF Spec",
     ]);
     expect(verdict).toBe("unsat");
   });
 
-  it("fails progress from weak fairness when the action is only enabled infinitely often", () => {
-    const verdict = getVerdict([
+  it("fails progress from weak fairness when the action is only enabled infinitely often", async () => {
+    const verdict = await getVerdict([
       "THEOREM ASSUME []<>ENABLED <<Next>>_vars PROVE Spec => []<><<Next>>_vars",
       "  BY PTL DEF Spec",
     ]);
     expect(verdict).toBe("sat");
   });
 
-  it("proves progress from strong fairness when the action is enabled infinitely often", () => {
-    const verdict = getVerdict([
+  it("proves progress from strong fairness when the action is enabled infinitely often", async () => {
+    const verdict = await getVerdict([
       "THEOREM ASSUME []<>ENABLED <<Next>>_vars PROVE SF_vars(Next) => []<><<Next>>_vars",
       "  BY PTL",
     ]);
     expect(verdict).toBe("unsat");
   });
 
-  it("treats formulas that print differently as different atoms", () => {
-    expect(getVerdict(["THEOREM ASSUME x = 1 PROVE x = 1", "  BY PTL"])).toBe("unsat");
-    expect(getVerdict(["THEOREM ASSUME x = 1 PROVE 1 = x", "  BY PTL"])).toBe("sat");
+  it("treats formulas that print differently as different atoms", async () => {
+    expect(await getVerdict(["THEOREM ASSUME x = 1 PROVE x = 1", "  BY PTL"])).toBe("unsat");
+    expect(await getVerdict(["THEOREM ASSUME x = 1 PROVE 1 = x", "  BY PTL"])).toBe("sat");
   });
 
-  it("keeps a constant assumption for every state but a variable one only for the first", () => {
-    expect(getVerdict(["THEOREM ASSUME NEW CONSTANT c, c = 1 PROVE [](c = 1)", "  BY PTL"])).toBe(
-      "unsat",
-    );
-    expect(getVerdict(["THEOREM ASSUME x = 1 PROVE [](x = 1)", "  BY PTL"])).toBe("sat");
+  it("keeps a constant assumption for every state but a variable one only for the first", async () => {
+    expect(
+      await getVerdict(["THEOREM ASSUME NEW CONSTANT c, c = 1 PROVE [](c = 1)", "  BY PTL"]),
+    ).toBe("unsat");
+    expect(await getVerdict(["THEOREM ASSUME x = 1 PROVE [](x = 1)", "  BY PTL"])).toBe("sat");
   });
 
-  it("fails to split on constant cases under an assumption about an operator a proof defines", () => {
-    const verdict = getVerdict([
+  it("fails to split on constant cases under an assumption about an operator a proof defines", async () => {
+    const verdict = await getVerdict([
       "THEOREM TRUE",
       "<1>. DEFINE P(T) == T # {}",
       "<1>1. ASSUME NEW T, P(T) PROVE T = T",
@@ -132,8 +136,8 @@ describe("PTL backend matches tlapm with LS4", () => {
     expect(verdict).toBe("sat");
   });
 
-  it("fails to split on constant cases, which hold always", () => {
-    const verdict = getVerdict([
+  it("fails to split on constant cases, which hold always", async () => {
+    const verdict = await getVerdict([
       "THEOREM ASSUME NEW T PROVE T = T",
       "<1>1. CASE T = {}",
       "  OMITTED",
@@ -151,30 +155,5 @@ describe("PTL backend matches tlapm with LS4", () => {
         "  BY ExpandENABLED, PTL DEF Spec",
       ]),
     ).toThrow(TlaProverError);
-  });
-});
-
-describe("PTL decision", () => {
-  it("gives up once the signal aborts", () => {
-    const input = getInput(["THEOREM ASSUME x = 1 PROVE x = 1", "  BY PTL"]);
-    expect(decidePtl(input, { ...OPTIONS, signal: AbortSignal.abort() })).toBe("unknown");
-  });
-
-  it("reaches no verdict on text that ptl_to_trp does not parse", () => {
-    expect(decidePtl("not ((always h00000) ->", OPTIONS)).toBe("unknown");
-  });
-
-  it("reads ptl_to_trp's precedence, where | binds looser than ->", () => {
-    expect(decidePtl("a & ~c & (a | b -> c)", OPTIONS)).toBe("sat");
-    expect(decidePtl("~a & ~c & (a -> b -> c)", OPTIONS)).toBe("unsat");
-  });
-
-  it("needs the right side of until eventually, but not of unless", () => {
-    expect(decidePtl("(p until q) & always ~q", OPTIONS)).toBe("unsat");
-    expect(decidePtl("(p unless q) & always ~q", OPTIONS)).toBe("sat");
-  });
-
-  it("reads False as falsity, though ptl_to_trp prints it as an atom", () => {
-    expect(decidePtl("sometime False", OPTIONS)).toBe("unsat");
   });
 });

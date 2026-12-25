@@ -56,7 +56,7 @@ export interface CodeInputs {
   lookups: Map<number, KeyPosition[]>[];
   atoms: Int32Array[];
   preimages: Int32Array[];
-  valueCount: number;
+  texts: (string | undefined)[];
 }
 
 export interface SpecCode {
@@ -198,6 +198,19 @@ export const WIDE = { reason: "wide" };
 export const REC_WIDE = { reason: "rec-wide" };
 export const FN_WIDE = { reason: "fn-wide" };
 export const SPARSE = { reason: "sparse" };
+
+export class NewString {
+  readonly text: string;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+interface AtomTexts {
+  texts: (string | undefined)[];
+  ids: Map<string | undefined, number>;
+}
 
 export const ATOM_BASE = 2 ** 32;
 export const MAXIMUM_SUBSET_BASE = 20;
@@ -1455,6 +1468,20 @@ export const HELPERS = {
     }
     return packed;
   },
+  join: (atoms: AtomTexts, left: number, right: number) => {
+    const leftText = atoms.texts[left];
+    const rightText = atoms.texts[right];
+    if (leftText === undefined || rightText === undefined) throw DEOPT;
+    const text = leftText + rightText;
+    const id = atoms.ids.get(text);
+    if (id === undefined) throw new NewString(text);
+    return id;
+  },
+  textLength: (atoms: AtomTexts, atom: number) => {
+    const text = atoms.texts[atom];
+    if (text === undefined) throw DEOPT;
+    return text.length;
+  },
   fnWide: (): never => {
     throw FN_WIDE;
   },
@@ -1658,7 +1685,24 @@ export const runSource = <Result = CompiledSpec>(
   level: { value: number },
   recPools: RecPool[],
 ): Result =>
-  new Function("K", "S", "B", "R", "RI", "RP", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
+  new Function(
+    "K",
+    "S",
+    "B",
+    "R",
+    "RI",
+    "RP",
+    "D",
+    "L",
+    "A",
+    "Q",
+    "Z",
+    "M",
+    "H",
+    "J",
+    "TX",
+    code.source,
+  )(
     code.inputs.constants,
     code.inputs.constantSets,
     code.inputs.bitmaps,
@@ -1669,10 +1713,14 @@ export const runSource = <Result = CompiledSpec>(
     code.inputs.lookups,
     code.inputs.atoms,
     code.inputs.preimages,
-    new Int32Array(code.inputs.valueCount),
+    new Int32Array(code.inputs.texts.length),
     getFullOrbits(code.inputs.preimages),
     HELPERS,
     level,
+    {
+      texts: code.inputs.texts,
+      ids: new Map(code.inputs.texts.map((text, id) => [text, id])),
+    } satisfies AtomTexts,
   );
 
 export const runFingerprinter = (

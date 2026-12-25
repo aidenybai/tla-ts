@@ -136,6 +136,52 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "UnprintableInitialState",
+    255,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ': Attempted to compare string "a" with non-string:',
+      "1",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnprintableInitialAlias",
+    75,
+    [
+      "Starting... (_)",
+      "1",
+      "2",
+      "Computing initial states...",
+      "1",
+      "2",
+      'Error: Attempted to compare string "a" with non-string:',
+      "1",
+      "While working on the initial state:",
+      "x = 1",
+      "",
+      "1",
+      "2",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "1) line 7, col 66 to line 7, col 73 of module UnprintableInitialAlias",
+      "0) line 7, col 65 to line 7, col 80 of module UnprintableInitialAlias",
+      "",
+      "Reason:",
+      'Attempted to compare string "a" with non-string:',
+      "1",
+      "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "Lasso",
     13,
     [
@@ -1820,6 +1866,104 @@ describe("the CLI reports results like TLC", () => {
     },
   );
 
+  it.each([
+    ["[v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x] # [v \\in {1} |-> x]", "111211112"],
+    ["<<x>> # [v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x]", "11211121121112"],
+    ["PrintT([{w \\in UNION {1..2} : PrintT(w)} -> {x}] \\X {x})", "11112"],
+    ["PrintT([a : [{w \\in UNION {1..2} : PrintT(w)} -> {x}]])", "11112"],
+    ["PrintT([{x} -> [{w \\in UNION {1..2} : PrintT(w)} -> {x}]])", "11112"],
+    [
+      "(SUBSET SUBSET {w \\in UNION {1..2} : PrintT(w)}) \\subseteq (SUBSET SUBSET {w \\in UNION {1..2} : PrintT(w)})",
+      "1122",
+    ],
+    ["\\A q \\in SUBSET ({w \\in UNION {1..2} : PrintT(w)} \\cup {3}) : TRUE", "12"],
+    ["(CHOOSE q \\in SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}] : TRUE) = {}", "1112"],
+    ["(SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}]) \\subseteq {{}}", "1112"],
+    ["PrintT(SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}])", "111112"],
+    ["PrintT((SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}]) \\X {x})", "11112"],
+    ["PrintT([q \\in SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x])", "11112"],
+    [
+      "PrintT([q \\in SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}], r \\in {x} |-> x])",
+      "11112",
+    ],
+  ])("prints the same with and without -coverage in %s, like TLC", (predicate, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-coverage-prints-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====\n`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    const getPrints = (args: string[]) =>
+      cli
+        .runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...args])
+        .stdout.split("\n")
+        .filter((line) => line === "1" || line === "2")
+        .join("");
+    expect([getPrints([]), getPrints(["-coverage", "1"])]).toEqual([expected, expected]);
+  });
+
+  it.each([
+    [
+      '(SUBSET ({1} \\cup {2})) \\subseteq (SUBSET {"a"})',
+      [
+        "0. Line 4, column 9 to line 4, column 65 in M",
+        "1. Line 4, column 9 to line 4, column 13 in M",
+        "2. Line 4, column 18 to line 4, column 65 in M",
+        "3. Line 4, column 19 to line 4, column 39 in M",
+        "4. Line 4, column 27 to line 4, column 38 in M",
+        "5. Line 4, column 60 to line 4, column 64 in M",
+      ],
+    ],
+    [
+      '(SUBSET SUBSET (1..2)) \\subseteq (SUBSET SUBSET {"a"})',
+      [
+        "0. Line 4, column 9 to line 4, column 71 in M",
+        "1. Line 4, column 9 to line 4, column 13 in M",
+        "2. Line 4, column 18 to line 4, column 71 in M",
+        "3. Line 4, column 19 to line 4, column 38 in M",
+        "4. Line 4, column 26 to line 4, column 38 in M",
+        "5. Line 4, column 66 to line 4, column 70 in M",
+      ],
+    ],
+  ])("lists each SUBSET of %s in the Fingerprint Stack Trace, like TLC", (predicate, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-power-set-frames-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====\n`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    const getFrames = (args: string[]) =>
+      cli
+        .runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...args])
+        .stdout.split("\n")
+        .filter((line) => /^\d+\. Line/.test(line));
+    expect([getFrames([]), getFrames(["-coverage", "1"])]).toEqual([expected, expected]);
+  });
+
+  it("reports the same Fingerprint Stack Trace with and without -coverage when a function set's domain doesn't compare, like TLC", () => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-coverage-frames-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 2 /\\ [((SUBSET {x}) \\cup [{1} -> {x}]) -> {1, 2}] # {}\nNext == x' = x\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    const getFrames = (args: string[]) =>
+      cli
+        .runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...args])
+        .stdout.split("\n")
+        .filter((line) => /^\d+\. Line/.test(line));
+    const expected = [
+      "0. Line 4, column 9 to line 4, column 66 in M",
+      "1. Line 4, column 9 to line 4, column 13 in M",
+      "2. Line 4, column 18 to line 4, column 66 in M",
+      "3. Line 4, column 18 to line 4, column 61 in M",
+    ];
+    expect([getFrames([]), getFrames(["-coverage", "1"])]).toEqual([expected, expected]);
+  });
+
   it("writes the output of Print and PrintT to -userFile, also while it rebuilds the trace, like TLC", () => {
     const run = runCliWithUserFile("cli-output", ["UserFile.tla"]);
     expect(run.result.status).toBe(12);
@@ -2444,6 +2588,8 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
       "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
+      "Checking UnprintableInitialAlias.tla with UnprintableInitialAlias.cfg",
+      "Checking UnprintableInitialState.tla with UnprintableInitialState.cfg",
       "Checking UnrecoveredViolation.tla with UnrecoveredViolation.cfg",
       "Checking UnspecifiedFairness.tla with UnspecifiedFairness.cfg",
       "Checking UserFile.tla with UserFile.cfg",
@@ -3224,6 +3370,152 @@ it.each([[[]], [["-dfid", "3"]]])(
 );
 
 it.each([
+  ["y", "INVARIANT Inv", ["{1}", "{1}", "State 1", "{1}", "{1}", "State 2", "{1}", "State 3"]],
+  [
+    "y",
+    "PROPERTY Live",
+    ["{1}", "{1}", "State 1", "{1}", "{1}", "State 2", "{1}", "{1}", "State 3", "State 4"],
+  ],
+  [
+    "{v \\in SUBSET {1} : PrintT(v)}",
+    "INVARIANT Inv",
+    [
+      "{1}",
+      "{1}",
+      "State 1",
+      "{1}",
+      "{1}",
+      "State 2",
+      "{1}",
+      "{1}",
+      "{1}",
+      "{1}",
+      "State 3",
+      "{1}",
+    ],
+  ],
+  [
+    "{v \\in SUBSET {1} : PrintT(v)}",
+    "PROPERTY Live",
+    ["{1}", "{1}", "State 1", "{1}", "{1}", "State 2", "{1}", "{1}", "State 3", "State 4"],
+  ],
+])(
+  "prints a filter that a state holds each time TLC formats the state in a trace, with a VIEW, the step %j and %s",
+  (step, property, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "view-filter-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = {v \\in SUBSET {1} : PrintT(v)}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = ${step}\nSpec == Init /\\ [][Next]_<<x, y>>\nInv == x < 2\nLive == <>(x = 3)\nView == <<x>>\n====\n`,
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      `SPECIFICATION Spec\nVIEW View\nCHECK_DEADLOCK FALSE\n${property}\n`,
+    );
+    const output = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-workers",
+      "1",
+      "M.tla",
+    ]).stdout;
+    expect(output.match(/^(?:State \d+|\{1\}$)/gm)).toEqual(expected);
+  },
+);
+
+it.each([
+  ["a deadlock in the first state", "FALSE", "TRUE", "", ["{1}", "{1}", "State 1"]],
+  ["a violation in the first state", "TRUE", "x # 0", "", ["{1}"]],
+  [
+    "a violation in the second state",
+    "TRUE",
+    "x # 1",
+    "ALIAS Al\n",
+    ["{1}", "State 1", "{1}", "State 2"],
+  ],
+])(
+  "prints a filter that a state holds as often as TLC formats the state for %s, with a VIEW",
+  (_name, guard, invariant, config, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "short-trace-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = {v \\in SUBSET {1} : PrintT(v)}\nNext == ${guard} /\\ x' = x + 1 /\\ y' = y\nInv == ${invariant}\nView == x\nAl == [x |-> x]\n====\n`,
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      `INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv\n${config}`,
+    );
+    const output = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-workers",
+      "1",
+      "M.tla",
+    ]).stdout;
+    expect(output.match(/^(?:State \d+|\{1\}$)/gm)).toEqual(expected);
+  },
+);
+
+it.each([
+  [
+    "an invariant under -difftrace",
+    ["-difftrace"],
+    "INVARIANT Inv\n",
+    ["Error: The behavior", "{1}", "{1}", "State 1", "{1}", "State 2", "{1}", "State 3"],
+  ],
+  [
+    "a temporal property under -difftrace",
+    ["-difftrace"],
+    "PROPERTY Live\n",
+    [
+      "Error: The following behavior",
+      "{1}",
+      "{1}",
+      "State 1",
+      "{1}",
+      "State 2",
+      "State 3",
+      "State 4",
+    ],
+  ],
+  [
+    "an invariant under -difftrace with an ALIAS",
+    ["-difftrace"],
+    "INVARIANT Inv\nALIAS Al\n",
+    ["Error: The behavior", "{1}", "{1}", "State 1", "{1}", "State 2", "{1}", "State 3"],
+  ],
+  [
+    "a violation in the second state with an ALIAS",
+    [],
+    "INVARIANT Early\nALIAS Al\n",
+    ["Error: The behavior", "{1}", "{1}", "State 1", "{1}", "State 2"],
+  ],
+])(
+  "prints a filter that the states of a trace share where TLC formats, compares and records each state, for %s",
+  (_name, flags, config, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "shared-trace-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x \\in {0, 5} /\\ y = {v \\in SUBSET {1} : PrintT(v)}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nInv == x # 2\nEarly == x # 1\nLive == <>(x > 4)\nView == x\nAl == [renamed |-> y, x |-> x]\n====\n`,
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      `SPECIFICATION Spec\nVIEW View\nCHECK_DEADLOCK FALSE\n${config}`,
+    );
+    const output = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-workers",
+      "1",
+      ...flags,
+      "M.tla",
+    ]).stdout;
+    expect(
+      output.match(/^(?:State \d+|\{1\}$|Error: (?:The behavior|The following behavior))/gm),
+    ).toEqual(expected);
+  },
+);
+
+it.each([
   [
     [],
     "State 1: <Initial predicate>\n/\\ x = 0\n/\\ y = 0\n\nError: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\n2 states generated, 1 distinct states found, 0 states left on queue.\n",
@@ -3306,6 +3598,29 @@ describe("the CLI reruns a failed Init for TLC's positions without keeping each 
       `Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n"stop"\nError: The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n${positions.join("\n")}\n\n\n0 states generated, 0 distinct states found, 0 states left on queue.\n`,
     );
     expect(result.status).toBe(75);
+  });
+});
+
+describe("the CLI checks a spec with one state on each of millions of levels in a small heap", () => {
+  it("counts the states and the depth", () => {
+    const directory = mkdtempSync(join(tmpdir(), "many-levels-"));
+    writeFileSync(
+      join(directory, "Chain.tla"),
+      "---- MODULE Chain ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 3000000 /\\ x' = x + 1\n====\n",
+    );
+    writeFileSync(join(directory, "Chain.cfg"), "INIT Init\nNEXT Next\n");
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=24", DIST_CLI, "-deadlock", "-workers", "1", "Chain.tla"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stdout]).toEqual([
+      0,
+      expect.stringContaining(
+        "\n3000001 states generated, 3000001 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 3000001.\n",
+      ),
+    ]);
   });
 });
 
@@ -3844,6 +4159,30 @@ describe("the CLI reports a trace state longer than V8's strings and keeps the v
     );
     expect(result.stdout).toContain(
       "\n2 states generated, 2 distinct states found, 0 states left on queue.\n",
+    );
+  });
+});
+
+describe("the CLI stops at a state of a lasso that it can't print, as TLC's LiveCheck#check does", () => {
+  it("prints the states before it and the error, and exits 1 without a summary", () => {
+    const directory = mkdtempSync(join(tmpdir(), "unprintable-lasso-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x\' = 1\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>(x = 7)\nAl == [x |-> IF x = 0 THEN 0 ELSE {{"a"}, {2}}]\n====\n',
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      "SPECIFICATION Spec\nPROPERTY Prop\nALIAS Al\nCHECK_DEADLOCK FALSE\n",
+    );
+    const result = spawnSync(
+      process.execPath,
+      [DIST_CLI, "M.tla", "-noGenerateSpecTE", "-metadir", join(directory, "states")],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stderr]).toEqual([1, ""]);
+    expect(result.stdout.slice(result.stdout.indexOf("State 1:")).trimEnd()).toBe(
+      'State 1: <Initial predicate>\nx = 0\n\nError: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 2 with non-integer:\n"a"',
     );
   });
 });
