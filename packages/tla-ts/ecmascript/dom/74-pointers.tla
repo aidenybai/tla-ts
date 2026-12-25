@@ -227,7 +227,7 @@ UserMove(s, i, act) ==
       told == IF UserOf(ready).isMouseAgain THEN sent ELSE UserMouseAgain(sent, i)
       isMouse == pointer.isPrimary /\ ~pointer.isMuted /\ pointer.kind # N("touch")
       touched == IF pointer.kind = N("touch") THEN UserTouches(told, i, N("touchmove")) ELSE Ok(told, True)
-      moved == IF isMouse THEN UserSend(told, pointer, UserOf(told).mouse, N("mousemove"), UserPlain).s ELSE touched.s
+      moved == IF isMouse THEN CaptureMouse(UserSend(told, pointer, UserOf(told).mouse, N("mousemove"), UserPlain).s, pointer.x, pointer.y) ELSE touched.s
   IN IF was.pan = "pan" THEN UserPans(SetPointer(s, i, moving), i) ELSE IF was.kind = N("touch") /\ ~was.isThere THEN SetPointer(s, i, moving)
      ELSE IF pointer.kind = N("touch") THEN UserMayPan(moved, i, Val(touched) = False) ELSE DragMay(IF UserOf(moved).isSelecting THEN UserCaret(moved, pointer, TRUE) ELSE moved, i)
 \* The mouse's button that goes down on a target, with what it does unless a listener cancels it.

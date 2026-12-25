@@ -26,8 +26,8 @@ Element_requestFullscreen(s, this, a) ==
       promise == StreamNewPromise(s)
       slots == O(s, this).slots
       isKind == IF WebIs(s, this, "HTMLElement") THEN ~WebIsHtml(s, this, {N("dialog")}) ELSE ShapeLocal(s, this) = N("svg") \/ (slots.ns = SanitizerMath /\ slots.local = N("math"))
-      isGood == isKind /\ FullIsFit(s, this) /\ UserIsActive(s, id)
-      s1 == IF isGood THEN UserConsume(promise.s, id) ELSE promise.s
+      isGood == isKind /\ FullIsFit(s, this) /\ UserMay(s, id, N("fullscreen"))
+      s1 == IF isGood THEN UserSpend(promise.s, id, N("fullscreen")) ELSE promise.s
       ask == [kind |-> "enter", element |-> this, doc |-> doc, promise |-> promise.v, isGood |-> isGood, isLocked |-> a[1]["keyboardLock"] = SV("browser")]
       isOff == IF id = 0 THEN TRUE ELSE ~WebIsActive(s, doc)
   IN IF isOff THEN ThrowTypeError(s) ELSE Ok(FullAsk(s1, id, ask), promise.v)

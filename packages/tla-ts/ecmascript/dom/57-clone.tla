@@ -75,12 +75,12 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
 \* and WebNestedSlots names the slots of the others that hold objects, and whether each holds a sequence.
 WebSerializables ==
   {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
-   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle", "ImageBitmap"}
+   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle", "ImageBitmap", "CropTarget", "RestrictionTarget"}
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
       plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
-  IN IF slots.iface \notin WebSerializables \/ (slots.iface = "Module" /\ r.isStored) \/ (slots.iface = "ImageBitmap" /\ ~CanvasIsSendable(slots)) THEN WebCloneError(r)
+  IN IF slots.iface \notin WebSerializables \/ (slots.iface \in {"Module", "CropTarget", "RestrictionTarget"} /\ r.isStored) \/ (slots.iface = "ImageBitmap" /\ ~CanvasIsSendable(slots)) THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
   IF nested = <<>> THEN WebCloneEntries(r, n, acc) ELSE

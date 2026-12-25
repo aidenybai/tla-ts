@@ -1,7 +1,7 @@
 \* Media devices (Media Capture and Streams §9 and §10, Audio Output Devices API). The host has a camera whose shutter is closed, a microphone in a silent room and speakers, and a user who accepts each prompt for them.
 \* The last two are one physical device. A page's capture is [canSeeCamera, canSeeMicrophone, outputs, groups, sources, guests]: which devices it may list,
 \* the speakers that its user chose for it, the groups of its devices, the sources of its tracks, and the tracks that came from elsewhere.
-CaptureStart == [canSeeCamera |-> FALSE, canSeeMicrophone |-> FALSE, outputs |-> {}, groups |-> <<>>, sources |-> <<>>, guests |-> <<>>]
+CaptureStart == [canSeeCamera |-> FALSE, canSeeMicrophone |-> FALSE, outputs |-> {}, groups |-> <<>>, sources |-> <<>>, guests |-> <<>>, handle |-> Absent, actions |-> <<>>, hasActions |-> FALSE, controllers |-> <<>>]
 CaptureGear ==
   <<[name |-> "microphone", iface |-> "InputDeviceInfo", kind |-> N("audioinput"), label |-> N("Built-in microphone"), group |-> 1], [name |-> "camera", iface |-> "InputDeviceInfo", kind |-> N("videoinput"), label |-> N("Built-in camera"), group |-> 2],
     [name |-> "speakers", iface |-> "MediaDeviceInfo", kind |-> N("audiooutput"), label |-> N("Built-in speakers"), group |-> 1]>>

@@ -1,20 +1,20 @@
-\* What the devices of a host deliver to a track, and its statistics (Media Capture Extensions §3). A camera makes 30 frames a second and a microphone 100 buffers,
+\* What the devices of a host deliver to a track, and its statistics (Media Capture Extensions §3). A camera or a screen makes 30 frames a second and a microphone 100 buffers,
 \* counted from the start of the clock. A track's mark is that count when it last started to get them, and passed the <<delivered, total>> ones before that.
-CaptureCount(s, kind) == NumToInt(MathFloor(NumDivide(WebClockNumber(s), IF kind = "camera" THEN NumDivide(NumFromInt(1000), NumFromInt(30)) ELSE NumFromInt(10))))
+CaptureCount(s, kind) == NumToInt(MathFloor(NumDivide(WebClockNumber(s), IF kind \in {"camera", "screen"} THEN NumDivide(NumFromInt(1000), NumFromInt(30)) ELSE NumFromInt(10))))
 CaptureFlows(slots) == slots.isLive /\ slots.isEnabled /\ ~slots.isMuted
 \* The frames that a track has got, where a camera leaves some out for a lower rate.
 CapturePassed(s, track) ==
   LET slots == O(s, track).slots
       kind == O(s, slots.source).slots.kind
       now == CaptureCount(s, kind)
-      Kept(count) == IF kind # "camera" THEN count ELSE NumToInt(MathFloor(NumDivide(NumMul(NumFromInt(count), slots.settings["frameRate"].value), NumFromInt(30))))
-  IN IF kind \notin {"camera", "microphone"} \/ ~CaptureFlows(slots) THEN slots.passed ELSE <<slots.passed[1] + Kept(now) - Kept(slots.mark), slots.passed[2] + now - slots.mark>>
+      Kept(count) == IF slots.kind = "audio" THEN count ELSE NumToInt(MathFloor(NumDivide(NumMul(NumFromInt(count), slots.settings["frameRate"].value), NumFromInt(30))))
+  IN IF kind \notin {"camera", "microphone", "screen"} \/ ~CaptureFlows(slots) THEN slots.passed ELSE <<slots.passed[1] + Kept(now) - Kept(slots.mark), slots.passed[2] + now - slots.mark>>
 \* Changes the slots of a track that the flow of its frames depends on.
 CaptureChange(s, track, fields) == SetSlots(s, track, [passed |-> CapturePassed(s, track), mark |-> CaptureCount(s, O(s, O(s, track).slots.source).slots.kind)] @@ fields)
 MediaStreamTrack_get_stats(s, this) ==
   LET kind == O(s, O(s, this).slots.source).slots.kind
       slots == [track |-> this, isTold |-> FALSE, told |-> <<0, 0>>, isolation |-> Null]
-  IN IF kind = "microphone" THEN WebSame(s, this, "stats", "MediaStreamTrackAudioStats", slots) ELSE IF kind \in {"camera", "screen"} THEN WebSame(s, this, "stats", "MediaStreamTrackVideoStats", slots) ELSE Ok(s, Null)
+  IN IF kind = "microphone" THEN WebSame(s, this, "stats", "MediaStreamTrackAudioStats", slots) ELSE IF kind \in {"camera", "screen"} /\ O(s, this).slots.kind = "video" THEN WebSame(s, this, "stats", "MediaStreamTrackVideoStats", slots) ELSE Ok(s, Null)
 \* The statistics stay as they are until the script's turn ends. In a silent room voice isolation has nothing to remove.
 CaptureTell(s, stats, Of(_)) ==
   LET slots == O(s, stats).slots

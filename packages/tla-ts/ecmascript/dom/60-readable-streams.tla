@@ -487,6 +487,7 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
   IN CASE m = "nothing" -> Ok(s, Undefined)
        [] m \in {"wasmModule", "wasmInstance", "wasmFail", "wasmResponse", "wasmBytes", "wasmDone"} -> WasmWhenStep(s, m, data, v)
        [] m = "audioStats" -> Finished(SetSlots(s, data, [isTold |-> FALSE]))
+       [] m = "captureWheel" -> Finished(CaptureWheel(s, data, v))
        [] m = "capturePressed" -> Finished(CapturePressed(s, data, v))
        [] m = "captureMissed" -> Finished(CaptureMissed(s, data, v))
        [] m = "fontReady" -> Finished(FontNext(s, data))

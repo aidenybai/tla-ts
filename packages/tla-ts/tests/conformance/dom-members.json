@@ -531,8 +531,8 @@
   },
   "capture-handle-identity": {
     "members": 3,
-    "implemented": 1,
-    "missing": ["MediaDevices.setCaptureHandleConfig", "MediaStreamTrack.getCaptureHandle"],
+    "implemented": 3,
+    "missing": [],
     "unreachable": []
   },
   "captured-mouse-events": {
@@ -1122,8 +1122,8 @@
   },
   "element-capture": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["RestrictionTarget.fromElement", "BrowserCaptureMediaStreamTrack.restrictTo"],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "element-timing": {
@@ -1737,23 +1737,14 @@
   },
   "mediacapture-handle-actions": {
     "members": 6,
-    "implemented": 2,
-    "missing": [
-      "MediaDevices.setSupportedCaptureActions",
-      "CaptureActionEvent.action",
-      "MediaStreamTrack.getSupportedCaptureActions",
-      "MediaStreamTrack.sendCaptureAction"
-    ],
+    "implemented": 6,
+    "missing": [],
     "unreachable": []
   },
   "mediacapture-region": {
     "members": 3,
-    "implemented": 0,
-    "missing": [
-      "CropTarget.fromElement",
-      "BrowserCaptureMediaStreamTrack.cropTo",
-      "BrowserCaptureMediaStreamTrack.clone"
-    ],
+    "implemented": 3,
+    "missing": [],
     "unreachable": []
   },
   "mediacapture-streams": {
@@ -1764,16 +1755,8 @@
   },
   "mediacapture-surface-control": {
     "members": 8,
-    "implemented": 1,
-    "missing": [
-      "CaptureController.getSupportedZoomLevels",
-      "CaptureController.zoomLevel",
-      "CaptureController.increaseZoomLevel",
-      "CaptureController.decreaseZoomLevel",
-      "CaptureController.resetZoomLevel",
-      "CaptureController.constructor",
-      "CaptureController.forwardWheel"
-    ],
+    "implemented": 8,
+    "missing": [],
     "unreachable": []
   },
   "mediacapture-transform": {
@@ -1794,8 +1777,8 @@
   },
   "mediacapture-viewport": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["MediaDevices.getViewportMedia"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "mediaqueries-5": {
@@ -2202,12 +2185,8 @@
   },
   "screen-capture": {
     "members": 3,
-    "implemented": 0,
-    "missing": [
-      "MediaDevices.getDisplayMedia",
-      "CaptureController.constructor",
-      "CaptureController.setFocusBehavior"
-    ],
+    "implemented": 3,
+    "missing": [],
     "unreachable": []
   },
   "screen-orientation": {

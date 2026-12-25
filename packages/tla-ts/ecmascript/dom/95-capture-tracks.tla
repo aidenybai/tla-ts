@@ -4,14 +4,17 @@
 CaptureSource(s, fields) ==
   StreamCell(s, fields @@ [label |-> <<>>, device |-> Absent, page |-> s.realmId, tracks |-> <<>>, isStopped |-> FALSE, isMuted |-> FALSE, modes |-> <<>>, fixed |-> <<>>, image |-> Absent, count |-> 0, owner |-> Null])
 CaptureUuid(s) == LET made == Crypto_randomUUID(s, Null, <<>>) IN [s |-> made.s, v |-> Val(made).value]
+CaptureFace(from) ==
+  IF from.kind = "canvas" THEN "CanvasCaptureMediaStreamTrack" ELSE IF from.kind # "screen" \/ from.type = "audio" THEN "MediaStreamTrack"
+  ELSE IF from.surface = N("browser") THEN "BrowserCaptureMediaStreamTrack" ELSE "MediaStreamTrack"
 \* Creates a track of a source (§4.3).
 CaptureTrack(s, source) ==
   LET from == O(s, source).slots
       id == CaptureUuid(s)
       settings == CaptureSelect(from, <<>>).settings
-      made == WebAlloc(id.s, IF from.kind = "canvas" THEN "CanvasCaptureMediaStreamTrack" ELSE "MediaStreamTrack",
+      made == WebAlloc(id.s, CaptureFace(from),
                        [source |-> source, id |-> id.v, kind |-> from.type, label |-> from.label, isLive |-> TRUE, isEnabled |-> TRUE, isMuted |-> from.isMuted, constraints |-> <<>>, settings |-> settings,
-                        hint |-> <<>>, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, from.kind), listeners |-> <<>>, handlers |-> <<>>])
+                        hint |-> <<>>, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, from.kind), crop |-> Null, bound |-> Null, actions |-> IF CaptureFace(from) = "BrowserCaptureMediaStreamTrack" THEN WebPageAt(s, WebTopPage(s, from.page)).capture.actions ELSE <<>>, listeners |-> <<>>, handlers |-> <<>>])
   IN [s |-> SetSlots(made.s, source, [tracks |-> Append(from.tracks, made.v)]), v |-> made.v]
 CaptureClone(s, track) ==
   LET old == O(s, track).slots
@@ -52,9 +55,9 @@ CaptureTied(s, source) == CaptureOwnPut(s, [sources |-> Append(SelectSeq(Capture
 \* Constraints (§11). Settings are records of script values. What a constraint asks for is [min, max, exact, ideal], each Absent or a list of values, any of which will do.
 CaptureInherent == {"deviceId", "groupId", "facingMode"}
 CaptureVideoNames ==
-  <<"deviceId", "groupId", "facingMode", "resizeMode", "width", "height", "aspectRatio", "frameRate", "backgroundBlur", "gestureReactions", "faceFraming", "eyeGazeCorrection", "humanFaceDetectionMode", "backgroundSegmentationMask">>
-CaptureAudioNames == <<"deviceId", "groupId", "sampleRate", "sampleSize", "echoCancellation", "autoGainControl", "noiseSuppression", "latency", "channelCount", "voiceIsolation">>
-CaptureUnits(name) == CASE name = "deviceId" -> N("deviceId") [] name = "groupId" -> N("groupId") [] name = "facingMode" -> N("facingMode") [] name = "resizeMode" -> N("resizeMode") [] name = "width" -> N("width") [] name = "height" -> N("height") [] name = "aspectRatio" -> N("aspectRatio") [] name = "frameRate" -> N("frameRate") [] name = "backgroundBlur" -> N("backgroundBlur") [] name = "gestureReactions" -> N("gestureReactions") [] name = "faceFraming" -> N("faceFraming") [] name = "eyeGazeCorrection" -> N("eyeGazeCorrection") [] name = "humanFaceDetectionMode" -> N("humanFaceDetectionMode") [] name = "backgroundSegmentationMask" -> N("backgroundSegmentationMask") [] name = "sampleRate" -> N("sampleRate") [] name = "sampleSize" -> N("sampleSize") [] name = "echoCancellation" -> N("echoCancellation") [] name = "autoGainControl" -> N("autoGainControl") [] name = "noiseSuppression" -> N("noiseSuppression") [] name = "latency" -> N("latency") [] name = "channelCount" -> N("channelCount") [] name = "voiceIsolation" -> N("voiceIsolation") [] OTHER -> <<>>
+  <<"deviceId", "groupId", "facingMode", "resizeMode", "width", "height", "aspectRatio", "frameRate", "backgroundBlur", "gestureReactions", "faceFraming", "eyeGazeCorrection", "humanFaceDetectionMode", "backgroundSegmentationMask", "displaySurface", "logicalSurface", "cursor">>
+CaptureAudioNames == <<"deviceId", "groupId", "sampleRate", "sampleSize", "echoCancellation", "autoGainControl", "noiseSuppression", "latency", "channelCount", "voiceIsolation", "restrictOwnAudio", "suppressLocalAudioPlayback">>
+CaptureUnits(name) == CASE name = "deviceId" -> N("deviceId") [] name = "groupId" -> N("groupId") [] name = "facingMode" -> N("facingMode") [] name = "resizeMode" -> N("resizeMode") [] name = "width" -> N("width") [] name = "height" -> N("height") [] name = "aspectRatio" -> N("aspectRatio") [] name = "frameRate" -> N("frameRate") [] name = "backgroundBlur" -> N("backgroundBlur") [] name = "gestureReactions" -> N("gestureReactions") [] name = "faceFraming" -> N("faceFraming") [] name = "eyeGazeCorrection" -> N("eyeGazeCorrection") [] name = "humanFaceDetectionMode" -> N("humanFaceDetectionMode") [] name = "backgroundSegmentationMask" -> N("backgroundSegmentationMask") [] name = "sampleRate" -> N("sampleRate") [] name = "sampleSize" -> N("sampleSize") [] name = "echoCancellation" -> N("echoCancellation") [] name = "autoGainControl" -> N("autoGainControl") [] name = "noiseSuppression" -> N("noiseSuppression") [] name = "latency" -> N("latency") [] name = "channelCount" -> N("channelCount") [] name = "voiceIsolation" -> N("voiceIsolation") [] name = "displaySurface" -> N("displaySurface") [] name = "logicalSurface" -> N("logicalSurface") [] name = "cursor" -> N("cursor") [] name = "restrictOwnAudio" -> N("restrictOwnAudio") [] name = "suppressLocalAudioPlayback" -> N("suppressLocalAudioPlayback") [] OTHER -> <<>>
 CaptureNames(type) == IF type = "video" THEN CaptureVideoNames ELSE CaptureAudioNames
 CaptureNone == [min |-> Absent, max |-> Absent, exact |-> Absent, ideal |-> Absent]
 CaptureRatio(x) == NumDivide(MathRound(NumMul(x, StrToNum(N("1e10")))), StrToNum(N("1e10")))
@@ -97,7 +100,8 @@ CaptureCandidates(from, wants) ==
       Tall(height) == ConcatMap(from.modes, LAMBDA mode : <<<<(height * mode[1] + mode[2] \div 2) \div mode[2], height>>>>)
       Ratioed(ratio) == ConcatMap(wide \o [i \in DOMAIN from.modes |-> from.modes[i][1]], LAMBDA width : <<<<width, Whole(NumDivide(NumFromInt(width), ratio.value))>>>>)
                         \o ConcatMap(high \o [i \in DOMAIN from.modes |-> from.modes[i][2]], LAMBDA height : <<<<Whole(NumMul(NumFromInt(height), ratio.value)), height>>>>)
-      crops == SelectSeq((IF wide # <<>> /\ high # <<>> THEN ConcatMap(wide, LAMBDA width : [i \in DOMAIN high |-> <<width, high[i]>>]) ELSE <<>>) \o ConcatMap(wide, Shaped) \o ConcatMap(high, Tall) \o ConcatMap(ratios, Ratioed),
+      isWhole == from.kind = "screen"
+      crops == SelectSeq((IF wide # <<>> /\ high # <<>> /\ ~isWhole THEN ConcatMap(wide, LAMBDA width : [i \in DOMAIN high |-> <<width, high[i]>>]) ELSE <<>>) \o ConcatMap(wide, Shaped) \o ConcatMap(high, Tall) \o (IF isWhole THEN <<>> ELSE ConcatMap(ratios, Ratioed)),
                          LAMBDA size : size[1] >= 1 /\ size[1] <= most[1] /\ size[2] >= 1 /\ size[2] <= most[2])
       rates == ConcatMap(Mentioned("frameRate"), LAMBDA v : IF ~NumLess(PosZero, v.value) THEN <<>> ELSE IF NumLess(v.value, most[3]) THEN <<v.value>> ELSE <<most[3]>>)
       Sized(width, height, rate, mode) ==
@@ -109,17 +113,20 @@ CaptureCandidates(from, wants) ==
       Choices(name, list) == IF IsAsked(name) THEN list ELSE SubSeq(list, 1, 1)
       Each(settings, name, list) == ConcatMap(settings, LAMBDA one : [i \in DOMAIN list |-> [one EXCEPT ![name] = list[i]]] \o <<>>)
       Toggled(list) == WebFold(LAMBDA acc, name : Each(acc, name, Choices(name, <<False, True>>)), list, IF from.kind = "camera" THEN <<"backgroundBlur", "faceFraming", "eyeGazeCorrection", "backgroundSegmentationMask">> ELSE <<>>)
-  IN IF from.type = "video" THEN Toggled(native \o scaled \o ConcatMap(from.modes, LAMBDA mode : Rated(mode[1], mode[2])) \o ConcatMap(crops, LAMBDA size : <<Sized(size[1], size[2], most[3], SV("crop-and-scale"))>> \o Rated(size[1], size[2])))
+      Pointed(list) == IF isWhole THEN Each(list, "cursor", Choices("cursor", CaptureCursors)) ELSE Toggled(list)
+  IN IF from.type = "video" THEN Pointed(native \o scaled \o ConcatMap(from.modes, LAMBDA mode : Rated(mode[1], mode[2])) \o ConcatMap(crops, LAMBDA size : <<Sized(size[1], size[2], most[3], SV("crop-and-scale"))>> \o Rated(size[1], size[2])))
+     ELSE IF isWhole THEN Each(Each(<<from.fixed>>, "restrictOwnAudio", Choices("restrictOwnAudio", <<False, True>>)), "suppressLocalAudioPlayback", Choices("suppressLocalAudioPlayback", <<False, True>>))
      ELSE IF from.kind # "microphone" THEN <<from.fixed>>
      ELSE Each(Each(Each(Each(Each(<<from.fixed>>, "echoCancellation", Choices("echoCancellation", CaptureEchoes)), "autoGainControl", Choices("autoGainControl", <<True, False>>)),
                     "noiseSuppression", Choices("noiseSuppression", <<True, False>>)), "channelCount", Choices("channelCount", <<IntV(1), IntV(2)>>)), "voiceIsolation", Choices("voiceIsolation", <<False, True>>))
 \* What the camera can do to its picture, which is black, and leave.
 CaptureToggles == [name \in {"backgroundBlur", "faceFraming", "eyeGazeCorrection", "backgroundSegmentationMask"} |-> <<False, True>>]
+CaptureCursors == <<SV("always"), SV("motion"), SV("never")>>
 CaptureEchoes == <<True, False, SV("all"), SV("remote-only")>>
 \* The SelectSettings algorithm, as [settings, failed], with the name of a constraint that can't be met if settings is Absent.
 \* A source without modes yet, such as a canvas before its first frame, meets everything.
 CaptureSelect(from, constraints) ==
-  LET basic == CaptureWants(constraints, from.type, FALSE)
+  LET basic == SelectSeq(CaptureWants(constraints, from.type, FALSE), LAMBDA one : from.kind # "screen" \/ one[1] # "displaySurface")
       sets == IF "advanced" \in DOMAIN constraints THEN constraints["advanced"] ELSE <<>>
       advanced == [i \in DOMAIN sets |-> CaptureWants(sets[i], from.type, TRUE)] \o <<>>
       Keep(acc, one) == IF acc.failed # "" THEN acc ELSE LET rest == SelectSeq(acc.list, LAMBDA settings : CaptureMeets(settings, one)) IN IF rest = <<>> THEN [acc EXCEPT !.failed = one[1]] ELSE [acc EXCEPT !.list = rest]
@@ -134,12 +141,13 @@ CaptureFailure(s, constraint, message) == WebAlloc(s, "OverconstrainedError", [n
 CaptureCapabilities(from) ==
   LET most == from.modes[CHOOSE i \in DOMAIN from.modes : \A j \in DOMAIN from.modes : from.modes[j][1] <= from.modes[i][1]]
       Upto(least, limit) == [max |-> Num(limit), min |-> Num(least)]
-      Listed(name) == IF name \in {"deviceId", "groupId"} THEN from.fixed[name] ELSE IF from.fixed[name].type = "number" THEN Upto(from.fixed[name].value, from.fixed[name].value) ELSE <<from.fixed[name]>>
+      Listed(name) == IF name \in {"deviceId", "groupId", "displaySurface", "logicalSurface"} THEN from.fixed[name] ELSE IF from.fixed[name].type = "number" THEN Upto(from.fixed[name].value, from.fixed[name].value) ELSE <<from.fixed[name]>>
       own == [name \in DOMAIN from.fixed |-> Listed(name)]
       video == [width |-> Upto(OneNum, NumFromInt(most[1])), height |-> Upto(OneNum, NumFromInt(most[2])), frameRate |-> Upto(PosZero, most[3]), resizeMode |-> <<SV("none"), SV("crop-and-scale")>>,
                 aspectRatio |-> Upto(CaptureRatio(NumDivide(OneNum, NumFromInt(most[2]))), NumFromInt(most[1]))]
+      ratio == CaptureRatio(NumDivide(NumFromInt(most[1]), NumFromInt(most[2])))
       audio == [echoCancellation |-> CaptureEchoes, autoGainControl |-> <<True, False>>, noiseSuppression |-> <<True, False>>, voiceIsolation |-> <<False, True>>, channelCount |-> Upto(OneNum, NumFromInt(2))]
-  IN IF from.type = "video" THEN IF from.modes = <<>> THEN own ELSE IF from.kind = "camera" THEN video @@ CaptureToggles @@ own ELSE video @@ own ELSE IF from.kind = "microphone" THEN audio @@ own ELSE own
+  IN IF from.type = "video" THEN IF from.modes = <<>> THEN own ELSE IF from.kind = "camera" THEN video @@ CaptureToggles @@ own ELSE IF from.kind = "screen" THEN [aspectRatio |-> Upto(ratio, ratio), cursor |-> CaptureCursors] @@ video @@ own ELSE video @@ own ELSE IF from.kind = "microphone" THEN audio @@ own ELSE own
 CaptureGive(s, name, dictionary) == LET made == WebOfDictionary(s, name, dictionary) IN Ok(made.s, made.v)
 
 MediaStreamTrack_get_kind(s, this) == Ok(s, IF O(s, this).slots.kind = "audio" THEN SV("audio") ELSE SV("video"))
@@ -225,6 +233,11 @@ CaptureCame(s, track) ==
   IN IF ~slots.isLive THEN s ELSE IF from.isStopped THEN CaptureEnded(s, track) ELSE CaptureMute(s, track, from.isMuted)
 CaptureRunTask(s, task) ==
   CASE task.step = "end" -> CaptureEnded(s, task.track)
+    [] task.step = "share" -> CaptureShared(s, task)
+    [] task.step = "decide" -> SetSlots(s, task.controller, [isDecided |-> TRUE])
+    [] task.step = "wheel" -> CaptureWheeled(s, task)
+    [] task.step = "act" -> CaptureActed(s, task)
+    [] task.step = "actions" -> SetSlots(s, task.track, [actions |-> task.actions])
     [] task.step = "mute" -> IF O(s, task.track).slots.isLive THEN CaptureMute(s, task.track, task.isMuted) ELSE s
     [] task.step = "apply" -> CaptureApplied(s, task)
     [] task.step = "came" -> CaptureCame(s, task.track)

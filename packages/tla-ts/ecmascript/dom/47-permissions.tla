@@ -1,7 +1,7 @@
 \* Permissions. The agent's grants are what the user set, each <<origin of the page at the top, name, state>>. The user turns down what a page
 \* asks for without a grant, and that sets nothing. A page's statuses are its PermissionStatus objects.
 PermissionNames ==
-  {N("accelerometer"), N("ambient-light-sensor"), N("background-fetch"), N("background-sync"), N("bluetooth"), N("bluetooth-le-scan"), N("camera"), N("clipboard-read"), N("clipboard-write"), N("display-capture"),
+  {N("accelerometer"), N("ambient-light-sensor"), N("background-fetch"), N("background-sync"), N("bluetooth"), N("bluetooth-le-scan"), N("camera"), N("captured-surface-control"), N("clipboard-read"), N("clipboard-write"), N("display-capture"),
    N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
    N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("usb"), N("window-management"), N("xr-spatial-tracking")}
 PermissionKey(s, id) == WebWriteOrigin(NavOriginAt(s, WebTopPage(s, id)))

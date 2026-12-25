@@ -155,6 +155,8 @@ export const readWebIdl = (directory: string) => {
             " readonly attribute unsigned long long totalFrames;" +
             " readonly attribute DOMHighResTimeStamp totalFramesDuration;",
         )
+        // https://wicg.github.io/capability-delegation/spec.html#monkey-patch-to-html-initiating-delegation
+        .replace(/(dictionary WindowPostMessageOptions [^{]*\{)/, "$1 DOMString? delegate;")
         // Deviation from CSS Font Loading: its IDL lacks this attribute, whose getter and setter its prose defines.
         .replace(
           /(interface FontFace \{[\s\S]*?attribute CSSOMString width;)/,

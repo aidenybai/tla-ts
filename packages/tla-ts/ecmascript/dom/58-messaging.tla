@@ -14,19 +14,23 @@ WebCallerOf(s, frame) ==
   ELSE IF "f" \notin DOMAIN frame THEN WebState(s).scriptPage
   ELSE IF O(s, frame.f).class = "function" THEN O(s, frame.f).slots.realm ELSE WebCallerOf(s, frame.next)
 WebOptionsOrTarget(v, transfer) ==
-  IF v = Absent THEN [origin |-> N("/"), transfer |-> <<>>]
-  ELSE IF "type" \in DOMAIN v THEN [origin |-> v.value, transfer |-> IF transfer = Absent THEN <<>> ELSE transfer]
-  ELSE [origin |-> v["targetOrigin"].value, transfer |-> WebTransferOf(v)]
+  IF v = Absent THEN [origin |-> N("/"), transfer |-> <<>>, delegate |-> Null]
+  ELSE IF "type" \in DOMAIN v THEN [origin |-> v.value, transfer |-> IF transfer = Absent THEN <<>> ELSE transfer, delegate |-> Null]
+  ELSE [origin |-> v["targetOrigin"].value, transfer |-> WebTransferOf(v), delegate |-> WebFieldOr(v, "delegate", Null)]
 Window_postMessage(s, this, a) ==
   LET options == WebOptionsOrTarget(a[2], IF Len(a) > 2 THEN a[3] ELSE Absent)
       from == WebCallingPage(s)
       caller == EnterRealm(s, from)
       parsed == WebParseUrl(options.origin, Empty)
       origin == WebWriteOrigin(WebOriginUrl(caller))
-      message == WebInPage(s, from, LAMBDA t : WebSerializeWith(t, a[1], options.transfer))
+      delegate == options.delegate
+      isKnown == IF delegate = Null THEN TRUE ELSE delegate.value \in UserDelegates
+      mayDelegate == IF delegate = Null THEN TRUE ELSE PolicyAllows(s, s.realmId, delegate.value) /\ options.origin # N("*") /\ UserIsActive(s, from)
+      spent == IF delegate = Null THEN s ELSE UserConsume(s, from)
+      message == WebInPage(spent, from, LAMBDA t : WebSerializeWith(t, a[1], options.transfer))
       wanted == IF options.origin = N("/") THEN origin ELSE WebWriteOrigin(parsed.url)
       isWanted == options.origin = N("*") \/ (IF options.origin = N("/") THEN NavSameOrigin(WebOriginUrl(caller), WebOriginUrl(s)) ELSE wanted = WebWriteOrigin(WebOriginUrl(s)) /\ wanted # N("null"))
-      task == [kind |-> "message", target |-> Intrinsic(s, "GlobalObject"), message |-> Val(message), isWanted |-> isWanted,
+      task == [kind |-> "message", target |-> Intrinsic(s, "GlobalObject"), message |-> Val(message), isWanted |-> isWanted, delegate |-> options.delegate,
                fields |-> [origin |-> Str(origin), source |-> WebProxy(s, from)]]
       \* Browsers fire load in the task that ends a document, before what the document has posted gets there.
       delay == IF WebPageAt(s, from).worker = Absent /\ WebPageAt(s, from).document # Null /\ ~WebPageAt(s, from).isLoaded /\ from # s.realmId THEN 1 ELSE 0
@@ -36,9 +40,13 @@ Window_postMessage(s, this, a) ==
       last == IF earlier = <<>> THEN 0 ELSE earlier[Len(earlier)].at
       isHeld == last > WebState(message.s).time + delay
   IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, from, "SyntaxError")
+     ELSE IF ~isKnown THEN WebThrowIn(s, from, "NotSupportedError") ELSE IF ~mayDelegate THEN WebThrowIn(s, from, "NotAllowedError")
      ELSE IF IsAbrupt(message) THEN message ELSE Ok(IF isHeld THEN WebAddTimerAt(message.s, last, task).s ELSE sent.s, Undefined)
 WebThrowIn(s, page, name) == WebInPage(s, page, LAMBDA t : WebThrow(t, name))
-WebRunMessage(s, task) == IF task.isWanted THEN WebFireMessage(s, task.target, task.message, task.fields) ELSE s
+WebRunMessage(s, task) ==
+  LET delegate == WebFieldOr(task, "delegate", Null)
+      s1 == IF delegate = Null THEN s ELSE SetWebPage(s, [delegated |-> Append(UserWithout(s, s.realmId, delegate.value), <<delegate.value, WebState(s).time>>)])
+  IN IF task.isWanted THEN WebFireMessage(s1, task.target, task.message, task.fields) ELSE s
 MessageEvent_get_source(s, this) == WebEventGet(s, this, "source", Null)
 \* The array is made where a script first reads it.
 MessageEvent_get_ports(s, this) ==
