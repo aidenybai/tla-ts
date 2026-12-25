@@ -3063,6 +3063,168 @@ describe("replaces through a RegExp flag getter the script redefined", () => {
   });
 });
 
+describe("splits, matches and searches with a RegExp as JS.tla does", () => {
+  const getSource = (body: string, expected: string) => `
+    const log = [];
+    const results = [];
+    ${body}
+    const outcome = JSON.stringify([results, log]);
+    if (outcome !== ${JSON.stringify(expected)}) throw new Error("outcome " + outcome);
+  `;
+  const getOutcome = (body: string): string =>
+    runInNewContext(
+      `"use strict"; const log = []; const results = []; ${body} JSON.stringify([results, log]);`,
+    );
+  const setups: [string, string][] = [
+    [
+      "splits",
+      String.raw`
+      for (const [text, pattern] of [
+        ["push  1 2", /\s+/],
+        ["a, b,c", /\s*(,)(x)?\s*/],
+        ["abc", /(?:)/],
+        ["abc", /x*/],
+        ["", /a/],
+        ["", /a?/],
+        ["\u{1F600}a\ud83d", /(?:)/u],
+        ["\u{1F600}a", /(?:)/],
+        ["aXbxc", /x/giy],
+        ["a\nb", /^/m],
+        ["abab", /(?<=(a))/],
+        ["a1b2", /(?<digit>\d)/],
+      ]) {
+        pattern.lastIndex = 2;
+        results.push(text.split(pattern), text.split(pattern, 2), text.split(pattern, 0), pattern.lastIndex);
+      }
+      results.push("a,b,c".split(/,/, -1), "a,b,c".split(/,/, 4294967297.5), /,/[Symbol.split]("a,b"));
+    `,
+    ],
+    [
+      "matches",
+      String.raw`
+      for (const [text, pattern] of [
+        ["a1b22", /[a-z]\d+/g],
+        ["a1b22", /([a-z])(\d+)(x)?/],
+        ["abc", /(?:)/g],
+        ["\u{1F600}\ud83d", /(?:)/gu],
+        ["aab", /a/gy],
+        ["aab", /b/g],
+        ["2026-12", /(?<year>\d+)-(?<month>\d+)|(?<none>x)/],
+        ["ab", /(?<side>x)|(?<side>a)/],
+      ]) {
+        pattern.lastIndex = 1;
+        const match = text.match(pattern);
+        results.push(match, match?.index, match?.groups && Object.entries(match.groups), pattern.lastIndex);
+      }
+    `,
+    ],
+    [
+      "searches",
+      String.raw`
+      for (const [pattern, start] of [[/b/, 0], [/b/g, 2], [/b/y, 2], [/z/g, -0], [/a/y, NaN]]) {
+        pattern.lastIndex = start;
+        results.push("aab".search(pattern), Object.is(pattern.lastIndex, start));
+      }
+    `,
+    ],
+    [
+      "iterates over matches",
+      String.raw`
+      for (const [text, pattern] of [["a1b2", /([a-z])(?<digit>\d)/g], ["\u{1F600}a", /(?:)/gu], ["aab", /a/gy], ["b", /a/g]]) {
+        pattern.lastIndex = 1;
+        results.push([...text.matchAll(pattern)].map((match) => [match.index, ...match]), pattern.lastIndex);
+      }
+      const matches = "aa".matchAll(/a/g);
+      results.push(matches.next().value.index, matches.next().done, matches.next(), matches.next());
+    `,
+    ],
+  ];
+
+  it.each(setups)("%s without crossing into JS.tla", async (_name, body) => {
+    const native = await checkTest262Script(getSource(body, getOutcome(body)), "differential");
+    expect(native.message).toBeUndefined();
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["RegExpBuiltin", "StringBuiltin"])).toEqual([]);
+  });
+
+  it.each([
+    ["an exec of its own", "pattern.exec = () => (log.push('exec'), null);"],
+    ["methods of its own", "pattern[Symbol.split] = pattern[Symbol.match] = () => 'own';"],
+    [
+      "a getter for its flags",
+      "Object.defineProperty(pattern, 'flags', { get: () => (log.push('flags'), 'g') });",
+    ],
+    [
+      "another constructor",
+      "pattern.constructor = { [Symbol.species]: function (source, flags) { log.push(flags); return new RegExp(/b/, flags); } };",
+    ],
+    ["no constructor", "pattern.constructor = undefined;"],
+    [
+      "a getter for Symbol.match",
+      "Object.defineProperty(pattern, Symbol.match, { get: () => { log.push('match'); } });",
+    ],
+    [
+      "a subclass",
+      "pattern = new (class extends RegExp { exec(text) { log.push(text); return super.exec(text); } })(pattern);",
+    ],
+    ["a frozen lastIndex", "Object.freeze(pattern);"],
+    [
+      "a redefined species",
+      "Object.defineProperty(RegExp, Symbol.species, { get() { log.push('species'); return this; } });",
+    ],
+    [
+      "a redefined exec",
+      "const exec = RegExp.prototype.exec; RegExp.prototype.exec = function (text) { log.push('exec'); return exec.call(this, text); };",
+    ],
+    ["match indices", "pattern = /(,)/dg;"],
+    ["set notation", "pattern = /[,--b]/gv;"],
+  ])("runs a RegExp with %s as Node does", async (_name, setup) => {
+    const body = `
+      let pattern = /(,)/g;
+      ${setup}
+      for (const run of [
+        () => "a,b,c".split(pattern, 4),
+        () => "a,b,c".match(pattern),
+        () => "a,b,c".search(pattern),
+        () => [...("a,b,c".matchAll(pattern) ?? [])],
+      ]) {
+        try {
+          results.push(run());
+        } catch (error) {
+          results.push(error.name);
+        }
+      }
+    `;
+    const native = await checkTest262Script(getSource(body, getOutcome(body)), "differential");
+    expect(native.message).toBeUndefined();
+    expect(native.status).toBe("success");
+  });
+
+  it("starts no match inside a surrogate pair, where V8 does", async () => {
+    const body = String.raw`
+      const text = "b\u{1F600}b";
+      const pattern = /\B/gu;
+      pattern.lastIndex = 1;
+      results.push(pattern.exec(text), text.replace(/\B/gu, "-"), text.match(/\B/gu), text.search(/\B/u));
+      results.push(text.split(/\B/u), [...text.matchAll(/\B/gu)], /\B/u.test(text));
+      results.push("a\u{1F600}".replace(/(?<!b)/gu, "-"));
+    `;
+    const native = await checkTest262Script(
+      getSource(body, '[[null,"b\u{1F600}b",null,-1,["b\u{1F600}b"],[],false,"-a-\u{1F600}-"],[]]'),
+      "differential",
+    );
+    expect(native.message).toBeUndefined();
+    expect(native.status).toBe("success");
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const body = "results.push('a,b'.split(/,/));";
+    const native = await checkTest262Script(getSource(body, "[]"), "differential");
+    expect(native.message).toContain("the script threw an exception");
+    expect(native.message).toBe((await checkTest262Script(getSource(body, "[]"), "off")).message);
+  });
+});
+
 describe("concatenates an array a getter changes during the copy as JS.tla does", () => {
   const getSource = (change: string, expected: string) => `
     var later = [1, 2];
