@@ -1047,6 +1047,12 @@ const isReadingImportMeta = (node: ts.Node): boolean =>
   (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
   (ts.forEachChild(node, isReadingImportMeta) ?? false);
 
+const isReadingModuleThis = (node: ts.Node): boolean =>
+  node.kind === ts.SyntaxKind.ThisKeyword ||
+  (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassElement(node)
+    ? node.name !== undefined && isReadingModuleThis(node.name)
+    : (ts.forEachChild(node, isReadingModuleThis) ?? false));
+
 interface ModelOptions {
   library?: Library;
   isLowerable?: boolean;
@@ -1137,6 +1143,8 @@ const planModel = (
       hostGlobals.some(
         (name) => name !== "process" && !STATELESS_GLOBALS.has(name) && identifiers.has(name),
       ) ||
+      identifiers.has("globalThis") ||
+      isReadingModuleThis(file) ||
       isReadingImportMeta(file));
   const isModuleFile =
     moduleReasons.length > 0 ||
