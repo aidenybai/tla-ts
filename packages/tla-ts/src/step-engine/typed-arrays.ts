@@ -136,6 +136,11 @@ export const createTypedArrays = () => {
       ) ?? 0
     );
   };
+  const getByteLength = (id: number) => {
+    const format = getFormat(registers.nativeHeap.getSlots(id));
+    const length = getLength(id);
+    return format && length !== undefined ? length * format.ArrayType.BYTES_PER_ELEMENT : undefined;
+  };
   const read = (id: number, index: number) => {
     const heap = registers.nativeHeap;
     const view = heap.getSlots(id);
@@ -188,6 +193,7 @@ export const createTypedArrays = () => {
   };
   return {
     getLength,
+    getByteLength,
     read,
     write,
     sort: (id: number) => updateAll(id, undefined),

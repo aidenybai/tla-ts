@@ -635,6 +635,31 @@ describe("runs a script's typed array operations on the native heap", () => {
     return native;
   };
 
+  it("reads a view's name and byte length as JS.tla does", async () => {
+    const source = `
+      const buffer = new ArrayBuffer(16, { maxByteLength: 32 });
+      const views = [new Uint8Array(3), new Float64Array(buffer, 8), new Uint16Array(buffer, 2, 3), new BigInt64Array(2)];
+      const getText = () => views.map((view) => view[Symbol.toStringTag] + view.byteLength).join();
+      const texts = [getText()];
+      buffer.resize(29);
+      texts.push(getText());
+      buffer.resize(7);
+      texts.push(getText());
+      buffer.transfer();
+      texts.push(getText());
+      const expected = [
+        "Uint8Array3,Float64Array8,Uint16Array6,BigInt64Array16",
+        "Uint8Array3,Float64Array16,Uint16Array6,BigInt64Array16",
+        "Uint8Array3,Float64Array0,Uint16Array0,BigInt64Array16",
+        "Uint8Array3,Float64Array0,Uint16Array0,BigInt64Array16",
+      ];
+      if (texts.join(" ") !== expected.join(" ")) throw new Error(texts.join(" "));
+    `;
+    const native = await checkScript(source);
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
   it("keeps aliased views in a Map when reading the entries through JS.tla", async () => {
     const source = `
       const bytes = new Uint8Array(4);
@@ -829,6 +854,36 @@ describe("converts a native index and argument list as the spec does", () => {
     const native = await checkTest262Script(source, "differential");
     expect(native.status).toBe("error");
     expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+});
+
+describe("runs the hooks of Node's Buffer module natively", () => {
+  const getSource = (first: number) => `
+    Buffer.poolSize = 0;
+    let kept = Buffer.allocUnsafeSlow(300);
+    let read = "";
+    export const keep = (value: 0 | 1) => {
+      kept = Buffer.allocUnsafeSlow(300);
+      kept.fill(value, 0, 290);
+      const aligned = Buffer.allocUnsafeSlow(70, 64);
+      aligned.fill(value + 65);
+      read = aligned.subarray(68).toString() + Buffer.from("key").toString() + kept.readUInt16LE(288);
+    };
+    export const isRead = () => read === "" || (kept[0] === kept[289] && read.length >= ${first});
+  `;
+
+  it("generates the same states and transitions as JS.tla", async () => {
+    const native = await checkModel(getSource(6), "differential");
+    expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(["success", 3, 7, undefined]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
+    // The one hook that JS.tla runs makes the pool, which is larger than the engine allocates.
+    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([["ModuleBuiltin@ESRuntime", 1]]);
+  });
+
+  it("rejects a wrong invariant", async () => {
+    const native = await checkModel(getSource(7), "differential");
+    expect(native.status).toBe("invariant-violation");
   });
 });
 

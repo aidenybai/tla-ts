@@ -135,7 +135,7 @@ import {
   type NativeValue,
   type NKey,
 } from "./native-values";
-import { createTypedArrays } from "./typed-arrays";
+import { createTypedArrays, NBuffer } from "./typed-arrays";
 
 type Result = NativeValue | typeof ABRUPT;
 
@@ -583,6 +583,7 @@ const FIELD_INFERRED = createField("inferred");
 const FIELD_NAME_LOOKUP = createField("nameLookup");
 const FIELD_MADE_BY = createField("madeBy");
 const FIELD_DETACHED = createField("detached");
+const FIELD_BYTE_LENGTH = createField("byteLength");
 const FIELD_MAX = createField("max");
 const STACK_NATIVE_ERRORS = new Set([
   "TypeError",
@@ -8650,6 +8651,69 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return values;
   };
+  // LibViewGet of buffer-memory.ts, for a view that is in bounds.
+  const readView = (view: NativeValue, key: NativeValue, kind: NativeValue) => {
+    if (!(view instanceof NObj)) return NONE;
+    const viewClass = heap().getClass(view.id);
+    if (viewClass !== "typedArray" && viewClass !== "dataView") return NONE;
+    if (kind !== undefined && kind !== viewClass) return NONE;
+    const slots = heap().getSlots(view.id);
+    const buffer = fromTla(getFieldOf(slots, FIELDS.buffer));
+    if (key === "buffer") return buffer;
+    const length = getFieldOf(slots, FIELD_BYTE_LENGTH);
+    if (!(buffer instanceof NObj) || typeof length !== "number") return NONE;
+    const stored = heap().getBufferSlots(buffer.id);
+    const bufferSlots = stored instanceof NBuffer ? stored.slots : stored;
+    if (getFieldOf(bufferSlots, FIELD_DETACHED) === true) return NONE;
+    const offset = getNumber(getFieldOf(slots, FIELDS.byteOffset));
+    const size = getNumber(getFieldOf(getFieldOf(bufferSlots, FIELDS.data), FIELDS.size));
+    return offset + length > size ? NONE : offset;
+  };
+
+  // UnsafeArrayBuffer of buffer-memory.ts.
+  const allocateUnwritten = (size: NativeValue) => {
+    if (typeof size !== "number" || !Number.isInteger(size) || size < 0 || size > 65536) {
+      return NONE;
+    }
+    const pages = Array.from({ length: Math.ceil(size / DATA_BLOCK_PAGE_SIZE) }, (_, index) =>
+      createTuple(
+        Array.from(
+          { length: Math.min(DATA_BLOCK_PAGE_SIZE, size - index * DATA_BLOCK_PAGE_SIZE) },
+          () => -1,
+        ),
+      ),
+    );
+    const constants = registers.constants;
+    return heap().getRef(
+      heap().allocObject(
+        intrinsic("ArrayBufferPrototype"),
+        "arrayBuffer",
+        constants.makeArrayBufferSlots([
+          constants.makeDataBlock([size + 0, createTuple(pages)]),
+          false,
+          false,
+          false,
+          constants.empty,
+        ]),
+      ),
+    );
+  };
+
+  // AlignedOffset of buffer-memory.ts.
+  const alignBuffer = (buffer: NativeValue, alignment: NativeValue) => {
+    if (!(buffer instanceof NObj) || typeof alignment !== "number") return NONE;
+    if (alignment > 8) {
+      heap().setSlots(
+        buffer.id,
+        combineFunctions(
+          getFunction(heap().getSlots(buffer.id)),
+          createRecord([["isAligned", true]]),
+        ),
+      );
+    }
+    return 0;
+  };
+
   const runModuleBuiltin = (
     method: string,
     func: NObj,
@@ -8874,6 +8938,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       const values = readPureDenseArray(third);
       if (values !== undefined) {
         const modName = values[0];
+        if (modName === "tla-ts:view") return readView(values[1], values[2], values[3]);
+        if (modName === "tla-ts:unsafe") return allocateUnwritten(values[1]);
+        if (modName === "tla-ts:align") return alignBuffer(values[1], values[2]);
         if (modName === "node:process" || modName === "process") {
           return fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
         }
@@ -9722,6 +9789,10 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         if (thisValue instanceof NObj && heap().getClass(thisValue.id) === "typedArray") {
           if (method === "length") return typedArrays.getLength(thisValue.id) ?? NONE;
+          if (method === "byteLength") return typedArrays.getByteLength(thisValue.id) ?? NONE;
+          if (method === "toStringTag") {
+            return getString(getFieldOf(heap().getSlots(thisValue.id), FIELDS.name));
+          }
           if (method === "sort" && first === undefined && typedArrays.sort(thisValue.id)) {
             return thisValue;
           }
