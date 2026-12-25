@@ -217,6 +217,8 @@ export interface CheckOptions {
   traceSpec?: TraceSpecOptions;
   /** Whether the caller printed SANY's report, its warnings included, before the check. */
   isSanyReported?: boolean;
+  /** Names the steps of a trace as the search took them, for a spec whose next steps depend on how far the search is. */
+  isTakenStepTraced?: boolean;
   /** False for TLC's -nowarning, which changes how TLC computes some successors. */
   isWarningEnabled?: boolean;
   /** TLC's -coverage, in minutes. */
@@ -596,6 +598,7 @@ const searchStates = (
   clock: Clock,
   typedTier: TypedTierModule | undefined,
 ): CheckResult | Promise<CheckResult> => {
+  const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
   const config = getModelConfig(options);
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
@@ -623,12 +626,16 @@ const searchStates = (
             loadedClasses.set(name, bytes);
             return bytes;
           },
-          onPlainModule: (module, record) => {
-            if (module === laidOut) recordPlain = record;
-          },
-          onLocalFacts: (local) => {
-            localFacts = local;
-          },
+          onPlainModule: options.isSanyAccepted
+            ? undefined
+            : (module, record) => {
+                if (module === laidOut) recordPlain = record;
+              },
+          onLocalFacts: options.isSanyAccepted
+            ? undefined
+            : (local) => {
+                localFacts = local;
+              },
         },
     output.print,
   );
@@ -658,6 +665,7 @@ const searchStates = (
                 isTool: options.isTool,
                 traceSpec: options.traceSpec,
                 isSanyReported: options.isSanyReported,
+                isSanyAccepted: options.isSanyAccepted,
                 isWarningEnabled: options.isWarningEnabled,
                 version: options.version,
                 moduleOperators: options.moduleOperators,
@@ -2985,13 +2993,18 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
+  const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
   const searchQueue = () => {
     for (
       let index = typedLasso ? states.length : 0;
       index < states.length && !runtime.isStopped;
       index++
     ) {
-      if (isWorkerStartDue && states.length - index > 1) {
+      if (
+        isWorkerStartDue &&
+        states.length - index > 1 &&
+        (workersDueAt === undefined || clock.now() >= workersDueAt)
+      ) {
         successorWorkers = startWorkers(index);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (

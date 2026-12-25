@@ -64,7 +64,7 @@ describe("package checks on a pull request", () => {
     "build, typecheck and lint\tRun pnpm install --frozen-lockfile",
     "build, typecheck and lint\tRun ./.github/actions/build",
     "build, typecheck and lint\tRun pnpm run publint",
-    "build, typecheck and lint\tRun pnpm run typecheck:packages",
+    "build, typecheck and lint\tRun pnpm run typecheck",
     "build, typecheck and lint\tRun pnpm run check",
   ];
 
