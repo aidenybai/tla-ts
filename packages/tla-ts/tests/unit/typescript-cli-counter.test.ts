@@ -35,7 +35,7 @@ export const turn = () => {
   copied = store.count;
   if (mode === 3) throw new Error("mode 3");
 };
-${TEN_THOUSAND_CALLS.replace("store.count++;", "store.count++;\n  copied = -1;")}`;
+${TEN_THOUSAND_CALLS.replace("count = 0", "count = 7").replace("store.count++;", "store.count++;\n  copied = -1;")}`;
 
 describe("stops at a counter that nothing reads", () => {
   it("says so in place of the state counts, with 1 and 4 workers", () => {
@@ -54,8 +54,11 @@ describe("stops at a counter that nothing reads", () => {
     expect(single.status).toBe(14);
     expect(single.stdout).toContain("mode 3");
     expect(single.stdout).toContain("State 3: ");
-    expect(single.stdout).toMatch(/^copied = \d+$/m);
-    expect(single.stdout.match(/^copied = (?!-?\d+$).*/m)).toBeNull();
+    expect(single.stdout.match(/copied = .+/g)).toEqual([
+      "copied = -1",
+      "copied = 7",
+      "copied = 7",
+    ]);
     expect(check(COPIED, 4)).toEqual(single);
   });
 
