@@ -1,4 +1,4 @@
-\* /common/security-features/subresource/*.py and scope/document.py, whose answers a query can turn into a redirect or a look at the stash.
+\* /common/security-features/subresource/*.py, scope/document.py and scope/worker.py, whose answers a query can turn into a redirect or a look at the stash.
 SecurityUrl(request, q, redirection) ==
   LET url == request.url
       host == WebUrlPart(url.host)
@@ -11,6 +11,7 @@ SecurityUrl(request, q, redirection) ==
 SecurityMember(object, name) ==
   LET start == FetchFind(object, <<34>> \o name \o N("\":\""), 1) + Len(name) + 4 IN SubSeq(object, start, WebFirstOf(object, {34}, start) - 1)
 \* A BMP file whose pixels hold the bits of some bytes.
+SecurityFont == FromBase64(N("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"), "base64", "loose", 2147483647).bytes
 SecurityImage(bytes) ==
   LET count == 3 * Len(bytes)
       side == CHOOSE n \in 1..200 : n * n >= count /\ (n - 1) * (n - 1) < count
@@ -39,6 +40,28 @@ SecurityScope(request, store, q) ==
        N("<!DOCTYPE html>\n<html>\n  <head>\n") \o ConcatMap(metas, LAMBDA object : N("<meta name=\"referrer\" content=\"") \o Policy(object) \o N("\">"))
        \o Script(N("/common/security-features/resources/common.sub.js")) \o Script(N("/resources/testharness.js")) \o Script(N("/resources/testharnessreport.js"))
        \o N("    <script>\n    function onMessageFromParent(event) {\n      window.removeEventListener('message', onMessageFromParent);\n      invokeRequest(event.data.subresource, event.data.sourceContextList)\n        .then(result => parent.postMessage(result, \"*\"))\n        .catch(e => {\n            const message = (e.error && e.error.stack) || e.message || \"Error\";\n            parent.postMessage({error: message}, \"*\");\n          });\n    }\n    window.addEventListener('message', onMessageFromParent);\n    </script>\n  </head>\n</html>\n"))
+SecurityWorker(request, store, q) ==
+  LET deliveries == ServerObjects(ServerFirst(q, N("policyDeliveries"), <<>>))
+      common == WebWriteOrigin(request.url) \o N("/common/security-features/resources/common.sub.js")
+      Read(object) ==
+        LET type == SecurityMember(object, N("deliveryType"))
+            key == SecurityMember(object, N("key"))
+            value == SecurityMember(object, N("value"))
+        IN CASE type = N("meta") -> [error |-> N("<meta> cannot be used in WorkerGlobalScope")]
+             [] type # N("http-rp") -> [error |-> N("invalid deliveryType: ") \o type]
+             [] key = N("referrerPolicy") -> [header |-> <<N("Referrer-Policy"), value>>]
+             [] key = N("mixedContent") /\ value = N("opt-in") -> [header |-> <<N("Content-Security-Policy"), N("block-all-mixed-content")>>]
+             [] key = N("upgradeInsecureRequests") /\ value = N("upgrade") -> [header |-> <<N("Content-Security-Policy"), N("upgrade-insecure-requests")>>]
+             [] OTHER -> [error |-> N("invalid delivery key for http-rp: ") \o key]
+      read == [i \in DOMAIN deliveries |-> Read(deliveries[i])]
+      faults == SelectSeq(read, LAMBDA it : "error" \in DOMAIN it)
+      sent == SelectSeq(read, LAMBDA it : "header" \in DOMAIN it)
+  IN ServerReply(store, 200, <<<<N("access-control-allow-origin"), <<42>>>>, <<N("content-type"), N("text/javascript")>>, <<N("cache-control"), N("no-cache; must-revalidate")>>>>
+                             \o [i \in DOMAIN sent |-> sent[i].header],
+       (IF ServerFirst(q, N("type"), N("classic")) = N("classic") THEN N("importScripts(\"") \o common \o N("\");") ELSE N("import \"") \o common \o N("\";"))
+       \o N("\n\nif ('DedicatedWorkerGlobalScope' in self &&\n    self instanceof DedicatedWorkerGlobalScope) {\n  self.onmessage = event => onMessageFromParent(event, self);\n} else if ('SharedWorkerGlobalScope' in self &&\n    self instanceof SharedWorkerGlobalScope) {\n  onconnect = event => {\n    const port = event.ports[0];\n    port.onmessage = event => onMessageFromParent(event, port);\n  };\n}\n\n// Receive a message from the parent and start the test.\nfunction onMessageFromParent(event, port) {\n  const configurationError = \"")
+       \o (IF faults = <<>> THEN <<>> ELSE faults[Len(faults)].error)
+       \o N("\";\n  if (configurationError.length > 0) {\n    port.postMessage({error: configurationError});\n    return;\n  }\n\n  invokeRequest(event.data.subresource,\n                event.data.sourceContextList)\n    .then(result => port.postMessage(result))\n    .catch(e => {\n        const message = (e.error && e.error.stack) || e.message || \"Error\";\n        port.postMessage({error: message});\n      });\n}\n"))
 \* The policy that a delivery's value names.
 SecurityPolicyOf(value) ==
   LET kind == IF FetchStarts(value, N("script-src")) THEN N("script-src") ELSE N("worker-src")
@@ -59,8 +82,9 @@ SecurityAnswer(request, store, q, name) ==
       data == N("{\"headers\": ") \o headers \o <<125>>
       isReport == Asks(N("report-headers"))
       id == Given(N("id"))
-      isCounted == name \in {N("image.py"), N("stylesheet.py"), N("svg.py")} /\ ~Asks(N("import-rule")) /\ ~Asks(N("embedded-svg"))
-      state == IF isReport THEN ServerDrop(noted, id) ELSE IF isCounted /\ Asks(N("id")) THEN Kept(noted, id, data) ELSE noted
+      kept == name \o <<32>> \o ServerFirst(q, N("id"), <<>>)
+      isCounted == name \in {N("image.py"), N("stylesheet.py"), N("svg.py"), N("font.py")} /\ ~Asks(N("import-rule")) /\ ~Asks(N("embedded-svg"))
+      state == IF isReport THEN ServerDrop(noted, kept) ELSE IF isCounted /\ Asks(N("id")) THEN Kept(noted, kept, data) ELSE noted
       Answer(type, text) ==
         ServerReply(state, 200, <<<<N("access-control-allow-origin"), <<42>>>>, <<N("content-type"), type>>, <<N("cache-control"), IF name = N("xhr.py") THEN N("no-store") ELSE N("no-cache; must-revalidate")>>>>
                                 \o ServerIf(name = N("stylesheet.py"), N("Referrer-Policy"), ServerFirst(q, N("referrer-policy"), N("unsafe-url"))), text)
@@ -75,7 +99,7 @@ SecurityAnswer(request, store, q, name) ==
        [] redirection # N("no-redirect") -> ServerReply(store, 301, <<<<N("access-control-allow-origin"), <<42>>>>, <<N("location"), SecurityUrl(request, q, redirection)>>>>, <<>>)
        [] action = N("put") -> Told(Kept(store, stash, Given(N("value"))), N("{\"status\": \"success\", \"result\": ") \o ServerQuote(Given(N("key"))) \o <<125>>)
        [] action = N("take") -> Told(ServerDrop(store, stash), N("{\"status\": ") \o ServerQuote(status) \o N(", \"result\": ") \o (IF held = Absent THEN N("null") ELSE ServerQuote(held)) \o <<125>>)
-       [] isReport -> Answer(N("application/json"), ServerFirst(noted, id, N("null")))
+       [] isReport -> Answer(N("application/json"), ServerFirst(noted, kept, N("null")))
        [] name = N("xhr.py") -> Answer(N("application/json"), data)
        [] name = N("empty.py") -> Answer(N("text/plain"), <<>>)
        [] name = N("document.py") -> Answer(N("text/html"), SecurityDocument(headers))
@@ -87,6 +111,10 @@ SecurityAnswer(request, store, q, name) ==
        [] name = N("worker.py") -> Answer(script, N("postMessage({\n  \"headers\": ") \o headers \o N("\n});\n"))
        [] name = N("shared-worker.py") -> Answer(script, N("onconnect = function(e) {\n  e.ports[0].postMessage({\n    \"headers\": ") \o headers \o N("\n  });\n};\n"))
        [] name = N("image.py") -> Answer(N("image/bmp"), SecurityImage(data))
+       [] name = N("font.py") -> Answer(N("application/x-font-truetype"), SecurityFont)
        [] name = N("svg.py") /\ ~Asks(N("embedded-svg")) -> Answer(N("image/svg+xml"), N("<svg xmlns='http://www.w3.org/2000/svg'></svg>"))
+       [] name = N("svg.py") ->
+            Answer(N("image/svg+xml"), N("<?xml version='1.0' standalone='no'?>\n<?xml-stylesheet href='stylesheet.py?id=") \o id \o N("&amp;type=svg&amp;property=") \o Given(N("property"))
+                                       \o N("' type='text/css'?>\n<svg xmlns='http://www.w3.org/2000/svg'>\n  <path d='M 50,5 95,100 5,100 z' />\n</svg>\n"))
        [] name = N("stylesheet.py") -> Answer(N("text/css"), IF Asks(N("import-rule")) THEN N("@import url('") \o SecurityUrl(request, q, N("swap-origin")) \o N("');") ELSE sheet)
        [] OTHER -> [response |-> Absent, store |-> store]

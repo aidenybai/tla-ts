@@ -234,9 +234,9 @@ ServerSub(request, q, bytes, isEscaped) ==
       value == ServerValue(request, q, SubSeq(bytes, start + 2, end - 1))
       text == IF value = Absent THEN SubSeq(bytes, start, end + 1) ELSE IF isEscaped THEN ServerEscape(value) ELSE value
   IN IF starts = {} THEN bytes ELSE IF ends = {} THEN bytes ELSE SubSeq(bytes, 1, start - 1) \o text \o ServerSub(request, q, SubSeq(bytes, end + 2, Len(bytes)), isEscaped)
-ServerFile(request, store, q) ==
-  LET file == WebResource(ServerOrigin \o WebWritePath(request.url))
-      pipes == ServerPipes(ServerFirst(q, N("pipe"), <<>>), 1, <<>>, <<<<>>>>, <<>>)
+\* An answer with the changes that a query's pipes make.
+ServerPiped(request, q, given) ==
+  LET pipes == ServerPipes(ServerFirst(q, N("pipe"), <<>>), 1, <<>>, <<<<>>>>, <<>>)
       Step(answer, pipe) ==
         LET name == pipe[1]
             args == pipe[2]
@@ -244,15 +244,20 @@ ServerFile(request, store, q) ==
              [] name = N("status") -> [answer EXCEPT !.response.status = ServerNumber(args[1])]
              [] name = N("trickle") /\ args[1] # <<>> /\ args[1][1] = 100 -> ServerWait(answer, ServerMs(SubSeq(args[1], 2, Len(args[1]))))
              [] name = N("sub") -> [answer EXCEPT !.response.bytes = ServerSub(request, q, @, args[1] # N("none"))]
+             [] name = N("gzip") ->
+                  LET packed == PackAll("gzip", answer.response.bytes) IN [answer EXCEPT !.response.bytes = packed, !.response.list = FetchPut(FetchPut(@, N("Content-Encoding"), N("gzip")), N("Content-Length"), IntUnits(Len(packed)))]
              [] name = N("slice") -> ServerSlice(answer, args[1], IF Len(args) = 1 THEN N("null") ELSE args[2])
              [] OTHER -> Assert(FALSE, "tla-ts can't run a pipe of the web platform tests' server")
+  IN WebFold(Step, given, pipes)
+ServerFile(request, store, q) ==
+  LET file == WebResource(ServerOrigin \o WebWritePath(request.url))
       path == WebWritePath(request.url)
       isSub == FetchFind(path, N(".sub."), 1) # 0
       given == WebAnswerFile(file)
       shown == IF isSub THEN [given EXCEPT !.bytes = ServerSub(request, q, @, ServerIsMarkup(path))] ELSE given
       subbed == [shown EXCEPT !.list = [i \in DOMAIN @ |-> <<@[i][1], ServerSub(request, q, @[i][2], FALSE)>>]]
       sized == IF file.type = <<>> THEN subbed ELSE [subbed EXCEPT !.list = Append(@, <<N("Content-Length"), IntUnits(Len(shown.bytes))>>)]
-  IN IF file = Absent THEN [response |-> Absent, store |-> store] ELSE WebFold(Step, [response |-> sized, store |-> store], pipes)
+  IN IF (IF file = Absent THEN TRUE ELSE file.text = Absent /\ file.bytes = Absent) THEN [response |-> Absent, store |-> store] ELSE ServerPiped(request, q, [response |-> sized, store |-> store])
 \* The objects of a JSON list, or the one object that the text is.
 ServerObjects(units) == ServerObjectsFrom(units, WebFirstOf(units, {34, 123, 125}, 1), 0, 0, <<>>)
 \* The end of a string of JSON, whose text starts at a place.
@@ -319,6 +324,10 @@ ServerBeacon(request, store, q) ==
        [] request.method = N("OPTIONS") /\ ~isExpected -> ServerReply(Kept(N("\"Preflight not expected.\"")), 200, list, <<>>)
        [] OTHER -> ServerReply(store, 200, list \o <<<<N("Access-Control-Allow-Headers"), N("content-type")>>, <<N("Access-Control-Allow-Methods"), N("POST")>>>>, <<>>)
 PageAnswer(request, store) ==
+  LET answer == ServerAnswer(request, store)
+      isPiped == request.url.query # Empty /\ answer.response # Absent /\ FetchFind(WebWritePath(request.url), N(".py"), 1) # 0
+  IN IF ~isPiped THEN answer ELSE ServerPiped(request, ServerQuery(request), answer)
+ServerAnswer(request, store) ==
   LET path == WebWritePath(request.url)
       q == ServerQuery(request)
       Is(end) == Len(path) >= Len(end) /\ SubSeq(path, Len(path) - Len(end) + 1, Len(path)) = end
@@ -327,7 +336,9 @@ PageAnswer(request, store) ==
       IsXhr(name) == path = N("/xhr/resources/") \o name
       open == <<<<N("Content-Type"), N("text/html")>>>>
       token == ServerFirst(q, N("token"), <<>>)
-  IN CASE WebUrlPart(request.url.host) \notin ServerNames -> ServerReply(store, 0, <<>>, <<>>)
+      \* The ports 8000 and 8001 speak no TLS, and 8443 and 8444 nothing else.
+      isDeaf == request.url.port \in (IF request.url.scheme \in {N("https"), N("wss")} THEN {N("8000"), N("8001")} ELSE {N("8443"), N("8444")})
+  IN CASE WebUrlPart(request.url.host) \notin ServerNames \/ isDeaf -> ServerReply(store, 0, <<>>, <<>>)
        [] "frame" \in DOMAIN request -> ServerFrame(request, store, q)
        [] request.url.port \in {N("8666"), N("8667")} -> ServerSocket(request, store, q)
        [] FetchStarts(path, N("/eventsource/resources/")) /\ (Is(N(".py")) \/ Is(N(".event_stream"))) -> ServerSource(request, store, q, WebFrom(path, 24))

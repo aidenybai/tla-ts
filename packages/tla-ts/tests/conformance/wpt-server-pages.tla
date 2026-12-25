@@ -101,9 +101,25 @@ ServerFlagSetter(store, q) ==
     [] result = N("fetch-error") -> ServerWait(ServerReply(store, 404, ServerPlain, N("window.didExecute = \"fetch error\";")), 2000)
     [] result = N("parse-error") -> ServerWait(ServerReply(store, 200, ServerScript, N("1=2 parse error;")), 2000)
     [] OTHER -> ServerWait(ServerReply(store, 200, ServerScript, N("if (!window.readyToEvaluate) { window.didExecute = \"executed too early\"; } else { window.didExecute = \"executed\"; }")), 2000)
+ServerSiteList(origin) ==
+  <<<<N("Access-Control-Allow-Credentials"), N("true")>>, <<N("Access-Control-Allow-Origin"), IF origin = Absent THEN <<42>> ELSE origin>>, <<N("Cache-Control"), N("no-cache")>>, <<N("Expires"), N("Fri, 01 Jan 1990 00:00:00 GMT")>>>>
 ServerImage == <<<<N("Content-Type"), N("image/png")>>>>
 ServerSharedImage == <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 16, 0, 0, 0, 16, 8, 6, 0, 0, 0, 31, 243, 255, 97, 0, 0, 0, 1, 115, 82, 71, 66, 0, 174, 206, 28, 233, 0, 0, 0, 4, 103, 65, 77, 65, 0, 0, 177, 143, 11, 252, 97, 5, 0, 0, 0, 9, 112, 72, 89, 115, 0, 0, 14, 196, 0, 0, 14, 196, 1, 149, 43, 14, 27, 0, 0, 0, 33, 73, 68, 65, 84, 56, 79, 99, 124, 43, 163, 242, 159, 129, 2, 192, 4, 165, 201, 6, 163, 6, 140, 26, 0, 2, 163, 6, 12, 188, 1, 12, 12, 0, 18, 202, 2, 76, 85, 174, 158, 100, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
 ServerPixel == <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0, 58, 126, 155, 85, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 98, 0, 0, 0, 6, 0, 3, 54, 55, 124, 168, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
+ServerTrack(request, store, q) ==
+  LET token == ServerFirst(q, N("id"), <<>>)
+      Given(name) == ServerFirst(q, name, Absent)
+      data == ServerFirst(store, token, Absent)
+      origin == ServerHeader(request, N("origin"), N("no"))
+      cookie == ServerCookie(request, token)
+      line == N("cors = ") \o origin \o N(" | cookie = ") \o (IF cookie = Absent THEN N("no") ELSE cookie)
+      kept == ServerMark(store, token, IF data = Absent THEN line ELSE data \o <<10>> \o line)
+      list == ServerIf(Given(N("origin")) # Absent, N("Access-Control-Allow-Origin"), Given(N("origin"))) \o ServerIf(Given(N("origin")) # Absent, N("Access-Control-Allow-Credentials"), N("true"))
+  IN CASE Given(N("read")) # Absent -> IF data = Absent THEN ServerReply(store, 404, ServerPlain, N("Tried to read data not yet set")) ELSE ServerReply(ServerDrop(store, token), 200, ServerPlain, data)
+       [] Given(N("cleanup")) # Absent -> ServerReply(ServerDrop(store, token), 200, <<>>, N("OK"))
+       [] Given(N("delete-cookie")) # Absent -> ServerReply(store, 200, ServerPlain \o ServerSetCookie(token, Absent), N("OK"))
+       [] Given(N("redirect")) # Absent -> ServerReply(kept, 302, list \o <<<<N("Location"), Given(N("redirect"))>>>>, <<>>)
+       [] OTHER -> ServerReply(kept, 200, list, N("WEBVTT\n\n00:00:00.000 --> 00:00:10.000\nTest"))
 ServerCountedImage(store, q, path) ==
   LET read == ServerFirst(q, N("read"), Absent)
       key == IF read = Absent THEN ServerFirst(q, N("increment"), <<>>) ELSE read
@@ -171,6 +187,8 @@ ServerPages(request, store, q, path) ==
        [] Is(N("/404-response-with-actual-image-data.py")) -> ServerReply(store, 404, ServerImage, ServerSharedImage)
        [] Is(N("/image-alternate-no-store.py")) -> ServerAlternate(store, path)
        [] Is(N("/the-img-element/resources/image-and-stash.py")) -> ServerCountedImage(store, q, path)
+       [] Is(N("/track-element/cors/support/cors-tester.py")) -> ServerTrack(request, store, q)
+       [] Is(N("/delayed-broken-video.py")) -> ServerWait(ServerReply(store, 200, <<<<N("Content-Type"), N("text/plain")>>>>, N("FAIL")), 100)
        [] Is(N("/slow-png.py")) -> ServerWait(ServerReply(store, 200, <<>>, ServerPixel), 2000)
        [] Is(N("/content-security-policy/support/resource.py")) -> ServerReply(store, 200, star \o ServerHtml, N("{ \"result\": \"success\" }"))
        [] Is(N("/not-embeddable-frame.py")) -> ServerUnembeddable(store, q)
@@ -251,9 +269,30 @@ ServerPages(request, store, q, path) ==
                                       <<N("Set-Cookie"), Given(N("name")) \o N("=1; Path=") \o Given(N("path")) \o N("; Expires=09 Jun 2027 10:18:14 GMT")
                                                          \o (IF Given(N("samesite")) = <<>> THEN <<>> ELSE N(";SameSite=") \o Given(N("samesite"))) \o (IF ServerFirst(q, N("secure"), Absent) = Absent THEN <<>> ELSE N(";Secure"))>>>>
                                     \o (IF origin \in {Absent, N("null")} THEN <<>> ELSE <<<<N("Access-Control-Allow-Origin"), origin>>, <<N("Access-Control-Allow-Credentials"), N("true")>>>>), N("var dummy='value';"))
+       [] Is(N("/form-submission-0/resources/file-submission.py")) ->
+            LET mime == MimeParse(ServerHeader(request, N("content-type"), <<>>))
+                part == SelectSeq(FetchParts(request.body, <<45, 45>> \o MimeParameter(mime, N("boundary")), 1, <<>>), LAMBDA one : one.name = N("testinput"))[1]
+            IN ServerReply(store, 200, ServerHtml, N("<script>parent.postMessage(") \o ServerQuote(part.bytes) \o N(", '*');</script>"))
+       [] Is(N("/cookies/resources/setSameSite.py")) ->
+            LET value == IF request.url.query = Empty THEN <<>> ELSE request.url.query
+                Cookie(name, attributes) == <<N("Set-Cookie"), name \o <<61>> \o value \o attributes>>
+            IN ServerReply(store, 200, ServerSiteList(origin) \o <<<<N("Content-Type"), N("text/html; charset=utf-8")>>, Cookie(N("samesite_strict"), N("; SameSite=Strict; path=/")), Cookie(N("samesite_lax"), N("; SameSite=Lax; path=/")),
+                                                                    Cookie(N("samesite_none"), N("; SameSite=None; path=/; Secure")), Cookie(N("samesite_unspecified"), N("; path=/"))>>,
+                           N("\n<!DOCTYPE html>\n<script>\n  window.location = \"../samesite/resources/echo-cookies.html\";\n</script>\n"))
+       [] Is(N("/cookies/resources/dropSameSite.py")) ->
+            LET Drop(name) == <<N("Set-Cookie"), name \o N("=; max-age=0; path=/")>>
+            IN ServerReply(store, 200, ServerSiteList(origin) \o <<<<N("Content-Type"), N("application/json")>>, Drop(N("samesite_strict")), Drop(N("samesite_lax")), Drop(N("samesite_none")), Drop(N("samesite_unspecified"))>>, N("{\"success\": true}"))
+       [] Is(N("/element-timing/resources/TAOImage.py")) ->
+            LET tao == Given(N("tao"))
+                from == Given(N("origin"))
+                Allow(values) == [i \in DOMAIN values |-> <<N("Timing-Allow-Origin"), values[i]>>]
+                allowed == CASE tao = N("wildcard") -> <<<<42>>>> [] tao = N("null") -> <<N("null")>> [] tao = N("origin") -> <<from>> [] tao = N("space") -> <<from \o N(" *")>> [] tao = N("multi") -> <<from, <<42>>>>
+                             [] tao = N("multi_wildcard") -> <<<<42>>, <<42>>>> [] tao = N("match_origin") -> <<from, N("fake")>> [] tao = N("match_wildcard") -> <<N("fake"), <<42>>>> [] tao = N("uppercase") -> <<WebUpper(from)>> [] OTHER -> <<>>
+            IN ServerBeside(store, N("/element-timing/resources/"), N("square100.png"), (IF from = <<>> THEN <<>> ELSE <<<<N("Access-Control-Allow-Origin"), from>>>>) \o Allow(allowed) \o <<<<N("Cache-Control"), N("no-cache, must-revalidate")>>>>)
        [] Is(N("/text-module/referrer-checker.py")) -> ServerReply(store, 200, ServerPlain \o star, referrer)
        [] Is(N("/serve-js-then-text.py")) ->
             ServerTwice(store, Given(N("key")), LAMBDA kept : ServerReply(kept, 200, <<<<N("Content-Type"), N("application/javascript")>>>>, N("export default 'world';")), LAMBDA kept : ServerReply(kept, 200, ServerPlain, N("hello")))
        [] path = N("/common/security-features/scope/document.py") -> SecurityScope(request, store, q)
+       [] path = N("/common/security-features/scope/worker.py") -> SecurityWorker(request, store, q)
        [] FetchStarts(path, N("/common/security-features/subresource/")) -> SecurityAnswer(request, store, q, WebFrom(path, 39))
        [] OTHER -> [response |-> Absent, store |-> store]

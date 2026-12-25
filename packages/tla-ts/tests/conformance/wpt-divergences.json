@@ -8548,5 +8548,630 @@
     "test": "mixed-content/csp.https.window.js",
     "subtest": "Mixed content checks apply to fetches in sandboxed documents",
     "reason": "A sandboxed document's opaque origin isn't potentially trustworthy, so its settings don't prohibit mixed content: https://w3c.github.io/webappsec-mixed-content/#categorize-settings-object"
+  },
+  {
+    "test": "service-workers/service-worker/immutable-prototype-serviceworker.https.html",
+    "subtest": "worker prototype chain should be immutable",
+    "reason": "The prototypes of the interfaces that a [Global] interface inherits from are immutable too: https://webidl.spec.whatwg.org/#create-an-interface-prototype-object"
+  },
+  {
+    "test": "service-workers/service-worker/activation.https.html",
+    "subtest": "finishing a request triggers unregister",
+    "reason": "Clear Registration makes the worker redundant before it clears the registration's worker: https://w3c.github.io/ServiceWorker/#clear-registration-algorithm"
+  },
+  {
+    "test": "service-workers/service-worker/controlled-iframe-postMessage.https.html",
+    "subtest": "Verify frame gets early messages if setting synchronously message event listener",
+    "reason": "Clients.get() waits until the client is execution ready, which this client becomes only after the worker answers: https://w3c.github.io/ServiceWorker/#clients-get"
+  },
+  {
+    "test": "service-workers/service-worker/controlled-iframe-postMessage.https.html",
+    "subtest": "Verify frame does not get all messages if not setting event listener early",
+    "reason": "Clients.get() waits until the client is execution ready, which this client becomes only after the worker answers: https://w3c.github.io/ServiceWorker/#clients-get"
+  },
+  {
+    "test": "service-workers/service-worker/controlled-iframe-postMessage.https.html",
+    "subtest": "Verify frame does get messages in order",
+    "reason": "Clients.get() waits until the client is execution ready, which this client becomes only after the worker answers: https://w3c.github.io/ServiceWorker/#clients-get"
+  },
+  {
+    "test": "service-workers/service-worker/controlled-dedicatedworker-postMessage.https.html",
+    "subtest": "Verify dedicated worker gets messages if setting event listener early",
+    "reason": "Clients.get() waits until the client is execution ready, which this client becomes only after the worker answers: https://w3c.github.io/ServiceWorker/#clients-get"
+  },
+  {
+    "test": "service-workers/service-worker/controlled-dedicatedworker-postMessage.https.html",
+    "subtest": "Verify dedicated worker does not get all messages if not setting event listener early",
+    "reason": "Clients.get() waits until the client is execution ready, which this client becomes only after the worker answers: https://w3c.github.io/ServiceWorker/#clients-get"
+  },
+  {
+    "test": "service-workers/service-worker/clients-openwindow-invalid-url.https.window.js",
+    "subtest": "openWindow() rejects with a TypeError for view-source://example.com",
+    "reason": "Clients.openWindow() rejects a valid URL without user activation with InvalidAccessError: https://w3c.github.io/ServiceWorker/#clients-openwindow"
+  },
+  {
+    "test": "service-workers/service-worker/client-navigate.https.html",
+    "subtest": "Frame location should not update on failed mixed-content navigation",
+    "reason": "WindowClient.navigate() resolves after a navigation that shows an error page: https://w3c.github.io/ServiceWorker/#client-navigate"
+  },
+  {
+    "test": "service-workers/service-worker/client-navigate.https.html",
+    "subtest": "Navigating to mixed-content iframe should reject with TypeError",
+    "reason": "WindowClient.navigate() resolves after a navigation that shows an error page: https://w3c.github.io/ServiceWorker/#client-navigate"
+  },
+  {
+    "test": "service-workers/service-worker/claim-worker-fetch.https.html",
+    "subtest": "fetch() in blob URL Worker should be intercepted after the client is claimed.",
+    "reason": "Clients.claim() matches a client's creation URL, which is a blob URL here: https://w3c.github.io/ServiceWorker/#clients-claim"
+  },
+  {
+    "test": "service-workers/service-worker/claim-worker-fetch.https.html",
+    "subtest": "fetch() in nested blob URL Worker created from a blob URL Worker should be intercepted after the client is claimed.",
+    "reason": "Clients.claim() matches a client's creation URL, which is a blob URL here: https://w3c.github.io/ServiceWorker/#clients-claim"
+  },
+  {
+    "test": "service-workers/service-worker/claim-worker-fetch.https.html",
+    "subtest": "fetch() in nested blob URL Worker created from a Worker should be intercepted after the client is claimed.",
+    "reason": "Clients.claim() matches a client's creation URL, which is a blob URL here: https://w3c.github.io/ServiceWorker/#clients-claim"
+  },
+  {
+    "test": "service-workers/service-worker/skip-waiting-installed.https.html",
+    "subtest": "Test skipWaiting when a installed worker is waiting",
+    "reason": "skipWaiting() resolves after Try Activate returns, when the worker is activated: https://w3c.github.io/ServiceWorker/#service-worker-global-scope-skipwaiting"
+  },
+  {
+    "test": "service-workers/service-worker/clients-matchall-order.https.html",
+    "subtest": "Clients.matchAll() returns non-focused uncontrolled windows in creation order.",
+    "reason": "This runner has no testharness_runner.html window, which the test counts as a client"
+  },
+  {
+    "test": "service-workers/service-worker/clients-matchall-order.https.html",
+    "subtest": "Clients.matchAll() returns uncontrolled windows in focus order.  Case 1.",
+    "reason": "This runner has no testharness_runner.html window, which the test counts as a client"
+  },
+  {
+    "test": "service-workers/service-worker/clients-matchall-order.https.html",
+    "subtest": "Clients.matchAll() returns uncontrolled windows in focus order.  Case 2.",
+    "reason": "This runner has no testharness_runner.html window, which the test counts as a client"
+  },
+  {
+    "test": "service-workers/service-worker/detached-context.https.html",
+    "subtest": "accessing a ServiceWorker object from a removed iframe",
+    "reason": "ServiceWorker.postMessage() throws nothing for a detached client: https://w3c.github.io/ServiceWorker/#service-worker-postmessage-options"
+  },
+  {
+    "test": "service-workers/service-worker/register-same-scope-different-script-url.https.html",
+    "subtest": "Register then register new script that does not install",
+    "reason": "Install makes the worker redundant before it clears the registration's worker: https://w3c.github.io/ServiceWorker/#installation-algorithm"
+  },
+  {
+    "test": "service-workers/service-worker/registration-service-worker-attributes.https.html",
+    "subtest": "installing/waiting/active after registration",
+    "reason": "Clear Registration makes the worker redundant before it clears the registration's worker: https://w3c.github.io/ServiceWorker/#clear-registration-algorithm"
+  },
+  {
+    "test": "service-workers/service-worker/fetch-csp.https.html",
+    "subtest": "Verify CSP control of fetch() in a Service Worker",
+    "reason": "The check after a response uses the request's own redirect count, so a path still counts: https://w3c.github.io/webappsec-csp/#match-response-to-source-list"
+  },
+  {
+    "test": "service-workers/service-worker/navigation-preload/get-state.https.html",
+    "subtest": "getState",
+    "reason": "setHeaderValue() normalizes the value first: https://w3c.github.io/ServiceWorker/#navigation-preload-manager-setheadervalue"
+  },
+  {
+    "test": "service-workers/service-worker/registration-script.https.html",
+    "subtest": "Registering non-existent script",
+    "reason": "Update checks a script's MIME type before its status, and rejects with SecurityError: https://w3c.github.io/ServiceWorker/#update-algorithm"
+  },
+  {
+    "test": "service-workers/service-worker/registration-script-module.https.html",
+    "subtest": "Registering non-existent script",
+    "reason": "Update checks a script's MIME type before its status, and rejects with SecurityError: https://w3c.github.io/ServiceWorker/#update-algorithm"
+  },
+  {
+    "test": "service-workers/service-worker/registration-iframe.https.html",
+    "subtest": "register method should use the \"relevant global object\" to parse its scriptURL and scope - error case",
+    "reason": "Update checks a script's MIME type before its status, and rejects with SecurityError: https://w3c.github.io/ServiceWorker/#update-algorithm"
+  },
+  {
+    "test": "service-workers/service-worker/unregister-then-register-new-script.https.html",
+    "subtest": "Registering a new script URL that 404s does not resurrect unregistered registration",
+    "reason": "Update checks a script's MIME type before its status, and rejects with SecurityError: https://w3c.github.io/ServiceWorker/#update-algorithm"
+  },
+  {
+    "test": "service-workers/service-worker/resource-timing-cross-origin.https.html",
+    "subtest": "Test that timing allow check fails when service worker changes origin from same to cross origin (cors).",
+    "reason": "The timing allow check runs only on a response that no worker gave: https://fetch.spec.whatwg.org/#concept-http-fetch"
+  },
+  {
+    "test": "service-workers/service-worker/resource-timing-cross-origin.https.html",
+    "subtest": "Test that timing allow check fails when service worker changes origin from same to cross origin (no-cors).",
+    "reason": "The timing allow check runs only on a response that no worker gave: https://fetch.spec.whatwg.org/#concept-http-fetch"
+  },
+  {
+    "test": "service-workers/service-worker/resource-timing-cross-origin-server-timing.https.html",
+    "subtest": "Timing allow check for subresource responses handled by Service Worker",
+    "reason": "The timing allow check runs only on a response that no worker gave: https://fetch.spec.whatwg.org/#concept-http-fetch"
+  },
+  {
+    "test": "service-workers/service-worker/navigation-timing.https.html",
+    "subtest": "Service worker controlled navigation timing network fallback",
+    "reason": "A fetch keeps a worker's start time only if the worker gave the response: https://fetch.spec.whatwg.org/#concept-http-fetch"
+  },
+  {
+    "test": "service-workers/service-worker/navigation-timing-extended.https.html",
+    "subtest": "Service worker controlled navigation timing",
+    "reason": "fetchStart is the time before the worker runs: https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-fetchstart"
+  },
+  {
+    "test": "service-workers/service-worker/fetch-event.https.html",
+    "subtest": "Service Worker responds to fetch event with an existing client id",
+    "reason": "A navigation's clientId is the client that started it: https://w3c.github.io/ServiceWorker/#fetch-event-clientid"
+  },
+  {
+    "test": "service-workers/service-worker/fetch-frame-resource.https.html",
+    "subtest": "CORS type response could be loaded in the iframe.",
+    "reason": "A document's origin comes from the response's URL, so the frame is cross-origin: https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching"
+  },
+  {
+    "test": "service-workers/service-worker/fetch-frame-resource.https.html",
+    "subtest": "CORS type response could be loaded in the new window.",
+    "reason": "A document's origin comes from the response's URL, so the frame is cross-origin: https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching"
+  },
+  {
+    "test": "service-workers/service-worker/windowclient-navigate.https.html",
+    "subtest": "invalid url (view-source://example.com) worker side",
+    "reason": "WindowClient.navigate() rejects no view-source or file URL, and a window that a script opened is auxiliary: https://w3c.github.io/ServiceWorker/#client-navigate"
+  },
+  {
+    "test": "service-workers/service-worker/windowclient-navigate.https.html",
+    "subtest": "invalid url (file:///) worker side",
+    "reason": "WindowClient.navigate() rejects no view-source or file URL, and a window that a script opened is auxiliary: https://w3c.github.io/ServiceWorker/#client-navigate"
+  },
+  {
+    "test": "service-workers/service-worker/windowclient-navigate.https.html",
+    "subtest": "navigate on a top-level window client worker side",
+    "reason": "WindowClient.navigate() rejects no view-source or file URL, and a window that a script opened is auxiliary: https://w3c.github.io/ServiceWorker/#client-navigate"
+  },
+  {
+    "test": "service-workers/service-worker/update-after-oneday.https.html",
+    "subtest": "Update should be triggered after a functional event when last update time is over 24 hours",
+    "reason": "A registration is stale only once 24 hours have passed: https://w3c.github.io/ServiceWorker/#dfn-last-update-check-time"
+  },
+  {
+    "test": "service-workers/service-worker/credentials.https.html",
+    "subtest": "Module with an imported statement should not have credentials",
+    "reason": "Update fetches a module worker's scripts with same-origin credentials: https://w3c.github.io/ServiceWorker/#update-algorithm"
+  },
+  {
+    "test": "service-workers/service-worker/credentials.https.html",
+    "subtest": "Script with service worker served as modules should not have credentials",
+    "reason": "Update fetches a module worker's scripts with same-origin credentials: https://w3c.github.io/ServiceWorker/#update-algorithm"
+  },
+  {
+    "test": "service-workers/service-worker/navigate-window.https.html",
+    "subtest": "Clients.matchAll() should not show an old window as controlled after it navigates.",
+    "reason": "A message's source is the incumbent client, not the window that owns the ServiceWorker object: https://w3c.github.io/ServiceWorker/#service-worker-postmessage-options"
+  },
+  {
+    "test": "service-workers/service-worker/navigate-window.https.html",
+    "subtest": "Clients.matchAll() should not show an old window after it navigates.",
+    "reason": "A message's source is the incumbent client, not the window that owns the ServiceWorker object: https://w3c.github.io/ServiceWorker/#service-worker-postmessage-options"
+  },
+  {
+    "test": "service-workers/service-worker/ServiceWorkerGlobalScope/extendable-message-event.https.html",
+    "subtest": "Post an extendable message from a nested client",
+    "reason": "A message's source is the incumbent client, not the window that owns the ServiceWorker object: https://w3c.github.io/ServiceWorker/#service-worker-postmessage-options"
+  },
+  {
+    "test": "service-workers/service-worker/fetch-event-referrer-policy.https.html",
+    "subtest": "Service Worker responds to fetch event with the referrer policy",
+    "reason": "A mixed content request is blocked before a worker sees it: https://w3c.github.io/webappsec-mixed-content/#should-block-fetch"
+  },
+  {
+    "test": "html/canvas/element/drawing-images-to-the-canvas/2d.drawImage.incomplete.emptysrc.html",
+    "subtest": "Canvas test: 2d.drawImage.incomplete.emptysrc",
+    "reason": "HTML updates the image data in a microtask and makes the new request the pending one, so the old image is still current: https://html.spec.whatwg.org/multipage/images.html#updating-the-image-data"
+  },
+  {
+    "test": "html/canvas/element/drawing-images-to-the-canvas/2d.drawImage.incomplete.reload.html",
+    "subtest": "Canvas test: 2d.drawImage.incomplete.reload",
+    "reason": "HTML updates the image data in a microtask and makes the new request the pending one, so the old image is still current: https://html.spec.whatwg.org/multipage/images.html#updating-the-image-data"
+  },
+  {
+    "test": "html/canvas/element/drawing-images-to-the-canvas/2d.drawImage.incomplete.removedsrc.html",
+    "subtest": "Canvas test: 2d.drawImage.incomplete.removedsrc",
+    "reason": "HTML updates the image data in a microtask and makes the new request the pending one, so the old image is still current: https://html.spec.whatwg.org/multipage/images.html#updating-the-image-data"
+  },
+  {
+    "test": "html/canvas/element/fill-and-stroke-styles/2d.pattern.image.incomplete.emptysrc.html",
+    "subtest": "Canvas test: 2d.pattern.image.incomplete.emptysrc",
+    "reason": "HTML updates the image data in a microtask and makes the new request the pending one, so the old image is still current: https://html.spec.whatwg.org/multipage/images.html#updating-the-image-data"
+  },
+  {
+    "test": "html/canvas/element/fill-and-stroke-styles/2d.pattern.image.incomplete.reload.html",
+    "subtest": "Canvas test: 2d.pattern.image.incomplete.reload",
+    "reason": "HTML updates the image data in a microtask and makes the new request the pending one, so the old image is still current: https://html.spec.whatwg.org/multipage/images.html#updating-the-image-data"
+  },
+  {
+    "test": "html/canvas/element/fill-and-stroke-styles/2d.pattern.image.incomplete.removedsrc.html",
+    "subtest": "Canvas test: 2d.pattern.image.incomplete.removedsrc",
+    "reason": "HTML updates the image data in a microtask and makes the new request the pending one, so the old image is still current: https://html.spec.whatwg.org/multipage/images.html#updating-the-image-data"
+  },
+  {
+    "test": "html/canvas/element/drawing-rectangles-to-the-canvas/2d.strokeRect.zero.4.html",
+    "subtest": "strokeRect of Nx0 pixels draws a closed line with no caps",
+    "reason": "strokeRect() with one side of zero strokes an open line of two points, which has caps and no joins: https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-strokerect"
+  },
+  {
+    "test": "html/canvas/offscreen/drawing-rectangles-to-the-canvas/2d.strokeRect.zero.4.html",
+    "subtest": "strokeRect of Nx0 pixels draws a closed line with no caps",
+    "reason": "strokeRect() with one side of zero strokes an open line of two points, which has caps and no joins: https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-strokerect"
+  },
+  {
+    "test": "html/canvas/element/drawing-rectangles-to-the-canvas/2d.strokeRect.zero.5.html",
+    "subtest": "strokeRect of Nx0 pixels draws a closed line with joins",
+    "reason": "strokeRect() with one side of zero strokes an open line of two points, which has caps and no joins: https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-strokerect"
+  },
+  {
+    "test": "html/canvas/offscreen/drawing-rectangles-to-the-canvas/2d.strokeRect.zero.5.html",
+    "subtest": "strokeRect of Nx0 pixels draws a closed line with joins",
+    "reason": "strokeRect() with one side of zero strokes an open line of two points, which has caps and no joins: https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-strokerect"
+  },
+  {
+    "test": "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.colorObject.html",
+    "subtest": "ctx.fillStyle works with color objects",
+    "reason": "The IDL takes strings, gradients and patterns only: https://html.spec.whatwg.org/multipage/canvas.html#canvasfillstrokestyles"
+  },
+  {
+    "test": "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.colorObject.transparency.html",
+    "subtest": "ctx.fillStyle with color objects has transparency",
+    "reason": "The IDL takes strings, gradients and patterns only: https://html.spec.whatwg.org/multipage/canvas.html#canvasfillstrokestyles"
+  },
+  {
+    "test": "html/canvas/element/fill-and-stroke-styles/2d.strokeStyle.colorObject.html",
+    "subtest": "ctx.strokeStyle works with color objects",
+    "reason": "The IDL takes strings, gradients and patterns only: https://html.spec.whatwg.org/multipage/canvas.html#canvasfillstrokestyles"
+  },
+  {
+    "test": "html/canvas/element/fill-and-stroke-styles/2d.strokeStyle.colorObject.transparency.html",
+    "subtest": "ctx.strokeStyle with color objects has transparency",
+    "reason": "The IDL takes strings, gradients and patterns only: https://html.spec.whatwg.org/multipage/canvas.html#canvasfillstrokestyles"
+  },
+  {
+    "test": "html/canvas/element/fill-and-stroke-styles/2d.gradient.colormix.html",
+    "subtest": "color-mix works as CanvasGradient color input",
+    "reason": "The colors between stops are interpolated in the context's color space: https://html.spec.whatwg.org/multipage/canvas.html#interpolation"
+  },
+  {
+    "test": "html/canvas/element/fill-and-stroke-styles/2d.gradient.relativecolor.html",
+    "subtest": "Relative color works as CanvasGradient color input",
+    "reason": "The colors between stops are interpolated in the context's color space: https://html.spec.whatwg.org/multipage/canvas.html#interpolation"
+  },
+  {
+    "test": "html/canvas/offscreen/fill-and-stroke-styles/2d.gradient.relativecolor.html",
+    "subtest": "Relative color works as CanvasGradient color input",
+    "reason": "The colors between stops are interpolated in the context's color space: https://html.spec.whatwg.org/multipage/canvas.html#interpolation"
+  },
+  {
+    "test": "html/canvas/element/text/2d.text.drawing.style.fontKerning.html",
+    "subtest": "Testing basic functionalities of fontKerning for canvas",
+    "reason": "This host's own font has no kerning"
+  },
+  {
+    "test": "html/canvas/offscreen/text/2d.text.drawing.style.fontKerning.html",
+    "subtest": "Testing basic functionalities of fontKerning for canvas",
+    "reason": "This host's own font has no kerning"
+  },
+  {
+    "test": "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html",
+    "subtest": "createImageBitmap with Orientation 1",
+    "reason": "ImageOrientation has no value \"none\": https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation"
+  },
+  {
+    "test": "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html",
+    "subtest": "createImageBitmap with Orientation 2",
+    "reason": "ImageOrientation has no value \"none\": https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation"
+  },
+  {
+    "test": "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html",
+    "subtest": "createImageBitmap with Orientation 3",
+    "reason": "ImageOrientation has no value \"none\": https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation"
+  },
+  {
+    "test": "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html",
+    "subtest": "createImageBitmap with Orientation 4",
+    "reason": "ImageOrientation has no value \"none\": https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation"
+  },
+  {
+    "test": "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html",
+    "subtest": "createImageBitmap with Orientation 5",
+    "reason": "ImageOrientation has no value \"none\": https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation"
+  },
+  {
+    "test": "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html",
+    "subtest": "createImageBitmap with Orientation 6",
+    "reason": "ImageOrientation has no value \"none\": https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation"
+  },
+  {
+    "test": "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html",
+    "subtest": "createImageBitmap with Orientation 7",
+    "reason": "ImageOrientation has no value \"none\": https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation"
+  },
+  {
+    "test": "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html",
+    "subtest": "createImageBitmap with Orientation 8",
+    "reason": "ImageOrientation has no value \"none\": https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imageorientation"
+  },
+  {
+    "test": "html/canvas/element/manual/imagebitmap/canvas-createImageBitmap-resize.html",
+    "subtest": "createImageBitmap from a HTMLImageElement of svg with no specified size with resize option.",
+    "reason": "An image without natural dimensions is rendered at the resize options' size, whatever the resize quality: https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#dom-createimagebitmap"
+  },
+  {
+    "test": "html/canvas/element/manual/wide-gamut-canvas/imagedata-no-color-settings-crash.html",
+    "subtest": "Putting a float-32 ImageData with no color settings on a context 2D should not crash.",
+    "reason": "createImageData() takes a width, a height and settings, and 1 is no settings: https://html.spec.whatwg.org/multipage/canvas.html#canvasimagedata"
+  },
+  {
+    "test": "html/canvas/element/manual/wide-gamut-canvas/imagedata-no-color-settings-crash.html",
+    "subtest": "Putting a uint-16 ImageData with no color settings on a context 2D should not crash.",
+    "reason": "createImageData() takes a width, a height and settings, and 1 is no settings: https://html.spec.whatwg.org/multipage/canvas.html#canvasimagedata"
+  },
+  {
+    "test": "service-workers/service-worker/resource-timing-bodySize.https.html",
+    "subtest": "Response body size: constructed, no-cors, TAO pass",
+    "reason": "A response that a worker constructs is no filtered response, so a no-cors request gets an opaque one of it: https://fetch.spec.whatwg.org/#main-fetch"
+  },
+  {
+    "test": "service-workers/service-worker/resource-timing-bodySize.https.html",
+    "subtest": "Response body size: stream, no-cors, TAO pass",
+    "reason": "A response that a worker constructs is no filtered response, so a no-cors request gets an opaque one of it: https://fetch.spec.whatwg.org/#main-fetch"
+  },
+  {
+    "test": "service-workers/service-worker/resource-timing-bodySize.https.html",
+    "subtest": "Response body size: constructed, no-cors, TAO fail",
+    "reason": "A response that a worker constructs is no filtered response, so a no-cors request gets an opaque one of it: https://fetch.spec.whatwg.org/#main-fetch"
+  },
+  {
+    "test": "service-workers/service-worker/resource-timing-bodySize.https.html",
+    "subtest": "Response body size: stream, no-cors, TAO fail",
+    "reason": "A response that a worker constructs is no filtered response, so a no-cors request gets an opaque one of it: https://fetch.spec.whatwg.org/#main-fetch"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/event_volumechange.html",
+    "subtest": "setting audio.volume/muted to the same value does not fire volumechange",
+    "reason": "The muted state starts as \"default\", which equals neither true nor false, so the first set fires the event: https://html.spec.whatwg.org/multipage/media.html#dom-media-muted"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/event_volumechange.html",
+    "subtest": "setting audio.muted to false when false by default will not fire volumechange",
+    "reason": "The muted state starts as \"default\", which equals neither true nor false, so the first set fires the event: https://html.spec.whatwg.org/multipage/media.html#dom-media-muted"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/event_volumechange.html",
+    "subtest": "setting audio.muted to true when true by default will not fire volumechange",
+    "reason": "The muted state starts as \"default\", which equals neither true nor false, so the first set fires the event: https://html.spec.whatwg.org/multipage/media.html#dom-media-muted"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/event_volumechange.html",
+    "subtest": "setting video.volume/muted to the same value does not fire volumechange",
+    "reason": "The muted state starts as \"default\", which equals neither true nor false, so the first set fires the event: https://html.spec.whatwg.org/multipage/media.html#dom-media-muted"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/event_volumechange.html",
+    "subtest": "setting video.muted to false when false by default will not fire volumechange",
+    "reason": "The muted state starts as \"default\", which equals neither true nor false, so the first set fires the event: https://html.spec.whatwg.org/multipage/media.html#dom-media-muted"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/event_volumechange.html",
+    "subtest": "setting video.muted to true when true by default will not fire volumechange",
+    "reason": "The muted state starts as \"default\", which equals neither true nor false, so the first set fires the event: https://html.spec.whatwg.org/multipage/media.html#dom-media-muted"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html",
+    "subtest": "removeTextTrack() removes a track added by addTextTrack() from audio",
+    "reason": "HTMLMediaElement has no removeTextTrack(): https://html.spec.whatwg.org/multipage/media.html#media-elements"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html",
+    "subtest": "removeTextTrack() removes a track added by addTextTrack() from video",
+    "reason": "HTMLMediaElement has no removeTextTrack(): https://html.spec.whatwg.org/multipage/media.html#media-elements"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html",
+    "subtest": "removeTextTrack() keeps the order of the remaining tracks",
+    "reason": "HTMLMediaElement has no removeTextTrack(): https://html.spec.whatwg.org/multipage/media.html#media-elements"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html",
+    "subtest": "removeTextTrack() throws for a track that was already removed",
+    "reason": "HTMLMediaElement has no removeTextTrack(): https://html.spec.whatwg.org/multipage/media.html#media-elements"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html",
+    "subtest": "removeTextTrack() throws for the track of a track element child",
+    "reason": "HTMLMediaElement has no removeTextTrack(): https://html.spec.whatwg.org/multipage/media.html#media-elements"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html",
+    "subtest": "removeTextTrack() throws for the track of a track element that is not a child",
+    "reason": "HTMLMediaElement has no removeTextTrack(): https://html.spec.whatwg.org/multipage/media.html#media-elements"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html",
+    "subtest": "removeTextTrack() throws for a track added to another media element",
+    "reason": "HTMLMediaElement has no removeTextTrack(): https://html.spec.whatwg.org/multipage/media.html#media-elements"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html",
+    "subtest": "removeTextTrack() fires removetrack asynchronously at textTracks",
+    "reason": "HTMLMediaElement has no removeTextTrack(): https://html.spec.whatwg.org/multipage/media.html#media-elements"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html",
+    "subtest": "addtrack and removetrack fire in order when both methods are called in the same task",
+    "reason": "HTMLMediaElement has no removeTextTrack(): https://html.spec.whatwg.org/multipage/media.html#media-elements"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/playing-the-media-resource/play-in-detached-document.html",
+    "subtest": "play() in detached document",
+    "reason": "A relative URL doesn't parse against the about:blank URL of a document that createHTMLDocument() makes: https://html.spec.whatwg.org/multipage/media.html#concept-media-load-algorithm"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/ready-states/autoplay-hidden.optional.html",
+    "subtest": "Allow delaying autoplay until video elements become visible",
+    "reason": "The delay is optional, and this host plays hidden videos: https://html.spec.whatwg.org/multipage/media.html#ready-states"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/cors/022.html",
+    "subtest": "track CORS: Anonymous, not same-origin, with headers, redirects to same-origin, with headers",
+    "reason": "A second cross-origin redirect makes the request's origin null, which the header doesn't match: https://fetch.spec.whatwg.org/#concept-cors-check"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/cors/025.html",
+    "subtest": "track CORS: Use Credentials, not same-origin, with headers, redirects to same-origin, with headers",
+    "reason": "A second cross-origin redirect makes the request's origin null, which the header doesn't match: https://fetch.spec.whatwg.org/#concept-cors-check"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/cors/038.html",
+    "subtest": "track CORS: Anonymous, same-origin, with headers, redirects to not same-origin, with headers, redirects to same-origin, with headers",
+    "reason": "A second cross-origin redirect makes the request's origin null, which the header doesn't match: https://fetch.spec.whatwg.org/#concept-cors-check"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/cors/041.html",
+    "subtest": "track CORS: Use Credentials, same-origin, with headers, redirects to not same-origin, with headers, redirects to same-origin, with headers",
+    "reason": "A second cross-origin redirect makes the request's origin null, which the header doesn't match: https://fetch.spec.whatwg.org/#concept-cors-check"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/track-blob-url-revoked.window.js",
+    "subtest": "track loads from a blob: URL revoked after src is set",
+    "reason": "The track URL is a string, so the revoked entry isn't found at the fetch: https://html.spec.whatwg.org/multipage/media.html#track-url"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/track-cue-empty.html",
+    "subtest": "Invoke getCueAsHTML() on an empty cue",
+    "reason": "Empty cue text gives no text node: https://w3c.github.io/webvtt/#webvtt-cue-text-dom-construction-rules"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/track-cue-negative-duration.html",
+    "subtest": "Enter, Exit events for a cue with negative duration",
+    "reason": "cues holds only cues that end at or after the earliest possible position when the script started: https://html.spec.whatwg.org/multipage/media.html#dom-texttrack-cues"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/track-cue-negative-timestamp-events.html",
+    "subtest": "Enter, Exit events for cues with negative timestamps",
+    "reason": "cues holds only cues that end at or after the earliest possible position when the script started: https://html.spec.whatwg.org/multipage/media.html#dom-texttrack-cues"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/track-cue-negative-timestamp.html",
+    "subtest": "Negative timestamps",
+    "reason": "cues holds only cues that end at or after the earliest possible position when the script started: https://html.spec.whatwg.org/multipage/media.html#dom-texttrack-cues"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/track-element-src-change.html",
+    "subtest": "HTMLTrackElement 'src' attribute mutations",
+    "reason": "Setting src to the same URL empties the cues and starts no new fetch: https://html.spec.whatwg.org/multipage/media.html#attr-track-src"
+  },
+  {
+    "test": "html/semantics/embedded-content/media-elements/track/track-element/track-element-src-change-error.html",
+    "subtest": "HTMLTrackElement 'src' attribute mutations",
+    "reason": "Removing src leaves the track URL as it was: https://html.spec.whatwg.org/multipage/media.html#attr-track-src"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-audio-element/audio-loading-lazy-disconnected.html",
+    "subtest": "Audio with loading=lazy does not load when not connected to document",
+    "reason": "loadstart fires before the step that waits for a lazy element to come into view: https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-audio-element/audio-loading-lazy-not-rendered.html",
+    "subtest": "In-viewport audio with loading=lazy and no controls attribute, or display:none or hidden attribute should never load",
+    "reason": "loadstart fires before the step that waits for a lazy element to come into view: https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-audio-element/audio-loading-lazy-source-deferred.html",
+    "subtest": "Audio with loading=lazy and source does not load until visible",
+    "reason": "loadstart fires before the step that waits for a lazy element to come into view: https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-audio-element/audio-loading-lazy-to-eager.html",
+    "subtest": "Below-viewport audio with loading='lazy' loads when changed to loading='eager' or when loading attribute is removed",
+    "reason": "loadstart fires before the step that waits for a lazy element to come into view: https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-video-element/video-loading-lazy-disconnected.html",
+    "subtest": "Video with loading=lazy does not load when not connected to document",
+    "reason": "loadstart fires before the step that waits for a lazy element to come into view: https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-video-element/video-loading-lazy-not-rendered.html",
+    "subtest": "In-viewport video with loading=lazy and no controls attribute, or display:none or hidden attribute should never load",
+    "reason": "loadstart fires before the step that waits for a lazy element to come into view: https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-video-element/video-loading-lazy-to-eager.html",
+    "subtest": "Below-viewport video with loading='lazy' loads when changed to loading='eager' or when loading attribute is removed",
+    "reason": "loadstart fires before the step that waits for a lazy element to come into view: https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-video-element/video-loading-lazy-source-poster-deferred.html",
+    "subtest": "Video with loading=lazy, poster and source does not load until visible",
+    "reason": "loadstart fires before the step that waits for a lazy element to come into view: https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access allowed if same-origin with no 'document.domain' modification. (Sanity check)",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access allowed if same-origin and both set document.domain to existing value.",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access allowed if different-origin but both set document.domain to parent domain.",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access disallowed again if same-origin, both set document-domain to existing value, then one sets to parent.",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access is revoked to Window object when we stop being same effective script origin due to document.domain.",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access is revoked to Location object when we stop being same effective script origin due to document.domain.",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access is not revoked to Document object when we stop being same effective script origin due to document.domain.",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access is not revoked to random object when we stop being same effective script origin due to document.domain.",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access evolves correctly for non-cross-origin objects when we join up via document.domain and then diverge again.",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_access_details.sub.html",
+    "subtest": "Access evolves correctly for cross-origin objects when we join up via document.domain and then diverge again.",
+    "reason": "A window names only the frames that hold documents of its own origin, so another origin's frame can't be reached by its name: https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set"
+  },
+  {
+    "test": "html/canvas/element/manual/filters/svg-filter-feImage-cross-origin-taint.https.sub.html",
+    "subtest": "Tainting check for cross origin image in SVG feImage filter",
+    "reason": "The type selector feimage doesn't match the SVG element feImage: https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors"
   }
 ]

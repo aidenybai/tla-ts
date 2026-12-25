@@ -11,6 +11,7 @@ import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import { compileToJsTla, type JsTlaSpec } from "../src/typescript/spec/compile";
 import { foldNames } from "../src/typescript/spec/library";
+import { getLearnedSource } from "../src/typescript/spec/eval-code";
 import type { Page, PageResource } from "../src/typescript/spec/page";
 import { getScriptSteps, prepareRuntime, prepareWeb } from "../src/typescript/spec/prepare";
 import {
@@ -21,6 +22,7 @@ import {
   sortById,
   writeLines,
 } from "./corpora";
+import { createRecord, stringToUnits, type Value } from "../src/values";
 import { ScriptUsageError } from "./errors";
 
 interface Subtest {
@@ -44,7 +46,11 @@ interface WptReport {
 type WptRun = WptReport | { kind: "stopped"; id: string; reason: string };
 
 const getOrigin = (id: string) =>
-  /\.https\./.test(id) ? "https://web-platform.test:8443" : "http://web-platform.test:8000";
+  /\.https\.|\.any\.serviceworker/.test(id)
+    ? "https://web-platform.test:8443"
+    : "http://web-platform.test:8000";
+const SERVER_STAMP = /1767225600\.\d{6}/;
+const STAMPS_AHEAD = 4;
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
 const STACK_MB = 64;
 const STATUS_NAMES = ["PASS", "FAIL", "TIMEOUT", "NOTRUN", "PRECONDITION_FAILED"];
@@ -67,6 +73,8 @@ interface Variant {
 const VARIANTS: readonly Variant[] = [
   { scope: "window", suffix: ".any.js", isModule: false },
   { scope: "window-module", suffix: ".any.window-module.html", isModule: true },
+  { scope: "serviceworker", suffix: ".any.serviceworker.html", isModule: false },
+  { scope: "serviceworker-module", suffix: ".any.serviceworker-module.html", isModule: true },
   {
     scope: "dedicatedworker",
     suffix: ".any.worker.html",
@@ -204,8 +212,9 @@ const MIME_TYPES = new Map([
   [".mjs", "text/javascript"],
   [".svg", "image/svg+xml"],
   [".txt", "text/plain"],
+  [".vtt", "text/vtt"],
   [".xhtml", "application/xhtml+xml"],
-  [".xml", "text/xml"],
+  [".xml", "application/xml"],
 ]);
 
 const BINARY_TYPES = new Map([
@@ -215,6 +224,14 @@ const BINARY_TYPES = new Map([
   [".gif", "image/gif"],
   [".ico", "image/x-icon"],
   [".jpg", "image/jpeg"],
+  [".m4a", "audio/mp4"],
+  [".m4v", "video/mp4"],
+  [".mp3", "audio/mpeg"],
+  [".mp4", "video/mp4"],
+  [".oga", "audio/ogg"],
+  [".wav", "audio/x-wav"],
+  [".weba", "audio/webm"],
+  [".webm", "video/webm"],
   [".png", "image/png"],
   [".wasm", "application/wasm"],
   [".webp", "image/webp"],
@@ -482,6 +499,26 @@ const getMarkup = (id: string, query: string) => {
   if (isTreeTest(id)) return getWrapper("", globals, [], `<script>${getTreeScript(id)}</script>`);
   if (extname(file) !== ".js") return source;
   const variant = getVariant(id);
+  if (variant?.scope.startsWith("serviceworker") === true) {
+    const address = file.replace(
+      /\.any\.js$/,
+      `.any.worker${variant.isModule ? "-module" : ""}.js`,
+    );
+    return getWrapper(
+      source,
+      "",
+      [],
+      `<script>
+(async function() {
+  const scope = 'does/not/exist';
+  let reg = await navigator.serviceWorker.getRegistration(scope);
+  if (reg) await reg.unregister();
+  reg = await navigator.serviceWorker.register("/${address}${query}", { scope${variant.isModule ? ", type: 'module'" : ""} });
+  fetch_tests_from_worker(reg.installing);
+})();
+</script>`,
+    );
+  }
   const constructorName = file.endsWith(".worker.js") ? "Worker" : variant?.constructorName;
   if (constructorName !== undefined) {
     const isModule = variant?.isModule === true;
@@ -515,14 +552,14 @@ const SERVER_TEXT = [
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
 
-const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\([^)]*\))? ==)/m).flatMap((text) => {
-  const head = /^(\w+)(?:\(([^)]*)\))? ==/.exec(text);
+const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\((?:[^()]|\([^()]*\))*\))? ==)/m).flatMap((text) => {
+  const head = /^(\w+)(?:\(((?:[^()]|\([^()]*\))*)\))? ==/.exec(text);
   return head === null
     ? []
     : [
         {
           name: head[1],
-          arity: head[2]?.split(",").length ?? 0,
+          arity: head[2]?.replaceAll(/\([^)]*\)/g, "").split(",").length ?? 0,
           text: text.replaceAll(/^\\\*.*\n/gm, "").trimEnd(),
         },
       ];
@@ -569,10 +606,21 @@ const getPage = (address: string, learned: readonly PageResource[]): Page => {
 const getMissingResource = (reason: string, id: string): PageResource | undefined => {
   const address = /a fetch of (\S+), which/.exec(reason)?.[1];
   if (address === undefined) return undefined;
-  const pathname = new URL(address).pathname;
+  const asked = new URL(address);
+  const pathname = asked.pathname;
+  if (![...PORTS.values()].flat().includes(asked.port)) {
+    return { url: asked.href, type: "", source: "", status: 0 };
+  }
   const path = decodeURIComponent(pathname.slice(1));
   const file = join(root, path);
   if (path.endsWith(".py")) return undefined;
+  if (path.endsWith(".py.txt")) {
+    return {
+      url: asked.href,
+      type: "text/plain",
+      source: readSource(path.slice(0, -".txt".length)),
+    };
+  }
   const url = `${getOrigin(id)}${pathname}`;
   const known = readResource(path, getOrigin(id)).at(0);
   if (known !== undefined) return { ...known, url };
@@ -591,6 +639,23 @@ const getMissingResource = (reason: string, id: string): PageResource | undefine
 const getPrintedText = (printed: string) =>
   (printed.match(/\d+/g) ?? []).map((unit) => String.fromCharCode(Number(unit))).join("");
 
+const getNextStamped = (key: Value | undefined): Value[] => {
+  const learned = getLearnedSource(key);
+  if (learned.kind !== "agent") return [];
+  const stamp = SERVER_STAMP.exec(learned.source)?.[0];
+  if (stamp === undefined) return [];
+  const [seconds, count] = stamp.split(".");
+  return Array.from({ length: STAMPS_AHEAD }, (_value, index) =>
+    createRecord([
+      ["goal", learned.isModule ? "module" : "agent"],
+      [
+        "source",
+        stringToUnits(learned.source.replaceAll(stamp, `${seconds}.${Number(count) + index + 1}`)),
+      ],
+    ]),
+  );
+};
+
 const createRunner = () => {
   const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
   const web = prepareWeb(
@@ -601,12 +666,20 @@ const createRunner = () => {
     },
     runtime,
   );
-  const addWeb = (spec: JsTlaSpec): JsTlaSpec => ({
+  const addWeb = (spec: JsTlaSpec, sources: (Value | undefined)[]): JsTlaSpec => ({
     ...spec,
     preparedModules: [...spec.preparedModules, ...web.modules],
-    learnKeys: (keys) => addWeb(spec.learnKeys(keys)),
+    learnKeys: (keys) => {
+      const added = [...keys, ...keys.flatMap(getNextStamped)];
+      sources.push(...added);
+      return addWeb(spec.learnKeys(added), sources);
+    },
   });
-  const run = async (id: string, learned: readonly PageResource[]): Promise<WptRun> => {
+  const run = async (
+    id: string,
+    learned: readonly PageResource[],
+    sources: (Value | undefined)[],
+  ): Promise<WptRun> => {
     try {
       const spec = compileToJsTla("", "page.js", runtime, {
         isModule: false,
@@ -620,7 +693,7 @@ const createRunner = () => {
       });
       const prints: string[] = [];
       const result = await check({
-        ...addWeb(spec),
+        ...addWeb(sources.length === 0 ? spec : spec.learnKeys(sources), sources),
         onPrint: (text) => {
           prints.push(text);
         },
@@ -630,6 +703,7 @@ const createRunner = () => {
         ? await retry(
             id,
             learned,
+            sources,
             `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`,
           )
         : { kind: "reported", id, report: JSON.parse(getPrintedText(printed)) };
@@ -641,14 +715,15 @@ const createRunner = () => {
   const retry = async (
     id: string,
     learned: readonly PageResource[],
+    sources: (Value | undefined)[],
     reason: string,
   ): Promise<WptRun> => {
     const missing = getMissingResource(reason, id);
     return missing === undefined || learned.some((resource) => resource.url === missing.url)
       ? { kind: "stopped", id, reason }
-      : run(id, [...learned, missing]);
+      : run(id, [...learned, missing], sources);
   };
-  return (id: string) => run(id, []);
+  return (id: string) => run(id, [], []);
 };
 
 type WptRecord =
@@ -709,7 +784,9 @@ const getScopedIds = (file: string, text: string) => {
   const scopes = (getMetadata(text, "global")[0] ?? "window,dedicatedworker")
     .split(",")
     .map((scope) => scope.trim())
-    .flatMap((scope) => (scope === "worker" ? ["dedicatedworker", "sharedworker"] : [scope]));
+    .flatMap((scope) =>
+      scope === "worker" ? ["dedicatedworker", "sharedworker", "serviceworker"] : [scope],
+    );
   return VARIANTS.filter((variant) => scopes.includes(variant.scope)).map((variant) =>
     file.replace(/\.any\.js$/, variant.suffix),
   );

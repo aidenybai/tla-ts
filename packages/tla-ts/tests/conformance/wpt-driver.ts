@@ -179,7 +179,11 @@ declare const test_driver_internal: TestDriverInternal;
 
   test_driver_internal.click = async (element, point) => {
     const view = getWindow(element);
-    await window.tlaUser({ view, kind: "move", ...point });
+    await wait(FRAME);
+    const area = element.getClientRects()[0];
+    const x = area && (Math.max(0, area.left) + Math.min(view.innerWidth, area.right)) / 2;
+    const y = area && (Math.max(0, area.top) + Math.min(view.innerHeight, area.bottom)) / 2;
+    await window.tlaUser({ view, kind: "move", x: x ?? point.x, y: y ?? point.y });
     await window.tlaUser({ view, kind: "down" });
     await window.tlaUser({ view, kind: "up" });
     await wait(FRAME);
