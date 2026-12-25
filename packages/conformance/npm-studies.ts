@@ -286208,7 +286208,7 @@ index 8dadde838..b96991038 100644
     example:
       "The docs say `clearReplies` clears the replies for the request, and the memory storage clears all of them. On SQLite, the chunk stayed. Storage holds back a request with an unacknowledged chunk, so it never ran again. If the chunk was acknowledged, the request ran again, but saving its first chunk failed.",
     cause:
-      "The query deleted only the final reply, which has `kind = 0`. The patch deletes every reply to the request. It also deletes old chunk acknowledgements, which storage would otherwise deliver to the next run.",
+      "The query deleted only the final reply, which has `kind = 0`. The patch deletes every reply to the request. It also deletes old chunk acknowledgements, which storage would otherwise deliver to the next run.\n\n[Effect #12350](https://github.com/Effect-TS/effect/pull/12350) fixed this after 4.2.2. Saving two chunks and resetting twice now leaves no replies. The next run can save chunk zero again.",
     action: "resetStream()",
     observation: "afterReset",
     actual: "1 left, 0 delivered, Failure",
@@ -286978,7 +286978,7 @@ index c0c78a0af..10f518b71 100644
     example:
       "The docs say a race fails or completes only when both sides do so before emitting. One side was empty and the other failed with `offline`. The race failed with `offline`, which is in its error type. `Stream.catch` didn't run its handler, so the whole stream failed. When both sides failed, the handler ran.",
     cause:
-      "Effect signals the end of a stream with a special `Done` error. The race reported the `Done` of the empty side together with the real error. `Stream.catch` treats anything with a `Done` in it as a normal end. The patch removes the `Done` when there's also a real error.",
+      "Effect signals the end of a stream with a special `Done` error. The race reported the `Done` of the empty side together with the real error. `Stream.catch` treats anything with a `Done` in it as a normal end. The patch removes the `Done` when there's also a real error.\n\nAfter [this change to stream recovery](https://github.com/Effect-TS/effect/commit/c1943c09d808c3975dcaf71ff93750c345aa5a8a), `Stream.catch` handles the error whichever side finishes empty. The example still fails on 4.2.2.",
     action: "recoverRace()",
     observation: "result",
     actual: "failed",

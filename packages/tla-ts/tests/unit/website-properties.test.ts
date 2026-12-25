@@ -89,6 +89,18 @@ it("keeps the node-html-parser release example after the upstream fix", () => {
   expect(report?.body).toContain("diff --git a/src/nodes/html.ts");
 });
 
+it("keeps the two Effect 4.2.2 reports available after the upstream fixes", () => {
+  const reset = ARCHIVED_NPM_BUGS.get("effect-cluster-sql-reset-chunks");
+  const race = ARCHIVED_NPM_BUGS.get("effect-stream-race-error-not-caught");
+  expect(reset?.isFixed).toBe(true);
+  expect(reset?.body).toContain("https://github.com/Effect-TS/effect/pull/12350");
+  expect(race?.isFixed).toBe(true);
+  expect(race?.body).toContain(
+    "https://github.com/Effect-TS/effect/commit/c1943c09d808c3975dcaf71ff93750c345aa5a8a",
+  );
+  expect(NPM_BUGS.get("effect-stream-zip-latest-goes-back")?.isFixed).toBe(false);
+});
+
 it("keeps the release diff and offers the matching replay for a newer revision", () => {
   const report = NPM_BUGS.get("fabric-negative-half-turn");
   expect(report?.body).toContain("diff --git a/src/util/misc/sin.ts");
