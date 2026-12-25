@@ -5622,7 +5622,10 @@ export const small = () => count < 2;
       `;
       const patch =
         'export const patch = (size: number) => { for (const one of [Full]) one.prototype.name = "Full"; return size; };';
-      writeFileSync(join(directory, "library.ts"), `import { Full } from "./model.tla.ts";${patch}`);
+      writeFileSync(
+        join(directory, "library.ts"),
+        `import { Full } from "./model.tla.ts";${patch}`,
+      );
       const changed = `import { patch } from "./library.ts";${source}`;
       writeFileSync(path, changed);
       const lowered = await checkModel(changed, path);
