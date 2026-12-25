@@ -904,7 +904,7 @@ describe("a worker's program", () => {
   it("sends the startup values that Next and every operator can read, and withholds the others", async () => {
     const expanded = await expandOnWorkerValues(getWorkerReach);
     expect([expanded.withheld, expanded.read()]).toEqual([
-      ["ModelStartState", "InitialSet", "LEmptyObject"],
+      ["ModelStartState", "InitialSet"],
       expanded.expected,
     ]);
   });
