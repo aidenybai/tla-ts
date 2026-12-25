@@ -1616,6 +1616,12 @@ const hasCrossFileExport = (sourceFile: ts.SourceFile) => {
   });
 };
 
+const isStarOrTypeExport = (statement: ts.Statement) =>
+  isExportDeclaration(statement) &&
+  (statement.isTypeOnly ||
+    statement.exportClause === undefined ||
+    isNamespaceExport(statement.exportClause));
+
 const emitInProject = (path: string, options: ts.CompilerOptions, system: ProgramSystem) => {
   if (!system.isHost) {
     throw new TlaTypeScriptError(
@@ -1787,6 +1793,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
         ...options,
         ...(isRequiring || isWritingMetadata || format === undefined ? { module } : {}),
         ...(isWritingMetadata ? {} : { noLib: true, lib: undefined }),
+        ...(getParsed().statements.every(isStarOrTypeExport) ? { noResolve: true, types: [] } : {}),
       },
       system,
     );
