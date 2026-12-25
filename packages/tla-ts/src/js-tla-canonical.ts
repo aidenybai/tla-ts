@@ -5851,6 +5851,23 @@ const evalRefinementValue = (tag: Value, state: Value, compute: () => Value): Va
   return compute();
 };
 
+const isLoadFound = (ends: Value, end: Value) => {
+  const loads = getSequenceElements(ends) ?? [];
+  const hash = getValueHash(end);
+  const fingerprint = getValueFingerprint(end);
+  for (let index = 0; index < loads.length; index++) {
+    const load = loads[index];
+    if (
+      getValueHash(load) === hash &&
+      getValueFingerprint(load) === fingerprint &&
+      valuesEqual(load, end)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 export const JS_TLA_CANONICAL_OPERATORS = [
   defineLazyOperator("ShownOr", 2, (args) => {
     try {
@@ -5864,6 +5881,9 @@ export const JS_TLA_CANONICAL_OPERATORS = [
   }),
   defineContextOperator("ClockHolders", 2, (args, context) =>
     getClockHolders(getValue(args, 0, "ClockHolders"), getValue(args, 1, "ClockHolders"), context),
+  ),
+  defineContextOperator("IsLoadFound", 2, (args) =>
+    isLoadFound(getValue(args, 0, "IsLoadFound"), getValue(args, 1, "IsLoadFound")),
   ),
   defineContextOperator("CanonicalSymmetry", 2, (args) =>
     canonicalSymmetry(
