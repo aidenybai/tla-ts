@@ -57,28 +57,28 @@ WebSlots_ChapterInformation == {"title", "startTime", "artwork"}
 Navigator_get_mediaCapabilities(s, this) == WebSame(s, this, "mediaCapabilities", "MediaCapabilities", <<>>)
 WorkerNavigator_get_mediaCapabilities(s, this) == Navigator_get_mediaCapabilities(s, this)
 \* The codecs that name a sound, each with a * at its end for any codec that starts so.
-PlaySounds == {N("opus"), N("vorbis"), N("flac"), N("mp3"), N("mp4a*"), N("ac-3"), N("ec-3"), N("alac"), N("1")}
-PlayIsSound(codec) == \E name \in PlaySounds : IF name[Len(name)] = 42 THEN FetchStarts(WebLower(codec), SubSeq(name, 1, Len(name) - 1)) ELSE WebLower(codec) = name
+PlaySounds == {N("opus"), N("vorbis"), N("flac"), N("mp3"), N("mp4a*"), N("ac-3"), N("ec-3"), N("alac"), N("pcm"), N("1")}
+PlayPictures == {N("vp8"), N("vp9"), N("vp08*"), N("vp09*"), N("av1"), N("av01*"), N("h264"), N("avc1*"), N("avc3*"), N("hvc1*"), N("hev1*"), N("mp4v*"), N("theora")}
+PlayIsOf(codec, names) == \E name \in names : IF name[Len(name)] = 42 THEN FetchStarts(WebLower(codec), SubSeq(name, 1, Len(name) - 1)) ELSE WebLower(codec) = name
 \* The types of files that hold one track whose codec the type alone tells, and of those that may hold several.
 PlaySingle == {N("audio/mpeg"), N("audio/mp3"), N("audio/x-mp3"), N("audio/flac"), N("audio/aac")}
 PlaySeveral ==
   {N("video/webm"), N("audio/webm"), N("video/mp4"), N("audio/mp4"), N("video/x-m4v"), N("audio/x-m4a"), N("audio/ogg"), N("video/ogg"), N("application/ogg"), N("application/mp4"), N("video/quicktime"),
-   N("video/x-matroska"), N("audio/x-matroska"), N("video/mp2t"), N("audio/wav"), N("audio/x-wav")}
+   N("video/x-matroska"), N("audio/x-matroska"), N("video/matroska"), N("audio/matroska"), N("video/mp2t"), N("audio/wav"), N("audio/x-wav")}
 \* The check MIME type validity algorithm. The one codec is of the kind that the member asks about.
 PlayIsType(text, media) ==
   LET mime == MimeParse(text)
       essence == MimeEssence(mime)
       codecs == MimeParameter(mime, N("codecs"))
       codec == WebStripSpaces(codecs)
-  IN IF mime = Absent THEN FALSE ELSE IF ~FetchStarts(essence, media \o <<47>>) /\ ~FetchStarts(essence, N("application/")) THEN FALSE
+  IN IF ~MimeIsValid(text) THEN FALSE ELSE IF ~FetchStarts(essence, media \o <<47>>) /\ ~FetchStarts(essence, N("application/")) THEN FALSE
      ELSE IF essence \in PlaySingle THEN mime.parameters = <<>>
      ELSE IF essence \notin PlaySeveral THEN TRUE
-     ELSE IF codecs = Absent \/ Len(mime.parameters) # 1 THEN FALSE ELSE codec # <<>> /\ WebHasNone(codec, {44}) /\ PlayIsSound(codec) = (media = N("audio"))
+     ELSE IF codecs = Absent \/ Len(mime.parameters) # 1 THEN FALSE ELSE codec # <<>> /\ WebHasNone(codec, {44}) /\ ~PlayIsOf(codec, IF media = N("audio") THEN PlayPictures ELSE PlaySounds)
 \* Whether no member is there that its type of decoding or encoding has no use for.
 PlayIsApplied(config, isDecoding, isFile) ==
   LET Lacks(name, keys) == IF name \in DOMAIN config THEN keys \cap DOMAIN config[name] = {} ELSE TRUE IN
-  /\ Lacks("video", (IF isFile THEN {} ELSE {"hdrMetadataType", "colorGamut", "transferFunction"}) \cup (IF isDecoding THEN {"scalabilityMode"} ELSE {"spatialScalability"} \cup (IF config["type"] = SV("webrtc") THEN {} ELSE {"scalabilityMode"})))
-  /\ Lacks("audio", (IF isFile THEN {} ELSE {"spatialRendering"}) \cup (IF isDecoding \/ config["type"] = SV("webrtc") THEN {} ELSE {"channels", "samplerate"}))
+  Lacks("video", (IF isFile THEN {} ELSE {"hdrMetadataType", "colorGamut", "transferFunction"}) \cup (IF isDecoding THEN {"scalabilityMode"} ELSE {"spatialScalability"} \cup (IF config["type"] = SV("webrtc") THEN {} ELSE {"scalabilityMode"})))
 PlayIsValid(config, isDecoding) ==
   LET rate == config["video"]["framerate"].value
       isFile == isDecoding /\ config["type"] # SV("webrtc")
@@ -113,7 +113,9 @@ MediaCapabilities_decodingInfo(s, this, a) ==
     [] "keySystemConfiguration" \in DOMAIN a[1] /\ WebPage(s).worker # Absent -> DeviceRefused(s, "InvalidStateError")
     [] "keySystemConfiguration" \in DOMAIN a[1] /\ ~WebIsSecure(s) -> DeviceRefused(s, "SecurityError")
     [] OTHER -> PlayAnswer(s, "MediaCapabilitiesDecodingInfo", a[1], PlayCan(a[1]), [keySystemAccess |-> Null])
-MediaCapabilities_encodingInfo(s, this, a) == IF PlayIsValid(a[1], FALSE) THEN PlayAnswer(s, "MediaCapabilitiesEncodingInfo", a[1], FALSE, <<>>) ELSE DeviceBad(s)
+MediaCapabilities_encodingInfo(s, this, a) ==
+  LET CanWrite(name) == IF name \in DOMAIN a[1] THEN MuxEncodes(a[1][name]["contentType"].value) ELSE TRUE IN
+  IF PlayIsValid(a[1], FALSE) THEN PlayAnswer(s, "MediaCapabilitiesEncodingInfo", a[1], a[1]["type"] = SV("record") /\ CanWrite("audio") /\ CanWrite("video"), <<>>) ELSE DeviceBad(s)
 
 \* Media Playback Quality. Nothing decodes frames, so a video shows and drops none.
 HTMLVideoElement_getVideoPlaybackQuality(s, this, a) ==

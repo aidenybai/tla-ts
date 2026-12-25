@@ -10113,5 +10113,35 @@
     "test": "mediacapture-image/ImageCapture-creation.https.html",
     "subtest": "grabFrame() of a disabled Track",
     "reason": "The test expects grabFrame() of a disabled track to fail. MediaStream Image Capture (grabFrame) refuses only a track that isn't live, and a disabled one gives black frames."
+  },
+  {
+    "test": "mediacapture-record/MediaRecorder-mimetype.html",
+    "subtest": "Unsupported older mimeType audio/webm; codecs=\"vorbis\" throws",
+    "reason": "MediaStream Recording leaves Vorbis out of its list of synchronously exposed codec identifiers, so the constructor defers the check and start() fires an error"
+  },
+  {
+    "test": "mediacapture-record/MediaRecorder-mimetype.html",
+    "subtest": "Unsupported older mimeType video/webm; codecs=\"vp8, vorbis\" throws",
+    "reason": "MediaStream Recording leaves Vorbis out of its list of synchronously exposed codec identifiers, so the constructor defers the check and start() fires an error"
+  },
+  {
+    "test": "mediacapture-record/MediaRecorder-mimetype.html",
+    "subtest": "Unsupported mimeType audio/webm; codecs=\"vorbis\" throws for audio",
+    "reason": "MediaStream Recording leaves Vorbis out of its list of synchronously exposed codec identifiers, so the constructor defers the check and start() fires an error"
+  },
+  {
+    "test": "mediacapture-record/MediaRecorder-mimetype.html",
+    "subtest": "Unsupported mimeType video/webm; codecs=\"vp8, vorbis\" throws for audio",
+    "reason": "MediaStream Recording leaves Vorbis out of its list of synchronously exposed codec identifiers, so the constructor defers the check and start() fires an error"
+  },
+  {
+    "test": "mediacapture-record/MediaRecorder-mimetype.html",
+    "subtest": "Unsupported mimeType video/webm; codecs=\"vp8, vorbis\" throws for video",
+    "reason": "MediaStream Recording leaves Vorbis out of its list of synchronously exposed codec identifiers, so the constructor defers the check and start() fires an error"
+  },
+  {
+    "test": "mediacapture-record/MediaRecorder-error.html",
+    "subtest": "MediaRecorder throws NotSupportedError when given both videoKeyFrameIntervalDuration and videoKeyFrameIntervalCount",
+    "reason": "MediaStream Recording throws for both key frame options in start(), not in the constructor"
   }
 ]

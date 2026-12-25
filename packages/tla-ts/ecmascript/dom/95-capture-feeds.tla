@@ -6,12 +6,12 @@ FeedPart(s, track, sink) == SetSlots(s, track, [sinks |-> SelectSeq(O(s, track).
 \* Tells the sinks of a track that it ended, and the generator whose last track it was.
 FeedEnd(s, track) ==
   LET from == O(s, O(s, track).slots.source).slots
-      End(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedMissed(u, sink) ELSE FeedClose(u, sink))
+      End(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedMissed(u, sink) ELSE IF WebIs(u, sink, "MediaRecorder") THEN MuxEnded(u, sink) ELSE FeedClose(u, sink))
       s1 == WebFold(End, SetSlots(s, track, [sinks |-> <<>>]), O(s, track).slots.sinks)
   IN IF from.kind = "generator" /\ from.isStopped THEN FeedIn(s1, from.owner, LAMBDA u : FeedStop(u, from.owner)) ELSE s1
 \* Gives a frame, as its slots, to the sinks of a track.
 FeedGive(s, track, frame) ==
-  LET Give(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedCaught(u, sink) ELSE FeedTake(u, sink, frame)) IN WebFold(Give, s, O(s, track).slots.sinks)
+  LET Give(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedCaught(u, sink) ELSE IF WebIs(u, sink, "MediaRecorder") THEN MuxFilm(u, sink, MuxLane(u, sink, track), frame) ELSE FeedTake(u, sink, frame)) IN WebFold(Give, s, O(s, track).slots.sinks)
 FeedMicros(s) == Num(MathRound(NumMul(WebClockNumber(s), NumFromInt(1000))))
 \* The frame that a track shows now, in the size of its settings.
 FeedPicture(s, track) ==

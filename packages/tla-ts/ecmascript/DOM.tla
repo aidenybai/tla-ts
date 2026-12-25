@@ -4296,6 +4296,7 @@ RECURSIVE MimeQuoted(_, _, _)
 RECURSIVE MimeParameters(_, _, _)
 RECURSIVE WebSkip(_, _, _)
 RECURSIVE MimeParse(_)
+RECURSIVE MimeIsValid(_)
 RECURSIVE MimeParameter(_, _)
 RECURSIVE MimeWrite(_)
 RECURSIVE MimeEssence(_)
@@ -7309,7 +7310,7 @@ RECURSIVE MediaMetadata_get_artwork(_, _)
 RECURSIVE MediaMetadata_set_artwork(_, _, _)
 RECURSIVE Navigator_get_mediaCapabilities(_, _)
 RECURSIVE WorkerNavigator_get_mediaCapabilities(_, _)
-RECURSIVE PlayIsSound(_)
+RECURSIVE PlayIsOf(_, _)
 RECURSIVE PlayIsType(_, _)
 RECURSIVE PlayIsApplied(_, _, _)
 RECURSIVE PlayIsValid(_, _)
@@ -10055,6 +10056,53 @@ RECURSIVE IdbIndexOne(_, _, _, _)
 RECURSIVE IdbBuild(_, _, _, _, _)
 RECURSIVE IdbIterate(_, _, _)
 RECURSIVE IdbSeek(_, _, _, _, _, _)
+RECURSIVE MuxCodecs(_)
+RECURSIVE MuxWrites(_, _)
+RECURSIVE MuxIsSupported(_, _)
+RECURSIVE MuxEncodes(_)
+RECURSIVE MuxTypeOf(_, _, _)
+RECURSIVE MuxNumber(_)
+RECURSIVE MuxElement(_, _)
+RECURSIVE MuxTrack(_, _)
+RECURSIVE MuxHead(_, _)
+RECURSIVE MuxMerged(_, _)
+RECURSIVE MuxClusters(_, _)
+RECURSIVE MuxTime(_, _)
+RECURSIVE MuxGathers(_)
+RECURSIVE MuxLane(_, _, _)
+RECURSIVE MuxPut(_, _, _, _)
+RECURSIVE MuxTask(_, _, _, _, _)
+RECURSIVE MuxHasten(_, _)
+RECURSIVE MuxFilm(_, _, _, _)
+RECURSIVE MuxShoot(_, _, _)
+RECURSIVE MuxIsTimed(_, _)
+RECURSIVE MuxOf(_, _, _, _)
+RECURSIVE MuxRate(_, _)
+RECURSIVE MuxWidth(_, _)
+RECURSIVE MuxHeard(_, _, _, _, _)
+RECURSIVE MuxWoven(_)
+RECURSIVE MuxHear(_, _, _)
+RECURSIVE MuxHearAll(_, _)
+RECURSIVE MuxBefore(_, _)
+RECURSIVE MuxAfter(_, _)
+RECURSIVE MuxTake(_, _)
+RECURSIVE MuxGive(_, _, _)
+RECURSIVE MuxFinish(_, _, _, _)
+RECURSIVE MuxSplit(_)
+RECURSIVE MuxShare(_, _, _)
+RECURSIVE MuxHalt(_, _)
+RECURSIVE MuxChanged(_, _)
+RECURSIVE MuxEnded(_, _)
+RECURSIVE MuxRunTask(_, _)
+RECURSIVE MediaRecorder_new(_, _, _)
+RECURSIVE MediaRecorder_start(_, _, _)
+RECURSIVE MediaRecorder_stop(_, _, _)
+RECURSIVE MuxTurn(_, _, _)
+RECURSIVE MediaRecorder_pause(_, _, _)
+RECURSIVE MediaRecorder_resume(_, _, _)
+RECURSIVE MediaRecorder_requestData(_, _, _)
+RECURSIVE MediaRecorder_isTypeSupported(_, _, _)
+RECURSIVE BlobEvent_get_timecode(_, _)
 RECURSIVE PipOf(_, _)
 RECURSIVE PipMay(_, _)
 RECURSIVE PipExit(_, _)
@@ -36472,11 +36520,12 @@ NfcPrefixes ==
     N("tcpobex://"), N("irdaobex://"), N("file://"), N("urn:epc:id:"), N("urn:epc:tag:"), N("urn:epc:pat:"), N("urn:epc:raw:"), N("urn:epc:"), N("urn:nfc:")>>
 NfcObjects(s, records, Put(_, _, _)) ==
   WebFold(LAMBDA acc, i : LET one == WebAlloc(acc.s, "NDEFRecord", [none |-> TRUE]) IN [s |-> Put(one.s, one.v, i), list |-> Append(acc.list, one.v)], [s |-> s, list |-> <<>>], [i \in DOMAIN records |-> i])
-PlaySounds == {N("opus"), N("vorbis"), N("flac"), N("mp3"), N("mp4a*"), N("ac-3"), N("ec-3"), N("alac"), N("1")}
+PlaySounds == {N("opus"), N("vorbis"), N("flac"), N("mp3"), N("mp4a*"), N("ac-3"), N("ec-3"), N("alac"), N("pcm"), N("1")}
+PlayPictures == {N("vp8"), N("vp9"), N("vp08*"), N("vp09*"), N("av1"), N("av01*"), N("h264"), N("avc1*"), N("avc3*"), N("hvc1*"), N("hev1*"), N("mp4v*"), N("theora")}
 PlaySingle == {N("audio/mpeg"), N("audio/mp3"), N("audio/x-mp3"), N("audio/flac"), N("audio/aac")}
 PlaySeveral ==
   {N("video/webm"), N("audio/webm"), N("video/mp4"), N("audio/mp4"), N("video/x-m4v"), N("audio/x-m4a"), N("audio/ogg"), N("video/ogg"), N("application/ogg"), N("application/mp4"), N("video/quicktime"),
-   N("video/x-matroska"), N("audio/x-matroska"), N("video/mp2t"), N("audio/wav"), N("audio/x-wav")}
+   N("video/x-matroska"), N("audio/x-matroska"), N("video/matroska"), N("audio/matroska"), N("video/mp2t"), N("audio/wav"), N("audio/x-wav")}
 XmlSpace == {9, 10, 13, 32}
 XmlKnownTypes ==
   {N("-//W3C//DTD XHTML 1.0 Transitional//EN"), N("-//W3C//DTD XHTML 1.1//EN"), N("-//W3C//DTD XHTML 1.0 Strict//EN"), N("-//W3C//DTD XHTML 1.0 Frameset//EN"), N("-//W3C//DTD XHTML Basic 1.0//EN"),
@@ -36662,7 +36711,7 @@ FrameLimit == NumFromInt(67108864)
 FrameNoSpace == [primaries |-> Null, transfer |-> Null, matrix |-> Null, fullRange |-> Null]
 FramePut(block, at, plane, Read(_)) == WebFold(LAMBDA got, row : BlockStore(got, at + NumToInt(plane.offset) + (row - 1) * NumToInt(plane.stride), Read(row)), block, [row \in 1..plane.rows |-> row])
 ReelTrack == [id |-> <<>>, kind |-> <<>>, label |-> <<>>, language |-> <<>>]
-ReelWebmCodecs == {N("V_VP8"), N("V_VP9"), N("V_AV1"), N("A_OPUS"), N("A_VORBIS")}
+ReelWebmCodecs == {N("V_VP8"), N("V_VP9"), N("V_AV1"), N("A_OPUS"), N("A_VORBIS"), N("A_PCM/INT/LIT"), N("A_PCM/FLOAT/IEEE")}
 ReelWebmTexts == (N("D_WEBVTT/SUBTITLES") :> N("subtitles")) @@ (N("D_WEBVTT/CAPTIONS") :> N("captions")) @@ (N("D_WEBVTT/DESCRIPTIONS") :> N("descriptions")) @@ (N("D_WEBVTT/METADATA") :> N("metadata"))
 ReelRates == [first |-> <<44100, 48000, 32000>>, second |-> <<22050, 24000, 16000>>, other |-> <<11025, 12000, 8000>>]
 ReelAdtsRates == <<96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350>>
@@ -36861,6 +36910,10 @@ IdbChange(s, this, Change(_)) ==
       at == IdbPlace(stores, slots.store)
   IN IdbChangeStores(s, tx.db, [stores EXCEPT ![at] = Change(@)])
 IdbLimit == NumExp(NumFromInt(2), NumFromInt(53))
+MuxSounds == {N("opus"), N("pcm"), N("vorbis"), N("mp4a"), N("flac"), N("mp3"), N("aac")}
+MuxPictures == {N("vp8"), N("vp9"), N("h264"), N("avc1"), N("avc3"), N("av1"), N("av01"), N("hvc1"), N("hev1")}
+MuxExposed == MuxPictures \cup {N("opus"), N("pcm")}
+MuxFormats == {N("webm"), N("matroska"), N("x-matroska")}
 ShotsStart == [list |-> <<>>, last |-> Absent, count |-> 0]
 TextTrackStart == [element |-> Null, media |-> Null, kind |-> <<>>, label |-> <<>>, language |-> <<>>, id |-> <<>>, mode |-> "disabled", state |-> 0, cues |-> <<>>, run |-> 0, isRunning |-> FALSE, url |-> <<>>]
 VttCue ==
@@ -37987,7 +38040,7 @@ WebBlobBuiltin(s, f, m, this, args, nt) ==
 WebBlobEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "BlobEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BlobEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get data" -> IF ~WebIs(s, this, "BlobEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "data", Null)
-    [] m = "get timecode" -> IF ~WebIs(s, this, "BlobEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "timecode", Null)
+    [] m = "get timecode" -> IF ~WebIs(s, this, "BlobEvent") THEN ThrowTypeError(s) ELSE BlobEvent_get_timecode(s, this)
     [] OTHER -> WebStop(<<"BlobEvent", m>>)
 WebBluetoothBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -43772,7 +43825,11 @@ WebMediaQueryListEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get matches" -> IF ~WebIs(s, this, "MediaQueryListEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "matches", Null)
     [] OTHER -> WebStop(<<"MediaQueryListEvent", m>>)
 WebMediaRecorderBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onstart" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("start"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaRecorder", args, nt, <<<<[t |-> [k |-> "interface", name |-> "MediaStream"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaRecorderOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaRecorder_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get stream" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).stream)
+    [] m = "get mimeType" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).mimeType)
+    [] m = "get state" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).state)
+    [] m = "get onstart" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("start"))
     [] m = "set onstart" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("start"), Val(r))
     [] m = "get onstop" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("stop"))
     [] m = "set onstop" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("stop"), Val(r))
@@ -43784,6 +43841,15 @@ WebMediaRecorderBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onresume" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("resume"), Val(r))
     [] m = "get onerror" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
     [] m = "set onerror" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
+    [] m = "get videoBitsPerSecond" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).videoBitsPerSecond)
+    [] m = "get audioBitsPerSecond" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).audioBitsPerSecond)
+    [] m = "get audioBitrateMode" -> IF ~WebIs(s, this, "MediaRecorder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).audioBitrateMode)
+    [] m = "start" -> LET r == WebOperation(s, "MediaRecorder", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaRecorder_start(r.s, Val(r).this, Val(r).args)
+    [] m = "stop" -> LET r == WebOperation(s, "MediaRecorder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaRecorder_stop(r.s, Val(r).this, Val(r).args)
+    [] m = "pause" -> LET r == WebOperation(s, "MediaRecorder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaRecorder_pause(r.s, Val(r).this, Val(r).args)
+    [] m = "resume" -> LET r == WebOperation(s, "MediaRecorder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaRecorder_resume(r.s, Val(r).this, Val(r).args)
+    [] m = "requestData" -> LET r == WebOperation(s, "MediaRecorder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaRecorder_requestData(r.s, Val(r).this, Val(r).args)
+    [] m = "static isTypeSupported" -> LET r == WebOperation(s, "MediaRecorder", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaRecorder_isTypeSupported(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MediaRecorder", m>>)
 WebMediaSessionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -61174,6 +61240,10 @@ MimeParse(text) ==
       subtype == MimeTrimEnd(SubSeq(units, slash + 1, semicolon - 1))
   IN IF ~MimeIsToken(type) \/ slash > Len(units) \/ ~MimeIsToken(subtype) THEN Absent
      ELSE [type |-> WebLower(type), subtype |-> WebLower(subtype), parameters |-> MimeParameters(units, semicolon, <<>>)]
+MimeIsValid(text) ==
+  LET mime == MimeParse(text)
+      Count(units) == Len(SelectSeq(units, LAMBDA c : c = 59))
+  IN IF mime = Absent THEN FALSE ELSE Count(text) = Len(mime.parameters) + Count(ConcatMap(mime.parameters, LAMBDA x : x.value))
 MimeParameter(mime, name) ==
   LET found == SelectSeq(mime.parameters, LAMBDA x : x.name = name) IN IF mime = Absent \/ found = <<>> THEN Absent ELSE found[1].value
 MimeWrite(mime) ==
@@ -74376,20 +74446,19 @@ MediaMetadata_set_artwork(s, this, v) ==
   IN IF IsAbrupt(images) THEN images ELSE IF artwork = Absent THEN ThrowTypeError(images.s) ELSE Ok(SetSlots(images.s, this, [images |-> artwork, shown |-> Null]), Undefined)
 Navigator_get_mediaCapabilities(s, this) == WebSame(s, this, "mediaCapabilities", "MediaCapabilities", <<>>)
 WorkerNavigator_get_mediaCapabilities(s, this) == Navigator_get_mediaCapabilities(s, this)
-PlayIsSound(codec) == \E name \in PlaySounds : IF name[Len(name)] = 42 THEN FetchStarts(WebLower(codec), SubSeq(name, 1, Len(name) - 1)) ELSE WebLower(codec) = name
+PlayIsOf(codec, names) == \E name \in names : IF name[Len(name)] = 42 THEN FetchStarts(WebLower(codec), SubSeq(name, 1, Len(name) - 1)) ELSE WebLower(codec) = name
 PlayIsType(text, media) ==
   LET mime == MimeParse(text)
       essence == MimeEssence(mime)
       codecs == MimeParameter(mime, N("codecs"))
       codec == WebStripSpaces(codecs)
-  IN IF mime = Absent THEN FALSE ELSE IF ~FetchStarts(essence, media \o <<47>>) /\ ~FetchStarts(essence, N("application/")) THEN FALSE
+  IN IF ~MimeIsValid(text) THEN FALSE ELSE IF ~FetchStarts(essence, media \o <<47>>) /\ ~FetchStarts(essence, N("application/")) THEN FALSE
      ELSE IF essence \in PlaySingle THEN mime.parameters = <<>>
      ELSE IF essence \notin PlaySeveral THEN TRUE
-     ELSE IF codecs = Absent \/ Len(mime.parameters) # 1 THEN FALSE ELSE codec # <<>> /\ WebHasNone(codec, {44}) /\ PlayIsSound(codec) = (media = N("audio"))
+     ELSE IF codecs = Absent \/ Len(mime.parameters) # 1 THEN FALSE ELSE codec # <<>> /\ WebHasNone(codec, {44}) /\ ~PlayIsOf(codec, IF media = N("audio") THEN PlayPictures ELSE PlaySounds)
 PlayIsApplied(config, isDecoding, isFile) ==
   LET Lacks(name, keys) == IF name \in DOMAIN config THEN keys \cap DOMAIN config[name] = {} ELSE TRUE IN
-  /\ Lacks("video", (IF isFile THEN {} ELSE {"hdrMetadataType", "colorGamut", "transferFunction"}) \cup (IF isDecoding THEN {"scalabilityMode"} ELSE {"spatialScalability"} \cup (IF config["type"] = SV("webrtc") THEN {} ELSE {"scalabilityMode"})))
-  /\ Lacks("audio", (IF isFile THEN {} ELSE {"spatialRendering"}) \cup (IF isDecoding \/ config["type"] = SV("webrtc") THEN {} ELSE {"channels", "samplerate"}))
+  Lacks("video", (IF isFile THEN {} ELSE {"hdrMetadataType", "colorGamut", "transferFunction"}) \cup (IF isDecoding THEN {"scalabilityMode"} ELSE {"spatialScalability"} \cup (IF config["type"] = SV("webrtc") THEN {} ELSE {"scalabilityMode"})))
 PlayIsValid(config, isDecoding) ==
   LET rate == config["video"]["framerate"].value
       isFile == isDecoding /\ config["type"] # SV("webrtc")
@@ -74423,7 +74492,9 @@ MediaCapabilities_decodingInfo(s, this, a) ==
     [] "keySystemConfiguration" \in DOMAIN a[1] /\ WebPage(s).worker # Absent -> DeviceRefused(s, "InvalidStateError")
     [] "keySystemConfiguration" \in DOMAIN a[1] /\ ~WebIsSecure(s) -> DeviceRefused(s, "SecurityError")
     [] OTHER -> PlayAnswer(s, "MediaCapabilitiesDecodingInfo", a[1], PlayCan(a[1]), [keySystemAccess |-> Null])
-MediaCapabilities_encodingInfo(s, this, a) == IF PlayIsValid(a[1], FALSE) THEN PlayAnswer(s, "MediaCapabilitiesEncodingInfo", a[1], FALSE, <<>>) ELSE DeviceBad(s)
+MediaCapabilities_encodingInfo(s, this, a) ==
+  LET CanWrite(name) == IF name \in DOMAIN a[1] THEN MuxEncodes(a[1][name]["contentType"].value) ELSE TRUE IN
+  IF PlayIsValid(a[1], FALSE) THEN PlayAnswer(s, "MediaCapabilitiesEncodingInfo", a[1], a[1]["type"] = SV("record") /\ CanWrite("audio") /\ CanWrite("video"), <<>>) ELSE DeviceBad(s)
 HTMLVideoElement_getVideoPlaybackQuality(s, this, a) ==
   LET made == WebAlloc(s, "VideoPlaybackQuality", [creationTime |-> Num(WebNowNumber(s)), droppedVideoFrames |-> IntV(0), totalVideoFrames |-> IntV(0), corruptedVideoFrames |-> IntV(0)]) IN Ok(made.s, made.v)
 Navigator_getAutoplayPolicy(s, this, a) == Ok(s, IF MediaIsAllowed(s) THEN SV("allowed") ELSE SV("disallowed"))
@@ -85115,11 +85186,11 @@ FeedJoin(s, track, sink) == SetSlots(s, track, [sinks |-> Append(O(s, track).slo
 FeedPart(s, track, sink) == SetSlots(s, track, [sinks |-> SelectSeq(O(s, track).slots.sinks, LAMBDA one : one # sink)])
 FeedEnd(s, track) ==
   LET from == O(s, O(s, track).slots.source).slots
-      End(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedMissed(u, sink) ELSE FeedClose(u, sink))
+      End(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedMissed(u, sink) ELSE IF WebIs(u, sink, "MediaRecorder") THEN MuxEnded(u, sink) ELSE FeedClose(u, sink))
       s1 == WebFold(End, SetSlots(s, track, [sinks |-> <<>>]), O(s, track).slots.sinks)
   IN IF from.kind = "generator" /\ from.isStopped THEN FeedIn(s1, from.owner, LAMBDA u : FeedStop(u, from.owner)) ELSE s1
 FeedGive(s, track, frame) ==
-  LET Give(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedCaught(u, sink) ELSE FeedTake(u, sink, frame)) IN WebFold(Give, s, O(s, track).slots.sinks)
+  LET Give(t, sink) == FeedIn(t, sink, LAMBDA u : IF WebIs(u, sink, "ImageCapture") THEN FeedCaught(u, sink) ELSE IF WebIs(u, sink, "MediaRecorder") THEN MuxFilm(u, sink, MuxLane(u, sink, track), frame) ELSE FeedTake(u, sink, frame)) IN WebFold(Give, s, O(s, track).slots.sinks)
 FeedMicros(s) == Num(MathRound(NumMul(WebClockNumber(s), NumFromInt(1000))))
 FeedPicture(s, track) ==
   LET slots == O(s, track).slots
@@ -85447,7 +85518,8 @@ CapturePassed(s, track) ==
       now == CaptureCount(s, kind)
       Kept(count) == IF slots.kind = "audio" THEN count ELSE NumToInt(MathFloor(NumDivide(NumMul(NumFromInt(count), slots.settings["frameRate"].value), NumFromInt(30))))
   IN IF kind \notin {"camera", "microphone", "screen"} \/ ~CaptureFlows(slots) THEN slots.passed ELSE <<slots.passed[1] + Kept(now) - Kept(slots.mark), slots.passed[2] + now - slots.mark>>
-CaptureChange(s, track, fields) == SetSlots(s, track, [passed |-> CapturePassed(s, track), mark |-> CaptureCount(s, O(s, O(s, track).slots.source).slots.kind)] @@ fields)
+CaptureChange(s, track, fields) ==
+  LET s1 == MuxBefore(s, track) IN MuxAfter(SetSlots(s1, track, [passed |-> CapturePassed(s1, track), mark |-> CaptureCount(s1, O(s1, O(s1, track).slots.source).slots.kind)] @@ fields), track)
 MediaStreamTrack_get_stats(s, this) ==
   LET kind == O(s, O(s, this).slots.source).slots.kind
       slots == [track |-> this, isTold |-> FALSE, told |-> <<0, 0>>, isolation |-> Null]
@@ -85659,16 +85731,16 @@ OverconstrainedError_get_constraint(s, this) == Ok(s, Str(O(s, this).slots.const
 MediaStreamTrackEvent_get_track(s, this) == WebEventGet(s, this, "track", Null)
 CaptureStreamInit(s, this, tracks) ==
   LET id == CaptureUuid(s)
-      s1 == SetSlots(id.s, this, [id |-> id.v, tracks |-> <<>>, players |-> <<>>, listeners |-> <<>>, handlers |-> <<>>])
+      s1 == SetSlots(id.s, this, [id |-> id.v, tracks |-> <<>>, players |-> <<>>, recorders |-> <<>>, listeners |-> <<>>, handlers |-> <<>>])
   IN WebFold(LAMBDA t, track : CaptureJoin(t, this, track), s1, tracks)
 CaptureStream(s, tracks) == LET made == WebAlloc(s, "MediaStream", <<>>) IN [s |-> CaptureStreamInit(made.s, made.v, tracks), v |-> made.v]
 CaptureJoin(s, stream, track) ==
   LET list == O(s, stream).slots.tracks IN
-  IF track \in Range(list) THEN s ELSE CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Append(list, track)]), track, [streams |-> Append(O(s, track).slots.streams, stream)]), stream)
+  IF track \in Range(list) THEN s ELSE MuxChanged(CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Append(list, track)]), track, [streams |-> Append(O(s, track).slots.streams, stream)]), stream), stream)
 CapturePart(s, stream, track) ==
   LET list == O(s, stream).slots.tracks
       Without(items, item) == SelectSeq(items, LAMBDA one : one # item)
-  IN IF track \notin Range(list) THEN s ELSE CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Without(list, track)]), track, [streams |-> Without(O(s, track).slots.streams, stream)]), stream)
+  IN IF track \notin Range(list) THEN s ELSE MuxChanged(CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Without(list, track)]), track, [streams |-> Without(O(s, track).slots.streams, stream)]), stream), stream)
 CaptureTracks(s, stream, type) == SelectSeq(O(s, stream).slots.tracks, LAMBDA track : O(s, track).slots.kind = type)
 CaptureLive(s, stream, type) == SelectSeq(CaptureTracks(s, stream, type), LAMBDA track : O(s, track).slots.isLive)
 CaptureIsActive(s, stream) == LET list == O(s, stream).slots.tracks IN \E i \in DOMAIN list : O(s, list[i]).slots.isLive
@@ -85724,6 +85796,7 @@ CaptureRunTask(s, task) ==
     [] task.step = "read" -> FeedRead(s, task.feed)
     [] task.step = "settle" -> FeedSettled(s, task.generator)
     [] task.step = "grab" -> FeedGrabbed(s, task)
+    [] task.step = "mux" -> MuxRunTask(s, task)
     [] task.step = "photo" -> FeedTold(s, task)
     [] task.step = "frame" -> WebFold(LAMBDA t, track : CaptureTold(t, track), s, O(s, task.source).slots.tracks)
 IdbState(s) == WebState(s).idb
@@ -86480,6 +86553,216 @@ IdbSeek(records, slots, operation, position, spot, count) ==
       place == IF isForward THEN start ELSE IF isUnique THEN IdbRank(records, records[end].key, Absent, FALSE) + 1 ELSE end
   IN IF ~isFound THEN 0 ELSE IF count = 1 THEN place
      ELSE IdbSeek(records, slots, operation, records[place].key, IF slots.index = 0 THEN Absent ELSE records[place].primary, count - 1)
+MuxCodecs(mime) ==
+  LET given == MimeParameter(mime, N("codecs"))
+      parts == WebSplitOn(given, 44)
+  IN IF given = Absent THEN <<>> ELSE [i \in DOMAIN parts |-> WebLower(WebStripSpaces(WebSplitOn(parts[i], 46)[1]))] \o <<>>
+MuxWrites(mime, codec) == codec = N("pcm") \/ (codec = N("vp8") /\ mime.type = N("video"))
+MuxIsSupported(units, isDeferred) ==
+  LET mime == MimeParse(units)
+      codecs == MuxCodecs(mime)
+      Count(names) == Len(SelectSeq(codecs, LAMBDA codec : codec \in names))
+      exposed == SelectSeq(codecs, LAMBDA codec : codec \in MuxExposed)
+  IN IF units = <<>> THEN TRUE ELSE IF ~MimeIsValid(units) THEN FALSE ELSE IF mime.type \notin {N("audio"), N("video")} \/ mime.subtype \notin MuxFormats THEN FALSE
+     ELSE IF Count(MuxSounds) > 1 \/ Count(MuxPictures) > 1 \/ (\E i \in DOMAIN exposed : ~MuxWrites(mime, exposed[i])) THEN FALSE ELSE exposed = codecs \/ isDeferred
+MuxEncodes(units) == LET mime == MimeParse(units) IN MuxIsSupported(units, FALSE) /\ (IF mime = Absent THEN FALSE ELSE \A i \in DOMAIN MuxCodecs(mime) : MuxWrites(mime, MuxCodecs(mime)[i]))
+MuxTypeOf(given, hasSound, hasPicture) ==
+  LET mime == MimeParse(given)
+      codecs == MuxCodecs(mime)
+      wanted == (IF hasPicture THEN <<N("vp8")>> ELSE <<>>) \o (IF hasSound THEN <<N("pcm")>> ELSE <<>>)
+      Whole(own) == MimeWrite([own EXCEPT !.parameters = Append(@, [name |-> N("codecs"), value |-> JoinUnits(wanted, <<44>>)])])
+  IN IF given = <<>> THEN Whole([type |-> IF hasPicture THEN N("video") ELSE N("audio"), subtype |-> N("webm"), parameters |-> <<>>])
+     ELSE IF hasPicture /\ mime.type = N("audio") THEN Absent ELSE IF codecs = <<>> THEN Whole(mime)
+     ELSE IF \E i \in DOMAIN wanted : wanted[i] \notin Range(codecs) THEN Absent ELSE given
+MuxNumber(n) == <<n \div 16777216, (n \div 65536) % 256, (n \div 256) % 256, n % 256>>
+MuxElement(id, bytes) == LET size == MuxNumber(Len(bytes)) IN id \o <<16 + size[1], size[2], size[3], size[4]>> \o bytes
+MuxTrack(s, lane) ==
+  LET own == O(s, lane.track).slots
+      image == O(s, own.source).slots.image
+      sides == IF lane.sides # Absent THEN lane.sides ELSE IF "width" \in DOMAIN own.settings THEN <<own.settings["width"].value.i, own.settings["height"].value.i>> ELSE IF image = Absent THEN <<1, 1>> ELSE <<image.width, image.height>>
+      sound == MuxElement(<<181>>, Reverse(FloatBytes(MuxRate(s, lane.track), FloatFormat("float64")))) \o MuxElement(<<159>>, <<MuxWidth(s, lane.track)>>) \o MuxElement(<<98, 100>>, <<32>>)
+      picture == MuxElement(<<176>>, MuxNumber(sides[1])) \o MuxElement(<<186>>, MuxNumber(sides[2]))
+  IN MuxElement(<<174>>, MuxElement(<<215>>, <<lane.number>>) \o MuxElement(<<115, 197>>, <<lane.number>>) \o MuxElement(<<131>>, <<IF lane.isSound THEN 2 ELSE 1>>) \o MuxElement(<<156>>, <<0>>)
+       \o MuxElement(<<34, 181, 156>>, N("und")) \o MuxElement(<<134>>, IF lane.isSound THEN N("A_PCM/FLOAT/IEEE") ELSE N("V_VP8")) \o (IF lane.isSound THEN MuxElement(<<225>>, sound) ELSE MuxElement(<<224>>, picture)))
+MuxHead(s, slots) ==
+  LET name == IF MimeParse(slots.shown).subtype = N("webm") THEN N("webm") ELSE N("matroska")
+      kinds == MuxElement(<<66, 134>>, <<1>>) \o MuxElement(<<66, 247>>, <<1>>) \o MuxElement(<<66, 242>>, <<4>>) \o MuxElement(<<66, 243>>, <<8>>) \o MuxElement(<<66, 130>>, name) \o MuxElement(<<66, 135>>, <<4>>) \o MuxElement(<<66, 133>>, <<2>>)
+      info == MuxElement(<<42, 215, 177>>, MuxNumber(1000000)) \o MuxElement(<<77, 128>>, N("tla-ts")) \o MuxElement(<<87, 65>>, N("tla-ts"))
+      tracks == FoldLeftSeq([i \in DOMAIN slots.lanes |-> MuxTrack(s, slots.lanes[i])] \o <<>>)
+  \* The size of the segment isn't known while it's recorded.
+  IN MuxElement(<<26, 69, 223, 163>>, kinds) \o <<24, 83, 128, 103, 1, 255, 255, 255, 255, 255, 255, 255>> \o MuxElement(<<21, 73, 169, 102>>, info) \o MuxElement(<<22, 84, 174, 107>>, tracks)
+MuxMerged(lists, acc) ==
+  LET live == SelectSeq(lists, LAMBDA list : list # <<>>)
+      first == WebFold(LAMBDA best, i : IF live[i][1].at < live[best][1].at THEN i ELSE best, 1, [i \in DOMAIN live |-> i])
+  IN IF live = <<>> \/ Len(acc) < 0 THEN acc ELSE MuxMerged([live EXCEPT ![first] = Tail(@)], Append(acc, live[first][1]))
+MuxClusters(chunks, acc) ==
+  LET start == chunks[1].at
+      end == WebFold(LAMBDA got, i : IF got = i - 1 /\ chunks[i].at - start <= 30000 THEN i ELSE got, 0, [i \in DOMAIN chunks |-> i])
+      Block(chunk) == MuxElement(<<163>>, <<128 + chunk.number, (chunk.at - start) \div 256, (chunk.at - start) % 256, IF chunk.isKey THEN 128 ELSE 0>> \o chunk.bytes)
+      cluster == MuxElement(<<31, 67, 182, 117>>, MuxElement(<<231>>, MuxNumber(start)) \o FoldLeftSeq([i \in 1..end |-> Block(chunks[i])] \o <<>>))
+  IN IF chunks = <<>> THEN acc ELSE MuxClusters(WebFrom(chunks, end + 1), acc \o cluster)
+MuxTime(s, this) == LET slots == Slots(s, this) IN IF slots.state = SV("paused") THEN slots.began ELSE WebState(s).time - slots.began
+MuxGathers(slots) == slots.state = SV("recording") /\ ~slots.isCut
+MuxLane(s, this, track) == LET lanes == Slots(s, this).lanes IN CHOOSE i \in DOMAIN lanes : lanes[i].track = track
+MuxPut(s, this, i, fields) == LET lanes == Slots(s, this).lanes IN SetSlots(s, this, [lanes |-> [lanes EXCEPT ![i] = fields @@ @]])
+MuxTask(s, this, op, delay, fields) == WebAddTimer(s, delay, fields @@ [kind |-> "capture", step |-> "mux", op |-> op, recorder |-> this, run |-> Slots(s, this).run]).s
+MuxHasten(s, this) == IF Slots(s, this).isDue THEN MuxTask(SetSlots(s, this, [isDue |-> FALSE]), this, "begin", PosZero, [lane |-> 0]) ELSE s
+MuxFilm(s, this, i, frame) ==
+  LET slots == Slots(s, this)
+      lane == slots.lanes[i]
+      width == frame.box[3]
+      height == frame.box[4]
+      now == MuxTime(s, this)
+      isSame == lane.resource = frame.resource /\ lane.sides = <<width, height>>
+      planes == IF isSame THEN lane.planes ELSE VpFitted(CoderPicture(frame).planes, width, height)
+      isLate == CASE slots.gap # Absent -> ~NumLess(NumFromInt(now - lane.keyed), slots.gap) [] slots.many # Absent -> ~NumLess(NumFromInt(lane.since), slots.many) [] OTHER -> lane.since >= 100
+      isKey == lane.last = Absent \/ lane.sides # <<width, height>> \/ isLate
+      coded == VpEncode(IF isKey THEN Absent ELSE lane.last, [width |-> width, height |-> height, quantizer |-> lane.coder, frame |-> planes, isKept |-> TRUE])
+      pictures == Len(SelectSeq(slots.lanes, LAMBDA one : ~one.isSound))
+      config == ("bitrate" :> Num(NumDivide(slots.videoBitsPerSecond.value, NumFromInt(pictures)))) @@ ("framerate" :> IntV(30))
+  IN IF ~MuxGathers(slots) THEN s ELSE IF frame.turn # 0 \/ frame.isFlipped THEN WebStopWhere("a recording of a turned frame")
+     ELSE MuxPut(s, this, i, [last |-> coded.frame, planes |-> planes, resource |-> frame.resource, sides |-> <<width, height>>, coder |-> CoderNextQuantizer(config, lane.coder, Len(coded.bytes)), keyed |-> IF isKey THEN now ELSE lane.keyed,
+                              since |-> IF isKey THEN 1 ELSE lane.since + 1, chunks |-> Append(lane.chunks, [at |-> now, number |-> lane.number, isKey |-> isKey, bytes |-> coded.bytes])])
+MuxShoot(s, this, i) ==
+  LET track == Slots(s, this).lanes[i].track IN
+  IF ~O(s, track).slots.isLive \/ O(s, O(s, track).slots.source).slots.image = Absent THEN s ELSE MuxFilm(s, this, i, FeedShot(s, track))
+MuxIsTimed(s, track) == O(s, O(s, track).slots.source).slots.kind \notin {"canvas", "generator"}
+MuxOf(s, track, name, default) == LET fixed == O(s, O(s, track).slots.source).slots.fixed IN IF name \in DOMAIN fixed THEN fixed[name].value ELSE default
+MuxRate(s, track) == MuxOf(s, track, "sampleRate", NumFromInt(48000))
+MuxWidth(s, track) == IF "channelCount" \in DOMAIN O(s, track).slots.settings THEN O(s, track).slots.settings["channelCount"].value.i ELSE NumToInt(MuxOf(s, track, "channelCount", OneNum))
+MuxHeard(memory, quantum, start, count, width) ==
+  LET Floor(at) == IF at >= 0 THEN at \div quantum ELSE -((quantum - 1 - at) \div quantum)
+      first == Floor(start)
+      Piece(i) == LET at == first + i - 1 - memory.first \div quantum + 1 IN WaveMixed(IF at \in DOMAIN memory.blocks THEN memory.blocks[at] ELSE <<Empty>>, width, TRUE)
+      pieces == [i \in 1..(Floor(start + count - 1) - first + 1) |-> Piece(i)] \o <<>>
+  IN [k \in 1..width |-> SubSeq(WaveJoined(pieces, k, quantum), start - first * quantum + 1, start - first * quantum + count)] \o <<>>
+MuxWoven(channels) == LET width == Len(channels) IN WaveBytes([i \in 1..(width * Len(channels[1])) |-> channels[((i - 1) % width) + 1][(i - 1) \div width + 1]] \o <<>>)
+MuxHear(s, this, i) ==
+  LET slots == Slots(s, this)
+      lane == slots.lanes[i]
+      own == O(s, lane.track).slots
+      kind == O(s, own.source).slots.kind
+      rate == MuxRate(s, lane.track)
+      width == MuxWidth(s, lane.track)
+      due == NumToInt(MathFloor(NumDivide(NumMul(NumFromInt(MuxTime(s, this)), rate), NumFromInt(1000))))
+      count == due - lane.count
+      writer == AudioWriter(s, lane.track)
+      context == O(s, writer).slots.context
+      isAwake == IF writer = Absent THEN FALSE ELSE O(s, context).slots.since # Absent
+      s1 == IF ~isAwake THEN s ELSE IF O(s, context).slots.isRendering THEN s ELSE AudioCatchUp(s, context)
+      from == O(s1, context).slots
+      quantum == from.quantum
+      memory == O(s1, writer).slots.memory
+      \* A node's samples are two quanta late, as for the others who hear it.
+      start == from.base + NumToInt(MathFloor(NumDivide(NumMul(NumFromInt(slots.began - from.since), rate), NumFromInt(1000)))) + lane.count - 2 * quantum
+      isSilent == ~isAwake \/ (IF isAwake THEN memory = Absent ELSE TRUE)
+      bytes == IF isSilent THEN Repeat(0, 4 * width * count) \o <<>> ELSE MuxWoven(MuxHeard(memory, quantum, start, count, width))
+      step == NumToInt(rate) \div 10
+      Chunk(k) == [at |-> NumToInt(MathFloor(NumDivide(NumMul(NumFromInt(lane.count + (k - 1) * step), NumFromInt(1000)), rate))), number |-> lane.number, isKey |-> TRUE, bytes |-> FetchAt(bytes, 4 * width * (k - 1) * step + 1, 4 * width * step)]
+  IN IF ~MuxGathers(slots) \/ count <= 0 \/ ~own.isLive THEN s ELSE IF CaptureFlows(own) /\ kind \in {"element", "screen"} THEN WebStopWhere("a recording of the sound of a media file or a tab")
+     ELSE MuxPut(s1, this, i, [count |-> due, chunks |-> lane.chunks \o [k \in 1..((count + step - 1) \div step) |-> Chunk(k)]])
+MuxHearAll(s, this) == WebFold(LAMBDA t, i : IF Slots(t, this).lanes[i].isSound THEN MuxHear(t, this, i) ELSE t, s, [i \in DOMAIN Slots(s, this).lanes |-> i])
+MuxBefore(s, track) == WebFold(LAMBDA t, sink : IF WebIs(t, sink, "MediaRecorder") THEN MuxHearAll(t, sink) ELSE t, s, O(s, track).slots.sinks)
+MuxAfter(s, track) ==
+  WebFold(LAMBDA t, sink : IF WebIs(t, sink, "MediaRecorder") /\ O(s, track).slots.kind = "video" THEN MuxShoot(t, sink, MuxLane(t, sink, track)) ELSE t, s, O(s, track).slots.sinks)
+MuxTake(s, this) ==
+  LET s1 == MuxHearAll(s, this)
+      slots == Slots(s1, this)
+      chunks == MuxMerged([i \in DOMAIN slots.lanes |-> slots.lanes[i].chunks] \o <<>>, <<>>)
+      bytes == IF chunks = <<>> THEN <<>> ELSE (IF slots.isHeaded THEN <<>> ELSE MuxHead(s1, slots)) \o MuxClusters(chunks, <<>>)
+      at == IF chunks = <<>> THEN MuxTime(s1, this) ELSE chunks[1].at
+      first == IF slots.first = Absent THEN at ELSE slots.first
+  IN [s |-> SetSlots(s1, this, [isHeaded |-> slots.isHeaded \/ chunks # <<>>, first |-> first, lanes |-> [i \in DOMAIN slots.lanes |-> [slots.lanes[i] EXCEPT !.chunks = <<>>]] \o <<>>]), bytes |-> bytes, at |-> at - first, type |-> slots.shown]
+MuxGive(s, this, taken) ==
+  LET blob == BlobMake(s, taken.bytes, taken.type)
+      plain == [name \in {"bubbles", "cancelable", "composed"} |-> False]
+  IN WebFireWith(blob.s, this, "BlobEvent", N("dataavailable"), [data |-> blob.v, timecode |-> IntV(taken.at)] @@ plain).s
+MuxFinish(s, this, taken, name) ==
+  LET error == WebException(s, name, IF name = "NotSupportedError" THEN N("The recorder doesn't support this type.") ELSE N("The tracks of the stream changed."))
+      s1 == IF name = "" THEN s ELSE WebFireWith(error.s, this, "ErrorEvent", N("error"), [error |-> error.v, message |-> Str(IF name = "NotSupportedError" THEN N("The recorder doesn't support this type.") ELSE N("The tracks of the stream changed."))]).s
+      IsHere(t) == ~WebPageAt(t, WebHomeOf(t, this)).isClosed
+      s2 == IF taken = Absent \/ ~IsHere(s1) THEN s1 ELSE MuxGive(s1, this, taken)
+  IN IF IsHere(s2) THEN WebFire(s2, this, N("stop")).s ELSE s2
+MuxSplit(total) == LET sound == WaveLimit(MathFloor(NumDivide(total, NumFromInt(10))), NumFromInt(6000), NumFromInt(128000)) IN [videoBitsPerSecond |-> Num(MathMax2(NumSub(total, sound), NumFromInt(10000))), audioBitsPerSecond |-> Num(sound)]
+MuxShare(total, hasSound, hasPicture) ==
+  IF hasSound /\ hasPicture THEN MuxSplit(total) ELSE IF hasSound THEN [videoBitsPerSecond |-> IntV(0), audioBitsPerSecond |-> Num(total)] ELSE [videoBitsPerSecond |-> Num(total), audioBitsPerSecond |-> IntV(0)]
+MuxHalt(s, this) ==
+  LET slots == Slots(s, this)
+      s1 == WebFold(LAMBDA t, lane : IF this \in Range(O(t, lane.track).slots.sinks) THEN FeedPart(t, lane.track, this) ELSE t, s, slots.lanes)
+      stream == slots.stream
+      s2 == SetSlots(s1, stream, [recorders |-> SelectSeq(O(s1, stream).slots.recorders, LAMBDA one : one # this)])
+  IN SetSlots(s2, this, [state |-> SV("inactive"), mimeType |-> Str(slots.given), run |-> slots.run + 1, lanes |-> <<>>] @@ (IF slots.total = Absent THEN <<>> ELSE MuxSplit(slots.total)))
+MuxChanged(s, stream) == WebFold(LAMBDA t, this : FeedIn(t, this, LAMBDA u : SetSlots(MuxTask(MuxHasten(MuxHearAll(u, this), this), this, "changed", PosZero, [lane |-> 0]), this, [isCut |-> TRUE])), s, O(s, stream).slots.recorders)
+MuxEnded(s, this) == MuxTask(MuxHasten(s, this), this, "ended", PosZero, [lane |-> 0])
+MuxRunTask(s, task) ==
+  LET this == task.recorder
+      slots == Slots(s, this)
+      isPast == task.run # slots.run
+      taken == MuxTake(s, this)
+      i == task.lane
+      track == slots.lanes[i].track
+      rate == IF "frameRate" \in DOMAIN O(s, track).slots.settings THEN O(s, track).slots.settings["frameRate"].value ELSE NumFromInt(30)
+      Again(t, delay) == MuxTask(t, this, task.op, delay, [lane |-> i])
+      isLive == \E k \in DOMAIN slots.lanes : O(s, slots.lanes[k].track).slots.isLive
+      isEmpty == taken.bytes = <<>>
+      kept == SetSlots(taken.s, this, [first |-> slots.first])
+  IN CASE task.op = "begin" -> WebFire(IF isPast THEN s ELSE SetSlots(s, this, [mimeType |-> Str(slots.shown)]), this, N("start")).s
+       [] task.op \in {"pause", "resume"} -> WebFire(s, this, IF task.op = "pause" THEN N("pause") ELSE N("resume")).s
+       [] task.op = "stop" -> MuxFinish(s, this, task.taken, "")
+       [] isPast -> s
+       [] task.op = "due" -> MuxHasten(s, this)
+       [] task.op = "refuse" -> MuxFinish(MuxHalt(s, this), this, Absent, "NotSupportedError")
+       [] task.op = "changed" -> MuxFinish(MuxHalt(taken.s, this), this, taken, "InvalidModificationError")
+       [] task.op = "ended" -> IF isLive THEN s ELSE MuxFinish(MuxHalt(taken.s, this), this, taken, "")
+       [] task.op = "ask" -> MuxGive(taken.s, this, taken)
+       [] task.op = "slice" -> IF isEmpty THEN Again(kept, slots.slice) ELSE MuxGive(Again(taken.s, slots.slice), this, taken)
+       [] task.op = "hear" -> IF O(s, track).slots.isLive THEN Again(MuxHear(s, this, i), NumFromInt(250)) ELSE s
+       [] OTHER -> IF O(s, track).slots.isLive THEN Again(MuxShoot(s, this, i), MathMax2(OneNum, MathRound(NumDivide(NumFromInt(1000), rate)))) ELSE s
+MediaRecorder_new(s, this, a) ==
+  LET options == a[2]
+      Given(name) == IF name \in DOMAIN options THEN options[name].value ELSE Absent
+      total == Given("bitsPerSecond")
+      Bits(name, default) == IF name \in DOMAIN options THEN options[name] ELSE IntV(default)
+      bits == IF total = Absent THEN [videoBitsPerSecond |-> Bits("videoBitsPerSecond", 2500000), audioBitsPerSecond |-> Bits("audioBitsPerSecond", 128000)] ELSE MuxSplit(total)
+      given == options["mimeType"].value
+  IN IF ~MuxIsSupported(given, TRUE) \/ ~DeviceIsLive(s, WebHomeOf(s, this)) THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(SetSlots(s, this, bits @@ [stream |-> a[1], given |-> given, mimeType |-> Str(given), state |-> SV("inactive"), audioBitrateMode |-> options["audioBitrateMode"], total |-> total, gap |-> Given("videoKeyFrameIntervalDuration"),
+                                        many |-> Given("videoKeyFrameIntervalCount"), run |-> 0, lanes |-> <<>>, shown |-> <<>>, isHeaded |-> FALSE, isCut |-> FALSE, isDue |-> FALSE, slice |-> Absent, first |-> Absent, began |-> 0]), this)
+MediaRecorder_start(s, this, a) ==
+  LET slots == Slots(s, this)
+      stream == slots.stream
+      tracks == SelectSeq(O(s, stream).slots.tracks, LAMBDA track : O(s, track).slots.isLive)
+      Is(kind) == \E i \in DOMAIN tracks : O(s, tracks[i]).slots.kind = kind
+      type == MuxTypeOf(slots.given, Is("audio"), Is("video"))
+      isKnown == MuxIsSupported(slots.given, FALSE)
+      Lane(i) == [track |-> tracks[i], number |-> i, isSound |-> O(s, tracks[i]).slots.kind = "audio", chunks |-> <<>>, count |-> 0, last |-> Absent, planes |-> Absent, resource |-> Absent, sides |-> Absent, coder |-> 24, keyed |-> 0, since |-> 0]
+      begun == SetSlots(s, this, [state |-> SV("recording"), run |-> slots.run + 1, lanes |-> IF isKnown THEN [i \in DOMAIN tracks |-> Lane(i)] \o <<>> ELSE <<>>, shown |-> type, isHeaded |-> FALSE, isCut |-> FALSE, isDue |-> isKnown, first |-> Absent, began |-> WebState(s).time,
+                                  slice |-> IF a[1] = Absent THEN Absent ELSE WaveLimit(a[1].value, NumFromInt(5), NumFromInt(1073741824))] @@ (IF slots.total = Absent THEN <<>> ELSE MuxShare(slots.total, Is("audio"), Is("video"))))
+      Join(t, i) ==
+        LET track == tracks[i]
+            joined == FeedJoin(t, track, this)
+        IN IF O(t, track).slots.kind = "audio" THEN IF O(t, O(t, track).slots.source).slots.kind = "audio" THEN MuxTask(joined, this, "hear", NumFromInt(250), [lane |-> i]) ELSE joined
+           ELSE IF MuxIsTimed(t, track) THEN MuxTask(joined, this, "film", PosZero, [lane |-> i]) ELSE MuxShoot(joined, this, i)
+      Run(t) ==
+        LET s1 == MuxTask(SetSlots(t, stream, [recorders |-> Append(O(t, stream).slots.recorders, this)]), this, "due", NumFromInt(50), [lane |-> 0])
+            s2 == WebFold(Join, s1, [i \in DOMAIN tracks |-> i])
+        IN IF a[1] = Absent THEN s2 ELSE MuxTask(s2, this, "slice", Slots(s2, this).slice, [lane |-> 0])
+  IN IF slots.state # SV("inactive") THEN WebThrow(s, "InvalidStateError") ELSE IF tracks = <<>> \/ (slots.gap # Absent /\ slots.many # Absent) \/ (isKnown /\ type = Absent) THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(FeedIn(begun, this, LAMBDA t : IF isKnown THEN Run(t) ELSE MuxTask(SetSlots(t, stream, [recorders |-> Append(O(t, stream).slots.recorders, this)]), this, "refuse", PosZero, [lane |-> 0])), Undefined)
+MediaRecorder_stop(s, this, a) ==
+  LET taken == MuxTake(s, this) IN
+  IF Slots(s, this).state = SV("inactive") THEN Ok(s, Undefined) ELSE Ok(FeedIn(taken.s, this, LAMBDA t : MuxTask(MuxHalt(MuxHasten(t, this), this), this, "stop", PosZero, [taken |-> [bytes |-> taken.bytes, at |-> taken.at, type |-> taken.type]])), Undefined)
+MuxTurn(s, this, isPaused) ==
+  LET slots == Slots(s, this)
+      state == IF isPaused THEN SV("paused") ELSE SV("recording")
+      \* While it's paused, began holds the time of the recording.
+      s1 == SetSlots(MuxHearAll(s, this), this, [state |-> state, began |-> IF isPaused THEN MuxTime(s, this) ELSE WebState(s).time - slots.began])
+  IN IF slots.state = SV("inactive") THEN WebThrow(s, "InvalidStateError") ELSE IF slots.state = state THEN Ok(s, Undefined) ELSE Ok(FeedIn(s1, this, LAMBDA t : MuxTask(MuxHasten(t, this), this, IF isPaused THEN "pause" ELSE "resume", PosZero, [lane |-> 0])), Undefined)
+MediaRecorder_pause(s, this, a) == MuxTurn(s, this, TRUE)
+MediaRecorder_resume(s, this, a) == MuxTurn(s, this, FALSE)
+MediaRecorder_requestData(s, this, a) == IF Slots(s, this).state = SV("inactive") THEN WebThrow(s, "InvalidStateError") ELSE Ok(FeedIn(s, this, LAMBDA t : MuxTask(MuxHasten(t, this), this, "ask", PosZero, [lane |-> 0])), Undefined)
+MediaRecorder_isTypeSupported(s, this, a) == Ok(s, Bool(MuxIsSupported(a[1].value, FALSE)))
+BlobEvent_get_timecode(s, this) == WebEventGet(s, this, "timecode", Num(NaN))
 PipOf(s, doc) == WebSlotOr(s, doc, "pip", Absent)
 PipMay(s, doc) == LET id == WebPageOf(s, doc) IN IF id = 0 THEN FALSE ELSE PolicyAllows(s, id, N("picture-in-picture"))
 PipExit(s, doc) ==

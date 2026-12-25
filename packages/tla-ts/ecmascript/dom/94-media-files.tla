@@ -34,7 +34,7 @@ ReelElements(bytes, at, end, acc) ==
       next == IF isUnknown /\ id = 524531317 THEN from ELSE to + 1
   IN IF at + 1 > end THEN acc ELSE IF sized > end \/ from > end + 1 THEN acc
      ELSE LET list == Append(acc, [id |-> id, from |-> from, to |-> to]) IN IF Len(list) = 0 THEN acc ELSE ReelElements(bytes, next, end, list)
-ReelWebmCodecs == {N("V_VP8"), N("V_VP9"), N("V_AV1"), N("A_OPUS"), N("A_VORBIS")}
+ReelWebmCodecs == {N("V_VP8"), N("V_VP9"), N("V_AV1"), N("A_OPUS"), N("A_VORBIS"), N("A_PCM/INT/LIT"), N("A_PCM/FLOAT/IEEE")}
 ReelWebmTexts == (N("D_WEBVTT/SUBTITLES") :> N("subtitles")) @@ (N("D_WEBVTT/CAPTIONS") :> N("captions")) @@ (N("D_WEBVTT/DESCRIPTIONS") :> N("descriptions")) @@ (N("D_WEBVTT/METADATA") :> N("metadata"))
 ReelWebm(bytes) ==
   LET Kids(element) == IF element = Absent THEN <<>> ELSE ReelElements(bytes, element.from, element.to, <<>>)

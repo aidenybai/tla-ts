@@ -184,16 +184,16 @@ MediaStreamTrackEvent_get_track(s, this) == WebEventGet(s, this, "track", Null)
 \* Streams (§4.2), with slots id, tracks and players, the media elements that play them.
 CaptureStreamInit(s, this, tracks) ==
   LET id == CaptureUuid(s)
-      s1 == SetSlots(id.s, this, [id |-> id.v, tracks |-> <<>>, players |-> <<>>, listeners |-> <<>>, handlers |-> <<>>])
+      s1 == SetSlots(id.s, this, [id |-> id.v, tracks |-> <<>>, players |-> <<>>, recorders |-> <<>>, listeners |-> <<>>, handlers |-> <<>>])
   IN WebFold(LAMBDA t, track : CaptureJoin(t, this, track), s1, tracks)
 CaptureStream(s, tracks) == LET made == WebAlloc(s, "MediaStream", <<>>) IN [s |-> CaptureStreamInit(made.s, made.v, tracks), v |-> made.v]
 CaptureJoin(s, stream, track) ==
   LET list == O(s, stream).slots.tracks IN
-  IF track \in Range(list) THEN s ELSE CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Append(list, track)]), track, [streams |-> Append(O(s, track).slots.streams, stream)]), stream)
+  IF track \in Range(list) THEN s ELSE MuxChanged(CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Append(list, track)]), track, [streams |-> Append(O(s, track).slots.streams, stream)]), stream), stream)
 CapturePart(s, stream, track) ==
   LET list == O(s, stream).slots.tracks
       Without(items, item) == SelectSeq(items, LAMBDA one : one # item)
-  IN IF track \notin Range(list) THEN s ELSE CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Without(list, track)]), track, [streams |-> Without(O(s, track).slots.streams, stream)]), stream)
+  IN IF track \notin Range(list) THEN s ELSE MuxChanged(CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Without(list, track)]), track, [streams |-> Without(O(s, track).slots.streams, stream)]), stream), stream)
 CaptureTracks(s, stream, type) == SelectSeq(O(s, stream).slots.tracks, LAMBDA track : O(s, track).slots.kind = type)
 CaptureLive(s, stream, type) == SelectSeq(CaptureTracks(s, stream, type), LAMBDA track : O(s, track).slots.isLive)
 CaptureIsActive(s, stream) == LET list == O(s, stream).slots.tracks IN \E i \in DOMAIN list : O(s, list[i]).slots.isLive
@@ -251,5 +251,6 @@ CaptureRunTask(s, task) ==
     [] task.step = "read" -> FeedRead(s, task.feed)
     [] task.step = "settle" -> FeedSettled(s, task.generator)
     [] task.step = "grab" -> FeedGrabbed(s, task)
+    [] task.step = "mux" -> MuxRunTask(s, task)
     [] task.step = "photo" -> FeedTold(s, task)
     [] task.step = "frame" -> WebFold(LAMBDA t, track : CaptureTold(t, track), s, O(s, task.source).slots.tracks)

@@ -10,7 +10,8 @@ CapturePassed(s, track) ==
       Kept(count) == IF slots.kind = "audio" THEN count ELSE NumToInt(MathFloor(NumDivide(NumMul(NumFromInt(count), slots.settings["frameRate"].value), NumFromInt(30))))
   IN IF kind \notin {"camera", "microphone", "screen"} \/ ~CaptureFlows(slots) THEN slots.passed ELSE <<slots.passed[1] + Kept(now) - Kept(slots.mark), slots.passed[2] + now - slots.mark>>
 \* Changes the slots of a track that the flow of its frames depends on.
-CaptureChange(s, track, fields) == SetSlots(s, track, [passed |-> CapturePassed(s, track), mark |-> CaptureCount(s, O(s, O(s, track).slots.source).slots.kind)] @@ fields)
+CaptureChange(s, track, fields) ==
+  LET s1 == MuxBefore(s, track) IN MuxAfter(SetSlots(s1, track, [passed |-> CapturePassed(s1, track), mark |-> CaptureCount(s1, O(s1, O(s1, track).slots.source).slots.kind)] @@ fields), track)
 MediaStreamTrack_get_stats(s, this) ==
   LET kind == O(s, O(s, this).slots.source).slots.kind
       slots == [track |-> this, isTold |-> FALSE, told |-> <<0, 0>>, isolation |-> Null]

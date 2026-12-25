@@ -1792,22 +1792,8 @@
   },
   "mediastream-recording": {
     "members": 22,
-    "implemented": 9,
-    "missing": [
-      "MediaRecorder.constructor",
-      "MediaRecorder.stream",
-      "MediaRecorder.mimeType",
-      "MediaRecorder.state",
-      "MediaRecorder.videoBitsPerSecond",
-      "MediaRecorder.audioBitsPerSecond",
-      "MediaRecorder.audioBitrateMode",
-      "MediaRecorder.start",
-      "MediaRecorder.stop",
-      "MediaRecorder.pause",
-      "MediaRecorder.resume",
-      "MediaRecorder.requestData",
-      "MediaRecorder.isTypeSupported"
-    ],
+    "implemented": 22,
+    "missing": [],
     "unreachable": []
   },
   "model-element": {

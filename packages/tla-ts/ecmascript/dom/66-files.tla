@@ -35,6 +35,11 @@ MimeParse(text) ==
       subtype == MimeTrimEnd(SubSeq(units, slash + 1, semicolon - 1))
   IN IF ~MimeIsToken(type) \/ slash > Len(units) \/ ~MimeIsToken(subtype) THEN Absent
      ELSE [type |-> WebLower(type), subtype |-> WebLower(subtype), parameters |-> MimeParameters(units, semicolon, <<>>)]
+\* Whether a text is a valid MIME type string, whose semicolons all come before a parameter.
+MimeIsValid(text) ==
+  LET mime == MimeParse(text)
+      Count(units) == Len(SelectSeq(units, LAMBDA c : c = 59))
+  IN IF mime = Absent THEN FALSE ELSE Count(text) = Len(mime.parameters) + Count(ConcatMap(mime.parameters, LAMBDA x : x.value))
 MimeParameter(mime, name) ==
   LET found == SelectSeq(mime.parameters, LAMBDA x : x.name = name) IN IF mime = Absent \/ found = <<>> THEN Absent ELSE found[1].value
 MimeWrite(mime) ==
