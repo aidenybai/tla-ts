@@ -805,7 +805,8 @@ const isSetType = (checker: ts.TypeChecker, type: ts.Type) =>
 const isMapType = (checker: ts.TypeChecker, type: ts.Type) =>
   isGlobalType(checker, getCollectionType(checker, type), ["Map", "ReadonlyMap"]);
 
-const isLocation = (value: object) => !("kind" in value) && ("line" in value || "start" in value);
+export const isLocation = (value: object) =>
+  !("kind" in value) && ("line" in value || "start" in value);
 
 const addBoundNames = (value: unknown, bound: Map<string, number>) => {
   if (typeof value !== "object" || value === null) return;
