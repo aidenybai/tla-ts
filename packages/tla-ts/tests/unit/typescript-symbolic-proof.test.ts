@@ -1370,14 +1370,49 @@ export const isSmall = () => second.size < 2;
       "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
     ],
     [
-      "a function that a step makes in the state",
+      "two functions in two variables that share a local",
+      `let bump = () => 0;
+let read = () => 0;
+export const make = () => {
+  let count = 0;
+  bump = () => {
+    if (count < 2) count += 1;
+    return count;
+  };
+  read = () => count;
+};
+export const step = () => {
+  bump();
+};
+export const isEmpty = () => read() === 0;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "an object of the state that a function also reads",
+      `let box = { size: 0 };
+let read = () => 0;
+export const make = () => {
+  const made = { size: 0 };
+  box = made;
+  read = () => made.size;
+};
+export const grow = () => {
+  box.size = 1;
+};
+export const isEmpty = () => read() === 0;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "a function of the state that reads its arguments object",
       `let read = () => 0;
-export const step = (value: 1 | 2) => {
-  read = () => value;
+export const step = function () {
+  read = () => arguments.length;
 };
 export const isRead = () => read() >= 0;
 `,
-      "a function that a step makes in the state",
+      "arguments or new.target in a function that a step makes in the state",
     ],
     [
       "text that depends on a free parameter",

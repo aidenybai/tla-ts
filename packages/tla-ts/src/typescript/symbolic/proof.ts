@@ -657,7 +657,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
       for (const object of changed.objects.keys()) {
         if (isWhole(object)) {
-          snapshots.listContents(object, held.whole);
+          snapshots.listObjects(object, held.whole);
           continue;
         }
         for (const [key, property] of object.properties) {
@@ -667,7 +667,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         }
       }
       for (const object of held.whole) {
-        if (object.term !== undefined) heap.listRecord(object.term);
+        if (object instanceof JsObject && object.term !== undefined) heap.listRecord(object.term);
       }
       const whole = new Set(held.whole);
       if (whole.size < held.whole.length || held.records.some((record) => whole.has(record))) {

@@ -104,6 +104,7 @@ describe.concurrent("npm packages", () => {
     ["semver-releases.ts", 22],
     ["superjson-map.ts", 22],
     ["uuid-ids.ts", 76],
+    ["valibot-limit.ts", 22],
     ["zod-order.ts", 30],
     ["zustand-ledger.ts", 58],
     ["zustand-stores.ts", 59],
