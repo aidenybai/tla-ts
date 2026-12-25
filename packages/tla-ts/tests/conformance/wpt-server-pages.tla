@@ -310,5 +310,13 @@ ServerPages(request, store, q, path) ==
               N("<!doctype html>") \o (IF url = <<>> THEN N("Not refreshing") ELSE N("Refreshing to ") \o url))
        [] path = N("/common/security-features/scope/document.py") -> SecurityScope(request, store, q)
        [] path = N("/common/security-features/scope/worker.py") -> SecurityWorker(request, store, q)
+       [] path = N("/worklets/resources/credentials.py") ->
+            ServerReply(store, IF ServerCookie(request, N("cookieName")) = ServerFirst(q, N("value"), Absent) THEN 200 ELSE 404, ServerScript \o ServerOpen(request), <<>>)
+       [] path = N("/worklets/resources/set-cookie.py") ->
+            ServerReply(store, 200, <<<<N("Set-Cookie"), ServerFirst(q, N("name"), <<>>) \o <<61>> \o ServerFirst(q, N("value"), <<>>)>>>> \o ServerOpen(request), <<>>)
+       [] path = N("/worklets/resources/referrer-checker.py") ->
+            LET hasPolicy == ServerFirst(q, N("referrer_policy"), <<>>) \in {N("no-referrer"), N("origin"), N("same-origin")}
+                visitedFrom == WebSplitOn(ServerHeader(request, N("referer"), <<>>), 63)[1]
+            IN ServerReply(store, IF hasPolicy /\ visitedFrom = ServerFirst(q, N("expected_referrer"), <<>>) THEN 200 ELSE 404, ServerScript \o ServerStar, <<>>)
        [] FetchStarts(path, N("/common/security-features/subresource/")) -> SecurityAnswer(request, store, q, WebFrom(path, 39))
        [] OTHER -> [response |-> Absent, store |-> store]

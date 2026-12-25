@@ -340,7 +340,10 @@ WebReport(s, v) ==
 WebReportFields(s, v, fields) ==
   LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)]) IN
   IF WebState(s).isReporting THEN Keep(s) ELSE
-     LET fired == WebFireWith(SetWebState(s, [isReporting |-> TRUE]), Intrinsic(s, "GlobalObject"), "ErrorEvent", N("error"), [cancelable |-> True] @@ fields)
+     LET global == Intrinsic(s, "GlobalObject")
+         begun == SetWebState(s, [isReporting |-> TRUE])
+         \* A worklet's global scope isn't an event target.
+         fired == IF WebIs(s, global, "EventTarget") THEN WebFireWith(begun, global, "ErrorEvent", N("error"), [cancelable |-> True] @@ fields) ELSE Ok(begun, True)
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
      IN IF Val(fired) # True THEN s1 ELSE IF WebPage(s1).worker = Absent THEN Keep(s1) ELSE IF WebPage(s1).worker.object = Null THEN Keep(s1) ELSE WebFailWorker(s1, v, fields)
 WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s

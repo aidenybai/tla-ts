@@ -642,7 +642,7 @@ WebStyleIsQuirky(s, this) ==
 WebStyleOf(s, this) ==
   LET slots == O(s, this).slots
       text == WebAttrOrAbsent(s, slots.element, N("style"))
-  IN IF "rule" \in DOMAIN slots THEN O(s, slots.rule).slots.block ELSE IF text = Absent THEN <<>> ELSE CssInlineBlock(s, slots.element, text)
+  IN IF "styles" \in DOMAIN slots THEN slots.styles ELSE IF "rule" \in DOMAIN slots THEN O(s, slots.rule).slots.block ELSE IF text = Absent THEN <<>> ELSE CssInlineBlock(s, slots.element, text)
 WebStyleUpdate(s, this, block) ==
   LET slots == O(s, this).slots
       kind == O(s, slots.rule).slots.k

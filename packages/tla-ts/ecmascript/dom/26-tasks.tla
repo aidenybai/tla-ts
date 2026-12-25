@@ -160,7 +160,7 @@ WebRunFrameTask(s) ==
       ran == MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))
       s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF isWatching THEN ViewObserved(ran) ELSE ran))))
       s2 == MotionShownNow(s1)
-      s3 == EmbedWatched(s2)
+      s3 == PaintsRun(EmbedWatched(s2))
   IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 
 \* Waits with a page's load until the next task that isn't such a wait, if there is one.
@@ -288,7 +288,7 @@ WebRunTasksFrom(s, mark) ==
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
-         next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
+         next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).painters # <<>> \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
          rest == SetWebState(next, [nesting |-> 0])
      IN WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the

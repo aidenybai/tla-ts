@@ -693,9 +693,8 @@
   },
   "css-animation-worklet": {
     "members": 8,
-    "implemented": 0,
+    "implemented": 1,
     "missing": [
-      "CSS.animationWorklet",
       "AnimationWorkletGlobalScope.registerAnimator",
       "WorkletAnimationEffect.getTiming",
       "WorkletAnimationEffect.getComputedTiming",
@@ -802,9 +801,8 @@
   },
   "css-layout-api": {
     "members": 35,
-    "implemented": 0,
+    "implemented": 1,
     "missing": [
-      "CSS.layoutWorklet",
       "LayoutWorkletGlobalScope.registerLayout",
       "LayoutChild.styleMap",
       "LayoutChild.intrinsicSizes",
@@ -879,14 +877,8 @@
   },
   "css-paint-api": {
     "members": 5,
-    "implemented": 0,
-    "missing": [
-      "CSS.paintWorklet",
-      "PaintWorkletGlobalScope.registerPaint",
-      "PaintWorkletGlobalScope.devicePixelRatio",
-      "PaintSize.width",
-      "PaintSize.height"
-    ],
+    "implemented": 5,
+    "missing": [],
     "unreachable": []
   },
   "css-parser-api": {
@@ -1443,7 +1435,7 @@
   },
   "html": {
     "members": 1476,
-    "implemented": 1443,
+    "implemented": 1444,
     "missing": [
       "HTMLAllCollection.length",
       "HTMLAllCollection.getter",
@@ -1473,7 +1465,6 @@
       "MimeType.description",
       "MimeType.suffixes",
       "MimeType.enabledPlugin",
-      "Worklet.addModule",
       "HTMLMarqueeElement.loop",
       "HTMLMarqueeElement.start",
       "HTMLMarqueeElement.stop",

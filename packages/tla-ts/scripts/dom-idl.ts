@@ -71,7 +71,16 @@ const EXCLUDED_ATTRIBUTES = new Set(["CrossOriginIsolated", "IsolatedContext"]);
 const getAttribute = (attributes: readonly ExtendedAttribute[], name: string) =>
   attributes.find((attribute) => attribute.name === name);
 
-const SCOPES = ["Window", "DedicatedWorker", "SharedWorker", "ServiceWorker"];
+const SCOPE_GROUPS = new Map([
+  ["Window", "Window"],
+  ["DedicatedWorker", "Worker"],
+  ["SharedWorker", "Worker"],
+  ["ServiceWorker", "Worker"],
+  ["PaintWorklet", "Worklet"],
+  ["LayoutWorklet", "Worklet"],
+  ["AnimationWorklet", "Worklet"],
+]);
+const SCOPES = [...SCOPE_GROUPS.keys()];
 
 const getScopes = (attributes: readonly ExtendedAttribute[]) => {
   const exposed = getAttribute(attributes, "Exposed")?.rhs;
@@ -83,7 +92,7 @@ const getScopes = (attributes: readonly ExtendedAttribute[]) => {
         ? exposed.value.map((entry) => entry.value)
         : [];
   return SCOPES.filter(
-    (scope) => names.includes(scope) || (scope !== "Window" && names.includes("Worker")),
+    (scope) => names.includes(scope) || names.includes(SCOPE_GROUPS.get(scope) ?? scope),
   );
 };
 

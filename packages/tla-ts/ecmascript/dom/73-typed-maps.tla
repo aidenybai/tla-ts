@@ -84,21 +84,25 @@ CSSStyleValue_parseAll(s, this, a) ==
 ElementCSSInlineStyle_get_attributeStyleMap(s, this) == WebSame(s, this, "styleMap", "StylePropertyMap", [element |-> this])
 CSSStyleRule_get_styleMap(s, this) == WebSame(s, this, "styleMap", "StylePropertyMap", [rule |-> this])
 Element_computedStyleMap(s, this, a) == WebSame(s, this, "computedMap", "StylePropertyMapReadOnly", [computed |-> [node |-> this, pseudo |-> <<>>]])
-\* The text that a map has for a property, or Absent.
+\* The text of a target's computed value of a property, or Absent.
+TypedComputed(s, cx, target, name) ==
+  LET registered == CssRegistration(cx, name)
+      isRaw == WebIsCustomStyle(name) /\ (IF registered = Absent THEN TRUE ELSE registered.node = Empty)
+      value == IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name)
+               ELSE IF WebHasLonghands(name) THEN WebStyleShort(CssBlockOfAll(name, LAMBDA longhand : CssComputed(s, cx, target, longhand)), name) ELSE CssComputed(s, cx, target, name)
+  IN [s |-> s, v |-> value, isRaw |-> isRaw]
+\* The text that a map has for a property, or Absent. A paint callback's map has its values in the slot styles.
 TypedHeld(s, this, name) ==
   LET target == O(s, this).slots.computed
       ready == CssReady(s, target.node)
-      custom == CssCustomText(ready.s, ready.cx, target, name)
-      registered == CssRegistration(ready.cx, name)
-      isRaw == WebIsCustomStyle(name) /\ (IF registered = Absent THEN TRUE ELSE registered.node = Empty)
       block == WebStyleOf(s, this)
       one == WebStyleFind(block, name)
       text == IF WebHasLonghands(name) THEN WebStyleShort(block, name) ELSE IF one.typed # Absent THEN one.typed ELSE one.value
-      Held(t, value, isBare) == [s |-> t, v |-> value, isRaw |-> isBare]
-  IN IF ~WebIsComputed(s, this) THEN IF ~WebHasLonghands(name) /\ one = Absent THEN Held(s, Absent, FALSE) ELSE IF text = <<>> /\ ~WebIsCustomStyle(name) THEN TypedPending(s, one, name) ELSE Held(s, text, WebIsCustomStyle(name))
-     ELSE IF ~CssHasStyle(s, target) THEN Held(s, Absent, FALSE)
-     ELSE IF WebIsCustomStyle(name) THEN Held(ready.s, custom, isRaw)
-     ELSE IF WebHasLonghands(name) THEN Held(ready.s, WebStyleShort(CssBlockOfAll(name, LAMBDA longhand : CssComputed(ready.s, ready.cx, target, longhand)), name), FALSE) ELSE Held(ready.s, CssComputed(ready.s, ready.cx, target, name), FALSE)
+      Held(value, isBare) == [s |-> s, v |-> value, isRaw |-> isBare]
+      given == SelectSeq(block, LAMBDA entry : entry.name = name)
+  IN IF "styles" \in DOMAIN O(s, this).slots THEN IF given = <<>> THEN Held(Absent, FALSE) ELSE Held(given[1].value, given[1].isRaw)
+     ELSE IF ~WebIsComputed(s, this) THEN IF ~WebHasLonghands(name) /\ one = Absent THEN Held(Absent, FALSE) ELSE IF text = <<>> /\ ~WebIsCustomStyle(name) THEN TypedPending(s, one, name) ELSE Held(text, WebIsCustomStyle(name))
+     ELSE IF ~CssHasStyle(s, target) THEN Held(Absent, FALSE) ELSE TypedComputed(ready.s, ready.cx, target, name)
 \* A longhand that waits for the substitutions of its shorthand has only an empty value.
 TypedPending(s, one, name) == [s |-> s, v |-> IF WebHasLonghands(name) THEN Absent ELSE <<>>, isRaw |-> TRUE]
 TypedGet(s, this, name) ==

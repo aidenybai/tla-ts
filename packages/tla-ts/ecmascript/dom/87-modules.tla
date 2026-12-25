@@ -284,7 +284,8 @@ WebImportCall(s, ctx, file, phase, specifier, options) ==
       isNew == <<WebWriteUrl(Val(url)), type>> \notin DOMAIN WebPage(url.s).modules
       wait == got.ready - WebState(s).time
       s1 == IF ~isNew /\ wait <= 0 THEN ScriptImported(got.s, task) ELSE WebAddTimer(got.s, NumFromInt(IF wait > 0 THEN wait ELSE 0), task).s
-  IN IF IsAbrupt(attributes) THEN RejectWith(attributes, Val(cap)) ELSE IF IsAbrupt(url) THEN RejectWith(url, Val(cap)) ELSE Ok(s1, Val(cap).promise)
+      isBarred == IF WebPage(s).worker = Absent THEN FALSE ELSE WebPage(s).worker.kind \notin {"DedicatedWorker", "SharedWorker"}
+  IN IF IsAbrupt(attributes) THEN RejectWith(attributes, Val(cap)) ELSE IF isBarred THEN RejectWith(ThrowTypeError(attributes.s), Val(cap)) ELSE IF IsAbrupt(url) THEN RejectWith(url, Val(cap)) ELSE Ok(s1, Val(cap).promise)
 ScriptImported(s, task) ==
   LET error == IF task.entry = Absent THEN ThrowTypeError(s) ELSE ThrowValue(s, task.entry.error)
       loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> WebState(s).time, loadTo |-> N("script")]), task.entry.m)

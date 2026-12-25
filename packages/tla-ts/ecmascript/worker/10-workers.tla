@@ -161,6 +161,8 @@ WorkerRunTask(s, task) ==
       fired == WebFireWith(s, task.object, "ErrorEvent", N("error"), [cancelable |-> True] @@ task.fields)
   IN CASE task.kind = "serve" -> ServeRunTask(s, task)
        [] task.step = "run" -> WorkerRun(s, task)
+       [] task.step = "add" -> WorkerWithBlob(s, task, LAMBDA t : [s |-> WorkletAdd(t, task)]).s
+       [] task.step = "added" -> WorkletAdded(s, task)
        [] task.step = "connect" -> WebFireWith(port.s, Intrinsic(s, "GlobalObject"), "MessageEvent", N("connect"), [data |-> EmptyStr, ports |-> <<port.v>>, source |-> port.v]).s
        [] task.step = "error" -> IF Val(fired) = True THEN WebReportFields(fired.s, task.value, task.fields) ELSE fired.s
        [] task.step = "share" -> WorkerWithBlob(s, task, LAMBDA t : [s |-> WorkerShare(t, task)]).s

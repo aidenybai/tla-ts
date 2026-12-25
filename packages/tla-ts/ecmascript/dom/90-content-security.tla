@@ -98,7 +98,7 @@ CspDirectiveOf(destination) ==
   CASE destination = N("manifest") -> N("manifest-src") [] destination \in {N("object"), N("embed")} -> N("object-src")
     [] destination \in {N("frame"), N("iframe")} -> N("frame-src") [] destination \in {N("audio"), N("track"), N("video")} -> N("media-src")
     [] destination = N("font") -> N("font-src") [] destination = N("image") -> N("img-src") [] destination = N("style") -> N("style-src-elem")
-    [] destination \in {N("script"), N("xslt"), N("audioworklet"), N("paintworklet")} -> N("script-src-elem")
+    [] destination \in {N("script"), N("xslt"), N("animationworklet"), N("audioworklet"), N("layoutworklet"), N("paintworklet")} -> N("script-src-elem")
     [] destination \in {N("serviceworker"), N("sharedworker"), N("worker")} -> N("worker-src")
     [] destination \in {N("report"), N("document")} -> Absent [] OTHER -> N("connect-src")
 CspFallbacks(name) ==

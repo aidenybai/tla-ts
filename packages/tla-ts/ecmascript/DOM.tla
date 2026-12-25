@@ -6011,6 +6011,7 @@ RECURSIVE CSSStyleValue_parseAll(_, _, _)
 RECURSIVE ElementCSSInlineStyle_get_attributeStyleMap(_, _)
 RECURSIVE CSSStyleRule_get_styleMap(_, _)
 RECURSIVE Element_computedStyleMap(_, _, _)
+RECURSIVE TypedComputed(_, _, _, _)
 RECURSIVE TypedHeld(_, _, _)
 RECURSIVE TypedPending(_, _, _)
 RECURSIVE TypedGet(_, _, _)
@@ -7838,6 +7839,27 @@ RECURSIVE OrientIsOn(_, _)
 RECURSIVE OrientSoon(_, _, _)
 RECURSIVE OrientRun(_, _)
 RECURSIVE OrientSense(_, _)
+RECURSIVE WorkletOf(_, _, _, _)
+RECURSIVE CSS_get_paintWorklet(_, _)
+RECURSIVE CSS_get_layoutWorklet(_, _)
+RECURSIVE CSS_get_animationWorklet(_, _)
+RECURSIVE Worklet_addModule(_, _, _)
+RECURSIVE WorkletList(_, _, _)
+RECURSIVE WorkletStyles(_)
+RECURSIVE WorkletDefinitions(_, _)
+RECURSIVE WorkletDefine(_, _, _, _)
+RECURSIVE PaintWorkletGlobalScope_get_devicePixelRatio(_, _)
+RECURSIVE PaintWorkletGlobalScope_registerPaint(_, _, _)
+RECURSIVE PaintIsIn(_)
+RECURSIVE PaintIsNamed(_)
+RECURSIVE PaintsRun(_)
+RECURSIVE PaintPage(_, _)
+RECURSIVE PaintAsks(_, _)
+RECURSIVE PaintBeside(_, _)
+RECURSIVE PaintSides(_, _, _, _)
+RECURSIVE PaintPixels(_)
+RECURSIVE PaintDraw(_, _, _, _)
+RECURSIVE PaintCall(_, _, _, _)
 RECURSIVE Navigator_get_geolocation(_, _)
 RECURSIVE GeoWatchHas(_, _)
 RECURSIVE GeoDrop(_, _, _)
@@ -32906,7 +32928,7 @@ ClipStart == [items |-> <<>>, count |-> 0]
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [serving |-> Absent, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, hasFaces |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [serving |-> Absent, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, hasFaces |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -35516,6 +35538,7 @@ SensorKeys ==
   @@ (N("uncalibrated-magnetometer") :> <<"x", "y", "z", "xBias", "yBias", "zBias">>) @@ (N("absolute-orientation") :> <<"alpha", "beta", "gamma">>) @@ (N("relative-orientation") :> <<"alpha", "beta", "gamma">>)
   @@ (N("ambient-light") :> <<"illuminance">>) @@ (N("proximity") :> <<"distance", "max">>)
 OrientNames == {N("deviceorientation"), N("deviceorientationabsolute"), N("devicemotion")}
+PaintNames == {N("background-image"), N("border-image-source"), N("mask-image")}
 GeoMessages == <<SV("User denied Geolocation"), SV("Position unavailable"), SV("Timeout expired")>>
 HostSensorKeys ==
   <<<<"connected", SV("connected")>>, <<"supported", SV("supported")>>, <<"minSamplingFrequency", SV("minSamplingFrequency")>>, <<"maxSamplingFrequency", SV("maxSamplingFrequency")>>, <<"x", SV("x")>>, <<"y", SV("y")>>, <<"z", SV("z")>>,
@@ -36501,6 +36524,7 @@ WebAudioTrackListBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AudioTrackList", m>>)
 WebWorkletBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "addModule" -> WebPromise(LET r == WebOperation(s, "Worklet", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WorkletOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Worklet_addModule(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Worklet", m>>)
 WebAudioWorkletBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -36785,7 +36809,10 @@ WebCDATASectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CDATASection", m>>)
 WebCSSBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get highlights" -> CSS_get_highlights(s, this)
+  CASE m = "get animationWorklet" -> CSS_get_animationWorklet(s, this)
+    [] m = "get highlights" -> CSS_get_highlights(s, this)
+    [] m = "get layoutWorklet" -> CSS_get_layoutWorklet(s, this)
+    [] m = "get paintWorklet" -> CSS_get_paintWorklet(s, this)
     [] m = "escape" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_escape(r.s, Val(r).this, Val(r).args)
     [] m = "supports" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_supports(r.s, Val(r).this, Val(r).args)
     [] m = "registerProperty" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "PropertyDefinition"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_registerProperty(r.s, Val(r).this, Val(r).args)
@@ -48020,7 +48047,10 @@ WebReport(s, v) ==
 WebReportFields(s, v, fields) ==
   LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)]) IN
   IF WebState(s).isReporting THEN Keep(s) ELSE
-     LET fired == WebFireWith(SetWebState(s, [isReporting |-> TRUE]), Intrinsic(s, "GlobalObject"), "ErrorEvent", N("error"), [cancelable |-> True] @@ fields)
+     LET global == Intrinsic(s, "GlobalObject")
+         begun == SetWebState(s, [isReporting |-> TRUE])
+         \* A worklet's global scope isn't an event target.
+         fired == IF WebIs(s, global, "EventTarget") THEN WebFireWith(begun, global, "ErrorEvent", N("error"), [cancelable |-> True] @@ fields) ELSE Ok(begun, True)
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
      IN IF Val(fired) # True THEN s1 ELSE IF WebPage(s1).worker = Absent THEN Keep(s1) ELSE IF WebPage(s1).worker.object = Null THEN Keep(s1) ELSE WebFailWorker(s1, v, fields)
 WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s
@@ -48230,7 +48260,7 @@ WebRunFrameTask(s) ==
       ran == MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))
       s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF isWatching THEN ViewObserved(ran) ELSE ran))))
       s2 == MotionShownNow(s1)
-      s3 == EmbedWatched(s2)
+      s3 == PaintsRun(EmbedWatched(s2))
   IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 WebLoadLater(s, task) ==
   LET IsWait(timer) == timer.task.kind = "load" /\ WebPageAt(s, timer.page).delays # {}
@@ -48355,7 +48385,7 @@ WebRunTasksFrom(s, mark) ==
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
-         next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
+         next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).painters # <<>> \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
          rest == SetWebState(next, [nesting |-> 0])
      IN WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
@@ -56946,7 +56976,7 @@ WebStyleIsQuirky(s, this) ==
 WebStyleOf(s, this) ==
   LET slots == O(s, this).slots
       text == WebAttrOrAbsent(s, slots.element, N("style"))
-  IN IF "rule" \in DOMAIN slots THEN O(s, slots.rule).slots.block ELSE IF text = Absent THEN <<>> ELSE CssInlineBlock(s, slots.element, text)
+  IN IF "styles" \in DOMAIN slots THEN slots.styles ELSE IF "rule" \in DOMAIN slots THEN O(s, slots.rule).slots.block ELSE IF text = Absent THEN <<>> ELSE CssInlineBlock(s, slots.element, text)
 WebStyleUpdate(s, this, block) ==
   LET slots == O(s, this).slots
       kind == O(s, slots.rule).slots.k
@@ -66905,20 +66935,23 @@ CSSStyleValue_parseAll(s, this, a) ==
 ElementCSSInlineStyle_get_attributeStyleMap(s, this) == WebSame(s, this, "styleMap", "StylePropertyMap", [element |-> this])
 CSSStyleRule_get_styleMap(s, this) == WebSame(s, this, "styleMap", "StylePropertyMap", [rule |-> this])
 Element_computedStyleMap(s, this, a) == WebSame(s, this, "computedMap", "StylePropertyMapReadOnly", [computed |-> [node |-> this, pseudo |-> <<>>]])
+TypedComputed(s, cx, target, name) ==
+  LET registered == CssRegistration(cx, name)
+      isRaw == WebIsCustomStyle(name) /\ (IF registered = Absent THEN TRUE ELSE registered.node = Empty)
+      value == IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name)
+               ELSE IF WebHasLonghands(name) THEN WebStyleShort(CssBlockOfAll(name, LAMBDA longhand : CssComputed(s, cx, target, longhand)), name) ELSE CssComputed(s, cx, target, name)
+  IN [s |-> s, v |-> value, isRaw |-> isRaw]
 TypedHeld(s, this, name) ==
   LET target == O(s, this).slots.computed
       ready == CssReady(s, target.node)
-      custom == CssCustomText(ready.s, ready.cx, target, name)
-      registered == CssRegistration(ready.cx, name)
-      isRaw == WebIsCustomStyle(name) /\ (IF registered = Absent THEN TRUE ELSE registered.node = Empty)
       block == WebStyleOf(s, this)
       one == WebStyleFind(block, name)
       text == IF WebHasLonghands(name) THEN WebStyleShort(block, name) ELSE IF one.typed # Absent THEN one.typed ELSE one.value
-      Held(t, value, isBare) == [s |-> t, v |-> value, isRaw |-> isBare]
-  IN IF ~WebIsComputed(s, this) THEN IF ~WebHasLonghands(name) /\ one = Absent THEN Held(s, Absent, FALSE) ELSE IF text = <<>> /\ ~WebIsCustomStyle(name) THEN TypedPending(s, one, name) ELSE Held(s, text, WebIsCustomStyle(name))
-     ELSE IF ~CssHasStyle(s, target) THEN Held(s, Absent, FALSE)
-     ELSE IF WebIsCustomStyle(name) THEN Held(ready.s, custom, isRaw)
-     ELSE IF WebHasLonghands(name) THEN Held(ready.s, WebStyleShort(CssBlockOfAll(name, LAMBDA longhand : CssComputed(ready.s, ready.cx, target, longhand)), name), FALSE) ELSE Held(ready.s, CssComputed(ready.s, ready.cx, target, name), FALSE)
+      Held(value, isBare) == [s |-> s, v |-> value, isRaw |-> isBare]
+      given == SelectSeq(block, LAMBDA entry : entry.name = name)
+  IN IF "styles" \in DOMAIN O(s, this).slots THEN IF given = <<>> THEN Held(Absent, FALSE) ELSE Held(given[1].value, given[1].isRaw)
+     ELSE IF ~WebIsComputed(s, this) THEN IF ~WebHasLonghands(name) /\ one = Absent THEN Held(Absent, FALSE) ELSE IF text = <<>> /\ ~WebIsCustomStyle(name) THEN TypedPending(s, one, name) ELSE Held(text, WebIsCustomStyle(name))
+     ELSE IF ~CssHasStyle(s, target) THEN Held(Absent, FALSE) ELSE TypedComputed(ready.s, ready.cx, target, name)
 TypedPending(s, one, name) == [s |-> s, v |-> IF WebHasLonghands(name) THEN Absent ELSE <<>>, isRaw |-> TRUE]
 TypedGet(s, this, name) ==
   LET held == TypedHeld(s, this, name)
@@ -74648,6 +74681,128 @@ OrientSense(s, type) ==
       Hears(t, id, name) == LET known == WebListeners(t, WebWindowAt(t, id)) IN \E i \in DOMAIN known : known[i].type = name
       Tell(t, id) == IF ~DeviceIsLive(t, id) \/ WebPageAt(t, id).worker # Absent THEN t ELSE WebFold(LAMBDA acc, name : IF Hears(acc, id, name) THEN OrientSoon(acc, id, name) ELSE acc, t, names)
   IN IF names = <<>> THEN s ELSE WebFold(Tell, s, [i \in 1..Len(s.realms) |-> i] \o <<>>)
+WorkletOf(s, key, kind, destination) == WebSame(s, Intrinsic(s, "GlobalObject"), key, "Worklet", [kind |-> kind, destination |-> destination, home |-> s.realmId, scope |-> 0])
+CSS_get_paintWorklet(s, this) == WorkletOf(s, "paintWorklet", "PaintWorklet", N("paintworklet"))
+CSS_get_layoutWorklet(s, this) == WorkletOf(s, "layoutWorklet", "LayoutWorklet", N("layoutworklet"))
+CSS_get_animationWorklet(s, this) == WorkletOf(s, "animationWorklet", "AnimationWorklet", N("animationworklet"))
+Worklet_addModule(s, this, a) ==
+  LET home == Slots(s, this).home
+      parsed == WebEncodingParse(s, WebPageAt(s, home).document, a[1].value)
+      promise == StreamNewPromise(s)
+      task == [kind |-> "worker", step |-> "add", worklet |-> this, promise |-> promise.v, url |-> parsed.url, blob |-> BlobUrlEntry(s, parsed.url), credentials |-> a[2]["credentials"].value, plan |-> [waited |-> 0]]
+  IN WebPromise(IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE Ok(EnterRealm(WebAddTimer(EnterRealm(promise.s, home), NumFromInt(0), task).s, s.realmId), promise.v))
+WorkletList(s, class, name) ==
+  LET got == Get(s, class, name)
+      list == WebConvert(got.s, Val(got), [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]])
+  IN IF IsAbrupt(got) THEN got ELSE IF Val(got) = Undefined THEN Ok(got.s, <<>>) ELSE IF IsAbrupt(list) THEN list ELSE Ok(list.s, [i \in DOMAIN Val(list) |-> Val(list)[i].value])
+WorkletStyles(names) == LET known == [i \in DOMAIN names |-> TypedProperty(names[i])] IN SelectSeq(known, LAMBDA name : name # Absent)
+WorkletDefinitions(s, scope) == WebSlotOr(s, scope, "definitions", <<>>)
+WorkletDefine(s, scope, name, definition) == Ok(SetSlots(s, scope, [definitions |-> (name :> definition) @@ WorkletDefinitions(s, scope)]), Undefined)
+PaintWorkletGlobalScope_get_devicePixelRatio(s, this) == Ok(s, IntV(1))
+PaintWorkletGlobalScope_registerPaint(s, this, a) ==
+  LET name == a[1].value
+      class == a[2]
+      styles == WorkletList(s, class, SV("inputProperties"))
+      kinds == WorkletList(styles.s, class, SV("inputArguments"))
+      syntaxes == [i \in DOMAIN Val(kinds) |-> CssSyntaxOf(Val(kinds)[i])]
+      options == Get(kinds.s, class, SV("contextOptions"))
+      settings == WebConvert(options.s, Val(options), [k |-> "dictionary", name |-> "PaintRenderingContext2DSettings"])
+      proto == Get(settings.s, class, SV("prototype"))
+      paint == Get(proto.s, Val(proto), SV("paint"))
+      definition == [class |-> class, paint |-> Val(paint), styles |-> WorkletStyles(Val(styles)), syntaxes |-> syntaxes, settings |-> Val(settings), instance |-> Null, isBroken |-> FALSE]
+      owner == WebPage(s).worker.worklet
+  IN CASE name = <<>> -> ThrowTypeError(s)
+       [] name \in DOMAIN WorkletDefinitions(s, this) -> WebThrow(s, "InvalidModificationError")
+       [] IsAbrupt(styles) -> styles
+       [] IsAbrupt(kinds) -> kinds
+       [] \E i \in DOMAIN syntaxes : syntaxes[i] = Absent -> ThrowTypeError(kinds.s)
+       [] IsAbrupt(options) -> options
+       [] IsAbrupt(settings) -> settings
+       [] ~IsConstructor(settings.s, class) -> ThrowTypeError(settings.s)
+       [] IsAbrupt(proto) -> proto
+       [] ~IsObject(Val(proto)) -> ThrowTypeError(proto.s)
+       [] IsAbrupt(paint) -> paint
+       [] ~IsCallable(paint.s, Val(paint)) -> ThrowTypeError(paint.s)
+       [] OTHER -> WorkletDefine(IF owner \in Range(WebState(paint.s).painters) THEN paint.s ELSE SetWebState(paint.s, [painters |-> Append(WebState(paint.s).painters, owner)]), this, name, definition)
+PaintIsIn(units) == LET text == WebLower(units) IN FetchFind(text, N("paint("), 1) # 0 \/ FetchFind(text, N("var("), 1) # 0
+PaintIsNamed(block) == \E i \in DOMAIN block : block[i].name \in PaintNames /\ PaintIsIn(block[i].value)
+PaintsRun(s) ==
+  LET Run(t, worklet) == IF WebPageAt(t, Slots(t, worklet).home).isClosed THEN t ELSE WebInPage(t, Slots(t, worklet).home, LAMBDA u : [s |-> PaintPage(u, worklet)]).s
+  IN WebFold(Run, s, WebState(s).painters)
+PaintPage(s, worklet) ==
+  LET doc == WebPage(s).document
+      root == WebDocumentElement(s, doc)
+      ready == CssReadyFor(s, root, LayoutShadows(s, root, {}))
+      named == MotionNarrowed(ready.cx, PaintIsNamed)
+      targets == ConcatMap(WebIncludingDescendants(s, root), LAMBDA node : IF WebIs(s, node, "Element") THEN MotionTargets(ready.s, named, node, PaintIsNamed) ELSE <<>>)
+      got == ViewOf(ready.s, root)
+      asks == ConcatMap(targets, LAMBDA target : PaintAsks(got, target))
+      Asked(ask) == ask.key
+      painted == WebSlotOr(got.s, doc, "painted", <<>>)
+      keys == {Asked(asks[i]) : i \in DOMAIN asks}
+      kept == SetSlots(got.s, doc, [painted |-> [key \in DOMAIN painted \cap keys |-> painted[key]]])
+  IN IF root = Null THEN s ELSE IF targets = <<>> THEN ready.s ELSE WebFold(LAMBDA t, ask : PaintDraw(t, worklet, got.cx, ask), kept, asks)
+PaintAsks(got, target) ==
+  LET boxes == SelectSeq(got.frags, LAMBDA one : one.node # Null /\ one.k # "marker" /\ (IF one.node = Null THEN FALSE ELSE LayoutTarget(one.node) = target))
+      box == ViewPlain(boxes)
+      Text(name) == CssComputed(got.s, got.cx, target, name)
+      Layers(name) == LET layers == CssCommas(CssTokensOf(Text(name))) IN [i \in DOMAIN layers |-> CssNoSpace(layers[i])] \o <<>>
+      Layer(name, i) == LET layers == Layers(name) IN layers[((i - 1) % Len(layers)) + 1]
+      Of(name) ==
+        LET layers == Layers(name)
+            Ask(i) ==
+              LET token == layers[i][1]
+                  isPaint == layers[i] # <<>> /\ (IF layers[i] = <<>> THEN FALSE ELSE token.t = "function" /\ WebLower(token.v) = N("paint"))
+                  parts == CssCommas(token.args)
+                  sides == PaintSides(box, name, IF name = N("border-image-source") THEN <<>> ELSE Layer(PaintBeside(name, N("origin")), i), IF name = N("border-image-source") THEN <<>> ELSE Layer(PaintBeside(name, N("size")), i))
+              IN IF ~isPaint THEN <<>> ELSE <<[target |-> target, key |-> <<target, name, i>>, name |-> CssNoSpace(parts[1])[1].v, args |-> [k \in 1..(Len(parts) - 1) |-> CssTrim(parts[k + 1])] \o <<>>, sides |-> sides]>>
+        IN ConcatMap([i \in DOMAIN layers |-> i], Ask)
+  IN IF boxes = <<>> THEN <<>> ELSE SelectSeq(ConcatMap(SetToSeqFrom(PaintNames, <<>>), Of), LAMBDA ask : ask.sides[1] > 0 /\ ask.sides[2] > 0)
+PaintBeside(name, word) == (IF name = N("mask-image") THEN N("mask-") ELSE N("background-")) \o word
+PaintSides(box, name, origin, size) ==
+  LET kind == IF origin = <<>> THEN N("border-box") ELSE origin[1].v
+      Less(whole, i, j) == whole - (IF kind = N("border-box") THEN 0 ELSE box.border[i] + box.border[j]) - (IF kind = N("content-box") THEN box.padding[i] + box.padding[j] ELSE 0)
+      area == <<Less(box.w, 2, 4), Less(box.h, 1, 3)>>
+      Side(i) ==
+        LET token == IF i <= Len(size) THEN size[i] ELSE [t |-> "ident"] IN
+        CASE token.t = "percentage" -> NumToInt(MathRound(NumDivide(NumMul(NumFromInt(area[i]), StrToNum(token.raw)), NumFromInt(100))))
+          [] token.t = "dimension" -> NumToInt(MathRound(NumMul(StrToNum(token.raw), NumFromInt(64))))
+          [] token.t = "ident" -> area[i]
+          [] OTHER -> WebStopWhere("a painted image of a computed size")
+  IN <<Side(1), Side(2)>>
+PaintPixels(units) == NumDivide(NumFromInt(units), NumFromInt(64))
+PaintDraw(s, worklet, cx, ask) ==
+  LET doc == WebPage(s).document
+      id == Slots(s, worklet).scope
+      scope == Intrinsic(EnterRealm(s, id), "GlobalObject")
+      known == WorkletDefinitions(s, scope)
+      definition == known[ask.name]
+      Fits(i) == LET parts == CssAll(definition.syntaxes[i], CssNoSpace(ask.args[i])) IN definition.syntaxes[i] = Empty \/ parts # Absent
+      isFit == Len(ask.args) = Len(definition.syntaxes) /\ (IF Len(ask.args) = Len(definition.syntaxes) THEN \A i \in DOMAIN ask.args : Fits(i) ELSE FALSE)
+      Held(name) == LET held == TypedComputed(s, cx, ask.target, name) IN [name |-> name, value |-> held.v, isRaw |-> held.isRaw]
+      names == SetToSeqFrom(Range(definition.styles), <<>>)
+      styles == SelectSeq([i \in DOMAIN names |-> Held(names[i])], LAMBDA one : one.value # Absent)
+      look == [name |-> ask.name, sides |-> ask.sides, args |-> [i \in DOMAIN ask.args |-> CssRawText(ask.args[i])], styles |-> styles]
+      painted == WebSlotOr(s, doc, "painted", <<>>)
+      isKnown == IF ask.key \in DOMAIN painted THEN painted[ask.key] = look ELSE FALSE
+      noted == SetSlots(s, doc, [painted |-> (ask.key :> look) @@ painted])
+  IN IF ask.name \notin DOMAIN known THEN s ELSE IF ~isFit \/ isKnown THEN s ELSE WebInPage(noted, id, LAMBDA t : [s |-> PaintCall(t, scope, ask.name, look)]).s
+PaintCall(s, scope, name, look) ==
+  LET definition == WorkletDefinitions(s, scope)[name]
+      begun == WebEnterScript(s)
+      built == IF definition.instance # Null THEN Ok(begun, definition.instance) ELSE Construct(begun, definition.class, <<>>, definition.class)
+      kept == WorkletDefine(built.s, scope, name, IF IsAbrupt(built) THEN [definition EXCEPT !.isBroken = TRUE] ELSE [definition EXCEPT !.instance = Val(built)]).s
+      sides == <<PaintPixels(look.sides[1]), PaintPixels(look.sides[2])>>
+      whole == [i \in 1..2 |-> CanvasWhole(MathRound(sides[i]))] \o <<>>
+      holder == WebAlloc(kept, "OffscreenCanvas", [sides |-> whole])
+      context == WebAlloc(holder.s, "PaintRenderingContext2D", [canvas |-> holder.v, settings |-> definition.settings] @@ CanvasFresh)
+      ready == CanvasPutOn(context.s, holder.v, [mode |-> "2d", context |-> context.v, image |-> CanvasImage(whole[1], whole[2], [CanvasPlain EXCEPT !.isOpaque = definition.settings["alpha"] # True])])
+      size == WebAlloc(ready, "PaintSize", [width |-> Num(sides[1]), height |-> Num(sides[2])])
+      map == WebAlloc(size.s, "StylePropertyMapReadOnly", [styles |-> look.styles])
+      given == TypedEach(map.s, look.args, LAMBDA t, text : TypedOf(t, N("--argument"), text, TRUE, FALSE))
+      args == CreateArrayFromList(given.s, given.v)
+      called == Call(args.s, definition.paint, Val(built), <<context.v, size.v, map.v, Val(args)>>)
+  IN IF definition.isBroken THEN s ELSE WebLeaveScript(Ok(IF IsAbrupt(built) THEN kept ELSE called.s, Undefined)).s
 Navigator_get_geolocation(s, this) == WebSame(s, this, "geolocation", "Geolocation", [realm |-> WebHomeOf(s, this), nextWatch |-> 1])
 GeoWatchHas(s, watch) == watch.id = 0 \/ (\E i \in DOMAIN WebState(s).placing : WebState(s).placing[i].geo = watch.geo /\ WebState(s).placing[i].id = watch.id)
 GeoDrop(s, geo, id) == SetWebState(s, [placing |-> SelectSeq(WebState(s).placing, LAMBDA one : one.geo # geo \/ one.id # id)])
@@ -77597,7 +77752,8 @@ WebImportCall(s, ctx, file, phase, specifier, options) ==
       isNew == <<WebWriteUrl(Val(url)), type>> \notin DOMAIN WebPage(url.s).modules
       wait == got.ready - WebState(s).time
       s1 == IF ~isNew /\ wait <= 0 THEN ScriptImported(got.s, task) ELSE WebAddTimer(got.s, NumFromInt(IF wait > 0 THEN wait ELSE 0), task).s
-  IN IF IsAbrupt(attributes) THEN RejectWith(attributes, Val(cap)) ELSE IF IsAbrupt(url) THEN RejectWith(url, Val(cap)) ELSE Ok(s1, Val(cap).promise)
+      isBarred == IF WebPage(s).worker = Absent THEN FALSE ELSE WebPage(s).worker.kind \notin {"DedicatedWorker", "SharedWorker"}
+  IN IF IsAbrupt(attributes) THEN RejectWith(attributes, Val(cap)) ELSE IF isBarred THEN RejectWith(ThrowTypeError(attributes.s), Val(cap)) ELSE IF IsAbrupt(url) THEN RejectWith(url, Val(cap)) ELSE Ok(s1, Val(cap).promise)
 ScriptImported(s, task) ==
   LET error == IF task.entry = Absent THEN ThrowTypeError(s) ELSE ThrowValue(s, task.entry.error)
       loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> WebState(s).time, loadTo |-> N("script")]), task.entry.m)
@@ -77878,7 +78034,7 @@ CspDirectiveOf(destination) ==
   CASE destination = N("manifest") -> N("manifest-src") [] destination \in {N("object"), N("embed")} -> N("object-src")
     [] destination \in {N("frame"), N("iframe")} -> N("frame-src") [] destination \in {N("audio"), N("track"), N("video")} -> N("media-src")
     [] destination = N("font") -> N("font-src") [] destination = N("image") -> N("img-src") [] destination = N("style") -> N("style-src-elem")
-    [] destination \in {N("script"), N("xslt"), N("audioworklet"), N("paintworklet")} -> N("script-src-elem")
+    [] destination \in {N("script"), N("xslt"), N("animationworklet"), N("audioworklet"), N("layoutworklet"), N("paintworklet")} -> N("script-src-elem")
     [] destination \in {N("serviceworker"), N("sharedworker"), N("worker")} -> N("worker-src")
     [] destination \in {N("report"), N("document")} -> Absent [] OTHER -> N("connect-src")
 CspFallbacks(name) ==
