@@ -409,10 +409,9 @@ export const getLoweredInstance = (
     binding: instance.instance,
     file: parseFile(
       file.fileName,
-      [
-        ...others.map((statement) => rewrite(statement, true) ?? statement.getText(file)),
-        ...lines,
-      ].join("\n"),
+      [...others.map((statement) => rewrite(statement) ?? statement.getText(file)), ...lines].join(
+        "\n",
+      ),
     ),
     fields: members.properties.map((property) => property.field),
     parameters,

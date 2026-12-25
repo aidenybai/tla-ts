@@ -6763,9 +6763,9 @@ export const small = () => count < 2;
 
     it.each([
       [
-        "an object whose method changes it",
-        "const counter = { count: 0, up() { this.count = (this.count + 1) % 3; } };",
-        "counter.up();",
+        "two objects whose methods change them",
+        "const counter = { count: 0, up() { this.count = (this.count + 1) % 3; } };\nconst other = { count: 0, up() { this.count = (this.count + 1) % 2; } };",
+        "counter.up(); other.up();",
       ],
       [
         "a list of functions that grows",
