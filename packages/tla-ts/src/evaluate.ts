@@ -55,6 +55,7 @@ import {
   getChargedBound,
   getCoverageFrames,
   getCoverageNode,
+  getCoverageSite,
   getLazyValueNode,
   getSubstitutionNode,
   isChargedSubset,
@@ -270,7 +271,7 @@ export type StartupDeferral = "deferred" | "withheld";
 export interface Thunk {
   kind: "Thunk";
   expression: Expression;
-  site: CodeSite | undefined;
+  site: CodeSite | number | undefined;
   scope: Scope | undefined;
   state: State | undefined;
   next: State | undefined;
@@ -401,6 +402,8 @@ export class DeferredStartupTable {
   }
 }
 
+export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
@@ -428,7 +431,7 @@ export interface Environment {
     readonly hasModule?: (moduleName: string) => boolean;
   };
   startupValues: (Value | undefined)[];
-  preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
+  preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: DeferredStartupTable;
   startupErrors: (TlaAssertionError | undefined)[];
@@ -2232,8 +2235,8 @@ export const hasCachedValue = (thunk: Thunk, context: Context) =>
 
 // forceThunk keeps this code inline, since V8 runs it up to 2% slower on LetInv when it calls a helper.
 const evaluateCoveredThunk = (thunk: Thunk, context: Context, coverage: Coverage) => {
-  const node = coverage.values.get(thunk);
-  return node === undefined
+  const node = thunk.site;
+  return typeof node !== "number"
     ? evaluate(thunk.expression, withScope(context, thunk.scope))
     : runAtCoverageNode(coverage, node, () =>
         evaluate(thunk.expression, withScope(context, thunk.scope)),
@@ -2340,16 +2343,15 @@ const forceThunk = (thunk: Thunk, context: Context) => {
   const isUncached = context.isPrimed === true && !thunk.isReleased;
   const environment = context.environment;
   const coverage = environment.coverage;
-  const node = coverage?.values.get(thunk);
   const site = thunk.site;
   const value =
     thunk.code !== undefined
       ? thunk.code(context)
-      : coverage && node !== undefined
-        ? runAtCoverageNode(coverage, node, () =>
+      : coverage && typeof site === "number"
+        ? runAtCoverageNode(coverage, site, () =>
             evaluate(thunk.expression, withScope(context, thunk.scope)),
           )
-        : site && !coverage && !environment.callStack
+        : typeof site === "object" && !coverage && !environment.callStack
           ? (site.evaluator ??= getEntryEvaluator(site.expression, environment))(
               withScope(context, thunk.scope),
             )
@@ -2582,11 +2584,7 @@ const createArityError = (closure: Closure, count: number) =>
     `Operator ${closure.name} expects ${closure.params.length} arguments but received ${count}`,
   );
 
-const createThunk = (
-  expression: Expression,
-  context: Context,
-  site: CodeSite | undefined,
-): Thunk => ({
+const createThunk = (expression: Expression, context: Context, site: Thunk["site"]): Thunk => ({
   kind: "Thunk",
   expression,
   site,
@@ -2673,11 +2671,8 @@ const compileArgumentBinder = (
   }
   const coverage = environment.coverage;
   if (coverage) {
-    return (context) => {
-      const thunk = createThunk(argument, context, undefined);
-      if (coverage.current !== -1) coverage.values.set(thunk, coverage.current);
-      return thunk;
-    };
+    return (context) =>
+      createThunk(argument, context, coverage.current === -1 ? undefined : coverage.current);
   }
   if (argument.kind === "Identifier" && !argument.resolution?.isSelf) {
     const substitute = environment.boundSubstitutions.references.get(argument);
@@ -3224,10 +3219,7 @@ export const bindDefinitions = (
 
       // TLC finds the definitions an instanced body calls as OpDefNodes, not as the LazyValues of a LET instance, so it evaluates them in the caller's CostModel.
       if (node.binding.kind === "Thunk" && !isCalledCopy(definitions[index])) {
-        coverage.values.set(
-          node.binding,
-          getLazyValueNode(coverage, coverage.current, node.binding.expression),
-        );
+        node.binding.site = getLazyValueNode(coverage, coverage.current, node.binding.expression);
       }
     }
   }
@@ -3674,7 +3666,7 @@ const getSetCost = (
   return node !== undefined ||
     hasSetCosts(coverage, sets) ||
     (domain !== undefined && isCostedSet(coverage, domain))
-    ? { node, charges: coverage }
+    ? { node, charges: coverage, isConverted: false }
     : undefined;
 };
 
@@ -3683,12 +3675,13 @@ const countEvaluator = (
   evaluator: Evaluator,
   coverage: Coverage,
 ): Evaluator => {
+  const site = getCoverageSite(coverage, expression);
   const isTagged = getTaggedValueTest(expression);
   const isCostModelled = expression.kind === "Tuple" || expression.kind === "Record";
   return (context) => {
     const outer = coverage.current;
-    if (outer < 0 || !coverage.covered.has(expression)) return evaluator(context);
-    const node = getCoverageNode(coverage, outer, expression);
+    if (outer < 0 || !site.isCovered) return evaluator(context);
+    const node = getCoverageNode(coverage, outer, expression, site);
     countCoverage(coverage, node);
     coverage.current = node;
     try {
@@ -4539,7 +4532,9 @@ const compileCoveredBuiltin = (
         return set;
       }
       // TLC's SetEnumValue#cup builds its result without a cost model, but the sets inside keep theirs.
-      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
+      return markStreamedSet(
+        createUnion(union.base, { node, charges: coverage, isConverted: false }),
+      );
     };
   }
   if (isSetOperator(builtin.name) && args.length === 2) {
@@ -5043,9 +5038,10 @@ const compileFunctionConstruction = (
   const bounds = expression.bounds;
   const coverage = environment.coverage;
   if (coverage) {
+    const site = getCoverageSite(coverage, expression);
     return (context) => {
       const domain = getBoundsDomain(bounds, context);
-      const node = coverage.covered.has(expression) ? coverage.current : -1;
+      const node = site.isCovered ? coverage.current : -1;
       const charge = (size: number | undefined, drawn?: number) => {
         const domains = getParameterDomains(bounds, domain);
         if (shouldChargeFunction(coverage, domains ?? domain)) {
