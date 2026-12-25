@@ -1341,7 +1341,7 @@ registerHooks({
       }
       return {
         "lib.ts": `const base: string = "${base}";\nexport = { base };\n`,
-        "main.ts": `import lib = require("./lib.ts");\nif (lib.base !== "two") {\n    throw new Error("another base");\n}\n`,
+        "main.ts": `import lib = require("${name === "an export =" ? "./lib.ts" : "./lib"}");\nif (lib.base !== "two") {\n    throw new Error("another base");\n}\n`,
       };
     };
 
@@ -1357,7 +1357,12 @@ registerHooks({
             "tsconfig.json": TSCONFIG,
           }),
         );
-      const names = ["an import =", "an import = beside an ES import", "an export ="];
+      const names = [
+        "an import =",
+        "an import = beside an ES import",
+        "an export =",
+        "an export = loaded by a name without an extension",
+      ];
 
       it.each(names)("agrees with Node on %s", (name) => {
         const [node, cli] = getRun(name, "two");
@@ -1452,6 +1457,80 @@ registerHooks({
       const run = runCli(directory, ["-strictThrows", "main.ts"]);
       expect(run.status).toBe(status);
       expect(run.stdout.includes('[function |-> "check", arguments |-> <<1>>')).toBe(status === 10);
+    });
+  });
+
+  describe("loads the TypeScript file that a require names in tsc's output", () => {
+    const write = (specifier: string, file: string, base: string, project: string | undefined) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(join(directory, dirname(file)), { recursive: true });
+      const files = {
+        "package.json": '{ "type": "commonjs" }\n',
+        "main.ts": `declare const require: (id: string) => { base: string };\nconst lib = require("${specifier}");\nif (lib.base !== "two") {\n    throw new Error("another base");\n}\n`,
+        [file]: `declare const module: { exports: unknown };\nconst base: string = "${base}";\nmodule.exports = { base };\n`,
+        ...(project === undefined
+          ? {}
+          : {
+              "tsconfig.json": `{ "compilerOptions": { "target": "esnext", "strict": true, "types": [], "outDir": "out", ${project} }\n`,
+            }),
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+    const NODENEXT = '"module": "nodenext" }';
+    const cases = [
+      ["a name without an extension", "./lib", "lib.ts", NODENEXT],
+      ["a .js name", "./lib.js", "lib.ts", NODENEXT],
+      ["a .cjs name", "./lib.cjs", "lib.cts", NODENEXT],
+      ["a directory", "./lib", "lib/index.ts", NODENEXT],
+      [
+        "a bundler project",
+        "./lib",
+        "lib.ts",
+        '"module": "commonjs", "moduleResolution": "bundler" }',
+      ],
+    ];
+
+    it.each(cases)("agrees with Node on %s", (_name, specifier, file, project) => {
+      const [node, cli] = runTscOutput(write(specifier, file, "two", project));
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it.each(cases)("rejects another result of %s", (_name, specifier, file, project) => {
+      const [node, cli] = runTscOutput(write(specifier, file, "three", project));
+      expect(node[0]).toBe(1);
+      expect(cli[0]).toBe(1);
+      expect(cli[1]).toContain("Error: another base");
+    });
+
+    it("stops as Node does where the project leaves the file out", () => {
+      const directory = write("./lib", "lib.ts", "two", `${NODENEXT}, "files": ["main.ts"]`);
+      const [node, cli] = runTscOutput(directory);
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: Cannot find module './lib'");
+      expect(cli[0]).toBe(1);
+      expect(cli[1]).toContain("Error: Cannot find module './lib'");
+    });
+
+    it.each(["./lib", "./lib.d"])(
+      "stops as Node does where %s has only declarations",
+      (specifier) => {
+        const directory = write(specifier, "lib.d.ts", "two", NODENEXT);
+        writeFileSync(join(directory, "lib.d.ts"), "export const base: string;\n");
+        const [node, cli] = runTscOutput(directory);
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain(`Error: Cannot find module '${specifier}'`);
+        expect(cli[0]).toBe(1);
+        expect(cli[1]).toContain(`Error: Cannot find module '${specifier}'`);
+      },
+    );
+
+    it("stops as Node does with no tsconfig.json", () => {
+      const directory = write("./lib", "lib.ts", "two", undefined);
+      const run = runCli(directory, ["main.ts"]);
+      expect(getExit(run)).toEqual(getExit(runNode(directory, "main.ts")));
+      expect(run.stderr).toContain("Error: Cannot find module './lib'");
     });
   });
 
