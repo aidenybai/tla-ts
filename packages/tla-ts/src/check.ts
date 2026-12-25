@@ -3047,6 +3047,7 @@ const searchStates = (
     successorWorkers?.stop();
     successorWorkers = undefined;
     const rankedCount = getRankedCount();
+    const askedCount = options.hostKeys?.length ?? 0;
     let proofWorkers: SuccessorWorkers | undefined;
     const proved = captureOutput(() => {
       try {
@@ -3072,6 +3073,7 @@ const searchStates = (
       } finally {
         proofWorkers?.stop();
         truncateStringOrder(rankedCount);
+        options.hostKeys?.splice(askedCount);
       }
     });
     isWorkerStartDue = isParallel;

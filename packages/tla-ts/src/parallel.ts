@@ -252,6 +252,7 @@ export const checkWithClock = async (
           ? effectiveOptions
           : {
               ...effectiveOptions,
+              hostKeys,
               natives: {
                 ...natives,
                 getOverrides: (name, callReplaced, definitionNames) =>

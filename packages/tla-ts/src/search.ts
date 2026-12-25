@@ -209,6 +209,8 @@ export interface CliSettings {
   successorWorkers?: SuccessorWorkerLauncher;
   /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
   natives?: Natives;
+  /** The host's answers that this run asked for, which the next run starts with. */
+  hostKeys?: Value[];
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
