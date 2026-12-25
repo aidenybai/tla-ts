@@ -328,6 +328,32 @@ const getMembers = (node: ts.Expression, name: string | undefined): ts.Expressio
       : [];
 };
 
+const COPYING_METHODS = new Set([
+  "concat",
+  "filter",
+  "flatMap",
+  "from",
+  "map",
+  "slice",
+  "split",
+  "toReversed",
+  "toSorted",
+  "toSpliced",
+  "with",
+]);
+
+const isNew = (node: ts.Expression): boolean => {
+  const literal = getLiteral(node);
+  return ts.isConditionalExpression(literal)
+    ? isNew(literal.whenTrue) && isNew(literal.whenFalse)
+    : ts.isArrayLiteralExpression(literal) ||
+        ts.isObjectLiteralExpression(literal) ||
+        ts.isNewExpression(literal) ||
+        (ts.isCallExpression(literal) &&
+          ts.isPropertyAccessExpression(literal.expression) &&
+          COPYING_METHODS.has(literal.expression.name.text));
+};
+
 const getRootName = (node: ts.Expression): string | undefined =>
   ts.isIdentifier(node)
     ? node.text
@@ -350,7 +376,6 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
   const patterns = new Set<string>();
   const kept = new Map<string, ts.Expression>();
   const classes = new Set<string>();
-  const held = new Set<string>();
   const bindings: { name: string; initializer: ts.Expression | undefined }[] = [];
   const isFunction = (node: ts.Expression | undefined) =>
     node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
@@ -364,6 +389,7 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
         : [],
     ),
   );
+  const topNames = new Set(undeclared);
   const bodies = new Map<string, ts.Node>();
   for (const statement of file.statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
@@ -475,12 +501,53 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       ? [""]
       : [];
   };
+  const getChanged = (node: ts.Node): ts.Expression[] => {
+    const changed: ts.Expression[] = [];
+    const visit = (inner: ts.Node) => {
+      if (
+        (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)) &&
+        (isWritten(inner) ||
+          (isCalled(inner) &&
+            ts.isPropertyAccessExpression(inner) &&
+            LIST_CHANGES.has(inner.name.text)))
+      ) {
+        changed.push(inner.expression);
+      }
+      forEachChild(inner, visit);
+    };
+    visit(node);
+    return changed;
+  };
+  const isNewValue = (name: string) => {
+    const isOther = (node: ts.Node): boolean =>
+      ((ts.isParameter(node) || ts.isBindingElement(node) || ts.isVariableDeclaration(node)) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === name &&
+        (!ts.isVariableDeclaration(node) ||
+          ts.isForOfStatement(node.parent.parent) ||
+          (node.initializer !== undefined && !isNew(node.initializer)))) ||
+      (ts.isBinaryExpression(node) &&
+        ts.isIdentifier(node.left) &&
+        node.left.text === name &&
+        isWritten(node.left) &&
+        !isNew(node.right)) ||
+      (forEachChild(node, isOther) ?? false);
+    return !isOther(file);
+  };
+  const isChangingAlias = () =>
+    getChanged(file).some((changed) => {
+      const base = getLiteral(changed);
+      const root = getRootName(base);
+      return base.kind === SK.ThisKeyword
+        ? false
+        : root === undefined || !(topNames.has(root) || ts.isIdentifier(base)) || !isNewValue(root);
+    });
   const isMutated = (name: string) => getReferences(file, name).some(isChanged);
   const isHeld = (name: string, initializer: ts.Expression) => {
     const holders = getReferences(file, name).flatMap((reference) =>
       getHolders(reference, [initializer], new Set()),
     );
-    return holders.length > 0 && ![name, ...holders].some(isMutated);
+    return holders.length > 0 && ![name, ...holders].some(isMutated) && !isChangingAlias();
   };
   const isHoldingFunction = (node: ts.Node): boolean =>
     ts.isFunctionLike(node) ||
@@ -545,16 +612,19 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
         isKeptValue(declaration.initializer) &&
         isObject(declaration.initializer) &&
         !isChangingThis(declaration.initializer) &&
-        (isHeld(name, declaration.initializer) || isHoldingFunction(declaration.initializer))
+        (isHoldingFunction(declaration.initializer) || isHeld(name, declaration.initializer))
       ) {
         kept.set(name, declaration.initializer);
-        if (isHeld(name, declaration.initializer)) held.add(name);
       } else {
         if (isGuarded) return undefined;
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || TLA_WORDS.has(name)) return undefined;
         bindings.push({ name, initializer: declaration.initializer });
       }
     }
+  }
+  const held = new Set<string>();
+  for (const [name, initializer] of kept) {
+    if (isHeld(name, initializer)) held.add(name);
   }
   const isThrown = (node: ts.Identifier) =>
     (ts.isNewExpression(node.parent) || ts.isCallExpression(node.parent)) &&
