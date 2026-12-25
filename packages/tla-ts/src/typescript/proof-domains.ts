@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { formatString } from "../printer";
-import { isTypeReference } from "./context";
+import { isGlobalType, isTypeReference } from "./context";
 import { isTlaString } from "./spec/units";
 
 export const formatProofString = (value: string, node: ts.Node) => {
@@ -14,11 +14,11 @@ export const formatProofString = (value: string, node: ts.Node) => {
   return formatString(value);
 };
 
-const getTypeName = (type: ts.Type) => type.getSymbol()?.getName() ?? "";
+export const isSetType = (checker: ts.TypeChecker, type: ts.Type) =>
+  isGlobalType(checker, type, ["Set", "ReadonlySet"]);
 
-export const isSetType = (type: ts.Type) => ["Set", "ReadonlySet"].includes(getTypeName(type));
-
-const isMapType = (type: ts.Type) => ["Map", "ReadonlyMap"].includes(getTypeName(type));
+const isMapType = (checker: ts.TypeChecker, type: ts.Type) =>
+  isGlobalType(checker, type, ["Map", "ReadonlyMap"]);
 
 const isEveryMember = (type: ts.Type, flags: ts.TypeFlags): boolean =>
   type.isUnion()
@@ -40,7 +40,7 @@ export const isPrimitiveType = (type: ts.Type): boolean =>
 export const getIndexValueType = (checker: ts.TypeChecker, type: ts.Type) =>
   checker.getIndexInfoOfType(type, ts.IndexKind.String)?.type;
 
-const getUnprovableKind = (type: ts.Type) => {
+const getUnprovableKind = (checker: ts.TypeChecker, type: ts.Type) => {
   if (type.flags & ts.TypeFlags.Any) return "any";
   if (type.flags & ts.TypeFlags.Unknown) return "unknown";
   if (type.flags & ts.TypeFlags.Never) return "never";
@@ -48,7 +48,7 @@ const getUnprovableKind = (type: ts.Type) => {
   if (type.flags & ts.TypeFlags.Null) return "null";
   if (type.flags & ts.TypeFlags.ESSymbolLike) return "a symbol";
   if (type.flags & ts.TypeFlags.EnumLike) return "an enum";
-  if (isMapType(type)) return "a Map";
+  if (isMapType(checker, type)) return "a Map";
   if (type.getCallSignatures().length > 0) return "a function";
   const declaration = type.getSymbol()?.valueDeclaration;
   return declaration !== undefined && ts.isClassLike(declaration)
@@ -87,7 +87,7 @@ export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node)
       : typeArguments.map((element) => getDomain(checker, element, node)).join(" \\X ");
   }
   if (checker.isArrayType(type)) return `Seq(${getDomain(checker, typeArguments[0], node)})`;
-  if (isSetType(type)) {
+  if (isSetType(checker, type)) {
     if (!isPrimitiveType(typeArguments[0])) {
       throw new TlaTypeScriptError(
         "tla-ts can't prove a Set of objects, which JavaScript compares by identity: keep numbers, strings or booleans in it",
@@ -96,8 +96,8 @@ export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node)
     }
     return `SUBSET ${getDomain(checker, typeArguments[0], node)}`;
   }
-  const kind = getUnprovableKind(type) ?? checker.typeToString(type);
-  if (getUnprovableKind(type) !== undefined || (type.flags & ts.TypeFlags.Object) === 0) {
+  const kind = getUnprovableKind(checker, type) ?? checker.typeToString(type);
+  if (getUnprovableKind(checker, type) !== undefined || (type.flags & ts.TypeFlags.Object) === 0) {
     throw new TlaTypeScriptError(`tla-ts can't prove a value of type ${kind}`, node);
   }
   const indexValue = getIndexValueType(checker, type);

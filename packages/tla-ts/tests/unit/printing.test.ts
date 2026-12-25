@@ -1051,6 +1051,20 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it.each([
+    ["ToString(W)", "[a |-> 1, b |-> 2]"],
+    ["{} = W", "[b |-> 2, a |-> 1]"],
+    ["ToString({<<W>>, <<{}>>})", "[b |-> 2, a |-> 1]"],
+  ])(
+    "sorts the elements of a tuple set in %s only where its parts aren't sorted yet, as TLC's toSetEnum marks the set it builds",
+    async (expression, record) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) W == {r} \\X {1, 2} IN PrintT(${expression}) /\\ PrintT(ToString(W))`,
+      );
+      expect(output.printed[1]).toBe(`"{<<${record}, 1>>, <<${record}, 2>>}"`);
+    },
+  );
+
   it("sorts a set literal that a function applies to the identical key, as TLC's FcnRcdValue#select calls equals", async () => {
     const output = await checkPrinting(
       [
