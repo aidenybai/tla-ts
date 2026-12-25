@@ -256,7 +256,9 @@ AudioPlay(run, entry, Param(_), memory, rate, quantum) ==
                    half == NumMul(rate, WaveHalf)
                IN [i \in 1..IntegerMax(Len(freqs), Len(detunes)) |-> WaveLimit(AudioDetuned(WaveOf(freqs, i), WaveOf(detunes, i)), NumNeg(half), half)] \o <<>>
       spun == WaveSpun(entry.wave, Freqs, slots.when, slots.until, run.frame, rate, quantum, IF memory = Absent THEN Empty ELSE memory.phase)
-      steps == NumMul(NumDivide(slots.sound.rate, rate), AudioDetuned(Param("playbackRate")[1], Param("detune")[1]))
+      pace == NumMul(NumDivide(slots.sound.rate, rate), AudioDetuned(Param("playbackRate")[1], Param("detune")[1]))
+      \* No sound is as long as the limit, so a faster pace leaves it at once too.
+      steps == IF NumIsNaN(pace) THEN PosZero ELSE WaveLimit(pace, NumFromInt(-268435456), NumFromInt(268435456))
       played == WavePlayed(AudioSound(slots, rate), steps, run.frame, quantum, IF memory = Absent THEN [place |-> Empty, spent |-> PosZero, hasLooped |-> FALSE, isDone |-> FALSE] ELSE memory)
   IN CASE slots.when = Absent \/ isDone -> AudioIdle(entry, memory)
        [] ~NumLess(Time(0), slots.until) -> AudioIdle(entry, [phase |-> Empty, isDone |-> TRUE])

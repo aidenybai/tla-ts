@@ -263,7 +263,7 @@ DelayNode_new(s, this, a) ==
 DelayNode_get_delayTime(s, this) == AudioParamOf(s, this, "delayTime")
 BaseAudioContext_createDelay(s, this, a) == AudioMake(s, "DelayNode", DelayNode_new, <<this, [AudioOptions(s, "DelayOptions") EXCEPT !["maxDelayTime"] = a[1]]>>)
 BiquadFilterNode_new(s, this, a) ==
-  LET most == MathFround(NumMul(NumFromInt(40), MathLogarithm("log10", AudioMost)))
+  LET most == MathFround(NumMul(NumFromInt(40), MathFround(MathLogarithm("log10", AudioMost))))
       specs == <<AudioSpec("frequency", NumFromInt(350), PosZero, AudioHalfRate(s, a[1])), AudioDetune(PosZero), AudioWide("Q", OneNum), AudioSpec("gain", PosZero, AudioLeast, most)>>
   IN AudioNodeInit(s, this, [type |-> a[2]["type"].value] @@ AudioNodeSlots("biquad", a[1], 1, 1), specs, a[2])
 BiquadFilterNode_get_frequency(s, this) == AudioParamOf(s, this, "frequency")
@@ -490,7 +490,7 @@ AudioWaveOf(s, slots) ==
 \* AudioBufferSourceNode (§1.9), whose slot sound has the samples of its buffer once it plays them.
 AudioBufferSourceNode_new(s, this, a) ==
   LET o == a[2]
-      specs == <<AudioSteady(AudioWide("playbackRate", OneNum)), AudioSteady(AudioDetune(PosZero))>>
+      specs == <<AudioSteady(AudioWide("playbackRate", OneNum)), AudioSteady(AudioWide("detune", PosZero))>>
       buffer == WebFieldOr(o, "buffer", Null)
       slots == [buffer |-> buffer, isBufferSet |-> buffer # Null, sound |-> Absent, loop |-> o["loop"], loopStart |-> o["loopStart"], loopEnd |-> o["loopEnd"], offset |-> PosZero, duration |-> PosInf]
   IN AudioNodeInit(s, this, slots @@ AudioSourceSlots("buffer", a[1]), specs, o)
