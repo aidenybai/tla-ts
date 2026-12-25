@@ -4544,8 +4544,13 @@ export const small = () => count < 2;
   it.each([
     ["model", "const doubled = [1, 2].map((value) => value * 2);", "doubled[1]"],
     [
-      "heap",
+      "model",
       "const doublers = [(value: number) => value * 2, (value: number) => value * 4];",
+      "doublers[1](1)",
+    ],
+    [
+      "heap",
+      "let doublers = [(value: number) => value * 2, (value: number) => value * 4];",
       "doublers[1](1)",
     ],
     ["model", "// Only then does an async step use a Promise or setTimeout.", "4"],
