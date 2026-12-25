@@ -23,7 +23,7 @@ import {
   evaluate,
   expectBooleanBody,
   forEachBinding,
-  forEachBoundElement,
+  forEachRandomBinding,
   getBoundElements,
   getBoundScopes,
   getBodyLiteral,
@@ -735,14 +735,12 @@ const compileMembership = (
       throw createRunError(run, getNotEnumerableMessage(run, expression));
     const generator = run.generator;
     const runtime = run.environment.runtime;
-    if (
-      generator &&
-      createRandomOrder(value, runtime.getRandom(), runtime.version).some((element) => {
+    if (generator) {
+      const order = createRandomOrder(value, runtime.getRandom(), runtime.version);
+      for (let element = order.next(); element !== undefined; element = order.next()) {
         onComplete(assign(partial, index, element), action);
-        return generator.kept > 0 || run.isStopped;
-      })
-    ) {
-      return;
+        if (generator.kept > 0 || run.isStopped) return;
+      }
     }
     if (typeof value === "object" && value.kind === "Set") {
       markSortedSet(value);
@@ -1352,7 +1350,7 @@ const compileRandomExists = (
       (set) => evaluate(set, context),
       (value, set) => createBoundOrder(value, set, environment.runtime),
     );
-    forEachBoundElement(expression.bounds, orders, scope, (boundScope) => {
+    forEachRandomBinding(expression.bounds, orders, scope, (boundScope) => {
       body(run, boundScope, partial, action, isFixed, onComplete);
       return (run.generator?.kept ?? 0) > 0 || run.isStopped;
     });

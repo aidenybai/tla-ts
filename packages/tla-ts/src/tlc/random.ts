@@ -4,20 +4,24 @@ import { prettyPrint } from "../pretty-print";
 import type { TlcVersion } from "./version";
 import {
   createRecord,
+  createSet,
   createSortedFunction,
   createTuple,
   type CartesianProduct,
   type ChargeTable,
   formatValue,
+  getBinomialCoefficient,
   getCardinality,
   getFunctionDomain,
   getIntervalSize,
+  getKSubsetDrawElements,
   getSortedFiniteElements,
   getValueNode,
   isCartesianProduct,
   isChargedEmpty,
   isOverriddenSet,
   isTlcEnumerable,
+  type KSubsetValue,
   markSortedSet,
   MAXIMUM_INTEGER,
   normalizeShallowly,
@@ -412,9 +416,42 @@ const isConvertedApart = (set: Value) =>
   (set.kind === "Union" || set.kind === "SetOperation" || set.kind === "FilteredSet");
 
 export interface RandomOrder {
-  kind: "RandomOrder";
-  some: (visit: (element: Value) => boolean) => boolean;
+  next: () => Value | undefined;
+  restart: () => void;
 }
+
+const EMPTY_ORDER: RandomOrder = { next: () => undefined, restart: () => {} };
+
+const createKSubsetOrder = (
+  set: KSubsetValue,
+  random: JavaRandom,
+  charges: ChargeTable | undefined,
+): RandomOrder => {
+  const elements = getKSubsetDrawElements(set, charges);
+  if (elements === undefined) return EMPTY_ORDER;
+  const count = Number(getBinomialCoefficient(elements.length, set.size));
+  const drawn = new Set<string>();
+  let isDrawnOut = false;
+  return {
+    next: () => {
+      // Deviation from TLC: RandomSubsetGenerator never ends, so TLC hangs when no subset gives a state, where tla-ts stops after a draw past the last new subset.
+      if (isDrawnOut) return undefined;
+      isDrawnOut = drawn.size === count;
+      const positions: number[] = [];
+      for (let position = 0; position < elements.length; position++) {
+        const probability = (set.size - positions.length) / (elements.length - position);
+        if (random.nextDouble() <= probability) positions.push(position);
+        if (positions.length === set.size) break;
+      }
+      drawn.add(positions.join());
+      return createSet(positions.map((position) => elements[position]));
+    },
+    restart: () => {
+      drawn.clear();
+      isDrawnOut = false;
+    },
+  };
+};
 
 // TLC's Enumerable#elements(Ordering.RANDOMIZED) asks for the size first, except of SUBSET S, and draws an element only when it is asked for one.
 export const createRandomOrder = (
@@ -423,6 +460,9 @@ export const createRandomOrder = (
   version: TlcVersion,
   charges?: ChargeTable,
 ): RandomOrder => {
+  if (typeof set === "object" && set.kind === "KSubset") {
+    return createKSubsetOrder(set, random, charges);
+  }
   if (typeof set !== "object" || set.kind !== "Subset") getCardinality(set, version, charges);
   const indexed = openIndexedSet(set, version, charges);
   const size = Number(indexed.size);
@@ -430,13 +470,14 @@ export const createRandomOrder = (
   // TLC's EnumerableValue#elements(k) lists a set that has no enumerator of its own, up to the null after its last element.
   if (charges && node !== undefined) charges.secondary[node] += size + 1;
   const enumerator = createSubsetEnumerator(size, size, random, version);
+  let position = 0;
   return {
-    kind: "RandomOrder",
-    some: (visit) => {
-      for (let position = 0; position < enumerator.count; position++) {
-        if (visit(indexed.getElement(enumerator.nextIndex(position)))) return true;
-      }
-      return false;
+    next: () =>
+      position < enumerator.count
+        ? indexed.getElement(enumerator.nextIndex(position++))
+        : undefined,
+    restart: () => {
+      position = 0;
     },
   };
 };

@@ -39,7 +39,7 @@ import {
   bindOperatorArguments,
   evaluate,
   forEachBinding,
-  forEachBoundElement,
+  forEachRandomBinding,
   forEachChargedBinding,
   freezeCallStack,
   getArgumentTuple,
@@ -960,14 +960,11 @@ const visitAssignment = (
   };
   if (generator) {
     const runtime = replay.environment.runtime;
-    let isKeptProduced = false;
-    const isKept = createRandomOrder(set, runtime.getRandom(), runtime.version, coverage).some(
-      (element) => {
-        isKeptProduced = proceed(replay, items, assign(partial, index, element), node);
-        return generator.kept > 0;
-      },
-    );
-    if (isKept) return isKeptProduced;
+    const order = createRandomOrder(set, runtime.getRandom(), runtime.version, coverage);
+    for (let element = order.next(); element !== undefined; element = order.next()) {
+      const isKeptProduced = proceed(replay, items, assign(partial, index, element), node);
+      if (generator.kept > 0) return isKeptProduced;
+    }
   }
   if (coverage && forEachChargedElement(coverage, set, proceedWith)) {
     return isProduced;
@@ -1042,7 +1039,7 @@ const forEachExistentialBinding = (
         (value, set) => createBoundOrder(value, set, replay.environment.runtime, replay.coverage),
       ),
     );
-    return forEachBoundElement(bounds, orders, context.scope, visitBinding);
+    return forEachRandomBinding(bounds, orders, context.scope, visitBinding);
   }
   return replay.coverage
     ? forEachChargedBinding(bounds, context, replay.coverage, visitBinding, node)
