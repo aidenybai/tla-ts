@@ -189,6 +189,10 @@ const HEAP_OBJECT_CALLS = new Set([
   "setPrototypeOf",
 ]);
 
+const TESTING_METHODS = new Set(["exec", "test"]);
+
+const MATCHING_METHODS = new Set(["match", "matchAll", "replace", "replaceAll", "search", "split"]);
+
 const HOST_NAMES = new Set(["atob", "btoa", "console", "process", "structuredClone"]);
 
 const ELEMENT_METHODS = new Set(["at", "find", "findLast", "get", "pop", "shift"]);
@@ -224,9 +228,33 @@ const getImportedNames = (statement: ts.ImportDeclaration) => {
   ];
 };
 
+const isMatched = (node: ts.Node) =>
+  ts.isPropertyAccessExpression(node.parent)
+    ? node.parent.expression === node &&
+      TESTING_METHODS.has(node.parent.name.text) &&
+      ts.isCallExpression(node.parent.parent) &&
+      node.parent.parent.expression === node.parent
+    : ts.isCallExpression(node.parent) &&
+      node.parent.arguments[0] === node &&
+      ts.isPropertyAccessExpression(node.parent.expression) &&
+      MATCHING_METHODS.has(node.parent.expression.name.text);
+
+const isPattern = (declaration: ts.VariableDeclaration) =>
+  declaration.initializer !== undefined &&
+  ts.isRegularExpressionLiteral(declaration.initializer) &&
+  !/[gy][a-z]*$/.test(declaration.initializer.text);
+
+export const isMatching = (node: ts.Node): boolean =>
+  ts.isRegularExpressionLiteral(node) ||
+  (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly !== true) ||
+  (ts.isPropertyAccessExpression(node) &&
+    ["match", "matchAll", "search"].includes(node.name.text)) ||
+  (forEachChild(node, isMatching) ?? false);
+
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
   const imported = new Set<string>();
   const functions = new Set<string>();
+  const patterns = new Set<string>();
   const bindings: { name: string; initializer: ts.Expression | undefined }[] = [];
   const isFunction = (node: ts.Expression | undefined) =>
     node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
@@ -295,6 +323,8 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       if (isFunction(declaration.initializer)) {
         if (!isConst) return undefined;
         functions.add(name);
+      } else if (isConst && isPattern(declaration)) {
+        patterns.add(name);
       } else {
         if (isGuarded) return undefined;
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || TLA_WORDS.has(name)) return undefined;
@@ -333,7 +363,14 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
   const isUsingHeap = (node: ts.Node): boolean =>
     !ts.isTypeNode(node) &&
     (node.kind === SK.AsyncKeyword ||
-      ts.isRegularExpressionLiteral(node) ||
+      (ts.isRegularExpressionLiteral(node) &&
+        !isMatched(node) &&
+        !(
+          ts.isVariableDeclaration(node.parent) &&
+          ts.isIdentifier(node.parent.name) &&
+          patterns.has(node.parent.name.text)
+        )) ||
+      (ts.isIdentifier(node) && patterns.has(node.text) && isReference(node) && !isMatched(node)) ||
       (ts.isIdentifier(node) && isHeldHost(node)) ||
       (ts.isIdentifier(node) &&
         HEAP_NAMES.has(node.text) &&
