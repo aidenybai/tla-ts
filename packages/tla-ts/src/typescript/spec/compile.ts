@@ -6073,7 +6073,7 @@ export const compileToJsTla = (
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
   const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
-  const learnedCode = learned.filter((source) => source.kind !== "names");
+  const learnedCode = learned.filter((learnedSource) => learnedSource.kind !== "names");
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
