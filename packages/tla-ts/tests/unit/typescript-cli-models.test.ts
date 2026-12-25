@@ -1403,6 +1403,23 @@ ${Array.from(
       expect(result.status).toBe(0);
     });
 
+    it.each([
+      ["(): unknown =>", "it returns false"],
+      ["(): boolean | undefined =>", "it returns false"],
+      ["async () =>", "it resolves to false"],
+    ])("stops after two steps where a check written as %s gives false", (head, text) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `${HOLDERS[0].write}export const check = ${head} box.count < 2;\n`,
+      );
+      expect(callInNode(directory).stdout).toMatch(/^(false|Promise \{ false \})\n$/);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(`tla-ts can't tell whether check is an invariant: ${text}`);
+      expect(result.stdout).toContain("State 3:");
+      expect(result.status).toBe(75);
+    });
+
     it("reports a throw in the start state as before", () => {
       const directory = writeModel(HOLDERS[0].write, HOLDERS[0].read, 0);
       expect(callInNode(directory).stderr).toContain(FAULT);
