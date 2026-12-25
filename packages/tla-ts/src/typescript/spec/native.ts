@@ -3924,7 +3924,7 @@ export const getNativeFunctions = (
     let base: ts.Expression | undefined = node;
     let baseScope = scope;
     while (base !== undefined && isIdentifier(base)) {
-      const name = base.text;
+      const name: string = base.text;
       if (ERRORS.has(name) && isRealmGlobal(name, baseScope)) {
         return name === "Error" ? [...classes, name] : [...classes, name, "Error"];
       }
