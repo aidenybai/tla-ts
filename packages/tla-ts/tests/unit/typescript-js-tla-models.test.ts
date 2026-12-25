@@ -8815,6 +8815,43 @@ export const isOpen = () => list.every((task) => !task.done);
       },
     );
 
+    it.each([
+      ["in a condition", "if (tasks.has(task)) finishAll();"],
+      ["before the step", "if (!tasks.has(task)) return;\n  finishAll();"],
+    ])("agrees with Node where it tests an unknown value %s", async (_place, body) => {
+      const source = `const tasks = new Set<unknown>([{ id: 1 }]);
+let isDone = false;
+const finishAll = () => { isDone = true; };
+export const finish = (task: unknown) => {
+  ${body}
+};
+export const isOpen = () => !isDone;
+`;
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module-typescript",
+          "-e",
+          `${source}finish({ id: 1 });\nconsole.log(isOpen());\nfinish([...tasks][0]);\nconsole.log(isOpen());`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect([node.stdout, node.status]).toEqual(["true\nfalse\n", 0]);
+      const result = await checkModel(source);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "isOpen"]);
+    });
+
+    it("reads the collection where compiling moves the function", async () => {
+      const result = await checkModel(`
+        enum Status { Open, Done }
+        interface Task { status: Status }
+        const list: Task[] = [{ status: Status.Open }];
+        export const finish = (task: Task) => { if (list.includes(task)) task.status = Status.Done; };
+        export const isOpen = () => list.every((task) => task.status === Status.Open);
+      `);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "isOpen"]);
+    });
+
     it("tries every pair of elements where it tests two parameters", async () => {
       const result = await checkModel(`
         interface Item { edges: number }

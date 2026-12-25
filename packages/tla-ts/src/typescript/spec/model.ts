@@ -28,7 +28,7 @@ import {
   type LoweredInstance,
 } from "./lowered-instance";
 import { getClockRuns } from "./clock";
-import { readStepGuards } from "./guards";
+import { readMemberTests, readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
@@ -2026,16 +2026,33 @@ const planModel = (
   };
 
   const notes = [...today.notes];
-  const getTestedElements = (collections: readonly TestedCollection[]) => {
+  const getTestedElements = (action: string, collections: readonly TestedCollection[]) => {
+    const node = exported.get(action)?.node;
+    const tests =
+      node === undefined || !("body" in node) || node.body === undefined
+        ? []
+        : readMemberTests(
+            node.body,
+            node.parameters.map((parameter) => parameter.name.getText()),
+          );
+    const expressions = collections.map((collection) => {
+      const test = tests.at(collection.index);
+      if (test === undefined) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't find where ${action} tests ${collection.expression.getText()}`,
+        );
+      }
+      return test.collection;
+    });
     const name = `$tlaTsGuard${appended.length}`;
-    const first = collections[0];
-    if (collections.length === 1 && !first.isArray && ts.isIdentifier(first.expression)) {
-      appended.push(`const ${name} = () => ${first.expression.text};`);
+    const first = expressions[0];
+    if (expressions.length === 1 && !collections[0].isArray && ts.isIdentifier(first)) {
+      appended.push(`const ${name} = () => ${first.text};`);
       entries.add(name);
-      return { name, parameters: [], native: native?.getExpressionOperator(first.expression, []) };
+      return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
     }
-    const reads = collections
-      .map((collection) => `() => ${getStrippedText(collection.expression)}`)
+    const reads = expressions
+      .map((expression) => `() => ${getStrippedText(expression)}`)
       .join(", ");
     appended.push(
       `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
@@ -2045,7 +2062,7 @@ const planModel = (
   };
   const getGuard = (action: string, parameter: string) => {
     const tested = today.testedSteps.get(action)?.collections.get(parameter);
-    if (tested !== undefined) return getTestedElements(tested);
+    if (tested !== undefined) return getTestedElements(action, tested);
     const definition = exported.get(action);
     const body =
       definition === undefined || !("body" in definition.node) ? undefined : definition.node.body;

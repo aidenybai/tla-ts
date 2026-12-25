@@ -235,6 +235,7 @@ interface Guard {
 
 export interface TestedCollection {
   expression: ts.Expression;
+  index: number;
   isArray: boolean;
 }
 
@@ -3813,8 +3814,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const isExact = (type: ts.Type): boolean =>
     type.isUnion()
       ? type.types.every(isExact)
-      : getLiteral(type) !== undefined ||
-        (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
+      : getLiteral(type) !== undefined || (type.flags & ts.TypeFlags.Any) !== 0;
   const readStateGuards = (definition: Exported, parameters: Parameter[]) =>
     new Map(
       [...readGuards(definition, parameters)].filter((entry) => {
@@ -3909,7 +3909,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const parameters = getParameters(definition);
     const chosen = readStateGuards(definition, parameters);
     const seen = new Set<string>();
-    return found.flatMap((test) => {
+    return found.flatMap((test, index) => {
       const parameter = parameters.find(
         (candidate) =>
           candidate.symbol !== undefined && candidate.symbol === getSymbol(test.parameter),
@@ -3946,7 +3946,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return [
         {
           parameter: parameter.name,
-          collection: { expression: test.collection, isArray },
+          collection: { expression: test.collection, index, isArray },
           untried: getUntried(),
         },
       ];
