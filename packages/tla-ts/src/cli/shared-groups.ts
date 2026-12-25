@@ -8,6 +8,7 @@ import {
   createHeldOutput,
   flushHeldOutput,
   holdWrite,
+  keepHeldOutput,
   markCheckedExport,
   PIPED_RECORD,
   releaseHeldOutput,
@@ -80,6 +81,7 @@ const checkGroup = (
     const readRecord = createRecordReader((kind, value, bytes) => {
       if (kind === PIPED_RECORD.release && group.count === 1) releaseHeldOutput(held);
       if (kind === PIPED_RECORD.clear) clearHeldOutput(held);
+      if (kind === PIPED_RECORD.keep) keepHeldOutput(held);
       if (kind === PIPED_RECORD.mark) markCheckedExport(held, value);
       if (kind === PIPED_RECORD.outOfHeap) isOutOfHeap = true;
       if (kind === PIPED_RECORD.checked) {

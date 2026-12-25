@@ -27,7 +27,14 @@ export interface CompiledSpec {
 
 const acceptedCompiledSpecs = new WeakMap<
   readonly PreparedModule[],
-  { readonly source: string; readonly config: string; readonly program?: CompileOptions }
+  {
+    readonly source: string;
+    readonly config: string;
+    readonly program?: CompileOptions;
+    readonly loadModule?: CompiledSpec["loadModule"];
+    /** Compiles the program for the full engine where the fast one stopped with this message. */
+    readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
+  }
 >();
 
 export const markAcceptedCompiledSpec = (
@@ -35,9 +42,14 @@ export const markAcceptedCompiledSpec = (
   source: string,
   config: string,
   program?: CompileOptions,
+  loadModule?: CompiledSpec["loadModule"],
+  recompile?: (stopMessage: string) => CompiledSpec | undefined,
 ) => {
-  acceptedCompiledSpecs.set(preparedModules, { source, config, program });
+  acceptedCompiledSpecs.set(preparedModules, { source, config, program, loadModule, recompile });
 };
+
+export const getAcceptedCompiledSpec = (preparedModules: readonly PreparedModule[]) =>
+  acceptedCompiledSpecs.get(preparedModules);
 
 const isPreparedModules = (value: unknown): value is readonly PreparedModule[] =>
   Array.isArray(value);
@@ -47,15 +59,6 @@ export const getCompiledProgram = (spec: ProveOptions): CompileOptions | undefin
   if (!("preparedModules" in spec) || !isPreparedModules(spec.preparedModules)) return undefined;
   const accepted = acceptedCompiledSpecs.get(spec.preparedModules);
   return accepted?.source === spec.source ? accepted.program : undefined;
-};
-
-export const isAcceptedCompiledSpec = (
-  preparedModules: readonly PreparedModule[],
-  source: unknown,
-  config: unknown,
-): boolean => {
-  const accepted = acceptedCompiledSpecs.get(preparedModules);
-  return accepted !== undefined && accepted.source === source && accepted.config === config;
 };
 
 const getConstantLines = (config: string | ModelConfig, version: TlcVersion | undefined) => {

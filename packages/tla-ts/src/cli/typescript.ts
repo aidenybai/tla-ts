@@ -24,7 +24,7 @@ import {
   TlaTypeScriptError,
   type TypelessModule,
 } from "../errors";
-import { CLOCK_FORK_STOP, getClockRuns } from "../typescript/spec/clock";
+import { getClockRuns } from "../typescript/spec/clock";
 import { isProgramPath } from "./shared";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
@@ -32,6 +32,7 @@ import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescr
 import { CANONICAL_MODULE } from "../typescript/spec/canonical";
 import { NATIVE_MODULE } from "../typescript/spec/native-module";
 import { ROOT } from "../typescript/spec/prepare-fast";
+import { getAssertText, getTlcText, TLA_ESCAPES } from "../typescript/spec/stop";
 import { layOutDeferredProgramCode, layOutLazyProgramCode } from "../typescript/spec/program-code";
 import { createCachedHostAnswer } from "../typescript/spec/host-answer";
 import {
@@ -55,9 +56,9 @@ import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
-import type { EndlessInstance } from "../typescript/spec/instances";
+import type { LimitedInstance } from "../typescript/spec/instances";
 import type { ServiceVariables } from "../typescript/spec/linearize";
-import type { EndlessClasses } from "../typescript/spec/model";
+import type { LimitedClasses } from "../typescript/spec/model";
 
 interface NodeWarning {
   message: string;
@@ -75,22 +76,12 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
-  endlessClasses?: EndlessClasses;
+  isStartLooping?: boolean;
+  limitedClasses?: LimitedClasses;
   serviceVariables?: ServiceVariables;
   callLimit?: number;
+  importedLines?: ReadonlyMap<string, readonly string[]>;
 }
-
-// The escapes of a TLA+ string literal, which TLC reads and prints.
-const TLA_ESCAPES = new Map([
-  ['"', '\\"'],
-  ["\\", "\\\\"],
-  ["\n", "\\n"],
-  ["\t", "\\t"],
-  ["\f", "\\f"],
-  ["\r", "\\r"],
-]);
-
-const TLC_ESCAPES = new Map([...TLA_ESCAPES].map((entry) => [entry[1][1], entry[0]]));
 
 const isNodeCharacter = (point: number) =>
   CHARACTERS.has(point) || (point > 159 && (point < 0xd800 || point > 0xdfff));
@@ -107,6 +98,8 @@ const getTlaString = (text: string) =>
 
 const MISSING_REQUIRE_PREFIX =
   "tla-ts can't print Node's CommonJS error without its loader frames\n";
+
+const IMPORTED_LINE_PREFIX = "tla-ts can't show this line of an imported file\n";
 
 const hasNodeFlags = () =>
   Boolean(process.env.NODE_OPTIONS) ||
@@ -171,16 +164,6 @@ const getMissingRequireText = (text: string) => {
   }
 };
 
-const getTlcText = (text: string) =>
-  text.replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
-
-const getAssertText = (message: string) => {
-  const quoted = message
-    .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
-    .at(1);
-  return quoted === undefined ? undefined : getTlcText(quoted.slice(0, -1));
-};
-
 const VIOLATION =
   /^\[ ?function \|-> "((?:[^"\\]|\\.)*)", arguments \|-> (.*), at \|-> "((?:[^"\\]|\\.)*):(\d+)" ?\]$/;
 
@@ -221,22 +204,58 @@ export const getGithubAnnotations = (checked: CheckedFile, directory: string) =>
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
 
-export const isEndlessStop = (message: string, endless: EndlessClasses) =>
-  getAssertText(message) === endless.stop;
+const UNDEFINED_NAME =
+  /(?:^|\n\n|(?:throws|rejects|handler): )(?:ReferenceError: )?([\p{ID_Start}$_][\p{ID_Continue}$]*) is not defined(?: \(arguments [^]*\))?$/u;
 
-export const isLoweredStop = (message: string) => {
-  const text = getAssertText(message);
-  return (
-    text === CLOCK_FORK_STOP ||
-    (text !== undefined &&
-      text.startsWith("tla-ts can't keep ") &&
-      text.endsWith(" in a model's lowered state yet"))
-  );
+export const getMissingConstantNote = async (message: string, path: string) => {
+  const name = UNDEFINED_NAME.exec(getAssertText(message) ?? "")?.at(1);
+  if (name === undefined) return undefined;
+  const { findAmbientDeclaration } = await import("../typescript/program");
+  const declaration = findAmbientDeclaration(path, name);
+  if (declaration === undefined) return undefined;
+  const place = `${getSlashPath(relative(process.cwd(), declaration.path))}:${declaration.line}`;
+  return `${place} only declares ${name}. If your build sets it, set it on globalThis in a file that is imported first.`;
 };
 
-export const getNodeExit = (message: string) => {
+export const isClassLimitStop = (message: string, limited: LimitedClasses) =>
+  getAssertText(message) === limited.stop;
+
+const getNodeLocation = (url: string, line: string, lineNumber: number, column: number) => {
+  const bytes = Buffer.from(line, "utf8");
+  const underline = Array.from(
+    { length: Math.min(column, NODE_UNDERLINE_WIDTH) },
+    (_value, index) => (index === column - 1 ? "^" : bytes[index] === 9 ? "\t" : " "),
+  ).join("");
+  const location = `${url}:${lineNumber}\n${line}\n${underline}`;
+  return isNodeText(location) ? location : undefined;
+};
+
+const getImportedLineText = (text: string, importedLines: CompiledInput["importedLines"]) => {
+  const place = /^(.+):(\d+):(\d+)\n/.exec(text);
+  if (place === null) return undefined;
+  const lineNumber = Number(place[2]);
+  const column = Number(place[3]);
+  const line = importedLines?.get(place[1])?.[lineNumber - 1];
+  if (line === undefined || column > line.length + 1) return undefined;
+  const location = getNodeLocation(place[1], line, lineNumber, column);
+  return location === undefined ? undefined : `${location}\n${text.slice(place[0].length)}`;
+};
+
+export const getNodeExit = (
+  message: string,
+  importedLines: CompiledInput["importedLines"],
+): { code: number; stderr: string } | undefined => {
   const text = getAssertText(message);
   if (text === undefined) return undefined;
+  if (text.startsWith(IMPORTED_LINE_PREFIX)) {
+    const shown = getImportedLineText(text.slice(IMPORTED_LINE_PREFIX.length), importedLines);
+    return shown === undefined
+      ? undefined
+      : {
+          code: UNCAUGHT_EXCEPTION_EXIT_CODE,
+          stderr: `${shown}\n\nNode.js ${process.version}\n`,
+        };
+  }
   if (text.startsWith(MISSING_REQUIRE_PREFIX)) {
     const stderr = getMissingRequireText(text.slice(MISSING_REQUIRE_PREFIX.length));
     return stderr === undefined ? undefined : { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr };
@@ -420,20 +439,20 @@ NodeJsonSource(units, pos) ==
               ELSE <<10>> \o NodeJsonPad(line, 1, IF column < ${NODE_UNDERLINE_WIDTH} THEN column ELSE ${NODE_UNDERLINE_WIDTH}) \o (IF isCaret THEN <<94>> ELSE <<>>))
 \* Where Node says an error that a promise rejected with, or that an ES module threw, was made: the
 \* line of the text that JSON.parse stopped at, or the first frame of its stack, in a line of a file's
-\* code that FileLines holds, or Empty.
+\* code. Where FileLines leaves out the line, this gives its place, which getNodeExit reads.
 NodeErrorSource(s, v) ==
   LET o == O(s, v) IN
   IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
-  IF w.count # 1 \/ w.positions[1] = <<>> \/ PositionFile(w.positions[1]) \notin DOMAIN FileLines
-     \/ FileLines[PositionFile(w.positions[1])] = Empty \/ w.positions[1][3] \notin DOMAIN FileLines[PositionFile(w.positions[1])]
-     \/ FileLines[PositionFile(w.positions[1])][w.positions[1][3]] = Empty THEN Empty ELSE
+  IF w.count # 1 \/ w.positions[1] = <<>> \/ PositionFile(w.positions[1]) \notin DOMAIN FileLines THEN Empty ELSE
   LET f == PositionFile(w.positions[1])
       n == w.positions[1][3]
-      line == FileLines[f][n]
-      pad == FilePads[f][n]
       column == w.positions[1][4]
+  IN IF n \notin DOMAIN FileLines[f] \/ FileLines[f][n] = Empty
+     THEN N(${getTlaString(IMPORTED_LINE_PREFIX)}) \o FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<58>> \o NumToString(NumFromInt(column)) ELSE
+  LET line == FileLines[f][n]
+      pad == FilePads[f][n]
       isCut == column > ${NODE_UNDERLINE_WIDTH}
   IN IF column > Len(line) + 1 THEN Empty
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
@@ -629,8 +648,9 @@ interface EntryOptions {
   calls?: number;
   heldExports?: ReadonlyMap<number, string>;
   isLowerable?: boolean;
-  endlessInstances?: ReadonlyMap<string, EndlessInstance>;
+  limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   isBounded?: boolean;
+  isClassKept?: boolean;
 }
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
@@ -638,7 +658,7 @@ const isEntryCacheAllowed = (options: EntryOptions) =>
   !hasNodeFlags() &&
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
-  options.endlessInstances === undefined &&
+  options.limitedInstances === undefined &&
   (options.heldExports === undefined || options.heldExports.size === 0);
 
 const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>
@@ -979,6 +999,7 @@ const tryLoadCachedEntry = async (
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
     isLowered: image.isLowered,
+    isStartLooping: image.isStartLooping,
   };
 };
 
@@ -1013,15 +1034,10 @@ const compileJsTlaEntry = async (
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
-      const bytes = Buffer.from(fileLines[start.line], "utf8");
-      const underline = Array.from(
-        { length: Math.min(start.character + 1, NODE_UNDERLINE_WIDTH) },
-        (_value, index) => (index === start.character ? "^" : bytes[index] === 9 ? "\t" : " "),
-      ).join("");
-      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${underline}`;
-      return isNodeText(location) ? location : undefined;
+      return getNodeLocation(fileUrl, fileLines[start.line], start.line + 1, start.character + 1);
     };
   const getLocation = getLocationIn(url, lines, sourceFile);
+  const importedLines = new Map<string, readonly string[]>();
   const getNodeFile = (file: ProgramFile, index: number, id: number): NodeFile[] => {
     const isEntry = index === 0;
     if (
@@ -1044,6 +1060,7 @@ const compileJsTlaEntry = async (
       : file.kind === "module" || /\.[cm]?ts$/.test(file.path)
         ? pathToFileURL(fileSystem.realpathSync(file.path)).href
         : fileSystem.realpathSync(file.path);
+    if (!isEntry) importedLines.set(fileUrl, fileLines);
     const throws: ThrowStatement[] = [];
     const collect = (node: Node): void => {
       if (ts.isThrowStatement(node)) throws.push(node);
@@ -1122,6 +1139,7 @@ const compileJsTlaEntry = async (
         specName: spec.name,
         config: spec.config,
         isLowered: model.isLowered,
+        isStartLooping: model.isStartLooping,
         hasProcessWord: spec.entryCache.hasProcessWord,
         hostProcessKey: spec.entryCache.hostProcessKey,
         navigatorKey: spec.entryCache.navigatorKey,
@@ -1152,7 +1170,9 @@ const compileJsTlaEntry = async (
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
     isLowered: !model.isScript && model.isLowered,
-    endlessClasses: model.isScript ? undefined : model.endlessClasses,
+    isStartLooping: !model.isScript && model.isStartLooping,
+    limitedClasses: model.isScript ? undefined : model.limitedClasses,
+    importedLines,
   };
 };
 

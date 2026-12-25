@@ -34,7 +34,7 @@ describe.concurrent("npm packages", () => {
     ["eventemitter3-once.ts", 6],
     ["immer-patches.ts", 42],
     ["lodash-camel-case.ts", 5],
-    ["lodash-merge.ts", 34],
+    ["lodash-merge.ts", 16],
     ["lodash-sets.ts", 150],
     ["luxon-months.ts", 32],
     ["path-to-regexp-routes.ts", 36],
