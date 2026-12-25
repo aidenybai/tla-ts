@@ -24,6 +24,10 @@ const TEST_PREFIXES = [
   "packages/tla-ts/scripts/",
   "packages/conformance/tests/",
 ];
+const PACKAGE_PREFIXES = [
+  "packages/tla-ts/scripts/",
+  "packages/tla-ts/tests/fixtures/typescript/windows/",
+];
 const CHECK_MEASUREMENTS = "packages/conformance/scripts/check-measurements.ts";
 const NPM_TOOL_PATHS = new Set([
   CHECK_MEASUREMENTS,
@@ -246,6 +250,9 @@ const suiteDirectories = [
   ),
 ];
 const isConforming = isFull || effects.some((effect) => effect.isConforming);
+const isPackageAffected =
+  isConforming ||
+  changedPaths.some((path) => PACKAGE_PREFIXES.some((prefix) => path.startsWith(prefix)));
 const isRecording = isFull || effects.some((effect) => effect.isRecording);
 const testFiles = changedPaths
   ?.filter((_path, index) => effects[index].isTesting)
@@ -337,12 +344,14 @@ const summary = [
   `- conformance: ${studyRun === undefined ? describePlan(plans.conformance) : "reuse reports and run any missing shards"}`,
   `- TLC recordings: ${describePlan(plans.tlc)}`,
   `- tlapm recordings: ${describePlan(plans.tlapm)}`,
+  `- package on Windows: ${isPackageAffected ? "run" : "skip"}`,
 ].join("\n");
 console.log(summary);
 
 const outputs = [
   ...(studyRun === undefined ? [] : [`reports=${studyRun}`]),
   `test-jobs=${JSON.stringify(testJobs)}`,
+  `is-package-affected=${isPackageAffected}`,
   ...Object.entries(plans).flatMap((entry) => [
     `${entry[0]}-shards=${JSON.stringify(entry[1].shards)}`,
     `${entry[0]}-filters=${entry[1].filters}`,
