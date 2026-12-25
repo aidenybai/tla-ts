@@ -1506,6 +1506,9 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
 
 const getKnownSize = (set: Value): number | undefined => {
   if (typeof set !== "object") return undefined;
+  if ("isCached" in set && set.isCached && set.enumerated !== undefined) {
+    return set.enumerated.elements.length;
+  }
   switch (set.kind) {
     case "Set":
     case "MixedSet":
@@ -1537,17 +1540,11 @@ const getKnownSize = (set: Value): number | undefined => {
     }
     case "SetOperation": {
       if (set.operator !== "\\cup") return set.enumerated?.elements.length;
-      if (set.isCached && set.enumerated !== undefined) {
-        return set.enumerated.elements.length;
-      }
       const leftSize = getKnownSize(set.left);
       const rightSize = getKnownSize(set.right);
       return leftSize === undefined || rightSize === undefined ? undefined : leftSize + rightSize;
     }
     case "Union": {
-      if (set.isCached && set.enumerated !== undefined) {
-        return set.enumerated.elements.length;
-      }
       if (getKnownSize(set.base) === undefined) return undefined;
       const sets = getStreamedElements(set.base);
       let size = 0;
