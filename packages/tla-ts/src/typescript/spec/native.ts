@@ -359,6 +359,10 @@ const keepLocals = (locals: PlainLocals, outer: PlainLocals): PlainLocals =>
   new Map([...locals].filter((local) => outer.has(local[0])));
 const getFlag = (name: string) => `${name}${LOCAL_ROOT}`;
 
+type SteppingExpression = (ts.PrefixUnaryExpression | ts.PostfixUnaryExpression) & {
+  operator: ts.SyntaxKind.PlusPlusToken | ts.SyntaxKind.MinusMinusToken;
+};
+
 type PlainKind = "int" | "bool" | "list" | "ints";
 
 interface PlainValue {
@@ -2970,7 +2974,7 @@ export const getNativeFunctions = (
     const target =
       isBinaryExpression(node) && isAssignment(node.operatorToken.kind)
         ? node.left
-        : (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) && isStepping(node)
+        : isStepping(node)
           ? node.operand
           : isDeleteExpression(node)
             ? node.expression
@@ -3154,7 +3158,7 @@ export const getNativeFunctions = (
     return isAssigned(body);
   };
 
-  const isStepping = (node: ts.Node) =>
+  const isStepping = (node: ts.Node): node is SteppingExpression =>
     (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
     (node.operator === SK.PlusPlusToken || node.operator === SK.MinusMinusToken);
 
@@ -4674,10 +4678,6 @@ export const getNativeFunctions = (
       : undefined;
   };
 
-  const isSteppingExpression = (
-    node: ts.Node,
-  ): node is ts.PrefixUnaryExpression | ts.PostfixUnaryExpression => isStepping(node);
-
   const isAlwaysRun = (node: ts.Node, area: ts.Node): boolean => {
     if (node === area) return true;
     const parent = node.parent;
@@ -4737,10 +4737,8 @@ export const getNativeFunctions = (
 
   const getFirstStep = (area: ts.Node, scope: Scope) => {
     if (scope.taken !== undefined) return undefined;
-    const find = (
-      node: ts.Node,
-    ): ts.PrefixUnaryExpression | ts.PostfixUnaryExpression | undefined =>
-      isSteppingExpression(node)
+    const find = (node: ts.Node): SteppingExpression | undefined =>
+      isStepping(node)
         ? node
         : isFunctionLike(node) || isClassLike(node)
           ? undefined
@@ -4761,7 +4759,7 @@ export const getNativeFunctions = (
         : getHead(statement);
 
   const compileFirstStep = (
-    step: ts.PrefixUnaryExpression | ts.PostfixUnaryExpression,
+    step: SteppingExpression,
     scope: Scope,
     rest: (inner: Scope) => string | undefined,
     state: FunctionState,
@@ -4864,7 +4862,7 @@ export const getNativeFunctions = (
         : undefined
       : isBinaryExpression(node) && isAssignment(node.operatorToken.kind)
         ? node.left
-        : isStepping(node) && (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node))
+        : isStepping(node)
           ? node.operand
           : isDeleteExpression(node)
             ? node.expression
