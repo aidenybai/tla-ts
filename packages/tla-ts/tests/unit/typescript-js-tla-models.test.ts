@@ -8893,10 +8893,10 @@ ASSUME \A a \in PoolIntegers, b \in PoolIntegers :
   /\ PlainShiftLeft(a, b) = PlainPlainShiftLeft(a, b)
   /\ PlainShiftRight(a, b) = PlainPlainShiftRight(a, b)
   /\ PlainShiftRightZero(a, b) = PlainPlainShiftRightZero(a, b)
-PoolLists == {<<>>, <<1>>, <<3, -IntLimit, 0>>}
+PoolIntegerLists == {<<>>, <<1>>, <<3, -IntLimit, 0>>}
 PoolElements == {<<>>, <<IntV(4), Str(<<97>>), Undefined, IntV(-2), Num([k |-> "nan", neg |-> FALSE, i |-> 0, m |-> <<>>, e |-> 0])>>}
 ASSUME \A b \in PoolIntegers :
-  /\ \A list \in PoolLists : PlainEntry(list, b) = PlainPlainEntry(list, b)
+  /\ \A list \in PoolIntegerLists : PlainEntry(list, b) = PlainPlainEntry(list, b)
   /\ \A list \in PoolElements : PlainElement(list, b) = PlainPlainElement(list, b)
 ASSUME \A v \in Pool :
   /\ IsLComposite(v) = PlainIsLComposite(v)
