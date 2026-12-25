@@ -248,7 +248,6 @@ const getCheckResult = async (
       ? (/\bNEXT\s+(\w+)/.exec(config)?.[1] ?? "Next")
       : result.violation?.name,
   );
-  const actionLine = / line (\d+), col/.exec(lastStep?.label ?? "")?.[1];
   const initLine = getDefinitionLine(/\bINIT\s+(\w+)/.exec(config)?.[1] ?? "Init");
   const getLine = (call: string | undefined) =>
     call === undefined ? initLine : getDefinitionLine(getCallName(call));
@@ -269,11 +268,10 @@ const getCheckResult = async (
           : result.status === "success" && !CHECKED_SECTION.test(config)
             ? NO_INVARIANT_DETAIL
             : undefined,
-    activeLine:
-      lastStep?.label === undefined ? initLine : actionLine ? Number(actionLine) : undefined,
+    activeLine: getLine(lastStep?.action),
     search:
       graphs.length > 0
-        ? getSearch(graphs[0], lastStep && getStateText(lastStep.state), getLine)
+        ? getSearch(graphs.at(-1), lastStep && getStateText(lastStep.state), getLine)
         : trace.length > 0
           ? getTraceSearch(
               trace.map((step) => ({
