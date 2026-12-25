@@ -283,6 +283,10 @@ CheckKept(s, t) ==
 \* Whether a check's call r, from s, changed what existed as it started, where CheckKept can't
 \* show that nothing reads the change.
 IsChanged(s, r) == r.s.written /\ ~CheckKept(s, r.s)
+\* s without RegExp's last match, which no model reads, as ModelCallBuiltin stops there.
+WithoutMatch(s) ==
+  LET ctor == Intrinsic(s, "RegExp") IN
+  IF O(s, ctor).slots.data = Empty THEN s ELSE SetO(s, ctor, [O(s, ctor) EXCEPT !.slots.data = Empty])
 ChangedStop(name) ==
   Assert(FALSE, "tla-ts can't check " \o ShownName(name) \o " as a function that changes nothing: its call changes the program's state")
 \* The kind of a value that a return type's term names: typeof's, but for null's own.
@@ -3563,7 +3567,7 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            "StepEnd(s) == ClockStepEnd(CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
+            "StepEnd(s) == ClockStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [
