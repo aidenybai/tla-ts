@@ -618,7 +618,7 @@ export const getWritten = (node: ts.Node) => {
     : undefined;
 };
 
-const getWrittenRoots = (target: ts.Expression): ts.Expression[] => {
+export const getWrittenRoots = (target: ts.Expression): ts.Expression[] => {
   if (isArrayLiteralExpression(target)) return target.elements.flatMap(getWrittenRoots);
   if (isObjectLiteralExpression(target)) {
     return target.properties.flatMap((property) =>

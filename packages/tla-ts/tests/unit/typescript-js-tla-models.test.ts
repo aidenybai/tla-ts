@@ -206,6 +206,11 @@ const ready = new Promise((resolve) => {
 });
 beforeAll(() => ready);
 
+const died = new Promise<never>((_resolve, reject) => {
+  worker.on("error", reject);
+});
+died.catch(() => {});
+
 const checkModel = (
   source: string,
   fileName = "spec.ts",
@@ -222,19 +227,22 @@ const checkModel = (
   isStrict = true,
   calls?: number,
 ) =>
-  new Promise<ModelResult>((resolve) => {
-    worker.postMessage({
-      id: pending.length,
-      source,
-      fileName,
-      mode,
-      mutation,
-      operators,
-      isStrict,
-      calls,
-    });
-    pending.push(resolve);
-  });
+  Promise.race([
+    died,
+    new Promise<ModelResult>((resolve) => {
+      worker.postMessage({
+        id: pending.length,
+        source,
+        fileName,
+        mode,
+        mutation,
+        operators,
+        isStrict,
+        calls,
+      });
+      pending.push(resolve);
+    }),
+  ]);
 
 const EXAMPLES = join(import.meta.dirname, "../fixtures/typescript/examples");
 
@@ -4521,6 +4529,10 @@ export const small = () => count < 2;
       ["changes the state", "record(users[orders].address!.city);"],
       ["reads another property", "orders = addTo({ orders, city: users[orders].address!.city });"],
       ["is a Math function", "orders = Math.abs(orders + 1, users[orders].address!.city);"],
+      [
+        "changes the state and returns a value",
+        "if (take(orders, users[orders].address!.city) > 5) orders = 0;",
+      ],
     ])("where the function %s", async (_title, call) => {
       const source = `
         const users: { address?: { city: number } }[] = [{ address: { city: 7 } }, {}];
@@ -4531,6 +4543,10 @@ export const small = () => count < 2;
           orders += 1;
         };
         const addTo = (order: { orders: number; city: number }) => order.orders + 1;
+        const take = (count: number, _city: number) => {
+          orders = count + 1;
+          return orders;
+        };
         export const order = () => {
           if (orders === 2) return;
           ${call}
@@ -4824,6 +4840,917 @@ export const small = () => count < 2;
         "IN IF k < 0 THEN LBail ELSE LArray(IF k >= n THEN Append(c.elems, v) ELSE [c.elems EXCEPT ![k + 1] = v])",
       ]);
       expect(result.status).toBe("invariant-violation");
+    });
+  });
+
+  describe("gives an array of objects the elements of the array it replaces, as Node does", () => {
+    const source = `
+      type Item = { id: number; done: boolean; tags: string[] };
+      let items: Item[] = [];
+      export const add = (id: 1 | 2) => {
+        if (items.length < 2) items = [...items, { id, done: false, tags: ["a"] }];
+      };
+      export const toggle = (id: 1 | 2) => {
+        items = items.map((item) =>
+          item.id === id ? { id: item.id, done: !item.done, tags: ["b"] } : item,
+        );
+      };
+      export const remove = (id: 1 | 2) => {
+        items = items.filter((item) => item.id !== id);
+      };
+      export const drop = () => {
+        items = [...items.slice(1)];
+      };
+      export const isSmall = () => items.length <= 2;
+    `;
+    const nested = `
+      type Item = { id: number };
+      let state = { limit: 2, user: { items: [] as Item[] }, last: 0 };
+      export const add = (id: 1 | 2) => {
+        if (state.user.items.length < state.limit) {
+          state = { ...state, user: { ...state.user, items: [...state.user.items, { id }] }, last: id };
+        }
+      };
+      export const keep = (id: 1 | 2) => {
+        state.user.items = id === 1 ? state.user.items : state.user.items.slice(1);
+      };
+      export const bump = () => {
+        if (state.user.items.length > 0 && state.user.items[0].id < 3) state.user.items[0].id += 1;
+      };
+      export const isSmall = () => state.user.items.length <= 2;
+    `;
+    const getSharing = (value: string) => `
+      let items = [{ id: 1 }, { id: 2 }];
+      export const share = () => {
+        if (items.length < 3) items = ${value};
+      };
+      export const isPresent = () => items.length > 0;
+    `;
+
+    it.each([
+      ["an array", source],
+      ["a nested object", nested],
+    ])("gives what JS.tla gives in every call on %s, with Node's states", async (_name, model) => {
+      const explored = await exploreInNode(model, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(model, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(model, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it("tells a native array that leaves out its first element", async () => {
+      const result = await checkModel(source, "spec.ts", "native", [
+        'LSpreadElemsOwned(v) == IF v.type \\in {"larray", "lset"} THEN v.elems',
+        'LSpreadElemsOwned(v) == IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("tells a native object that loses the fields it copies", async () => {
+      const result = await checkModel(nested, "spec.ts", "native", [
+        "IF o.keys = <<>> THEN a",
+        "IF o.keys = <<>> THEN o",
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("stops where an object's copy shares an array's objects between two fields", async () => {
+      const shared = nested.replace("last: id }", "last: id, held: state.user.items }");
+      expect((await checkModel(shared, "spec.ts")).message).toContain(
+        "tla-ts can't keep an object that two places hold",
+      );
+    });
+
+    it.each([
+      "[...items, ...items]",
+      "[...items, items[0]]",
+      "items.map(() => items[0])",
+      "items.map((item, index) => (index === 0 ? item : items[0]))",
+      "[...items.filter((item) => item.id > 1), ...items.map((item) => item)]",
+    ])("stops where %s holds an object twice", async (value) => {
+      expect((await checkModel(getSharing(value), "spec.ts")).message).toContain(
+        "tla-ts can't keep an object that two places hold",
+      );
+    });
+
+    it("tells a native spread that shares an array's objects", async () => {
+      const result = await checkModel(getSharing("[...items, ...items]"), "spec.ts", "canonical", [
+        "\\A i \\in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v.elems",
+        "TRUE THEN v.elems",
+      ]);
+      expect(result.status).toBe("deadlock");
+    });
+  });
+
+  describe("runs loops, switches and assigned locals natively, as Node runs them", () => {
+    const source = `
+      let xs: number[] = [];
+      let total = 0;
+      const getFactorial = (count: number) => {
+        let product = 1;
+        for (let factor = 2; factor <= count; factor++) product *= factor;
+        return product;
+      };
+      export const add = (x: 1 | 2 | 3) => {
+        if (xs.length < 3) xs = [...xs, x];
+      };
+      export const sum = (skipped: 1 | 2) => {
+        let sum = 0;
+        for (const x of xs) {
+          if (x === skipped) continue;
+          if (sum > 4) break;
+          sum += x;
+        }
+        total = sum;
+      };
+      export const scan = () => {
+        let last = -1;
+        for (let index = xs.length - 1; index >= 0; index--) {
+          switch (xs[index]) {
+            case 1:
+            case 2:
+              last = index;
+              break;
+            default:
+              continue;
+          }
+          if (last >= 0) break;
+        }
+        total = last + 1;
+      };
+      export const count = (most: 1 | 3) => {
+        let turns = 0;
+        do {
+          turns++;
+          if (turns > most) return;
+          total = getFactorial(turns);
+        } while (turns < xs.length);
+      };
+      export const isSmall = () => total <= 9;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      ["a loop that loses the locals it assigns", ", l |-> <<", ", l |-> <<Undefined, "],
+      ["a loop that ends the function it's in", '.type # "nvLoop', '.type = "nvLoop'],
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("reads the elements that a loop's body adds to its array", async () => {
+      const growing = `
+        let xs = [1];
+        export const grow = () => {
+          let count = 0;
+          for (const x of xs) {
+            count += x;
+            if (count < 3) xs.push(1);
+          }
+          xs = [count];
+        };
+        export const isWhole = () => xs.length === 1;
+      `;
+      const explored = await exploreInNode(growing, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(growing, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("stops where using holds an object without a dispose method, as Node throws", async () => {
+      const held = `
+        let count = 0;
+        export const hold = () => {
+          using held = {} as unknown as Disposable;
+          count = 1;
+        };
+      `;
+      expect((await exploreInNode(held, "spec.ts")).status).toBe("error");
+      expect((await checkModel(held, "spec.ts")).status).toBe("error");
+    });
+
+    it("runs a loop of more turns than it runs natively on JS.tla", async () => {
+      const long = `
+        let turns = 0;
+        export const run = () => {
+          let count = 0;
+          while (count < 1001) count++;
+          turns = count;
+        };
+        export const isWhole = () => turns === 0 || turns === 1001;
+      `;
+      expectCounts(await checkModel(long, "spec.ts", "native")).toEqual(["success", 2, 3]);
+    });
+  });
+
+  describe("runs everyday expressions natively, as Node runs them", () => {
+    const source = `
+      type Task = { id: number; name: string; tags: string[] };
+      let tasks: Task[] = [{ id: 1, name: "a", tags: [] }];
+      let counts: Record<string, number> = {};
+      let label = "";
+      export const add = (id: 2 | 3) => {
+        if (tasks.length < 2) tasks = tasks.concat({ id, name: \`t\${id}\`, tags: [] });
+      };
+      export const rename = (id: 1 | 2) => {
+        const at = tasks.findIndex((task) => task.id === id);
+        if (at !== -1) tasks[at] = { ...tasks[at], name: tasks[at].name < "b" ? "b" : "a" };
+      };
+      export const count = (key: "x" | "toString") => {
+        if (counts[key] === undefined) counts = { ...counts, [key]: 1 };
+      };
+      export const show = () => {
+        const { name, tags } = tasks[0];
+        const sum = tasks.reduce((total, { id }) => total + id, 0);
+        label = \`\${name}\${sum}:\${tasks.at(-1)?.name}\${tags.length}\`;
+      };
+      export const list = () => {
+        const [first, second = "none"] = tasks.map((task) => task.name);
+        label = first + second + Object.keys(counts).join("/");
+      };
+      export const isShort = () => label.length < 9;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      ["findIndex that counts from one", "LBail ELSE IntV(i - 1)", "LBail ELSE IntV(i)"],
+      [
+        "a read that misses an inherited method",
+        "ELSE IF i.value \\in inherited THEN LBail",
+        "ELSE IF FALSE THEN LBail",
+      ],
+      ["strings compared backwards", "LexLess(a.value, b.value)", "LexLess(b.value, a.value)"],
+      [
+        "a template that loses its first part",
+        "Str(ConcatMap(parts, PrimitiveToUnits))",
+        "Str(ConcatMap(Tail(parts), PrimitiveToUnits))",
+      ],
+      ["reduce that skips an element", "step(first, start)", "step(first + 1, start)"],
+      [
+        "a pattern that takes the wrong element",
+        "THEN v.elems[i] ELSE Undefined",
+        "THEN v.elems[1] ELSE Undefined",
+      ],
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("splices, inserts and walks a Map as Node does", async () => {
+      const moving = `
+        let xs = [1, 2, 3];
+        const seen = new Map([["a", 1]]);
+        let total = 0;
+        export const move = (from: 0 | 1 | 2) => {
+          const [taken] = xs.splice(from, 1);
+          xs.unshift(taken);
+        };
+        export const see = (key: "a" | "b") => {
+          seen.set(key, xs.indexOf(3));
+          let sum = 0;
+          for (const [, value] of seen) sum += value;
+          total = sum;
+        };
+        export const isSmall = () => total < 5;
+      `;
+      const explored = await exploreInNode(moving, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(moving, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+      const wrong = await checkModel(moving, "spec.ts", "native", [
+        "!.elems = args \\o @",
+        "!.elems = @ \\o args",
+      ]);
+      expect(wrong.message).toContain("differs from JS.tla's");
+    });
+  });
+
+  describe("runs copies that a function only reads natively, as Node runs them", () => {
+    const source = `
+      type Run = { id: string; cost: number; tags: string[] };
+      let runs: Run[] = [];
+      let best = "";
+      let streak = 0;
+      export const end = (cost: 1 | 2) => {
+        if (runs.length < 2) runs = [...runs, { id: "r" + runs.length, cost, tags: [] }];
+      };
+      export const tag = () => {
+        if (runs.length === 2 && runs[0].tags.length === 0) runs[0].tags.push("x");
+      };
+      export const rank = () => {
+        const rows = runs
+          .map((run, index) => ({ run, index }))
+          .sort((left, right) => right.run.cost - left.run.cost || right.index - left.index);
+        best = rows.map(({ run }) => run.id.slice(1)).join("");
+      };
+      export const name = () => {
+        const sorted = [...runs].sort((left, right) => (left.id < right.id ? 1 : -1));
+        best = sorted.length === 0 ? typeof runs[0] : sorted[0].id;
+      };
+      export const measure = () => {
+        const recent = runs.filter((run) => run.cost === 1).slice(-2);
+        const copy = { ...runs[0], tags: ["y", "z"] };
+        streak = recent.length + copy.tags.length;
+      };
+      export const isShort = () => streak < 5;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      [
+        "a sort that turns the order round",
+        "IF c < 0 THEN LInsertPlace(w, F, pivot, left, mid)",
+        "IF c = 0 THEN LInsertPlace(w, F, pivot, left, mid)",
+      ],
+      [
+        "a sort that leaves the last element where it was",
+        "LInsertSort(defined, F, 1, n)",
+        "LInsertSort(defined, F, 1, n - 1)",
+      ],
+      [
+        "an object literal that mixes its values up",
+        "Head(values)), Tail(keys), Tail(values))",
+        "Head(values)), Tail(keys), values)",
+      ],
+      ["a string's slice that starts too late", "|-> list[k + j]]", "|-> list[j]]"],
+      [
+        "typeof that gives another name",
+        'CASE v.type = "undefined" -> Str(<<',
+        'CASE v.type = "undefined" -> Str(<<120, ',
+      ],
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("sorts by a comparator that contradicts itself as Node does", async () => {
+      const contrary = `
+        let xs = [3, 1, 2];
+        export const sort = (way: 0 | 1 | 2) => {
+          xs = [3, 1, 2, way].sort((left, right) => (way === 0 ? 1 : left === way ? 0 : left - right));
+        };
+        export const isWhole = () => xs.length >= 3;
+      `;
+      const explored = await exploreInNode(contrary, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(contrary, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("keeps no copy that shares an object with the state", async () => {
+      const shared = `
+        let items = [{ tags: ["a"] }];
+        let size = 0;
+        export const take = () => {
+          const copy = { ...items[0] };
+          items = [...items, copy].slice(0, 2);
+          items[0].tags.push("b");
+          size = items[1].tags.length;
+        };
+        export const isSmall = () => size < 3;
+      `;
+      const explored = await exploreInNode(shared, "spec.ts");
+      expect(explored.status).toBe("invariant-violation");
+      expect((await checkModel(shared, "spec.ts", "raw")).status).toBe("invariant-violation");
+      expect((await checkModel(shared, "spec.ts", "native")).message).toContain(
+        "an object that two places hold",
+      );
+    });
+  });
+
+  describe("runs the functions that a model imports natively, as Node runs them", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-native-imports-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const path = join(directory, "model.tla.ts");
+    const library = `
+      export interface Order { id: number; notes: string[] }
+      const LIMIT = 2;
+      const DEFAULT: Order = { id: 9, notes: [] };
+      export const isFull = (orders: Order[]) => orders.length >= LIMIT;
+      export const getTotal = (orders: Order[]) => orders.reduce((sum, order) => sum + order.id, 0);
+      export const createOrder = (id: number): Order => ({ id, notes: [] });
+      export const getDefault = () => DEFAULT;
+      export const note = (order: Order) => {
+        if (order.notes.length < LIMIT) order.notes.push("n" + order.id);
+      };
+      export const parse = (text: string) => {
+        try {
+          return JSON.parse(text);
+        } catch {
+          return undefined;
+        }
+      };
+      export const format = (total: number) => new Intl.NumberFormat("en").format(total);
+    `;
+    const model = `
+      let orders: Order[] = [createOrder(1)];
+      let total = 0;
+      export const add = (id: 1 | 2) => {
+        if (!isFull(orders)) orders = [...orders, createOrder(id)];
+      };
+      export const annotate = () => note(orders[0]);
+      export const sum = () => {
+        total = getTotal(orders);
+      };
+      export const isSmall = () => total < 4;
+    `;
+    const imports = `import { createOrder, getDefault, getTotal, isFull, note, type Order } from "./library.ts";`;
+    const exploreTogether = (source: string, imported = library) =>
+      exploreInNode(imported.replaceAll("export ", "") + source, "spec.ts");
+    const checkImporting = (
+      source: string,
+      mode: "native" | "lowered" | "raw",
+      imported = library,
+    ) => {
+      writeFileSync(join(directory, "library.ts"), imported);
+      return checkModel(imports + source, path, mode);
+    };
+
+    it("gives what JS.tla gives in every call, with the states of the same model in one file", async () => {
+      const explored = await exploreTogether(model);
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      const result = await checkImporting(model, "native");
+      expect(result.code).toContain("LowerModel(s)");
+      expectCounts(result).toEqual(counts);
+      expectCounts(await checkImporting(model, "lowered")).toEqual(counts);
+    });
+
+    it("tells a sum that an imported function gets wrong", async () => {
+      writeFileSync(join(directory, "library.ts"), library);
+      const result = await checkModel(imports + model, path, "native", [
+        "step(first, start)",
+        "step(first + 1, start)",
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it.each([
+      ["a step takes from the module", "createOrder(1)", "order = getDefault();"],
+      ["the first state holds with the module", "getDefault()", "size = 0;"],
+    ])("keeps no object that %s", async (_name, first, taking) => {
+      const sharing = `
+        let order: Order = ${first};
+        let size = 0;
+        export const take = () => { ${taking} };
+        export const write = () => {
+          note(order);
+          size = getDefault().notes.length;
+        };
+        export const isSmall = () => size < 2;
+      `;
+      writeFileSync(join(directory, "library.ts"), library);
+      const sharingPath = join(directory, "sharing.ts");
+      writeFileSync(sharingPath, imports + sharing);
+      expect(runStepsInNode(sharingPath, ["take", "write", "write"]).at(-1)).toEqual({
+        isSmall: false,
+      });
+      expect((await checkImporting(sharing, "raw")).status).toBe("invariant-violation");
+      expect((await checkImporting(sharing, "native")).message).toContain(
+        "an object that another module holds",
+      );
+    });
+
+    const limited = `
+      let total = 0;
+      export const sum = () => {
+        total = isFull([createOrder(1), createOrder(1)]) ? getTotal([createOrder(1)]) : 4;
+      };
+      export const isSmall = () => total < 4;
+    `;
+
+    it("runs the function that a module puts in another's place", async () => {
+      const replacing = `
+        ${library.replace("const isFull = (orders: Order[]) => orders.length >= LIMIT;", "function isFull(orders: Order[]) { return orders.length >= LIMIT; }")}
+        isFull = (() => false) as typeof isFull;
+      `;
+      expect((await checkImporting(limited, "native")).status).toBe("success");
+      expect((await exploreTogether(limited, replacing)).status).toBe("invariant-violation");
+      expect((await checkImporting(limited, "native", replacing)).status).toBe(
+        "invariant-violation",
+      );
+    });
+
+    it("runs no built-in method natively that a module replaces", async () => {
+      const replacing = `${library}\nArray.prototype.reduce = (() => 4) as never;`;
+      expect((await checkImporting(limited, "raw", replacing)).status).toBe("invariant-violation");
+      expect((await checkImporting(limited, "native", replacing)).message).toContain(
+        "a change to a built-in object",
+      );
+    });
+  });
+
+  describe("runs functions that can throw an error natively, as Node runs them", () => {
+    const getSource = (most: number) => `
+      let stock = 2;
+      let sold: number[] = [];
+      const getChecked = (count: number) => {
+        if (count > ${most}) throw new RangeError("only " + ${most} + " fit");
+        return count;
+      };
+      export const sell = (count: 1 | 2) => {
+        if (stock < count) return;
+        stock -= count;
+        sold = [...sold, getChecked(count)];
+      };
+      export const refill = () => {
+        if (sold.length > 3) throw new Error("full");
+        if (stock === 0 && sold.length < 3) stock = 2;
+      };
+      export const isStocked = () => stock >= 0;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(getSource(2), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(getSource(2), "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(getSource(2), "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it("stops at the error that Node throws, after the write before it", async () => {
+      expect((await exploreInNode(getSource(1), "spec.ts")).status).toBe("error");
+      const heap = await checkModel(getSource(1), "spec.ts", "raw");
+      expect(heap.message).toContain("sell throws: only 1 fit (arguments <<2>>");
+      expect(await checkModel(getSource(1), "spec.ts", "native")).toMatchObject({
+        status: heap.status,
+        distinct: heap.distinct,
+        generated: heap.generated,
+        message: heap.message,
+      });
+    });
+
+    it("tells a sum that a function that can throw gets wrong", async () => {
+      const result = await checkModel(getSource(2), "spec.ts", "native", [
+        "NumberOperation(a.value, op, b.value)",
+        "NumberOperation(b.value, op, a.value)",
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+  });
+
+  describe("changes an item that a function finds natively, as Node changes it", () => {
+    const source = `
+      interface Account { id: number; balance: number; notes: string[] }
+      let accounts: Account[] = [
+        { id: 1, balance: 2, notes: [] },
+        { id: 2, balance: 0, notes: [] },
+      ];
+      let seen = 0;
+      export const transfer = (from: 1 | 2, to: 1 | 2) => {
+        const source = accounts.find((account) => account.id === from);
+        const target = accounts.find((account) => account.id === to);
+        if (!source || !target || source.balance === 0) return;
+        source.balance -= 1;
+        target.balance += 1;
+        seen = source.balance * 10 + target.balance;
+      };
+      export const note = (index: 0 | 1) => {
+        const account = accounts[index];
+        if (account.notes.length < 2) account.notes.push("n" + index);
+        seen = account.notes.length;
+      };
+      export const audit = () => {
+        for (const account of accounts) {
+          if (account.notes.length === 0) continue;
+          account.notes = account.notes.slice(1);
+          seen = account.id;
+        }
+      };
+      export const swap = (id: 1 | 2) => {
+        const account = accounts.find((entry) => entry.id === id);
+        accounts = [accounts[1], accounts[0]];
+        if (account) account.notes = [];
+      };
+      export const isWhole = () => accounts[0].balance + accounts[1].balance === 2;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      [
+        "a found item that is read from the start of the list",
+        "ELSE LIndex(v, i)",
+        "ELSE v.elems[1]",
+      ],
+      ["a search that gives the first index", "LBail ELSE IntV(i - 1)", "LBail ELSE IntV(0)"],
+      ["an index that gives the first item", "v.elems[i.value.i + 1]", "v.elems[1]"],
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("stops at the TypeError that Node throws when it finds nothing", async () => {
+      const missing = `
+        let items = [{ id: 1, count: 0 }];
+        export const add = (id: 1 | 2) => {
+          const item = items.find((entry) => entry.id === id)!;
+          item.count = 1;
+        };
+        export const isWhole = () => items.length === 1;
+      `;
+      expect((await exploreInNode(missing, "spec.ts")).status).toBe("error");
+      const heap = await checkModel(missing, "spec.ts", "raw");
+      expect(heap.message).toContain("add throws: ");
+      expect(await checkModel(missing, "spec.ts", "native")).toMatchObject({
+        status: heap.status,
+        distinct: heap.distinct,
+        generated: heap.generated,
+        message: heap.message,
+      });
+    });
+  });
+
+  describe("runs bitwise operators natively, as Node runs them", () => {
+    const source = `
+      const READY = 1 << 0;
+      const DIRTY = 1 << 1;
+      let flags = [0, READY];
+      let mask = 5;
+      let shown = "";
+      const getLowest = (lanes: number) => lanes & -lanes;
+      export const mark = (index: 0 | 1, flag: 1 | 2) => {
+        flags[index] = (flags[index] & ~(READY | DIRTY)) | flag;
+        mask = getLowest(flags[0] | flags[1]);
+      };
+      export const toggle = () => {
+        flags[0] ^= DIRTY;
+        mask <<= 1;
+        mask &= 12;
+      };
+      export const show = () => {
+        const wide = (mask << 30) + 1;
+        shown = [wide >> 3, wide >>> 0, 2 ** 40 | 0, -1.7 | 0, NaN ^ mask, 1 << 32].join();
+      };
+      export const isSmall = () => mask >>> 0 < 16 && flags.every((flag) => (flag & ~7) === 0);
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      ["a complement that only negates", "NumBitwiseNOT(v.value)", "NumUnaryMinus(v.value)"],
+      [
+        "operands that change places",
+        "NumberOperation(a.value, op, b.value)",
+        "NumberOperation(b.value, op, a.value)",
+      ],
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+  });
+
+  describe("moves an item that a function takes off a list natively, as Node moves it", () => {
+    const source = `
+      interface Job { id: number; tries: number }
+      let waiting: Job[] = [{ id: 1, tries: 0 }, { id: 2, tries: 0 }];
+      let running: Job | null = null;
+      let done: Job[] = [];
+      const failed = new Map<number, Job>();
+      const seen = new Set<number>();
+      const take = () => {
+        if (waiting.length === 0) return;
+        return waiting.shift();
+      };
+      const put = (job: Job) => {
+        waiting.push(job);
+      };
+      export const start = () => {
+        if (running !== null) return;
+        running = take() ?? null;
+        if (running) seen.add(running.id);
+        seen.add(1);
+      };
+      export const finish = (isDone: boolean) => {
+        if (running === null) return;
+        const job = { id: running.id, tries: Math.min(running.tries + 1, 2) };
+        running = null;
+        if (isDone) done.push(job);
+        else if (job.tries < 2) put(job);
+        else failed.set(job.id, job);
+      };
+      export const requeue = () => {
+        const [job] = done.splice(-1);
+        if (!job) return;
+        const { id } = job;
+        if (waiting.push(job) > 1) seen.delete(id);
+      };
+      export const isWhole = () =>
+        waiting.length + done.length + failed.size + (running ? 1 : 0) === 2 && seen.size <= 2;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      ["a shift that takes the last item", "v |-> Head(c.elems)]", "v |-> c.elems[Len(c.elems)]]"],
+      ["a splice that keeps the item", "SubSeq(@, 1, k) \\o SubSeq(args", "@ \\o SubSeq(args"],
+      ["a Set that keeps a number twice", '(m = "addOwned" /\\ LIsPrimitive(a))', "FALSE"],
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("keeps no item in two places", async () => {
+      const shared = `
+        let items = [{ count: 0 }];
+        let kept: { count: number }[] = [];
+        export const share = () => {
+          const item = items.shift();
+          if (!item) return;
+          kept = [item];
+          items.push(item);
+        };
+        export const raise = () => {
+          if (kept.length > 0) kept[0].count = 1;
+        };
+        export const isShared = () => kept.length === 0 || kept[0].count === items[0].count;
+      `;
+      const explored = await exploreInNode(shared, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const stopped = await checkModel(shared);
+      expect(stopped.message).toContain("an object that two places hold");
+      expectCounts(await checkModel(shared, "spec.ts", "compared")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  describe("converts values natively, as Node converts them", () => {
+    const source = `
+      let best = 0;
+      let label = "";
+      let isBig = false;
+      const values: number[] = [];
+      export const add = (value: 0 | 3 | -2) => {
+        if (values.length < 2) values.push(value);
+      };
+      export const rank = () => {
+        let least = Infinity;
+        for (const value of values) if (value < least) least = value;
+        best = least === Infinity ? NaN : Number(least);
+        label = String(best) + String(values.length > 1) + String(-0) + String(null) + String("s");
+        isBig = Boolean(best) && !Boolean("");
+      };
+      export const isShort = () => label.length < 20;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LTemplate(<<");
+      expectCounts(result).toEqual(counts);
+    });
+
+    it.each([
+      [
+        "a string that adds a separator",
+        "Str(ConcatMap(parts, PrimitiveToUnits))",
+        "Str(<<44>> \\o ConcatMap(parts, PrimitiveToUnits))",
+      ],
+      [
+        "a number turned round",
+        "LPlus(v) == IF LNumber(v) THEN v",
+        "LPlus(v) == IF LNumber(v) THEN Num(NumUnaryMinus(v.value))",
+      ],
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+  });
+
+  describe("lowers a model whose starting values come from its functions, as Node starts it", () => {
+    it("starts from the board that a function makes and from what another variable holds", async () => {
+      const source = `
+        const makeBoard = (size: number) => {
+          const rows: { cells: number[] }[] = [];
+          for (let row = 0; row < size; row++) rows.push({ cells: Array.from({ length: size }, () => 0) });
+          return rows;
+        };
+        let board = makeBoard(2);
+        let left = board.length * board[0].cells.length;
+        let sizes = board.map((row) => row.cells.length);
+        export const mark = (row: 0 | 1, column: 0 | 1) => {
+          if (board[row].cells[column] === 0) left -= 1;
+          board[row].cells[column] = 1;
+        };
+        export const shrink = (row: 0 | 1) => {
+          sizes[row] = board[row].cells[0];
+        };
+        export const isCounted = () =>
+          left === board.reduce((sum, row) => sum + row.cells.filter((cell) => cell === 0).length, 0);
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LowerModel(s)");
+      expectCounts(result).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it("stops at an object that two starting values hold, which the heap keeps as Node does", async () => {
+      const source = `
+        let items = [{ isOn: false }];
+        const getFirst = () => items[0];
+        let current = getFirst();
+        export const flip = () => {
+          current.isOn = !current.isOn;
+        };
+        export const isOff = () => !items[0].isOn;
+      `;
+      expect((await exploreInNode(source, "spec.ts")).status).toBe("invariant-violation");
+      expect((await checkModel(source, "spec.ts", "raw")).status).toBe("invariant-violation");
+      expect((await checkModel(source, "spec.ts", "native")).message).toContain(
+        "an object that two places hold",
+      );
+    });
+  });
+
+  describe("runs Math.min and Math.max natively, as Node runs them", () => {
+    const source = `
+      let level = 0;
+      let bids: number[] = [];
+      let shown = "";
+      const clamp = (value: number, low: number, high: number) =>
+        Math.min(Math.max(value, low), high);
+      export const move = (step: -3 | 2) => {
+        level = clamp(level + step, -2, 4);
+      };
+      export const bid = (amount: 1 | 2) => {
+        if (bids.length < 2) bids.push(amount + Math.max(0, ...bids));
+      };
+      export const show = () => {
+        shown = [Math.min(...bids), Math.max(NaN, level), 1 / Math.min(0, -0), Math.max(0.5)].join();
+      };
+      export const isHighest = () => bids.length === 0 || bids.at(-1) === Math.max(...bids);
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it("tells a minimum that gives the maximum", async () => {
+      const result = await checkModel(source, "spec.ts", "native", [
+        'IF m = "min"',
+        'IF m # "min"',
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
     });
   });
 
@@ -5261,8 +6188,8 @@ export const small = () => count < 2;
 
     it("tells a spread that drops the last element", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        "THEN v.elems\n",
-        "THEN SubSeq(v.elems, 1, Len(v.elems) - 1)\n",
+        "THEN v.elems ELSE <<LBail>>",
+        "THEN SubSeq(v.elems, 1, Len(v.elems) - 1) ELSE <<LBail>>",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
     });
@@ -5860,6 +6787,33 @@ export const small = () => count < 2;
     });
   });
 
+  describe("counts an object that a class declared in a step makes, as Node does", () => {
+    it("counts one state where another object is made before or after it", async () => {
+      const getSource = (made: string) => `
+        let first: { size: number } | null = null;
+        let item: { size: number } | null = null;
+        export const fill = () => {
+          first = { size: 1 };
+        };
+        export const make = () => {
+          ${made}
+        };
+        export const drop = () => {
+          first = null;
+          item = null;
+        };
+      `;
+      const explored = await exploreInNode(getSource("item = { size: 1 };"), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const source = getSource("class Item { size = 1; } item = new Item();");
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
     const fairness = (tag: string) => `
       export const stop = () => process.exit();
@@ -5980,6 +6934,7 @@ Pool == PoolPrimitives \cup PoolComposites \cup {PoolBail}
 PoolKeys == {<<97>>, <<98>>, <<99>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>,
   <<116, 111, 83, 116, 114, 105, 110, 103>>, <<99, 111, 110, 115, 116, 114, 117, 99, 116, 111, 114>>}
 PoolArithmetic == {"+", "-", "*", "/", "%", "**"}
+PoolBitwise == {"&", "|", "^", "<<", ">>", ">>>"}
 PoolRelations == {"<", ">", "<=", ">="}
 PoolResults == {PoolBail, [type |-> "ok", m |-> 0, w |-> FALSE, v |-> PoolInt(1)]}
 PoolIndices == {[type |-> "undefined"], PoolInt(-5), PoolInt(-1), PoolInt(0), PoolInt(1), PoolInt(5),
@@ -6029,6 +6984,24 @@ ASSUME \A v \in Pool :
 ASSUME \A ks \in {<<>>, <<<<97>>>>, <<<<97>>, <<98>>>>, <<<<98>>, <<97>>>>, <<<<97>>, <<97>>>>} :
   \A vs \in {<<>>, <<PoolInt(1)>>, <<PoolInt(1), PoolInt(2)>>, <<PoolInt(1), PoolBail>>} :
     LObject(ks, vs) = PlainLObject(ks, vs)
+ASSUME \A a \in PoolNumbers, b \in PoolNumbers, op \in PoolBitwise : LArith(op, a, b) = PlainLArith(op, a, b)
+PoolExtremes == PoolNumbers \cup {PoolBail, [type |-> "string", value |-> <<55>>], [type |-> "null"]}
+ASSUME \A a \in PoolExtremes, b \in PoolExtremes, m \in {"min", "max"} :
+  \A list \in {<<>>, <<a>>, <<a, b>>, <<PoolInt(1), a, b>>} : LExtreme(m, list) = PlainLExtreme(m, list)
+PoolInherited == {<<98>>, <<45, 49>>, <<53>>}
+PoolArrays == {[type |-> "larray", elems |-> elems] : elems \in {
+  <<PoolInt(2), PoolInt(-7), PoolInt(1)>>, <<PoolInt(1), PoolInt(1), PoolInt(0), PoolInt(2)>>,
+  <<PoolNumber("nzero", TRUE, 0, <<>>, 0), PoolInt(0), PoolNumber("fin", FALSE, 0, <<1>>, -1)>>,
+  <<PoolNumber("inf", FALSE, 0, <<>>, 0), PoolInt(1)>>, <<PoolNumber("nan", FALSE, 0, <<>>, 0), PoolInt(1), PoolInt(0)>>,
+  <<PoolInt(1), [type |-> "undefined"]>>, <<PoolInt(1), PoolBail>>}}
+PoolSorts(c, F(_, _)) == LSortBy(c, F) = PlainLSortBy(c, F)
+ASSUME \A c \in Pool \cup PoolArrays :
+  /\ \A i \in Pool \cup PoolIndices : LRead(c, i, PoolInherited) = PlainLRead(c, i, PoolInherited)
+  /\ PoolSorts(c, LAMBDA x, y : LArith("-", x, y))
+  /\ PoolSorts(c, LAMBDA x, y : LArith("-", y, x))
+  /\ PoolSorts(c, LAMBDA x, y : PoolInt(0))
+  /\ PoolSorts(c, LAMBDA x, y : PoolInt(1))
+  /\ PoolSorts(c, LAMBDA x, y : [type |-> "null"])
 ASSUME \A c \in PoolSets, o \in PoolSets, m \in PoolSetMethods : LSetMethod(c, m, o) = PlainLSetMethod(c, m, o)
 ASSUME \A r \in PoolResults : LValue(r) = PlainLValue(r)
 ASSUME \A list \in PoolLists : LArray(list) = PlainLArray(list)
@@ -6058,7 +7031,7 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         source,
         "spec.ts",
         "operators",
-        ["[] OTHER -> PlainLBail\nPlainLIsIndex", '[] OTHER -> [type |-> "other"]\nPlainLIsIndex'],
+        ["[] OTHER -> PlainLBail\n\\* The names", '[] OTHER -> [type |-> "other"]\n\\* The names'],
         operators,
       );
       expect(result.status).toBe("assumption-violation");
@@ -7001,14 +7974,6 @@ export const grow = (size: number) => add(size, STEP);
         "function add(size: number) {\n  return size + 1;\n}\nadd = (size) => size + 3;\nexport const grow = (size: number) => add(size);\n",
       ],
       [
-        "names a function expression as another function",
-        "const add = (size: number) => size + 3;\nexport const grow = function add(size: number): number {\n  return size > 3 ? 1 : add(size * 2 + 1);\n};\n",
-      ],
-      [
-        "declares its own Math",
-        "const Math = { max: (size: number, _least: number) => size + 2 };\nexport const grow = (size: number) => Math.max(size, 1);\n",
-      ],
-      [
         "changes an object",
         "const total = { calls: 0 };\nexport const grow = (size: number) => {\n  total.calls += 1;\n  return size + total.calls;\n};\n",
       ],
@@ -7017,6 +7982,43 @@ export const grow = (size: number) => add(size, STEP);
       const path = write("reached-model.ts", source("reached.ts"));
       const result = await checkModel(source("reached.ts"), path);
       expectCounts(result).toEqual(await checkInNode(library));
+      expect(result.code).not.toContain("ModelRawEnv");
+    });
+
+    it.each([
+      [
+        "declares its own Math",
+        "const Math = { max: (size: number, _least: number) => size + 2 };\nexport const grow = (size: number) => Math.max(size, 1);\n",
+      ],
+      [
+        "names a function expression as another function",
+        "const add = (size: number) => size + 3;\nexport const grow = function add(size: number): number {\n  return size > 3 ? 1 : add(size * 2 + 1);\n};\n",
+      ],
+      [
+        "changes a variable as it loads",
+        "let base = 1;\nbase += 2;\nexport const grow = (size: number) => size + base;\n",
+      ],
+    ])("runs only the step on JS.tla where its module %s", async (_title, library) => {
+      write("kept.ts", library);
+      const text = source("kept.ts");
+      const result = await checkModel(text, write("kept-model.ts", text));
+      expectCounts(result).toEqual(await checkInNode(library));
+      expect(result.code).toContain("step == model' \\in ApplyTo(Step");
+      expect(result.code).toContain("isGrowing == ApplyTo(Native");
+    });
+
+    it("runs a function on JS.tla that a CommonJS module exports", async () => {
+      write(
+        "counter.cjs",
+        "let calls = 0;\nexports.grow = (size) => {\n  calls += 1;\n  return size + calls;\n};\n",
+      );
+      const text = source("counter.cjs");
+      const result = await checkModel(text, write("counter-model.ts", text));
+      expectCounts(result).toEqual(
+        await checkInNode(
+          "let calls = 0;\nconst grow = (size: number) => {\n  calls += 1;\n  return size + calls;\n};\n",
+        ),
+      );
       expect(result.code).not.toContain("ModelRawEnv");
     });
 
