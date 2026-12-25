@@ -1686,8 +1686,11 @@ const STACK_DEFINITIONS = [
   ELSE LET isPlaced == ~r.isText \\/ IsPlaced(s, frame) IN
        [r EXCEPT !.count = IF isPlaced THEN @ + 1 ELSE t.limit, !.isPlaced = isPlaced, !.lines = IF r.isText THEN Append(@, FrameText(s, frame)) ELSE @,
                  !.positions = Append(@, IF frame.kind = "host" THEN <<>> ELSE frame.pos)]`,
+  `IsCalledByCheck == FALSE`,
   `BottomFrames(s, t, pos, r) ==
-  CASE t.task.kind = "main" ->
+  CASE IsCalledByCheck /\\ r.isText /\\ r.count > 0 /\\ pos = <<>> /\\ (t.task.kind # "reaction" \\/ t.task.mayHaveAsyncFrames) ->
+         [r EXCEPT !.isPlaced = FALSE]
+    [] t.task.kind = "main" ->
          LET top == VisitFrame(s, t, [kind |-> "top", pos |-> pos], r) IN
          IF top.count >= t.limit THEN top
          ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
@@ -1700,14 +1703,14 @@ const STACK_DEFINITIONS = [
   IF lines = <<>> THEN r ELSE VisitHostFrames(s, t, Tail(lines), VisitFrame(s, t, [kind |-> "host", text |-> Head(lines)], r))`,
   `FrameText(s, frame) ==
   CASE frame.kind = "host" -> frame.text
-    [] frame.kind = "top" -> IF frame.pos = <<>> THEN <<>> ELSE Location(frame.pos)
+    [] frame.kind = "top" -> Location(frame.pos)
     [] frame.kind = "builtin" -> CallText(s, frame, N("<anonymous>"))
     [] frame.kind = "default" -> CallText(s, frame, Location(O(s, frame.f).slots.data))
     [] OTHER -> CallText(s, frame, Location(frame.pos))`,
   `IsPlaced(s, frame) ==
   IF frame.kind \\in {"host", "builtin"} THEN TRUE ELSE
   LET pos == IF frame.kind = "default" THEN O(s, frame.f).slots.data ELSE frame.pos
-  IN IF pos = <<>> THEN frame.kind # "top" ELSE HostFileLocation(PositionFile(pos)) # Empty`,
+  IN pos = <<>> \\/ HostFileLocation(PositionFile(pos)) # Empty`,
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
   IF pos = <<>> THEN Assert(FALSE, "tla-ts can't tell the position V8 gives this frame") ELSE

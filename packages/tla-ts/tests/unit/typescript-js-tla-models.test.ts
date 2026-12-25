@@ -4428,6 +4428,33 @@ export const small = () => count < 2;
       });
     });
 
+    it("stops where a lowered state would keep it", async () => {
+      expect(
+        (
+          await checkModel(
+            'let text = "";\nexport const read = () => {\n  try {\n    JSON.parse("{");\n  } catch (error: any) {\n    text = error.stack;\n  }\n};\nexport const isText = () => typeof text === "string";\n',
+          )
+        ).message,
+      ).toContain("tla-ts can't keep an error's stack in a model's lowered state yet");
+    });
+
+    it.each([
+      ["a timer", "setTimeout(() => {\n    keep();\n  }, 1);"],
+      ["a promise job", "return Promise.resolve().then(keep);"],
+    ])("keeps one that %s of a model with an import reads", async (_name, body) => {
+      const result = await checkModel(
+        `import { join } from "node:path";\nconst name = join("a", "b");\nlet text: string | undefined = undefined;\nconst keep = () => {\n  text = new Error(name).stack;\n};\nexport const read = () => {\n  ${body}\n};\nexport const isText = () => text === undefined || typeof text === "string";\n`,
+      );
+      expect([result.status, result.distinct], result.message).toEqual(["success", 2]);
+    });
+
+    it("stops at a stack that skips every frame above the check's own call", async () => {
+      const result = await checkModel(
+        'let isEmpty = false;\nexport const read = () => {\n  const holder: { stack?: string } = {};\n  Error.captureStackTrace(holder, read);\n  isEmpty = holder.stack === "Error";\n};\nexport const isFull = () => !isEmpty;\n',
+      );
+      expect(result.message).toContain("tla-ts can't tell the position V8 gives this frame");
+    });
+
     it("stops where a trace would show it", async () => {
       const result = await checkModel(
         'class Marker {}\nlet text: string | undefined = undefined;\nexport const fail = () => {\n  text = new Error("full").stack;\n};\nexport const isUnset = () => text === undefined && Marker !== undefined;\n',

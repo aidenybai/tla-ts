@@ -488,6 +488,7 @@ LegacyRegExpAccessors ==
   {<<"RegExp", m>> : m \in {"legacyInput", "legacySetInput", "legacyLastMatch", "legacyLastParen", "legacyLeftContext",
                             "legacyRightContext", "legacyParen1", "legacyParen2", "legacyParen3", "legacyParen4",
                             "legacyParen5", "legacyParen6", "legacyParen7", "legacyParen8", "legacyParen9"}}
+ModelIsCalledByCheck == TRUE
 ModelCallBuiltin(s, f, id, this, args, nt) ==
   IF id \in LegacyRegExpAccessors THEN Assert(FALSE, "tla-ts can't read or set a legacy static property of RegExp in a model, whose state leaves out what a match writes there") ELSE
   ProgramCallBuiltin(IF id \in Mutators /\ IsObject(this) /\ this.id <= s.writeMark.objects THEN [s EXCEPT !.written = TRUE] ELSE s,
@@ -3579,6 +3580,7 @@ const planModel = (
           ];
     const roots = [
       "ModelCallBuiltin",
+      "ModelIsCalledByCheck",
       "SetToSeq",
       ...modelHeader,
       ...modelLoad,
@@ -3761,6 +3763,7 @@ const getModelConstants = (config: string) => [
         ? "CONSTANT CallBuiltin <- ModelCallBuiltin"
         : line,
     ),
+  "CONSTANT IsCalledByCheck <- ModelIsCalledByCheck",
   "CONSTANTS TsNull = Null TsUndefined = Undefined",
 ];
 
