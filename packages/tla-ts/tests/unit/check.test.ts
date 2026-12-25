@@ -23012,6 +23012,23 @@ Next == /\\ x = 0
     },
   );
 
+  it("charges a set of functions that membership compares with a model value, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers\nCONSTANT m\nVARIABLE x\nInit == x = 0\nNext == (LET S == [{1} -> {1, 2}] IN m \\notin {S}) /\\ x' = x\n====",
+      "CONSTANT m = m\nINIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 38 to line 6, col 49 of module M: 2",
+      "|line 6, col 38 to line 6, col 38 of module M: 1",
+      "|line 6, col 47 to line 6, col 49 of module M: 1",
+      "||line 6, col 48 to line 6, col 48 of module M: 1",
+      "|||line 6, col 19 to line 6, col 33 of module M: 1:4",
+      "||||line 6, col 20 to line 6, col 22 of module M: 1",
+      "||||line 6, col 27 to line 6, col 32 of module M: 1:3",
+      "line 6, col 55 to line 6, col 60 of module M: 1",
+    ]);
+  });
+
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(
       "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in 0..2] == IF n = 0 THEN c ELSE r[n - 1] + (n = 1) * 0\n====\nI(p) == INSTANCE Inner WITH c <- p\nInit == x = I(1)!r[2]\nNext == UNCHANGED x\n====",
