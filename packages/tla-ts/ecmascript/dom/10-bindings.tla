@@ -213,6 +213,7 @@ WebOfValue(s, t, v) ==
       array == CreateArrayFromList(made.s, made.list)
   IN CASE t.k = "dictionary" -> WebOfDictionary(s, t.name, v)
        [] t.k = "sequence" -> [s |-> array.s, v |-> Val(array)]
+       [] t.k = "union" -> IF "type" \notin DOMAIN v THEN WebOfValue(s, WebFirst(WebFlatten(t), {"dictionary"}), v) ELSE IF v.type = "sequence" THEN WebOfValue(s, WebFirst(WebFlatten(t), {"sequence"}), v.items) ELSE [s |-> s, v |-> v]
        [] OTHER -> [s |-> s, v |-> v]
 
 \* A default value, where the default of a dictionary type is {} and of a sequence type is [].

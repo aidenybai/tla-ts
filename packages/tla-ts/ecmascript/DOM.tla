@@ -9140,6 +9140,7 @@ RECURSIVE MediaJob(_, _, _)
 RECURSIVE MediaDelays(_, _, _)
 RECURSIVE MediaDuration(_)
 RECURSIVE MediaBound(_, _)
+RECURSIVE MediaRate(_)
 RECURSIVE MediaPosition(_, _)
 RECURSIVE MediaIsForward(_)
 RECURSIVE MediaHasEnded(_, _)
@@ -9289,6 +9290,170 @@ RECURSIVE WebSocket_get_binaryType(_, _)
 RECURSIVE WebSocket_set_binaryType(_, _, _)
 RECURSIVE WebSocket_send(_, _, _)
 RECURSIVE WebSocket_close(_, _, _)
+RECURSIVE CaptureGearOf(_)
+RECURSIVE CaptureHexId(_)
+RECURSIVE CaptureDeviceId(_, _)
+RECURSIVE CaptureGroupId(_, _)
+RECURSIVE CaptureHasLive(_, _)
+RECURSIVE CaptureCanSee(_, _)
+RECURSIVE CaptureInfo(_, _, _)
+RECURSIVE CaptureSeesOutput(_, _)
+RECURSIVE CaptureInfos(_)
+RECURSIVE Navigator_get_mediaDevices(_, _)
+RECURSIVE MediaDeviceInfo_get_deviceId(_, _)
+RECURSIVE MediaDeviceInfo_get_kind(_, _)
+RECURSIVE MediaDeviceInfo_get_label(_, _)
+RECURSIVE MediaDeviceInfo_get_groupId(_, _)
+RECURSIVE InputDeviceInfo_getCapabilities(_, _, _)
+RECURSIVE CaptureFields(_, _)
+RECURSIVE CaptureIsInView(_, _)
+RECURSIVE CaptureHasFocus(_, _)
+RECURSIVE CaptureHeld(_, _)
+RECURSIVE CaptureWake(_)
+RECURSIVE MediaDevices_enumerateDevices(_, _, _)
+RECURSIVE CaptureListed(_, _)
+RECURSIVE MediaDevices_getSupportedConstraints(_, _, _)
+RECURSIVE MediaDevices_get_defaultSemantics(_, _)
+RECURSIVE MediaDevices_getUserMedia(_, _, _)
+RECURSIVE WebRejectedWith(_, _)
+RECURSIVE CapturePermission(_, _)
+RECURSIVE CaptureAsked(_, _)
+RECURSIVE DeviceChangeEvent_get_devices(_, _)
+RECURSIVE DeviceChangeEvent_get_userInsertedDevices(_, _)
+RECURSIVE CaptureKnowsSink(_, _)
+RECURSIVE MediaDevices_selectAudioOutput(_, _, _)
+RECURSIVE HTMLMediaElement_get_sinkId(_, _)
+RECURSIVE HTMLMediaElement_setSinkId(_, _, _)
+RECURSIVE CaptureSinkGot(_, _)
+RECURSIVE CaptureIsStream(_, _)
+RECURSIVE CapturePlayer(_, _, _)
+RECURSIVE CaptureShown(_, _)
+RECURSIVE CaptureEntries(_, _)
+RECURSIVE CapturePlayed(_, _)
+RECURSIVE CaptureListTracks(_, _, _, _)
+RECURSIVE CapturePicture(_, _)
+RECURSIVE CaptureSoon(_, _)
+RECURSIVE CaptureFollow(_, _)
+RECURSIVE HTMLMediaElement_captureStream(_, _, _)
+RECURSIVE CaptureCopy(_, _, _)
+RECURSIVE HTMLCanvasElement_captureStream(_, _, _)
+RECURSIVE CaptureDrawn(_, _)
+RECURSIVE CapturePainted(_, _)
+RECURSIVE CanvasCaptureMediaStreamTrack_get_canvas(_, _)
+RECURSIVE CanvasCaptureMediaStreamTrack_requestFrame(_, _, _)
+RECURSIVE CaptureCount(_, _)
+RECURSIVE CaptureFlows(_)
+RECURSIVE CapturePassed(_, _)
+RECURSIVE CaptureChange(_, _, _)
+RECURSIVE MediaStreamTrack_get_stats(_, _)
+RECURSIVE MediaStreamTrackVideoStats_get_deliveredFrames(_, _)
+RECURSIVE MediaStreamTrackVideoStats_get_discardedFrames(_, _)
+RECURSIVE MediaStreamTrackVideoStats_get_totalFrames(_, _)
+RECURSIVE CaptureLatency(_, _)
+RECURSIVE CaptureIsolation(_, _)
+RECURSIVE CaptureHeard(_, _)
+RECURSIVE CaptureLasted(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_deliveredFrames(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_deliveredFramesDuration(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_totalFrames(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_totalFramesDuration(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_latency(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_averageLatency(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_minimumLatency(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_maximumLatency(_, _)
+RECURSIVE MediaStreamTrackAudioStats_resetLatency(_, _, _)
+RECURSIVE MediaStreamTrackAudioStats_get_voiceIsolationEffort(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_averageVoiceIsolationEffort(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_minimumVoiceIsolationEffort(_, _)
+RECURSIVE MediaStreamTrackAudioStats_get_maximumVoiceIsolationEffort(_, _)
+RECURSIVE MediaStreamTrackAudioStats_resetVoiceIsolationEffort(_, _, _)
+RECURSIVE CaptureLoosen(_)
+RECURSIVE CapturePress(_, _, _)
+RECURSIVE CapturePressed(_, _, _)
+RECURSIVE CaptureMissed(_, _, _)
+RECURSIVE HTMLCameraElement_get_track(_, _)
+RECURSIVE HTMLCameraElement_get_error(_, _)
+RECURSIVE HTMLCameraElement_setConstraints(_, _, _)
+RECURSIVE HTMLMicrophoneElement_get_track(_, _)
+RECURSIVE HTMLMicrophoneElement_get_error(_, _)
+RECURSIVE HTMLMicrophoneElement_setConstraints(_, _, _)
+RECURSIVE HTMLUserMediaElement_get_stream(_, _)
+RECURSIVE HTMLUserMediaElement_get_error(_, _)
+RECURSIVE HTMLUserMediaElement_setConstraints(_, _, _)
+RECURSIVE CaptureSource(_, _)
+RECURSIVE CaptureUuid(_)
+RECURSIVE CaptureTrack(_, _)
+RECURSIVE CaptureClone(_, _)
+RECURSIVE CaptureDrop(_, _)
+RECURSIVE CaptureNoted(_, _)
+RECURSIVE CaptureTold(_, _)
+RECURSIVE CaptureStopped(_, _)
+RECURSIVE CaptureTask(_, _)
+RECURSIVE CaptureLater(_, _, _)
+RECURSIVE CaptureEnd(_, _)
+RECURSIVE CaptureEnded(_, _)
+RECURSIVE CaptureMute(_, _, _)
+RECURSIVE CaptureMuteAll(_, _, _)
+RECURSIVE CaptureLeave(_, _)
+RECURSIVE CaptureOwn(_)
+RECURSIVE CaptureOwnPut(_, _)
+RECURSIVE CaptureTied(_, _)
+RECURSIVE CaptureUnits(_)
+RECURSIVE CaptureNames(_)
+RECURSIVE CaptureRatio(_)
+RECURSIVE CaptureWant(_, _, _)
+RECURSIVE CaptureWants(_, _, _)
+RECURSIVE CaptureIsRequired(_)
+RECURSIVE CaptureIsOne(_, _)
+RECURSIVE CaptureMeets(_, _)
+RECURSIVE CaptureDistance(_, _)
+RECURSIVE CaptureCandidates(_, _)
+RECURSIVE CaptureSelect(_, _)
+RECURSIVE CaptureFailure(_, _, _)
+RECURSIVE CaptureCapabilities(_)
+RECURSIVE CaptureGive(_, _, _)
+RECURSIVE MediaStreamTrack_get_kind(_, _)
+RECURSIVE MediaStreamTrack_get_id(_, _)
+RECURSIVE MediaStreamTrack_get_label(_, _)
+RECURSIVE MediaStreamTrack_get_enabled(_, _)
+RECURSIVE MediaStreamTrack_set_enabled(_, _, _)
+RECURSIVE MediaStreamTrack_get_muted(_, _)
+RECURSIVE MediaStreamTrack_get_readyState(_, _)
+RECURSIVE MediaStreamTrack_clone(_, _, _)
+RECURSIVE MediaStreamTrack_stop(_, _, _)
+RECURSIVE MediaStreamTrack_getCapabilities(_, _, _)
+RECURSIVE MediaStreamTrack_getConstraints(_, _, _)
+RECURSIVE MediaStreamTrack_getSettings(_, _, _)
+RECURSIVE MediaStreamTrack_applyConstraints(_, _, _)
+RECURSIVE CaptureApplied(_, _)
+RECURSIVE CaptureHints(_)
+RECURSIVE MediaStreamTrack_get_contentHint(_, _)
+RECURSIVE MediaStreamTrack_set_contentHint(_, _, _)
+RECURSIVE OverconstrainedError_new(_, _, _)
+RECURSIVE OverconstrainedError_get_constraint(_, _)
+RECURSIVE MediaStreamTrackEvent_get_track(_, _)
+RECURSIVE CaptureStreamInit(_, _, _)
+RECURSIVE CaptureStream(_, _)
+RECURSIVE CaptureJoin(_, _, _)
+RECURSIVE CapturePart(_, _, _)
+RECURSIVE CaptureTracks(_, _, _)
+RECURSIVE CaptureLive(_, _, _)
+RECURSIVE CaptureIsActive(_, _)
+RECURSIVE MediaStream_new(_, _, _)
+RECURSIVE MediaStream_get_id(_, _)
+RECURSIVE MediaStream_get_active(_, _)
+RECURSIVE MediaStream_getAudioTracks(_, _, _)
+RECURSIVE MediaStream_getVideoTracks(_, _, _)
+RECURSIVE MediaStream_getTracks(_, _, _)
+RECURSIVE MediaStream_getTrackById(_, _, _)
+RECURSIVE MediaStream_addTrack(_, _, _)
+RECURSIVE MediaStream_removeTrack(_, _, _)
+RECURSIVE MediaStream_clone(_, _, _)
+RECURSIVE CaptureIsMoved(_, _)
+RECURSIVE CaptureSend(_, _)
+RECURSIVE CaptureReceive(_, _)
+RECURSIVE CaptureCame(_, _)
+RECURSIVE CaptureRunTask(_, _)
 RECURSIVE IdbState(_)
 RECURSIVE SetIdb(_, _)
 RECURSIVE IdbPlace(_, _)
@@ -9646,7 +9811,8 @@ RECURSIVE AudioIsClosed(_, _)
 RECURSIVE AudioTask(_, _, _, _)
 RECURSIVE AudioReach(_, _, _, _)
 RECURSIVE AudioContext_new(_, _, _)
-RECURSIVE AudioIsSink(_)
+RECURSIVE AudioSinkIsNamed(_)
+RECURSIVE AudioIsSink(_, _)
 RECURSIVE AudioSinkMake(_, _)
 RECURSIVE AudioContext_get_sinkId(_, _)
 RECURSIVE AudioLatency(_, _)
@@ -9945,6 +10111,19 @@ RECURSIVE AudioCatchUp(_, _)
 RECURSIVE AudioAdvance(_, _, _)
 RECURSIVE AudioIsWatched(_, _)
 RECURSIVE AudioWake(_, _)
+RECURSIVE MediaStreamAudioDestinationNode_new(_, _, _)
+RECURSIVE AudioContext_createMediaStreamDestination(_, _, _)
+RECURSIVE MediaStreamAudioSourceNode_new(_, _, _)
+RECURSIVE AudioContext_createMediaStreamSource(_, _, _)
+RECURSIVE MediaStreamTrackAudioSourceNode_new(_, _, _)
+RECURSIVE AudioContext_createMediaStreamTrackSource(_, _, _)
+RECURSIVE AudioTrackOf(_, _)
+RECURSIVE AudioWriter(_, _)
+RECURSIVE AudioHeard(_, _, _, _)
+RECURSIVE AudioSampled(_, _, _, _)
+RECURSIVE AudioHear(_, _, _)
+RECURSIVE AudioWrite(_, _, _, _)
+RECURSIVE AudioHearOthers(_, _, _)
 RECURSIVE BaseAudioContext_get_audioWorklet(_, _)
 RECURSIVE AudioScopeOpened(_, _)
 RECURSIVE AudioWorkletGlobalScope_get_port(_, _)
@@ -17966,6 +18145,10 @@ DomRealmMembers ==
      WebM("WebMediaStreamPrototype", SV("clone"), "WebMediaStream", "clone", 0, TRUE),
      WebG("WebMediaStreamAudioDestinationNodePrototype", SV("stream"), "WebMediaStreamAudioDestinationNode", "get stream", "", TRUE),
      WebG("WebMediaStreamAudioSourceNodePrototype", SV("mediaStream"), "WebMediaStreamAudioSourceNode", "get mediaStream", "", TRUE),
+     WebG("WebMediaStreamTrackAudioStatsPrototype", SV("deliveredFrames"), "WebMediaStreamTrackAudioStats", "get deliveredFrames", "", TRUE),
+     WebG("WebMediaStreamTrackAudioStatsPrototype", SV("deliveredFramesDuration"), "WebMediaStreamTrackAudioStats", "get deliveredFramesDuration", "", TRUE),
+     WebG("WebMediaStreamTrackAudioStatsPrototype", SV("totalFrames"), "WebMediaStreamTrackAudioStats", "get totalFrames", "", TRUE),
+     WebG("WebMediaStreamTrackAudioStatsPrototype", SV("totalFramesDuration"), "WebMediaStreamTrackAudioStats", "get totalFramesDuration", "", TRUE),
      WebG("WebMediaStreamTrackAudioStatsPrototype", SV("latency"), "WebMediaStreamTrackAudioStats", "get latency", "", TRUE),
      WebG("WebMediaStreamTrackAudioStatsPrototype", SV("averageLatency"), "WebMediaStreamTrackAudioStats", "get averageLatency", "", TRUE),
      WebG("WebMediaStreamTrackAudioStatsPrototype", SV("minimumLatency"), "WebMediaStreamTrackAudioStats", "get minimumLatency", "", TRUE),
@@ -33303,20 +33486,21 @@ ClipStart == [items |-> <<>>, count |-> 0]
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [serving |-> Absent, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, hasFaces |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [serving |-> Absent, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, hasFaces |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
 NetPolicyStart == N("strict-origin-when-cross-origin")
 SoundStart == [type |-> N("auto"), applied |-> N("auto"), state |-> N("inactive"), isApplying |-> FALSE, count |-> 0, object |-> Null]
+CaptureStart == [canSeeCamera |-> FALSE, canSeeMicrophone |-> FALSE, outputs |-> {}, groups |-> <<>>, sources |-> <<>>, guests |-> <<>>]
 WebPageStart ==
   [served |-> WebServedStart, isClipDue |-> FALSE, group |-> 0, isKeyed |-> FALSE, arrived |-> Absent, ancestors |-> <<>>, focusedAt |-> 0, declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
    worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, composed |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
    fontSets |-> <<>>, drawn |-> {}, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, redirects |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
    isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, unfull |-> Empty, policy |-> Absent, viewed |-> Absent, flags |-> {}, origin |-> Absent, tuple |-> 0, isSecure |-> FALSE,
-   csp |-> CspNone, outside |-> 0, referring |-> NetPolicyStart, markup |-> <<>>, unloaded |-> <<PosZero, PosZero>>, status |-> 200, endpoints |-> <<>>, reports |-> <<>>, outbox |-> <<>>, observers |-> <<>>, sound |-> SoundStart]
+   csp |-> CspNone, outside |-> 0, referring |-> NetPolicyStart, markup |-> <<>>, unloaded |-> <<PosZero, PosZero>>, status |-> 200, endpoints |-> <<>>, reports |-> <<>>, outbox |-> <<>>, observers |-> <<>>, sound |-> SoundStart, capture |-> CaptureStart]
 WebRealmState == WebRealm(InitialState, "Window")
 WebInitialState == WebStartDocument(WebRealmState)
 WebInPage(s, id, Run(_)) ==
@@ -33790,7 +33974,8 @@ WebNamers == {N("embed"), N("form"), N("iframe"), N("img"), N("object")}
 WebWindowNamers == {N("embed"), N("form"), N("img"), N("object")}
 WebListed == {N("button"), N("fieldset"), N("input"), N("object"), N("output"), N("select"), N("textarea")}
 WebStateful == {N("input"), N("option"), N("select")}
-WebActivated == {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary")}
+CaptureButtons == {N("camera"), N("microphone"), N("usermedia")}
+WebActivated == {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary")} \cup CaptureButtons
 WebNameStarts ==
   <<<<58, 58>>, <<65, 90>>, <<95, 95>>, <<97, 122>>, <<192, 214>>, <<216, 246>>, <<248, 767>>, <<880, 893>>, <<895, 8191>>, <<8204, 8205>>,
     <<8304, 8591>>, <<11264, 12271>>, <<12289, 55295>>, <<63744, 64975>>, <<65008, 65533>>>>
@@ -36053,10 +36238,30 @@ MediaStart ==
   [network |-> 0, ready |-> 0, source |-> <<>>, error |-> Null, isPaused |-> TRUE, run |-> 0, file |-> Absent, start |-> PosZero, position |-> PosZero, since |-> Absent, seek |-> 0,
    isSeeking |-> FALSE, rate |-> OneNum, defaultRate |-> OneNum, isPitched |-> TRUE, volume |-> OneNum, muted |-> Absent, canAutoplay |-> TRUE, hasPoster |-> TRUE, hasData |-> FALSE,
    promises |-> <<>>, provider |-> Null, before |-> Null, candidate |-> Null, isWaiting |-> FALSE, resume |-> Absent, played |-> <<>>, tick |-> 0, told |-> 0,
-   audio |-> <<>>, video |-> <<>>, texts |-> <<>>, inband |-> <<>>, fresh |-> <<>>, last |-> Absent, isBlocked |-> FALSE, hasPicked |-> FALSE, isChanging |-> FALSE, delays |-> 0, isHeld |-> FALSE]
+   audio |-> <<>>, video |-> <<>>, texts |-> <<>>, inband |-> <<>>, fresh |-> <<>>, last |-> Absent, isBlocked |-> FALSE, hasPicked |-> FALSE, isChanging |-> FALSE, delays |-> 0, isHeld |-> FALSE, isStream |-> FALSE]
 MediaNames == {N("video"), N("audio")}
 MediaIn(s, element, Op(_)) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> Op(t)]).s
 OuterStart == [id |-> 0, document |-> Null]
+CaptureGear ==
+  <<[name |-> "microphone", iface |-> "InputDeviceInfo", kind |-> N("audioinput"), label |-> N("Built-in microphone"), group |-> 1], [name |-> "camera", iface |-> "InputDeviceInfo", kind |-> N("videoinput"), label |-> N("Built-in camera"), group |-> 2],
+    [name |-> "speakers", iface |-> "MediaDeviceInfo", kind |-> N("audiooutput"), label |-> N("Built-in speakers"), group |-> 1]>>
+CaptureRequired ==
+  {"width", "height", "aspectRatio", "frameRate", "facingMode", "resizeMode", "sampleRate", "sampleSize", "echoCancellation", "autoGainControl", "noiseSuppression", "latency", "channelCount", "deviceId", "groupId"}
+CaptureTell(s, stats, Of(_)) ==
+  LET slots == O(s, stats).slots
+      s1 == WebClockTick(s)
+      settings == O(s, slots.track).slots.settings
+      isIsolated == IF "voiceIsolation" \in DOMAIN settings THEN settings["voiceIsolation"] = True ELSE FALSE
+      told == StreamMicrotask(SetSlots(s1, stats, [isTold |-> TRUE, told |-> CapturePassed(s1, slots.track), isolation |-> IF isIsolated THEN IntV(0) ELSE Null]), "audioStats", stats, Undefined)
+      now == IF slots.isTold THEN s ELSE told
+  IN Ok(now, Of(O(now, stats).slots))
+CaptureInherent == {"deviceId", "groupId", "facingMode"}
+CaptureVideoNames ==
+  <<"deviceId", "groupId", "facingMode", "resizeMode", "width", "height", "aspectRatio", "frameRate", "backgroundBlur", "gestureReactions", "faceFraming", "eyeGazeCorrection", "humanFaceDetectionMode", "backgroundSegmentationMask">>
+CaptureAudioNames == <<"deviceId", "groupId", "sampleRate", "sampleSize", "echoCancellation", "autoGainControl", "noiseSuppression", "latency", "channelCount", "voiceIsolation">>
+CaptureNone == [min |-> Absent, max |-> Absent, exact |-> Absent, ideal |-> Absent]
+CaptureToggles == [name \in {"backgroundBlur", "faceFraming", "eyeGazeCorrection", "backgroundSegmentationMask"} |-> <<False, True>>]
+CaptureEchoes == <<True, False, SV("all"), SV("remote-only")>>
 IdbInvalid == [kind |-> "invalid"]
 IdbUntyped == [kind |-> "untyped"]
 IdbRanks == [number |-> 1, date |-> 2, string |-> 3, binary |-> 4, array |-> 5]
@@ -36971,6 +37176,9 @@ WebAudioContextBuiltin(s, f, m, this, args, nt) ==
     [] m = "close" -> WebPromise(LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_close(r.s, Val(r).this, Val(r).args))
     [] m = "setSinkId" -> WebPromise(LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "AudioSinkOptions"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_setSinkId(r.s, Val(r).this, Val(r).args))
     [] m = "createMediaElementSource" -> LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "HTMLMediaElement"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_createMediaElementSource(r.s, Val(r).this, Val(r).args)
+    [] m = "createMediaStreamSource" -> LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "MediaStream"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_createMediaStreamSource(r.s, Val(r).this, Val(r).args)
+    [] m = "createMediaStreamTrackSource" -> LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "MediaStreamTrack"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_createMediaStreamTrackSource(r.s, Val(r).this, Val(r).args)
+    [] m = "createMediaStreamDestination" -> LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_createMediaStreamDestination(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"AudioContext", m>>)
 WebAudioDataBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"AudioData", m>>)
@@ -37300,18 +37508,34 @@ WebBroadcastChannelBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"BroadcastChannel", m>>)
 WebMediaStreamTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get kind" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE MediaStreamTrack_get_kind(s, this)
+    [] m = "get id" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE MediaStreamTrack_get_id(s, this)
+    [] m = "get label" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE MediaStreamTrack_get_label(s, this)
+    [] m = "get enabled" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE MediaStreamTrack_get_enabled(s, this)
+    [] m = "set enabled" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE MediaStreamTrack_set_enabled(r.s, this, Val(r))
+    [] m = "get muted" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE MediaStreamTrack_get_muted(s, this)
     [] m = "get onmute" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("mute"))
     [] m = "set onmute" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("mute"), Val(r))
     [] m = "get onunmute" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("unmute"))
     [] m = "set onunmute" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unmute"), Val(r))
+    [] m = "get readyState" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE MediaStreamTrack_get_readyState(s, this)
     [] m = "get onended" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("ended"))
     [] m = "set onended" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("ended"), Val(r))
     [] m = "get oncapturehandlechange" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("capturehandlechange"))
     [] m = "set oncapturehandlechange" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("capturehandlechange"), Val(r))
+    [] m = "get stats" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE MediaStreamTrack_get_stats(s, this)
     [] m = "get onconfigurationchange" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("configurationchange"))
     [] m = "set onconfigurationchange" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("configurationchange"), Val(r))
+    [] m = "get contentHint" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE MediaStreamTrack_get_contentHint(s, this)
+    [] m = "set contentHint" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE MediaStreamTrack_set_contentHint(r.s, this, Val(r))
     [] m = "get onisolationchange" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("isolationchange"))
     [] m = "set onisolationchange" -> IF ~WebIs(s, this, "MediaStreamTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("isolationchange"), Val(r))
+    [] m = "clone" -> LET r == WebOperation(s, "MediaStreamTrack", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrack_clone(r.s, Val(r).this, Val(r).args)
+    [] m = "stop" -> LET r == WebOperation(s, "MediaStreamTrack", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrack_stop(r.s, Val(r).this, Val(r).args)
+    [] m = "getCapabilities" -> LET r == WebOperation(s, "MediaStreamTrack", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrack_getCapabilities(r.s, Val(r).this, Val(r).args)
+    [] m = "getConstraints" -> LET r == WebOperation(s, "MediaStreamTrack", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrack_getConstraints(r.s, Val(r).this, Val(r).args)
+    [] m = "getSettings" -> LET r == WebOperation(s, "MediaStreamTrack", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrack_getSettings(r.s, Val(r).this, Val(r).args)
+    [] m = "applyConstraints" -> WebPromise(LET r == WebOperation(s, "MediaStreamTrack", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "MediaTrackConstraints"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrack_applyConstraints(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"MediaStreamTrack", m>>)
 WebBrowserCaptureMediaStreamTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -38262,6 +38486,8 @@ WebCacheStorageBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CacheStorage", m>>)
 WebCanvasCaptureMediaStreamTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get canvas" -> IF ~WebIs(s, this, "CanvasCaptureMediaStreamTrack") THEN ThrowTypeError(s) ELSE CanvasCaptureMediaStreamTrack_get_canvas(s, this)
+    [] m = "requestFrame" -> LET r == WebOperation(s, "CanvasCaptureMediaStreamTrack", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasCaptureMediaStreamTrack_requestFrame(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CanvasCaptureMediaStreamTrack", m>>)
 WebCanvasGradientBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -38863,6 +39089,8 @@ WebDelegatedInkTrailPresenterBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DelegatedInkTrailPresenter", m>>)
 WebDeviceChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DeviceChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeviceChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
+    [] m = "get devices" -> IF ~WebIs(s, this, "DeviceChangeEvent") THEN ThrowTypeError(s) ELSE DeviceChangeEvent_get_devices(s, this)
+    [] m = "get userInsertedDevices" -> IF ~WebIs(s, this, "DeviceChangeEvent") THEN ThrowTypeError(s) ELSE DeviceChangeEvent_get_userInsertedDevices(s, this)
     [] OTHER -> WebStop(<<"DeviceChangeEvent", m>>)
 WebDeviceMotionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DeviceMotionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeviceMotionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -40683,6 +40911,7 @@ WebHTMLMediaElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get audioTracks" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_audioTracks(s, this)
     [] m = "get videoTracks" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_videoTracks(s, this)
     [] m = "get textTracks" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_textTracks(s, this)
+    [] m = "get sinkId" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_sinkId(s, this)
     [] m = "get onencrypted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("encrypted"))
     [] m = "set onencrypted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("encrypted"), Val(r))
     [] m = "get onwaitingforkey" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("waitingforkey"))
@@ -40697,6 +40926,8 @@ WebHTMLMediaElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "play" -> WebPromise(LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_play(r.s, Val(r).this, Val(r).args))
     [] m = "pause" -> LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_pause(r.s, Val(r).this, Val(r).args)
     [] m = "addTextTrack" -> LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "TextTrackKind"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_addTextTrack(r.s, Val(r).this, Val(r).args)
+    [] m = "setSinkId" -> WebPromise(LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_setSinkId(r.s, Val(r).this, Val(r).args))
+    [] m = "captureStream" -> LET r == WebOperation(s, "HTMLMediaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMediaElement_captureStream(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLMediaElement", m>>)
 WebHTMLAudioElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLAudioElement", nt)
@@ -40812,12 +41043,15 @@ WebHTMLButtonElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLButtonElement", m>>)
 WebHTMLCameraElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLCameraElement", nt)
+    [] m = "get track" -> IF ~WebIs(s, this, "HTMLCameraElement") THEN ThrowTypeError(s) ELSE HTMLCameraElement_get_track(s, this)
+    [] m = "get error" -> IF ~WebIs(s, this, "HTMLCameraElement") THEN ThrowTypeError(s) ELSE HTMLCameraElement_get_error(s, this)
     [] m = "get ontrack" -> IF ~WebIs(s, this, "HTMLCameraElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("track"))
     [] m = "set ontrack" -> IF ~WebIs(s, this, "HTMLCameraElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("track"), Val(r))
     [] m = "get onerror" -> IF ~WebIs(s, this, "HTMLCameraElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
     [] m = "set onerror" -> IF ~WebIs(s, this, "HTMLCameraElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
     [] m = "get oncancel" -> IF ~WebIs(s, this, "HTMLCameraElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("cancel"))
     [] m = "set oncancel" -> IF ~WebIs(s, this, "HTMLCameraElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cancel"), Val(r))
+    [] m = "setConstraints" -> LET r == WebOperation(s, "HTMLCameraElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "MediaTrackConstraintSet"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCameraElement_setConstraints(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLCameraElement", m>>)
 WebHTMLCanvasElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLCanvasElement", nt)
@@ -40829,6 +41063,7 @@ WebHTMLCanvasElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "toDataURL" -> LET r == WebOperation(s, "HTMLCanvasElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("image/png"))], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCanvasElement_toDataURL(r.s, Val(r).this, Val(r).args)
     [] m = "toBlob" -> LET r == WebOperation(s, "HTMLCanvasElement", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("image/png"))], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCanvasElement_toBlob(r.s, Val(r).this, Val(r).args)
     [] m = "transferControlToOffscreen" -> LET r == WebOperation(s, "HTMLCanvasElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCanvasElement_transferControlToOffscreen(r.s, Val(r).this, Val(r).args)
+    [] m = "captureStream" -> LET r == WebOperation(s, "HTMLCanvasElement", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCanvasElement_captureStream(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLCanvasElement", m>>)
 WebHTMLCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -41417,12 +41652,15 @@ WebHTMLMeterElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLMeterElement", m>>)
 WebHTMLMicrophoneElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLMicrophoneElement", nt)
+    [] m = "get track" -> IF ~WebIs(s, this, "HTMLMicrophoneElement") THEN ThrowTypeError(s) ELSE HTMLMicrophoneElement_get_track(s, this)
+    [] m = "get error" -> IF ~WebIs(s, this, "HTMLMicrophoneElement") THEN ThrowTypeError(s) ELSE HTMLMicrophoneElement_get_error(s, this)
     [] m = "get ontrack" -> IF ~WebIs(s, this, "HTMLMicrophoneElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("track"))
     [] m = "set ontrack" -> IF ~WebIs(s, this, "HTMLMicrophoneElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("track"), Val(r))
     [] m = "get onerror" -> IF ~WebIs(s, this, "HTMLMicrophoneElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
     [] m = "set onerror" -> IF ~WebIs(s, this, "HTMLMicrophoneElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
     [] m = "get oncancel" -> IF ~WebIs(s, this, "HTMLMicrophoneElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("cancel"))
     [] m = "set oncancel" -> IF ~WebIs(s, this, "HTMLMicrophoneElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cancel"), Val(r))
+    [] m = "setConstraints" -> LET r == WebOperation(s, "HTMLMicrophoneElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "MediaTrackConstraintSet"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMicrophoneElement_setConstraints(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLMicrophoneElement", m>>)
 WebHTMLModElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLModElement", nt)
@@ -41946,12 +42184,15 @@ WebHTMLUnknownElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLUnknownElement", m>>)
 WebHTMLUserMediaElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLUserMediaElement", nt)
+    [] m = "get stream" -> IF ~WebIs(s, this, "HTMLUserMediaElement") THEN ThrowTypeError(s) ELSE HTMLUserMediaElement_get_stream(s, this)
+    [] m = "get error" -> IF ~WebIs(s, this, "HTMLUserMediaElement") THEN ThrowTypeError(s) ELSE HTMLUserMediaElement_get_error(s, this)
     [] m = "get onstream" -> IF ~WebIs(s, this, "HTMLUserMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("stream"))
     [] m = "set onstream" -> IF ~WebIs(s, this, "HTMLUserMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("stream"), Val(r))
     [] m = "get onerror" -> IF ~WebIs(s, this, "HTMLUserMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
     [] m = "set onerror" -> IF ~WebIs(s, this, "HTMLUserMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
     [] m = "get oncancel" -> IF ~WebIs(s, this, "HTMLUserMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("cancel"))
     [] m = "set oncancel" -> IF ~WebIs(s, this, "HTMLUserMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cancel"), Val(r))
+    [] m = "setConstraints" -> LET r == WebOperation(s, "HTMLUserMediaElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "HTMLMediaStreamConstraints"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLUserMediaElement_setConstraints(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLUserMediaElement", m>>)
 WebHTMLVideoElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLVideoElement", nt)
@@ -42231,10 +42472,15 @@ WebInputDeviceCapabilitiesBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"InputDeviceCapabilities", m>>)
 WebMediaDeviceInfoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get deviceId" -> IF ~WebIs(s, this, "MediaDeviceInfo") THEN ThrowTypeError(s) ELSE MediaDeviceInfo_get_deviceId(s, this)
+    [] m = "get kind" -> IF ~WebIs(s, this, "MediaDeviceInfo") THEN ThrowTypeError(s) ELSE MediaDeviceInfo_get_kind(s, this)
+    [] m = "get label" -> IF ~WebIs(s, this, "MediaDeviceInfo") THEN ThrowTypeError(s) ELSE MediaDeviceInfo_get_label(s, this)
+    [] m = "get groupId" -> IF ~WebIs(s, this, "MediaDeviceInfo") THEN ThrowTypeError(s) ELSE MediaDeviceInfo_get_groupId(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "MediaDeviceInfo") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("deviceId"), SV("kind"), SV("label"), SV("groupId")>>)
     [] OTHER -> WebStop(<<"MediaDeviceInfo", m>>)
 WebInputDeviceInfoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "getCapabilities" -> LET r == WebOperation(s, "InputDeviceInfo", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE InputDeviceInfo_getCapabilities(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"InputDeviceInfo", m>>)
 WebInputEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "InputEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "InputEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -42769,8 +43015,13 @@ WebMediaDevicesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get ondevicechange" -> IF ~WebIs(s, this, "MediaDevices") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("devicechange"))
     [] m = "set ondevicechange" -> IF ~WebIs(s, this, "MediaDevices") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("devicechange"), Val(r))
+    [] m = "get defaultSemantics" -> IF ~WebIs(s, this, "MediaDevices") THEN ThrowTypeError(s) ELSE MediaDevices_get_defaultSemantics(s, this)
     [] m = "get oncaptureaction" -> IF ~WebIs(s, this, "MediaDevices") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("captureaction"))
     [] m = "set oncaptureaction" -> IF ~WebIs(s, this, "MediaDevices") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("captureaction"), Val(r))
+    [] m = "enumerateDevices" -> WebPromise(LET r == WebOperation(s, "MediaDevices", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaDevices_enumerateDevices(r.s, Val(r).this, Val(r).args))
+    [] m = "selectAudioOutput" -> WebPromise(LET r == WebOperation(s, "MediaDevices", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "AudioOutputOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaDevices_selectAudioOutput(r.s, Val(r).this, Val(r).args))
+    [] m = "getSupportedConstraints" -> LET r == WebOperation(s, "MediaDevices", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaDevices_getSupportedConstraints(r.s, Val(r).this, Val(r).args)
+    [] m = "getUserMedia" -> WebPromise(LET r == WebOperation(s, "MediaDevices", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "MediaStreamConstraints"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaDevices_getUserMedia(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"MediaDevices", m>>)
 WebMediaElementAudioSourceNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaElementAudioSourceNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "AudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaElementAudioSourceOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaElementAudioSourceNode_new(r.s, Val(r).this, Val(r).args)
@@ -42873,29 +43124,61 @@ WebMediaSourceHandleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"MediaSourceHandle", m>>)
 WebMediaStreamBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onaddtrack" -> IF ~WebIs(s, this, "MediaStream") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("addtrack"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaStream", args, nt, <<<<>>, <<[t |-> [k |-> "interface", name |-> "MediaStream"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "interface", name |-> "MediaStreamTrack"]]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStream_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get id" -> IF ~WebIs(s, this, "MediaStream") THEN ThrowTypeError(s) ELSE MediaStream_get_id(s, this)
+    [] m = "get active" -> IF ~WebIs(s, this, "MediaStream") THEN ThrowTypeError(s) ELSE MediaStream_get_active(s, this)
+    [] m = "get onaddtrack" -> IF ~WebIs(s, this, "MediaStream") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("addtrack"))
     [] m = "set onaddtrack" -> IF ~WebIs(s, this, "MediaStream") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("addtrack"), Val(r))
     [] m = "get onremovetrack" -> IF ~WebIs(s, this, "MediaStream") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("removetrack"))
     [] m = "set onremovetrack" -> IF ~WebIs(s, this, "MediaStream") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("removetrack"), Val(r))
+    [] m = "getAudioTracks" -> LET r == WebOperation(s, "MediaStream", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStream_getAudioTracks(r.s, Val(r).this, Val(r).args)
+    [] m = "getVideoTracks" -> LET r == WebOperation(s, "MediaStream", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStream_getVideoTracks(r.s, Val(r).this, Val(r).args)
+    [] m = "getTracks" -> LET r == WebOperation(s, "MediaStream", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStream_getTracks(r.s, Val(r).this, Val(r).args)
+    [] m = "getTrackById" -> LET r == WebOperation(s, "MediaStream", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStream_getTrackById(r.s, Val(r).this, Val(r).args)
+    [] m = "addTrack" -> LET r == WebOperation(s, "MediaStream", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "MediaStreamTrack"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStream_addTrack(r.s, Val(r).this, Val(r).args)
+    [] m = "removeTrack" -> LET r == WebOperation(s, "MediaStream", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "MediaStreamTrack"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStream_removeTrack(r.s, Val(r).this, Val(r).args)
+    [] m = "clone" -> LET r == WebOperation(s, "MediaStream", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStream_clone(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MediaStream", m>>)
 WebMediaStreamAudioDestinationNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"MediaStreamAudioDestinationNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaStreamAudioDestinationNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "AudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "AudioNodeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamAudioDestinationNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get stream" -> IF ~WebIs(s, this, "MediaStreamAudioDestinationNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).stream)
+    [] OTHER -> WebStop(<<"MediaStreamAudioDestinationNode", m>>)
 WebMediaStreamAudioSourceNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"MediaStreamAudioSourceNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaStreamAudioSourceNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "AudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaStreamAudioSourceOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamAudioSourceNode_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get mediaStream" -> IF ~WebIs(s, this, "MediaStreamAudioSourceNode") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).mediaStream)
+    [] OTHER -> WebStop(<<"MediaStreamAudioSourceNode", m>>)
 WebMediaStreamTrackAudioSourceNodeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"MediaStreamTrackAudioSourceNode", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaStreamTrackAudioSourceNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "AudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaStreamTrackAudioSourceOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrackAudioSourceNode_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"MediaStreamTrackAudioSourceNode", m>>)
 WebMediaStreamTrackAudioStatsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "toJSON" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("latency"), SV("averageLatency"), SV("minimumLatency"), SV("maximumLatency"), SV("voiceIsolationEffort"), SV("averageVoiceIsolationEffort"), SV("minimumVoiceIsolationEffort"), SV("maximumVoiceIsolationEffort")>>)
+    [] m = "get deliveredFrames" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_deliveredFrames(s, this)
+    [] m = "get deliveredFramesDuration" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_deliveredFramesDuration(s, this)
+    [] m = "get totalFrames" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_totalFrames(s, this)
+    [] m = "get totalFramesDuration" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_totalFramesDuration(s, this)
+    [] m = "get latency" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_latency(s, this)
+    [] m = "get averageLatency" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_averageLatency(s, this)
+    [] m = "get minimumLatency" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_minimumLatency(s, this)
+    [] m = "get maximumLatency" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_maximumLatency(s, this)
+    [] m = "get voiceIsolationEffort" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_voiceIsolationEffort(s, this)
+    [] m = "get averageVoiceIsolationEffort" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_averageVoiceIsolationEffort(s, this)
+    [] m = "get minimumVoiceIsolationEffort" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_minimumVoiceIsolationEffort(s, this)
+    [] m = "get maximumVoiceIsolationEffort" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackAudioStats_get_maximumVoiceIsolationEffort(s, this)
+    [] m = "resetLatency" -> LET r == WebOperation(s, "MediaStreamTrackAudioStats", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrackAudioStats_resetLatency(r.s, Val(r).this, Val(r).args)
+    [] m = "resetVoiceIsolationEffort" -> LET r == WebOperation(s, "MediaStreamTrackAudioStats", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaStreamTrackAudioStats_resetVoiceIsolationEffort(r.s, Val(r).this, Val(r).args)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "MediaStreamTrackAudioStats") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("deliveredFrames"), SV("deliveredFramesDuration"), SV("totalFrames"), SV("totalFramesDuration"), SV("latency"), SV("averageLatency"), SV("minimumLatency"), SV("maximumLatency"), SV("voiceIsolationEffort"), SV("averageVoiceIsolationEffort"), SV("minimumVoiceIsolationEffort"), SV("maximumVoiceIsolationEffort")>>)
     [] OTHER -> WebStop(<<"MediaStreamTrackAudioStats", m>>)
 WebMediaStreamTrackEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaStreamTrackEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaStreamTrackEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
-    [] m = "get track" -> IF ~WebIs(s, this, "MediaStreamTrackEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "track", Null)
+    [] m = "get track" -> IF ~WebIs(s, this, "MediaStreamTrackEvent") THEN ThrowTypeError(s) ELSE MediaStreamTrackEvent_get_track(s, this)
     [] OTHER -> WebStop(<<"MediaStreamTrackEvent", m>>)
 WebMediaStreamTrackHandleBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"MediaStreamTrackHandle", m>>)
 WebMediaStreamTrackVideoStatsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get deliveredFrames" -> IF ~WebIs(s, this, "MediaStreamTrackVideoStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackVideoStats_get_deliveredFrames(s, this)
+    [] m = "get discardedFrames" -> IF ~WebIs(s, this, "MediaStreamTrackVideoStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackVideoStats_get_discardedFrames(s, this)
+    [] m = "get totalFrames" -> IF ~WebIs(s, this, "MediaStreamTrackVideoStats") THEN ThrowTypeError(s) ELSE MediaStreamTrackVideoStats_get_totalFrames(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "MediaStreamTrackVideoStats") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("deliveredFrames"), SV("discardedFrames"), SV("totalFrames")>>)
     [] OTHER -> WebStop(<<"MediaStreamTrackVideoStats", m>>)
 WebMemoryBuiltin(s, f, m, this, args, nt) ==
@@ -43407,7 +43690,9 @@ WebOscillatorNodeBuiltin(s, f, m, this, args, nt) ==
     [] m = "setPeriodicWave" -> LET r == WebOperation(s, "OscillatorNode", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "PeriodicWave"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OscillatorNode_setPeriodicWave(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"OscillatorNode", m>>)
 WebOverconstrainedErrorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"OverconstrainedError", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "OverconstrainedError", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE OverconstrainedError_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get constraint" -> IF ~WebIs(s, this, "OverconstrainedError") THEN ThrowTypeError(s) ELSE OverconstrainedError_get_constraint(s, this)
+    [] OTHER -> WebStop(<<"OverconstrainedError", m>>)
 WebOverscrollEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "OverscrollEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "OverscrollEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get overscrollTarget" -> IF ~WebIs(s, this, "OverscrollEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "overscrollTarget", Null)
@@ -47359,6 +47644,7 @@ WebOfValue(s, t, v) ==
       array == CreateArrayFromList(made.s, made.list)
   IN CASE t.k = "dictionary" -> WebOfDictionary(s, t.name, v)
        [] t.k = "sequence" -> [s |-> array.s, v |-> Val(array)]
+       [] t.k = "union" -> IF "type" \notin DOMAIN v THEN WebOfValue(s, WebFirst(WebFlatten(t), {"dictionary"}), v) ELSE IF v.type = "sequence" THEN WebOfValue(s, WebFirst(WebFlatten(t), {"sequence"}), v.items) ELSE [s |-> s, v |-> v]
        [] OTHER -> [s |-> s, v |-> v]
 WebDefault(s, x) ==
   CASE x.default = WebEmptySequence -> Ok(s, <<>>)
@@ -48914,6 +49200,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "drawn" -> SetWebPage(s, [delays |-> WebPage(s).delays \ {task.delay}])
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
     [] task.kind = "device" -> DeviceRunTask(s, task)
+    [] task.kind = "capture" -> CaptureRunTask(s, task)
     [] task.kind = "audio" -> AudioRunTask(s, task)
     [] task.kind = "sensor" -> SensorRunTask(s, task)
     [] task.kind = "place" -> GeoRunTask(s, task)
@@ -49797,7 +50084,10 @@ WebHtmlInterface(local) ==
     [] local \in {N("base")} -> "HTMLBaseElement"
     [] local \in {N("body")} -> "HTMLBodyElement"
     [] local \in {N("button")} -> "HTMLButtonElement"
+    [] local \in {N("camera")} -> "HTMLCameraElement"
     [] local \in {N("canvas")} -> "HTMLCanvasElement"
+    [] local \in {N("microphone")} -> "HTMLMicrophoneElement"
+    [] local \in {N("usermedia")} -> "HTMLUserMediaElement"
     [] local \in {N("dl")} -> "HTMLDListElement"
     [] local \in {N("data")} -> "HTMLDataElement"
     [] local \in {N("datalist")} -> "HTMLDataListElement"
@@ -50337,9 +50627,10 @@ HTMLImageElement_set_decoding(s, this, v) == WebSetText(s, this, N("decoding"), 
 HTMLLinkElement_get_as(s, this) == WebKnown(s, this, N("as"), WebDestinations)
 HTMLLinkElement_set_as(s, this, v) == WebSetText(s, this, N("as"), v.value)
 HTMLMediaElement_get_preload(s, this) ==
+  IF MediaOf(s, this).isStream THEN Ok(s, SV("none")) ELSE
   WebKnown(s, this, N("preload"),
            [words |-> {N("none"), N("metadata"), N("auto")}, missing |-> SV("metadata"), invalid |-> SV("metadata"), empty |-> SV("auto")])
-HTMLMediaElement_set_preload(s, this, v) == WebSetText(s, this, N("preload"), v.value)
+HTMLMediaElement_set_preload(s, this, v) == IF MediaOf(s, this).isStream THEN Ok(s, Undefined) ELSE WebSetText(s, this, N("preload"), v.value)
 HTMLTrackElement_get_kind(s, this) ==
   WebKnown(s, this, N("kind"),
            [words |-> {N("subtitles"), N("captions"), N("descriptions"), N("chapters"), N("metadata")}, missing |-> SV("subtitles"),
@@ -52103,6 +52394,7 @@ WebActivate(s, target, event) ==
             IF WebLinkHref(s, target) = Absent \/ ~(WebIsHtml(s, target, {N("a")}) \/ WebIsConnected(s, target)) \/ ~isActive THEN s ELSE WebFollow(s, target)
        [] WebIsHtml(s, target, {N("label")}) -> WebActivateLabel(s, target, event)
        [] WebIsHtml(s, target, {N("summary")}) -> WebActivateSummary(s, target)
+       [] WebIsHtml(s, target, CaptureButtons) -> CapturePress(s, target, event)
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
             IF WebIsConnected(s, target) THEN WebFireWith(changed, target, "Event", N("change"), [bubbles |-> True]).s ELSE s
        [] WebIsDisabled(s, target) \/ ~isActive -> s
@@ -52113,7 +52405,7 @@ WebActivate(s, target, event) ==
        [] OTHER -> s
 WebIsInteractive(s, node, label) ==
   node # Null /\ node # label /\
-  (WebIsHtml(s, node, {N("button"), N("details"), N("embed"), N("iframe"), N("label"), N("select"), N("textarea")})
+  (WebIsHtml(s, node, {N("button"), N("details"), N("embed"), N("iframe"), N("label"), N("select"), N("textarea")} \cup CaptureButtons)
    \/ (WebIsHtml(s, node, {N("audio"), N("video")}) /\ WebHasAttr(s, node, N("controls"))) \/ (WebIsHtml(s, node, {N("img")}) /\ WebHasAttr(s, node, N("usemap")))
    \/ ((ShapeLocal(s, node) = N("a") \/ WebIsHtml(s, node, {N("a")})) /\ WebLinkHref(s, node) # Absent) \/ (WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden"))
    \/ WebIsInteractive(s, O(s, node).slots.parent, label))
@@ -57847,7 +58139,7 @@ FocusFront(s, top) ==
       left == IF front = 0 THEN s ELSE IF WebPageAt(s, front).isClosed THEN s ELSE FocusBlurred(s, FocusNow(s, front), Null)
       turn == WebNextId(left)
       moved == IF top = 0 THEN SetWebState(left, [front |-> 0]) ELSE SetWebPageAt(SetWebState(turn.s, [front |-> top]), top, [focusedAt |-> turn.v])
-  IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE ClipSeen(FocusGained(moved, FocusNow(moved, top), top, Null))
+  IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE CaptureWake(ClipSeen(FocusGained(moved, FocusNow(moved, top), top, Null)))
 FocusBehind(s, gone) ==
   LET opener == WebPageAt(s, gone).opener
       from == IF opener = Null THEN 0 ELSE WebPageOf(s, opener)
@@ -58074,7 +58366,7 @@ WebCloseFrames(s, nodes) ==
 WebClosePage(s, id) ==
   LET doc == WebPageAt(s, id).document
       s0 == WebFold(LAMBDA t, x : InsertionFail(t, x, "InvalidStateError"), s, WebSlotOr(s, doc, "insertions", <<>>))
-      s1 == WebLeaveWorkers(IdbLeave(LockClose(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id), id), id)
+      s1 == WebLeaveWorkers(IdbLeave(LockClose(CaptureLeave(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id), id), id), id)
   IN SetSlots(SetWebPageAt(WebForsake(s1, id), id, [isClosed |-> TRUE, container |-> Null, was |-> IF WebPageAt(s, id).container = Null THEN WebPageAt(s, id).was ELSE WebPageAt(s, id).container]), doc, [page |-> 0])
 WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE IF NavIsNear(s, WebCallingPage(s), id) THEN WebPageAt(s, id).document ELSE Null)
 WebFrameWindow(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebWindowAt(s, id))
@@ -58230,7 +58522,7 @@ WebDeserializeSlots(r, entries) ==
   LET entry == Head(entries)
       all == WebDeserializeEach(r.d, entry.items, <<>>)
   IN WebDeserializeSlots([r EXCEPT !.d = [all.d EXCEPT !.s = SetSlots(@, r.v, (entry.name :> (IF entry.isMany THEN all.v ELSE all.v[1])))]], Tail(entries))
-WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ CanvasIsMoved(s, v) \/ StreamIsTransferable(s, v)
+WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ CanvasIsMoved(s, v) \/ CaptureIsMoved(s, v) \/ StreamIsTransferable(s, v)
 WebSerializeWith(s, value, transfer) == WebSerializeFrom(s, value, transfer, FALSE)
 WebSerializeStored(s, value) == WebSerializeFrom(s, value, <<>>, TRUE)
 WebSerializeFrom(s, value, transfer, isStored) ==
@@ -58249,9 +58541,11 @@ WebTakeEach(s, transfer, acc) ==
       slots == O(s, v).slots
       sent == StreamSend(s, v)
       moved == CanvasSend(s, v)
+      played == CaptureSend(s, v)
   IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
      ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
      ELSE IF CanvasIsMoved(s, v) THEN IF IsAbrupt(moved) THEN moved ELSE WebTakeEach(moved.s, Tail(transfer), Append(acc, Val(moved)))
+     ELSE IF CaptureIsMoved(s, v) THEN IF IsAbrupt(played) THEN played ELSE WebTakeEach(played.s, Tail(transfer), Append(acc, Val(played)))
      ELSE IF slots.immutable THEN ThrowTypeError(s)
      ELSE IF HasDetachKey(s, v) THEN ThrowTypeError(s)
      ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
@@ -58260,7 +58554,7 @@ WebReceiveEach(s, holders, acc) ==
   LET holder == Head(holders)
       made == IF holder.kind = "port" THEN WebReceivePort(s, holder.port)
               ELSE IF holder.kind \in {"readable", "writable", "transform"} THEN StreamReceive(s, holder)
-              ELSE IF holder.kind \in {"bitmap", "offscreen"} THEN CanvasReceive(s, holder)
+              ELSE IF holder.kind \in {"bitmap", "offscreen"} THEN CanvasReceive(s, holder) ELSE IF holder.kind = "track" THEN CaptureReceive(s, holder)
               ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
                                        [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
   IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))
@@ -58281,7 +58575,7 @@ WebDeserializeWith(s, message) ==
       hasForeign == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind # "platform" THEN FALSE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle", "CryptoKey"} /\ ~WebIsSecure(s) THEN TRUE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle"} THEN WebSplitOn(record.slots.key[1], 32)[1] # WebUrlOrigin(WebOriginUrl(s)) ELSE FALSE
-      isBound == hasModule \/ \E i \in DOMAIN message.holders : message.holders[i].kind = "offscreen"
+      isBound == hasModule \/ \E i \in DOMAIN message.holders : message.holders[i].kind \in {"offscreen", "track"}
   IN IF hasForeign THEN WebThrow(received.s, "DataCloneError") ELSE IF isBound /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
 WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
 Window_structuredClone(s, this, a) ==
@@ -59097,6 +59391,8 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
   IN CASE m = "nothing" -> Ok(s, Undefined)
        [] m \in {"wasmModule", "wasmInstance", "wasmFail", "wasmResponse", "wasmBytes", "wasmDone"} -> WasmWhenStep(s, m, data, v)
        [] m = "audioStats" -> Finished(SetSlots(s, data, [isTold |-> FALSE]))
+       [] m = "capturePressed" -> Finished(CapturePressed(s, data, v))
+       [] m = "captureMissed" -> Finished(CaptureMissed(s, data, v))
        [] m = "fontReady" -> Finished(FontNext(s, data))
        [] m = "fontFailed" -> Finished(FontPromised(s, O(s, data).slots.capability.reject, v))
        [] m = "observed" -> ObservedTrap(s, this, data, args)
@@ -73592,7 +73888,7 @@ ShowPage(s, id, isHidden) ==
             entry == PerfEntry(here.s, "VisibilityStateEntry", IF isHidden THEN N("hidden") ELSE N("visible"), N("visibility-state"), WebNowNumber(here.s), PosZero, <<>>)
             told == TurnTell(PerfQueue(entry.s, here.v, entry.v), <<id>>)
         IN [s |-> WebFireWith(IF isHidden THEN WakeFreeAll(told, doc) ELSE told, doc, "Event", N("visibilitychange"), [bubbles |-> True]).s]
-  IN IF ~DeviceIsLive(s, id) THEN s ELSE IF DeviceIsHidden(s, id) = isHidden THEN s ELSE WebInPage(s, id, Change).s
+  IN IF ~DeviceIsLive(s, id) THEN s ELSE IF DeviceIsHidden(s, id) = isHidden THEN s ELSE CaptureWake(WebInPage(s, id, Change).s)
 ShowWindow(s, id, isHidden) == WebFold(LAMBDA acc, one : ShowPage(acc, one, isHidden), s, UserPagesIn(s, WebTopPage(s, id)))
 ShowRect(s, id) ==
   LET bounds == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebBounds(t)]).v
@@ -79068,7 +79364,7 @@ CanvasUsable(s, v, room) ==
   IN CASE slots.iface = "ImageBitmap" -> IF slots.image = Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(slots.image, slots.isClean))
        [] slots.iface \in {"HTMLCanvasElement", "OffscreenCanvas"} -> IF own.image.width = 0 \/ own.image.height = 0 \/ CanvasIsGone(s, v) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(own.image, own.isClean))
        [] slots.iface = "HTMLVideoElement" ->
-            Ok(s, IF media.ready < 2 THEN Absent ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
+            Ok(s, IF media.ready < 2 THEN Absent ELSE IF media.isStream THEN Whole(CapturePicture(s, v), TRUE) ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
        [] slots.iface \notin {"HTMLImageElement", "SVGImageElement"} -> Ok(s, Absent)
        [] request.state = "broken" -> WebThrow(s, "InvalidStateError")
        [] request.data = Absent -> Ok(s, Absent)
@@ -79307,7 +79603,10 @@ CanvasStart(s, canvas) == LET sides == CanvasSides(s, canvas) IN [mode |-> "none
 CanvasOf(s, canvas) ==
   LET own == WebSlotOr(s, canvas, "canvas", Absent) IN
   IF own = Absent THEN CanvasStart(s, canvas) ELSE IF own.mode # "placeholder" THEN own ELSE LET from == CanvasOf(s, own.source) IN [own EXCEPT !.image = from.image, !.isClean = from.isClean]
-CanvasPutOn(s, canvas, fields) == SetSlots(s, canvas, [canvas |-> fields @@ CanvasOf(s, canvas)])
+CanvasPutOn(s, canvas, fields) ==
+  LET isDrawn == "image" \in DOMAIN fields /\ "mode" \notin DOMAIN fields
+      s1 == SetSlots(s, canvas, [canvas |-> fields @@ CanvasOf(s, canvas)])
+  IN IF isDrawn THEN CaptureDrawn(SetSlots(s, canvas, [canvas |-> [drawn |-> WebState(s).time] @@ fields @@ CanvasOf(s, canvas)]), canvas) ELSE s1
 CanvasIsGone(s, canvas) == WebSlotOr(s, canvas, "detached", FALSE)
 CanvasPen(s, this) == Slots(s, this).pen
 CanvasShow(s, this, field) == Ok(s, Str(CanvasPen(s, this)[field]))
@@ -81598,7 +81897,7 @@ MediaOf(s, element) == WebSlotOr(s, element, "media", MediaStart)
 MediaPut(s, element, fields) ==
   LET s1 == SetSlots(SetWebState(s, [hasMedia |-> TRUE]), element, [media |-> fields @@ MediaOf(s, element)])
       isHeard == SoundIsHeard(s1, element)
-  IN IF isHeard = SoundIsHeard(s, element) THEN ShotChanged(s1, element) ELSE ShotChanged(SoundChanged(s1, WebPageOfNode(s1, element), isHeard), element)
+  IN CaptureSoon(IF isHeard = SoundIsHeard(s, element) THEN ShotChanged(s1, element) ELSE ShotChanged(SoundChanged(s1, WebPageOfNode(s1, element), isHeard), element), element)
 MediaTask(s, element, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "media", element |-> element] @@ task).s
 MediaFire(s, element, type) == MediaTask(s, element, [step |-> "fire", target |-> element, type |-> type])
 MediaJob(s, element, job) == EnqueueJob(s, [kind |-> "media", element |-> element] @@ job)
@@ -81610,13 +81909,14 @@ MediaDelays(s, element, isDelaying) ==
   IN IF page = 0 \/ ~isDelaying THEN s1 ELSE MediaPut(SetWebPageAt(s1, page, [delays |-> WebPageAt(s1, page).delays \cup {delay}]), element, [delays |-> page])
 MediaDuration(m) == IF m.file = Absent THEN NaN ELSE m.file.duration
 MediaBound(m, time) == IF NumLess(time, PosZero) THEN PosZero ELSE IF NumLess(MediaDuration(m), time) THEN MediaDuration(m) ELSE time
+MediaRate(m) == IF m.isStream THEN OneNum ELSE m.rate
 MediaPosition(s, m) ==
-  IF m.since = Absent THEN m.position ELSE MediaBound(m, NumAdd(m.position, NumDivide(NumMul(m.rate, NumFromInt(WebState(s).time - m.since)), NumFromInt(1000))))
-MediaIsForward(m) == ~NumLess(m.rate, PosZero)
+  IF m.since = Absent THEN m.position ELSE MediaBound(m, NumAdd(m.position, NumDivide(NumMul(MediaRate(m), NumFromInt(WebState(s).time - m.since)), NumFromInt(1000))))
+MediaIsForward(m) == ~NumLess(MediaRate(m), PosZero)
 MediaHasEnded(s, element) ==
   LET m == MediaOf(s, element)
       now == MediaPosition(s, m)
-  IN IF m.ready = 0 THEN FALSE ELSE IF MediaIsForward(m) THEN now = MediaDuration(m) /\ ~WebHasAttr(s, element, N("loop")) ELSE now = PosZero
+  IN IF m.ready = 0 THEN FALSE ELSE IF MediaIsForward(m) THEN now = MediaDuration(m) /\ (m.isStream \/ ~WebHasAttr(s, element, N("loop"))) ELSE now = PosZero
 MediaIsPlaying(s, element) == LET m == MediaOf(s, element) IN ~m.isPaused /\ m.ready >= 3 /\ ~MediaHasEnded(s, element)
 MediaPlayed(list, from, to) ==
   LET low == MathMin2(from, to)
@@ -81631,9 +81931,9 @@ MediaSettle(s, element) ==
       time == WebState(s).time
       moved == IF m.since = Absent \/ now = m.position THEN m.played ELSE MediaPlayed(m.played, m.position, now)
       s1 == MediaPut(s, element, [position |-> now, since |-> Absent, played |-> moved, tick |-> m.tick + 1])
-      isPlaying == MediaIsPlaying(s1, element) /\ m.rate # PosZero /\ ~m.isSeeking
+      isPlaying == MediaIsPlaying(s1, element) /\ MediaRate(m) # PosZero /\ ~m.isSeeking
       s2 == MediaPut(s1, element, [since |-> time])
-      Within(place) == NumToSmallInt(MathMax2(OneNum, MathMin2(NumFromInt(251), MathCeil(NumAbs(NumDivide(NumMul(NumSubtract(place, now), NumFromInt(1000)), m.rate))))))
+      Within(place) == NumToSmallInt(MathMax2(OneNum, MathMin2(NumFromInt(251), MathCeil(NumAbs(NumDivide(NumMul(NumSubtract(place, now), NumFromInt(1000)), MediaRate(m)))))))
       places == SelectSeq(<<IF MediaIsForward(m) THEN MediaDuration(m) ELSE PosZero>> \o CueEdges(s, element), LAMBDA place : IF MediaIsForward(m) THEN NumLess(now, place) ELSE NumLess(place, now))
       wait == WebFold(LAMBDA least, place : IntegerMin(least, Within(place) + 1), IF m.told + 250 > time THEN m.told + 250 - time ELSE 250, places)
       isExact == \E i \in DOMAIN places : Within(places[i]) = wait
@@ -81678,7 +81978,7 @@ MediaResolve(s, promises) == WebFold(LAMBDA t, promise : StreamResolve(t, promis
 MediaReject(s, promises, name) == WebFold(LAMBDA t, promise : LET e == WebException(t, name, <<>>) IN StreamReject(e.s, promise, e.v), s, promises)
 MediaLoad(s, element) ==
   LET m == MediaOf(s, element)
-      IsOwn(timer) == IF timer.task.kind = "media" THEN timer.task.element = element /\ timer.task.step \notin {"pick", "poster"} ELSE FALSE
+      IsOwn(timer) == IF timer.task.kind = "media" THEN timer.task.element = element /\ timer.task.step \notin {"pick", "poster", "capture"} ELSE FALSE
       pending == SelectSeq(WebState(s).tasks, IsOwn)
       Settle(t, timer) ==
         CASE timer.task.step = "playing" -> MediaResolve(t, timer.task.promises) [] timer.task.step = "resolve" -> MediaResolve(t, timer.task.promises)
@@ -81691,7 +81991,7 @@ MediaLoad(s, element) ==
                         IF m.isPaused THEN <<>> ELSE m.promises, "AbortError")
       s6 == CueQuiet(IF MediaPosition(s, m) = PosZero THEN s5 ELSE MediaFire(s5, element, N("timeupdate")), element)
       s7 == IF m.network = 0 THEN s3 ELSE s6
-      s8 == IF m.rate = m.defaultRate THEN s7 ELSE MediaFire(MediaPut(s7, element, [rate |-> m.defaultRate]), element, N("ratechange"))
+      s8 == IF m.rate = m.defaultRate \/ m.isStream THEN s7 ELSE MediaFire(MediaPut(s7, element, [rate |-> m.defaultRate]), element, N("ratechange"))
   IN MediaSelect(MediaPut(s8, element, [error |-> Null, canAutoplay |-> TRUE, resume |-> Absent, isChanging |-> FALSE]), element)
 MediaForget(s, element) == MediaPut(s, element, [audio |-> <<>>, video |-> <<>>, inband |-> <<>>])
 MediaSelect(s, element) ==
@@ -81701,7 +82001,7 @@ MediaSelected(s, element) ==
   LET m == MediaOf(s, element)
       src == WebAttrOrAbsent(s, element, N("src"))
       sources == SelectSeq(WebChildren(s, element), LAMBDA node : WebIsHtml(s, node, {N("source")}))
-      delayed == MediaDelays(s, element, ~MediaIsLazy(s, element))
+      delayed == MediaDelays(s, element, ~MediaIsLazy(s, element) /\ ~MediaOf(s, element).isStream)
       s2 == MediaFire(MediaPut(delayed, element, [network |-> 2]), element, N("loadstart"))
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
       sourced == MediaPut(s2, element, [source |-> WebWriteUrl(url.url)])
@@ -81762,7 +82062,7 @@ MediaGet(s, element, input) ==
                ELSE [url |-> WebWriteUrlWithout(input), initiator |-> WebLink(s, element, "local"), start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
   IN IF isUrl THEN WebAddTimer(got.s, NumFromInt(got.ready - now), [file |-> IF file = Absent THEN Absent ELSE [isShared |-> got.isShared, begin |-> MediaBegin(input)] @@ file, entry |-> entry] @@ task).s
      ELSE IF isBlob THEN LET own == ReelRead(slots.bytes) IN WebAddTimer(s, NumFromInt(0), [file |-> IF own = Absent THEN Absent ELSE [isShared |-> TRUE, begin |-> PosZero] @@ own, entry |-> Absent] @@ task).s
-     ELSE WebStopWhere("a media element that plays a stream")
+     ELSE IF m.isStream THEN MediaTask(s, element, [step |-> "stream"]) ELSE WebStopWhere("a media element that plays a MediaSource")
 MediaAsk(s, element, url, from, start) ==
   LET shared == WebAttrOrAbsent(s, element, N("crossorigin"))
       options == [ScriptElementOptions(s, element) EXCEPT !.credentials = IF shared = Absent THEN N("include") ELSE @, !.destination = WebLink(s, element, "local"), !.integrity = <<>>]
@@ -81806,12 +82106,12 @@ MediaGot(s, task) ==
       s4 == MediaPut(MediaSetReady(s3, element, 1), element, [start |-> PosZero])
       s5 == IF NumLess(PosZero, start) THEN MediaSeek(s4, element, start) ELSE IF NumLess(PosZero, file.begin) THEN MediaSeek(s4, element, file.begin) ELSE s4
       s6 == MediaTask(MediaFire(s5, element, N("progress")), element, [step |-> "whole"])
-  IN IF task.run # MediaOf(s, element).run THEN timed ELSE IF file = Absent THEN MediaFailed(timed, element) ELSE MediaOpen(s6, element)
+  IN IF task.run # MediaOf(s, element).run THEN timed ELSE IF file = Absent THEN MediaFailed(timed, element) ELSE IF MediaOf(s, element).isStream THEN MediaOpen(s4, element) ELSE MediaOpen(s6, element)
 MediaTracks(s, element, kind, list) ==
   LET isAudio == kind = "audio"
       Add(t, one) ==
         LET own == MediaOf(t, element)[kind]
-            made == WebAlloc(t, IF isAudio THEN "AudioTrack" ELSE "VideoTrack", [media |-> element, isOn |-> own = <<>>] @@ one)
+            made == WebAlloc(t, IF isAudio THEN "AudioTrack" ELSE "VideoTrack", [media |-> element, isOn |-> own = <<>> \/ (isAudio /\ MediaOf(t, element).isStream)] @@ one)
             to == IF isAudio THEN HTMLMediaElement_get_audioTracks(made.s, element) ELSE HTMLMediaElement_get_videoTracks(made.s, element)
         IN WebFireWith(MediaPut(to.s, element, kind :> Append(own, made.v)), Val(to), "TrackEvent", N("addtrack"), [track |-> made.v]).s
       first == IF isAudio THEN HTMLMediaElement_get_audioTracks(s, element) ELSE HTMLMediaElement_get_videoTracks(s, element)
@@ -81822,7 +82122,7 @@ MediaSeek(s, element, place) ==
       s1 == MediaPut(MediaSettle(s, element), element, [hasPoster |-> FALSE])
       to == MediaBound(m, place)
       s2 == MediaFire(MediaPut(s1, element, [isSeeking |-> TRUE, seek |-> m.seek + 1, position |-> to, since |-> Absent]), element, N("seeking"))
-  IN IF m.ready = 0 THEN s1 ELSE MediaTask(MediaSettle(s2, element), element, [step |-> "sought", seek |-> m.seek + 1])
+  IN IF m.isStream THEN s ELSE IF m.ready = 0 THEN s1 ELSE MediaTask(MediaSettle(s2, element), element, [step |-> "sought", seek |-> m.seek + 1])
 MediaSought(s, element) ==
   LET s1 == MediaMarch(MediaPut(s, element, [isSeeking |-> FALSE]), element, FALSE)
       s2 == MediaFire(MediaFire(s1, element, N("timeupdate")), element, N("seeked"))
@@ -81831,7 +82131,7 @@ MediaSought(s, element) ==
   IN IF isAtEnd THEN MediaReached(s2, element) ELSE MediaSettle(MediaOpen(s2, element), element)
 MediaPlay(s, element) ==
   LET s1 == IF MediaOf(s, element).network = 0 THEN MediaSelect(s, element) ELSE s
-      s2 == IF MediaHasEnded(s1, element) /\ MediaIsForward(MediaOf(s1, element)) THEN MediaSeek(s1, element, PosZero) ELSE s1
+      s2 == IF MediaHasEnded(s1, element) /\ MediaIsForward(MediaOf(s1, element)) THEN IF MediaOf(s1, element).isStream THEN MediaTask(s1, element, [step |-> "stream"]) ELSE MediaSeek(s1, element, PosZero) ELSE s1
       m == MediaOf(s2, element)
       s3 == MediaFire(MediaShow(MediaPut(s2, element, [isPaused |-> FALSE]), element), element, N("play"))
       s4 == IF m.ready <= 2 THEN MediaFire(s3, element, N("waiting")) ELSE MediaNotify(s3, element)
@@ -81867,6 +82167,8 @@ MediaRunTask(s, task) ==
        [] task.step = "tick" -> IF m.tick # task.tick THEN s ELSE MediaTick(s, element)
        [] task.step = "sought" -> IF m.seek # task.seek THEN s ELSE MediaSought(s, element)
        [] task.step = "ended" -> MediaEnded(s, element)
+       [] task.step = "stream" -> CapturePlayed(s, element)
+       [] task.step = "capture" -> CaptureFollow(s, element)
        [] task.step = "playing" -> MediaResolve(Fired(N("playing")), task.promises)
        [] task.step = "resolve" -> MediaResolve(s, task.promises)
        [] task.step = "paused" -> MediaReject(WebFire(Fired(N("timeupdate")), element, N("pause")).s, task.promises, "AbortError")
@@ -81929,7 +82231,7 @@ MediaNatural(s, element) ==
      ELSE IF m.ready = 0 THEN Absent ELSE IF m.file.width = 0 THEN Absent ELSE [width |-> NumFromInt(m.file.width), height |-> NumFromInt(m.file.height)]
 HTMLMediaElement_get_error(s, this) == Ok(s, MediaOf(s, this).error)
 HTMLMediaElement_get_srcObject(s, this) == Ok(s, MediaOf(s, this).provider)
-HTMLMediaElement_set_srcObject(s, this, v) == Ok(MediaIn(MediaPut(s, this, [provider |-> v]), this, LAMBDA t : MediaLoad(t, this)), Undefined)
+HTMLMediaElement_set_srcObject(s, this, v) == Ok(MediaIn(CapturePlayer(s, this, v), this, LAMBDA t : MediaLoad(t, this)), Undefined)
 HTMLMediaElement_get_currentSrc(s, this) == Ok(s, Str(MediaOf(s, this).source))
 HTMLMediaElement_get_networkState(s, this) == Ok(s, IntV(MediaOf(s, this).network))
 HTMLMediaElement_get_readyState(s, this) == Ok(s, IntV(MediaOf(s, this).ready))
@@ -81938,30 +82240,30 @@ HTMLMediaElement_load(s, this, a) == Ok(MediaIn(s, this, LAMBDA t : MediaLoad(t,
 HTMLMediaElement_canPlayType(s, this, a) == Ok(s, Str(ReelCanPlay(a[1].value)))
 HTMLMediaElement_get_currentTime(s, this) == LET m == MediaOf(s, this) IN Ok(s, Num(IF m.start # PosZero THEN m.start ELSE MediaPosition(s, m)))
 HTMLMediaElement_set_currentTime(s, this, v) ==
-  Ok(IF MediaOf(s, this).ready = 0 THEN MediaPut(s, this, [start |-> v.value]) ELSE MediaIn(s, this, LAMBDA t : MediaSeek(t, this, v.value)), Undefined)
+  Ok(IF MediaOf(s, this).isStream THEN s ELSE IF MediaOf(s, this).ready = 0 THEN MediaPut(s, this, [start |-> v.value]) ELSE MediaIn(s, this, LAMBDA t : MediaSeek(t, this, v.value)), Undefined)
 HTMLMediaElement_fastSeek(s, this, a) == Ok(MediaIn(s, this, LAMBDA t : MediaSeek(t, this, a[1].value)), Undefined)
 HTMLMediaElement_get_duration(s, this) == Ok(s, Num(MediaDuration(MediaOf(s, this))))
 HTMLMediaElement_getStartDate(s, this, a) == Construct(s, Intrinsic(s, "Date"), <<Num(NaN)>>, Intrinsic(s, "Date"))
 HTMLMediaElement_get_paused(s, this) == Ok(s, Bool(MediaOf(s, this).isPaused))
 HTMLMediaElement_get_ended(s, this) == Ok(s, Bool(MediaHasEnded(s, this) /\ MediaIsForward(MediaOf(s, this))))
-HTMLMediaElement_get_defaultPlaybackRate(s, this) == Ok(s, Num(MediaOf(s, this).defaultRate))
+HTMLMediaElement_get_defaultPlaybackRate(s, this) == Ok(s, Num(IF MediaOf(s, this).isStream THEN OneNum ELSE MediaOf(s, this).defaultRate))
 HTMLMediaElement_set_defaultPlaybackRate(s, this, v) ==
-  Ok(IF MediaOf(s, this).defaultRate = v.value THEN s ELSE MediaIn(MediaPut(s, this, [defaultRate |-> v.value]), this, LAMBDA t : MediaFire(t, this, N("ratechange"))), Undefined)
-HTMLMediaElement_get_playbackRate(s, this) == Ok(s, Num(MediaOf(s, this).rate))
+  Ok(IF MediaOf(s, this).defaultRate = v.value \/ MediaOf(s, this).isStream THEN s ELSE MediaIn(MediaPut(s, this, [defaultRate |-> v.value]), this, LAMBDA t : MediaFire(t, this, N("ratechange"))), Undefined)
+HTMLMediaElement_get_playbackRate(s, this) == Ok(s, Num(MediaRate(MediaOf(s, this))))
 HTMLMediaElement_set_playbackRate(s, this, v) ==
   LET s1 == MediaPut(MediaSettle(s, this), this, [rate |-> v.value]) IN
-  IF NumLess(NumFromInt(16), NumAbs(v.value)) THEN WebThrow(s, "NotSupportedError") ELSE IF MediaOf(s, this).rate = v.value THEN Ok(s, Undefined)
+  IF MediaOf(s, this).isStream THEN Ok(s, Undefined) ELSE IF NumLess(NumFromInt(16), NumAbs(v.value)) THEN WebThrow(s, "NotSupportedError") ELSE IF MediaOf(s, this).rate = v.value THEN Ok(s, Undefined)
   ELSE Ok(MediaIn(s1, this, LAMBDA t : MediaSettle(MediaFire(t, this, N("ratechange")), this)), Undefined)
 HTMLMediaElement_get_preservesPitch(s, this) == Ok(s, Bool(MediaOf(s, this).isPitched))
 HTMLMediaElement_set_preservesPitch(s, this, v) == Ok(MediaPut(s, this, [isPitched |-> v = True]), Undefined)
 MediaRanges(s, ranges) == LET made == WebAlloc(s, "TimeRanges", [ranges |-> ranges]) IN Ok(made.s, made.v)
-MediaWhole(s, this) == LET m == MediaOf(s, this) IN MediaRanges(s, IF m.file = Absent \/ m.ready = 0 THEN <<>> ELSE <<<<PosZero, m.file.duration>>>>)
+MediaWhole(s, this) == LET m == MediaOf(s, this) IN MediaRanges(s, IF m.file = Absent \/ m.ready = 0 \/ m.isStream THEN <<>> ELSE <<<<PosZero, m.file.duration>>>>)
 HTMLMediaElement_get_buffered(s, this) == MediaWhole(s, this)
 HTMLMediaElement_get_seekable(s, this) == MediaWhole(s, this)
 HTMLMediaElement_get_played(s, this) ==
   LET m == MediaOf(s, this)
       now == MediaPosition(s, m)
-  IN MediaRanges(s, IF m.since = Absent \/ now = m.position THEN m.played ELSE MediaPlayed(m.played, m.position, now))
+  IN MediaRanges(s, IF m.isStream THEN <<<<PosZero, now>>>> ELSE IF m.since = Absent \/ now = m.position THEN m.played ELSE MediaPlayed(m.played, m.position, now))
 HTMLMediaElement_play(s, this, a) ==
   LET m == MediaOf(s, this)
       isBroken == IF m.error = Null THEN FALSE ELSE O(s, m.error).slots.code = 4
@@ -82016,7 +82318,7 @@ MediaTrackChanged(s, media, list) == MediaIn(list.s, media, LAMBDA t : MediaTask
 AudioTrack_set_enabled(s, this, v) ==
   LET slots == O(s, this).slots
       s1 == SetSlots(s, this, [isOn |-> v = True])
-  IN Ok(IF slots.isOn = (v = True) \/ this \notin Range(MediaOf(s, slots.media).audio) THEN s1 ELSE MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_audioTracks(s1, slots.media)), Undefined)
+  IN Ok(IF slots.isOn = (v = True) \/ this \notin Range(MediaOf(s, slots.media).audio) THEN s1 ELSE CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_audioTracks(s1, slots.media)), slots.media), Undefined)
 VideoTrack_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
 VideoTrack_get_kind(s, this) == Ok(s, Str(O(s, this).slots.kind))
 VideoTrack_get_label(s, this) == Ok(s, Str(O(s, this).slots.label))
@@ -82028,7 +82330,7 @@ VideoTrack_set_selected(s, this, v) ==
       isIn == this \in Range(list)
       others == IF v = True /\ isIn THEN WebFold(LAMBDA t, track : SetSlots(t, track, [isOn |-> FALSE]), s, list) ELSE s
       s1 == SetSlots(others, this, [isOn |-> v = True])
-  IN Ok(IF slots.isOn = (v = True) \/ ~isIn THEN s1 ELSE MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_videoTracks(s1, slots.media)), Undefined)
+  IN Ok(IF slots.isOn = (v = True) \/ ~isIn THEN s1 ELSE CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_videoTracks(s1, slots.media)), slots.media), Undefined)
 TrackEvent_get_track(s, this) == WebEventGet(s, this, "track", Null)
 OuterOf(s, element) == WebSlotOr(s, element, "outer", OuterStart)
 OuterText(s, element) ==
@@ -82202,6 +82504,519 @@ WebSocket_close(s, this, a) ==
      ELSE IF slots.readyState \in {2, 3} THEN Ok(s, Undefined)
      ELSE IF slots.readyState = 0 THEN Ok(SocketStep(closing, this, "fail"), Undefined)
      ELSE Ok(SocketTell(SetSlots(closing, this, [isStarted |-> TRUE]), this, "close", reason, code), Undefined)
+CaptureGearOf(name) == CaptureGear[CHOOSE i \in DOMAIN CaptureGear : CaptureGear[i].name = name]
+CaptureHexId(s) ==
+  LET octets == CryptoRandom(s, 32)
+      Digit(x) == IF x < 10 THEN 48 + x ELSE 87 + x
+  IN [s |-> octets.s, v |-> ConcatMap(octets.v, LAMBDA octet : <<Digit(octet \div 16), Digit(octet % 16)>>)]
+CaptureDeviceId(s, name) ==
+  LET key == <<StorageKey(s), name>>
+      known == SelectSeq(WebState(s).gear, LAMBDA one : one[1] = key)
+      made == CaptureHexId(s)
+  IN IF known # <<>> THEN [s |-> s, v |-> known[1][2]] ELSE [s |-> SetWebState(made.s, [gear |-> Append(WebState(made.s).gear, <<key, made.v>>)]), v |-> made.v]
+CaptureGroupId(s, group) ==
+  LET first == CaptureHexId(s)
+      second == CaptureHexId(first.s)
+      groups == <<first.v, second.v>>
+  IN IF CaptureOwn(s).groups # <<>> THEN [s |-> s, v |-> CaptureOwn(s).groups[group]] ELSE [s |-> CaptureOwnPut(second.s, [groups |-> groups]), v |-> groups[group]]
+CaptureHasLive(s, kind) == LET list == CaptureOwn(s).sources IN \E i \in DOMAIN list : LET slots == O(s, list[i]).slots IN slots.kind = kind /\ ~slots.isStopped
+CaptureCanSee(s, name) == IF name = "camera" THEN CaptureOwn(s).canSeeCamera \/ CaptureHasLive(s, "camera") ELSE CaptureOwn(s).canSeeMicrophone \/ CaptureHasLive(s, "microphone")
+CaptureInfo(s, gear, isShown) ==
+  LET id == CaptureDeviceId(s, gear.name)
+      group == CaptureGroupId(id.s, gear.group)
+      bare == [kind |-> Str(gear.kind), label |-> EmptyStr, deviceId |-> EmptyStr, groupId |-> EmptyStr, gear |-> gear.name]
+  IN IF isShown THEN WebAlloc(group.s, gear.iface, [bare EXCEPT !.label = Str(gear.label), !.deviceId = Str(id.v), !.groupId = Str(group.v)]) ELSE WebAlloc(s, gear.iface, bare)
+CaptureSeesOutput(s, isChosen) == PolicyAllows(s, s.realmId, N("speaker-selection")) /\ (isChosen \/ CaptureCanSee(s, "microphone"))
+CaptureInfos(s) ==
+  LET Add(got, name) ==
+        LET isAllowed == IF name = "speakers" THEN CaptureSeesOutput(got.s, "speakers" \in CaptureOwn(got.s).outputs) ELSE PolicyAllows(got.s, got.s.realmId, IF name = "camera" THEN N("camera") ELSE N("microphone"))
+            made == CaptureInfo(got.s, CaptureGearOf(name), name = "speakers" \/ CaptureCanSee(got.s, name))
+            first == CaptureInfo(got.s, CaptureGearOf(name), TRUE)
+            second == CaptureInfo(SetSlots(first.s, first.v, [deviceId |-> SV("default"), label |-> SV("Default - Built-in speakers")]), CaptureGearOf(name), TRUE)
+        IN IF ~isAllowed THEN got ELSE IF name = "speakers" THEN [s |-> second.s, list |-> got.list \o <<second.v, first.v>>] ELSE [s |-> made.s, list |-> Append(got.list, made.v)]
+  IN WebFold(Add, [s |-> s, list |-> <<>>], <<"microphone", "camera", "speakers">>)
+Navigator_get_mediaDevices(s, this) == WebSame(s, this, "mediaDevices", "MediaDevices", DeviceTarget)
+MediaDeviceInfo_get_deviceId(s, this) == Ok(s, O(s, this).slots.deviceId)
+MediaDeviceInfo_get_kind(s, this) == Ok(s, O(s, this).slots.kind)
+MediaDeviceInfo_get_label(s, this) == Ok(s, O(s, this).slots.label)
+MediaDeviceInfo_get_groupId(s, this) == Ok(s, O(s, this).slots.groupId)
+InputDeviceInfo_getCapabilities(s, this, a) ==
+  LET slots == O(s, this).slots
+      fields == CaptureFields(s, slots.gear)
+  IN IF slots.deviceId = EmptyStr THEN CaptureGive(s, "MediaTrackCapabilities", <<>>) ELSE CaptureGive(fields.s, "MediaTrackCapabilities", CaptureCapabilities(fields.v))
+CaptureFields(s, name) ==
+  LET gear == CaptureGearOf(name)
+      id == CaptureDeviceId(s, name)
+      group == CaptureGroupId(id.s, gear.group)
+      ids == [deviceId |-> Str(id.v), groupId |-> Str(group.v)]
+      rate == NumFromInt(30)
+      video == [facingMode |-> SV("user"), backgroundBlur |-> False, gestureReactions |-> False, faceFraming |-> False, eyeGazeCorrection |-> False, humanFaceDetectionMode |-> SV("none"), backgroundSegmentationMask |-> False,
+                powerEfficient |-> False, powerEfficientPixelFormat |-> True]
+      audio == [sampleRate |-> IntV(48000), sampleSize |-> IntV(16), latency |-> Num(StrToNum(N("0.01"))), channelCount |-> IntV(1), echoCancellation |-> True, autoGainControl |-> True, noiseSuppression |-> True, voiceIsolation |-> False]
+  IN [s |-> group.s, v |-> IF name = "camera" THEN [kind |-> "camera", type |-> "video", label |-> gear.label, device |-> id.v, modes |-> <<<<640, 480, rate>>, <<1280, 720, rate>>>>, fixed |-> ids @@ video, image |-> CanvasImage(1280, 720, [CanvasPlain EXCEPT !.isOpaque = TRUE])]
+                           ELSE [kind |-> "microphone", type |-> "audio", label |-> gear.label, device |-> id.v, modes |-> <<>>, fixed |-> ids @@ audio]]
+CaptureIsInView(s, id) == DeviceIsLive(s, id) /\ ~DeviceIsHidden(s, id)
+CaptureHasFocus(s, id) == WebState(s).front = WebTopPage(s, id)
+CaptureHeld(s, task) == SetWebState(s, [seekers |-> Append(WebState(s).seekers, <<s.realmId, task>>)])
+CaptureWake(s) ==
+  LET seekers == WebState(s).seekers
+      Again(t, one) == IF WebPageAt(t, one[1]).isClosed THEN t ELSE WebInPage(t, one[1], LAMBDA u : [s |-> CaptureTask(u, one[2])]).s
+  IN IF seekers = <<>> THEN s ELSE WebFold(Again, SetWebState(s, [seekers |-> <<>>]), seekers)
+MediaDevices_enumerateDevices(s, this, a) ==
+  LET promise == StreamNewPromise(s)
+      home == WebHomeOf(s, this)
+  IN IF WebPageAt(s, home).isClosed THEN Ok(promise.s, promise.v) ELSE Ok(WebInPage(promise.s, home, LAMBDA t : [s |-> CaptureTask(t, [step |-> "list", promise |-> promise.v])]).s, promise.v)
+CaptureListed(s, task) ==
+  LET infos == CaptureInfos(s)
+      array == CreateArrayFromList(infos.s, infos.list)
+      canProceed == CaptureCanSee(s, "camera") \/ CaptureCanSee(s, "microphone") \/ CaptureIsInView(s, s.realmId)
+  IN IF ~canProceed THEN CaptureHeld(s, task) ELSE StreamResolve(array.s, task.promise, Val(array))
+MediaDevices_getSupportedConstraints(s, this, a) == LET made == WebConvert(s, Undefined, [k |-> "dictionary", name |-> "MediaTrackSupportedConstraints"]) IN CaptureGive(made.s, "MediaTrackSupportedConstraints", Val(made))
+MediaDevices_get_defaultSemantics(s, this) == Ok(s, SV("browser-chooses"))
+MediaDevices_getUserMedia(s, this, a) ==
+  LET home == WebHomeOf(s, this)
+      Asks(v) == IF "type" \in DOMAIN v THEN v = True ELSE TRUE
+      Given(v) == IF "type" \in DOMAIN v THEN <<>> ELSE v
+      wanted == (IF Asks(a[1]["audio"]) THEN <<<<"microphone", Given(a[1]["audio"])>>>> ELSE <<>>) \o (IF Asks(a[1]["video"]) THEN <<<<"camera", Given(a[1]["video"])>>>> ELSE <<>>)
+      Allowed(one) == PolicyAllows(s, home, IF one[1] = "camera" THEN N("camera") ELSE N("microphone"))
+      promise == StreamNewPromise(s)
+  IN IF wanted = <<>> THEN DeviceBad(s)
+     ELSE IF ~DeviceIsLive(s, home) THEN WebInPage(s, home, LAMBDA t : WebRejectedWith(t, "InvalidStateError"))
+     ELSE IF \E i \in DOMAIN wanted : ~Allowed(wanted[i]) THEN WebRejectedWith(s, "NotAllowedError")
+     ELSE Ok(CaptureTask(promise.s, [step |-> "ask", promise |-> promise.v, wanted |-> wanted]), promise.v)
+WebRejectedWith(s, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN WebRejected(e.s, e.v)
+CapturePermission(s, name) == PermissionAt(s, s.realmId, IF name = "camera" THEN N("camera") ELSE N("microphone"))
+CaptureAsked(s, task) ==
+  LET wanted == task.wanted
+      Fail(t, name) == LET e == WebException(t, name, WebExceptionNames[name]) IN StreamReject(e.s, task.promise, e.v)
+      Look(acc, one) == LET fields == CaptureFields(acc.s, one[1]) IN [s |-> fields.s, list |-> Append(acc.list, [fields |-> fields.v, chosen |-> CaptureSelect(fields.v, one[2])])]
+      looked == WebFold(Look, [s |-> s, list |-> <<>>], wanted)
+      IsStrange(one) == LET wants == CaptureWants(one[2], IF one[1] = "camera" THEN "video" ELSE "audio", FALSE) IN \E i \in DOMAIN wants : CaptureIsRequired(wants[i][2]) /\ wants[i][1] \notin CaptureRequired
+      failed == SelectSeq(looked.list, LAMBDA one : one.chosen.settings = Absent)
+      isDenied == \E i \in DOMAIN wanted : CapturePermission(s, wanted[i][1]) = N("denied") /\ ~CaptureHasLive(s, wanted[i][1])
+      isExposed == CaptureCanSee(s, "camera") \/ CaptureCanSee(s, "microphone")
+      failure == CaptureFailure(looked.s, IF isExposed THEN CaptureUnits(failed[1].chosen.failed) ELSE <<>>, <<>>)
+      bad == StreamTypeError(s)
+      names == {wanted[i][1] : i \in DOMAIN wanted}
+      Shown(name) == name \in names \/ CapturePermission(s, name) = N("granted")
+      shown == CaptureOwnPut(looked.s, [canSeeCamera |-> CaptureOwn(s).canSeeCamera \/ Shown("camera"), canSeeMicrophone |-> CaptureOwn(s).canSeeMicrophone \/ Shown("microphone")])
+      Make(acc, i) ==
+        LET source == CaptureSource(acc.s, looked.list[i].fields)
+            track == CaptureTrack(CaptureTied(source.s, source.v), source.v)
+        IN [s |-> SetSlots(track.s, track.v, [constraints |-> wanted[i][2], settings |-> looked.list[i].chosen.settings]), list |-> Append(acc.list, track.v)]
+      made == WebFold(Make, [s |-> shown, list |-> <<>>], [i \in DOMAIN wanted |-> i] \o <<>>)
+      stream == CaptureStream(made.s, made.list)
+  IN IF ~CaptureIsInView(s, s.realmId) THEN CaptureHeld(s, task) ELSE IF \E i \in DOMAIN wanted : IsStrange(wanted[i]) THEN StreamReject(bad.s, task.promise, bad.v)
+     ELSE IF isDenied THEN Fail(s, "NotAllowedError") ELSE IF failed # <<>> THEN StreamReject(failure.s, task.promise, failure.v)
+     ELSE IF ~CaptureHasFocus(s, s.realmId) THEN CaptureHeld(s, task) ELSE StreamResolve(stream.s, task.promise, stream.v)
+DeviceChangeEvent_get_devices(s, this) == WebKeptArray(s, this, "devicesShown", Val(WebEventGet(s, this, "devices", <<>>)))
+DeviceChangeEvent_get_userInsertedDevices(s, this) == WebKeptArray(s, this, "devicesInserted", <<>>)
+CaptureKnowsSink(s, sink) == CaptureSeesOutput(s, "speakers" \in CaptureOwn(s).outputs) /\ sink.value \in {N("default"), CaptureDeviceId(s, "speakers").v}
+MediaDevices_selectAudioOutput(s, this, a) ==
+  LET info == CaptureInfo(s, CaptureGearOf("speakers"), TRUE)
+      shown == CaptureOwnPut(info.s, [outputs |-> {"speakers"}])
+      state == PermissionAt(s, s.realmId, N("speaker-selection"))
+  IN IF ~UserIsActive(s, s.realmId) THEN WebRejectedWith(s, "InvalidStateError") ELSE IF state = N("denied") THEN DeviceRefused(s, "NotAllowedError") ELSE DeviceAnswer(shown, info.v)
+HTMLMediaElement_get_sinkId(s, this) == Ok(s, WebSlotOr(s, this, "sinkId", EmptyStr))
+HTMLMediaElement_setSinkId(s, this, a) ==
+  LET promise == StreamNewPromise(s) IN
+  IF ~PolicyAllows(s, s.realmId, N("speaker-selection")) THEN WebRejectedWith(s, "NotAllowedError") ELSE IF a[1] = WebSlotOr(s, this, "sinkId", EmptyStr) THEN WebResolved(s, Undefined)
+  ELSE Ok(CaptureTask(promise.s, [step |-> "sink", element |-> this, sink |-> a[1], promise |-> promise.v]), promise.v)
+CaptureSinkGot(s, task) ==
+  LET e == WebException(s, "NotFoundError", WebExceptionNames["NotFoundError"]) IN
+  IF task.sink # EmptyStr /\ ~CaptureKnowsSink(s, task.sink) THEN StreamReject(e.s, task.promise, e.v) ELSE StreamResolve(SetSlots(s, task.element, [sinkId |-> task.sink]), task.promise, Undefined)
+CaptureIsStream(s, v) == IF v = Null THEN FALSE ELSE WebIs(s, v, "MediaStream")
+CapturePlayer(s, element, provider) ==
+  LET old == MediaOf(s, element).provider
+      Left(t) == IF CaptureIsStream(t, old) THEN SetSlots(t, old, [players |-> SelectSeq(O(t, old).slots.players, LAMBDA one : one # element)]) ELSE t
+      s1 == MediaPut(Left(s), element, [provider |-> provider, isStream |-> CaptureIsStream(s, provider)])
+  IN IF CaptureIsStream(s, provider) THEN SetSlots(s1, provider, [players |-> Append(O(s1, provider).slots.players, element)]) ELSE s1
+CaptureShown(s, tracks) ==
+  LET HasFrame(track) == O(s, O(s, track).slots.source).slots.image # Absent
+      ready == SelectSeq(tracks, HasFrame)
+      settings == O(s, ready[1]).slots.settings
+      image == O(s, O(s, ready[1]).slots.source).slots.image
+  IN IF ready = <<>> THEN Absent ELSE IF "width" \in DOMAIN settings THEN [track |-> ready[1], width |-> settings["width"].value.i, height |-> settings["height"].value.i] ELSE [track |-> ready[1], width |-> image.width, height |-> image.height]
+CaptureEntries(s, tracks) == [i \in DOMAIN tracks |-> [id |-> O(s, tracks[i]).slots.id, kind |-> N("main"), label |-> O(s, tracks[i]).slots.label, language |-> <<>>]] \o <<>>
+CapturePlayed(s, element) ==
+  LET m == MediaOf(s, element)
+      stream == m.provider
+      isVideo == WebIs(s, element, "HTMLVideoElement")
+      audio == CaptureLive(s, stream, "audio")
+      video == IF isVideo THEN CaptureLive(s, stream, "video") ELSE <<>>
+      isActive == audio # <<>> \/ video # <<>>
+      shown == CaptureShown(s, video)
+      width == IF shown = Absent THEN 0 ELSE shown.width
+      height == IF shown = Absent THEN 0 ELSE shown.height
+      file == [duration |-> PosInf, width |-> width, height |-> height, audio |-> CaptureEntries(s, audio), video |-> CaptureEntries(s, video), texts |-> <<>>, begin |-> PosZero, isShared |-> TRUE]
+      isReady == isActive /\ (video = <<>> \/ shown # Absent)
+      now == MediaPosition(s, m)
+      settled == MediaSettle(s, element)
+      ended == MediaPut(settled, element, [file |-> [m.file EXCEPT !.duration = now], position |-> now, since |-> Absent, tick |-> MediaOf(settled, element).tick + 1])
+      told == MediaFire(MediaSetReady(ended, element, 2), element, N("durationchange"))
+      s1 == CaptureListTracks(CaptureListTracks(s, element, "audio", file.audio), element, "video", file.video)
+      isResized == shown # Absent /\ (width # m.file.width \/ height # m.file.height)
+      s2 == IF isResized THEN MediaFire(MediaPut(s1, element, [file |-> [m.file EXCEPT !.width = width, !.height = height]]), element, N("resize")) ELSE s1
+      again == MediaFire(MediaPut(s2, element, [file |-> [MediaOf(s2, element).file EXCEPT !.duration = PosInf]]), element, N("durationchange"))
+  IN IF ~m.isStream THEN s ELSE IF m.ready = 0 THEN IF isReady /\ m.network = 2 THEN MediaGot(s, [element |-> element, run |-> m.run, entry |-> Absent, file |-> file]) ELSE s
+     ELSE IF ~isActive THEN IF MediaHasEnded(s, element) THEN s ELSE MediaEnded(told, element)
+     ELSE IF ~MediaHasEnded(s, element) THEN s2 ELSE IF m.isPaused /\ ~WebHasAttr(s, element, N("autoplay")) THEN s2
+     ELSE IF m.isPaused THEN MediaPlay(MediaSetReady(again, element, 4), element) ELSE MediaSetReady(again, element, 4)
+CaptureListTracks(s, element, kind, entries) ==
+  LET own == MediaOf(s, element)[kind]
+      ids == {entries[i].id : i \in DOMAIN entries}
+      gone == SelectSeq(own, LAMBDA track : O(s, track).slots.id \notin ids)
+      kept == {O(s, own[i]).slots.id : i \in DOMAIN own}
+      fresh == SelectSeq(entries, LAMBDA entry : entry.id \notin kept)
+      list == IF kind = "audio" THEN HTMLMediaElement_get_audioTracks(s, element) ELSE HTMLMediaElement_get_videoTracks(s, element)
+      Lose(t, track) == MediaTask(MediaPut(t, element, kind :> SelectSeq(MediaOf(t, element)[kind], LAMBDA one : one # track)), element, [step |-> "event", target |-> Val(list), type |-> N("removetrack"), track |-> track])
+  IN IF gone = <<>> /\ fresh = <<>> THEN s ELSE MediaTracks(WebFold(Lose, list.s, gone), element, kind, fresh)
+CapturePicture(s, element) ==
+  LET shown == CaptureShown(s, CaptureLive(s, MediaOf(s, element).provider, "video"))
+      slots == O(s, shown.track).slots
+      image == O(s, slots.source).slots.image
+      black == CanvasImage(shown.width, shown.height, [CanvasPlain EXCEPT !.isOpaque = TRUE])
+      own == CanvasImage(shown.width, shown.height, CanvasPlain)
+  IN IF ~slots.isEnabled \/ slots.isMuted THEN black ELSE IF image.k = "ops" /\ image.ops = <<>> /\ image.isOpaque THEN black
+     ELSE IF image.width = shown.width /\ image.height = shown.height THEN image ELSE [k |-> "frame", width |-> shown.width, height |-> shown.height, space |-> N("srgb")]
+CaptureSoon(s, element) ==
+  IF WebSlotOr(s, element, "captures", <<>>) = <<>> \/ WebFlag(s, element, "isCaptureDue") THEN s
+  ELSE MediaIn(SetSlots(s, element, [isCaptureDue |-> TRUE]), element, LAMBDA t : MediaTask(t, element, [step |-> "capture"]))
+CaptureFollow(s, element) ==
+  LET m == MediaOf(s, element)
+      IsOn(track) == O(s, track).slots.isOn
+      isOver == m.ready = 0 \/ MediaHasEnded(s, element)
+      wanted == IF isOver THEN <<>> ELSE SelectSeq(m.audio, IsOn) \o (IF WebIs(s, element, "HTMLVideoElement") THEN SelectSeq(m.video, IsOn) ELSE <<>>)
+      isMuted == ~MediaIsPlaying(s, element) \/ ~m.file.isShared \/ m.rate = PosZero
+      One(t, capture) ==
+        LET gone == SelectSeq(capture.pairs, LAMBDA pair : pair[1] \notin Range(wanted))
+            kept == SelectSeq(capture.pairs, LAMBDA pair : pair[1] \in Range(wanted))
+            known == {kept[i][1] : i \in DOMAIN kept}
+            Tell(u, type, track) == WebFireWith(u, capture.stream, "MediaStreamTrackEvent", type, [track |-> track]).s
+            Make(acc, own) ==
+              LET isAudio == own \in Range(m.audio)
+                  frame == [k |-> "frame", width |-> m.file.width, height |-> m.file.height, space |-> N("srgb")]
+                  source == CaptureSource(acc.s, [kind |-> "element", type |-> IF isAudio THEN "audio" ELSE "video", label |-> O(s, own).slots.label, isMuted |-> isMuted, owner |-> element,
+                                                  modes |-> IF isAudio THEN <<>> ELSE <<<<m.file.width, m.file.height, NumFromInt(30)>>>>, image |-> IF isAudio THEN Absent ELSE frame])
+                  track == CaptureTrack(CaptureTied(source.s, source.v), source.v)
+              IN [s |-> CaptureJoin(track.s, capture.stream, track.v), pairs |-> Append(acc.pairs, <<own, track.v>>)]
+            s1 == WebFold(LAMBDA u, pair : CaptureEnded(u, pair[2]), t, gone)
+            s2 == WebFold(LAMBDA u, pair : CapturePart(u, capture.stream, pair[2]), s1, gone)
+            made == WebFold(Make, [s |-> s2, pairs |-> <<>>], SelectSeq(wanted, LAMBDA own : own \notin known))
+            now == [capture EXCEPT !.pairs = kept \o made.pairs]
+            others == [i \in DOMAIN O(made.s, element).slots.captures |-> IF O(made.s, element).slots.captures[i].stream = capture.stream THEN now ELSE O(made.s, element).slots.captures[i]] \o <<>>
+            s3 == SetSlots(made.s, element, [captures |-> others])
+            s4 == WebFold(LAMBDA u, pair : CaptureMuteAll(u, O(u, pair[2]).slots.source, isMuted), s3, SelectSeq(kept, LAMBDA pair : O(s, O(s, pair[2]).slots.source).slots.isMuted # isMuted))
+        IN WebFold(LAMBDA u, pair : Tell(u, N("addtrack"), pair[2]), WebFold(LAMBDA u, pair : Tell(u, N("removetrack"), pair[2]), s4, gone), made.pairs)
+  IN WebFold(One, SetSlots(s, element, [isCaptureDue |-> FALSE]), WebSlotOr(s, element, "captures", <<>>))
+HTMLMediaElement_captureStream(s, this, a) ==
+  LET made == CaptureStream(s, <<>>)
+      m == MediaOf(s, this)
+      s1 == SetSlots(made.s, this, [captures |-> Append(WebSlotOr(s, this, "captures", <<>>), [stream |-> made.v, pairs |-> <<>>])])
+  IN Ok(CaptureCopy(s1, this, made.v), made.v)
+CaptureCopy(s, element, stream) ==
+  LET list == O(s, element).slots.captures
+      alone == CaptureFollow(SetSlots(s, element, [captures |-> SelectSeq(list, LAMBDA one : one.stream = stream)]), element)
+  IN IF MediaOf(s, element).ready = 0 THEN s ELSE SetSlots(alone, element, [captures |-> SelectSeq(list, LAMBDA one : one.stream # stream) \o O(alone, element).slots.captures])
+HTMLCanvasElement_captureStream(s, this, a) ==
+  LET own == CanvasOf(s, this)
+      rate == IF a[1] = Absent THEN Absent ELSE a[1].value
+      source == CaptureSource(s, [kind |-> "canvas", type |-> "video", owner |-> this, rate |-> rate, isAsked |-> TRUE, askedAt |-> WebState(s).time])
+      track == CaptureTrack(CaptureTied(source.s, source.v), source.v)
+      stream == CaptureStream(track.s, <<track.v>>)
+      s1 == SetSlots(stream.s, this, [captures |-> Append(SelectSeq(WebSlotOr(s, this, "captures", <<>>), LAMBDA one : ~O(s, one).slots.isStopped), source.v)])
+      isFresh == IF "drawn" \in DOMAIN own THEN WebState(s).time - own.drawn < 17 ELSE FALSE
+  IN IF ~own.isClean THEN WebThrow(s, "SecurityError") ELSE IF rate # Absent /\ (IF rate = Absent THEN FALSE ELSE NumLess(rate, PosZero)) THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(IF isFresh THEN CaptureDrawn(s1, this) ELSE s1, stream.v)
+CaptureDrawn(s, canvas) ==
+  IF WebSlotOr(s, canvas, "captures", <<>>) = <<>> \/ WebFlag(s, canvas, "isPaintDue") THEN s ELSE CaptureTask(SetSlots(s, canvas, [isPaintDue |-> TRUE]), [step |-> "paint", canvas |-> canvas])
+CapturePainted(s, canvas) ==
+  LET own == CanvasOf(s, canvas)
+      now == WebState(s).time
+      Give(t, source) ==
+        LET slots == O(t, source).slots
+            isTimed == slots.rate # Absent
+            isDue == IF ~isTimed THEN TRUE ELSE slots.isAsked \/ (NumLess(PosZero, slots.rate) /\ ~NumLess(NumMul(NumFromInt(now - slots.askedAt), slots.rate), NumFromInt(1000)))
+            rate == IF ~isTimed THEN NumFromInt(60) ELSE IF NumIsZero(slots.rate) THEN NumFromInt(60) ELSE slots.rate
+            s1 == SetSlots(t, source, [image |-> own.image, count |-> slots.count + 1, isAsked |-> FALSE, askedAt |-> now, modes |-> <<<<own.image.width, own.image.height, rate>>>>])
+            Fit(u, track) ==
+              LET chosen == CaptureSelect(O(u, source).slots, O(u, track).slots.constraints).settings
+                  free == CaptureSelect(O(u, source).slots, <<>>).settings
+              IN CaptureTold(SetSlots(u, track, [settings |-> IF chosen = Absent THEN free ELSE chosen]), track)
+        IN IF slots.isStopped THEN t ELSE IF ~own.isClean THEN IF slots.isMuted THEN t ELSE CaptureMuteAll(t, source, TRUE)
+           ELSE IF ~isDue \/ own.image.width = 0 \/ own.image.height = 0 THEN t ELSE WebFold(Fit, s1, slots.tracks)
+  IN WebFold(Give, SetSlots(s, canvas, [isPaintDue |-> FALSE]), O(s, canvas).slots.captures)
+CanvasCaptureMediaStreamTrack_get_canvas(s, this) == Ok(s, O(s, O(s, this).slots.source).slots.owner)
+CanvasCaptureMediaStreamTrack_requestFrame(s, this, a) == Ok(SetSlots(s, O(s, this).slots.source, [isAsked |-> TRUE]), Undefined)
+CaptureCount(s, kind) == NumToInt(MathFloor(NumDivide(WebClockNumber(s), IF kind = "camera" THEN NumDivide(NumFromInt(1000), NumFromInt(30)) ELSE NumFromInt(10))))
+CaptureFlows(slots) == slots.isLive /\ slots.isEnabled /\ ~slots.isMuted
+CapturePassed(s, track) ==
+  LET slots == O(s, track).slots
+      kind == O(s, slots.source).slots.kind
+      now == CaptureCount(s, kind)
+      Kept(count) == IF kind # "camera" THEN count ELSE NumToInt(MathFloor(NumDivide(NumMul(NumFromInt(count), slots.settings["frameRate"].value), NumFromInt(30))))
+  IN IF kind \notin {"camera", "microphone"} \/ ~CaptureFlows(slots) THEN slots.passed ELSE <<slots.passed[1] + Kept(now) - Kept(slots.mark), slots.passed[2] + now - slots.mark>>
+CaptureChange(s, track, fields) == SetSlots(s, track, [passed |-> CapturePassed(s, track), mark |-> CaptureCount(s, O(s, O(s, track).slots.source).slots.kind)] @@ fields)
+MediaStreamTrack_get_stats(s, this) ==
+  LET kind == O(s, O(s, this).slots.source).slots.kind
+      slots == [track |-> this, isTold |-> FALSE, told |-> <<0, 0>>, isolation |-> Null]
+  IN IF kind = "microphone" THEN WebSame(s, this, "stats", "MediaStreamTrackAudioStats", slots) ELSE IF kind \in {"camera", "screen"} THEN WebSame(s, this, "stats", "MediaStreamTrackVideoStats", slots) ELSE Ok(s, Null)
+MediaStreamTrackVideoStats_get_deliveredFrames(s, this) == CaptureTell(s, this, LAMBDA slots : IntV(slots.told[1]))
+MediaStreamTrackVideoStats_get_discardedFrames(s, this) == CaptureTell(s, this, LAMBDA slots : IntV(slots.told[2] - slots.told[1]))
+MediaStreamTrackVideoStats_get_totalFrames(s, this) == CaptureTell(s, this, LAMBDA slots : IntV(slots.told[2]))
+CaptureLatency(s, stats) == CaptureTell(s, stats, LAMBDA slots : IntV(IF slots.told[2] = 0 THEN 0 ELSE 10))
+CaptureIsolation(s, stats) == CaptureTell(s, stats, LAMBDA slots : slots.isolation)
+CaptureHeard(s, stats) == CaptureTell(s, stats, LAMBDA slots : Num(NumMul(NumFromInt(480), NumFromInt(slots.told[2]))))
+CaptureLasted(s, stats) == CaptureTell(s, stats, LAMBDA slots : Num(NumMul(NumFromInt(10), NumFromInt(slots.told[2]))))
+MediaStreamTrackAudioStats_get_deliveredFrames(s, this) == CaptureHeard(s, this)
+MediaStreamTrackAudioStats_get_deliveredFramesDuration(s, this) == CaptureLasted(s, this)
+MediaStreamTrackAudioStats_get_totalFrames(s, this) == CaptureHeard(s, this)
+MediaStreamTrackAudioStats_get_totalFramesDuration(s, this) == CaptureLasted(s, this)
+MediaStreamTrackAudioStats_get_latency(s, this) == CaptureLatency(s, this)
+MediaStreamTrackAudioStats_get_averageLatency(s, this) == CaptureLatency(s, this)
+MediaStreamTrackAudioStats_get_minimumLatency(s, this) == CaptureLatency(s, this)
+MediaStreamTrackAudioStats_get_maximumLatency(s, this) == CaptureLatency(s, this)
+MediaStreamTrackAudioStats_resetLatency(s, this, a) == Ok(CaptureLatency(s, this).s, Undefined)
+MediaStreamTrackAudioStats_get_voiceIsolationEffort(s, this) == CaptureIsolation(s, this)
+MediaStreamTrackAudioStats_get_averageVoiceIsolationEffort(s, this) == CaptureIsolation(s, this)
+MediaStreamTrackAudioStats_get_minimumVoiceIsolationEffort(s, this) == CaptureIsolation(s, this)
+MediaStreamTrackAudioStats_get_maximumVoiceIsolationEffort(s, this) == CaptureIsolation(s, this)
+MediaStreamTrackAudioStats_resetVoiceIsolationEffort(s, this, a) == Ok(CaptureIsolation(s, this).s, Undefined)
+CaptureLoosen(constraints) ==
+  LET IsLoose(v) == IF "type" \in DOMAIN v THEN TRUE ELSE DOMAIN v \cap {"exact", "min", "max"} = {}
+  IN [name \in {x \in DOMAIN constraints : x # "advanced" /\ IsLoose(constraints[x])} |-> constraints[name]] @@ <<>>
+CapturePress(s, element, event) ==
+  LET name == O(s, element).slots.local
+      held == WebSlotOr(s, element, "constraints", <<>>)
+      Side(side) == CaptureLoosen(WebFieldOr(held, side, <<>>))
+      wanted == CASE name = N("camera") -> [audio |-> False, video |-> CaptureLoosen(held)] [] name = N("microphone") -> [audio |-> CaptureLoosen(held), video |-> False] [] OTHER -> [audio |-> Side("audio"), video |-> Side("video")]
+      error == WebException(s, "InvalidStateError", WebExceptionNames["InvalidStateError"])
+      navigator == Window_get_navigator(s, WebWindowAt(s, s.realmId))
+      devices == Navigator_get_mediaDevices(navigator.s, Val(navigator))
+      asked == MediaDevices_getUserMedia(devices.s, Val(devices), <<wanted>>)
+  IN IF ~WebIsSecure(s) \/ ~UserIsActive(s, s.realmId) THEN s
+     ELSE IF ~O(s, event).slots.isTrusted THEN DeviceFireLater(SetSlots(error.s, element, [captureError |-> error.v]), element, N("error"))
+     ELSE IF WebSlotOr(s, element, "captured", Null) # Null THEN s ELSE StreamUpon(asked.s, Val(asked), "capturePressed", "captureMissed", element)
+CapturePressed(s, element, stream) ==
+  LET isWhole == O(s, element).slots.local = N("usermedia") IN
+  DeviceFireLater(SetSlots(s, element, [captured |-> IF isWhole THEN stream ELSE O(s, stream).slots.tracks[1]]), element, IF isWhole THEN N("stream") ELSE N("track"))
+CaptureMissed(s, element, reason) ==
+  IF WebSlotOr(s, reason, "name", <<>>) = N("NotAllowedError") THEN DeviceFireLater(s, element, N("cancel")) ELSE DeviceFireLater(SetSlots(s, element, [captureError |-> reason]), element, N("error"))
+HTMLCameraElement_get_track(s, this) == Ok(s, WebSlotOr(s, this, "captured", Null))
+HTMLCameraElement_get_error(s, this) == Ok(s, WebSlotOr(s, this, "captureError", Null))
+HTMLCameraElement_setConstraints(s, this, a) == Ok(SetSlots(s, this, [constraints |-> a[1]]), Undefined)
+HTMLMicrophoneElement_get_track(s, this) == HTMLCameraElement_get_track(s, this)
+HTMLMicrophoneElement_get_error(s, this) == HTMLCameraElement_get_error(s, this)
+HTMLMicrophoneElement_setConstraints(s, this, a) == HTMLCameraElement_setConstraints(s, this, a)
+HTMLUserMediaElement_get_stream(s, this) == HTMLCameraElement_get_track(s, this)
+HTMLUserMediaElement_get_error(s, this) == HTMLCameraElement_get_error(s, this)
+HTMLUserMediaElement_setConstraints(s, this, a) == HTMLCameraElement_setConstraints(s, this, a)
+CaptureSource(s, fields) ==
+  StreamCell(s, fields @@ [label |-> <<>>, device |-> Absent, page |-> s.realmId, tracks |-> <<>>, isStopped |-> FALSE, isMuted |-> FALSE, modes |-> <<>>, fixed |-> <<>>, image |-> Absent, count |-> 0, owner |-> Null])
+CaptureUuid(s) == LET made == Crypto_randomUUID(s, Null, <<>>) IN [s |-> made.s, v |-> Val(made).value]
+CaptureTrack(s, source) ==
+  LET from == O(s, source).slots
+      id == CaptureUuid(s)
+      settings == CaptureSelect(from, <<>>).settings
+      made == WebAlloc(id.s, IF from.kind = "canvas" THEN "CanvasCaptureMediaStreamTrack" ELSE "MediaStreamTrack",
+                       [source |-> source, id |-> id.v, kind |-> from.type, label |-> from.label, isLive |-> TRUE, isEnabled |-> TRUE, isMuted |-> from.isMuted, constraints |-> <<>>, settings |-> settings,
+                        hint |-> <<>>, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, from.kind), listeners |-> <<>>, handlers |-> <<>>])
+  IN [s |-> SetSlots(made.s, source, [tracks |-> Append(from.tracks, made.v)]), v |-> made.v]
+CaptureClone(s, track) ==
+  LET old == O(s, track).slots
+      made == CaptureTrack(s, old.source)
+      s1 == SetSlots(made.s, made.v, [isLive |-> old.isLive, isEnabled |-> old.isEnabled, isMuted |-> old.isMuted, constraints |-> old.constraints, settings |-> old.settings, hint |-> old.hint])
+  IN [s |-> IF old.isLive THEN s1 ELSE CaptureDrop(s1, made.v), v |-> made.v]
+CaptureDrop(s, track) ==
+  LET source == O(s, track).slots.source
+      rest == SelectSeq(O(s, source).slots.tracks, LAMBDA one : one # track)
+  IN SetSlots(s, source, [tracks |-> rest, isStopped |-> rest = <<>>])
+CaptureNoted(s, stream) == WebFold(LAMBDA t, element : MediaIn(t, element, LAMBDA u : MediaTask(u, element, [step |-> "stream"])), s, O(s, stream).slots.players)
+CaptureTold(s, track) == WebFold(CaptureNoted, s, O(s, track).slots.streams)
+CaptureStopped(s, track) == CaptureTold(CaptureDrop(CaptureChange(s, track, [isLive |-> FALSE]), track), track)
+CaptureTask(s, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "capture"] @@ task).s
+CaptureLater(s, track, task) == LET id == WebHomeOf(s, track) IN IF WebPageAt(s, id).isClosed THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> CaptureTask(t, [track |-> track] @@ task)]).s
+CaptureEnd(s, track) == CaptureLater(s, track, [step |-> "end"])
+CaptureEnded(s, track) == IF ~O(s, track).slots.isLive THEN s ELSE WebFire(CaptureStopped(s, track), track, N("ended")).s
+CaptureMute(s, track, isMuted) == IF O(s, track).slots.isMuted = isMuted THEN s ELSE WebFire(CaptureChange(s, track, [isMuted |-> isMuted]), track, IF isMuted THEN N("mute") ELSE N("unmute")).s
+CaptureMuteAll(s, source, isMuted) ==
+  WebFold(LAMBDA t, track : CaptureLater(t, track, [step |-> "mute", isMuted |-> isMuted]), SetSlots(s, source, [isMuted |-> isMuted]), O(s, source).slots.tracks)
+CaptureLeave(s, id) ==
+  LET own == WebPageAt(s, id).capture
+      Stop(t, source) ==
+        LET tracks == O(t, source).slots.tracks
+            Quit(u, track) == IF WebHomeOf(u, track) = id THEN SetSlots(u, track, [isLive |-> FALSE]) ELSE CaptureEnd(u, track)
+        IN SetSlots(WebFold(Quit, t, tracks), source, [tracks |-> <<>>, isStopped |-> TRUE])
+      Lose(t, track) == IF O(t, track).slots.isLive THEN CaptureDrop(SetSlots(t, track, [isLive |-> FALSE]), track) ELSE t
+  IN IF own.sources = <<>> /\ own.guests = <<>> THEN s ELSE SetWebPageAt(WebFold(Lose, WebFold(Stop, s, own.sources), own.guests), id, [capture |-> [own EXCEPT !.sources = <<>>, !.guests = <<>>]])
+CaptureOwn(s) == WebPage(s).capture
+CaptureOwnPut(s, fields) == SetWebPage(s, [capture |-> fields @@ CaptureOwn(s)])
+CaptureTied(s, source) == CaptureOwnPut(s, [sources |-> Append(SelectSeq(CaptureOwn(s).sources, LAMBDA one : ~O(s, one).slots.isStopped), source)])
+CaptureUnits(name) == CASE name = "deviceId" -> N("deviceId") [] name = "groupId" -> N("groupId") [] name = "facingMode" -> N("facingMode") [] name = "resizeMode" -> N("resizeMode") [] name = "width" -> N("width") [] name = "height" -> N("height") [] name = "aspectRatio" -> N("aspectRatio") [] name = "frameRate" -> N("frameRate") [] name = "backgroundBlur" -> N("backgroundBlur") [] name = "gestureReactions" -> N("gestureReactions") [] name = "faceFraming" -> N("faceFraming") [] name = "eyeGazeCorrection" -> N("eyeGazeCorrection") [] name = "humanFaceDetectionMode" -> N("humanFaceDetectionMode") [] name = "backgroundSegmentationMask" -> N("backgroundSegmentationMask") [] name = "sampleRate" -> N("sampleRate") [] name = "sampleSize" -> N("sampleSize") [] name = "echoCancellation" -> N("echoCancellation") [] name = "autoGainControl" -> N("autoGainControl") [] name = "noiseSuppression" -> N("noiseSuppression") [] name = "latency" -> N("latency") [] name = "channelCount" -> N("channelCount") [] name = "voiceIsolation" -> N("voiceIsolation") [] OTHER -> <<>>
+CaptureNames(type) == IF type = "video" THEN CaptureVideoNames ELSE CaptureAudioNames
+CaptureRatio(x) == NumDivide(MathRound(NumMul(x, StrToNum(N("1e10")))), StrToNum(N("1e10")))
+CaptureWant(constraint, name, isAdvanced) ==
+  LET Rounded(v) == IF name = "aspectRatio" THEN Num(CaptureRatio(v.value)) ELSE v
+      Items(v) == LET list == IF v.type = "sequence" THEN v.items ELSE <<v>> IN IF list = <<>> THEN Absent ELSE [i \in DOMAIN list |-> Rounded(list[i])] \o <<>>
+      At(side) == IF side \in DOMAIN constraint THEN Items(constraint[side]) ELSE Absent
+  IN IF "type" \in DOMAIN constraint THEN IF isAdvanced THEN [CaptureNone EXCEPT !.exact = Items(constraint)] ELSE [CaptureNone EXCEPT !.ideal = Items(constraint)]
+     ELSE [min |-> At("min"), max |-> At("max"), exact |-> At("exact"), ideal |-> At("ideal")]
+CaptureWants(set, type, isAdvanced) ==
+  LET names == SelectSeq(CaptureNames(type), LAMBDA name : name \in DOMAIN set) IN [i \in DOMAIN names |-> <<names[i], CaptureWant(set[names[i]], names[i], isAdvanced)>>] \o <<>>
+CaptureIsRequired(want) == want.min # Absent \/ want.max # Absent \/ want.exact # Absent
+CaptureIsOne(v, list) == \E i \in DOMAIN list : IF list[i].type = v.type THEN IF v.type = "number" THEN NumEqual(list[i].value, v.value) ELSE list[i] = v ELSE FALSE
+CaptureMeets(settings, one) ==
+  LET want == one[2]
+      v == settings[one[1]]
+  IN IF ~CaptureIsRequired(want) THEN TRUE ELSE IF one[1] \notin DOMAIN settings THEN FALSE
+     ELSE /\ (IF want.min = Absent THEN TRUE ELSE ~NumLess(v.value, want.min[1].value))
+          /\ (IF want.max = Absent THEN TRUE ELSE ~NumLess(want.max[1].value, v.value))
+          /\ (IF want.exact = Absent THEN TRUE ELSE CaptureIsOne(v, want.exact))
+CaptureDistance(settings, one) ==
+  LET ideal == one[2].ideal
+      v == settings[one[1]]
+      Far(x, y) == IF NumEqual(x, y) THEN PosZero ELSE NumDivide(NumAbs(NumSubtract(x, y)), MathMax2(NumAbs(x), NumAbs(y)))
+  IN IF ideal = Absent THEN PosZero ELSE IF one[1] \notin DOMAIN settings THEN OneNum
+     ELSE IF v.type = "number" THEN Far(v.value, ideal[1].value) ELSE IF CaptureIsOne(v, ideal) THEN PosZero ELSE OneNum
+CaptureCandidates(from, wants) ==
+  LET Of(name) == SelectSeq(wants, LAMBDA one : one[1] = name)
+      Mentioned(name) == ConcatMap(Of(name), LAMBDA one : ConcatMap(<<"ideal", "exact", "max", "min">>, LAMBDA side : IF one[2][side] = Absent THEN <<>> ELSE one[2][side]))
+      most == from.modes[CHOOSE i \in DOMAIN from.modes : \A j \in DOMAIN from.modes : from.modes[j][1] <= from.modes[i][1]]
+      Within(name, limit) == LET list == Mentioned(name) IN
+                             [i \in DOMAIN list |-> LET x == list[i].value IN IF ~NumLess(x, NumFromInt(limit)) THEN limit ELSE IF NumLess(x, OneNum) THEN 1 ELSE NumToSmallInt(MathCeil(x))] \o <<>>
+      wide == Within("width", most[1])
+      high == Within("height", most[2])
+      ratios == Mentioned("aspectRatio")
+      Whole(x) == IF NumLess(x, OneNum) \/ ~NumLess(x, NumFromInt(65536)) THEN 0 ELSE NumToSmallInt(MathRound(x))
+      Shaped(width) == ConcatMap(from.modes, LAMBDA mode : <<<<width, (width * mode[2] + mode[1] \div 2) \div mode[1]>>>>)
+      Tall(height) == ConcatMap(from.modes, LAMBDA mode : <<<<(height * mode[1] + mode[2] \div 2) \div mode[2], height>>>>)
+      Ratioed(ratio) == ConcatMap(wide \o [i \in DOMAIN from.modes |-> from.modes[i][1]], LAMBDA width : <<<<width, Whole(NumDivide(NumFromInt(width), ratio.value))>>>>)
+                        \o ConcatMap(high \o [i \in DOMAIN from.modes |-> from.modes[i][2]], LAMBDA height : <<<<Whole(NumMul(NumFromInt(height), ratio.value)), height>>>>)
+      crops == SelectSeq((IF wide # <<>> /\ high # <<>> THEN ConcatMap(wide, LAMBDA width : [i \in DOMAIN high |-> <<width, high[i]>>]) ELSE <<>>) \o ConcatMap(wide, Shaped) \o ConcatMap(high, Tall) \o ConcatMap(ratios, Ratioed),
+                         LAMBDA size : size[1] >= 1 /\ size[1] <= most[1] /\ size[2] >= 1 /\ size[2] <= most[2])
+      rates == ConcatMap(Mentioned("frameRate"), LAMBDA v : IF ~NumLess(PosZero, v.value) THEN <<>> ELSE IF NumLess(v.value, most[3]) THEN <<v.value>> ELSE <<most[3]>>)
+      Sized(width, height, rate, mode) ==
+        [width |-> IntV(width), height |-> IntV(height), aspectRatio |-> Num(CaptureRatio(NumDivide(NumFromInt(width), NumFromInt(height)))), frameRate |-> Num(rate), resizeMode |-> mode] @@ from.fixed
+      Rated(width, height) == ConcatMap(rates, LAMBDA rate : <<Sized(width, height, rate, SV("crop-and-scale"))>>)
+      native == [i \in DOMAIN from.modes |-> Sized(from.modes[i][1], from.modes[i][2], from.modes[i][3], SV("none"))] \o <<>>
+      scaled == [i \in DOMAIN from.modes |-> Sized(from.modes[i][1], from.modes[i][2], from.modes[i][3], SV("crop-and-scale"))] \o <<>>
+      IsAsked(name) == Mentioned(name) # <<>>
+      Choices(name, list) == IF IsAsked(name) THEN list ELSE SubSeq(list, 1, 1)
+      Each(settings, name, list) == ConcatMap(settings, LAMBDA one : [i \in DOMAIN list |-> [one EXCEPT ![name] = list[i]]] \o <<>>)
+      Toggled(list) == WebFold(LAMBDA acc, name : Each(acc, name, Choices(name, <<False, True>>)), list, IF from.kind = "camera" THEN <<"backgroundBlur", "faceFraming", "eyeGazeCorrection", "backgroundSegmentationMask">> ELSE <<>>)
+  IN IF from.type = "video" THEN Toggled(native \o scaled \o ConcatMap(from.modes, LAMBDA mode : Rated(mode[1], mode[2])) \o ConcatMap(crops, LAMBDA size : <<Sized(size[1], size[2], most[3], SV("crop-and-scale"))>> \o Rated(size[1], size[2])))
+     ELSE IF from.kind # "microphone" THEN <<from.fixed>>
+     ELSE Each(Each(Each(Each(Each(<<from.fixed>>, "echoCancellation", Choices("echoCancellation", CaptureEchoes)), "autoGainControl", Choices("autoGainControl", <<True, False>>)),
+                    "noiseSuppression", Choices("noiseSuppression", <<True, False>>)), "channelCount", Choices("channelCount", <<IntV(1), IntV(2)>>)), "voiceIsolation", Choices("voiceIsolation", <<False, True>>))
+CaptureSelect(from, constraints) ==
+  LET basic == CaptureWants(constraints, from.type, FALSE)
+      sets == IF "advanced" \in DOMAIN constraints THEN constraints["advanced"] ELSE <<>>
+      advanced == [i \in DOMAIN sets |-> CaptureWants(sets[i], from.type, TRUE)] \o <<>>
+      Keep(acc, one) == IF acc.failed # "" THEN acc ELSE LET rest == SelectSeq(acc.list, LAMBDA settings : CaptureMeets(settings, one)) IN IF rest = <<>> THEN [acc EXCEPT !.failed = one[1]] ELSE [acc EXCEPT !.list = rest]
+      met == WebFold(Keep, [list |-> CaptureCandidates(from, basic \o FoldLeftSeq(advanced)), failed |-> ""], basic)
+      Narrow(list, set) == LET rest == SelectSeq(list, LAMBDA settings : \A i \in DOMAIN set : CaptureMeets(settings, set[i])) IN IF rest = <<>> THEN list ELSE rest
+      left == WebFold(Narrow, met.list, advanced)
+      Total(settings) == WebFold(LAMBDA sum, one : NumAdd(sum, CaptureDistance(settings, one)), PosZero, basic)
+      Nearer(acc, settings) == LET far == Total(settings) IN IF acc.settings = Absent THEN [settings |-> settings, far |-> far] ELSE IF NumLess(far, acc.far) THEN [settings |-> settings, far |-> far] ELSE acc
+  IN IF from.type = "video" /\ from.modes = <<>> THEN [settings |-> from.fixed, failed |-> ""]
+     ELSE IF met.failed # "" THEN [settings |-> Absent, failed |-> met.failed] ELSE [settings |-> WebFold(Nearer, [settings |-> Absent, far |-> PosZero], left).settings, failed |-> ""]
+CaptureFailure(s, constraint, message) == WebAlloc(s, "OverconstrainedError", [name |-> N("OverconstrainedError"), message |-> message, constraint |-> constraint])
+CaptureCapabilities(from) ==
+  LET most == from.modes[CHOOSE i \in DOMAIN from.modes : \A j \in DOMAIN from.modes : from.modes[j][1] <= from.modes[i][1]]
+      Upto(least, limit) == [max |-> Num(limit), min |-> Num(least)]
+      Listed(name) == IF name \in {"deviceId", "groupId"} THEN from.fixed[name] ELSE IF from.fixed[name].type = "number" THEN Upto(from.fixed[name].value, from.fixed[name].value) ELSE <<from.fixed[name]>>
+      own == [name \in DOMAIN from.fixed |-> Listed(name)]
+      video == [width |-> Upto(OneNum, NumFromInt(most[1])), height |-> Upto(OneNum, NumFromInt(most[2])), frameRate |-> Upto(PosZero, most[3]), resizeMode |-> <<SV("none"), SV("crop-and-scale")>>,
+                aspectRatio |-> Upto(CaptureRatio(NumDivide(OneNum, NumFromInt(most[2]))), NumFromInt(most[1]))]
+      audio == [echoCancellation |-> CaptureEchoes, autoGainControl |-> <<True, False>>, noiseSuppression |-> <<True, False>>, voiceIsolation |-> <<False, True>>, channelCount |-> Upto(OneNum, NumFromInt(2))]
+  IN IF from.type = "video" THEN IF from.modes = <<>> THEN own ELSE IF from.kind = "camera" THEN video @@ CaptureToggles @@ own ELSE video @@ own ELSE IF from.kind = "microphone" THEN audio @@ own ELSE own
+CaptureGive(s, name, dictionary) == LET made == WebOfDictionary(s, name, dictionary) IN Ok(made.s, made.v)
+MediaStreamTrack_get_kind(s, this) == Ok(s, IF O(s, this).slots.kind = "audio" THEN SV("audio") ELSE SV("video"))
+MediaStreamTrack_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
+MediaStreamTrack_get_label(s, this) == Ok(s, Str(O(s, this).slots.label))
+MediaStreamTrack_get_enabled(s, this) == Ok(s, Bool(O(s, this).slots.isEnabled))
+MediaStreamTrack_set_enabled(s, this, v) == Ok(CaptureChange(s, this, [isEnabled |-> v = True]), Undefined)
+MediaStreamTrack_get_muted(s, this) == Ok(s, Bool(O(s, this).slots.isMuted))
+MediaStreamTrack_get_readyState(s, this) == Ok(s, IF O(s, this).slots.isLive THEN SV("live") ELSE SV("ended"))
+MediaStreamTrack_clone(s, this, a) == LET made == CaptureClone(s, this) IN Ok(made.s, made.v)
+MediaStreamTrack_stop(s, this, a) == Ok(IF O(s, this).slots.isLive THEN CaptureStopped(s, this) ELSE s, Undefined)
+MediaStreamTrack_getCapabilities(s, this, a) == CaptureGive(s, "MediaTrackCapabilities", CaptureCapabilities(O(s, O(s, this).slots.source).slots))
+MediaStreamTrack_getConstraints(s, this, a) == CaptureGive(s, "MediaTrackConstraints", O(s, this).slots.constraints)
+MediaStreamTrack_getSettings(s, this, a) ==
+  LET slots == O(s, this).slots IN CaptureGive(s, "MediaTrackSettings", IF slots.isLive THEN slots.settings ELSE [name \in DOMAIN slots.settings \cap CaptureInherent |-> slots.settings[name]])
+MediaStreamTrack_applyConstraints(s, this, a) ==
+  LET promise == StreamNewPromise(s) IN
+  IF ~O(s, this).slots.isLive THEN WebResolved(s, Undefined) ELSE Ok(CaptureTask(promise.s, [step |-> "apply", track |-> this, promise |-> promise.v, constraints |-> a[1]]), promise.v)
+CaptureApplied(s, task) ==
+  LET slots == O(s, task.track).slots
+      chosen == CaptureSelect(O(s, slots.source).slots, task.constraints)
+      failure == CaptureFailure(s, CaptureUnits(chosen.failed), <<>>)
+      s1 == CaptureChange(s, task.track, [constraints |-> task.constraints, settings |-> chosen.settings])
+  IN IF chosen.settings = Absent THEN StreamReject(failure.s, task.promise, failure.v) ELSE CaptureTold(StreamResolve(s1, task.promise, Undefined), task.track)
+CaptureHints(type) == IF type = "audio" THEN {<<>>, N("speech"), N("speech-recognition"), N("music")} ELSE {<<>>, N("motion"), N("detail"), N("text")}
+MediaStreamTrack_get_contentHint(s, this) == Ok(s, Str(O(s, this).slots.hint))
+MediaStreamTrack_set_contentHint(s, this, v) == Ok(IF v.value \in CaptureHints(O(s, this).slots.kind) THEN SetSlots(s, this, [hint |-> v.value]) ELSE s, Undefined)
+OverconstrainedError_new(s, this, a) == Ok(SetSlots(s, this, [name |-> N("OverconstrainedError"), message |-> a[2].value, constraint |-> a[1].value]), this)
+OverconstrainedError_get_constraint(s, this) == Ok(s, Str(O(s, this).slots.constraint))
+MediaStreamTrackEvent_get_track(s, this) == WebEventGet(s, this, "track", Null)
+CaptureStreamInit(s, this, tracks) ==
+  LET id == CaptureUuid(s)
+      s1 == SetSlots(id.s, this, [id |-> id.v, tracks |-> <<>>, players |-> <<>>, listeners |-> <<>>, handlers |-> <<>>])
+  IN WebFold(LAMBDA t, track : CaptureJoin(t, this, track), s1, tracks)
+CaptureStream(s, tracks) == LET made == WebAlloc(s, "MediaStream", <<>>) IN [s |-> CaptureStreamInit(made.s, made.v, tracks), v |-> made.v]
+CaptureJoin(s, stream, track) ==
+  LET list == O(s, stream).slots.tracks IN
+  IF track \in Range(list) THEN s ELSE CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Append(list, track)]), track, [streams |-> Append(O(s, track).slots.streams, stream)]), stream)
+CapturePart(s, stream, track) ==
+  LET list == O(s, stream).slots.tracks
+      Without(items, item) == SelectSeq(items, LAMBDA one : one # item)
+  IN IF track \notin Range(list) THEN s ELSE CaptureNoted(SetSlots(SetSlots(s, stream, [tracks |-> Without(list, track)]), track, [streams |-> Without(O(s, track).slots.streams, stream)]), stream)
+CaptureTracks(s, stream, type) == SelectSeq(O(s, stream).slots.tracks, LAMBDA track : O(s, track).slots.kind = type)
+CaptureLive(s, stream, type) == SelectSeq(CaptureTracks(s, stream, type), LAMBDA track : O(s, track).slots.isLive)
+CaptureIsActive(s, stream) == LET list == O(s, stream).slots.tracks IN \E i \in DOMAIN list : O(s, list[i]).slots.isLive
+MediaStream_new(s, this, a) ==
+  LET given == IF a = <<>> THEN <<>> ELSE IF a[1] = Absent THEN <<>> ELSE IF a[1].type = "sequence" THEN a[1].items ELSE O(s, a[1]).slots.tracks IN Ok(CaptureStreamInit(s, this, given), this)
+MediaStream_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
+MediaStream_get_active(s, this) == Ok(s, Bool(CaptureIsActive(s, this)))
+MediaStream_getAudioTracks(s, this, a) == CreateArrayFromList(s, CaptureTracks(s, this, "audio"))
+MediaStream_getVideoTracks(s, this, a) == CreateArrayFromList(s, CaptureTracks(s, this, "video"))
+MediaStream_getTracks(s, this, a) == CreateArrayFromList(s, O(s, this).slots.tracks)
+MediaStream_getTrackById(s, this, a) == LET found == SelectSeq(O(s, this).slots.tracks, LAMBDA track : O(s, track).slots.id = a[1].value) IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
+MediaStream_addTrack(s, this, a) == Ok(CaptureJoin(s, this, a[1]), Undefined)
+MediaStream_removeTrack(s, this, a) == Ok(CapturePart(s, this, a[1]), Undefined)
+MediaStream_clone(s, this, a) ==
+  LET Copy(got, track) == LET made == CaptureClone(got.s, track) IN [s |-> made.s, list |-> Append(got.list, made.v)]
+      copies == WebFold(Copy, [s |-> s, list |-> <<>>], O(s, this).slots.tracks)
+      made == CaptureStream(copies.s, copies.list)
+  IN Ok(made.s, made.v)
+CaptureIsMoved(s, v) == WebIs(s, v, "MediaStreamTrack")
+CaptureSend(s, track) ==
+  LET slots == O(s, track).slots
+      holder == [kind |-> "track", old |-> track, isLive |-> slots.isLive, source |-> slots.source, settings |-> slots.settings, constraints |-> slots.constraints,
+                 kept |-> [id |-> slots.id, kind |-> slots.kind, label |-> slots.label, isEnabled |-> slots.isEnabled, isMuted |-> slots.isMuted, hint |-> slots.hint]]
+  IN IF slots.isDetached THEN WebThrow(s, "DataCloneError") ELSE Ok(CaptureTold(SetSlots(s, track, [isDetached |-> TRUE, isLive |-> FALSE]), track), holder)
+CaptureReceive(s, holder) ==
+  LET made == WebAlloc(s, "MediaStreamTrack", [source |-> holder.source, isLive |-> holder.isLive, settings |-> holder.settings, constraints |-> holder.constraints, streams |-> <<>>, isDetached |-> FALSE, passed |-> <<0, 0>>, mark |-> CaptureCount(s, O(s, holder.source).slots.kind),
+                                               listeners |-> <<>>, handlers |-> <<>>] @@ holder.kept)
+      from == O(made.s, holder.source).slots
+      s1 == IF ~holder.isLive THEN made.s ELSE SetSlots(made.s, holder.source, [tracks |-> [i \in DOMAIN from.tracks |-> IF from.tracks[i] = holder.old THEN made.v ELSE from.tracks[i]] \o <<>>])
+      own == CaptureOwn(s1)
+      s2 == IF ~holder.isLive \/ from.page = s1.realmId THEN s1 ELSE CaptureOwnPut(s1, [guests |-> Append(SelectSeq(own.guests, LAMBDA one : O(s1, one).slots.isLive), made.v)])
+  IN [s |-> CaptureTask(s2, [step |-> "came", track |-> made.v]), v |-> made.v]
+CaptureCame(s, track) ==
+  LET slots == O(s, track).slots
+      from == O(s, slots.source).slots
+  IN IF ~slots.isLive THEN s ELSE IF from.isStopped THEN CaptureEnded(s, track) ELSE CaptureMute(s, track, from.isMuted)
+CaptureRunTask(s, task) ==
+  CASE task.step = "end" -> CaptureEnded(s, task.track)
+    [] task.step = "mute" -> IF O(s, task.track).slots.isLive THEN CaptureMute(s, task.track, task.isMuted) ELSE s
+    [] task.step = "apply" -> CaptureApplied(s, task)
+    [] task.step = "came" -> CaptureCame(s, task.track)
+    [] task.step = "list" -> CaptureListed(s, task)
+    [] task.step = "ask" -> CaptureAsked(s, task)
+    [] task.step = "sink" -> CaptureSinkGot(s, task)
+    [] task.step = "paint" -> CapturePainted(s, task.canvas)
+    [] task.step = "frame" -> WebFold(LAMBDA t, track : CaptureTold(t, track), s, O(s, task.source).slots.tracks)
 IdbState(s) == WebState(s).idb
 SetIdb(s, idb) == SetWebState(s, [idb |-> idb])
 IdbPlace(list, id) == LET found == {i \in DOMAIN list : list[i].id = id} IN IF found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
@@ -83540,10 +84355,10 @@ WaveSpun(wave, freqs, start, end, frame, rate, count, memory) ==
             freq == WaveOf(freqs, i)
             phase == IF acc.phase = Empty THEN NumMul(freq, NumSub(at, start)) ELSE acc.phase
             harmonics == NumDivide(nyquist, NumAbs(freq))
-            most == IF NumLess(harmonics, NumFromInt(Len(wave.imag))) THEN NumToInt(MathFloor(harmonics)) ELSE Len(wave.imag) - 1
+            most == IF NumLess(harmonics, NumFromInt(Len(wave.imag))) THEN NumToInt(MathCeil(harmonics)) - 1 ELSE Len(wave.imag) - 1
             next == NumAdd(phase, NumDivide(freq, rate))
         IN IF NumLess(at, start) \/ ~NumLess(at, end) THEN [acc EXCEPT !.channel = Append(@, PosZero)]
-           ELSE [channel |-> Append(acc.channel, MathFround(NumDivide(WaveSeries(wave.real, wave.imag, most, phase), wave.peak))), phase |-> NumSub(next, MathFloor(next))]
+           ELSE [channel |-> Append(acc.channel, IF most = 0 THEN PosZero ELSE MathFround(NumDivide(WaveSeries(wave.real, wave.imag, most, phase), wave.peak))), phase |-> NumSub(next, MathFloor(next))]
       spun == WebFold(Step, [channel |-> <<>>, phase |-> memory], [i \in 1..count |-> i])
   IN <<spun.channel, spun.phase>>
 WaveFiltered(input, filters, count, memory) ==
@@ -83815,7 +84630,7 @@ SourceDispatch(s, this) ==
   IN IF stream.data = <<>> THEN s1
      ELSE WebFireWith(s1, this, "MessageEvent", type, [data |-> Str(SubSeq(stream.data, 1, Len(stream.data) - 1)), origin |-> Str(stream.origin), lastEventId |-> Str(stream.id)]).s
 AudioContextSlots(rate, quantum, isOffline) ==
-  [rate |-> rate, quantum |-> quantum, isOffline |-> isOffline, state |-> N("suspended"), wants |-> N("suspended"), frame |-> 0, since |-> Absent, base |-> 0, pulled |-> <<>>, isQuiet |-> FALSE, isTicking |-> FALSE]
+  [rate |-> rate, quantum |-> quantum, isOffline |-> isOffline, state |-> N("suspended"), wants |-> N("suspended"), frame |-> 0, since |-> Absent, base |-> 0, pulled |-> <<>>, isQuiet |-> FALSE, isTicking |-> FALSE, isRendering |-> FALSE]
 AudioContextInit(s, this, slots, channels) ==
   LET s1 == SetSlots(s, this, slots)
       destination == WebAlloc(s1, "AudioDestinationNode", [AudioNodeSlots("destination", this, 1, 1) EXCEPT !.count = channels, !.mode = N("explicit")])
@@ -83845,14 +84660,15 @@ AudioContext_new(s, this, a) ==
       sink == WebFieldOr(o, "sinkId", SV(""))
       made == AudioContextInit(s, this, [latency |-> WaveCeiling(frames, quantum) * quantum, sink |-> SV(""), resumes |-> <<>>] @@ AudioContextSlots(rate, quantum, FALSE), 2)
       chosen == AudioSinkMake(made, sink)
-      isBad == ~AudioIsSink(sink)
+      isBad == ~AudioIsSink(s, sink)
   IN IF ~DeviceIsLive(s, s.realmId) THEN WebThrow(s, "InvalidStateError")
      ELSE IF ~AudioIsRate(rate) \/ quantum = 0 THEN WebThrow(s, "NotSupportedError")
      ELSE Ok(CASE ~MediaIsAllowed(s) -> SetSlots(chosen.s, this, [sink |-> chosen.v])
                [] isBad -> DeviceFireLater(made, this, N("error"))
                [] OTHER -> AudioTask(SetSlots(chosen.s, this, [sink |-> chosen.v, wants |-> N("running")]), this, "run", Absent), this)
-AudioIsSink(sink) == IF "type" \in DOMAIN sink THEN sink.type # "string" \/ sink.value = <<>> ELSE TRUE
-AudioSinkMake(s, sink) == IF sink = SV("") THEN [s |-> s, v |-> sink] ELSE IF ~AudioIsSink(sink) THEN [s |-> s, v |-> SV("")] ELSE WebAlloc(s, "AudioSinkInfo", [type |-> sink["type"]])
+AudioSinkIsNamed(sink) == "value" \in DOMAIN sink
+AudioIsSink(s, sink) == PolicyAllows(s, s.realmId, N("speaker-selection")) /\ (IF AudioSinkIsNamed(sink) THEN sink = EmptyStr \/ CaptureKnowsSink(s, sink) ELSE TRUE)
+AudioSinkMake(s, sink) == IF AudioSinkIsNamed(sink) THEN [s |-> s, v |-> IF AudioIsSink(s, sink) THEN sink ELSE EmptyStr] ELSE WebAlloc(s, "AudioSinkInfo", [type |-> sink["type"]])
 AudioContext_get_sinkId(s, this) == Ok(s, O(s, this).slots.sink)
 AudioLatency(s, this) == NumDivide(NumFromInt(O(s, this).slots.latency), O(s, this).slots.rate)
 AudioContext_get_baseLatency(s, this) == Ok(s, Num(AudioLatency(s, this)))
@@ -83881,9 +84697,9 @@ AudioContext_close(s, this, a) == AudioClose(s, this)
 AudioContext_setSinkId(s, this, a) ==
   LET sink == a[1]
       now == O(s, this).slots.sink
-      isSame == IF IsObject(now) THEN "type" \in DOMAIN sink /\ sink # SV("") /\ AudioIsSink(sink) /\ ~IsString(sink) ELSE sink = now
+      isSame == IF IsObject(now) THEN ~AudioSinkIsNamed(sink) ELSE IF AudioSinkIsNamed(sink) THEN sink = now ELSE FALSE
       promise == StreamNewPromise(s)
-  IN IF isSame THEN WebResolved(s, Undefined) ELSE IF ~AudioIsSink(sink) THEN AudioRefused(s, "NotAllowedError")
+  IN IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) THEN AudioRefused(s, "InvalidStateError") ELSE IF isSame THEN WebResolved(s, Undefined) ELSE IF ~AudioIsSink(s, sink) THEN AudioRefused(s, "NotAllowedError")
      ELSE Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "audio", step |-> "sink", context |-> this, promise |-> promise.v, sink |-> sink]).s, promise.v)
 AudioRest(s, context) == LET t == AudioCatchUp(s, context) IN SetSlots(t, context, [since |-> Absent])
 AudioGo(s, context) == IF O(s, context).slots.since # Absent THEN s ELSE AudioWake(SetSlots(s, context, [since |-> WebState(s).time, base |-> O(s, context).slots.frame]), context)
@@ -83927,7 +84743,7 @@ OfflineAudioContext_startRendering(s, this, a) ==
       s1 == SetSlots(promise.s, this, [committed |-> end, hasStarted |-> TRUE, wants |-> N("running"), renders |-> Append(c.renders, [promise |-> promise.v, start |-> c.committed, end |-> end, sums |-> <<>>])])
   IN IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) \/ (IF c.length = Absent THEN FALSE ELSE c.committed >= c.length) THEN AudioRefused(s, "InvalidStateError")
      ELSE IF size = 0 THEN AudioRefused(s, "NotSupportedError")
-     ELSE Ok(IF isIdle THEN AudioTask(s1, this, "render", Absent) ELSE s1, promise.v)
+     ELSE Ok(IF isIdle THEN AudioTask(AudioReach(s1, this, N("running"), Absent), this, "render", Absent) ELSE s1, promise.v)
 OfflineAudioContext_resume(s, this, a) ==
   LET c == O(s, this).slots
       promise == StreamNewPromise(s)
@@ -83984,16 +84800,19 @@ AudioRunTask(s, task) ==
          IN IF c.state = N("closed") THEN s ELSE AudioReach(AudioGo(settled, task.context), task.context, N("running"), task.promise)
     [] task.step = "rest" -> IF O(s, task.context).slots.state = N("closed") THEN s ELSE AudioReach(AudioRest(s, task.context), task.context, N("suspended"), task.promise)
     [] task.step = "close" ->
-         \* The standard leaves the promises of the chunks that weren't rendered pending, and browsers reject them.
+         \* The standard leaves the promises of the chunks that weren't rendered pending, and browsers reject them and those of the suspensions to come.
          LET Drop(acc, job) == LET error == WebException(acc, "AbortError", N("The context was closed")) IN StreamReject(error.s, job.promise, error.v)
+             Quit(acc, stop) == LET error == WebException(acc, "InvalidStateError", N("The context was closed")) IN StreamReject(error.s, stop.promise, error.v)
              renders == WebSlotOr(s, task.context, "renders", <<>>)
-         IN AudioReach(AudioRest(WebFold(Drop, IF renders = <<>> THEN s ELSE SetSlots(s, task.context, [renders |-> <<>>]), renders), task.context), task.context, N("closed"), task.promise)
+             stops == WebSlotOr(s, task.context, "stops", <<>>)
+         IN AudioReach(AudioRest(WebFold(Quit, WebFold(Drop, IF renders \o stops = <<>> THEN s ELSE SetSlots(s, task.context, [renders |-> <<>>, stops |-> <<>>]), renders), stops), task.context), task.context, N("closed"), task.promise)
     [] task.step = "sink" ->
          LET wasRunning == O(s, task.context).slots.since # Absent
              s1 == IF wasRunning THEN AudioReach(AudioRest(s, task.context), task.context, N("suspended"), Absent) ELSE s
              sink == AudioSinkMake(s1, task.sink)
+             closed == WebException(s, "InvalidStateError", WebExceptionNames["InvalidStateError"])
              s2 == DeviceFireLater(StreamResolve(SetSlots(sink.s, task.context, [sink |-> sink.v]), task.promise, Undefined), task.context, N("sinkchange"))
-         IN IF wasRunning THEN AudioTask(s2, task.context, "run", Absent) ELSE s2
+         IN IF AudioIsClosed(s, task.context) THEN StreamReject(closed.s, task.promise, closed.v) ELSE IF wasRunning THEN AudioTask(s2, task.context, "run", Absent) ELSE s2
     [] task.step = "render" -> AudioRenderSome(s, task.context)
     [] task.step = "continue" -> AudioTask(AudioReach(SetSlots(s, task.context, [isHeld |-> FALSE, wants |-> N("running")]), task.context, N("running"), task.promise), task.context, "render", Absent)
     [] task.step = "complete" -> WebFireWith(s, task.context, "OfflineAudioCompletionEvent", N("complete"), [renderedBuffer |-> task.buffer]).s
@@ -84624,7 +85443,8 @@ AudioPlan(s, context) ==
             params == AudioAllParams(s, Obj(id))
         IN [node |-> Obj(id), slots |-> slots, kind |-> IF mayLoop /\ AudioLoops(needs, id, {id}, {}) THEN "muted" ELSE slots.kind, isLooped |-> id \in looped,
             feeds |-> [i \in DOMAIN slots.feeds |-> Pairs(slots.feeds[i])] \o <<>>, params |-> [name \in DOMAIN params |-> Param(params[name])] @@ <<>>,
-            wave |-> IF slots.kind = "oscillator" THEN AudioWaveOf(s, slots) ELSE Absent]
+            wave |-> IF slots.kind = "oscillator" THEN AudioWaveOf(s, slots) ELSE Absent,
+            heard |-> IF slots.kind \in {"stream", "element"} THEN AudioHeard(s, context, slots, place) ELSE Absent]
   IN [i \in DOMAIN order |-> Entry(order[i])] \o <<>>
 AudioMixed(run, pairs, count, mode, isSpeakers) ==
   LET streams == [i \in DOMAIN pairs |-> run.outs[pairs[i][1]][pairs[i][2]]] \o <<>>
@@ -84661,6 +85481,8 @@ AudioStep(run, entry, memory, rate, quantum) ==
                 most == WaveCeiling(32768, quantum)
             IN AudioDone(<<in.stream>>, Append(SubSeq(kept, IntegerMax(1, Len(kept) + 2 - most), Len(kept)), WaveMixed(in.stream, 1, TRUE)[1]), in.isLive)
        [] entry.kind \in {"constant", "oscillator", "buffer"} -> AudioPlay(run, entry, Param, memory, rate, quantum)
+       [] entry.kind \in {"stream", "element"} -> AudioHear(run, entry, quantum)
+       [] entry.kind = "output" -> AudioWrite(run, in, memory, quantum)
        [] entry.kind = "worklet" -> AudioProcess(run, entry, memory, rate, quantum)
        [] entry.kind = "script" -> AudioScript(run, entry, in, memory, quantum)
        [] OTHER -> AudioIdle(entry, memory)
@@ -84809,21 +85631,22 @@ AudioCompress(entry, in, values, memory, rate, quantum) ==
 AudioSound(slots, rate) ==
   LET sound == slots.sound
       size == NumFromInt(sound.size)
-      from == slots.loopStart.value
+      from == MathMax2(PosZero, slots.loopStart.value)
       to == slots.loopEnd.value
-      isPart == ~NumLess(from, PosZero) /\ NumLess(PosZero, to) /\ NumLess(from, to)
+      isPart == NumLess(PosZero, to) /\ NumLess(from, to)
   IN [channels |-> sound.data, size |-> sound.size, start |-> slots.when, end |-> slots.until, isLooping |-> slots.loop = True, rate |-> rate,
       from |-> IF isPart THEN MathMin2(NumMul(from, sound.rate), size) ELSE PosZero, to |-> IF isPart THEN MathMin2(NumMul(to, sound.rate), size) ELSE size,
       span |-> NumMul(slots.duration, sound.rate), offset |-> MathMin2(NumMul(slots.offset, sound.rate), size)]
 AudioScript(run, entry, in, memory, quantum) ==
   LET slots == entry.slots
-      kept == IF memory = Absent THEN [taken |-> <<>>, playing |-> Absent] ELSE memory
+      kept == IF memory = Absent THEN [taken |-> <<>>, playing |-> Absent, next |-> Absent] ELSE memory
       at == run.frame % slots.size
-      playing == IF at = 0 THEN WebFieldOr(slots, "written", Absent) ELSE kept.playing
+      playing == IF at = 0 THEN kept.next ELSE kept.playing
+      next == IF at = 0 THEN WebFieldOr(slots, "written", Absent) ELSE kept.next
       isLinked == entry.feeds[1] # <<>> \/ slots.targets # <<>>
       out == IF playing = Absent \/ slots.plays = 0 THEN WaveSilence(IntegerMax(1, slots.plays)) ELSE [k \in DOMAIN playing |-> IF playing[k] = Empty THEN Empty ELSE SubSeq(playing[k], at + 1, at + quantum)] \o <<>>
       taken == Append(IF at = 0 THEN <<>> ELSE kept.taken, in.stream)
-  IN IF ~isLinked THEN AudioIdle(entry, kept) ELSE AudioDone(<<out>>, [taken |-> taken, playing |-> playing], TRUE)
+  IN IF ~isLinked THEN AudioIdle(entry, kept) ELSE AudioDone(<<out>>, [taken |-> taken, playing |-> playing, next |-> next], TRUE)
 AudioQuantum(plan, rate, quantum, run) ==
   LET Step(acc, i) ==
         LET done == AudioStep(acc, plan[i], acc.memories[i], rate, quantum) IN
@@ -84833,8 +85656,9 @@ AudioQuantum(plan, rate, quantum, run) ==
       fed == WebFold(LAMBDA acc, i : [acc EXCEPT !.memories = [@ EXCEPT ![i] = AudioDelayFed(acc, plan[i], @)]], stepped, looped)
       last == CHOOSE i \in DOMAIN plan : plan[i].slots.kind = "destination"
   IN [fed EXCEPT !.frame = @ + quantum, !.sums = Append(@, fed.memories[last])]
-AudioRender(s, context, count) ==
-  LET c == O(s, context).slots
+AudioRender(state, context, count) ==
+  LET s == AudioHearOthers(state, context, AudioPlan(state, context))
+      c == O(s, context).slots
       plan == AudioPlan(s, context)
       start == [s |-> s, frame |-> c.frame, outs |-> <<>>, lives |-> <<>>, memories |-> [i \in DOMAIN plan |-> plan[i].slots.memory] \o <<>>, sums |-> <<>>]
       run == WebFold(LAMBDA acc, i : AudioQuantum(plan, c.rate, c.quantum, acc), start, [i \in 1..count |-> i])
@@ -84880,6 +85704,80 @@ AudioWake(s, context) ==
   LET c == O(s, context).slots IN
   IF c.isOffline \/ c.since = Absent \/ c.isTicking THEN s ELSE IF ~AudioIsWatched(s, context) THEN s
   ELSE WebAddTimer(SetSlots(s, context, [isTicking |-> TRUE]), NumFromInt(10), [kind |-> "audio", step |-> "tick", context |-> context]).s
+MediaStreamAudioDestinationNode_new(s, this, a) ==
+  LET r == AudioNodeInit(s, this, [AudioNodeSlots("output", a[1], 1, 0) EXCEPT !.mode = N("explicit")], <<>>, a[2])
+      source == CaptureSource(r.s, [kind |-> "audio", type |-> "audio", owner |-> this, fixed |-> [sampleRate |-> Num(O(s, a[1]).slots.rate), channelCount |-> IntV(O(r.s, this).slots.count)]])
+      track == CaptureTrack(CaptureTied(source.s, source.v), source.v)
+      stream == CaptureStream(track.s, <<track.v>>)
+  IN IF IsAbrupt(r) THEN r ELSE Ok(AudioPull(SetSlots(stream.s, this, [stream |-> stream.v]), a[1], this), this)
+AudioContext_createMediaStreamDestination(s, this, a) == AudioMake(s, "MediaStreamAudioDestinationNode", MediaStreamAudioDestinationNode_new, <<this, AudioOptions(s, "AudioNodeOptions")>>)
+MediaStreamAudioSourceNode_new(s, this, a) ==
+  LET stream == a[2]["mediaStream"]
+      tracks == CaptureTracks(s, stream, "audio")
+      Before(one, other) == LexLess(O(s, one).slots.id, O(s, other).slots.id)
+      first == WebFold(LAMBDA found, track : IF Before(track, found) THEN track ELSE found, tracks[1], tracks)
+  IN IF tracks = <<>> THEN WebThrow(s, "InvalidStateError") ELSE AudioNodeInit(s, this, [mediaStream |-> stream, track |-> first] @@ AudioNodeSlots("stream", a[1], 0, 1), <<>>, <<>>)
+AudioContext_createMediaStreamSource(s, this, a) == AudioMake(s, "MediaStreamAudioSourceNode", MediaStreamAudioSourceNode_new, <<this, "mediaStream" :> a[1]>>)
+MediaStreamTrackAudioSourceNode_new(s, this, a) ==
+  LET track == a[2]["mediaStreamTrack"] IN
+  IF O(s, track).slots.kind # "audio" THEN WebThrow(s, "InvalidStateError") ELSE AudioNodeInit(s, this, [track |-> track] @@ AudioNodeSlots("stream", a[1], 0, 1), <<>>, <<>>)
+AudioContext_createMediaStreamTrackSource(s, this, a) == AudioMake(s, "MediaStreamTrackAudioSourceNode", MediaStreamTrackAudioSourceNode_new, <<this, "mediaStreamTrack" :> a[1]>>)
+AudioTrackOf(s, slots) ==
+  IF slots.kind = "stream" THEN IF O(s, slots.track).slots.isLive THEN slots.track ELSE Absent ELSE
+  LET list == CaptureLive(s, HTMLMediaElement_get_srcObject(s, slots.mediaElement).c.value, "audio")
+      loud == SelectSeq(list, LAMBDA track : AudioWriter(s, track) # Absent)
+  IN IF ~MediaOf(s, slots.mediaElement).isStream THEN Absent ELSE IF ~MediaIsPlaying(s, slots.mediaElement) \/ list = <<>> THEN Absent ELSE (loud \o list)[1]
+AudioWriter(s, track) ==
+  LET slots == O(s, track).slots
+      source == O(s, slots.source).slots
+  IN IF ~slots.isEnabled \/ slots.isMuted \/ source.isStopped \/ source.kind # "audio" THEN Absent ELSE source.owner
+AudioHeard(s, context, slots, place) ==
+  LET track == AudioTrackOf(s, slots)
+      writer == IF track = Absent THEN Absent ELSE AudioWriter(s, track)
+      from == O(s, O(s, writer).slots.context).slots
+      element == slots.mediaElement
+      gain == IF slots.kind = "stream" THEN OneNum ELSE IF Val(HTMLMediaElement_get_muted(s, element)) = True THEN PosZero ELSE Val(HTMLMediaElement_get_volume(s, element)).value
+  IN IF writer = Absent THEN [isLive |-> track # Absent, isSilent |-> TRUE]
+     ELSE [isLive |-> TRUE, isSilent |-> from.since = Absent \/ NumIsZero(gain), writer |-> writer, at |-> IF writer.id \in DOMAIN place THEN place[writer.id] ELSE 0, memory |-> O(s, writer).slots.memory, from |-> from,
+           to |-> O(s, context).slots, gain |-> gain]
+AudioSampled(samples, place, step, count) ==
+  LET At(i) ==
+        LET at == NumAdd(place, NumMul(NumFromInt(i - 1), step))
+            low == NumToInt(MathFloor(at))
+            part == NumSub(at, NumFromInt(low))
+        IN IF NumIsZero(part) THEN samples[low + 1] ELSE MathFround(NumAdd(NumMul(samples[low + 1], NumSub(OneNum, part)), NumMul(samples[low + 2], part)))
+  IN [i \in 1..count |-> At(i)] \o <<>>
+AudioHear(run, entry, quantum) ==
+  LET heard == entry.heard
+      from == heard.from
+      to == heard.to
+      memory == IF heard.at = 0 THEN heard.memory ELSE run.memories[heard.at]
+      step == NumDivide(from.rate, to.rate)
+      ahead == NumAdd(NumDivide(NumMul(NumFromInt(to.since - from.since), from.rate), NumFromInt(1000)), NumMul(NumFromInt(run.frame - to.base), step))
+      exact == NumAdd(NumFromInt(from.base - 2 * from.quantum), ahead)
+      start == IF step = OneNum THEN MathRound(exact) ELSE exact
+      low == NumToInt(MathFloor(start))
+      most == NumToInt(MathFloor(NumAdd(start, NumMul(NumFromInt(quantum - 1), step)))) + 1
+      Floor(at) == IF at >= 0 THEN at \div from.quantum ELSE -((from.quantum - 1 - at) \div from.quantum)
+      Piece(i) == LET at == Floor(low) + i - 1 - memory.first \div from.quantum + 1 IN IF at \in DOMAIN memory.blocks THEN memory.blocks[at] ELSE <<Empty>>
+      pieces == [i \in 1..(Floor(most) - Floor(low) + 1) |-> Piece(i)] \o <<>>
+      size == WebFold(LAMBDA t, piece : IntegerMax(t, Len(piece)), 1, pieces)
+      wide == [i \in DOMAIN pieces |-> WaveMixed(pieces[i], size, TRUE)] \o <<>>
+      Channel(k) == IF \A i \in DOMAIN wide : wide[i][k] = Empty THEN Empty
+                    ELSE WaveScaled(AudioSampled(WaveJoined(wide, k, from.quantum), NumSub(start, NumFromInt(Floor(low) * from.quantum)), step, quantum), <<heard.gain>>)
+  IN IF ~heard.isLive THEN AudioIdle(entry, Absent) ELSE IF heard.isSilent THEN AudioDone(<<<<Empty>>>>, Absent, TRUE) ELSE IF memory = Absent THEN AudioDone(<<<<Empty>>>>, Absent, TRUE)
+     ELSE AudioDone(<<[k \in 1..size |-> Channel(k)] \o <<>>>>, Absent, TRUE)
+AudioWrite(run, in, memory, quantum) ==
+  LET isNext == IF memory = Absent THEN FALSE ELSE memory.first + Len(memory.blocks) * quantum = run.frame
+      kept == IF isNext THEN memory.blocks ELSE <<>>
+      gone == IntegerMax(0, Len(kept) + 1 - WaveCeiling(32768, quantum))
+  IN AudioDone(<<>>, [first |-> run.frame - (Len(kept) - gone) * quantum, blocks |-> Append(SubSeq(kept, gone + 1, Len(kept)), in.stream)], in.isLive)
+AudioHearOthers(s, context, plan) ==
+  LET Hear(t, entry) ==
+        LET other == O(t, entry.heard.writer).slots.context IN
+        IF O(t, other).slots.since = Absent \/ O(t, other).slots.isRendering THEN t ELSE AudioCatchUp(t, other)
+      heard == SelectSeq(plan, LAMBDA entry : IF entry.heard = Absent THEN FALSE ELSE "writer" \in DOMAIN entry.heard /\ (IF "writer" \in DOMAIN entry.heard THEN entry.heard.at = 0 ELSE FALSE))
+  IN IF heard = <<>> THEN s ELSE SetSlots(WebFold(Hear, SetSlots(s, context, [isRendering |-> TRUE]), heard), context, [isRendering |-> FALSE])
 BaseAudioContext_get_audioWorklet(s, this) ==
   LET channel == WebNewChannel(s)
       made == WebAlloc(channel.s, "AudioWorklet", [kind |-> "AudioWorklet", destination |-> N("audioworklet"), home |-> WebHomeOf(s, this), scope |-> 0, context |-> this, port |-> channel.port1, inner |-> channel.id2])

@@ -14,7 +14,7 @@ CanvasUsable(s, v, room) ==
   IN CASE slots.iface = "ImageBitmap" -> IF slots.image = Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(slots.image, slots.isClean))
        [] slots.iface \in {"HTMLCanvasElement", "OffscreenCanvas"} -> IF own.image.width = 0 \/ own.image.height = 0 \/ CanvasIsGone(s, v) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(own.image, own.isClean))
        [] slots.iface = "HTMLVideoElement" ->
-            Ok(s, IF media.ready < 2 THEN Absent ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
+            Ok(s, IF media.ready < 2 THEN Absent ELSE IF media.isStream THEN Whole(CapturePicture(s, v), TRUE) ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
        [] slots.iface \notin {"HTMLImageElement", "SVGImageElement"} -> Ok(s, Absent)
        [] request.state = "broken" -> WebThrow(s, "InvalidStateError")
        [] request.data = Absent -> Ok(s, Absent)

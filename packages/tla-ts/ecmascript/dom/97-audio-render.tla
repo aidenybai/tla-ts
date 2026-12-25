@@ -43,7 +43,8 @@ AudioPlan(s, context) ==
             params == AudioAllParams(s, Obj(id))
         IN [node |-> Obj(id), slots |-> slots, kind |-> IF mayLoop /\ AudioLoops(needs, id, {id}, {}) THEN "muted" ELSE slots.kind, isLooped |-> id \in looped,
             feeds |-> [i \in DOMAIN slots.feeds |-> Pairs(slots.feeds[i])] \o <<>>, params |-> [name \in DOMAIN params |-> Param(params[name])] @@ <<>>,
-            wave |-> IF slots.kind = "oscillator" THEN AudioWaveOf(s, slots) ELSE Absent]
+            wave |-> IF slots.kind = "oscillator" THEN AudioWaveOf(s, slots) ELSE Absent,
+            heard |-> IF slots.kind \in {"stream", "element"} THEN AudioHeard(s, context, slots, place) ELSE Absent]
   IN [i \in DOMAIN order |-> Entry(order[i])] \o <<>>
 
 \* The mixed input (§4) that some pairs give in the current quantum, as [stream, isLive].
@@ -83,6 +84,8 @@ AudioStep(run, entry, memory, rate, quantum) ==
                 most == WaveCeiling(32768, quantum)
             IN AudioDone(<<in.stream>>, Append(SubSeq(kept, IntegerMax(1, Len(kept) + 2 - most), Len(kept)), WaveMixed(in.stream, 1, TRUE)[1]), in.isLive)
        [] entry.kind \in {"constant", "oscillator", "buffer"} -> AudioPlay(run, entry, Param, memory, rate, quantum)
+       [] entry.kind \in {"stream", "element"} -> AudioHear(run, entry, quantum)
+       [] entry.kind = "output" -> AudioWrite(run, in, memory, quantum)
        [] entry.kind = "worklet" -> AudioProcess(run, entry, memory, rate, quantum)
        [] entry.kind = "script" -> AudioScript(run, entry, in, memory, quantum)
        [] OTHER -> AudioIdle(entry, memory)
@@ -267,23 +270,24 @@ AudioPlay(run, entry, Param(_), memory, rate, quantum) ==
 AudioSound(slots, rate) ==
   LET sound == slots.sound
       size == NumFromInt(sound.size)
-      from == slots.loopStart.value
+      from == MathMax2(PosZero, slots.loopStart.value)
       to == slots.loopEnd.value
-      isPart == ~NumLess(from, PosZero) /\ NumLess(PosZero, to) /\ NumLess(from, to)
+      isPart == NumLess(PosZero, to) /\ NumLess(from, to)
   IN [channels |-> sound.data, size |-> sound.size, start |-> slots.when, end |-> slots.until, isLooping |-> slots.loop = True, rate |-> rate,
       from |-> IF isPart THEN MathMin2(NumMul(from, sound.rate), size) ELSE PosZero, to |-> IF isPart THEN MathMin2(NumMul(to, sound.rate), size) ELSE size,
       span |-> NumMul(slots.duration, sound.rate), offset |-> MathMin2(NumMul(slots.offset, sound.rate), size)]
 
-\* A script processor plays what the last event wrote, and asks for an event once it has a whole buffer.
+\* A script processor plays what an event wrote after one more buffer, and asks for an event once it has a whole buffer.
 AudioScript(run, entry, in, memory, quantum) ==
   LET slots == entry.slots
-      kept == IF memory = Absent THEN [taken |-> <<>>, playing |-> Absent] ELSE memory
+      kept == IF memory = Absent THEN [taken |-> <<>>, playing |-> Absent, next |-> Absent] ELSE memory
       at == run.frame % slots.size
-      playing == IF at = 0 THEN WebFieldOr(slots, "written", Absent) ELSE kept.playing
+      playing == IF at = 0 THEN kept.next ELSE kept.playing
+      next == IF at = 0 THEN WebFieldOr(slots, "written", Absent) ELSE kept.next
       isLinked == entry.feeds[1] # <<>> \/ slots.targets # <<>>
       out == IF playing = Absent \/ slots.plays = 0 THEN WaveSilence(IntegerMax(1, slots.plays)) ELSE [k \in DOMAIN playing |-> IF playing[k] = Empty THEN Empty ELSE SubSeq(playing[k], at + 1, at + quantum)] \o <<>>
       taken == Append(IF at = 0 THEN <<>> ELSE kept.taken, in.stream)
-  IN IF ~isLinked THEN AudioIdle(entry, kept) ELSE AudioDone(<<out>>, [taken |-> taken, playing |-> playing], TRUE)
+  IN IF ~isLinked THEN AudioIdle(entry, kept) ELSE AudioDone(<<out>>, [taken |-> taken, playing |-> playing, next |-> next], TRUE)
 
 \* Renders count quanta. Each entry's memory goes back into its node, and a source that ended leaves the context.
 AudioQuantum(plan, rate, quantum, run) ==
@@ -295,8 +299,9 @@ AudioQuantum(plan, rate, quantum, run) ==
       fed == WebFold(LAMBDA acc, i : [acc EXCEPT !.memories = [@ EXCEPT ![i] = AudioDelayFed(acc, plan[i], @)]], stepped, looped)
       last == CHOOSE i \in DOMAIN plan : plan[i].slots.kind = "destination"
   IN [fed EXCEPT !.frame = @ + quantum, !.sums = Append(@, fed.memories[last])]
-AudioRender(s, context, count) ==
-  LET c == O(s, context).slots
+AudioRender(state, context, count) ==
+  LET s == AudioHearOthers(state, context, AudioPlan(state, context))
+      c == O(s, context).slots
       plan == AudioPlan(s, context)
       start == [s |-> s, frame |-> c.frame, outs |-> <<>>, lives |-> <<>>, memories |-> [i \in DOMAIN plan |-> plan[i].slots.memory] \o <<>>, sums |-> <<>>]
       run == WebFold(LAMBDA acc, i : AudioQuantum(plan, c.rate, c.quantum, acc), start, [i \in 1..count |-> i])

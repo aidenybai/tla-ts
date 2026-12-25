@@ -1,7 +1,7 @@
 \* BaseAudioContext, AudioContext and OfflineAudioContext (§1.1 to §1.3). The host's device plays 48,000 frames a second.
 AudioDeviceRate == NumFromInt(48000)
 AudioContextSlots(rate, quantum, isOffline) ==
-  [rate |-> rate, quantum |-> quantum, isOffline |-> isOffline, state |-> N("suspended"), wants |-> N("suspended"), frame |-> 0, since |-> Absent, base |-> 0, pulled |-> <<>>, isQuiet |-> FALSE, isTicking |-> FALSE]
+  [rate |-> rate, quantum |-> quantum, isOffline |-> isOffline, state |-> N("suspended"), wants |-> N("suspended"), frame |-> 0, since |-> Absent, base |-> 0, pulled |-> <<>>, isQuiet |-> FALSE, isTicking |-> FALSE, isRendering |-> FALSE]
 AudioContextInit(s, this, slots, channels) ==
   LET s1 == SetSlots(s, this, slots)
       destination == WebAlloc(s1, "AudioDestinationNode", [AudioNodeSlots("destination", this, 1, 1) EXCEPT !.count = channels, !.mode = N("explicit")])
@@ -36,15 +36,16 @@ AudioContext_new(s, this, a) ==
       sink == WebFieldOr(o, "sinkId", SV(""))
       made == AudioContextInit(s, this, [latency |-> WaveCeiling(frames, quantum) * quantum, sink |-> SV(""), resumes |-> <<>>] @@ AudioContextSlots(rate, quantum, FALSE), 2)
       chosen == AudioSinkMake(made, sink)
-      isBad == ~AudioIsSink(sink)
+      isBad == ~AudioIsSink(s, sink)
   IN IF ~DeviceIsLive(s, s.realmId) THEN WebThrow(s, "InvalidStateError")
      ELSE IF ~AudioIsRate(rate) \/ quantum = 0 THEN WebThrow(s, "NotSupportedError")
      ELSE Ok(CASE ~MediaIsAllowed(s) -> SetSlots(chosen.s, this, [sink |-> chosen.v])
                [] isBad -> DeviceFireLater(made, this, N("error"))
                [] OTHER -> AudioTask(SetSlots(chosen.s, this, [sink |-> chosen.v, wants |-> N("running")]), this, "run", Absent), this)
-\* A sink is the default device, or none.
-AudioIsSink(sink) == IF "type" \in DOMAIN sink THEN sink.type # "string" \/ sink.value = <<>> ELSE TRUE
-AudioSinkMake(s, sink) == IF sink = SV("") THEN [s |-> s, v |-> sink] ELSE IF ~AudioIsSink(sink) THEN [s |-> s, v |-> SV("")] ELSE WebAlloc(s, "AudioSinkInfo", [type |-> sink["type"]])
+\* A sink is the identifier of a device, or a dictionary for none (§1.2.5).
+AudioSinkIsNamed(sink) == "value" \in DOMAIN sink
+AudioIsSink(s, sink) == PolicyAllows(s, s.realmId, N("speaker-selection")) /\ (IF AudioSinkIsNamed(sink) THEN sink = EmptyStr \/ CaptureKnowsSink(s, sink) ELSE TRUE)
+AudioSinkMake(s, sink) == IF AudioSinkIsNamed(sink) THEN [s |-> s, v |-> IF AudioIsSink(s, sink) THEN sink ELSE EmptyStr] ELSE WebAlloc(s, "AudioSinkInfo", [type |-> sink["type"]])
 WebSlots_AudioSinkInfo == {"type"}
 AudioContext_get_sinkId(s, this) == Ok(s, O(s, this).slots.sink)
 AudioLatency(s, this) == NumDivide(NumFromInt(O(s, this).slots.latency), O(s, this).slots.rate)
@@ -74,9 +75,9 @@ AudioContext_close(s, this, a) == AudioClose(s, this)
 AudioContext_setSinkId(s, this, a) ==
   LET sink == a[1]
       now == O(s, this).slots.sink
-      isSame == IF IsObject(now) THEN "type" \in DOMAIN sink /\ sink # SV("") /\ AudioIsSink(sink) /\ ~IsString(sink) ELSE sink = now
+      isSame == IF IsObject(now) THEN ~AudioSinkIsNamed(sink) ELSE IF AudioSinkIsNamed(sink) THEN sink = now ELSE FALSE
       promise == StreamNewPromise(s)
-  IN IF isSame THEN WebResolved(s, Undefined) ELSE IF ~AudioIsSink(sink) THEN AudioRefused(s, "NotAllowedError")
+  IN IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) THEN AudioRefused(s, "InvalidStateError") ELSE IF isSame THEN WebResolved(s, Undefined) ELSE IF ~AudioIsSink(s, sink) THEN AudioRefused(s, "NotAllowedError")
      ELSE Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "audio", step |-> "sink", context |-> this, promise |-> promise.v, sink |-> sink]).s, promise.v)
 AudioRest(s, context) == LET t == AudioCatchUp(s, context) IN SetSlots(t, context, [since |-> Absent])
 AudioGo(s, context) == IF O(s, context).slots.since # Absent THEN s ELSE AudioWake(SetSlots(s, context, [since |-> WebState(s).time, base |-> O(s, context).slots.frame]), context)
@@ -127,7 +128,7 @@ OfflineAudioContext_startRendering(s, this, a) ==
       s1 == SetSlots(promise.s, this, [committed |-> end, hasStarted |-> TRUE, wants |-> N("running"), renders |-> Append(c.renders, [promise |-> promise.v, start |-> c.committed, end |-> end, sums |-> <<>>])])
   IN IF ~AudioIsHome(s, this) \/ AudioIsClosed(s, this) \/ (IF c.length = Absent THEN FALSE ELSE c.committed >= c.length) THEN AudioRefused(s, "InvalidStateError")
      ELSE IF size = 0 THEN AudioRefused(s, "NotSupportedError")
-     ELSE Ok(IF isIdle THEN AudioTask(s1, this, "render", Absent) ELSE s1, promise.v)
+     ELSE Ok(IF isIdle THEN AudioTask(AudioReach(s1, this, N("running"), Absent), this, "render", Absent) ELSE s1, promise.v)
 OfflineAudioContext_resume(s, this, a) ==
   LET c == O(s, this).slots
       promise == StreamNewPromise(s)
@@ -187,16 +188,19 @@ AudioRunTask(s, task) ==
          IN IF c.state = N("closed") THEN s ELSE AudioReach(AudioGo(settled, task.context), task.context, N("running"), task.promise)
     [] task.step = "rest" -> IF O(s, task.context).slots.state = N("closed") THEN s ELSE AudioReach(AudioRest(s, task.context), task.context, N("suspended"), task.promise)
     [] task.step = "close" ->
-         \* The standard leaves the promises of the chunks that weren't rendered pending, and browsers reject them.
+         \* The standard leaves the promises of the chunks that weren't rendered pending, and browsers reject them and those of the suspensions to come.
          LET Drop(acc, job) == LET error == WebException(acc, "AbortError", N("The context was closed")) IN StreamReject(error.s, job.promise, error.v)
+             Quit(acc, stop) == LET error == WebException(acc, "InvalidStateError", N("The context was closed")) IN StreamReject(error.s, stop.promise, error.v)
              renders == WebSlotOr(s, task.context, "renders", <<>>)
-         IN AudioReach(AudioRest(WebFold(Drop, IF renders = <<>> THEN s ELSE SetSlots(s, task.context, [renders |-> <<>>]), renders), task.context), task.context, N("closed"), task.promise)
+             stops == WebSlotOr(s, task.context, "stops", <<>>)
+         IN AudioReach(AudioRest(WebFold(Quit, WebFold(Drop, IF renders \o stops = <<>> THEN s ELSE SetSlots(s, task.context, [renders |-> <<>>, stops |-> <<>>]), renders), stops), task.context), task.context, N("closed"), task.promise)
     [] task.step = "sink" ->
          LET wasRunning == O(s, task.context).slots.since # Absent
              s1 == IF wasRunning THEN AudioReach(AudioRest(s, task.context), task.context, N("suspended"), Absent) ELSE s
              sink == AudioSinkMake(s1, task.sink)
+             closed == WebException(s, "InvalidStateError", WebExceptionNames["InvalidStateError"])
              s2 == DeviceFireLater(StreamResolve(SetSlots(sink.s, task.context, [sink |-> sink.v]), task.promise, Undefined), task.context, N("sinkchange"))
-         IN IF wasRunning THEN AudioTask(s2, task.context, "run", Absent) ELSE s2
+         IN IF AudioIsClosed(s, task.context) THEN StreamReject(closed.s, task.promise, closed.v) ELSE IF wasRunning THEN AudioTask(s2, task.context, "run", Absent) ELSE s2
     [] task.step = "render" -> AudioRenderSome(s, task.context)
     [] task.step = "continue" -> AudioTask(AudioReach(SetSlots(s, task.context, [isHeld |-> FALSE, wants |-> N("running")]), task.context, N("running"), task.promise), task.context, "render", Absent)
     [] task.step = "complete" -> WebFireWith(s, task.context, "OfflineAudioCompletionEvent", N("complete"), [renderedBuffer |-> task.buffer]).s

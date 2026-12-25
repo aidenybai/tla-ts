@@ -36,7 +36,7 @@ WorkersLeave(state, id) ==
         IF worker.owners = {id} /\ ~worker.isExtended THEN WorkerEnd(t, page) ELSE SetWebPageAt(t, page, [worker |-> [worker EXCEPT !.owners = @ \ {id}]])
   IN IF ~WebState(s).hasWorkers THEN s ELSE WebFold(Leave, s, WorkersOf(s, id))
 \* Closes a worker (§10.2.4), whose tasks don't run any more.
-WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(WebForsake(s, id), id, [isClosed |-> TRUE]), id), id), id)
+WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(WebForsake(CaptureLeave(s, id), id), id, [isClosed |-> TRUE]), id), id), id)
 
 \* Creating a worker (§10.2.6). The worker's fetches use its owner's settings, which its page has until then.
 WorkerPorts(s, outside, isEnabled) ==

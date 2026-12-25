@@ -400,12 +400,8 @@
   },
   "audio-output": {
     "members": 3,
-    "implemented": 0,
-    "missing": [
-      "HTMLMediaElement.sinkId",
-      "HTMLMediaElement.setSinkId",
-      "MediaDevices.selectAudioOutput"
-    ],
+    "implemented": 3,
+    "missing": [],
     "unreachable": []
   },
   "audio-session": {
@@ -1728,45 +1724,15 @@
     "unreachable": []
   },
   "mediacapture-extensions": {
-    "members": 39,
-    "implemented": 15,
-    "missing": [
-      "MediaDevices.defaultSemantics",
-      "MediaStreamTrack.stats",
-      "MediaStreamTrackAudioStats.latency",
-      "MediaStreamTrackAudioStats.averageLatency",
-      "MediaStreamTrackAudioStats.minimumLatency",
-      "MediaStreamTrackAudioStats.maximumLatency",
-      "MediaStreamTrackAudioStats.resetLatency",
-      "MediaStreamTrackAudioStats.voiceIsolationEffort",
-      "MediaStreamTrackAudioStats.averageVoiceIsolationEffort",
-      "MediaStreamTrackAudioStats.minimumVoiceIsolationEffort",
-      "MediaStreamTrackAudioStats.maximumVoiceIsolationEffort",
-      "MediaStreamTrackAudioStats.resetVoiceIsolationEffort",
-      "MediaStreamTrackVideoStats.deliveredFrames",
-      "MediaStreamTrackVideoStats.discardedFrames",
-      "MediaStreamTrackVideoStats.totalFrames",
-      "HTMLCameraElement.track",
-      "HTMLCameraElement.error",
-      "HTMLCameraElement.setConstraints",
-      "HTMLMicrophoneElement.track",
-      "HTMLMicrophoneElement.error",
-      "HTMLMicrophoneElement.setConstraints",
-      "HTMLUserMediaElement.stream",
-      "HTMLUserMediaElement.error",
-      "HTMLUserMediaElement.setConstraints"
-    ],
+    "members": 43,
+    "implemented": 43,
+    "missing": [],
     "unreachable": []
   },
   "mediacapture-fromelement": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "HTMLMediaElement.captureStream",
-      "HTMLCanvasElement.captureStream",
-      "CanvasCaptureMediaStreamTrack.canvas",
-      "CanvasCaptureMediaStreamTrack.requestFrame"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "mediacapture-handle-actions": {
@@ -1792,44 +1758,8 @@
   },
   "mediacapture-streams": {
     "members": 47,
-    "implemented": 10,
-    "missing": [
-      "MediaStream.constructor",
-      "MediaStream.id",
-      "MediaStream.getAudioTracks",
-      "MediaStream.getVideoTracks",
-      "MediaStream.getTracks",
-      "MediaStream.getTrackById",
-      "MediaStream.addTrack",
-      "MediaStream.removeTrack",
-      "MediaStream.clone",
-      "MediaStream.active",
-      "MediaStreamTrack.kind",
-      "MediaStreamTrack.id",
-      "MediaStreamTrack.label",
-      "MediaStreamTrack.enabled",
-      "MediaStreamTrack.muted",
-      "MediaStreamTrack.readyState",
-      "MediaStreamTrack.clone",
-      "MediaStreamTrack.stop",
-      "MediaStreamTrack.getCapabilities",
-      "MediaStreamTrack.getConstraints",
-      "MediaStreamTrack.getSettings",
-      "MediaStreamTrack.applyConstraints",
-      "OverconstrainedError.constructor",
-      "OverconstrainedError.constraint",
-      "Navigator.mediaDevices",
-      "MediaDevices.enumerateDevices",
-      "MediaDeviceInfo.deviceId",
-      "MediaDeviceInfo.kind",
-      "MediaDeviceInfo.label",
-      "MediaDeviceInfo.groupId",
-      "InputDeviceInfo.getCapabilities",
-      "DeviceChangeEvent.devices",
-      "DeviceChangeEvent.userInsertedDevices",
-      "MediaDevices.getSupportedConstraints",
-      "MediaDevices.getUserMedia"
-    ],
+    "implemented": 47,
+    "missing": [],
     "unreachable": []
   },
   "mediacapture-surface-control": {
@@ -1931,8 +1861,8 @@
   },
   "mst-content-hint": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["MediaStreamTrack.contentHint"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "navigation-timing": {
@@ -2757,17 +2687,8 @@
   },
   "webaudio": {
     "members": 213,
-    "implemented": 205,
-    "missing": [
-      "AudioContext.createMediaStreamSource",
-      "AudioContext.createMediaStreamTrackSource",
-      "AudioContext.createMediaStreamDestination",
-      "MediaStreamAudioDestinationNode.constructor",
-      "MediaStreamAudioDestinationNode.stream",
-      "MediaStreamAudioSourceNode.constructor",
-      "MediaStreamAudioSourceNode.mediaStream",
-      "MediaStreamTrackAudioSourceNode.constructor"
-    ],
+    "implemented": 213,
+    "missing": [],
     "unreachable": []
   },
   "webauthn": {

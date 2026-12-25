@@ -9,7 +9,11 @@ CanvasStart(s, canvas) == LET sides == CanvasSides(s, canvas) IN [mode |-> "none
 CanvasOf(s, canvas) ==
   LET own == WebSlotOr(s, canvas, "canvas", Absent) IN
   IF own = Absent THEN CanvasStart(s, canvas) ELSE IF own.mode # "placeholder" THEN own ELSE LET from == CanvasOf(s, own.source) IN [own EXCEPT !.image = from.image, !.isClean = from.isClean]
-CanvasPutOn(s, canvas, fields) == SetSlots(s, canvas, [canvas |-> fields @@ CanvasOf(s, canvas)])
+\* A canvas notes when it was last drawn to.
+CanvasPutOn(s, canvas, fields) ==
+  LET isDrawn == "image" \in DOMAIN fields /\ "mode" \notin DOMAIN fields
+      s1 == SetSlots(s, canvas, [canvas |-> fields @@ CanvasOf(s, canvas)])
+  IN IF isDrawn THEN CaptureDrawn(SetSlots(s, canvas, [canvas |-> [drawn |-> WebState(s).time] @@ fields @@ CanvasOf(s, canvas)]), canvas) ELSE s1
 CanvasIsGone(s, canvas) == WebSlotOr(s, canvas, "detached", FALSE)
 
 \* The drawing state (§4.12.5.1.1), with a style as [k "color", color] or [k "object", v].

@@ -109,10 +109,13 @@ export const runOscillator = (oscillation: Oscillation) => {
     phase ??= frequency * (time - oscillation.start);
     const harmonics = nyquist / Math.abs(frequency);
     const most =
-      harmonics < oscillation.imag.length ? Math.floor(harmonics) : oscillation.imag.length - 1;
-    channel[index] = Math.fround(
-      sumHarmonics(oscillation.real, oscillation.imag, most, phase) / oscillation.peak,
-    );
+      harmonics < oscillation.imag.length ? Math.ceil(harmonics) - 1 : oscillation.imag.length - 1;
+    channel[index] =
+      most === 0
+        ? 0
+        : Math.fround(
+            sumHarmonics(oscillation.real, oscillation.imag, most, phase) / oscillation.peak,
+          );
     const next = phase + frequency / oscillation.rate;
     phase = next - Math.floor(next);
   }

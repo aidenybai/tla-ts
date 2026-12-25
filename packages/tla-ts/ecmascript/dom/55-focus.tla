@@ -97,7 +97,7 @@ FocusFront(s, top) ==
       left == IF front = 0 THEN s ELSE IF WebPageAt(s, front).isClosed THEN s ELSE FocusBlurred(s, FocusNow(s, front), Null)
       turn == WebNextId(left)
       moved == IF top = 0 THEN SetWebState(left, [front |-> 0]) ELSE SetWebPageAt(SetWebState(turn.s, [front |-> top]), top, [focusedAt |-> turn.v])
-  IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE ClipSeen(FocusGained(moved, FocusNow(moved, top), top, Null))
+  IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE CaptureWake(ClipSeen(FocusGained(moved, FocusNow(moved, top), top, Null)))
 \* The window that comes to the front as one closes: its opener's, or the last one that is open.
 FocusBehind(s, gone) ==
   LET opener == WebPageAt(s, gone).opener

@@ -200,9 +200,10 @@ HTMLImageElement_set_decoding(s, this, v) == WebSetText(s, this, N("decoding"), 
 HTMLLinkElement_get_as(s, this) == WebKnown(s, this, N("as"), WebDestinations)
 HTMLLinkElement_set_as(s, this, v) == WebSetText(s, this, N("as"), v.value)
 HTMLMediaElement_get_preload(s, this) ==
+  IF MediaOf(s, this).isStream THEN Ok(s, SV("none")) ELSE
   WebKnown(s, this, N("preload"),
            [words |-> {N("none"), N("metadata"), N("auto")}, missing |-> SV("metadata"), invalid |-> SV("metadata"), empty |-> SV("auto")])
-HTMLMediaElement_set_preload(s, this, v) == WebSetText(s, this, N("preload"), v.value)
+HTMLMediaElement_set_preload(s, this, v) == IF MediaOf(s, this).isStream THEN Ok(s, Undefined) ELSE WebSetText(s, this, N("preload"), v.value)
 HTMLTrackElement_get_kind(s, this) ==
   WebKnown(s, this, N("kind"),
            [words |-> {N("subtitles"), N("captions"), N("descriptions"), N("chapters"), N("metadata")}, missing |-> SV("subtitles"),

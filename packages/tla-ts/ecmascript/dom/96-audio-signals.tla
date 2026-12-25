@@ -142,10 +142,10 @@ WaveSpun(wave, freqs, start, end, frame, rate, count, memory) ==
             freq == WaveOf(freqs, i)
             phase == IF acc.phase = Empty THEN NumMul(freq, NumSub(at, start)) ELSE acc.phase
             harmonics == NumDivide(nyquist, NumAbs(freq))
-            most == IF NumLess(harmonics, NumFromInt(Len(wave.imag))) THEN NumToInt(MathFloor(harmonics)) ELSE Len(wave.imag) - 1
+            most == IF NumLess(harmonics, NumFromInt(Len(wave.imag))) THEN NumToInt(MathCeil(harmonics)) - 1 ELSE Len(wave.imag) - 1
             next == NumAdd(phase, NumDivide(freq, rate))
         IN IF NumLess(at, start) \/ ~NumLess(at, end) THEN [acc EXCEPT !.channel = Append(@, PosZero)]
-           ELSE [channel |-> Append(acc.channel, MathFround(NumDivide(WaveSeries(wave.real, wave.imag, most, phase), wave.peak))), phase |-> NumSub(next, MathFloor(next))]
+           ELSE [channel |-> Append(acc.channel, IF most = 0 THEN PosZero ELSE MathFround(NumDivide(WaveSeries(wave.real, wave.imag, most, phase), wave.peak))), phase |-> NumSub(next, MathFloor(next))]
       spun == WebFold(Step, [channel |-> <<>>, phase |-> memory], [i \in 1..count |-> i])
   IN <<spun.channel, spun.phase>>
 

@@ -178,6 +178,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "drawn" -> SetWebPage(s, [delays |-> WebPage(s).delays \ {task.delay}])
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
     [] task.kind = "device" -> DeviceRunTask(s, task)
+    [] task.kind = "capture" -> CaptureRunTask(s, task)
     [] task.kind = "audio" -> AudioRunTask(s, task)
     [] task.kind = "sensor" -> SensorRunTask(s, task)
     [] task.kind = "place" -> GeoRunTask(s, task)

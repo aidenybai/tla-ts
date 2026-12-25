@@ -142,6 +142,19 @@ export const readWebIdl = (directory: string) => {
         .replace("getter boolean getModifierState", "boolean getModifierState")
         // https://github.com/WebAssembly/threads adds this member, and browsers ship it.
         .replace(/(dictionary MemoryDescriptor \{[^}]*)\}/, "$1 boolean shared = false; }")
+        // https://w3c.github.io/mediacapture-extensions/#mediastreamtrack-in-dedicated-workers exposes these to workers with partial interfaces.
+        .replaceAll(
+          /\[Exposed=Window\](?=\s+interface (?:MediaStream|MediaStreamTrackEvent) :)/g,
+          "[Exposed=(Window,DedicatedWorker)]",
+        )
+        // https://w3c.github.io/mediacapture-extensions/#the-mediastreamtrackaudiostats-interface has these in a partial interface that its IDL leaves out.
+        .replace(
+          /(interface MediaStreamTrackAudioStats \{)/,
+          "$1 readonly attribute unsigned long long deliveredFrames;" +
+            " readonly attribute DOMHighResTimeStamp deliveredFramesDuration;" +
+            " readonly attribute unsigned long long totalFrames;" +
+            " readonly attribute DOMHighResTimeStamp totalFramesDuration;",
+        )
         // Deviation from CSS Font Loading: its IDL lacks this attribute, whose getter and setter its prose defines.
         .replace(
           /(interface FontFace \{[\s\S]*?attribute CSSOMString width;)/,
