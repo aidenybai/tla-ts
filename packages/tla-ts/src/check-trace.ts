@@ -960,6 +960,16 @@ export const createTraceBuilder = (context: TraceContext) => {
     if (!lastSuccessor) return toTrace(steps, path, { ...traceOptions, isSearchPath });
     return toTrace([...steps, lastSuccessor], path, { ...traceOptions, isSearchPath, known: 2 });
   };
+  // TLC's SetOfRcdsValue#toString sizes each component as it prints the state, which -coverage counts.
+  const getChargedText = (record: Record<string, Value>) => {
+    if (!coverage || is174 || options.isViewPrinted) return {};
+    try {
+      return { text: formatState(record) };
+    } catch (error) {
+      if (!(error instanceof TlaEvaluationError)) throw error;
+      return {};
+    }
+  };
   const getStateTrace = (index: number, traceOptions: TraceOptions = {}): Behavior => {
     if (context.parents[index] !== -1) return getTrace(index, undefined, traceOptions);
     const state = states[index];
@@ -976,12 +986,10 @@ export const createTraceBuilder = (context: TraceContext) => {
       search.isFingerprintedFirst && !is174 ? getStateFingerprint(state, 1) : undefined;
     const isRecorded =
       config.view !== undefined && !is174 && !options.isViewPrinted && !isTraceRuntimePure();
-    const format = () => captureAtState(state, 1, () => formatValues(state)).lines;
-    if (isRecorded && coverage) format();
     const printedOutput = is174
       ? []
       : [
-          ...(isRecorded ? format() : []),
+          ...(isRecorded ? captureAtState(state, 1, () => formatValues(state)).lines : []),
           ...(printedFingerprint?.lines ?? getViewOutput(state, 1)),
         ];
     const traceOutput =
@@ -1008,10 +1016,12 @@ export const createTraceBuilder = (context: TraceContext) => {
     if (alias === undefined || (traceOptions.isPrintedOnly && !isAliasDecoding)) {
       // TLC's setErrState clears the current state, and printTrace makes none current for an initial state.
       if (!is174) runtime.keepStateObject(state, undefined);
-      return { trace: [step], traceOutput };
+      return { trace: [{ ...step, ...getChargedText(step.state) }], traceOutput };
     }
     const aliased = getAliasState(alias, state, state, 1, () => [state]);
-    const traced = isAliasDecoding ? { ...step, state: aliased.result } : step;
+    const traced = isAliasDecoding
+      ? { ...step, state: aliased.result, ...getChargedText(aliased.result) }
+      : { ...step, ...getChargedText(step.state) };
     context.tracedSteps.set(traced, {
       state: step.state,
       action: undefined,
