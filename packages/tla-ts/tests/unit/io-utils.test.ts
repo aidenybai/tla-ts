@@ -72,6 +72,15 @@ describe("check runs CommunityModules' IOUtils file operators in Java when its j
     expect(await printIo('IODeserialize("value.vos", FALSE)', { "value.vos": bytes })).toBe(value);
   });
 
+  it("reads back numbers and a string that take more than 8 KB each", async () => {
+    const value = `<<[index \\in 1..3000 |-> -index], "${"long".repeat(10_000)}">>`;
+    expect(
+      await printIo(
+        `IOSerialize(${value}, "value.vos", FALSE) /\\ IODeserialize("value.vos", FALSE) = ${value}`,
+      ),
+    ).toBe("TRUE");
+  });
+
   it("marks a set and a function as unsorted, because TLC may sort their strings another way in its next run", async () => {
     const written = (
       await runIo(

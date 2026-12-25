@@ -291,6 +291,21 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("counts states that differ only in how often eval or Function ran once", () => {
+    const getSource = (code: string, limit: number) =>
+      `let calls = 0;\nlet total = 1;\nexport const run = (isEvaluated: boolean) => {\n  if (calls === 3) process.exit();\n  calls += 1;\n  if (isEvaluated) total = ${code};\n};\nexport const holds = () => calls + total < ${limit};\n`;
+
+    it.each([
+      ["a direct eval", 'eval("2 - 1")'],
+      ["an indirect eval", '(0, eval)("2 - 1")'],
+      ["Function", 'new Function("return 2 - 1")()'],
+      ["a function that eval makes", 'eval("() => 2 - 1")()'],
+    ])("runs %s", async (_name, code) => {
+      expectCounts(await checkModel(getSource(code, 5))).toEqual(["success", 4, 9]);
+      expect((await checkModel(getSource(code, 4))).status).toBe("invariant-violation");
+    });
+  });
+
   describe("checks each call of functions that only return", () => {
     const getSource = (thrown: number) =>
       `export const twice = (n: 0 | 1) => n * 2;\nexport const thrice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 3;\n};\n`;
@@ -4529,8 +4544,13 @@ export const small = () => count < 2;
   it.each([
     ["model", "const doubled = [1, 2].map((value) => value * 2);", "doubled[1]"],
     [
-      "heap",
+      "model",
       "const doublers = [(value: number) => value * 2, (value: number) => value * 4];",
+      "doublers[1](1)",
+    ],
+    [
+      "heap",
+      "let doublers = [(value: number) => value * 2, (value: number) => value * 4];",
       "doublers[1](1)",
     ],
     ["model", "// Only then does an async step use a Promise or setTimeout.", "4"],
@@ -6512,6 +6532,442 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs a function's loops on plain integers, as JS.tla does", () => {
+    const source = `
+      const LIMIT = 9;
+      let out: (number | boolean)[] = [];
+
+      const spin = (seed: number, rounds: number) => {
+        let total = 0;
+        for (let round = 0; round < rounds; round++) total = (total * 31 + seed + round) % 1009;
+        return total;
+      };
+      const weigh = (rows: number, step: number) => {
+        let total = 1;
+        for (let row = 0; row < rows; row++) {
+          if (row === 2) continue;
+          for (let column = row; column < LIMIT; column += 2) {
+            if (total > 200) break;
+            const cost = row * column;
+            if (cost % 3 === 0) total += cost;
+            else if (cost > 10) {
+              total -= step;
+              total *= 2;
+            } else total++;
+          }
+          total += row;
+        }
+        return total;
+      };
+      const isReached = (from: number, to: number) => {
+        let at = from;
+        let isLow = true;
+        do {
+          at += 3;
+          if (at === to) return true;
+          isLow = at < to;
+        } while (isLow);
+        return isLow;
+      };
+      const halve = (value: number) => {
+        let steps = 0;
+        let rest = value;
+        while (rest > 1) {
+          rest = Math.floor(rest / 2);
+          steps += 1;
+        }
+        return steps - rest;
+      };
+
+      export const run = (seed: -1 | 0 | 2 | 40 | 1073741823) => {
+        out = [
+          spin(seed, 5), spin(3, seed % 50), spin(2, 1500), weigh(4, seed), weigh(LIMIT, 7),
+          isReached(seed, 11), isReached(1, seed % 100), halve(seed),
+        ];
+      };
+      export const isHeld = () => out.length === 0 || out[2] === spin(2, 1500);
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expect(counts).toEqual(["success", 6, 31]);
+      const result = await checkModel(source, "spec.ts");
+      expectCounts(result).toEqual(counts);
+      expect(result.code?.match(/^RECURSIVE nvPlainLoop/gm)).toHaveLength(5);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+    });
+
+    it.each([
+      ["steps a loop too far", ["PlainInt(a + b)", "PlainInt(a + b + 1)"]],
+      ["leaves a loop a turn late", ["IF a < b THEN 1", "IF a <= b THEN 1"]],
+    ] as const)("tells a plain form that %s", async (_rule, mutation) => {
+      const result = await checkModel(source, "spec.ts", "native", [...mutation]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
+  describe("keeps constants that no step changes out of the state, as Node runs them", () => {
+    it.each([
+      [
+        "a table of functions",
+        `const isShort = (text: string) => text.length < 3;
+        const RULES = [(form: Form) => form.name.length > 0, (form: Form) => isShort(form.code)];
+        interface Form { name: string; code: string }
+        const form: Form = { name: "", code: "" };
+        let errors = 0;
+        export const setName = (name: "" | "Ann") => { form.name = name; };
+        export const setCode = (code: "" | "ab" | "abcd") => { form.code = code; };
+        export const submit = () => { errors = RULES.filter((rule) => !rule(form)).length; };
+        export const holds = () => errors <= RULES.length;`,
+      ],
+      [
+        "frozen data",
+        `const PLANS = Object.freeze({
+          free: Object.freeze({ seats: 1, tags: Object.freeze(["a"]) }),
+          team: Object.freeze({ seats: 3, tags: Object.freeze(["a", "b"]) }),
+        });
+        let plan: "free" | "team" = "free";
+        let members = 1;
+        let text = "";
+        export const invite = () => { if (members < PLANS[plan].seats) members += 1; };
+        export const change = (to: "free" | "team") => {
+          if (PLANS[to].seats >= members) plan = to;
+          text = "";
+          for (const tag of PLANS[plan].tags) text += tag;
+        };
+        export const holds = () => members <= PLANS[plan].seats;`,
+      ],
+      [
+        "frozen data that a step can't change",
+        `const PLANS = Object.freeze({ free: Object.freeze({ seats: 1 }), team: Object.freeze({ seats: 3 }) });
+        const pick = (name: "free" | "team") => PLANS[name];
+        let seats = 0;
+        let caught = false;
+        export const run = (name: "free" | "team") => {
+          const plan = pick(name) as { seats: number };
+          caught = false;
+          try { plan.seats = 9; } catch { caught = true; }
+          seats = plan.seats;
+        };
+        export const holds = () => seats < 9 && (seats === 0 || caught);`,
+      ],
+      [
+        "an error class",
+        `class OutOfStock extends Error {
+          left: number;
+          constructor(left: number) { super("only " + left); this.name = "OutOfStock"; this.left = left; }
+        }
+        let stock = 2;
+        let message = "";
+        export const take = (count: 1 | 2) => {
+          message = "";
+          try {
+            if (stock < count) throw new OutOfStock(stock);
+            stock -= count;
+          } catch (error) {
+            if (error instanceof OutOfStock) message = error.message + error.left;
+          }
+        };
+        export const fill = () => { stock = 2; };
+        export const holds = () => stock >= 0;`,
+      ],
+    ])("%s", async (_name, source) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LowerModel(s) ==");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      [
+        "changes a constant through another name",
+        "const table = TABLE; table.size.width = 2;",
+        "a change outside the module's bindings",
+      ],
+      [
+        "stores what a constant holds",
+        "const getSize = (size: unknown) => size; size = getSize(TABLE.size);",
+        "an object that a constant or another module holds",
+      ],
+    ])("stops where a step %s", async (_name, step, message) => {
+      const result = await checkModel(
+        `const TABLE = { grow: (by: number) => by + 1, size: { width: 1 } };
+        let size: unknown = { width: 0 };
+        export const run = () => { ${step} };
+        export const holds = () => size !== 9;`,
+      );
+      expect(result.message).toContain(message);
+    });
+
+    it.each([
+      [
+        "an object whose method changes it",
+        "const counter = { count: 0, up() { this.count = (this.count + 1) % 3; } };",
+        "counter.up();",
+      ],
+      [
+        "a list of functions that grows",
+        "const steps = [() => 1];",
+        "if (steps.length < 3) steps.push(() => 2);",
+      ],
+    ])("leaves %s to the full engine", async (_name, table, step) => {
+      const result = await checkModel(
+        `${table}\nlet turn = 0;\nexport const run = () => { ${step} turn = (turn + 1) % 2; };\nexport const holds = () => turn < 2;`,
+      );
+      expect(result.code).not.toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+    });
+  });
+
+  describe("keeps the constants that a state holds apart from equal copies, as the full engine does", () => {
+    const THEMES = `
+      interface Theme { name: string; colors: { bg: string; fg: string }; sizes: number[] }
+      const THEMES: Record<"light" | "dark", Theme> = {
+        light: { name: "light", colors: { bg: "white", fg: "black" }, sizes: [1, 2] },
+        dark: { name: "dark", colors: { bg: "black", fg: "white" }, sizes: [2, 3] },
+      };
+      const NONE: number[] = [];
+      let state = { theme: THEMES.light, picks: NONE, last: null as Theme | null };
+      export const choose = (name: "light" | "dark") => { state = { ...state, theme: THEMES[name], last: state.theme }; };
+      export const pick = (size: 1 | 2 | 3) => {
+        if (!state.theme.sizes.includes(size) || state.picks.length >= 2) return;
+        state = { ...state, picks: [...state.picks, size] };
+      };
+      export const clear = () => { state = { ...state, picks: NONE, last: null }; };
+      export const copy = () => { state = { ...state, theme: { ...state.theme } }; };
+      export const settle = () => { if (state.theme === state.last) state = { ...state, last: null }; };
+      export const holds = () => state.theme.colors.bg !== state.theme.colors.fg && state.picks.length <= 2;
+    `;
+
+    it.each([
+      ["a table's values", THEMES],
+      [
+        "a reducer's initial state",
+        `interface Todo { id: number; isDone: boolean }
+        interface State { todos: Todo[]; next: number }
+        type Action = { type: "add" } | { type: "toggle"; id: number } | { type: "clear" };
+        const initial: State = { todos: [], next: 1 };
+        const reduce = (state: State = initial, action: Action): State => {
+          switch (action.type) {
+            case "add":
+              return state.next > 3 ? state : { todos: [...state.todos, { id: state.next, isDone: false }], next: state.next + 1 };
+            case "toggle":
+              return { ...state, todos: state.todos.map((todo) => (todo.id === action.id ? { ...todo, isDone: !todo.isDone } : todo)) };
+            case "clear":
+              return initial;
+          }
+        };
+        let state = reduce(undefined, { type: "clear" });
+        export const add = () => { state = reduce(state, { type: "add" }); };
+        export const toggle = (id: 1 | 2 | 3) => { state = reduce(state, { type: "toggle", id }); };
+        export const clear = () => { state = reduce(state, { type: "clear" }); };
+        export const holds = () => state.todos.every((todo, index) => todo.id === index + 1);`,
+      ],
+      [
+        "a list's elements",
+        `interface Card { id: number; name: string }
+        const DECK: Card[] = [{ id: 1, name: "a" }, { id: 2, name: "b" }, { id: 3, name: "c" }];
+        let hand: Card[] = [];
+        let drawn = 0;
+        export const draw = () => { const card = DECK[drawn]; if (card === undefined) return; hand = [...hand, card]; drawn += 1; };
+        export const drop = (id: 1 | 2 | 3) => { hand = hand.filter((card) => card.id !== id); };
+        export const rename = (id: 1 | 2 | 3) => { hand = hand.map((card) => (card.id === id ? { ...card, name: "z" } : card)); };
+        export const sort = () => { hand = hand.toSorted((left, right) => right.id - left.id); };
+        export const deal = () => { hand = DECK; drawn = DECK.length; };
+        export const holds = () => hand.every((card) => DECK.some((other) => other.id === card.id));`,
+      ],
+      [
+        "frozen data",
+        `const LEVELS = Object.freeze([Object.freeze({ id: 1, cost: 2 }), Object.freeze({ id: 2, cost: 3 })]);
+        let level = LEVELS[0];
+        let money = 0;
+        export const earn = () => { if (money < 5) money += 1; };
+        export const upgrade = () => {
+          const next = LEVELS.find((candidate) => candidate.id === level.id + 1);
+          if (next === undefined || next.cost > money) return;
+          money -= next.cost;
+          level = next;
+        };
+        export const reset = () => { level = LEVELS[0]; };
+        export const holds = () => LEVELS.indexOf(level) === level.id - 1;`,
+      ],
+      [
+        "functions",
+        `const HANDLERS = { grow: (value: number) => value + 1, shrink: (value: number) => value - 1 };
+        let handle = HANDLERS.grow;
+        let total = 0;
+        export const use = (name: "grow" | "shrink") => { handle = HANDLERS[name]; };
+        export const run = () => { const next = handle(total); if (next >= 0 && next <= 4) total = next; };
+        export const holds = () => total <= 4;`,
+      ],
+    ])("%s", async (_name, source) => {
+      const full = await checkModel(source, "spec.ts", "compared");
+      expect(full.status).toBe("success");
+      const native = await checkModel(source, "spec.ts", "native");
+      expect(native.code).toContain("LowerModel(s) ==");
+      expectCounts(native).toEqual(getCounts(full));
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(getCounts(full));
+    });
+
+    it.each([
+      [
+        "a reference that opens another constant",
+        "HeldValues[v.id] ELSE LBail",
+        "HeldValues[CHOOSE n \\in DOMAIN HeldValues : \\A m \\in DOMAIN HeldValues : n <= m] ELSE LBail",
+        "the native call differs from JS.tla's",
+      ],
+      [
+        "two references to one constant that differ",
+        "THEN Bool(a.id = b.id)",
+        "THEN False",
+        "the native call differs from JS.tla's",
+      ],
+      [
+        "a first state that holds a copy",
+        "IF id \\in DOMAIN HeldIds THEN HeldIds[id] ELSE ",
+        "",
+        "an object that a constant or another module holds",
+      ],
+    ])("tells %s", async (_name, from, into, message) => {
+      const result = await checkModel(THEMES, "spec.ts", "native", [from, into]);
+      expect(result.message).toContain(message);
+    });
+
+    it.each([
+      ["the state's name", "state.count += 1;"],
+      ["a function's parameter", "bump(state);"],
+      [
+        "a found element",
+        "const [found] = [state].filter((one) => one.count < 9); found.count += 1;",
+      ],
+    ])("copies a constant that a step changes through %s", async (_name, step) => {
+      const result = await checkModel(`const INITIAL = { count: 0 };
+        let state = { count: 1 };
+        const bump = (target: { count: number }) => { target.count += 1; };
+        const getInitial = () => INITIAL;
+        export const run = () => { if (state.count < 3) { ${step} } };
+        export const reset = () => { state = { ...getInitial() }; };
+        export const holds = () => state.count <= 3 && INITIAL.count === 0;`);
+      expect(result.code).not.toContain("HeldValues ==");
+      expectCounts(result).toEqual(["success", 4, 8]);
+    });
+  });
+
+  describe("reads the name that the innermost scope declares, before its declaration too", () => {
+    it("calls a function declared after its return, with Node's states", async () => {
+      const source = `
+        let out = 0;
+        function grow(size: number) { return size + 1; }
+        const enlarge = (size: number) => {
+          return grow(size);
+          function grow(inner: number) { return inner * 10; }
+        };
+        export const run = (by: 1 | 2) => { out = enlarge(by); };
+        export const isGrown = () => out === 0 || out >= 10;
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expect(counts).toEqual(["success", 3, 7]);
+      expectCounts(await checkModel(source, "spec.ts")).toEqual(counts);
+    });
+
+    it.each([
+      ["a state variable", "const before = count; const count = by; out = before + count;"],
+      ["a constant", "const total = by + LIMIT; const LIMIT = 3; out = total + LIMIT;", "LIMIT"],
+      ["the list of a loop", "for (const count of [count, by]) out += count;"],
+      [
+        "another case of a switch",
+        "switch (by) { case 1: let count = 4; out = count; break; case 2: out = count + 100; }",
+      ],
+    ])("throws where the name of %s is read too early", async (_place, body, name = "count") => {
+      const result = await checkModel(
+        `const LIMIT = 9;
+        let count = 0;
+        let out = 0;
+        export const run = (by: 1 | 2) => { ${body} };
+        export const isLow = () => out + count < LIMIT * 100;`,
+        "spec.ts",
+      );
+      expect(result.message).toContain(`Cannot access '${name}' before initialization`);
+    });
+  });
+
+  describe("runs a function's bit operators and array reads on plain integers, as JS.tla does", () => {
+    const source = `
+      const SIZES = Object.freeze([4, 9, 2]);
+      let items = [3, -1, 8];
+      let out: (number | boolean)[] = [];
+
+      const mix = (seed: number) => {
+        let code = 5381;
+        for (let round = 0; round < 6; round++) {
+          code = ((code << 2) ^ (seed + round)) & 0xffff;
+          code |= seed >>> 3;
+          if ((code & 1) === 0) code = ~code >> 2;
+        }
+        return code | 0;
+      };
+      const total = (list: readonly number[], factor: number) => {
+        let sum = list.length;
+        for (const item of list) {
+          if (item === factor) continue;
+          sum += item * factor;
+        }
+        return sum;
+      };
+      const find = (list: readonly number[], value: number) => {
+        let low = 0;
+        let high = list.length;
+        while (low < high) {
+          const middle = (low + high) >> 1;
+          if (list[middle] < value) low = middle + 1;
+          else high = middle;
+        }
+        return low;
+      };
+      const pick = (seed: number) => {
+        const near = [seed, 6, seed + 1];
+        let best = near[0];
+        for (let at = 1; at < near.length; at++) best = near[at] > best ? near[at] : best;
+        return best + SIZES[seed & 1] + near[seed % 5];
+      };
+
+      export const run = (seed: 0 | 1 | 4 | 29 | 1073741823) => {
+        out = [mix(seed), total(items, seed), total(SIZES, 2), find([1, 4, 4, 30], seed), pick(seed)];
+      };
+      export const swap = () => { items = items.length === 3 ? [2.5, 7] : [3, -1, 8]; };
+      export const isHeld = () => out.length === 0 || out[2] === 29;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      const result = await checkModel(source, "spec.ts");
+      expectCounts(result).toEqual(counts);
+      expect(result.code?.match(/^RECURSIVE nvPlainLoop/gm)).toHaveLength(4);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+    });
+
+    it.each([
+      ["a signed shift that fills with zeros", ["NumSignedRightShift(", "NumUnsignedRightShift("]],
+      ["an exclusive or that keeps shared bits", ["NumBitwiseXOR(", "NumBitwiseOR("]],
+      [
+        "an array read one place too early",
+        ["THEN PlainOfNumber(v.value)", "THEN PlainOfNumber(list[1].value)"],
+      ],
+    ] as const)("tells %s", async (_rule, mutation) => {
+      const result = await checkModel(source, "spec.ts", "native", [...mutation]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
   describe("passes the fields of an object literal to a function that only reads them", () => {
     const source = `
       type Slot = 0 | 1 | 2;
@@ -7194,6 +7650,23 @@ export const small = () => count < 2;
       };
       export const isSeen = () => game.last === game.rows[0].score;
     `;
+    const NOTES = `
+      interface Note { id: number; tags: string[] }
+      interface Notes { list: Note[]; turn: number }
+      interface Action { type: "add" | "tag" | "turn"; id?: number }
+      const reduce = (current: Notes = { list: [], turn: 0 }, { type, id = 2 }: Action, size = current.list.length): Notes =>
+        type === "add"
+          ? size < 2 ? { ...current, list: [...current.list, { id, tags: [] }] } : current
+          : type === "tag"
+            ? { ...current, list: current.list.map((note) => (note.id === id && note.tags.length < 1 ? { ...note, tags: [...note.tags, "x"] } : note)) }
+            : { ...current, turn: (current.turn + 1) % 3 };
+      let notes = reduce(undefined, { type: "turn" });
+      export const add = (id: 0 | 1) => { notes = reduce(notes, { type: "add", id }); };
+      export const addLast = () => { notes = reduce(notes, { type: "add" }); };
+      export const tag = (id: 0 | 1) => { notes = reduce(notes, { type: "tag", id }); };
+      export const turn = () => { notes = reduce(notes, { type: "turn" }); };
+      export const isBounded = () => notes.list.every((note) => note.tags.length <= 1);
+    `;
     const SAVED = `
       interface State { cards: { votes: number }[]; turn: number }
       let state: State = { cards: [{ votes: 0 }], turn: 0 };
@@ -7214,6 +7687,7 @@ export const small = () => count < 2;
       ["a cart", CART, ["add", "remove", "coupon", "pay"]],
       ["reducers that call reducers", BOARD, ["play"]],
       ["a reducer that writes into its copy", GAME, []],
+      ["a reducer with default parameters", NOTES, ["add", "addLast", "tag", "turn"]],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
@@ -7234,6 +7708,10 @@ export const small = () => count < 2;
         "IF o.keys = <<>> THEN o\n",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("moves the parts of a state into a parameter with a default", async () => {
+      expect((await checkModel(NOTES)).code).toMatch(/^Native\d+Moves0_1\(/m);
     });
 
     it("stops where the result is stored in one branch and kept elsewhere in another", async () => {
@@ -8541,6 +9019,29 @@ PoolCallbacks(c, F(_, _)) ==
   /\ LSome(c, F) = PlainLSome(c, F)
   /\ LMap(c, F) = PlainLMap(c, F)
   /\ LFilter(c, F) = PlainLFilter(c, F)
+PoolIntegers == {-IntLimit, 1 - IntLimit, -65537, -65536, -32768, -7, -1, 0, 1, 2, 3, 7, 14, 15, 16, 17, 29, 30, 31, 32, 33, 32767, 32768, 65535, 65536, 536870912, IntLimit - 1}
+ASSUME \A a \in PoolIntegers, b \in PoolIntegers :
+  /\ PlainAdd(a, b) = PlainPlainAdd(a, b)
+  /\ PlainSub(a, b) = PlainPlainSub(a, b)
+  /\ PlainMul(a, b) = PlainPlainMul(a, b)
+  /\ PlainMod(a, b) = PlainPlainMod(a, b)
+  /\ PlainFloorDiv(a, b) = PlainPlainFloorDiv(a, b)
+  /\ PlainEqual(a, b) = PlainPlainEqual(a, b)
+  /\ PlainLt(a, b) = PlainPlainLt(a, b)
+  /\ PlainLe(a, b) = PlainPlainLe(a, b)
+  /\ PlainGt(a, b) = PlainPlainGt(a, b)
+  /\ PlainGe(a, b) = PlainPlainGe(a, b)
+  /\ PlainAnd(a, b) = PlainPlainAnd(a, b)
+  /\ PlainOr(a, b) = PlainPlainOr(a, b)
+  /\ PlainXor(a, b) = PlainPlainXor(a, b)
+  /\ PlainShiftLeft(a, b) = PlainPlainShiftLeft(a, b)
+  /\ PlainShiftRight(a, b) = PlainPlainShiftRight(a, b)
+  /\ PlainShiftRightZero(a, b) = PlainPlainShiftRightZero(a, b)
+PoolIntegerLists == {<<>>, <<1>>, <<3, -IntLimit, 0>>}
+PoolElements == {<<>>, <<IntV(4), Str(<<97>>), Undefined, IntV(-2), Num([k |-> "nan", neg |-> FALSE, i |-> 0, m |-> <<>>, e |-> 0])>>}
+ASSUME \A b \in PoolIntegers :
+  /\ \A list \in PoolIntegerLists : PlainEntry(list, b) = PlainPlainEntry(list, b)
+  /\ \A list \in PoolElements : PlainElement(list, b) = PlainPlainElement(list, b)
 ASSUME \A v \in Pool :
   /\ IsLComposite(v) = PlainIsLComposite(v)
   /\ LIsPrimitive(v) = PlainLIsPrimitive(v)
