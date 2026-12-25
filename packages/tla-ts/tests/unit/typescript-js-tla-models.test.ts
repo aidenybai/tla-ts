@@ -10621,6 +10621,10 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         "const [first] = saved; if (first) { spare = first; saved = saved.slice(0, -1).concat(saved); }",
       ],
       [
+        "stores the second element and drops only the last",
+        "if (saved.length < 3) { saved = [1, 2, 3].map((n) => ({ n, tags: [] })); return; } const [, second] = saved; if (!second) return; saved = saved.slice(0, -1); spare = second;",
+      ],
+      [
         "returns before it replaces the old value",
         "saved = [now]; if (now.n === 0) return; now = { n: 0, tags: [] };",
       ],

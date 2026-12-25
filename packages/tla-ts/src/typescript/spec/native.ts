@@ -1052,7 +1052,9 @@ export const getNativeFunctions = (
       isStateName: (name) => isBinding(name, scope),
       isModuleConstant: (name) => {
         const constant = units.findDeclaration(name);
-        return constant !== undefined && !isPrimitive(constant);
+        return (
+          constant !== undefined && (isFunctionDeclaration(constant) || !isPrimitive(constant))
+        );
       },
       isGlobal: (name) => isRealmGlobal(name, scope),
     });
