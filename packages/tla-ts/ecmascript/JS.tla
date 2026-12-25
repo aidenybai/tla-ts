@@ -71,6 +71,9 @@ RECURSIVE SmallBitwise(_, _, _, _)
 RECURSIVE TwosComplement(_, _)
 RECURSIVE BigIntBitwise(_, _, _)
 RECURSIVE IntegerMax(_, _)
+RECURSIVE BigIntDigits(_)
+RECURSIVE IsBigIntPowerOver(_, _, _)
+RECURSIVE BigIntPower(_, _, _)
 RECURSIVE BigIntOperationResult(_, _, _, _)
 RECURSIVE BigIntToString(_, _)
 RECURSIVE BigNatDigits(_, _, _)
@@ -276,6 +279,8 @@ RECURSIVE CallObject(_, _, _, _)
 RECURSIVE InCallerRealm(_, _)
 RECURSIVE PushCaller(_, _, _)
 RECURSIVE ConstructObject(_, _, _, _)
+RECURSIVE CallAt(_, _, _, _, _)
+RECURSIVE ConstructAt(_, _, _, _, _)
 RECURSIVE PrepareForOrdinaryCall(_, _, _)
 RECURSIVE OrdinaryCallBindThis(_, _, _, _)
 RECURSIVE OrdinaryCall(_, _, _, _)
@@ -878,8 +883,8 @@ RECURSIVE ProxySet(_, _, _, _, _)
 RECURSIVE ProxyDelete(_, _, _)
 RECURSIVE ProxyOwnPropertyKeys(_, _)
 RECURSIVE SplitConfigurableKeys(_, _, _, _, _)
-RECURSIVE ProxyCall(_, _, _, _)
-RECURSIVE ProxyConstruct(_, _, _, _)
+RECURSIVE ProxyCall(_, _, _, _, _)
+RECURSIVE ProxyConstruct(_, _, _, _, _)
 RECURSIVE ProxyBuiltin(_, _, _, _, _, _)
 RECURSIVE ReflectBuiltin(_, _, _, _, _, _)
 RECURSIVE ObjectBuiltin(_, _, _, _, _, _)
@@ -2067,6 +2072,10 @@ ChunkSize == 64
 NoChunks == [chunks |-> <<>>, chunk |-> <<>>]
 HeapPageSize == 256
 BigIntZero == BigIntOf(FALSE, <<>>)
+MostBigIntBits == 1073741824
+MostFactorBits == 983025
+BigIntFactorText == "tla-ts can't multiply two BigInts of more than 983,025 bits"
+BigIntEdgeText == "tla-ts can't tell whether V8 has room for a BigInt this close to 2^30 bits"
 EmptyDesc ==
   [value |-> Absent, writable |-> Absent, get |-> Absent, set |-> Absent,
    enumerable |-> Absent, configurable |-> Absent]
@@ -5813,6 +5822,26 @@ BigIntBitwise(a, op, b) ==
       r == BNNorm([i \in 1..limbs |-> SmallBitwise(op, BNLimb(x, i), BNLimb(y, i), 1)])
   IN IF BNTestBit(r, width - 1) THEN BigIntOf(TRUE, BNSub(BNPow2(width), r)) ELSE BigIntOf(FALSE, r)
 IntegerMax(x, y) == IF x > y THEN x ELSE y
+\* A BigInt in V8 has at most 2^30 bits in digits of 64: kMaxLengthBits and kMaxLength in
+\* src/objects/bigint.h of V8 14.6, which BigInt::Exponentiate, LeftShiftByAbsolute and Multiply check.
+BigIntDigits(bits) == (bits + 63) \div 64
+\* The bits of the smaller factor up to which each column sum of BNMul fits an integer.
+\* Whether m to a power is sure to reach 2^bits, by log2 of the top 15 bits of m to ten binary places.
+IsBigIntPowerOver(m, power, bits) ==
+  LET shift == IntegerMax(BNBitLength(m) - 15, 0)
+      logarithm == BNBitLength(BNPow(BNShiftRight(m, shift), 1024)) - 1
+      scaled == BNAdd(BNMul(BNFromInt(shift), <<1024>>), BNFromInt(logarithm))
+  IN BNCompare(BNMul(scaled, BNFromInt(power)), BNMul(BNFromInt(bits), <<1024>>)) >= 0
+BigIntPower(s, a, power) ==
+  LET result(mag) == Ok(s, BigInt(BigIntOf(a.neg /\ power % 2 = 1, mag))) IN
+  IF a.mag = <<2>> /\ power < MostBigIntBits THEN result(BNPow2(power))
+  ELSE IF BNBitLength(a.mag) <= MostFactorBits \div power THEN result(BNPow(a.mag, power))
+  ELSE IF IsBigIntPowerOver(a.mag, power, MostBigIntBits) THEN ThrowError(s, "RangeError")
+  ELSE IF IsBigIntPowerOver(a.mag, power \div 2, MostFactorBits) THEN Assert(FALSE, BigIntFactorText)
+  ELSE LET half == BNPow(a.mag, power \div 2)
+           square == BNMul(half, half)
+       IN IF BNBitLength(half) > MostFactorBits THEN Assert(FALSE, BigIntFactorText)
+          ELSE result(IF power % 2 = 1 THEN BNMul(square, a.mag) ELSE square)
 \* The BigInt operators of ApplyStringOrNumericBinaryOperator, with their RangeErrors.
 BigIntOperationResult(s, a, op, b) ==
   CASE op \in {"/", "%"} /\ BigIntIsZero(b) -> ThrowError(s, "RangeError")
@@ -5820,15 +5849,24 @@ BigIntOperationResult(s, a, op, b) ==
     [] op = "**" ->
          IF BigIntIsZero(b) THEN Ok(s, BigInt(BigIntFromInt(1)))
          ELSE IF a.mag \in {<<>>, <<1>>} THEN Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), a.mag)))
-         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > 1000000 THEN ThrowError(s, "RangeError")
-         ELSE Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), BNPow(a.mag, BNToInt(b.mag)))))
+         ELSE IF ~BNFits(b.mag) THEN ThrowError(s, "RangeError")
+         ELSE BigIntPower(s, a, BNToInt(b.mag))
     [] op = ">>>" -> ThrowTypeError(s)
     [] op \in {"<<", ">>"} ->
-         IF ~BNFits(b.mag) THEN
-           IF (op = "<<") = ~b.neg THEN ThrowError(s, "RangeError")
-           ELSE Ok(s, BigInt(IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
-         ELSE LET k == IF b.neg THEN -BNToInt(b.mag) ELSE BNToInt(b.mag) IN
-              Ok(s, BigInt(BigIntShift(a, IF op = "<<" THEN k ELSE -k)))
+         IF BigIntIsZero(a) \/ BigIntIsZero(b) THEN Ok(s, BigInt(a))
+         ELSE IF (op = "<<") = b.neg THEN
+           Ok(s, BigInt(IF BNFits(b.mag) THEN BigIntShift(a, -BNToInt(b.mag))
+                        ELSE IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
+         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > MostBigIntBits - BNBitLength(a.mag) THEN ThrowError(s, "RangeError")
+         ELSE Ok(s, BigInt(BigIntShift(a, BNToInt(b.mag))))
+    [] op = "*" /\ ~BigIntIsZero(a) /\ ~BigIntIsZero(b)
+         /\ BigIntDigits(BNBitLength(a.mag)) + BigIntDigits(BNBitLength(b.mag)) > MostBigIntBits \div 64 ->
+         ThrowError(s, "RangeError")
+    [] op = "*" /\ BNBitLength(a.mag) > MostFactorBits /\ BNBitLength(b.mag) > MostFactorBits ->
+         Assert(FALSE, BigIntFactorText)
+    [] op \in {"+", "-", "&", "^"}
+         /\ IntegerMax(BNBitLength(a.mag), BNBitLength(b.mag)) > MostBigIntBits - 64 ->
+         Assert(FALSE, BigIntEdgeText)
     [] OTHER ->
          Ok(s, BigInt(CASE op = "*" -> BigIntMul(a, b)
                         [] op = "/" -> BigIntDiv(a, b)
@@ -7006,7 +7044,7 @@ CallObject(s, f, this, args) ==
   CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.
@@ -7023,8 +7061,11 @@ ConstructObject(s, f, args, newTarget) ==
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))
+\* Call and Construct for the call or the new at site, whose position only an error's stack reads.
+CallAt(s, f, this, args, site) == Call(s, f, this, args)
+ConstructAt(s, f, args, newTarget, site) == Construct(s, f, args, newTarget)
 \* PrepareForOrdinaryCall (§10.2.1.1), returning [s, ctx].
 PrepareForOrdinaryCall(s, f, newTarget) ==
   LET env == NewFunctionEnvironment(s, f, newTarget)
@@ -11922,24 +11963,25 @@ SplitConfigurableKeys(s, target, ks, configurable, nonconfigurable) ==
        THEN SplitConfigurableKeys(d.s, target, Tail(ks), configurable, Append(nonconfigurable, Head(ks)))
        ELSE SplitConfigurableKeys(d.s, target, Tail(ks), Append(configurable, Head(ks)), nonconfigurable)
 \* [[Call]] (§10.5.12).
-ProxyCall(s, f, this, args) ==
+ProxyCall(s, f, this, args, site) ==
   LET handler == O(s, f).slots.handler
       target == O(s, f).slots.target
       trap == ProxyTrap(s, f, SV("apply"))
   IN IF IsAbrupt(trap) THEN trap
-     ELSE IF Val(trap) = Undefined THEN Call(trap.s, target, this, args)
+     ELSE IF Val(trap) = Undefined THEN CallAt(trap.s, target, this, args, site)
      ELSE LET array == CreateArrayFromList(trap.s, args) IN
-          Call(array.s, Val(trap), handler, <<target, this, Val(array)>>)
+          CallAt(array.s, Val(trap), handler, <<target, this, Val(array)>>, site)
 \* [[Construct]] (§10.5.13).
-ProxyConstruct(s, f, args, newTarget) ==
+ProxyConstruct(s, f, args, newTarget, site) ==
   LET handler == O(s, f).slots.handler
       target == O(s, f).slots.target
       trap == ProxyTrap(s, f, SV("construct"))
   IN IF IsAbrupt(trap) THEN trap
-     ELSE IF Val(trap) = Undefined THEN Construct(trap.s, target, args, newTarget)
+     ELSE IF Val(trap) = Undefined THEN ConstructAt(trap.s, target, args, newTarget, site)
      ELSE LET array == CreateArrayFromList(trap.s, args)
-              r == Call(array.s, Val(trap), handler, <<target, Val(array), newTarget>>)
-          IN IF IsAbrupt(r) THEN r
+              r == CallAt(array.s, Val(trap), handler, <<target, Val(array), newTarget>>, site)
+          IN IF IsSuspended(r) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in a construct trap")
+             ELSE IF IsAbrupt(r) THEN r
              ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)
              ELSE r
 \* The Proxy constructor (§28.2). A revocation function keeps its proxy, or Null once it has

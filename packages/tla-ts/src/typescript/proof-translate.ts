@@ -264,7 +264,7 @@ const formatKeys = (keys: readonly PathKey[]) =>
 const getShape = (name: string, keys: readonly PathKey[]) =>
   `${name}${keys.map((key) => (key.kind === "field" ? `.${key.name}` : "[]")).join("")}`;
 
-const getReturnedExpressions = (node: FunctionNode): (ts.Expression | undefined)[] => {
+export const getReturnedExpressions = (node: FunctionNode): (ts.Expression | undefined)[] => {
   const body = node.body;
   if (body === undefined) return [undefined];
   if (!ts.isBlock(body)) return [body];
@@ -282,7 +282,7 @@ const isWithin = (node: ts.Node, container: ts.Node) =>
   node.pos >= container.pos &&
   node.end <= container.end;
 
-const skipOuter = (node: ts.Expression): ts.Expression =>
+export const skipOuter = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) ||
   ts.isAsExpression(node) ||
   ts.isNonNullExpression(node) ||
@@ -1285,7 +1285,11 @@ export const createTranslator = (module: ProofModule) => {
       ? translateArrayCall(node, receiverNode, receiver, method, scope)
       : undefined;
     if (array !== undefined) return array;
-    if (isSetType(getType(receiverNode)) && method === "has" && node.arguments.length === 1) {
+    if (
+      isSetType(checker, getType(receiverNode)) &&
+      method === "has" &&
+      node.arguments.length === 1
+    ) {
       requirePrimitiveMember(node.arguments[0], "has");
       return getBinary(MEMBER, translateExpression(node.arguments[0], scope), receiver);
     }
@@ -1425,7 +1429,7 @@ export const createTranslator = (module: ProofModule) => {
       const value = getLength(translateExpression(object, scope));
       return length === undefined ? value : { ...value, constant: BigInt(length) };
     }
-    if (field === "size" && isSetType(objectType)) {
+    if (field === "size" && isSetType(checker, objectType)) {
       return atom(`Cardinality(${translateExpression(object, scope).text})`);
     }
     if (isRecordMap(object)) {
@@ -1907,7 +1911,7 @@ export const createTranslator = (module: ProofModule) => {
     const receiver = callee.expression;
     const target = getTarget(receiver, scope);
     const args = translateArguments(node.arguments, scope);
-    const isSet = isSetType(getType(receiver));
+    const isSet = isSetType(checker, getType(receiver));
     if (isSet && (method === "add" || method === "delete")) {
       requirePrimitiveMember(node.arguments[0], method);
     }
@@ -2981,7 +2985,7 @@ export const createTranslator = (module: ProofModule) => {
         labels,
       );
     }
-    if (isSetType(getType(expression))) {
+    if (isSetType(checker, getType(expression))) {
       const name = scope.names.getFresh(symbol.name);
       return summarizeLoop(
         {
@@ -3093,7 +3097,7 @@ export const createTranslator = (module: ProofModule) => {
     scope: Scope,
   ): Tree => {
     const receiverNode = callee.expression;
-    const isSet = isSetType(getType(receiverNode));
+    const isSet = isSetType(checker, getType(receiverNode));
     if ((!isArray(receiverNode) && !isSet) || node.arguments.length !== 1) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove the method forEach of ${describe(receiverNode)}`,
