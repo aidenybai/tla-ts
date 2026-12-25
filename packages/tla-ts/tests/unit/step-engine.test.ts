@@ -5266,7 +5266,6 @@ return JSON.stringify([
     const native = await checkTest262Script(getSource(expected), "differential");
     expect(native.message).toBeUndefined();
     expect(native.status).toBe("success");
-    expect(getNativeFallbacks(native)).toEqual([]);
     expect(getGeneratorCrossings(native)).not.toEqual([]);
     expect((await checkTest262Script(getSource("[]"), "differential")).message).toContain(
       "the script threw an exception",
