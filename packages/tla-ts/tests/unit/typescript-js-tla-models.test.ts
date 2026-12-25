@@ -6602,6 +6602,45 @@ export const small = () => count < 2;
     });
   });
 
+  describe("reads the name that the innermost scope declares, before its declaration too", () => {
+    it("calls a function declared after its return, with Node's states", async () => {
+      const source = `
+        let out = 0;
+        function grow(size: number) { return size + 1; }
+        const enlarge = (size: number) => {
+          return grow(size);
+          function grow(inner: number) { return inner * 10; }
+        };
+        export const run = (by: 1 | 2) => { out = enlarge(by); };
+        export const isGrown = () => out === 0 || out >= 10;
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expect(counts).toEqual(["success", 3, 7]);
+      expectCounts(await checkModel(source, "spec.ts")).toEqual(counts);
+    });
+
+    it.each([
+      ["a state variable", "const before = count; const count = by; out = before + count;"],
+      ["a constant", "const total = by + LIMIT; const LIMIT = 3; out = total + LIMIT;", "LIMIT"],
+      ["the list of a loop", "for (const count of [count, by]) out += count;"],
+      [
+        "another case of a switch",
+        "switch (by) { case 1: let count = 4; out = count; break; case 2: out = count + 100; }",
+      ],
+    ])("throws where the name of %s is read too early", async (_place, body, name = "count") => {
+      const result = await checkModel(
+        `const LIMIT = 9;
+        let count = 0;
+        let out = 0;
+        export const run = (by: 1 | 2) => { ${body} };
+        export const isLow = () => out + count < LIMIT * 100;`,
+        "spec.ts",
+      );
+      expect(result.message).toContain(`Cannot access '${name}' before initialization`);
+    });
+  });
+
   describe("passes the fields of an object literal to a function that only reads them", () => {
     const source = `
       type Slot = 0 | 1 | 2;
