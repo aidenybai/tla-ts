@@ -38,10 +38,8 @@ const {
   isInterfaceDeclaration,
   isIntersectionTypeNode,
   isJsxAttribute,
-  isJsxClosingElement,
   isJsxElement,
   isJsxFragment,
-  isJsxOpeningElement,
   isJsxSelfClosingElement,
   isLabeledStatement,
   isLiteralTypeNode,
@@ -1844,10 +1842,7 @@ const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): b
         (isLabeledStatement(parent) && parent.label === node) ||
         (isBreakOrContinueStatement(parent) && parent.label === node) ||
         (isJsxAttribute(parent) && parent.name === node) ||
-        (isJsxOpeningElement(parent) && parent.tagName === node) ||
-        (isJsxClosingElement(parent) && parent.tagName === node) ||
-        (isJsxSelfClosingElement(parent) && parent.tagName === node) ||
-        (ts.isJSDocTag(parent) && parent.tagName === node);
+        ("tagName" in parent && parent.tagName === node);
       if (!isSkipped && !isResolvedSymbol(checker.getSymbolAtLocation(node))) {
         isResolved = false;
         return;
@@ -1872,7 +1867,7 @@ const isMemberName = (node: ts.Identifier) => {
   const parent = node.parent;
   return (
     (isBindingElement(parent) && parent.propertyName === node) ||
-    (ts.isJSDocTag(parent) && parent.tagName === node) ||
+    ("tagName" in parent && parent.tagName === node) ||
     ts.isNamedTupleMember(parent) ||
     isLabeledStatement(parent) ||
     isBreakOrContinueStatement(parent)
