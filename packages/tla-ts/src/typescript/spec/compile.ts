@@ -6073,6 +6073,7 @@ export const compileToJsTla = (
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
   const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
+  const learnedCode = learned.filter((learnedSource) => learnedSource.kind !== "names");
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
@@ -6202,7 +6203,7 @@ export const compileToJsTla = (
         }
       }
     }
-    const activeFiles = learned.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
+    const activeFiles = learnedCode.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
     if (activeFiles !== loaded && typeof model.steps !== "string") {
       precomputedSteps = undefined;
     }
@@ -6223,11 +6224,21 @@ export const compileToJsTla = (
     const specialized = specialize(
       activeFiles,
       moduleKeys,
-      getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
+      getEvalSources(
+        activeFiles,
+        parseEvalSource,
+        parseFunctionSource,
+        parseAgentSource,
+        learnedCode,
+      ),
       internalKeys,
       getTrackedEnv,
       getRuntimeAllGlobals(runtime),
-      { hasFrameLocals: !isRunningAgents, getNativePath: system.getNativePath },
+      {
+        hasFrameLocals: !isRunningAgents,
+        isNamed: learnedCode.length < learned.length,
+        getNativePath: system.getNativePath,
+      },
     );
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
@@ -6687,8 +6698,8 @@ export const compileToJsTla = (
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
-    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learned)),
-    ...(isRunningAgents ? getAgentDefinitions(program.agents, learned) : []),
+    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
+    ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
     {
       name: "CallBuiltin",
       arity: 6,

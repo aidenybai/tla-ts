@@ -6839,7 +6839,7 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     });
   });
 
-  describe("stops at a call to a function that its script names nowhere else", () => {
+  describe("runs a function that its script names nowhere else", () => {
     it("runs a script that never calls it", async () => {
       expect(
         (await checkScript("function unused() { return 1; } const used = () => 2; used();"))
@@ -6867,11 +6867,11 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       expect((await checkScript(getSource("sent!"))).message).toContain(THREW);
     });
 
-    it("stops where the script reaches it by a name it makes", async () => {
-      expect(
-        (await checkScript('function unused() { return 1; } (globalThis as any)["un" + "used"]();'))
-          .message,
-      ).toContain("tla-ts can't call a function that its script names nowhere else");
+    it("runs a function that the script reaches by a name it makes", async () => {
+      const getSource = (expected: number) =>
+        `function unused() { return 1; } const result = (globalThis as any)["un" + "used"](); if (result !== ${expected}) throw new Error(String(result));`;
+      expect((await checkScript(getSource(1))).message).toBeUndefined();
+      expect((await checkScript(getSource(2))).message).toContain(THREW);
     });
   });
 
