@@ -106,19 +106,23 @@ export const createHighlighter = async () => {
     langs: [TLA_GRAMMAR.name],
     preferredHighlighter: "shiki-js",
   });
+  const getTlaLines = (code: string) =>
+    shiki
+      .codeToTokens(code, {
+        lang: TLA_GRAMMAR.name,
+        themes: { light: LIGHT_NAME, dark: DARK_NAME },
+        defaultColor: false,
+      })
+      .tokens.map((line) =>
+        line.map((token) => getToken(token.content, token.htmlStyle ?? {}, "--shiki-")),
+      );
+  // HACK: Shiki leaves a line plain after 500 ms, and on a slow device the first line takes that long to compile the grammar.
+  getTlaLines("x");
   return (code: string, language: Language): Source => ({
     code,
     lines:
       language === "tlaplus"
-        ? shiki
-            .codeToTokens(code, {
-              lang: language,
-              themes: { light: LIGHT_NAME, dark: DARK_NAME },
-              defaultColor: false,
-            })
-            .tokens.map((line) =>
-              line.map((token) => getToken(token.content, token.htmlStyle ?? {}, "--shiki-")),
-            )
+        ? getTlaLines(code)
         : language === "text"
           ? code.split("\n").map((line) => [getToken(line, {}, "")])
           : getHighlightedLines(code, language),

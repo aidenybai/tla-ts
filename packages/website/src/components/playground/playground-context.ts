@@ -4,7 +4,8 @@ import { createPartsContext } from "@/lib/utils";
 import { BUILT_OUTPUT_LINES } from "@/lib/compilation";
 import { getHighlightColors } from "@/lib/highlight-colors";
 import { getLineMarks } from "@/lib/line-marks";
-import { getOutputRows, getRunLines, type OutputRow } from "@/lib/output-rows";
+import { readOutline } from "@/lib/outline";
+import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { Mark } from "@/lib/site-data";
 import { useCompile } from "@/hooks/use-compile";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
@@ -12,6 +13,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { usePlaygroundFile } from "@/hooks/use-playground-file";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { useRun } from "@/hooks/use-run";
+import { useTlaTokens } from "@/hooks/use-tla-tokens";
 import { clearCrashNotes, jsTlaWorkerContext, takeCrashNote } from "@/lib/js-tla-worker";
 import { getErrorResult } from "@/lib/run-error";
 import type { RunProgress, RunResult } from "@/lib/run-worker";
@@ -69,29 +71,9 @@ export const usePlaygroundState = () => {
   const isMapped = !compiler.isCompiling && compiler.error === undefined;
   const sourceMarks = (isMapped && compilation?.sourceMarks) || NO_MARKS;
   const outputMarks = (isMapped && compilation?.outputMarks) || NO_MARKS;
-  const isSkeleton = compiler.tla === undefined && compiler.error === undefined;
+  const isSkeleton = compilation === undefined && compiler.error === undefined;
   const outlineText = outlines[file.fileName];
-  const outline = useMemo(
-    () =>
-      outlineText === undefined
-        ? file.source.split("\n").map((content, index): OutputRow => ({
-            kind: "line",
-            number: index + 1,
-            tokens: [{ content, style: {} }],
-          }))
-        : outlineText.split("\n").map((row): OutputRow => {
-            const [head, ...cells] = row.split("\t");
-            if (head === "") return { kind: "comment", text: cells.join("") };
-            if (head === "+")
-              return { kind: "fold", name: "", lineCount: Number(cells[0]), isOpen: false };
-            return {
-              kind: "line",
-              number: Number(head),
-              tokens: cells.map((content) => ({ content, style: {} })),
-            };
-          }),
-    [outlineText, file.source],
-  );
+  const outline = useMemo(() => readOutline(outlineText, file.source), [outlineText, file.source]);
   const tlaLines = useMemo(() => (compilation?.tla ?? "").split("\n"), [compilation]);
   const outputLineMarks = useMemo(
     () => getLineMarks(tlaLines, outputMarks),
@@ -109,22 +91,26 @@ export const usePlaygroundState = () => {
   const result = compiler.isCompiling || compiler.error ? undefined : runner.result;
   const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(new Set());
   const pinnedLines = useMemo(() => getRunLines(result), [result]);
-  const tla = compiler.tla;
   const outputRows = useMemo(
     () =>
-      tla === undefined || compilation === undefined
+      compilation === undefined
         ? isSkeleton
-          ? outline
+          ? outline.rows
           : []
         : getOutputRows({
-            lines: tla.lines,
+            lines: tlaLines,
             lineMarks: foldLineMarks,
             source: compilation.source,
             sourceMarks: compilation.sourceMarks,
             openFolds,
             pinnedLines,
           }),
-    [tla, compilation, isSkeleton, outline, foldLineMarks, openFolds, pinnedLines],
+    [tlaLines, compilation, isSkeleton, outline, foldLineMarks, openFolds, pinnedLines],
+  );
+  const tlaTokens = useTlaTokens(
+    tlaLines,
+    isSkeleton ? outline.tokens : compiler.tlaTokens,
+    outputRows,
   );
   const isRunning = runner.state === "running";
   const isRunnable =
@@ -170,9 +156,11 @@ export const usePlaygroundState = () => {
     },
     isSkeleton,
     outputRows: outputRows.slice(0, isHydrated ? undefined : BUILT_OUTPUT_LINES),
+    getOutputTokens: tlaTokens.getTokens,
     toggleFold: (name: string) => setOpenFolds((open) => open.symmetricDifference(new Set([name]))),
+    loadHighlighter: tlaTokens.loadHighlighter,
     outputLineMarks,
-    isOutputStale: compiler.tla !== undefined && (compiler.isCompiling || Boolean(compiler.error)),
+    isOutputStale: compilation !== undefined && (compiler.isCompiling || Boolean(compiler.error)),
     error: compiler.error,
     retryCompile: compiler.retry,
     colors,

@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useRef, type ComponentProps, type ReactNode, type Ref } from "react";
 import { cn } from "cn";
 import { getLineHoveredName } from "@/lib/line-marks";
 import { usePlaygroundView } from "@/lib/playground-view";
@@ -17,6 +17,16 @@ import { Resizable } from "@/components/ui/resizable";
 const LINE_HEIGHT_PX = 22;
 const BUILT_PANE_HEIGHT_PX = 900;
 const NO_MARKS: Mark[] = [];
+
+interface OutputLineProps extends Omit<ComponentProps<typeof CodeLine>, "tokens"> {
+  number: number;
+}
+
+const OutputLine = (props: OutputLineProps) => {
+  const getTokens = usePlayground().getOutputTokens;
+  const tokens = useMemo(() => getTokens(props.number), [getTokens, props.number]);
+  return <CodeLine {...props} tokens={tokens} />;
+};
 
 interface PaneProps {
   name: string;
@@ -142,9 +152,8 @@ export const PlaygroundOutput = () => {
               className="block"
             >
               {output.kind === "line" && (
-                <CodeLine
+                <OutputLine
                   number={output.number}
-                  tokens={output.tokens}
                   marks={marks}
                   hoveredName={getLineHoveredName(marks, hoveredName)}
                   isHighlighted={isArrowsShown}
@@ -171,6 +180,7 @@ export const PlaygroundOutput = () => {
                   isOpen={output.isOpen}
                   hasGutter
                   isDisabled={playground.isSkeleton}
+                  onPointerEnter={playground.loadHighlighter}
                   onToggle={() => playground.toggleFold(output.name)}
                   className={cn(!playground.isSkeleton && "text-faint")}
                 />

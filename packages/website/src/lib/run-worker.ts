@@ -11,6 +11,7 @@ import type { ExportChecks } from "../../../tla-ts/src/runtime";
 import type { JsTlaHost } from "../../../tla-ts/src/typescript/spec/prepare";
 import { checkCodeLength } from "./code-length";
 import type { CompileRequest, CompileResponse, JsTlaRequest, JsTlaResponse } from "./js-tla-worker";
+import { getFoldedTokens } from "./output-rows";
 import { getErrorResult, UNFINISHED_TITLE } from "./run-error";
 import { getCallName, getSearch, getTraceSearch, type Search } from "./search";
 
@@ -331,7 +332,7 @@ const getCompiled = async (request: CompileRequest): Promise<CompileResponse> =>
       ...response,
       kind: "compiled",
       compilation,
-      tla: loaded.highlight(compilation.tla, "tlaplus"),
+      tlaTokens: getFoldedTokens(compilation, loaded.highlight),
     };
   } catch (error) {
     if (error instanceof LoadError) throw error;
