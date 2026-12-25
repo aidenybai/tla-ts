@@ -201,6 +201,8 @@ registerHooks({
     ["a named function", "export default function step() { STEP }", "default"],
     ["an anonymous class", "export default class {}\nexport function step() { STEP }", "step"],
     ["a named class", "export default class Box {}\nexport function step() { STEP }", "step"],
+    ["an arrow's name", "const step = () => { STEP };\nexport default step;", "default"],
+    ["a function's name", "function step() { STEP }\nexport default step;", "default"],
   ])(
     "explores the states of a module whose default export is %s",
     (_value, declaration, called) => {
