@@ -13,10 +13,7 @@ const check = (source: string, workers: number) => {
   return {
     status: result.status,
     stderr: result.stderr,
-    stdout: result.stdout.replace(
-      /^(?:Running .*|Starting\.\.\. .*|Finished .*|Progress\(.*)$/gm,
-      "",
-    ),
+    stdout: result.stdout.replace(/^(?:Running |Starting\.\.\. |Finished |Progress\().*\n/gm, ""),
   };
 };
 
