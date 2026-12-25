@@ -93,7 +93,7 @@ describe("checks a program on Node's own globals", () => {
 Date.parse = () => 7;
 Object.defineProperty(globalThis, "navigator", { value: { userAgent: "own", platform: "", language: "de" } });`,
     );
-    const facts = `[typeof fetch, Date.parse("1970"), navigator.userAgent].join()`;
+    const facts = `[typeof fetch, Date.parse("zero"), navigator.userAgent].join()`;
     const options = ["--require", "./options.cjs"];
     const changed = runNode([...options, "-p", facts]).stdout.trim();
     expect(changed).toBe("undefined,7,own");
