@@ -54,6 +54,12 @@ BigIntDigits(bits) == (bits + 63) \div 64
 MostFactorBits == 983025
 BigIntFactorText == "tla-ts can't multiply two BigInts of more than 983,025 bits"
 BigIntEdgeText == "tla-ts can't tell whether V8 has room for a BigInt this close to 2^30 bits"
+\* Whether power * 1024 * log2(m) is sure to reach 1024 * 2^30, from the top 15 bits of m.
+IsBigIntPowerTooLarge(m, power) ==
+  LET shift == IntegerMax(BNBitLength(m) - 15, 0)
+      logarithm == BNBitLength(BNPow(BNShiftRight(m, shift), 1024)) - 1
+      scaled == BNAdd(BNMul(BNFromInt(shift), BNFromInt(1024)), BNFromInt(logarithm))
+  IN BNBitLength(BNMul(scaled, BNFromInt(power))) > 40
 \* The BigInt operators of ApplyStringOrNumericBinaryOperator, with their RangeErrors.
 BigIntOperationResult(s, a, op, b) ==
   CASE op \in {"/", "%"} /\ BigIntIsZero(b) -> ThrowError(s, "RangeError")
@@ -62,13 +68,13 @@ BigIntOperationResult(s, a, op, b) ==
          IF BigIntIsZero(b) THEN Ok(s, BigInt(BigIntFromInt(1)))
          ELSE IF a.mag \in {<<>>, <<1>>} THEN Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), a.mag)))
          ELSE IF ~BNFits(b.mag) THEN ThrowError(s, "RangeError")
-         ELSE LET power == BNToInt(b.mag)
-                  bits == BNBitLength(a.mag)
-              IN IF bits - 1 > (MostBigIntBits - 1) \div power THEN ThrowError(s, "RangeError")
-                 ELSE IF a.mag # <<2>> /\ power > 1 /\ bits > MostFactorBits \div (power \div 2)
-                 THEN Assert(FALSE, BigIntFactorText)
-                 ELSE Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag),
-                                            IF a.mag = <<2>> THEN BNPow2(power) ELSE BNPow(a.mag, power))))
+         ELSE LET power == BNToInt(b.mag) IN
+              IF (a.mag = <<2>> /\ power < MostBigIntBits) \/ power = 1
+                   \/ BNBitLength(a.mag) <= MostFactorBits \div (power \div 2)
+              THEN Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag),
+                                         IF a.mag = <<2>> THEN BNPow2(power) ELSE BNPow(a.mag, power))))
+              ELSE IF IsBigIntPowerTooLarge(a.mag, power) THEN ThrowError(s, "RangeError")
+              ELSE Assert(FALSE, BigIntFactorText)
     [] op = ">>>" -> ThrowTypeError(s)
     [] op \in {"<<", ">>"} ->
          IF BigIntIsZero(a) \/ BigIntIsZero(b) THEN Ok(s, BigInt(a))
