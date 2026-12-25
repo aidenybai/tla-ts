@@ -1,20 +1,22 @@
 # CLI reference
 
-The `tla` command checks TypeScript files and TLA+ specs, and proves TLA+ modules with `tla tlapm`. This page lists every command form, option and exit code.
+The `tla` command checks TypeScript files and TLA+ specs, and proves both with `tla tlapm`. This page lists every command form, option and exit code.
 
 ## Command forms
 
-| Form                                                                                                  | What it does                                                        |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `tla <file.ts>... [options]`                                                                          | Transpiles each TypeScript or JavaScript file to TLA+ and checks it |
-| `tla <Spec.tla>... [options]`                                                                         | Checks each TLA+ spec with the `Spec.cfg` next to it                |
-| `tla tlapm [options] <Module.tla>...`                                                                 | Proves the theorems of each TLA+ module                             |
-| `tla [<JVM option>]... tlc2.TLC <TLC option>... <Spec>`                                               | Checks a spec from a Java-style TLC command line                    |
-| `tla [<JVM option>]... tla2sany.xml.XMLExporter [-I <directory>]... [-o] [-t] [-r] [-u] <Module.tla>` | Runs the port of SANY's XML exporter                                |
+| Form                                                                                                  | What it does                                                                |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `tla <file.ts>... [options]`                                                                          | Transpiles each TypeScript or JavaScript file to TLA+ and checks it         |
+| `tla <Spec.tla>... [options]`                                                                         | Checks each TLA+ spec with the `Spec.cfg` next to it                        |
+| `tla <directory> [options]`                                                                           | Checks a directory of TypeScript files as one service                       |
+| `tla tlapm [options] <file>...`                                                                       | Proves the theorems of a TLA+ module or the invariants of a TypeScript file |
+| `tla [<JVM option>]... tlc2.TLC <TLC option>... <Spec>`                                               | Checks a spec from a Java-style TLC command line                            |
+| `tla [<JVM option>]... tla2sany.xml.XMLExporter [-I <directory>]... [-o] [-t] [-r] [-u] <Module.tla>` | Runs the port of SANY's XML exporter                                        |
 
-The first two forms share one parser, and options can come before or after the files. These rules apply to the file arguments:
+The first three forms share one parser, and options can come before or after the files. These rules apply to the file arguments:
 
 - A name that ends in `.ts`, `.tsx`, `.js`, `.jsx`, `.mts`, `.cts`, `.mjs` or `.cjs` is a program.
+- A directory is a service, unless a `.tla` file with the same name exists. [Separate models](/docs/separate-models) has an example.
 - Any other name is a TLA+ spec. `tla Counter`, `tla Counter.tla` and `tla Counter.cfg` check the same spec.
 - A quoted glob such as `'specs/*.tla'` expands to every match, in sorted order.
 
@@ -26,43 +28,43 @@ With more than one file, `tla` prints a `Checking <file>` line before each one. 
 
 These options apply to TypeScript files and to TLA+ specs. The descriptions follow the usage text that `tla -h` prints.
 
-| Option                             | Description                                                                                                                |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `-aril <num>`                      | Adjusts the seed for random simulation. The default is 0                                                                   |
-| `-checkpoint <minutes>`            | Sets the interval between checkpoints. The default is 30                                                                   |
-| `-config <file>`                   | Reads this configuration file. The default is `Spec.cfg`                                                                   |
-| `-continue`                        | Keeps running after an invariant violation                                                                                 |
-| `-coverage <minutes>`              | Collects coverage information at this interval                                                                             |
-| `-deadlock`                        | Doesn't check for deadlocks                                                                                                |
-| `-depth <num>`                     | Sets the depth of random simulation. The default is 100                                                                    |
-| `-dfid <num>`                      | Searches depth first with iterative deepening, from this depth                                                             |
-| `-difftrace`                       | Prints only the differences between successive states of a trace                                                           |
-| `-dump [<format>] <file>`          | Writes every reachable state to the file. A format that starts with `dot` writes the state graph                           |
-| `-dumpTrace <format> <file>`       | Writes the error trace in the given format. The option can repeat                                                          |
-| `-fp <N>`                          | Fingerprints states with the Nth polynomial of TLC's list                                                                  |
-| `-generate`                        | Runs in generate mode. It takes the same optional parameters as `-simulate`                                                |
-| `-generateSpecTE`                  | Forces the trace exploration spec. `nomonolith` may follow                                                                 |
-| `-inv <expr>`                      | Checks the given TLA+ formula as an invariant                                                                              |
-| `-invlevel <n>`                    | Prints the first trace of length `n`                                                                                       |
-| `-lncheck <strategy>`              | Takes `default`, `final` or `off`. `final` checks liveness only on the complete state graph. `off` never looks for a cycle |
-| `-loadTrace <format> <file>`       | Loads a trace to use as a constraint                                                                                       |
-| `-maxSetSize <num>`                | Sets the size of the largest set to enumerate. The default is 1000000                                                      |
-| `-messagesAsErrors <codes>`        | Treats the listed message codes as errors                                                                                  |
-| `-metadir <path>`                  | Stores metadata in this directory                                                                                          |
-| `-noGenerateSpecTE`, `-noTE`       | Doesn't write the trace exploration spec                                                                                   |
-| `-noGenerateSpecTEBin`, `-noTEBin` | Doesn't write the binary trace file                                                                                        |
-| `-nowarning`                       | Turns off all warnings                                                                                                     |
-| `-postCondition <mod!oper>`        | Evaluates the operator at the end of model checking                                                                        |
-| `-recover <id>`                    | Recovers from the checkpoint with this id                                                                                  |
-| `-seed <num>`                      | Sets the seed for random simulation                                                                                        |
-| `-simulate [file=X,num=Y]`         | Runs random simulation. `num` caps the number of traces                                                                    |
-| `-suppressMessages <codes>`        | Hides the listed message codes. It can't combine with `-nowarning`                                                         |
-| `-teSpecOutDir <directory>`        | Writes the trace exploration spec to this directory                                                                        |
-| `-terse`                           | Doesn't expand values in `Print` output                                                                                    |
-| `-tool`                            | Surrounds output with message codes                                                                                        |
-| `-userFile <file>`                 | Logs the spec's printed output to this file                                                                                |
-| `-view`                            | Applies the configuration's `VIEW` when printing states                                                                    |
-| `-workers <count>`                 | Sets the number of worker threads. The default is 1, and `auto` uses every core                                            |
+| Option                             | Description                                                                                                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-aril <num>`                      | Adjusts the seed for random simulation. The default is 0                                                                                                                            |
+| `-checkpoint <minutes>`            | Sets the interval between checkpoints. The default is 30                                                                                                                            |
+| `-config <file>`                   | Reads this configuration file. The default is `Spec.cfg`                                                                                                                            |
+| `-continue`                        | Keeps running after an invariant violation                                                                                                                                          |
+| `-coverage <minutes>`              | Collects coverage information at this interval                                                                                                                                      |
+| `-deadlock`                        | Doesn't check for deadlocks                                                                                                                                                         |
+| `-depth <num>`                     | Sets the depth of random simulation. The default is 100                                                                                                                             |
+| `-dfid <num>`                      | Searches depth first with iterative deepening, from this depth                                                                                                                      |
+| `-difftrace`                       | Prints only the differences between successive states of a trace                                                                                                                    |
+| `-dump [<format>] <file>`          | Writes every reachable state to the file. A format that starts with `dot` writes the state graph                                                                                    |
+| `-dumpTrace <format> <file>`       | Writes the error trace in the given format. The option can repeat                                                                                                                   |
+| `-fp <N>`                          | Fingerprints states with the Nth polynomial of TLC's list                                                                                                                           |
+| `-generate`                        | Runs in generate mode. It takes the same optional parameters as `-simulate`                                                                                                         |
+| `-generateSpecTE`                  | Writes the trace exploration spec for a TypeScript file too. `nomonolith` may follow                                                                                                |
+| `-inv <expr>`                      | Checks the given TLA+ formula as an invariant                                                                                                                                       |
+| `-invlevel <n>`                    | Prints the first trace of length `n`                                                                                                                                                |
+| `-lncheck <strategy>`              | Takes `default`, `final` or `off`. `final` checks liveness only on the complete state graph. `off` never looks for a cycle                                                          |
+| `-loadTrace <format> <file>`       | Loads a trace to use as a constraint                                                                                                                                                |
+| `-maxSetSize <num>`                | Sets the size of the largest set to enumerate. The default is 1000000                                                                                                               |
+| `-messagesAsErrors <codes>`        | Treats the listed message codes as errors                                                                                                                                           |
+| `-metadir <path>`                  | Stores metadata in this directory                                                                                                                                                   |
+| `-noGenerateSpecTE`, `-noTE`       | Doesn't write the trace exploration spec of a failing TLA+ spec                                                                                                                     |
+| `-noGenerateSpecTEBin`, `-noTEBin` | Doesn't write the binary trace file                                                                                                                                                 |
+| `-nowarning`                       | Turns off all warnings                                                                                                                                                              |
+| `-postCondition <mod!oper>`        | Evaluates the operator at the end of model checking                                                                                                                                 |
+| `-recover <id>`                    | Recovers from the checkpoint with this id                                                                                                                                           |
+| `-seed <num>`                      | Sets the seed for random simulation                                                                                                                                                 |
+| `-simulate [file=X,num=Y]`         | Runs random simulation. `num` caps the number of traces. With `num`, `file` writes each trace to a file. It also takes `stats=basic`, `stats=full`, `sched=rl` and `sched=rlaction` |
+| `-suppressMessages <codes>`        | Hides the listed message codes. It can't combine with `-nowarning`                                                                                                                  |
+| `-teSpecOutDir <directory>`        | Writes the trace exploration spec to this directory                                                                                                                                 |
+| `-terse`                           | Doesn't expand values in `Print` output                                                                                                                                             |
+| `-tool`                            | Surrounds output with message codes                                                                                                                                                 |
+| `-userFile <file>`                 | Logs the spec's printed output to this file                                                                                                                                         |
+| `-view`                            | Applies the configuration's `VIEW` when printing states                                                                                                                             |
+| `-workers <count>`                 | Sets the number of worker threads. The default is 1, or up to 4 for a large TypeScript program. `auto` uses every core                                                              |
 
 The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-debugger`, `-fpbits <num>`, `-fpmem <num>`, `-gzip` and `-modelcheck`.
 
@@ -74,12 +76,13 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 | `-checkDeadlock` | Checks the model of a TypeScript file for deadlocks. Without it, a TypeScript check doesn't report one                                                                                                                           |
 | `-checkTypes`    | Checks each value against the parameter type, return type or cast that the TypeScript code writes for it, and fails where a value is outside its type. The status is 14 in an action and 10 in the check of an exported function |
 | `-frame`         | Prints a short TLA+ module named `Frame` and its configuration before the check. It lists the state variables, actions and invariants of a TypeScript file                                                                       |
+| `-github`        | Prints a GitHub Actions error annotation for each failure                                                                                                                                                                        |
 | `-strictThrows`  | Fails a TypeScript check on every value an action or check throws, with status 14. Without it, only a `TypeError`, `RangeError` or `ReferenceError` from the engine fails the run                                                |
 | `-shared`        | Checks several TypeScript files in grouped child processes. It applies with one worker and without `-inv` or `-postCondition`                                                                                                    |
 
 ## Options for `tla tlapm`
 
-`tla tlapm` takes these options of tlapm. Any other tlapm option stops the run with `tla tlapm does not support the tlapm option <option>` and exit code 1.
+`tla tlapm` takes these options of tlapm, for TLA+ modules and for TypeScript files. Any other tlapm option stops the run with `tla tlapm does not support the tlapm option <option>` and exit code 1.
 
 | Option                    | Description                                                                                                 |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -110,21 +113,21 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 
 ## Exit codes of a check
 
-| Code | Meaning                                                                       |
-| ---: | ----------------------------------------------------------------------------- |
-|    0 | The check found no error                                                      |
-|    1 | The command line is wrong, or a TypeScript script threw an uncaught exception |
-|   10 | An assumption is violated                                                     |
-|   11 | A deadlock is reached                                                         |
-|   12 | An invariant is violated                                                      |
-|   13 | A liveness or action property is violated, such as an `@always` export        |
-|   14 | An `Assert` is violated                                                       |
-|   75 | Evaluating the spec failed                                                    |
-|   76 | Evaluating a safety property failed                                           |
-|   77 | Evaluating a liveness property failed                                         |
-|  150 | The spec doesn't parse                                                        |
-|  151 | The configuration doesn't parse or can't be read                              |
-|  255 | Any other error                                                               |
+| Code | Meaning                                                                                            |
+| ---: | -------------------------------------------------------------------------------------------------- |
+|    0 | The check found no error                                                                           |
+|    1 | The command line is wrong, or a TypeScript script threw an uncaught exception                      |
+|   10 | An assumption is violated, or a function throws an engine error in a TypeScript file without state |
+|   11 | A deadlock is reached                                                                              |
+|   12 | An invariant is violated                                                                           |
+|   13 | A liveness or action property is violated, such as an `@always` export                             |
+|   14 | An `Assert` is violated                                                                            |
+|   75 | Evaluating the spec failed, or TLA-ts can't call any export of a TypeScript file                   |
+|   76 | Evaluating a safety property failed                                                                |
+|   77 | Evaluating a liveness property failed                                                              |
+|  150 | The spec doesn't parse                                                                             |
+|  151 | The configuration doesn't parse or can't be read                                                   |
+|  255 | Any other error                                                                                    |
 
 ## Exit codes of `tla tlapm`
 
@@ -138,4 +141,4 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 |   11 | With `--strict`, a proof is missing or omitted         |
 |   12 | With `--strict`, the selected lines hold no obligation |
 
-To see these options in a run, start with [Checking a TLA+ spec](/docs/checking-tla) or [Proving a TLA+ module](/docs/proving).
+To see these options in a run, start with [Checking a TLA+ spec](/docs/checking-tla) or [Proving TLA+ and TypeScript](/docs/proving).

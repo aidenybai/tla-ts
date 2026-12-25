@@ -238,6 +238,10 @@ LChosenEntries(list, F(_, _)) ==
 \* Array.prototype.concat, of an array and the lists that its arguments add: an array's elements, or
 \* the argument itself. LCopied is an argument that the new array may hold beside what holds it now.
 LCopied(v) == IF v.type = "larray" /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v ELSE LOwn(v)
+LFlat(v) ==
+  IF v.type = "larray" /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v
+  ELSE IF v.type = "lobject" /\ \A k \in DOMAIN v.vals : ~IsLComposite(v.vals[k]) THEN v
+  ELSE LOwn(v)
 LArrayElems(v) == IF v.type = "larray" THEN v.elems ELSE <<LBail>>
 LConcatPart(v) == IF v.type = "larray" THEN v.elems ELSE <<v>>
 \* PutValue of a property: an ordinary object's own data property or a new one that no prototype
@@ -303,6 +307,8 @@ LRestProperties(v, keys) ==
            kept == SelectSeq(v.keys, LAMBDA key : key \notin taken)
        IN IF \E i \in DOMAIN kept : IsLComposite(v.vals[kept[i]]) THEN LBail
           ELSE LCopyKeys([type |-> "lobject", keys |-> <<>>, vals |-> <<>>], v, kept)
+LMovedElements(v, i) ==
+  IF v.type \in {"larray", "lset"} THEN LArray(SubSeq(v.elems, i, Len(v.elems))) ELSE LBail
 LRestElements(v, i) ==
   IF v.type \notin {"larray", "lset"} THEN LBail
   ELSE LET kept == SubSeq(v.elems, i, Len(v.elems)) IN

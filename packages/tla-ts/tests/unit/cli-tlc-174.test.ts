@@ -62,6 +62,33 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
     expect(getToolSequence(result.stdout)).toEqual(getToolSequence(run([]).stdout));
   });
 
+  it.each([
+    [
+      "Continue",
+      "32 states generated, 29 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 29.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 1 and the 95th percentile is 1).\n",
+    ],
+    [
+      "ContinueSuccessors",
+      "5 states generated, 5 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 5.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 1 and the 95th percentile is 1).\n",
+    ],
+    [
+      "DoInitFunctorInvariantContinue",
+      "21 states generated, 11 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 2.\nThe average outdegree of the complete state graph is 0 (minimum is 0, the maximum 1 and the 95th percentile is 1).\n",
+    ],
+  ])("ends %s with the depth and the outdegree under -continue", (name, summary) => {
+    const result = cli.runCliWith("tlc-continue", [
+      "-cp",
+      JAR_174,
+      "tlc2.TLC",
+      "-workers",
+      "1",
+      "-continue",
+      `${name}.tla`,
+    ]);
+    expect(result.status).toBe(12);
+    expect(result.stdout).toContain(summary);
+  });
+
   it("ends a trace outside a constraint without reporting a deadlock", () => {
     const result = simulate174("tlc-174", "Bounded", "6");
     expect(result.status).toBe(0);

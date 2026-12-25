@@ -36,6 +36,7 @@ import { createProgram, getCompiledText, type Library, parseFile } from "../prog
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
+import { getReturnedMethods } from "./returned-methods";
 import {
   type ClassInstance,
   type LimitedInstance,
@@ -4937,6 +4938,37 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const returned = (options.isTypeChecked === true ? [] : called)
     .filter((definition) => !components.has(definition) && !hooks.has(definition))
     .flatMap(getReturnTerm);
+  const calledNodes = new Set<ts.Node>(callable.map((definition) => definition.node));
+  const factories = called.flatMap((definition) => {
+    const type = getReturnType(definition);
+    if (type === undefined || components.has(definition) || hooks.has(definition)) return [];
+    const returnedMethods = getReturnedMethods(
+      checker,
+      definition.body,
+      isAwaited(definition.node) ? (checker.getAwaitedType(type) ?? type) : type,
+      calledNodes,
+    );
+    return returnedMethods.length === 0 ? [] : [{ definition, methods: returnedMethods }];
+  });
+  const factoryNodes = new Set<ts.Node>(factories.map((factory) => factory.definition.node));
+  const usedNames = new Set<string>();
+  const findUses = (node: ts.Node): void => {
+    if (factoryNodes.has(node)) return;
+    if (isCallExpression(node) && isIdentifier(node.expression)) {
+      usedNames.add(node.expression.text);
+    }
+    ts.forEachChild(node, findUses);
+  };
+  if (factories.length > 0) findUses(sourceFile);
+  const unusedFactories = factories.filter(
+    (factory) =>
+      ![...(calleeNames.get(factory.definition) ?? [])].some((name) => usedNames.has(name)),
+  );
+  for (const factory of unusedFactories) {
+    notes.push(
+      `tla-ts calls ${getShownName(factory.definition)}, but not the methods of what it returns: ${factory.methods.join(", ")}`,
+    );
+  }
   const typeTermNames = typeTermBodies.map(() => names.getFresh("TypeTerm"));
   const getNamedTypeTerm = (text: string) =>
     replaceTypeTermReferences(text, (index) => typeTermNames[index]);
