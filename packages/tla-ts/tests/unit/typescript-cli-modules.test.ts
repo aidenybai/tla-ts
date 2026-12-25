@@ -2431,6 +2431,27 @@ registerHooks({
     expect(getExit(runCli(directory, ["settled.ts"]))).toEqual([0, ""]);
   });
 
+  it.each([
+    [
+      "the module's top-level await, rejected",
+      'await new Promise((_, reject) => setTimeout(() => reject("late")));\n',
+      'await new Promise((_, reject) => setTimeout(() => reject("late"))).catch(() => {});\n',
+    ],
+    [
+      "another promise, rejected",
+      'setTimeout(() => Promise.reject("late"));\nawait Promise.resolve();\n',
+      'setTimeout(() => Promise.reject("late").catch(() => {}));\nawait Promise.resolve();\n',
+    ],
+  ])("prints Node's uncaught rejection where a timer leaves %s", (_name, script, caught) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "late.ts"), script);
+    const result = runCli(directory, ["late.ts"]);
+    expect(getExit(result)).toEqual(getExit(runNode(directory, "late.ts")));
+    expect(result.status).toBe(1);
+    writeFileSync(join(directory, "caught.ts"), caught);
+    expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
+  });
+
   it("checks a recursion 1,000 calls deep as Node runs it", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
