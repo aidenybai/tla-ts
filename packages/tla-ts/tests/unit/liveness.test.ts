@@ -256,6 +256,34 @@ describe("liveness matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "a constraint",
+      "CONSTRAINT Reach\nPROPERTY Later",
+      "constraint 0, constraint 1, constraint 2, property 2, constraint 2, constraint 3, property 2, property 3, constraint 2, property 2, constraint 3, property 3, constraint 2, property 2, constraint 3, property 3, constraint 3, constraint 4, property 3, property 4, property 2, property 3, property 4",
+    ],
+    [
+      "an action constraint",
+      "ACTION_CONSTRAINT Step\nPROPERTY Later",
+      "step 0 1, step 0 2, property 2, step 1 2, step 1 3, property 2, property 3, step 1 2, property 2, step 1 3, property 3, step 1 2, property 2, step 1 3, property 3, step 2 3, step 2 4, property 3, property 4, property 2, property 3, property 4",
+    ],
+  ])(
+    "finishes each successor it generates again for a tableau node before the next, with %s that prints",
+    async (_title, config, expected) => {
+      const prints: string[] = [];
+      await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x\' \\in x + 1..x + 2\nSpec == Init /\\ [][Next]_x\nReach == PrintT(<<"constraint", x>>)\nStep == PrintT(<<"step", x, x\'>>)\nLater == [](x = 1 => <>[](x > 1 /\\ PrintT(<<"property", x>>)))\n====',
+        config: `SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\n${config}`,
+        onPrint: (text) => prints.push(text.replaceAll(/[<>",]/g, "")),
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") prints.push("checks");
+        },
+      });
+      expect(prints.slice(0, prints.indexOf("checks")).join(", ")).toBe(expected);
+    },
+  );
+
   it("follows a step from a state a VIEW merges to a state the search stores later, as TLC does", async () => {
     const result = await check({
       source: [
