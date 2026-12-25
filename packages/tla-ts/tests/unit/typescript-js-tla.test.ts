@@ -2274,13 +2274,13 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
     });
 
-    it.each(["2n ** 30n - 1n", "677900000n"])(
-      "throws at 3n ** (%s), as Node does",
-      async (power) => {
+    it.each(["3n ** (2n ** 30n - 1n)", "3n ** 677900000n", "(10n ** 20n) ** 16200000n"])(
+      "throws at %s, as Node does",
+      async (expression) => {
         const source = `
         let name = "none";
         try {
-          3n ** (${power});
+          ${expression};
         } catch (error) {
           name = error.name;
         }
@@ -2290,11 +2290,14 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       },
     );
 
-    it("stops at 3n ** 677400000n, which Node computes", async () => {
-      expect((await checkScript("3n ** 677400000n;")).message).toContain(
-        "tla-ts can't multiply two BigInts of more than 983,025 bits",
-      );
-    });
+    it.each(["3n ** 677400000n", "(10n ** 20n) ** 16100000n"])(
+      "stops at %s, whose value Node computes",
+      async (expression) => {
+        expect((await checkScript(`${expression};`)).message).toContain(
+          "tla-ts can't multiply two BigInts of more than 983,025 bits",
+        );
+      },
+    );
 
     it.each(["3n ** 1000001n", "4n ** 1000000n", "(1n << 1000000n) * (1n << 1000000n)"])(
       "stops at %s, which Node computes",
