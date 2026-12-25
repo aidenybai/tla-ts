@@ -148,21 +148,6 @@ const getTruth = (value: Value) => {
 
 const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
 
-const OBJECT_PROTO_KEYS = new Set([
-  "constructor",
-  "__defineGetter__",
-  "__defineSetter__",
-  "hasOwnProperty",
-  "__lookupGetter__",
-  "__lookupSetter__",
-  "isPrototypeOf",
-  "propertyIsEnumerable",
-  "toString",
-  "valueOf",
-  "__proto__",
-  "toLocaleString",
-]);
-
 const SMALL_INT_MIN = -16;
 const SMALL_INT_MAX = 128;
 
@@ -215,16 +200,9 @@ const isPrimitiveType = (type: string) =>
   type === "undefined" ||
   type === "null";
 
-const getProperty = (shapes: Shapes, object: Value, key: Value, nc?: NativeConstants) => {
+const getProperty = (constants: NativeConstants, object: Value, key: Value) => {
   const values = getField(object, FIELDS.vals);
-  if (!isFunctionValue(values)) return undefined;
-  const entry = getEntry(values, key);
-  if (entry !== undefined) return entry;
-  const decoded = decodeValueUnits(key);
-  if (decoded === undefined) return undefined;
-  return OBJECT_PROTO_KEYS.has(decoded)
-    ? (nc?.bailVal ?? createBail(shapes))
-    : (nc?.undefinedVal ?? shapes.type(["undefined"]));
+  return isFunctionValue(values) ? (getEntry(values, key) ?? constants.bailVal) : undefined;
 };
 
 const setProperty = (object: Value, key: Value, value: Value) =>
@@ -272,6 +250,12 @@ const getArithmetic = (shapes: Shapes, operator: Value, left: number, right: num
         ? createNegativeZero(shapes)
         : createInt(shapes, -remainder);
   }
+  if (operator === "&") return toInt(shapes, left & right);
+  if (operator === "|") return toInt(shapes, left | right);
+  if (operator === "^") return toInt(shapes, left ^ right);
+  if (operator === "<<") return toInt(shapes, left << right);
+  if (operator === ">>") return toInt(shapes, left >> right);
+  if (operator === ">>>") return toInt(shapes, left >>> right);
   return undefined;
 };
 
@@ -329,12 +313,6 @@ const createDefine =
 
 const isStringCharacter = (code: number) =>
   (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
-
-const EVAL_OPERATORS = ["PerformEval", "CreateDynamicFunction"];
-
-const throwEvalGroup = (message: string) => () => {
-  throw new TlaEvalSourceError(message, undefined);
-};
 
 const getQualifiedAnswer = (
   expression: Expression,
@@ -551,6 +529,43 @@ const decodeValueUnits = (value: Value | undefined): string | undefined => {
   return decodeCodeUnits(units);
 };
 
+const getStringText = (value: Value) =>
+  isFunctionValue(value) &&
+  getField(value, FIELDS.type) === "string" &&
+  getField(value, FIELDS.host) === undefined
+    ? decodeValueUnits(getField(value, FIELDS.value))
+    : undefined;
+
+const getDynamicFunctionKey = (kind: Value, args: Value) => {
+  const texts = getTuple(args)?.map(getStringText);
+  return texts === undefined || !texts.every((text) => text !== undefined)
+    ? undefined
+    : createRecord([
+        ["goal", kind],
+        ["params", stringToUnits(texts.slice(0, -1).join(","))],
+        ["body", stringToUnits(texts.at(-1) ?? "")],
+      ]);
+};
+
+const createEvalStubs = (
+  define: ReturnType<typeof createDefine>,
+  prefix: string,
+  spec: string,
+): Builtin[] => [
+  define(`${prefix}PerformEval`, 5, () => {
+    throw new TlaEvalSourceError(
+      `tla-ts can't run PerformEval, which ${spec} leaves out of JS.tla`,
+      undefined,
+    );
+  }),
+  define(`${prefix}CreateDynamicFunction`, 5, (args) => {
+    throw new TlaEvalSourceError(
+      `tla-ts can't run CreateDynamicFunction, which ${spec} leaves out of JS.tla`,
+      getDynamicFunctionKey(args[3], args[4]),
+    );
+  }),
+];
+
 const createJsTlaProgramOperators = (
   callReplaced: CallReplaced,
   definitionNames: readonly string[],
@@ -729,13 +744,7 @@ const createJsTlaProgramOperators = (
         callOperatorCode(target, context, sliced),
       );
     }),
-    ...EVAL_OPERATORS.map((name) =>
-      define(
-        `Stub${name}`,
-        5,
-        throwEvalGroup(`tla-ts can't run ${name}, which this program's spec leaves out of JS.tla`),
-      ),
-    ),
+    ...createEvalStubs(define, "Stub", "this program's spec"),
     define("KeyedValues", 2, (args) => {
       const keys = getTuple(args[0]);
       const values = getTuple(args[1]);
@@ -900,7 +909,8 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineValues("LGet", 2, (args) => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
-      if (type === "lobject") return getProperty(shapes, args[0], args[1], nc);
+      if (type === "lobject") return getProperty(nc, args[0], args[1]);
+      if (type === "string") return undefined;
       const key = args[1];
       let length = -1;
       if (type === "larray") {
@@ -949,9 +959,23 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       }
       if (type === "lobject" && getType(args[1]) === "string") {
         const key = getField(args[1], FIELDS.value);
-        return key === undefined ? undefined : getProperty(shapes, args[0], key, nc);
+        return key === undefined ? undefined : getProperty(nc, args[0], key);
       }
+      if (type === "lmap" && getType(args[1]) === "lkey") return undefined;
       return type === undefined || getType(args[1]) === undefined ? undefined : nc.bailVal;
+    }),
+    defineValues("LRead", 3, (args) => {
+      const type = getType(args[0]);
+      if (type === "lobject" && getType(args[1]) === "string") {
+        const values = getField(args[0], FIELDS.vals);
+        const key = getField(args[1], FIELDS.value);
+        return key !== undefined && isFunctionValue(values) ? getEntry(values, key) : undefined;
+      }
+      if (type !== "larray") return undefined;
+      const elements = getList(getField(args[0], FIELDS.elems));
+      if (elements === undefined) return undefined;
+      const int = getInt(args[1]);
+      return int === undefined ? undefined : elements[int];
     }),
     defineValues("LArith", 3, (args) => {
       const left = getInt(args[1]);
@@ -966,7 +990,10 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
       if (leftType === "number" && rightType === "number") return undefined;
-      return args[0] === "+" && leftType === "string" && rightType === "string"
+      return args[0] === "+" &&
+        (leftType === "string" || rightType === "string") &&
+        isPrimitiveType(leftType) &&
+        isPrimitiveType(rightType)
         ? undefined
         : nc.bailVal;
     }),
@@ -980,7 +1007,9 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
-      return leftType === "number" && rightType === "number" ? undefined : nc.bailVal;
+      return leftType === rightType && (leftType === "number" || leftType === "string")
+        ? undefined
+        : nc.bailVal;
     }),
     defineValues("LStrict", 2, (args) => {
       const leftType = getType(args[0]);
@@ -1084,8 +1113,21 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       }
       return shapes.array(["larray", args[0]]);
     }),
+    defineValues("LExtreme", 2, (args) => {
+      const elements = getList(args[1]);
+      if (elements === undefined || elements.length === 0) return undefined;
+      const isMinimum = args[0] === "min";
+      let extreme = isMinimum ? Infinity : -Infinity;
+      for (let index = 0; index < elements.length; index++) {
+        const int = getInt(elements[index]);
+        if (int === undefined) return undefined;
+        if (isMinimum ? int < extreme : int > extreme) extreme = int;
+      }
+      return createInt(shapes, extreme);
+    }),
     defineValues("LSlice", 3, (args) => {
       const type = getType(args[0]);
+      if (type === "string") return undefined;
       if (type !== "larray") return type === undefined ? undefined : nc.bailVal;
       const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
@@ -2675,13 +2717,7 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
       callReplaced("HeapGet", [heap, index], context),
   };
   return [
-    ...EVAL_OPERATORS.map((name) =>
-      define(
-        name,
-        5,
-        throwEvalGroup(`tla-ts can't run ${name}, which a compiled spec leaves out of JS.tla`),
-      ),
-    ),
+    ...createEvalStubs(define, "", "a compiled spec"),
     {
       kind: "Builtin",
       name: "HeapGet",

@@ -13284,6 +13284,20 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("counts an action passed as an operator's argument at the argument's expressions", async () => {
+    expect(
+      await getNextCoverageLines(
+        "LET Both(A) == A /\\ TRUE IN Both(TRUE \\/ x > 0) /\\ x' = (x + 1) % 3",
+      ),
+    ).toEqual([
+      "line 5, col 24 to line 5, col 32 of module M: 5",
+      "line 5, col 42 to line 5, col 45 of module M: 3",
+      "line 5, col 50 to line 5, col 54 of module M: 2",
+      "|line 5, col 50 to line 5, col 50 of module M: 3",
+      "line 5, col 60 to line 5, col 75 of module M: 5",
+    ]);
+  });
+
   it.each([
     [
       "a record set of two fields",
@@ -24504,6 +24518,33 @@ Next == /\\ x = 0
         "INIT Init\nNEXT Next\nINVARIANT Inv",
       );
       expect(coverage?.[0]).toEqual(lines);
+    },
+  );
+
+  it.each([
+    [
+      "a liveness check",
+      "PROPERTY Live\nCHECK_DEADLOCK FALSE",
+      "line 4, col 22 to line 4, col 34 of module M: 1:69",
+    ],
+    [
+      "the trace to a deadlock",
+      "CHECK_DEADLOCK TRUE",
+      "line 4, col 22 to line 4, col 34 of module M: 3:51",
+    ],
+    [
+      "the trace to an invariant violation",
+      "INVARIANT Inv",
+      "line 4, col 22 to line 4, col 34 of module M: 3:40",
+    ],
+  ])(
+    "charges a set that the VIEW reads each time TLC fingerprints a state in %s",
+    async (_title, config, expected) => {
+      const lines = await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1, 2}\nNext == x < 3 /\\ x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nView == <<x, {e \\in y : TRUE}>>\nInv == x < 2\nLive == []<>(x >= 0)\n====",
+        `SPECIFICATION Spec\nVIEW View\n${config}`,
+      );
+      expect(lines?.flat().find((line) => line.includes("line 4, col 22 to"))).toBe(`|${expected}`);
     },
   );
 
