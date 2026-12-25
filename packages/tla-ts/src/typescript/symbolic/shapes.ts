@@ -15,6 +15,7 @@ import {
   isUnknown,
   JsObject,
   Symbolic,
+  type Binding,
   type Member,
   type Stored,
   type SymbolicType,
@@ -153,6 +154,12 @@ const getCodes = (shape: ChoiceShape): (string | number)[] => {
     : members.map((member) => encodeText(member.text));
 };
 
+/** The objects that a step leaves in the state, by whether a later step may write into them in place. */
+export interface Held {
+  whole: (JsObject | Binding)[];
+  records: JsObject[];
+}
+
 export const createShapes = (
   heap: Heap,
   snapshots: ReturnType<typeof createSnapshots>,
@@ -190,11 +197,10 @@ export const createShapes = (
     };
   };
 
-  const settle = (stored: Stored, origin: Origin, held: JsObject[]): Stored => {
+  const settle = (stored: Stored, origin: Origin): Stored => {
     const value = heap.resolve(stored);
     if (listing.isListed(origin)) {
       const member = snapshots.copyValue(value);
-      snapshots.listObjects(value, held);
       return stored instanceof Choice && stored.member?.text === member.text
         ? stored
         : createKnownChoice(member);
@@ -208,7 +214,7 @@ export const createShapes = (
       property: entry[1],
       value:
         entry[1].kind === "data"
-          ? settle(entry[1].value, getField(origin, String(entry[0])), held)
+          ? settle(entry[1].value, getField(origin, String(entry[0])))
           : undefined,
     }));
     if (
@@ -227,6 +233,25 @@ export const createShapes = (
     }
     copy.isExtensible = value.isExtensible;
     return copy;
+  };
+
+  const listHeld = (stored: Stored, origin: Origin, held: Held) => {
+    if (stored instanceof Choice || listing.isListed(origin)) {
+      if (!(stored instanceof Choice) || stored.member !== undefined) {
+        snapshots.listObjects(stored, held.whole);
+      }
+      return;
+    }
+    if (!(stored instanceof JsObject) || heap.isOld(stored) || stored.host !== undefined) return;
+    held.records.push(stored);
+    const start = held.whole.length;
+    for (const [key, property] of stored.properties) {
+      if (property.kind === "data") {
+        listHeld(property.value, getField(origin, String(key)), held);
+      }
+    }
+    const parts = held.whole.slice(start);
+    if (new Set(parts).size < parts.length) listing.list(origin);
   };
 
   const createKnownChoice = (member: Member) => {
@@ -451,6 +476,7 @@ export const createShapes = (
   };
 
   return {
+    listHeld,
     copied,
     createKnownChoice,
     settle,

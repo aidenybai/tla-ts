@@ -16,7 +16,6 @@ import {
 
 const MOST_NESTED = 100;
 
-/** The copies of one value's parts, each at the place where the copy first meets it. */
 type Copies = Map<JsObject | Binding, { index: number; copy: JsObject | Binding }>;
 
 /** Copies values of the state whole, each with a text that no other value has. */
@@ -202,26 +201,40 @@ export const createSnapshots = (heap: Heap) => {
     return { text: copyContents(value, target, depth, copies), value: target };
   };
 
-  const listObjects = (stored: Stored, found: JsObject[]) => {
-    const reached = new Set<JsObject>();
+  const listObjects = (stored: Stored, found: (JsObject | Binding)[]) => {
+    const reached = new Set<JsObject | Binding>();
     const visit = (value: Stored) => {
       const resolved = heap.resolve(value);
       if (!(resolved instanceof JsObject) || isNamed(resolved) || reached.has(resolved)) return;
       reached.add(resolved);
-      found.push(resolved);
       visitContents(resolved);
     };
     const visitContents = (object: JsObject) => {
       for (const property of object.properties.values()) {
-        if (property.kind === "data") visit(property.value);
+        if (property.kind === "data") {
+          visit(property.value);
+        } else {
+          visit(property.get);
+          visit(property.set);
+        }
       }
       for (const [key, entry] of object.entries ?? []) {
         visit(key);
         visit(entry);
       }
+      if (object.prototype !== null) visit(object.prototype);
+      if (isNamed(object) || object.getClosure === undefined) return;
+      const closure = object.getClosure();
+      visit(closure.receiver);
+      for (const binding of closure.bindings) {
+        if (reached.has(binding)) continue;
+        reached.add(binding);
+        visit(binding.value);
+      }
     };
     if (stored instanceof JsObject && isNamed(stored)) visitContents(stored);
     else visit(stored);
+    found.push(...reached);
   };
 
   return {

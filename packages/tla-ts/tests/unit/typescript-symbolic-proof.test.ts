@@ -1239,7 +1239,7 @@ export const swap = () => {
 };
 export const isGrown = () => second.size > 0;
 `,
-      "a place of the state that takes more than 200 values, each of which the program's code needs",
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
     ],
     [
       "a write into an object that another step freezes",
@@ -1284,14 +1284,102 @@ export const isFilled = () => second.length > 0;
       "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
     ],
     [
-      "a function that a step makes in the state",
+      "a record that a step leaves in two variables, where another step writes into it",
+      `let first = { size: 0 };
+let second = { size: 0 };
+export const share = () => {
+  const made = { size: 1 };
+  first = made;
+  second = made;
+};
+export const grow = () => {
+  first.size = 2;
+};
+export const isSmall = () => second.size < 2;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "a record of the state that a step also puts into a list",
+      `let list = [{ size: 0 }];
+let box = { size: 0 };
+export const reset = () => {
+  box = { size: 0 };
+};
+export const share = () => {
+  list = [box];
+};
+export const grow = () => {
+  list[0].size = 1;
+};
+export const isEmpty = () => box.size === 0;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "a record that two variables share before a step moves it into a list",
+      `let first = { size: 0 };
+let second = { size: 0 };
+let list = [{ size: 0 }];
+export const share = () => {
+  first = { size: 1 };
+  second = first;
+};
+export const move = () => {
+  list = [first];
+  first = { size: 0 };
+};
+export const grow = () => {
+  list[0].size = 2;
+};
+export const isSmall = () => second.size < 2;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "two functions in two variables that share a local",
+      `let bump = () => 0;
+let read = () => 0;
+export const make = () => {
+  let count = 0;
+  bump = () => {
+    if (count < 2) count += 1;
+    return count;
+  };
+  read = () => count;
+};
+export const step = () => {
+  bump();
+};
+export const isEmpty = () => read() === 0;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "an object of the state that a function also reads",
+      `let box = { size: 0 };
+let read = () => 0;
+export const make = () => {
+  const made = { size: 0 };
+  box = made;
+  read = () => made.size;
+};
+export const grow = () => {
+  box.size = 1;
+};
+export const isEmpty = () => read() === 0;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "a function of the state that reads its arguments object",
       `let read = () => 0;
-export const step = (value: 1 | 2) => {
-  read = () => value;
+export const step = function () {
+  read = () => arguments.length;
 };
 export const isRead = () => read() >= 0;
 `,
-      "a function that a step makes in the state",
+      "arguments or new.target in a function that a step makes in the state",
     ],
     [
       "text that depends on a free parameter",

@@ -230,7 +230,6 @@ const getParameters = (node: FunctionLike) =>
     (parameter) => !(ts.isIdentifier(parameter.name) && parameter.name.text === "this"),
   );
 
-/** Runs a program's code over a heap, whose values may depend on the state. */
 const isPropertyName = (node: ts.Identifier) => {
   const parent = node.parent;
   return (
@@ -243,7 +242,6 @@ const isPropertyName = (node: ts.Identifier) => {
   );
 };
 
-/** Lists what a function's code can read of the scope around it. */
 const readUsage = (root: FunctionLike): Usage => {
   const names = new Set<string>();
   let hasThis = false;
@@ -266,6 +264,7 @@ const readUsage = (root: FunctionLike): Usage => {
   return { names, hasThis, hasSuper, isCallRead };
 };
 
+/** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
   const globals = realm.globals;
   const classes = new Map<JsObject, ClassParts>();
