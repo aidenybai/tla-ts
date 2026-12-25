@@ -39,17 +39,6 @@ const PATCHES: DefinitionPatch[] = [
     from: "new == IF IsNumber(v)",
     to: "new == IF IsCount(v) THEN CountMoved(v, IF isIncrement THEN 1 ELSE -1) ELSE IF IsNumber(v)",
   },
-  {
-    name: "RandomFetched",
-    from: "IsRandomValue(Val(r)) THEN",
-    to: "(IsRandomValue(Val(r)) \\/ IsCount(Val(r))) THEN",
-  },
-  {
-    name: "RandomBuiltinAllowed",
-    from: "id \\in RandomBuiltins \\/ ~(IsRandomValue(this) \\/ \\E i \\in DOMAIN args : IsRandomValue(args[i]))",
-    to: `/\\ id \\in RandomBuiltins \\/ ~(IsRandomValue(this) \\/ \\E i \\in DOMAIN args : IsRandomValue(args[i]))
-  /\\ id \\in {<<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>} \\/ ~(CountIn(<<this>>) \\/ CountIn(args))`,
-  },
 ];
 
 export const getCounterDefinitions = (

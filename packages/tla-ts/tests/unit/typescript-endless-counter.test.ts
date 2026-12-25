@@ -152,6 +152,13 @@ describe("finds the same fault as a search without a proof", () => {
 };
 `,
     ],
+    [
+      "a call that reads it only for one pair of arguments",
+      `${STORE}${ADD}export const check = (left: 0 | 1 | 2, right: 0 | 1 | 2) => {
+  if (left === 2 && right === 2 && store.count === 12) throw new Error("read");
+};
+`,
+    ],
     ["a number that a call waits for", getReader("store.count === 12")],
     [
       "a number past which an invariant is false",
@@ -483,6 +490,9 @@ const READS = [
   "new Response(null, { status: store.count + 200 }).status === 210",
   "structuredClone(store).count === 10",
   "((value: number) => { switch (value) { case 10: return true; default: return false; } })(store.count)",
+  '(Object.defineProperty(() => 0, "length", { value: store.count }).bind(null) as () => 0).length === 10',
+  '(() => { try { return Reflect.set(new Proxy(Object.freeze({ id: 10 }), { set: () => true }), "id", store.count); } catch { return false; } })()',
+  "(() => { try { return Object.create(new Proxy(Object.freeze({ id: 10 }), { get: () => store.count })).id > 0; } catch { return false; } })()",
 ];
 
 describe.each(["on", "off"] as const)(
@@ -569,6 +579,21 @@ describe.each(["on", "off"] as const)(
 };
 `;
       expect(await checkEarly(source, mode)).toMatchObject({ status: "success" });
+    });
+
+    it("where a copy counted down makes a ninth state", async () => {
+      const source = `${getKeeper("store.count")}export const lift = (by: 1 | 2 | 3 | 4 | 5 | 6) => {
+  last = store.count + by;
+};
+export const drop = () => {
+  let copy = store.count;
+  copy--;
+  last = copy;
+};
+`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+      const repeated = source.replace("copy--", "copy++");
+      expect(await checkEarly(repeated, mode)).toMatchObject({ status: "success" });
     });
 
     it("where a copy falls ever further behind", async () => {
