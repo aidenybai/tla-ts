@@ -741,6 +741,45 @@ export const isSmall = () => total < 2;
     });
   });
 
+  describe("stops comparing the types of a field that grow without end", () => {
+    const getModel = (last: number) =>
+      `export class Box<T> {\n  readonly held?: ReadonlySet<Box<Box<T>>>;\n  readonly made?: ReadonlySet<Box<() => T>>;\n  readonly kept?: ReadonlySet<Box<{ readonly item: T }>>;\n  readonly size: 0 | 1;\n  constructor(\n    size: 0 | 1,\n    held?: ReadonlySet<Box<Box<T>>>,\n    made?: ReadonlySet<Box<() => T>>,\n    kept?: ReadonlySet<Box<{ readonly item: T }>>,\n  ) {\n    this.size = size;\n    this.held = held;\n    this.made = made;\n    this.kept = kept;\n  }\n  get() {\n    return this.size;\n  }\n}\nexport const read = (box: Box<0 | 1>) => {\n  if (box.get() === ${last}) throw new Error("read");\n  return box.get();\n};\n`;
+    const NOTES = [
+      "tla-ts calls new Box without held: ReadonlySet<Box<Box<unknown>>> | undefined holds types that grow without end",
+      "tla-ts calls new Box without made: ReadonlySet<Box<() => unknown>> | undefined holds types that grow without end",
+      "tla-ts calls new Box without kept: ReadonlySet<Box<{ readonly item: unknown; }>> | undefined holds types that grow without end",
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "grow.ts"), getModel(3));
+      expect(runNode(directory, "grow.ts").status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "grow.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "grow.ts"), getModel(1));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { Box, read } from "./grow.ts"; read(new Box(1));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: read");
+      const result = runCli(directory, ["-strictThrows", "grow.ts"]);
+      expect(result.status).not.toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain('"read throws: read"');
+    });
+  });
+
   describe("stops comparing a type's values at the first member or field that TLC can't compare", () => {
     const DEPTH = 40;
     const getModel = (thrown: string) =>
@@ -1077,6 +1116,125 @@ ${Array.from(
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
       expect(result.stdout).not.toContain("lowered state");
       expect(result.stdout).not.toContain("did not specify the initial state predicate");
+    });
+  });
+
+  describe("stops where an async export that reads no state resolves to false", () => {
+    const STATE = "let count = 0;\nexport const add = () => {\n  if (count < 2) count += 1;\n};\n";
+    const STOP =
+      "tla-ts can't tell whether isOk is an invariant: it resolves to false, and only a function that returns a boolean is one";
+    const CASES = [
+      {
+        name: "resolves to false",
+        body: "(): Promise<boolean> => {\n  await null;\n  return false;\n}",
+        node: "false",
+        status: 75,
+        text: STOP,
+      },
+      {
+        name: "resolves to false at once",
+        body: "() => false",
+        node: "false",
+        status: 75,
+        text: STOP,
+      },
+      {
+        name: "resolves to true",
+        body: "() => true",
+        node: "true",
+        status: 0,
+        text: "Model checking completed. No error has been found.",
+      },
+      {
+        name: "resolves to 0",
+        body: "() => 0",
+        node: "0",
+        status: 0,
+        text: "Model checking completed. No error has been found.",
+      },
+      {
+        name: "rejects",
+        body: '(): Promise<boolean> => {\n  throw new Error("no");\n}',
+        node: "rejects no",
+        status: 0,
+        text: "isOk rejects (not a violation): no",
+      },
+      {
+        name: "never settles",
+        body: "() => new Promise<boolean>(() => {})",
+        node: "pending",
+        status: 0,
+        text: "Model checking completed. No error has been found.",
+      },
+    ];
+    const runMode = (directory: string, mode: string) =>
+      spawnSync(process.execPath, [DIST_CLI, "model.ts"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+      });
+
+    describe.each([
+      ["no state", ""],
+      ["state", STATE],
+    ])("in a module with %s", (_kind, state) => {
+      it.each(CASES)("checks one that $name", (entry) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "model.ts"),
+          `${state}export const isOk = async ${entry.body};\n`,
+        );
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); const pending = new Promise((resolve) => setImmediate(resolve, "pending")); console.log(await Promise.race([model.isOk(), pending]).catch((error) => "rejects " + error.message));`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stdout.trim()).toBe(entry.node);
+        for (const mode of ["differential", "off"]) {
+          const result = runMode(directory, mode);
+          expect(result.stdout).toContain(entry.text);
+          expect(result.status).toBe(entry.status);
+        }
+      });
+    });
+
+    it.each(["differential", "off"])(
+      "stops in a later call that resolves to false with the engine %s",
+      (mode) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "model.ts"),
+          "const make = () => {\n  let count = 0;\n  return { next: () => (count = Math.min(count + 1, 2)) };\n};\nconst counter = make();\nexport const isFirst = async () => counter.next() < 2;\n",
+        );
+        const result = runMode(directory, mode);
+        expect(result.stdout).toContain(
+          "tla-ts can't tell whether isFirst is an invariant: it resolves to false",
+        );
+        expect(result.status).toBe(75);
+      },
+    );
+
+    it.each([
+      ["before", (read: string, isOk: string) => read + isOk],
+      ["after", (read: string, isOk: string) => isOk + read],
+    ])("reports the violation of an export %s it", (_place, getSource) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        getSource(
+          "export const read = () => (undefined as any).size;\n",
+          "export const isOk = async () => false;\n",
+        ),
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(STOP);
+      expect(result.stdout).toContain("read throws: TypeError");
+      expect(result.stdout).toContain('the second argument was:\n"TypeError: ');
     });
   });
 
