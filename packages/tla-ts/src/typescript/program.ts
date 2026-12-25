@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../compile";
 import { TlaTypeScriptError } from "../errors";
-import { createJavaScriptFile, resolveModule } from "./common-js";
+import { createJavaScriptFile, getDeclaredFormat, resolveModule } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
 import { hasNonErasableSyntax } from "./spec/strip-types";
@@ -1671,12 +1671,11 @@ const hasDecorator = (node: ts.Node): boolean =>
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
   const options = getProject(path, system)?.options;
   if (options === undefined) return text;
+  const format = getDeclaredFormat(system, system.resolvePath(path));
   const isElidable =
     options.verbatimModuleSyntax !== true &&
     /\b(?:import|export)\b/.test(text) &&
-    ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
-      module: ts.ModuleKind.NodeNext,
-    }) !== ts.ModuleKind.CommonJS;
+    format !== "commonjs";
   let parsed: ts.SourceFile | undefined;
   const getParsed = () => (parsed ??= parseFile(path, text));
   const isDefiningFields =
@@ -1707,7 +1706,11 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
   ) {
     return emitInProject(
       path,
-      isWritingMetadata ? { ...options, module: getModule() } : options,
+      {
+        ...options,
+        ...(isWritingMetadata || format === undefined ? { module: getModule() } : {}),
+        ...(isWritingMetadata ? {} : { noLib: true, lib: undefined }),
+      },
       system,
     );
   }
