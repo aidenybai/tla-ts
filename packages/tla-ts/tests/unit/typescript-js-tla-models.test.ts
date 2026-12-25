@@ -310,6 +310,29 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("calls a method that the program reaches only by a computed name", () => {
+    const getSource = (table: string, limit: number) =>
+      `let total = 0;\n${table}\nexport const up = () => {\n  total = (total + 1) % 9;\n};\nexport const run = (name: "add" | "drop") => {\n  if (total > 5) table[name](3);\n};\nexport const holds = () => total < ${limit};\n`;
+
+    it.each([
+      [
+        "an object",
+        "const table = { add(by: number) { total = by * 10; }, drop(by: number) { total -= by; } };",
+      ],
+      [
+        "a class",
+        "class Table { add(by: number) { total = by * 10; } drop(by: number) { total -= by; } }\nconst table = new Table();",
+      ],
+      [
+        "an object that a function makes",
+        "const makeTable = () => ({ add: (by: number) => { total = by * 10; }, drop: (by: number) => { total -= by; } });\nconst table = makeTable();",
+      ],
+    ])("of %s", async (_name, table) => {
+      expectCounts(await checkModel(getSource(table, 31))).toEqual(["success", 17, 40]);
+      expect((await checkModel(getSource(table, 30))).status).toBe("invariant-violation");
+    });
+  });
+
   describe("checks each call of functions that only return", () => {
     const getSource = (thrown: number) =>
       `export const twice = (n: 0 | 1) => n * 2;\nexport const thrice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 3;\n};\n`;

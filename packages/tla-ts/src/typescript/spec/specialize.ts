@@ -15,6 +15,7 @@ import {
 } from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import { HOOKS } from "./library";
+import { UNNAMED_STOP } from "./stop";
 import {
   areModuleUnitsEnabled,
   type CompiledFileUnit,
@@ -1495,6 +1496,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 
 interface SpecializeOptions {
   hasFrameLocals: boolean;
+  isNamed: boolean;
   getNativePath: (path: string) => string;
 }
 
@@ -1832,7 +1834,7 @@ export const specialize = (
   const sourceRanks = fileIds
     .map((_id, index) => index)
     .toSorted((left, right) => fileIds[left] - fileIds[right]);
-  const unitsEnabled = areModuleUnitsEnabled();
+  const unitsEnabled = areModuleUnitsEnabled() && !options.isNamed;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -5103,7 +5105,8 @@ export const specialize = (
       return chain(steps, getEvaluation(functions.length > 0 ? "fs" : functionState, "bodyCtx"));
     };
     const key = getFunctionKey(node, escapingView, activeRecorder?.recordEscaping);
-    const isUnnamed = key !== undefined && getOccurrences(key) <= 1 && !internalKeys.has(key);
+    const isUnnamed =
+      !options.isNamed && key !== undefined && getOccurrences(key) <= 1 && !internalKeys.has(key);
     if (key !== undefined && activeRecorder !== undefined) {
       activeRecorder.recordOccurrence(key, isUnnamed);
     }
@@ -5212,7 +5215,7 @@ export const specialize = (
       return chain(steps, getEvaluation(functions.length === 0 ? "s" : "fs", "bodyCtx"));
     };
     const run = isUnnamed
-      ? getUnreachable("tla-ts can't call a function that its script names nowhere else")
+      ? getUnreachable(UNNAMED_STOP)
       : isFramed
         ? getFramedSteps()
         : isPlain && slotCount === 0
