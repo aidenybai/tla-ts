@@ -132,6 +132,7 @@ interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
   getLevel: (index: number) => number;
   isChargedSame?: (left: State, right: State) => boolean;
+  fingerprintView?: (state: State) => void;
   forEachActionSuccessors: (
     source: LiveSource<State>,
     onSuccessors: (successors: LiveSuccessor<State>[]) => void,
@@ -690,6 +691,7 @@ export const createLivenessChecker = (
       getFingerprint: search.getFingerprint,
       getLevel: search.getLevel,
       isChargedSame: search.isChargedSame,
+      fingerprintView: search.fingerprintView,
       forEachActionSuccessors: (source, onSuccessors) =>
         search.forEachActionSuccessors(source, onSuccessors, tracing.replay),
       getGraphState: search.getGraphState,
@@ -884,6 +886,17 @@ export const createLiveGraph = <State>(
   const isLevelRead = evaluation.isLevelRead;
   const holds = evaluation.holds;
   const setSource = evaluation.setSource;
+  // TLC's TLCStateMut#fingerPrint evaluates the VIEW each time LiveCheck and SetOfStates call it.
+  const fingerprintView = search.fingerprintView;
+  const fingerprintSuccessor = (source: LiveSource<State>, state: State) => {
+    if (fingerprintView === undefined) return;
+    setSource(source);
+    try {
+      fingerprintView(state);
+    } finally {
+      setSource(undefined);
+    }
+  };
   const positions = new Map(getLiveAtoms(solutions).map((atom, position) => [atom, position]));
   const getPosition = (atom: LiveAtom) => positions.get(atom) ?? -1;
   const holdsStep = evaluation.holdsStep;
@@ -1289,7 +1302,10 @@ export const createLiveGraph = <State>(
       const old = successorSlots;
       successorSlots = new Int32Array(2 * old.length + 1);
       for (let slot = 0; slot < old.length; slot++) {
-        if (old[slot] !== 0) insertSuccessor(successors, self, old[slot] - 1);
+        if (old[slot] === 0) continue;
+        const moved = old[slot] - 1;
+        fingerprintView?.(moved === successors.length ? self.state : successors[moved].state);
+        insertSuccessor(successors, self, moved);
       }
     }
     const storedPosition = insertSuccessor(successors, self, position);
@@ -1312,6 +1328,7 @@ export const createLiveGraph = <State>(
   const getSuccessorSet = (index: number, state: State, successors: LiveSuccessor<State>[]) => {
     const self = { index, state };
     successorSet = undefined;
+    fingerprintView?.(state);
     storeSuccessors(successors, self);
     const storedPosition = storeSuccessor(successors, self, successors.length);
     const count = distinctCount;
@@ -1479,7 +1496,7 @@ export const createLiveGraph = <State>(
       let selfPosition = -1;
       for (let position = 0; position < set.length; position++) {
         const successor = set[position];
-
+        fingerprintSuccessor(source, successor.state);
         const isDone = behavior.isDone.data[successor.index] === 1;
         for (const next of tableau.nodes[behavior.nodeTableaux.data[node]].successors) {
           if (consistency[next * set.length + position] === 0) continue;
@@ -1983,6 +2000,9 @@ export const createLiveGraph = <State>(
             } finally {
               setSource(undefined);
             }
+          }
+          if (fingerprintView) {
+            for (const successor of set) fingerprintSuccessor(source, successor.state);
           }
           addPlainState(behavior, set, actionResults, index);
           continue;

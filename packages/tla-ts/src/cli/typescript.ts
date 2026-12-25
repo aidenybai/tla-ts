@@ -76,12 +76,12 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
+  isStartLooping?: boolean;
   limitedClasses?: LimitedClasses;
   serviceVariables?: ServiceVariables;
   callLimit?: number;
 }
 
-// The escapes of a TLA+ string literal, which TLC reads and prints.
 const isNodeCharacter = (point: number) =>
   CHARACTERS.has(point) || (point > 159 && (point < 0xd800 || point > 0xdfff));
 
@@ -963,6 +963,7 @@ const tryLoadCachedEntry = async (
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
     isLowered: image.isLowered,
+    isStartLooping: image.isStartLooping,
   };
 };
 
@@ -1106,6 +1107,7 @@ const compileJsTlaEntry = async (
         specName: spec.name,
         config: spec.config,
         isLowered: model.isLowered,
+        isStartLooping: model.isStartLooping,
         hasProcessWord: spec.entryCache.hasProcessWord,
         hostProcessKey: spec.entryCache.hostProcessKey,
         navigatorKey: spec.entryCache.navigatorKey,
@@ -1136,6 +1138,7 @@ const compileJsTlaEntry = async (
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
     isLowered: !model.isScript && model.isLowered,
+    isStartLooping: !model.isScript && model.isStartLooping,
     limitedClasses: model.isScript ? undefined : model.limitedClasses,
   };
 };
