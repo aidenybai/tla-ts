@@ -1055,7 +1055,10 @@ describe("keeps the position of a call through a proxy as JS.tla does", () => {
     ["a proxy of a proxy", "new Proxy(new Proxy(fail, {}), {})();"],
     ["a new", "const Wrapped = new Proxy(Failing, {}); new Wrapped();"],
     ["a construct trap", "const Trapped = new Proxy(Failing, { construct: fail }); new Trapped();"],
-    ["super", "new (class extends new Proxy(Failing, {}) { constructor() { super(); } })();"],
+    [
+      "super",
+      "class Derived extends new Proxy(Failing, {}) { constructor() { super(); } } new Derived();",
+    ],
   ];
   for (const [name, call] of cases) {
     it(`agrees on ${name}`, async () => {
