@@ -523,10 +523,15 @@ interface PathRoot {
   depth: number;
 }
 
+interface NativeOptions {
+  isLoopNative: boolean;
+}
+
 export const getNativeFunctions = (
   file: ts.SourceFile,
   lowered: readonly string[],
   system: ProgramSystem,
+  options: NativeOptions,
 ): NativeFunctions => {
   const units = createNativeUnits(file, system);
   const mutable = new Set<string>();
@@ -1501,6 +1506,7 @@ export const getNativeFunctions = (
             };
       }
       if (method === "reduce") {
+        if (!options.isLoopNative) return undefined;
         const receiver =
           compileIterator(node.expression.expression, scope) ??
           compileBorrowed(node.expression.expression, scope);
@@ -3188,6 +3194,7 @@ export const getNativeFunctions = (
     next: Rest,
     state: FunctionState,
   ): string | undefined => {
+    if (!options.isLoopNative) return undefined;
     const operator = fresh("Loop");
     const assigned = getAssigned(node, scope);
     const mName = fresh("m");

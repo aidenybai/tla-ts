@@ -57,7 +57,7 @@ import {
   type WorkerUpdate,
   successorWorkerLauncher,
 } from "../../src/successor-workers";
-import { check } from "../../src/parallel";
+import { check, checkWithClock } from "../../src/parallel";
 import {
   getClaimWord,
   getControlLength,
@@ -1019,7 +1019,9 @@ describe("a worker's program", () => {
 const expandOnWorkerValues = async (
   getReached: (environment: Environment, next: Expression) => ReadonlySet<Definition>,
 ) => {
-  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"), {
+    isLowerable: false,
+  });
   const config = parseConfig(compiled.config);
   const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
   const written = encodeWorkerModules(compiled.preparedModules)();
@@ -1126,7 +1128,9 @@ const expandGridState = async (
     next: Expression,
   ) => ReadonlySet<Definition> = getWorkerReach,
 ) => {
-  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"), {
+    isLowerable: false,
+  });
   const config = parseConfig(compiled.config);
   const laidOut = compiled.preparedModules.find((prepared) => prepared.layout !== undefined);
   const records: (() => PlainRecord)[] = [];
@@ -1428,7 +1432,48 @@ export const isBelowCorner = () => x + y < 2 * size;
     });
   });
 
-  it("is the default only for a large program, whose workers start before its search ends", () => {
+  it.each([
+    ["never start by default where the search ends in less time than its spec took to load", 4, 0],
+    ["start by default once the search has run for as long as its spec took to load", 400, 1],
+  ])("%s", async (_title, last, launches) => {
+    let launchCount = 0;
+    let now = 0;
+    const result = await checkWithClock(
+      {
+        source: `---- MODULE Counters ----
+EXTENDS Integers, TLC
+VARIABLES x, y
+ASSUME PrintT("loading")
+Init == x = 0 /\\ y = 0
+Next == \\/ x < ${last} /\\ x' = x + 1 /\\ y' = y
+        \\/ y < 1 /\\ y' = y + 1 /\\ x' = x
+====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onPrint: () => {
+          now += 1000;
+        },
+        getWorkerProgram: encodeWorkerModules([]),
+        maxSetSize: INTERPRETED_SET_SIZE,
+        workers: 2,
+        shouldDeferWorkers: true,
+        successorWorkers: {
+          launch: () => {
+            launchCount++;
+            return undefined;
+          },
+          encodeValues: successorWorkerLauncher.encodeValues,
+        },
+      },
+      { now: () => (now += 10) },
+    );
+    expect([result.status, result.distinctStates, launchCount]).toEqual([
+      "success",
+      2 * (last + 1),
+      launches,
+    ]);
+  });
+
+  it("is the default only for a large program", () => {
     expect(checkWorkers("grid.ts", []).stdout).toContain(" with 1 worker on ");
   });
 });
