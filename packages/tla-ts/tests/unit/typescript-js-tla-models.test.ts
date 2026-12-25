@@ -1214,6 +1214,32 @@ export const isStart = () => count === 0 || mixed.size === 0 || large === 0n;
           "runs.large": '"1n"',
         });
       });
+
+      it("shows a Set's elements and a Map's keys that have one TLA+ value apart, as Node's util.inspect does", async () => {
+        mkdirSync(join(directory, "lib"), { recursive: true });
+        writeFileSync(
+          join(directory, "lib", "held.ts"),
+          "export const seen = new Set<unknown>([NaN]);\nexport const counts = new Map<unknown, number>([[NaN, 1]]);\n",
+        );
+        const result = await checkRuns(`import { counts, seen } from "../lib/held.ts";
+export const step = async () => {
+  seen.add("NaN");
+  counts.set("NaN", 2);
+};
+export const isStart = () => seen.size === 1 && counts.size === 1;
+`);
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isStart"]);
+        const last = getLast(result.trace);
+        expect([last?.["held.seen"], last?.["held.counts"]]).toEqual(
+          runScript<string[]>(`import { inspect } from "node:util";
+const runs = await import(${JSON.stringify(`${runsUrl}?apart`)});
+const held = await import(${JSON.stringify(new URL("../lib/held.ts", runsUrl).href)});
+await runs.step();
+console.log(JSON.stringify([inspect(held.seen), inspect(held.counts)]));`).map((shown) =>
+            JSON.stringify(shown),
+          ),
+        );
+      });
     });
 
     it("names the export in a stop on an invariant that writes state", async () => {
