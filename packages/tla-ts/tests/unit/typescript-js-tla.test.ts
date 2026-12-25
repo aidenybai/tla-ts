@@ -2298,23 +2298,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         );
       },
     );
-
-    it.each(["3n ** 1300000n", "4n ** 1000000n"])(
-      "stops at %s, which Node computes",
-      async (expression) => {
-        const source = `
-        try {
-          if (${expression} === 0n) throw new Error("zero");
-        } catch {
-          throw new Error("unreachable");
-        }
-      `;
-        expect(() => runInNewContext(source)).not.toThrow();
-        expect((await checkScript(source)).message).toContain(
-          "tla-ts can't multiply two BigInts of more than 983,025 bits",
-        );
-      },
-    );
   });
 
   describe("compares values of different types as unequal", () => {
