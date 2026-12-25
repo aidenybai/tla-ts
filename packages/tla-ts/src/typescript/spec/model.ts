@@ -898,7 +898,12 @@ AwaitedSettledStepOf(s, name, args) ==
 
 const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
 
-const UNSETTLED_CHECKS = String.raw`\* AssumedOf for an async function whose promise may hold a boolean, with whether that is false.
+const UNSETTLED_CHECKS = String.raw`\* AssumedOf for a function whose return type may be a boolean, with whether it returns false.
+SettledAssumedOf(s, name, args, returns) ==
+  LET r == ModelCall(s, name, args) IN
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+   returned |-> ReturnedOf(r, returns), isFalse |-> r.c.type # "throw" /\ Val(r) = False]
+\* AssumedOf for an async function whose promise may hold a boolean, with whether that is false.
 AwaitedSettledAssumedOf(s, name, args, returns) ==
   LET r == ModelCall(s, name, args) IN
   [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
@@ -908,6 +913,12 @@ AwaitedFaultStepOf(s, name, args, documented) ==
   UNION {LET r == NotExited(x) IN
          IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
          ELSE IF r.c.type # "throw" /\ IsFulfilledFalse(r) THEN Assert(FALSE, AwaitedText(name))
+         ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}
+\* FaultStepOf for a function whose return type may be a boolean, which stops where it returns false too.
+SettledFaultStepOf(s, name, args, documented) ==
+  UNION {LET r == NotExited(x) IN
+         IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
+         ELSE IF r.c.type # "throw" /\ Val(r) = False THEN Assert(FALSE, UnsettledText(name))
          ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
 
 type CheckKind =
@@ -921,11 +932,15 @@ type CheckKind =
   | "AwaitedSettledOf"
   | "AwaitedSettledStepOf"
   | "AwaitedFaultStepOf"
+  | "SettledFaultStepOf"
   | "AssumedOf"
+  | "SettledAssumedOf"
   | "AwaitedSettledAssumedOf";
 
 const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
   const changed = String.raw`IF ~n.w THEN {} ELSE IF n.m = a[1] THEN ${operator}(a) ELSE {n.m}`;
+  const getAssumed = (isFalse: string) =>
+    String.raw`IF n.w /\ n.m = a[1] THEN ${operator}(a) ELSE [thrown |-> <<>>, changed |-> n.w, returned |-> ""${isFalse}]`;
   const settled = (rest: string) =>
     `IF n.v = False THEN Assert(FALSE, UnsettledText(${name})) ELSE ${rest}`;
   const outcomes: Record<CheckKind, string> = {
@@ -939,7 +954,9 @@ const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
     AwaitedSettledOf: `${operator}(a)`,
     AwaitedSettledStepOf: `${operator}(a)`,
     AwaitedFaultStepOf: `${operator}(a)`,
-    AssumedOf: String.raw`IF n.w /\ n.m = a[1] THEN ${operator}(a) ELSE [thrown |-> <<>>, changed |-> n.w, returned |-> ""]`,
+    SettledFaultStepOf: settled(changed),
+    AssumedOf: getAssumed(""),
+    SettledAssumedOf: getAssumed(", isFalse |-> n.v = False"),
     AwaitedSettledAssumedOf: `${operator}(a)`,
   };
   return outcomes[kind];
@@ -2751,10 +2768,15 @@ const planModel = (
       !guardChoices.get(name)?.has(last)
         ? `${kind}${converter}`
         : undefined;
+    const isAssumed =
+      kind === "AssumedOf" || kind === "SettledAssumedOf" || kind === "AwaitedSettledAssumedOf";
     const documented =
-      kind === "FaultStepOf" || kind === "FaultReturnsOf" || kind === "AwaitedFaultStepOf"
+      kind === "FaultStepOf" ||
+      kind === "FaultReturnsOf" ||
+      kind === "AwaitedFaultStepOf" ||
+      kind === "SettledFaultStepOf"
         ? `, ${getDocumented(name)}`
-        : kind === "AssumedOf" || kind === "AwaitedSettledAssumedOf"
+        : isAssumed
           ? `, ${getReturns(name)}`
           : "";
     const start = `StepStart(${getState("a[1]")})`;
@@ -2773,7 +2795,7 @@ const planModel = (
         : define(
             "NativeCheck",
             (operatorName) =>
-              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail"${kind === "AssumedOf" && today.returns.has(name) ? ` \\/ ~(LIsPrimitive(n.v) /\\ IsOfType(a[1], n.v, ${getReturns(name)}))` : ""} THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name), operator)}`,
+              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail"${isAssumed && today.returns.has(name) ? ` \\/ ~(LIsPrimitive(n.v) /\\ IsOfType(a[1], n.v, ${getReturns(name)}))` : ""} THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name), operator)}`,
           );
     return (state: string, values: string[]) =>
       `ApplyTo(${checked}, <<${[state, ...values].join(", ")}>>)`;
@@ -2894,7 +2916,8 @@ const planModel = (
       | "FaultStepOf"
       | "SettledStepOf"
       | "AwaitedSettledStepOf"
-      | "AwaitedFaultStepOf",
+      | "AwaitedFaultStepOf"
+      | "SettledFaultStepOf",
     bounds: Bound[],
     isSkippable: boolean,
   ): Expression => {
@@ -3067,9 +3090,11 @@ const planModel = (
     }
     const check = defineCheck(
       name,
-      today.unsettled.has(name) && today.awaited.has(name)
-        ? "AwaitedSettledAssumedOf"
-        : "AssumedOf",
+      !today.unsettled.has(name)
+        ? "AssumedOf"
+        : today.awaited.has(name)
+          ? "AwaitedSettledAssumedOf"
+          : "SettledAssumedOf",
       bounds,
     );
     if (bounds.length === 0) return defineTable("{<<>>}", check(started, []));
@@ -3145,9 +3170,10 @@ const planModel = (
         returns === undefined
           ? ""
           : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} ${isAwaited ? "resolves to" : "returns"} `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
-      const isSettled = today.unsettled.has(name) && isAwaited;
+      const isSettled = today.unsettled.has(name);
+      const settledText = `${isAwaited ? "AwaitedText" : "UnsettledText"}(${getBinding(name)})`;
       const settled = isSettled
-        ? `\n     ELSE IF \\E v \\in DOMAIN ${calls} : ${calls}[v].isFalse THEN LET m == AwaitedText(${getBinding(name)})\n                         IN <<m, FALSE, <<>>, m>>`
+        ? `\n     ELSE IF \\E v \\in DOMAIN ${calls} : ${calls}[v].isFalse THEN LET m == ${settledText}\n                         IN <<m, FALSE, <<>>, m>>`
         : "";
       const outcome = define(
         "Thrown",
@@ -3164,8 +3190,12 @@ const planModel = (
             name,
             isSettled
               ? isStrict
-                ? "AwaitedSettledStepOf"
-                : "AwaitedFaultStepOf"
+                ? isAwaited
+                  ? "AwaitedSettledStepOf"
+                  : "SettledStepOf"
+                : isAwaited
+                  ? "AwaitedFaultStepOf"
+                  : "SettledFaultStepOf"
               : isStrict
                 ? "CheckStepOf"
                 : "FaultStepOf",
@@ -3184,7 +3214,7 @@ const planModel = (
       if (isSettled) {
         const report = `ts[${exportTables.reports.length}]`;
         stops.push(
-          `(${report} = <<>> \\/ ${report}[1] # AwaitedText(${getBinding(name)}) \\/ Assert(FALSE, ${report}[1]))`,
+          `(${report} = <<>> \\/ ${report}[1] # ${settledText} \\/ Assert(FALSE, ${report}[1]))`,
         );
       }
     }
