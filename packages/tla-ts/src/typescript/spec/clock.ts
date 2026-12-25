@@ -444,39 +444,29 @@ export const getClockDefinitions = (
   ];
 };
 
-const getClockForks = (
-  name: string,
-  run: string,
-  end: string,
-) => String.raw`RECURSIVE ${name}ForksFrom(_, _, _, _)
-${name}ForksFrom(call, s, left, runs) ==
-  IF left = {} THEN runs ELSE
-  LET forced == CHOOSE forced \in left : TRUE
-      t == [s EXCEPT !.time.forced = forced, !.time.taken = <<>>]
+export const getClockRuns = (run: string, end = "r") => String.raw`RECURSIVE ClockForks(_, _, _)
+ClockForks(call, s, forced) ==
+  LET t == [s EXCEPT !.time.forced = forced, !.time.taken = <<>>]
       r == ${run}
       taken == r.s.time.taken
-      others == UNION {{[i \in 1..(j - 1) |-> taken[i].choice] \o <<b>> : b \in 2..taken[j].count} : j \in (Len(forced) + 1)..Len(taken)}
-  IN ${name}ForksFrom(call, s, (left \ {forced}) \cup others, Append(runs, [r EXCEPT !.s.time.forced = s.time.forced]))
-${name}RunEnd(r) == ${end}
-${name}HasTwin(runs, ends, x, j, b) ==
-  LET taken == runs[x].s.time.taken IN
-  \E y \in DOMAIN ends : LET other == runs[y].s.time.taken IN
-    /\ Len(other) = Len(taken)
-    /\ other[j].choice = b
-    /\ \A i \in DOMAIN taken : (i = j \/ other[i] = taken[i])
-    /\ ends[y] = ends[x]
-${name}Forks(call, s) ==
-  LET runs == ${name}ForksFrom(call, s, {<<>>}, <<>>)
-      blind == {x \in DOMAIN runs : \E j \in DOMAIN runs[x].s.time.taken : runs[x].s.time.taken[j].isBlind}
-      ends == [x \in blind |-> ${name}RunEnd([runs[x] EXCEPT !.s.time.taken = <<>>])]
-      unmatched == UNION {{runs[x].s.time.taken[j].fact : j \in {i \in DOMAIN runs[x].s.time.taken :
-                            runs[x].s.time.taken[i].isBlind /\ \E b \in 1..runs[x].s.time.taken[i].count : ~${name}HasTwin(runs, ends, x, i, b)}} :
-                          x \in blind}
+  IN {[r EXCEPT !.s.time.forced = s.time.forced]}
+     \cup UNION {UNION {ClockForks(call, s, [i \in 1..(j - 1) |-> taken[i].choice] \o <<b>>) : b \in 2..taken[j].count} :
+                 j \in (Len(forced) + 1)..Len(taken)}
+ClockRunEnd(r) == ${end}
+ClockHasTwin(runs, ends, r, j, b) ==
+  \E w \in runs : /\ Len(w.s.time.taken) = Len(r.s.time.taken)
+                 /\ w.s.time.taken[j].choice = b
+                 /\ \A i \in DOMAIN r.s.time.taken : (i = j \/ w.s.time.taken[i] = r.s.time.taken[i])
+                 /\ ends[w] = ends[r]
+ClockRuns(call, s) ==
+  LET runs == ClockForks(call, s, <<>>)
+      blind == {r \in runs : \E j \in DOMAIN r.s.time.taken : r.s.time.taken[j].isBlind}
+      ends == [r \in blind |-> ClockRunEnd([r EXCEPT !.s.time.taken = <<>>])]
+      unmatched == UNION {{r.s.time.taken[j].fact : j \in {i \in DOMAIN r.s.time.taken :
+                            r.s.time.taken[i].isBlind /\ \E b \in 1..r.s.time.taken[i].count : ~ClockHasTwin(blind, ends, r, i, b)}} :
+                          r \in blind}
   IN IF unmatched = {} THEN runs
      ELSE IF \E fact \in unmatched : "k" \in DOMAIN fact THEN ClockOffGridStop ELSE ClockBlindStop`;
-
-export const getClockRuns = (run: string, end = "r") =>
-  `${getClockForks("Clock", run, end)}\nClockRuns(call, s) == Range(ClockForks(call, s))`;
 
 const STEP_END =
   "CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])";
@@ -513,7 +503,32 @@ LoadIsPaused(s) ==
   /\ ~IsAbrupt(UnhandledRejection(s))
 RECURSIVE LoadFrom(_)
 LoadFrom(load) == IF "frames" \notin DOMAIN load \/ LoadIsPaused(load.s) THEN load ELSE LoadFrom(LoadStep(load))
-${getClockForks("Load", "LoadFrom([call EXCEPT !.s = t])", CLOCK_RUN_END)}
+RECURSIVE LoadForksFrom(_, _, _, _)
+LoadForksFrom(call, s, left, runs) ==
+  IF left = {} THEN runs ELSE
+  LET forced == CHOOSE forced \in left : TRUE
+      t == [s EXCEPT !.time.forced = forced, !.time.taken = <<>>]
+      r == LoadFrom([call EXCEPT !.s = t])
+      taken == r.s.time.taken
+      others == UNION {{[i \in 1..(j - 1) |-> taken[i].choice] \o <<b>> : b \in 2..taken[j].count} : j \in (Len(forced) + 1)..Len(taken)}
+  IN LoadForksFrom(call, s, (left \ {forced}) \cup others, Append(runs, [r EXCEPT !.s.time.forced = s.time.forced]))
+LoadRunEnd(r) == ${CLOCK_RUN_END}
+LoadHasTwin(runs, ends, x, j, b) ==
+  LET taken == runs[x].s.time.taken IN
+  \E y \in DOMAIN ends : LET other == runs[y].s.time.taken IN
+    /\ Len(other) = Len(taken)
+    /\ other[j].choice = b
+    /\ \A i \in DOMAIN taken : (i = j \/ other[i] = taken[i])
+    /\ ends[y] = ends[x]
+LoadForks(call, s) ==
+  LET runs == LoadForksFrom(call, s, {<<>>}, <<>>)
+      blind == {x \in DOMAIN runs : \E j \in DOMAIN runs[x].s.time.taken : runs[x].s.time.taken[j].isBlind}
+      ends == [x \in blind |-> LoadRunEnd([runs[x] EXCEPT !.s.time.taken = <<>>])]
+      unmatched == UNION {{runs[x].s.time.taken[j].fact : j \in {i \in DOMAIN runs[x].s.time.taken :
+                            runs[x].s.time.taken[i].isBlind /\ \E b \in 1..runs[x].s.time.taken[i].count : ~LoadHasTwin(runs, ends, x, i, b)}} :
+                          x \in blind}
+  IN IF unmatched = {} THEN runs
+     ELSE IF \E fact \in unmatched : "k" \in DOMAIN fact THEN ClockOffGridStop ELSE ClockBlindStop
 RECURSIVE LoadMerge(_, _)
 LoadMerge(found, runs) ==
   IF runs = <<>> THEN found ELSE
