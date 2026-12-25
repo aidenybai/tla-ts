@@ -10181,7 +10181,7 @@ export const grow = (size: number) => add(size, STEP);
         "changes an object",
         "const total = { calls: 0 };\nexport const grow = (size: number) => {\n  total.calls += 1;\n  return size + total.calls;\n};\n",
       ],
-    ])("runs the function on JS.tla where its module %s", async (_title, declaration) => {
+    ])("runs the function on JS.tla where its module %s", async (_title, library) => {
       write("reached.ts", library);
       const path = write("reached-model.ts", source("reached.ts"));
       const result = await checkModel(source("reached.ts"), path);
@@ -10202,7 +10202,7 @@ export const grow = (size: number) => add(size, STEP);
         "changes a variable as it loads",
         "let base = 1;\nbase += 2;\nexport const grow = (size: number) => size + base;\n",
       ],
-    ])("runs only the step on JS.tla where its module %s", async (_title, declaration) => {
+    ])("runs only the step on JS.tla where its module %s", async (_title, library) => {
       write("kept.ts", library);
       const text = source("kept.ts");
       const result = await checkModel(text, write("kept-model.ts", text));
