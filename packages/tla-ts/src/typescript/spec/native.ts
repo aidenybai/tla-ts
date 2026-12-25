@@ -2317,10 +2317,11 @@ export const getNativeFunctions = (
 
   const getCalledPath = (node: ts.CallExpression, scope: Scope): PropertyPath | undefined => {
     const functionNode = getCalleeNode(node.expression, scope);
-    const locator = functionNode && getLocator(functionNode);
-    if (locator === undefined || node.arguments.length > functionNode.parameters.length) {
+    if (functionNode === undefined || node.arguments.length > functionNode.parameters.length) {
       return undefined;
     }
+    const locator = getLocator(functionNode);
+    if (locator === undefined) return undefined;
     const args: string[] = [];
     for (const index of functionNode.parameters.keys()) {
       const argument = node.arguments[index];
