@@ -5103,7 +5103,7 @@ export const small = () => count < 2;
       ["findIndex that counts from one", "LBail ELSE IntV(i - 1)", "LBail ELSE IntV(i)"],
       [
         "a read that misses an inherited method",
-        "ELSE IF i.value \\in inherited THEN LBail",
+        "ELSE IF k \\in inherited THEN LBail",
         "ELSE IF FALSE THEN LBail",
       ],
       ["strings compared backwards", "LexLess(a.value, b.value)", "LexLess(b.value, a.value)"],
@@ -7119,7 +7119,7 @@ export const small = () => count < 2;
 
     it("tells an own property that another key gives", async () => {
       const result = await checkModel(SETTINGS, "spec.ts", "native", [
-        "THEN Bool(k.value \\in DOMAIN o.vals)",
+        "THEN Bool(LPropertyKey(k).value \\in DOMAIN o.vals)",
         "THEN Bool(o.keys # <<>>)",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
