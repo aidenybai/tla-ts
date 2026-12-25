@@ -1190,6 +1190,10 @@ describe("run a program on the files that a host passes, as Node runs it on them
         "const out: unknown[] = [];\nwhile (true) out.push({});\nexport {};\n",
       ],
       [
+        "runs in a block at the top level of a module",
+        "{\n  const out: unknown[] = [];\n  while (true) out.push({});\n}\nexport {};\n",
+      ],
+      [
         "runs where a shared buffer exists",
         "const buffer = new SharedArrayBuffer(4);\nconst fill = () => {\n  const out: unknown[] = [];\n  while (true) out.push({});\n};\nfill();\nbuffer.slice(0);\n",
       ],
