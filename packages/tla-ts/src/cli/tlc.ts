@@ -301,6 +301,9 @@ interface LimitedRun {
   states: number;
 }
 
+const isHeldToProgress = (compiled: CompiledInput | undefined) =>
+  compiled?.isLowered === true && compiled.isStartLooping !== true;
+
 const checkSpec = async (
   specPath: string,
   args: SeededArguments,
@@ -669,7 +672,7 @@ const checkSpec = async (
           if (
             held !== undefined &&
             progress.kind ===
-              (compiled?.isLowered === true || limited !== undefined
+              (isHeldToProgress(compiled) || limited !== undefined
                 ? "progress"
                 : "initial-states-started")
           ) {
@@ -1079,7 +1082,7 @@ export const checkSpecs = async (
               : undefined;
             if (
               held !== undefined &&
-              compiled?.isLowered !== true &&
+              !isHeldToProgress(compiled) &&
               compiled?.limitedClasses === undefined &&
               (groupPaths.length > 1 || (compiled?.exportTables?.size ?? 0) === 0)
             ) {
