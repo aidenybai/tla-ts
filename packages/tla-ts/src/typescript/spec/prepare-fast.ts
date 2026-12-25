@@ -19,13 +19,13 @@ import {
 import { createModuleView, LAZY_LEVELS } from "../../module-view";
 import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
+import { isOwnThread } from "./host-builtins";
 import {
   getOwnGlobals,
   getRuntimeRealmKey,
   hasNodeFlags,
   type HostGlobal,
   type HostRealm,
-  isOwnThread,
   readNewGlobals,
   type RealmQuery,
   recordHostRealm,

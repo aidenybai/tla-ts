@@ -199,18 +199,16 @@ const UNREAD_GLOBAL = "localStorage";
 
 const COMMON_JS_NAMES = ["exports", "require", "module", "__filename", "__dirname"];
 
-const getThreadData = (key: string): unknown =>
-  Reflect.get(Object(process.getBuiltinModule("node:worker_threads").workerData), key);
-
 export const hasNodeFlags = () =>
   Boolean(process.env.NODE_OPTIONS) ||
   process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument));
 
-export const isOwnThread = () => getThreadData("isOwnThread") === true;
-
 export const getOwnGlobals = (): HostGlobal[] => {
   // A Node worker lists the globals V8 adds behind flags, such as WebAssembly, before Node's own.
-  const mainGlobals = getThreadData("mainGlobals");
+  const mainGlobals: unknown = Reflect.get(
+    Object(process.getBuiltinModule("node:worker_threads").workerData),
+    "mainGlobals",
+  );
   const names: string[] = Array.isArray(mainGlobals)
     ? mainGlobals
     : Object.getOwnPropertyNames(globalThis);
@@ -352,7 +350,7 @@ export const recordHostRealm = (
   query: RealmQuery,
   globals: readonly HostGlobal[] = getOwnGlobals(),
 ): HostRealm => {
-  const scriptGlobal: object = HOST_BUILTINS;
+  const scriptGlobal: object = process.getBuiltinModule("node:vm").runInNewContext("globalThis");
   const getHostObject = (owner: string): object | undefined => {
     if (owner === "GlobalObject") return scriptGlobal;
     const isPrototype = owner.endsWith("Prototype");

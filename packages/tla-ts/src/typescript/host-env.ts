@@ -1,5 +1,5 @@
 import { listProcessKeys } from "../worker";
-import { HOST_BUILTINS } from "./spec/host-builtins";
+import { HOST_BUILTINS, isOwnThread } from "./spec/host-builtins";
 import { foldNames } from "./spec/library";
 import { getUnitsOf } from "./spec/units";
 
@@ -85,11 +85,18 @@ const getNavigatorPlatform = (arch: string, platform: string) => {
   return `${system.name} ${arch === "ia32" || arch === "x64" ? system[arch] : arch}`;
 };
 
-export const getLiveHostNavigator = (): HostNavigator => ({
-  userAgent: `Node.js/${process.versions.node.split(".")[0]}`,
-  platform: getNavigatorPlatform(process.arch, process.platform),
-  language: new HOST_BUILTINS.Intl.Collator().resolvedOptions().locale,
-});
+export const getLiveHostNavigator = (): HostNavigator =>
+  isOwnThread()
+    ? {
+        userAgent: navigator.userAgent,
+        platform: navigator.platform,
+        language: navigator.language,
+      }
+    : {
+        userAgent: `Node.js/${process.versions.node.split(".")[0]}`,
+        platform: getNavigatorPlatform(process.arch, process.platform),
+        language: new HOST_BUILTINS.Intl.Collator().resolvedOptions().locale,
+      };
 
 export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: string): string => {
   if (host === undefined) return "none";

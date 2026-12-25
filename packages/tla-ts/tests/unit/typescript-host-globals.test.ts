@@ -86,18 +86,30 @@ describe("checks a program on Node's own globals", () => {
     });
   });
 
-  it("reads a global that a file in Node's options replaces", () => {
-    writeFileSync(join(directory, "replace.cjs"), `globalThis.fetch = undefined;`);
+  it("follows what a file in Node's options changes", () => {
     writeFileSync(
-      join(directory, "fetch.ts"),
-      `export const isAbsent = () => typeof fetch === "undefined";\n`,
+      join(directory, "options.cjs"),
+      `globalThis.fetch = undefined;
+Date.parse = () => 7;
+Object.defineProperty(globalThis, "navigator", { value: { userAgent: "own", platform: "", language: "de" } });`,
     );
-    const options = ["--require", "./replace.cjs"];
-    expect(runNode([...options, "-p", "typeof fetch"]).stdout).toBe("undefined\n");
-    const checked = runNode([...options, "built/dist/cli.js", "-noTE", "fetch.ts"]);
+    const facts = `[typeof fetch, Date.parse("1970"), navigator.userAgent].join()`;
+    const options = ["--require", "./options.cjs"];
+    const changed = runNode([...options, "-p", facts]).stdout.trim();
+    expect(changed).toBe("undefined,7,own");
+    writeFileSync(
+      join(directory, "options.ts"),
+      `export const isAsNode = () => ${facts} === ${JSON.stringify(changed)};\n`,
+    );
+    const checked = runNode([...options, "built/dist/cli.js", "-noTE", "options.ts"]);
     expect(checked.status, checked.stdout + checked.stderr).toBe(0);
-    const replaced = seen.replace("function,", "undefined,");
-    const called = run("", replaced, { NODE_OPTIONS: options.join(" ") });
+  });
+
+  it("reads a global that a file in Node's options replaces, from the code that calls tla-ts", () => {
+    writeFileSync(join(directory, "replace.cjs"), `globalThis.fetch = undefined;`);
+    const called = run("", seen.replace("function,", "undefined,"), {
+      NODE_OPTIONS: "--require=./replace.cjs",
+    });
     expect(called.stdout, called.stderr).toBe("success");
   });
 
