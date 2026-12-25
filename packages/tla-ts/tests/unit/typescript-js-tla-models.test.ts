@@ -6512,6 +6512,81 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs a function's loops on plain integers, as JS.tla does", () => {
+    const source = `
+      const LIMIT = 9;
+      let out: (number | boolean)[] = [];
+
+      const spin = (seed: number, rounds: number) => {
+        let total = 0;
+        for (let round = 0; round < rounds; round++) total = (total * 31 + seed + round) % 1009;
+        return total;
+      };
+      const weigh = (rows: number, step: number) => {
+        let total = 1;
+        for (let row = 0; row < rows; row++) {
+          if (row === 2) continue;
+          for (let column = row; column < LIMIT; column += 2) {
+            if (total > 200) break;
+            const cost = row * column;
+            if (cost % 3 === 0) total += cost;
+            else if (cost > 10) {
+              total -= step;
+              total *= 2;
+            } else total++;
+          }
+          total += row;
+        }
+        return total;
+      };
+      const isReached = (from: number, to: number) => {
+        let at = from;
+        let isLow = true;
+        do {
+          at += 3;
+          if (at === to) return true;
+          isLow = at < to;
+        } while (isLow);
+        return isLow;
+      };
+      const halve = (value: number) => {
+        let steps = 0;
+        let rest = value;
+        while (rest > 1) {
+          rest = Math.floor(rest / 2);
+          steps += 1;
+        }
+        return steps - rest;
+      };
+
+      export const run = (seed: -1 | 0 | 2 | 40 | 1073741823) => {
+        out = [
+          spin(seed, 5), spin(3, seed % 50), spin(2, 1500), weigh(4, seed), weigh(LIMIT, 7),
+          isReached(seed, 11), isReached(1, seed % 100), halve(seed),
+        ];
+      };
+      export const isHeld = () => out.length === 0 || out[2] === spin(2, 1500);
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expect(counts).toEqual(["success", 6, 31]);
+      const result = await checkModel(source, "spec.ts");
+      expectCounts(result).toEqual(counts);
+      expect(result.code?.match(/^RECURSIVE nvPlainLoop/gm)).toHaveLength(5);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+    });
+
+    it.each([
+      ["steps a loop the wrong way", ["PlainAdd(", "PlainSub("]],
+      ["leaves a loop a turn late", ["PlainLt(", "PlainLe("]],
+    ] as const)("tells a plain form that %s", async (_rule, mutation) => {
+      const result = await checkModel(source, "spec.ts", "native", [...mutation]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
   describe("passes the fields of an object literal to a function that only reads them", () => {
     const source = `
       type Slot = 0 | 1 | 2;
@@ -8541,6 +8616,18 @@ PoolCallbacks(c, F(_, _)) ==
   /\ LSome(c, F) = PlainLSome(c, F)
   /\ LMap(c, F) = PlainLMap(c, F)
   /\ LFilter(c, F) = PlainLFilter(c, F)
+PoolInts == {-IntLimit, 1 - IntLimit, -32768, -32767, -7, -1, 0, 1, 2, 7, 32767, 32768, IntLimit - 1}
+ASSUME \A a \in PoolInts, b \in PoolInts :
+  /\ PlainAdd(a, b) = PlainPlainAdd(a, b)
+  /\ PlainSub(a, b) = PlainPlainSub(a, b)
+  /\ PlainMul(a, b) = PlainPlainMul(a, b)
+  /\ PlainMod(a, b) = PlainPlainMod(a, b)
+  /\ PlainFloorDiv(a, b) = PlainPlainFloorDiv(a, b)
+  /\ PlainEqual(a, b) = PlainPlainEqual(a, b)
+  /\ PlainLt(a, b) = PlainPlainLt(a, b)
+  /\ PlainLe(a, b) = PlainPlainLe(a, b)
+  /\ PlainGt(a, b) = PlainPlainGt(a, b)
+  /\ PlainGe(a, b) = PlainPlainGe(a, b)
 ASSUME \A v \in Pool :
   /\ IsLComposite(v) = PlainIsLComposite(v)
   /\ LIsPrimitive(v) = PlainLIsPrimitive(v)
