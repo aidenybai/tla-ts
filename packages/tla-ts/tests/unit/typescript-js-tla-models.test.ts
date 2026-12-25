@@ -1191,6 +1191,43 @@ export const isEmpty = () => count === 0;
         expect(Object.keys(getLast(result.trace) ?? {})).not.toContain("../lib/runs.limit");
       });
 
+      it("shows the fields of a constant instance of the service's own class, as in Node", async () => {
+        mkdirSync(join(directory, "lib"), { recursive: true });
+        writeFileSync(
+          join(directory, "lib", "box.ts"),
+          "export class Box {\n  count = 0;\n  items: number[] = [];\n  add(item: number) {\n    this.count += item;\n    this.items.push(item);\n  }\n}\n",
+        );
+        const result = await checkRuns(`import { Box } from "../lib/box.ts";
+const box = new Box();
+const started = new Date(0);
+export const add = async () => {
+  if (box.count < 4) box.add(2);
+};
+export const isSmall = () => box.count < 4 && started.getTime() === 0;
+export const getFields = () => JSON.stringify({ count: box.count, items: box.items });
+`);
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isSmall"]);
+        expect(result.trace?.map((state) => state["runs.box"])).toEqual([
+          "[count |-> 0, items |-> <<>>]",
+          "[count |-> 2, items |-> <<2>>]",
+          "[count |-> 4, items |-> <<2, 2>>]",
+        ]);
+        expect(Object.keys(getLast(result.trace) ?? {})).not.toContain("runs.started");
+        expect(
+          runScript<string[]>(`const runs = await import(${JSON.stringify(`${runsUrl}?box`)});
+const fields = [runs.getFields()];
+for (let index = 0; index < 2; index++) {
+  await runs.add();
+  fields.push(runs.getFields());
+}
+console.log(JSON.stringify(fields));`).map((fields): unknown => JSON.parse(fields)),
+        ).toEqual([
+          { count: 0, items: [] },
+          { count: 2, items: [2] },
+          { count: 4, items: [2, 2] },
+        ]);
+      });
+
       it("shows a value that TLA+ can't hold as Node's util.inspect does", async () => {
         const result = await checkRuns(`let count = 0;
 const cyclic: { self?: unknown } = {};
