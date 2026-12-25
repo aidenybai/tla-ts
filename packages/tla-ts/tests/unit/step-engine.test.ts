@@ -4084,11 +4084,29 @@ export const raise = () => {
     expect(getCrossed(native, ["BinaryRightThen"])).toHaveLength(crossed);
   });
 
-  it.each([
-    ["3n ** 355000001n", "tla-ts can't multiply two BigInts of more than 983,025 bits"],
-    ["3n ** (10n ** 30n)", "RangeError"],
-  ])("leaves %s to JS.tla", async (expression, message) => {
-    expect((await checkModel(getSource(expression, "0n"), "on")).message).toContain(message);
+  it("stops at the first power of 3n over that limit", async () => {
+    const native = await checkModel(getSource("3n ** 355000001n", "0n"), "on");
+    expect(native.message).toContain("tla-ts can't multiply two BigInts of more than 983,025 bits");
+  });
+
+  it("throws Node's RangeError for a huge exponent", async () => {
+    const source = `
+export const raise = () => {
+  try {
+    return String(3n ** (10n ** 30n));
+  } catch (error) {
+    const name = (error as Error).name;
+    if (name !== "RangeError") throw new Error("wrong: " + name);
+    return name;
+  }
+};
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["BinaryRightThen"])).toHaveLength(1);
+    expect(
+      (await checkModel(source.replace('!== "RangeError"', '!== "TypeError"'), "on")).message,
+    ).toContain("wrong: RangeError");
   });
 
   it.each(["4n ** 1000001n", "3n ** 1300000n"])("stops at %s in JS.tla", async (expression) => {
