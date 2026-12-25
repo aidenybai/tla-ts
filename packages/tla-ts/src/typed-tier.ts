@@ -154,6 +154,8 @@ import {
   type Value,
   isCartesianProduct,
   type IntervalValue,
+  isNormalizedSet,
+  setNormalized,
 } from "./values";
 
 configureTypedTierRuntime({
@@ -11271,14 +11273,31 @@ const getRankOrder = (ranks: Int32Array) => {
   return order;
 };
 
+const getUnsortedSets = (value: Value): SetValue[] =>
+  typeof value === "object" && value.kind === "Set" && !isNormalizedSet(value)
+    ? [value, ...value.elements.flatMap(getUnsortedSets)]
+    : [];
+
 const runPasses = <Result>(
   environment: Environment,
   pass: (plains: Plains) => Result,
 ): Result | undefined => {
+  // TLC keeps the set a configuration gives a definition as written until something enumerates it.
+  const unsortedSets = [
+    ...environment.constants.values(),
+    ...environment.bodyValues.values(),
+  ].flatMap(getUnsortedSets);
+  const runUnsorted = (plains: Plains) => {
+    try {
+      return pass(plains);
+    } finally {
+      for (const set of unsortedSets) setNormalized(set, false);
+    }
+  };
   const run = (plains: Plains): Result => {
     for (const text of plains.joined) getAtom(plains, rankString(text));
     try {
-      return pass(plains);
+      return runUnsorted(plains);
     } catch (error) {
       const retry = (flags: Partial<Plains>) =>
         run({

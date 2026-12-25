@@ -80,6 +80,21 @@ export const isProgramReplaced = (
   return lines.size !== generatedLines.size || [...lines].some((line) => !generatedLines.has(line));
 };
 
+export const carryConfigEdits = <Config extends ModelConfig>(
+  edited: Config,
+  generated: Config,
+  recompiled: Config,
+): Config | undefined => {
+  const carried = { ...recompiled };
+  for (const field in generated) {
+    const generatedText = JSON.stringify(generated[field]);
+    if (JSON.stringify(edited[field]) === generatedText) continue;
+    if (JSON.stringify(recompiled[field]) !== generatedText) return undefined;
+    carried[field] = edited[field];
+  }
+  return carried;
+};
+
 let jsTlaRuntime: JsTlaRuntime | undefined;
 
 export const getJsTlaRuntime = async () => {

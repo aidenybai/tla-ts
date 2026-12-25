@@ -14,7 +14,13 @@ import {
 } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
-import { getExitCondition, getLoweredBindings, isMatching, LOWERED_DEFINITIONS } from "./lowered";
+import {
+  getChangedObject,
+  getExitCondition,
+  getLoweredBindings,
+  isMatching,
+  LOWERED_DEFINITIONS,
+} from "./lowered";
 import {
   getInstanceDefinitions,
   getLoweredInstance,
@@ -28,7 +34,8 @@ import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
-import { compileToJsTla, type JsTlaSpec } from "./compile";
+import { compileToJsTla, createParseProgram, type JsTlaSpec } from "./compile";
+import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
   frameModel,
@@ -734,10 +741,46 @@ const filterStaticBlocks = (
   );
 };
 
+const HELD_DEFINITIONS = String.raw`HeldMembers(s, v) ==
+  LET o == O(s, v)
+      keys == OwnKeysOf(o)
+  IN IF o.class \in {"ordinary", "array"} THEN [i \in DOMAIN keys |-> DataOf(o, keys[i])] ELSE <<>>
+\* The ids in ModelRun of the objects that the values of the first list hold, and in ModelBase, whose
+\* values of the same constants the second list gives.
+RECURSIVE HeldIdsOf(_, _)
+HeldIdsOf(pairs, ids) ==
+  IF pairs = <<>> THEN ids
+  ELSE LET run == Head(pairs)[1]
+           base == Head(pairs)[2]
+       IN IF run.type # "object" \/ run.id \in DOMAIN ids THEN HeldIdsOf(Tail(pairs), ids)
+          ELSE LET from == HeldMembers(ModelRun, run)
+                   to == HeldMembers(ModelBase, base)
+               IN HeldIdsOf([i \in DOMAIN from |-> <<from[i], to[i]>>] \o Tail(pairs), (run.id :> base.id) @@ ids)`;
+
+const HELD_VALUES =
+  foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, clocks |-> FALSE]
+HeldNumbers ==
+  [id \in (HeldRealm.objects + 1)..ModelRun.objs.size |->
+     IF id \in DOMAIN HeldIds THEN HeldIds[id] ELSE ModelBase.objs.size + id - HeldRealm.objects]
+\* ModelBase with the objects of ModelRun after its own, but for those that a constant holds.
+HeldRun ==
+  [ModelBase EXCEPT !.objs = HeapAppendFrom(@, [i \in 1..(ModelRun.objs.size - HeldRealm.objects) |->
+     LET o == HeapGet(ModelRun.objs, HeldRealm.objects + i) IN
+     IF o.class \in {"ordinary", "array", "set", "map"} THEN RenameObject(o, HeldNumbers, HeldRealm) ELSE o], 1)]
+HeldValue(o) ==
+  LET lower(k) == LowerValue(ModelBase, DataOf(o, k), 0).v
+      keys == OwnKeysOf(o)
+  IN IF o.class = "ordinary" THEN LObj([i \in DOMAIN keys |-> keys[i].value], [i \in DOMAIN keys |-> lower(keys[i])])
+     ELSE [type |-> "larray", elems |-> [i \in 1..NumToInt(DataOf(o, SV("length")).value) |-> lower(Str(NumToString(NumFromInt(i - 1))))]]
+HeldValues ==
+  [id \in {n \in Range(HeldIds) : HeapGet(ModelBase.objs, n).class \in {"ordinary", "array"}} |-> HeldValue(HeapGet(ModelBase.objs, id))]
+HeldOpen(v) == IF v.type # "object" THEN v ELSE IF v.id \in DOMAIN HeldValues THEN HeldValues[v.id] ELSE LBail`);
+
 interface LoweredStepOptions {
   isModule: boolean;
   isMatched: boolean;
-  hasConstants: boolean;
+  kept: readonly string[];
+  isHolding: boolean;
 }
 
 const getLoweredSteps = (
@@ -747,8 +790,8 @@ const getLoweredSteps = (
   loweredText = LOWERED_DEFINITIONS,
 ) => {
   const isModule = options.isModule;
-  const isShared = isModule || options.hasConstants;
-  const holder = options.hasConstants ? "a constant or another module" : "another module";
+  const isShared = isModule || options.kept.length > 0;
+  const holder = options.kept.length > 0 ? "a constant or another module" : "another module";
   const fields = instance?.fields.map((field) => field.name) ?? [];
   const bound = names.filter((name) => !fields.includes(name));
   const getKey = (name: string) => getUnitsOf(instance?.parameters.get(name) ?? name);
@@ -771,8 +814,20 @@ const getLoweredSteps = (
   const withoutMatch = (state: string) => (options.isMatched ? `WithoutMatch(${state})` : state);
   const last = `v${names.length}`;
   const written = `[${last}.s EXCEPT !.envs = HeapSet(@, ModelEnv, ${bound.length === 0 ? "E(ModelBase, ModelEnv)" : `[E(${last}.s, ModelEnv) EXCEPT ${bound.map((name) => `!.b[${getKey(name)}].value = v${names.indexOf(name) + 1}.v`).join(", ")}]`})]`;
+  const getInitial = (name: string) => {
+    const value = getHeld(name, `E(ModelRun, ${runEnv})`);
+    return options.isHolding
+      ? `LowerValue(HeldRun, RenameMaybe(${value}, HeldNumbers, HeldRealm), 0)`
+      : `LowerValue(ModelRun, ${value}, 0)`;
+  };
+  const loweredLines = options.isHolding
+    ? loweredText.replace(
+        'ELSE IF v.type # "object" THEN',
+        'ELSE IF v.type # "object" \\/ v.id <= ModelBase.objs.size THEN',
+      )
+    : loweredText;
   return [
-    loweredText,
+    ...(options.isHolding ? [] : [loweredLines]),
     ...(instance === undefined ? [] : getInstanceDefinitions(instance)),
     ...(isChosen
       ? ["RECURSIVE ChosenRun(_)", "ModelRun == ChosenRun(InitialState)"]
@@ -785,12 +840,20 @@ const getLoweredSteps = (
       : ["ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec"]),
     `ModelBase == ${getBase("ModelRun", runEnv)}`,
     ...(isModule ? ["ModelEnv == EntryEnvironment(ModelBase)"] : []),
-    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, ${getHeld(name, `E(ModelRun, ${runEnv})`)}, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isShared ? `ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that ${holder} holds") ` : ""}${isModule ? 'ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    ...(options.isHolding
+      ? [
+          loweredLines,
+          HELD_DEFINITIONS,
+          `HeldIds == HeldIdsOf(<<${options.kept.map((name) => `<<E(ModelRun, ${runEnv}).b[${getUnitsOf(name)}].value, E(ModelBase, ModelEnv).b[${getUnitsOf(name)}].value>>`).join(", ")}>>, <<>>)`,
+          HELD_VALUES,
+        ]
+      : []),
+    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == ${getInitial(name)}`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isShared ? `ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that ${holder} holds") ` : ""}${isModule ? 'ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN ${instance === undefined ? written : `WithInstanceFields(${bound.length === 0 ? `${last}.s` : written}, E(ModelBase, ModelEnv), <<${fields.map((name) => `v${names.indexOf(name) + 1}.v`).join(", ")}>>)`}`,
     `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isShared ? `\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that ${holder} holds")` : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, ${withoutFields("s", "env")}, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     ...(isChosen
       ? [
-          `ChosenModel(s) ==\n  LET env == ${isModule ? "EntryEnvironment(s)" : "E(s, ModelEnv)"}\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ${getBase("s", isModule ? "EntryEnvironment(s)" : "ModelEnv")} # ModelBase THEN LowerStop("what a constructor's arguments change outside the class's fields")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+          `ChosenModel(s) ==\n  LET env == E(s, ${isModule ? "EntryEnvironment(s)" : "ModelEnv"})\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ${getBase("s", isModule ? "EntryEnvironment(s)" : "ModelEnv")} # ModelBase THEN LowerStop("what a constructor's arguments change outside the class's fields")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
         ]
       : []),
     `StepEnd(s) == LowerModel(${withoutMatch("s")})`,
@@ -835,6 +898,18 @@ AwaitedSettledStepOf(s, name, args) ==
 
 const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
 
+const UNSETTLED_CHECKS = String.raw`\* AssumedOf for an async function whose promise may hold a boolean, with whether that is false.
+AwaitedSettledAssumedOf(s, name, args, returns) ==
+  LET r == ModelCall(s, name, args) IN
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+   returned |-> ReturnedOf(r, returns), isFalse |-> r.c.type # "throw" /\ IsFulfilledFalse(r)]
+\* FaultStepOf for an async function, which stops where its promise is fulfilled with false too.
+AwaitedFaultStepOf(s, name, args, documented) ==
+  UNION {LET r == NotExited(x) IN
+         IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
+         ELSE IF r.c.type # "throw" /\ IsFulfilledFalse(r) THEN Assert(FALSE, AwaitedText(name))
+         ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
+
 type CheckKind =
   | "FaultReturnsOf"
   | "FaultStepOf"
@@ -845,7 +920,9 @@ type CheckKind =
   | "SettledStepOf"
   | "AwaitedSettledOf"
   | "AwaitedSettledStepOf"
-  | "AssumedOf";
+  | "AwaitedFaultStepOf"
+  | "AssumedOf"
+  | "AwaitedSettledAssumedOf";
 
 const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
   const changed = String.raw`IF ~n.w THEN {} ELSE IF n.m = a[1] THEN ${operator}(a) ELSE {n.m}`;
@@ -861,7 +938,9 @@ const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
     SettledStepOf: settled(changed),
     AwaitedSettledOf: `${operator}(a)`,
     AwaitedSettledStepOf: `${operator}(a)`,
+    AwaitedFaultStepOf: `${operator}(a)`,
     AssumedOf: String.raw`IF n.w /\ n.m = a[1] THEN ${operator}(a) ELSE [thrown |-> <<>>, changed |-> n.w, returned |-> ""]`,
+    AwaitedSettledAssumedOf: `${operator}(a)`,
   };
   return outcomes[kind];
 };
@@ -990,6 +1069,16 @@ const isReadingImportMeta = (node: ts.Node): boolean =>
   (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
   (ts.forEachChild(node, isReadingImportMeta) ?? false);
 
+const isReadingGlobalThis = (node: ts.Node): boolean =>
+  (ts.isIdentifier(node) && node.text === "globalThis") ||
+  (ts.forEachChild(node, isReadingGlobalThis) ?? false);
+
+const isReadingModuleThis = (node: ts.Node): boolean =>
+  node.kind === ts.SyntaxKind.ThisKeyword ||
+  (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassElement(node)
+    ? node.name !== undefined && isReadingModuleThis(node.name)
+    : (ts.forEachChild(node, isReadingModuleThis) ?? false));
+
 interface ModelOptions {
   library?: Library;
   isLowerable?: boolean;
@@ -1080,6 +1169,8 @@ const planModel = (
       hostGlobals.some(
         (name) => name !== "process" && !STATELESS_GLOBALS.has(name) && identifiers.has(name),
       ) ||
+      isReadingGlobalThis(parsed) ||
+      isReadingModuleThis(parsed) ||
       isReadingImportMeta(file));
   const isModuleFile =
     moduleReasons.length > 0 ||
@@ -1087,7 +1178,12 @@ const planModel = (
     (isModuleFormat && [...STATELESS_GLOBALS].some((name) => identifiers.has(name)));
   const isPlainModule =
     isModuleFile &&
-    moduleReasons.every((statement) => ts.isImportDeclaration(statement)) &&
+    moduleReasons.every(
+      (statement) =>
+        ts.isImportDeclaration(statement) ||
+        ts.isExportAssignment(statement) ||
+        ts.isFunctionDeclaration(statement),
+    ) &&
     !isHostModule;
   const today = frameModel(source, fileName, {
     library: options.library,
@@ -1166,7 +1262,11 @@ const planModel = (
         ? statement.exportClause.elements.map(
             (element) => element.propertyName?.getText() ?? element.name.text,
           )
-        : [],
+        : ts.isExportAssignment(statement) &&
+            statement.isExportEquals !== true &&
+            ts.isIdentifier(statement.expression)
+          ? [statement.expression.text]
+          : [],
     ),
   ]);
   const getTags = (node: ts.Node) =>
@@ -2238,7 +2338,10 @@ const planModel = (
     isPlainModule &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
-  const instance = builtInstances.length === 0 ? getModuleInstance(file) : builtInstances[0];
+  const instance =
+    builtInstances.length === 0
+      ? (getModuleInstance(file) ?? getChangedObject(file))
+      : { ...builtInstances[0], kind: "class" as const };
   const loweredInstance =
     instance !== undefined &&
     builtInstances.length <= 1 &&
@@ -2281,10 +2384,12 @@ const planModel = (
     return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
   });
   const variable = lowered === undefined ? "heap" : "model";
+  const held = lowerable?.held ?? new Set<string>();
   const loweredOptions = {
     isModule,
     isMatched: isMatching(loweredFile),
-    hasConstants: lowerable?.hasConstants === true,
+    kept: lowerable?.kept ?? [],
+    isHolding: held.size > 0,
   };
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
   const refiningStack = options.refiningStack ?? new Set([system.resolvePath(fileName)]);
@@ -2366,6 +2471,7 @@ const planModel = (
       ? undefined
       : getNativeFunctions(loweredFile, lowered, system, {
           isLoopNative: options.isLoopNative ?? true,
+          held,
         });
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
@@ -2416,8 +2522,9 @@ const planModel = (
     return `<<${values.join(", ")}>>${isSpread ? ` \\o e${total}.args` : ""}`;
   };
   const getNativeName = (name: string) => {
-    const method = today.methods.get(bindings.get(name) ?? "");
-    return method === undefined ? name : loweredInstance?.methods.get(method.name);
+    const binding = bindings.get(name) ?? name;
+    const method = today.methods.get(binding);
+    return method === undefined ? binding : loweredInstance?.methods.get(method.name);
   };
   const getNativeCall = (
     name: string,
@@ -2640,9 +2747,9 @@ const planModel = (
         ? `${kind}${converter}`
         : undefined;
     const documented =
-      kind === "FaultStepOf" || kind === "FaultReturnsOf"
+      kind === "FaultStepOf" || kind === "FaultReturnsOf" || kind === "AwaitedFaultStepOf"
         ? `, ${getDocumented(name)}`
-        : kind === "AssumedOf"
+        : kind === "AssumedOf" || kind === "AwaitedSettledAssumedOf"
           ? `, ${getReturns(name)}`
           : "";
     const start = `StepStart(${getState("a[1]")})`;
@@ -2777,7 +2884,12 @@ const planModel = (
   };
   const defineCheckStep = (
     name: string,
-    kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf" | "AwaitedSettledStepOf",
+    kind:
+      | "CheckStepOf"
+      | "FaultStepOf"
+      | "SettledStepOf"
+      | "AwaitedSettledStepOf"
+      | "AwaitedFaultStepOf",
     bounds: Bound[],
     isSkippable: boolean,
   ): Expression => {
@@ -2866,6 +2978,7 @@ const planModel = (
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
   const changes: string[] = [];
+  const stops: string[] = [];
   const convertedTables = new Map<string, string>();
   const getConvertedTable = (set: Expression, converter: string, isSkippable: boolean) => {
     const domain = getArgumentDomain(set, isSkippable);
@@ -2947,7 +3060,13 @@ const planModel = (
       if (isShared) convertingCalls.set(key, calls);
       return calls;
     }
-    const check = defineCheck(name, "AssumedOf", bounds);
+    const check = defineCheck(
+      name,
+      today.unsettled.has(name) && today.awaited.has(name)
+        ? "AwaitedSettledAssumedOf"
+        : "AssumedOf",
+      bounds,
+    );
     if (bounds.length === 0) return defineTable("{<<>>}", check(started, []));
     const sets = bounds.map((bound) => `(${printExpression(rewriteGuards(bound.set))})`);
     return defineTable(
@@ -3021,10 +3140,14 @@ const planModel = (
         returns === undefined
           ? ""
           : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} ${isAwaited ? "resolves to" : "returns"} `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
+      const isSettled = today.unsettled.has(name) && isAwaited;
+      const settled = isSettled
+        ? `\n     ELSE IF \\E v \\in DOMAIN ${calls} : ${calls}[v].isFalse THEN LET m == AwaitedText(${getBinding(name)})\n                         IN <<m, FALSE, <<>>, m>>`
+        : "";
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const location = getLocation(name);
@@ -3032,7 +3155,18 @@ const planModel = (
       if (isStateless) {
         changes.push(changed);
         checkSteps.push(
-          defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds, isSkippable),
+          defineCheckStep(
+            name,
+            isSettled
+              ? isStrict
+                ? "AwaitedSettledStepOf"
+                : "AwaitedFaultStepOf"
+              : isStrict
+                ? "CheckStepOf"
+                : "FaultStepOf",
+            bounds,
+            isSkippable,
+          ),
         );
       }
       defineAssumed(
@@ -3042,6 +3176,12 @@ const planModel = (
           : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${printed}`,
       );
       exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
+      if (isSettled) {
+        const report = `ts[${exportTables.reports.length}]`;
+        stops.push(
+          `(${report} = <<>> \\/ ${report}[1] # AwaitedText(${getBinding(name)}) \\/ Assert(FALSE, ${report}[1]))`,
+        );
+      }
     }
   }
   const returned =
@@ -3050,7 +3190,7 @@ const planModel = (
       : define(
           "Returned",
           (operatorName) =>
-            `${operatorName} ==\n  LET ts == <<${exportTables.reports.map((report) => report.outcome).join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
+            `${operatorName} ==\n  LET ts == <<${exportTables.reports.map((report) => report.outcome).join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN ${["TRUE", ...stops].join(" /\\ ")}\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
         );
   const shownNames = today.variables.map((innerVariable) => innerVariable.name);
   const beforeNames = [...shownNames, ...today.prevConstBindings];
@@ -3574,6 +3714,7 @@ const planModel = (
             IO_STEPS,
           ]
         : []),
+      ...(stops.length === 0 ? [] : [UNSETTLED_CHECKS]),
       ...steps,
       `ModelAlias == ApplyTo(${alias}, ${variable})`,
     ];
@@ -3587,7 +3728,9 @@ const planModel = (
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, loweredOptions, loweredInstance, "").slice(1),
+            ...getLoweredSteps(lowered, loweredOptions, loweredInstance, "").filter(
+              (line) => line !== "",
+            ),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ];
@@ -3650,13 +3793,22 @@ const planModel = (
   ];
   const finish = (compiled: JsTlaSpec): JsTlaModel => {
     const shown = new Set(shownIds);
+    const isChangingItsVariables = (serviceFile: ProgramFile) => {
+      const moduleFile = serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile;
+      const program = createParseProgram(
+        moduleFile.fileName,
+        serviceFile.kind === "module",
+        () => moduleFile,
+      );
+      return hasWriterOfModuleVariable(moduleFile, program.getTypeChecker());
+    };
     const unshown = compiled.serviceFiles.flatMap((serviceFile) =>
       serviceFile.path.startsWith("/") &&
       serviceFile.path !== fileName &&
       (serviceFile.kind === "commonjs" ||
         (serviceFile.kind === "module" &&
           !shown.has(getModuleId(getModuleKeys([serviceFile], system)[0])))) &&
-      hasWriterOfModuleVariable(serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile)
+      isChangingItsVariables(serviceFile)
         ? [
             serviceFile.path.includes("/node_modules/")
               ? serviceFile.path.slice(serviceFile.path.lastIndexOf("/node_modules/") + 1)

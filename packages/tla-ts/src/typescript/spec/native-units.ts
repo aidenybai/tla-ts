@@ -194,6 +194,12 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
         exports.set(statement.name.text, statement.name.text);
       }
     }
+    if (
+      ts.isExportAssignment(statement) &&
+      (ts.isArrowFunction(statement.expression) || ts.isFunctionExpression(statement.expression))
+    ) {
+      functions.set("*default*", statement.expression);
+    }
     if (!ts.isVariableStatement(statement)) continue;
     const isConst =
       (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const;
@@ -378,6 +384,12 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     isHidden,
     findDeclaration: (node: ts.Identifier) =>
       isHidden(node) ? undefined : findLocal(getFile(node), node.text, new Set()),
+    findEntryClass: (node: ts.Identifier) =>
+      isHidden(node) || getFile(node) !== entryFile
+        ? undefined
+        : entry.statements
+            .filter(ts.isClassDeclaration)
+            .find((statement) => statement.name?.text === node.text),
     isChangingImport,
     isStartLooping,
     findEntryFunction: (name: string) => entryFile.unit.functions.get(name),
