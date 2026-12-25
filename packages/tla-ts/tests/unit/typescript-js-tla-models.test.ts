@@ -8616,8 +8616,8 @@ PoolCallbacks(c, F(_, _)) ==
   /\ LSome(c, F) = PlainLSome(c, F)
   /\ LMap(c, F) = PlainLMap(c, F)
   /\ LFilter(c, F) = PlainLFilter(c, F)
-PoolInts == {-IntLimit, 1 - IntLimit, -32768, -32767, -7, -1, 0, 1, 2, 7, 32767, 32768, IntLimit - 1}
-ASSUME \A a \in PoolInts, b \in PoolInts :
+PoolIntegers == {-IntLimit, 1 - IntLimit, -32768, -32767, -7, -1, 0, 1, 2, 7, 32767, 32768, IntLimit - 1}
+ASSUME \A a \in PoolIntegers, b \in PoolIntegers :
   /\ PlainAdd(a, b) = PlainPlainAdd(a, b)
   /\ PlainSub(a, b) = PlainPlainSub(a, b)
   /\ PlainMul(a, b) = PlainPlainMul(a, b)
