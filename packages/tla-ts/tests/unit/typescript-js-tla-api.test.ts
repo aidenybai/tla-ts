@@ -452,6 +452,80 @@ describe("compile and check a model whose actions Node runs", () => {
   });
 });
 
+describe("check a compiled model whose step makes two variables hold one object", () => {
+  const getSource = (most: number) => `interface Seat { taken: number }
+const box: { seats: Seat[]; held: Seat | null } = { seats: [{ taken: 0 }, { taken: 0 }], held: null };
+export const hold = (index: 0 | 1) => {
+  box.held = box.seats[index];
+};
+export const take = () => {
+  if (box.held !== null && box.held.taken < 2) box.held.taken += 1;
+};
+export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
+`;
+  const replay = (source: string, actions: string[]) =>
+    JSON.parse(
+      runNode(
+        {
+          "seats.ts": source,
+          "replay.mts": `import * as model from "./seats.ts";\nconst held = [model.isFree()];\nfor (const action of ${JSON.stringify(actions)}) {\n  const call = /^(\\w+)(?:\\((.*)\\))?$/.exec(action);\n  model[call[1]](...JSON.parse("[" + (call[2] ?? "") + "]"));\n  held.push(model.isFree());\n}\nconsole.log(JSON.stringify(held));\n`,
+        },
+        "replay.mts",
+      ).stdout,
+    );
+
+  it.each([
+    ["Node", getOutcome, false],
+    ["a browser's worker", getBrowserOutcome, true],
+  ])("agrees with Node on %s", async (_title, getResult, isRecorded) => {
+    const outcome = await getResult(getSource(2), "seats.ts", isRecorded);
+    expect(outcome).toMatchObject({
+      status: "invariant-violation",
+      name: "isFree",
+      actions: ["hold(0)", "take", "take"],
+    });
+    expect(replay(getSource(2), outcome.actions ?? [])).toEqual([true, true, true, false]);
+  });
+
+  it("rejects another result", async () => {
+    expect(await getOutcome(getSource(5), "seats.ts")).toMatchObject({
+      status: "success",
+      distinctStates: 19,
+    });
+  });
+
+  describe("with a refinement", () => {
+    const getRefinedOutcome = (module?: SpecEdit["module"]) =>
+      getOutcome(
+        `${getSource(5)}/** @refines ./Abstract.tla */\nexport const refines = () => ({ total: box.seats[0].taken + box.seats[1].taken });\n`,
+        "seats.tla.ts",
+        false,
+        true,
+        {
+          "Abstract.tla":
+            "---- MODULE Abstract ----\nEXTENDS Integers\nVARIABLES total\nInit == total = 0\nNext == total < 4 /\\ total' = total + 1\nSpec == Init /\\ [][Next]_total\n====\n",
+        },
+        false,
+        undefined,
+        { module },
+      );
+
+    it("holds as compiled", async () => {
+      expect(await getRefinedOutcome()).toMatchObject({ status: "success", distinctStates: 19 });
+    });
+
+    it("stops where the abstract module is edited", async () => {
+      const module = { name: "Abstract", edit: ["total < 4", "total < 1"] satisfies TextEdit };
+      expect(await getRefinedOutcome(module)).toMatchObject({
+        status: "error",
+        message: expect.stringContaining(
+          "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+        ),
+      });
+    });
+  });
+});
+
 describe("check a compiled model whose config differs from the generated one", () => {
   const getEditedOutcome = (config?: TextEdit) =>
     getOutcome(
@@ -560,6 +634,30 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
       });
     });
   }
+
+  it("stops at an eval string where the config replaces a constant and adds an invariant", async () => {
+    const outcome = await getOutcome(
+      `import { pick, take } from "./part.ts";\nconst text = eval(['"', "1.234,5", '"'].join(""));\nlet total = 0;\nexport const add = () => {\n  if (total === 0) total = pick() + text.length;\n};\nexport const other = () => {\n  if (total === 99) total = take();\n};\nexport const isRight = () => total === 0 || total === 48;\n`,
+      "model.ts",
+      false,
+      true,
+      { "part.ts": "export const pick = () => 41;\nexport const take = () => 42;\n" },
+      false,
+      undefined,
+      {
+        config: [
+          "INVARIANT isRight",
+          "INVARIANT isRight\nINVARIANT Init\nCONSTANT FirstCode <- SecondCode",
+        ],
+      },
+    );
+    expect(outcome).toMatchObject({
+      status: "error",
+      message: expect.stringContaining(
+        "tla-ts can't run eval of a string that the program doesn't spell out",
+      ),
+    });
+  });
 
   describe("a refinement whose abstract module is edited", () => {
     const getEditedOutcome = (text: string, module?: SpecEdit["module"]) =>

@@ -10,6 +10,7 @@ import { type ExportCounts, getScriptEntry } from "./frame";
 import { foldNames } from "./library";
 import { compileModelToJsTla } from "./model";
 import type { JsTlaRuntime } from "./prepare";
+import { isLoweredStop } from "./stop";
 
 const SCRIPT_STEPS =
   foldNames(String.raw`ScriptCharacter == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
@@ -53,6 +54,8 @@ interface JsTlaCompiled extends CompiledSpec {
 interface ProgramSources {
   library?: Library;
   system?: ProgramSystem;
+  isLowerable?: boolean;
+  isLoopNative?: boolean;
 }
 
 export const compileJsTla = (
@@ -67,7 +70,13 @@ export const compileJsTla = (
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model =
     getScriptEntry(sourceFile) ??
-    compileModelToJsTla(options.source, fileName, runtime, { library, system, heldExports });
+    compileModelToJsTla(options.source, fileName, runtime, {
+      library,
+      system,
+      heldExports,
+      isLowerable: sources.isLowerable,
+      isLoopNative: sources.isLoopNative,
+    });
   const isScriptFile = model.isScript;
   const spec = isScriptFile
     ? compileToJsTla(options.source, fileName, runtime, {
@@ -88,6 +97,10 @@ export const compileJsTla = (
       config,
       options,
       compiled.loadModule,
+      (stopMessage) =>
+        !model.isScript && model.isLowered && isLoweredStop(stopMessage)
+          ? compileJsTla(options, runtime, { ...sources, isLowerable: false }, heldExports)
+          : undefined,
     );
     return {
       name: compiled.name,

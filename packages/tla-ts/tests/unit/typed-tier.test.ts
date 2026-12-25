@@ -751,6 +751,31 @@ describe("typed tier matches TLC", () => {
     ).toEqual({ isTierDeclined: false, counts: [16, 16, 4] });
   });
 
+  it("joins strings and takes their lengths on the typed tier, with TLC's counts", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "JoinedLabels"))).toEqual({
+      isTierDeclined: false,
+      counts: [28, 14, 6],
+      message: undefined,
+    });
+  });
+
+  it("orders joined strings by when a step creates them, as TLC does", async () => {
+    const result = await checkFixture("JoinedOrder", true);
+    expect([result.status, result.violation?.name, result.distinctStates]).toEqual([
+      "invariant-violation",
+      "IsLaterNameFirst",
+      4,
+    ]);
+  });
+
+  it("leaves a spec whose joined strings first appear late to the interpreter", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "LateLabels"))).toEqual({
+      isTierDeclined: true,
+      counts: [51_521, 25_921, 321],
+      message: undefined,
+    });
+  });
+
   it("checks nine integer variables on the typed tier with TLC's counts", async () => {
     expect(
       await checkOnTier({

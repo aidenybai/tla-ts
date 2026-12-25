@@ -295,7 +295,16 @@ export const checkWithClock = async (
             },
         hostKeys,
       );
-      if (hostKeys.length === 0) return result;
+      if (hostKeys.length === 0) {
+        const stopMessage = result.failure?.message ?? result.violation?.message;
+        const recompiled =
+          stopMessage === undefined || isSourceEdited || isConfigEdited
+            ? undefined
+            : accepted?.recompile?.(stopMessage);
+        return recompiled === undefined
+          ? result
+          : checkLearning({ ...attemptOptions, ...recompiled });
+      }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
         return checkRecompiled([...hostKeys, error.key]);
