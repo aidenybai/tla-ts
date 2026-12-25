@@ -44,7 +44,6 @@ export interface JsTlaRuntime {
   globals: ReadonlySet<string>;
   realm: HostRealm;
   getExtension: (name: string) => PreparedModule | undefined;
-  note?: string;
 }
 
 export interface PreparedHost {
@@ -306,10 +305,10 @@ export const PREPARED_FILE = "js-tla-runtime.json";
 export const REALM_FILE = "js-tla-realm.json";
 export const STREAMS_FILE = "js-tla-runtime.streams";
 
-class DecodedMap<Key, Entry> extends Map<Key, Entry> {
-  readonly #holders: ReadonlyMap<Key, LazyCell<Entry>>;
+export class DecodedMap<Key, Entry> extends Map<Key, Entry> {
+  readonly #holders: ReadonlyMap<Key, Pick<LazyCell<Entry>, "get">>;
 
-  constructor(holders: ReadonlyMap<Key, LazyCell<Entry>>) {
+  constructor(holders: ReadonlyMap<Key, Pick<LazyCell<Entry>, "get">>) {
     super();
     this.#holders = holders;
   }
@@ -527,7 +526,7 @@ export const recordNodeRealm = (query: RealmQuery) => {
   return recordHostRealm(query);
 };
 
-export const getPreparedRealm = (prepared: PreparedHost): HostRealm => {
+const getPreparedRealm = (prepared: PreparedHost): HostRealm => {
   if (globalThis.process?.versions.bun === undefined) return recordNodeRealm(prepared.realmQuery);
   const path = process.getBuiltinModule("node:path").join(import.meta.dirname, REALM_FILE);
   return JSON.parse(process.getBuiltinModule("node:fs").readFileSync(path, "utf8"));
@@ -728,7 +727,7 @@ export const readPreparedHost = (
   };
 };
 
-export const applyPreparedModuleGlobals = (realm: HostRealm, prepared: PreparedHost) => {
+const applyPreparedModuleGlobals = (realm: HostRealm, prepared: PreparedHost) => {
   const records = prepared.moduleGlobalRecords;
   if (records === undefined || prepared.nodeVersion !== globalThis.process?.versions.node) return;
   const globals = realm.moduleGlobals;
@@ -741,15 +740,22 @@ export const applyPreparedModuleGlobals = (realm: HostRealm, prepared: PreparedH
   }
 };
 
-export const tryPrepareFastRuntime = (directory: string): JsTlaRuntime | undefined => {
+export interface BuiltRuntime {
+  parts: RuntimeParts;
+  realm: HostRealm;
+  isRealmRecorded: boolean;
+}
+
+export const readBuiltRuntime = (directory: string): BuiltRuntime | undefined => {
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
   if (prepared?.textsHash !== getJsTlaDirectoryHash(directory)) return undefined;
   const realm = getPreparedRealm(prepared);
-  if (getRuntimeRealmKey(realm) !== prepared.realmKey) return undefined;
-  applyPreparedModuleGlobals(realm, prepared);
-  return createJsTlaRuntime(
-    readPrepared(prepared, loaded?.oobTexts, loaded?.loadExtensionsGraph),
+  const isRealmRecorded = getRuntimeRealmKey(realm) === prepared.realmKey;
+  if (isRealmRecorded) applyPreparedModuleGlobals(realm, prepared);
+  return {
+    parts: readPrepared(prepared, loaded?.oobTexts, loaded?.loadExtensionsGraph),
     realm,
-  );
+    isRealmRecorded,
+  };
 };
