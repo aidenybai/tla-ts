@@ -24521,6 +24521,33 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "a liveness check",
+      "PROPERTY Live\nCHECK_DEADLOCK FALSE",
+      "line 4, col 22 to line 4, col 34 of module M: 1:69",
+    ],
+    [
+      "the trace to a deadlock",
+      "CHECK_DEADLOCK TRUE",
+      "line 4, col 22 to line 4, col 34 of module M: 3:51",
+    ],
+    [
+      "the trace to an invariant violation",
+      "INVARIANT Inv",
+      "line 4, col 22 to line 4, col 34 of module M: 3:40",
+    ],
+  ])(
+    "charges a set that the VIEW reads each time TLC fingerprints a state in %s",
+    async (_title, config, expected) => {
+      const lines = await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1, 2}\nNext == x < 3 /\\ x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nView == <<x, {e \\in y : TRUE}>>\nInv == x < 2\nLive == []<>(x >= 0)\n====",
+        `SPECIFICATION Spec\nVIEW View\n${config}`,
+      );
+      expect(lines?.flat().find((line) => line.includes("line 4, col 22 to"))).toBe(`|${expected}`);
+    },
+  );
+
   it("counts a recursive function of an instance of an instance at its definition once", async () => {
     const lines = await getCoverageLines(
       "---- MODULE G ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES a, b\nD == \\E e \\in {0, K % 4} : a' = e /\\ b' = b\nRf[n \\in 0..2] == IF n = 0 THEN K ELSE Rf[n - 1] + (a % 2)\n====\n---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANT L\nVARIABLES p, q\nII == INSTANCE Inner WITH K <- L + 1, a <- p, b <- q\n====\nMd == INSTANCE Mid WITH L <- 1, p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == Md!II!D\nInv == Md!II!Rf[2] > 0\n====",

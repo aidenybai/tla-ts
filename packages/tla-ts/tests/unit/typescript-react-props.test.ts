@@ -22,7 +22,7 @@ describe("checks the React components a file exports as React renders them in No
   });
 
   const getRenderNote = (name: string, props: string) =>
-    `tla-ts renders ${name} as a React component with react-dom/server's renderToString, for each props value of ${props}, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b"`;
+    `tla-ts renders ${name} as a React component with react-dom/server's renderToString, for each props value of ${props}, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b", except after a click on a link that leaves the page, which tla-ts doesn't follow`;
   const getClassNameNote = (name: string) =>
     `tla-ts renders ${name} with its prop className only from ({Undefined}) \\cup ({"", "a", "b"}), a sample of the values of string | undefined`;
   const SPINNER_NOTES = [

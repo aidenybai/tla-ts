@@ -67,6 +67,7 @@ export interface LimitedClasses {
   stop: string;
   growths: ReadonlyMap<string, string | undefined>;
   isDroppable: boolean;
+  hasGuardedSteps: boolean;
   mostStates: number;
 }
 
@@ -3158,6 +3159,7 @@ const planModel = (
       ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN ({ApplyTo(${mount}, <<s>>) : s \\in InitialSet} \\ {Empty}) ELSE {})`
       : `({ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}} \\ {Empty})`;
   });
+  const unnavigated = getFreeName("Unnavigated");
   if (isMounting) {
     const events = define(
       "Events",
@@ -3167,7 +3169,10 @@ const planModel = (
     const fire = define(
       "Fire",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnitsOf(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r))\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
+        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnitsOf(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r)) ELSE\n  LET c == Completed(ModelCall(r.s, ${getUnitsOf(DRIVER.navigation)}, <<>>))\n      n == Shown(c.s, Val(c), 0)\n  IN IF n = <<>> THEN IF r.s.written THEN {StepEnd(r.s)} ELSE {}\n     ELSE IF n[1] = "unknown" THEN Assert(FALSE, "tla-ts can't tell whether a click on a link to " \\o n[2] \\o " unloads the page")\n     ELSE {StepEnd(r.s)}`,
+    );
+    steps.push(
+      `${unnavigated} == LET c == Completed(ModelCall(${variable}, ${getUnitsOf(DRIVER.navigation)}, <<>>)) IN Shown(c.s, Val(c), 0) = <<>>`,
     );
     const targets = define(
       "Targets",
@@ -3262,6 +3267,10 @@ const planModel = (
       const name = bindings.get(innerVariable.name) ?? innerVariable.name;
       return { name, value: `ShownBinding(s, ${getUnitsOf(name)})` };
     }),
+    ...today.shownInstances.map((name) => ({
+      name,
+      value: `ShownOr(ShownBinding(s, ${getUnitsOf(name)}), "tla-ts can't show this instance")`,
+    })),
     ...(options.isService === true
       ? [
           { name: "openRequests", value: "IoLabels(s)" },
@@ -3276,7 +3285,7 @@ const planModel = (
         ]
       : []),
   ];
-  const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));
+  const isSpelled = fields.every((field) => /^(?![WS]F_)\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>
@@ -3376,6 +3385,7 @@ const planModel = (
         stop: `tla-ts can't check every state of ${[...growths.keys()].join(" or ")}: ${grown.length > 0 ? `${[...growths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${limit} of them` : `the check stopped once it had more than ${limit} states, and there may be more`}`,
         growths,
         isDroppable: options.isClassKept !== true && config.properties.length === 0,
+        hasGuardedSteps: today.growingMethods.size > 0,
         mostStates: MOST_CLASS_STATES,
       };
   if (limitedClasses !== undefined) {
@@ -3526,7 +3536,7 @@ const planModel = (
       ...config.constraints.map((name) => `CONSTRAINT ${name}`),
       ...config.actionConstraints.map((name) => `ACTION_CONSTRAINT ${name}`),
       ...(today.endlessCount === undefined ? [] : ["CONSTRAINT EndlessCount"]),
-      ...(isMounting ? [`CONSTRAINT ${endlessEvents}`] : []),
+      ...(isMounting ? [`CONSTRAINT ${endlessEvents}`, `CONSTRAINT ${unnavigated}`] : []),
       ...(limitedClasses === undefined ? [] : [`CONSTRAINT ${classLimit}`]),
       ...(config.view !== undefined
         ? [`VIEW ${config.view}`]

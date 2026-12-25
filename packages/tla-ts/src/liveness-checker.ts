@@ -132,6 +132,7 @@ interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
   getLevel: (index: number) => number;
   isChargedSame?: (left: State, right: State) => boolean;
+  fingerprintView?: (state: State) => void;
   forEachActionSuccessors: (
     source: LiveSource<State>,
     onSuccessors: (successors: LiveSuccessor<State>[]) => void,
@@ -690,6 +691,7 @@ export const createLivenessChecker = (
       getFingerprint: search.getFingerprint,
       getLevel: search.getLevel,
       isChargedSame: search.isChargedSame,
+      fingerprintView: search.fingerprintView,
       forEachActionSuccessors: (source, onSuccessors) =>
         search.forEachActionSuccessors(source, onSuccessors, tracing.replay),
       getGraphState: search.getGraphState,
@@ -764,6 +766,113 @@ export const createLivenessChecker = (
   };
 };
 
+interface ComponentBits {
+  rows: Int32Array;
+  words: number;
+}
+
+const getComponents = <State>(behavior: BehaviorGraph<State>) => {
+  const nodeCount = behavior.nodeStates.length;
+  const edgeStarts = behavior.edgeStarts.data;
+  const edgeCounts = behavior.edgeCounts.data;
+  const targets = behavior.edgeTargets.data;
+  const components = new Int32Array(nodeCount).fill(NO_NODE);
+  const links = new Int32Array(nodeCount).fill(UNVISITED);
+  const lowLinks = new Int32Array(nodeCount);
+  const scannedEdges = new Int32Array(nodeCount);
+  const path = new Int32Array(nodeCount);
+  const members = new Int32Array(nodeCount);
+  let nextLink = 0;
+  let memberCount = 0;
+  let count = 0;
+  for (let start = 0; start < nodeCount; start++) {
+    if (links[start] !== UNVISITED || !isWritten(behavior, start)) continue;
+    let depth = 0;
+    path[0] = start;
+    while (depth >= 0) {
+      const node = path[depth];
+      if (links[node] === UNVISITED) {
+        links[node] = nextLink;
+        lowLinks[node] = nextLink++;
+        members[memberCount++] = node;
+      }
+      if (scannedEdges[node] < edgeCounts[node]) {
+        const next = targets[edgeStarts[node] + scannedEdges[node]++];
+        if (!isWritten(behavior, next)) continue;
+        if (links[next] === UNVISITED) path[++depth] = next;
+        else if (components[next] === NO_NODE) {
+          lowLinks[node] = Math.min(lowLinks[node], links[next]);
+        }
+        continue;
+      }
+      if (lowLinks[node] === links[node]) {
+        while (components[node] === NO_NODE) components[members[--memberCount]] = count;
+        count++;
+      }
+      depth--;
+      if (depth >= 0) lowLinks[path[depth]] = Math.min(lowLinks[path[depth]], lowLinks[node]);
+    }
+  }
+  return { components, count };
+};
+
+const getComponentBits = <State>(behavior: BehaviorGraph<State>): ComponentBits => {
+  const found = getComponents(behavior);
+  const components = found.components;
+  const promiseCount = behavior.solution.promises.length;
+  const actionWords = getActionWords(behavior.solution);
+  const stateWords = behavior.stateResults.length;
+  const promiseStart = actionWords + stateWords;
+  const words = promiseStart + (promiseCount >>> 5) + 1;
+  const rows = new Int32Array(found.count * words);
+  const targets = behavior.edgeTargets.data;
+  for (let node = 0; node < components.length; node++) {
+    if (components[node] === NO_NODE) continue;
+    const row = components[node] * words;
+    for (let word = 0; word < stateWords; word++) {
+      rows[row + actionWords + word] |= behavior.nodeResults.data[node * stateWords + word];
+    }
+    const fulfilled = behavior.nodeTableaux.data[node] * promiseCount;
+    for (let promise = 0; promise < promiseCount; promise++) {
+      if (behavior.fulfillments[fulfilled + promise] === 1) {
+        rows[row + promiseStart + (promise >>> 5)] |= 1 << (promise & 31);
+      }
+    }
+    const start = behavior.edgeStarts.data[node];
+    const end = start + behavior.edgeCounts.data[node];
+    for (let edge = start; edge < end; edge++) {
+      if (components[targets[edge]] !== components[node]) continue;
+      rows[row + promiseStart + (promiseCount >>> 5)] |= 1 << (promiseCount & 31);
+      for (let word = 0; word < actionWords; word++) {
+        rows[row + word] |= behavior.edgeActions.data[edge * actionWords + word];
+      }
+    }
+  }
+  return { rows, words };
+};
+
+const canHoldLasso = (
+  solution: Solution,
+  model: Solution["models"][number],
+  componentBits: ComponentBits,
+) => {
+  const actionWords = getActionWords(solution);
+  const promiseCount = solution.promises.length;
+  const promiseStart = componentBits.words - (promiseCount >>> 5) - 1;
+  const needed = new Int32Array(componentBits.words);
+  needed.set(getActionMask(solution, [...model.eventuallyAlways, ...model.infinitelyOftenActions]));
+  for (const position of model.infinitelyOftenStates) {
+    needed[actionWords + (position >>> 5)] |= 1 << (position & 31);
+  }
+  for (let bit = 0; bit <= promiseCount; bit++) {
+    needed[promiseStart + (bit >>> 5)] |= 1 << (bit & 31);
+  }
+  for (let row = 0; row < componentBits.rows.length; row += componentBits.words) {
+    if (hasActions(componentBits.rows, row, needed)) return true;
+  }
+  return false;
+};
+
 export const createLiveGraph = <State>(
   solutions: Solution[],
   evaluation: LiveEvaluation<State>,
@@ -777,6 +886,17 @@ export const createLiveGraph = <State>(
   const isLevelRead = evaluation.isLevelRead;
   const holds = evaluation.holds;
   const setSource = evaluation.setSource;
+  // TLC's TLCStateMut#fingerPrint evaluates the VIEW each time LiveCheck and SetOfStates call it.
+  const fingerprintView = search.fingerprintView;
+  const fingerprintSuccessor = (source: LiveSource<State>, state: State) => {
+    if (fingerprintView === undefined) return;
+    setSource(source);
+    try {
+      fingerprintView(state);
+    } finally {
+      setSource(undefined);
+    }
+  };
   const positions = new Map(getLiveAtoms(solutions).map((atom, position) => [atom, position]));
   const getPosition = (atom: LiveAtom) => positions.get(atom) ?? -1;
   const holdsStep = evaluation.holdsStep;
@@ -1182,7 +1302,10 @@ export const createLiveGraph = <State>(
       const old = successorSlots;
       successorSlots = new Int32Array(2 * old.length + 1);
       for (let slot = 0; slot < old.length; slot++) {
-        if (old[slot] !== 0) insertSuccessor(successors, self, old[slot] - 1);
+        if (old[slot] === 0) continue;
+        const moved = old[slot] - 1;
+        fingerprintView?.(moved === successors.length ? self.state : successors[moved].state);
+        insertSuccessor(successors, self, moved);
       }
     }
     const storedPosition = insertSuccessor(successors, self, position);
@@ -1205,6 +1328,7 @@ export const createLiveGraph = <State>(
   const getSuccessorSet = (index: number, state: State, successors: LiveSuccessor<State>[]) => {
     const self = { index, state };
     successorSet = undefined;
+    fingerprintView?.(state);
     storeSuccessors(successors, self);
     const storedPosition = storeSuccessor(successors, self, successors.length);
     const count = distinctCount;
@@ -1372,7 +1496,7 @@ export const createLiveGraph = <State>(
       let selfPosition = -1;
       for (let position = 0; position < set.length; position++) {
         const successor = set[position];
-
+        fingerprintSuccessor(source, successor.state);
         const isDone = behavior.isDone.data[successor.index] === 1;
         for (const next of tableau.nodes[behavior.nodeTableaux.data[node]].successors) {
           if (consistency[next * set.length + position] === 0) continue;
@@ -1877,6 +2001,9 @@ export const createLiveGraph = <State>(
               setSource(undefined);
             }
           }
+          if (fingerprintView) {
+            for (const successor of set) fingerprintSuccessor(source, successor.state);
+          }
           addPlainState(behavior, set, actionResults, index);
           continue;
         }
@@ -1898,7 +2025,10 @@ export const createLiveGraph = <State>(
     getStateCounts: () => behaviors.map((behavior) => behavior.stateCount),
     findViolation: () => {
       for (const behavior of behaviors) {
-        for (const model of behavior.solution.models) {
+        const solution = behavior.solution;
+        const componentBits = solution.models.length > 1 ? getComponentBits(behavior) : undefined;
+        for (const model of solution.models) {
+          if (componentBits && !canHoldLasso(solution, model, componentBits)) continue;
           const lasso = findLassoInModel(behavior, model);
           if (lasso) return lasso;
         }
