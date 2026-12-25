@@ -9894,6 +9894,14 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         "by its index, or a first one",
         "const getAt = (index: number) => {\n  if (index > 1) return jobs[0];\n  return jobs[index];\n};\nexport const retry = (index: 0 | 1 | 2) => {\n  const job = getAt(index);\n  job.tries = (job.tries + 1) % 3;\n};\n",
       ],
+      [
+        "by two keys, or one of two objects",
+        "const grid = [[{ size: 0 }, { size: 1 }], [{ size: 1 }, { size: 0 }]];\nconst sides = { left: { size: 0 }, right: { size: 0 } };\nconst getCell = (row: number, cell: number) => grid[row][cell];\nconst getSide = (id: number) => {\n  if (id > 1) return sides.left;\n  return sides.right;\n};\nexport const flip = (row: 0 | 1, column: 0 | 1) => {\n  const cell = getCell(row, column);\n  cell.size = 1 - cell.size;\n};\nexport const lean = (id: 1 | 2) => {\n  getSide(id).size = 1 - getSide(id).size;\n};\n",
+      ],
+      [
+        "if there is one",
+        "const findJob = (id: number) => jobs.find((entry) => entry.id === id);\nexport const retry = (id: 1 | 2 | 3) => {\n  const job = findJob(id);\n  if (!job) return;\n  job.tries = (job.tries + 1) % 3;\n};\n",
+      ],
     ])("%s, as Node does", async (_title, steps) => {
       const source = `${jobs}${steps}${holds}`;
       const explored = await exploreInNode(source, "spec.ts");
@@ -9938,6 +9946,10 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         "const getCell = (key: number) => {\n    if (key > 1) return state.grid[key - 1][1];\n    return state.grid[0][1];\n  };\n  const cell = getCell(id);\n  cell.size = (cell.size + id) % 3;",
       ],
       [
+        "has a helper that throws, or returns the first entry",
+        'const getOpen = () => {\n    if (state.current === 2) throw new Error("closed");\n    return jobs[0];\n  };\n  try {\n    getOpen().tries = id;\n  } catch {\n    state.current = 1;\n  }',
+      ],
+      [
         "has a helper with a rest parameter",
         'const getNamed = (...names: string[]) => state.byName.get(names[0])!;\n  getNamed("ab").tries = id;',
       ],
@@ -9958,11 +9970,19 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         "// @ts-expect-error\n  getJob(id, (state.current = 3 - id)).tries = id;",
       ],
       [
-        "has a helper that returns the whole list",
-        "const getJobs = () => jobs;\n  getJobs().reverse();\n  getJobs()[0].tries = (getJobs()[0].tries + 1) % 3;",
+        "has a helper that throws, or returns the whole list",
+        'const getJobs = () => {\n    if (state.current === 2) throw new Error("closed");\n    return jobs;\n  };\n  try {\n    getJobs()[0] = { id, tries: 0 };\n  } catch {\n    state.current = 1;\n  }',
+      ],
+      [
+        "gets an entry of one of two lists",
+        "const getAny = (key: number) => {\n    if (key > 1) return jobs[0];\n    return spares[0];\n  };\n  getAny(id).tries = (getAny(id).tries + 1) % 3;",
+      ],
+      [
+        "changes an entry of a list that its helper makes",
+        "const getNew = () => {\n    const made = jobs.map((entry) => ({ ...entry }));\n    return made[0];\n  };\n  getNew().tries = 9;\n  state.current = id;",
       ],
     ])("checks a step as Node does that %s", async (_title, body) => {
-      const source = `interface Job {\n  id: number;\n  tries: number;\n}\nlet jobs: Job[] = [{ id: 1, tries: 0 }, { id: 2, tries: 1 }];\nconst state = { current: 1, left: { job: { tries: 0 } }, right: { job: { tries: 1 } }, byName: new Map([["a", { tries: 0 }], ["ab", { tries: 1 }]]), grid: [[{ size: 0 }, { size: 1 }], [{ size: 0 }, { size: 1 }]] };\nconst getJob = (id: number) => {\n  const job = jobs.find((entry) => entry.id === id);\n  if (!job) throw new Error("missing");\n  return job;\n};\nconst getCopy = (id: number) => ({ ...getJob(id) });\nexport const run = (id: 1 | 2) => {\n  ${body}\n};\nexport const move = (id: 1 | 2) => {\n  state.current = id;\n};\nexport const holds = () => jobs.every((job) => job.tries < 9);\n`;
+      const source = `interface Job {\n  id: number;\n  tries: number;\n}\nlet jobs: Job[] = [{ id: 1, tries: 0 }, { id: 2, tries: 1 }];\nconst spares: Job[] = [{ id: 1, tries: 0 }];\nconst state = { current: 1, left: { job: { tries: 0 } }, right: { job: { tries: 1 } }, byName: new Map([["a", { tries: 0 }], ["ab", { tries: 1 }]]), grid: [[{ size: 0 }, { size: 1 }], [{ size: 0 }, { size: 1 }]] };\nconst getJob = (id: number) => {\n  const job = jobs.find((entry) => entry.id === id);\n  if (!job) throw new Error("missing");\n  return job;\n};\nconst getCopy = (id: number) => ({ ...getJob(id) });\nexport const run = (id: 1 | 2) => {\n  ${body}\n};\nexport const move = (id: 1 | 2) => {\n  state.current = id;\n};\nexport const holds = () => jobs.every((job) => job.tries < 9);\n`;
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       expectCounts(await checkModel(source, "spec.ts", "native")).toEqual([
