@@ -501,7 +501,7 @@ describe("checks the React components a file exports as React renders them in No
 
   const HELD: [string, string] = [
     "export const empty = () => clear();",
-    "const held = [{ size: 0 }];\n\nexport const empty = (item: { size: 0 }) => {\n  if (held.includes(item)) clear();\n};",
+    "const held = [{ size: 0 }];\n\nexport const empty = (item: { size: number }) => {\n  if (held.includes(item)) clear();\n};",
   ];
 
   it("calls an exported function on a mounted component with a value that its array holds", () => {

@@ -8729,6 +8729,36 @@ export const small = () => count < 2;
       ).toEqual(["success", 2, 3]);
     });
 
+    it.each([
+      ["in a condition", "if (tasks.has(task)) task.done = true;"],
+      ["before the step", "if (!tasks.has(task)) return;\n  task.done = true;"],
+      ["in an array", "if (list.includes(task)) task.done = true;"],
+    ])(
+      "agrees with Node where it tests an object with a boolean field %s",
+      async (_place, body) => {
+        const source = `interface Task { done: boolean }
+const tasks = new Set<Task>([{ done: false }]);
+const list: Task[] = [...tasks];
+export const finish = (task: Task) => {
+  ${body}
+};
+export const isOpen = () => list.every((task) => !task.done);
+`;
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module-typescript",
+            "-e",
+            `${source}finish({ done: false });\nconsole.log(isOpen());\nfinish(list[0]);\nconsole.log(isOpen());`,
+          ],
+          { encoding: "utf8" },
+        );
+        expect([node.stdout, node.status]).toEqual(["true\nfalse\n", 0]);
+        const result = await checkModel(source);
+        expect([result.status, result.name]).toEqual(["invariant-violation", "isOpen"]);
+      },
+    );
+
     it("tries every pair of elements where it tests two parameters", async () => {
       const result = await checkModel(`
         interface Item { edges: number }

@@ -3809,31 +3809,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     return chosen;
   };
-  const isExact = (type: ts.Type): boolean => {
-    if (type.isUnion()) return type.types.every(isExact);
-    if (getLiteral(type) !== undefined || type.flags & ts.TypeFlags.Boolean) return true;
-    if (
-      type.flags &
-        (ts.TypeFlags.Number |
-          ts.TypeFlags.BigInt |
-          ts.TypeFlags.String |
-          ts.TypeFlags.TypeParameter) ||
-      checker.isArrayType(type) ||
-      getTypeName(type) === "Iterable" ||
-      type.getCallSignatures().length > 0 ||
-      (checker.isTupleType(type) &&
-        isTypeReference(type) &&
-        isTupleTarget(type.target) &&
-        type.target.elementFlags.includes(ts.ElementFlags.Rest))
-    ) {
-      return false;
-    }
-    const typeArguments = isTypeReference(type) ? checker.getTypeArguments(type) : [];
-    if (isSetType(type) || isMapType(type) || checker.isTupleType(type)) {
-      return typeArguments.every(isExact);
-    }
-    return type.getProperties().every((property) => isExact(checker.getTypeOfSymbol(property)));
-  };
+  const isExact = (type: ts.Type): boolean =>
+    type.isUnion()
+      ? type.types.every(isExact)
+      : getLiteral(type) !== undefined ||
+        (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
   const readStateGuards = (definition: Exported, parameters: Parameter[]) =>
     new Map(
       [...readGuards(definition, parameters)].filter((entry) => {
