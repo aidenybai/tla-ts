@@ -100,15 +100,8 @@ export const findCounter = (before: Value[], after: Value[]): Counter | undefine
 };
 
 const forEachPart = (value: Value, visit: (part: Value, key: Value | undefined) => void) => {
-  if (
-    typeof value !== "object" ||
-    value.kind === "ModelValue" ||
-    value.kind === "Interval" ||
-    value.kind === "InfiniteSet" ||
-    value instanceof TextUnits
-  ) {
+  if (typeof value !== "object" || value.kind === "ModelValue" || value instanceof TextUnits)
     return;
-  }
   if (value.kind === "LazyFunction" && value.enumerated !== undefined) {
     forEachPart(value.enumerated, (part) => visit(part, undefined));
     return;
