@@ -71,15 +71,15 @@ class HeadComparison {
     this.environmentCount = getHeapSize(getFieldOf(base, FIELDS.envs));
   }
 
-  pairIds(from: number, to: number) {
-    if (this.isFixed(from) || this.isFixed(to)) return from === to;
-    if (!this.forward.has(from) && !this.backward.has(to)) {
-      this.forward.set(from, to);
-      this.backward.set(to, from);
-      this.reached.push(from);
+  pairIds(leftId: number, rightId: number) {
+    if (this.isFixed(leftId) || this.isFixed(rightId)) return leftId === rightId;
+    if (!this.forward.has(leftId) && !this.backward.has(rightId)) {
+      this.forward.set(leftId, rightId);
+      this.backward.set(rightId, leftId);
+      this.reached.push(leftId);
       return true;
     }
-    return this.forward.get(from) === to;
+    return this.forward.get(leftId) === rightId;
   }
 
   isFixed(id: number) {
@@ -91,33 +91,38 @@ class HeadComparison {
     pending.length = 0;
     pending.push(left, right);
     while (pending.length > 0) {
-      const to = getBuilt(pending.pop());
-      const from = getBuilt(pending.pop());
-      if (from === undefined || to === undefined) return false;
-      if (!isFunctionValue(from) || !isFunctionValue(to) || from instanceof TextUnits) {
-        if (!valuesEqual(from, to)) return false;
-        if (isSetValue(from)) {
-          const elements = toFiniteSet(from).elements;
-          const others = toFiniteSet(to).elements;
+      const rightPart = getBuilt(pending.pop());
+      const leftPart = getBuilt(pending.pop());
+      if (leftPart === undefined || rightPart === undefined) return false;
+      if (
+        !isFunctionValue(leftPart) ||
+        !isFunctionValue(rightPart) ||
+        leftPart instanceof TextUnits
+      ) {
+        if (!valuesEqual(leftPart, rightPart)) return false;
+        if (isSetValue(leftPart)) {
+          const elements = toFiniteSet(leftPart).elements;
+          const others = toFiniteSet(rightPart).elements;
           for (let index = 0; index < elements.length; index++) {
             pending.push(elements[index], others[index]);
           }
         }
         continue;
       }
-      const fromId = getObjectId(from);
-      const toId = getObjectId(to);
-      if (fromId !== undefined || toId !== undefined) {
-        if (fromId === undefined || toId === undefined || !this.pairIds(fromId, toId)) return false;
+      const leftId = getObjectId(leftPart);
+      const rightId = getObjectId(rightPart);
+      if (leftId !== undefined || rightId !== undefined) {
+        if (leftId === undefined || rightId === undefined || !this.pairIds(leftId, rightId))
+          return false;
         continue;
       }
-      const length = from.domain.length;
-      if (length !== to.domain.length) return false;
+      const length = leftPart.domain.length;
+      if (length !== rightPart.domain.length) return false;
       for (let index = 0; index < length; index++) {
-        const key = from.domain[index];
-        if (!valuesEqual(key, to.domain[index])) return false;
-        const inner = from.range[index];
-        const other = to.range[index];
+        const key = leftPart.domain[index];
+        if (!valuesEqual(key, rightPart.domain[index])) return false;
+        const inner = leftPart.range[index];
+        const other = rightPart.range[index];
         if (!ENVIRONMENT_FIELDS.has(key) || typeof inner !== "number") {
           pending.push(inner, other);
         } else if (typeof other !== "number" || !this.pairIds(-inner, -other)) return false;
@@ -180,12 +185,12 @@ class HeadComparison {
     }
     if (grown === undefined) return undefined;
     while (this.reached.length > 0) {
-      const from = this.reached.pop() ?? 0;
-      const to = this.forward.get(from) ?? 0;
-      const field = from > 0 ? FIELDS.objs : FIELDS.envs;
-      const left = getHeapRecord(getFieldOf(this.left.state, field), Math.abs(from));
-      const right = getHeapRecord(getFieldOf(this.right.state, field), Math.abs(to));
-      if (!this.isSameRecord(left, right, from > 0)) return undefined;
+      const leftId = this.reached.pop() ?? 0;
+      const rightId = this.forward.get(leftId) ?? 0;
+      const field = leftId > 0 ? FIELDS.objs : FIELDS.envs;
+      const left = getHeapRecord(getFieldOf(this.left.state, field), Math.abs(leftId));
+      const right = getHeapRecord(getFieldOf(this.right.state, field), Math.abs(rightId));
+      if (!this.isSameRecord(left, right, leftId > 0)) return undefined;
     }
     return grown;
   }
