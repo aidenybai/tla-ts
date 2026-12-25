@@ -11,7 +11,8 @@ CanvasUsable(s, v, room) ==
       s1 == ImagePut(s, v, [current |-> [request EXCEPT !.data = [picture |-> picture] @@ @]])
       kept == WebFieldOr(request.data, "picture", Absent)
       media == MediaOf(s, v)
-  IN CASE slots.iface = "ImageBitmap" -> IF slots.image = Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(slots.image, slots.isClean))
+  IN CASE slots.iface = "VideoFrame" -> IF slots.detached THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(FrameImage(slots), TRUE))
+       [] slots.iface = "ImageBitmap" -> IF slots.image = Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(slots.image, slots.isClean))
        [] slots.iface \in {"HTMLCanvasElement", "OffscreenCanvas"} -> IF own.image.width = 0 \/ own.image.height = 0 \/ CanvasIsGone(s, v) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(own.image, own.isClean))
        [] slots.iface = "HTMLVideoElement" ->
             Ok(s, IF media.ready < 2 THEN Absent ELSE IF media.isStream THEN Whole(CapturePicture(s, v), TRUE) ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))

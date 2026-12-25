@@ -179,6 +179,8 @@ WebRunTask(s, timer) ==
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
     [] task.kind = "device" -> DeviceRunTask(s, task)
     [] task.kind = "capture" -> CaptureRunTask(s, task)
+    [] task.kind = "coder" -> CoderRunTask(s, task)
+    [] task.kind = "still" -> StillRunTask(s, task)
     [] task.kind = "audio" -> AudioRunTask(s, task)
     [] task.kind = "sensor" -> SensorRunTask(s, task)
     [] task.kind = "place" -> GeoRunTask(s, task)

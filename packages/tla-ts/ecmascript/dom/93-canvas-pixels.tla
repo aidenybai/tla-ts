@@ -7,7 +7,8 @@
 \* both axes whether the image repeats, frame is the part of the image that is seen, as numbers <<left, top, right, bottom>>, and isCut
 \* tells that nothing is painted outside of it, as for a pattern.
 \* An image is [k "ops", width, height, ops, space, isRounded, isOpaque], [k "octets", width, height, block, space], with four octets for a
-\* pixel, [k "halves", ...] with a number of 16 bits for each channel, or [k "vector", width, height] or [k "frame", width, height] for one that isn't known.
+\* pixel, [k "halves", ...] with a number of 16 bits for each channel, [k "video", width, height, frame],
+\* a frame of raw video, or [k "vector", width, height] or [k "frame", width, height] for one that isn't known.
 CanvasNone == <<PosZero, PosZero, PosZero, PosZero>>
 CanvasByte == NumFromInt(255)
 CanvasScaled(p, n) == IF n = OneNum THEN p ELSE <<NumMul(p[1], n), NumMul(p[2], n), NumMul(p[3], n), NumMul(p[4], n)>>
@@ -104,7 +105,7 @@ CanvasPixels(image, box, space) ==
             Channel(x, i) == RawBytesToNumeric("float16", SubSeq(bytes, 8 * x + 2 * i - 9, 8 * x + 2 * i - 8), TRUE).value
         IN [x \in 1..box[3] |-> CanvasSpaced(CanvasMultiplied(<<Channel(x, 1), Channel(x, 2), Channel(x, 3)>>, Channel(x, 4)), image.space, space)] \o <<>>
   IN IF image.k = "octets" THEN FoldLeftSeq([y \in 1..box[4] |-> Row(y)] \o <<>>) ELSE IF image.k = "halves" THEN FoldLeftSeq([y \in 1..box[4] |-> Half(y)] \o <<>>)
-     ELSE IF image.k = "vector" THEN WebStopWhere("a canvas with a vector image") ELSE IF image.k = "frame" THEN WebStopWhere("a canvas with a frame of a video") ELSE IF image.space = space THEN drawn ELSE [i \in DOMAIN drawn |-> CanvasSpaced(drawn[i], image.space, space)] \o <<>>
+     ELSE IF image.k = "video" THEN FrameShown(image, box, space) ELSE IF image.k = "vector" THEN WebStopWhere("a canvas with a vector image") ELSE IF image.k = "frame" THEN WebStopWhere("a canvas with a frame of a video") ELSE IF image.space = space THEN drawn ELSE [i \in DOMAIN drawn |-> CanvasSpaced(drawn[i], image.space, space)] \o <<>>
 \* The color of an image paint at a point of the image, from the pixels of box.
 CanvasSampled(paint, texels, box, p, isSmooth) ==
   LET size == <<paint.image.width, paint.image.height>>

@@ -148,6 +148,7 @@ StreamChunk(s, request, chunk) ==
     [] request.kind = "pipe" -> PipeChunk(s, request.cell, chunk)
     [] request.kind = "duct" -> DuctChunk(s, request.duct, chunk)
     [] request.kind = "all" -> StreamAllChunk(s, request, chunk)
+    [] request.kind = "still" -> StillChunk(s, request, chunk)
 StreamClosed(s, request, chunk) ==
   CASE request.kind = "read" -> LET result == CreateIterResultObject(s, chunk, TRUE) IN StreamResolve(result.s, request.promise, Val(result))
     [] request.kind = "next" -> FulfillPromise(ReaderRelease(s, request.reader), request.promise, Empty)
@@ -155,6 +156,7 @@ StreamClosed(s, request, chunk) ==
     [] request.kind = "pipe" -> s
     [] request.kind = "duct" -> DuctEnded(s, request.duct)
     [] request.kind = "all" -> FulfillPromise(s, request.promise, [item |-> Slots(s, request.cell).bytes])
+    [] request.kind = "still" -> StillFilled(s, request.decoder)
 StreamFailed(s, request, e) ==
   CASE request.kind = "read" -> StreamReject(s, request.promise, e)
     [] request.kind = "next" -> StreamReject(ReaderRelease(s, request.reader), request.promise, e)
@@ -162,6 +164,7 @@ StreamFailed(s, request, e) ==
     [] request.kind = "pipe" -> s
     [] request.kind = "duct" -> DuctFailed(s, request.duct)
     [] request.kind = "all" -> StreamReject(s, request.promise, e)
+    [] request.kind = "still" -> StillTask(s, request.decoder, [step |-> "end", name |-> "NotReadableError"])
 \* Reads all of a stream's bytes, with which, as an item, the promise is fulfilled.
 StreamReadAll(s, reader) ==
   LET promise == StreamNewPromise(s)

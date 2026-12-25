@@ -43,9 +43,9 @@ PngRows(bytes, at, size, step, count, prior, acc) ==
   IN IF count = 0 THEN acc ELSE IF at + size > Len(bytes) THEN acc ELSE PngRows(bytes, at + size + 1, size, step, count - 1, row, Append(acc, row))
 \* The passes of Adam7 (§8.1): the first column and row, and the steps between columns and rows.
 PngPasses == <<<<0, 0, 8, 8>>, <<4, 0, 8, 8>>, <<0, 4, 4, 8>>, <<2, 0, 4, 4>>, <<0, 2, 2, 4>>, <<1, 0, 2, 2>>, <<0, 1, 1, 2>>>>
-PngDecode(bytes) ==
-  LET chunks == PngChunks(bytes, 9, <<>>)
-      Data(name) == LET found == SelectSeq(chunks, LAMBDA chunk : chunk.name = name) IN IF found = <<>> THEN <<>> ELSE found[1].data
+PngDecode(bytes) == PngPicture(PngChunks(bytes, 9, <<>>))
+PngPicture(chunks) ==
+  LET Data(name) == LET found == SelectSeq(chunks, LAMBDA chunk : chunk.name = name) IN IF found = <<>> THEN <<>> ELSE found[1].data
       head == Data(N("IHDR"))
       width == ImageBig(head, 2, 3)
       height == ImageBig(head, 6, 3)
@@ -139,18 +139,33 @@ GifFrame(bytes, at, colors, clear) ==
      ELSE [left |-> ImageLittle(bytes, at + 1, 2), top |-> ImageLittle(bytes, at + 3, 2), width |-> wide, height |-> high, isWoven |-> (flags \div 64) % 2 = 1, clear |-> clear,
            colors |-> IF own = 0 THEN colors ELSE SubSeq(bytes, at + 10, at + 9 + own),
            list |-> GifUnpacked(GifBlocks(bytes, start + 1, <<>>).data, 0, least + 1, least, <<>>, <<>>, NoChunks, wide * high)]
+\* The colors <<red, green, blue, alpha>> of a frame's own pixels.
+GifPixels(frame) ==
+  LET Rows(first, by) == IntegerMax(0, (frame.height - first + by - 1) \div by)
+      Line(y) == IF ~frame.isWoven THEN y ELSE CASE y % 8 = 0 -> y \div 8 [] y % 8 = 4 -> Rows(0, 8) + y \div 8 [] y % 4 = 2 -> Rows(0, 8) + Rows(4, 8) + y \div 4 [] OTHER -> Rows(0, 8) + Rows(4, 8) + Rows(2, 4) + y \div 2
+      Pixel(x, y) ==
+        LET place == Line(y) * frame.width + x + 1
+            entry == IF place <= Len(frame.list) THEN frame.list[place] ELSE -1
+        IN IF entry < 0 \/ entry = frame.clear \/ 3 * entry + 3 > Len(frame.colors) THEN <<0, 0, 0, 0>> ELSE SubSeq(frame.colors, 3 * entry + 1, 3 * entry + 3) \o <<255>>
+  IN [i \in 1..(frame.width * frame.height) |-> Pixel((i - 1) % frame.width, (i - 1) \div frame.width)] \o <<>>
+\* The pixels of a screen of some width with a frame's own pixels over them, from the frame's left and top.
+PictureLaid(under, width, frame, pixels) ==
+  LET Over(one, two) ==
+        LET rest == two[4] * (255 - one[4])
+            total == one[4] * 255 + rest
+            Mix(k) == (one[k] * one[4] * 255 + two[k] * rest + total \div 2) \div total
+        IN IF one[4] = 255 THEN one ELSE IF one[4] = 0 THEN two ELSE <<Mix(1), Mix(2), Mix(3), (total + 127) \div 255>>
+      One(i) ==
+        LET x == ((i - 1) % width) - frame.left
+            y == (i - 1) \div width - frame.top
+        IN IF x \in 0..(frame.width - 1) /\ y \in 0..(frame.height - 1) THEN Over(pixels[y * frame.width + x + 1], under[i]) ELSE under[i]
+  IN [i \in DOMAIN under |-> One(i)] \o <<>>
 GifDecode(bytes) ==
   LET width == ImageLittle(bytes, 7, 2)
       height == ImageLittle(bytes, 9, 2)
       table == GifTable(bytes[11])
       frame == GifFrame(bytes, 14 + table, SubSeq(bytes, 14, 13 + table), -1)
-      Rows(first, by) == IntegerMax(0, (frame.height - first + by - 1) \div by)
-      Line(y) == IF ~frame.isWoven THEN y ELSE CASE y % 8 = 0 -> y \div 8 [] y % 8 = 4 -> Rows(0, 8) + y \div 8 [] y % 4 = 2 -> Rows(0, 8) + Rows(4, 8) + y \div 4 [] OTHER -> Rows(0, 8) + Rows(4, 8) + Rows(2, 4) + y \div 2
-      Pixel(x, y) ==
-        LET place == Line(y) * frame.width + x + 1
-            entry == IF x \in 0..(frame.width - 1) /\ y \in 0..(frame.height - 1) /\ place <= Len(frame.list) THEN frame.list[place] ELSE -1
-        IN IF entry < 0 \/ entry = frame.clear THEN <<0, 0, 0, 0>> ELSE IF 3 * entry + 3 > Len(frame.colors) THEN <<0, 0, 0, 0>> ELSE SubSeq(frame.colors, 3 * entry + 1, 3 * entry + 3) \o <<255>>
-  IN IF frame = Absent THEN Absent ELSE PictureOf(width, height, FoldLeftSeq([i \in 1..(width * height) |-> Pixel(((i - 1) % width) - frame.left, (i - 1) \div width - frame.top)] \o <<>>))
+  IN IF frame = Absent THEN Absent ELSE PictureOf(width, height, FoldLeftSeq(PictureLaid(Repeat(<<0, 0, 0, 0>>, width * height), width, frame, GifPixels(frame))))
 
 \* BMP with a BITMAPINFOHEADER or a later header (https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage).
 BmpDecode(bytes) ==

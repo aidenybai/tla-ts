@@ -9993,5 +9993,120 @@
     "test": "webaudio/the-audio-api/the-analysernode-interface/test-analyser-output.html",
     "subtest": "AnalyserNode output passes through input signal unmodified",
     "reason": "The test reads the length of an array after its buffer was given to a source. Web Audio (acquire the content of an AudioBuffer) detaches that array, so its length is 0."
+  },
+  {
+    "test": "webcodecs/image-decoder.https.any.js",
+    "subtest": "Test invalid mime type rejects decode() requests",
+    "reason": "The test constructs a decoder with the type junk/type. WebCodecs (valid ImageDecoderInit) throws a TypeError for a type that isn't an image MIME type."
+  },
+  {
+    "test": "webcodecs/image-decoder.https.any.js",
+    "subtest": "Test invalid mime type rejects decodeMetadata() requests",
+    "reason": "The test constructs a decoder with the type junk/type. WebCodecs (valid ImageDecoderInit) throws a TypeError for a type that isn't an image MIME type."
+  },
+  {
+    "test": "webcodecs/image-decoder.https.any.js",
+    "subtest": "Test ReadableStream of gif",
+    "reason": "The test expects an empty type after close(). WebCodecs (Close ImageDecoder) leaves the type as it is."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test JPEG w/ EXIF orientation top-right on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test JPEG w/ EXIF orientation bottom-right on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test JPEG w/ EXIF orientation bottom-left on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test JPEG w/ EXIF orientation left-top on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test JPEG w/ EXIF orientation right-top on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test JPEG w/ EXIF orientation right-bottom on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test JPEG w/ EXIF orientation left-bottom on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test 4:2:0 JPEG w/ EXIF orientation top-right on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test 4:2:0 JPEG w/ EXIF orientation bottom-right on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test 4:2:0 JPEG w/ EXIF orientation bottom-left on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test 4:2:0 JPEG w/ EXIF orientation left-top on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test 4:2:0 JPEG w/ EXIF orientation right-top on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test 4:2:0 JPEG w/ EXIF orientation right-bottom on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/image-decoder-image-orientation-none.https.html",
+    "subtest": "Test 4:2:0 JPEG w/ EXIF orientation left-bottom on canvas w/o orientation.",
+    "reason": "The test expects a canvas with image-orientation: none to draw a VideoFrame without its rotation. HTML applies that property to image elements only."
+  },
+  {
+    "test": "webcodecs/audio-encoder-config.https.any.js",
+    "subtest": "Test that AudioEncoder.isConfigSupported() rejects invalid config: Bit rate too big",
+    "reason": "The test expects a TypeError for some bit rates. WebCodecs (valid AudioEncoderConfig) and the Opus registration have no rule about them."
+  },
+  {
+    "test": "webcodecs/audio-encoder-config.https.any.js",
+    "subtest": "Test that AudioEncoder.isConfigSupported() rejects invalid config: Bit rate present but equal to zero",
+    "reason": "The test expects a TypeError for some bit rates. WebCodecs (valid AudioEncoderConfig) and the Opus registration have no rule about them."
+  },
+  {
+    "test": "webcodecs/audio-encoder-config.https.any.js",
+    "subtest": "Test that AudioEncoder.isConfigSupported() rejects invalid config: Bitrate is too low for Opus",
+    "reason": "The test expects a TypeError for some bit rates. WebCodecs (valid AudioEncoderConfig) and the Opus registration have no rule about them."
+  },
+  {
+    "test": "webcodecs/audio-encoder-config.https.any.js",
+    "subtest": "Test that AudioEncoder.configure() rejects invalid config: Bit rate too big",
+    "reason": "The test expects a TypeError for some bit rates. WebCodecs (valid AudioEncoderConfig) and the Opus registration have no rule about them."
+  },
+  {
+    "test": "webcodecs/audio-encoder-config.https.any.js",
+    "subtest": "Test that AudioEncoder.configure() rejects invalid config: Bit rate present but equal to zero",
+    "reason": "The test expects a TypeError for some bit rates. WebCodecs (valid AudioEncoderConfig) and the Opus registration have no rule about them."
+  },
+  {
+    "test": "webcodecs/audio-encoder-config.https.any.js",
+    "subtest": "Test that AudioEncoder.configure() rejects invalid config: Bitrate is too low for Opus",
+    "reason": "The test expects a TypeError for some bit rates. WebCodecs (valid AudioEncoderConfig) and the Opus registration have no rule about them."
   }
 ]

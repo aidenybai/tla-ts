@@ -104,29 +104,58 @@ JpegUnits(j, runs, order, d, unit, count) ==
 JpegSegments(bytes, at, kind, acc) ==
   IF at + 3 > Len(bytes) THEN acc ELSE IF bytes[at] # 255 \/ bytes[at + 1] = 218 THEN acc
   ELSE LET size == ImageBig(bytes, at + 2, 2) IN IF size < 2 THEN acc ELSE JpegSegments(bytes, at + 2 + size, kind, IF bytes[at + 1] = kind THEN Append(acc, SubSeq(bytes, at + 4, IntegerMin(Len(bytes), at + 1 + size))) ELSE acc)
-JpegPicture(bytes) ==
+\* The parts of the image that a file holds, with the most samples that one has across and down, and their blocks. Absent for a coding that isn't read.
+JpegRead(bytes) ==
   LET j == JpegHead(bytes, 3, JpegStart)
       frame == j.frame
       parts == IF frame.isProgressive THEN frame.parts ELSE [k \in DOMAIN j.scan |-> CHOOSE one \in Range(frame.parts) : one.id = j.scan[k].id] \o <<>>
       count == Len(parts)
       wide == IF count = 1 THEN 1 ELSE CHOOSE n \in {parts[k].wide : k \in 1..count} : \A k \in 1..count : parts[k].wide <= n
       high == IF count = 1 THEN 1 ELSE CHOOSE n \in {parts[k].high : k \in 1..count} : \A k \in 1..count : parts[k].high <= n
-      Wide(k) == IF count = 1 THEN 1 ELSE parts[k].wide
-      High(k) == IF count = 1 THEN 1 ELSE parts[k].high
+      sizes == IF count = 1 THEN [parts EXCEPT ![1].wide = 1, ![1].high = 1] ELSE parts
       across == (frame.width + 8 * wide - 1) \div (8 * wide)
       down == (frame.height + 8 * high - 1) \div (8 * high)
-      order == FoldLeftSeq([k \in 1..count |-> Repeat(k, Wide(k) * High(k)) \o <<>>] \o <<>>)
+      order == FoldLeftSeq([k \in 1..count |-> Repeat(k, sizes[k].wide * sizes[k].high) \o <<>>] \o <<>>)
       read == JpegUnits(j, JpegRuns(bytes, j.at, NoChunks, <<>>), order, [run |-> 1, at |-> 0, before |-> Repeat(0, count) \o <<>>, blocks |-> Repeat(NoChunks, count) \o <<>>], 0, across * down)
-      one == [parts EXCEPT ![1].wide = 1, ![1].high = 1]
-      blocks == IF frame.isProgressive THEN JpegProgressed(bytes, IF count = 1 THEN [frame EXCEPT !.parts = one] ELSE frame, [wide |-> wide, high |-> high, across |-> across, down |-> down], JpegScans(bytes, j, <<>>))
+      blocks == IF frame.isProgressive THEN JpegProgressed(bytes, [frame EXCEPT !.parts = sizes], [wide |-> wide, high |-> high, across |-> across, down |-> down], JpegScans(bytes, j, <<>>))
                 ELSE [k \in 1..count |-> ChunkValues(read.blocks[k])] \o <<>>
-      \* A sample of a part, whose sides are held at the part's own size.
-      Sample(k, x, y) ==
-        LET column == IntegerMax(0, IntegerMin((frame.width * Wide(k) + wide - 1) \div wide - 1, x))
-            row == IntegerMax(0, IntegerMin(8 * down * High(k) - 1, y))
-            unit == (row \div (8 * High(k))) * across + column \div (8 * Wide(k))
-            place == ((row \div 8) % High(k)) * Wide(k) + ((column \div 8) % Wide(k))
-        IN blocks[k][unit * Wide(k) * High(k) + place + 1][(row % 8) * 8 + (column % 8) + 1]
+      adobe == JpegSegments(bytes, 3, 238, <<>>)
+      profile == ConcatMap(SelectSeq(JpegSegments(bytes, 3, 226, <<>>), LAMBDA segment : FetchStarts(segment, N("ICC_PROFILE"))), LAMBDA segment : WebFrom(segment, 15))
+  IN IF frame = Absent \/ j.scan = Absent THEN Absent
+     ELSE [width |-> frame.width, height |-> frame.height, parts |-> sizes, wide |-> wide, high |-> high, across |-> across, down |-> down, blocks |-> blocks,
+           way |-> IF adobe = <<>> THEN 1 ELSE IF FetchStarts(adobe[1], N("Adobe")) /\ Len(adobe[1]) >= 12 THEN adobe[1][12] ELSE 1, profile |-> profile]
+\* A sample of a part, whose sides are held at the part's own size.
+JpegSample(got, k, x, y) ==
+  LET wide == got.parts[k].wide
+      high == got.parts[k].high
+      column == IntegerMax(0, IntegerMin((got.width * wide + got.wide - 1) \div got.wide - 1, x))
+      row == IntegerMax(0, IntegerMin(8 * got.down * high - 1, y))
+      unit == (row \div (8 * high)) * got.across + column \div (8 * wide)
+      place == ((row \div 8) % high) * wide + ((column \div 8) % wide)
+  IN got.blocks[k][unit * wide * high + place + 1][(row % 8) * 8 + (column % 8) + 1]
+\* The samples of a color image as they're stored: [format, planes], or Absent for one that isn't YCbCr of a common layout with the plain colors.
+JpegPlanes(got) ==
+  LET parts == got.parts
+      isEven == IF Len(parts) # 3 THEN FALSE ELSE parts[1].wide = got.wide /\ parts[1].high = got.high /\ parts[2].wide = parts[3].wide /\ parts[2].high = parts[3].high
+      across == got.wide \div parts[2].wide
+      down == got.high \div parts[2].high
+      format == CASE across = 2 /\ down = 2 -> N("I420") [] across = 2 /\ down = 1 -> N("I422") [] across = 1 /\ down = 1 -> N("I444") [] OTHER -> Absent
+      Plane(k) ==
+        LET width == IF k = 1 THEN got.width ELSE FrameUp(got.width, across)
+            height == IF k = 1 THEN got.height ELSE FrameUp(got.height, down)
+        IN [i \in 1..(width * height) |-> JpegSample(got, k, (i - 1) % width, (i - 1) \div width)] \o <<>>
+  IN IF ~isEven \/ got.way = 0 \/ got.profile # <<>> THEN Absent ELSE IF format = Absent THEN Absent ELSE [format |-> format, planes |-> <<Plane(1), Plane(2), Plane(3)>>]
+JpegPicture(bytes) ==
+  LET frame == JpegRead(bytes)
+      parts == frame.parts
+      count == Len(parts)
+      wide == frame.wide
+      high == frame.high
+      way == frame.way
+      profile == frame.profile
+      Wide(k) == parts[k].wide
+      High(k) == parts[k].high
+      Sample(k, x, y) == JpegSample(frame, k, x, y)
       Part(k, x, y) ==
         LET column == x \div 2
             row == y \div 2
@@ -138,20 +167,17 @@ JpegPicture(bytes) ==
              [] 2 * Wide(k) = wide /\ High(k) = high -> IF isEnd THEN Sample(k, column, y) ELSE (3 * Sample(k, column, y) + Sample(k, aside, y) + 1 + (x % 2)) \div 4
              [] 2 * Wide(k) = wide /\ 2 * High(k) = high -> (3 * Sum(column) + Sum(IF isEnd THEN column ELSE aside) + 8 - (x % 2)) \div 16
              [] OTHER -> Sample(k, (x * Wide(k)) \div wide, (y * High(k)) \div high)
-      adobe == JpegSegments(bytes, 3, 238, <<>>)
-      way == IF adobe = <<>> THEN 1 ELSE IF FetchStarts(adobe[1], N("Adobe")) /\ Len(adobe[1]) >= 12 THEN adobe[1][12] ELSE 1
       Pixel(x, y) ==
         LET light == Part(1, x, y)
             blue == Part(2, x, y) - 128
             red == Part(3, x, y) - 128
         IN IF count = 1 THEN <<light, light, light, 255>> ELSE IF count = 3 /\ way = 0 THEN <<light, blue + 128, red + 128, 255>>
            ELSE <<JpegHeld(light + (91881 * red + 32768) \div 65536), JpegHeld(light + (32768 - 22554 * blue - 46802 * red) \div 65536), JpegHeld(light + (116130 * blue + 32768) \div 65536), 255>>
-      profile == ConcatMap(SelectSeq(JpegSegments(bytes, 3, 226, <<>>), LAMBDA segment : FetchStarts(segment, N("ICC_PROFILE"))), LAMBDA segment : WebFrom(segment, 15))
       isProfiled == IF profile = <<>> THEN FALSE ELSE count = 3 /\ IccSpace(profile) = N("RGB ") /\ ~IccIsPlain(profile)
       \* How little of each ink a pixel has, as the files of Adobe's programs have it.
       Inks(x, y) == LET color == Pixel(x, y) IN IF way = 2 THEN <<255 - color[1], 255 - color[2], 255 - color[3], Part(4, x, y)>> ELSE <<Part(1, x, y), Part(2, x, y), Part(3, x, y), Part(4, x, y)>>
       inks == [i \in 1..(frame.width * frame.height) |-> Inks((i - 1) % frame.width, (i - 1) \div frame.width)] \o <<>>
-  IN IF frame = Absent \/ j.scan = Absent THEN WebStopWhere("a canvas with a JPEG image of another coding")
+  IN IF frame = Absent THEN WebStopWhere("a canvas with a JPEG image of another coding")
      ELSE IF count \notin {1, 3, 4} THEN Absent
      ELSE IF count = 4 THEN IF profile # <<>> /\ IccSpace(profile) = N("CMYK") THEN IccPicture(profile, frame.width, frame.height, [i \in DOMAIN inks |-> <<[k \in 1..4 |-> 255 - inks[i][k]] \o <<>>, 255>>] \o <<>>, 255)
                             ELSE PictureOf(frame.width, frame.height, FoldLeftSeq([i \in DOMAIN inks |-> LET ink == inks[i] IN <<(ink[1] * ink[4] + 127) \div 255, (ink[2] * ink[4] + 127) \div 255, (ink[3] * ink[4] + 127) \div 255, 255>>] \o <<>>))

@@ -8884,6 +8884,9 @@ RECURSIVE JpegHeld(_)
 RECURSIVE JpegBlock(_, _, _)
 RECURSIVE JpegUnits(_, _, _, _, _, _)
 RECURSIVE JpegSegments(_, _, _, _)
+RECURSIVE JpegRead(_)
+RECURSIVE JpegSample(_, _, _, _)
+RECURSIVE JpegPlanes(_)
 RECURSIVE JpegPicture(_)
 RECURSIVE JpegDecode(_)
 RECURSIVE JpegTurn(_, _)
@@ -8925,11 +8928,14 @@ RECURSIVE PngPaeth(_, _, _)
 RECURSIVE PngUnfiltered(_, _, _, _, _, _)
 RECURSIVE PngRows(_, _, _, _, _, _, _)
 RECURSIVE PngDecode(_)
+RECURSIVE PngPicture(_)
 RECURSIVE PngEncode(_)
 RECURSIVE GifBlocks(_, _, _)
 RECURSIVE GifTable(_)
 RECURSIVE GifUnpacked(_, _, _, _, _, _, _, _)
 RECURSIVE GifFrame(_, _, _, _)
+RECURSIVE GifPixels(_)
+RECURSIVE PictureLaid(_, _, _, _)
 RECURSIVE GifDecode(_)
 RECURSIVE BmpDecode(_)
 RECURSIVE PictureDecode(_)
@@ -9081,6 +9087,77 @@ RECURSIVE HTMLImageElement_get_currentSrc(_, _)
 RECURSIVE HTMLImageElement_get_complete(_, _)
 RECURSIVE HTMLImageElement_decode(_, _, _)
 RECURSIVE ImageDecodeRun(_, _)
+RECURSIVE CoderNew(_, _, _)
+RECURSIVE CoderTask(_, _, _)
+RECURSIVE CoderTell(_, _)
+RECURSIVE CoderCall(_, _, _, _)
+RECURSIVE CoderIs(_, _, _)
+RECURSIVE CoderReset(_, _, _)
+RECURSIVE CoderEnd(_, _, _)
+RECURSIVE CoderFail(_, _, _)
+RECURSIVE CoderSend(_, _, _)
+RECURSIVE CoderWork(_, _)
+RECURSIVE CoderRunTask(_, _)
+RECURSIVE CoderIsZero(_, _)
+RECURSIVE CoderIsSplit(_, _, _)
+RECURSIVE CoderIsLost(_, _)
+RECURSIVE CoderIsOpus(_)
+RECURSIVE CoderIsFlac(_)
+RECURSIVE CoderIsValid(_, _, _)
+RECURSIVE CoderCopied(_, _)
+RECURSIVE CoderShown(_, _, _)
+RECURSIVE CoderPcm(_)
+RECURSIVE CoderIsKnown(_, _)
+RECURSIVE CoderOpen(_, _)
+RECURSIVE CoderConfigure(_, _, _)
+RECURSIVE CoderFlush(_, _)
+RECURSIVE CoderCheck(_, _, _)
+RECURSIVE CoderPush(_, _, _)
+RECURSIVE CoderDecode(_, _, _)
+RECURSIVE CoderEncode(_, _, _)
+RECURSIVE CoderOfMu(_)
+RECURSIVE CoderOfA(_)
+RECURSIVE CoderPart(_, _)
+RECURSIVE CoderToMu(_)
+RECURSIVE CoderToA(_)
+RECURSIVE CoderShort(_)
+RECURSIVE CoderWide(_)
+RECURSIVE CoderSound(_, _)
+RECURSIVE CoderPacked(_, _)
+RECURSIVE CoderDo(_, _)
+RECURSIVE CoderGive(_, _, _)
+RECURSIVE AudioDecoder_new(_, _, _)
+RECURSIVE AudioDecoder_get_decodeQueueSize(_, _)
+RECURSIVE AudioDecoder_configure(_, _, _)
+RECURSIVE AudioDecoder_decode(_, _, _)
+RECURSIVE AudioDecoder_flush(_, _, _)
+RECURSIVE AudioDecoder_reset(_, _, _)
+RECURSIVE AudioDecoder_close(_, _, _)
+RECURSIVE AudioDecoder_isConfigSupported(_, _, _)
+RECURSIVE VideoDecoder_new(_, _, _)
+RECURSIVE VideoDecoder_get_decodeQueueSize(_, _)
+RECURSIVE VideoDecoder_configure(_, _, _)
+RECURSIVE VideoDecoder_decode(_, _, _)
+RECURSIVE VideoDecoder_flush(_, _, _)
+RECURSIVE VideoDecoder_reset(_, _, _)
+RECURSIVE VideoDecoder_close(_, _, _)
+RECURSIVE VideoDecoder_isConfigSupported(_, _, _)
+RECURSIVE AudioEncoder_new(_, _, _)
+RECURSIVE AudioEncoder_get_encodeQueueSize(_, _)
+RECURSIVE AudioEncoder_configure(_, _, _)
+RECURSIVE AudioEncoder_encode(_, _, _)
+RECURSIVE AudioEncoder_flush(_, _, _)
+RECURSIVE AudioEncoder_reset(_, _, _)
+RECURSIVE AudioEncoder_close(_, _, _)
+RECURSIVE AudioEncoder_isConfigSupported(_, _, _)
+RECURSIVE VideoEncoder_new(_, _, _)
+RECURSIVE VideoEncoder_get_encodeQueueSize(_, _)
+RECURSIVE VideoEncoder_configure(_, _, _)
+RECURSIVE VideoEncoder_encode(_, _, _)
+RECURSIVE VideoEncoder_flush(_, _, _)
+RECURSIVE VideoEncoder_reset(_, _, _)
+RECURSIVE VideoEncoder_close(_, _, _)
+RECURSIVE VideoEncoder_isConfigSupported(_, _, _)
 RECURSIVE EmbedOf(_, _)
 RECURSIVE EmbedPut(_, _, _)
 RECURSIVE EmbedIsObject(_, _)
@@ -9114,6 +9191,100 @@ RECURSIVE HTMLObjectElement_get_contentWindow(_, _)
 RECURSIVE HTMLObjectElement_getSVGDocument(_, _, _)
 RECURSIVE HTMLEmbedElement_getSVGDocument(_, _, _)
 RECURSIVE HTMLIFrameElement_getSVGDocument(_, _, _)
+RECURSIVE FlacBits(_, _, _)
+RECURSIVE FlacSigned(_, _, _)
+RECURSIVE FlacZeros(_, _, _)
+RECURSIVE FlacResidual(_, _, _, _)
+RECURSIVE FlacGuess(_, _, _, _, _)
+RECURSIVE FlacRestore(_, _, _, _)
+RECURSIVE FlacSubframe(_, _, _, _)
+RECURSIVE FlacTable(_, _)
+RECURSIVE FlacCheck8(_)
+RECURSIVE FlacCheck16(_)
+RECURSIVE FlacSkip(_, _)
+RECURSIVE FlacInfo(_)
+RECURSIVE FlacFrame(_, _, _)
+RECURSIVE FrameIsRgb(_)
+RECURSIVE FrameHasAlpha(_)
+RECURSIVE FrameOpaque(_)
+RECURSIVE FrameDepth(_)
+RECURSIVE FramePlanes(_)
+RECURSIVE FrameUp(_, _)
+RECURSIVE FrameRect(_, _, _)
+RECURSIVE FrameLaid(_, _, _)
+RECURSIVE FrameSpaceOf(_)
+RECURSIVE VideoColorSpace_new(_, _, _)
+RECURSIVE FrameRgbSpace(_)
+RECURSIVE FramePlainSpace(_)
+RECURSIVE FramePrimaries(_)
+RECURSIVE FrameTinted(_, _, _)
+RECURSIVE FrameColor(_, _, _, _)
+RECURSIVE FrameColors(_, _, _)
+RECURSIVE FrameImage(_)
+RECURSIVE FrameShown(_, _, _)
+RECURSIVE FrameCopied(_, _)
+RECURSIVE FrameNoted(_, _, _)
+RECURSIVE FrameTurn(_)
+RECURSIVE FrameTurned(_, _)
+RECURSIVE FrameIsMissized(_)
+RECURSIVE FrameSetUp(_, _, _, _)
+RECURSIVE FrameOf(_, _, _, _)
+RECURSIVE FrameMake(_, _)
+RECURSIVE FrameIsBadTransfer(_, _)
+RECURSIVE FrameDetached(_, _)
+RECURSIVE FrameSource(_, _)
+RECURSIVE FrameOfOctets(_, _, _, _)
+RECURSIVE VideoFrame_new(_, _, _)
+RECURSIVE VideoFrame_get_format(_, _)
+RECURSIVE VideoFrame_get_codedWidth(_, _)
+RECURSIVE VideoFrame_get_codedHeight(_, _)
+RECURSIVE FrameBoxOf(_, _, _)
+RECURSIVE VideoFrame_get_codedRect(_, _)
+RECURSIVE VideoFrame_get_visibleRect(_, _)
+RECURSIVE VideoFrame_get_rotation(_, _)
+RECURSIVE VideoFrame_get_flip(_, _)
+RECURSIVE VideoFrame_get_displayWidth(_, _)
+RECURSIVE VideoFrame_get_displayHeight(_, _)
+RECURSIVE VideoFrame_get_colorSpace(_, _)
+RECURSIVE VideoFrame_metadata(_, _, _)
+RECURSIVE VideoFrame_clone(_, _, _)
+RECURSIVE FramePlain(_)
+RECURSIVE FrameClose(_, _)
+RECURSIVE VideoFrame_close(_, _, _)
+RECURSIVE FramePlan(_, _, _)
+RECURSIVE VideoFrame_allocationSize(_, _, _)
+RECURSIVE FramePacked(_, _)
+RECURSIVE FrameWritten(_, _, _, _, _)
+RECURSIVE VideoFrame_copyTo(_, _, _)
+RECURSIVE SampleIsPlanar(_)
+RECURSIVE SampleSize(_)
+RECURSIVE SampleKind(_)
+RECURSIVE SampleTurned(_, _, _)
+RECURSIVE AudioData_new(_, _, _)
+RECURSIVE AudioData_get_format(_, _)
+RECURSIVE AudioData_get_sampleRate(_, _)
+RECURSIVE AudioData_get_numberOfFrames(_, _)
+RECURSIVE AudioData_get_numberOfChannels(_, _)
+RECURSIVE AudioData_get_duration(_, _)
+RECURSIVE SamplePlan(_, _, _)
+RECURSIVE AudioData_allocationSize(_, _, _)
+RECURSIVE SampleOctets(_, _, _)
+RECURSIVE AudioData_copyTo(_, _, _)
+RECURSIVE SampleMake(_, _)
+RECURSIVE AudioData_clone(_, _, _)
+RECURSIVE SampleClose(_, _)
+RECURSIVE AudioData_close(_, _, _)
+RECURSIVE CodedSetUp(_, _, _)
+RECURSIVE CodedCopy(_, _, _)
+RECURSIVE EncodedAudioChunk_new(_, _, _)
+RECURSIVE EncodedAudioChunk_get_byteLength(_, _)
+RECURSIVE EncodedAudioChunk_copyTo(_, _, _)
+RECURSIVE EncodedVideoChunk_new(_, _, _)
+RECURSIVE EncodedVideoChunk_get_byteLength(_, _)
+RECURSIVE EncodedVideoChunk_copyTo(_, _, _)
+RECURSIVE FrameIsMoved(_, _)
+RECURSIVE FrameSend(_, _)
+RECURSIVE FrameReceive(_, _)
 RECURSIVE ReelNum(_, _, _)
 RECURSIVE ReelFile(_, _, _, _, _)
 RECURSIVE ReelMost(_)
@@ -9263,6 +9434,36 @@ RECURSIVE VideoTrack_get_language(_, _)
 RECURSIVE VideoTrack_get_selected(_, _)
 RECURSIVE VideoTrack_set_selected(_, _, _)
 RECURSIVE TrackEvent_get_track(_, _)
+RECURSIVE StillKind(_)
+RECURSIVE StillIsImage(_)
+RECURSIVE StillTime(_, _)
+RECURSIVE StillGifEnd(_, _)
+RECURSIVE StillGif(_, _, _)
+RECURSIVE StillPng(_, _, _)
+RECURSIVE StillScan(_, _, _)
+RECURSIVE StillShown(_, _, _, _, _)
+RECURSIVE StillFrame(_, _, _, _)
+RECURSIVE StillTask(_, _, _)
+RECURSIVE StillAbort(_, _, _)
+RECURSIVE StillEnd(_, _, _)
+RECURSIVE StillReason(_, _)
+RECURSIVE StillEndWith(_, _, _)
+RECURSIVE StillLook(_, _)
+RECURSIVE StillWork(_, _)
+RECURSIVE StillRunTask(_, _)
+RECURSIVE StillChunk(_, _, _)
+RECURSIVE StillFilled(_, _)
+RECURSIVE ImageDecoder_new(_, _, _)
+RECURSIVE ImageDecoder_get_complete(_, _)
+RECURSIVE ImageDecoder_decode(_, _, _)
+RECURSIVE ImageDecoder_reset(_, _, _)
+RECURSIVE ImageDecoder_close(_, _, _)
+RECURSIVE ImageDecoder_isTypeSupported(_, _, _)
+RECURSIVE ImageTrackList_count(_, _)
+RECURSIVE ImageTrackList_at(_, _, _)
+RECURSIVE ImageTrackList_get_length(_, _)
+RECURSIVE ImageTrackList_get_selectedTrack(_, _)
+RECURSIVE ImageTrack_set_selected(_, _, _)
 RECURSIVE OuterOf(_, _)
 RECURSIVE OuterText(_, _)
 RECURSIVE OuterUrl(_, _)
@@ -35247,10 +35448,11 @@ CssQuirkLengths ==
 WebErrorNames ==
   [Error |-> SV("Error"), EvalError |-> SV("EvalError"), RangeError |-> SV("RangeError"), ReferenceError |-> SV("ReferenceError"),
    SyntaxError |-> SV("SyntaxError"), TypeError |-> SV("TypeError"), URIError |-> SV("URIError")]
+FrameIfaces == {"VideoFrame", "AudioData", "EncodedVideoChunk", "EncodedAudioChunk"}
 WebSerializables ==
   {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
-   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle", "ImageBitmap", "CropTarget", "RestrictionTarget"}
-WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
+   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle", "ImageBitmap", "CropTarget", "RestrictionTarget"} \cup FrameIfaces
+WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>, VideoFrame |-> <<[name |-> "metadata", isMany |-> TRUE]>>]
 SanitizerSvg == SV("http://www.w3.org/2000/svg")
 SanitizerMath == SV("http://www.w3.org/1998/Math/MathML")
 SanitizerFixed == {[name |-> N("html"), ns |-> WebHtmlNamespace], [name |-> N("svg"), ns |-> SanitizerSvg], [name |-> N("math"), ns |-> SanitizerMath]}
@@ -36269,7 +36471,16 @@ ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> On
 ImageTypes ==
   {N("image/png"), N("image/apng"), N("image/jpeg"), N("image/gif"), N("image/webp"), N("image/avif"), N("image/bmp"), N("image/svg+xml"), N("image/x-icon"), N("image/vnd.microsoft.icon")}
 ImageNoTags == [turn |-> 1, unit |-> 2, dimX |-> 0, dimY |-> 0, resX |-> Absent, resY |-> Absent]
+CoderAbort(s, this, End(_, _, _)) == LET reason == WebException(s, "AbortError", N("The codec was reset.")) IN IF CoderIs(s, this, SV("closed")) THEN WebThrow(s, "InvalidStateError") ELSE Ok(End(reason.s, this, reason.v), Undefined)
+CoderMuTable == [i \in 1..256 |-> CoderShort(CoderOfMu(i - 1))] \o <<>>
+CoderATable == [i \in 1..256 |-> CoderShort(CoderOfA(i - 1))] \o <<>>
 EmbedStart == [run |-> 0, shows |-> "fallback", isShown |-> TRUE]
+FlacLengths == [i \in 1..256 |-> Cardinality({j \in 0..7 : 2 ^ j < i})] \o <<>>
+FlacTable8 == FlacTable(128, 7)
+FlacTable16 == FlacTable(32768, 32773)
+FrameLimit == NumFromInt(67108864)
+FrameNoSpace == [primaries |-> Null, transfer |-> Null, matrix |-> Null, fullRange |-> Null]
+FramePut(block, at, plane, Read(_)) == WebFold(LAMBDA got, row : BlockStore(got, at + NumToInt(plane.offset) + (row - 1) * NumToInt(plane.stride), Read(row)), block, [row \in 1..plane.rows |-> row])
 ReelTrack == [id |-> <<>>, kind |-> <<>>, label |-> <<>>, language |-> <<>>]
 ReelWebmCodecs == {N("V_VP8"), N("V_VP9"), N("V_AV1"), N("A_OPUS"), N("A_VORBIS")}
 ReelWebmTexts == (N("D_WEBVTT/SUBTITLES") :> N("subtitles")) @@ (N("D_WEBVTT/CAPTIONS") :> N("captions")) @@ (N("D_WEBVTT/DESCRIPTIONS") :> N("descriptions")) @@ (N("D_WEBVTT/METADATA") :> N("metadata"))
@@ -36830,6 +37041,7 @@ WebItemCount(s, this) ==
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_count(s, this)
     [] WebIs(s, this, "MimeTypeArray") -> MimeTypeArray_count(s, this)
     [] WebIs(s, this, "MediaList") -> MediaList_count(s, this)
+    [] WebIs(s, this, "ImageTrackList") -> ImageTrackList_count(s, this)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_count(s, this)
     [] WebIs(s, this, "FontFacePalettes") -> FontFacePalettes_count(s, this)
     [] WebIs(s, this, "FontFacePalette") -> FontFacePalette_count(s, this)
@@ -36864,6 +37076,7 @@ WebItemAt(s, this, i) ==
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_at(s, this, i)
     [] WebIs(s, this, "MimeTypeArray") -> MimeTypeArray_at(s, this, i)
     [] WebIs(s, this, "MediaList") -> MediaList_at(s, this, i)
+    [] WebIs(s, this, "ImageTrackList") -> ImageTrackList_at(s, this, i)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_at(s, this, i)
     [] WebIs(s, this, "FontFacePalettes") -> FontFacePalettes_at(s, this, i)
     [] WebIs(s, this, "FontFacePalette") -> FontFacePalette_at(s, this, i)
@@ -37235,18 +37448,47 @@ WebAudioContextBuiltin(s, f, m, this, args, nt) ==
     [] m = "createMediaStreamDestination" -> LET r == WebOperation(s, "AudioContext", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioContext_createMediaStreamDestination(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"AudioContext", m>>)
 WebAudioDataBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"AudioData", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AudioData", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "AudioDataInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioData_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get format" -> IF ~WebIs(s, this, "AudioData") THEN ThrowTypeError(s) ELSE AudioData_get_format(s, this)
+    [] m = "get sampleRate" -> IF ~WebIs(s, this, "AudioData") THEN ThrowTypeError(s) ELSE AudioData_get_sampleRate(s, this)
+    [] m = "get numberOfFrames" -> IF ~WebIs(s, this, "AudioData") THEN ThrowTypeError(s) ELSE AudioData_get_numberOfFrames(s, this)
+    [] m = "get numberOfChannels" -> IF ~WebIs(s, this, "AudioData") THEN ThrowTypeError(s) ELSE AudioData_get_numberOfChannels(s, this)
+    [] m = "get duration" -> IF ~WebIs(s, this, "AudioData") THEN ThrowTypeError(s) ELSE AudioData_get_duration(s, this)
+    [] m = "get timestamp" -> IF ~WebIs(s, this, "AudioData") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).timestamp)
+    [] m = "allocationSize" -> LET r == WebOperation(s, "AudioData", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "AudioDataCopyToOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioData_allocationSize(r.s, Val(r).this, Val(r).args)
+    [] m = "copyTo" -> LET r == WebOperation(s, "AudioData", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "AudioDataCopyToOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioData_copyTo(r.s, Val(r).this, Val(r).args)
+    [] m = "clone" -> LET r == WebOperation(s, "AudioData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioData_clone(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "AudioData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioData_close(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"AudioData", m>>)
 WebAudioDecoderBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get ondequeue" -> IF ~WebIs(s, this, "AudioDecoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AudioDecoder", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "AudioDecoderInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioDecoder_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get state" -> IF ~WebIs(s, this, "AudioDecoder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).state)
+    [] m = "get decodeQueueSize" -> IF ~WebIs(s, this, "AudioDecoder") THEN ThrowTypeError(s) ELSE AudioDecoder_get_decodeQueueSize(s, this)
+    [] m = "get ondequeue" -> IF ~WebIs(s, this, "AudioDecoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
     [] m = "set ondequeue" -> IF ~WebIs(s, this, "AudioDecoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dequeue"), Val(r))
+    [] m = "configure" -> LET r == WebOperation(s, "AudioDecoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "AudioDecoderConfig"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioDecoder_configure(r.s, Val(r).this, Val(r).args)
+    [] m = "decode" -> LET r == WebOperation(s, "AudioDecoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "EncodedAudioChunk"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioDecoder_decode(r.s, Val(r).this, Val(r).args)
+    [] m = "flush" -> WebPromise(LET r == WebOperation(s, "AudioDecoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioDecoder_flush(r.s, Val(r).this, Val(r).args))
+    [] m = "reset" -> LET r == WebOperation(s, "AudioDecoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioDecoder_reset(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "AudioDecoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioDecoder_close(r.s, Val(r).this, Val(r).args)
+    [] m = "static isConfigSupported" -> WebPromise(LET r == WebOperation(s, "AudioDecoder", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "AudioDecoderConfig"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioDecoder_isConfigSupported(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"AudioDecoder", m>>)
 WebAudioDestinationNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get maxChannelCount" -> IF ~WebIs(s, this, "AudioDestinationNode") THEN ThrowTypeError(s) ELSE AudioDestinationNode_get_maxChannelCount(s, this)
     [] OTHER -> WebStop(<<"AudioDestinationNode", m>>)
 WebAudioEncoderBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get ondequeue" -> IF ~WebIs(s, this, "AudioEncoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AudioEncoder", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "AudioEncoderInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioEncoder_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get state" -> IF ~WebIs(s, this, "AudioEncoder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).state)
+    [] m = "get encodeQueueSize" -> IF ~WebIs(s, this, "AudioEncoder") THEN ThrowTypeError(s) ELSE AudioEncoder_get_encodeQueueSize(s, this)
+    [] m = "get ondequeue" -> IF ~WebIs(s, this, "AudioEncoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
     [] m = "set ondequeue" -> IF ~WebIs(s, this, "AudioEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dequeue"), Val(r))
+    [] m = "configure" -> LET r == WebOperation(s, "AudioEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "AudioEncoderConfig"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioEncoder_configure(r.s, Val(r).this, Val(r).args)
+    [] m = "encode" -> LET r == WebOperation(s, "AudioEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "AudioData"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioEncoder_encode(r.s, Val(r).this, Val(r).args)
+    [] m = "flush" -> WebPromise(LET r == WebOperation(s, "AudioEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioEncoder_flush(r.s, Val(r).this, Val(r).args))
+    [] m = "reset" -> LET r == WebOperation(s, "AudioEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioEncoder_reset(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "AudioEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioEncoder_close(r.s, Val(r).this, Val(r).args)
+    [] m = "static isConfigSupported" -> WebPromise(LET r == WebOperation(s, "AudioEncoder", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "AudioEncoderConfig"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioEncoder_isConfigSupported(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"AudioEncoder", m>>)
 WebAudioListenerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -40065,9 +40307,21 @@ WebElementInternalsBuiltin(s, f, m, this, args, nt) ==
     [] m = "reportValidity" -> LET r == WebOperation(s, "ElementInternals", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ElementInternals_reportValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ElementInternals", m>>)
 WebEncodedAudioChunkBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"EncodedAudioChunk", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "EncodedAudioChunk", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "EncodedAudioChunkInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE EncodedAudioChunk_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get type" -> IF ~WebIs(s, this, "EncodedAudioChunk") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).type)
+    [] m = "get timestamp" -> IF ~WebIs(s, this, "EncodedAudioChunk") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).timestamp)
+    [] m = "get duration" -> IF ~WebIs(s, this, "EncodedAudioChunk") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).duration)
+    [] m = "get byteLength" -> IF ~WebIs(s, this, "EncodedAudioChunk") THEN ThrowTypeError(s) ELSE EncodedAudioChunk_get_byteLength(s, this)
+    [] m = "copyTo" -> LET r == WebOperation(s, "EncodedAudioChunk", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE EncodedAudioChunk_copyTo(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"EncodedAudioChunk", m>>)
 WebEncodedVideoChunkBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"EncodedVideoChunk", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "EncodedVideoChunk", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "EncodedVideoChunkInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE EncodedVideoChunk_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get type" -> IF ~WebIs(s, this, "EncodedVideoChunk") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).type)
+    [] m = "get timestamp" -> IF ~WebIs(s, this, "EncodedVideoChunk") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).timestamp)
+    [] m = "get duration" -> IF ~WebIs(s, this, "EncodedVideoChunk") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).duration)
+    [] m = "get byteLength" -> IF ~WebIs(s, this, "EncodedVideoChunk") THEN ThrowTypeError(s) ELSE EncodedVideoChunk_get_byteLength(s, this)
+    [] m = "copyTo" -> LET r == WebOperation(s, "EncodedVideoChunk", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE EncodedVideoChunk_copyTo(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"EncodedVideoChunk", m>>)
 WebErrorEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ErrorEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ErrorEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get message" -> IF ~WebIs(s, this, "ErrorEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "message", Null)
@@ -42525,12 +42779,30 @@ WebImageDataBuiltin(s, f, m, this, args, nt) ==
     [] m = "get colorSpace" -> IF ~WebIs(s, this, "ImageData") THEN ThrowTypeError(s) ELSE ImageData_get_colorSpace(s, this)
     [] OTHER -> WebStop(<<"ImageData", m>>)
 WebImageDecoderBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ImageDecoder", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ImageDecoder", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "ImageDecoderInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageDecoder_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get type" -> IF ~WebIs(s, this, "ImageDecoder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).type)
+    [] m = "get complete" -> IF ~WebIs(s, this, "ImageDecoder") THEN ThrowTypeError(s) ELSE ImageDecoder_get_complete(s, this)
+    [] m = "get completed" -> IF ~WebIs(s, this, "ImageDecoder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).completed)
+    [] m = "get tracks" -> IF ~WebIs(s, this, "ImageDecoder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).tracks)
+    [] m = "decode" -> WebPromise(LET r == WebOperation(s, "ImageDecoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ImageDecodeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageDecoder_decode(r.s, Val(r).this, Val(r).args))
+    [] m = "reset" -> LET r == WebOperation(s, "ImageDecoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageDecoder_reset(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "ImageDecoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageDecoder_close(r.s, Val(r).this, Val(r).args)
+    [] m = "static isTypeSupported" -> WebPromise(LET r == WebOperation(s, "ImageDecoder", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ImageDecoder_isTypeSupported(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"ImageDecoder", m>>)
 WebImageTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get animated" -> IF ~WebIs(s, this, "ImageTrack") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).animated)
+    [] m = "get frameCount" -> IF ~WebIs(s, this, "ImageTrack") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).frameCount)
+    [] m = "get repetitionCount" -> IF ~WebIs(s, this, "ImageTrack") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).repetitionCount)
+    [] m = "get selected" -> IF ~WebIs(s, this, "ImageTrack") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).selected)
+    [] m = "set selected" -> IF ~WebIs(s, this, "ImageTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE ImageTrack_set_selected(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"ImageTrack", m>>)
 WebImageTrackListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get ready" -> IF ~WebIs(s, this, "ImageTrackList") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).ready)
+    [] m = "get length" -> IF ~WebIs(s, this, "ImageTrackList") THEN ThrowTypeError(s) ELSE ImageTrackList_get_length(s, this)
+    [] m = "get selectedIndex" -> IF ~WebIs(s, this, "ImageTrackList") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).selectedIndex)
+    [] m = "get selectedTrack" -> IF ~WebIs(s, this, "ImageTrackList") THEN ThrowTypeError(s) ELSE ImageTrackList_get_selectedTrack(s, this)
     [] OTHER -> WebStop(<<"ImageTrackList", m>>)
 WebInkBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -46502,18 +46774,59 @@ WebValueEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get value" -> IF ~WebIs(s, this, "ValueEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "value", Undefined)
     [] OTHER -> WebStop(<<"ValueEvent", m>>)
 WebVideoColorSpaceBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "toJSON" -> IF ~WebIs(s, this, "VideoColorSpace") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("primaries"), SV("transfer"), SV("matrix"), SV("fullRange")>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "VideoColorSpace", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "VideoColorSpaceInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoColorSpace_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get primaries" -> IF ~WebIs(s, this, "VideoColorSpace") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).primaries)
+    [] m = "get transfer" -> IF ~WebIs(s, this, "VideoColorSpace") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).transfer)
+    [] m = "get matrix" -> IF ~WebIs(s, this, "VideoColorSpace") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).matrix)
+    [] m = "get fullRange" -> IF ~WebIs(s, this, "VideoColorSpace") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).fullRange)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "VideoColorSpace") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("primaries"), SV("transfer"), SV("matrix"), SV("fullRange")>>)
     [] OTHER -> WebStop(<<"VideoColorSpace", m>>)
 WebVideoDecoderBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get ondequeue" -> IF ~WebIs(s, this, "VideoDecoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "VideoDecoder", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "VideoDecoderInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoDecoder_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get state" -> IF ~WebIs(s, this, "VideoDecoder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).state)
+    [] m = "get decodeQueueSize" -> IF ~WebIs(s, this, "VideoDecoder") THEN ThrowTypeError(s) ELSE VideoDecoder_get_decodeQueueSize(s, this)
+    [] m = "get ondequeue" -> IF ~WebIs(s, this, "VideoDecoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
     [] m = "set ondequeue" -> IF ~WebIs(s, this, "VideoDecoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dequeue"), Val(r))
+    [] m = "configure" -> LET r == WebOperation(s, "VideoDecoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "VideoDecoderConfig"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoDecoder_configure(r.s, Val(r).this, Val(r).args)
+    [] m = "decode" -> LET r == WebOperation(s, "VideoDecoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "EncodedVideoChunk"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoDecoder_decode(r.s, Val(r).this, Val(r).args)
+    [] m = "flush" -> WebPromise(LET r == WebOperation(s, "VideoDecoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoDecoder_flush(r.s, Val(r).this, Val(r).args))
+    [] m = "reset" -> LET r == WebOperation(s, "VideoDecoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoDecoder_reset(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "VideoDecoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoDecoder_close(r.s, Val(r).this, Val(r).args)
+    [] m = "static isConfigSupported" -> WebPromise(LET r == WebOperation(s, "VideoDecoder", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "VideoDecoderConfig"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoDecoder_isConfigSupported(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"VideoDecoder", m>>)
 WebVideoEncoderBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get ondequeue" -> IF ~WebIs(s, this, "VideoEncoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "VideoEncoder", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "VideoEncoderInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoEncoder_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get state" -> IF ~WebIs(s, this, "VideoEncoder") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).state)
+    [] m = "get encodeQueueSize" -> IF ~WebIs(s, this, "VideoEncoder") THEN ThrowTypeError(s) ELSE VideoEncoder_get_encodeQueueSize(s, this)
+    [] m = "get ondequeue" -> IF ~WebIs(s, this, "VideoEncoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
     [] m = "set ondequeue" -> IF ~WebIs(s, this, "VideoEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dequeue"), Val(r))
+    [] m = "configure" -> LET r == WebOperation(s, "VideoEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "VideoEncoderConfig"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoEncoder_configure(r.s, Val(r).this, Val(r).args)
+    [] m = "encode" -> LET r == WebOperation(s, "VideoEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "VideoFrame"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "VideoEncoderEncodeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoEncoder_encode(r.s, Val(r).this, Val(r).args)
+    [] m = "flush" -> WebPromise(LET r == WebOperation(s, "VideoEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoEncoder_flush(r.s, Val(r).this, Val(r).args))
+    [] m = "reset" -> LET r == WebOperation(s, "VideoEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoEncoder_reset(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "VideoEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoEncoder_close(r.s, Val(r).this, Val(r).args)
+    [] m = "static isConfigSupported" -> WebPromise(LET r == WebOperation(s, "VideoEncoder", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "VideoEncoderConfig"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoEncoder_isConfigSupported(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"VideoEncoder", m>>)
 WebVideoFrameBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"VideoFrame", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "VideoFrame", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "VideoFrameInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "VideoFrameBufferInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoFrame_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get format" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_format(s, this)
+    [] m = "get codedWidth" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_codedWidth(s, this)
+    [] m = "get codedHeight" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_codedHeight(s, this)
+    [] m = "get codedRect" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_codedRect(s, this)
+    [] m = "get visibleRect" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_visibleRect(s, this)
+    [] m = "get rotation" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_rotation(s, this)
+    [] m = "get flip" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_flip(s, this)
+    [] m = "get displayWidth" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_displayWidth(s, this)
+    [] m = "get displayHeight" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_displayHeight(s, this)
+    [] m = "get duration" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).duration)
+    [] m = "get timestamp" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).timestamp)
+    [] m = "get colorSpace" -> IF ~WebIs(s, this, "VideoFrame") THEN ThrowTypeError(s) ELSE VideoFrame_get_colorSpace(s, this)
+    [] m = "metadata" -> LET r == WebOperation(s, "VideoFrame", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoFrame_metadata(r.s, Val(r).this, Val(r).args)
+    [] m = "allocationSize" -> LET r == WebOperation(s, "VideoFrame", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "VideoFrameCopyToOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoFrame_allocationSize(r.s, Val(r).this, Val(r).args)
+    [] m = "copyTo" -> WebPromise(LET r == WebOperation(s, "VideoFrame", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "VideoFrameCopyToOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoFrame_copyTo(r.s, Val(r).this, Val(r).args))
+    [] m = "clone" -> LET r == WebOperation(s, "VideoFrame", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoFrame_clone(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "VideoFrame", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VideoFrame_close(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"VideoFrame", m>>)
 WebVideoPlaybackQualityBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get creationTime" -> IF ~WebIs(s, this, "VideoPlaybackQuality") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).creationTime)
@@ -49276,6 +49589,8 @@ WebRunTask(s, timer) ==
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
     [] task.kind = "device" -> DeviceRunTask(s, task)
     [] task.kind = "capture" -> CaptureRunTask(s, task)
+    [] task.kind = "coder" -> CoderRunTask(s, task)
+    [] task.kind = "still" -> StillRunTask(s, task)
     [] task.kind = "audio" -> AudioRunTask(s, task)
     [] task.kind = "sensor" -> SensorRunTask(s, task)
     [] task.kind = "place" -> GeoRunTask(s, task)
@@ -58538,8 +58853,8 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
      ELSE WebSerializeKeys(item, n, v, keys, i + 1, Append(acc, <<keys[i], Val(item)>>))
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
-      plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
-  IN IF slots.iface \notin WebSerializables \/ (slots.iface \in {"Module", "CropTarget", "RestrictionTarget"} /\ r.isStored) \/ (slots.iface = "ImageBitmap" /\ ~CanvasIsSendable(slots)) THEN WebCloneError(r)
+      plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject", "spaceObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
+  IN IF slots.iface \notin WebSerializables \/ (slots.iface \in {"Module", "CropTarget", "RestrictionTarget"} \cup FrameIfaces /\ r.isStored) \/ (slots.iface \in {"VideoFrame", "AudioData"} /\ WebFieldOr(slots, "detached", FALSE)) \/ (slots.iface = "ImageBitmap" /\ ~CanvasIsSendable(slots)) THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
   IF nested = <<>> THEN WebCloneEntries(r, n, acc) ELSE
@@ -58600,7 +58915,7 @@ WebDeserializeSlots(r, entries) ==
   LET entry == Head(entries)
       all == WebDeserializeEach(r.d, entry.items, <<>>)
   IN WebDeserializeSlots([r EXCEPT !.d = [all.d EXCEPT !.s = SetSlots(@, r.v, (entry.name :> (IF entry.isMany THEN all.v ELSE all.v[1])))]], Tail(entries))
-WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ CanvasIsMoved(s, v) \/ CaptureIsMoved(s, v) \/ StreamIsTransferable(s, v)
+WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ CanvasIsMoved(s, v) \/ CaptureIsMoved(s, v) \/ FrameIsMoved(s, v) \/ StreamIsTransferable(s, v)
 WebSerializeWith(s, value, transfer) == WebSerializeFrom(s, value, transfer, FALSE)
 WebSerializeStored(s, value) == WebSerializeFrom(s, value, <<>>, TRUE)
 WebSerializeFrom(s, value, transfer, isStored) ==
@@ -58620,10 +58935,12 @@ WebTakeEach(s, transfer, acc) ==
       sent == StreamSend(s, v)
       moved == CanvasSend(s, v)
       played == CaptureSend(s, v)
+      raw == FrameSend(s, v)
   IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
      ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
      ELSE IF CanvasIsMoved(s, v) THEN IF IsAbrupt(moved) THEN moved ELSE WebTakeEach(moved.s, Tail(transfer), Append(acc, Val(moved)))
      ELSE IF CaptureIsMoved(s, v) THEN IF IsAbrupt(played) THEN played ELSE WebTakeEach(played.s, Tail(transfer), Append(acc, Val(played)))
+     ELSE IF FrameIsMoved(s, v) THEN IF IsAbrupt(raw) THEN raw ELSE WebTakeEach(raw.s, Tail(transfer), Append(acc, Val(raw)))
      ELSE IF slots.immutable THEN ThrowTypeError(s)
      ELSE IF HasDetachKey(s, v) THEN ThrowTypeError(s)
      ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
@@ -58632,7 +58949,7 @@ WebReceiveEach(s, holders, acc) ==
   LET holder == Head(holders)
       made == IF holder.kind = "port" THEN WebReceivePort(s, holder.port)
               ELSE IF holder.kind \in {"readable", "writable", "transform"} THEN StreamReceive(s, holder)
-              ELSE IF holder.kind \in {"bitmap", "offscreen"} THEN CanvasReceive(s, holder) ELSE IF holder.kind = "track" THEN CaptureReceive(s, holder)
+              ELSE IF holder.kind \in {"bitmap", "offscreen"} THEN CanvasReceive(s, holder) ELSE IF holder.kind = "track" THEN CaptureReceive(s, holder) ELSE IF holder.kind = "raw" THEN FrameReceive(s, holder)
               ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
                                        [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
   IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))
@@ -58649,11 +58966,11 @@ WebSharesCluster(s, one, two) ==
 WebDeserializeWith(s, message) ==
   LET received == WebReceiveEach(s, message.holders, <<>>)
       r == WebDeserialize([s |-> received.s, made |-> received.v, records |-> message.records], message.value)
-      hasModule == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind = "platform" THEN record.slots.iface = "Module" ELSE FALSE
+      hasModule == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind = "platform" THEN record.slots.iface \in {"Module"} \cup FrameIfaces ELSE FALSE
       hasForeign == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind # "platform" THEN FALSE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle", "CryptoKey"} /\ ~WebIsSecure(s) THEN TRUE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle"} THEN WebSplitOn(record.slots.key[1], 32)[1] # WebUrlOrigin(WebOriginUrl(s)) ELSE FALSE
-      isBound == hasModule \/ \E i \in DOMAIN message.holders : message.holders[i].kind \in {"offscreen", "track"}
+      isBound == hasModule \/ \E i \in DOMAIN message.holders : message.holders[i].kind \in {"offscreen", "track", "raw"}
   IN IF hasForeign THEN WebThrow(received.s, "DataCloneError") ELSE IF isBound /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
 WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
 Window_structuredClone(s, this, a) ==
@@ -59159,6 +59476,7 @@ StreamChunk(s, request, chunk) ==
     [] request.kind = "pipe" -> PipeChunk(s, request.cell, chunk)
     [] request.kind = "duct" -> DuctChunk(s, request.duct, chunk)
     [] request.kind = "all" -> StreamAllChunk(s, request, chunk)
+    [] request.kind = "still" -> StillChunk(s, request, chunk)
 StreamClosed(s, request, chunk) ==
   CASE request.kind = "read" -> LET result == CreateIterResultObject(s, chunk, TRUE) IN StreamResolve(result.s, request.promise, Val(result))
     [] request.kind = "next" -> FulfillPromise(ReaderRelease(s, request.reader), request.promise, Empty)
@@ -59166,6 +59484,7 @@ StreamClosed(s, request, chunk) ==
     [] request.kind = "pipe" -> s
     [] request.kind = "duct" -> DuctEnded(s, request.duct)
     [] request.kind = "all" -> FulfillPromise(s, request.promise, [item |-> Slots(s, request.cell).bytes])
+    [] request.kind = "still" -> StillFilled(s, request.decoder)
 StreamFailed(s, request, e) ==
   CASE request.kind = "read" -> StreamReject(s, request.promise, e)
     [] request.kind = "next" -> StreamReject(ReaderRelease(s, request.reader), request.promise, e)
@@ -59173,6 +59492,7 @@ StreamFailed(s, request, e) ==
     [] request.kind = "pipe" -> s
     [] request.kind = "duct" -> DuctFailed(s, request.duct)
     [] request.kind = "all" -> StreamReject(s, request.promise, e)
+    [] request.kind = "still" -> StillTask(s, request.decoder, [step |-> "end", name |-> "NotReadableError"])
 StreamReadAll(s, reader) ==
   LET promise == StreamNewPromise(s)
       cell == StreamCell(promise.s, [bytes |-> <<>>])
@@ -79448,7 +79768,8 @@ CanvasUsable(s, v, room) ==
       s1 == ImagePut(s, v, [current |-> [request EXCEPT !.data = [picture |-> picture] @@ @]])
       kept == WebFieldOr(request.data, "picture", Absent)
       media == MediaOf(s, v)
-  IN CASE slots.iface = "ImageBitmap" -> IF slots.image = Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(slots.image, slots.isClean))
+  IN CASE slots.iface = "VideoFrame" -> IF slots.detached THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(FrameImage(slots), TRUE))
+       [] slots.iface = "ImageBitmap" -> IF slots.image = Absent THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(slots.image, slots.isClean))
        [] slots.iface \in {"HTMLCanvasElement", "OffscreenCanvas"} -> IF own.image.width = 0 \/ own.image.height = 0 \/ CanvasIsGone(s, v) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Whole(own.image, own.isClean))
        [] slots.iface = "HTMLVideoElement" ->
             Ok(s, IF media.ready < 2 THEN Absent ELSE IF media.isStream THEN Whole(CapturePicture(s, v), TRUE) ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
@@ -80179,29 +80500,55 @@ JpegUnits(j, runs, order, d, unit, count) ==
 JpegSegments(bytes, at, kind, acc) ==
   IF at + 3 > Len(bytes) THEN acc ELSE IF bytes[at] # 255 \/ bytes[at + 1] = 218 THEN acc
   ELSE LET size == ImageBig(bytes, at + 2, 2) IN IF size < 2 THEN acc ELSE JpegSegments(bytes, at + 2 + size, kind, IF bytes[at + 1] = kind THEN Append(acc, SubSeq(bytes, at + 4, IntegerMin(Len(bytes), at + 1 + size))) ELSE acc)
-JpegPicture(bytes) ==
+JpegRead(bytes) ==
   LET j == JpegHead(bytes, 3, JpegStart)
       frame == j.frame
       parts == IF frame.isProgressive THEN frame.parts ELSE [k \in DOMAIN j.scan |-> CHOOSE one \in Range(frame.parts) : one.id = j.scan[k].id] \o <<>>
       count == Len(parts)
       wide == IF count = 1 THEN 1 ELSE CHOOSE n \in {parts[k].wide : k \in 1..count} : \A k \in 1..count : parts[k].wide <= n
       high == IF count = 1 THEN 1 ELSE CHOOSE n \in {parts[k].high : k \in 1..count} : \A k \in 1..count : parts[k].high <= n
-      Wide(k) == IF count = 1 THEN 1 ELSE parts[k].wide
-      High(k) == IF count = 1 THEN 1 ELSE parts[k].high
+      sizes == IF count = 1 THEN [parts EXCEPT ![1].wide = 1, ![1].high = 1] ELSE parts
       across == (frame.width + 8 * wide - 1) \div (8 * wide)
       down == (frame.height + 8 * high - 1) \div (8 * high)
-      order == FoldLeftSeq([k \in 1..count |-> Repeat(k, Wide(k) * High(k)) \o <<>>] \o <<>>)
+      order == FoldLeftSeq([k \in 1..count |-> Repeat(k, sizes[k].wide * sizes[k].high) \o <<>>] \o <<>>)
       read == JpegUnits(j, JpegRuns(bytes, j.at, NoChunks, <<>>), order, [run |-> 1, at |-> 0, before |-> Repeat(0, count) \o <<>>, blocks |-> Repeat(NoChunks, count) \o <<>>], 0, across * down)
-      one == [parts EXCEPT ![1].wide = 1, ![1].high = 1]
-      blocks == IF frame.isProgressive THEN JpegProgressed(bytes, IF count = 1 THEN [frame EXCEPT !.parts = one] ELSE frame, [wide |-> wide, high |-> high, across |-> across, down |-> down], JpegScans(bytes, j, <<>>))
+      blocks == IF frame.isProgressive THEN JpegProgressed(bytes, [frame EXCEPT !.parts = sizes], [wide |-> wide, high |-> high, across |-> across, down |-> down], JpegScans(bytes, j, <<>>))
                 ELSE [k \in 1..count |-> ChunkValues(read.blocks[k])] \o <<>>
-      \* A sample of a part, whose sides are held at the part's own size.
-      Sample(k, x, y) ==
-        LET column == IntegerMax(0, IntegerMin((frame.width * Wide(k) + wide - 1) \div wide - 1, x))
-            row == IntegerMax(0, IntegerMin(8 * down * High(k) - 1, y))
-            unit == (row \div (8 * High(k))) * across + column \div (8 * Wide(k))
-            place == ((row \div 8) % High(k)) * Wide(k) + ((column \div 8) % Wide(k))
-        IN blocks[k][unit * Wide(k) * High(k) + place + 1][(row % 8) * 8 + (column % 8) + 1]
+      adobe == JpegSegments(bytes, 3, 238, <<>>)
+      profile == ConcatMap(SelectSeq(JpegSegments(bytes, 3, 226, <<>>), LAMBDA segment : FetchStarts(segment, N("ICC_PROFILE"))), LAMBDA segment : WebFrom(segment, 15))
+  IN IF frame = Absent \/ j.scan = Absent THEN Absent
+     ELSE [width |-> frame.width, height |-> frame.height, parts |-> sizes, wide |-> wide, high |-> high, across |-> across, down |-> down, blocks |-> blocks,
+           way |-> IF adobe = <<>> THEN 1 ELSE IF FetchStarts(adobe[1], N("Adobe")) /\ Len(adobe[1]) >= 12 THEN adobe[1][12] ELSE 1, profile |-> profile]
+JpegSample(got, k, x, y) ==
+  LET wide == got.parts[k].wide
+      high == got.parts[k].high
+      column == IntegerMax(0, IntegerMin((got.width * wide + got.wide - 1) \div got.wide - 1, x))
+      row == IntegerMax(0, IntegerMin(8 * got.down * high - 1, y))
+      unit == (row \div (8 * high)) * got.across + column \div (8 * wide)
+      place == ((row \div 8) % high) * wide + ((column \div 8) % wide)
+  IN got.blocks[k][unit * wide * high + place + 1][(row % 8) * 8 + (column % 8) + 1]
+JpegPlanes(got) ==
+  LET parts == got.parts
+      isEven == IF Len(parts) # 3 THEN FALSE ELSE parts[1].wide = got.wide /\ parts[1].high = got.high /\ parts[2].wide = parts[3].wide /\ parts[2].high = parts[3].high
+      across == got.wide \div parts[2].wide
+      down == got.high \div parts[2].high
+      format == CASE across = 2 /\ down = 2 -> N("I420") [] across = 2 /\ down = 1 -> N("I422") [] across = 1 /\ down = 1 -> N("I444") [] OTHER -> Absent
+      Plane(k) ==
+        LET width == IF k = 1 THEN got.width ELSE FrameUp(got.width, across)
+            height == IF k = 1 THEN got.height ELSE FrameUp(got.height, down)
+        IN [i \in 1..(width * height) |-> JpegSample(got, k, (i - 1) % width, (i - 1) \div width)] \o <<>>
+  IN IF ~isEven \/ got.way = 0 \/ got.profile # <<>> THEN Absent ELSE IF format = Absent THEN Absent ELSE [format |-> format, planes |-> <<Plane(1), Plane(2), Plane(3)>>]
+JpegPicture(bytes) ==
+  LET frame == JpegRead(bytes)
+      parts == frame.parts
+      count == Len(parts)
+      wide == frame.wide
+      high == frame.high
+      way == frame.way
+      profile == frame.profile
+      Wide(k) == parts[k].wide
+      High(k) == parts[k].high
+      Sample(k, x, y) == JpegSample(frame, k, x, y)
       Part(k, x, y) ==
         LET column == x \div 2
             row == y \div 2
@@ -80213,20 +80560,17 @@ JpegPicture(bytes) ==
              [] 2 * Wide(k) = wide /\ High(k) = high -> IF isEnd THEN Sample(k, column, y) ELSE (3 * Sample(k, column, y) + Sample(k, aside, y) + 1 + (x % 2)) \div 4
              [] 2 * Wide(k) = wide /\ 2 * High(k) = high -> (3 * Sum(column) + Sum(IF isEnd THEN column ELSE aside) + 8 - (x % 2)) \div 16
              [] OTHER -> Sample(k, (x * Wide(k)) \div wide, (y * High(k)) \div high)
-      adobe == JpegSegments(bytes, 3, 238, <<>>)
-      way == IF adobe = <<>> THEN 1 ELSE IF FetchStarts(adobe[1], N("Adobe")) /\ Len(adobe[1]) >= 12 THEN adobe[1][12] ELSE 1
       Pixel(x, y) ==
         LET light == Part(1, x, y)
             blue == Part(2, x, y) - 128
             red == Part(3, x, y) - 128
         IN IF count = 1 THEN <<light, light, light, 255>> ELSE IF count = 3 /\ way = 0 THEN <<light, blue + 128, red + 128, 255>>
            ELSE <<JpegHeld(light + (91881 * red + 32768) \div 65536), JpegHeld(light + (32768 - 22554 * blue - 46802 * red) \div 65536), JpegHeld(light + (116130 * blue + 32768) \div 65536), 255>>
-      profile == ConcatMap(SelectSeq(JpegSegments(bytes, 3, 226, <<>>), LAMBDA segment : FetchStarts(segment, N("ICC_PROFILE"))), LAMBDA segment : WebFrom(segment, 15))
       isProfiled == IF profile = <<>> THEN FALSE ELSE count = 3 /\ IccSpace(profile) = N("RGB ") /\ ~IccIsPlain(profile)
       \* How little of each ink a pixel has, as the files of Adobe's programs have it.
       Inks(x, y) == LET color == Pixel(x, y) IN IF way = 2 THEN <<255 - color[1], 255 - color[2], 255 - color[3], Part(4, x, y)>> ELSE <<Part(1, x, y), Part(2, x, y), Part(3, x, y), Part(4, x, y)>>
       inks == [i \in 1..(frame.width * frame.height) |-> Inks((i - 1) % frame.width, (i - 1) \div frame.width)] \o <<>>
-  IN IF frame = Absent \/ j.scan = Absent THEN WebStopWhere("a canvas with a JPEG image of another coding")
+  IN IF frame = Absent THEN WebStopWhere("a canvas with a JPEG image of another coding")
      ELSE IF count \notin {1, 3, 4} THEN Absent
      ELSE IF count = 4 THEN IF profile # <<>> /\ IccSpace(profile) = N("CMYK") THEN IccPicture(profile, frame.width, frame.height, [i \in DOMAIN inks |-> <<[k \in 1..4 |-> 255 - inks[i][k]] \o <<>>, 255>>] \o <<>>, 255)
                             ELSE PictureOf(frame.width, frame.height, FoldLeftSeq([i \in DOMAIN inks |-> LET ink == inks[i] IN <<(ink[1] * ink[4] + 127) \div 255, (ink[2] * ink[4] + 127) \div 255, (ink[3] * ink[4] + 127) \div 255, 255>>] \o <<>>))
@@ -80437,9 +80781,9 @@ PngRows(bytes, at, size, step, count, prior, acc) ==
       kind == bytes[at]
       row == CASE kind = 0 -> raw [] kind = 2 -> [i \in 1..size |-> (raw[i] + prior[i]) % 256] \o <<>> [] OTHER -> PngUnfiltered(kind, raw, prior, step, 1, <<>>)
   IN IF count = 0 THEN acc ELSE IF at + size > Len(bytes) THEN acc ELSE PngRows(bytes, at + size + 1, size, step, count - 1, row, Append(acc, row))
-PngDecode(bytes) ==
-  LET chunks == PngChunks(bytes, 9, <<>>)
-      Data(name) == LET found == SelectSeq(chunks, LAMBDA chunk : chunk.name = name) IN IF found = <<>> THEN <<>> ELSE found[1].data
+PngDecode(bytes) == PngPicture(PngChunks(bytes, 9, <<>>))
+PngPicture(chunks) ==
+  LET Data(name) == LET found == SelectSeq(chunks, LAMBDA chunk : chunk.name = name) IN IF found = <<>> THEN <<>> ELSE found[1].data
       head == Data(N("IHDR"))
       width == ImageBig(head, 2, 3)
       height == ImageBig(head, 6, 3)
@@ -80527,18 +80871,31 @@ GifFrame(bytes, at, colors, clear) ==
      ELSE [left |-> ImageLittle(bytes, at + 1, 2), top |-> ImageLittle(bytes, at + 3, 2), width |-> wide, height |-> high, isWoven |-> (flags \div 64) % 2 = 1, clear |-> clear,
            colors |-> IF own = 0 THEN colors ELSE SubSeq(bytes, at + 10, at + 9 + own),
            list |-> GifUnpacked(GifBlocks(bytes, start + 1, <<>>).data, 0, least + 1, least, <<>>, <<>>, NoChunks, wide * high)]
+GifPixels(frame) ==
+  LET Rows(first, by) == IntegerMax(0, (frame.height - first + by - 1) \div by)
+      Line(y) == IF ~frame.isWoven THEN y ELSE CASE y % 8 = 0 -> y \div 8 [] y % 8 = 4 -> Rows(0, 8) + y \div 8 [] y % 4 = 2 -> Rows(0, 8) + Rows(4, 8) + y \div 4 [] OTHER -> Rows(0, 8) + Rows(4, 8) + Rows(2, 4) + y \div 2
+      Pixel(x, y) ==
+        LET place == Line(y) * frame.width + x + 1
+            entry == IF place <= Len(frame.list) THEN frame.list[place] ELSE -1
+        IN IF entry < 0 \/ entry = frame.clear \/ 3 * entry + 3 > Len(frame.colors) THEN <<0, 0, 0, 0>> ELSE SubSeq(frame.colors, 3 * entry + 1, 3 * entry + 3) \o <<255>>
+  IN [i \in 1..(frame.width * frame.height) |-> Pixel((i - 1) % frame.width, (i - 1) \div frame.width)] \o <<>>
+PictureLaid(under, width, frame, pixels) ==
+  LET Over(one, two) ==
+        LET rest == two[4] * (255 - one[4])
+            total == one[4] * 255 + rest
+            Mix(k) == (one[k] * one[4] * 255 + two[k] * rest + total \div 2) \div total
+        IN IF one[4] = 255 THEN one ELSE IF one[4] = 0 THEN two ELSE <<Mix(1), Mix(2), Mix(3), (total + 127) \div 255>>
+      One(i) ==
+        LET x == ((i - 1) % width) - frame.left
+            y == (i - 1) \div width - frame.top
+        IN IF x \in 0..(frame.width - 1) /\ y \in 0..(frame.height - 1) THEN Over(pixels[y * frame.width + x + 1], under[i]) ELSE under[i]
+  IN [i \in DOMAIN under |-> One(i)] \o <<>>
 GifDecode(bytes) ==
   LET width == ImageLittle(bytes, 7, 2)
       height == ImageLittle(bytes, 9, 2)
       table == GifTable(bytes[11])
       frame == GifFrame(bytes, 14 + table, SubSeq(bytes, 14, 13 + table), -1)
-      Rows(first, by) == IntegerMax(0, (frame.height - first + by - 1) \div by)
-      Line(y) == IF ~frame.isWoven THEN y ELSE CASE y % 8 = 0 -> y \div 8 [] y % 8 = 4 -> Rows(0, 8) + y \div 8 [] y % 4 = 2 -> Rows(0, 8) + Rows(4, 8) + y \div 4 [] OTHER -> Rows(0, 8) + Rows(4, 8) + Rows(2, 4) + y \div 2
-      Pixel(x, y) ==
-        LET place == Line(y) * frame.width + x + 1
-            entry == IF x \in 0..(frame.width - 1) /\ y \in 0..(frame.height - 1) /\ place <= Len(frame.list) THEN frame.list[place] ELSE -1
-        IN IF entry < 0 \/ entry = frame.clear THEN <<0, 0, 0, 0>> ELSE IF 3 * entry + 3 > Len(frame.colors) THEN <<0, 0, 0, 0>> ELSE SubSeq(frame.colors, 3 * entry + 1, 3 * entry + 3) \o <<255>>
-  IN IF frame = Absent THEN Absent ELSE PictureOf(width, height, FoldLeftSeq([i \in 1..(width * height) |-> Pixel(((i - 1) % width) - frame.left, (i - 1) \div width - frame.top)] \o <<>>))
+  IN IF frame = Absent THEN Absent ELSE PictureOf(width, height, FoldLeftSeq(PictureLaid(Repeat(<<0, 0, 0, 0>>, width * height), width, frame, GifPixels(frame))))
 BmpDecode(bytes) ==
   LET Word(at) == ImageLittle(bytes, at, 3)
       width == Word(19)
@@ -80647,7 +81004,7 @@ CanvasPixels(image, box, space) ==
             Channel(x, i) == RawBytesToNumeric("float16", SubSeq(bytes, 8 * x + 2 * i - 9, 8 * x + 2 * i - 8), TRUE).value
         IN [x \in 1..box[3] |-> CanvasSpaced(CanvasMultiplied(<<Channel(x, 1), Channel(x, 2), Channel(x, 3)>>, Channel(x, 4)), image.space, space)] \o <<>>
   IN IF image.k = "octets" THEN FoldLeftSeq([y \in 1..box[4] |-> Row(y)] \o <<>>) ELSE IF image.k = "halves" THEN FoldLeftSeq([y \in 1..box[4] |-> Half(y)] \o <<>>)
-     ELSE IF image.k = "vector" THEN WebStopWhere("a canvas with a vector image") ELSE IF image.k = "frame" THEN WebStopWhere("a canvas with a frame of a video") ELSE IF image.space = space THEN drawn ELSE [i \in DOMAIN drawn |-> CanvasSpaced(drawn[i], image.space, space)] \o <<>>
+     ELSE IF image.k = "video" THEN FrameShown(image, box, space) ELSE IF image.k = "vector" THEN WebStopWhere("a canvas with a vector image") ELSE IF image.k = "frame" THEN WebStopWhere("a canvas with a frame of a video") ELSE IF image.space = space THEN drawn ELSE [i \in DOMAIN drawn |-> CanvasSpaced(drawn[i], image.space, space)] \o <<>>
 CanvasSampled(paint, texels, box, p, isSmooth) ==
   LET size == <<paint.image.width, paint.image.height>>
       frame == paint.frame
@@ -81637,6 +81994,175 @@ ImageDecodeRun(s, job) ==
   IN IF ~isStuck /\ state = "unavailable" THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
      ELSE WebInPage(s, WebHomeOf(s, job.element), LAMBDA t : [s |-> IF isStuck THEN ImageRunTask(t, [element |-> job.element, step |-> "settle", promise |-> job.promise, isOk |-> FALSE])
                                                                 ELSE ImageTask(t, job.element, [step |-> "settle", promise |-> job.promise, isOk |-> TRUE])]).s
+CoderNew(s, this, init) ==
+  Ok(SetSlots(s, this, [state |-> SV("unconfigured"), count |-> 0, queue |-> <<>>, isBlocked |-> FALSE, onOutput |-> init["output"], onError |-> init["error"], isKeyNeeded |-> TRUE, flushes |-> <<>>, isTelling |-> FALSE,
+                        run |-> 0, config |-> Absent, told |-> Absent, facing |-> Absent, skip |-> 0, inner |-> Absent]), this)
+CoderTask(s, this, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "coder", coder |-> this, run |-> Slots(s, this).run] @@ task).s
+CoderTell(s, this) == IF Slots(s, this).isTelling THEN s ELSE CoderTask(SetSlots(s, this, [isTelling |-> TRUE]), this, [step |-> "dequeue"])
+CoderCall(s, this, callback, args) ==
+  LET called == WebLeaveScript(Call(WebEnterScript(s), callback, Undefined, args)) IN IF called.c.type = "throw" THEN WebReportFor(called.s, callback, called.c.value) ELSE called.s
+CoderIs(s, this, state) == Slots(s, this).state = state
+CoderReset(s, this, reason) ==
+  LET slots == Slots(s, this)
+      s1 == SetSlots(s, this, [state |-> SV("unconfigured"), queue |-> <<>>, count |-> 0, isBlocked |-> FALSE, flushes |-> <<>>, run |-> slots.run + 1, config |-> Absent, told |-> Absent, skip |-> 0, inner |-> Absent])
+  IN WebFold(LAMBDA t, promise : StreamReject(t, promise, reason), IF slots.count > 0 THEN CoderTell(s1, this) ELSE s1, slots.flushes)
+CoderEnd(s, this, reason) == SetSlots(CoderReset(s, this, reason), this, [state |-> SV("closed")])
+CoderFail(s, this, name) ==
+  LET reason == WebException(s, name, IF name = "NotSupportedError" THEN N("The configuration isn't supported.") ELSE N("The data can't be coded.")) IN CoderCall(CoderEnd(reason.s, this, reason.v), this, Slots(s, this).onError, <<reason.v>>)
+CoderSend(s, this, message) == CoderWork(SetSlots(s, this, [queue |-> Append(Slots(s, this).queue, message)]), this)
+CoderWork(s, this) ==
+  LET slots == Slots(s, this)
+      message == slots.queue[1]
+      s1 == SetSlots(s, this, [queue |-> Tail(slots.queue)])
+      s2 == CoderTell(SetSlots(s1, this, [count |-> slots.count - 1]), this)
+      done == CoderDo(slots, message.item)
+      s3 == CoderTask(SetSlots(s2, this, [inner |-> done.inner]), this, [step |-> "output", list |-> done.list])
+  IN IF slots.isBlocked \/ slots.queue = <<>> THEN s ELSE IF message.kind = "configure" THEN CoderTask(SetSlots(s1, this, [isBlocked |-> TRUE]), this, [step |-> "configured", config |-> message.config])
+     ELSE IF message.kind = "flush" THEN CoderWork(CoderTask(s1, this, [step |-> "flushed", promise |-> message.promise]), this)
+     ELSE CoderWork(IF done = Absent THEN CoderTask(s2, this, [step |-> "fail"]) ELSE IF done.list = <<>> THEN s2 ELSE s3, this)
+CoderRunTask(s, task) ==
+  LET this == task.coder
+      slots == Slots(s, this)
+      isOld == task.run # slots.run
+      inner == CoderOpen(slots.iface, task.config)
+      Give(t, output) == IF Slots(t, this).run # task.run THEN t ELSE CoderGive(t, this, output)
+      s1 == SetSlots(s, this, [flushes |-> SelectSeq(slots.flushes, LAMBDA promise : promise # task.promise)])
+  IN CASE task.step = "dequeue" -> SetSlots(WebFire(s, this, N("dequeue")).s, this, [isTelling |-> FALSE])
+       [] isOld -> s
+       [] task.step = "configured" -> IF inner = Absent THEN CoderFail(s, this, "NotSupportedError") ELSE CoderTask(SetSlots(s, this, [isBlocked |-> FALSE, config |-> task.config, inner |-> inner]), this, [step |-> "work"])
+       [] task.step = "work" -> CoderWork(s, this)
+       [] task.step = "fail" -> CoderFail(s, this, "EncodingError")
+       [] task.step = "output" -> WebFold(Give, s, task.list)
+       [] task.step = "flushed" -> StreamResolve(s1, task.promise, Undefined)
+CoderIsZero(config, name) == IF name \in DOMAIN config THEN NumIsZero(config[name].value) ELSE FALSE
+CoderIsSplit(config, one, other) == (one \in DOMAIN config) # (other \in DOMAIN config)
+CoderIsLost(s, config) == IF "description" \in DOMAIN config THEN IsDetachedBuffer(s, FrameSource(s, config["description"]).buffer) ELSE FALSE
+CoderIsOpus(options) ==
+  options["frameDuration"].value \in {NumFromInt(n) : n \in {2500, 5000, 10000, 20000, 40000, 60000, 80000, 100000, 120000}} /\ ~(IF "complexity" \in DOMAIN options THEN NumLess(NumFromInt(10), options["complexity"].value) ELSE FALSE)
+  /\ ~NumLess(NumFromInt(100), options["packetlossperc"].value)
+CoderIsFlac(options) == LET size == options["blockSize"].value IN (NumIsZero(size) \/ (~NumLess(size, NumFromInt(16)) /\ ~NumLess(NumFromInt(65535), size))) /\ ~NumLess(NumFromInt(8), options["compressLevel"].value)
+CoderIsValid(s, iface, config) ==
+  LET HasZero(names) == \E name \in names : CoderIsZero(config, name) IN
+  IF WebStrip(config["codec"].value) = <<>> THEN FALSE
+  ELSE CASE iface = "AudioDecoder" -> ~CoderIsLost(s, config) /\ ~HasZero({"sampleRate", "numberOfChannels"})
+         [] iface = "VideoDecoder" -> ~CoderIsSplit(config, "codedWidth", "codedHeight") /\ ~CoderIsSplit(config, "displayAspectWidth", "displayAspectHeight")
+                                      /\ ~HasZero({"codedWidth", "codedHeight", "displayAspectWidth", "displayAspectHeight"}) /\ ~CoderIsLost(s, config)
+         [] iface = "AudioEncoder" -> IF "opus" \in DOMAIN config THEN CoderIsOpus(config["opus"]) ELSE IF "flac" \in DOMAIN config THEN CoderIsFlac(config["flac"]) ELSE ~HasZero({"sampleRate", "numberOfChannels"})
+         [] OTHER -> ~HasZero({"width", "height", "displayWidth", "displayHeight", "bitrate"})
+CoderCopied(s, config) == LET source == FrameSource(s, config["description"]) IN IF "description" \in DOMAIN config THEN [config EXCEPT !["description"] = BufferBytes(s, source.buffer, source.offset, source.length)] ELSE config
+CoderShown(s, name, config) ==
+  LET made == StreamBufferOf(s, config["description"]) IN IF "description" \in DOMAIN config THEN WebOfDictionary(made.s, name, [config EXCEPT !["description"] = made.v]) ELSE WebOfDictionary(s, name, config)
+CoderPcm(codec) == CASE codec = N("pcm-u8") -> 1 [] codec = N("pcm-s16") -> 2 [] codec = N("pcm-s24") -> 3 [] codec \in {N("pcm-s32"), N("pcm-f32")} -> 4 [] codec \in {N("ulaw"), N("alaw")} -> 1 [] OTHER -> 0
+CoderIsKnown(iface, config) ==
+  LET codec == config["codec"].value
+      size == CoderPcm(codec)
+      rate == NumMul(NumMul(config["sampleRate"].value, config["numberOfChannels"].value), NumFromInt(8 * size))
+  IN CASE iface = "AudioDecoder" -> size > 0 \/ codec = N("flac") [] iface = "AudioEncoder" -> IF size = 0 THEN FALSE ELSE IF "bitrate" \in DOMAIN config THEN NumEqual(config["bitrate"].value, rate) ELSE TRUE [] OTHER -> FALSE
+CoderOpen(iface, config) ==
+  LET info == IF "description" \in DOMAIN config THEN FlacInfo(config["description"]) ELSE Absent IN
+  IF ~CoderIsKnown(iface, config) THEN Absent ELSE IF CoderPcm(config["codec"].value) > 0 THEN Empty ELSE IF info = Absent THEN Absent ELSE IF info.depth > 24 THEN Absent ELSE info
+CoderConfigure(s, this, config) ==
+  LET message == [kind |-> "configure", config |-> CoderCopied(s, config)] IN
+  IF ~CoderIsValid(s, Slots(s, this).iface, config) THEN ThrowTypeError(s) ELSE IF CoderIs(s, this, SV("closed")) THEN WebThrow(s, "InvalidStateError")
+  ELSE Ok(CoderSend(SetSlots(s, this, [state |-> SV("configured"), isKeyNeeded |-> TRUE, facing |-> Absent]), this, message), Undefined)
+CoderFlush(s, this) ==
+  LET promise == StreamNewPromise(s)
+      slots == Slots(s, this)
+  IN WebPromise(IF slots.state # SV("configured") THEN WebThrow(s, "InvalidStateError") ELSE Ok(CoderSend(SetSlots(promise.s, this, [isKeyNeeded |-> TRUE, flushes |-> Append(slots.flushes, promise.v)]), this, [kind |-> "flush", promise |-> promise.v]), promise.v))
+CoderCheck(s, iface, config) ==
+  LET made == CoderShown(s, iface \o "Config", CoderCopied(s, config))
+      support == WebRecord(made.s, <<<<SV("supported"), Bool(CoderIsKnown(iface, config))>>, <<SV("config"), made.v>>>>)
+      promise == StreamNewPromise(support.s)
+  IN WebPromise(IF ~CoderIsValid(s, iface, config) THEN ThrowTypeError(s) ELSE Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "settle", isDone |-> TRUE, promise |-> promise.v, value |-> support.v]).s, promise.v))
+CoderPush(s, this, item) == Ok(CoderSend(SetSlots(s, this, [count |-> Slots(s, this).count + 1]), this, [kind |-> "code", item |-> item]), Undefined)
+CoderDecode(s, this, chunk) ==
+  LET slots == Slots(s, this) IN
+  IF slots.state # SV("configured") THEN WebThrow(s, "InvalidStateError") ELSE IF slots.isKeyNeeded /\ Slots(s, chunk).type # SV("key") THEN WebThrow(s, "DataError")
+  ELSE CoderPush(SetSlots(s, this, [isKeyNeeded |-> FALSE]), this, Slots(s, chunk))
+CoderEncode(s, this, data) ==
+  LET slots == Slots(s, this)
+      item == Slots(s, data)
+      facing == IF item.iface = "VideoFrame" THEN <<item.turn, item.isFlipped>> ELSE Absent
+  IN IF item.detached THEN ThrowTypeError(s) ELSE IF slots.state # SV("configured") THEN WebThrow(s, "InvalidStateError") ELSE IF slots.facing # Absent /\ slots.facing # facing THEN WebThrow(s, "DataError")
+     ELSE CoderPush(SetSlots(s, this, [facing |-> facing]), this, FramePlain(item))
+CoderOfMu(byte) == LET n == 255 - byte size == ((n % 16) * 8 + 132) * 2 ^ ((n \div 16) % 8) - 132 IN IF n >= 128 THEN -size ELSE size
+CoderOfA(byte) == LET n == BitwiseInt("xor", byte, 85) part == (n \div 16) % 8 size == IF part = 0 THEN (n % 16) * 16 + 8 ELSE ((n % 16) * 16 + 264) * 2 ^ (part - 1) IN IF n >= 128 THEN size ELSE -size
+CoderPart(n, limit) == Cardinality({i \in 0..6 : n >= limit * 2 ^ i})
+CoderToMu(n) == LET size == IntegerMin(IF n < 0 THEN -n ELSE n, 32635) + 132 part == CoderPart(size, 256) IN 255 - ((IF n < 0 THEN 128 ELSE 0) + part * 16 + ((size \div 2 ^ (part + 3)) % 16))
+CoderToA(n) == LET size == (IF n < 0 THEN -n - 1 ELSE n) \div 8 part == CoderPart(size, 32) IN BitwiseInt("xor", (IF n < 0 THEN 0 ELSE 128) + part * 16 + ((size \div 2 ^ IntegerMax(part, 1)) % 16), 85)
+CoderShort(n) == <<n % 256, (n \div 256) % 256>>
+CoderWide(n) == <<n % 256, (n \div 256) % 256, (n \div 65536) % 256, (n \div 16777216) % 256>>
+CoderSound(slots, chunk) ==
+  LET codec == slots.config["codec"].value
+      size == CoderPcm(codec)
+      rate == slots.config["sampleRate"].value
+      channels == NumToInt(slots.config["numberOfChannels"].value)
+      bytes == BlockBytes(chunk.block, chunk.at, chunk.size)
+      Made(format, octets, frames, count, speed) == [inner |-> slots.inner, list |-> <<[format |-> format, bytes |-> octets, frames |-> frames, channels |-> count, rate |-> speed, timestamp |-> chunk.timestamp]>>]
+      frames == chunk.size \div IntegerMax(1, size * channels)
+      turned == CASE codec = N("ulaw") -> FoldLeftSeq([i \in DOMAIN bytes |-> CoderMuTable[bytes[i] + 1]] \o <<>>) [] codec = N("alaw") -> FoldLeftSeq([i \in DOMAIN bytes |-> CoderATable[bytes[i] + 1]] \o <<>>)
+                  [] codec = N("pcm-s24") -> FoldLeftSeq([i \in 1..(Len(bytes) \div 3) |-> <<0>> \o SubSeq(bytes, 3 * i - 2, 3 * i)] \o <<>>) [] OTHER -> bytes
+      format == CASE codec = N("pcm-u8") -> N("u8") [] codec \in {N("pcm-s24"), N("pcm-s32")} -> N("s32") [] codec = N("pcm-f32") -> N("f32") [] OTHER -> N("s16")
+      flac == FlacFrame(bytes, 0, slots.inner)
+      isShort == flac.depth <= 16
+      wide == Len(flac.lists)
+      long == Len(flac.lists[1])
+      One(i) == LET n == flac.lists[((i - 1) % wide) + 1][(i - 1) \div wide + 1] IN IF isShort THEN CoderShort(n * 2 ^ (16 - flac.depth)) ELSE CoderWide(n * 2 ^ (24 - flac.depth) * 256)
+  IN IF size > 0 THEN IF chunk.size % (size * channels) # 0 THEN Absent ELSE IF frames = 0 THEN [inner |-> slots.inner, list |-> <<>>] ELSE Made(format, turned, frames, channels, rate)
+     ELSE IF flac = Absent THEN Absent ELSE Made(IF isShort THEN N("s16") ELSE N("s32"), FoldLeftSeq([i \in 1..(wide * long) |-> One(i)] \o <<>>), long, wide, NumFromInt(flac.rate))
+CoderPacked(slots, data) ==
+  LET codec == slots.config["codec"].value
+      size == CoderPcm(codec)
+      format == CASE codec = N("pcm-u8") -> N("u8") [] codec \in {N("pcm-s24"), N("pcm-s32")} -> N("s32") [] codec = N("pcm-f32") -> N("f32") [] OTHER -> N("s16")
+      octets == SampleOctets(data, [format |-> format, from |-> 0, count |-> data.frames, size |-> data.frames * data.channels * SampleSize(format)], 0)
+      Short(i) == LET n == octets[2 * i - 1] + 256 * octets[2 * i] IN IF n >= 32768 THEN n - 65536 ELSE n
+      count == data.frames * data.channels
+      bytes == CASE codec = N("ulaw") -> [i \in 1..count |-> CoderToMu(Short(i))] \o <<>> [] codec = N("alaw") -> [i \in 1..count |-> CoderToA(Short(i))] \o <<>>
+                 [] codec = N("pcm-s24") -> FoldLeftSeq([i \in 1..count |-> SubSeq(octets, 4 * i - 2, 4 * i)] \o <<>>) [] OTHER -> octets
+      duration == MathFloor(NumMul(NumDiv(NumFromInt(data.frames), data.rate), NumFromInt(1000000)))
+  IN IF ~NumEqual(data.rate, slots.config["sampleRate"].value) \/ data.channels # NumToInt(slots.config["numberOfChannels"].value) THEN Absent
+     ELSE [inner |-> slots.inner, list |-> <<[bytes |-> bytes, timestamp |-> data.timestamp, duration |-> Num(duration)]>>]
+CoderDo(slots, item) == IF slots.iface = "AudioDecoder" THEN CoderSound(slots, item) ELSE CoderPacked(slots, item)
+CoderGive(s, this, output) ==
+  LET slots == Slots(s, this)
+      block == StreamBufferOf(s, output.bytes)
+      sound == SampleMake(block.s, [block |-> BufferBlock(block.s, block.v), at |-> 0, format |-> output.format, rate |-> output.rate, frames |-> output.frames, channels |-> output.channels, timestamp |-> output.timestamp, detached |-> FALSE])
+      chunk == WebAlloc(block.s, "EncodedAudioChunk", [type |-> SV("key"), timestamp |-> output.timestamp, duration |-> output.duration, block |-> BufferBlock(block.s, block.v), at |-> 0, size |-> Len(output.bytes)])
+      config == [name \in {"codec", "sampleRate", "numberOfChannels"} |-> slots.config[name]] @@ <<>>
+      shown == WebOfDictionary(chunk.s, "EncodedAudioChunkMetadata", IF slots.told = config THEN [none \in {} |-> 0] ELSE [name \in {"decoderConfig"} |-> config])
+  IN IF slots.iface = "AudioDecoder" THEN CoderCall(sound.s, this, slots.onOutput, <<sound.v>>) ELSE CoderCall(SetSlots(shown.s, this, [told |-> config]), this, slots.onOutput, <<chunk.v, shown.v>>)
+AudioDecoder_new(s, this, a) == CoderNew(s, this, a[1])
+AudioDecoder_get_decodeQueueSize(s, this) == Ok(s, IntV(Slots(s, this).count))
+AudioDecoder_configure(s, this, a) == CoderConfigure(s, this, a[1])
+AudioDecoder_decode(s, this, a) == CoderDecode(s, this, a[1])
+AudioDecoder_flush(s, this, a) == CoderFlush(s, this)
+AudioDecoder_reset(s, this, a) == CoderAbort(s, this, CoderReset)
+AudioDecoder_close(s, this, a) == CoderAbort(s, this, CoderEnd)
+AudioDecoder_isConfigSupported(s, this, a) == CoderCheck(s, "AudioDecoder", a[1])
+VideoDecoder_new(s, this, a) == CoderNew(s, this, a[1])
+VideoDecoder_get_decodeQueueSize(s, this) == Ok(s, IntV(Slots(s, this).count))
+VideoDecoder_configure(s, this, a) == CoderConfigure(s, this, a[1])
+VideoDecoder_decode(s, this, a) == CoderDecode(s, this, a[1])
+VideoDecoder_flush(s, this, a) == CoderFlush(s, this)
+VideoDecoder_reset(s, this, a) == CoderAbort(s, this, CoderReset)
+VideoDecoder_close(s, this, a) == CoderAbort(s, this, CoderEnd)
+VideoDecoder_isConfigSupported(s, this, a) == CoderCheck(s, "VideoDecoder", a[1])
+AudioEncoder_new(s, this, a) == CoderNew(s, this, a[1])
+AudioEncoder_get_encodeQueueSize(s, this) == Ok(s, IntV(Slots(s, this).count))
+AudioEncoder_configure(s, this, a) == CoderConfigure(s, this, a[1])
+AudioEncoder_encode(s, this, a) == CoderEncode(s, this, a[1])
+AudioEncoder_flush(s, this, a) == CoderFlush(s, this)
+AudioEncoder_reset(s, this, a) == CoderAbort(s, this, CoderReset)
+AudioEncoder_close(s, this, a) == CoderAbort(s, this, CoderEnd)
+AudioEncoder_isConfigSupported(s, this, a) == CoderCheck(s, "AudioEncoder", a[1])
+VideoEncoder_new(s, this, a) == CoderNew(s, this, a[1])
+VideoEncoder_get_encodeQueueSize(s, this) == Ok(s, IntV(Slots(s, this).count))
+VideoEncoder_configure(s, this, a) == CoderConfigure(s, this, a[1])
+VideoEncoder_encode(s, this, a) == CoderEncode(s, this, a[1])
+VideoEncoder_flush(s, this, a) == CoderFlush(s, this)
+VideoEncoder_reset(s, this, a) == CoderAbort(s, this, CoderReset)
+VideoEncoder_close(s, this, a) == CoderAbort(s, this, CoderEnd)
+VideoEncoder_isConfigSupported(s, this, a) == CoderCheck(s, "VideoEncoder", a[1])
 EmbedOf(s, element) == WebSlotOr(s, element, "embed", EmbedStart)
 EmbedPut(s, element, fields) == SetSlots(s, element, [embed |-> fields @@ EmbedOf(s, element)])
 EmbedIsObject(s, element) == WebIsHtml(s, element, {N("object")})
@@ -81754,6 +82280,422 @@ HTMLObjectElement_get_contentWindow(s, this) == WebFrameWindow(s, this)
 HTMLObjectElement_getSVGDocument(s, this, a) == EmbedVector(s, this)
 HTMLEmbedElement_getSVGDocument(s, this, a) == EmbedVector(s, this)
 HTMLIFrameElement_getSVGDocument(s, this, a) == EmbedVector(s, this)
+FlacBits(bytes, at, count) ==
+  LET byte == at \div 8
+      word == bytes[byte + 1] * 65536 + bytes[byte + 2] * 256 + bytes[byte + 3]
+  IN IF count = 0 THEN 0 ELSE IF count > 16 THEN FlacBits(bytes, at, count - 16) * 65536 + FlacBits(bytes, at + count - 16, 16) ELSE (word \div 2 ^ (24 - (at % 8) - count)) % 2 ^ count
+FlacSigned(bytes, at, count) == LET n == FlacBits(bytes, at, count) IN IF count = 0 THEN 0 ELSE IF n >= 2 ^ (count - 1) THEN n - 2 ^ (count - 1) - 2 ^ (count - 1) ELSE n
+FlacZeros(bytes, at, count) ==
+  LET left == 8 - (at % 8)
+      part == IF at \div 8 >= Len(bytes) THEN 1 ELSE FlacBits(bytes, at, left)
+  IN IF part = 0 THEN FlacZeros(bytes, at + left, count + left) ELSE count + left - FlacLengths[part + 1]
+FlacResidual(bytes, at, size, order) ==
+  LET width == FlacBits(bytes, at, 2) + 4
+      parts == 2 ^ FlacBits(bytes, at + 2, 4)
+      Part(got, i) ==
+        LET rice == FlacBits(bytes, got.at, width)
+            count == size \div parts - (IF i = 1 THEN order ELSE 0)
+            raw == FlacBits(bytes, got.at + width, 5)
+            Plain(have, j) == [at |-> have.at + raw, list |-> ChunkAppend(have.list, FlacSigned(bytes, have.at, raw))]
+            Rice(have, j) ==
+              LET high == FlacZeros(bytes, have.at, 0)
+                  code == high * 2 ^ rice + FlacBits(bytes, have.at + high + 1, rice)
+              IN IF have.at > 8 * Len(bytes) - 64 THEN have ELSE [at |-> have.at + high + 1 + rice, list |-> ChunkAppend(have.list, IF code % 2 = 0 THEN code \div 2 ELSE -((code + 1) \div 2))]
+            steps == [j \in 1..count |-> j]
+        IN IF rice = 2 ^ width - 1 THEN WebFold(Plain, [got EXCEPT !.at = @ + width + 5], steps) ELSE WebFold(Rice, [got EXCEPT !.at = @ + width], steps)
+      done == WebFold(Part, [at |-> at + 6, list |-> NoChunks], [i \in 1..parts |-> i])
+  IN IF width > 5 \/ size % parts # 0 \/ size \div parts < order THEN Absent ELSE [at |-> done.at, list |-> ChunkValues(done.list)]
+FlacGuess(coefficients, window, i, high, low) ==
+  IF i > Len(coefficients) THEN <<high + low \div 4096, low % 4096>> ELSE FlacGuess(coefficients, window, i + 1, high + coefficients[i] * (window[i] \div 4096), low + coefficients[i] * (window[i] % 4096))
+FlacRestore(first, residual, coefficients, shift) ==
+  LET Step(got, change) ==
+        LET sum == FlacGuess(coefficients, got.window, 1, 0, 0)
+            n == change + (IF shift <= 12 THEN sum[1] * 2 ^ (12 - shift) + sum[2] \div 2 ^ shift ELSE sum[1] \div 2 ^ (shift - 12))
+        IN [window |-> <<n>> \o SubSeq(got.window, 1, Len(coefficients) - 1), list |-> ChunkAppend(got.list, n)]
+  IN IF coefficients = <<>> THEN residual ELSE first \o ChunkValues(WebFold(Step, [window |-> Reverse(first), list |-> NoChunks], residual).list)
+FlacSubframe(bytes, start, depth, size) ==
+  LET type == FlacBits(bytes, start + 1, 6)
+      isShort == FlacBits(bytes, start + 7, 1) = 1
+      wasted == IF isShort THEN FlacZeros(bytes, start + 8, 0) + 1 ELSE 0
+      bits == depth - wasted
+      at == start + 8 + wasted
+      order == IF type >= 32 THEN type - 31 ELSE type - 8
+      Plain(count) == [i \in 1..count |-> FlacSigned(bytes, at + (i - 1) * bits, bits)] \o <<>>
+      past == at + order * bits
+      precision == FlacBits(bytes, past, 4) + 1
+      shift == FlacSigned(bytes, past + 4, 5)
+      own == [i \in 1..order |-> FlacSigned(bytes, past + 9 + (i - 1) * precision, precision)] \o <<>>
+      fixed == <<<<>>, <<1>>, <<2, -1>>, <<3, -3, 1>>, <<4, -6, 4, -1>>>>[order + 1]
+      residual == FlacResidual(bytes, IF type >= 32 THEN past + 9 + order * precision ELSE past, size, order)
+      got == CASE type = 0 -> [at |-> at + bits, list |-> Repeat(FlacSigned(bytes, at, bits), size)]
+               [] type = 1 -> [at |-> at + size * bits, list |-> Plain(size)]
+               [] type \in 8..12 -> IF residual = Absent THEN Absent ELSE [at |-> residual.at, list |-> FlacRestore(Plain(order), residual.list, fixed, 0)]
+               [] type >= 32 -> IF residual = Absent \/ precision = 16 \/ shift < 0 THEN Absent ELSE [at |-> residual.at, list |-> FlacRestore(Plain(order), residual.list, own, shift)]
+               [] OTHER -> Absent
+  IN IF bits < 1 \/ order > size THEN Absent ELSE IF got = Absent THEN Absent ELSE IF ~isShort THEN got ELSE [got EXCEPT !.list = [i \in DOMAIN @ |-> @[i] * 2 ^ wasted] \o <<>>]
+FlacTable(top, divisor) ==
+  LET Turn(n, i) == IF n >= top THEN BitwiseInt("xor", (n - top) * 2, divisor) ELSE n * 2
+  IN [i \in 1..256 |-> WebFold(Turn, (i - 1) * (top \div 128), <<1, 2, 3, 4, 5, 6, 7, 8>>)] \o <<>>
+FlacCheck8(bytes) == WebFold(LAMBDA sum, byte : FlacTable8[BitwiseInt("xor", sum, byte) + 1], 0, bytes)
+FlacCheck16(bytes) == WebFold(LAMBDA sum, byte : BitwiseInt("xor", (sum % 256) * 256, FlacTable16[BitwiseInt("xor", sum \div 256, byte) + 1]), 0, bytes)
+FlacSkip(bytes, at) ==
+  LET next == at + 4 + FlacBits(bytes \o <<0, 0>>, 8 * at + 8, 24) IN IF at + 4 > Len(bytes) THEN Len(bytes) ELSE IF bytes[at + 1] >= 128 THEN next ELSE FlacSkip(bytes, next)
+FlacInfo(bytes) ==
+  IF Len(bytes) < 42 THEN Absent ELSE IF SubSeq(bytes, 1, 4) # N("fLaC") \/ bytes[5] % 128 # 0 THEN Absent
+     ELSE [rate |-> FlacBits(bytes, 144, 20), channels |-> FlacBits(bytes, 164, 3) + 1, depth |-> FlacBits(bytes, 167, 5) + 1, from |-> FlacSkip(bytes, 4)]
+FlacFrame(whole, from, info) ==
+  LET bytes == SubSeq(whole, from + 1, Len(whole)) \o <<0, 0, 0, 0, 0, 0, 0, 0>>
+      sizing == FlacBits(bytes, 16, 4)
+      rating == FlacBits(bytes, 20, 4)
+      tie == FlacBits(bytes, 24, 4)
+      depth == <<info.depth, 8, 12, 0, 16, 20, 24, 32>>[FlacBits(bytes, 28, 3) + 1]
+      lead == bytes[5]
+      numbered == 32 + 8 * (IF lead < 128 THEN 1 ELSE IF lead < 224 THEN 2 ELSE IF lead < 240 THEN 3 ELSE IF lead < 248 THEN 4 ELSE IF lead < 252 THEN 5 ELSE IF lead < 254 THEN 6 ELSE 7)
+      sized == numbered + (IF sizing = 6 THEN 8 ELSE IF sizing = 7 THEN 16 ELSE 0)
+      size == IF sizing = 1 THEN 192 ELSE IF sizing \in 2..5 THEN 144 * 2 ^ sizing ELSE IF sizing >= 8 THEN 2 ^ sizing ELSE FlacBits(bytes, numbered, sized - numbered) + 1
+      rated == sized + (IF rating = 12 THEN 8 ELSE IF rating \in {13, 14} THEN 16 ELSE 0)
+      given == FlacBits(bytes, sized, rated - sized)
+      rate == IF rating = 0 THEN info.rate ELSE IF rating < 12 THEN <<88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000>>[rating] ELSE IF rating = 12 THEN given * 1000 ELSE IF rating = 13 THEN given ELSE given * 10
+      count == IF tie < 8 THEN tie + 1 ELSE 2
+      Part(got, i) ==
+        LET isSide == (tie \in {8, 10} /\ i = 2) \/ (tie = 9 /\ i = 1)
+            one == FlacSubframe(bytes, got.at, depth + (IF isSide THEN 1 ELSE 0), size)
+        IN IF got = Absent THEN Absent ELSE IF one = Absent THEN Absent ELSE IF one.at > 8 * (Len(bytes) - 8) THEN Absent ELSE [at |-> one.at, lists |-> Append(got.lists, one.list)]
+      parts == WebFold(Part, [at |-> rated + 8, lists |-> <<>>], [i \in 1..count |-> i])
+      end == (parts.at + 7) \div 8
+      one == parts.lists[1]
+      two == parts.lists[2]
+      lists == CASE tie < 8 -> parts.lists [] tie = 8 -> <<one, [i \in 1..size |-> one[i] - two[i]] \o <<>>>> [] tie = 9 -> <<[i \in 1..size |-> one[i] + two[i]] \o <<>>, two>>
+                 [] OTHER -> LET Mid(i) == one[i] * 2 + (two[i] % 2) IN <<[i \in 1..size |-> (Mid(i) + two[i]) \div 2] \o <<>>, [i \in 1..size |-> (Mid(i) - two[i]) \div 2] \o <<>>>>
+  IN IF Len(bytes) < 16 THEN Absent ELSE IF FlacBits(bytes, 0, 15) # 32764 \/ sizing = 0 \/ rating = 15 \/ tie > 10 \/ depth \notin 4..24 \/ lead = 255 THEN Absent
+     ELSE IF FlacCheck8(SubSeq(bytes, 1, rated \div 8)) # bytes[rated \div 8 + 1] THEN Absent ELSE IF parts = Absent THEN Absent
+     ELSE IF end + 2 > Len(bytes) - 8 THEN Absent ELSE IF FlacCheck16(SubSeq(bytes, 1, end)) # bytes[end + 1] * 256 + bytes[end + 2] THEN Absent ELSE [rate |-> rate, depth |-> depth, lists |-> lists, end |-> from + end + 2]
+FrameIsRgb(format) == format \in {N("RGBA"), N("RGBX"), N("BGRA"), N("BGRX")}
+FrameHasAlpha(format) == IF FrameIsRgb(format) THEN format[4] = 65 ELSE Len(format) > 4 /\ format[IF Len(format) > 4 THEN 5 ELSE 1] = 65
+FrameOpaque(format) == IF format = Absent THEN Absent ELSE IF ~FrameHasAlpha(format) THEN format ELSE IF FrameIsRgb(format) THEN SubSeq(format, 1, 3) \o <<88>> ELSE SubSeq(format, 1, 4) \o SubSeq(format, 6, Len(format))
+FrameDepth(format) == IF Len(format) < 7 THEN 8 ELSE IF format[Len(format)] = 48 THEN 10 ELSE 12
+FramePlanes(format) ==
+  LET count == IF FrameDepth(format) = 8 THEN 1 ELSE 2
+      whole == [count |-> count, across |-> 1, down |-> 1]
+      tint == [count |-> count, across |-> IF format[3] = 52 THEN 1 ELSE 2, down |-> IF format[4] = 48 THEN 2 ELSE 1]
+  IN IF FrameIsRgb(format) THEN <<[count |-> 4, across |-> 1, down |-> 1]>> ELSE IF format = N("NV12") THEN <<whole, [count |-> 2, across |-> 2, down |-> 2]>>
+     ELSE <<whole, tint, tint>> \o (IF FrameHasAlpha(format) THEN <<whole>> ELSE <<>>)
+FrameUp(n, factor) == (n + factor - 1) \div factor
+FrameRect(rect, sides, format) ==
+  LET list == <<rect["x"].value, rect["y"].value, rect["width"].value, rect["height"].value>>
+      Fits(at, size, side) == ~NumLess(NumFromInt(side), NumAdd(at, size))
+      isBad == \E i \in 1..4 : ~NumIsFinite(list[i]) \/ NumLess(list[i], PosZero)
+      box == [i \in 1..4 |-> NumToInt(MathFloor(list[i]))] \o <<>>
+      planes == IF format = Absent THEN <<>> ELSE FramePlanes(format)
+  IN IF isBad THEN Absent ELSE IF ~Fits(list[1], list[3], sides[1]) \/ ~Fits(list[2], list[4], sides[2]) THEN Absent ELSE IF box[3] = 0 \/ box[4] = 0 THEN Absent
+     ELSE IF \E i \in DOMAIN planes : box[1] % planes[i].across # 0 \/ box[2] % planes[i].down # 0 THEN Absent ELSE box
+FrameLaid(box, format, given) ==
+  LET planes == FramePlanes(format)
+      most == NumFromInt(65536)
+      Step(got, i) ==
+        LET plane == planes[i]
+            width == FrameUp(box[3], plane.across) * plane.count
+            rows == FrameUp(box[4], plane.down)
+            offset == IF given = Absent THEN got.size ELSE given[i]["offset"].value
+            stride == IF given = Absent THEN NumFromInt(width) ELSE given[i]["stride"].value
+            end == NumAdd(offset, NumMul(stride, NumFromInt(rows)))
+            isApart == \A j \in DOMAIN got.planes : ~NumLess(got.planes[j].offset, end) \/ ~NumLess(offset, got.planes[j].end)
+        IN IF got = Absent THEN Absent ELSE IF NumLess(stride, NumFromInt(width)) \/ ~NumLess(end, NumMul(most, most)) \/ ~isApart THEN Absent
+           ELSE [size |-> MathMax2(got.size, end), planes |-> Append(got.planes, [offset |-> offset, stride |-> stride, end |-> end, top |-> FrameUp(box[2], plane.down), left |-> (box[1] \div plane.across) * plane.count, width |-> width, rows |-> rows])]
+  IN IF given # Absent /\ (IF given = Absent THEN FALSE ELSE Len(given) # Len(planes)) THEN Absent ELSE WebFold(Step, [size |-> PosZero, planes |-> <<>>], [i \in DOMAIN planes |-> i])
+
+\* Color spaces, with slots primaries, transfer, matrix and fullRange. A frame holds the slots of its own, and makes the object when a script asks for it.
+FrameSpaceOf(init) == [primaries |-> init["primaries"], transfer |-> init["transfer"], matrix |-> init["matrix"], fullRange |-> init["fullRange"]]
+VideoColorSpace_new(s, this, a) == Ok(SetSlots(s, this, FrameSpaceOf(a[1])), this)
+FrameRgbSpace(space) == [primaries |-> IF space = N("display-p3") THEN SV("smpte432") ELSE SV("bt709"), transfer |-> SV("iec61966-2-1"), matrix |-> SV("rgb"), fullRange |-> True]
+FramePlainSpace(format) == IF FrameIsRgb(format) THEN FrameRgbSpace(N("srgb")) ELSE [primaries |-> SV("bt709"), transfer |-> SV("bt709"), matrix |-> SV("bt709"), fullRange |-> False]
+FramePrimaries(name) ==
+  CASE name = SV("bt470bg") -> <<<<N("0.43055381"), N("0.34154972"), N("0.17835231")>>, <<N("0.22200431"), N("0.70665477"), N("0.07134092")>>, <<N("0.02018220"), N("0.12955337"), N("0.93932217")>>>>
+    [] name = SV("smpte170m") -> <<<<N("0.39352091"), N("0.36525808"), N("0.19167695")>>, <<N("0.21237636"), N("0.70105986"), N("0.08656378")>>, <<N("0.01873909"), N("0.11193393"), N("0.95838473")>>>>
+    [] name = SV("bt2020") -> <<<<N("0.63695805"), N("0.14461690"), N("0.16888098")>>, <<N("0.26270021"), N("0.67799807"), N("0.05930172")>>, <<N("0"), N("0.02807269"), N("1.06098506")>>>>
+    [] name = SV("smpte432") -> <<<<N("0.48657095"), N("0.26566769"), N("0.19821729")>>, <<N("0.22897456"), N("0.69173852"), N("0.07928691")>>, <<N("0"), N("0.04511338"), N("1.04394437")>>>>
+    [] OTHER -> <<<<N("0.41239080"), N("0.35758434"), N("0.18048079")>>, <<N("0.21263901"), N("0.71516868"), N("0.07219232")>>, <<N("0.01933082"), N("0.11919478"), N("0.95053215")>>>>
+FrameTinted(c, space, target) ==
+  LET isLight == space.transfer \in {SV("linear"), SV("pq"), SV("hlg")}
+      own == IF space.primaries \in {SV("bt709"), Null} THEN N("srgb") ELSE IF space.primaries = SV("smpte432") THEN N("display-p3") ELSE Absent
+      light == [i \in 1..3 |-> CASE space.transfer = SV("linear") -> c[i] [] space.transfer = SV("pq") -> CssOfPq(c[i]) [] space.transfer = SV("hlg") -> CssOfHlg(c[i]) [] OTHER -> CssLinear(N("srgb"), c[i])] \o <<>>
+      rows == FramePrimaries(space.primaries)
+      Row(k) == NumAdd(NumAdd(NumMul(StrToNum(rows[k][1]), light[1]), NumMul(StrToNum(rows[k][2]), light[2])), NumMul(StrToNum(rows[k][3]), light[3]))
+      Of(from, color) == IF from = target THEN color ELSE CssConverted(CssColorOf(from, color, OneNum), target).c
+  IN IF isLight \/ own = Absent THEN Of(N("xyz-d65"), <<Row(1), Row(2), Row(3)>>) ELSE Of(own, c)
+FrameColor(format, space, sample, target) ==
+  LET depth == FrameDepth(format)
+      most == NumFromInt(2 ^ depth - 1)
+      scale == 2 ^ (depth - 8)
+      isRgb == FrameIsRgb(format)
+      isFull == IF space.fullRange = Null THEN isRgb ELSE space.fullRange = True
+      Held(n) == MathMin2(OneNum, MathMax2(PosZero, n))
+      Level(i) == IF isFull THEN NumDiv(NumFromInt(sample[i]), most) ELSE NumDiv(NumFromInt(sample[i] - 16 * scale), NumFromInt(219 * scale))
+      Tint(i) == NumDiv(NumFromInt(sample[i] - 128 * scale), IF isFull THEN most ELSE NumFromInt(224 * scale))
+      weights == CASE space.matrix \in {SV("bt470bg"), SV("smpte170m")} -> <<StrToNum(N("0.299")), StrToNum(N("0.114"))>> [] space.matrix = SV("bt2020-ncl") -> <<StrToNum(N("0.2627")), StrToNum(N("0.0593"))>>
+                   [] OTHER -> <<StrToNum(N("0.2126")), StrToNum(N("0.0722"))>>
+      two == NumFromInt(2)
+      red == NumAdd(Level(1), NumMul(NumMul(two, NumSub(OneNum, weights[1])), Tint(3)))
+      blue == NumAdd(Level(1), NumMul(NumMul(two, NumSub(OneNum, weights[2])), Tint(2)))
+      green == NumDiv(NumSub(NumSub(Level(1), NumMul(weights[1], red)), NumMul(weights[2], blue)), NumSub(NumSub(OneNum, weights[1]), weights[2]))
+      c == IF isRgb THEN <<Level(1), Level(2), Level(3)>> ELSE IF space.matrix = SV("rgb") THEN <<Level(3), Level(1), Level(2)>> ELSE <<red, green, blue>>
+  IN FrameTinted(<<Held(c[1]), Held(c[2]), Held(c[3])>>, space, target) \o <<NumDiv(NumFromInt(sample[4]), most)>>
+FrameColors(frame, box, target) ==
+  LET format == frame.format
+      resource == frame.resource
+      isOpaque == IF format = Absent THEN FALSE ELSE ~FrameHasAlpha(format)
+      pixels == CanvasPixels(resource.image, box, target)
+      planes == FramePlanes(format)
+      most == 2 ^ FrameDepth(format) - 1
+      isBlueFirst == format[1] = 66
+      Line(i, y) == LET plane == planes[i] place == resource.planes[i] first == box[1] \div plane.across last == (box[1] + box[3] - 1) \div plane.across
+                    IN BlockBytes(resource.block, place.offset + ((box[2] + y - 1) \div plane.down) * place.stride + first * plane.count, (last - first + 1) * plane.count)
+      Row(y) ==
+        LET lines == [i \in DOMAIN planes |-> Line(i, y)] \o <<>>
+            At(i, x, k) == LET plane == planes[i] IN plane.count * ((box[1] + x - 1) \div plane.across - box[1] \div plane.across) + k
+            Read(i, x) == IF planes[i].count = 1 THEN lines[i][At(i, x, 1)] ELSE lines[i][At(i, x, 1)] + 256 * lines[i][At(i, x, 2)]
+            alpha == Len(planes)
+            One(x) ==
+              IF FrameIsRgb(format) THEN LET at == At(1, x, 0) line == lines[1] IN <<line[at + (IF isBlueFirst THEN 3 ELSE 1)], line[at + 2], line[at + (IF isBlueFirst THEN 1 ELSE 3)], IF isOpaque THEN 255 ELSE line[at + 4]>>
+              ELSE IF format = N("NV12") THEN <<Read(1, x), lines[2][At(2, x, 1)], lines[2][At(2, x, 2)], most>>
+              ELSE <<Read(1, x), Read(2, x), Read(3, x), IF isOpaque THEN most ELSE Read(alpha, x)>>
+        IN [x \in 1..box[3] |-> One(x)] \o <<>>
+      samples == FoldLeftSeq([y \in 1..box[4] |-> Row(y)] \o <<>>)
+      colors == [sample \in Range(samples) |-> FrameColor(format, frame.space, sample, target)] @@ <<>>
+  IN IF resource.k = "image" THEN [i \in DOMAIN pixels |-> CanvasStraight(pixels[i]) \o <<IF isOpaque THEN OneNum ELSE pixels[i][4]>>] \o <<>> ELSE [i \in DOMAIN samples |-> colors[samples[i]]] \o <<>>
+FrameImage(slots) ==
+  LET isAcross == slots.turn % 180 # 0
+      width == slots.box[IF isAcross THEN 4 ELSE 3]
+      height == slots.box[IF isAcross THEN 3 ELSE 4]
+      own == slots.resource.image
+      isWhole == slots.resource.k = "image" /\ slots.turn = 0 /\ ~slots.isFlipped /\ slots.box = <<0, 0, slots.sides[1], slots.sides[2]>> /\ (slots.format = Absent \/ (IF slots.format = Absent THEN TRUE ELSE FrameHasAlpha(slots.format) \/ (own.k = "ops" /\ (IF own.k = "ops" THEN own.isOpaque ELSE FALSE))))
+      image == IF isWhole THEN own ELSE [k |-> "video", width |-> width, height |-> height, space |-> IF slots.space.primaries = SV("smpte432") THEN N("display-p3") ELSE N("srgb"),
+                                         frame |-> [name \in {"resource", "format", "sides", "box", "turn", "isFlipped", "space"} |-> slots[name]] @@ <<>>]
+      shown == <<CanvasWhole(slots.shown[1]), CanvasWhole(slots.shown[2])>>
+  IN IF shown = <<width, height>> THEN image ELSE CanvasCut(image, <<0, 0, width, height>>, shown[1], shown[2], FALSE, TRUE, FALSE)
+FrameShown(image, box, target) ==
+  LET frame == image.frame
+      left == frame.box[1]
+      top == frame.box[2]
+      wide == frame.box[3]
+      high == frame.box[4]
+      Place(x0, y) ==
+        LET x == IF frame.isFlipped THEN image.width - 1 - x0 ELSE x0 IN
+        CASE frame.turn = 0 -> <<left + x, top + y>> [] frame.turn = 90 -> <<left + y, top + high - 1 - x>> [] frame.turn = 180 -> <<left + wide - 1 - x, top + high - 1 - y>> [] OTHER -> <<left + wide - 1 - y, top + x>>
+      one == Place(box[1], box[2])
+      other == Place(box[1] + box[3] - 1, box[2] + box[4] - 1)
+      from == <<IntegerMin(one[1], other[1]), IntegerMin(one[2], other[2])>>
+      size == <<IntegerMax(one[1], other[1]) - from[1] + 1, IntegerMax(one[2], other[2]) - from[2] + 1>>
+      colors == FrameColors(frame, from \o size, target)
+      One(i) == LET at == Place(box[1] + ((i - 1) % box[3]), box[2] + (i - 1) \div box[3]) c == colors[(at[2] - from[2]) * size[1] + at[1] - from[1] + 1] IN CanvasMultiplied(<<c[1], c[2], c[3]>>, c[4])
+  IN [i \in 1..(box[3] * box[4]) |-> One(i)] \o <<>>
+FrameCopied(s, v) == LET message == WebSerializeWith(s, v, <<>>) r == WebDeserializeWith(message.s, Val(message)) IN IF IsAbrupt(message) \/ IsAbrupt(r) THEN message ELSE Ok(r.s, Val(r).value)
+FrameNoted(s, init, default) ==
+  LET made == WebOfDictionary(s, "VideoFrameMetadata", init["metadata"])
+      copy == FrameCopied(made.s, made.v)
+  IN IF "metadata" \notin DOMAIN init THEN Ok(s, default) ELSE IF IsAbrupt(copy) THEN copy ELSE Ok(copy.s, <<Val(copy)>>)
+FrameTurn(angle) ==
+  LET rest == NumRemainder(angle, NumFromInt(360))
+      whole == IF NumLess(rest, PosZero) THEN NumAdd(rest, NumFromInt(360)) ELSE rest
+  IN (NumToInt(MathFloor(NumAdd(NumDiv(whole, NumFromInt(90)), StrToNum(N("0.5"))))) % 4) * 90
+FrameTurned(turn, sides) == IF turn % 180 = 0 THEN sides ELSE <<sides[2], sides[1]>>
+FrameIsMissized(init) ==
+  LET Gives(name) == name \in DOMAIN init
+      IsNone(name) == IF Gives(name) THEN NumIsZero(init[name].value) ELSE FALSE
+  IN Gives("displayWidth") # Gives("displayHeight") \/ IsNone("displayWidth") \/ IsNone("displayHeight")
+FrameSetUp(s, this, init, base) ==
+  LET format == IF init["alpha"].value = N("discard") THEN FrameOpaque(base.format) ELSE base.format
+      box == IF "visibleRect" \in DOMAIN init THEN FrameRect(init["visibleRect"], base.sides, format) ELSE base.box
+      turn == FrameTurn(init["rotation"].value)
+      total == (base.turn + (IF base.isFlipped THEN 360 - turn ELSE turn)) % 360
+      plain == FrameTurned(base.turn, base.shown)
+      Side(i) == MathRound(NumMul(NumFromInt(box[i + 2]), NumDiv(plain[i], NumFromInt(base.box[i + 2]))))
+      \* The standard asks for the angle of the init here, which gives a turned frame's copy the size of its unturned picture.
+      shown == IF "displayWidth" \in DOMAIN init THEN <<init["displayWidth"].value, init["displayHeight"].value>> ELSE FrameTurned(total, <<Side(1), Side(2)>>)
+      noted == FrameNoted(s, init, base.metadata)
+  IN IF FrameIsMissized(init) \/ box = Absent THEN ThrowTypeError(s) ELSE IF NumIsZero(shown[1]) \/ NumIsZero(shown[2]) THEN ThrowTypeError(s) ELSE IF IsAbrupt(noted) THEN noted
+     ELSE Ok(SetSlots(noted.s, this, [resource |-> base.resource, format |-> format, sides |-> base.sides, box |-> box, turn |-> total, isFlipped |-> base.isFlipped # (init["flip"] = True), shown |-> shown, space |-> base.space,
+                                      timestamp |-> WebFieldOr(init, "timestamp", base.timestamp), duration |-> WebFieldOr(init, "duration", base.duration), metadata |-> Val(noted), detached |-> FALSE]), this)
+FrameOf(image, shown, timestamp, duration) ==
+  LET isKnown == image.k # "frame"
+      isOpaque == image.k = "ops" /\ (IF image.k = "ops" THEN image.isOpaque ELSE FALSE)
+  IN [resource |-> [k |-> "image", image |-> image], format |-> IF ~isKnown THEN Absent ELSE IF isOpaque THEN N("RGBX") ELSE N("RGBA"), sides |-> <<image.width, image.height>>, box |-> <<0, 0, image.width, image.height>>,
+      turn |-> 0, isFlipped |-> FALSE, shown |-> shown, space |-> FrameRgbSpace(WebFieldOr(image, "space", N("srgb"))), timestamp |-> timestamp, duration |-> duration, metadata |-> <<>>, detached |-> FALSE]
+FrameMake(s, slots) == WebAlloc(s, "VideoFrame", slots)
+FrameIsBadTransfer(s, list) == Cardinality({list[i].id : i \in DOMAIN list}) # Len(list) \/ \E i \in DOMAIN list : IsDetachedBuffer(s, list[i])
+FrameDetached(s, list) == WebFold(DetachArrayBuffer, s, list)
+FrameSource(s, v) == IF O(s, v).class # "arrayBuffer" THEN StreamViewOf(s, v) ELSE [buffer |-> v, offset |-> 0, length |-> IF IsDetachedBuffer(s, v) THEN 0 ELSE ArrayBufferByteLength(s, v)]
+FrameOfOctets(s, this, data, init) ==
+  LET width == init["codedWidth"].value
+      height == init["codedHeight"].value
+      format == init["format"].value
+      sides == <<NumToInt(width), NumToInt(height)>>
+      whole == <<0, 0, sides[1], sides[2]>>
+      box == IF "visibleRect" \in DOMAIN init THEN FrameRect(init["visibleRect"], sides, format) ELSE whole
+      laid == FrameLaid(whole, format, WebFieldOr(init, "layout", Absent))
+      source == FrameSource(s, data)
+      isKept == "visibleRect" \notin DOMAIN init \/ \E i \in DOMAIN init["transfer"] : init["transfer"][i] = source.buffer
+      crop == IF isKept THEN whole ELSE box
+      At(i) == LET plane == FramePlanes(format)[i] IN (crop[2] \div plane.down) * NumToInt(laid.planes[i].stride) + (crop[1] \div plane.across) * plane.count
+      planes == [i \in DOMAIN laid.planes |-> [offset |-> source.offset + NumToInt(laid.planes[i].offset) + At(i), stride |-> NumToInt(laid.planes[i].stride)]] \o <<>>
+      turn == FrameTurn(init["rotation"].value)
+      shown == IF "displayWidth" \in DOMAIN init THEN <<init["displayWidth"].value, init["displayHeight"].value>> ELSE FrameTurned(turn, <<NumFromInt(box[3]), NumFromInt(box[4])>>)
+      noted == FrameNoted(s, init, <<>>)
+      space == IF "colorSpace" \in DOMAIN init THEN FrameSpaceOf(init["colorSpace"]) ELSE FramePlainSpace(format)
+  IN IF NumIsZero(width) \/ NumIsZero(height) \/ NumLess(FrameLimit, NumMul(width, height)) \/ FrameIsMissized(init) THEN ThrowTypeError(s) ELSE IF box = Absent \/ laid = Absent THEN ThrowTypeError(s)
+     ELSE IF NumLess(NumFromInt(source.length), laid.size) THEN ThrowTypeError(s) ELSE IF FrameIsBadTransfer(s, init["transfer"]) THEN WebThrow(s, "DataCloneError") ELSE IF IsAbrupt(noted) THEN noted
+     ELSE Ok(SetSlots(FrameDetached(noted.s, init["transfer"]), this, [resource |-> [k |-> "planes", block |-> BufferBlock(s, source.buffer), planes |-> planes], format |-> format, sides |-> <<crop[3], crop[4]>>, box |-> IF isKept THEN box ELSE <<0, 0, crop[3], crop[4]>>, turn |-> turn,
+                      isFlipped |-> init["flip"] = True, shown |-> shown, space |-> space, timestamp |-> init["timestamp"], duration |-> WebFieldOr(init, "duration", Null), metadata |-> Val(noted), detached |-> FALSE]), this)
+VideoFrame_new(s, this, a) ==
+  LET image == a[1]
+      init == a[2]
+      iface == Slots(s, image).iface
+      found == CanvasUsable(s, image, Absent)
+      usable == Val(found)
+      isVideo == iface = "HTMLVideoElement"
+      now == Num(MathFloor(NumMul(NumDiv(MediaPosition(s, MediaOf(s, image)), NumFromInt(1000)), NumFromInt(1000000))))
+      base == FrameOf(usable.image, usable.sides, IF isVideo THEN now ELSE Undefined, Null)
+  IN IF WebIsSource(s, image) THEN FrameOfOctets(s, this, image, init) ELSE IF iface = "VideoFrame" THEN IF Slots(s, image).detached THEN WebThrow(s, "InvalidStateError") ELSE FrameSetUp(s, this, init, [Slots(s, image) EXCEPT !.metadata = <<>>])
+     ELSE IF IsAbrupt(found) THEN IF iface \in {"HTMLImageElement", "SVGImageElement"} THEN WebThrow(found.s, "InvalidStateError") ELSE found ELSE IF usable = Absent THEN WebThrow(s, "InvalidStateError")
+     ELSE IF ~usable.isClean THEN WebThrow(s, "SecurityError") ELSE IF ~isVideo /\ "timestamp" \notin DOMAIN init THEN ThrowTypeError(s) ELSE FrameSetUp(found.s, this, init, base)
+VideoFrame_get_format(s, this) == LET format == Slots(s, this).format IN Ok(s, IF format = Absent THEN Null ELSE Str(format))
+VideoFrame_get_codedWidth(s, this) == Ok(s, IntV(Slots(s, this).sides[1]))
+VideoFrame_get_codedHeight(s, this) == Ok(s, IntV(Slots(s, this).sides[2]))
+FrameBoxOf(s, this, box) == IF Slots(s, this).detached THEN Ok(s, Null) ELSE LET made == WebAlloc(s, "DOMRectReadOnly", [x |-> IntV(box[1]), y |-> IntV(box[2]), width |-> IntV(box[3]), height |-> IntV(box[4])]) IN Ok(made.s, made.v)
+VideoFrame_get_codedRect(s, this) == FrameBoxOf(s, this, <<0, 0>> \o Slots(s, this).sides)
+VideoFrame_get_visibleRect(s, this) == FrameBoxOf(s, this, Slots(s, this).box)
+VideoFrame_get_rotation(s, this) == Ok(s, IntV(Slots(s, this).turn))
+VideoFrame_get_flip(s, this) == Ok(s, Bool(Slots(s, this).isFlipped))
+VideoFrame_get_displayWidth(s, this) == Ok(s, Num(Slots(s, this).shown[1]))
+VideoFrame_get_displayHeight(s, this) == Ok(s, Num(Slots(s, this).shown[2]))
+VideoFrame_get_colorSpace(s, this) == WebSame(s, this, "spaceObject", "VideoColorSpace", Slots(s, this).space)
+VideoFrame_metadata(s, this, a) ==
+  LET slots == Slots(s, this)
+      empty == WebRecord(s, <<>>)
+  IN IF slots.detached THEN WebThrow(s, "InvalidStateError") ELSE IF slots.metadata = <<>> THEN Ok(empty.s, empty.v) ELSE FrameCopied(s, slots.metadata[1])
+VideoFrame_clone(s, this, a) == IF Slots(s, this).detached THEN WebThrow(s, "InvalidStateError") ELSE LET made == FrameMake(s, FramePlain(Slots(s, this))) IN Ok(made.s, made.v)
+FramePlain(slots) == [name \in DOMAIN slots \ {"iface", "realm", "spaceObject"} |-> slots[name]] @@ <<>>
+FrameClose(s, v) ==
+  SetSlots(DropSlot(s, v, "spaceObject"), v, [resource |-> Absent, format |-> Absent, sides |-> <<0, 0>>, box |-> <<0, 0, 0, 0>>, turn |-> 0, isFlipped |-> FALSE, shown |-> <<PosZero, PosZero>>, space |-> FrameNoSpace, metadata |-> <<>>, detached |-> TRUE])
+VideoFrame_close(s, this, a) == Ok(FrameClose(s, this), Undefined)
+FramePlan(s, this, options) ==
+  LET slots == Slots(s, this)
+      isAsked == "format" \in DOMAIN options
+      format == IF isAsked THEN options["format"].value ELSE slots.format
+      box == IF "rect" \in DOMAIN options THEN FrameRect(options["rect"], slots.sides, slots.format) ELSE slots.box
+      laid == FrameLaid(box, format, WebFieldOr(options, "layout", Absent))
+  IN IF slots.detached THEN WebThrow(s, "InvalidStateError") ELSE IF format = Absent THEN WebThrow(s, "NotSupportedError") ELSE IF box = Absent THEN ThrowTypeError(s)
+     ELSE IF isAsked /\ ~FrameIsRgb(format) THEN WebThrow(s, "NotSupportedError") ELSE IF laid = Absent THEN ThrowTypeError(s) ELSE Ok(s, [laid |-> laid, box |-> box, format |-> format])
+VideoFrame_allocationSize(s, this, a) == LET plan == FramePlan(s, this, a[1]) IN IF IsAbrupt(plan) THEN plan ELSE Ok(s, Num(Val(plan).laid.size))
+FramePacked(colors, format) ==
+  LET isBlueFirst == format[1] = 66
+      One(c) == LET last == IF format[4] = 88 THEN 255 ELSE CanvasOctet(c[4]) red == CanvasOctet(c[1]) green == CanvasOctet(c[2]) blue == CanvasOctet(c[3]) IN IF isBlueFirst THEN <<blue, green, red, last>> ELSE <<red, green, blue, last>>
+      packed == [c \in Range(colors) |-> One(c)] @@ <<>>
+  IN FoldLeftSeq([i \in DOMAIN colors |-> packed[colors[i]]] \o <<>>)
+FrameWritten(frame, plan, options, block, at) ==
+  LET laid == plan.laid
+      isRaw == frame.resource.k = "planes" /\ "format" \notin DOMAIN options
+      target == IF isRaw THEN Absent ELSE IF "format" \notin DOMAIN options THEN WebFieldOr(frame.resource.image, "space", N("srgb")) ELSE IF "colorSpace" \in DOMAIN options THEN options["colorSpace"].value ELSE N("srgb")
+      octets == FramePacked(FrameColors(frame, plan.box, target), plan.format)
+      isPadded == FrameIsRgb(plan.format) /\ ~FrameHasAlpha(plan.format)
+      width == laid.planes[1].width
+      Plane(got, i) ==
+        LET plane == laid.planes[i]
+            from == frame.resource.planes[i]
+            Row(row) == BlockBytes(frame.resource.block, from.offset + (plane.top + row - 1) * from.stride + plane.left, plane.width)
+        IN FramePut(got, at, plane, LAMBDA row : IF isPadded THEN [k \in 1..plane.width |-> IF k % 4 = 0 THEN 255 ELSE Row(row)[k]] \o <<>> ELSE Row(row))
+  IN IF isRaw THEN WebFold(Plane, block, [i \in DOMAIN laid.planes |-> i]) ELSE FramePut(block, at, laid.planes[1], LAMBDA row : SubSeq(octets, (row - 1) * width + 1, row * width))
+VideoFrame_copyTo(s, this, a) ==
+  LET options == a[2]
+      plan == FramePlan(s, this, options)
+      laid == Val(plan).laid
+      aim == FrameSource(s, a[1])
+      s1 == SetBufferBlock(s, aim.buffer, FrameWritten(Slots(s, this), Val(plan), options, BufferBlock(s, aim.buffer), aim.offset))
+      Tell(got, plane) == LET made == WebRecord(got.s, <<<<SV("offset"), Num(plane.offset)>>, <<SV("stride"), Num(plane.stride)>>>>) IN [s |-> made.s, list |-> Append(got.list, made.v)]
+      told == WebFold(Tell, [s |-> s1, list |-> <<>>], laid.planes)
+      array == CreateArrayFromList(told.s, told.list)
+      promise == StreamNewPromise(array.s)
+  IN WebPromise(IF IsAbrupt(plan) THEN plan ELSE IF NumLess(NumFromInt(aim.length), laid.size) THEN ThrowTypeError(s)
+                ELSE Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "settle", isDone |-> TRUE, promise |-> promise.v, value |-> Val(array)]).s, promise.v))
+SampleIsPlanar(format) == Len(format) > 3
+SampleSize(format) == IF format[1] = 117 THEN 1 ELSE IF format[2] = 49 THEN 2 ELSE 4
+SampleKind(format) == IF format[1] = 117 THEN "uint8" ELSE IF format[1] = 102 THEN "float32" ELSE IF format[2] = 49 THEN "int16" ELSE "int32"
+SampleTurned(n, from, to) ==
+  LET size == SampleSize(from)
+      other == SampleSize(to)
+      Half(count) == NumMul(NumFromInt(2 ^ (4 * count - 1)), NumFromInt(2 ^ (4 * count)))
+      Bias(format) == IF SampleKind(format) = "uint8" THEN NumFromInt(128) ELSE PosZero
+      plain == NumSub(n, Bias(from))
+      high == NumSub(Half(other), OneNum)
+      fitted == WaveLimit(MathRound(NumMul(n, Half(other))), NumNeg(Half(other)), high)
+      moved == IF size <= other THEN NumMul(plain, NumDiv(Half(other), Half(size))) ELSE MathFloor(NumDiv(plain, NumDiv(Half(size), Half(other))))
+  IN IF SampleKind(from) = SampleKind(to) THEN n ELSE IF SampleKind(to) = "float32" THEN MathFround(NumDiv(plain, Half(size)))
+     ELSE NumAdd(Bias(to), IF SampleKind(from) = "float32" THEN IF NumIsNaN(n) THEN PosZero ELSE fitted ELSE moved)
+AudioData_new(s, this, a) ==
+  LET init == a[1]
+      format == init["format"].value
+      frames == init["numberOfFrames"].value
+      channels == init["numberOfChannels"].value
+      size == NumMul(NumMul(frames, channels), NumFromInt(SampleSize(format)))
+      source == FrameSource(s, init["data"])
+  IN IF ~NumLess(PosZero, init["sampleRate"].value) \/ NumIsZero(frames) \/ NumIsZero(channels) \/ NumLess(NumFromInt(source.length), size) THEN ThrowTypeError(s) ELSE IF FrameIsBadTransfer(s, init["transfer"]) THEN WebThrow(s, "DataCloneError")
+     ELSE Ok(SetSlots(FrameDetached(s, init["transfer"]), this, [block |-> BufferBlock(s, source.buffer), at |-> source.offset, format |-> format, rate |-> init["sampleRate"].value, frames |-> NumToInt(frames), channels |-> NumToInt(channels),
+                                                                 timestamp |-> init["timestamp"], detached |-> FALSE]), this)
+AudioData_get_format(s, this) == LET format == Slots(s, this).format IN Ok(s, IF format = Absent THEN Null ELSE Str(format))
+AudioData_get_sampleRate(s, this) == Ok(s, Num(Slots(s, this).rate))
+AudioData_get_numberOfFrames(s, this) == Ok(s, IntV(Slots(s, this).frames))
+AudioData_get_numberOfChannels(s, this) == Ok(s, IntV(Slots(s, this).channels))
+AudioData_get_duration(s, this) == LET slots == Slots(s, this) IN Ok(s, IF slots.detached THEN IntV(0) ELSE Num(MathFloor(NumMul(NumDiv(NumFromInt(slots.frames), slots.rate), NumFromInt(1000000)))))
+SamplePlan(s, this, options) ==
+  LET slots == Slots(s, this)
+      format == IF "format" \in DOMAIN options THEN options["format"].value ELSE slots.format
+      plane == options["planeIndex"].value
+      from == options["frameOffset"].value
+      left == NumSub(NumFromInt(slots.frames), from)
+      count == IF "frameCount" \in DOMAIN options THEN options["frameCount"].value ELSE left
+      frames == NumToInt(count)
+  IN IF slots.detached THEN WebThrow(s, "InvalidStateError") ELSE IF ~NumLess(plane, NumFromInt(IF SampleIsPlanar(format) THEN slots.channels ELSE 1)) \/ ~NumLess(PosZero, left) \/ NumLess(left, count) THEN ThrowError(s, "RangeError")
+     ELSE Ok(s, [format |-> format, from |-> NumToInt(from), count |-> frames, size |-> frames * SampleSize(format) * (IF SampleIsPlanar(format) THEN 1 ELSE slots.channels)])
+AudioData_allocationSize(s, this, a) == LET plan == SamplePlan(s, this, a[1]) IN IF IsAbrupt(plan) THEN plan ELSE Ok(s, IntV(Val(plan).size))
+SampleOctets(slots, plan, plane) ==
+  LET size == SampleSize(slots.format)
+      isApart == SampleIsPlanar(slots.format)
+      isOut == SampleIsPlanar(plan.format)
+      At(channel, frame) == slots.at + size * (IF isApart THEN channel * slots.frames + frame ELSE frame * slots.channels + channel)
+      One(channel, frame) == LET octets == BlockBytes(slots.block, At(channel, frame), size) IN IF SampleKind(slots.format) = SampleKind(plan.format) THEN octets
+                             ELSE NumericToRawBytes(SampleKind(plan.format), Num(SampleTurned(RawBytesToNumeric(SampleKind(slots.format), octets, TRUE).value, slots.format, plan.format)), TRUE)
+      Of(i) == IF isOut THEN One(plane, plan.from + i - 1) ELSE One((i - 1) % slots.channels, plan.from + (i - 1) \div slots.channels)
+  IN IF slots.format = plan.format \/ (slots.channels = 1 /\ SampleKind(slots.format) = SampleKind(plan.format)) THEN BlockBytes(slots.block, At(plane, plan.from), plan.size)
+     ELSE FoldLeftSeq([i \in 1..(plan.count * (IF isOut THEN 1 ELSE slots.channels)) |-> Of(i)] \o <<>>)
+AudioData_copyTo(s, this, a) ==
+  LET plan == SamplePlan(s, this, a[2])
+      aim == FrameSource(s, a[1])
+      octets == SampleOctets(Slots(s, this), Val(plan), NumToInt(a[2]["planeIndex"].value))
+  IN IF IsAbrupt(plan) THEN plan ELSE IF aim.length < Val(plan).size THEN ThrowError(s, "RangeError") ELSE Ok(SetBufferBlock(s, aim.buffer, BlockStore(BufferBlock(s, aim.buffer), aim.offset, octets)), Undefined)
+SampleMake(s, slots) == WebAlloc(s, "AudioData", slots)
+AudioData_clone(s, this, a) == IF Slots(s, this).detached THEN WebThrow(s, "InvalidStateError") ELSE LET made == SampleMake(s, FramePlain(Slots(s, this))) IN Ok(made.s, made.v)
+SampleClose(s, v) == SetSlots(s, v, [block |-> Absent, format |-> Absent, rate |-> PosZero, frames |-> 0, channels |-> 0, detached |-> TRUE])
+AudioData_close(s, this, a) == Ok(SampleClose(s, this), Undefined)
+CodedSetUp(s, this, init) ==
+  LET source == FrameSource(s, init["data"]) IN
+  IF FrameIsBadTransfer(s, init["transfer"]) THEN WebThrow(s, "DataCloneError")
+  ELSE Ok(SetSlots(FrameDetached(s, init["transfer"]), this, [type |-> init["type"], timestamp |-> init["timestamp"], duration |-> WebFieldOr(init, "duration", Null), block |-> BufferBlock(s, source.buffer), at |-> source.offset, size |-> source.length]), this)
+CodedCopy(s, this, aim) ==
+  LET slots == Slots(s, this) IN
+  IF aim.length < slots.size THEN ThrowTypeError(s) ELSE Ok(SetBufferBlock(s, aim.buffer, BlockStore(BufferBlock(s, aim.buffer), aim.offset, BlockBytes(slots.block, slots.at, slots.size))), Undefined)
+EncodedAudioChunk_new(s, this, a) == CodedSetUp(s, this, a[1])
+EncodedAudioChunk_get_byteLength(s, this) == Ok(s, IntV(Slots(s, this).size))
+EncodedAudioChunk_copyTo(s, this, a) == CodedCopy(s, this, FrameSource(s, a[1]))
+EncodedVideoChunk_new(s, this, a) == CodedSetUp(s, this, a[1])
+EncodedVideoChunk_get_byteLength(s, this) == Ok(s, IntV(Slots(s, this).size))
+EncodedVideoChunk_copyTo(s, this, a) == CodedCopy(s, this, FrameSource(s, a[1]))
+FrameIsMoved(s, v) == WebIs(s, v, "VideoFrame") \/ WebIs(s, v, "AudioData")
+FrameSend(s, v) ==
+  LET slots == Slots(s, v) IN IF slots.detached THEN WebThrow(s, "DataCloneError") ELSE Ok(IF slots.iface = "VideoFrame" THEN FrameClose(s, v) ELSE SampleClose(s, v), [kind |-> "raw", iface |-> slots.iface, slots |-> FramePlain(slots)])
+FrameReceive(s, holder) ==
+  LET copy == FrameCopied(s, holder.slots.metadata[1])
+      isNoted == holder.iface = "VideoFrame" /\ (IF holder.iface = "VideoFrame" THEN holder.slots.metadata # <<>> ELSE FALSE)
+  IN IF isNoted THEN FrameMake(copy.s, [holder.slots EXCEPT !.metadata = <<Val(copy)>>]) ELSE WebAlloc(s, holder.iface, holder.slots)
 ReelNum(bytes, at, n) == IF n = 0 THEN PosZero ELSE NumAdd(NumMul(ReelNum(bytes, at, n - 1), NumFromInt(256)), NumFromInt(bytes[at + n - 1]))
 ReelFile(duration, audio, video, width, height) ==
   IF audio = <<>> /\ video = <<>> THEN Absent
@@ -82419,6 +83361,188 @@ VideoTrack_set_selected(s, this, v) ==
       s1 == SetSlots(others, this, [isOn |-> v = True])
   IN Ok(IF slots.isOn = (v = True) \/ ~isIn THEN s1 ELSE CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_videoTracks(s1, slots.media)), slots.media), Undefined)
 TrackEvent_get_track(s, this) == WebEventGet(s, this, "track", Null)
+StillKind(units) ==
+  LET mime == MimeParse(units)
+      name == MimeEssence(mime)
+  IN IF mime = Absent THEN Absent ELSE CASE name \in {N("image/png"), N("image/apng")} -> "png" [] name = N("image/gif") -> "gif" [] name \in {N("image/jpeg"), N("image/jpg")} -> "jpeg" [] name \in {N("image/bmp"), N("image/x-ms-bmp")} -> "bmp" [] OTHER -> "none"
+StillIsImage(units) == LET mime == MimeParse(units) IN IF mime = Absent THEN FALSE ELSE mime.type = N("image")
+StillTime(count, rate) == NumDiv(NumMul(NumFromInt(count), NumFromInt(1000000)), NumFromInt(IF rate = 0 THEN 100 ELSE rate))
+StillGifEnd(bytes, at) == IF at > Len(bytes) THEN 0 ELSE IF bytes[at] = 0 THEN at + 1 ELSE StillGifEnd(bytes, at + bytes[at] + 1)
+StillGif(bytes, at, acc) ==
+  LET kind == bytes[at]
+      isImage == kind = 44
+      start == IF isImage THEN IF at + 9 > Len(bytes) THEN Len(bytes) ELSE at + 11 + GifTable(bytes[at + 9]) ELSE at + 2
+      end == StillGifEnd(bytes, start)
+      label == bytes[at + 1]
+      isLoop == end > at + 18 /\ (IF end > at + 18 THEN SubSeq(bytes, at + 3, at + 13) = N("NETSCAPE2.0") /\ bytes[at + 14] = 3 ELSE FALSE)
+      control == [acc EXCEPT !.dispose = (bytes[at + 3] \div 4) % 8, !.delay = StillTime(ImageLittle(bytes, at + 4, 2), 100)]
+      frame == [from |-> acc.from, left |-> ImageLittle(bytes, at + 1, 2), top |-> ImageLittle(bytes, at + 3, 2), width |-> ImageLittle(bytes, at + 5, 2), height |-> ImageLittle(bytes, at + 7, 2), dispose |-> acc.dispose, delay |-> acc.delay]
+  IN IF at > Len(bytes) THEN acc ELSE IF ~isImage /\ kind # 33 THEN acc ELSE IF end = 0 THEN acc
+     ELSE IF isImage THEN StillGif(bytes, end, [acc EXCEPT !.frames = Append(@, frame), !.from = end, !.dispose = 0, !.delay = PosZero])
+     ELSE StillGif(bytes, end, IF label = 249 /\ end > at + 7 THEN control ELSE IF label = 255 /\ isLoop THEN [acc EXCEPT !.loops = ImageLittle(bytes, at + 16, 2)] ELSE acc)
+StillPng(chunks, i, acc) ==
+  LET chunk == chunks[i]
+      data == chunk.data
+      Whole(at) == ImageBig(data, at + 1, 3)
+      Pair(at) == ImageBig(data, at, 2)
+      control == [left |-> Whole(13), top |-> Whole(17), width |-> Whole(5), height |-> Whole(9), dispose |-> data[25] + 1, delay |-> StillTime(Pair(21), Pair(23)), isOver |-> data[26] = 1, data |-> <<>>]
+      isData == chunk.name = N("IDAT") \/ chunk.name = N("fdAT")
+      part == IF chunk.name = N("IDAT") THEN data ELSE WebFrom(data, 5)
+      last == Len(acc.frames)
+      closed == IF last = 0 THEN acc ELSE IF acc.frames[last].data = <<>> THEN acc ELSE [acc EXCEPT !.ready = last]
+  IN IF i > Len(chunks) THEN acc ELSE IF chunk.name = N("fcTL") /\ acc.isAnimated /\ Len(data) = 26 THEN StillPng(chunks, i + 1, [closed EXCEPT !.frames = Append(@, control)])
+     ELSE IF isData THEN StillPng(chunks, i + 1, IF last = 0 THEN acc ELSE [acc EXCEPT !.frames[last].data = @ \o part]) ELSE StillPng(chunks, i + 1, closed)
+StillScan(kind, bytes, isComplete) ==
+  LET gif == StillGif(bytes, 14 + GifTable(bytes[11]), [frames |-> <<>>, from |-> 14 + GifTable(bytes[11]), dispose |-> 0, delay |-> PosZero, loops |-> -1])
+      chunks == PngChunks(bytes, 9, <<>>)
+      Named(name) == SelectSeq(chunks, LAMBDA chunk : chunk.name = name)
+      start == WebFold(LAMBDA got, i : IF got = 0 /\ chunks[i].name = N("IDAT") THEN i ELSE got, 0, [i \in DOMAIN chunks |-> i])
+      marks == SelectSeq(IF start = 0 THEN chunks ELSE SubSeq(chunks, 1, start), LAMBDA chunk : chunk.name = N("acTL") /\ Len(chunk.data) = 8)
+      isMoving == marks # <<>>
+      head == chunks[1].data
+      plain == [left |-> 0, top |-> 0, width |-> ImageBig(head, 2, 3), height |-> ImageBig(head, 6, 3), dispose |-> 0, delay |-> Absent, isOver |-> FALSE, data |-> <<>>]
+      png == StillPng(chunks, 1, [frames |-> IF isMoving THEN <<>> ELSE <<plain>>, ready |-> 0, isAnimated |-> isMoving])
+      plays == ImageBig(marks[1].data, 6, 3)
+      Still(isWhole) == [frames |-> IF isWhole \/ isComplete THEN <<[delay |-> Absent]>> ELSE <<>>, count |-> 1, loops |-> PosZero, isAnimated |-> FALSE]
+      size == Len(bytes)
+  IN CASE kind = "gif" -> IF size < 14 THEN Absent ELSE IF ~FetchStarts(bytes, N("GIF8")) THEN Absent ELSE IF gif.frames = <<>> THEN Absent
+                          ELSE [frames |-> gif.frames, count |-> Len(gif.frames), loops |-> IF gif.loops = 0 THEN PosInf ELSE NumFromInt(IntegerMax(0, gif.loops)), isAnimated |-> Len(gif.frames) > 1 \/ gif.loops >= 0]
+       [] kind = "png" -> IF ~FetchStarts(bytes, <<137, 80, 78, 71>>) \/ chunks = <<>> THEN Absent ELSE IF chunks[1].name # N("IHDR") \/ Len(head) # 13 \/ (start = 0 /\ ~isComplete) THEN Absent
+                          ELSE [frames |-> SubSeq(png.frames, 1, png.ready), count |-> IF isMoving THEN ImageBig(marks[1].data, 2, 3) ELSE 1, loops |-> IF ~isMoving THEN PosZero ELSE IF plays = 0 THEN PosInf ELSE NumFromInt(plays - 1), isAnimated |-> isMoving]
+       [] kind = "jpeg" -> IF ~FetchStarts(bytes, <<255, 216, 255>>) THEN Absent ELSE Still(SubSeq(bytes, size - 1, size) = <<255, 217>>)
+       [] OTHER -> IF size < 30 THEN Absent ELSE IF ~FetchStarts(bytes, N("BM")) THEN Absent ELSE Still(size >= ImageLittle(bytes, 3, 3))
+StillShown(kind, bytes, frames, width, height) ==
+  LET table == GifTable(bytes[11])
+      chunks == PngChunks(bytes, 9, <<>>)
+      head == chunks[1].data
+      plain == SelectSeq(chunks, LAMBDA chunk : chunk.name \in {N("PLTE"), N("tRNS"), N("cICP"), N("iCCP"), N("sRGB"), N("gAMA"), N("cHRM")})
+      Word(n) == <<n \div 16777216, (n \div 65536) % 256, (n \div 256) % 256, n % 256>>
+      Png(frame) == PngPicture(<<[name |-> N("IHDR"), data |-> Word(frame.width) \o Word(frame.height) \o WebFrom(head, 9)]>> \o plain \o <<[name |-> N("IDAT"), data |-> frame.data]>>)
+      Listed(picture) == [i \in 1..(picture.width * picture.height) |-> BlockBytes(picture.block, 4 * (i - 1), 4)] \o <<>>
+      none == <<0, 0, 0, 0>>
+      IsIn(i, frame) == LET x == ((i - 1) % width) - frame.left y == (i - 1) \div width - frame.top IN x \in 0..(frame.width - 1) /\ y \in 0..(frame.height - 1)
+      Cleared(pixels, frame) == [i \in DOMAIN pixels |-> IF IsIn(i, frame) THEN none ELSE pixels[i]] \o <<>>
+      Step(got, frame) ==
+        LET picture == IF kind = "png" THEN Png(frame) ELSE Absent
+            gif == GifFrame(bytes, frame.from, SubSeq(bytes, 14, 13 + table), -1)
+            under == IF kind = "png" THEN IF frame.isOver THEN got.left ELSE Cleared(got.left, frame) ELSE got.left
+            shown == PictureLaid(under, width, frame, IF kind = "png" THEN Listed(picture) ELSE GifPixels(gif))
+        IN IF got = Absent THEN Absent ELSE IF kind = "png" /\ picture = Absent THEN Absent ELSE IF kind = "png" /\ (IF kind = "png" THEN picture.k = "halves" ELSE FALSE) THEN WebStopWhere("an animated PNG with samples of 16 bits")
+           ELSE [shown |-> shown, left |-> IF frame.dispose = 2 THEN Cleared(shown, frame) ELSE IF frame.dispose = 3 THEN got.left ELSE shown, space |-> IF kind = "png" THEN picture.space ELSE N("srgb")]
+      done == WebFold(Step, [shown |-> <<>>, left |-> Repeat(none, width * height), space |-> N("srgb")], frames)
+  IN IF done = Absent THEN Absent ELSE [PictureOf(width, height, FoldLeftSeq(done.shown)) EXCEPT !.space = done.space]
+StillFrame(kind, bytes, seen, index) ==
+  LET frames == SubSeq(seen.frames, 1, index + 1)
+      head == PngChunks(bytes, 9, <<>>)[1].data
+      read == IF kind = "jpeg" THEN JpegRead(bytes) ELSE Absent
+      planes == IF read = Absent THEN Absent ELSE JpegPlanes(read)
+      picture == CASE kind = "gif" -> StillShown(kind, bytes, frames, ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2)) [] kind = "jpeg" -> IF planes = Absent THEN JpegPicture(bytes) ELSE [width |-> read.width, height |-> read.height] [] kind = "bmp" -> BmpDecode(bytes)
+                   [] OTHER -> IF seen.isAnimated THEN StillShown(kind, bytes, frames, ImageBig(head, 2, 3), ImageBig(head, 6, 3)) ELSE PngDecode(bytes)
+      turn == IF kind = "jpeg" THEN JpegTurn(bytes, 3) ELSE 1
+      angle == CASE turn \in {3, 4} -> 180 [] turn \in {5, 6} -> 90 [] turn \in {7, 8} -> 270 [] OTHER -> 0
+      delay == frames[index + 1].delay
+      time == WebFold(LAMBDA got, i : IF frames[i].delay = Absent THEN got ELSE NumAdd(got, frames[i].delay), PosZero, [i \in 1..index |-> i])
+      sizes == [i \in 1..3 |-> Len(planes.planes[i])] \o <<>>
+      stored == [k |-> "planes", block |-> BlockStore(ZeroBlock(sizes[1] + 2 * sizes[2]), 0, FoldLeftSeq(planes.planes)),
+                 planes |-> <<[offset |-> 0, stride |-> read.width], [offset |-> sizes[1], stride |-> FrameUp(read.width, FramePlanes(planes.format)[2].across)], [offset |-> sizes[1] + sizes[2], stride |-> FrameUp(read.width, FramePlanes(planes.format)[2].across)]>>]
+      made == FrameOf(IF planes = Absent THEN picture ELSE CanvasImage(picture.width, picture.height, CanvasPlain), FrameTurned(angle, <<NumFromInt(picture.width), NumFromInt(picture.height)>>), Num(MathRound(time)), IF delay = Absent THEN Null ELSE Num(MathRound(delay)))
+      shown == [made EXCEPT !.turn = angle, !.isFlipped = turn \in {2, 4, 5, 7}, !.format = IF kind \in {"jpeg", "bmp"} THEN N("RGBX") ELSE @]
+  \* JFIF's colors are those of BT.601 with the whole range, for the primaries and the transfer function of sRGB.
+  IN IF picture = Absent THEN Absent ELSE IF planes = Absent THEN shown
+     ELSE [shown EXCEPT !.resource = stored, !.format = planes.format, !.space = [primaries |-> SV("bt709"), transfer |-> SV("iec61966-2-1"), matrix |-> SV("smpte170m"), fullRange |-> True]]
+StillTask(s, this, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "still", decoder |-> this] @@ task).s
+StillAbort(s, this, reason) == LET slots == Slots(s, this) IN WebFold(LAMBDA t, promise : StreamReject(t, promise, reason), SetSlots(s, this, [waiting |-> <<>>, pending |-> <<>>]), slots.pending)
+StillEnd(s, this, reason) ==
+  LET slots == Slots(s, this)
+      list == Slots(s, slots.tracks)
+      s1 == SetSlots(StillAbort(s, this, reason), this, [isClosed |-> TRUE])
+      s2 == IF list.list = <<>> THEN StreamReject(s1, list.ready, reason) ELSE SetSlots(s1, slots.tracks, [list |-> <<>>, selectedIndex |-> IntV(-1)])
+  IN IF slots.isComplete THEN s2 ELSE StreamReject(s2, slots.completed, reason)
+StillReason(s, name) == WebException(s, name, IF name = "AbortError" THEN N("The decoder was reset.") ELSE N("The image can't be decoded."))
+StillEndWith(s, this, name) == LET reason == StillReason(s, name) IN StillEnd(reason.s, this, reason.v)
+StillLook(s, this) ==
+  LET slots == Slots(s, this)
+      seen == StillScan(StillKind(slots.type.value), slots.bytes, slots.isComplete)
+      s1 == SetSlots(s, this, [isSet |-> TRUE, seen |-> seen])
+      isMore == IF slots.isSet THEN seen.count > slots.seen.count ELSE TRUE
+  IN IF slots.isClosed THEN s ELSE IF seen = Absent THEN IF slots.isComplete THEN StillTask(s, this, [step |-> "end", name |-> "InvalidStateError"]) ELSE s
+     ELSE StillWork(IF isMore THEN StillTask(s1, this, [step |-> IF slots.isSet THEN "more" ELSE "tracks", seen |-> seen]) ELSE s1, this)
+StillWork(s, this) ==
+  LET slots == Slots(s, this)
+      item == slots.waiting[1]
+      index == NumToInt(item.index)
+      isFar == ~NumLess(item.index, NumFromInt(slots.seen.count))
+      frame == IF isFar \/ index >= Len(slots.seen.frames) THEN Absent ELSE StillFrame(StillKind(slots.type.value), slots.bytes, slots.seen, index)
+      s1 == SetSlots(s, this, [waiting |-> Tail(slots.waiting)])
+      isLate == IF isFar THEN TRUE ELSE index >= Len(slots.seen.frames)
+  IN IF slots.isClosed \/ slots.isBlocked \/ ~slots.isSet \/ slots.waiting = <<>> THEN s ELSE IF isLate /\ ~slots.isComplete THEN s
+     ELSE IF isFar THEN StillWork(StillTask(s1, this, [step |-> "far", promise |-> item.promise]), this)
+     ELSE IF frame = Absent THEN StillTask(SetSlots(s, this, [waiting |-> <<>>]), this, [step |-> "end", name |-> "EncodingError"])
+     ELSE StillWork(StillTask(s1, this, [step |-> "done", promise |-> item.promise, frame |-> frame]), this)
+StillRunTask(s, task) ==
+  LET this == task.decoder
+      slots == Slots(s, this)
+      seen == task.seen
+      isGone == slots.isClosed \/ (task.step \in {"far", "done"} /\ (IF task.step \in {"far", "done"} THEN \A i \in DOMAIN slots.pending : slots.pending[i] # task.promise ELSE FALSE))
+      s1 == SetSlots(s, this, [pending |-> SelectSeq(slots.pending, LAMBDA promise : promise # task.promise)])
+      far == ThrowError(s1, "RangeError")
+      image == FrameMake(s1, task.frame)
+      result == WebRecord(image.s, <<<<SV("image"), image.v>>, <<SV("complete"), True>>>>)
+      track == WebAlloc(s, "ImageTrack", [decoder |-> this, animated |-> Bool(seen.isAnimated), frameCount |-> IntV(seen.count), repetitionCount |-> Num(seen.loops), selected |-> True])
+      list == Slots(s, slots.tracks)
+  IN IF isGone THEN s
+     ELSE CASE task.step = "end" -> StillEndWith(s, this, task.name)
+            [] task.step = "ready" -> LET ready == SetSlots(s, this, [isBlocked |-> FALSE]) IN IF slots.isSet THEN StillWork(ready, this) ELSE StillLook(ready, this)
+            [] task.step = "tracks" -> StreamResolve(SetSlots(track.s, slots.tracks, [list |-> <<track.v>>, selectedIndex |-> IntV(0)]), list.ready, Undefined)
+            [] task.step = "more" -> SetSlots(s, list.list[1], [frameCount |-> IntV(seen.count)])
+            [] task.step = "far" -> StreamReject(far.s, task.promise, far.c.value)
+            [] task.step = "done" -> StreamResolve(result.s, task.promise, result.v)
+StillChunk(s, request, chunk) ==
+  LET this == request.decoder
+      isBytes == IF IsObject(chunk) THEN O(s, chunk).class = "typedArray" /\ (IF O(s, chunk).class = "typedArray" THEN O(s, chunk).slots.name = "Uint8Array" ELSE FALSE) ELSE FALSE
+      s1 == SetSlots(s, this, [bytes |-> Slots(s, this).bytes \o WebSourceBytes(s, chunk)])
+  IN IF Slots(s, this).isClosed THEN s ELSE IF ~isBytes THEN StillTask(s, this, [step |-> "end", name |-> "DataError"]) ELSE ReaderRead(StillLook(s1, this), request.reader, request)
+StillFilled(s, this) == IF Slots(s, this).isClosed THEN s ELSE StillLook(StreamResolve(SetSlots(s, this, [isComplete |-> TRUE]), Slots(s, this).completed, Undefined), this)
+ImageDecoder_new(s, this, a) ==
+  LET init == a[1]
+      data == init["data"]
+      type == init["type"]
+      isStream == Slots(s, data).iface = "ReadableStream"
+      isShort == IF WebIsSource(s, data) THEN FrameSource(s, data).length = 0 ELSE Slots(s, data).isDisturbed \/ ReadableIsLocked(s, data)
+      isOdd == ("desiredWidth" \in DOMAIN init) # ("desiredHeight" \in DOMAIN init)
+      ready == StreamNewPromise(s)
+      completed == StreamNewPromise(StreamHandled(ready.s, ready.v))
+      tracks == WebAlloc(StreamHandled(completed.s, completed.v), "ImageTrackList", [ready |-> ready.v, list |-> <<>>, selectedIndex |-> IntV(-1)])
+      isWhole == WebIsSource(s, data)
+      s1 == SetSlots(tracks.s, this, [type |-> type, bytes |-> IF isWhole THEN WebSourceBytes(s, data) ELSE <<>>, isComplete |-> isWhole, completed |-> completed.v, tracks |-> tracks.v, waiting |-> <<>>, pending |-> <<>>, isBlocked |-> TRUE,
+                                      isSet |-> FALSE, isClosed |-> FALSE, seen |-> Absent])
+      s2 == IF isWhole THEN FrameDetached(StreamResolve(s1, completed.v, Undefined), init["transfer"]) ELSE FrameDetached(s1, init["transfer"])
+      s3 == IF StillKind(type.value) = "none" THEN StillEndWith(s2, this, "NotSupportedError") ELSE StillTask(s2, this, [step |-> "ready"])
+      reader == ReaderAcquire(s3, data, "ReadableStreamDefaultReader")
+  IN IF ~StillIsImage(type.value) \/ isShort \/ isOdd THEN ThrowTypeError(s) ELSE IF FrameIsBadTransfer(s, init["transfer"]) THEN WebThrow(s, "DataCloneError") ELSE IF isWhole THEN Ok(s3, this)
+     ELSE Ok(ReaderRead(reader.s, Val(reader), [kind |-> "still", decoder |-> this, reader |-> Val(reader)]), this)
+ImageDecoder_get_complete(s, this) == Ok(s, Bool(Slots(s, this).isComplete))
+ImageDecoder_decode(s, this, a) ==
+  LET slots == Slots(s, this)
+      promise == StreamNewPromise(s)
+      s1 == SetSlots(promise.s, this, [pending |-> Append(slots.pending, promise.v), waiting |-> Append(slots.waiting, [promise |-> promise.v, index |-> a[1]["frameIndex"].value])])
+      list == Slots(s, slots.tracks)
+  \* The standard refuses a decode before the tracks are known too, though its steps for a decode wait for them.
+  IN WebPromise(IF slots.isClosed \/ (list.list # <<>> /\ list.selectedIndex = IntV(-1)) THEN WebThrow(s, "InvalidStateError") ELSE Ok(StillWork(s1, this), promise.v))
+ImageDecoder_reset(s, this, a) == LET reason == StillReason(s, "AbortError") IN Ok(StillAbort(reason.s, this, reason.v), Undefined)
+ImageDecoder_close(s, this, a) == Ok(StillEndWith(s, this, "AbortError"), Undefined)
+ImageDecoder_isTypeSupported(s, this, a) ==
+  LET promise == StreamNewPromise(s) IN
+  WebPromise(IF ~StillIsImage(a[1].value) THEN ThrowTypeError(s) ELSE Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "settle", isDone |-> TRUE, promise |-> promise.v, value |-> Bool(StillKind(a[1].value) # "none")]).s, promise.v))
+ImageTrackList_count(s, this) == Len(Slots(s, this).list)
+ImageTrackList_at(s, this, index) == Ok(s, Slots(s, this).list[index + 1])
+ImageTrackList_get_length(s, this) == Ok(s, IntV(Len(Slots(s, this).list)))
+ImageTrackList_get_selectedTrack(s, this) == LET slots == Slots(s, this) IN Ok(s, IF slots.selectedIndex = IntV(-1) THEN Null ELSE slots.list[1])
+ImageTrack_set_selected(s, this, v) ==
+  LET slots == Slots(s, this)
+      tracks == Slots(s, slots.decoder).tracks
+      reason == StillReason(SetSlots(SetSlots(s, this, [selected |-> v]), tracks, [selectedIndex |-> IntV(IF v = True THEN 0 ELSE -1)]), "AbortError")
+  IN IF Slots(s, slots.decoder).isClosed \/ slots.selected = v THEN Ok(s, Undefined) ELSE Ok(StillAbort(reason.s, slots.decoder, reason.v), Undefined)
 OuterOf(s, element) == WebSlotOr(s, element, "outer", OuterStart)
 OuterText(s, element) ==
   LET at == SvgHref(s, element) IN IF at = 0 THEN WebAttrOrAbsent(s, element, N("href")) ELSE O(s, element).slots.attrs[at].value
