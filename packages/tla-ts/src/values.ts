@@ -1948,6 +1948,28 @@ const compareLazySetWithItself = (value: ObjectValue, isEquality: boolean): bool
   return false;
 };
 
+// TLC compares sizes before elements, and listing a set of functions between integer intervals can't fail.
+const getComparableSize = (set: Value): number | undefined => {
+  if (typeof set !== "object") return undefined;
+  if (set.kind === "Set") {
+    return set.elements.length < 2 || (set.flags & VALUE_NORMALIZED) !== 0
+      ? set.elements.length
+      : undefined;
+  }
+  if (
+    set.kind !== "FunctionSet" ||
+    typeof set.domain !== "object" ||
+    set.domain.kind !== "Interval" ||
+    typeof set.range !== "object" ||
+    set.range.kind !== "Interval" ||
+    getChargedSet(set) !== undefined
+  ) {
+    return undefined;
+  }
+  const size = getStreamedSize(set);
+  return size === undefined || size > getMaximumSetSize() ? undefined : size;
+};
+
 export const compareValues = (left: Value, right: Value): number => {
   if (left === right) {
     compareWithItself(left, false);
@@ -2009,6 +2031,12 @@ export const compareValues = (left: Value, right: Value): number => {
         (isDeeplyNormalizedSet(left) || isDeeplyNormalizedSet(right))
       ) {
         throw new TlaEvaluationError("The set literal holds a lazy set");
+      }
+      const leftSize = getComparableSize(left);
+      const rightSize = leftSize === undefined ? undefined : getComparableSize(right);
+      if (leftSize !== undefined && rightSize !== undefined && leftSize !== rightSize) {
+        cacheSet(left);
+        return leftSize - rightSize;
       }
       const leftCharged = leftKind === "Set" ? undefined : getChargedSet(left);
       const rightCharged = rightKind === "Set" ? undefined : getChargedSet(right);
