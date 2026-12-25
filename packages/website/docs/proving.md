@@ -1,6 +1,6 @@
-# Proving a TLA+ module
+# Proving TLA+ and TypeScript
 
-Run `npx tla tlapm Module.tla` to check the proofs in a TLA+ module. This page installs the provers, proves one theorem, breaks it, and lists the statuses and backends.
+Run `npx tla tlapm Module.tla` to check the proofs in a TLA+ module. Run `npx tla tlapm file.ts` to prove the invariants of a TypeScript file. This page installs the provers, proves one example of each, and lists the statuses and backends.
 
 ## What a proof check does
 
@@ -17,7 +17,7 @@ curl -L https://github.com/tlaplus/tlapm/releases/download/1.6.0-pre/tlapm-1.6.0
 export PATH="$PWD/tlapm/bin:$PATH"
 ```
 
-TLAPS includes Z3, Zenon, Isabelle and LS4, the four provers that the example below needs. Print the path of each prover that TLA-ts finds:
+TLAPS includes Z3, Zenon, Isabelle and LS4, the four provers that the examples below need. Print the path of each prover that TLA-ts finds:
 
 ```shell
 npx tla tlapm --config
@@ -104,6 +104,106 @@ Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 659, characters 8-59
 ```
 
 The exit code is 3. The failed obligation is step `<1>2` on line 18. From `count < 3`, one more increment doesn't give `count < 3`. The last lines are the text tlapm prints when it stops, and TLA-ts prints the same text.
+
+## Prove a TypeScript file
+
+`tla tlapm` also takes a TypeScript or JavaScript file. Save this as `deposit.ts`:
+
+```ts
+let balance = 0;
+
+export const deposit = (amount: number) => {
+  if (amount <= 0) return;
+  balance += amount;
+};
+
+export const isSolvent = () => balance >= 0;
+```
+
+`npx tla deposit.ts` can't finish, because `balance` has no upper limit. A proof doesn't visit the states one by one, so it can:
+
+```shell
+npx tla tlapm deposit.ts
+```
+
+```text
+(* created new ".tlacache/deposit.tlaps/deposit.thy" *)
+(* fingerprints written in ".tlacache/deposit.tlaps/fingerprints" *)
+File "deposit.tla", line 1, character 1 to line 38, character 4:
+[INFO]: All 16 obligations proved.
+```
+
+You don't write the proof. TLA-ts translates the file to a TLA+ module and adds a proof by induction. The proof shows that every invariant holds at the start, and that every exported action keeps it true. `deposit.tla` is the name of that module. The run doesn't save it to disk.
+
+A check tries `amount` from -3 to 3. This proof covers every integer.
+
+### When the proof fails
+
+Delete the `if (amount <= 0) return;` line, save the file as `broken.ts`, and prove it. The run exits with 3 and prints the obligation it couldn't prove:
+
+```text
+File "broken.tla", line 29, characters 5-6:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE balance,
+                  vars == <<balance>>,
+                  TypeOK == balance \in Int,
+                  deposit(amount) == balance' = balance + amount,
+                  isSolvent == balance >= 0,
+                  Inv == /\ TypeOK
+                         /\ isSolvent,
+                  Inv ,
+                  [Next]_vars ,
+                  NEW CONSTANT amount \in Int,
+                  <2>1
+           PROVE  Inv'
+File "broken.tla", line 1, character 1 to line 37, character 4:
+[ERROR]: 1/16 obligations failed.
+```
+
+`PROVE  Inv'` asks for the invariants after a step. `deposit(amount)` adds any integer, so `balance` can go below zero.
+
+A failed proof doesn't give you a trace. Run `npx tla broken.ts` to look for one. Here it finds `deposit(-3)`.
+
+An invariant can also be true and still fail to prove. The proof starts from every state where the invariants hold, including states your code never reaches. This file fails for that reason:
+
+```ts
+let x = 0;
+let y = 0;
+
+export const step = () => {
+  x += 1;
+  y += x;
+};
+
+export const isPositive = () => y >= 0;
+```
+
+`isPositive` allows a state where `x` is -5, and a step from there can take `y` below zero. Export the fact that rules those states out, and the file proves:
+
+```ts
+export const isStarted = () => x >= 0;
+```
+
+### What the proof covers
+
+- An exported function that returns a boolean and changes no state is an invariant. A file without one proves only that each variable keeps its type.
+- The file needs state. Without any, the run stops with `tla-ts finds no state to prove: declare the state with a top-level let`.
+- `number` means the integers. The proof doesn't cover fractions, and `/` stops the run unless you write `Math.floor(a / b)`.
+- The proof ignores JSDoc tags. It treats an `@eventually` or `@always` function as an invariant, so check [temporal properties](/docs/temporal-properties) with `npx tla file.ts` instead.
+
+TLA-ts first translates your code straight to TLA+. If that translation doesn't cover the code, TLA-ts proves the module that a check would run. That takes many more obligations, because the module also describes how JavaScript objects work. One file with 2 actions and two variables that name the same object took 18,005 obligations. The run took 1 min 12 s on 4 cores.
+
+If neither way covers your code, the run stops with the position of the code it can't prove:
+
+```text
+TlaTypeScriptError: str.ts:2:30 tla-ts can't prove the method toUpperCase of s
+```
+
+From the [API](/docs/api), pass the result of `compile` to `prove`:
+
+```ts
+await prove(await compile({ source, fileName: "deposit.ts" }));
+```
 
 ## Obligation statuses
 

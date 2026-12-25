@@ -524,6 +524,10 @@ catch (error) {
     `return Object.is(-0, -(+0)) && !Object.is(0, -0) && 1 / -0 === -Infinity && [NaN].includes(NaN) && [NaN].indexOf(NaN) === -1;`,
   ],
   [
+    "reads the host's navigator",
+    `return navigator.userAgent.startsWith("Node.js/") && typeof navigator.language === "string" && navigator.missing === undefined;`,
+  ],
+  [
     "splits text",
     `return "a,b".split(",").length === 2 && "abc".slice(1) === "bc" && "Ab".toLowerCase() === "ab" && "ab"[1] === "b" && "ab".length === 2;`,
   ],
@@ -858,6 +862,18 @@ export const isSwapped = () => (current === first) === (current.size === 1);
     2,
   ],
   [
+    "variables that change together, whose combinations are too many",
+    `let count = 0;
+let text = "0";
+export const grow = () => {
+  count = (count + 1) % 60;
+  text = String(count);
+};
+export const isSame = () => Number(text) === count;
+`,
+    60,
+  ],
+  [
     "private members and dates",
     `class Clock {
   #date = new Date(Date.UTC(2024, 11, 30));
@@ -938,6 +954,17 @@ export const grow = () => {
   if (list.length < 3) list.push(list.length);
 };
 export const isSmall = () => list.join() !== "0,1,2";
+`,
+    ],
+    [
+      "variables that change together",
+      `let count = 0;
+let text = "0";
+export const grow = () => {
+  count = (count + 1) % 60;
+  if (count < 59) text = String(count);
+};
+export const isSame = () => Number(text) === count;
 `,
     ],
     [
@@ -1082,6 +1109,68 @@ export const isWrapped = () => counter.count < 3 && isLoaded && isSloppy && vers
     expect(result.distinctStates).toBe(3);
   });
 
+  it.each([
+    ["ties to the state a closure's copy that every step updates", "count", "{count}"],
+    [
+      "leaves on its own a closure's copy that a step can leave behind",
+      "Math.max(count, last - 1)",
+      "Int",
+    ],
+  ])("%s", (_name, next, domain) => {
+    const source = compileProgram(`let count = 0;
+let seen = 0;
+const createWatch = (onChange: () => void) => {
+  let last = 0;
+  return () => {
+    if (count === last) return;
+    last = ${next};
+    onChange();
+  };
+};
+const watch = createWatch(() => {
+  seen = count;
+});
+export const add = (amount: number) => {
+  count += amount;
+  watch();
+};
+export const isSeen = () => seen === count;
+`);
+    expect(source).toContain(`last \\in ${domain}\n`);
+  });
+
+  it("runs a module that exports what it imports", () => {
+    const source = compileSymbolicProofSpec({
+      source: `import limits, { most, tools } from "limits";
+let count = 0;
+export const step = () => {
+  count = tools.clamp(count + 1);
+};
+export const isLow = () => count <= most && limits === tools;
+`,
+      fileName: "/spec.ts",
+      files: new Map(
+        Object.entries({
+          "/node_modules/limits/package.json":
+            '{"name":"limits","type":"module","exports":"./index.js","types":"index.d.ts"}',
+          "/node_modules/limits/index.js": `import * as tools from "./tools.js";
+import { limit } from "./tools.js";
+export { limit as most, tools, tools as default };
+`,
+          "/node_modules/limits/tools.js": `export const limit = 3;
+export const clamp = (value) => Math.min(value, limit);
+`,
+          "/node_modules/limits/index.d.ts": `export declare const most: number;
+export declare const tools: { clamp: (value: number) => number };
+export default tools;
+`,
+        }),
+      ),
+    }).source;
+    expect(source).toContain("count' = Min(count + 1, 3)");
+    expect(source).toContain("isLow ==\n  count <= 3\n");
+  });
+
   it("rejects a require of a module that it can't tell is missing", () => {
     expect(() =>
       compileSymbolicProofSpec({
@@ -1129,6 +1218,13 @@ export const isUnmarked = () => !isMark(count);
 export const isPositive = () => count < 1 || (!isSame(count, 0) && !isSame(-0, count) && isSame(0, 0));
 `);
     expect(source).toContain("isPositive ==\n  count < 1 \\/ count # 0\n");
+  });
+
+  it("compares a known number with the state by Object.is", () => {
+    const source = compileProgram(
+      `${COUNTER}export const isStarted = () => !Object.is(0, count);\n`,
+    );
+    expect(source).toContain("isStarted(isNegativeZero) ==\n  count # 0 \\/ isNegativeZero\n");
   });
 
   it("makes an invariant that throws false", () => {

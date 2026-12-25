@@ -194,6 +194,12 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
         exports.set(statement.name.text, statement.name.text);
       }
     }
+    if (
+      ts.isExportAssignment(statement) &&
+      (ts.isArrowFunction(statement.expression) || ts.isFunctionExpression(statement.expression))
+    ) {
+      functions.set("*default*", statement.expression);
+    }
     if (!ts.isVariableStatement(statement)) continue;
     const isConst =
       (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const;

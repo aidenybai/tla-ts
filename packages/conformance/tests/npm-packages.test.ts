@@ -36,12 +36,14 @@ describe.concurrent("npm packages", () => {
     ["lodash-camel-case.ts", 5],
     ["lodash-merge.ts", 16],
     ["lodash-sets.ts", 150],
+    ["lru-cache-visits.ts", 245],
     ["luxon-months.ts", 32],
     ["path-to-regexp-routes.ts", 12],
     ["semver-releases.ts", 27],
     ["superjson-map.ts", 13],
     ["zod-parse.ts", 18],
     ["zustand-store.ts", 68],
+    ["zustand-stores.ts", 15],
     ["zustand-volume.ts", 23],
   ])("checks every state of %s", async (file, states) => {
     const result = await checkNpmFile(DIRECTORY, file);
@@ -53,9 +55,11 @@ describe.concurrent("npm packages", () => {
   it.each([
     ["date-fns-round-trip.ts", ["setDay(31)"], "doesSubtractingUndoAdding"],
     ["lodash-union-objects.ts", ["addUser(1)", "addUser(1)"], "isEveryUserUnique"],
+    ["lru-cache-eviction.ts", ['save("blog")'], "isHomeKept"],
     ["path-to-regexp-slash.ts", ['visit("/users/ada/")'], "isPathCanonical"],
     ["semver-prerelease.ts", ['install("2.0.0-beta.1")'], "isEveryNewVersionAllowed"],
     ["zod-coerce-boolean.ts", ['readFlag("false")'], "isEnabledOnlyByTrue"],
+    ["zustand-equality.ts", ["turn(1)"], "isShown"],
     ["zustand-nested-state.ts", ['setColor("red")'], "isSizeKept"],
   ])("finds the steps that break %s, as Node does", async (file, steps, invariant) => {
     const result = await checkNpmFile(DIRECTORY, file);
@@ -88,10 +92,12 @@ describe.concurrent("npm packages", () => {
     ["ajv-reading.ts", 30],
     ["cron-parser-quarters.ts", 22],
     ["date-fns-units.ts", 49],
+    ["decimal-tenths.ts", 22],
     ["decimal-total.ts", 22],
     ["eventemitter3-once.ts", 39],
     ["immer-stock.ts", 58],
     ["lodash-clamp.ts", 39],
+    ["lru-cache-pages.ts", 44],
     ["luxon-months.ts", 22],
     ["path-to-regexp-routes.ts", 49],
     ["qs-filters.ts", 22],
@@ -100,6 +106,7 @@ describe.concurrent("npm packages", () => {
     ["uuid-ids.ts", 76],
     ["zod-order.ts", 30],
     ["zustand-ledger.ts", 58],
+    ["zustand-stores.ts", 59],
     ["zustand-volume.ts", 31],
   ])("proves every obligation of %s", async (file, obligations) => {
     expect(await proveNpmFile(file)).toContain(`[INFO]: All ${obligations} obligations proved.\n`);
@@ -114,6 +121,7 @@ describe.concurrent("npm packages", () => {
       "(\\A value \\in Int : isEveryMemberPositive(value))'",
     ],
     ["path-to-regexp-slash.ts", 'visit("/users/ada/")', "isPathCanonical()", "isPathCanonical'"],
+    ["lru-cache-eviction.ts", 'save("blog")', "isHomeKept()", "isHomeKept'"],
     ["qs-empty-list.ts", "removeTag()", "isListKept()", "isListKept'"],
     [
       "semver-prerelease.ts",
@@ -122,6 +130,7 @@ describe.concurrent("npm packages", () => {
       "isEveryNewVersionAllowed'",
     ],
     ["uuid-time-order.ts", "createNext()", "isSortedByTime()", "isSortedByTime'"],
+    ["zustand-equality.ts", "turn(1)", "isShown()", "isShown'"],
   ])(
     "leaves the step that breaks %s unproved, as Node does",
     async (file, step, invariant, goal) => {
