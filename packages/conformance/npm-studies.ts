@@ -334553,4 +334553,356 @@ index ebb0749a6..ae26e3cb0 100644
  
 `,
   },
+  {
+    name: "mui-tel-input",
+    version: "12.0.0",
+    dependencies: ["libphonenumber-js@1.13.19"],
+    bundle: "node",
+    entry: "src/shared/helpers/phone.ts",
+    slug: "mui-tel-input-shared-calling-code",
+    file: "src/shared/helpers/phone.ts",
+    line: 51,
+    project: "MUI Tel Input",
+    finder: "viclafouch",
+    title: "A phone input kept the French flag for an American number",
+    summary:
+      'After a French number, typing `+1213` gave `countryCode: "FR"` with `countryCallingCode: "1"`.',
+    example:
+      "You select France, clear the field and type `+1213`. The flag stays French until the number is whole. A form that reads `info.countryCode` stores `FR` for an American number. The same happens with `+44`, `+7`, `+39` and the other calling codes that more than one country uses.",
+    cause:
+      "`AsYouType.getCountry()` returns `undefined` while a shared calling code is ambiguous. `resolveCountry` then returned the previous country without comparing its calling code. The patch keeps that country only when it uses the typed calling code. Otherwise it shows the main country of the code, and the whole number corrects it.",
+    action: 'replaceNumber("+1213")',
+    observation: "country",
+    actual: "FR",
+    expected: "US",
+    invariant: "countryOwnsCallingCode",
+    property:
+      "`replaceNumber` replaces a French number with a French, Belgian, American or British one, partial or whole. `countryOwnsCallingCode` requires a country that uses the calling code. Issue #190 of the package states this rule: `+1` gives the US flag and `+44` the UK flag.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ callingCode = "33"
+/\ country = "FR"
+
+State 2: <replaceNumber("+1213")>
+/\ callingCode = "1"
+/\ country = "FR"`,
+    states: 4,
+    model: `import { getInfoOfState, getStateOfTypedText, getStateOfValue } from "./module.js";
+
+const options = { forceCallingCode: false, disableFormatting: false };
+const owners = {
+  "33": ["FR"],
+  "32": ["BE"],
+  "1": ["US", "CA"],
+  "44": ["GB", "GG", "IM", "JE"],
+};
+let callingCode = "33";
+let country: string | null = "FR";
+
+export const replaceNumber = (
+  text: "+33612345678" | "+32470123456" | "+1213" | "+12133734253" | "+44" | "+447911",
+) => {
+  const french = getStateOfValue("+33612345678", null, options);
+  const info = getInfoOfState(getStateOfTypedText(text, french, options), "input");
+  callingCode = info.countryCallingCode;
+  country = info.countryCode;
+};
+
+export const countryOwnsCallingCode = (): boolean => owners[callingCode].includes(country);`,
+    patch: `diff --git a/src/components/country-list/country-list.tsx b/src/components/country-list/country-list.tsx
+index a358733..39ea2f7 100644
+--- a/src/components/country-list/country-list.tsx
++++ b/src/components/country-list/country-list.tsx
+@@ -66,7 +66,10 @@ export const CountryList = ({
+   } = useAutocomplete<Country>({
+     open: true,
+     options: countries,
+-    value: selectedCountry,
++    value: selectedCountry && { ...selectedCountry },
++    isOptionEqualToValue: (option, country) => {
++      return option.isoCode === country.isoCode
++    },
+     inputValue: search,
+     autoHighlight: true,
+     getOptionLabel: ({ name }) => {
+diff --git a/src/shared/helpers/country.ts b/src/shared/helpers/country.ts
+index e879784..1d41e49 100644
+--- a/src/shared/helpers/country.ts
++++ b/src/shared/helpers/country.ts
+@@ -1,4 +1,5 @@
+ import { getCountryCallingCode } from 'libphonenumber-js'
++import metadata from 'libphonenumber-js/metadata.min'
+ import {
+   CONTINENTS,
+   type MuiTelInputContinent
+@@ -22,14 +23,10 @@ export function getCallingCodeWithPlus(isoCode: MuiTelInputCountry): string {
+   return \`+\${getCountryCallingCode(isoCode)}\`
+ }
+ 
+-export function matchIsSharedCallingCode(
+-  countryA: MuiTelInputCountry,
+-  countryB: MuiTelInputCountry
+-): boolean {
+-  return (
+-    countryA !== countryB &&
+-    getCountryCallingCode(countryA) === getCountryCallingCode(countryB)
+-  )
++export function getCountriesOfCallingCode(
++  callingCode: string
++): readonly MuiTelInputCountry[] {
++  return metadata.country_calling_codes[callingCode] ?? []
+ }
+ 
+ export function getValidCountry(
+@@ -58,6 +55,18 @@ export function matchIsCountryAccepted(
+   )
+ }
+ 
++export function matchIsCountryListed(
++  isoCode: MuiTelInputCountry,
++  { onlyCountries, excludedCountries, continents }: CountryFilters
++): boolean {
++  return matchIsCountryAccepted(
++    isoCode,
++    onlyCountries?.length
++      ? { onlyCountries }
++      : { excludedCountries, continents }
++  )
++}
++
+ function sortByName(
+   countries: readonly MuiTelInputCountry[],
+   displayNames: Intl.DisplayNames
+@@ -79,24 +88,16 @@ function sortByName(
+ export function filterCountries(
+   countries: readonly MuiTelInputCountry[],
+   displayNames: Intl.DisplayNames,
+-  {
+-    onlyCountries,
+-    excludedCountries,
+-    continents,
+-    preferredCountries = []
+-  }: FilterCountriesOptions
++  { preferredCountries = [], ...filters }: FilterCountriesOptions
+ ): MuiTelInputCountry[] {
+-  const filters = onlyCountries?.length
+-    ? { onlyCountries }
+-    : { excludedCountries, continents }
+-  const matchIsAccepted = (isoCode: MuiTelInputCountry) => {
+-    return matchIsCountryAccepted(isoCode, filters)
++  const matchIsListed = (isoCode: MuiTelInputCountry) => {
++    return matchIsCountryListed(isoCode, filters)
+   }
+ 
+   return [
+     ...new Set([
+-      ...preferredCountries.filter(matchIsAccepted),
+-      ...sortByName(countries.filter(matchIsAccepted), displayNames)
++      ...preferredCountries.filter(matchIsListed),
++      ...sortByName(countries.filter(matchIsListed), displayNames)
+     ])
+   ]
+ }
+diff --git a/src/shared/helpers/phone.ts b/src/shared/helpers/phone.ts
+index 1b23e57..fbe749e 100644
+--- a/src/shared/helpers/phone.ts
++++ b/src/shared/helpers/phone.ts
+@@ -8,8 +8,8 @@ import type {
+ import {
+   type CountryFilters,
+   getCallingCodeWithPlus,
+-  matchIsCountryAccepted,
+-  matchIsSharedCallingCode
++  getCountriesOfCallingCode,
++  matchIsCountryListed
+ } from './country'
+ 
+ const EXTENSION_REGEX = /\\s*(?:;ext=|e?xt(?:ension)?\\.?|x|#)\\s*(\\d*)\\s*$/iu
+@@ -17,9 +17,12 @@ const EXTENSION_REGEX = /\\s*(?:;ext=|e?xt(?:ension)?\\.?|x|#)\\s*(\\d*)\\s*$/iu
+ export type PhoneState = {
+   inputValue: string
+   isoCode: MuiTelInputCountry | null
++  isCountryGuessed: boolean
+   extension: string
+ }
+ 
++type CountryState = Pick<PhoneState, 'isoCode' | 'isCountryGuessed'>
++
+ export type PhoneOptions = CountryFilters &
+   Pick<MuiTelInputProps, 'defaultCountry' | 'formatValue' | 'withExtension'> & {
+     forceCallingCode: boolean
+@@ -43,18 +46,74 @@ function splitExtension(value: string) {
+   return { number: value.slice(0, value.length - suffix.length), extension }
+ }
+ 
+-function resolveCountry(
+-  typedCountry: MuiTelInputCountry | undefined,
+-  previousCountry: MuiTelInputCountry | null
++function guessCountry(
++  callingCode: string,
++  likelyCountries: readonly (MuiTelInputCountry | null | undefined)[],
++  options: PhoneOptions
+ ): MuiTelInputCountry | null {
+-  if (!typedCountry) {
+-    return previousCountry
++  const countries = getCountriesOfCallingCode(callingCode)
++  const [mainCountry = null] = countries
++  const guess = [...likelyCountries, ...countries].find((isoCode) => {
++    return (
++      isoCode &&
++      countries.includes(isoCode) &&
++      matchIsCountryListed(isoCode, options)
++    )
++  })
++
++  return guess ?? mainCountry
++}
++
++function resolveCountry(
++  asYouType: AsYouType,
++  previousState: CountryState | null,
++  options: PhoneOptions
++): CountryState | null {
++  const callingCode = asYouType.getCallingCode()
++  const typedCountry = asYouType.getCountry()
++  const previousCountry = previousState?.isoCode
++
++  if (!callingCode || getCountriesOfCallingCode(callingCode).length === 0) {
++    return null
+   }
+ 
+-  return previousCountry &&
+-    matchIsSharedCallingCode(typedCountry, previousCountry)
+-    ? previousCountry
+-    : typedCountry
++  if (
++    previousState &&
++    previousCountry &&
++    !previousState.isCountryGuessed &&
++    getCountriesOfCallingCode(callingCode).includes(previousCountry)
++  ) {
++    return { isoCode: previousCountry, isCountryGuessed: false }
++  }
++
++  if (typedCountry) {
++    return { isoCode: typedCountry, isCountryGuessed: false }
++  }
++
++  const guess = guessCountry(
++    callingCode,
++    [previousCountry, options.defaultCountry],
++    options
++  )
++
++  return { isoCode: guess, isCountryGuessed: guess !== options.defaultCountry }
++}
++
++function getCountryWithoutCallingCode(
++  asYouType: AsYouType,
++  previousState: CountryState | null,
++  { defaultCountry }: PhoneOptions
++): CountryState {
++  const country = asYouType.getCountry() ?? defaultCountry ?? null
++  const isPreviousCountryKept =
++    country &&
++    previousState?.isoCode &&
++    getCallingCodeWithPlus(country) ===
++      getCallingCodeWithPlus(previousState.isoCode)
++
++  return isPreviousCountryKept
++    ? previousState
++    : { isoCode: country, isCountryGuessed: false }
+ }
+ 
+ function formatPhone(
+@@ -73,7 +132,7 @@ function formatPhone(
+ 
+ export function getStateOfValue(
+   value: string,
+-  previousCountry: MuiTelInputCountry | null,
++  previousState: CountryState | null,
+   options: PhoneOptions
+ ): PhoneState {
+   const { defaultCountry, forceCallingCode, withExtension } = options
+@@ -81,8 +140,9 @@ export function getStateOfValue(
+     ? splitExtension(value)
+     : { number: value, extension: '' }
+   const phone = parsePhone(number, defaultCountry)
+-  const country = phone.asYouType.getCountry() ?? defaultCountry
+-  const isoCode = country ? resolveCountry(country, previousCountry) : null
++  const { isoCode, isCountryGuessed } =
++    resolveCountry(phone.asYouType, previousState, options) ??
++    getCountryWithoutCallingCode(phone.asYouType, previousState, options)
+   const inputValue =
+     forceCallingCode && phone.formattedValue === '+'
+       ? ''
+@@ -93,6 +153,7 @@ export function getStateOfValue(
+       inputValue ||
+       (defaultCountry ? getCallingCodeWithPlus(defaultCountry) : ''),
+     isoCode,
++    isCountryGuessed,
+     extension
+   }
+ }
+@@ -124,17 +185,16 @@ export function getStateOfTypedText(
+   const phone = parsePhone(
+     toInternational(number, previousState, options.forceCallingCode)
+   )
+-  const isoCode = resolveCountry(
+-    phone.asYouType.getCountry(),
+-    previousState.isoCode
+-  )
++  const { isoCode, isCountryGuessed } =
++    resolveCountry(phone.asYouType, previousState, options) ?? previousState
+   const isRefused =
+     phone.numberValue !== '' &&
+-    (!isoCode || !matchIsCountryAccepted(isoCode, options))
++    (!isoCode || !matchIsCountryListed(isoCode, options))
+ 
+   return {
+     extension: extension || previousState.extension,
+     isoCode: isRefused ? null : isoCode,
++    isCountryGuessed,
+     inputValue: isRefused
+       ? phone.numberValue
+       : formatPhone(phone, isoCode, options)
+@@ -159,6 +219,7 @@ export function getStateOfCountry(
+   return {
+     ...previousState,
+     isoCode,
++    isCountryGuessed: false,
+     inputValue: formatPhone(phone, isoCode, options)
+   }
+ }
+@@ -197,6 +258,7 @@ export function matchIsSameState(
+   return (
+     stateA.inputValue === stateB.inputValue &&
+     stateA.isoCode === stateB.isoCode &&
++    stateA.isCountryGuessed === stateB.isCountryGuessed &&
+     stateA.extension === stateB.extension
+   )
+ }
+diff --git a/src/shared/hooks/use-phone.ts b/src/shared/hooks/use-phone.ts
+index 4744b8e..23ed752 100644
+--- a/src/shared/hooks/use-phone.ts
++++ b/src/shared/hooks/use-phone.ts
+@@ -66,7 +66,7 @@ export function usePhone({
+     setPreviousValue(value)
+     setHistory((currentHistory) => {
+       const { present } = currentHistory
+-      const newState = getStateOfValue(value, present.isoCode, options)
++      const newState = getStateOfValue(value, present, options)
+ 
+       return matchIsSameState(newState, present)
+         ? currentHistory
+@@ -170,6 +170,8 @@ export function usePhone({
+         pushEntry(history, getStateOfCountry(isoCode, state, options)),
+         'country'
+       )
++    } else if (state.isCountryGuessed) {
++      setHistory(replacePresent(history, { ...state, isCountryGuessed: false }))
+     }
+   }
+ 
+`,
+  },
 ];
