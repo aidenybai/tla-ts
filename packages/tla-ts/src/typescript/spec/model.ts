@@ -362,10 +362,10 @@ ReturnedOf(r, returns) ==
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
 \* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
 \* returns and changes what existed, and ReturnedOf it.
-AssumedResult(s, r, returns) ==
+AssumedOf(s, name, args, returns) ==
+  LET r == ModelCall(s, name, args) IN
   [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
    returned |-> ReturnedOf(r, returns)]
-AssumedOf(s, name, args, returns) == AssumedResult(s, ModelCall(s, name, args), returns)
 \* AssumedOf of the arguments that c converts, [s, args], with them, which the later checks of
 \* functions of the same parameters' domains call with rather than converting them again.
 ConvertedAssumedOf(c, name, returns) ==
@@ -823,15 +823,21 @@ SettledStepOf(s, name, args) ==
   UNION {LET r == Completed(NotExited(x)) IN IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}
 \* SettledStepOf for an async function, which stops where its promise is fulfilled with false.
 AwaitedSettledStepOf(s, name, args) ==
-  UNION {LET r == Completed(NotExited(x)) IN IF IsFulfilledFalse(r) THEN Assert(FALSE, AwaitedText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}
+  UNION {LET r == Completed(NotExited(x)) IN IF IsFulfilledFalse(r) THEN Assert(FALSE, AwaitedText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
+
+const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
+
+const UNSETTLED_CHECKS = String.raw`\* AssumedOf for an async function whose promise may hold a boolean, with whether that is false.
+AwaitedSettledAssumedOf(s, name, args, returns) ==
+  LET r == ModelCall(s, name, args) IN
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+   returned |-> ReturnedOf(r, returns), isFalse |-> r.c.type # "throw" /\ IsFulfilledFalse(r)]
 \* FaultStepOf for an async function, which stops where its promise is fulfilled with false too.
 AwaitedFaultStepOf(s, name, args, documented) ==
   UNION {LET r == NotExited(x) IN
          IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
          ELSE IF r.c.type # "throw" /\ IsFulfilledFalse(r) THEN Assert(FALSE, AwaitedText(name))
          ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
-
-const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
 
 type CheckKind =
   | "FaultReturnsOf"
@@ -2640,16 +2646,13 @@ const planModel = (
     const documented =
       kind === "FaultStepOf" || kind === "FaultReturnsOf" || kind === "AwaitedFaultStepOf"
         ? `, ${getDocumented(name)}`
-        : kind === "AssumedOf"
+        : kind === "AssumedOf" || kind === "AwaitedSettledAssumedOf"
           ? `, ${getReturns(name)}`
           : "";
     const start = `StepStart(${getState("a[1]")})`;
     const getValue = (index: number) => `a[${index + 2}]`;
     const operator = define("Check", (operatorName) => {
       const check = `${operatorName}(a) ==\n  LET converted == ${getArguments(name, start, getValue).replaceAll("\n", "\n      ")}\n  IN ${kind}(converted.s, ${getBinding(name)}, converted.args${documented})`;
-      if (kind === "AwaitedSettledAssumedOf") {
-        return `${operatorName}(a) ==\n  LET converted == ${getArguments(name, start, getValue)}\n      r == ModelCall(converted.s, ${getBinding(name)}, converted.args)\n  IN AssumedResult(converted.s, r, ${getReturns(name)}) @@ [isFalse |-> r.c.type # "throw" /\\ IsFulfilledFalse(r)]`;
-      }
       // TLC prints ProgramCode's lines and columns in a trace, so the fused twin moves none.
       return fused === undefined
         ? check
@@ -3608,6 +3611,7 @@ const planModel = (
             IO_STEPS,
           ]
         : []),
+      ...(stops.length === 0 ? [] : [UNSETTLED_CHECKS]),
       ...steps,
       `ModelAlias == ApplyTo(${alias}, ${variable})`,
     ];
