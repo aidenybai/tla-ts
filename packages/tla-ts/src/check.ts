@@ -1206,7 +1206,6 @@ const searchStates = (
             for (let position = 0; position < actionCount; position++) {
               generated.length = 0;
               generatedActions.length = 0;
-              const successors: LiveSuccessor[] = [];
               const livenessSource = current.livenessSource;
               current.livenessSource = sourceState;
               try {
@@ -1264,15 +1263,17 @@ const searchStates = (
                   if (search.isFingerprintedFirst) canonicalizeState(successor);
                   const hash = getStateHash(fingerprintState);
                   const index = findStateIndex(seenStates, hash, fingerprintState);
-                  successors.push({
+                  const liveSuccessor: LiveSuccessor = {
                     index: index === -1 ? getPendingIndex(hash, fingerprintState) : index,
                     state: successor,
-                  });
+                  };
+                  current.livenessSource = livenessSource;
+                  onSuccessors([liveSuccessor]);
+                  current.livenessSource = sourceState;
                 }
               } finally {
                 current.livenessSource = livenessSource;
               }
-              onSuccessors(successors);
             }
           },
           getGraphState: (index, state, level) => getStoredGraphState(index, state, level),
