@@ -644,6 +644,39 @@ Inv == /\\ TypeOK
        /\\ isWithinLimit`);
   });
 
+  it.each([
+    [
+      "both of two conditions",
+      "isKnown.get(key) === true && isReady",
+      'isOpen\' = (key = "a" /\\ isReady)',
+    ],
+    [
+      "either of two conditions",
+      "isKnown.get(key) === true || isReady",
+      'isOpen\' = (key = "a" \\/ isReady)',
+    ],
+    ["one comparison", "isKnown.get(key) === true", 'isOpen\' = (key = "a")'],
+  ])("assigns the value of %s", async (_name, expression, assignment) => {
+    const module = compileProgram(`const isKnown = new Map([["a", true]]);
+let isReady = true;
+let isOpen = true;
+export const setReady = (value: boolean) => {
+  isReady = value;
+};
+export const refresh = (key: "a" | "b") => {
+  isOpen = ${expression};
+};
+export const isAlwaysOpen = () => isOpen;
+`);
+    expect(module).toContain(`/\\ ${assignment}\n`);
+    const result = await check({
+      source: `${module.slice(0, module.indexOf("THEOREM Invariance")).replace(", TLAPS", "")}====\n`,
+      config: "INIT Init\nNEXT Next\nINVARIANT isAlwaysOpen\nCHECK_DEADLOCK FALSE\n",
+    });
+    expect(result.failure).toBeUndefined();
+    expect(result.violation?.name).toBe("isAlwaysOpen");
+  });
+
   it("lets a step that throws reach any state", () => {
     const source = compileProgram(`let count = 0;
 export const set = (value: number) => {

@@ -15,7 +15,17 @@ import {
   type Operator,
   type Parameter,
 } from "../proof-module";
-import { FALSE, formatValue, getChoice, getNot, simple, TRUE, type Value } from "../proof-values";
+import {
+  CONDITIONAL,
+  FALSE,
+  formatEquated,
+  formatValue,
+  getChoice,
+  getNot,
+  simple,
+  TRUE,
+  type Value,
+} from "../proof-values";
 import { createProgram, getProgramLibrary } from "../program";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
@@ -481,7 +491,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           : shapes.getTerm(place.shape, change.value);
       });
       const prefix = `${place.name}' = `;
-      return `/\\ ${prefix}${formatValue(next, prefix.length + (isThrowing ? 8 : 5))}`;
+      return `/\\ ${prefix}${next.precedence === CONDITIONAL ? formatValue(next, prefix.length + (isThrowing ? 8 : 5)) : formatEquated(next)}`;
     });
     const body = isThrowing
       ? `\\/ ${formatValue(isThrown, 5)}\n  \\/ ${steps.join("\n     ")}`
@@ -496,7 +506,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       variables: variables.map((place) => ({
         name: place.name,
         domain: shapes.getDomain(place.shape),
-        init: `${place.name} = ${shapes.getTerm(place.shape, readCell(place.cell)).text}`,
+        init: `${place.name} = ${formatEquated(shapes.getTerm(place.shape, readCell(place.cell)))}`,
       })),
       definitions: [],
       actions,
