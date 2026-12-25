@@ -173,7 +173,10 @@ describe("run a built-in playground example", () => {
     const recorded: RunResult = JSON.parse(await recordRun(program, checker));
     const started = run(() => Promise.resolve(recorded));
     await settle();
+    expect(started.worker.isChecking()).toBe(false);
     send({ isLoaded: true });
+    await settle();
+    expect(started.worker.isChecking()).toBe(true);
     await once(started.results, "result");
     expect(started.shown[1][0]).toBe(recorded);
     expect(started.shown.map((entry) => entry[1])).toEqual(["recorded", "confirmed"]);

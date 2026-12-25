@@ -192,6 +192,7 @@ export const createJsTlaWorker = () => {
         },
       );
     },
+    isChecking: () => currentCheck !== undefined,
     stopRun: () => {
       recordedLoad?.abort();
       if (currentCheck === undefined) return;

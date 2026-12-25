@@ -25,6 +25,7 @@ export const useRun = () => {
   }, [shown]);
 
   const run = (request: RunRequest, loadRun?: Precompiled["loadRun"]) => {
+    if (shown?.origin === "recorded" && worker.isChecking()) return;
     worker.stopRun();
     setIsRunning(true);
     worker.run(
