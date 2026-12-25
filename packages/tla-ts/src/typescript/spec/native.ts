@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { hasModifier } from "../context";
+import { getReturned, hasModifier } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { getAssignedTarget } from "../early-errors";
 import { printCode } from "./code-tree";
@@ -375,6 +375,7 @@ interface Scope {
   isInCallback?: boolean;
   borrowed?: ReadonlySet<string>;
   settled?: ts.Expression;
+  isLocating?: boolean;
 }
 
 interface Taken {
@@ -512,12 +513,22 @@ interface FunctionState {
   movable?: string;
   isThrowing?: boolean;
   isEnding?: boolean;
+  located?: Located;
 }
 
 interface PropertyPath {
   root: string;
   keys: string[];
   isFound?: boolean;
+}
+
+interface Located {
+  paths: PropertyPath[];
+  index: number;
+}
+
+interface Locator extends PropertyPath {
+  operators: Map<number, string>;
 }
 
 interface PathRoot {
@@ -813,6 +824,7 @@ export const getNativeFunctions = (
     definitions.push(`${name} == ${text}`);
     return name;
   };
+  const isConstant = (text: string) => [...constants.values()].includes(text);
 
   const getUnitsText = (text: string) =>
     isTlaString(text)
@@ -2308,6 +2320,7 @@ export const getNativeFunctions = (
         ? { root: `${LOCAL_ROOT}${node.text}`, keys: [] }
         : undefined;
     }
+    if (isCallExpression(node) && isIdentifier(node.expression)) return getCalledPath(node, scope);
     const container = getContainer(node);
     const base = container && getPath(container, scope);
     if (base === undefined) return undefined;
@@ -2324,6 +2337,46 @@ export const getNativeFunctions = (
         ? compileExpression(node.argumentExpression, scope)?.text
         : undefined;
     return key === undefined ? undefined : { root: base.root, keys: [...base.keys, key], isFound };
+  };
+
+  const getCalledPath = (node: ts.CallExpression, scope: Scope): PropertyPath | undefined => {
+    const functionNode = getCalleeNode(node.expression, scope);
+    if (functionNode === undefined || node.arguments.length > functionNode.parameters.length) {
+      return undefined;
+    }
+    const locator = getLocator(functionNode);
+    if (locator === undefined) return undefined;
+    const args: string[] = [];
+    for (const index of functionNode.parameters.keys()) {
+      const argument = node.arguments[index];
+      const value = argument && compileBorrowed(argument, scope);
+      if (argument !== undefined && value === undefined) return undefined;
+      args.push(value?.text ?? "Undefined");
+    }
+    const keys = locator.keys.map((key, index) => {
+      const operator = locator.operators.get(index);
+      return operator === undefined
+        ? key
+        : passArguments(
+            args,
+            (passed) => `LValue(${operator}(${[scope.m, scope.w, ...passed].join(", ")}))`,
+          );
+    });
+    return { root: locator.root, keys, isFound: locator.isFound };
+  };
+
+  const getReturnedRoot = (functionNode: FunctionNode): PathRoot | undefined => {
+    const returned = functionNode.body === undefined ? [] : getReturned(functionNode.body);
+    const roots = returned
+      .filter((node) => !isProcessExit(node))
+      .map((node) => getPathRoot(node, functionNode));
+    const first = roots.at(0);
+    return first !== undefined &&
+      first.depth > 0 &&
+      !first.root.startsWith(LOCAL_ROOT) &&
+      roots.every((root) => root?.root === first.root && root.depth === first.depth)
+      ? first
+      : undefined;
   };
 
   const getContainer = (node: ts.Expression): ts.Expression | undefined => {
@@ -2633,6 +2686,10 @@ export const getNativeFunctions = (
     }
     if (isBinaryExpression(node) && isAssignment(node.operatorToken.kind)) {
       return getPathRoot(node.left, body);
+    }
+    if (isCallExpression(node) && isIdentifier(node.expression)) {
+      const functionNode = findFunction(node.expression);
+      return functionNode && getLocator(functionNode) && getReturnedRoot(functionNode);
     }
     const container = getContainer(node);
     const base = container && getPathRoot(container, body);
@@ -3146,20 +3203,25 @@ export const getNativeFunctions = (
         path !== undefined &&
         path.keys.length > 0 &&
         isIdentifier(target) &&
-        getFate(
-          scope.body,
-          scope.body,
-          declaration.getEnd(),
-          path.root,
-          path.keys.length,
-          declaration,
-        ) === "written"
+        (scope.isLocating === true ||
+          getFate(
+            scope.body,
+            scope.body,
+            declaration.getEnd(),
+            path.root,
+            path.keys.length,
+            declaration,
+          ) === "written")
       ) {
         const keys = path.keys.map((key, index) => {
+          const local = `${target.text}#${declaration.pos}#${index}`;
+          if (isConstant(key)) {
+            locals.set(local, key);
+            return local;
+          }
           const keyName = fresh("k");
           lines.push(`${keyName} == ${key}`);
           names.push(keyName);
-          const local = `${target.text}#${declaration.pos}#${index}`;
           locals.set(local, keyName);
           return local;
         });
@@ -5038,6 +5100,12 @@ export const getNativeFunctions = (
     scope: Scope,
     state: FunctionState,
   ): Value | undefined => {
+    if (state.located !== undefined) {
+      const path = getPath(node, scope);
+      if (path === undefined) return undefined;
+      state.located.paths.push(path);
+      return { text: path.keys[state.located.index], isFresh: true };
+    }
     if (state.movable === undefined) return compileExpression(node, scope);
     const text = compileStored(node, [state.movable], scope);
     return text === undefined ? undefined : { text, isFresh: true };
@@ -5198,6 +5266,77 @@ export const getNativeFunctions = (
     return functionNode && (scope.onThrow !== undefined || endings.has(functionNode))
       ? getThrower(functionNode)
       : undefined;
+  };
+
+  const compileKey = (functionNode: FunctionNode, index: number, operator: string) => {
+    const params = functionNode.parameters.map(() => fresh("p"));
+    const given = openParameters(functionNode, params, new Map());
+    if (given === undefined) return undefined;
+    const located: Located = { paths: [], index };
+    const state: FunctionState = {
+      isPure: true,
+      isFresh: true,
+      isCopy: true,
+      loops: [],
+      changed: [],
+      located,
+    };
+    const assigned = functionNode.parameters
+      .map(getParameterName)
+      .filter((name) => isAssignedIn(functionNode, name));
+    const text = compileBody(
+      functionNode,
+      {
+        m: "m",
+        w: "w",
+        body: functionNode,
+        fresh: new Set(),
+        locals: given.locals,
+        assignable: new Set(assigned),
+        borrowed: new Set(assigned),
+        onEnd: () => "LBail",
+        isLocating: true,
+      },
+      state,
+    );
+    return text === undefined
+      ? undefined
+      : {
+          paths: located.paths,
+          definitions: [
+            ...state.loops,
+            `${operator}(${["m", "w", ...params].join(", ")}) ==\n  ${openBound(given, text)}`,
+          ],
+        };
+  };
+
+  const locators = new Map<FunctionNode, Locator | undefined>();
+  const getLocator = (functionNode: FunctionNode): Locator | undefined => {
+    if (locators.has(functionNode)) return locators.get(functionNode);
+    if (compiling.some((entry) => entry.node === functionNode)) return undefined;
+    locators.set(functionNode, undefined);
+    const generic = compileAnyFunction(functionNode);
+    const root = getReturnedRoot(functionNode);
+    if (generic?.isPure !== true || hasRest(functionNode) || root === undefined) return undefined;
+    const last = root.depth - 1;
+    const compileAt = (index: number) =>
+      compileKey(functionNode, index, `${generic.operator}At${index}`);
+    const paths = compileAt(last)?.paths;
+    if (paths === undefined) return undefined;
+    const keys = paths[0].keys;
+    const operators = new Map<number, string>();
+    for (const [index, key] of keys.entries()) {
+      if (index < last && isConstant(key) && paths.every((path) => path.keys[index] === key))
+        continue;
+      const compiledKey = compileAt(index);
+      if (compiledKey === undefined) return undefined;
+      definitions.push(...compiledKey.definitions);
+      operators.set(index, `${generic.operator}At${index}`);
+    }
+    const isFound = paths.some((path) => path.isFound === true);
+    const locator = { root: root.root, keys, isFound, operators };
+    locators.set(functionNode, locator);
+    return locator;
   };
 
   const twins = new Map<FunctionNode, Twin | undefined>();
