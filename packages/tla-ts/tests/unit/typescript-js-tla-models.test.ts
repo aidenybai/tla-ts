@@ -10879,8 +10879,8 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       ],
       [
         "whose arrow function has the module's this",
-        `{ ${COUNTER}, read: () => (this === undefined ? 1 : 2) }`,
-        "seen = store.read();",
+        `{ ${COUNTER}, read: () => (this as any).total }`,
+        "try { seen = store.read(); } catch { seen = 7; }",
       ],
       [
         "whose method reads this in a callback",
@@ -10931,8 +10931,8 @@ ${steps("list.add(id)", "list.remove(id)")}`;
 
     it.each([
       [
-        "passes another object by the name of",
-        "((store: any) => { store.total = 9; })({});",
+        "reads another object by the name of",
+        "store.total = ((store: any) => store.total + 1)({ total: 1 });",
         "store",
       ],
       [
