@@ -37,9 +37,9 @@ describe("prove proves pushes that run only through JS.tla's interpreter", () =>
   });
 
   it("fails only the invariant that a push without its guard breaks", async () => {
-    const { unproved } = await proveEntries(ENTRIES.replace(GUARD, ""));
-    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
-    expect(unproved[0].text).toContain("push(js_amount)");
-    expect(unproved[0].text).toContain("PROVE  JsHolds_isPositive(");
+    const result = await proveEntries(ENTRIES.replace(GUARD, ""));
+    expect(result.unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
+    expect(result.unproved[0].text).toContain("push(js_amount)");
+    expect(result.unproved[0].text).toContain("PROVE  JsHolds_isPositive(");
   });
 });
