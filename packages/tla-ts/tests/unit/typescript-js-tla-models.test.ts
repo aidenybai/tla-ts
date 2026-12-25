@@ -416,6 +416,44 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("counts states that differ only by RegExp's last match as one", () => {
+    const steps =
+      'let name = "a1";\nlet count = 0;\nexport const add = (by: 0 | 1) => {\n  count = (count + by) % 3;\n};\nexport const holds = () => count < 3 && /^[a-z]/.test(name);\n';
+
+    it.each([
+      [
+        "test, with a RegExp that the module keeps",
+        'const pattern = /^[a-z]+\\d?$/;\nexport const rename = (to: "b" | "a1" | "A2") => {\n  if (pattern.test(to)) name = to;\n};\n',
+      ],
+      [
+        "exec, replace and split",
+        'export const rename = (to: "b" | "a1" | "a-1") => {\n  name = to.replace(/-/g, "").split(/x/)[0];\n  if (/\\d/.exec(name)) count = 0;\n};\n',
+      ],
+      [
+        "match with a string, after a match as the module loads",
+        'let isLoaded = /x(.)/.test("xy");\nexport const rename = (to: "b" | "a1") => {\n  name = to;\n  isLoaded = to.match("a") !== null;\n};\n',
+      ],
+    ])("of %s, as Node does", async (_title, rename) => {
+      const source = `${steps}${rename}`;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("counts them apart where a step's state keeps the match", async () => {
+      const source =
+        'let hasLetter = false;\nexport const read = (text: "b" | "a1" | "A2") => {\n  hasLetter = /a/.test(text);\n};\n';
+      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 2, 7]);
+      expectCounts(
+        await checkModel(source, "spec.ts", "raw", ["[WithoutMatch(s) EXCEPT", "[s EXCEPT"]),
+      ).toEqual(["success", 3, 10]);
+    });
+  });
+
   describe("calls an export that a call builds, by its inferred type's signature", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-built-exports-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
