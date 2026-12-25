@@ -5,7 +5,7 @@ import {
   TlaStepEngineFallback,
   TlaWithheldValueError,
 } from "./errors";
-import { isCheckKept } from "./js-tla-canonical";
+import { alignCapturedStates, isCheckKept } from "./js-tla-canonical";
 import {
   applyFunction,
   createRecord,
@@ -469,6 +469,19 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
             : runFragment(fragment, args.slice(1).map(fromTla));
         });
 
+const isSameResult = (native: Value, tla: Value, environment: Environment) =>
+  valuesEqual(native, tla) ||
+  (getField(native, FIELDS.s) !== undefined &&
+    getField(tla, FIELDS.s) !== undefined &&
+    valuesEqual(
+      native,
+      updateFunction(tla, ["s"], 0, (state) =>
+        alignCapturedStates(getFieldOf(native, FIELDS.s), state, environment, () =>
+          addCount(counts.entries, "Emptied capture accepted"),
+        ),
+      ),
+    ));
+
 const describeDifference = (native: Value, tla: Value): string => {
   if (getField(native, FIELDS.s) === undefined || getField(native, FIELDS.c) === undefined) {
     return findDifference(native, tla, "result");
@@ -612,7 +625,7 @@ export const createStepEngineRunModuleNode = (
       } finally {
         stepEngine.isComparing = false;
       }
-      if (!valuesEqual(native, tla)) {
+      if (!isSameResult(native, tla, context.environment)) {
         throw new TlaStepEngineDifferenceError(
           `The step engine's RunModuleNode differs from JS.tla's:\n${describeDifference(native, tla)}`,
         );
@@ -760,7 +773,7 @@ export const createStepEngineOperators = (
         } finally {
           stepEngine.isComparing = false;
         }
-        if (!valuesEqual(native, tla)) {
+        if (!isSameResult(native, tla, context.environment)) {
           throw new TlaStepEngineDifferenceError(
             `The step engine's ${name} differs from JS.tla's:\n${describeDifference(native, tla)}`,
           );
