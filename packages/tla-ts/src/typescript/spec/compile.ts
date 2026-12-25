@@ -6687,9 +6687,7 @@ export const compileToJsTla = (
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
-    ...(program.evals === undefined
-      ? []
-      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
+    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learned)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learned) : []),
     {
       name: "CallBuiltin",
