@@ -213,6 +213,8 @@ export const watch = () => {
     const result = await checkEarly(source);
     expect(getCounts(result)).toEqual(getCounts(expected));
     expect(result.trace).toEqual(expected.trace);
+    expect(expected.locations.length).toBeGreaterThan(0);
+    expect(result.locations).toEqual(expected.locations);
     expect(result.rankedCount).toBe(expected.rankedCount);
   });
 });
@@ -235,6 +237,80 @@ export const show = () => {
     expect(getCounts(await checkEarly(source, "default", { isStrict: false }))).toEqual(
       getCounts(expected),
     );
+  });
+});
+
+describe("where the text of a thrown error holds the counter", () => {
+  const SHOW = "export const show = () => {\n  throw new Error(`count ${store.count}`);\n};\n";
+  const checkDefault = (harness: typeof early, source: string, settings?: CheckSettings) =>
+    harness.checkModel(source, "default", undefined, undefined, { isStrict: false, ...settings });
+
+  it("proves a call that nothing catches, as a check of a counter that ends passes", async () => {
+    const ended = await checkDefault(
+      late,
+      `${STORE}${ADD.replace("store.count++", "if (store.count < 3) store.count++")}${SHOW}`,
+    );
+    expect(ended).toMatchObject({ status: "success", distinct: 4, message: undefined });
+    expect(await checkDefault(early, `${STORE}${ADD}${SHOW}`)).toMatchObject({
+      status: "success",
+      message: undefined,
+      prints: ended.prints,
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it.each<[string, string, boolean, string]>([
+    [
+      "a catch that reads the message",
+      `const missing: { name: string } | undefined = undefined;
+export const check = () => {
+  try {
+    show();
+  } catch (error) {
+    if ((error as Error).message === "count 3") missing!.name;
+  }
+};
+`,
+      false,
+      "TypeError",
+    ],
+    [
+      "an error that is a fault",
+      `let mode = 0;
+export const turn = () => {
+  mode++;
+  if (mode === 3) throw new Error("turned at " + store.count);
+};
+`,
+      true,
+      "turned at 0",
+    ],
+  ])("finds the same fault past %s", async (_title, members, isStrict, message) => {
+    const source = `${STORE}${ADD}${isStrict ? "" : SHOW}${members}`;
+    const expected = await checkDefault(late, source, { isStrict });
+    expect(expected.message).toContain(message);
+    const result = await checkDefault(early, source, { isStrict });
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+    expect(result.locations).toEqual(expected.locations);
+  });
+
+  it("stops a proof where a catch keeps the message", async () => {
+    const source = `${STORE}${SHOW}let last = "";
+export const add = () => {
+  store.count++;
+  last = "";
+};
+export const keep = () => {
+  try {
+    show();
+  } catch (error) {
+    last = (error as Error).message;
+  }
+};
+`;
+    const result = await checkDefault(early, source, { maxStoredValues: MOST_VALUES });
+    expect(result.message).toContain(LIMIT_TEXT);
   });
 });
 

@@ -12,6 +12,9 @@ export interface EngineResult {
   counter: EndlessCounter | undefined;
   message: string | undefined;
   trace: string[];
+  /** Each step of the trace with its location, then the locations of the error's call stack. */
+  locations: string[];
+  prints: string[];
   entries: [string, number][];
   fallbacks: [string, number][];
   crossings: [string, number][];
@@ -91,6 +94,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
       let counter;
+      const prints = [];
       const result = await loaded.check({
         ...compiled,
         ...spec.settings,
@@ -98,7 +102,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
         loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
         workers: 1,
-        onPrint: () => {},
+        onPrint: (text) => prints.push(text),
         writeFile: () => {},
         onProgress: (progress) => {
           if (progress.kind === "endless-counter") counter = progress;
@@ -114,6 +118,11 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         message: result.failure?.message ?? result.violation?.message,
         trace: ((result.failure ?? result.violation)?.trace ?? []).map((step) =>
           Object.entries(step.state).map(([name, value]) => name + " = " + loaded.formatValue(value)).join("\\n")),
+        locations: [
+          ...((result.failure ?? result.violation)?.trace ?? []).map((step) => step.label),
+          ...(result.failure?.callStack ?? []).map((expression) => JSON.stringify(expression.location)),
+        ],
+        prints,
         entries: [...counts.entries],
         fallbacks: [...counts.fallbacks],
         crossings: [...counts.crossings],
@@ -123,7 +132,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         unorderedString: loaded.getUnorderedString(),
       });
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false });
     }
   });`,
     {
