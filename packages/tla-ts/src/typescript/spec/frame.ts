@@ -558,6 +558,8 @@ const FIELD_MARK = "\u0001";
 
 const NAME_MARK = "\u0002";
 
+const QUOTED_OR_NAME = /"(?:\\.|[^"\\])*"|\b[A-Za-z_]\w*/g;
+
 const MOST_FIELD_SUFFIX = `_${Number.MAX_SAFE_INTEGER}`.length;
 
 const replaceTokens = (text: string, mark: string, replace: (token: string) => string) => {
@@ -1792,6 +1794,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const firstName = boundPrefixes.length - boundIndexes.length;
       return getFreshName(boundPrefixes[id], boundIndexes[id - firstName]);
     });
+  const hideBoundNames = (text: string) => {
+    const bound = new Set<string>();
+    const written = replaceTokens(text, NAME_MARK, (token) => {
+      const name = writeBoundNames(token);
+      bound.add(name);
+      return name;
+    });
+    if (bound.size === 0) return written;
+    return written.replaceAll(QUOTED_OR_NAME, (word) => (bound.has(word) ? NAME_MARK : word));
+  };
   const assumed = RUNGS.map(() => new Set<string>());
   const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
@@ -2369,11 +2381,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     known.runner?.join(".") === constructor.runner?.join(".");
   const getField = (constructor: Constructor, domains: readonly Domain[]) => {
     const base = getFieldBase(constructor);
-    const domainKey = getDomainKey(
-      parseModule(
-        `---- MODULE Field ----\nField == <<${domains.map((domain) => writeBoundNames(domain.text)).join(", ")}>>\n====`,
-      ).definitions,
-    );
+    const domainKey = hideBoundNames(domains.map((domain) => domain.text).join("\n"));
     const keyed = keyedFields.get(domainKey);
     const getFree = (count: number): string => {
       const field = count === 0 ? base : `${base}_${count}`;

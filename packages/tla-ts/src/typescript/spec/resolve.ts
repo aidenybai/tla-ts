@@ -688,6 +688,8 @@ export const isLinkedSyncEntry = (entry: string, system: ProgramSystem) => {
   );
 };
 
+const DECLARATION_FILE = /\.d\.(?:[^/]*\.)?[cm]?ts$/;
+
 export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   const entryProject = getProject(entry, system);
   const resolutions = new Map<ts.ParsedCommandLine | undefined, ModuleResolution>();
@@ -769,6 +771,19 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       module === undefined
         ? undefined
         : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
+    if (
+      isRequire &&
+      named !== undefined &&
+      withNode?.isMissing === true &&
+      /\.[cm]?tsx?$/.test(containingFile) &&
+      typeScriptFile !== undefined &&
+      /\.[cm]?tsx?$/.test(typeScriptFile) &&
+      !DECLARATION_FILE.test(typeScriptFile) &&
+      getProject(containingFile, system) !== undefined &&
+      getProject(typeScriptFile, system) !== undefined
+    ) {
+      return { file: typeScriptFile, isMissing: false, failure: undefined, isCheckedFile: false };
+    }
     const isPathMapped =
       named === undefined &&
       Object.keys(options.paths ?? {}).some((pattern) => {
@@ -787,7 +802,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
         ? named !== undefined || isPathMapped
         : isPathMapped &&
           /\.[cm]?tsx?$/.test(containingFile) &&
-          !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(typeScriptModule.resolvedFileName) &&
+          !DECLARATION_FILE.test(typeScriptModule.resolvedFileName) &&
           !system.realpath(withNode.file).includes("/node_modules/") &&
           system.realpath(withNode.file) !== system.realpath(typeScriptModule.resolvedFileName))
     ) {
