@@ -2150,6 +2150,77 @@ Next ==
     },
   );
 
+  it.each([
+    [
+      "a named product of infinite sets",
+      "VARIABLE history\nViews == Nat\nSeqNums == Nat\nTxIDs == Views \\X SeqNums\nInit == history = <<>>\nNext == Len(history) < 3 /\\ \\E view \\in 1..2 : history' = Append(history, [tx_id |-> <<view, Len(history)>>])\nInv == \\A i \\in DOMAIN history : history[i].tx_id \\in TxIDs",
+      "",
+      [15, 15, 4],
+    ],
+    [
+      "a named difference and a named union of infinite sets",
+      "VARIABLES msgs, next\nTs == Nat \\ {0}\nValueTs == Ts \\cup {-1}\nInit == msgs = {} /\\ next = 1\nNext == next < 4 /\\ next' = next + 1 /\\ \\E ts \\in {-1, next} : msgs' = msgs \\cup {[start_ts |-> next, value_ts |-> ts]}\nInv == next \\in Ts /\\ msgs \\in SUBSET [start_ts : Ts, value_ts : ValueTs]",
+      "",
+      [15, 15, 4],
+    ],
+    [
+      "the quorums of each subset, which the empty set has none of",
+      "CONSTANT Server\nVARIABLES config, up\nQuorums(S) == {i \\in SUBSET S : Cardinality(i) * 2 > Cardinality(S)}\nInit == config = Server /\\ up = Server\nReconfig == \\E newConfig \\in SUBSET Server : up \\cap newConfig \\in Quorums(newConfig) /\\ config' = newConfig /\\ UNCHANGED up\nCrash == \\E s \\in up : up' = up \\ {s} /\\ UNCHANGED config\nNext == Reconfig \\/ Crash\nInv == config # {}",
+      "CONSTANT Server = {n1, n2, n3}",
+      [239, 56, 5],
+    ],
+  ])(
+    "tests membership in %s on the typed tier with TLC's counts",
+    async (_kind, body, constants, counts) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE M ----\nEXTENDS Integers, Sequences, FiniteSets\n${body}\n====`,
+          config: `INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n${constants}`,
+        }),
+      ).toEqual({ isTierDeclined: false, counts, message: undefined });
+    },
+  );
+
+  it.each([
+    [
+      "s \\notin Pairs",
+      "Attempted to check if non-tuple\n{1}\nis in the set of tuples:\n(Nat \\X Nat)",
+    ],
+    ["<<s, 1>> \\notin Pairs", "Attempted to check if the value:\n{1}\nis an element of Nat."],
+    ["s \\notin Positives", "Attempted to check if the value:\n{1}\nis an element of Nat."],
+    ["s \\notin Offsets", "Attempted to compare the set {1} with the value:\n-1"],
+    [
+      "s \\notin SUBSET Pairs",
+      "Attempted to check if non-tuple\n1\nis in the set of tuples:\n(Nat \\X Nat)",
+    ],
+    [
+      "<<1, s>> \\notin EmptyPairs",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "\\A S \\in SUBSET {1, 2} : s \\notin Records(S)",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "\\A S \\in SUBSET {1, 2} : 1 \\notin Quorums(S)",
+      "Attempted to check if the non-enumerable value\n1\nis element of\n{{}}",
+    ],
+    [
+      "\\A S \\in SUBSET {1, 2} : {s} \\notin Quorums(S)",
+      "Attempted to compare the set {1} with the value:\n1",
+    ],
+  ])(
+    "fails as TLC does on a value of another kind than an infinite set or an operator's empty set holds in %s",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE s\nPairs == Nat \\X Nat\nPositives == Nat \\ {0}\nOffsets == Nat \\cup {-1}\nEmptyPairs == Nat \\X [a : {}]\nRecords(S) == [a : S]\nQuorums(S) == {q \\in SUBSET S : Cardinality(q) * 2 > Cardinality(S)}\nInit == s = {1}\nNext == UNCHANGED s\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),

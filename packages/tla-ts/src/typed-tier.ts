@@ -4993,7 +4993,7 @@ const compileTable = (
       throw error;
     }
   }
-  if (!values.every(isTableValue)) return undefined;
+  if (!values.every((value) => isTableValue(value) && !isKindHidden(value))) return undefined;
   return compileApplication(
     program,
     compileConstant(program, createSortedFunction(keys, values)),
@@ -5075,11 +5075,7 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
   // TLC filters an enumerated set as it builds the filter, and any other set lazily.
   if (expression.kind === "SetFilter") {
     const base = expression.bound.set;
-    return (
-      isStructural(program, base, frame) ||
-      base.kind === "Product" ||
-      isInfiniteConstant(program, base, frame)
-    );
+    return isStructural(program, base, frame) || base.kind === "Product";
   }
   if (
     expression.kind === "Apply" &&
@@ -5100,7 +5096,8 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
         (expression.args.length === 1 &&
           expression.args[0].kind === "SetMap" &&
           isStructural(program, expression.args[0].expression, frame) &&
-          isBuiltin(program, frame, expression.operator, "UNION"))))
+          isBuiltin(program, frame, expression.operator, "UNION")))) ||
+    isUnenumerableConstant(program, expression, frame)
   );
 };
 
@@ -5408,9 +5405,7 @@ const compileMembership = (
   const sets =
     setExpression.kind !== "Apply"
       ? undefined
-      : isUnion(program, setExpression, frame) &&
-          (isStructural(program, setExpression, frame) ||
-            setExpression.args.some((set) => isInfiniteConstant(program, set, frame)))
+      : isUnion(program, setExpression, frame) && isStructural(program, setExpression, frame)
         ? setExpression.args
         : setExpression.args.length === 1 &&
             isBuiltin(program, frame, setExpression.operator, "UNION") &&
