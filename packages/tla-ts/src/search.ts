@@ -1220,7 +1220,12 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 export interface Search {
   properties: Properties;
   toRecord: (state: State) => Record<string, Value>;
-  evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
+  evaluateAlias: (
+    alias: string,
+    state: State,
+    next: State | undefined,
+    aliasEnvironment?: Environment,
+  ) => Record<string, Value>;
   getGraphState: (state: Value[], level: number, fingerprint?: bigint) => GraphState;
   spec: Specification;
   getFingerprintState: (state: Value[]) => Value[];
@@ -2114,12 +2119,13 @@ export const createSearch = (
     alias: string,
     state: State,
     next: State | undefined,
+    aliasEnvironment = environment,
   ): Record<string, Value> | undefined => {
     try {
       getConfigDefinition("alias", alias, environment);
       const value = evaluate(
         createIdentifier(getRootKey(alias, environment)),
-        getContext(environment, state, next),
+        getContext(aliasEnvironment, state, next),
       );
       const record = toAliasRecord(value);
       return record === undefined ? undefined : setAliasName(record, alias);
@@ -2131,8 +2137,8 @@ export const createSearch = (
       };
     }
   };
-  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
-    const record = getAliasRecord(alias, state, next);
+  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next, aliasEnvironment) => {
+    const record = getAliasRecord(alias, state, next, aliasEnvironment);
     return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);

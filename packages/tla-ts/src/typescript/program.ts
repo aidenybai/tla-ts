@@ -1047,6 +1047,8 @@ const listsOnlyOwnKeys = (
 
 const UNRESOLVED_IMPORT_ERRORS = new Set([2307, 2792, 7006, 7026, 7031]);
 
+const UNRESOLVED_NODE_GLOBAL_ERRORS = new Set([2580, 2591]);
+
 const COMPUTED_ASSIGNMENT =
   /\](?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/.*[\n\r\u2028\u2029])*=(?![=>])/;
 
@@ -1131,11 +1133,15 @@ const tryCreateFastProgram = (
     oldProgram: oldFast,
   });
   lastFastProgram = { optionsKey: fastOptionsKey, program };
+  const lacksNodeGlobals = isSimpleCandidate && options.types?.length === 0;
   const isCovered =
     program
       .getSemanticDiagnostics(rootFile)
-      .every((diagnostic) => isImportCandidate && UNRESOLVED_IMPORT_ERRORS.has(diagnostic.code)) &&
-    listsOnlyOwnKeys(rootFile, rootFile, program.getTypeChecker());
+      .every(
+        (diagnostic) =>
+          (isImportCandidate && UNRESOLVED_IMPORT_ERRORS.has(diagnostic.code)) ||
+          (lacksNodeGlobals && UNRESOLVED_NODE_GLOBAL_ERRORS.has(diagnostic.code)),
+      ) && listsOnlyOwnKeys(rootFile, rootFile, program.getTypeChecker());
   return isCovered ? program : undefined;
 };
 
@@ -1852,13 +1858,17 @@ const createRootsProgram = (
   if (
     libraries === undefined &&
     ts.sys !== undefined &&
-    (project !== undefined || !system.isHost) &&
     roots.length === 1 &&
     project?.projectReferences === undefined
   ) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
-    if (rootText !== undefined) {
+    if (
+      rootText !== undefined &&
+      (project !== undefined ||
+        !system.isHost ||
+        (/\.[cm]?ts$/.test(root) && !FAST_PRELUDE_DISQUALIFIER.test(rootText)))
+    ) {
       const fast = tryCreateFastProgram(root, rootText, options, system);
       if (fast !== undefined) return fast;
     }
