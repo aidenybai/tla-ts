@@ -3112,6 +3112,53 @@ describe("concatenates an array a getter changes during the copy as JS.tla does"
   });
 });
 
+describe("doesn't hash RegExp's legacy statics for each match", () => {
+  const COUNT_MULTIPLICATIONS = `const multiply = Math.imul;
+let count = 0;
+Math.imul = (left, right) => {
+  count++;
+  return multiply(left, right);
+};
+process.on("exit", () => console.error("multiplied " + count));`;
+  const countMultiplications = (pattern: string) => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+    writeFileSync(
+      join(directory, "spec.ts"),
+      `const input = "ab, cd ".repeat(140);
+let size = 0;
+export const replace = (extra: 0 | 1) => {
+  size = input.replace(${pattern}, "w").length + extra;
+};
+`,
+    );
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(COUNT_MULTIPLICATIONS)}`,
+        DIST_CLI,
+        "-workers",
+        "1",
+        "-noGenerateSpecTE",
+        "spec.ts",
+      ],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(result.stdout).toContain("7 states generated, 3 distinct states found");
+    return [...result.stderr.matchAll(/^multiplied (\d+)$/gm)].reduce(
+      (count, match) => count + Number(match[1]),
+      0,
+    );
+  };
+
+  it("hashes about as much for 280 matches as for one", () => {
+    const multiplications = countMultiplications("/^[a-z]+/g");
+    expect(multiplications).toBeGreaterThan(0);
+    expect(countMultiplications("/[a-z]+/g")).toBeLessThan(2 * multiplications);
+  });
+});
+
 describe("gives a sticky RegExp replace past the substitution limit back to JS.tla", () => {
   const source = `
     var replaced = ("a" + "b".repeat(2100000)).replace(/a/y, "$'$'");
@@ -4580,9 +4627,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 906, col 19 to line 906, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 902, col 19 to line 902, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 902, column 3 to line 905, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 898, column 3 to line 901, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
