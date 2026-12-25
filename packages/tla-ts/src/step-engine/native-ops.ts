@@ -4700,10 +4700,15 @@ export const createNativePorts = (program: Program): NativePorts => {
           }
           const trap = getChainData(handler, "apply");
           if (trap === undefined || trap === null) {
-            return callFunction(target, thisValue, callArgs);
+            return callObjectAt(target, thisValue, callArgs, site);
           }
-          if (trap !== NONE && isCallable(trap)) {
-            return callFunction(trap, handler, [target, thisValue, createArrayFromList(callArgs)]);
+          if (trap instanceof NObj && isCallable(trap)) {
+            return callObjectAt(
+              trap,
+              handler,
+              [target, thisValue, createArrayFromList(callArgs)],
+              site,
+            );
           }
         }
       }
@@ -10140,12 +10145,13 @@ export const createNativePorts = (program: Program): NativePorts => {
           if (trap === undefined || trap === null) {
             return constructObjectAt(target, args, newTarget, site);
           }
-          if (trap !== NONE && isCallable(trap)) {
-            const result = callFunction(trap, handler, [
-              target,
-              createArrayFromList(toList(args)),
-              newTarget,
-            ]);
+          if (trap instanceof NObj && isCallable(trap)) {
+            const result = callObjectAt(
+              trap,
+              handler,
+              [target, createArrayFromList(toList(args)), newTarget],
+              site,
+            );
             if (result === ABRUPT) return ABRUPT;
             if (!(result instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
             return result;

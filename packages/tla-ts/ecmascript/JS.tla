@@ -279,6 +279,8 @@ RECURSIVE CallObject(_, _, _, _)
 RECURSIVE InCallerRealm(_, _)
 RECURSIVE PushCaller(_, _, _)
 RECURSIVE ConstructObject(_, _, _, _)
+RECURSIVE CallAt(_, _, _, _, _)
+RECURSIVE ConstructAt(_, _, _, _, _)
 RECURSIVE PrepareForOrdinaryCall(_, _, _)
 RECURSIVE OrdinaryCallBindThis(_, _, _, _)
 RECURSIVE OrdinaryCall(_, _, _, _)
@@ -881,8 +883,8 @@ RECURSIVE ProxySet(_, _, _, _, _)
 RECURSIVE ProxyDelete(_, _, _)
 RECURSIVE ProxyOwnPropertyKeys(_, _)
 RECURSIVE SplitConfigurableKeys(_, _, _, _, _)
-RECURSIVE ProxyCall(_, _, _, _)
-RECURSIVE ProxyConstruct(_, _, _, _)
+RECURSIVE ProxyCall(_, _, _, _, _)
+RECURSIVE ProxyConstruct(_, _, _, _, _)
 RECURSIVE ProxyBuiltin(_, _, _, _, _, _)
 RECURSIVE ReflectBuiltin(_, _, _, _, _, _)
 RECURSIVE ObjectBuiltin(_, _, _, _, _, _)
@@ -7042,7 +7044,7 @@ CallObject(s, f, this, args) ==
   CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.
@@ -7059,8 +7061,11 @@ ConstructObject(s, f, args, newTarget) ==
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))
+\* Call and Construct for the call or the new at site, whose position only an error's stack reads.
+CallAt(s, f, this, args, site) == Call(s, f, this, args)
+ConstructAt(s, f, args, newTarget, site) == Construct(s, f, args, newTarget)
 \* PrepareForOrdinaryCall (§10.2.1.1), returning [s, ctx].
 PrepareForOrdinaryCall(s, f, newTarget) ==
   LET env == NewFunctionEnvironment(s, f, newTarget)
@@ -11958,24 +11963,25 @@ SplitConfigurableKeys(s, target, ks, configurable, nonconfigurable) ==
        THEN SplitConfigurableKeys(d.s, target, Tail(ks), configurable, Append(nonconfigurable, Head(ks)))
        ELSE SplitConfigurableKeys(d.s, target, Tail(ks), Append(configurable, Head(ks)), nonconfigurable)
 \* [[Call]] (§10.5.12).
-ProxyCall(s, f, this, args) ==
+ProxyCall(s, f, this, args, site) ==
   LET handler == O(s, f).slots.handler
       target == O(s, f).slots.target
       trap == ProxyTrap(s, f, SV("apply"))
   IN IF IsAbrupt(trap) THEN trap
-     ELSE IF Val(trap) = Undefined THEN Call(trap.s, target, this, args)
+     ELSE IF Val(trap) = Undefined THEN CallAt(trap.s, target, this, args, site)
      ELSE LET array == CreateArrayFromList(trap.s, args) IN
-          Call(array.s, Val(trap), handler, <<target, this, Val(array)>>)
+          CallAt(array.s, Val(trap), handler, <<target, this, Val(array)>>, site)
 \* [[Construct]] (§10.5.13).
-ProxyConstruct(s, f, args, newTarget) ==
+ProxyConstruct(s, f, args, newTarget, site) ==
   LET handler == O(s, f).slots.handler
       target == O(s, f).slots.target
       trap == ProxyTrap(s, f, SV("construct"))
   IN IF IsAbrupt(trap) THEN trap
-     ELSE IF Val(trap) = Undefined THEN Construct(trap.s, target, args, newTarget)
+     ELSE IF Val(trap) = Undefined THEN ConstructAt(trap.s, target, args, newTarget, site)
      ELSE LET array == CreateArrayFromList(trap.s, args)
-              r == Call(array.s, Val(trap), handler, <<target, Val(array), newTarget>>)
-          IN IF IsAbrupt(r) THEN r
+              r == CallAt(array.s, Val(trap), handler, <<target, Val(array), newTarget>>, site)
+          IN IF IsSuspended(r) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in a construct trap")
+             ELSE IF IsAbrupt(r) THEN r
              ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)
              ELSE r
 \* The Proxy constructor (§28.2). A revocation function keeps its proxy, or Null once it has
