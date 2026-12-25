@@ -5094,22 +5094,24 @@ const compareKSubsets = (
 };
 
 const comparePowerSets = (left: SubsetValue | KSubsetValue, right: SubsetValue | KSubsetValue) => {
-  const charges = left.cost?.charges ?? right.cost?.charges;
-  if (left.kind === "KSubset") {
-    return right.kind === "KSubset"
-      ? compareKSubsets(left, right, charges)
-      : compareWithPowerSet(left, right, charges);
+  if (left.kind === "Subset") {
+    return right.kind === "Subset"
+      ? compareReceiver(left.base, right.base)
+      : -compareReceiver(right, left);
   }
-  if (right.kind === "Subset") return compareReceiver(left.base, right.base);
-  const difference = compareWithPowerSet(right, left, charges);
-  return difference === undefined ? undefined : -difference;
+  const charges = left.cost?.charges ?? right.cost?.charges;
+  return right.kind === "KSubset"
+    ? compareKSubsets(left, right, charges)
+    : compareWithPowerSet(left, right, charges);
 };
 
 const arePowerSetsEqual = (left: SubsetValue | KSubsetValue, right: SubsetValue | KSubsetValue) => {
-  if (left.kind === "Subset" && right.kind === "Subset") {
-    return isReceiverEqual(left.base, right.base);
+  if (left.kind === "Subset") {
+    return right.kind === "Subset"
+      ? isReceiverEqual(left.base, right.base)
+      : isReceiverEqual(right, left);
   }
-  if (left.kind === "KSubset" && right.kind === "KSubset") {
+  if (right.kind === "KSubset") {
     const charges = left.cost?.charges ?? right.cost?.charges;
     const isLeftEmpty = hasNoKSubsets(left, charges);
     const isRightEmpty = hasNoKSubsets(right, charges);
