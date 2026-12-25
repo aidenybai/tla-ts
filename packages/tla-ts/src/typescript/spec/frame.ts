@@ -33,6 +33,7 @@ import { createStateWrites } from "./state-writes";
 import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
+import { isPrimitiveType } from "../proof-domains";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
@@ -1147,6 +1148,51 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     }
     return ts.forEachChild(node, (child) => findWrittenState(child, visited));
+  };
+  const isStateHolder = (declaration: ts.Declaration) =>
+    isSourceFile(declaration) ||
+    isBindingElement(declaration) ||
+    (isValueVariable(declaration) &&
+      ((declaration.parent.flags & ts.NodeFlags.Const) === 0 ||
+        !isPrimitiveType(checker.getTypeAtLocation(declaration)))) ||
+    (ts.isClassLike(declaration) &&
+      declaration.members.some(
+        (member) => (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) !== 0,
+      ));
+  const readsImportedState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
+    if (
+      isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (isIdentifier(node.expression) && node.expression.text === "require"))
+    ) {
+      return true;
+    }
+    if (isIdentifier(node)) {
+      const symbol = getSymbol(node);
+      const declaration = (
+        symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0
+          ? checker.getAliasedSymbol(symbol)
+          : symbol
+      )?.valueDeclaration;
+      const isAccessed = isPropertyAccessExpression(node.parent) && node.parent.expression === node;
+      if (
+        declaration !== undefined &&
+        !visited.has(declaration) &&
+        !declaration.getSourceFile().isDeclarationFile &&
+        !(isSourceFile(declaration) && isAccessed) &&
+        ts.findAncestor(
+          declaration.parent,
+          (outer) => isFunctionLike(outer) || ts.isBlock(outer) || ts.isClassLike(outer),
+        ) === undefined
+      ) {
+        visited.add(declaration);
+        if (declaration.getSourceFile() !== sourceFile && isStateHolder(declaration)) return true;
+        if (readsImportedState(declaration, visited)) return true;
+      }
+    }
+    return (
+      ts.forEachChild(node, (child) => readsImportedState(child, visited) || undefined) ?? false
+    );
   };
   const readsState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
     if (isIdentifier(node)) {
@@ -4680,7 +4726,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const isInvariant =
       !isRendered &&
       (definition.method !== undefined ||
-        readsState(definition.declaration, new Set([definition.declaration])));
+        readsState(definition.declaration, new Set([definition.declaration])) ||
+        (hasState &&
+          readsImportedState(definition.declaration, new Set([definition.declaration]))));
     if (!isRendered && !isInvariant && steps.length > 0) repeated.add(definition.name);
     list(isInvariant ? "INVARIANTS" : "ASSUME", definition.name);
   };
