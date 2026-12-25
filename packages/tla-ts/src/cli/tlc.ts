@@ -447,7 +447,8 @@ const checkSpec = async (
     if (exitCode !== EXIT_STATUS.abort) printFinished();
     return exitCode;
   };
-  const readConfig = (programConfig: string | undefined) => {
+  const readConfig = () => {
+    const programConfig = compiled?.config;
     try {
       const read = parseConfig(
         args.configPath === undefined && programConfig !== undefined
@@ -477,7 +478,7 @@ const checkSpec = async (
       return error;
     }
   };
-  const config = readConfig(compiled?.config);
+  const config = readConfig();
   if (config instanceof TlaConfigError && version === "1.7.4") {
     printer.print(
       MESSAGE_CODE.general,
@@ -601,12 +602,10 @@ const checkSpec = async (
           : undefined;
       const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
         markAcceptedCompiledSpec(input.preparedModules, input.source, input.config);
-        const learnedConfig = readConfig(input.config);
-        if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
         return {
           source: input.source,
-          config: learnedConfig,
+          config: input.config,
           loadModule: (name) =>
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
