@@ -32,7 +32,7 @@ describe.concurrent("npm packages", () => {
     ["date-fns-months.ts", 10],
     ["immer-patches.ts", 42],
     ["lodash-camel-case.ts", 5],
-    ["lodash-merge.ts", 34],
+    ["lodash-merge.ts", 16],
     ["lodash-sets.ts", 150],
     ["zod-parse.ts", 18],
     ["zustand-store.ts", 68],
