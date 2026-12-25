@@ -32,6 +32,7 @@ import {
   getFunctionClass,
   getSequenceElements,
   hashUniqueString,
+  hasLazyPart,
   isCanonicalPage,
   isElementOf,
   stringToUnits,
@@ -10691,13 +10692,9 @@ const isSafeMemConst = (val: unknown): boolean => {
   if (typeof obj.name === "string" && Array.isArray(obj.slots)) return true;
   const kind = obj.kind;
   if (kind === "ModelValue" || kind === "Interval") return true;
-  if (kind === "Function" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
-    return true;
-  }
-  if (kind === "Set" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
-    return true;
-  }
-  return false;
+  if (kind !== "Function" && kind !== "Set") return false;
+  if ("body" in val || "expression" in val || "scope" in val) return false;
+  return !hasLazyPart(val as Value);
 };
 
 const encodeMemRefs = (
