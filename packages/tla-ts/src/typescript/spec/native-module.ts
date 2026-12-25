@@ -140,9 +140,9 @@ LTemplate(parts) ==
   IF \E i \in DOMAIN parts : ~LIsPrimitive(parts[i]) THEN LBail ELSE Str(ConcatMap(parts, PrimitiveToUnits))
 LStrict(a, b) ==
   IF LIsPrimitive(a) /\ LIsPrimitive(b) THEN Bool(IsStrictlyEqual(a, b))
-  ELSE IF (LIsPrimitive(a) /\ IsLComposite(b)) \/ (IsLComposite(a) /\ LIsPrimitive(b)) THEN False
   ELSE IF a.type = "object" /\ b.type = "object" THEN Bool(a.id = b.id)
   ELSE IF (LIsPrimitive(a) /\ b.type = "object") \/ (a.type = "object" /\ LIsPrimitive(b)) THEN False
+  ELSE IF (LIsPrimitive(a) /\ IsLComposite(b)) \/ (IsLComposite(a) /\ LIsPrimitive(b)) THEN False
   ELSE LBail
 LLoose(a, b) ==
   IF LIsPrimitive(a) /\ LIsPrimitive(b) /\ a.type = b.type THEN Bool(IsStrictlyEqual(a, b))
