@@ -2542,7 +2542,7 @@ const planModel = (
     );
   };
   const getLocation = (name: string) => {
-    const declared = exported.get(name)?.node;
+    const declared = today.nodes.get(name);
     return declared === undefined
       ? undefined
       : `${declared.getSourceFile().fileName}:${declared.getSourceFile().getLineAndCharacterOfPosition(declared.getStart()).line + 1}`;
