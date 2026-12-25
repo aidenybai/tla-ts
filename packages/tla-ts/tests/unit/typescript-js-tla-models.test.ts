@@ -125,7 +125,9 @@ const worker = new Worker(
           ? "LET e == " + jsTla + "(a) IN IF n.type = \\"bail\\" THEN e ELSE IF e = (" + native + ") THEN e ELSE Assert(FALSE, \\"the native call differs from JS.tla's\\")"
           : spec.mode === "lowered"
             ? jsTla + "(a)"
-            : line,
+            : spec.mode === "fast"
+              ? "IF n.type = \\"bail\\" THEN Assert(FALSE, \\"the native call needs JS.tla\\") ELSE " + native
+              : line,
       // A native guard's domain is JS.tla's, and in the lowered mode the domain is JS.tla's alone.
       ).replace(/^  IF n\\.type # "bail" (.*) THEN (GuardValues\\(.*\\)) ELSE (\\w+)\\(a\\)$/gm, (line, test, native, jsTla) =>
         spec.mode === "native"
@@ -227,6 +229,7 @@ const checkModel = (
     | "raw"
     | "compared"
     | "lowered"
+    | "fast"
     | "native"
     | "operators"
     | "unprepared" = "canonical",
@@ -11008,7 +11011,7 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       expect(result.code).toMatch(getNativeStep("run"));
-      expect(result.code).not.toMatch(/(?:^ *|== )LBail$/m);
+      expectCounts(await checkModel(source, "spec.ts", "fast")).toEqual(getCounts(result));
       expectCounts(result).toEqual([
         explored.status,
         explored.distinctStates,
@@ -11227,7 +11230,7 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       `;
       const result = await checkModel(source, "spec.ts", "native");
       expect(result.code).toMatch(getNativeStep("run"));
-      expect(result.code).not.toMatch(/(?:^ *|== )LBail$/m);
+      expectCounts(await checkModel(source, "spec.ts", "fast")).toEqual(getCounts(result));
       expect([result.status, result.distinct], result.message).toEqual([
         "success",
         countStatesInNode(source, ["run()", "clear()"], "store"),
