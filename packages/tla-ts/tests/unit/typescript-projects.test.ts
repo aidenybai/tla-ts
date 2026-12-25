@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { compileTypeScriptFile } from "../../src/cli/typescript";
 import { fileSystem } from "../../src/file-system";
 import { getRunProgram, getRunSourceFile, shareParsedFiles } from "../../src/typescript/program";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
@@ -95,6 +96,34 @@ describe("a check of a program in a tsconfig.json project", () => {
       const result = runCli(directory, [name]);
       expect(result.stdout).toContain("Error: Invariant isShort is violated.");
       expect(result.status).toBe(12);
+    },
+  );
+
+  it.each(["next file", "restarted file"])(
+    "reads an import that changed while a group runs (%s)",
+    async (scope) => {
+      const directory = copyFixtures("passing");
+      fileSystem.writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+      const level = join(directory, "level.ts");
+      const first = join(directory, "first.ts");
+      const late = scope === "next file" ? join(directory, "late.ts") : first;
+      for (const path of new Set([first, late])) {
+        fileSystem.writeFileSync(
+          path,
+          'import type { Level } from "./level.ts";\nlet last = 0;\nexport const set = (level: Level) => { last = level; };\nexport const isKnown = () => last < 3;\n',
+        );
+      }
+      const compile = async (path: string) => {
+        const compiled = await compileTypeScriptFile(path);
+        return [compiled.source, compiled.config, compiled.loadModule("ProgramCode")];
+      };
+      fileSystem.writeFileSync(level, "export type Level = 1 | 2;\n");
+      const grouped = await shareParsedFiles(async () => {
+        await compile(first);
+        fileSystem.writeFileSync(level, "export type Level = 1 | 2 | 3;\n");
+        return compile(late);
+      });
+      expect(grouped).toEqual(await compile(late));
     },
   );
 

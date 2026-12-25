@@ -589,7 +589,7 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     (forEachChild(node, isHoldingFunction) ?? false);
   const isThrownClass = (statement: ts.Statement): statement is ts.ClassDeclaration =>
     ts.isClassDeclaration(statement) &&
-    statement.modifiers === undefined &&
+    (statement.modifiers ?? []).every((modifier) => modifier.kind === SK.ExportKeyword) &&
     statement.members.every(isPlainMember);
   let isGuarded = false;
   const visited = new Set<ts.Node>();

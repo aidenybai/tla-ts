@@ -2073,6 +2073,15 @@ describe("evaluation errors match TLC", () => {
         "line 7, col 32 to line 7, col 39 of module M",
       ],
     ],
+    [
+      '<<1, [{1, "a"} -> {}]>>',
+      'Attempted to compare string "a" with non-string:\n1',
+      [
+        "line 7, col 27 to line 7, col 49 of module M",
+        "line 7, col 32 to line 7, col 47 of module M",
+        "line 7, col 33 to line 7, col 40 of module M",
+      ],
+    ],
   ])(
     "fails on the successor %s, whose set can't be sorted, under a VIEW that leaves the set out, as TLCStateMut#fingerPrint deep-normalizes a state first",
     async (value, reason, sources) => {
