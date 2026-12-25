@@ -67,8 +67,12 @@ const worker = new Worker(
       // the one that renames every record anew.
       loaded.canonicalCounts.isDifferential = isCompared;
       const isOperators = spec.mode === "operators";
-      const mutate = (text, isMutated) =>
-        isMutated ? text.replace(spec.mutation?.[0] ?? "", spec.mutation?.[1] ?? "") : text;
+      let didMutate = spec.mutation === undefined;
+      const mutate = (text, isMutated) => {
+        if (!isMutated || !text.includes(spec.mutation?.[0] ?? "")) return text;
+        didMutate = true;
+        return text.replace(spec.mutation?.[0] ?? "", spec.mutation?.[1] ?? "");
+      };
       // A mutation runs ESNative's TLA+, which tla-ts otherwise runs natively where it can, as the
       // module ESNativeTla.
       const nativeName = spec.mutation !== undefined && !isCompared && !isOperators ? "ESNativeTla" : "ESNative";
@@ -93,10 +97,13 @@ const worker = new Worker(
       // written, with spec.mutation replaced in it.
       const canonical = compiled.loadModule("ESCanonical");
       const names = [...canonical.matchAll(/^([A-Z]\\w*)(?:\\(.*\\))? ==/gm)].map((match) => match[1]);
-      const plain = canonical
-        .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
-        .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1")
-        .replace(isCompared ? (spec.mutation?.[0] ?? "") : "", isCompared ? (spec.mutation?.[1] ?? "") : "");
+      const plain = mutate(
+        canonical
+          .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
+          .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1"),
+        isCompared,
+      );
+      if (!didMutate) throw new Error("the model has no " + spec.mutation[0]);
       const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
       if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
       const changed = code.replace(stepEnd, (line, state) =>
@@ -264,6 +271,9 @@ interface NodeRun {
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
 
 const expectCounts = (result: ModelResult) => expect(getCounts(result), result.message);
+
+const getNativeStep = (action: string) =>
+  new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m");
 
 describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("checks the calls of a model without state", () => {
@@ -4981,8 +4991,8 @@ export const small = () => count < 2;
 
     it("tells a native array that leaves out its first element", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        'LSpreadElemsOwned(v) == IF v.type \\in {"larray", "lset"} THEN v.elems',
-        'LSpreadElemsOwned(v) == IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
+        'LSpreadElemsOwned(v) ==\n  IF v.type \\in {"larray", "lset"} THEN v.elems',
+        'LSpreadElemsOwned(v) ==\n  IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
       ]);
       expect(result.message).toContain("differs from JS.tla's");
     });
@@ -5845,9 +5855,7 @@ export const small = () => count < 2;
       expect(explored.error).toBeUndefined();
       const result = await checkModel(QUEUE, "spec.ts", "native");
       for (const action of ["Queue_add", "Queue_finish", "Queue_clear"]) {
-        expect(result.code).toMatch(
-          new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m"),
-        );
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -6005,9 +6013,7 @@ export const small = () => count < 2;
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toMatch(
-          new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m"),
-        );
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -6753,8 +6759,8 @@ export const small = () => count < 2;
 
     it("tells a spread that drops the last element", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        "THEN v.elems ELSE <<LBail>>",
-        "THEN SubSeq(v.elems, 1, Len(v.elems) - 1) ELSE <<LBail>>",
+        'THEN v.elems ELSE IF v.type = "lmap"',
+        'THEN SubSeq(v.elems, 1, Len(v.elems) - 1) ELSE IF v.type = "lmap"',
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
     });
@@ -6820,6 +6826,319 @@ export const small = () => count < 2;
         '[] m = "isSubsetOf" -> Bool(Len(a) < Len(b)',
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
+  describe("runs new Map and Object.fromEntries natively, as Node runs the same module", () => {
+    const TASKS = `
+      let tasks = new Map<string, { votes: number }>();
+      export const add = (id: "a" | "b") => {
+        tasks = new Map([...tasks, [id, { votes: 0 }] as const].sort((left, right) => (left[0] < right[0] ? -1 : 1)));
+      };
+      export const vote = (id: "a" | "b") => {
+        tasks = new Map(
+          [...tasks].map(([key, task]) => [
+            key,
+            key === id && task.votes < 2 ? { ...task, votes: task.votes + 1 } : task,
+          ]),
+        );
+      };
+      export const remove = (id: "a" | "b") => {
+        tasks = new Map([...tasks.entries()].filter(([key]) => key !== id));
+      };
+      export const isBounded = () => tasks.size <= 2;
+    `;
+    const PRICES = `
+      let prices: Record<string, { cents: number }> = { pen: { cents: 1 }, ink: { cents: 2 } };
+      export const raise = (name: "pen" | "ink") => {
+        prices = Object.fromEntries(
+          Object.entries(prices).map(([key, price]) => [
+            key === "pen" ? "pen" : key,
+            key === name && price.cents < 4 ? { ...price, cents: price.cents + 1 } : price,
+          ]),
+        );
+      };
+      export const drop = (name: "pen" | "ink") => {
+        prices = Object.fromEntries(Object.entries(prices).filter(([key]) => key !== name));
+      };
+      export const isBounded = () => Object.keys(prices).length <= 2;
+    `;
+    const KEYS = `
+      let text = "";
+      export const write = (key: 0 | 1 | 2) => {
+        const names = new Map<number, string>([[-0, "zero"], [1, "one"], [key, "last"]]);
+        text = [...names].map(([code, name]) => \`\${1 / code} \${name}\`).join();
+      };
+      export const isWritten = () => text === "" || text.startsWith("Infinity");
+    `;
+
+    it.each([
+      ["a Map rebuilt from its entries", TASKS, ["add", "vote", "remove"]],
+      ["a record rebuilt from its entries", PRICES, ["raise", "drop"]],
+      ["equal keys and -0", KEYS, ["write"]],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toMatch(getNativeStep(action));
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("tells a Map that puts an equal key's entry last", async () => {
+      const result = await checkModel(KEYS, "spec.ts", "native", [
+        'ELSE LMapPut(LMethod(c, "setOwned", Head(list).elems).c, Tail(list))',
+        'ELSE LMapPut(LMethod(LMethod(c, "delete", <<Head(list).elems[1]>>).c, "setOwned", Head(list).elems).c, Tail(list))',
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("stops where a copied Map shares its objects", async () => {
+      const source = `
+        let live = new Map([["a", { votes: 0 }]]);
+        let saved = new Map<string, { votes: number }>();
+        export const save = () => {
+          saved = new Map(live);
+        };
+        export const vote = () => {
+          const task = live.get("a");
+          if (task !== undefined && task.votes < 2) task.votes += 1;
+        };
+        export const isShared = () => saved.size === 0 || saved.get("a") === live.get("a");
+      `;
+      expect((await checkModel(source)).message).toContain(
+        "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+      );
+      const copied = await checkModel(source, "spec.ts", "canonical", [
+        "isOwned \\/ ~IsLComposite(list[i].elems[2])",
+        "TRUE",
+      ]);
+      expect(copied.status).toBe("invariant-violation");
+    });
+  });
+
+  describe("runs loops that change the values they visit natively, as Node runs the same module", () => {
+    const SESSIONS = `
+      let sessions = new Map<string, { ttl: number }>();
+      let ended: number[] = [];
+      export const login = (user: "a" | "b") => {
+        sessions.set(user, { ttl: 2 });
+      };
+      export const tick = () => {
+        for (const [user, session] of sessions) {
+          session.ttl -= 1;
+          if (session.ttl > 0) continue;
+          ended = [...ended, session.ttl].slice(-1);
+          sessions.delete(user);
+        }
+      };
+      export const evict = () => {
+        const [oldest] = sessions.keys();
+        if (oldest !== undefined) sessions.delete(oldest);
+      };
+      export const isLive = () => [...sessions.values()].every((session) => session.ttl > 0);
+    `;
+    const STOCK = `
+      const initial = { sold: 0, isOpen: true };
+      let shop = { ...initial };
+      let stock: Record<string, { left: number }> = { pen: { left: 2 }, ink: { left: 1 } };
+      export const sell = () => {
+        if (!shop.isOpen) return;
+        for (const [name, item] of Object.entries(stock)) {
+          if (name === "pen" && shop.sold === 1) continue;
+          item.left -= 1;
+          shop.sold = (shop.sold + 1) % 3;
+          if (item.left === 0) delete stock[name];
+        }
+      };
+      export const refill = () => {
+        Object.values(stock).forEach((item) => {
+          if (item.left < 2) item.left += 1;
+        });
+      };
+      export const close = () => {
+        shop = { ...initial, isOpen: false };
+      };
+      export const isStocked = () => Object.values(stock).every((item) => item.left > 0);
+    `;
+    const QUEUE = `
+      let queue = new Map<string, { size: number }>([["a", { size: 1 }], ["b", { size: 2 }], ["c", { size: 3 }]]);
+      let total = 0;
+      export const flush = (skipped: "a" | "b" | "c") => {
+        total = 0;
+        for (const [, job] of queue) {
+          total += job.size;
+          queue.delete(skipped);
+        }
+      };
+      export const isCounted = () => total <= 6;
+    `;
+
+    it.each([
+      ["a Map that a loop deletes from", SESSIONS, ["tick", "evict"]],
+      ["a record that a loop writes and deletes", STOCK, ["sell", "refill", "close"]],
+      ["a Map that a loop deletes another key of", QUEUE, []],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toMatch(getNativeStep(action));
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("tells a visit that puts a value at another key", async () => {
+      const result = await checkModel(STOCK, "spec.ts", "native", [
+        "<<v.vals[v.keys[i]], Str(v.keys[i]), Str(v.keys[i])>>",
+        "<<v.vals[v.keys[i]], Str(v.keys[i]), Str(v.keys[1])>>",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("tells a pattern that takes a Map's last key", async () => {
+      const result = await checkModel(SESSIONS, "spec.ts", "native", [
+        '\\in {"larray", "lset"} THEN IF i <= Len(v.elems) THEN v.elems[i]',
+        '\\in {"larray", "lset"} THEN IF i <= Len(v.elems) THEN v.elems[Len(v.elems)]',
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
+  describe("moves the old state's parts into a reducer's result natively, as Node runs the same module", () => {
+    const CART = `
+      interface Item { id: number; count: number }
+      interface Cart { items: Item[]; coupon: string; step: "cart" | "paid" }
+      type Action = { type: "add"; id: number } | { type: "remove"; id: number } | { type: "coupon"; code: string } | { type: "pay" };
+      let cart: Cart = { items: [], coupon: "", step: "cart" };
+      const reduce = (current: Cart, action: Action): Cart => {
+        switch (action.type) {
+          case "add": {
+            const found = current.items.find((item) => item.id === action.id);
+            if (found === undefined) return { ...current, items: [...current.items, { id: action.id, count: 1 }] };
+            if (found.count >= 2) return current;
+            return {
+              ...current,
+              items: current.items.map((item) => {
+                if (item.id !== action.id) return item;
+                return { ...item, count: item.count + 1 };
+              }),
+            };
+          }
+          case "remove":
+            return { ...current, items: current.items.filter((item) => item.id !== action.id) };
+          case "coupon":
+            return { ...current, coupon: action.code };
+          default: {
+            const next: Cart = { ...current, step: "paid" };
+            return current.items.length === 0 ? current : next;
+          }
+        }
+      };
+      export const add = (id: 1 | 2) => {
+        cart = reduce(cart, { type: "add", id });
+      };
+      export const remove = (id: 1 | 2) => {
+        cart = reduce(cart, { type: "remove", id });
+      };
+      export const coupon = (code: "A" | "") => {
+        cart = reduce(cart, { type: "coupon", code });
+      };
+      export const pay = () => {
+        cart = reduce(cart, { type: "pay" });
+      };
+      export const isBounded = () => cart.items.every((item) => item.count <= 2);
+    `;
+    const BOARD = `
+      interface Card { votes: number }
+      interface Board { cards: Card[]; names: Record<string, Card>; turn: number }
+      let board: Board = { cards: [{ votes: 0 }], names: {}, turn: 0 };
+      const reduceCards = (cards: Card[], card: Card) => (cards.length < 2 ? [...cards, card] : cards);
+      const reduceNames = (names: Record<string, Card>, name: string) => ({
+        ...names,
+        [name]: { votes: ((names[name]?.votes ?? 0) + 1) % 2 },
+      });
+      const reduce = (current: Board, name: string, votes: number): Board => ({
+        cards: reduceCards(current.cards, { votes }),
+        names: reduceNames(current.names, name),
+        turn: (current.turn + 1) % 2,
+      });
+      export const play = (name: "a" | "b", votes: 0 | 1) => {
+        const next = reduce(board, name, votes);
+        if (next.turn === 0 && votes === 1) return;
+        board = next;
+      };
+      export const isBounded = () => board.cards.length <= 2;
+    `;
+    const GAME = `
+      interface Game { rows: { score: number }[]; last: number }
+      let game: Game = { rows: [{ score: 0 }], last: 0 };
+      const advance = (current: Game): Game => {
+        const next = { ...current };
+        next.rows[0].score = (next.rows[0].score + 1) % 3;
+        next.last = current.rows[0].score;
+        return next;
+      };
+      export const play = () => {
+        game = advance(game);
+      };
+      export const isSeen = () => game.last === game.rows[0].score;
+    `;
+    const SAVED = `
+      interface State { cards: { votes: number }[]; turn: number }
+      let state: State = { cards: [{ votes: 0 }], turn: 0 };
+      let saved: State[] = [];
+      const reduce = (current: State): State => ({ ...current, turn: 1 });
+      export const save = (isKept: boolean) => {
+        const next = reduce(state);
+        if (isKept) state = next;
+        else if (saved.length === 0) saved.push(next);
+      };
+      export const vote = () => {
+        state.cards[0].votes = 1;
+      };
+      export const isShared = () => saved.length === 0 || saved[0].cards[0] === state.cards[0];
+    `;
+
+    it.each([
+      ["a cart", CART, ["add", "remove", "coupon", "pay"]],
+      ["reducers that call reducers", BOARD, ["play"]],
+      ["a reducer that writes into its copy", GAME, []],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toMatch(getNativeStep(action));
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("tells a moved state that loses its parts", async () => {
+      const result = await checkModel(CART, "spec.ts", "native", [
+        "IF o.keys = <<>> THEN a\n",
+        "IF o.keys = <<>> THEN o\n",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("stops where the result is stored in one branch and kept elsewhere in another", async () => {
+      expect((await checkModel(SAVED)).message).toContain(
+        "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+      );
     });
   });
 

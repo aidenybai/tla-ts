@@ -1234,6 +1234,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineValues("LSpreadElems", 1, (args) => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
+      if (type === "lmap") return undefined;
       if (type !== "larray" && type !== "lset") return nc.bailTupleVal;
       const elems = getField(args[0], FIELDS.elems);
       const list = getList(elems);
@@ -1248,6 +1249,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineValues("LSpreadElemsOwned", 1, (args) => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
+      if (type === "lmap") return undefined;
       if (type !== "larray" && type !== "lset") return nc.bailTupleVal;
       const elems = getField(args[0], FIELDS.elems);
       return getList(elems) === undefined ? undefined : elems;
