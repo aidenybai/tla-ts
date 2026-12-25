@@ -1627,18 +1627,21 @@ registerHooks({
       ["a .tsx file", "main.tsx", ""],
     ];
 
-    it.each(cases)("stops without a crash at a name that %s doesn't export", (_name, file, rest) => {
-      const [node, cli] = run(file, rest);
-      expect(node.status).toBe(1);
-      expect(node.stderr).toContain("does not provide an export named 'read'");
-      expect(cli.status).toBe(75);
-      expect(`${cli.stdout}${cli.stderr}`).toContain(
-        "tla-ts can't print what Node prints for this uncaught exception",
-      );
-    });
+    it.each(cases)(
+      "stops without a crash at a name that %s doesn't export",
+      (_name, file, rest) => {
+        const [node, cli] = run(file, rest);
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain("does not provide an export named 'read'");
+        expect(cli.status).toBe(75);
+        expect(`${cli.stdout}${cli.stderr}`).toContain(
+          "tla-ts can't print what Node prints for this uncaught exception",
+        );
+      },
+    );
 
     it.each(cases)("agrees with Node on a name that %s exports", (_name, file, rest) => {
-      const [node, cli] = run(file, `${rest}export function read() {}\n`);
+      const [node, cli] = run(file, `${rest}function load() {}\nexport { load as read };\n`);
       expect(node.status).toBe(0);
       expect(cli.status).toBe(0);
     });
