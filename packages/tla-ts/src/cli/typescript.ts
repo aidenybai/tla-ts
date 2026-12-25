@@ -1222,11 +1222,29 @@ const getStrippingSnippet = (text: string, start: number, end: number) => {
   ].join("\n");
 };
 
+const getStrippingNotes = async (error: TlaStrippingError, file: string) => {
+  const { getCompilingProject, parseFile } = await import("../typescript/program");
+  const { hasNonErasableSyntax } = await import("../typescript/spec/strip-types");
+  const { getHostSystem } = await import("../typescript/system");
+  const text = fileSystem.readFileSync(error.fileName, "utf8");
+  return error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" &&
+    hasNonErasableSyntax(parseFile(error.fileName, text)) &&
+    getCompilingProject(error.fileName, text, getHostSystem()) === undefined
+    ? [
+        `Node can't run this syntax. If your project compiles ${file}, add a tsconfig.json that includes it, and tla-ts will compile it too.`,
+      ]
+    : [];
+};
+
 const compileRejection = async (path: string, error: TlaStrippingError) => {
   const realPath = fileSystem.realpathSync(path);
   if (fileSystem.realpathSync(error.fileName) !== realPath) {
+    const notes = await getStrippingNotes(error, error.fileName);
     throw new TlaTypeScriptError(
-      `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
+      [
+        `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
+        ...notes,
+      ].join("\n"),
     );
   }
   const text = fileSystem.readFileSync(path, "utf8");
@@ -1239,7 +1257,10 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
   const line = text.slice(0, error.start).split("\n").length;
   const location = `${pathToFileURL(realPath).href}:${line}`;
   const message = `${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
-  return compileNodeExit(path, message);
+  return {
+    ...(await compileNodeExit(path, message)),
+    notes: await getStrippingNotes(error, "this file"),
+  };
 };
 
 const compileNodeExit = async (path: string, stderr: string) => {
