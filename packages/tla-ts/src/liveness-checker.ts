@@ -107,6 +107,7 @@ export interface LivenessChecks {
   findTraceViolation: (
     trace: Value[][],
     getFingerprint: (state: Value[]) => bigint,
+    fingerprintView: ((state: Value[]) => void) | undefined,
   ) => TraceViolation | undefined;
 }
 
@@ -566,8 +567,15 @@ export const createLivenessChecks = (
   const isShared = isSharingResults(formula, environment);
   return {
     solutions,
-    findTraceViolation: (trace, getFingerprint) => {
-      const lasso = findTraceLasso(trace, getFingerprint, solutions, atoms, isShared);
+    findTraceViolation: (trace, getFingerprint, fingerprintView) => {
+      const lasso = findTraceLasso(
+        trace,
+        getFingerprint,
+        solutions,
+        atoms,
+        isShared,
+        fingerprintView,
+      );
       if (!lasso) return undefined;
       const failures: TlaEvaluationError[] = [];
       const violated = getViolatedProperties(
