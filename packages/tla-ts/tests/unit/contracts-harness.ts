@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vite-plus/test";
 import { createCliHarness } from "./cli-harness";
@@ -11,7 +11,7 @@ interface Edit {
 
 export const createContractRunner = () => {
   const harness = createCliHarness();
-  const contracts = join(harness.fixtures, "contracts");
+  const contracts = realpathSync(join(harness.fixtures, "contracts"));
   let runCount = 0;
   return (name: string, edits: readonly Edit[] = []) => {
     runCount += 1;
