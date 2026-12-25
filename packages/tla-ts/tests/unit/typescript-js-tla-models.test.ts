@@ -9705,4 +9705,82 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       ]);
     });
   });
+
+  describe("lowers a step that sets a key through a type assertion, or its loop's own key", () => {
+    const left =
+      'const left = new Map<string, number>([["a", 2], ["b", 0], ["c", 1]]);\nexport const add = (id: "a" | "b") => {\n  if ((left.get(id) ?? 0) < 3) left.set(id, (left.get(id) ?? 0) + 1);\n};\n';
+    const isBounded = "[...left.values()].every((count) => count >= 0 && count <= 3)";
+
+    it.each([
+      [
+        "a key through ! and as",
+        'const stock: Record<string, number> = { a: 1, b: 2 };\nconst items: { count: number }[] = [{ count: 0 }, { count: 1 }];\nexport const buy = (key: "a" | "b") => {\n  if (stock[key]! > 0) stock[key]! -= 1;\n};\nexport const fill = (key: "a" | "b") => {\n  (stock[key] as number) = 2;\n};\nexport const bump = (index: 0 | 1) => {\n  (items[index]!.count as number) += items[index]!.count < 2 ? 1 : -2;\n};\n',
+        "stock.a! >= 0 && stock.a! <= 2",
+      ],
+      [
+        "the entry that for...of visits",
+        `${left}export const tick = () => {\n  for (const [id, count] of left) if (count > 0) left.set(id, count - 1);\n};\n`,
+        isBounded,
+      ],
+      [
+        "the entry that forEach visits",
+        `${left}export const tick = () => {\n  left.forEach((count, id) => {\n    left.set(id, count > 0 ? count - 1 : 3);\n  });\n};\n`,
+        isBounded,
+      ],
+      [
+        "the key that keys() gives, until a break",
+        `${left}export const reset = (to: 0 | 1) => {\n  for (const id of left.keys()) {\n    left.set(id, to);\n    if (id === "b") break;\n  }\n};\n`,
+        isBounded,
+      ],
+      [
+        "an entry that holds an object, and reads the object it replaced",
+        'interface Job {\n  tries: number;\n}\nconst jobs = new Map<string, Job>([["a", { tries: 0 }], ["b", { tries: 1 }]]);\nlet total = 0;\nexport const retry = () => {\n  total = 0;\n  for (const [id, job] of jobs) {\n    jobs.set(id, { ...job, tries: (job.tries + 1) % 3 });\n    total += job.tries;\n  }\n};\nexport const restart = (id: "a" | "b") => {\n  jobs.set(id, { tries: 0 });\n};\n',
+        "total <= 4",
+      ],
+      [
+        "nothing, and deletes the entry that forEach visits",
+        `${left}export const prune = () => {\n  left.forEach((count, id) => {\n    if (count === 0) left.delete(id);\n  });\n};\n`,
+        isBounded,
+      ],
+    ])("sets %s, as Node does", async (_title, steps, invariant) => {
+      const source = `${steps}export const holds = () => ${invariant};\n`;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).not.toMatch(/\\in ApplyTo\(Step\d/);
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      [
+        "deletes and sets its own key, which puts the key last again",
+        "let rounds = 0;\n  for (const [id, count] of left) {\n    rounds += 1;\n    if (rounds > 4) break;\n    left.delete(id);\n    left.set(id, (count + rounds) % 3);\n  }",
+      ],
+      [
+        "sets another key",
+        'for (const [id, count] of left) left.set(id === "a" ? "b" : "a", (count + 1) % 3);',
+      ],
+      [
+        "sets the key of a loop inside it, which has the same name",
+        'for (const [id, count] of left) {\n    for (const id of ["b", "a"]) left.set(id, (count + 1) % 3);\n  }',
+      ],
+      [
+        "changes the object of an entry that it replaced",
+        "for (const [id, job] of jobs) {\n    jobs.set(id, { tries: 2 });\n    job.tries = 9;\n  }",
+      ],
+    ])("checks a loop as Node does that %s", async (_title, loop) => {
+      const source = `const left = new Map<string, number>([["a", 2], ["b", 0]]);\nconst jobs = new Map<string, { tries: number }>([["a", { tries: 0 }], ["b", { tries: 1 }]]);\nexport const run = () => {\n  ${loop}\n};\nexport const add = (id: "a" | "b") => {\n  left.set(id, ((left.get(id) ?? 0) + 1) % 3);\n};\nexport const holds = () => [...jobs.values()].every((job) => job.tries < 9);\n`;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
 });
