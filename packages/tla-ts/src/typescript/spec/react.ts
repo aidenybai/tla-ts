@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
-import { isTypeReference, skipCasts } from "../context";
+import { getReturned, isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
 import {
   apply,
@@ -1421,17 +1421,6 @@ const ${DRIVER.timed} = () => $tlaTsTakeTimed();
 const ${DRIVER.act} = () => {
   $tlaTsEvent = "";
 };`;
-
-const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
-  if (!ts.isBlock(body)) return [body];
-  const returned: ts.Expression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isReturnStatement(node) && node.expression !== undefined) returned.push(node.expression);
-    else if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
-  };
-  visit(body);
-  return returned;
-};
 
 const isJsx = (node: ts.Expression): boolean => {
   const inner = skipCasts(node);
