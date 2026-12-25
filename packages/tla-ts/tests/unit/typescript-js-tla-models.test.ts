@@ -8601,9 +8601,31 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         map,
         "if (rows.get(key)!.left === 0) process.exit();\nrows.get(key)!.left -= 1;",
       ],
+      [
+        "what a function returns",
+        `${list}\nconst getRow = (index: number) => {\nconst row = rows[index];\nif (!row) throw new Error("no row");\nreturn row;\n};`,
+        "if (getRow(key).left === 0) process.exit();\ngetRow(key).left -= 1;",
+      ],
+      [
+        "a parameter that a function returns, twice",
+        `${list}\nconst keep = <T>(row: T) => row;\nconst getRow = (index: number) => {\nconst pick = () => rows[index];\nreturn keep(keep(pick()));\n};`,
+        `const row = getRow(key);\n${change}`,
+      ],
+      [
+        "what a recursive function returns",
+        `${list}\nconst getRow = (from: { left: number }[], index: number): { left: number } =>\nindex === 0 ? from[0] : getRow(from.slice(1), index - 1);`,
+        `const row = getRow(rows, key);\n${change}`,
+      ],
     ])("through %s", async (_name, state, body) => {
       const result = await checkModel(
         `${state}\nexport const step = (key: 0 | 1) => {\n${body}\n};\n`,
+      );
+      expectCounts(result).toEqual(["success", 9, 19]);
+    });
+
+    it("through what an async function returns", async () => {
+      const result = await checkModel(
+        `${list}\nconst getRow = async (index: number) => rows[index];\nexport const step = async (key: 0 | 1) => {\nconst row = await getRow(key);\n${change}\n};\n`,
       );
       expectCounts(result).toEqual(["success", 9, 19]);
     });
@@ -8658,8 +8680,10 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
       ["slice", "rows.slice().reverse().length === 2"],
       ["filter", "rows.filter((row) => row.left > 0).sort().length === 2"],
       ["a new Set", "[new Set(rows)].every((copy) => copy.delete(rows[0]) && rows.length === 2)"],
+      ["a function's parameter", "getSame(rows.slice()).reverse().length === 2"],
     ])("lets an invariant change a copy from %s", async (_name, value) => {
       const result = await checkModel(`${list}
+        const getSame = <T>(value: T) => value;
         let turns = 0;
         export const step = () => {
           if (turns === 2) process.exit();
