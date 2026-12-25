@@ -3159,6 +3159,29 @@ export const replace = (extra: 0 | 1) => {
   });
 });
 
+describe("starts no RegExp match inside a surrogate pair, where V8 does", () => {
+  const getSource = (call: string, expected: string) => `
+    const text = "b\\u{1F600}b";
+    const pattern = /\\B/gu;
+    pattern.lastIndex = 1;
+    const outcome = JSON.stringify(${call});
+    if (outcome !== ${JSON.stringify(expected)}) throw new Error("outcome " + outcome);
+  `;
+
+  it.each([
+    ["exec", "[pattern.exec(text), pattern.lastIndex]", "[null,0]"],
+    ["test", "[pattern.test(text), pattern.lastIndex]", "[false,0]"],
+    ["replace", 'text.replace(pattern, "-")', '"b\u{1F600}b"'],
+    ["a lookbehind", '"b\\u{1F600}".replace(/(?<!b)/gu, "-")', '"-b\u{1F600}-"'],
+  ])("agrees with JS.tla on %s", async (_name, call, expected) => {
+    const source = getSource(call, expected);
+    expect((await checkTest262Script(source, "off")).status).toBe("success");
+    const native = await checkTest262Script(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(native.status).toBe("success");
+  });
+});
+
 describe("gives a sticky RegExp replace past the substitution limit back to JS.tla", () => {
   const source = `
     var replaced = ("a" + "b".repeat(2100000)).replace(/a/y, "$'$'");

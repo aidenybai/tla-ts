@@ -7054,6 +7054,13 @@ export const createNativePorts = (program: Program): NativePorts => {
             : Math.trunc(rawLastIndex);
     compiled.lastIndex = clampedIndex;
     const match = clampedIndex > input.length ? null : compiled.exec(input);
+    if (
+      match !== null &&
+      advanceStringIndex(input, match.index - 1, flags.includes("u")) > match.index
+    ) {
+      // Deviation from Node: V8 matches \B and (?<!b) inside a surrogate pair, where the spec doesn't look.
+      throw new TlaStepEngineFallback("regexp match inside a surrogate pair");
+    }
     if (match === null) {
       if (isGlobal || isSticky) {
         if (setOrThrow(target, "lastIndex", 0) === ABRUPT) return ABRUPT;
