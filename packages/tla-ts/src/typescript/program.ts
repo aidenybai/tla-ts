@@ -1300,15 +1300,17 @@ const resolveLiteral = (
   return { resolvedModule: { resolvedFileName: found, extension, isExternalLibraryImport: false } };
 };
 
-const parseProject = (configPath: string, targetFile: string, system: ProgramSystem) => {
-  const project = ts.getParsedCommandLineOfConfigFile(
+const parseConfig = (
+  configPath: string,
+  readDirectory: ProgramSystem["readDirectory"],
+  system: ProgramSystem,
+) =>
+  ts.getParsedCommandLineOfConfigFile(
     configPath,
     {},
     {
       ...system,
-      readDirectory: system.isHost
-        ? createSingleFileReadDirectory(targetFile, system)
-        : system.readDirectory,
+      readDirectory,
       onUnRecoverableConfigFileDiagnostic: (error) => {
         throw new TlaTypeScriptError(
           ts.flattenDiagnosticMessageText(error.messageText, "\n"),
@@ -1318,13 +1320,51 @@ const parseProject = (configPath: string, targetFile: string, system: ProgramSys
       },
     },
   );
+
+const parseProject = (configPath: string, targetFile: string, system: ProgramSystem) => {
+  const key = system.isHost ? `${configPath}\0${targetFile}` : configPath;
+  const found = system.projects.get(key);
+  if (found !== undefined) return found;
+  const readDirectory = system.isHost
+    ? createSingleFileReadDirectory(targetFile, system)
+    : system.readDirectory;
+  const project = parseConfig(configPath, readDirectory, system);
   if (project === undefined) return undefined;
   const parsed = { project, fileNames: new Set(project.fileNames) };
-  system.projects.set(system.isHost ? `${configPath}\0${targetFile}` : configPath, parsed);
+  system.projects.set(key, parsed);
   return parsed;
 };
 
-const findIncludingProject = (configPath: string, file: string, system: ProgramSystem) => {
+const parseProjectImports = (configPath: string, _file: string, system: ProgramSystem) => {
+  const key = `${configPath}\0`;
+  const found = system.projects.get(key);
+  if (found !== undefined) return found;
+  const project = parseConfig(configPath, system.readDirectory, system);
+  if (project === undefined) return undefined;
+  const program = ts.createProgram({
+    rootNames: project.fileNames,
+    options: { ...project.options, noLib: true, lib: undefined, types: [] },
+    projectReferences: project.projectReferences,
+  });
+  const parsed = {
+    project,
+    fileNames: new Set(
+      program
+        .getSourceFiles()
+        .filter((sourceFile) => !program.isSourceFileFromExternalLibrary(sourceFile))
+        .map((sourceFile) => sourceFile.fileName),
+    ),
+  };
+  system.projects.set(key, parsed);
+  return parsed;
+};
+
+const findProject = (
+  configPath: string,
+  file: string,
+  system: ProgramSystem,
+  parse: typeof parseProject,
+) => {
   const seen = new Set<string>();
   const pending = [[configPath]];
   for (let paths = pending.pop(); paths !== undefined; paths = pending.pop()) {
@@ -1332,9 +1372,7 @@ const findIncludingProject = (configPath: string, file: string, system: ProgramS
     for (const path of paths) {
       if (seen.has(path) || !system.fileExists(path)) continue;
       seen.add(path);
-      const parsed =
-        system.projects.get(system.isHost ? `${path}\0${file}` : path) ??
-        parseProject(path, file, system);
+      const parsed = parse(path, file, system);
       if (parsed === undefined) continue;
       if (parsed.fileNames.has(file)) return parsed.project;
       references.push((parsed.project.projectReferences ?? []).map(ts.resolveProjectReferencePath));
@@ -1349,7 +1387,7 @@ export const getProject = (path: string, system: ProgramSystem) => {
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
   const project =
-    configPath === undefined ? undefined : findIncludingProject(configPath, file, system);
+    configPath === undefined ? undefined : findProject(configPath, file, system, parseProject);
   if (project === undefined) return undefined;
   const error = ts.getConfigFileParsingDiagnostics(project)[0];
   if (error !== undefined) {
@@ -1666,8 +1704,29 @@ const DECORATOR_TEXT =
 const hasDecorator = (node: ts.Node): boolean =>
   isDecorator(node) || (ts.forEachChild(node, hasDecorator) ?? false);
 
+const isRejectedByNode = (path: string, text: string) => {
+  const isDecorated = /\bclass\b/.test(text) && DECORATOR_TEXT.test(text);
+  if (!isDecorated && !NON_ERASABLE_TEXT.test(text)) return false;
+  const parsed = parseFile(path, text);
+  return hasNonErasableSyntax(parsed) || (isDecorated && hasDecorator(parsed));
+};
+
+const getImportingProject = (path: string, text: string, system: ProgramSystem) => {
+  if (!system.isHost || !system.fileExists(path)) return undefined;
+  const file = system.resolvePath(path).replaceAll("\\", "/");
+  const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
+  if (configPath === undefined || !isRejectedByNode(path, text)) return undefined;
+  const project = findProject(configPath, file, system, parseProjectImports);
+  if (project === undefined) return undefined;
+  system.projects.set(`${configPath}\0${file}`, { project, fileNames: new Set([file]) });
+  return getProject(path, system);
+};
+
+export const getCompilingProject = (path: string, text: string, system: ProgramSystem) =>
+  getProject(path, system) ?? getImportingProject(path, text, system);
+
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
-  const options = getProject(path, system)?.options;
+  const options = getCompilingProject(path, text, system)?.options;
   if (options === undefined) return text;
   const format = getDeclaredFormat(system, system.resolvePath(path));
   const isElidable =
