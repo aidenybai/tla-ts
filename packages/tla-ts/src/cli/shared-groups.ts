@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isCompiledBinary } from "../compiled-binary";
 import { getErrorExitCode, TlaHeapLimitError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import {
@@ -70,7 +71,7 @@ const checkGroup = (
         process.execPath,
         [
           ...process.execArgv,
-          fileURLToPath(new URL("./cli.js", import.meta.url)),
+          ...(isCompiledBinary() ? [] : [fileURLToPath(new URL("./cli.js", import.meta.url))]),
           `${GROUP_ARGUMENT}${JSON.stringify({ ...group, heldExports } satisfies ChildGroup)}`,
           ...argv,
         ],

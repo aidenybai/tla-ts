@@ -64,6 +64,7 @@ export const TLC_RUN_OPTIONS = [
 const TLC = ["java", ...TLC_RUN_OPTIONS, "tlc2.TLC"];
 
 const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
+const TLA_TS_BINARY = join(PACKAGE_DIRECTORY, "../tla-ts/dist-aot/tla");
 
 const TLA_TS_RUNTIMES = {
   "tla-ts": ["bun"],
@@ -80,6 +81,7 @@ const SETUP_COMMANDS = new Map([
   [TLC_JAR, "bun run --cwd packages/conformance fetch-tlc"],
   [TLAPM_BINARY, "bun run --cwd packages/conformance fetch-tlapm"],
   [TLA_TS_CLI, "bun run --cwd packages/tla-ts build"],
+  [TLA_TS_BINARY, "bun run --cwd packages/tla-ts build:aot"],
 ]);
 
 export class MissingHostFileError extends Error {
@@ -101,6 +103,7 @@ export const HOSTS = new Map<string, Host>([
     entry[0],
     { tlc: [...entry[1], TLA_TS_CLI], tlapm: [...entry[1], TLA_TS_CLI, "tlapm"] },
   ]),
+  ["tla-ts-aot", { tlc: [TLA_TS_BINARY], tlapm: [TLA_TS_BINARY, "tlapm"] }],
 ]);
 
 export class UnknownHostError extends Error {

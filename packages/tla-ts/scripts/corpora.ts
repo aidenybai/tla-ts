@@ -283,7 +283,9 @@ export const formatSeconds = (milliseconds: number, digits = 2) =>
   `${(milliseconds / 1000).toFixed(digits)} s`;
 
 const CLI_PATH = join(import.meta.dirname, "../dist/cli.js");
+const BINARY_PATH = join(import.meta.dirname, "../dist-aot/tla");
 const BENCHMARK_COMMANDS = new Map([
+  ["aot", [BINARY_PATH]],
   ["bun", ["bun", CLI_PATH]],
   ["node", ["node", "--max-old-space-size=6144", CLI_PATH]],
 ]);
@@ -291,11 +293,11 @@ const BENCHMARK_COMMANDS = new Map([
 export const getBenchmarkCommand = () => {
   const name = process.env.BENCHMARK_RUNTIME ?? "bun";
   const command = BENCHMARK_COMMANDS.get(name);
-  if (command === undefined || !existsSync(CLI_PATH)) {
+  if (command === undefined || !existsSync(name === "aot" ? BINARY_PATH : CLI_PATH)) {
     console.error(
       command === undefined
         ? `BENCHMARK_RUNTIME is "${name}", not one of ${[...BENCHMARK_COMMANDS.keys()].join(", ")}`
-        : "Build the package first with bun run build",
+        : `Build the package first with bun run ${name === "aot" ? "build:aot" : "build"}`,
     );
     process.exit(1);
   }
