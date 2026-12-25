@@ -452,6 +452,7 @@ describe("a worker's states", () => {
     // HACK: Node exposes gc only to a context made after --expose-gc is set, so a heap reading can't collect garbage first otherwise.
     setFlagsFromString("--expose-gc");
     const collectGarbage: unknown = runInNewContext("gc");
+    setFlagsFromString("--no-expose-gc");
     const getUsed = () => {
       if (typeof collectGarbage === "function") collectGarbage();
       return getHeapStatistics().used_heap_size;
