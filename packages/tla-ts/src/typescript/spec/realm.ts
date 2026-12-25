@@ -1,7 +1,6 @@
 import type { Library, OwnedProperty } from "./library";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
-import { getMainGlobals } from "../../worker";
 
 export interface HostLocale {
   canonical: string;
@@ -272,6 +271,11 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
   ]);
   const getHostOnlyGlobals = (names: string[]) =>
     [...names, ...HOST_TIMERS].filter((name) => !realmGlobals.has(name));
+  // A Node worker lists the globals V8 adds behind flags, such as WebAssembly, before Node's own.
+  const mainGlobals: unknown = Reflect.get(
+    Object(process.getBuiltinModule("node:worker_threads").workerData),
+    "mainGlobals",
+  );
   const known = new Set(query.keys);
   const symbols = query.symbols;
   const localeCache = new Map<string, HostLocale | undefined>();
@@ -336,7 +340,9 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       );
       return cachedScriptGlobals;
     },
-    moduleGlobals: getHostOnlyGlobals(getMainGlobals()).map((name) => ({
+    moduleGlobals: getHostOnlyGlobals(
+      Array.isArray(mainGlobals) ? mainGlobals : Object.getOwnPropertyNames(globalThis),
+    ).map((name) => ({
       name,
       // Node loads undici to describe FormData, so only a program that names a global reads it.
       get record() {

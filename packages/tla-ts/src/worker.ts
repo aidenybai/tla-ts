@@ -124,15 +124,6 @@ export const createBreak = () => {
   };
 };
 
-// A Node worker lists the globals V8 adds behind flags, such as WebAssembly, before Node's own.
-export const getMainGlobals = (): string[] => {
-  const mainGlobals: unknown = Reflect.get(
-    Object(process.getBuiltinModule("node:worker_threads").workerData),
-    "mainGlobals",
-  );
-  return Array.isArray(mainGlobals) ? mainGlobals : Object.getOwnPropertyNames(globalThis);
-};
-
 // Node defines process.mainModule only where a CommonJS module is the entry, which the CLI's isn't.
 const ENTRY_KEYS = ["mainModule"];
 

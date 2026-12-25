@@ -50,13 +50,7 @@ import {
   getWorkerReach,
   type WorkerValues,
 } from "./typescript/spec/worker-values";
-import {
-  CHECK_STACK_MB,
-  getHeapLimitMb,
-  getMainGlobals,
-  getWorkerThreads,
-  type WorkerThreads,
-} from "./worker";
+import { CHECK_STACK_MB, getHeapLimitMb, getWorkerThreads, type WorkerThreads } from "./worker";
 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
 
@@ -132,14 +126,6 @@ export interface WorkerData {
   start: WorkerStart;
   port: import("node:worker_threads").MessagePort;
   worker: number;
-  mainGlobals: string[];
-}
-
-export interface SupervisorData {
-  start: WorkerStart;
-  ports: import("node:worker_threads").MessagePort[];
-  heapLimitMb: number;
-  mainGlobals: string[];
 }
 
 export interface WorkerStartup {
@@ -300,11 +286,10 @@ const launchSuccessorWorkers = (
         window,
         strings: getRankedStrings(),
         seen: seen.slots.buffer,
-      },
+      } satisfies WorkerStart,
       ports: channels.map((channel) => channel.port2),
       heapLimitMb,
-      mainGlobals: getMainGlobals(),
-    } satisfies SupervisorData,
+    },
     transferList: channels.map((channel) => channel.port2),
     resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: heapLimitMb },
   });
