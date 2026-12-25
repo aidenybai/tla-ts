@@ -202,6 +202,10 @@ const COMMON_JS_NAMES = ["exports", "require", "module", "__filename", "__dirnam
 const getThreadData = (key: string): unknown =>
   Reflect.get(Object(process.getBuiltinModule("node:worker_threads").workerData), key);
 
+export const hasNodeFlags = () =>
+  Boolean(process.env.NODE_OPTIONS) ||
+  process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument));
+
 export const isOwnThread = () => getThreadData("isOwnThread") === true;
 
 export const getOwnGlobals = (): HostGlobal[] => {

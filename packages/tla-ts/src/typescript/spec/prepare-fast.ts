@@ -22,6 +22,7 @@ import { CLOCK_STOP, getClockRuns } from "./clock";
 import {
   getOwnGlobals,
   getRuntimeRealmKey,
+  hasNodeFlags,
   type HostGlobal,
   type HostRealm,
   isOwnThread,
@@ -758,6 +759,7 @@ export const getHostGlobals = async (prepared: PreparedHost | undefined): Promis
   if (globalThis.process?.versions.bun !== undefined) return own;
   const built = getBuiltGlobals(prepared);
   if (
+    !hasNodeFlags() &&
     built.length === own.length &&
     built.every((global, index) => global.name === own[index].name)
   )

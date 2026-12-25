@@ -86,6 +86,21 @@ describe("checks a program on Node's own globals", () => {
     });
   });
 
+  it("reads a global that a file in Node's options replaces", () => {
+    writeFileSync(join(directory, "replace.cjs"), `globalThis.fetch = undefined;`);
+    writeFileSync(
+      join(directory, "fetch.ts"),
+      `export const isAbsent = () => typeof fetch === "undefined";\n`,
+    );
+    const options = ["--require", "./replace.cjs"];
+    expect(runNode([...options, "-p", "typeof fetch"]).stdout).toBe("undefined\n");
+    const checked = runNode([...options, "built/dist/cli.js", "-noTE", "fetch.ts"]);
+    expect(checked.status, checked.stdout + checked.stderr).toBe(0);
+    const replaced = seen.replace("function,", "undefined,");
+    const called = run("", replaced, { NODE_OPTIONS: options.join(" ") });
+    expect(called.stdout, called.stderr).toBe("success");
+  });
+
   it("stops where Node's options end every thread that starts", () => {
     writeFileSync(
       join(directory, "end.cjs"),
