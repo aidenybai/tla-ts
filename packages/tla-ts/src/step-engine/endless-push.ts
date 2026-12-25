@@ -263,7 +263,8 @@ const isPlainPush = (left: LoopHead, right: LoopHead, array: number) => {
     }
     if (name === "ObjectPrototype") continue;
     const named = lookup(getFieldOf(holder, FIELDS.props), NAMED_BUCKET);
-    const push = named && getObjectId(getField(lookup(named, keyToTla("push")), FIELDS.value));
+    if (named === undefined) return false;
+    const push = getObjectId(getField(lookup(named, keyToTla("push")), FIELDS.value));
     if (push === undefined) return false;
     const called = getHeapRecord(objects, push);
     if (getField(called, FIELDS.class) !== "builtin") return false;

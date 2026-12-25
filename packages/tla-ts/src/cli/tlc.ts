@@ -302,6 +302,11 @@ interface LimitedRun {
   states: number;
 }
 
+interface EndlessRun {
+  endlessExport: number;
+  reason: string;
+}
+
 const isHeldToProgress = (compiled: CompiledInput | undefined) =>
   compiled?.isLowered === true && compiled.isStartLooping !== true;
 
@@ -557,7 +562,7 @@ const checkSpec = async (
         );
   const checkParsedSpec = async (
     deferredSany: typeof sany,
-  ): Promise<number | "heap" | LimitedRun> => {
+  ): Promise<number | "heap" | LimitedRun | EndlessRun> => {
     const report = deferredSany === undefined ? await sany?.analyze() : undefined;
     const specification = report?.specification;
     if (report !== undefined && (report.isFailed || specification === undefined)) {
