@@ -26,12 +26,14 @@ export const add = (first: Digit, second: Digit, third: Digit, fourth: Digit) =>
   store.count++;
 };
 `;
-const MODE = `let mode = 0;
+const COPIED = `let mode = 0;
+let copied = -1;
 export const turn = () => {
   mode++;
+  copied = store.count;
   if (mode === 3) throw new Error("mode 3");
 };
-`;
+${TEN_THOUSAND_CALLS.replace("store.count++;", "store.count++;\n  copied = -1;")}`;
 
 describe("stops at a counter that nothing reads", () => {
   it("says so in place of the state counts, with 1 and 4 workers", () => {
@@ -46,12 +48,13 @@ describe("stops at a counter that nothing reads", () => {
   });
 
   it("prints a fault's trace with real numbers, with 1 and 4 workers", () => {
-    const single = check(`${TEN_THOUSAND_CALLS}${MODE}`, 1);
+    const single = check(COPIED, 1);
     expect(single.status).toBe(14);
     expect(single.stdout).toContain("mode 3");
     expect(single.stdout).toContain("State 3: ");
-    expect(single.stdout).not.toContain('"count"');
-    expect(check(`${TEN_THOUSAND_CALLS}${MODE}`, 4)).toEqual(single);
+    expect(single.stdout).toMatch(/^copied = \d+$/m);
+    expect(single.stdout.match(/^copied = (?!-?\d+$).*/m)).toBeNull();
+    expect(check(COPIED, 4)).toEqual(single);
   });
 
   it.each([
@@ -59,7 +62,7 @@ describe("stops at a counter that nothing reads", () => {
       "a call that waits for 1000",
       995,
       'export const wait = () => {\n  if (store.count === 1000) throw new Error("reached");\n};\n',
-      "Error: reached",
+      '"reached"',
       14,
     ],
     [
