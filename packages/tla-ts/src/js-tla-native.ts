@@ -1,7 +1,12 @@
 import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError, TlaInvariantError } from "./errors";
 import { parse } from "./parser";
-import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import {
+  canonicalCounts,
+  isCheckKept,
+  JS_TLA_CANONICAL_OPERATORS,
+  mapRange,
+} from "./js-tla-canonical";
 import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import {
@@ -21,6 +26,7 @@ import {
   type Shape,
 } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
+import { MovedObject } from "./moved-object";
 import { getCachedDomTablesJson, recordCachedDomTablesJson } from "./step-engine/native-code";
 import { CODE_KINDS, getStoredBody, type StoredCodeView } from "./lazy-body";
 import {
@@ -260,6 +266,11 @@ const createDefine =
 
 const isStringCharacter = (code: number) =>
   (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
+
+const getDetached = (value: Value): Value =>
+  typeof value === "object" && (value.kind === "Function" || value.kind === "LazyFunction")
+    ? mapRange(value, getDetached)
+    : value;
 
 const EVAL_OPERATORS = ["PerformEval", "CreateDynamicFunction"];
 
@@ -565,12 +576,13 @@ const createJsTlaProgramOperators = (
       return checkLowered("LowerModel", args, context, lowered.lowerModel(args[0], context));
     }),
     define("LearnEval", 2, (args) => {
-      throw new TlaEvalSourceError(String(args[1]), args[0]);
+      throw new TlaEvalSourceError(String(args[1]), getDetached(args[0]));
     }),
     define("ProgramHostLearn", 1, (args, context) => {
-      const text = learner?.answerHost(args[0]);
+      const key = getDetached(args[0]);
+      const text = learner?.answerHost(key);
       if (learner === undefined || text === undefined || context === undefined) return undefined;
-      learner.keys.push(args[0]);
+      learner.keys.push(key);
       return evaluate(getAnswer(text, context.environment.definitions), context);
     }),
     define("ProgramHostDomOwners", 3, (args, context) => {
@@ -2861,6 +2873,14 @@ const createBlock = (halves: Uint32Array) =>
 const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
+    define("WebMoveObject", 3, (args) => {
+      const source = getValue(args[0]);
+      const offset = getValue(args[1]);
+      const page = getValue(args[2]);
+      return isFunctionValue(source) && typeof offset === "number" && typeof page === "number"
+        ? new MovedObject(source, offset, page)
+        : undefined;
+    }),
     define("DigestOf", 2, (args) => {
       const name = getValue(args[0]);
       const octets = getOctets(getValue(args[1]));
