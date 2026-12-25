@@ -6191,6 +6191,9 @@ export const small = () => count < 2;
             take(id: 1 | 2) {
               if (this.#used.length < this.#size) this.#used.push(id);
             }
+            clear() {
+              this.#used = [];
+            }
           }
         `,
           "spec.ts",
