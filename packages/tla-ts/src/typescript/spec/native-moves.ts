@@ -1,8 +1,6 @@
 import ts from "@typescript/typescript6";
 import { getWritten, getWrittenRoots } from "./frame";
 
-const SK = ts.SyntaxKind;
-
 const COPYING_METHODS = new Set(["concat", "filter", "map", "slice", "toReversed", "toSorted"]);
 const COLLECTIONS = new Set(["Map", "Set"]);
 
@@ -58,14 +56,14 @@ const getStore = (statement: ts.Statement) => {
   const node = ts.isExpressionStatement(statement) ? statement.expression : undefined;
   return node !== undefined &&
     ts.isBinaryExpression(node) &&
-    node.operatorToken.kind === SK.EqualsToken
+    node.operatorToken.kind === ts.SyntaxKind.EqualsToken
     ? node
     : undefined;
 };
 
 const isStep = (node: ts.Expression | undefined, value: number): boolean =>
   node !== undefined &&
-  (ts.isPrefixUnaryExpression(node) && node.operator === SK.MinusToken
+  (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken
     ? isStep(node.operand, -value)
     : ts.isNumericLiteral(node) && Number(node.text) === value);
 
@@ -216,7 +214,7 @@ export const createMoves = (options: MoveOptions) => {
         : undefined;
     return (
       ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === SK.MinusToken &&
+      node.operatorToken.kind === ts.SyntaxKind.MinusToken &&
       isStep(node.right, 1) &&
       length !== undefined &&
       ts.isPropertyAccessExpression(length) &&
@@ -302,8 +300,7 @@ export const createMoves = (options: MoveOptions) => {
       .every(
         (statement, offset) =>
           isSettled(statement) &&
-          (part.index + 1 + offset === store.index ||
-            part.index + 1 + offset > store.index ||
+          (part.index + 1 + offset >= store.index ||
             getMentions(statement, part.path).length === 0),
       );
     return isApart &&
