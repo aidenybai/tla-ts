@@ -38,6 +38,7 @@ import { createProgram, getCompiledText, type Library, parseFile } from "../prog
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
+import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
 import {
   type ClassInstance,
@@ -4977,7 +4978,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isAwaited(definition.node) ? (checker.getAwaitedType(type) ?? type) : type,
       calledNodes,
     );
-    return returnedMethods.length === 0 ? [] : [{ definition, methods: returnedMethods }];
+    const uncalled = [
+      ...(returnsStatefulFunction(definition.node, definition.body, getSymbol, (node) => {
+        const written = getWritten(node);
+        return written === undefined ? [] : getWrittenRoots(written);
+      })
+        ? ["the function it returns"]
+        : []),
+      ...(returnedMethods.length === 0
+        ? []
+        : [`the methods of what it returns: ${returnedMethods.join(", ")}`]),
+    ];
+    return uncalled.length === 0 ? [] : [{ definition, uncalled }];
   });
   const factoryNodes = new Set<ts.Node>(factories.map((factory) => factory.definition.node));
   const usedNames = new Set<string>();
@@ -4995,7 +5007,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   );
   for (const factory of unusedFactories) {
     notes.push(
-      `tla-ts calls ${getShownName(factory.definition)}, but not the methods of what it returns: ${factory.methods.join(", ")}`,
+      `tla-ts calls ${getShownName(factory.definition)}, but not ${factory.uncalled.join(" or ")}`,
     );
   }
   const typeTermNames = typeTermBodies.map(() => names.getFresh("TypeTerm"));

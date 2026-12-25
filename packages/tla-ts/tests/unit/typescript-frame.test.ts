@@ -127,6 +127,58 @@ export const safe = () => !missed;
   });
 });
 
+describe("note a returned function that keeps state, which no call reaches", () => {
+  const getNotes = (source: string) => frameModel(source, "/project/factory.ts").notes;
+  const note = "tla-ts calls create, but not the function it returns";
+
+  it.each([
+    ["a counter", "() => {\n  let count = 0;\n  return () => ++count;\n}"],
+    ["a parameter that it changes", "(count = 0) => () => ++count"],
+    [
+      "a Map that a helper fills",
+      "() => {\n  const seen = new Map<number, number>();\n  const store = (key: number) => seen.set(key, 1);\n  const read = (key: number) => { store(key); return seen.size; };\n  return read;\n}",
+    ],
+    [
+      "a function declaration that changes an object",
+      "() => {\n  const state = { count: 0 };\n  return next;\n  function next() { state.count += 1; return state.count; }\n}",
+    ],
+    [
+      "a function that a promise gives",
+      "async () => {\n  let isDone = false;\n  return () => { isDone = true; };\n}",
+    ],
+  ])("notes %s", (_title, factory) => {
+    expect(getNotes(`export const create = ${factory};`)).toEqual([note]);
+  });
+
+  it.each([
+    [
+      "a curried helper",
+      "export const create = (left: boolean) => (right: boolean) => left && right;",
+    ],
+    [
+      "a function that changes only its own variables",
+      "export const create = () => (count: 0 | 1) => {\n  let total = 0;\n  const add = () => { total += count; };\n  add();\n  return total;\n};",
+    ],
+    [
+      "a function that the file calls",
+      "const create = () => {\n  let count = 0;\n  return () => ++count;\n};\nconst next = create();\nexport const isPositive = () => next() > 0;\nexport { create };",
+    ],
+  ])("notes nothing for %s", (_title, source) => {
+    expect(getNotes(source)).toEqual([]);
+  });
+
+  it("names the function and the methods beside it in one note", () => {
+    expect(
+      getNotes(
+        "export const create = () => {\n  let count = 0;\n  return Object.assign(() => ++count, { reset() { count = 0; } });\n};\nexport const createBoth = () => {\n  let count = 0;\n  const next = () => ++count;\n  next.reset = () => { count = 0; };\n  return next;\n};",
+      ),
+    ).toEqual([
+      "tla-ts calls create, but not the methods of what it returns: reset",
+      "tla-ts calls createBoth, but not the function it returns or the methods of what it returns: reset",
+    ]);
+  });
+});
+
 describe("note the methods of a returned object, which no call reaches", () => {
   const getFrame = (source: string) => {
     const frame = frameModel(source, "/project/factory.ts");
