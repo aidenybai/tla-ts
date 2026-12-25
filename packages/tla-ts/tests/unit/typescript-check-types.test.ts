@@ -117,6 +117,73 @@ const CASES = [
   },
 ];
 
+const STOPS = [
+  {
+    name: "async frames of a stack",
+    source:
+      'import { label } from "./label.ts";\nconst load = async (): Promise<string> => {\n  await null;\n  return String(new Error(label).stack);\n};\nconst outer = async (): Promise<string> => {\n  const text = await load();\n  return text;\n};\nexport const read = async () => (await outer()).length;\n',
+    status: 75,
+    text: "tla-ts can't write the async frames of a stack as Node does",
+  },
+  {
+    name: "a comparison of the clock's time",
+    source: "const now = (): number => Date.now();\nexport const isLate = () => now() > 5;\n",
+    status: 75,
+    text: "tla-ts can't tell which way a comparison of times the host's clock gives goes",
+  },
+  {
+    name: "a random value that is shown",
+    source:
+      "const pick = (): number => Math.random();\nexport const read = () => String(pick());\n",
+    status: 75,
+    text: "tla-ts can't read a value made from Math.random",
+  },
+  {
+    name: "Error.prepareStackTrace",
+    source:
+      'const read = (error: Error): string => {\n  Error.prepareStackTrace = () => 1;\n  return String(error.stack);\n};\nexport const get = () => read(new Error("a"));\n',
+    status: 75,
+    text: "tla-ts can't run a program's Error.prepareStackTrace",
+  },
+  {
+    name: "a registry that the host's collector calls",
+    source:
+      "const watch = (target: object): number => {\n  new FinalizationRegistry((value: number) => console.log(value)).register(target, 1);\n  return 1;\n};\nexport const read = () => watch({});\n",
+    status: 75,
+    text: "tla-ts can't tell when the host collects a registered target",
+  },
+  {
+    name: "a legacy static property of RegExp",
+    source:
+      'const match = (text: string): string => {\n  /a/.test(text);\n  return (RegExp as any).$1;\n};\nexport const read = () => match("a");\n',
+    status: 75,
+    text: "tla-ts can't read or set a legacy static property of RegExp",
+  },
+  {
+    name: "a rejection with no handler",
+    source:
+      'const load = async (): Promise<number> => {\n  await null;\n  throw new TypeError("no");\n};\nexport const read = () => {\n  void load();\n  return 1;\n};\n',
+    status: 10,
+    text: "a promise is left rejected with no handler: no",
+  },
+  {
+    name: "a rejection with no handler in a later step",
+    source:
+      'let fail: (reason: Error) => void = () => {};\nlet isFailed = false;\nconst wait = async (): Promise<number> =>\n  new Promise<number>((_resolve, reject) => {\n    fail = reject;\n  });\nexport const begin = () => {\n  void wait();\n};\nexport const finish = () => {\n  fail(new TypeError("no"));\n  isFailed = true;\n};\nexport const isFine = () => typeof isFailed === "boolean";\n',
+    status: 14,
+    text: "finish throws: a promise is left rejected with no handler: no",
+  },
+  {
+    name: "an invariant that a step breaks after an await",
+    source:
+      "let count = 0;\nconst next = async (value: number): Promise<number> => (value + 1) % 4;\nexport const add = async () => {\n  count = await next(count);\n};\nexport const isLow = () => count < 3;\n",
+    status: 12,
+    text: "Invariant isLow is violated.",
+  },
+];
+
+const getCounts = (output: string) => output.match(/^\d+ states generated.*$/m)?.[0];
+
 describe("-checkTypes", () => {
   describe.each(CASES)("$name", (entry) => {
     it("fails where the value is outside its type", () => {
@@ -160,6 +227,32 @@ describe("-checkTypes", () => {
       expect(result.status).toBe(10);
     },
   );
+
+  it.each(STOPS)("still stops at $name", (entry) => {
+    const directory = writeModel(entry.source);
+    writeFileSync(join(directory, "label.ts"), 'export const label = "late";\n');
+    const plain = runCli(directory, ["model.ts"]);
+    const checked = checkTypes(directory);
+    for (const result of [plain, checked]) {
+      expect(result.stdout).toContain(entry.text);
+      expect(result.status).toBe(entry.status);
+    }
+    expect(getCounts(checked.stdout)).toBe(getCounts(plain.stdout));
+  });
+
+  it.each([
+    ["fulfills", "release(1)", "1"],
+    ["rejects", "refuse(1)", "Promise.reject(1)"],
+  ])("adds no state for a promise that a later step %s", (_verb, settle, value) => {
+    const directory = writeModel(
+      `const idle = (_value: number) => {};\nlet release = idle;\nlet refuse = idle;\nlet kept: Promise<number> | undefined;\nconst wait = async (): Promise<number> =>\n  new Promise<number>((resolve, reject) => {\n    release = resolve;\n    refuse = reject;\n  });\nconst settled = async (): Promise<number> => {\n  const value: number | Promise<never> = ${value};\n  return value;\n};\nconst keep = (promise: Promise<number>) => {\n  promise.catch(() => {});\n  kept = promise;\n};\nexport const begin = () => keep(wait());\nexport const finish = () => {\n  ${settle};\n  release = idle;\n  refuse = idle;\n};\nexport const start = () => {\n  keep(settled());\n  release = idle;\n  refuse = idle;\n};\nexport const isKept = () => kept === undefined || kept instanceof Promise;\n`,
+    );
+    const plain = runCli(directory, ["model.ts"]);
+    const checked = checkTypes(directory);
+    expect([plain.status, checked.status]).toEqual([0, 0]);
+    expect(getCounts(plain.stdout)).toContain(", 3 distinct states found");
+    expect(getCounts(checked.stdout)).toBe(getCounts(plain.stdout));
+  });
 
   describe("a step", () => {
     const source =
