@@ -92,6 +92,7 @@ const PRELUDE = `import { shared } from "./keys.js";
 import * as keys from "./keys.js";
 const key = ["fe", "tch"].join("");
 const named = "fetch";
+function status() {}
 `;
 
 const getSource = (expression: string, isNegated: boolean) =>
@@ -196,6 +197,13 @@ describe("reads Node's globals through the global object as Node does", () => {
       ],
       ["a parameter named globalThis", "((globalThis) => !(key in globalThis))({})"],
       ["a variable named global", "(() => { const global = {}; return !(key in global); })()"],
+    ]);
+  });
+
+  describe("where code that a string holds names the module's own function", () => {
+    checkCases([
+      ["indirect eval", '(0, eval)("typeof status") === "undefined"'],
+      ["Function", 'new Function("return typeof status")() === "undefined"'],
     ]);
   });
 
