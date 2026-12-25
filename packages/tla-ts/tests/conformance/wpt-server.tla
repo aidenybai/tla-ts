@@ -1,6 +1,7 @@
 \* The handlers of the web platform tests' server (their .py files) that a page's requests reach. The store maps a
 \* handler's token to what it keeps, as a list of <<token, value>>.
-ServerNames == {N("web-platform.test"), N("www.web-platform.test"), N("www1.web-platform.test"), N("www2.web-platform.test"), N("xn--n8j6ds53lwwkrqhv28a.web-platform.test"), N("xn--lve-6lad.web-platform.test"), N("www.not-web-platform.test"), N("not-web-platform.test"), N("www1.not-web-platform.test")}
+ServerSubdomains == {N("www."), N("www1."), N("www2."), N("xn--n8j6ds53lwwkrqhv28a."), N("xn--lve-6lad.")}
+ServerNames == {name \o host : name \in {<<>>} \cup ServerSubdomains \cup {one \o other : one \in ServerSubdomains, other \in ServerSubdomains}, host \in {N("web-platform.test"), N("not-web-platform.test")}}
 ServerFirst(pairs, name, default) == LET found == SelectSeq(pairs, LAMBDA x : x[1] = name) IN IF found = <<>> THEN default ELSE found[1][2]
 \* A query's pairs, whose values are octets.
 ServerQuery(request) ==
@@ -214,7 +215,10 @@ ServerValue(request, q, text) ==
       Is(name) == parts[1] = name /\ Len(parts) = 2
       host == WebUrlPart(request.url.host)
       port == IF request.url.port = Empty THEN N("80") ELSE request.url.port
+      call == N("header_or_default(")
+      given == WebSplitOn(SubSeq(text, Len(call) + 1, Len(text) - 1), 44)
   IN CASE parts = <<>> -> Absent
+       [] FetchStarts(text, call) -> ServerHeader(request, WebLower(given[1]), WebStrip(given[2]))
        [] pieces[1] = N("host") -> Named(<<>>, <<>>)
        [] pieces[1] = N("ports") /\ Len(pieces) = 5 -> Port(pieces[2], pieces[4])
        [] pieces[1] = N("domains") /\ Len(pieces) = 3 -> Named(<<>>, pieces[2])
@@ -243,7 +247,9 @@ ServerPiped(request, q, given) ==
         IN CASE name = N("header") -> [answer EXCEPT !.response.list = IF Len(args) = 3 THEN Append(@, <<args[1], args[2]>>) ELSE FetchPut(@, args[1], args[2])]
              [] name = N("status") -> [answer EXCEPT !.response.status = ServerNumber(args[1])]
              [] name = N("trickle") /\ args[1] # <<>> /\ args[1][1] = 100 -> ServerWait(answer, ServerMs(SubSeq(args[1], 2, Len(args[1]))))
-             [] name = N("sub") -> [answer EXCEPT !.response.bytes = ServerSub(request, q, @, args[1] # N("none"))]
+             [] name = N("sub") ->
+                  LET bytes == ServerSub(request, q, answer.response.bytes, args[1] # N("none"))
+                  IN [answer EXCEPT !.response.bytes = bytes, !.response.list = IF FetchHas(@, N("content-length")) THEN FetchPut(@, N("Content-Length"), IntUnits(Len(bytes))) ELSE @]
              [] name = N("gzip") ->
                   LET packed == PackAll("gzip", answer.response.bytes) IN [answer EXCEPT !.response.bytes = packed, !.response.list = FetchPut(FetchPut(@, N("Content-Encoding"), N("gzip")), N("Content-Length"), IntUnits(Len(packed)))]
              [] name = N("slice") -> ServerSlice(answer, args[1], IF Len(args) = 1 THEN N("null") ELSE args[2])
@@ -257,7 +263,8 @@ ServerFile(request, store, q) ==
       shown == IF isSub THEN [given EXCEPT !.bytes = ServerSub(request, q, @, ServerIsMarkup(path))] ELSE given
       subbed == [shown EXCEPT !.list = [i \in DOMAIN @ |-> <<@[i][1], ServerSub(request, q, @[i][2], FALSE)>>]]
       sized == IF file.type = <<>> THEN subbed ELSE [subbed EXCEPT !.list = Append(@, <<N("Content-Length"), IntUnits(Len(shown.bytes))>>)]
-  IN IF (IF file = Absent THEN TRUE ELSE file.text = Absent /\ file.bytes = Absent) THEN [response |-> Absent, store |-> store] ELSE ServerPiped(request, q, [response |-> sized, store |-> store])
+  IN IF (IF file = Absent THEN TRUE ELSE file.text = Absent /\ file.bytes = Absent) THEN [response |-> Absent, store |-> store]
+     ELSE IF request.method \notin {N("GET"), N("HEAD")} THEN ServerReply(store, 404, <<<<N("Content-Type"), N("application/json")>>>>, N("{\"error\": {\"code\": 404, \"message\": \"\"}}")) ELSE ServerPiped(request, q, [response |-> sized, store |-> store])
 \* The objects of a JSON list, or the one object that the text is.
 ServerObjects(units) == ServerObjectsFrom(units, WebFirstOf(units, {34, 123, 125}, 1), 0, 0, <<>>)
 \* The end of a string of JSON, whose text starts at a place.
@@ -362,6 +369,7 @@ ServerAnswer(request, store) ==
        [] IsApi(N("authentication.py")) -> ServerLogin(request, store, q)
        [] IsApi(N("trickle.py")) -> ServerTrickle(request, store, q)
        [] IsApi(N("infinite-slow-response.py")) -> ServerSlow(store, q)
+       [] FetchStarts(path, N("/fetch/http-cache/resources/")) \/ FetchStarts(path, N("/fetch/stale-while-revalidate/resources/")) -> ServerCaches(request, store, q, path)
        [] IsApi(N("cache.py")) -> ServerCache(request, store)
        [] path = N("/fetch/api/request/resources/cache.py") -> ServerCacheState(request, store, q)
        [] IsApi(N("huge-response.py")) -> ServerParts(ServerTell(store, 200, ServerPlain \o <<<<N("Content-Length"), N("8589934592")>>>>, Repeat(0, 1024)), <<>>, 1, "never")
@@ -380,6 +388,8 @@ ServerAnswer(request, store) ==
             ServerReply(store, 200, <<<<N("X-Request-Method"), request.method>>, <<N("X-Request-Content-Length"), ServerHeader(request, N("content-length"), N("NO"))>>,
                                       <<N("X-Request-Content-Type"), ServerHeader(request, N("content-type"), N("NO"))>>>> \o ServerPlain, request.body)
        [] path = N("/common/redirect.py") -> ServerCommonRedirect(request, store, q)
+       [] path = N("/common/CustomCorsResponse.py") -> ServerCustomShared(store, q)
+       [] FetchStarts(path, N("/resource-timing/resources/")) \/ FetchStarts(path, N("/navigation-timing/resources/")) -> ServerTimings(request, store, q, WebFrom(path, WebFirstOf(path, {47}, 21) + 1))
        [] IsXhr(N("redirect.py")) -> ServerXhrRedirect(request, store, q)
        [] IsXhr(N("content.py")) -> ServerContent(request, store, q)
        [] IsXhr(N("inspect-headers.py")) -> ServerFilter(request, store, q)
@@ -395,4 +405,6 @@ ServerAnswer(request, store) ==
        [] IsXhr(N("parse-headers.py")) -> LET value == ServerFirst(q, N("my-custom-header"), Absent) IN ServerReply(store, 200, open \o ServerIf(value # Absent, N("My-Custom-Header"), value), <<>>)
        [] Is(N("/auth.py")) \/ IsXhr(N("authentication.py")) -> ServerXhrLogin(request, store)
        [] FetchStarts(path, N("/xhr/resources/")) -> ServerXhr(request, store, q, SubSeq(path, 16, Len(path)))
-       [] OTHER -> ServerPages(request, store, q, path)
+       [] OTHER ->
+            LET cookied == IF FetchStarts(path, N("/cookies/resources/")) THEN ServerCookiePages(request, store, q, WebFrom(path, 20)) ELSE [response |-> Absent, store |-> store]
+            IN IF cookied.response # Absent THEN cookied ELSE ServerCookieOthers(request, store, q, path)

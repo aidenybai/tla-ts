@@ -4,7 +4,8 @@ import { once } from "node:events";
 import { isUtf8 } from "node:buffer";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
-import { basename, extname, join, relative } from "node:path";
+import { basename, dirname, extname, join, relative } from "node:path";
+import { domainToASCII } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import { parentPort, Worker } from "node:worker_threads";
 import { TlaTypeScriptError } from "../src/errors";
@@ -155,11 +156,11 @@ const PORTS = new Map([
   ["wss", ["8667"]],
 ]);
 
-const getSubstitution = (expression: string, url: URL | undefined, path: string) => {
+const getSubstitution = (expression: string, url: URL | undefined, path: string, bound: number) => {
   const variable = /^(?:\$(\w+)|(?:\$(\w+):)?uuid\(\))$/.exec(expression);
   if (variable !== null) {
     const digest = createHash("sha256")
-      .update(`${path} ${variable[1] ?? variable[2] ?? ""}`)
+      .update(`${path} ${variable[1] ?? variable[2] ?? ""}${bound > 1 ? ` ${bound}` : ""}`)
       .digest("hex");
     return digest.replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-8$4-$5");
   }
@@ -178,24 +179,27 @@ const getSubstitution = (expression: string, url: URL | undefined, path: string)
   }
   if (name === "host") return HOST;
   if (name === "ports") return PORTS.get(keys[0])?.[Number(keys[1])];
-  if (name === "domains") return `${keys[0] ?? ""}.${HOST}`.replace(/^\./, "");
+  if (name === "domains") return `${domainToASCII(keys[0] ?? "")}.${HOST}`.replace(/^\./, "");
   if (name !== "hosts") return undefined;
   const domain = keys[0] === "alt" ? `not-${HOST}` : HOST;
-  return `${keys[1] ?? ""}.${domain}`.replace(/^\./, "");
+  return `${domainToASCII(keys[1] ?? "")}.${domain}`.replace(/^\./, "");
 };
 
 const readBytes = (path: string) => readFileSync(join(root, REWRITES.get(path) ?? path));
 
-const substitute = (source: string, path: string, url?: URL) =>
-  /\.sub\./.test(path)
-    ? source.replaceAll(
-        /\{\{([^}]+)\}\}/g,
-        (text, expression: string) => getSubstitution(expression, url, path) ?? text,
-      )
-    : source;
+const substitute = (source: Buffer, path: string, url?: URL) => {
+  if (!/\.sub\./.test(path)) return source;
+  let bound = 0;
+  const text = source.toString("latin1").replaceAll(/\{\{([^}]+)\}\}/g, (whole, octets: string) => {
+    const expression = Buffer.from(octets, "latin1").toString();
+    if (/^\$\w+:/.test(expression)) bound++;
+    return getSubstitution(expression, url, path, bound) ?? whole;
+  });
+  return Buffer.from(text, "latin1");
+};
 
 const readSource = (path: string, charset = "utf-8", url?: URL) =>
-  substitute(new TextDecoder(charset).decode(readBytes(path)), path, url);
+  new TextDecoder(charset).decode(substitute(readBytes(path), path, url));
 
 const getMetadata = (text: string, key: string) =>
   [...text.matchAll(/^\/\/\s*META:\s*(\w+)=(.*)$/gm)]
@@ -316,16 +320,20 @@ const readWholeResponse = (path: string, origin: string): PageResource => {
 };
 
 const readHeaders = (path: string) => {
-  const file = [`${path}.headers`, `${path}.sub.headers`].find((name) =>
-    existsSync(join(root, name)),
+  const files = [join(dirname(path), "__dir__"), path].flatMap((name) =>
+    [`${name}.sub.headers`, `${name}.headers`]
+      .filter((file) => existsSync(join(root, file)))
+      .slice(0, 1),
   );
-  return file === undefined
+  return files.length === 0
     ? undefined
-    : [
-        ...readSource(file, "utf-8", new URL(`http://${HOST}:8000/${path}`)).matchAll(
-          /^([^:\n]+): *(.*)$/gm,
-        ),
-      ].map((match): [string, string] => [match[1], match[2].trim()]);
+    : files.flatMap((file) =>
+        [
+          ...readSource(file, "utf-8", new URL(`http://${HOST}:8000/${path}`)).matchAll(
+            /^([^:\n]+): *(.*)$/gm,
+          ),
+        ].map((match): [string, string] => [match[1], match[2].trim()]),
+      );
 };
 
 const readResource = (path: string, origin: string): PageResource[] => {
@@ -362,7 +370,7 @@ const readResource = (path: string, origin: string): PageResource[] => {
     : [{ url, type, source, charset, headers }];
 };
 
-const SUBDOMAINS = ["", "www.", "www1.", "www2."];
+const SUBDOMAINS = ["", "www.", "www1.", "www2.", "www2.www.", "xn--lve-6lad."];
 
 const getOtherOrigins = (origin: string) =>
   [...PORTS]
@@ -425,7 +433,11 @@ const getResources = (id: string, markup: string): PageResource[] => {
       if (canNamePaths(resource) && !path.startsWith("resources/")) {
         waiting.push(
           ...getNamedPaths(
-            substitute(resource.source.toString(), path, new URL(resource.url)),
+            substitute(
+              Buffer.from(resource.source.toString()),
+              path,
+              new URL(resource.url),
+            ).toString(),
             resource.type === "text/javascript" ? base : resource.url,
           ),
         );
@@ -548,6 +560,8 @@ const SERVER_TEXT = [
   "wpt-server-workers.tla",
   "wpt-server-sources.tla",
   "wpt-server-services.tla",
+  "wpt-server-timing.tla",
+  "wpt-server-caches.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
@@ -603,6 +617,38 @@ const getPage = (address: string, learned: readonly PageResource[]): Page => {
   };
 };
 
+const escapeMarkup = (text: string) =>
+  text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+
+const getListing = (path: string) => {
+  const names = new Map<string, "dir" | "file">();
+  for (const suitePath of suitePaths ?? []) {
+    if (!suitePath.startsWith(path) || suitePath === "") continue;
+    const [name, ...rest] = suitePath.slice(path.length).split("/");
+    names.set(name, rest.length === 0 ? "file" : "dir");
+  }
+  const items = [...names]
+    .filter((entry) => !(entry[0].endsWith(".headers") && names.has(entry[0].slice(0, -8))))
+    .sort((left, right) => (left[0] < right[0] ? -1 : 1))
+    .map((entry) => {
+      const link = encodeURIComponent(entry[0]) + (entry[1] === "dir" ? "/" : "");
+      const headers = names.has(`${entry[0]}.headers`)
+        ? ` (<a href="${encodeURIComponent(entry[0])}.headers">.headers</a>)`
+        : "";
+      return `<li class="${entry[1]}"><a href="${link}">${escapeMarkup(entry[0])}</a>${headers}</li>`;
+    });
+  const title = `Directory listing for ${escapeMarkup(`/${path}`)}`;
+  const above = path === "" ? [] : ['<li class="dir"><a href="..">..</a></li>'];
+  return `<!doctype html>
+<meta name="viewport" content="width=device-width">
+<title>${title}</title>
+<h1>${title}</h1>
+<ul>
+${[...above, ...items].join("\n")}
+</ul>
+`;
+};
+
 const getMissingResource = (reason: string, id: string): PageResource | undefined => {
   const address = /a fetch of (\S+), which/.exec(reason)?.[1];
   if (address === undefined) return undefined;
@@ -613,7 +659,8 @@ const getMissingResource = (reason: string, id: string): PageResource | undefine
   }
   const path = decodeURIComponent(pathname.slice(1));
   const file = join(root, path);
-  if (path.endsWith(".py")) return undefined;
+  if (pathname.endsWith("/"))
+    return { url: asked.href, type: "text/html", source: getListing(path) };
   if (path.endsWith(".py.txt")) {
     return {
       url: asked.href,
@@ -622,6 +669,11 @@ const getMissingResource = (reason: string, id: string): PageResource | undefine
     };
   }
   const url = `${getOrigin(id)}${pathname}`;
+  if (path.endsWith(".py")) {
+    return suitePaths === undefined || suitePaths.has(path)
+      ? undefined
+      : { url, type: "text/html", source: "", status: 404 };
+  }
   const known = readResource(path, getOrigin(id)).at(0);
   if (known !== undefined) return { ...known, url };
   if (!existsSync(file) || !statSync(file).isFile()) {
@@ -769,7 +821,7 @@ const isTest = (id: string) =>
     !/[-.](?:manual|ref)\.|(?:^|\/)(?:resources|support)\//.test(id) &&
     readSource(id).includes("/resources/testharness.js"));
 
-const META_VARIANT_RE = /<meta\s+name=["']?variant["']?\s+content=["']([^"']*)["']/gi;
+const META_VARIANT_RE = /<meta\s+name=["']?variant["']?[\s,]+content=["']([^"']*)["']/gi;
 
 const getQueries = (text: string, isScript: boolean) => {
   const queries = isScript

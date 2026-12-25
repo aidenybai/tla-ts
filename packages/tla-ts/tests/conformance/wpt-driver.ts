@@ -64,6 +64,9 @@ interface TestDriverInternal {
   update_virtual_sensor: (type: string, data: object, context: Window | null) => Promise<unknown>;
   remove_virtual_sensor: (type: string, context: Window | null) => Promise<unknown>;
   get_virtual_sensor_information: (type: string, context: Window | null) => Promise<unknown>;
+  delete_all_cookies: (context: Window | null) => Promise<unknown>;
+  get_all_cookies: (context: Window | null) => Promise<unknown>;
+  get_named_cookie: (name: string, context: Window | null) => Promise<unknown>;
   minimize_window: (context: Window | null) => Promise<unknown>;
   set_window_rect: (rect: object, context: Window | null) => Promise<unknown>;
   get_window_rect: (context: Window | null) => Promise<unknown>;
@@ -180,6 +183,9 @@ declare const test_driver_internal: TestDriverInternal;
   test_driver_internal.click = async (element, point) => {
     const view = getWindow(element);
     await wait(FRAME);
+    const before = element.getClientRects()[0];
+    const isBeside = before && (before.bottom <= 0 || before.top >= view.innerHeight);
+    if (isBeside) element.scrollIntoView({ behavior: "instant", block: "end", inline: "nearest" });
     const area = element.getClientRects()[0];
     const x = area && (Math.max(0, area.left) + Math.min(view.innerWidth, area.right)) / 2;
     const y = area && (Math.max(0, area.top) + Math.min(view.innerHeight, area.bottom)) / 2;
@@ -226,6 +232,9 @@ declare const test_driver_internal: TestDriverInternal;
     });
     await wait(FRAME);
   };
+  test_driver_internal.delete_all_cookies = (context) => setHost(context, "dropCookies", "", {});
+  test_driver_internal.get_all_cookies = (context) => setHost(context, "cookies", "", {});
+  test_driver_internal.get_named_cookie = (name, context) => setHost(context, "cookie", name, {});
   test_driver_internal.minimize_window = (context) => setHost(context, "minimize", "", {});
   test_driver_internal.set_window_rect = (rect, context) =>
     setHost(context, "window", "", { data: rect });

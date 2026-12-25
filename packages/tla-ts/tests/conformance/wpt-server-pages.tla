@@ -183,6 +183,8 @@ ServerPages(request, store, q, path) ==
   IN CASE path = N("/common/dispatcher/dispatcher.py") -> ServerQueue(request, store, q)
        [] FetchStarts(path, support) /\ Is(N(".py")) -> ServerUrlSupport(request, store, q, path, SubSeq(path, Len(support) + 1, Len(path)))
        [] path = N("/websockets/cookies/support/set-cookie.py") -> ServerReply(store, 200, <<<<N("Set-Cookie"), WebPercentDecode(IF request.url.query = Empty THEN <<>> ELSE request.url.query)>>>> \o ServerPlain, <<>>)
+       [] \E coding \in {N("gzip"), N("br"), N("zstd")} : Is(N("/bad-") \o coding \o N("-body.py")) ->
+            LET coding == CHOOSE one \in {N("gzip"), N("br"), N("zstd")} : Is(N("/bad-") \o one \o N("-body.py")) IN ServerReply(store, 200, <<<<N("Content-Encoding"), coding>>>>, N("not actually ") \o coding)
        [] Is(N("/opening-handshake/resources/redirect_response.py")) -> ServerSay(ServerReply(store, 301, <<<<N("Location"), N("/echo")>>>>, <<>>), N("moved"))
        [] Is(N("/404-response-with-actual-image-data.py")) -> ServerReply(store, 404, ServerImage, ServerSharedImage)
        [] Is(N("/image-alternate-no-store.py")) -> ServerAlternate(store, path)
@@ -201,8 +203,10 @@ ServerPages(request, store, q, path) ==
                         N("<!DOCTYPE html>\n<div id=\"before-open\">initial</div>\n<script>setTimeout(() => window.parent.onFrameActiveParserReady(), 0);</script>\n<script src=\"slow-js.py?token=") \o ServerFirst(q, N("token"), <<48>>)
                         \o N("\"></script>\n<div id=\"after-blocked-script\">unreachable</div>\n"))
        [] Is(N("/executor-window.py")) -> ServerExecutor(request, store, q)
+       [] path = N("/background-fetch/resources/upload.py") -> ServerReply(store, 200, <<<<N("Content-Type"), ServerHeader(request, N("content-type"), <<>>)>>>>, request.body)
        [] path = N("/common/slow.py") -> ServerWait(ServerReply(store, 200, <<>>, <<>>), Seconds(N("delay"), 2000))
        [] path = N("/common/echo.py") -> ServerReply(store, 200, <<<<N("X-XSS-Protection"), <<48>>>>>> \o ServerHtml, Given(N("content")))
+       [] path = N("/common/redirect-opt-in.py") -> ServerReply(store, status, place \o <<<<N("Timing-Allow-Origin"), N("*")>>>>, <<>>)
        [] path = N("/common/slow-redirect.py") -> ServerWait(ServerReply(store, status, place, <<>>), Seconds(N("delay"), 2) * 1000)
        [] Is(N("/back-forward-cache/resources/slow.py")) -> ServerWait(ServerReply(store, 200, IF ServerFirst(q, N("cors"), Absent) = Absent THEN <<>> ELSE star, N("Body")), Seconds(N("delayBeforeHeader"), 0) + Seconds(N("delayBeforeBody"), 0))
        [] Is(N("/overlapping-navigations-and-traversals/resources/slow.py")) -> ServerWait(ServerReply(store, 200, ServerHtml, <<>>), 2000)
@@ -226,6 +230,12 @@ ServerPages(request, store, q, path) ==
             IN IF request.method = N("POST") THEN ServerReply(Append(ServerDrop(store, id), <<id, Given(N("value"))>>), 200, ServerHtml, N("OK"))
                ELSE ServerReply(ServerDrop(store, id), 200, ServerHtml, IF kept = Absent THEN N("NONE") ELSE kept)
        [] Is(N("/refresh/resources/refresh.py")) -> ServerReply(store, 200, ServerPlain \o <<<<N("Refresh"), N("0;./refreshed.txt?") \o <<128, 255>>>>>>, N("Not refreshed.\n"))
+       [] Is(N("/attr-meta-http-equiv-refresh/support/refresh.py")) ->
+            ServerReply(store, 200, <<<<N("Content-Type"), N("text/html")>>, <<N("Refresh"), ServerFirst(q, N("input"), <<>>)>>>>, N("<!doctype html>refresh.py\n"))
+       [] Is(N("/refresh-policy.py")) ->
+            LET target == ServerFirst(q, N("url"), <<>>)
+                refresh == IF target = <<>> THEN <<>> ELSE <<<<N("Refresh"), N("0; url=") \o target>>>>
+            IN ServerReply(store, 200, ServerHtml \o refresh \o <<<<N("Referrer-Policy"), ServerFirst(q, N("policy"), <<>>)>>>>, N("<!doctype html>") \o (IF target = <<>> THEN N("Not refreshing") ELSE N("Refreshing to ") \o target))
        [] Is(N("/refresh-with-svg.py")) ->
             ServerReply(store, 200, <<<<N("Content-Type"), N("image/svg+xml")>>, <<N("Refresh"), N("0;./refreshed.txt")>>>>, N("<svg version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\"><text y=\"14\" text-anchor=\"left\" >Not refreshed.</text></svg>\n"))
        [] Is(N("/meta-refresh.py")) -> ServerReply(store, 200, ServerHtml, N("<meta http-equiv=refresh content=") \o query \o <<62>>)
@@ -292,6 +302,12 @@ ServerPages(request, store, q, path) ==
        [] Is(N("/text-module/referrer-checker.py")) -> ServerReply(store, 200, ServerPlain \o star, referrer)
        [] Is(N("/serve-js-then-text.py")) ->
             ServerTwice(store, Given(N("key")), LAMBDA kept : ServerReply(kept, 200, <<<<N("Content-Type"), N("application/javascript")>>>>, N("export default 'world';")), LAMBDA kept : ServerReply(kept, 200, ServerPlain, N("hello")))
+       [] path = N("/referrer-policy/generic/resources/referrer.py") ->
+            ServerReply(store, 200, star, N("\n    <p id=referrer>") \o ServerHeader(request, N("referer"), <<>>) \o N("</p>\n    <script>\n      const referrer_text = referrer.textContent;\n      window.parent.postMessage(referrer_text, \"*\");\n    </script>\n    "))
+       [] path = N("/referrer-policy/generic/resources/refresh-policy.py") ->
+            LET url == ServerFirst(q, N("url"), <<>>) IN
+            ServerReply(store, 200, ServerHtml \o ServerIf(url # <<>>, N("Refresh"), N("0; url=") \o url) \o <<<<N("Referrer-Policy"), ServerFirst(q, N("policy"), <<>>)>>>>,
+              N("<!doctype html>") \o (IF url = <<>> THEN N("Not refreshing") ELSE N("Refreshing to ") \o url))
        [] path = N("/common/security-features/scope/document.py") -> SecurityScope(request, store, q)
        [] path = N("/common/security-features/scope/worker.py") -> SecurityWorker(request, store, q)
        [] FetchStarts(path, N("/common/security-features/subresource/")) -> SecurityAnswer(request, store, q, WebFrom(path, 39))

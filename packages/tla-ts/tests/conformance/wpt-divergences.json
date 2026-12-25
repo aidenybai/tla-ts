@@ -1,5 +1,15 @@
 [
   {
+    "test": "cookies/attributes/domain.sub.html",
+    "subtest": "No cookie returned for domain with single dot ('.') value.",
+    "reason": "RFC 6265bis drops a leading dot, which leaves an empty domain, and stores a cookie with an empty domain for its host alone."
+  },
+  {
+    "test": "cookies/attributes/attributes-ctl.sub.html",
+    "subtest": "Cookie with %x9 after Secure attribute is handled correctly.",
+    "reason": "RFC 6265bis trims the tab around an attribute's name, which leaves Secure, and refuses a Secure cookie from a page that isn't secure."
+  },
+  {
     "test": "domparsing/XMLSerializer-serializeToString.html",
     "subtest": "Drop inconsistent xmlns=\"...\" by matching on local name",
     "reason": "DOM Parsing §5.2.1.1.3 keeps an attribute without a namespace whose local name is xmlns"
@@ -7870,11 +7880,6 @@
     "reason": "The standard rejects with a TypeError where an origin has no storage shelf: https://wicg.github.io/storage-buckets/#storage-bucket-manager"
   },
   {
-    "test": "resource-timing/render-blocking-status-link.html",
-    "subtest": "Validate render blocking status of link resources in PerformanceResourceTiming",
-    "reason": "A preload's own request never blocks rendering: https://html.spec.whatwg.org/multipage/links.html#preload"
-  },
-  {
     "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
     "subtest": "identical directory handles return the same ID",
     "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
@@ -9173,5 +9178,445 @@
     "test": "html/canvas/element/manual/filters/svg-filter-feImage-cross-origin-taint.https.sub.html",
     "subtest": "Tainting check for cross origin image in SVG feImage filter",
     "reason": "The type selector feimage doesn't match the SVG element feImage: https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors"
+  },
+  {
+    "test": "cookies/origin-bound-cookies/port-bound-cookies.html",
+    "subtest": "Cookies should be bound to their origin's port.",
+    "reason": "RFC 6265bis has no cookies of one port (https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html#name-weak-confidentiality)"
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-summary-element/interactive-content.html",
+    "subtest": "Clicking an <audio> element doesn't open <details>",
+    "reason": "HTML gives a summary element an activation behavior that always toggles its details (#the-summary-element), and media elements, images with a usemap, labels and text areas have no activation behavior of their own that would take the click."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-summary-element/interactive-content.html",
+    "subtest": "Clicking an <img> with a 'usemap' attribute doesn't open <details>",
+    "reason": "HTML gives a summary element an activation behavior that always toggles its details (#the-summary-element), and media elements, images with a usemap, labels and text areas have no activation behavior of their own that would take the click."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-summary-element/interactive-content.html",
+    "subtest": "Clicking a <label> doesn't open <details>",
+    "reason": "HTML gives a summary element an activation behavior that always toggles its details (#the-summary-element), and media elements, images with a usemap, labels and text areas have no activation behavior of their own that would take the click."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-summary-element/interactive-content.html",
+    "subtest": "Clicking in a <textarea> doesn't open <details>",
+    "reason": "HTML gives a summary element an activation behavior that always toggles its details (#the-summary-element), and media elements, images with a usemap, labels and text areas have no activation behavior of their own that would take the click."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-summary-element/interactive-content.html",
+    "subtest": "Clicking a <video> doesn't open <details>",
+    "reason": "HTML gives a summary element an activation behavior that always toggles its details (#the-summary-element), and media elements, images with a usemap, labels and text areas have no activation behavior of their own that would take the click."
+  },
+  {
+    "test": "html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html",
+    "subtest": "noninteractive unlabelable content <a></a> as second child under <label>",
+    "reason": "HTML gives every a and input element an activation behavior (#links-created-by-a-and-area-elements and #input-activation-behavior), which may do nothing. DOM's dispatch picks that element as the activation target, so the label's activation behavior doesn't run."
+  },
+  {
+    "test": "html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html",
+    "subtest": "noninteractive unlabelable content <input type=\"hidden\"> as second child under <label>",
+    "reason": "HTML gives every a and input element an activation behavior (#links-created-by-a-and-area-elements and #input-activation-behavior), which may do nothing. DOM's dispatch picks that element as the activation target, so the label's activation behavior doesn't run."
+  },
+  {
+    "test": "html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html",
+    "subtest": "noninteractive unlabelable content <a tabindex=\"\"></a> as second child under <label>",
+    "reason": "HTML gives every a and input element an activation behavior (#links-created-by-a-and-area-elements and #input-activation-behavior), which may do nothing. DOM's dispatch picks that element as the activation target, so the label's activation behavior doesn't run."
+  },
+  {
+    "test": "html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html",
+    "subtest": "noninteractive unlabelable content <input type=\"hidden\" tabindex=\"\"> as second child under <label>",
+    "reason": "HTML gives every a and input element an activation behavior (#links-created-by-a-and-area-elements and #input-activation-behavior), which may do nothing. DOM's dispatch picks that element as the activation target, so the label's activation behavior doesn't run."
+  },
+  {
+    "test": "html/semantics/forms/the-form-element/form-nameditem.html",
+    "subtest": "The form attribute should be taken into account for named getters (multiple elements)",
+    "reason": "HTML's named getter of a form returns a new RadioNodeList object each time that more than one element matches (#dom-form-nameditem)."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-embed-element/embed-change-src-2.html",
+    "subtest": "The embed element update with new content when the src attribute is set",
+    "reason": "HTML treats every embed element as a replaced element (#embedded-content-rendering-rules), so one without a natural size is 300 pixels wide."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-object-element/object-image-style-recalc-fallback.html",
+    "subtest": "Redetermining what <object> represents when data and rendering change must be queued on the DOM manipulation task source",
+    "reason": "HTML shows an object's fallback content without an error event when its image can't be rendered, and destroying its content navigable fires no pagehide event (#the-object-element and #destroy-a-child-navigable)."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-object-element/object-events.html",
+    "subtest": "load event of about:blank",
+    "reason": "HTML doesn't navigate an object's content navigable for about:blank (#the-object-element), and the initial about:blank page fires no load event at its container (#completely-finish-loading)."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-embed-element/embed-javascript-url.html",
+    "subtest": "javascript: in src attribute should do nothing",
+    "reason": "HTML fires a load event at an embed element whose request ends in a network error (#the-embed-element)."
+  },
+  {
+    "test": "service-workers/service-worker/static-router-request-destination.https.html",
+    "subtest": "Subreosurce load not matched with the requestMethod script condition",
+    "reason": "HTML fires an error event at a stylesheet link whose response isn't text/css (#link-type-stylesheet), and the page isn't in quirks mode, so the test's load event never comes."
+  },
+  {
+    "test": "service-workers/service-worker/static-router-mutiple-conditions.https.html",
+    "subtest": "Multiple conditions including requestDestination work with `and` operation",
+    "reason": "HTML fires an error event at a stylesheet link whose response isn't text/css (#link-type-stylesheet), and the page isn't in quirks mode, so the test's load event never comes."
+  },
+  {
+    "test": "content-security-policy/reporting-api/reporting-api-sends-reports-on-violation-2.https.sub.html",
+    "subtest": "Report is observable to ReportingObserver",
+    "reason": "HTML updates the image data after it awaits a stable state (#update-the-image-data), so no script runs when CSP refuses the request, and the violation has no source file (CSP #create-violation-for-global)."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-object-element/object-allowed-schemas.sub.window.js",
+    "subtest": "about: allowed in object",
+    "reason": "HTML doesn't navigate an object's content navigable for about:blank (#the-object-element), and the initial about:blank page fires no load event at its container (#completely-finish-loading)."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-object-element/object-allowed-schemas.sub.window.js",
+    "subtest": "blob: allowed in object",
+    "reason": "HTML doesn't navigate an object's content navigable for about:blank (#the-object-element), and the initial about:blank page fires no load event at its container (#completely-finish-loading)."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-object-element/object-allowed-schemas.sub.window.js",
+    "subtest": "data: allowed in object",
+    "reason": "HTML doesn't navigate an object's content navigable for about:blank (#the-object-element), and the initial about:blank page fires no load event at its container (#completely-finish-loading)."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-object-element/object-allowed-schemas.sub.window.js",
+    "subtest": "https: allowed in object",
+    "reason": "HTML doesn't navigate an object's content navigable for about:blank (#the-object-element), and the initial about:blank page fires no load event at its container (#completely-finish-loading)."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-object-element/object-allowed-schemas.sub.window.js",
+    "subtest": "http: allowed in object",
+    "reason": "HTML doesn't navigate an object's content navigable for about:blank (#the-object-element), and the initial about:blank page fires no load event at its container (#completely-finish-loading)."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-object-element/object-allowed-schemas.sub.window.js",
+    "subtest": "javascript: scheme not allowed in object",
+    "reason": "HTML doesn't navigate an object's content navigable for about:blank (#the-object-element), and the initial about:blank page fires no load event at its container (#completely-finish-loading)."
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins-referrerpolicy-unsupported-elements.html",
+    "subtest": "<object> with referrerpolicy='no-referrer' ancestorOrigins must strictly equal [window.origin]",
+    "reason": "HTML doesn't navigate an object's content navigable for about:blank (#the-object-element), and the initial about:blank page fires no load event at its container (#completely-finish-loading)."
+  },
+  {
+    "test": "content-security-policy/object-src/object-src-no-url-blocked.html",
+    "subtest": "Should block the object and fire a spv",
+    "reason": "HTML starts no request for an object without a data attribute or an embed without a src attribute (#the-object-element and #the-embed-element), so Content Security Policy has nothing to block."
+  },
+  {
+    "test": "content-security-policy/object-src/object-src-no-url-embed-blocked.html",
+    "subtest": "Should block the embed and fire a spv",
+    "reason": "HTML starts no request for an object without a data attribute or an embed without a src attribute (#the-object-element and #the-embed-element), so Content Security Policy has nothing to block."
+  },
+  {
+    "test": "content-security-policy/object-src/object-src-no-url-empty-source-list-blocked.html",
+    "subtest": "Empty object-src source list should block the object and fire a spv",
+    "reason": "HTML starts no request for an object without a data attribute or an embed without a src attribute (#the-object-element and #the-embed-element), so Content Security Policy has nothing to block."
+  },
+  {
+    "test": "content-security-policy/object-src/object-src-no-url-empty-source-list-embed-blocked.html",
+    "subtest": "Empty object-src source list should block the embed and fire a spv",
+    "reason": "HTML starts no request for an object without a data attribute or an embed without a src attribute (#the-object-element and #the-embed-element), so Content Security Policy has nothing to block."
+  },
+  {
+    "test": "content-security-policy/reporting/report-multiple-violations-02.html",
+    "subtest": "Test number of sent reports.",
+    "reason": "CSP reports each violation (#report-violation) and has no step that drops one that equals an earlier one."
+  },
+  {
+    "test": "content-security-policy/reporting/report-only-cross-origin-frame.sub.html",
+    "subtest": "The securitypolicyviolation is triggered.",
+    "reason": "CSP's blocked URI is the URL without its fragment, username and password (#strip-url-for-use-in-reports), also for a URL of another origin."
+  },
+  {
+    "test": "content-security-policy/reporting/report-original-url-on-mixed-content-frame.https.sub.html",
+    "subtest": "Violation report status OK.",
+    "reason": "Mixed Content made the block-all-mixed-content directive obsolete (#strict-checking), so CSP has no directive of that name that could report a frame."
+  },
+  {
+    "test": "content-security-policy/reporting-api/reporting-api-works-on-frame-ancestors.https.sub.html",
+    "subtest": "Violation report status OK.",
+    "reason": "The Reporting API takes endpoints from the Reporting-Endpoints header (#header). The test's page sends only the older Report-To header."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/abort-document-load.html",
+    "subtest": "Aborting a Document load",
+    "reason": "The second page's parser has stopped when the page calls stop(), so it has no active parser to abort (#abort-a-document), and only that step would set its readiness to complete."
+  },
+  {
+    "test": "fetch/http-cache/pragma-no-cache-with-cache-control.html",
+    "subtest": "Response with Cache-Control: max-age=2592000, public and Pragma: no-cache should not be cached",
+    "reason": "RFC 9111 (§5.4) deprecates Pragma, which has no meaning in a response, so the response's max-age makes it reusable."
+  },
+  {
+    "test": "fetch/http-cache/post-patch.any.js",
+    "subtest": "HTTP cache uses content after PATCH request with response containing Content-Location and cache-allowing header",
+    "reason": "The stored response has the body abc that the test's first request asked for. RFC 9110 (§9.3.3) makes it answer the later GET, but the test expects the server's default body."
+  },
+  {
+    "test": "fetch/http-cache/post-patch.any.js",
+    "subtest": "HTTP cache uses content after POST request with response containing Content-Location and cache-allowing header",
+    "reason": "The stored response has the body abc that the test's first request asked for. RFC 9110 (§9.3.3) makes it answer the later GET, but the test expects the server's default body."
+  },
+  {
+    "test": "fetch/http-cache/partial.any.js",
+    "subtest": "HTTP cache stores partial content and reuses it",
+    "reason": "RFC 9111 (§3.3) leaves it to a cache whether it stores a partial response, and this one stores none. In all but the last of these cases the Content-Range also doesn't fit the body's length."
+  },
+  {
+    "test": "fetch/http-cache/partial.any.js",
+    "subtest": "HTTP cache stores partial response and serves smaller ranges from it (byte-range-spec)",
+    "reason": "RFC 9111 (§3.3) leaves it to a cache whether it stores a partial response, and this one stores none. In all but the last of these cases the Content-Range also doesn't fit the body's length."
+  },
+  {
+    "test": "fetch/http-cache/partial.any.js",
+    "subtest": "HTTP cache stores partial response and serves smaller ranges from it (absent last-byte-pos)",
+    "reason": "RFC 9111 (§3.3) leaves it to a cache whether it stores a partial response, and this one stores none. In all but the last of these cases the Content-Range also doesn't fit the body's length."
+  },
+  {
+    "test": "fetch/http-cache/partial.any.js",
+    "subtest": "HTTP cache stores partial response and serves smaller ranges from it (suffix-byte-range-spec)",
+    "reason": "RFC 9111 (§3.3) leaves it to a cache whether it stores a partial response, and this one stores none. In all but the last of these cases the Content-Range also doesn't fit the body's length."
+  },
+  {
+    "test": "fetch/http-cache/partial.any.js",
+    "subtest": "HTTP cache stores partial content and completes it",
+    "reason": "RFC 9111 (§3.3) leaves it to a cache whether it stores a partial response, and this one stores none. In all but the last of these cases the Content-Range also doesn't fit the body's length."
+  },
+  {
+    "test": "service-workers/service-worker/fetch-event.https.html",
+    "subtest": "Service Worker responds to fetch event with an existing client id",
+    "reason": "Service Workers give a fetch event the id of its request's client (#on-fetch-request-algorithm), and HTML makes the page that navigates a frame the client of the navigation's request."
+  },
+  {
+    "test": "navigation-timing/redirect-tao.html",
+    "subtest": "Hidden when the redirect opts in to the main frame origin but not the destination origin",
+    "reason": "Fetch computes the redirect taint from the request's own origin and the URLs of its list, and these redirects never leave that origin, so HTML shows the count."
+  },
+  {
+    "test": "resource-timing/content-type-failed-subframe.html",
+    "subtest": "Cross-origin 404 null-typed object with Timing-Allow-Origin masks contentType",
+    "reason": "Fetch hides the status and type of a navigation only where its redirect taint isn't same-origin, and one URL without a redirect never taints."
+  },
+  {
+    "test": "resource-timing/content-type-failed-subframe.html",
+    "subtest": "Cross-origin 404 frame-typed object with Timing-Allow-Origin masks contentType",
+    "reason": "Fetch hides the status and type of a navigation only where its redirect taint isn't same-origin, and one URL without a redirect never taints."
+  },
+  {
+    "test": "resource-timing/content-type-failed-subframe.html",
+    "subtest": "Cross-origin 204 iframe with Timing-Allow-Origin masks contentType",
+    "reason": "Fetch hides the status and type of a navigation only where its redirect taint isn't same-origin, and one URL without a redirect never taints."
+  },
+  {
+    "test": "resource-timing/render-blocking-status-link.html",
+    "subtest": "Validate render blocking status of link resources in PerformanceResourceTiming",
+    "reason": "Fetch copies the preload request's render-blocking flag, which is false, and HTML lets no element block rendering once the document has a body, which the sheets that innerHTML and appendChild add there come after."
+  },
+  {
+    "test": "resource-timing/render-blocking-status-script.html",
+    "subtest": "Validate render blocking status of script resources in PerformanceResourceTiming",
+    "reason": "HTML lets no element block rendering once the document has a body, and the script that adds these scripts to the head runs in the body."
+  },
+  {
+    "test": "resource-timing/initiator-type/link.html",
+    "subtest": "The initiator type for <link manifest> must be 'link'",
+    "reason": "HTML leaves it to the user agent when to fetch a manifest, and this host never installs one."
+  },
+  {
+    "test": "referrer-policy/generic/inheritance/popup-inheritance-form-submission.html",
+    "subtest": "A new frame's document.referrer is correct even if its initiator frame is gone",
+    "reason": "HTML runs the rest of a navigation in parallel and then queues a task, so a timer of 0 ms that the same task sets may run first."
+  },
+  {
+    "test": "push-api/window-pushManager.https.any.window-module.html",
+    "subtest": "Using window.pushManager when there is a service worker with scope NOT equal to /",
+    "reason": "Push API §subscribe() step for a registration without an active worker: it rejects with InvalidStateError. The test waits for navigator.serviceWorker.ready, which an earlier registration has settled."
+  },
+  {
+    "test": "background-fetch/get.https.window.js",
+    "subtest": "Getting non-existing registrations yields `undefined`",
+    "reason": "Background Fetch §BackgroundFetchManager.get(): an empty id is an id without a background fetch, which gives undefined."
+  },
+  {
+    "test": "background-fetch/mixed-content-and-allowed-schemes.https.window.js",
+    "subtest": "data: fetch should reject",
+    "reason": "Background Fetch §BackgroundFetchManager.fetch(): no step refuses a request by its scheme, and Fetch gives an answer for a data URL."
+  },
+  {
+    "test": "background-fetch/fetch.https.window.js",
+    "subtest": "Requests with PUT method require CORS Preflight and succeed.",
+    "reason": "The tests' server has no route for a PUT, POST or OPTIONS of a file and answers with 404, so the preflight fails."
+  },
+  {
+    "test": "background-fetch/fetch.https.window.js",
+    "subtest": "Requests with text/json content type require CORS Preflight and succeed.",
+    "reason": "The tests' server has no route for a PUT, POST or OPTIONS of a file and answers with 404, so the preflight fails."
+  },
+  {
+    "test": "content-index/content-index.https.window.js",
+    "subtest": "index.add parameters are validated.",
+    "reason": "Content Index §ContentIndex.add(): a registration whose active worker has no fetch event listener rejects with a TypeError, and the tests' worker is empty."
+  },
+  {
+    "test": "content-index/content-index.https.window.js",
+    "subtest": "index.getAll returns the same objects provided.",
+    "reason": "Content Index §ContentIndex.add(): a registration whose active worker has no fetch event listener rejects with a TypeError, and the tests' worker is empty."
+  },
+  {
+    "test": "content-index/content-index.https.window.js",
+    "subtest": "index.add with same ID overwrites existing entry.",
+    "reason": "Content Index §ContentIndex.add(): a registration whose active worker has no fetch event listener rejects with a TypeError, and the tests' worker is empty."
+  },
+  {
+    "test": "content-index/content-index.https.window.js",
+    "subtest": "index.delete removes entry.",
+    "reason": "Content Index §ContentIndex.add(): a registration whose active worker has no fetch event listener rejects with a TypeError, and the tests' worker is empty."
+  },
+  {
+    "test": "mediasession/mediametadata.html",
+    "subtest": "Test that MediaMetadata.chapterInfo is Frozen",
+    "reason": "Media Session §MediaMetadata: chapterInfo is a frozen array, but the platform objects in it aren't frozen."
+  },
+  {
+    "test": "media-capabilities/decodingInfo.any.js",
+    "subtest": "Test that decodingInfo rejects if the audio configuration contentType is not a valid MIME type string",
+    "reason": "MIME Sniffing §parse a MIME type: audio/mpeg; is a valid MIME type string."
+  },
+  {
+    "test": "clipboard-apis/clipboard-item.https.html",
+    "subtest": "getType(DOMString web custom format type) converts DOMString to Blob",
+    "reason": "Clipboard API §ClipboardItem: a blob of a web custom format has the MIME type without the prefix, and supports() takes a suffix that parses as a MIME type."
+  },
+  {
+    "test": "clipboard-apis/clipboard-item.https.html",
+    "subtest": "supports(web foo/bar;foo=1) returns false",
+    "reason": "Clipboard API §ClipboardItem: a blob of a web custom format has the MIME type without the prefix, and supports() takes a suffix that parses as a MIME type."
+  },
+  {
+    "test": "resource-timing/SO-XO-SO-redirect-chain-tao.https.html",
+    "subtest": "Verify that cross origin resources' timings are not exposed when same-origin=>cross-origin=>same-origin redirects have `Timing-Allow-Origin:` headers only on some of the responses.",
+    "reason": "Fetch §TAO check: a navigation's response of the request's own origin passes, and the earlier responses have the header."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Setup",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: title",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: dir",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: lang",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: body",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: tag",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: icon",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: requireInteraction",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: silent",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: data",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "new Notification(): Attribute exists with expected value: actions",
+    "reason": "Notifications §Notification(): the constructor throws a TypeError for options with actions."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Setup",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: title",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: dir",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: lang",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: body",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: tag",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: icon",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: requireInteraction",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: silent",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: data",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "notificationclose: Attribute exists with expected value: actions",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
+  },
+  {
+    "test": "notifications/instance.https.window.js",
+    "subtest": "Service worker test setup",
+    "reason": "Notifications §closing steps: notificationclose follows only a close by the end user, and the test closes from a script."
   }
 ]
