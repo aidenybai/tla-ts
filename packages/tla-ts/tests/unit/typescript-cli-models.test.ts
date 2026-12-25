@@ -1167,7 +1167,7 @@ ${Array.from(
         const directory = copyFixtures("passing");
         writeFileSync(
           join(directory, "model.ts"),
-          "const calls: number[] = [];\nexport const isFirst = async () => calls.push(0) < 2;\n",
+          "const make = () => {\n  let count = 0;\n  return { next: () => (count = Math.min(count + 1, 2)) };\n};\nconst counter = make();\nexport const isFirst = async () => counter.next() < 2;\n",
         );
         const result = runMode(directory, mode);
         expect(result.stdout).toContain(
