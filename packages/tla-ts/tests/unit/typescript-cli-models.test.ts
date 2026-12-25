@@ -1191,8 +1191,9 @@ ${Array.from(
       );
       const result = runCli(directory, ["model.ts"]);
       expect(result.status).toBe(10);
-      expect(result.stdout).toContain("read throws: TypeError");
       expect(result.stdout).toContain(STOP);
+      expect(result.stdout).toContain("read throws: TypeError");
+      expect(result.stdout).toContain('the second argument was:\n"TypeError: ');
     });
   });
 
