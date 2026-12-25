@@ -4,7 +4,8 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 
 ## tla-ts rules
 
-- Match TLC's semantics. When behavior is unclear, run the spec through TLC and compare.
+- Match TLC's semantics. When behavior is unclear, run the spec through TLC and compare. `pnpm --filter @tla-ts/conformance compare <spec or folder> [TLC options]` runs both on your current `src` and caches TLC's output.
+- In a script, run TLC with `java -Djava.io.tmpdir=<folder> @<repo>/packages/conformance/.oracles/tlc.args tlc2.TLC`, and delete the folder when the script ends. TLC leaves a directory there on every run. The file sets a 1 GB heap and only the C1 compiler, so add `-Xmx4g -XX:TieredStopAtLevel=4` after it for a model with a million states or more.
 - Match SANY and tlapm the same way. Read the reference source at the commit the port tracks, and compare output byte for byte.
 - Never copy a reference bug. Where the reference gives a wrong answer, crashes or hangs, keep tla-ts correct, add a one-line `// Deviation from <tool>: …` comment and a test, and list the deviation in the PR. Any other difference from the reference is a bug to fix.
 - Never port unsound reference behavior, such as tlapm's equality of sets that checks only the first inclusion.
@@ -17,15 +18,27 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 
 ## Verifying changes
 
-Run `pnpm check`, `pnpm typecheck`, and `pnpm test` before you finish.
+Run the test files your change affects, then push. CI runs `pnpm check`, `pnpm typecheck`, `pnpm lint:changed` and every test on each pull request. Fix every issue it reports before you finish. Run one of these locally only to reproduce a failure.
 
-Run `pnpm lint:changed` every time before you push, and fix every issue it reports. It lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
+`pnpm lint:changed` lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
 
 ## Branch names
 
 Use a short branch name of at most three words, separated by hyphens. Do not use slashes or type prefixes such as `feat/` or `fix/`.
 
 Examples: `parse-operators`, `fix-set-equality`, `cleanup-tests`.
+
+## Worktrees
+
+Leave the conformance suite out of a new worktree. Its 63,000 files take 260 MB of the 360 MB that a full checkout writes, and only the scripts and tests of `packages/conformance` read them.
+
+```sh
+git worktree add --no-checkout -b NAME ../tla-ts-NAME origin/main
+git -C ../tla-ts-NAME sparse-checkout set --no-cone '/*' '!/packages/conformance/test/'
+git -C ../tla-ts-NAME checkout
+```
+
+Run `git sparse-checkout disable` in the worktree before you run the suite or that package's tests, which otherwise fail with `ENOENT`. After your PR merges, remove your worktree with `git worktree remove`.
 
 ## Commits and PR titles
 
@@ -38,6 +51,12 @@ Examples: `feat(parser): parse LET and IN`, `fix(evaluator): compare records by 
 Keep each commit and PR to one concern. Never merge with failing CI, and merge only when asked.
 
 Follow the writing rules below for PR descriptions.
+
+## Long commands
+
+- Run a command that takes over a minute in the background, and do other work until its completion notice arrives.
+- Do not wait for your own background command with `sleep`, an `until` loop or repeated reads of its log. The notice arrives without them.
+- Wait in a loop only for something that sends no notice, such as another session's job. Give the loop an exit condition. Never use a bare `sleep`.
 
 ## Writing
 
