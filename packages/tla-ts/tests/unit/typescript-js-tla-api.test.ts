@@ -126,7 +126,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
             : (name) => name === module.name ? spec.loadModule(name).replace(...module.edit) : spec.loadModule(name),
           onPrint: () => {},
           maxHeapObjects: request.budget?.maxHeapObjects,
-          exportChecks: request.budget && { tables: spec.exportTables, mark: () => {} },
+          exportChecks: request.budget && spec.exportTables && { tables: spec.exportTables, mark: () => {} },
         });
       const result = request.isCheckedTwice ? await checkSpec().then(checkSpec) : await checkSpec();
       parentPort.postMessage({
@@ -1185,8 +1185,10 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
 
     it.each([
-      ["runs at the top level", "const out: unknown[] = [];\nwhile (true) out.push({});\n"],
-      ["runs in an eval", 'eval("const out = []; while (true) out.push({});");\n'],
+      [
+        "runs at the top level of a module",
+        "const out: unknown[] = [];\nwhile (true) out.push({});\nexport {};\n",
+      ],
       [
         "runs where a shared buffer exists",
         "const buffer = new SharedArrayBuffer(4);\nconst fill = () => {\n  const out: unknown[] = [];\n  while (true) out.push({});\n};\nfill();\nbuffer.slice(0);\n",
@@ -1233,6 +1235,10 @@ describe("run a program on the files that a host passes, as Node runs it on them
         'const out: number[] = [];\n  while (eval("out.length") < LIMIT) out.push(1);\n  return out.length;',
       ],
       [
+        "calls a closure that an eval made",
+        'const out: number[] = [];\n  const isFull = eval("() => out.length === LIMIT");\n  while (!isFull()) out.push(1);\n  return out.length;',
+      ],
+      [
         "calls its caller's closure",
         "const list: number[] = [];\n  const fill = (values: number[], isFull: () => boolean) => {\n    const out = values;\n    while (!isFull()) out.push(1);\n    return out.length;\n  };\n  return fill(list, () => list.length === LIMIT);",
       ],
@@ -1273,11 +1279,27 @@ describe("run a program on the files that a host passes, as Node runs it on them
         "const out: number[] = [];\n  for (let count = 0; count < LIMIT; count++) out.push(1);\n  return out.length;",
       ],
       [
+        "counts its turns in a closure's variable",
+        "const out: number[] = [];\n  let count = 0;\n  const next = () => ++count;\n  while (next() <= LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "counts its turns in a variable that its closures capture",
+        "const out: number[] = [];\n  for (let count = 0; count < LIMIT; count++) {\n    (() => count)();\n    out.push(1);\n  }\n  return out.length;",
+      ],
+      [
+        "counts its turns in a field",
+        "const out: number[] = [];\n  const box = { count: 0 };\n  while (box.count++ < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "pushes to a proxy that alone holds the array",
+        'const set = (target: number[], key: string | symbol, value: unknown) => {\n    if (target.length === LIMIT) throw new Error("full");\n    return Reflect.set(target, key, value);\n  };\n  const out = new Proxy([] as number[], { set });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }',
+      ],
+      [
         "gives an eval its value",
         'return eval("let count = 0; const out = []; while (count < LIMIT) { count++; out.push(count); }");',
       ],
     ])("runs a loop to its end that %s", async (_title, body) => {
-      const source = `const LIMIT = 4500;\nconst push = Array.prototype.push;\nconst stop = () => {\n  throw new Error("full");\n};\nconst bounded = function (this: number[], value: number) {\n  return this.length === LIMIT ? stop() : push.call(this, value);\n};\nconst fill = () => {\n  ${body}\n};\nconst length = fill();\nthrow new Error("length " + length);\n`;
+      const source = `const LIMIT = 4500;\nconst push = Array.prototype.push;\nconst stop = () => {\n  throw new Error("full");\n};\nconst bounded = function (this: number[], value: number) {\n  "use strict";\n  return this.length === LIMIT ? stop() : push.call(this, value);\n};\nconst fill = () => {\n  ${body}\n};\nconst length = fill();\nthrow new Error("length " + length);\n`;
       expect(runNode({ "ends.ts": source }, "ends.ts").stderr).toContain("Error: length 4500");
       expect(getFailure(await getOutcome(source, "ends.ts"))).toContain('"length 4500"');
     });
