@@ -4056,7 +4056,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             expression: test.collection,
             index,
             kind: isArray ? "array" : isMap ? "map" : "set",
-          },
+          } satisfies TestedCollection,
           untried: getUntried(),
         },
       ];
