@@ -870,7 +870,7 @@ CssResolved(s, cx, target, given, got) ==
       \* A length is a box's size where nothing limits it, stretches it or adds up to more.
       isKept == ~isItem /\ display \notin TableParts \cup {N("table"), N("inline-table")} /\ Limit(N("min-")) \in {N("auto"), N("0px")} /\ Limit(N("max-")) = N("none")
       isImage == target.pseudo = <<>> /\ (IF target.pseudo = <<>> THEN WebIsHtml(s, target.node, {N("img")}) ELSE FALSE)
-      isReplaced == target.pseudo = <<>> /\ (IF isImage THEN ImageNatural(s, target.node) # Absent ELSE IF target.pseudo = <<>> THEN WebIsHtml(s, target.node, LayoutEmbedded) ELSE FALSE)
+      isReplaced == target.pseudo = <<>> /\ (IF isImage THEN ImageNatural(s, target.node) # Absent ELSE IF target.pseudo = <<>> THEN WebIsHtml(s, target.node, LayoutEmbedded) /\ ~EmbedIsPlain(s, target.node) ELSE FALSE)
       isPlain == (isFixed /\ (~isSize \/ isKept)) \/ (isInset /\ position = N("static")) \/ (isSize /\ display = N("inline") /\ ~isReplaced)
       isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ (isItem \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))
       box == IF name = N("transform") /\ text # N("none") /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> THEN got.own ELSE <<>>

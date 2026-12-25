@@ -90,14 +90,14 @@ WebMoveFocus(s, to) ==
       blurred == FocusBlurred(cleared, old, FocusOuter(new))
       quiet == WebFold(LAMBDA acc, entry : IF entry.node = Null THEN acc ELSE SetWebPageAt(acc, entry.id, [focused |-> entry.node]), cleared, new)
   IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN quiet
-     ELSE IF FocusNow(blurred, top) # SubSeq(was, Len(old) + 1, Len(was)) \/ WebPageAt(blurred, id).isClosed THEN blurred ELSE FocusGained(blurred, new, top, FocusOuter(old))
+     ELSE IF FocusNow(blurred, top) # SubSeq(was, Len(old) + 1, Len(was)) \/ WebPageAt(blurred, id).isClosed THEN blurred ELSE ClipSeen(FocusGained(blurred, new, top, FocusOuter(old)))
 \* Gives the system focus to a window, or to none for 0.
 FocusFront(s, top) ==
   LET front == WebState(s).front
       left == IF front = 0 THEN s ELSE IF WebPageAt(s, front).isClosed THEN s ELSE FocusBlurred(s, FocusNow(s, front), Null)
       turn == WebNextId(left)
       moved == IF top = 0 THEN SetWebState(left, [front |-> 0]) ELSE SetWebPageAt(SetWebState(turn.s, [front |-> top]), top, [focusedAt |-> turn.v])
-  IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE FocusGained(moved, FocusNow(moved, top), top, Null)
+  IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE ClipSeen(FocusGained(moved, FocusNow(moved, top), top, Null))
 \* The window that comes to the front as one closes: its opener's, or the last one that is open.
 FocusBehind(s, gone) ==
   LET opener == WebPageAt(s, gone).opener

@@ -9,13 +9,14 @@ StorageTop(s, id) == LET container == WebPageAt(s, id).container IN IF container
 \* What sets the storage of the current page apart from that of its origin's other pages, as browsers do for a page inside one of
 \* another site: the top page's site after a space, or nothing (https://privacycg.github.io/storage-partitioning).
 StoragePartition(s) ==
-  LET page == WebPage(s)
-      top == WebOriginUrl(EnterRealm(s, StorageTop(s, s.realmId)))
-      labels == WebSplitOn(WebUrlPart(top.host), 46)
-      site == JoinUnits(SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels)), <<46>>)
-  IN CASE page.worker # Absent -> page.worker.partition
-       [] page.container = Null \/ StorageIsNear(s, s.realmId) -> <<>>
-       [] OTHER -> <<32>> \o top.scheme \o <<58>> \o site
+  LET page == WebPage(s) IN
+  CASE page.worker # Absent -> page.worker.partition
+    [] page.container = Null \/ StorageIsNear(s, s.realmId) -> <<>>
+    [] OTHER -> <<32>> \o StorageSite(WebOriginUrl(EnterRealm(s, StorageTop(s, s.realmId))))
+\* The site of an origin (HTML §7.1.1), as code units.
+StorageSite(origin) ==
+  LET labels == WebSplitOn(WebUrlPart(origin.host), 46) IN
+  IF origin.scheme = N("opaque") THEN WebWriteUrl(origin) ELSE origin.scheme \o <<58>> \o JoinUnits(SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels)), <<46>>)
 StorageIsNear(s, id) ==
   LET container == WebPageAt(s, id).container IN
   IF container = Null THEN TRUE ELSE LET parent == WebPageOfNode(s, container) IN WebSameSite(WebOriginUrl(s), WebOriginUrl(EnterRealm(s, parent))) /\ StorageIsNear(s, parent)
@@ -138,7 +139,7 @@ BeaconPlan(s, url, list, body) ==
   [urls |-> <<url>>, method |-> N("POST"), list |-> list, body |-> body, hasSource |-> TRUE, mode |-> N("no-cors"), credentials |-> N("include"),
    cache |-> N("default"), redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> TRUE, origin |-> WebOriginUrl(s),
    taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
-BeaconLater(s, plan, initiator) == WebAddTimer(s, NumFromInt(0), [kind |-> "beacon", plan |-> plan, start |-> WebNowNumber(s), initiator |-> initiator]).s
+BeaconLater(s, plan, initiator) == WebAddTimer(s, NumFromInt(0), [kind |-> "beacon", plan |-> plan, start |-> WebState(s).time, initiator |-> initiator]).s
 \* What a followed link tells the addresses in its ping attribute (HTML §4.6.6).
 BeaconPing(s, link, target) ==
   LET doc == O(s, link).slots.doc
@@ -153,4 +154,4 @@ BeaconPing(s, link, target) ==
   IN WebFold(Told, s, WebSplit(WebAttrOf(s, link, N("ping")), 1, 1, <<>>))
 BeaconRun(s, task) ==
   LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan) IN
-  PerfFetch(got.s, [kind |-> "fetchGot", r |-> got.r, size |-> 0, start |-> task.start, url |-> task.plan.urls[1], initiator |-> task.initiator])
+  ScriptTimed([s |-> got.s, r |-> IF got.r.kind = "error" THEN Absent ELSE got.r, ready |-> WebState(s).time + WebState(got.s).netDelay], task.plan.urls[1], task.initiator, task.start, FALSE).s

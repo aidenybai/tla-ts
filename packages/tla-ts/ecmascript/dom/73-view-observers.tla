@@ -7,6 +7,8 @@ ViewIsFrame(page) == IF page.worker # Absent \/ page.isClosed THEN FALSE ELSE pa
 ViewSizeAt(s, id) == LET size == CssViewOf(s, WebPageAt(s, id).document) IN <<size[1], size[2]>>
 \* Notes the size of each viewport that has none yet.
 ViewNote(s) == WebFold(LAMBDA acc, id : IF WebPageAt(acc, id).viewed = Absent THEN SetWebPageAt(acc, id, [viewed |-> ViewSizeAt(acc, id)]) ELSE acc, s, ViewFramePages(s))
+\* Whether a viewport has got another size since its page heard of one, as a callback of a frame may change it.
+ViewIsUntold(s) == \E id \in Range(ViewFramePages(s)) : WebPageAt(s, id).viewed \notin {Absent, ViewSizeAt(s, id)}
 \* The resize steps (CSSOM View §13.1) of every page, and then the media queries (§4.2).
 ViewResized(s) ==
   LET Resize(acc, id) ==
@@ -15,7 +17,8 @@ ViewResized(s) ==
             noted == SetWebPageAt(acc, id, [viewed |-> size])
             told == WebFire(noted, WebWindowAt(noted, id), N("resize")).s
             visual == WebSlotOr(told, WebPageAt(told, id).document, "visualViewport", Null)
-        IN IF old = size THEN acc ELSE IF old = Absent THEN noted ELSE IF visual = Null THEN told ELSE WebFire(told, visual, N("resize")).s
+            seen == IF visual = Null THEN told ELSE WebFire(told, visual, N("resize")).s
+        IN IF old = size THEN acc ELSE IF old = Absent THEN noted ELSE WebInPage(seen, id, LAMBDA t : [s |-> ImagesReact(t, WebPage(t).document)]).s
       Ask(acc, list) ==
         LET slots == O(acc, list).slots
             now == CssMediaMetIn(slots.queries, CssViewOf(acc, slots.doc))

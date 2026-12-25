@@ -10,7 +10,10 @@ MediaStart ==
 MediaNames == {N("video"), N("audio")}
 MediaIs(s, node) == WebIsHtml(s, node, MediaNames)
 MediaOf(s, element) == WebSlotOr(s, element, "media", MediaStart)
-MediaPut(s, element, fields) == SetSlots(SetWebState(s, [hasMedia |-> TRUE]), element, [media |-> fields @@ MediaOf(s, element)])
+MediaPut(s, element, fields) ==
+  LET s1 == SetSlots(SetWebState(s, [hasMedia |-> TRUE]), element, [media |-> fields @@ MediaOf(s, element)])
+      isHeard == SoundIsHeard(s1, element)
+  IN IF isHeard = SoundIsHeard(s, element) THEN ShotChanged(s1, element) ELSE ShotChanged(SoundChanged(s1, WebPageOfNode(s1, element), isHeard), element)
 MediaTask(s, element, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "media", element |-> element] @@ task).s
 MediaFire(s, element, type) == MediaTask(s, element, [step |-> "fire", target |-> element, type |-> type])
 \* Runs steps in the page of an element's document, or in the current one if it has none.
@@ -312,7 +315,7 @@ MediaRunJob(s, job) ==
   MediaIn(s, job.element, LAMBDA t :
     LET element == job.element IN
     CASE job.step = "track" -> TrackBegin(t, element)
-      [] job.step = "gone" -> IF WebIsConnected(t, element) THEN t ELSE MediaPause(t, element)
+      [] job.step = "gone" -> IF WebIsConnected(t, element) \/ WebFlag(t, element, "isInPip") THEN t ELSE MediaPause(t, element)
       [] MediaOf(t, element).run # job.run -> t
       [] job.step = "select" -> MediaSelected(t, element)
       [] job.step = "next" -> MediaNext(t, element)
@@ -323,6 +326,8 @@ MediaAttrChanged(s, element, local, value) ==
   CASE WebIsHtml(s, element, {N("track")}) -> TrackAttrChanged(s, element, local, value)
     [] ~MediaIs(s, element) -> s
     [] local = N("src") /\ value # Null -> MediaIn(s, element, LAMBDA t : MediaLoad(t, element))
+    [] local = N("disablepictureinpicture") /\ value # Null -> PipLeave(s, element)
+    [] local = N("disableremoteplayback") /\ value # Null -> RemoteForgotten(s, element)
     [] local = N("poster") /\ WebIs(s, element, "HTMLVideoElement") -> MediaIn(s, element, LAMBDA t : MediaPoster(t, element))
     [] local = N("loading") -> MediaIn(s, element, LAMBDA t : IF MediaIsLazy(t, element) THEN t ELSE MediaSeen(t, element))
     [] local \in {N("preload"), N("autoplay")} /\ MediaOf(s, element).resume # Absent ->

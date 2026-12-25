@@ -78,13 +78,14 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       isMoved == CspIsGated(s) /\ CspUpgraded(s, query) # query
       resource == IF ~isPlain \/ file = Absent \/ isMoved \/ WebIsServed(s) THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
       policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
-      s1 == SetSlots(IF policed.isBlocked THEN policed.s ELSE PerfFile(policed.s, url.url, resource, N("script"), WebIsRenderBlocking(s, element, isParserInserted /\ ~isAsync /\ ~WebHasAttr(s, element, N("defer")))), element, [isExternal |-> TRUE])
+      isBlocking == WebIsRenderBlocking(s, element, isParserInserted /\ ~isAsync /\ ~WebHasAttr(s, element, N("defer")))
+      s1 == SetSlots(IF policed.isBlocked THEN policed.s ELSE IF isParserInserted THEN PerfFile(policed.s, url.url, resource, N("script"), isBlocking, isShared) ELSE PerfFileLater(policed.s, url.url, resource, isBlocking, isShared), element, [isExternal |-> TRUE])
       allowed == FetchGet(resource.list, N("access-control-allow-origin"))
       isRefused == isFar /\ isShared /\ (IF allowed = Absent THEN TRUE ELSE allowed # <<42>> /\ allowed # WebWriteOrigin(WebOriginUrl(s)))
       script == [url |-> WebWriteUrl(url.url), base |-> Absent, isMuted |-> isFar /\ ~isShared, credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
       code == [kind |-> "classic", at |-> resource.code, text |-> resource.text, script |-> script]
       now == WebState(s).time
-      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("script"), now, WebIsRenderBlocking(s, element, isParserInserted /\ ~isAsync /\ ~WebHasAttr(s, element, N("defer"))))
+      got == ScriptTimed([isLater |-> ~isParserInserted] @@ ScriptGet(s, url.url, asked, now), url.url, N("script"), now, isBlocking)
       s2 == SetSlots(got.s, element, [isExternal |-> TRUE])
       mime == FetchMime(got.r.list)
       sentLabel == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))
@@ -164,7 +165,8 @@ WebLoadStyleIn(s, element) ==
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
       isSheet == N("stylesheet") \in rels
-      resource == IF CspIsGated(s) \/ WebIsServed(s) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
+      given == IF CspIsGated(s) \/ WebIsServed(s) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
+      resource == IF given = Absent THEN Absent ELSE IF NetHasDirective(given.list, N("max-age")) THEN Absent ELSE given
       isPreload == N("preload") \in rels /\ WebLower(WebAttrOr(s, element, N("as"), <<>>)) \in WebPreloads
       isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE isPreload \/ N("prefetch") \in rels
       Loaded == IF resource.status # 200 \/ (isSheet /\ resource.type # N("text/css")) THEN N("error") ELSE N("load")
@@ -178,7 +180,7 @@ WebLoadStyleIn(s, element) ==
        [] ~isWanted -> s
        [] ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> SheetLoad(s, element, url.url, isSheet)
-       [] OTHER -> WebQueueFire(PerfFile(s, url.url, resource, N("link"), WebFlag(s, element, "isBlocking")), element, Loaded)
+       [] OTHER -> WebQueueFire(PerfFile(s, url.url, resource, N("link"), WebFlag(s, element, "isBlocking"), WebHasAttr(s, element, N("crossorigin"))), element, Loaded)
 \* Loads an element's sheet again after a change to what it is made of.
 WebLinkAttributes == {N("rel"), N("href"), N("type"), N("disabled"), N("as"), N("crossorigin")}
 WebLinkChanged(s, element, local, value) ==
@@ -200,13 +202,13 @@ WebFinishParsing(s) ==
   IN IF deferred # <<>> THEN WebAddTimer(s1, NumFromInt(Head(deferred).ready - WebState(s1).time), [kind |-> "deferred"]).s
      ELSE WebAddTimer(s2, NumFromInt(0), [kind |-> "load", run |-> run.v]).s
 WebContentLoaded(s) ==
-  LET s1 == PerfStep(WebFireWith(PerfStep(s, "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd") IN IF WebState(s1).serving = Absent THEN SetWebPage(s1, [served |-> [WebPage(s1).served EXCEPT !.isOpen = TRUE]]) ELSE WebServeParsed(s1)
+  LET s1 == PerfStep(WebFireWith(PerfStep(WebClockTick(s), "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd") IN IF WebState(s1).serving = Absent THEN SetWebPage(s1, [served |-> [WebPage(s1).served EXCEPT !.isOpen = TRUE]]) ELSE WebServeParsed(s1)
 WebLoad(s) ==
   LET s1 == PerfStep(WebSetReadiness(PerfStep(ViewToFragment(MotionStyled(s, WebPage(s).document), WebPage(s).document), "complete"), WebPage(s).document, "complete"), "loadStart")
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
       loaded == PerfLoaded(WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s)
       shown == IF WebPage(loaded).isShowing THEN loaded ELSE NavPageEvent(SetWebPage(loaded, [isShowing |-> TRUE]), N("pageshow"))
-      done == SetWebPage(shown, [isLoaded |-> TRUE])
+      done == RefreshLoaded(SetWebPage(shown, [isLoaded |-> TRUE]))
       container == WebPage(done).container
   IN IF WebPage(loaded).isClosed THEN loaded ELSE IF container = Null THEN done ELSE WebFrameLoaded(done, container)
 \* Parses a page from a source of its type, charset and text.
@@ -217,7 +219,7 @@ WebParsePage(s, doc, source) ==
       read == XmlEvents(source.text, <<>>)
       parser == [HtmlNewParser(s1, doc, <<>>) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]
       parsed == IF "parts" \in DOMAIN source THEN MarkupStream(s1, doc, parser, source.text, source.parts, source.end) ELSE IF isXml THEN XmlBuildPage(s1, doc, <<doc>>, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]).s
-  IN IF MarkupParser(parsed, doc) # Absent THEN parsed ELSE IF WebSlotOr(parsed, doc, "isAborted", FALSE) THEN WebSetReadiness(WebSetReadiness(parsed, doc, "interactive"), doc, "complete") ELSE WebEndParsing(parsed)
+  IN IF MarkupParser(parsed, doc) # Absent THEN parsed ELSE IF WebSlotOr(parsed, doc, "isAborted", FALSE) THEN parsed ELSE WebEndParsing(parsed)
 \* What the host gives a page. A program's own text can't name these fields, as that would change the order of the names in the start state.
 WebHosted(s, message, origin, seed, user) == SetWebState(s, [hostMessage |-> message, timeOrigin |-> origin, random |-> seed, userName |-> user])
 \* Loads a page, its URL and source, and then runs its tasks. The page fails where nothing handled
@@ -230,7 +232,8 @@ WebRunPage(s, url, markup) ==
       csp == CspSent(list, address)
       flags == CspFlags(csp)
       keyed == NavKeyed(s, 0, IF "origin" \in flags THEN NavOpaque(0) ELSE address, NetIsSafeOrigin(address) /\ NavAsksKeyed(list))
-      s1 == SetWebPage(SetSlots(keyed.s, doc, [url |-> url]), [isKeyed |-> keyed.isKeyed, csp |-> csp, endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
-      s2 == WebRunTasks(WebParsePage(UserGiven(SetWebState(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), doc, markup))
+      s1 == SetWebPage(SetSlots(keyed.s, doc, [url |-> url]), [markup |-> markup.text, isKeyed |-> keyed.isKeyed, csp |-> csp, referring |-> NetListPolicy(list, NetPolicyStart), endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
+      cookied == WebFold(LAMBDA t, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(t, address, x[2], TRUE, TRUE) ELSE t, s1, list)
+      s2 == WebRunTasks(WebParsePage(UserGiven(SetWebState(RefreshSent(IF WebIsSecure(s1) THEN cookied ELSE WebHideSecure(cookied), doc, list), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

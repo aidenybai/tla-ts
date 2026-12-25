@@ -20,9 +20,12 @@ PerfHere(s) == LET made == PerfNavigated(Window_get_performance(s, Intrinsic(s, 
 PerfNavigated(r) ==
   LET v == Val(r)
       page == WebResourceOf(WebPageUrl(r.s))
+      isTurned == WebPage(r.s).redirects > 0
+      at == NumAdd(PerfTenths(2), NumFromInt(WebPage(r.s).arrived.turned))
+      fetch == IF ~isTurned THEN PerfTenths(1) ELSE IF NumLess(at, PerfAfter(r.s, 5)) THEN at ELSE PerfTenths(2)
       entry == PerfEntry(r.s, "PerformanceNavigationTiming", WebPageUrlUnits(r.s), N("navigation"), PosZero, PosZero,
-                         [initiator |-> N("navigation"), times |-> [fetch |-> PerfTenths(1), response |-> PerfAfter(r.s, 5), end |-> PerfAfter(r.s, 8)], isShared |-> TRUE]
-                         @@ (IF WebPage(r.s).arrived # Absent THEN WebPage(r.s).arrived ELSE [size |-> IF page = Absent THEN 0 ELSE -1, status |-> 200, content |-> N("text/html"), server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))]))
+                         [initiator |-> N("navigation"), isBlocking |-> FALSE, times |-> [redirect |-> IF isTurned THEN PerfTenths(1) ELSE PosZero, turned |-> IF isTurned THEN fetch ELSE PosZero, fetch |-> fetch, response |-> PerfAfter(r.s, 5), end |-> PerfAfter(r.s, 8)], isShared |-> TRUE]
+                         @@ (IF WebPage(r.s).arrived # Absent THEN WebPage(r.s).arrived ELSE [size |-> Len(WebUtf8Encode(WebPage(r.s).markup)), status |-> 200, content |-> N("text/html"), server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))]))
       seen == PerfEntry(entry.s, "VisibilityStateEntry", N("visible"), N("visibility-state"), PosZero, PosZero, <<>>)
       s1 == SetSlots(seen.s, v, [isNavigated |-> TRUE, buffer |-> <<entry.v, seen.v>> \o Slots(r.s, v).buffer])
   IN IF Slots(r.s, v).isNavigated THEN r ELSE Ok(PerfPaint(WebFold(PerfResource, SetWebPage(s1, [resources |-> <<>>]), WebPage(s1).resources), v), v)
@@ -188,7 +191,8 @@ PerfFetched == {N("fetchStart"), N("domainLookupStart"), N("domainLookupEnd"), N
 \* The time of a part of the load since its start, or Absent for one that didn't happen.
 PerfTimingOf(s, name) ==
   LET Step(key) == IF key \in DOMAIN WebPage(s).steps THEN WebPage(s).steps[key] ELSE Absent IN
-  CASE name \in {N("responseStart"), N("responseEnd"), N("domLoading")} -> PerfLoadTime(s, "respond")
+  CASE name = N("responseEnd") /\ "received" \in DOMAIN WebPage(s).steps -> IF WebPage(s).steps["received"] = PosZero THEN Absent ELSE WebPage(s).steps["received"]
+    [] name \in {N("responseStart"), N("responseEnd"), N("domLoading")} -> PerfLoadTime(s, "respond")
     [] name \in PerfFetched -> PosZero
     [] name \in {N("redirectStart"), N("redirectEnd")} -> Step("redirect")
     [] name = N("unloadEventStart") -> Step("unloadStart")
@@ -243,6 +247,9 @@ PerformanceNavigationTiming_get_loadEventEnd(s, this) == PerfLoad(s, "loadEnd")
 PerformanceNavigationTiming_get_type(s, this) == Ok(s, CASE PerfReached(s) = "reload" -> SV("reload") [] PerfReached(s) = "traverse" -> SV("back_forward") [] OTHER -> SV("navigate"))
 PerformanceNavigationTiming_get_redirectCount(s, this) == Ok(s, IntV(WebPage(s).redirects))
 PerformanceNavigationTiming_get_criticalCHRestart(s, this) == Ok(s, IntV(0))
+\* Nothing prerenders a page here (Prerendering Revamped §4.2 and §4.4).
+PerformanceNavigationTiming_get_activationStart(s, this) == Ok(s, IntV(0))
+Document_get_prerendering(s, this) == Ok(s, False)
 PerformanceNavigationTiming_get_notRestoredReasons(s, this) == Ok(s, Null)
 PerformanceNavigationTiming_get_confidence(s, this) == IF PerfLoadTime(s, "loadEnd") = PosZero THEN Ok(s, Null) ELSE WebSame(s, this, "confidence", "PerformanceTimingConfidence", <<>>)
 PerformanceTimingConfidence_get_randomizedTriggerRate(s, this) == Ok(s, IntV(0))
@@ -251,24 +258,29 @@ PerformanceTimingConfidence_toJSON(s, this, a) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype")) IN Ok(CreateDataProperty(CreateDataProperty(o.s, Val(o), SV("randomizedTriggerRate"), IntV(0)).s, Val(o), SV("value"), SV("high")).s, Val(o))
 
 \* Resources (Resource Timing §3 and §4). A resource is [url, initiator, start, response, end, timing], whose timing is
-\* [isShared, status, size, content]; one of another origin that doesn't allow it shows only when it started and ended. The
+\* [isShared, status, size, content]; one that doesn't allow its timing shows only when it started and ended. The
 \* size of a file of the page's host is -1 until something asks for it.
 PerfFetch(s, got) ==
   LET now == WebNowNumber(s)
       timing == IF got.r.kind = "error" THEN [isShared |-> FALSE, status |-> 0, size |-> 0, content |-> <<>>, server |-> Absent] ELSE got.r.timing
-      resource == [url |-> WebWriteUrlWithout(got.url), initiator |-> got.initiator, start |-> got.start, response |-> now, timing |-> timing]
+      resource == [url |-> WebWriteUrl(got.url), initiator |-> got.initiator, start |-> got.start, response |-> now, timing |-> timing]
       rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
   IN IF ~NetIsHttp(got.url) THEN s ELSE IF rest = Absent THEN PerfResource(s, resource)
      ELSE IF "duct" \in DOMAIN rest
      THEN IF got.r.kind \in {"opaque", "opaqueredirect"} THEN DuctTell(SetSlots(s, rest.duct, [resource |-> resource, isOpaque |-> TRUE]), rest.duct, "from", [step |-> "read"]) ELSE SetSlots(s, rest.duct, [resource |-> resource])
      ELSE IF rest.end.kind = "never" THEN s ELSE WebAddTimer(s, NumFromInt(rest.end.at), [kind |-> "resource", resource |-> resource]).s
-PerfFile(s, url, file, initiator, isBlocking) ==
+PerfFile(s, url, file, initiator, isBlocking, isCors) == IF file = Absent \/ ~NetIsHttp(url) THEN s ELSE PerfResource(s, PerfOfFile(s, url, file, initiator, isBlocking, isCors))
+\* Records the file of a script that another script adds, whose response comes in a task of its own.
+PerfFileLater(s, url, file, isBlocking, isCors) ==
+  IF file = Absent \/ ~NetIsHttp(url) THEN s ELSE WebAddTimer(s, NumFromInt(0), [kind |-> "resource", resource |-> PerfOfFile(s, url, file, N("script"), isBlocking, isCors)]).s
+PerfOfFile(s, url, file, initiator, isBlocking, isCors) ==
   LET allowed == NetTokens(file.list, N("timing-allow-origin"))
       origin == WebOriginUrl(s)
-      isShared == NetIsSame(origin, url) \/ (IF allowed = Absent THEN FALSE ELSE Range(allowed) \cap {<<42>>, WebWriteOrigin(origin)} # {})
+      isNear == NetIsSame(origin, url)
+      isOpaque == ~isNear /\ ~isCors
+      isShared == isNear \/ (IF allowed = Absent THEN FALSE ELSE Range(allowed) \cap {<<42>>, WebWriteOrigin(origin)} # {})
       now == WebNowNumber(s)
-  IN IF file = Absent \/ ~NetIsHttp(url) THEN s
-     ELSE PerfResource(s, [url |-> WebWriteUrlWithout(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> now, response |-> now, timing |-> [isShared |-> isShared, status |-> file.status, size |-> -1, content |-> file.type, server |-> FetchGet(file.list, N("server-timing"))]])
+  IN [url |-> WebWriteUrl(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> now, response |-> now, timing |-> [isShared |-> isShared, status |-> IF isOpaque THEN 0 ELSE file.status, size |-> IF isOpaque THEN 0 ELSE -1, content |-> IF isOpaque THEN <<>> ELSE NetMinimal(MimeParse(file.type)), server |-> FetchGet(file.list, N("server-timing"))]]
 \* A time of the agent's clock as one since the page's time origin.
 PerfClocked(s, time) == NumSubtract(time, NumFromInt(WebPage(s).born))
 PerfResource(s, resource) ==
@@ -279,11 +291,19 @@ PerfResource(s, resource) ==
       isAwaited == IF serve = Absent THEN FALSE ELSE serve.since # Absent
       start == IF isAwaited THEN PerfClocked(s, serve.since) ELSE resource.start
       \* No resource comes in no time.
-      s1 == IF "end" \in DOMAIN resource \/ NumLess(start, WebNowNumber(s)) THEN s ELSE WebClockTick(s)
+      s1 == IF "end" \in DOMAIN resource THEN s ELSE WebClockTick(s)
       now == WebNowNumber(s1)
       end == IF "end" \in DOMAIN resource THEN resource.end ELSE now
+      turned == WebFieldOr(resource.timing, "turned", Absent)
+      isTurned == IF turned = Absent THEN FALSE ELSE resource.timing.isShared
+      at == NumAdd(NumAdd(start, PerfTenths(1)), NumFromInt(turned))
+      fetch == IF ~isTurned THEN start ELSE IF NumLess(end, at) THEN end ELSE at
+      came == NumAdd(resource.response, PerfTenths(1))
+      response == CASE NumLess(came, fetch) -> fetch [] NumLess(end, came) -> end [] OTHER -> came
+      wait == WebFieldOr(resource.timing, "interim", Absent)
+      interim == IF wait = Absent THEN PosZero ELSE NumAdd(fetch, NumAdd(NumFromInt(wait), PerfTenths(1)))
       entry == PerfEntry(s1, "PerformanceResourceTiming", resource.url, N("resource"), start, NumSubtract(end, start),
-                         [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE), times |-> [fetch |-> start, response |-> resource.response, end |-> end]] @@ resource.timing)
+                         [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE), times |-> [redirect |-> IF isTurned THEN start ELSE PosZero, turned |-> IF isTurned THEN fetch ELSE PosZero, fetch |-> fetch, interim |-> interim, response |-> response, end |-> end]] @@ resource.timing)
   IN IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE SetWebPage(s1, [resources |-> Append(WebPage(s1).resources, [end |-> now] @@ resource)])
 PerfResources(s, here) == Len(SelectSeq(Slots(s, here).buffer, LAMBDA v : PerfKind(s, v) = N("resource")))
 PerfHasRoom(s, here) == PerfResources(s, here) < Slots(s, here).limit
@@ -305,7 +325,8 @@ Performance_clearResourceTimings(s, this, a) == PerfClear(PerfNavigated(Ok(s, th
 Performance_setResourceTimingBufferSize(s, this, a) == Ok(SetSlots(PerfNavigated(Ok(s, this)).s, this, [limit |-> IF NumLess(NumFromInt(1000000), a[1].value) THEN 1000000 ELSE NumToInt(a[1].value)]), Undefined)
 PerfAt(s, this, name) == LET more == PerfMore(s, this) IN Ok(s, Num(IF more.isShared THEN more.times[name] ELSE PosZero))
 PerformanceResourceTiming_get_initiatorType(s, this) == Ok(s, Str(PerfMore(s, this).initiator))
-PerformanceResourceTiming_get_deliveryType(s, this) == Ok(s, EmptyStr)
+PerfCache(s, this) == IF PerfMore(s, this).isShared THEN WebFieldOr(PerfMore(s, this), "cache", Absent) ELSE Absent
+PerformanceResourceTiming_get_deliveryType(s, this) == Ok(s, IF PerfCache(s, this) = Absent THEN EmptyStr ELSE SV("cache"))
 \* The part of a load that a service worker had, whose times the entry of a page has from its navigation.
 PerfServed(s, this) == LET more == PerfMore(s, this) IN IF more.isShared THEN WebFieldOr(more, "serve", Absent) ELSE Absent
 PerfServedAt(s, this, name) ==
@@ -316,19 +337,21 @@ PerfServedAt(s, this, name) ==
 PerfServedBy(s, this, name) == LET serve == PerfServed(s, this) IN Ok(s, IF serve = Absent THEN EmptyStr ELSE Str(serve[name]))
 PerformanceResourceTiming_get_nextHopProtocol(s, this) == Ok(s, IF PerfMore(s, this).isShared /\ ~WebFieldOr(PerfMore(s, this), "isServed", FALSE) THEN SV("http/1.1") ELSE EmptyStr)
 PerformanceResourceTiming_get_workerStart(s, this) == PerfServedAt(s, this, "start")
-PerformanceResourceTiming_get_redirectStart(s, this) == Ok(s, IntV(0))
-PerformanceResourceTiming_get_redirectEnd(s, this) == Ok(s, IntV(0))
+PerformanceResourceTiming_get_redirectStart(s, this) == PerfAt(s, this, "redirect")
+PerformanceResourceTiming_get_redirectEnd(s, this) == PerfAt(s, this, "turned")
 PerformanceResourceTiming_get_fetchStart(s, this) == Ok(s, Num(PerfMore(s, this).times.fetch))
 PerformanceResourceTiming_get_domainLookupStart(s, this) == PerfAt(s, this, "fetch")
 PerformanceResourceTiming_get_domainLookupEnd(s, this) == PerfAt(s, this, "fetch")
 PerformanceResourceTiming_get_connectStart(s, this) == PerfAt(s, this, "fetch")
 PerformanceResourceTiming_get_connectEnd(s, this) == PerfAt(s, this, "fetch")
-PerformanceResourceTiming_get_secureConnectionStart(s, this) == IF FetchStarts(PerfNamed(s, this), N("https:")) THEN PerfAt(s, this, "fetch") ELSE Ok(s, IntV(0))
+PerformanceResourceTiming_get_secureConnectionStart(s, this) == IF WebFieldOr(PerfMore(s, this), "isSecure", FetchStarts(PerfNamed(s, this), N("https:"))) THEN PerfAt(s, this, "fetch") ELSE Ok(s, IntV(0))
 PerformanceResourceTiming_get_requestStart(s, this) == PerfAt(s, this, "fetch")
 PerformanceResourceTiming_get_finalResponseHeadersStart(s, this) == PerfAt(s, this, "response")
-PerformanceResourceTiming_get_firstInterimResponseStart(s, this) == Ok(s, IntV(0))
-PerformanceResourceTiming_get_responseStart(s, this) == PerfAt(s, this, "response")
-PerformanceResourceTiming_get_responseEnd(s, this) == Ok(s, Num(PerfMore(s, this).times.end))
+PerfHasInterim(s, this) == LET times == PerfMore(s, this).times IN IF "interim" \in DOMAIN times THEN ~NumIsZero(times.interim) ELSE FALSE
+PerformanceResourceTiming_get_firstInterimResponseStart(s, this) == IF PerfHasInterim(s, this) THEN PerfAt(s, this, "interim") ELSE Ok(s, IntV(0))
+PerformanceResourceTiming_get_responseStart(s, this) == PerfAt(s, this, IF PerfHasInterim(s, this) THEN "interim" ELSE "response")
+PerformanceResourceTiming_get_responseEnd(s, this) ==
+  Ok(s, Num(IF WebIs(s, this, "PerformanceNavigationTiming") /\ "received" \in DOMAIN WebPage(s).steps THEN WebPage(s).steps["received"] ELSE PerfMore(s, this).times.end))
 PerformanceResourceTiming_get_workerRouterEvaluationStart(s, this) == PerfServedAt(s, this, "router")
 PerformanceResourceTiming_get_workerCacheLookupStart(s, this) == PerfServedAt(s, this, "lookup")
 PerformanceResourceTiming_get_workerMatchedSourceType(s, this) == PerfServedBy(s, this, "matched")
@@ -337,13 +360,13 @@ PerformanceResourceTiming_get_workerFinalSourceType(s, this) == PerfServedBy(s, 
 PerfSize(s, this) == LET size == PerfMore(s, this).size IN IF size >= 0 THEN size ELSE Len(WebAnswerFile(WebResourceOf(WebParseUrl(PerfNamed(s, this), Empty).url)).bytes)
 PerfCoded(s, this) == WebFieldOr(PerfMore(s, this), "coded", Absent)
 PerfEncodedSize(s, this) == LET coded == PerfCoded(s, this) IN IF coded = Absent THEN PerfSize(s, this) ELSE coded.size
-PerformanceResourceTiming_get_transferSize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfEncodedSize(s, this) + 300 ELSE 0))
-PerformanceResourceTiming_get_encodedBodySize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfEncodedSize(s, this) ELSE 0))
-PerformanceResourceTiming_get_decodedBodySize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfSize(s, this) ELSE 0))
-PerformanceResourceTiming_get_responseStatus(s, this) == LET more == PerfMore(s, this) IN Ok(s, IntV(IF more.isShared THEN more.status ELSE 0))
+PerformanceResourceTiming_get_transferSize(s, this) == Ok(s, IntV(CASE ~PerfMore(s, this).isShared \/ PerfCache(s, this) = "local" -> 0 [] PerfCache(s, this) = "validated" -> 300 [] OTHER -> PerfEncodedSize(s, this) + 300))
+PerformanceResourceTiming_get_encodedBodySize(s, this) == Ok(s, IntV(PerfEncodedSize(s, this)))
+PerformanceResourceTiming_get_decodedBodySize(s, this) == Ok(s, IntV(PerfSize(s, this)))
+PerformanceResourceTiming_get_responseStatus(s, this) == Ok(s, IntV(PerfMore(s, this).status))
 PerformanceResourceTiming_get_renderBlockingStatus(s, this) == Ok(s, IF PerfMore(s, this).isBlocking THEN SV("blocking") ELSE SV("non-blocking"))
-PerformanceResourceTiming_get_contentType(s, this) == LET more == PerfMore(s, this) IN Ok(s, IF more.isShared THEN Str(more.content) ELSE EmptyStr)
-PerformanceResourceTiming_get_contentEncoding(s, this) == LET coded == PerfCoded(s, this) IN Ok(s, IF coded = Absent \/ ~PerfMore(s, this).isShared THEN EmptyStr ELSE Str(coded.name))
+PerformanceResourceTiming_get_contentType(s, this) == Ok(s, Str(PerfMore(s, this).content))
+PerformanceResourceTiming_get_contentEncoding(s, this) == LET coded == PerfCoded(s, this) IN Ok(s, IF coded = Absent THEN EmptyStr ELSE Str(coded.name))
 
 \* Server Timing. The metrics of a header, each [name, duration, description, given], where given are the parameters that
 \* already had a value, from i with the metric that it reads.

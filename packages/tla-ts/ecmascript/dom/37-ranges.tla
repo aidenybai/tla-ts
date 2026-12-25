@@ -217,7 +217,7 @@ Range_get_commonAncestorContainer(s, this) == LET slots == O(s, this).slots IN O
 WebPutRange(s, this, start, end) ==
   LET slots == O(s, this).slots IN
   IF slots.start = start /\ slots.end = end THEN Ok(s, Undefined)
-  ELSE LET s1 == SetSlots(s, this, [start |-> start, end |-> end]) IN Ok(IF WebPage(s).selected = this THEN WebNoteSelection(s1) ELSE s1, Undefined)
+  ELSE LET s1 == SetSlots(s, this, [start |-> start, end |-> end]) IN Ok(IF WebPage(s).selected = this THEN WebNoteSelection(SetWebPage(s1, [composed |-> Null])) ELSE s1, Undefined)
 WebRangeRoot(s, this) == WebRoot(s, O(s, this).slots.start.node)
 WebSetBoundary(s, this, node, offset, isStart) ==
   LET slots == O(s, this).slots

@@ -94,14 +94,17 @@ Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", cal
 \* Adds a task after a delay, a Number, and returns the new state and the task's order. Tasks due
 \* at the same time run in the order that they were added.
 WebAddTimer(s, delay, task) ==
+  LET state == WebState(s)
+      wait == IF delay.k = "int" /\ delay.i > 0 THEN delay.i ELSE 0
+  IN IF delay.k # "int" THEN WebStopWhere("a timer of 2^31 milliseconds or more")
+     ELSE WebAddTimerAt(s, state.time + wait + (IF wait > 0 /\ state.tenths > 0 THEN 1 ELSE 0), task)
+WebAddTimerAt(s, at, task) ==
   LET id == WebNextId(s)
       state == WebState(id.s)
-      wait == IF delay.k = "int" /\ delay.i > 0 THEN delay.i ELSE 0
-      timer == [at |-> state.time + wait + (IF wait > 0 /\ state.tenths > 0 THEN 1 ELSE 0), order |-> id.v, nesting |-> state.nesting, task |-> task, page |-> s.realmId]
+      timer == [at |-> at, order |-> id.v, nesting |-> state.nesting, task |-> task, page |-> s.realmId]
       earlier == Len(SelectSeq(state.tasks, LAMBDA other : other.at <= timer.at))
       later == SubSeq(state.tasks, earlier + 1, Len(state.tasks))
-  IN IF delay.k # "int" THEN WebStopWhere("a timer of 2^31 milliseconds or more")
-     ELSE [s |-> SetWebState(id.s, [tasks |-> Append(SubSeq(state.tasks, 1, earlier), timer) \o later]), v |-> id.v]
+  IN [s |-> SetWebState(id.s, [tasks |-> Append(SubSeq(state.tasks, 1, earlier), timer) \o later]), v |-> id.v]
 
 WebSetTimer(s, handler, delay, args, isRepeating, previous) ==
   LET state == WebState(s)
@@ -152,11 +155,13 @@ WebRunFrameTask(s) ==
   LET isWatching == WebState(s).isWatching
       begun == AutofocusRun(s)
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
-      called == WebRunFrames(told, WebState(told).nextFrame)
+      shot == ShotsRun(told)
+      called == WebRunFrames(shot, WebState(shot).nextFrame)
       ran == MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))
       s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF isWatching THEN ViewObserved(ran) ELSE ran))))
       s2 == MotionShownNow(s1)
-  IN IF WebState(s2).frames = <<>> THEN s2 ELSE WebFrameLater(s2)
+      s3 == EmbedWatched(s2)
+  IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 
 \* Waits with a page's load until the next task that isn't such a wait, if there is one.
 WebLoadLater(s, task) ==
@@ -169,6 +174,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE
          LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF WebPage(styled).delays = {} THEN WebLoad(styled) ELSE WebLoadLater(styled, task)
+    [] task.kind = "outer" -> OuterRunTask(s, task)
     [] task.kind = "drawn" -> SetWebPage(s, [delays |-> WebPage(s).delays \ {task.delay}])
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
     [] task.kind = "device" -> DeviceRunTask(s, task)
@@ -192,6 +198,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "reported" -> ReportTell(s, task.observers)
     [] task.kind = "observe" -> ReportTo(s, task.observer, task.report)
     [] task.kind = "selectionChanged" -> WebFireWith(SetSlots(s, task.element, [isChanging |-> FALSE]), task.element, "Event", N("selectionchange"), [bubbles |-> True]).s
+    [] task.kind = "refresh" -> RefreshRun(s, task)
     [] task.kind = "navigate" -> NavRunFollow(s, task, timer.order)
     [] task.kind = "pageGot" -> NavGot(s, task)
     [] task.kind = "unblock" -> MarkupResume(s, task.doc)
@@ -219,6 +226,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "fontAll" -> FontAll(s, task)
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "image" -> ImageRunTask(s, task)
+    [] task.kind = "embed" -> EmbedRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
     [] task.kind \in {"worker", "serve"} -> WebRunWorkerTask(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
@@ -261,7 +269,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
          LET isText == ~IsCallable(s, task.handler)
-             begun == WebEnterScript(SetWebState(s, [script |-> task.script]))
+             begun == WebEnterScript(SetWebState(s, [script |-> WebFieldOr(task, "script", ScriptPlain)]))
              r == WebLeaveScript(IF isText THEN EvalScript(begun, task.handler) ELSE Call(begun, task.handler, Intrinsic(s, "GlobalObject"), task.args))
              ended == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
              s1 == SetWebState(ended, [script |-> WebState(s).script])

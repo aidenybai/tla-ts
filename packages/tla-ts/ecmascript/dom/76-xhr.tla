@@ -87,11 +87,13 @@ XMLHttpRequest_send(s, this, a) ==
 XhrWait(s, this, plan) ==
   LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), [waited |-> 1000000, mayHold |-> FALSE] @@ plan)
       s1 == SetWebState(got.s, [time |-> WebState(got.s).time + WebState(got.s).netDelay + (IF got.r.kind = "error" THEN 0 ELSE IF got.r.rest = Absent THEN 0 ELSE got.r.rest.end.at)])
-      failed == SetSlots(s1, this, [state |-> 4, isSent |-> FALSE, response |-> XhrNoResponse, fetch |-> 0])
+      whole == IF got.r.kind = "error" THEN got.r ELSE [got.r EXCEPT !.rest = Absent]
+      told == PerfFetch(s1, [r |-> whole, url |-> plan.urls[1], start |-> WebNowNumber(s), initiator |-> N("xmlhttprequest")])
+      failed == SetSlots(told, this, [state |-> 4, isSent |-> FALSE, response |-> XhrNoResponse, fetch |-> 0])
       rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
       isBroken == rest # Absent /\ (IF rest = Absent THEN FALSE ELSE rest.end.kind = "error")
       bytes == (IF got.r.bytes = Absent THEN <<>> ELSE got.r.bytes) \o (IF rest = Absent THEN <<>> ELSE ConcatMap(rest.parts, LAMBDA part : part.bytes))
-  IN IF got.r.kind = "error" \/ isBroken THEN WebThrow(failed, "NetworkError") ELSE Ok(XhrFinish(SetSlots(s1, this, [response |-> got.r, bytes |-> bytes]), this), Undefined)
+  IN IF got.r.kind = "error" \/ isBroken THEN WebThrow(failed, "NetworkError") ELSE Ok(XhrFinish(SetSlots(told, this, [response |-> got.r, bytes |-> bytes]), this), Undefined)
 XhrRun(s, task) ==
   LET this == task.xhr
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), task.plan)
@@ -99,7 +101,10 @@ XhrRun(s, task) ==
                 start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("xmlhttprequest")]
       delay == WebState(got.s).netDelay
   IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF WebState(got.s).isHeld THEN NetHold(s, got.s, task) ELSE IF delay = 0 THEN XhrGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
-XhrLength(r) == LET length == FetchGet(r.list, N("content-length")) IN IF length = Absent THEN 0 ELSE IF WebDigitsOf(length) < 0 THEN 0 ELSE WebDigitsOf(length)
+XhrLength(r) ==
+  LET length == FetchGet(r.list, N("content-length"))
+      values == FetchSplit(length, 1, 1, <<>>)
+  IN IF length = Absent THEN 0 ELSE IF WebDigitsOf(values[1]) < 0 \/ (\E i \in DOMAIN values : values[i] # values[1]) THEN 0 ELSE WebDigitsOf(values[1])
 \* The body counts as sent when the answer comes.
 XhrSent(s, got) ==
   LET upload == Xhr(s, got.xhr).upload

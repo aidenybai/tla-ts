@@ -134,7 +134,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       display == given[N("display")]
       isTable == display \in {N("table"), N("inline-table")}
       isImage == isElement /\ (IF isElement THEN ShapeIsOuter(g.s, node) ELSE FALSE)
-      isEmbedded == isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) ELSE FALSE))
+      isEmbedded == isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) /\ ~EmbedIsPlain(g.s, node) ELSE FALSE))
       isControl == isEmbedded /\ ~isImage /\ (IF isElement THEN WebIsHtml(g.s, node, {N("input"), N("textarea"), N("select"), N("meter"), N("progress")}) ELSE FALSE)
       mode == IF isEmbedded /\ ~isControl THEN N("horizontal-tb") ELSE given[N("writing-mode")]
       way == ModeWay(mode, space)
@@ -561,11 +561,13 @@ LayoutNatural(g, kid) ==
        [] WebIsHtml(g.s, node, {N("canvas")}) -> LET own == WebSlotOr(g.s, node, "canvas", Absent) IN
             IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
-       [] WebIsHtml(g.s, node, {N("iframe"), N("embed"), N("object")}) -> Zoomed(64 * 300, 64 * 150, FALSE)
+       [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), TRUE)
+       [] WebIsHtml(g.s, node, {N("iframe")}) -> Zoomed(64 * 300, 64 * 150, FALSE)
        [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized(Side(N("cols"), 20) * (font.advance \div 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
        [] WebIsHtml(g.s, node, {N("meter")}) -> Sized(5 * font.size, font.size, FALSE)
        [] WebIsHtml(g.s, node, {N("progress")}) -> Sized(10 * font.size, font.size, FALSE)
        [] WebIsHtml(g.s, node, {N("audio")}) -> Zoomed(64 * 300, 64 * 54, FALSE)
+       [] type = N("image") /\ image # Absent -> Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
        [] type \in {N("checkbox"), N("radio")} -> Zoomed(64 * 13, 64 * 13, FALSE)
        [] OTHER -> Sized(20 * font.advance, font.line, FALSE)
 

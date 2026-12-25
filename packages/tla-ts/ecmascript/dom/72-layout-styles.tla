@@ -64,8 +64,9 @@ LayoutKids(s, node) ==
 \* The shadow roots in a page's flat tree.
 LayoutShadows(s, node, acc) ==
   LET shadow == WebShadowOf(s, node)
+      outer == IF WebIs(s, node, "SVGUseElement") THEN OuterOf(s, node).document ELSE Null
       kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
-  IN WebFold(LAMBDA found, kid : LayoutShadows(s, kid, found), IF shadow = Null THEN acc ELSE acc \cup {shadow}, kids)
+  IN WebFold(LAMBDA found, kid : LayoutShadows(s, kid, found), (IF shadow = Null THEN acc ELSE acc \cup {shadow}) \cup (IF outer = Null THEN {} ELSE {outer}), kids)
 \* The style of every element, from the root down, so that each inherits what is already known.
 LayoutStyles(s, cx, node) ==
   LET target == [node |-> node, pseudo |-> <<>>]

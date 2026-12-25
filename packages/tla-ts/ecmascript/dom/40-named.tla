@@ -15,8 +15,11 @@ Document_names(s, this) ==
                 SelectSeq(<<WebAttrOf(s, element, N("id")), WebAttrOf(s, element, N("name"))>>, LAMBDA name : WebIsNamed(s, element, name))), <<>>)
 Document_named(s, this, name) ==
   LET found == SelectSeq(WebNamedElements(s, this), LAMBDA element : WebIsNamed(s, element, name)) IN
-  IF Len(found) = 1 THEN Ok(s, IF WebFrameOf(s, found[1]) # 0 THEN WebWindowAt(s, WebFrameOf(s, found[1])) ELSE found[1])
-  ELSE WebCollection(s, "HTMLCollection", this, [kind |-> "named", name |-> name])
+  LET known == SelectSeq(WebSlotOr(s, this, "namedLists", <<>>), LAMBDA one : one.name = name)
+      made == WebCollection(s, "HTMLCollection", this, [kind |-> "named", name |-> name])
+  IN IF Len(found) = 1 THEN Ok(s, IF WebIsHtml(s, found[1], {N("iframe")}) /\ WebFrameOf(s, found[1]) # 0 THEN WebWindowAt(s, WebFrameOf(s, found[1])) ELSE found[1])
+     ELSE IF known # <<>> THEN Ok(s, known[1].list)
+     ELSE Ok(SetSlots(made.s, this, [namedLists |-> Append(WebSlotOr(s, this, "namedLists", <<>>), [name |-> name, list |-> Val(made)])]), Val(made))
 \* The named properties of a Window (HTML §7.2.2.3).
 WebWindowNamers == {N("embed"), N("form"), N("img"), N("object")}
 WebIsWindowNamed(s, element, name) ==

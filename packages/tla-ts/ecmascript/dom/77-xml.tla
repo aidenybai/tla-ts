@@ -223,11 +223,11 @@ XmlBuildWith(s, parents, events, isPage) ==
                       [] event.k = "instruction" -> WebNewNode(acc.s, "ProcessingInstruction", doc, [piTarget |-> event.name, data |-> event.text])
                       [] event.k = "type" -> WebNewDoctype(acc.s, doc, event.name, event.publicId, event.systemId)
             left == SubSeq(acc.stack, 1, Len(acc.stack) - 1)
-            isMedia == WebIsHtml(acc.s, top, {N("video"), N("audio")})
-            ended == TrustParsed(IF isMedia THEN WebParsedEach(acc.s, <<top>>) ELSE acc.s, top)
+            isAwaited == WebIsHtml(acc.s, top, {N("video"), N("audio"), N("object")})
+            ended == TrustParsed(IF isAwaited THEN WebParsedEach(acc.s, <<top>>) ELSE acc.s, top)
             scripted == Scripted(WebCheckpoint(ended), top, left)
         IN IF acc.isBlocked THEN acc ELSE CASE event.k = "close" -> [acc EXCEPT !.at = @ + 1, !.stack = left, !.s = IF OwnScript(acc.s, top) THEN scripted.s ELSE ended, !.isBlocked = OwnScript(acc.s, top) /\ scripted.isBlocked]
-             [] event.k = "open" -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(IF WebIsHtml(named, element.v, {N("video"), N("audio")}) THEN MediaPut(named, element.v, [isBlocked |-> TRUE]) ELSE named, element.v, top, Null), !.stack = Append(@, Home(named, element.v))]
+             [] event.k = "open" -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(IF WebIsHtml(named, element.v, {N("video"), N("audio")}) THEN MediaPut(named, element.v, [isBlocked |-> TRUE]) ELSE IF EmbedIsObject(named, element.v) THEN SetSlots(named, element.v, [isParsing |-> TRUE]) ELSE named, element.v, top, Null), !.stack = Append(@, Home(named, element.v))]
              [] OTHER -> [acc EXCEPT !.at = @ + 1, !.s = WebInsert(node.s, node.v, top, Null)]
   IN WebFold(Step, [s |-> s, stack |-> parents, at |-> 0, isBlocked |-> FALSE], events)
 \* A document from some XML, or one that holds the error for text that isn't well formed.

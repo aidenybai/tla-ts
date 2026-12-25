@@ -22,7 +22,7 @@ WorkerOpen(s, worker) ==
       id == Len(s1.realms)
       owner == WebPage(s)
       url == O(s, owner.document).slots.url
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s)])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s)])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> url, readiness |-> "complete"])
       s4 == IF owner.isSecure THEN s3 ELSE WebHideSecure(s3)
@@ -36,7 +36,7 @@ WorkersLeave(state, id) ==
         IF worker.owners = {id} /\ ~worker.isExtended THEN WorkerEnd(t, page) ELSE SetWebPageAt(t, page, [worker |-> [worker EXCEPT !.owners = @ \ {id}]])
   IN IF ~WebState(s).hasWorkers THEN s ELSE WebFold(Leave, s, WorkersOf(s, id))
 \* Closes a worker (§10.2.4), whose tasks don't run any more.
-WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(s, id, [isClosed |-> TRUE]), id), id), id)
+WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(WebForsake(s, id), id, [isClosed |-> TRUE]), id), id), id)
 
 \* Creating a worker (§10.2.6). The worker's fetches use its owner's settings, which its page has until then.
 WorkerPorts(s, outside, isEnabled) ==
@@ -78,10 +78,10 @@ WorkerStart(s, task) ==
       \* What its id as a client is made of, which no navigation has.
       id == <<task.port, 65535>>
       opened == WorkerOpen(s, worker)
-      inside == SetWebPage(EnterRealm(opened.s, opened.v), [served |-> [WebServedStart EXCEPT !.id = id]])
+      inside == SetWebPage(EnterRealm(opened.s, opened.v), [outside |-> s.realmId, served |-> [WebServedStart EXCEPT !.id = id]])
       now == WebState(s).time
       isModule == task.type = N("module")
-      options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), waited |-> task.plan.waited, mayHold |-> TRUE,
+      options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> NetSource(s), waited |-> task.plan.waited, mayHold |-> TRUE,
                   destination |-> IF isShared THEN N("sharedworker") ELSE N("worker")]
       got == WorkerGet(inside, task.url, options)
       module == ScriptFetch(inside, task.url, <<>>, options, now)
@@ -100,13 +100,13 @@ WorkerStart(s, task) ==
       reg == IF url.scheme \in {N("data"), N("about")} THEN 0 ELSE NavServed(s1)[1]
       controller == IF url.scheme = N("blob") THEN WebPage(s).served.controller ELSE IF reg = 0 THEN 0 ELSE ServeReg(s1, reg).active
       s2 == SetSlots(s1, WebPage(s1).document, [url |-> address])
-      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE [csp |-> CspSent(IF isModule THEN module.list ELSE got.r.list, url)]) @@ [served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
+      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE LET list == IF isModule THEN module.list ELSE got.r.list IN [csp |-> CspSent(list, url), referring |-> NetListPolicy(list, NetPolicyStart)]) @@ [outside |-> 0, served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
       s4 == WebAddTimer(s3, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
       \* The script counts as a resource of the page that made the worker.
       reply == WebFieldOr(IF isModule THEN module ELSE got, "r", Absent)
       sort == IF isModule THEN N("script") ELSE N("other")
-      Told(state) == IF reply = Absent THEN state ELSE IF "timing" \in DOMAIN reply THEN ScriptTimed([s |-> state, r |-> reply, ready |-> ready], task.url, sort, now, FALSE).s ELSE PerfFile(state, task.url, WebResourceAt(task.url), sort, FALSE)
-  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId), page |-> 0, ready |-> ready] ELSE [s |-> Told(EnterRealm(s4, s.realmId)), page |-> opened.v, ready |-> ready]
+      Told(state) == IF reply = Absent THEN state ELSE IF "timing" \in DOMAIN reply THEN ScriptTimed([s |-> state, r |-> reply, ready |-> ready], task.url, sort, now, FALSE).s ELSE PerfFile(state, task.url, WebResourceAt(task.url), sort, FALSE, FALSE)
+  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> Told(EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId)), page |-> 0, ready |-> ready] ELSE [s |-> Told(EnterRealm(s4, s.realmId)), page |-> opened.v, ready |-> ready]
 \* Fetches a classic script, as [s, r, ready, at, text], where at is the number of a file's script that a page has, or 0.
 WorkerGet(s, url, options) ==
   LET file == WebResourceAt(url)
@@ -125,7 +125,7 @@ WorkerGet(s, url, options) ==
       at == IF got.r = Absent THEN 0 ELSE IF "script" \in DOMAIN got.r THEN got.r.script ELSE IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0
   IN IF ~isFile \/ (isFar /\ options.mode = N("same-origin")) THEN [at |-> at, text |-> text] @@ got
      ELSE IF policed.isBlocked THEN [s |-> policed.s, r |-> Absent, ready |-> now, at |-> 0, text |-> <<>>]
-     ELSE [s |-> IF initiator = Absent THEN policed.s ELSE PerfFile(policed.s, url, file, initiator, FALSE), r |-> r, ready |-> now, at |-> file.code, text |-> <<>>]
+     ELSE [s |-> IF initiator = Absent THEN policed.s ELSE PerfFile(policed.s, url, file, initiator, FALSE, FALSE), r |-> r, ready |-> now, at |-> file.code, text |-> <<>>]
 \* Whether a response is a classic script that a worker may run.
 WorkerIsScript(r, isMain) ==
   IF r = Absent THEN FALSE ELSE

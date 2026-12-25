@@ -9,9 +9,9 @@ ReportEndpoints(list, base) ==
         IN IF equals >= Len(token) \/ end > Len(token) THEN <<>> ELSE IF token[equals + 1] # 34 \/ ~url.ok THEN <<>>
            ELSE IF ~NetIsSafeOrigin(url.url) THEN <<>> ELSE <<<<SubSeq(token, 1, equals - 1), url.url>>>>
   IN IF tokens = Absent \/ ~NetIsSafeOrigin(base) THEN <<>> ELSE ConcatMap(tokens, Endpoint)
-ReportPost(s, url, type, bytes, mode) ==
+ReportPost(s, url, type, bytes, mode, origin) ==
   LET plan == [urls |-> <<url>>, method |-> N("POST"), list |-> <<<<N("Content-Type"), type>>>>, body |-> bytes, hasSource |-> TRUE, mode |-> mode, credentials |-> N("same-origin"),
-               cache |-> N("default"), redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> N("report"), integrity |-> <<>>, keepalive |-> TRUE, origin |-> WebOriginUrl(s),
+               cache |-> N("default"), redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> N("report"), integrity |-> <<>>, keepalive |-> TRUE, origin |-> origin,
                taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
   IN SetWebState(NetFetch(s, plan).s, [netDelay |-> WebState(s).netDelay])
 ReportSeen == {N("permissions-policy-violation"), N("potential-permissions-policy-violation"), N("csp-violation"), N("deprecation"), N("intervention"), N("test")}
@@ -52,6 +52,11 @@ ReportingObserver_observe(s, this, a) ==
 ReportingObserver_disconnect(s, this, a) ==
   WebInPage(s, WebHomeOf(s, this), LAMBDA t : Ok(SetWebPage(t, [observers |-> SelectSeq(WebPage(t).observers, LAMBDA observer : observer # this)]), Undefined))
 ReportingObserver_takeRecords(s, this, a) == CreateArrayFromList(SetSlots(s, this, [queue |-> <<>>]), O(s, this).slots.queue)
+\* Sends reports to the endpoint of a name.
+ReportSend(s, reports, endpoints, name, origin) ==
+  LET found == SelectSeq(endpoints, LAMBDA endpoint : endpoint[1] = name)
+      bytes == WebUtf8Encode(<<91>> \o JoinUnits([i \in DOMAIN reports |-> ReportJson(s, reports[i])], <<44>>) \o <<93>>)
+  IN IF reports = <<>> \/ found = <<>> THEN s ELSE ReportPost(s, found[1][2], N("application/reports+json"), bytes, N("cors"), origin)
 \* Sends the page's reports to their endpoints (§3.5.1).
 ReportJson(s, report) ==
   LET Value(v) == CASE v = Null -> N("null") [] v.type = "string" -> QuoteJSONString(v.value) [] OTHER -> NumToString(v.value)
@@ -60,7 +65,5 @@ ReportJson(s, report) ==
      \o <<44>> \o CspPair(N("url"), QuoteJSONString(report.url)) \o <<44>> \o CspPair(N("user_agent"), QuoteJSONString(Val(NavigatorID_get_userAgent(s, Null)).value)) \o <<125>>
 ReportDeliver(s) ==
   LET outbox == WebPage(s).outbox
-      Send(t, endpoint) ==
-        LET own == SelectSeq(outbox, LAMBDA report : report.group = endpoint[1])
-        IN IF own = <<>> THEN t ELSE ReportPost(t, endpoint[2], N("application/reports+json"), WebUtf8Encode(<<91>> \o JoinUnits([i \in DOMAIN own |-> ReportJson(s, own[i])], <<44>>) \o <<93>>), N("cors"))
+      Send(t, endpoint) == ReportSend(t, SelectSeq(outbox, LAMBDA report : report.group = endpoint[1]), <<endpoint>>, endpoint[1], WebOriginUrl(s))
   IN WebFold(Send, SetWebPage(s, [outbox |-> <<>>]), WebPage(s).endpoints)

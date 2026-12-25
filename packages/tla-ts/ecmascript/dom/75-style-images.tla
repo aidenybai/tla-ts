@@ -2,7 +2,7 @@
 \* loads none. The agent's hasDrawings says whether any style may name one, and a page's drawn holds what it asked for.
 \* The properties that ask with CORS: two of images (CSS Masking 1 §7.1 and CSS Shapes 1 §3), and those that refer to an
 \* element of a document (SVG 2 §16.1.7.2).
-DrawnReferring == {N("fill"), N("stroke"), N("filter"), N("clip-path"), N("marker-start"), N("marker-mid"), N("marker-end")}
+DrawnReferring == {N("fill"), N("stroke"), N("filter"), N("backdrop-filter"), N("clip-path"), N("marker-start"), N("marker-mid"), N("marker-end")}
 DrawnShared == {N("mask-image"), N("shape-outside")} \cup DrawnReferring
 DrawnNames == {N("background-image"), N("border-image-source"), N("list-style-image"), N("content"), N("cursor")} \cup DrawnShared
 DrawnIsInText(units) == \E part \in {N("url("), N("src("), N("image-set(")} : FetchFind(units, part, 1) # 0
@@ -75,13 +75,15 @@ DrawnAsk(s, doc, touched) ==
       asks == ConcatMap(targets, LAMBDA target : DrawnOf(ready.s, ready.cx, target))
       sheets == ConcatMap(SetToSeqFrom({doc} \cup trees, <<>>), LAMBDA tree : CssSheets(ready.s, tree).v \o CssAdopted(ready.s, tree))
   IN IF asks = <<>> THEN s ELSE WebFold(LAMBDA t, ask : DrawnFetch(t, doc, sheets, ask), ready.s, asks)
-\* What a target's styles ask for, as [url, mods, name, base].
+\* What a target's styles ask for, as [url, mods, name, base, isBody], where isBody tells of the background attribute.
 DrawnOf(s, cx, target) ==
   LET known == MotionKnow(s, cx, target)
+      ground == IF target.pseudo = <<>> /\ WebIsHtml(s, target.node, {N("body")}) THEN WebAttrOf(s, target.node, N("background")) ELSE <<>>
       Of(name) ==
-        LET won == CssSettled(s, known, target, CssCandidates(CssMatchesOf(s, known, target), {name})) IN
+        LET won == CssSettled(s, known, target, CssCandidates(CssMatchesOf(s, known, target), {name}))
+            parts == DrawnIn(CssTokensOf(CssValued(s, known, target, name, won))) IN
         IF won = Absent THEN <<>> ELSE IF ~\E i \in DOMAIN won.value : won.value[i] = 40 THEN <<>>
-        ELSE [i \in DOMAIN DrawnIn(CssTokensOf(CssValued(s, known, target, name, won))) |-> [name |-> name, base |-> won.base] @@ DrawnIn(CssTokensOf(CssValued(s, known, target, name, won)))[i]]
+        ELSE [i \in DOMAIN parts |-> [name |-> name, base |-> won.base, isBody |-> ground # <<>> /\ name = N("background-image") /\ parts[i].url = WebWriteUrl(WebEncodingParse(s, O(s, target.node).slots.doc, ground).url)] @@ parts[i]]
   IN IF ~CssIsShown(s, known, target) \/ (target.pseudo # <<>> /\ ~MotionIsMade(s, known, target)) THEN <<>> ELSE ConcatMap(SortCodeUnits(DrawnNames), Of)
 DrawnFetch(s, doc, sheets, ask) ==
   LET isShared == ask.name \in DrawnShared
@@ -93,7 +95,7 @@ DrawnFetch(s, doc, sheets, ask) ==
       now == WebState(s).time
       isClean == IF sheet = Absent THEN TRUE ELSE O(s, sheet).slots.isClean
       next == WebNextId(SetWebPage(s, [drawn |-> WebPage(s).drawn \cup {key}]))
-      got == ScriptTimed(ScriptGet(next.s, url.url, CssRequested(options, ask.mods), now), url.url, IF isClean THEN N("css") ELSE Absent, now, FALSE)
+      got == ScriptTimed(ScriptGet(next.s, url.url, CssRequested(options, ask.mods), now), url.url, IF ask.isBody THEN N("body") ELSE IF isClean THEN N("css") ELSE Absent, now, FALSE)
       delay == [element |-> doc, image |-> next.v]
   IN IF key \in WebPage(s).drawn \/ ~url.ok \/ isHere THEN s
      ELSE WebAddTimer(SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]), NumFromInt(got.ready - now), [kind |-> "drawn", delay |-> delay]).s

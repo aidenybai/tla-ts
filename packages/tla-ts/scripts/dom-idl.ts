@@ -420,6 +420,38 @@ const getInclusiveAncestors = (idl: WebIdl, name: string): string[] => {
   return parent === undefined ? [name] : [name, ...getInclusiveAncestors(idl, parent)];
 };
 
+const NOT_JSON_NAMES = new Set(["any", "undefined", "symbol", "bigint"]);
+
+const isJsonType = (idl: WebIdl, type: IDLTypeDescription): boolean => {
+  if (type.union || Array.isArray(type.idlType)) {
+    const inner = Array.isArray(type.idlType) ? type.idlType : [type.idlType];
+    return (
+      (type.union || ["sequence", "FrozenArray", "record"].includes(type.generic)) &&
+      inner.every((part) => typeof part === "string" || isJsonType(idl, part))
+    );
+  }
+  if (typeof type.idlType !== "string" || type.generic !== "") return false;
+  const name = type.idlType;
+  const typedef = idl.typedefs.get(name);
+  if (typedef !== undefined) return isJsonType(idl, typedef);
+  const parts = idl.dictionaries.get(name);
+  if (parts !== undefined) {
+    return parts.every(
+      (part) =>
+        part.members.every((member) => isJsonType(idl, member.idlType)) &&
+        (part.inheritance === null || isJsonType(idl, { ...type, idlType: part.inheritance })),
+    );
+  }
+  if (idl.interfaces.has(name)) {
+    return getInclusiveAncestors(idl, name).some((ancestor) =>
+      idl.interfaces.get(ancestor)?.members.some((member) => getMemberName(member) === "toJSON"),
+    );
+  }
+  return ![NOT_JSON_NAMES, BUFFER_TYPES, idl.callbacks, idl.callbackInterfaces].some((names) =>
+    names.has(name),
+  );
+};
+
 const hasUnforgeable = (idl: WebIdl, name: string) =>
   idl.interfaces
     .get(name)
@@ -896,7 +928,7 @@ export const writeWebTables = (
           );
           noteSetter(true);
         } else if (isReplaceable) {
-          arms.push(`${arm}WebReplace(s, this, ${getUnits(attribute.name)}, args)`);
+          arms.push(`${arm}${guard(`WebReplace(s, this, ${getUnits(attribute.name)}, args)`)}`);
           noteSetter(true);
         } else if (isLenientSetter) {
           arms.push(`${arm}Ok(s, Undefined)`);
@@ -971,7 +1003,11 @@ export const writeWebTables = (
           .toReversed()
           .flatMap((ancestor) => idl.interfaces.get(ancestor)?.members ?? [])
           .flatMap((member) =>
-            member.type === "attribute" && member.special !== "static" ? [member.name] : [],
+            member.type === "attribute" &&
+            member.special !== "static" &&
+            isJsonType(idl, member.idlType)
+              ? [member.name]
+              : [],
           );
         arms.push(
           `m = "toJSON" -> IF ~WebIs(s, this, ${getText(name)}) THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, ${getTuple(names.map((attributeName) => `SV(${getText(attributeName)})`))})`,

@@ -342,7 +342,10 @@ FontFaceSet_clear(s, this, a) ==
       s1 == SetSlots(synced, this, [added |-> <<>>, loading |-> <<>>, loaded |-> Connected(slots.loaded), failed |-> Connected(slots.failed)])
   IN Ok(IF slots.loading = <<>> THEN s1 ELSE FontSetRest(s1, this), Undefined)
 FontFaceSet_get_status(s, this) == Ok(s, IF O(s, this).slots.status = "loading" THEN SV("loading") ELSE SV("loaded"))
-FontFaceSet_get_ready(s, this) == Ok(WebFrameLater(s), O(s, this).slots.capability.promise)
+\* A set that has settled first starts to load the fonts that its document's text uses now.
+FontFaceSet_get_ready(s, this) ==
+  LET s1 == IF O(s, this).slots.isSettled THEN WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> FontSettle(t, this)]).s ELSE s
+  IN Ok(WebFrameLater(s1), O(s1, this).slots.capability.promise)
 \* Switches a set to loading, with a face that it loads.
 FontSetPut(s, set, face) ==
   LET slots == O(s, set).slots

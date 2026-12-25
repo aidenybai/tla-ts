@@ -147,7 +147,7 @@ ScriptAccept(destination) ==
     [] destination = N("image") -> N("image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5") [] OTHER -> N("*/*")
 ScriptQuery(s, url, options) ==
   [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), ScriptAccept(options.destination)>>>> \o WebFieldOr(options, "list", <<>>), body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> IF "cache" \in DOMAIN options THEN options.cache ELSE IF WebPage(s).worker = Absent THEN N("default") ELSE WebFieldOr(WebPage(s).worker, "cache", N("default")), isUnserved |-> WebFieldOr(options, "isUnserved", FALSE),
-   redirect |-> WebFieldOr(options, "redirect", N("follow")), mayHold |-> WebFieldOr(options, "mayHold", FALSE), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN NetPagePolicy(s) ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
+   redirect |-> WebFieldOr(options, "redirect", N("follow")), mayHold |-> WebFieldOr(options, "mayHold", FALSE), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN WebPage(s).referring ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
    keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, isImageSet |-> WebFieldOr(options, "isImageSet", FALSE)] @@ CspTrust(options)
 \* Fetches a file at a time, as [s, r, ready], with all of its bytes.
 ScriptGet(s, url, options, start) == IF "got" \in DOMAIN options THEN [s |-> s] @@ options.got ELSE ScriptAsk(s, url, options, start)
@@ -159,25 +159,25 @@ ScriptAsk(s, url, options, start) ==
       isBroken == IF rest = Absent THEN FALSE ELSE rest.end.kind = "error"
       bytes == IF isError THEN <<>> ELSE IF rest = Absent THEN inner.bytes ELSE inner.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
-  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> got.r.timing.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
+  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> inner.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
 \* Records when a file that a page asked for came (Resource Timing §3), with initiator Absent for what the page doesn't see.
 ScriptTimed(got, url, initiator, start, isBlocking) ==
   LET now == WebState(got.s).time
       At(time) == NumAdd(WebNowNumber(got.s), NumFromInt(time - now))
       timing == IF got.r = Absent THEN [isShared |-> FALSE, status |-> 0, size |-> 0, content |-> <<>>, server |-> Absent] ELSE got.r.timing
-      resource == [url |-> WebWriteUrlWithout(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> At(start), response |-> At(got.ready), timing |-> timing]
+      resource == [url |-> WebWriteUrl(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> At(start), response |-> At(got.ready), timing |-> timing]
   IN IF initiator = Absent \/ ~NetIsHttp(url) THEN got
-     ELSE [got EXCEPT !.s = IF got.ready <= now THEN PerfResource(@, resource) ELSE WebAddTimer(@, NumFromInt(got.ready - now), [kind |-> "resource", resource |-> resource]).s]
+     ELSE [got EXCEPT !.s = IF got.ready <= now /\ ~WebFieldOr(got, "isLater", FALSE) THEN PerfResource(@, resource) ELSE WebAddTimer(@, NumFromInt(got.ready - now), [kind |-> "resource", resource |-> resource]).s]
 ScriptFetch(s, url, type, options, start) ==
   LET key == <<WebWriteUrl(url), type>>
       known == WebPage(s).modules
-      got == ScriptTimed(ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start), url, WebFieldOr(options, "initiator", N("script")), start, FALSE)
+      got == ScriptTimed(ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start), url, WebFieldOr(options, "initiator", N("script")), start, WebFieldOr(options, "isBlocking", FALSE))
       isGood == got.r # Absent /\ (IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299)
       mime == FetchMime(got.r.list)
       essence == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
       isRight == CASE type = <<>> -> essence \in WebScriptTypes [] type = N("json") -> ScriptIsJson(essence) [] type = N("css") -> essence = N("text/css") [] OTHER -> TRUE
       policy == NetListPolicy(got.r.list, options.policy)
-      host == [base |-> got.r.urls[Len(got.r.urls)], credentials |-> options.credentials, policy |-> policy] @@ CspTrust(options)
+      host == [base |-> got.r.urls[Len(got.r.urls)], credentials |-> options.credentials, policy |-> policy, isBlocking |-> WebFieldOr(options, "isBlocking", FALSE)] @@ CspTrust(options)
       made == ScriptCreate(got.s, type, WebUtf8Decode(got.r.bytes), host, got.ready)
       \* A service worker's update compares the texts of its modules.
       isServer == IF WebPage(s).worker = Absent THEN FALSE ELSE WebPage(s).worker.kind = "ServiceWorker"
@@ -203,7 +203,7 @@ ScriptCheck(s, base, requests) ==
   ELSE IF IsAbrupt(url) THEN url ELSE IF ~ScriptAllows(Head(requests)) THEN ThrowTypeError(url.s) ELSE ScriptCheck(url.s, base, Tail(requests))
 \* A worker's static imports are requests for a worker too (§8.1.7.7.3).
 ScriptOptions(s, host, url, type, destination) ==
-  [credentials |-> host.credentials, policy |-> host.policy, referrer |-> WebWriteUrl(host.base), integrity |-> ScriptIntegrity(s, url),
+  [credentials |-> host.credentials, policy |-> host.policy, isBlocking |-> WebFieldOr(host, "isBlocking", FALSE), referrer |-> WebWriteUrl(host.base), integrity |-> ScriptIntegrity(s, url),
    destination |-> CASE type = N("css") -> N("style") [] type = N("json") -> N("json") [] type = N("text") -> N("text") [] OTHER -> destination] @@ CspTrust(host)
 WebLoadImported(s, m, request) ==
   LET record == ModuleAt(s, m)
@@ -233,14 +233,14 @@ ScriptElementOptions(s, element) ==
   IN [credentials |-> IF shared # Absent /\ (IF shared = Absent THEN FALSE ELSE WebLower(shared) = N("use-credentials")) THEN N("include") ELSE N("same-origin"),
       policy |-> IF policy \in NetPolicies THEN policy ELSE <<>>, integrity |-> WebAttrOr(s, element, N("integrity"), <<>>), referrer |-> N("about:client"), destination |-> N("script")] @@ CspTrustOf(s, element)
 ScriptLoadModule(s, element, url) ==
-  LET options == ScriptElementOptions(s, element)
+  LET options == [isBlocking |-> WebIsRenderBlocking(s, element, FALSE)] @@ ScriptElementOptions(s, element)
       now == WebState(s).time
       got == ScriptFetch(s, url, <<>>, IF WebHasAttr(s, element, N("integrity")) THEN options ELSE [options EXCEPT !.integrity = ScriptIntegrity(s, url)], now)
       graph == ScriptGraph(got.s, got.entry, options.destination)
   IN IF got.entry = Absent THEN [s |-> got.s, result |-> Absent, ready |-> got.ready] ELSE graph
 ScriptInlineModule(s, element) ==
   LET options == ScriptElementOptions(s, element)
-      host == [base |-> WebBaseUrl(s, O(s, element).slots.doc), credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
+      host == [base |-> WebBaseUrl(s, O(s, element).slots.doc), credentials |-> options.credentials, policy |-> options.policy, isBlocking |-> WebIsRenderBlocking(s, element, FALSE)] @@ CspTrust(options)
       made == ScriptCreate(s, <<>>, TrustScriptText(s, element), host, WebState(s).time)
   IN ScriptGraph(made.s, made.entry, N("script"))
 ScriptPrepareModule(s, element, isParserInserted, isAsync) ==

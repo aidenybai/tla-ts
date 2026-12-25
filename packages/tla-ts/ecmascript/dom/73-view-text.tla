@@ -2,7 +2,7 @@
 \* line breaks as [n, units], whose n is 0 for a text. isHeld tells that a space waits for text after it, and isStart that none may come next.
 TextPut(acc, units) == [acc EXCEPT !.items = Append(@, [n |-> 0, units |-> units])]
 TextFlush(acc) == IF acc.isHeld THEN TextPut([acc EXCEPT !.isHeld = FALSE], <<32>>) ELSE acc
-TextLines(acc, n) == [items |-> Append(acc.items, [n |-> n, units |-> <<>>]), isHeld |-> FALSE, isStart |-> TRUE]
+TextLines(acc, n) == [acc EXCEPT !.items = Append(@, [n |-> n, units |-> <<>>]), !.isHeld = FALSE, !.isStart = TRUE]
 TextBreak(acc, units) == [TextPut([acc EXCEPT !.isHeld = FALSE], units) EXCEPT !.isStart = TRUE]
 TextCollapse(acc, units, i, keepsLines) ==
   IF i > Len(units) THEN acc ELSE
@@ -17,7 +17,7 @@ TextCased(units, case) ==
 TextIsBlock(display) == display \in {N("block"), N("flow-root"), N("list-item"), N("flex"), N("grid"), N("table"), N("table-caption")}
 TextIsTabled(display) == display = N("table") \/ display = N("inline-table") \/ display \in TableParts \ {N("table-cell"), N("table-caption")}
 TextIsReplaced(s, node) ==
-  WebIsHtml(s, node, {N("img"), N("input"), N("textarea"), N("iframe"), N("video"), N("audio"), N("canvas"), N("object"), N("embed"), N("meter"), N("progress")})
+  WebIsHtml(s, node, {N("img"), N("input"), N("textarea"), N("iframe"), N("video"), N("audio"), N("canvas"), N("object"), N("embed"), N("meter"), N("progress")}) /\ ~EmbedIsPlain(s, node)
 \* Whether a later box of a display follows a node, in the element that holds all of them.
 TextHasNext(s, cx, node, display, holder) ==
   LET nodes == WebDescendants(s, holder)
@@ -51,7 +51,11 @@ TextWalk(s, cx, acc, node) ==
       v == cx.known[holder].used
       collapse == v[N("white-space-collapse")]
       display == v[N("display")]
-      units == TextCased(O(s, node).slots.data, v[N("text-transform")])
+      data == O(s, node).slots.data
+      isWhole == IF acc.range = Absent THEN TRUE ELSE WebIsContained(s, node, acc.range.start, acc.range.end)
+      isOut == ~isWhole /\ (WebPosition(s, WebPoint(node, 0), acc.range.end) = 1 \/ WebPosition(s, WebPoint(node, WebNodeLength(s, node)), acc.range.start) = -1)
+      cut == IF isWhole THEN data ELSE SubSeq(data, IF acc.range.start.node = node THEN acc.range.start.offset + 1 ELSE 1, IF acc.range.end.node = node THEN acc.range.end.offset ELSE Len(data))
+      units == TextCased(cut, v[N("text-transform")])
       isBlank == \A i \in DOMAIN units : LayoutIsSpace(units[i])
       isHidden == v[N("visibility")] # N("visible")
       IsFolded(kid) == WebIsHtml(s, node, {N("details")}) /\ ~WebHasAttr(s, node, N("open")) /\ kid # WebHtmlFrom(s, WebLink(s, node, "first"), {N("summary")})
@@ -60,7 +64,7 @@ TextWalk(s, cx, acc, node) ==
       count == IF WebIsHtml(s, node, {N("p")}) THEN 2 ELSE 1
       Next(state) == IF (IF display = N("table-cell") THEN TextHasCell(s, cx, WebLink(s, node, "next")) ELSE TextHasNext(s, cx, node, display, TextHolder(s, cx, node, display))) THEN TextBreak(state, IF display = N("table-row") THEN <<10>> ELSE <<9>>) ELSE [state EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
       fresh == [acc EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
-  IN CASE ~isKnown -> acc
+  IN CASE ~isKnown \/ isOut -> acc
        [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}))) \/ (units = <<>>) THEN acc
                     ELSE IF collapse \in {N("preserve"), N("break-spaces")} THEN [TextPut(TextFlush(acc), units) EXCEPT !.isStart = units[Len(units)] = 10] ELSE TextCollapse(acc, units, 1, collapse = N("preserve-breaks"))
        [] display = N("none") -> acc
@@ -79,9 +83,17 @@ TextJoined(items) ==
   LET Step(acc, item) ==
         IF item.n > 0 THEN [acc EXCEPT !.wait = LayoutMax(@, item.n)] ELSE IF item.units = <<>> THEN acc ELSE [units |-> acc.units \o (IF acc.units = <<>> THEN <<>> ELSE Repeat(10, acc.wait)) \o item.units, wait |-> 0]
   IN WebFold(Step, [units |-> <<>>, wait |-> 0], items).units
+TextStart(range) == [items |-> <<>>, isHeld |-> FALSE, isStart |-> TRUE, range |-> range]
+\* The rendered text between two boundary points.
+TextBetween(s, range) ==
+  LET first == LayoutReady(s, WebDocumentElement(s, WebPage(s).document), <<>>)
+      ready == IF first.cx.open = {} THEN first ELSE LayoutFor(s, WebPage(s).document)
+      top == WebCommon(s, range.start.node, range.end.node)
+      held == IF WebIs(s, top, "Text") THEN <<top>> ELSE TextKids(s, top)
+  IN Ok(ready.s, Str(TextJoined(WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), TextStart(range), held).items)))
 TextRendered(s, element) ==
   LET first == LayoutReady(s, WebDocumentElement(s, O(s, element).slots.doc), <<>>)
       ready == IF first.cx.open = {} THEN first ELSE LayoutFor(s, O(s, element).slots.doc)
       isShown == LayoutTarget(element) \in DOMAIN ready.cx.known /\ (IF LayoutTarget(element) \in DOMAIN ready.cx.known THEN ready.cx.known[LayoutTarget(element)].used[N("display")] \notin {N("none")} ELSE FALSE)
-      walked == WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), [items |-> <<>>, isHeld |-> FALSE, isStart |-> TRUE], TextKids(s, element))
+      walked == WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), TextStart(Absent), TextKids(s, element))
   IN IF isShown /\ TextIsReplaced(s, element) THEN Ok(ready.s, EmptyStr) ELSE IF isShown THEN Ok(ready.s, Str(TextJoined(walked.items))) ELSE Node_get_textContent(s, element)

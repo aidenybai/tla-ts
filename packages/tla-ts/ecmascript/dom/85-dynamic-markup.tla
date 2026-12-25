@@ -80,7 +80,8 @@ MarkupEnd(s, doc) ==
 \* Parses a page as the parts of its response come, each <<when, units>>.
 MarkupStream(s, doc, h, units, parts, end) ==
   LET stream == WebNextId(s)
-      fed == MarkupFeed(MarkupKeep(stream.s, doc, [MarkupStart(h) EXCEPT !.stream = stream.v]), doc, units)
+      begun == IF WebIsActive(s, doc) THEN SetWebPage(stream.s, [steps |-> [received |-> PosZero] @@ WebPage(s).steps]) ELSE stream.s
+      fed == MarkupFeed(MarkupKeep(begun, doc, [MarkupStart(h) EXCEPT !.stream = stream.v]), doc, units)
       Later(t, part) == WebAddTimer(t, NumFromInt(part[1]), [kind |-> "more", doc |-> doc, stream |-> stream.v, units |-> part[2], isLast |-> FALSE]).s
       last == [kind |-> "more", doc |-> doc, stream |-> stream.v, units |-> <<>>, isLast |-> TRUE]
       queued == WebFold(Later, fed, parts)
@@ -89,7 +90,7 @@ MarkupMore(s, task) ==
   LET p == MarkupParser(s, task.doc)
       isCurrent == p # Absent /\ (IF p = Absent THEN FALSE ELSE p.stream = task.stream /\ ~p.h.isDone)
   IN IF ~isCurrent THEN s ELSE IF ~task.isLast THEN MarkupFeed(s, task.doc, task.units)
-     ELSE IF p.blocking # Absent THEN MarkupKeep(s, task.doc, [p EXCEPT !.isClosed = TRUE]) ELSE MarkupEnd(s, task.doc)
+     ELSE LET done == IF WebIsActive(s, task.doc) THEN PerfStep(s, "received") ELSE s IN IF p.blocking # Absent THEN MarkupKeep(done, task.doc, [p EXCEPT !.isClosed = TRUE]) ELSE MarkupEnd(done, task.doc)
 \* The document open steps.
 MarkupForget(s, v) == SetSlots(s, v, [listeners |-> <<>>, handlers |-> <<>>])
 MarkupOpen(s, doc) ==
@@ -101,7 +102,7 @@ MarkupOpen(s, doc) ==
       url == WebDocumentUrl(s, entry)
       origin == NavOriginAt(s, IF id = 0 THEN WebHomeOf(s, doc) ELSE id)
       isRunning == IF p = Absent THEN FALSE ELSE p.nesting > 0
-      stopped == IF id = 0 THEN s ELSE SetWebPageAt(s, id, [navigation |-> 0])
+      stopped == IF id = 0 THEN s ELSE IF NavIsGoing(s, id) THEN NavStop(s, id) ELSE SetWebPageAt(s, id, [navigation |-> 0])
       forgotten == WebFold(MarkupForget, IF id = 0 THEN stopped ELSE MarkupForget(stopped, WebWindowAt(s, id)), WebIncludingDescendants(s, doc))
       emptied == WebReplaceAll(MarkupKeep(forgotten, doc, Absent), Null, doc)
       units == WebWriteUrl(IF entry = doc THEN url ELSE [url EXCEPT !.fragment = Empty])
@@ -137,7 +138,9 @@ MarkupWriteAll(s, this, list, sink, end) ==
   IN IF IsAbrupt(got) THEN got ELSE MarkupWrite(got.s, this, Val(got).value \o end)
 Document_write(s, this, a) == MarkupWriteAll(s, this, a[1], N("Document write"), <<>>)
 Document_writeln(s, this, a) == MarkupWriteAll(s, this, a[1], N("Document writeln"), <<10>>)
-\* Stops a document's parser, whose document is then as complete as it gets.
+\* Stops a document's parser, whose document is then as complete as it gets (#abort-a-parser).
 MarkupAbort(s, doc) ==
-  LET p == MarkupParser(s, doc) IN
-  IF p = Absent THEN s ELSE SetSlots(s, doc, [isAborted |-> TRUE, parser |-> [p EXCEPT !.h.isDone = TRUE, !.written = <<>>, !.blocking = Absent]])
+  LET p == MarkupParser(s, doc)
+      Ready(t) == [s |-> WebSetReadiness(WebSetReadiness(t, doc, "interactive"), doc, "complete")]
+      stopped == SetSlots(s, doc, [isAborted |-> TRUE, parser |-> [p EXCEPT !.h.isDone = TRUE, !.written = <<>>, !.blocking = Absent]])
+  IN IF p = Absent THEN s ELSE IF p.h.isDone THEN s ELSE WebInPage(stopped, WebPageOf(s, doc), Ready).s

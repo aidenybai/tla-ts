@@ -20,13 +20,15 @@ WebAssociate(s, node, form, parent) ==
   IF /\ form # Null /\ WebIsHtml(s, node, WebListed \cup {N("img")})
      /\ ~(WebIsHtml(s, node, WebListed) /\ WebAttrAt(s, node, Null, N("form")) # 0)
      /\ WebRoot(s, form) = WebRoot(s, parent)
-  THEN SetWebState(SetSlots(s, node, [parserForm |-> form]), [hasParserForm |-> TRUE]) ELSE s
-\* Ends the parser's associations of removed nodes whose forms stay in another tree.
+  THEN SetWebState(SetSlots(SetSlots(s, node, [parserForm |-> form]), form, [parserFields |-> Append(WebSlotOr(s, form, "parserFields", <<>>), node)]), [hasParserForm |-> TRUE]) ELSE s
+\* Ends the parser's associations of removed nodes with forms, or of forms with fields, that stay in another tree.
 WebDissociate(s, nodes) ==
   IF nodes = <<>> THEN s ELSE
-  LET slots == O(s, Head(nodes)).slots IN
-  WebDissociate(IF "parserForm" \in DOMAIN slots /\ WebRoot(s, slots.parserForm) # WebRoot(s, Head(nodes)) THEN DropSlot(s, Head(nodes), "parserForm") ELSE s,
-                Tail(nodes))
+  LET node == Head(nodes)
+      form == WebSlotOr(s, node, "parserForm", Null)
+      freed == IF form = Null THEN s ELSE IF WebRoot(s, form) = WebRoot(s, node) THEN s ELSE DropSlot(s, node, "parserForm")
+      Free(acc, field) == IF WebSlotOr(acc, field, "parserForm", Null) # node \/ WebRoot(acc, field) = WebRoot(acc, node) THEN acc ELSE DropSlot(acc, field, "parserForm")
+  IN WebDissociate(WebFold(Free, freed, WebSlotOr(s, node, "parserFields", <<>>)), Tail(nodes))
 DropSlot(s, v, name) == LET o == O(s, v) IN SetO(WebUnlaid(s), v, [o EXCEPT !.slots = [key \in DOMAIN @ \ {name} |-> @[key]]])
 
 \* An input element's type, and the mode of its value IDL attribute.
@@ -141,7 +143,8 @@ WebClearFlag(s, nodes, name) == IF nodes = <<>> THEN s ELSE WebClearFlag(SetSlot
 WebSettleRadio(s, node) == IF WebIsRadio(s, node) /\ WebFlag(s, node, "isChecked") THEN WebClearFlag(s, WebRadioGroup(s, node), "isChecked") ELSE s
 WebSetChecked(s, node, isChecked) == WebSettleRadio(SetSlots(s, node, [isChecked |-> isChecked]), node)
 WebInputChanged(s, node, local, old, value) ==
-  CASE local = N("value") -> IF WebFlag(s, node, "isDirty") THEN s ELSE WebSetControlValue(s, node, IF value = Absent THEN <<>> ELSE value)
+  CASE local = N("src") -> IF value # Absent /\ WebIsImageButton(s, node) THEN ImageButton(s, node) ELSE s
+    [] local = N("value") -> IF WebFlag(s, node, "isDirty") THEN s ELSE WebSetControlValue(s, node, IF value = Absent THEN <<>> ELSE value)
     [] local = N("checked") -> IF WebFlag(s, node, "isCheckedDirty") \/ (old = Absent) = (value = Absent) THEN s ELSE WebSetChecked(s, node, value # Absent)
     [] local = N("type") ->
          LET before == WebTypeOf(old)
@@ -154,7 +157,8 @@ WebInputChanged(s, node, local, old, value) ==
                      [] from # "value" /\ to = "value" -> SetSlots(s, node, [isDirty |-> FALSE, value |-> WebAttrOf(s, node, N("value"))])
                      [] from # "filename" /\ to = "filename" -> SetSlots(s, node, [value |-> <<>>])
                      [] OTHER -> s
-         IN IF before = after THEN s ELSE WebSettleRadio(SetSlots(s1, node, [value |-> WebSanitize(s1, node, after, WebHeld(s1, node))]), node)
+             settled == WebSettleRadio(SetSlots(s1, node, [value |-> WebSanitize(s1, node, after, WebHeld(s1, node))]), node)
+         IN IF before = after THEN s ELSE IF after = N("image") /\ ImageOf(s, node).source # WebAttrOrAbsent(s, node, N("src")) THEN ImageButton(settled, node) ELSE settled
     [] local = N("multiple") /\ WebInputType(s, node) = N("email") -> SetSlots(s, node, [value |-> WebSanitize(s, node, N("email"), WebHeld(s, node))])
     [] local \in {N("name"), N("form")} -> WebSettleRadio(IF local = N("form") THEN DropSlot(s, node, "parserForm") ELSE s, node)
     [] local \in {N("min"), N("max"), N("step")} /\ WebInputType(s, node) = N("range") ->
@@ -265,9 +269,7 @@ WebIsUnmirrored(s, node) ==
   \/ WebIsHtml(s, node, {N("script"), N("frame"), N("iframe"), N("embed"), N("object")})
   \/ WebIs(s, node, "Element") /\ O(s, node).slots.ns = HtmlNamespaces.svg /\ O(s, node).slots.local = N("script")
 WebCloneContent(s, option, target) ==
-  LET s1 == WebCloneEach(s, SelectSeq(WebChildren(s, option), LAMBDA x : ~WebIsUnmirrored(s, x)), O(s, option).slots.doc, target, Null)
-      Drop(acc, node) == IF O(acc, node).slots.parent = Null THEN acc ELSE WebRemoveQuietly(acc, node)
-  IN WebFold(Drop, s1, SelectSeq(WebDescendants(s1, target), LAMBDA x : WebIsUnmirrored(s1, x)))
+  SetWebState(WebCloneEach(SetWebState(s, [isMirroring |-> TRUE]), WebChildren(s, option), O(s, option).slots.doc, target, Null), [isMirroring |-> FALSE])
 \* The steps of nodes that enter a document, after which its select elements show what is selected.
 WebMirrorsConnected(s, node) ==
   LET select == IF WebIsHtml(s, node, {N("option")}) THEN WebSlotOr(s, node, "select", Null) ELSE WebMirrorSelect(s, node) IN
@@ -280,6 +282,7 @@ WebParsedEach(s, elements) ==
         LET select == WebSlotOr(acc, element, "select", Null) IN
         CASE WebIsHtml(acc, element, {N("style")}) -> WebStyleChanged(SetSlots(acc, element, [isOpen |-> FALSE]), element)
           [] MediaIs(acc, element) -> MediaParsed(acc, element)
+          [] EmbedIsObject(acc, element) -> EmbedParsed(acc, element)
           [] WebIsHtml(acc, element, {N("select")}) ->
                LET s1 == SetSlots(acc, element, [isParsing |-> FALSE]) IN IF WebIsMultiple(acc, element) THEN WebCloneOptions(s1, element) ELSE s1
           [] WebIsHtml(acc, element, {N("option")}) /\ WebFlag(acc, element, "isSelected") /\ select # Null ->
@@ -613,7 +616,7 @@ WebActivate(s, target, event) ==
       isActive == WebPageOfNode(s, target) # 0
       changed == WebFireWith(s, target, "Event", N("input"), [bubbles |-> True, composed |-> True]).s
   IN CASE WebIsLink(s, target) ->
-            IF WebLinkHref(s, target) = Absent \/ ~WebIsConnected(s, target) \/ ~isActive THEN s ELSE WebFollow(s, target)
+            IF WebLinkHref(s, target) = Absent \/ ~(WebIsHtml(s, target, {N("a")}) \/ WebIsConnected(s, target)) \/ ~isActive THEN s ELSE WebFollow(s, target)
        [] WebIsHtml(s, target, {N("label")}) -> WebActivateLabel(s, target, event)
        [] WebIsHtml(s, target, {N("summary")}) -> WebActivateSummary(s, target)
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
@@ -628,8 +631,9 @@ WebActivate(s, target, event) ==
 WebIsInteractive(s, node, label) ==
   node # Null /\ node # label /\
   (WebIsHtml(s, node, {N("button"), N("details"), N("embed"), N("iframe"), N("label"), N("select"), N("textarea")})
+   \/ (WebIsHtml(s, node, {N("audio"), N("video")}) /\ WebHasAttr(s, node, N("controls"))) \/ (WebIsHtml(s, node, {N("img")}) /\ WebHasAttr(s, node, N("usemap")))
    \/ ((ShapeLocal(s, node) = N("a") \/ WebIsHtml(s, node, {N("a")})) /\ WebLinkHref(s, node) # Absent) \/ (WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden"))
-   \/ (WebIs(s, node, "Element") /\ WebHasAttr(s, node, N("tabindex"))) \/ WebIsInteractive(s, O(s, node).slots.parent, label))
+   \/ WebIsInteractive(s, O(s, node).slots.parent, label))
 WebActivateLabel(s, label, event) ==
   LET control == WebLabeled(s, label)
       target == O(s, event).slots.target

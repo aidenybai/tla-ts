@@ -71,12 +71,10 @@ EditDelete(s, node, isBack, isWordAsked) ==
 EditIsWord(unit) == unit \in 48..57 \cup 65..90 \cup 97..122 \cup {95} \/ unit > 127
 EditBeside(units, at, isForward, isWord) ==
   LET size == Len(units)
-      Blank(i) == ~EditIsWord(units[i])
-      starts == {i \in 0..(at - 1) : ~Blank(i + 1) /\ (IF i = 0 THEN TRUE ELSE Blank(i))}
-      ends == {i \in (at + 1)..size : ~Blank(i) /\ (IF i = size THEN TRUE ELSE Blank(i + 1))}
-      isPair == IF isForward THEN FetchAt(units, at + 1, 1) # <<>> /\ (IF at < size THEN units[at + 1] \in 55296..56319 ELSE FALSE) /\ at + 2 <= size ELSE at >= 2 /\ (IF at >= 1 THEN units[at] \in 56320..57343 ELSE FALSE)
-  IN IF isForward THEN IF at >= size THEN size ELSE IF isWord THEN IF ends = {} THEN size ELSE CHOOSE i \in ends : \A k \in ends : i <= k ELSE at + (IF isPair THEN 2 ELSE 1)
-     ELSE IF at <= 0 THEN 0 ELSE IF isWord THEN IF starts = {} THEN 0 ELSE CHOOSE i \in starts : \A k \in starts : i >= k ELSE at - (IF isPair THEN 2 ELSE 1)
+      isPair == IF isForward THEN at + 2 <= size /\ (IF at < size THEN units[at + 1] \in 55296..56319 ELSE FALSE) ELSE at >= 2 /\ (IF at >= 1 THEN units[at] \in 56320..57343 ELSE FALSE)
+      from == IF isForward THEN CaretRunEnd(units, at, "space") ELSE CaretRunStart(units, at, "space")
+  IN IF isForward THEN IF at >= size THEN size ELSE IF ~isWord THEN at + (IF isPair THEN 2 ELSE 1) ELSE IF from >= size THEN size ELSE CaretRunEnd(units, from, CaretKind(units[from + 1]))
+     ELSE IF at <= 0 THEN 0 ELSE IF ~isWord THEN at - (IF isPair THEN 2 ELSE 1) ELSE IF from = 0 THEN 0 ELSE CaretRunStart(units, from, CaretKind(units[from]))
 \* The offset a line above or below another, at the same column.
 EditByLine(units, at, isDown) ==
   LET before == SubSeq(units, 1, at)

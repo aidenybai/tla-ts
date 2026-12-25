@@ -32,7 +32,7 @@ SocketConnect(s, this, protocols) ==
       isMet == IF got.r.kind = "error" THEN FALSE ELSE SocketIsMet(got.r, key, protocols)
       extensions == FetchGet(got.r.list, N("sec-websocket-extensions"))
       protocol == FetchGet(got.r.list, N("sec-websocket-protocol"))
-      task == [kind |-> "socket", socket |-> this, step |-> IF isMet THEN "open" ELSE "fail", request |-> [url |-> target, list |-> list \o (IF isMet THEN <<<<N("Origin"), NetOrigin(q)>>, <<N("Cookie"), WebCookiesSent(s, target, NetIsNear(q, target))>>>> ELSE <<>>)],
+      task == [kind |-> "socket", socket |-> this, step |-> IF isMet THEN "open" ELSE "fail", request |-> [url |-> target, list |-> list \o (IF isMet THEN <<<<N("Origin"), NetOrigin(q)>>, <<N("Cookie"), WebCookiesSent(s, target, NetSiteMode(s, q))>>>> ELSE <<>>)],
                extensions |-> IF isMet THEN IF extensions = Absent THEN <<>> ELSE extensions ELSE <<>>, protocol |-> IF isMet THEN IF protocol = Absent THEN <<>> ELSE protocol ELSE <<>>]
       place == WebWriteOrigin(target)
       now == WebState(s).time

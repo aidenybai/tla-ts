@@ -126,15 +126,17 @@ CspForbidsForm(policy, self, q) ==
   IN IF ~WebFieldOr(q, "isForm", FALSE) \/ values = Absent THEN FALSE ELSE ~CspMatches(NetUrl(q), values, self, q.count)
 \* Whether a request's policies block it (§4.1), as [s, isBlocked], with what each violates reported. A navigation's request has the
 \* policies, csp, and the page, client, of what began it.
+\* The page that made a worker is the client of the requests for its script and its script's imports.
 CspRequest(s, q) ==
   LET csp == WebFieldOr(q, "csp", WebPage(s).csp)
+      home == IF WebPage(s).outside = 0 THEN s.realmId ELSE WebPage(s).outside
       Check(t, policy) ==
         LET first == IF CspForbidsForm(policy, csp.self, q) THEN CspReport(t, policy, N("form-action"), CspStripped(q.urls[1]), Null, <<>>) ELSE t
         IN IF CspForbids(policy, csp.self, q) THEN CspReport(first, policy, CspDirectiveOf(q.destination), CspStripped(q.urls[1]), Null, <<>>) ELSE first
       ordered == SelectSeq(csp.list, LAMBDA policy : ~policy.isEnforced) \o SelectSeq(csp.list, LAMBDA policy : policy.isEnforced)
       isBlocked == \E i \in DOMAIN csp.list : csp.list[i].isEnforced /\ (CspForbids(csp.list[i], csp.self, q) \/ CspForbidsForm(csp.list[i], csp.self, q))
   IN IF csp.list = <<>> THEN [s |-> s, isBlocked |-> FALSE]
-     ELSE [s |-> WebInPage(s, WebFieldOr(q, "client", s.realmId), LAMBDA t : [s |-> WebFold(Check, t, ordered)]).s, isBlocked |-> isBlocked]
+     ELSE [s |-> WebInPage(s, WebFieldOr(q, "client", home), LAMBDA t : [s |-> WebFold(Check, t, ordered)]).s, isBlocked |-> isBlocked]
 \* Upgrade Insecure Requests §4.1. A navigation of a page of its own is upgraded only on the policy's host.
 CspUpgraded(s, q) ==
   LET csp == WebFieldOr(q, "csp", WebPage(s).csp)
@@ -246,8 +248,8 @@ CspIsGated(s) == WebPage(s).csp.list # <<>>
 CspTrust(options) == [nonce |-> WebFieldOr(options, "nonce", <<>>), isParserInserted |-> WebFieldOr(options, "isParserInserted", FALSE)]
 CspTrustOf(s, element) == [nonce |-> CspNonceOf(s, element), isParserInserted |-> WebFlag(s, element, "isParserInserted")]
 
-\* Violations (§5). A violation is [policy, directive, resource, element, sample, source, url, isSilent], with resource the units that
-\* its blockedURI shows, source the URL of the script that ran or Absent, and isSilent for one that no document hears of.
+\* Violations (§5). A violation is [policy, directive, resource, element, sample, source, url, endpoints], with resource the units that
+\* its blockedURI shows, source the URL of the script that ran or Absent, and endpoints, those of a response that no document came of, or Absent.
 CspStripped(url) == IF ~NetIsHttp(url) THEN url.scheme ELSE WebWriteUrl([url EXCEPT !.fragment = Empty, !.username = <<>>, !.password = <<>>])
 CspStrippedUnits(units) == LET parsed == WebParseUrl(units, Empty) IN IF parsed.ok THEN CspStripped(parsed.url) ELSE <<>>
 CspReport(s, policy, directive, resource, element, sample) ==
@@ -255,12 +257,11 @@ CspReport(s, policy, directive, resource, element, sample) ==
       isRunning == WebState(s).depth > 0
       violation == [policy |-> policy, directive |-> directive, resource |-> resource, element |-> element, sample |-> IF Len(sample) > 40 THEN SubSeq(sample, 1, 40) ELSE sample,
                     at |-> IF isRunning THEN WebCalledAt(s) ELSE <<>>, source |-> IF ~isRunning THEN Absent ELSE CspStrippedUnits(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url),
-                    url |-> CspStripped(WebPageUrl(s)), isSilent |-> FALSE]
+                    url |-> CspStripped(WebPageUrl(s)), endpoints |-> Absent]
   IN WebAddTimer(s, NumFromInt(0), [kind |-> "violation", violation |-> violation]).s
 \* Reports a response that its frame can't show, of which no document hears.
-CspRefuse(s, policy, url) ==
-  LET violation == [policy |-> policy, directive |-> N("frame-ancestors"), resource |-> CspStripped(url), element |-> Null, sample |-> <<>>, source |-> Absent, at |-> <<>>, url |-> CspStripped(url), isSilent |-> TRUE]
-  IN WebAddTimer(s, NumFromInt(0), [kind |-> "violation", violation |-> violation]).s
+CspRefuse(s, policy, url, list) ==
+  CspRun(s, [policy |-> policy, directive |-> N("frame-ancestors"), resource |-> CspStripped(url), element |-> Null, sample |-> <<>>, source |-> Absent, at |-> <<>>, url |-> CspStripped(url), endpoints |-> ReportEndpoints(list, url)])
 CspRun(s, violation) ==
   LET doc == WebPage(s).document
       element == violation.element
@@ -270,12 +271,16 @@ CspRun(s, violation) ==
                  effectiveDirective |-> Str(violation.directive), violatedDirective |-> Str(violation.directive), originalPolicy |-> Str(violation.policy.text),
                  disposition |-> IF violation.policy.isEnforced THEN SV("enforce") ELSE SV("report"), sourceFile |-> Str(IF violation.source = Absent THEN <<>> ELSE violation.source),
                  statusCode |-> IntV(WebPage(s).status), lineNumber |-> IntV(IF at # <<>> THEN at[3] ELSE IF violation.source = Absent THEN 0 ELSE 1), columnNumber |-> IntV(IF at # <<>> THEN at[4] ELSE IF violation.source = Absent THEN 0 ELSE 1), sample |-> Str(violation.sample), bubbles |-> True, composed |-> True]
-      fired == IF violation.isSilent THEN s ELSE WebFireWith(s, IF isInside THEN element ELSE doc, "SecurityPolicyViolationEvent", N("securitypolicyviolation"), fields).s
+      isRefused == violation.endpoints # Absent
+      fired == IF isRefused THEN s ELSE WebFireWith(s, IF isInside THEN element ELSE doc, "SecurityPolicyViolationEvent", N("securitypolicyviolation"), fields).s
       places == CspRule(violation.policy, N("report-uri"))
       group == CspRule(violation.policy, N("report-to"))
       Send(t, place1) ==
-        LET url == WebParseUrl(place1, WebParseUrl(violation.url, Empty).url) IN IF url.ok THEN ReportPost(t, url.url, N("application/csp-report"), CspJson(violation, fields), N("no-cors")) ELSE t
-  IN IF group # Absent THEN (IF group = <<>> THEN fired ELSE ReportAdd(fired, N("csp-violation"), group[1], violation.url, CspBody(violation, fields)))
+        LET own == WebParseUrl(violation.url, Empty).url
+            url == WebParseUrl(place1, own)
+        IN IF url.ok THEN ReportPost(t, url.url, N("application/csp-report"), CspJson(violation, fields), N("no-cors"), IF isRefused THEN own ELSE WebOriginUrl(t)) ELSE t
+      report == [type |-> N("csp-violation"), url |-> violation.url, members |-> CspBody(violation, fields), at |-> WebState(s).time]
+  IN IF group # Absent THEN (IF group = <<>> THEN fired ELSE IF isRefused THEN ReportSend(fired, <<report>>, violation.endpoints, group[1], WebParseUrl(violation.url, Empty).url) ELSE ReportAdd(fired, N("csp-violation"), group[1], violation.url, CspBody(violation, fields)))
      ELSE IF places = Absent THEN fired ELSE WebFold(Send, fired, places)
 CspPair(key, value) == N("\"") \o key \o N("\":") \o value
 CspJson(violation, fields) ==

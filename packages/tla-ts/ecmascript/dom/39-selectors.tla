@@ -446,7 +446,11 @@ CssIsInRange(range, tag, i, j) ==
     [] OTHER -> Len(tag[j]) # 1 /\ CssIsInRange(range, tag, i, j + 1)
 
 WebCanDisable == {N("button"), N("input"), N("select"), N("textarea"), N("optgroup"), N("option"), N("fieldset")}
-\* Whether an element is actually disabled (HTML §4.10.19.5 and §4.15.2).
+\* Whether an element is actually disabled (HTML §4.16.3), as the options of a disabled select are too.
+WebIsActuallyDisabled(s, node) ==
+  LET select == IF WebIsHtml(s, node, {N("optgroup"), N("option")}) THEN WebAncestor(s, node, {N("select")}) ELSE Null
+  IN WebIsDisabled(s, node) \/ (IF select = Null THEN FALSE ELSE WebIsDisabled(s, select))
+\* Whether an element is disabled itself (HTML §4.10.10 and §4.10.18.5).
 WebIsDisabled(s, node) ==
   LET parent == O(s, node).slots.parent IN
   CASE ~WebIsHtml(s, node, WebCanDisable) /\ ~WebIsListed(s, node) -> FALSE
@@ -489,8 +493,8 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "last-of-type" -> Nth(TRUE, TRUE)
        [] name = "only-of-type" -> Nth(FALSE, TRUE) /\ Nth(TRUE, TRUE)
        [] name = "any-link" -> WebIsLink(s, node) /\ WebLinkHref(s, node) # Absent
-       [] name = "enabled" -> (WebIsHtml(s, node, WebCanDisable) \/ (WebIsListed(s, node) /\ ~WebIsHtml(s, node, {N("object"), N("output")}))) /\ ~WebIsDisabled(s, node)
-       [] name = "disabled" -> WebIsDisabled(s, node)
+       [] name = "enabled" -> (WebIsHtml(s, node, WebCanDisable) \/ (WebIsListed(s, node) /\ ~WebIsHtml(s, node, {N("object"), N("output")}))) /\ ~WebIsActuallyDisabled(s, node)
+       [] name = "disabled" -> WebIsActuallyDisabled(s, node)
        [] name = "defined" ->
             \/ slots.ns # WebHtmlNamespace \/ WebCustomState(s, node) = "custom"
             \/ WebCustomState(s, node) = "undefined" /\ ~WebIsCustomName(slots.local) /\ WebIsValue(s, node) = Absent
@@ -513,6 +517,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "modal" -> WebIs(s, node, "HTMLElement") /\ WebIsModal(s, node)
        [] name = "open" -> WebIsHtml(s, node, {N("details"), N("dialog")}) /\ WebAttrAt(s, node, Null, N("open")) # 0
        [] name = "fullscreen" -> FullMatches(s, node)
+       [] name = "picture-in-picture" -> WebFlag(s, node, "isInPip")
        [] OTHER -> WebStopWhere("the selector :" \o name)
 
 \* Finds elements (DOM §4.2.6 and §4.9).

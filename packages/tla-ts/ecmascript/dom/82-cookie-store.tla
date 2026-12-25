@@ -87,7 +87,16 @@ CookieChanged(s, cookie, isGone) ==
            ELSE IF ~WebCookieFits(cookie, CookieUrl(state, id)) THEN state
            ELSE WebInPage(state, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "event", target |-> store, iface |-> "CookieChangeEvent", type |-> N("change"),
                                                                                init |-> [changed |-> IF isGone THEN <<>> ELSE <<item>>, deleted |-> IF isGone THEN <<item>> ELSE <<>>]])).s
-  IN IF cookie.isHttpOnly \/ ~WebState(s).hasCookieStore THEN s ELSE WebFold(Tell, s, [id \in 1..Len(s.realms) |-> id])
+      serving == WebState(s).serving
+      Sees(units) == WebCookieFits(cookie, WebParseUrl(units, Empty).url)
+      Serve(state, at) ==
+        LET reg == serving.regs[at]
+            isWanted == Sees(reg.scope) /\ \E i \in DOMAIN reg.cookies : (reg.cookies[i].name = Absent \/ reg.cookies[i].name = item.name) /\ Sees(reg.cookies[i].url)
+            task == [kind |-> "serve", step |-> "cookies", reg |-> at,
+                     fields |-> [changed |-> IF isGone THEN <<>> ELSE <<item>>, deleted |-> IF isGone THEN <<item>> ELSE <<>>]]
+        IN IF ~reg.isIn \/ reg.active = 0 \/ ~isWanted THEN state ELSE EnterRealm(WebAddTimer(EnterRealm(state, serving.workers[reg.active].page), NumFromInt(0), task).s, state.realmId)
+      told == WebFold(Tell, s, [id \in 1..Len(s.realms) |-> id])
+  IN IF cookie.isHttpOnly \/ ~WebState(s).hasCookieStore THEN s ELSE IF serving = Absent THEN told ELSE WebFold(Serve, told, [at \in DOMAIN serving.regs |-> at] \o <<>>)
 CookieEventList(s, this, name, key) ==
   LET init == Slots(s, this).init
       made == CookieObjects(s, IF name \in DOMAIN init THEN init[name] ELSE <<>>)

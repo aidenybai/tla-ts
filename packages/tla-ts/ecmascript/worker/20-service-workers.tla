@@ -2,10 +2,12 @@
 \* installing, waiting, active, isIn, checked, preload, header]: its storage key, the code units of its scope, its update via cache mode,
 \* the numbers of its workers, 0 for none, whether the registration map has it, when its script was last asked for, or Absent, and its
 \* navigation preload. A worker of workers is [reg, url, type, state, page, at, text, stored, used, isSkipping, isImporting, types,
-\* events, rules], where page is that of its global scope, at and text its script's number and code units, and stored its script resource
+\* events, rules, skips, later], where page is that of its global scope, at and text its script's number and code units, and stored its script resource
 \* map without the main script, each [url, got]. The jobs of each scope run in order. asks holds the requests that a fetch event has
 \* yet to answer. While a task that waited for answers runs again, answers holds them and at how many it has had, asking is the request
 \* that it waits for next, and reserved the registration that the last request for a client matched, with the count of its origins.
+\* skips are the promises of skipWaiting, and later the tasks that wait for the worker's activation. An ask's startAt is when its worker began, and since when its request did. info has these
+\* times for the entry of the last answered request.
 \* The model stops a worker only when it's redundant.
 ServeStart == [info |-> Absent, since |-> Absent, regs |-> <<>>, workers |-> <<>>, jobs |-> <<>>, asks |-> <<>>, answers |-> <<>>, at |-> 0, asking |-> Absent, reserved |-> <<0, 0>>, given |-> <<>>]
 Serving(s) == IF WebState(s).serving = Absent THEN ServeStart ELSE WebState(s).serving
@@ -54,6 +56,22 @@ WebSlots_ServiceWorkerRegistration == {"installing", "waiting", "active"}
 ServiceWorker_get_scriptURL(s, this) == Ok(s, Str(WebWriteUrl(ServeWorker(s, Slots(s, this).served).url)))
 ServiceWorkerRegistration_get_scope(s, this) == Ok(s, Str(ServeReg(s, Slots(s, this).reg).scope))
 ServiceWorkerRegistration_get_updateViaCache(s, this) == Ok(s, Str(ServeReg(s, Slots(s, this).reg).via))
+\* Notifications of a registration. One that is unregistered has none.
+ServiceWorkerRegistration_showNotification(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      made == NoticeMake(s, a[1], a[2])
+      e == StreamTypeError(s)
+      promise == StreamNewPromise(e.s)
+      refused == WebAddTimer(promise.s, NumFromInt(0), [kind |-> "settle", isDone |-> FALSE, promise |-> promise.v, value |-> e.v]).s
+  IN IF ServeReg(s, reg).active = 0 THEN DeviceBad(s) ELSE IF IsAbrupt(made) THEN WebPromise(made)
+     ELSE IF NoticeState(s) # N("granted") THEN Ok(refused, promise.v) ELSE DeviceAnswer(NoticeShow(SetServeReg(made.s, reg, [hasShown |-> TRUE]), [Val(made) EXCEPT !.reg = reg]), Undefined)
+ServiceWorkerRegistration_getNotifications(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      tag == a[1]["tag"]
+      Is(notice) == notice.reg = reg /\ (tag = EmptyStr \/ notice.fields.tag = tag) /\ NavSameOrigin(notice.origin, WebOriginUrl(s))
+      Step(got, notice) == LET made == WebAlloc(got.s, "Notification", DeviceTarget @@ [notice |-> notice.id, data |-> notice.data] @@ notice.fields) IN [s |-> made.s, list |-> Append(got.list, made.v)]
+      found == WebFold(Step, [s |-> s, list |-> <<>>], IF ServeReg(s, reg).isIn THEN SelectSeq(WebState(s).notices, Is) ELSE <<>>)
+  IN DeviceList(found.s, found.list)
 ServiceWorkerRegistration_get_navigationPreload(s, this) == WebSame(s, this, "navigationPreload", "NavigationPreloadManager", [reg |-> Slots(s, this).reg])
 
 \* The registration map.
@@ -112,7 +130,8 @@ ServeRegister(s, job) ==
       newest == IF reg = 0 THEN 0 ELSE ServeNewest(s, reg)
       it == ServeWorker(s, newest)
       isSame == newest # 0 /\ (IF newest = 0 THEN FALSE ELSE it.url = job.url /\ it.type = job.workerType /\ ServeReg(s, reg).via = job.via)
-      new == [key |-> job.key, scope |-> job.scope, via |-> job.via, installing |-> 0, waiting |-> 0, active |-> 0, isIn |-> TRUE, checked |-> Absent, preload |-> FALSE, header |-> N("true")]
+      new == [key |-> job.key, scope |-> job.scope, via |-> job.via, installing |-> 0, waiting |-> 0, active |-> 0, isIn |-> TRUE, checked |-> Absent, preload |-> FALSE, header |-> N("true"),
+              syncs |-> <<>>, periods |-> <<>>, index |-> <<>>, cookies |-> <<>>, hasShown |-> FALSE]
       Near(url) == NavSameOrigin(url, job.from)
   IN IF ~NetIsSafeOrigin(job.url) \/ ~Near(job.url) \/ ~Near(WebParseUrl(job.scope, Empty).url) THEN ServeReject(s, job, "SecurityError")
      ELSE IF isSame THEN ServeFinish(ServeResolve(s, job, reg), job)
@@ -193,11 +212,11 @@ ServeOpen(s, job, reg, task) ==
       at == WebFirstOf(it.key, {32}, 1)
       worker == [kind |-> "ServiceWorker", object |-> Null, owners |-> {}, port |-> 0, name |-> EmptyStr, type |-> job.workerType, isExtended |-> FALSE, partition |-> WebFrom(it.key, at),
                  served |-> Len(Serving(s).workers) + 1, cache |-> IF it.via = N("all") THEN N("default") ELSE N("no-cache")]
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.referring = NetListPolicy(task.r.list, NetPolicyStart), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> WebWriteUrl(job.url), readiness |-> "complete"])
       new == [reg |-> reg, url |-> job.url, type |-> job.workerType, state |-> "parsed", page |-> id, at |-> task.code.at, text |-> task.code.text, stored |-> SelectSeq(task.stored, LAMBDA item : item.got # Absent), used |-> {},
-              isSkipping |-> FALSE, isImporting |-> FALSE, types |-> {}, events |-> <<>>, rules |-> <<>>, skips |-> <<>>]
+              isSkipping |-> FALSE, isImporting |-> FALSE, types |-> {}, events |-> <<>>, rules |-> <<>>, skips |-> <<>>, later |-> <<>>]
   IN SetServing(SetWebState(EnterRealm(s3, s.realmId), [hasWorkers |-> TRUE]), [workers |-> Append(Serving(s).workers, new)])
 \* Runs a new worker's script and installs the worker.
 ServeEvaluate(s, code) ==
@@ -262,14 +281,15 @@ ServeActivated(s, at) ==
   LET waiting == SelectSeq(Serving(s).asks, LAMBDA ask : ask.worker = at)
       it == ServeWorker(s, at)
       Skipped(t, promise) == EnterRealm(WebAddTimer(EnterRealm(t, it.page), NumFromInt(0), [kind |-> "resolve", promise |-> promise, value |-> Undefined]).s, s.realmId)
-      s1 == WebFold(ServeSend, ServeTurn(WebFold(Skipped, s, it.skips), at, "activated"), waiting)
+      turned == SetServeWorker(ServeTurn(WebFold(Skipped, s, it.skips), at, "activated"), at, [later |-> <<>>])
+      s1 == WebFold(LAMBDA t, task : ServeLater(t, it.page, task), WebFold(ServeSend, turned, waiting), it.later)
   IN IF ServeWorker(s, at).state # "activating" THEN s ELSE ServeLater(s1, s1.realmId, [step |-> "try", reg |-> ServeWorker(s, at).reg])
 
 \* Unregister, Clear Registration and Try Clear Registration.
 ServeUnregister(s, job) ==
   LET reg == ServeFind(s, job.key, job.scope)
       gone == ServeResolve(SetServeReg(s, reg, [isIn |-> FALSE]), job, True)
-  IN IF reg = 0 THEN ServeFinish(ServeResolve(s, job, False), job) ELSE ServeFinish(ServeTryClear(gone, reg), job)
+  IN IF reg = 0 THEN ServeFinish(ServeResolve(s, job, False), job) ELSE ServeFinish(ServeTryClear(PushLeft(gone, reg), reg), job)
 ServeTryClear(s, reg) ==
   LET it == ServeReg(s, reg)
       Clear(t, target) == IF ServeReg(t, reg)[target] = 0 THEN t ELSE ServePlace(ServeEnd(t, ServeReg(t, reg)[target]), reg, target, 0)
@@ -424,6 +444,8 @@ ServeClient(s, id) ==
   IN IF page.worker # Absent THEN WebAlloc(s, "Client", [frameType |-> SV("none"), type |-> type] @@ common) ELSE made
 WebSlots_Client == {"url", "frameType", "id", "type"}
 WebSlots_WindowClient == {"visibilityState", "focused"}
+\* The host freezes no page.
+Client_get_lifecycleState(s, this) == Ok(s, SV("active"))
 WindowClient_get_ancestorOrigins(s, this) ==
   LET slots == Slots(s, this)
       made == WebFrozenArray(s, slots.origins)
@@ -538,7 +560,8 @@ ServeFire(s, iface, type, fields, after) ==
 \* What follows an event that isn't active any more.
 ServeOver(s, event) ==
   ServeAfter(s, Slots(s, event).after, Slots(s, event).isLost)
-ServeAfter(s, after, isLost) == CASE after.kind = "install" -> ServeInstalled(s, after, isLost) [] after.kind = "activate" -> ServeActivated(s, after.worker) [] OTHER -> s
+ServeAfter(s, after, isLost) == CASE after.kind = "install" -> ServeInstalled(s, after, isLost) [] after.kind = "activate" -> ServeActivated(s, after.worker)
+                                  [] after.kind = "push" -> PushFired(s, after, isLost) [] after.kind = "sync" -> SyncFired(s, after, isLost) [] after.kind = "haul" -> HaulOver(s, after.haul) [] OTHER -> s
 ServeExtend(s, event, promise) ==
   LET slots == Slots(s, event)
       s1 == SetSlots(s, event, [pending |-> slots.pending + 1])
@@ -671,6 +694,7 @@ ServeRequest(s, q) ==
   IN WebAlloc(IF q.body = Absent THEN headers.s ELSE body.s, "Request",
               [url |-> NetUrl(q), method |-> q.method, referrer |-> q.referrer, referrerPolicy |-> Str(q.policy), mode |-> Str(q.mode), credentials |-> Str(q.credentials), cache |-> Str(q.cache),
                redirect |-> IF isNavigation THEN SV("manual") ELSE Str(q.redirect), integrity |-> Str(q.integrity), keepalive |-> q.keepalive, destination |-> Str(q.destination), headers |-> headers.v, signal |-> Val(signal),
+               past |-> IF isNavigation THEN [origin |-> q.origin, urls |-> SubSeq(q.urls, 1, Len(q.urls) - 1), isTainted |-> q.isTainted, destination |-> q.destination] ELSE Absent,
                isReload |-> WebFieldOr(q, "isReload", FALSE), isTraversal |-> WebFieldOr(q, "isTraversal", FALSE), body |-> IF q.body = Absent THEN Null ELSE [stream |-> body.v, source |-> IF q.hasSource THEN q.body ELSE Absent]])
 \* Create Fetch Event and Dispatch, in the worker's page.
 ServeAsked(s, id) ==
@@ -709,7 +733,7 @@ ServeEarly(s, task) ==
   LET found == SelectSeq(Serving(s).asks, LAMBDA ask : ask.id = task.ask)
       ask == found[1]
       list == IF ask.isRace THEN ask.q.list ELSE Append(ask.q.list, <<N("Service-Worker-Navigation-Preload"), ServeReg(s, ask.reg).header>>)
-      q == [urls |-> <<NetUrl(ask.q)>>, isUnserved |-> TRUE, list |-> list, mayHold |-> TRUE, waited |-> WebFieldOr(task.plan, "waited", 0), redirect |-> IF ask.q.mode = N("navigate") /\ ~ask.isRace THEN N("manual") ELSE ask.q.redirect] @@ ask.q
+      q == [urls |-> <<NetUrl(ask.q)>>, isUnserved |-> TRUE, past |-> [urls |-> SubSeq(ask.q.urls, 1, Len(ask.q.urls) - 1), destination |-> ask.q.destination], list |-> list, mayHold |-> TRUE, waited |-> WebFieldOr(task.plan, "waited", 0), redirect |-> IF ask.q.mode = N("navigate") /\ ~ask.isRace THEN N("manual") ELSE ask.q.redirect] @@ ask.q
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), q)
   IN IF found = <<>> THEN s ELSE IF WebState(got.s).isHeld THEN WebAddTimer(SetWebState(s, [hostStore |-> WebState(got.s).hostStore]), NumFromInt(500), NetHeld(task)).s
      ELSE EnterRealm(WebAddTimer(EnterRealm(got.s, ServeWorker(s, ask.worker).page), NumFromInt(WebState(got.s).netDelay), [kind |-> "serve", step |-> "earlier", ask |-> task.ask, url |-> NetUrl(ask.q), since |-> ask.startAt, r |-> got.r, preload |-> ask.preload, isRace |-> ask.isRace]).s, s.realmId)
@@ -765,6 +789,7 @@ ServeStep(s, m, data, args) ==
        [] m = "serveRefused" -> ServeAnswer(s, data, [kind |-> "error"])
        [] m = "serveBody" -> ServeAnswer(s, data.ask, ServeTaken(s, data.response, v.item, Absent))
        [] m = "serveBroken" -> ServeAnswer(s, data.ask, ServeTaken(s, data.response, <<>>, [parts |-> <<>>, end |-> [at |-> 0, kind |-> "error"], gone |-> <<>>]))
+       [] m \in {"haulRead", "haulUnread"} -> HaulStep(s, m, data, v)
        [] m = "serveRouted" -> StreamResolve(s, data, Undefined), Undefined)
 ServeAborted(s, cell, reason) ==
   LET found == SelectSeq(Serving(s).asks, LAMBDA ask : IF ask.task = Absent THEN FALSE ELSE IF ask.task.kind = "fetched" THEN ask.task.cell = cell ELSE FALSE)
@@ -876,6 +901,7 @@ ServeRunTask(s, task) ==
        [] step = "early" -> ServeEarly(s, task)
        [] step = "fetch" /\ isClosed -> ServeAnswer(s, task.ask, [kind |-> "error"])
        [] step \in {"event", "over"} /\ isClosed -> IF task.after.kind = "install" THEN ServeInstalled(s, task.after, TRUE) ELSE s
+       [] step = "haul" -> HaulRunTask(s, task)
        [] isClosed /\ step \notin {"resolved", "refused"} -> s
        [] step = "resolved" -> IF task.isReg THEN Settled(Object(task.value).s, Object(task.value).v) ELSE Settled(s, task.value)
        [] step = "refused" -> StreamReject(e.s, task.promise, e.v)
@@ -889,7 +915,10 @@ ServeRunTask(s, task) ==
        [] step = "told" -> ServeTold(s, task)
        [] step = "message" -> ServeHeard(s, task)
        [] step = "over" -> ServeAfter(s, task.after, FALSE)
-       [] step = "event" -> ServeFire(s, task.iface, task.type, <<>>, task.after).s
+       [] step = "event" -> ServeFire(s, task.iface, task.type, WebFieldOr(task, "fields", <<>>), task.after).s
+       [] step = "push" -> PushFire(s, task)
+       [] step = "sync" -> SyncAgain(s, task)
+       [] step = "cookies" -> RegFire(s, task.reg, "ExtendableCookieChangeEvent", N("cookiechange"), task.fields, [kind |-> "none"])
        [] step = "fetch" -> ServeAsked(s, task.ask)
        [] step = "earlier" -> ServeEarlier(s, task)
        [] step = "aborted" -> ServeAbort(s, task)

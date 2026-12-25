@@ -152,9 +152,32 @@ GifDecode(bytes) ==
         IN IF entry < 0 \/ entry = frame.clear THEN <<0, 0, 0, 0>> ELSE IF 3 * entry + 3 > Len(frame.colors) THEN <<0, 0, 0, 0>> ELSE SubSeq(frame.colors, 3 * entry + 1, 3 * entry + 3) \o <<255>>
   IN IF frame = Absent THEN Absent ELSE PictureOf(width, height, FoldLeftSeq([i \in 1..(width * height) |-> Pixel(((i - 1) % width) - frame.left, (i - 1) \div width - frame.top)] \o <<>>))
 
+\* BMP with a BITMAPINFOHEADER or a later header (https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage).
+BmpDecode(bytes) ==
+  LET Word(at) == ImageLittle(bytes, at, 3)
+      width == Word(19)
+      isDown == bytes[26] = 255
+      height == IF isDown THEN 16777216 - Word(23) ELSE Word(23)
+      bits == bytes[29]
+      start == Word(11)
+      stride == ((bits * width + 31) \div 32) * 4
+      colors == 15 + Word(15)
+      Pixel(x, y) ==
+        LET row == start + 1 + (IF isDown THEN y ELSE height - 1 - y) * stride
+            at == row + (x * bits) \div 8
+            entry == colors + 4 * ((bytes[at] \div 2 ^ (8 - bits - ((x * bits) % 8))) % 2 ^ bits)
+            place == IF bits <= 8 THEN entry ELSE at
+            pair == bytes[at] + 256 * bytes[at + 1]
+            Wide(five) == (five * 255 + 15) \div 31
+        IN IF bits = 16 THEN <<Wide((pair \div 1024) % 32), Wide((pair \div 32) % 32), Wide(pair % 32), 255>> ELSE <<bytes[place + 2], bytes[place + 1], bytes[place], 255>>
+  IN IF Word(15) < 40 \/ Word(31) # 0 THEN WebStopWhere("a canvas with a compressed bitmap or an old one")
+     ELSE IF bits \notin {1, 4, 8, 16, 24, 32} \/ start + stride * height > Len(bytes) THEN Absent
+     ELSE PictureOf(width, height, FoldLeftSeq([i \in 1..(width * height) |-> Pixel((i - 1) % width, (i - 1) \div width)] \o <<>>))
+
 \* The pixels of a file, or Absent where it's broken.
 PictureDecode(bytes) ==
   CASE FetchStarts(bytes, <<137, 80, 78, 71>>) -> PngDecode(bytes)
     [] FetchStarts(bytes, N("GIF8")) -> GifDecode(bytes)
     [] FetchStarts(bytes, <<255, 216, 255>>) -> JpegDecode(bytes)
+    [] FetchStarts(bytes, N("BM")) -> BmpDecode(bytes)
     [] OTHER -> WebStopWhere("a canvas with an image of this format")

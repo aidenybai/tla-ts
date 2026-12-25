@@ -299,7 +299,7 @@ Request_new(s, this, a) ==
       isStream == IF hasBody THEN Val(extracted).body.source = Absent ELSE IF old = Null THEN FALSE ELSE old.source = Absent
       slots == [url |-> from.url, method |-> method, referrer |-> Val(referrer), referrerPolicy |-> Given("referrerPolicy", IF isInit THEN EmptyStr ELSE from.referrerPolicy), mode |-> mode,
                 credentials |-> Given("credentials", from.credentials), cache |-> cache, redirect |-> Given("redirect", from.redirect), integrity |-> Given("integrity", from.integrity),
-                keepalive |-> keepalive, destination |-> from.destination, signal |-> Val(signal), headers |-> headers.v]
+                keepalive |-> keepalive, destination |-> EmptyStr, signal |-> Val(signal), headers |-> headers.v, past |-> IF isText \/ isInit THEN Absent ELSE WebFieldOr(from, "past", Absent)]
       Finish(state, body) == Ok(SetSlots(state, this, slots @@ [body |-> body]), this)
   IN CASE (IF isText THEN ~parsed.ok ELSE FALSE) -> ThrowTypeError(s)
        [] isText /\ WebHasCredentials(from.url) -> ThrowTypeError(s)
@@ -397,8 +397,14 @@ Response_clone(s, this, a) ==
       made == WebAlloc(headers.s, "Response", [body |-> body.second, headers |-> headers.v] @@ slots)
   IN IF FetchIsUnusable(s, this) THEN ThrowTypeError(s) ELSE Ok(made.s, made.v)
 
-\* The request that the network gets, which later changes to the object don't reach.
-FetchPlan(s, request, bytes) == LET slots == O(s, request).slots IN
+\* The request that the network gets, which later changes to the object don't reach. One that a service worker passes on keeps its
+\* past [origin, urls, isTainted, destination], whose URLs its response doesn't list, or no worker could pass on a redirected navigation.
+FetchPlan(s, request, bytes) ==
+  LET slots == O(s, request).slots
+      past == WebFieldOr(slots, "past", Absent)
+      plan == FetchPlanOf(s, slots, bytes)
+  IN IF past = Absent THEN plan ELSE [plan EXCEPT !.origin = past.origin, !.isTainted = past.isTainted] @@ [past |-> past]
+FetchPlanOf(s, slots, bytes) ==
   [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
    redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
@@ -465,7 +471,7 @@ DuctShut(s, duct, fields) ==
       canceled == ReadableCancel(s1, Slots(s1, slots.reader).stream, Undefined)
   IN IF slots.isShut /\ ~slots.isDrained /\ (slots.fetch = Null \/ slots.isAnswered) /\ Slots(s1, Slots(s1, slots.reader).stream).state = "readable" THEN StreamHandled(canceled.s, canceled.v) ELSE s1
 DuctTimed(s, duct) ==
-  LET slots == Slots(s, duct) IN IF slots.resource = Absent THEN s ELSE PerfResource(s, [slots.resource EXCEPT !.timing.size = slots.count])
+  LET slots == Slots(s, duct) IN IF slots.resource = Absent THEN s ELSE PerfResource(s, [slots.resource EXCEPT !.timing.size = IF slots.isOpaque THEN 0 ELSE slots.count])
 DuctPart(s, duct, bytes) ==
   LET s1 == SetSlots(s, duct, [count |-> Slots(s, duct).count + Len(bytes)]) IN
   IF Slots(s, duct).isOpaque THEN DuctTell(s1, duct, "from", [step |-> "read"]) ELSE IF bytes = <<>> THEN s ELSE FetchPart(s1, [cell |-> duct, bytes |-> bytes])

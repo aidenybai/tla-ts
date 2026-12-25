@@ -411,7 +411,8 @@ AsyncStep(s, m, data, v) ==
 \* The steps and the algorithms of other modules.
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
-    [] m \in {"serveKept", "serveLost", "serveDown", "serveGiven", "serveRefused", "serveBody", "serveBroken", "serveRouted"} -> WebServeStep(s, m, data, args)
+    [] m \in {"serveKept", "serveLost", "serveDown", "serveGiven", "serveRefused", "serveBody", "serveBroken", "serveRouted", "haulRead", "haulUnread"} -> WebServeStep(s, m, data, args)
+    [] m \in {"clipGot", "clipLost", "clipBlob", "clipNone"} -> ClipStep(s, m, data, args)
     [] m \in {"cacheGot", "cacheBody", "cacheFailed"} -> CacheStep(s, m, data, args)
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
     [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)

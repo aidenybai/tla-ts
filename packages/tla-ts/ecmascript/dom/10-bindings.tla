@@ -194,6 +194,20 @@ WebConvertDictionary(s, v, fields, i, acc) ==
      ELSE LET value == WebConvert(read.s, Val(read), field.t) IN
           IF IsAbrupt(value) THEN value ELSE WebConvertDictionary(value.s, v, fields, i + 1, (field.name :> Val(value)) @@ acc)
 
+\* The script value of a converted value (§3.2): a dictionary becomes an object with the members that it has, in the order they convert in,
+\* and a sequence an array.
+WebOfDictionary(s, name, dictionary) ==
+  LET Step(got, field) == LET value == WebOfValue(got.s, field.t, dictionary[field.name]) IN [s |-> value.s, list |-> Append(got.list, <<field.key, value.v>>)]
+      made == WebFold(Step, [s |-> s, list |-> <<>>], SelectSeq(WebDictionaries[name], LAMBDA field : field.name \in DOMAIN dictionary))
+  IN WebRecord(made.s, made.list)
+WebOfValue(s, t, v) ==
+  LET Step(got, item) == LET value == WebOfValue(got.s, t.t, item) IN [s |-> value.s, list |-> Append(got.list, value.v)]
+      made == WebFold(Step, [s |-> s, list |-> <<>>], v)
+      array == CreateArrayFromList(made.s, made.list)
+  IN CASE t.k = "dictionary" -> WebOfDictionary(s, t.name, v)
+       [] t.k = "sequence" -> [s |-> array.s, v |-> Val(array)]
+       [] OTHER -> [s |-> s, v |-> v]
+
 \* A default value, where the default of a dictionary type is {} and of a sequence type is [].
 WebEmptySequence == [type |-> "emptySequence"]
 WebDefault(s, x) ==
@@ -360,22 +374,14 @@ WebPutForwards(s, this, name, target, args) ==
   IF IsAbrupt(q) THEN q ELSE IF ~IsObject(Val(q)) THEN ThrowTypeError(q.s) ELSE Set(q.s, Val(q), Str(target), Arg(args, 1), FALSE)
 \* The setter of a [Replaceable] attribute.
 WebReplace(s, this, name, args) ==
-  LET self == WebGlobalThis(s, this)
-      r == CreateDataPropertyOrThrow(s, self, Str(name), Arg(args, 1))
-  IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
+  LET r == CreateDataPropertyOrThrow(s, this, Str(name), Arg(args, 1)) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
 
-\* The default toJSON steps (§3.7.6.1) of the attributes that the interface and its parents declare.
+\* The default toJSON steps (#js-default-tojson) of the attributes with JSON types that the interface and its parents declare.
 WebDefaultToJson(s, this, keys) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype")) IN WebJsonFrom(o.s, this, Val(o), keys)
 WebJsonFrom(s, this, o, keys) ==
   IF keys = <<>> THEN Ok(s, o) ELSE
-  LET v == Get(s, this, Head(keys)) IN IF IsAbrupt(v) THEN v
-  ELSE IF IsObject(Val(v)) THEN
-    LET inner == GetMethod(v.s, Val(v), SV("toJSON")) IN IF IsAbrupt(inner) THEN inner
-    ELSE IF Val(inner) = Undefined THEN WebJsonFrom(inner.s, this, o, Tail(keys))
-    ELSE LET json == Call(inner.s, Val(inner), Val(v), <<>>) IN
-         IF IsAbrupt(json) THEN json ELSE WebJsonFrom(CreateDataProperty(json.s, o, Head(keys), Val(json)).s, this, o, Tail(keys))
-  ELSE WebJsonFrom(CreateDataProperty(v.s, o, Head(keys), Val(v)).s, this, o, Tail(keys))
+  LET v == Get(s, this, Head(keys)) IN IF IsAbrupt(v) THEN v ELSE WebJsonFrom(CreateDataProperty(v.s, o, Head(keys), Val(v)).s, this, o, Tail(keys))
 
 \* Calls a callback interface's operation on a value (§3.11), which is the callback where it's a
 \* function, and otherwise the object that has the operation.

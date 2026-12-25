@@ -199,9 +199,7 @@ ShapeClip(g, node, view, m) ==
   IN IF clip = Null THEN Absent ELSE IF ShapeLocal(g.s, clip) # N("clipPath") THEN Absent ELSE IF union = Absent \/ (isBoxed /\ own = Absent) THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE union
 \* What a use element shows, as [of, m, view], with its matrix from the element's own coordinates, or Absent.
 ShapeUse(g, node, view, users) ==
-  LET at == SvgHref(g.s, node)
-      plain == WebAttrOrAbsent(g.s, node, N("href"))
-      of == IF plain # Absent THEN ShapeReferent(g.s, node, plain) ELSE IF at = 0 THEN Null ELSE ShapeReferent(g.s, node, O(g.s, node).slots.attrs[at].value)
+  LET of == OuterReferent(g.s, node)
       moved == MatrixMove(ShapeSide(g, node, <<120>>, view), ShapeSide(g, node, <<121>>, view), PosZero)
       Size(name) == LET own == ShapeLength(g, node, name, view) IN IF own # Absent THEN own ELSE IF ShapeLocal(g.s, of) = N("symbol") THEN ShapeBase(name, view) ELSE ShapeExtent(g, of, name, view)
       port == ShapeViewport(g.s, of, <<Size(N("width")), Size(N("height"))>>)

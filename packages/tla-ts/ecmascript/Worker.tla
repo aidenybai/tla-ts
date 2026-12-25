@@ -4,11 +4,15 @@ EXTENDS DOM
 
 RECURSIVE WebExtendableEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebBackgroundFetchEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebBackgroundFetchManagerBuiltin(_, _, _, _, _, _)
+RECURSIVE WebBackgroundFetchRegistrationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebBackgroundFetchUpdateUIEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCanMakePaymentEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebClientBuiltin(_, _, _, _, _, _)
 RECURSIVE WebClientsBuiltin(_, _, _, _, _, _)
+RECURSIVE WebContentIndexBuiltin(_, _, _, _, _, _)
 RECURSIVE WebContentIndexEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCookieStoreManagerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWorkerGlobalScopeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDedicatedWorkerGlobalScopeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebExtendableCookieChangeEventBuiltin(_, _, _, _, _, _)
@@ -24,8 +28,11 @@ RECURSIVE WebNavigatorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNotificationEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPaymentRequestEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPeriodicSyncEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebPeriodicSyncManagerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPushEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebPushManagerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPushMessageDataBuiltin(_, _, _, _, _, _)
+RECURSIVE WebPushSubscriptionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPushSubscriptionChangeEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCRtpScriptTransformerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCTransformEventBuiltin(_, _, _, _, _, _)
@@ -36,6 +43,7 @@ RECURSIVE WebServiceWorkerRegistrationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSharedWorkerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSharedWorkerGlobalScopeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSyncEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebSyncManagerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebVideoTrackGeneratorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWindowClientBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWorkerBuiltin(_, _, _, _, _, _)
@@ -102,6 +110,8 @@ RECURSIVE ServeRegObject(_, _)
 RECURSIVE ServiceWorker_get_scriptURL(_, _)
 RECURSIVE ServiceWorkerRegistration_get_scope(_, _)
 RECURSIVE ServiceWorkerRegistration_get_updateViaCache(_, _)
+RECURSIVE ServiceWorkerRegistration_showNotification(_, _, _)
+RECURSIVE ServiceWorkerRegistration_getNotifications(_, _, _)
 RECURSIVE ServiceWorkerRegistration_get_navigationPreload(_, _)
 RECURSIVE ServeFind(_, _, _)
 RECURSIVE ServeMatch(_, _, _)
@@ -169,6 +179,7 @@ RECURSIVE ServeOwnId(_, _)
 RECURSIVE ServeIdOf(_, _)
 RECURSIVE ServeFrame(_, _)
 RECURSIVE ServeClient(_, _)
+RECURSIVE Client_get_lifecycleState(_, _)
 RECURSIVE WindowClient_get_ancestorOrigins(_, _)
 RECURSIVE ServeOwn(_)
 RECURSIVE ServeOwnKey(_)
@@ -231,15 +242,109 @@ RECURSIVE ServeFits(_, _, _)
 RECURSIVE ServeRoute(_, _, _)
 RECURSIVE ServeLookUp(_, _, _, _)
 RECURSIVE ServeRunTask(_, _)
+RECURSIVE RegActive(_, _)
+RECURSIVE RegPage(_, _)
+RECURSIVE RegAdd(_, _, _, _)
+RECURSIVE RegFire(_, _, _, _, _, _)
+RECURSIVE RegManager(_, _, _, _)
+RECURSIVE RegIsSeen(_, _)
+RECURSIVE PushManager_get_supportedContentEncodings(_, _)
+RECURSIVE PushScope(_, _)
+RECURSIVE PushKnown(_, _)
+RECURSIVE PushObject(_, _)
+RECURSIVE PushManager_subscribe(_, _, _)
+RECURSIVE PushManager_getSubscription(_, _, _)
+RECURSIVE PushManager_permissionState(_, _, _)
+RECURSIVE PushSubscription_getKey(_, _, _)
+RECURSIVE PushSubscription_unsubscribe(_, _, _)
+RECURSIVE PushSubscription_toJSON(_, _, _)
+RECURSIVE PushData(_, _)
+RECURSIVE PushPackage(_, _, _)
+RECURSIVE PushMessageData_arrayBuffer(_, _, _)
+RECURSIVE PushMessageData_bytes(_, _, _)
+RECURSIVE PushMessageData_text(_, _, _)
+RECURSIVE PushMessageData_blob(_, _, _)
+RECURSIVE PushMessageData_json(_, _, _)
+RECURSIVE PushEvent_new(_, _, _)
+RECURSIVE PushEvent_get_data(_, _)
+RECURSIVE PushEvent_get_notification(_, _)
+RECURSIVE PushFire(_, _)
+RECURSIVE PushFired(_, _, _)
+RECURSIVE PushLeft(_, _)
+RECURSIVE SyncAt(_, _, _)
+RECURSIVE SyncPut(_, _, _, _)
+RECURSIVE SyncFire(_, _, _)
+RECURSIVE SyncFired(_, _, _)
+RECURSIVE SyncAgain(_, _)
+RECURSIVE ServiceWorkerRegistration_get_sync(_, _)
+RECURSIVE SyncManager_register(_, _, _)
+RECURSIVE SyncTags(_, _)
+RECURSIVE SyncManager_getTags(_, _, _)
+RECURSIVE ServiceWorkerRegistration_get_periodicSync(_, _)
+RECURSIVE PeriodicSyncManager_register(_, _, _)
+RECURSIVE PeriodicSyncManager_getTags(_, _, _)
+RECURSIVE PeriodicSyncManager_unregister(_, _, _)
+RECURSIVE ServiceWorkerRegistration_get_index(_, _)
+RECURSIVE ContentIndex_add(_, _, _)
+RECURSIVE ContentIndex_delete(_, _, _)
+RECURSIVE ContentIndex_getAll(_, _, _)
+RECURSIVE ServiceWorkerGlobalScope_get_cookieStore(_, _)
+RECURSIVE ServiceWorkerRegistration_get_cookies(_, _)
+RECURSIVE CookieWishes(_, _, _)
+RECURSIVE CookieStoreManager_subscribe(_, _, _)
+RECURSIVE CookieStoreManager_unsubscribe(_, _, _)
+RECURSIVE CookieStoreManager_getSubscriptions(_, _, _)
+RECURSIVE ExtendableCookieChangeEvent_get_changed(_, _)
+RECURSIVE ExtendableCookieChangeEvent_get_deleted(_, _)
+RECURSIVE Hauls(_)
+RECURSIVE SetHaul(_, _, _)
+RECURSIVE SetHaulRecord(_, _, _, _)
+RECURSIVE HaulLater(_, _, _, _)
+RECURSIVE HaulFind(_, _, _)
+RECURSIVE HaulSize(_)
+RECURSIVE HaulNews(_)
+RECURSIVE HaulObject(_, _)
+RECURSIVE HaulTell(_, _)
+RECURSIVE HaulTold(_, _)
+RECURSIVE HaulShow(_, _, _)
+RECURSIVE HaulSettle(_, _, _, _)
+RECURSIVE HaulStop(_, _)
+RECURSIVE HaulEnd(_, _)
+RECURSIVE HaulOver(_, _)
+RECURSIVE HaulRange(_)
+RECURSIVE HaulIsFit(_, _, _)
+RECURSIVE HaulAsk(_, _)
+RECURSIVE HaulAnswered(_, _)
+RECURSIVE HaulPart(_, _)
+RECURSIVE HaulDone(_, _)
+RECURSIVE HaulBegin(_, _)
+RECURSIVE HaulStarted(_, _)
+RECURSIVE HaulStep(_, _, _, _)
+RECURSIVE ServiceWorkerRegistration_get_backgroundFetch(_, _)
+RECURSIVE BackgroundFetchManager_fetch(_, _, _)
+RECURSIVE BackgroundFetchManager_get(_, _, _)
+RECURSIVE BackgroundFetchManager_getIds(_, _, _)
+RECURSIVE BackgroundFetchRegistration_abort(_, _, _)
+RECURSIVE HaulMatches(_, _, _, _)
+RECURSIVE HaulMake(_, _, _)
+RECURSIVE BackgroundFetchRegistration_match(_, _, _)
+RECURSIVE BackgroundFetchRegistration_matchAll(_, _, _)
+RECURSIVE HaulRead(_, _)
+RECURSIVE BackgroundFetchUpdateUIEvent_updateUI(_, _, _)
+RECURSIVE HaulRunTask(_, _)
 
 WorkerInterfaces ==
   DomInterfaces \o << [name |-> "ExtendableEvent", units |-> N("ExtendableEvent"), tag |-> N("ExtendableEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "BackgroundFetchEvent", units |-> N("BackgroundFetchEvent"), tag |-> N("BackgroundFetchEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BackgroundFetchManager", units |-> N("BackgroundFetchManager"), tag |-> N("BackgroundFetchManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BackgroundFetchRegistration", units |-> N("BackgroundFetchRegistration"), tag |-> N("BackgroundFetchRegistration"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "BackgroundFetchUpdateUIEvent", units |-> N("BackgroundFetchUpdateUIEvent"), tag |-> N("BackgroundFetchUpdateUIEvent"), parent |-> "BackgroundFetchEvent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "CanMakePaymentEvent", units |-> N("CanMakePaymentEvent"), tag |-> N("CanMakePaymentEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "Client", units |-> N("Client"), tag |-> N("Client"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "Clients", units |-> N("Clients"), tag |-> N("Clients"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ContentIndex", units |-> N("ContentIndex"), tag |-> N("ContentIndex"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "ContentIndexEvent", units |-> N("ContentIndexEvent"), tag |-> N("ContentIndexEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CookieStoreManager", units |-> N("CookieStoreManager"), tag |-> N("CookieStoreManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "WorkerGlobalScope", units |-> N("WorkerGlobalScope"), tag |-> N("WorkerGlobalScope"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "DedicatedWorkerGlobalScope", units |-> N("DedicatedWorkerGlobalScope"), tag |-> N("DedicatedWorkerGlobalScope"), parent |-> "WorkerGlobalScope", kind |-> "interface", length |-> 0, isGlobal |-> TRUE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "ExtendableCookieChangeEvent", units |-> N("ExtendableCookieChangeEvent"), tag |-> N("ExtendableCookieChangeEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -255,8 +360,11 @@ WorkerInterfaces ==
      [name |-> "NotificationEvent", units |-> N("NotificationEvent"), tag |-> N("NotificationEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PaymentRequestEvent", units |-> N("PaymentRequestEvent"), tag |-> N("PaymentRequestEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PeriodicSyncEvent", units |-> N("PeriodicSyncEvent"), tag |-> N("PeriodicSyncEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PeriodicSyncManager", units |-> N("PeriodicSyncManager"), tag |-> N("PeriodicSyncManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PushEvent", units |-> N("PushEvent"), tag |-> N("PushEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PushManager", units |-> N("PushManager"), tag |-> N("PushManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PushMessageData", units |-> N("PushMessageData"), tag |-> N("PushMessageData"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PushSubscription", units |-> N("PushSubscription"), tag |-> N("PushSubscription"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PushSubscriptionChangeEvent", units |-> N("PushSubscriptionChangeEvent"), tag |-> N("PushSubscriptionChangeEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "RTCRtpScriptTransformer", units |-> N("RTCRtpScriptTransformer"), tag |-> N("RTCRtpScriptTransformer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "RTCTransformEvent", units |-> N("RTCTransformEvent"), tag |-> N("RTCTransformEvent"), parent |-> "Event", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -267,6 +375,7 @@ WorkerInterfaces ==
      [name |-> "SharedWorker", units |-> N("SharedWorker"), tag |-> N("SharedWorker"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "SharedWorkerGlobalScope", units |-> N("SharedWorkerGlobalScope"), tag |-> N("SharedWorkerGlobalScope"), parent |-> "WorkerGlobalScope", kind |-> "interface", length |-> 0, isGlobal |-> TRUE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "SyncEvent", units |-> N("SyncEvent"), tag |-> N("SyncEvent"), parent |-> "ExtendableEvent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SyncManager", units |-> N("SyncManager"), tag |-> N("SyncManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "VideoTrackGenerator", units |-> N("VideoTrackGenerator"), tag |-> N("VideoTrackGenerator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "WindowClient", units |-> N("WindowClient"), tag |-> N("WindowClient"), parent |-> "Client", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "Worker", units |-> N("Worker"), tag |-> N("Worker"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -293,6 +402,21 @@ WorkerHeirs ==
 WorkerRealmMembers ==
   DomRealmMembers \o << WebM("WebExtendableEventPrototype", SV("waitUntil"), "WebExtendableEvent", "waitUntil", 1, TRUE),
      WebG("WebBackgroundFetchEventPrototype", SV("registration"), "WebBackgroundFetchEvent", "get registration", "", TRUE),
+     WebM("WebBackgroundFetchManagerPrototype", SV("fetch"), "WebBackgroundFetchManager", "fetch", 2, TRUE),
+     WebM("WebBackgroundFetchManagerPrototype", SV("get"), "WebBackgroundFetchManager", "get", 1, TRUE),
+     WebM("WebBackgroundFetchManagerPrototype", SV("getIds"), "WebBackgroundFetchManager", "getIds", 0, TRUE),
+     WebG("WebBackgroundFetchRegistrationPrototype", SV("id"), "WebBackgroundFetchRegistration", "get id", "", TRUE),
+     WebG("WebBackgroundFetchRegistrationPrototype", SV("uploadTotal"), "WebBackgroundFetchRegistration", "get uploadTotal", "", TRUE),
+     WebG("WebBackgroundFetchRegistrationPrototype", SV("uploaded"), "WebBackgroundFetchRegistration", "get uploaded", "", TRUE),
+     WebG("WebBackgroundFetchRegistrationPrototype", SV("downloadTotal"), "WebBackgroundFetchRegistration", "get downloadTotal", "", TRUE),
+     WebG("WebBackgroundFetchRegistrationPrototype", SV("downloaded"), "WebBackgroundFetchRegistration", "get downloaded", "", TRUE),
+     WebG("WebBackgroundFetchRegistrationPrototype", SV("result"), "WebBackgroundFetchRegistration", "get result", "", TRUE),
+     WebG("WebBackgroundFetchRegistrationPrototype", SV("failureReason"), "WebBackgroundFetchRegistration", "get failureReason", "", TRUE),
+     WebG("WebBackgroundFetchRegistrationPrototype", SV("recordsAvailable"), "WebBackgroundFetchRegistration", "get recordsAvailable", "", TRUE),
+     WebG("WebBackgroundFetchRegistrationPrototype", SV("onprogress"), "WebBackgroundFetchRegistration", "get onprogress", "set onprogress", TRUE),
+     WebM("WebBackgroundFetchRegistrationPrototype", SV("abort"), "WebBackgroundFetchRegistration", "abort", 0, TRUE),
+     WebM("WebBackgroundFetchRegistrationPrototype", SV("match"), "WebBackgroundFetchRegistration", "match", 1, TRUE),
+     WebM("WebBackgroundFetchRegistrationPrototype", SV("matchAll"), "WebBackgroundFetchRegistration", "matchAll", 0, TRUE),
      WebM("WebBackgroundFetchUpdateUIEventPrototype", SV("updateUI"), "WebBackgroundFetchUpdateUIEvent", "updateUI", 0, TRUE),
      WebM("WebCanMakePaymentEventPrototype", SV("respondWith"), "WebCanMakePaymentEvent", "respondWith", 1, TRUE),
      WebG("WebClientPrototype", SV("url"), "WebClient", "get url", "", TRUE),
@@ -305,7 +429,13 @@ WorkerRealmMembers ==
      WebM("WebClientsPrototype", SV("matchAll"), "WebClients", "matchAll", 0, TRUE),
      WebM("WebClientsPrototype", SV("openWindow"), "WebClients", "openWindow", 1, TRUE),
      WebM("WebClientsPrototype", SV("claim"), "WebClients", "claim", 0, TRUE),
+     WebM("WebContentIndexPrototype", SV("add"), "WebContentIndex", "add", 1, TRUE),
+     WebM("WebContentIndexPrototype", SV("delete"), "WebContentIndex", "delete", 1, TRUE),
+     WebM("WebContentIndexPrototype", SV("getAll"), "WebContentIndex", "getAll", 0, TRUE),
      WebG("WebContentIndexEventPrototype", SV("id"), "WebContentIndexEvent", "get id", "", TRUE),
+     WebM("WebCookieStoreManagerPrototype", SV("subscribe"), "WebCookieStoreManager", "subscribe", 1, TRUE),
+     WebM("WebCookieStoreManagerPrototype", SV("getSubscriptions"), "WebCookieStoreManager", "getSubscriptions", 0, TRUE),
+     WebM("WebCookieStoreManagerPrototype", SV("unsubscribe"), "WebCookieStoreManager", "unsubscribe", 1, TRUE),
      WebG("WebWorkerGlobalScopePrototype", SV("self"), "WebWorkerGlobalScope", "get self", "", TRUE),
      WebG("WebWorkerGlobalScopePrototype", SV("location"), "WebWorkerGlobalScope", "get location", "", TRUE),
      WebG("WebWorkerGlobalScopePrototype", SV("navigator"), "WebWorkerGlobalScope", "get navigator", "", TRUE),
@@ -475,13 +605,26 @@ WorkerRealmMembers ==
      WebM("WebPaymentRequestEventPrototype", SV("changeShippingOption"), "WebPaymentRequestEvent", "changeShippingOption", 1, TRUE),
      WebM("WebPaymentRequestEventPrototype", SV("respondWith"), "WebPaymentRequestEvent", "respondWith", 1, TRUE),
      WebG("WebPeriodicSyncEventPrototype", SV("tag"), "WebPeriodicSyncEvent", "get tag", "", TRUE),
+     WebM("WebPeriodicSyncManagerPrototype", SV("register"), "WebPeriodicSyncManager", "register", 1, TRUE),
+     WebM("WebPeriodicSyncManagerPrototype", SV("getTags"), "WebPeriodicSyncManager", "getTags", 0, TRUE),
+     WebM("WebPeriodicSyncManagerPrototype", SV("unregister"), "WebPeriodicSyncManager", "unregister", 1, TRUE),
      WebG("WebPushEventPrototype", SV("data"), "WebPushEvent", "get data", "", TRUE),
      WebG("WebPushEventPrototype", SV("notification"), "WebPushEvent", "get notification", "", TRUE),
+     WebG("WebPushManager", SV("supportedContentEncodings"), "WebPushManager", "get supportedContentEncodings", "", TRUE),
+     WebM("WebPushManagerPrototype", SV("subscribe"), "WebPushManager", "subscribe", 0, TRUE),
+     WebM("WebPushManagerPrototype", SV("getSubscription"), "WebPushManager", "getSubscription", 0, TRUE),
+     WebM("WebPushManagerPrototype", SV("permissionState"), "WebPushManager", "permissionState", 0, TRUE),
      WebM("WebPushMessageDataPrototype", SV("arrayBuffer"), "WebPushMessageData", "arrayBuffer", 0, TRUE),
      WebM("WebPushMessageDataPrototype", SV("blob"), "WebPushMessageData", "blob", 0, TRUE),
      WebM("WebPushMessageDataPrototype", SV("bytes"), "WebPushMessageData", "bytes", 0, TRUE),
      WebM("WebPushMessageDataPrototype", SV("json"), "WebPushMessageData", "json", 0, TRUE),
      WebM("WebPushMessageDataPrototype", SV("text"), "WebPushMessageData", "text", 0, TRUE),
+     WebG("WebPushSubscriptionPrototype", SV("endpoint"), "WebPushSubscription", "get endpoint", "", TRUE),
+     WebG("WebPushSubscriptionPrototype", SV("expirationTime"), "WebPushSubscription", "get expirationTime", "", TRUE),
+     WebG("WebPushSubscriptionPrototype", SV("options"), "WebPushSubscription", "get options", "", TRUE),
+     WebM("WebPushSubscriptionPrototype", SV("getKey"), "WebPushSubscription", "getKey", 1, TRUE),
+     WebM("WebPushSubscriptionPrototype", SV("unsubscribe"), "WebPushSubscription", "unsubscribe", 0, TRUE),
+     WebM("WebPushSubscriptionPrototype", SV("toJSON"), "WebPushSubscription", "toJSON", 0, TRUE),
      WebG("WebPushSubscriptionChangeEventPrototype", SV("newSubscription"), "WebPushSubscriptionChangeEvent", "get newSubscription", "", TRUE),
      WebG("WebPushSubscriptionChangeEventPrototype", SV("oldSubscription"), "WebPushSubscriptionChangeEvent", "get oldSubscription", "", TRUE),
      WebG("WebRTCRtpScriptTransformerPrototype", SV("readable"), "WebRTCRtpScriptTransformer", "get readable", "", TRUE),
@@ -554,6 +697,8 @@ WorkerRealmMembers ==
      WebM("WebOwnSharedWorkerGlobalScope", SV("close"), "WebSharedWorkerGlobalScope", "close", 0, TRUE),
      WebG("WebSyncEventPrototype", SV("tag"), "WebSyncEvent", "get tag", "", TRUE),
      WebG("WebSyncEventPrototype", SV("lastChance"), "WebSyncEvent", "get lastChance", "", TRUE),
+     WebM("WebSyncManagerPrototype", SV("register"), "WebSyncManager", "register", 1, TRUE),
+     WebM("WebSyncManagerPrototype", SV("getTags"), "WebSyncManager", "getTags", 0, TRUE),
      WebG("WebVideoTrackGeneratorPrototype", SV("writable"), "WebVideoTrackGenerator", "get writable", "", TRUE),
      WebG("WebVideoTrackGeneratorPrototype", SV("muted"), "WebVideoTrackGenerator", "get muted", "set muted", TRUE),
      WebG("WebVideoTrackGeneratorPrototype", SV("track"), "WebVideoTrackGenerator", "get track", "", TRUE),
@@ -611,115 +756,139 @@ WorkerRealmMembers ==
      WebM("WebWorkerNavigatorPrototype", SV("clearAppBadge"), "WebWorkerNavigator", "clearAppBadge", 0, TRUE),
      WebM("WebWorkerNavigatorPrototype", SV("taintEnabled"), "WebWorkerNavigator", "taintEnabled", 0, TRUE) >>
 WorkerSecureNames ==
-  DomSecureNames \o << <<"WebWorkerGlobalScopePrototype", {SV("caches")}>>,
-     <<"GlobalObject", {SV("FileSystemSyncAccessHandle"), SV("NavigationPreloadManager"), SV("PushEvent"), SV("PushMessageData"), SV("PushSubscriptionChangeEvent"), SV("ServiceWorker"), SV("ServiceWorkerContainer"), SV("ServiceWorkerGlobalScope"), SV("ServiceWorkerRegistration")}>>,
+  DomSecureNames \o << <<"GlobalObject", {SV("CookieStoreManager"), SV("FileSystemSyncAccessHandle"), SV("NavigationPreloadManager"), SV("PushEvent"), SV("PushManager"), SV("PushMessageData"), SV("PushSubscription"), SV("PushSubscriptionChangeEvent"), SV("ServiceWorker"), SV("ServiceWorkerContainer"), SV("ServiceWorkerGlobalScope"), SV("ServiceWorkerRegistration")}>>,
+     <<"WebWorkerGlobalScopePrototype", {SV("caches")}>>,
      <<"WebNavigatorPrototype", {SV("attribution"), SV("getBattery"), SV("bluetooth"), SV("clipboard"), SV("contacts"), SV("cpuPerformance"), SV("credentials"), SV("devicePosture"), SV("requestMediaKeySystemAccess"), SV("getInstalledRelatedApps"), SV("queryHandwritingRecognizer"), SV("createHandwritingRecognizer"), SV("hid"), SV("install"), SV("keyboard"), SV("login"), SV("managed"), SV("mediaDevices"), SV("preferences"), SV("presentation"), SV("wakeLock"), SV("serial"), SV("serviceWorker"), SV("usb"), SV("virtualKeyboard"), SV("share"), SV("canShare"), SV("requestMIDIAccess"), SV("xr"), SV("windowControlsOverlay"), SV("setAppBadge"), SV("clearAppBadge"), SV("crossOriginStorage"), SV("deviceMemory"), SV("registerProtocolHandler"), SV("unregisterProtocolHandler"), SV("storageBuckets"), SV("storage"), SV("userAgentData"), SV("locks"), SV("gpu"), SV("ml")}>>,
      <<"WebOwnServiceWorkerGlobalScope", {SV("onpush"), SV("onpushsubscriptionchange")}>>,
      <<"WebServiceWorkerRegistrationPrototype", {SV("pushManager")}>>,
      <<"WebWorkerNavigatorPrototype", {SV("hid"), SV("serial"), SV("serviceWorker"), SV("usb"), SV("setAppBadge"), SV("clearAppBadge"), SV("crossOriginStorage"), SV("deviceMemory"), SV("storageBuckets"), SV("storage"), SV("userAgentData"), SV("locks"), SV("gpu"), SV("ml")}>> >>
 WorkerIntrinsicIndex ==
-  DomIntrinsicIndex @@ [WebExtendableEvent |-> 3342,
-   WebExtendableEventPrototype |-> 3343,
-   WebOwnExtendableEvent |-> 3344,
-   WebBackgroundFetchEvent |-> 3345,
-   WebBackgroundFetchEventPrototype |-> 3346,
-   WebOwnBackgroundFetchEvent |-> 3347,
-   WebBackgroundFetchUpdateUIEvent |-> 3348,
-   WebBackgroundFetchUpdateUIEventPrototype |-> 3349,
-   WebOwnBackgroundFetchUpdateUIEvent |-> 3350,
-   WebCanMakePaymentEvent |-> 3351,
-   WebCanMakePaymentEventPrototype |-> 3352,
-   WebOwnCanMakePaymentEvent |-> 3353,
-   WebClient |-> 3354,
-   WebClientPrototype |-> 3355,
-   WebOwnClient |-> 3356,
-   WebClients |-> 3357,
-   WebClientsPrototype |-> 3358,
-   WebOwnClients |-> 3359,
-   WebContentIndexEvent |-> 3360,
-   WebContentIndexEventPrototype |-> 3361,
-   WebOwnContentIndexEvent |-> 3362,
-   WebWorkerGlobalScope |-> 3363,
-   WebWorkerGlobalScopePrototype |-> 3364,
-   WebOwnWorkerGlobalScope |-> 3365,
-   WebDedicatedWorkerGlobalScope |-> 3366,
-   WebDedicatedWorkerGlobalScopePrototype |-> 3367,
-   WebOwnDedicatedWorkerGlobalScope |-> 3368,
-   WebExtendableCookieChangeEvent |-> 3369,
-   WebExtendableCookieChangeEventPrototype |-> 3370,
-   WebOwnExtendableCookieChangeEvent |-> 3371,
-   WebExtendableMessageEvent |-> 3372,
-   WebExtendableMessageEventPrototype |-> 3373,
-   WebOwnExtendableMessageEvent |-> 3374,
-   WebFetchEvent |-> 3375,
-   WebFetchEventPrototype |-> 3376,
-   WebOwnFetchEvent |-> 3377,
-   WebFileReaderSync |-> 3378,
-   WebFileReaderSyncPrototype |-> 3379,
-   WebOwnFileReaderSync |-> 3380,
-   WebFileSystemSyncAccessHandle |-> 3381,
-   WebFileSystemSyncAccessHandlePrototype |-> 3382,
-   WebOwnFileSystemSyncAccessHandle |-> 3383,
-   WebInstallEvent |-> 3384,
-   WebInstallEventPrototype |-> 3385,
-   WebOwnInstallEvent |-> 3386,
-   WebKeyFrameRequestEvent |-> 3387,
-   WebKeyFrameRequestEventPrototype |-> 3388,
-   WebOwnKeyFrameRequestEvent |-> 3389,
-   WebMediaStreamTrackProcessor |-> 3390,
-   WebMediaStreamTrackProcessorPrototype |-> 3391,
-   WebOwnMediaStreamTrackProcessor |-> 3392,
-   WebNavigationPreloadManager |-> 3393,
-   WebNavigationPreloadManagerPrototype |-> 3394,
-   WebOwnNavigationPreloadManager |-> 3395,
-   WebNavigator |-> 3396,
-   WebNavigatorPrototype |-> 3397,
-   WebOwnNavigator |-> 3398,
-   WebNotificationEvent |-> 3399,
-   WebNotificationEventPrototype |-> 3400,
-   WebOwnNotificationEvent |-> 3401,
-   WebPaymentRequestEvent |-> 3402,
-   WebPaymentRequestEventPrototype |-> 3403,
-   WebOwnPaymentRequestEvent |-> 3404,
-   WebPeriodicSyncEvent |-> 3405,
-   WebPeriodicSyncEventPrototype |-> 3406,
-   WebOwnPeriodicSyncEvent |-> 3407,
-   WebPushEvent |-> 3408,
-   WebPushEventPrototype |-> 3409,
-   WebOwnPushEvent |-> 3410,
-   WebPushMessageData |-> 3411,
-   WebPushMessageDataPrototype |-> 3412,
-   WebOwnPushMessageData |-> 3413,
-   WebPushSubscriptionChangeEvent |-> 3414,
-   WebPushSubscriptionChangeEventPrototype |-> 3415,
-   WebOwnPushSubscriptionChangeEvent |-> 3416,
-   WebRTCRtpScriptTransformer |-> 3417,
-   WebRTCRtpScriptTransformerPrototype |-> 3418,
-   WebOwnRTCRtpScriptTransformer |-> 3419,
-   WebRTCTransformEvent |-> 3420,
-   WebRTCTransformEventPrototype |-> 3421,
-   WebOwnRTCTransformEvent |-> 3422,
-   WebServiceWorker |-> 3423,
-   WebServiceWorkerPrototype |-> 3424,
-   WebOwnServiceWorker |-> 3425,
-   WebServiceWorkerContainer |-> 3426,
-   WebServiceWorkerContainerPrototype |-> 3427,
-   WebOwnServiceWorkerContainer |-> 3428,
-   WebServiceWorkerGlobalScope |-> 3429,
-   WebServiceWorkerGlobalScopePrototype |-> 3430,
-   WebOwnServiceWorkerGlobalScope |-> 3431,
-   WebServiceWorkerRegistration |-> 3432,
-   WebServiceWorkerRegistrationPrototype |-> 3433,
-   WebOwnServiceWorkerRegistration |-> 3434,
-   WebSharedWorker |-> 3435,
-   WebSharedWorkerPrototype |-> 3436,
-   WebOwnSharedWorker |-> 3437,
-   WebSharedWorkerGlobalScope |-> 3438,
-   WebSharedWorkerGlobalScopePrototype |-> 3439,
-   WebOwnSharedWorkerGlobalScope |-> 3440,
-   WebSyncEvent |-> 3441,
-   WebSyncEventPrototype |-> 3442,
-   WebOwnSyncEvent |-> 3443,
+  DomIntrinsicIndex @@ [WebExtendableEvent |-> 3318,
+   WebExtendableEventPrototype |-> 3319,
+   WebOwnExtendableEvent |-> 3320,
+   WebBackgroundFetchEvent |-> 3321,
+   WebBackgroundFetchEventPrototype |-> 3322,
+   WebOwnBackgroundFetchEvent |-> 3323,
+   WebBackgroundFetchManager |-> 3324,
+   WebBackgroundFetchManagerPrototype |-> 3325,
+   WebOwnBackgroundFetchManager |-> 3326,
+   WebBackgroundFetchRegistration |-> 3327,
+   WebBackgroundFetchRegistrationPrototype |-> 3328,
+   WebOwnBackgroundFetchRegistration |-> 3329,
+   WebBackgroundFetchUpdateUIEvent |-> 3330,
+   WebBackgroundFetchUpdateUIEventPrototype |-> 3331,
+   WebOwnBackgroundFetchUpdateUIEvent |-> 3332,
+   WebCanMakePaymentEvent |-> 3333,
+   WebCanMakePaymentEventPrototype |-> 3334,
+   WebOwnCanMakePaymentEvent |-> 3335,
+   WebClient |-> 3336,
+   WebClientPrototype |-> 3337,
+   WebOwnClient |-> 3338,
+   WebClients |-> 3339,
+   WebClientsPrototype |-> 3340,
+   WebOwnClients |-> 3341,
+   WebContentIndex |-> 3342,
+   WebContentIndexPrototype |-> 3343,
+   WebOwnContentIndex |-> 3344,
+   WebContentIndexEvent |-> 3345,
+   WebContentIndexEventPrototype |-> 3346,
+   WebOwnContentIndexEvent |-> 3347,
+   WebCookieStoreManager |-> 3348,
+   WebCookieStoreManagerPrototype |-> 3349,
+   WebOwnCookieStoreManager |-> 3350,
+   WebWorkerGlobalScope |-> 3351,
+   WebWorkerGlobalScopePrototype |-> 3352,
+   WebOwnWorkerGlobalScope |-> 3353,
+   WebDedicatedWorkerGlobalScope |-> 3354,
+   WebDedicatedWorkerGlobalScopePrototype |-> 3355,
+   WebOwnDedicatedWorkerGlobalScope |-> 3356,
+   WebExtendableCookieChangeEvent |-> 3357,
+   WebExtendableCookieChangeEventPrototype |-> 3358,
+   WebOwnExtendableCookieChangeEvent |-> 3359,
+   WebExtendableMessageEvent |-> 3360,
+   WebExtendableMessageEventPrototype |-> 3361,
+   WebOwnExtendableMessageEvent |-> 3362,
+   WebFetchEvent |-> 3363,
+   WebFetchEventPrototype |-> 3364,
+   WebOwnFetchEvent |-> 3365,
+   WebFileReaderSync |-> 3366,
+   WebFileReaderSyncPrototype |-> 3367,
+   WebOwnFileReaderSync |-> 3368,
+   WebFileSystemSyncAccessHandle |-> 3369,
+   WebFileSystemSyncAccessHandlePrototype |-> 3370,
+   WebOwnFileSystemSyncAccessHandle |-> 3371,
+   WebInstallEvent |-> 3372,
+   WebInstallEventPrototype |-> 3373,
+   WebOwnInstallEvent |-> 3374,
+   WebKeyFrameRequestEvent |-> 3375,
+   WebKeyFrameRequestEventPrototype |-> 3376,
+   WebOwnKeyFrameRequestEvent |-> 3377,
+   WebMediaStreamTrackProcessor |-> 3378,
+   WebMediaStreamTrackProcessorPrototype |-> 3379,
+   WebOwnMediaStreamTrackProcessor |-> 3380,
+   WebNavigationPreloadManager |-> 3381,
+   WebNavigationPreloadManagerPrototype |-> 3382,
+   WebOwnNavigationPreloadManager |-> 3383,
+   WebNavigator |-> 3384,
+   WebNavigatorPrototype |-> 3385,
+   WebOwnNavigator |-> 3386,
+   WebNotificationEvent |-> 3387,
+   WebNotificationEventPrototype |-> 3388,
+   WebOwnNotificationEvent |-> 3389,
+   WebPaymentRequestEvent |-> 3390,
+   WebPaymentRequestEventPrototype |-> 3391,
+   WebOwnPaymentRequestEvent |-> 3392,
+   WebPeriodicSyncEvent |-> 3393,
+   WebPeriodicSyncEventPrototype |-> 3394,
+   WebOwnPeriodicSyncEvent |-> 3395,
+   WebPeriodicSyncManager |-> 3396,
+   WebPeriodicSyncManagerPrototype |-> 3397,
+   WebOwnPeriodicSyncManager |-> 3398,
+   WebPushEvent |-> 3399,
+   WebPushEventPrototype |-> 3400,
+   WebOwnPushEvent |-> 3401,
+   WebPushManager |-> 3402,
+   WebPushManagerPrototype |-> 3403,
+   WebOwnPushManager |-> 3404,
+   WebPushMessageData |-> 3405,
+   WebPushMessageDataPrototype |-> 3406,
+   WebOwnPushMessageData |-> 3407,
+   WebPushSubscription |-> 3408,
+   WebPushSubscriptionPrototype |-> 3409,
+   WebOwnPushSubscription |-> 3410,
+   WebPushSubscriptionChangeEvent |-> 3411,
+   WebPushSubscriptionChangeEventPrototype |-> 3412,
+   WebOwnPushSubscriptionChangeEvent |-> 3413,
+   WebRTCRtpScriptTransformer |-> 3414,
+   WebRTCRtpScriptTransformerPrototype |-> 3415,
+   WebOwnRTCRtpScriptTransformer |-> 3416,
+   WebRTCTransformEvent |-> 3417,
+   WebRTCTransformEventPrototype |-> 3418,
+   WebOwnRTCTransformEvent |-> 3419,
+   WebServiceWorker |-> 3420,
+   WebServiceWorkerPrototype |-> 3421,
+   WebOwnServiceWorker |-> 3422,
+   WebServiceWorkerContainer |-> 3423,
+   WebServiceWorkerContainerPrototype |-> 3424,
+   WebOwnServiceWorkerContainer |-> 3425,
+   WebServiceWorkerGlobalScope |-> 3426,
+   WebServiceWorkerGlobalScopePrototype |-> 3427,
+   WebOwnServiceWorkerGlobalScope |-> 3428,
+   WebServiceWorkerRegistration |-> 3429,
+   WebServiceWorkerRegistrationPrototype |-> 3430,
+   WebOwnServiceWorkerRegistration |-> 3431,
+   WebSharedWorker |-> 3432,
+   WebSharedWorkerPrototype |-> 3433,
+   WebOwnSharedWorker |-> 3434,
+   WebSharedWorkerGlobalScope |-> 3435,
+   WebSharedWorkerGlobalScopePrototype |-> 3436,
+   WebOwnSharedWorkerGlobalScope |-> 3437,
+   WebSyncEvent |-> 3438,
+   WebSyncEventPrototype |-> 3439,
+   WebOwnSyncEvent |-> 3440,
+   WebSyncManager |-> 3441,
+   WebSyncManagerPrototype |-> 3442,
+   WebOwnSyncManager |-> 3443,
    WebVideoTrackGenerator |-> 3444,
    WebVideoTrackGeneratorPrototype |-> 3445,
    WebOwnVideoTrackGenerator |-> 3446,
@@ -737,7 +906,7 @@ WorkerIntrinsicIndex ==
    WebOwnWorkerNavigator |-> 3458]
 WorkerHiddenNames ==
   [Window |-> DomHiddenNames \o << <<"GlobalObject", {SV("ExtendableEvent"), SV("BackgroundFetchEvent"), SV("BackgroundFetchUpdateUIEvent"), SV("CanMakePaymentEvent"), SV("Client"), SV("Clients"), SV("ContentIndexEvent"), SV("WorkerGlobalScope"), SV("DedicatedWorkerGlobalScope"), SV("ExtendableCookieChangeEvent"), SV("ExtendableMessageEvent"), SV("FetchEvent"), SV("FileReaderSync"), SV("FileSystemSyncAccessHandle"), SV("InstallEvent"), SV("KeyFrameRequestEvent"), SV("MediaStreamTrackProcessor"), SV("NotificationEvent"), SV("PaymentRequestEvent"), SV("PeriodicSyncEvent"), SV("PushEvent"), SV("PushMessageData"), SV("PushSubscriptionChangeEvent"), SV("RTCRtpScriptTransformer"), SV("RTCTransformEvent"), SV("ServiceWorkerGlobalScope"), SV("SharedWorkerGlobalScope"), SV("SyncEvent"), SV("VideoTrackGenerator"), SV("WindowClient"), SV("WorkerLocation"), SV("WorkerNavigator")}>> >>,
-   DedicatedWorker |-> << <<"GlobalObject", {SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("AbstractRange"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("AudioNode"), SV("AnalyserNode"), SV("Animation"), SV("AnimationEffect"), SV("AnimationEvent"), SV("AnimationNodeList"), SV("AnimationPlaybackEvent"), SV("AnimationTimeline"), SV("AnimationTrigger"), SV("Node"), SV("Attr"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioBuffer"), SV("AudioScheduledSourceNode"), SV("AudioBufferSourceNode"), SV("BaseAudioContext"), SV("AudioContext"), SV("AudioDestinationNode"), SV("AudioListener"), SV("AudioParam"), SV("AudioParamMap"), SV("AudioPlaybackStats"), SV("AudioProcessingEvent"), SV("AudioSession"), SV("AudioSinkInfo"), SV("AudioTrack"), SV("AudioTrackList"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("AutofillEvent"), SV("BarProp"), SV("Baseline"), SV("BatteryManager"), SV("BeforeInstallPromptEvent"), SV("BeforeUnloadEvent"), SV("BiquadFilterNode"), SV("BlobEvent"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothPermissionResult"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("BluetoothUUID"), SV("BrowserCaptureMediaStreamTrack"), SV("CharacterData"), SV("Text"), SV("CDATASection"), SV("CSSAnimation"), SV("CSSRule"), SV("CSSGroupingRule"), SV("CSSApplyBlockRule"), SV("CSSApplyStatementRule"), SV("CSSColorProfileRule"), SV("CSSConditionRule"), SV("CSSContainerRule"), SV("CSSContentsBlockRule"), SV("CSSContentsStatementRule"), SV("CSSCounterStyleRule"), SV("CSSCustomMediaRule"), SV("CSSStyleDeclaration"), SV("CSSFontFaceDescriptors"), SV("CSSFontFaceRule"), SV("CSSFontFeatureValuesMap"), SV("CSSFontFeatureValuesRule"), SV("CSSFontPaletteValuesRule"), SV("CSSFunctionDeclarations"), SV("CSSFunctionDescriptors"), SV("CSSFunctionRule"), SV("CSSImportRule"), SV("CSSKeyframeRule"), SV("CSSKeyframesRule"), SV("CSSLayerBlockRule"), SV("CSSLayerStatementRule"), SV("CSSMarginRule"), SV("CSSMediaRule"), SV("CSSMixinRule"), SV("CSSNamespaceRule"), SV("CSSNestedDeclarations"), SV("CSSPageDescriptors"), SV("CSSPageRule"), SV("CSSParserRule"), SV("CSSParserAtRule"), SV("CSSParserValue"), SV("CSSParserBlock"), SV("CSSParserDeclaration"), SV("CSSParserFunction"), SV("CSSParserQualifiedRule"), SV("CSSPositionTryDescriptors"), SV("CSSPositionTryRule"), SV("CSSPropertyRule"), SV("CSSPseudoElement"), SV("CSSRuleList"), SV("CSSScopeRule"), SV("CSSStartingStyleRule"), SV("CSSStyleProperties"), SV("CSSStyleRule"), SV("StyleSheet"), SV("CSSStyleSheet"), SV("CSSSupportsConditionRule"), SV("CSSSupportsRule"), SV("CSSTransition"), SV("CSSViewTransitionRule"), SV("CanvasCaptureMediaStreamTrack"), SV("CanvasRenderingContext2D"), SV("CaptureActionEvent"), SV("CaptureController"), SV("CapturedMouseEvent"), SV("CaretPosition"), SV("ChannelMergerNode"), SV("ChannelSplitterNode"), SV("ChapterInformation"), SV("CharacterBoundsUpdateEvent"), SV("Clipboard"), SV("ClipboardChangeEvent"), SV("ClipboardEvent"), SV("ClipboardItem"), SV("CloseWatcher"), SV("CommandEvent"), SV("Comment"), SV("UIEvent"), SV("CompositionEvent"), SV("ConstantSourceNode"), SV("ContactAddress"), SV("ContactsManager"), SV("ContainerQueryList"), SV("ContentVisibilityAutoStateChangeEvent"), SV("ContentfulPaint"), SV("ConvolverNode"), SV("CookieChangeEvent"), SV("CookieStore"), SV("CookieStoreManager"), SV("CrashReportContext"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CustomElementRegistry"), SV("CustomStateSet"), SV("DOMImplementation"), SV("DOMParser"), SV("DOMRectList"), SV("DOMStringMap"), SV("DOMTokenList"), SV("TextTrackCue"), SV("DataCue"), SV("DataTransfer"), SV("DataTransferItem"), SV("DataTransferItemList"), SV("DelayNode"), SV("DelegatedInkTrailPresenter"), SV("DeviceChangeEvent"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("Document"), SV("HTMLDocument"), SV("DocumentFragment"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("DocumentTimeline"), SV("DocumentType"), SV("MouseEvent"), SV("DragEvent"), SV("DynamicsCompressorNode"), SV("EditContext"), SV("Element"), SV("ElementInternals"), SV("EventCounts"), SV("External"), SV("EyeDropper"), SV("FederatedCredential"), SV("Fence"), SV("FencedFrameConfig"), SV("FetchLaterResult"), SV("FileSystem"), SV("FileSystemEntry"), SV("FileSystemDirectoryEntry"), SV("FileSystemDirectoryReader"), SV("FileSystemFileEntry"), SV("FocusEvent"), SV("Font"), SV("FontData"), SV("FontMetrics"), SV("FormDataEvent"), SV("FragmentDirective"), SV("GainNode"), SV("Gamepad"), SV("GamepadButton"), SV("GamepadEvent"), SV("GamepadHapticActuator"), SV("Geolocation"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GeolocationPositionError"), SV("GravitySensor"), SV("GroupEffect"), SV("Gyroscope"), SV("HTMLAllCollection"), SV("HTMLElement"), SV("HTMLAnchorElement"), SV("HTMLAreaElement"), SV("HTMLMediaElement"), SV("HTMLAudioElement"), SV("Audio"), SV("HTMLBRElement"), SV("HTMLBaseElement"), SV("HTMLBodyElement"), SV("HTMLButtonElement"), SV("HTMLCameraElement"), SV("HTMLCanvasElement"), SV("HTMLCollection"), SV("HTMLDListElement"), SV("HTMLDataElement"), SV("HTMLDataListElement"), SV("HTMLDetailsElement"), SV("HTMLDialogElement"), SV("HTMLDirectoryElement"), SV("HTMLDivElement"), SV("HTMLEmbedElement"), SV("HTMLFencedFrameElement"), SV("HTMLFieldSetElement"), SV("HTMLFontElement"), SV("HTMLFormControlsCollection"), SV("HTMLFormElement"), SV("HTMLFrameElement"), SV("HTMLFrameSetElement"), SV("HTMLGeolocationElement"), SV("HTMLHRElement"), SV("HTMLHeadElement"), SV("HTMLHeadingElement"), SV("HTMLHtmlElement"), SV("HTMLIFrameElement"), SV("HTMLImageElement"), SV("Image"), SV("HTMLInputElement"), SV("HTMLInstallElement"), SV("HTMLLIElement"), SV("HTMLLabelElement"), SV("HTMLLegendElement"), SV("HTMLLinkElement"), SV("HTMLMapElement"), SV("HTMLMarqueeElement"), SV("HTMLMenuElement"), SV("HTMLMetaElement"), SV("HTMLMeterElement"), SV("HTMLMicrophoneElement"), SV("HTMLModElement"), SV("HTMLModelElement"), SV("HTMLOListElement"), SV("HTMLObjectElement"), SV("HTMLOptGroupElement"), SV("HTMLOptionElement"), SV("Option"), SV("HTMLOptionsCollection"), SV("HTMLOutputElement"), SV("HTMLParagraphElement"), SV("HTMLParamElement"), SV("HTMLPictureElement"), SV("HTMLPortalElement"), SV("HTMLPreElement"), SV("HTMLProgressElement"), SV("HTMLQuoteElement"), SV("HTMLScriptElement"), SV("HTMLSelectElement"), SV("HTMLSelectedContentElement"), SV("HTMLSlotElement"), SV("HTMLSourceElement"), SV("HTMLSpanElement"), SV("HTMLStyleElement"), SV("HTMLTableCaptionElement"), SV("HTMLTableCellElement"), SV("HTMLTableColElement"), SV("HTMLTableElement"), SV("HTMLTableRowElement"), SV("HTMLTableSectionElement"), SV("HTMLTemplateElement"), SV("HTMLTextAreaElement"), SV("HTMLTimeElement"), SV("HTMLTitleElement"), SV("HTMLTrackElement"), SV("HTMLUListElement"), SV("HTMLUnknownElement"), SV("HTMLUserMediaElement"), SV("HTMLVideoElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("HashChangeEvent"), SV("Highlight"), SV("HighlightRegistry"), SV("History"), SV("IIRFilterNode"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDeadline"), SV("ImageCapture"), SV("Ink"), SV("InputDeviceCapabilities"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("InputEvent"), SV("InstallResultEvent"), SV("InteractionContentfulPaint"), SV("IntersectionObserver"), SV("IntersectionObserverEntry"), SV("Keyboard"), SV("KeyboardEvent"), SV("KeyboardLayoutMap"), SV("KeyframeEffect"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LargestContentfulPaint"), SV("LaunchParams"), SV("LaunchQueue"), SV("LayoutShift"), SV("LayoutShiftAttribution"), SV("LinearAccelerationSensor"), SV("Location"), SV("Magnetometer"), SV("MathMLElement"), SV("MathMLAnchorElement"), SV("MediaDevices"), SV("MediaElementAudioSourceNode"), SV("MediaEncryptedEvent"), SV("MediaError"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("MediaList"), SV("MediaMetadata"), SV("MediaQueryList"), SV("MediaQueryListEvent"), SV("MediaRecorder"), SV("MediaSession"), SV("MediaStream"), SV("MediaStreamAudioDestinationNode"), SV("MediaStreamAudioSourceNode"), SV("MediaStreamTrackAudioSourceNode"), SV("MediaStreamTrackEvent"), SV("MimeType"), SV("MimeTypeArray"), SV("ModelContext"), SV("MutationObserver"), SV("MutationRecord"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NamedFlow"), SV("NamedFlowMap"), SV("NamedNodeMap"), SV("NavigateEvent"), SV("Navigation"), SV("NavigationActivation"), SV("NavigationCurrentEntryChangeEvent"), SV("NavigationDestination"), SV("NavigationEvent"), SV("NavigationHistoryEntry"), SV("NavigationPrecommitController"), SV("NavigationTransition"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("NodeFilter"), SV("NodeIterator"), SV("NodeList"), SV("NodeRange"), SV("NotRestoredReasonDetails"), SV("NotRestoredReasons"), SV("OTPCredential"), SV("OfflineAudioCompletionEvent"), SV("OfflineAudioContext"), SV("OscillatorNode"), SV("OverscrollEvent"), SV("PageRevealEvent"), SV("PageSwapEvent"), SV("PageTransitionEvent"), SV("PannerNode"), SV("PasswordCredential"), SV("PaymentManager"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PerformanceContainerTiming"), SV("PerformanceElementTiming"), SV("PerformanceEventTiming"), SV("PerformanceLongAnimationFrameTiming"), SV("PerformanceLongTaskTiming"), SV("PerformanceNavigation"), SV("PerformanceNavigationTiming"), SV("PerformancePaintTiming"), SV("PerformanceScriptTiming"), SV("PerformanceSoftNavigation"), SV("PerformanceTiming"), SV("PerformanceTimingConfidence"), SV("PeriodicWave"), SV("PermissionsPolicy"), SV("PictureInPictureEvent"), SV("PictureInPictureWindow"), SV("Plugin"), SV("PluginArray"), SV("PointerEvent"), SV("PointerTimeline"), SV("PopStateEvent"), SV("PortalActivateEvent"), SV("PortalHost"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("ProcessingInstruction"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("RTCCertificate"), SV("RTCDTMFSender"), SV("RTCDTMFToneChangeEvent"), SV("RTCDataChannelEvent"), SV("RTCDtlsTransport"), SV("RTCError"), SV("RTCErrorEvent"), SV("RTCIceCandidate"), SV("RTCIceCandidatePair"), SV("RTCIceCandidatePairEvent"), SV("RTCIceTransport"), SV("RTCIdentityAssertion"), SV("RTCPeerConnection"), SV("RTCPeerConnectionIceErrorEvent"), SV("RTCPeerConnectionIceEvent"), SV("RTCRtpReceiver"), SV("RTCRtpSFrameDecryptor"), SV("RTCRtpSFrameEncryptor"), SV("RTCRtpScriptTransform"), SV("RTCRtpSender"), SV("RTCRtpTransceiver"), SV("RTCSctpTransport"), SV("RTCSessionDescription"), SV("RTCStatsReport"), SV("RTCTrackEvent"), SV("RadioNodeList"), SV("Range"), SV("RelativeOrientationSensor"), SV("RemotePlayback"), SV("ResizeObserver"), SV("ResizeObserverEntry"), SV("ResizeObserverSize"), SV("Rewriter"), SV("SVGElement"), SV("SVGGraphicsElement"), SV("SVGAElement"), SV("SVGAngle"), SV("SVGAnimationElement"), SV("SVGAnimateElement"), SV("SVGAnimateMotionElement"), SV("SVGAnimateTransformElement"), SV("SVGAnimatedAngle"), SV("SVGAnimatedBoolean"), SV("SVGAnimatedEnumeration"), SV("SVGAnimatedInteger"), SV("SVGAnimatedLength"), SV("SVGAnimatedLengthList"), SV("SVGAnimatedNumber"), SV("SVGAnimatedNumberList"), SV("SVGAnimatedPreserveAspectRatio"), SV("SVGAnimatedRect"), SV("SVGAnimatedString"), SV("SVGAnimatedTransformList"), SV("SVGGeometryElement"), SV("SVGCircleElement"), SV("SVGClipPathElement"), SV("SVGComponentTransferFunctionElement"), SV("SVGDefsElement"), SV("SVGDescElement"), SV("SVGEllipseElement"), SV("SVGFEBlendElement"), SV("SVGFEColorMatrixElement"), SV("SVGFEComponentTransferElement"), SV("SVGFECompositeElement"), SV("SVGFEConvolveMatrixElement"), SV("SVGFEDiffuseLightingElement"), SV("SVGFEDisplacementMapElement"), SV("SVGFEDistantLightElement"), SV("SVGFEDropShadowElement"), SV("SVGFEFloodElement"), SV("SVGFEFuncAElement"), SV("SVGFEFuncBElement"), SV("SVGFEFuncGElement"), SV("SVGFEFuncRElement"), SV("SVGFEGaussianBlurElement"), SV("SVGFEImageElement"), SV("SVGFEMergeElement"), SV("SVGFEMergeNodeElement"), SV("SVGFEMorphologyElement"), SV("SVGFEOffsetElement"), SV("SVGFEPointLightElement"), SV("SVGFESpecularLightingElement"), SV("SVGFESpotLightElement"), SV("SVGFETileElement"), SV("SVGFETurbulenceElement"), SV("SVGFilterElement"), SV("SVGForeignObjectElement"), SV("SVGGElement"), SV("SVGGradientElement"), SV("SVGImageElement"), SV("SVGLength"), SV("SVGLengthList"), SV("SVGLineElement"), SV("SVGLinearGradientElement"), SV("SVGMPathElement"), SV("SVGMarkerElement"), SV("SVGMaskElement"), SV("SVGMetadataElement"), SV("SVGNumber"), SV("SVGNumberList"), SV("SVGPathElement"), SV("SVGPatternElement"), SV("SVGPointList"), SV("SVGPolygonElement"), SV("SVGPolylineElement"), SV("SVGPreserveAspectRatio"), SV("SVGRadialGradientElement"), SV("SVGRectElement"), SV("SVGSVGElement"), SV("SVGScriptElement"), SV("SVGSetElement"), SV("SVGStopElement"), SV("SVGStringList"), SV("SVGStyleElement"), SV("SVGSwitchElement"), SV("SVGSymbolElement"), SV("SVGTextContentElement"), SV("SVGTextPositioningElement"), SV("SVGTSpanElement"), SV("SVGTextElement"), SV("SVGTextPathElement"), SV("SVGTitleElement"), SV("SVGTransform"), SV("SVGTransformList"), SV("SVGUnitTypes"), SV("SVGUseElement"), SV("SVGViewElement"), SV("Sanitizer"), SV("Scheduling"), SV("Screen"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("ScreenOrientation"), SV("ScriptProcessorNode"), SV("ScrollTimeline"), SV("Selection"), SV("SequenceEffect"), SV("ShadowAnimation"), SV("ShadowRoot"), SV("SnapEvent"), SV("SpeechGrammar"), SV("SpeechGrammarList"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("SpeechSynthesis"), SV("SpeechSynthesisEvent"), SV("SpeechSynthesisErrorEvent"), SV("SpeechSynthesisUtterance"), SV("SpeechSynthesisVoice"), SV("StaticRange"), SV("StereoPannerNode"), SV("Storage"), SV("StorageAccessHandle"), SV("StorageEvent"), SV("StylePropertyMap"), SV("StyleSheetList"), SV("SubmitEvent"), SV("Summarizer"), SV("TaskAttributionTiming"), SV("TextEvent"), SV("TextFormat"), SV("TextFormatUpdateEvent"), SV("TextTrack"), SV("TextTrackCueList"), SV("TextTrackList"), SV("TextUpdateEvent"), SV("TimeEvent"), SV("TimeRanges"), SV("TimelineTriggerRange"), SV("ToggleEvent"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Touch"), SV("TouchEvent"), SV("TouchList"), SV("TrackEvent"), SV("TransitionEvent"), SV("Translator"), SV("TreeWalker"), SV("TrustedHTMLParserOptions"), SV("UncalibratedMagnetometer"), SV("UserActivation"), SV("VTTCue"), SV("VTTRegion"), SV("ValidityState"), SV("ValueEvent"), SV("VideoPlaybackQuality"), SV("VideoTrack"), SV("VideoTrackList"), SV("ViewTimeline"), SV("ViewTransition"), SV("ViewTransitionTypeSet"), SV("Viewport"), SV("VirtualKeyboard"), SV("VisibilityStateEntry"), SV("VisualViewport"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WaveShaperNode"), SV("WheelEvent"), SV("Window"), SV("WindowControlsOverlay"), SV("WindowControlsOverlayGeometryChangeEvent"), SV("WorkletAnimation"), SV("Writer"), SV("XMLDocument"), SV("XMLSerializer"), SV("XPathEvaluator"), SV("XPathExpression"), SV("XPathResult"), SV("XRAnchor"), SV("XRAnchorSet"), SV("XRBody"), SV("XRSpace"), SV("XRBodySpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCPUDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRCompositionLayer"), SV("XRCubeLayer"), SV("XRCylinderLayer"), SV("XREquirectLayer"), SV("XRFisheyeLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUDepthInformation"), SV("XRSubImage"), SV("XRGPUSubImage"), SV("XRHand"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRJointPose"), SV("XRJointSpace"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRMediaBinding"), SV("XRMesh"), SV("XRMeshSet"), SV("XRPermissionStatus"), SV("XRPlane"), SV("XRPlaneSet"), SV("XRProjectionLayer"), SV("XRQuadLayer"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLBinding"), SV("XRWebGLDepthInformation"), SV("XRWebGLLayer"), SV("XRWebGLSubImage"), SV("XSLTProcessor")}>>,
+   DedicatedWorker |-> << <<"GlobalObject", {SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("AbstractRange"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("AudioNode"), SV("AnalyserNode"), SV("Animation"), SV("AnimationEffect"), SV("AnimationEvent"), SV("AnimationNodeList"), SV("AnimationPlaybackEvent"), SV("AnimationTimeline"), SV("AnimationTrigger"), SV("Node"), SV("Attr"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioBuffer"), SV("AudioScheduledSourceNode"), SV("AudioBufferSourceNode"), SV("BaseAudioContext"), SV("AudioContext"), SV("AudioDestinationNode"), SV("AudioListener"), SV("AudioParam"), SV("AudioParamMap"), SV("AudioPlaybackStats"), SV("AudioProcessingEvent"), SV("AudioSession"), SV("AudioSinkInfo"), SV("AudioTrack"), SV("AudioTrackList"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("AutofillEvent"), SV("BarProp"), SV("Baseline"), SV("BatteryManager"), SV("BeforeInstallPromptEvent"), SV("BeforeUnloadEvent"), SV("BiquadFilterNode"), SV("BlobEvent"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothPermissionResult"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("BluetoothUUID"), SV("BrowserCaptureMediaStreamTrack"), SV("CharacterData"), SV("Text"), SV("CDATASection"), SV("CSSAnimation"), SV("CSSRule"), SV("CSSGroupingRule"), SV("CSSApplyBlockRule"), SV("CSSApplyStatementRule"), SV("CSSColorProfileRule"), SV("CSSConditionRule"), SV("CSSContainerRule"), SV("CSSContentsBlockRule"), SV("CSSContentsStatementRule"), SV("CSSCounterStyleRule"), SV("CSSCustomMediaRule"), SV("CSSStyleDeclaration"), SV("CSSFontFaceDescriptors"), SV("CSSFontFaceRule"), SV("CSSFontFeatureValuesMap"), SV("CSSFontFeatureValuesRule"), SV("CSSFontPaletteValuesRule"), SV("CSSFunctionDeclarations"), SV("CSSFunctionDescriptors"), SV("CSSFunctionRule"), SV("CSSImportRule"), SV("CSSKeyframeRule"), SV("CSSKeyframesRule"), SV("CSSLayerBlockRule"), SV("CSSLayerStatementRule"), SV("CSSMarginRule"), SV("CSSMediaRule"), SV("CSSMixinRule"), SV("CSSNamespaceRule"), SV("CSSNestedDeclarations"), SV("CSSPageDescriptors"), SV("CSSPageRule"), SV("CSSParserRule"), SV("CSSParserAtRule"), SV("CSSParserValue"), SV("CSSParserBlock"), SV("CSSParserDeclaration"), SV("CSSParserFunction"), SV("CSSParserQualifiedRule"), SV("CSSPositionTryDescriptors"), SV("CSSPositionTryRule"), SV("CSSPropertyRule"), SV("CSSPseudoElement"), SV("CSSRuleList"), SV("CSSScopeRule"), SV("CSSStartingStyleRule"), SV("CSSStyleProperties"), SV("CSSStyleRule"), SV("StyleSheet"), SV("CSSStyleSheet"), SV("CSSSupportsConditionRule"), SV("CSSSupportsRule"), SV("CSSTransition"), SV("CSSViewTransitionRule"), SV("CanvasCaptureMediaStreamTrack"), SV("CanvasRenderingContext2D"), SV("CaptureActionEvent"), SV("CaptureController"), SV("CapturedMouseEvent"), SV("CaretPosition"), SV("ChannelMergerNode"), SV("ChannelSplitterNode"), SV("ChapterInformation"), SV("CharacterBoundsUpdateEvent"), SV("Clipboard"), SV("ClipboardChangeEvent"), SV("ClipboardEvent"), SV("ClipboardItem"), SV("CloseWatcher"), SV("CommandEvent"), SV("Comment"), SV("UIEvent"), SV("CompositionEvent"), SV("ConstantSourceNode"), SV("ContactAddress"), SV("ContactsManager"), SV("ContainerQueryList"), SV("ContentVisibilityAutoStateChangeEvent"), SV("ContentfulPaint"), SV("ConvolverNode"), SV("CookieChangeEvent"), SV("CookieStore"), SV("CrashReportContext"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CustomElementRegistry"), SV("CustomStateSet"), SV("DOMImplementation"), SV("DOMParser"), SV("DOMRectList"), SV("DOMStringMap"), SV("DOMTokenList"), SV("TextTrackCue"), SV("DataCue"), SV("DataTransfer"), SV("DataTransferItem"), SV("DataTransferItemList"), SV("DelayNode"), SV("DelegatedInkTrailPresenter"), SV("DeviceChangeEvent"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("Document"), SV("HTMLDocument"), SV("DocumentFragment"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("DocumentTimeline"), SV("DocumentType"), SV("MouseEvent"), SV("DragEvent"), SV("DynamicsCompressorNode"), SV("EditContext"), SV("Element"), SV("ElementInternals"), SV("EventCounts"), SV("External"), SV("EyeDropper"), SV("FederatedCredential"), SV("Fence"), SV("FencedFrameConfig"), SV("FetchLaterResult"), SV("FileSystem"), SV("FileSystemEntry"), SV("FileSystemDirectoryEntry"), SV("FileSystemDirectoryReader"), SV("FileSystemFileEntry"), SV("FocusEvent"), SV("Font"), SV("FontData"), SV("FontMetrics"), SV("FormDataEvent"), SV("FragmentDirective"), SV("GainNode"), SV("Gamepad"), SV("GamepadButton"), SV("GamepadEvent"), SV("GamepadHapticActuator"), SV("Geolocation"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GeolocationPositionError"), SV("GravitySensor"), SV("GroupEffect"), SV("Gyroscope"), SV("HTMLAllCollection"), SV("HTMLElement"), SV("HTMLAnchorElement"), SV("HTMLAreaElement"), SV("HTMLMediaElement"), SV("HTMLAudioElement"), SV("Audio"), SV("HTMLBRElement"), SV("HTMLBaseElement"), SV("HTMLBodyElement"), SV("HTMLButtonElement"), SV("HTMLCameraElement"), SV("HTMLCanvasElement"), SV("HTMLCollection"), SV("HTMLDListElement"), SV("HTMLDataElement"), SV("HTMLDataListElement"), SV("HTMLDetailsElement"), SV("HTMLDialogElement"), SV("HTMLDirectoryElement"), SV("HTMLDivElement"), SV("HTMLEmbedElement"), SV("HTMLFencedFrameElement"), SV("HTMLFieldSetElement"), SV("HTMLFontElement"), SV("HTMLFormControlsCollection"), SV("HTMLFormElement"), SV("HTMLFrameElement"), SV("HTMLFrameSetElement"), SV("HTMLGeolocationElement"), SV("HTMLHRElement"), SV("HTMLHeadElement"), SV("HTMLHeadingElement"), SV("HTMLHtmlElement"), SV("HTMLIFrameElement"), SV("HTMLImageElement"), SV("Image"), SV("HTMLInputElement"), SV("HTMLInstallElement"), SV("HTMLLIElement"), SV("HTMLLabelElement"), SV("HTMLLegendElement"), SV("HTMLLinkElement"), SV("HTMLMapElement"), SV("HTMLMarqueeElement"), SV("HTMLMenuElement"), SV("HTMLMetaElement"), SV("HTMLMeterElement"), SV("HTMLMicrophoneElement"), SV("HTMLModElement"), SV("HTMLModelElement"), SV("HTMLOListElement"), SV("HTMLObjectElement"), SV("HTMLOptGroupElement"), SV("HTMLOptionElement"), SV("Option"), SV("HTMLOptionsCollection"), SV("HTMLOutputElement"), SV("HTMLParagraphElement"), SV("HTMLParamElement"), SV("HTMLPictureElement"), SV("HTMLPortalElement"), SV("HTMLPreElement"), SV("HTMLProgressElement"), SV("HTMLQuoteElement"), SV("HTMLScriptElement"), SV("HTMLSelectElement"), SV("HTMLSelectedContentElement"), SV("HTMLSlotElement"), SV("HTMLSourceElement"), SV("HTMLSpanElement"), SV("HTMLStyleElement"), SV("HTMLTableCaptionElement"), SV("HTMLTableCellElement"), SV("HTMLTableColElement"), SV("HTMLTableElement"), SV("HTMLTableRowElement"), SV("HTMLTableSectionElement"), SV("HTMLTemplateElement"), SV("HTMLTextAreaElement"), SV("HTMLTimeElement"), SV("HTMLTitleElement"), SV("HTMLTrackElement"), SV("HTMLUListElement"), SV("HTMLUnknownElement"), SV("HTMLUserMediaElement"), SV("HTMLVideoElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("HashChangeEvent"), SV("Highlight"), SV("HighlightRegistry"), SV("History"), SV("IIRFilterNode"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDeadline"), SV("ImageCapture"), SV("Ink"), SV("InputDeviceCapabilities"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("InputEvent"), SV("InstallResultEvent"), SV("InteractionContentfulPaint"), SV("IntersectionObserver"), SV("IntersectionObserverEntry"), SV("Keyboard"), SV("KeyboardEvent"), SV("KeyboardLayoutMap"), SV("KeyframeEffect"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LargestContentfulPaint"), SV("LaunchParams"), SV("LaunchQueue"), SV("LayoutShift"), SV("LayoutShiftAttribution"), SV("LinearAccelerationSensor"), SV("Location"), SV("Magnetometer"), SV("MathMLElement"), SV("MathMLAnchorElement"), SV("MediaDevices"), SV("MediaElementAudioSourceNode"), SV("MediaEncryptedEvent"), SV("MediaError"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("MediaList"), SV("MediaMetadata"), SV("MediaQueryList"), SV("MediaQueryListEvent"), SV("MediaRecorder"), SV("MediaSession"), SV("MediaStream"), SV("MediaStreamAudioDestinationNode"), SV("MediaStreamAudioSourceNode"), SV("MediaStreamTrackAudioSourceNode"), SV("MediaStreamTrackEvent"), SV("MimeType"), SV("MimeTypeArray"), SV("ModelContext"), SV("MutationObserver"), SV("MutationRecord"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NamedFlow"), SV("NamedFlowMap"), SV("NamedNodeMap"), SV("NavigateEvent"), SV("Navigation"), SV("NavigationActivation"), SV("NavigationCurrentEntryChangeEvent"), SV("NavigationDestination"), SV("NavigationEvent"), SV("NavigationHistoryEntry"), SV("NavigationPrecommitController"), SV("NavigationTransition"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("NodeFilter"), SV("NodeIterator"), SV("NodeList"), SV("NodeRange"), SV("NotRestoredReasonDetails"), SV("NotRestoredReasons"), SV("OTPCredential"), SV("OfflineAudioCompletionEvent"), SV("OfflineAudioContext"), SV("OscillatorNode"), SV("OverscrollEvent"), SV("PageRevealEvent"), SV("PageSwapEvent"), SV("PageTransitionEvent"), SV("PannerNode"), SV("PasswordCredential"), SV("PaymentManager"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PerformanceContainerTiming"), SV("PerformanceElementTiming"), SV("PerformanceEventTiming"), SV("PerformanceLongAnimationFrameTiming"), SV("PerformanceLongTaskTiming"), SV("PerformanceNavigation"), SV("PerformanceNavigationTiming"), SV("PerformancePaintTiming"), SV("PerformanceScriptTiming"), SV("PerformanceSoftNavigation"), SV("PerformanceTiming"), SV("PerformanceTimingConfidence"), SV("PeriodicWave"), SV("PermissionsPolicy"), SV("PictureInPictureEvent"), SV("PictureInPictureWindow"), SV("Plugin"), SV("PluginArray"), SV("PointerEvent"), SV("PointerTimeline"), SV("PopStateEvent"), SV("PortalActivateEvent"), SV("PortalHost"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("ProcessingInstruction"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("RTCCertificate"), SV("RTCDTMFSender"), SV("RTCDTMFToneChangeEvent"), SV("RTCDataChannelEvent"), SV("RTCDtlsTransport"), SV("RTCError"), SV("RTCErrorEvent"), SV("RTCIceCandidate"), SV("RTCIceCandidatePair"), SV("RTCIceCandidatePairEvent"), SV("RTCIceTransport"), SV("RTCIdentityAssertion"), SV("RTCPeerConnection"), SV("RTCPeerConnectionIceErrorEvent"), SV("RTCPeerConnectionIceEvent"), SV("RTCRtpReceiver"), SV("RTCRtpSFrameDecryptor"), SV("RTCRtpSFrameEncryptor"), SV("RTCRtpScriptTransform"), SV("RTCRtpSender"), SV("RTCRtpTransceiver"), SV("RTCSctpTransport"), SV("RTCSessionDescription"), SV("RTCStatsReport"), SV("RTCTrackEvent"), SV("RadioNodeList"), SV("Range"), SV("RelativeOrientationSensor"), SV("RemotePlayback"), SV("ResizeObserver"), SV("ResizeObserverEntry"), SV("ResizeObserverSize"), SV("Rewriter"), SV("SVGElement"), SV("SVGGraphicsElement"), SV("SVGAElement"), SV("SVGAngle"), SV("SVGAnimationElement"), SV("SVGAnimateElement"), SV("SVGAnimateMotionElement"), SV("SVGAnimateTransformElement"), SV("SVGAnimatedAngle"), SV("SVGAnimatedBoolean"), SV("SVGAnimatedEnumeration"), SV("SVGAnimatedInteger"), SV("SVGAnimatedLength"), SV("SVGAnimatedLengthList"), SV("SVGAnimatedNumber"), SV("SVGAnimatedNumberList"), SV("SVGAnimatedPreserveAspectRatio"), SV("SVGAnimatedRect"), SV("SVGAnimatedString"), SV("SVGAnimatedTransformList"), SV("SVGGeometryElement"), SV("SVGCircleElement"), SV("SVGClipPathElement"), SV("SVGComponentTransferFunctionElement"), SV("SVGDefsElement"), SV("SVGDescElement"), SV("SVGEllipseElement"), SV("SVGFEBlendElement"), SV("SVGFEColorMatrixElement"), SV("SVGFEComponentTransferElement"), SV("SVGFECompositeElement"), SV("SVGFEConvolveMatrixElement"), SV("SVGFEDiffuseLightingElement"), SV("SVGFEDisplacementMapElement"), SV("SVGFEDistantLightElement"), SV("SVGFEDropShadowElement"), SV("SVGFEFloodElement"), SV("SVGFEFuncAElement"), SV("SVGFEFuncBElement"), SV("SVGFEFuncGElement"), SV("SVGFEFuncRElement"), SV("SVGFEGaussianBlurElement"), SV("SVGFEImageElement"), SV("SVGFEMergeElement"), SV("SVGFEMergeNodeElement"), SV("SVGFEMorphologyElement"), SV("SVGFEOffsetElement"), SV("SVGFEPointLightElement"), SV("SVGFESpecularLightingElement"), SV("SVGFESpotLightElement"), SV("SVGFETileElement"), SV("SVGFETurbulenceElement"), SV("SVGFilterElement"), SV("SVGForeignObjectElement"), SV("SVGGElement"), SV("SVGGradientElement"), SV("SVGImageElement"), SV("SVGLength"), SV("SVGLengthList"), SV("SVGLineElement"), SV("SVGLinearGradientElement"), SV("SVGMPathElement"), SV("SVGMarkerElement"), SV("SVGMaskElement"), SV("SVGMetadataElement"), SV("SVGNumber"), SV("SVGNumberList"), SV("SVGPathElement"), SV("SVGPatternElement"), SV("SVGPointList"), SV("SVGPolygonElement"), SV("SVGPolylineElement"), SV("SVGPreserveAspectRatio"), SV("SVGRadialGradientElement"), SV("SVGRectElement"), SV("SVGSVGElement"), SV("SVGScriptElement"), SV("SVGSetElement"), SV("SVGStopElement"), SV("SVGStringList"), SV("SVGStyleElement"), SV("SVGSwitchElement"), SV("SVGSymbolElement"), SV("SVGTextContentElement"), SV("SVGTextPositioningElement"), SV("SVGTSpanElement"), SV("SVGTextElement"), SV("SVGTextPathElement"), SV("SVGTitleElement"), SV("SVGTransform"), SV("SVGTransformList"), SV("SVGUnitTypes"), SV("SVGUseElement"), SV("SVGViewElement"), SV("Sanitizer"), SV("Scheduling"), SV("Screen"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("ScreenOrientation"), SV("ScriptProcessorNode"), SV("ScrollTimeline"), SV("Selection"), SV("SequenceEffect"), SV("ShadowAnimation"), SV("ShadowRoot"), SV("SnapEvent"), SV("SpeechGrammar"), SV("SpeechGrammarList"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("SpeechSynthesis"), SV("SpeechSynthesisEvent"), SV("SpeechSynthesisErrorEvent"), SV("SpeechSynthesisUtterance"), SV("SpeechSynthesisVoice"), SV("StaticRange"), SV("StereoPannerNode"), SV("Storage"), SV("StorageAccessHandle"), SV("StorageEvent"), SV("StylePropertyMap"), SV("StyleSheetList"), SV("SubmitEvent"), SV("Summarizer"), SV("TaskAttributionTiming"), SV("TextEvent"), SV("TextFormat"), SV("TextFormatUpdateEvent"), SV("TextTrack"), SV("TextTrackCueList"), SV("TextTrackList"), SV("TextUpdateEvent"), SV("TimeEvent"), SV("TimeRanges"), SV("TimelineTriggerRange"), SV("ToggleEvent"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Touch"), SV("TouchEvent"), SV("TouchList"), SV("TrackEvent"), SV("TransitionEvent"), SV("Translator"), SV("TreeWalker"), SV("TrustedHTMLParserOptions"), SV("UncalibratedMagnetometer"), SV("UserActivation"), SV("VTTCue"), SV("VTTRegion"), SV("ValidityState"), SV("ValueEvent"), SV("VideoPlaybackQuality"), SV("VideoTrack"), SV("VideoTrackList"), SV("ViewTimeline"), SV("ViewTransition"), SV("ViewTransitionTypeSet"), SV("Viewport"), SV("VirtualKeyboard"), SV("VisibilityStateEntry"), SV("VisualViewport"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WaveShaperNode"), SV("WheelEvent"), SV("Window"), SV("WindowControlsOverlay"), SV("WindowControlsOverlayGeometryChangeEvent"), SV("WorkletAnimation"), SV("Writer"), SV("XMLDocument"), SV("XMLSerializer"), SV("XPathEvaluator"), SV("XPathExpression"), SV("XPathResult"), SV("XRAnchor"), SV("XRAnchorSet"), SV("XRBody"), SV("XRSpace"), SV("XRBodySpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCPUDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRCompositionLayer"), SV("XRCubeLayer"), SV("XRCylinderLayer"), SV("XREquirectLayer"), SV("XRFisheyeLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUDepthInformation"), SV("XRSubImage"), SV("XRGPUSubImage"), SV("XRHand"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRJointPose"), SV("XRJointSpace"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRMediaBinding"), SV("XRMesh"), SV("XRMeshSet"), SV("XRPermissionStatus"), SV("XRPlane"), SV("XRPlaneSet"), SV("XRProjectionLayer"), SV("XRQuadLayer"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLBinding"), SV("XRWebGLDepthInformation"), SV("XRWebGLLayer"), SV("XRWebGLSubImage"), SV("XSLTProcessor")}>>,
      <<"WebCSS", {SV("escape"), SV("animationWorklet"), SV("supports"), SV("highlights"), SV("elementSources"), SV("layoutWorklet"), SV("paintWorklet"), SV("registerProperty")}>>,
      <<"WebCSSStyleValue", {SV("parse"), SV("parseAll")}>>,
      <<"WebCSSColorValue", {SV("parse")}>>,
@@ -756,10 +925,10 @@ WorkerHiddenNames ==
      <<"WebStorageManagerPrototype", {SV("persist")}>>,
      <<"WebTrustedTypePolicyPrototype", {SV("createParserOptions")}>>,
      <<"WebUSBPrototype", {SV("requestDevice")}>>,
-     <<"WebXMLHttpRequestPrototype", {SV("responseXML")}>> >> \o << <<"GlobalObject", {SV("ExtendableEvent"), SV("BackgroundFetchEvent"), SV("BackgroundFetchUpdateUIEvent"), SV("CanMakePaymentEvent"), SV("Client"), SV("Clients"), SV("ContentIndexEvent"), SV("ExtendableCookieChangeEvent"), SV("ExtendableMessageEvent"), SV("FetchEvent"), SV("InstallEvent"), SV("Navigator"), SV("NotificationEvent"), SV("PaymentRequestEvent"), SV("PeriodicSyncEvent"), SV("PushEvent"), SV("PushMessageData"), SV("PushSubscriptionChangeEvent"), SV("ServiceWorkerGlobalScope"), SV("SharedWorker"), SV("SharedWorkerGlobalScope"), SV("SyncEvent"), SV("WindowClient")}>>,
+     <<"WebXMLHttpRequestPrototype", {SV("responseXML")}>> >> \o << <<"GlobalObject", {SV("ExtendableEvent"), SV("BackgroundFetchEvent"), SV("BackgroundFetchUpdateUIEvent"), SV("CanMakePaymentEvent"), SV("Client"), SV("Clients"), SV("ContentIndexEvent"), SV("CookieStoreManager"), SV("ExtendableCookieChangeEvent"), SV("ExtendableMessageEvent"), SV("FetchEvent"), SV("InstallEvent"), SV("Navigator"), SV("NotificationEvent"), SV("PaymentRequestEvent"), SV("PeriodicSyncEvent"), SV("PushEvent"), SV("PushMessageData"), SV("PushSubscriptionChangeEvent"), SV("ServiceWorkerGlobalScope"), SV("SharedWorker"), SV("SharedWorkerGlobalScope"), SV("SyncEvent"), SV("WindowClient")}>>,
      <<"WebServiceWorkerRegistrationPrototype", {SV("cookies")}>>,
      <<"WebWorkerNavigatorPrototype", {SV("productSub"), SV("vendor"), SV("vendorSub"), SV("taintEnabled"), SV("oscpu")}>> >>,
-   SharedWorker |-> << <<"GlobalObject", {SV("Sensor"), SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("AbstractRange"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("AudioNode"), SV("AnalyserNode"), SV("Animation"), SV("AnimationEffect"), SV("AnimationEvent"), SV("AnimationNodeList"), SV("AnimationPlaybackEvent"), SV("AnimationTimeline"), SV("AnimationTrigger"), SV("Node"), SV("Attr"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioBuffer"), SV("AudioScheduledSourceNode"), SV("AudioBufferSourceNode"), SV("BaseAudioContext"), SV("AudioContext"), SV("AudioData"), SV("AudioDecoder"), SV("AudioDestinationNode"), SV("AudioEncoder"), SV("AudioListener"), SV("AudioParam"), SV("AudioParamMap"), SV("AudioPlaybackStats"), SV("AudioProcessingEvent"), SV("AudioSession"), SV("AudioSinkInfo"), SV("AudioTrack"), SV("AudioTrackList"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("AutofillEvent"), SV("BarProp"), SV("Baseline"), SV("BatteryManager"), SV("BeforeInstallPromptEvent"), SV("BeforeUnloadEvent"), SV("BiquadFilterNode"), SV("BlobEvent"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothPermissionResult"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("BluetoothUUID"), SV("MediaStreamTrack"), SV("BrowserCaptureMediaStreamTrack"), SV("BufferedChangeEvent"), SV("CharacterData"), SV("Text"), SV("CDATASection"), SV("CSSAnimation"), SV("CSSRule"), SV("CSSGroupingRule"), SV("CSSApplyBlockRule"), SV("CSSApplyStatementRule"), SV("CSSColorProfileRule"), SV("CSSConditionRule"), SV("CSSContainerRule"), SV("CSSContentsBlockRule"), SV("CSSContentsStatementRule"), SV("CSSCounterStyleRule"), SV("CSSCustomMediaRule"), SV("CSSStyleDeclaration"), SV("CSSFontFaceDescriptors"), SV("CSSFontFaceRule"), SV("CSSFontFeatureValuesMap"), SV("CSSFontFeatureValuesRule"), SV("CSSFontPaletteValuesRule"), SV("CSSFunctionDeclarations"), SV("CSSFunctionDescriptors"), SV("CSSFunctionRule"), SV("CSSImportRule"), SV("CSSKeyframeRule"), SV("CSSKeyframesRule"), SV("CSSLayerBlockRule"), SV("CSSLayerStatementRule"), SV("CSSMarginRule"), SV("CSSMediaRule"), SV("CSSMixinRule"), SV("CSSNamespaceRule"), SV("CSSNestedDeclarations"), SV("CSSPageDescriptors"), SV("CSSPageRule"), SV("CSSParserRule"), SV("CSSParserAtRule"), SV("CSSParserValue"), SV("CSSParserBlock"), SV("CSSParserDeclaration"), SV("CSSParserFunction"), SV("CSSParserQualifiedRule"), SV("CSSPositionTryDescriptors"), SV("CSSPositionTryRule"), SV("CSSPropertyRule"), SV("CSSPseudoElement"), SV("CSSRuleList"), SV("CSSScopeRule"), SV("CSSStartingStyleRule"), SV("CSSStyleProperties"), SV("CSSStyleRule"), SV("StyleSheet"), SV("CSSStyleSheet"), SV("CSSSupportsConditionRule"), SV("CSSSupportsRule"), SV("CSSTransition"), SV("CSSViewTransitionRule"), SV("CanvasCaptureMediaStreamTrack"), SV("CanvasRenderingContext2D"), SV("CaptureActionEvent"), SV("CaptureController"), SV("CapturedMouseEvent"), SV("CaretPosition"), SV("ChannelMergerNode"), SV("ChannelSplitterNode"), SV("ChapterInformation"), SV("CharacterBoundsUpdateEvent"), SV("Clipboard"), SV("ClipboardChangeEvent"), SV("ClipboardEvent"), SV("ClipboardItem"), SV("CloseWatcher"), SV("CommandEvent"), SV("Comment"), SV("UIEvent"), SV("CompositionEvent"), SV("ConstantSourceNode"), SV("ContactAddress"), SV("ContactsManager"), SV("ContainerQueryList"), SV("ContentVisibilityAutoStateChangeEvent"), SV("ContentfulPaint"), SV("ConvolverNode"), SV("CookieChangeEvent"), SV("CookieStore"), SV("CookieStoreManager"), SV("CrashReportContext"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CustomElementRegistry"), SV("CustomStateSet"), SV("DOMImplementation"), SV("DOMParser"), SV("DOMRectList"), SV("DOMStringMap"), SV("DOMTokenList"), SV("TextTrackCue"), SV("DataCue"), SV("DataTransfer"), SV("DataTransferItem"), SV("DataTransferItemList"), SV("DelayNode"), SV("DelegatedInkTrailPresenter"), SV("DeviceChangeEvent"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("Document"), SV("HTMLDocument"), SV("DocumentFragment"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("DocumentTimeline"), SV("DocumentType"), SV("MouseEvent"), SV("DragEvent"), SV("DynamicsCompressorNode"), SV("EditContext"), SV("Element"), SV("ElementInternals"), SV("EncodedAudioChunk"), SV("EncodedVideoChunk"), SV("EventCounts"), SV("External"), SV("EyeDropper"), SV("FederatedCredential"), SV("Fence"), SV("FencedFrameConfig"), SV("FetchLaterResult"), SV("FileSystem"), SV("FileSystemEntry"), SV("FileSystemDirectoryEntry"), SV("FileSystemDirectoryReader"), SV("FileSystemFileEntry"), SV("FocusEvent"), SV("Font"), SV("FontData"), SV("FontMetrics"), SV("FormDataEvent"), SV("FragmentDirective"), SV("GainNode"), SV("Gamepad"), SV("GamepadButton"), SV("GamepadEvent"), SV("GamepadHapticActuator"), SV("Geolocation"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GeolocationPositionError"), SV("GravitySensor"), SV("GroupEffect"), SV("Gyroscope"), SV("HID"), SV("HIDConnectionEvent"), SV("HIDDevice"), SV("HIDInputReportEvent"), SV("HTMLAllCollection"), SV("HTMLElement"), SV("HTMLAnchorElement"), SV("HTMLAreaElement"), SV("HTMLMediaElement"), SV("HTMLAudioElement"), SV("Audio"), SV("HTMLBRElement"), SV("HTMLBaseElement"), SV("HTMLBodyElement"), SV("HTMLButtonElement"), SV("HTMLCameraElement"), SV("HTMLCanvasElement"), SV("HTMLCollection"), SV("HTMLDListElement"), SV("HTMLDataElement"), SV("HTMLDataListElement"), SV("HTMLDetailsElement"), SV("HTMLDialogElement"), SV("HTMLDirectoryElement"), SV("HTMLDivElement"), SV("HTMLEmbedElement"), SV("HTMLFencedFrameElement"), SV("HTMLFieldSetElement"), SV("HTMLFontElement"), SV("HTMLFormControlsCollection"), SV("HTMLFormElement"), SV("HTMLFrameElement"), SV("HTMLFrameSetElement"), SV("HTMLGeolocationElement"), SV("HTMLHRElement"), SV("HTMLHeadElement"), SV("HTMLHeadingElement"), SV("HTMLHtmlElement"), SV("HTMLIFrameElement"), SV("HTMLImageElement"), SV("Image"), SV("HTMLInputElement"), SV("HTMLInstallElement"), SV("HTMLLIElement"), SV("HTMLLabelElement"), SV("HTMLLegendElement"), SV("HTMLLinkElement"), SV("HTMLMapElement"), SV("HTMLMarqueeElement"), SV("HTMLMenuElement"), SV("HTMLMetaElement"), SV("HTMLMeterElement"), SV("HTMLMicrophoneElement"), SV("HTMLModElement"), SV("HTMLModelElement"), SV("HTMLOListElement"), SV("HTMLObjectElement"), SV("HTMLOptGroupElement"), SV("HTMLOptionElement"), SV("Option"), SV("HTMLOptionsCollection"), SV("HTMLOutputElement"), SV("HTMLParagraphElement"), SV("HTMLParamElement"), SV("HTMLPictureElement"), SV("HTMLPortalElement"), SV("HTMLPreElement"), SV("HTMLProgressElement"), SV("HTMLQuoteElement"), SV("HTMLScriptElement"), SV("HTMLSelectElement"), SV("HTMLSelectedContentElement"), SV("HTMLSlotElement"), SV("HTMLSourceElement"), SV("HTMLSpanElement"), SV("HTMLStyleElement"), SV("HTMLTableCaptionElement"), SV("HTMLTableCellElement"), SV("HTMLTableColElement"), SV("HTMLTableElement"), SV("HTMLTableRowElement"), SV("HTMLTableSectionElement"), SV("HTMLTemplateElement"), SV("HTMLTextAreaElement"), SV("HTMLTimeElement"), SV("HTMLTitleElement"), SV("HTMLTrackElement"), SV("HTMLUListElement"), SV("HTMLUnknownElement"), SV("HTMLUserMediaElement"), SV("HTMLVideoElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("HashChangeEvent"), SV("Highlight"), SV("HighlightRegistry"), SV("History"), SV("IIRFilterNode"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDeadline"), SV("IdleDetector"), SV("ImageCapture"), SV("ImageDecoder"), SV("ImageTrack"), SV("ImageTrackList"), SV("Ink"), SV("InputDeviceCapabilities"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("InputEvent"), SV("InstallResultEvent"), SV("InteractionContentfulPaint"), SV("IntersectionObserver"), SV("IntersectionObserverEntry"), SV("Keyboard"), SV("KeyboardEvent"), SV("KeyboardLayoutMap"), SV("KeyframeEffect"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LargestContentfulPaint"), SV("LaunchParams"), SV("LaunchQueue"), SV("LayoutShift"), SV("LayoutShiftAttribution"), SV("LinearAccelerationSensor"), SV("Location"), SV("Magnetometer"), SV("MediaSource"), SV("ManagedMediaSource"), SV("SourceBuffer"), SV("ManagedSourceBuffer"), SV("MathMLElement"), SV("MathMLAnchorElement"), SV("MediaDevices"), SV("MediaElementAudioSourceNode"), SV("MediaEncryptedEvent"), SV("MediaError"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("MediaList"), SV("MediaMetadata"), SV("MediaQueryList"), SV("MediaQueryListEvent"), SV("MediaRecorder"), SV("MediaSession"), SV("MediaSourceHandle"), SV("MediaStream"), SV("MediaStreamAudioDestinationNode"), SV("MediaStreamAudioSourceNode"), SV("MediaStreamTrackAudioSourceNode"), SV("MediaStreamTrackAudioStats"), SV("MediaStreamTrackEvent"), SV("MediaStreamTrackHandle"), SV("MediaStreamTrackVideoStats"), SV("MimeType"), SV("MimeTypeArray"), SV("ModelContext"), SV("MutationObserver"), SV("MutationRecord"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NamedFlow"), SV("NamedFlowMap"), SV("NamedNodeMap"), SV("NavigateEvent"), SV("Navigation"), SV("NavigationActivation"), SV("NavigationCurrentEntryChangeEvent"), SV("NavigationDestination"), SV("NavigationEvent"), SV("NavigationHistoryEntry"), SV("NavigationPrecommitController"), SV("NavigationTransition"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("NodeFilter"), SV("NodeIterator"), SV("NodeList"), SV("NodeRange"), SV("NotRestoredReasonDetails"), SV("NotRestoredReasons"), SV("OTPCredential"), SV("OfflineAudioCompletionEvent"), SV("OfflineAudioContext"), SV("OscillatorNode"), SV("OverconstrainedError"), SV("OverscrollEvent"), SV("PageRevealEvent"), SV("PageSwapEvent"), SV("PageTransitionEvent"), SV("PannerNode"), SV("PasswordCredential"), SV("PaymentManager"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PerformanceContainerTiming"), SV("PerformanceElementTiming"), SV("PerformanceEventTiming"), SV("PerformanceLongAnimationFrameTiming"), SV("PerformanceLongTaskTiming"), SV("PerformanceNavigation"), SV("PerformanceNavigationTiming"), SV("PerformancePaintTiming"), SV("PerformanceScriptTiming"), SV("PerformanceSoftNavigation"), SV("PerformanceTiming"), SV("PerformanceTimingConfidence"), SV("PeriodicWave"), SV("PermissionsPolicy"), SV("PictureInPictureEvent"), SV("PictureInPictureWindow"), SV("Plugin"), SV("PluginArray"), SV("PointerEvent"), SV("PointerTimeline"), SV("PopStateEvent"), SV("PortalActivateEvent"), SV("PortalHost"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("ProcessingInstruction"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("RTCCertificate"), SV("RTCDTMFSender"), SV("RTCDTMFToneChangeEvent"), SV("RTCDataChannel"), SV("RTCDataChannelEvent"), SV("RTCDtlsTransport"), SV("RTCEncodedAudioFrame"), SV("RTCEncodedVideoFrame"), SV("RTCError"), SV("RTCErrorEvent"), SV("RTCIceCandidate"), SV("RTCIceCandidatePair"), SV("RTCIceCandidatePairEvent"), SV("RTCIceTransport"), SV("RTCIdentityAssertion"), SV("RTCPeerConnection"), SV("RTCPeerConnectionIceErrorEvent"), SV("RTCPeerConnectionIceEvent"), SV("RTCRtpReceiver"), SV("RTCRtpSFrameDecryptor"), SV("RTCRtpSFrameEncryptor"), SV("RTCRtpScriptTransform"), SV("RTCRtpSender"), SV("RTCRtpTransceiver"), SV("RTCSctpTransport"), SV("RTCSessionDescription"), SV("RTCStatsReport"), SV("RTCTrackEvent"), SV("RadioNodeList"), SV("Range"), SV("RelativeOrientationSensor"), SV("RemotePlayback"), SV("ResizeObserver"), SV("ResizeObserverEntry"), SV("ResizeObserverSize"), SV("Rewriter"), SV("SFrameDecryptorStream"), SV("SFrameEncryptorStream"), SV("SFrameTransformErrorEvent"), SV("SVGElement"), SV("SVGGraphicsElement"), SV("SVGAElement"), SV("SVGAngle"), SV("SVGAnimationElement"), SV("SVGAnimateElement"), SV("SVGAnimateMotionElement"), SV("SVGAnimateTransformElement"), SV("SVGAnimatedAngle"), SV("SVGAnimatedBoolean"), SV("SVGAnimatedEnumeration"), SV("SVGAnimatedInteger"), SV("SVGAnimatedLength"), SV("SVGAnimatedLengthList"), SV("SVGAnimatedNumber"), SV("SVGAnimatedNumberList"), SV("SVGAnimatedPreserveAspectRatio"), SV("SVGAnimatedRect"), SV("SVGAnimatedString"), SV("SVGAnimatedTransformList"), SV("SVGGeometryElement"), SV("SVGCircleElement"), SV("SVGClipPathElement"), SV("SVGComponentTransferFunctionElement"), SV("SVGDefsElement"), SV("SVGDescElement"), SV("SVGEllipseElement"), SV("SVGFEBlendElement"), SV("SVGFEColorMatrixElement"), SV("SVGFEComponentTransferElement"), SV("SVGFECompositeElement"), SV("SVGFEConvolveMatrixElement"), SV("SVGFEDiffuseLightingElement"), SV("SVGFEDisplacementMapElement"), SV("SVGFEDistantLightElement"), SV("SVGFEDropShadowElement"), SV("SVGFEFloodElement"), SV("SVGFEFuncAElement"), SV("SVGFEFuncBElement"), SV("SVGFEFuncGElement"), SV("SVGFEFuncRElement"), SV("SVGFEGaussianBlurElement"), SV("SVGFEImageElement"), SV("SVGFEMergeElement"), SV("SVGFEMergeNodeElement"), SV("SVGFEMorphologyElement"), SV("SVGFEOffsetElement"), SV("SVGFEPointLightElement"), SV("SVGFESpecularLightingElement"), SV("SVGFESpotLightElement"), SV("SVGFETileElement"), SV("SVGFETurbulenceElement"), SV("SVGFilterElement"), SV("SVGForeignObjectElement"), SV("SVGGElement"), SV("SVGGradientElement"), SV("SVGImageElement"), SV("SVGLength"), SV("SVGLengthList"), SV("SVGLineElement"), SV("SVGLinearGradientElement"), SV("SVGMPathElement"), SV("SVGMarkerElement"), SV("SVGMaskElement"), SV("SVGMetadataElement"), SV("SVGNumber"), SV("SVGNumberList"), SV("SVGPathElement"), SV("SVGPatternElement"), SV("SVGPointList"), SV("SVGPolygonElement"), SV("SVGPolylineElement"), SV("SVGPreserveAspectRatio"), SV("SVGRadialGradientElement"), SV("SVGRectElement"), SV("SVGSVGElement"), SV("SVGScriptElement"), SV("SVGSetElement"), SV("SVGStopElement"), SV("SVGStringList"), SV("SVGStyleElement"), SV("SVGSwitchElement"), SV("SVGSymbolElement"), SV("SVGTextContentElement"), SV("SVGTextPositioningElement"), SV("SVGTSpanElement"), SV("SVGTextElement"), SV("SVGTextPathElement"), SV("SVGTitleElement"), SV("SVGTransform"), SV("SVGTransformList"), SV("SVGUnitTypes"), SV("SVGUseElement"), SV("SVGViewElement"), SV("Sanitizer"), SV("Scheduling"), SV("Screen"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("ScreenOrientation"), SV("ScriptProcessorNode"), SV("ScrollTimeline"), SV("Selection"), SV("SensorErrorEvent"), SV("SequenceEffect"), SV("Serial"), SV("SerialPort"), SV("ShadowAnimation"), SV("ShadowRoot"), SV("SnapEvent"), SV("SourceBufferList"), SV("SpeechGrammar"), SV("SpeechGrammarList"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("SpeechSynthesis"), SV("SpeechSynthesisEvent"), SV("SpeechSynthesisErrorEvent"), SV("SpeechSynthesisUtterance"), SV("SpeechSynthesisVoice"), SV("StaticRange"), SV("StereoPannerNode"), SV("Storage"), SV("StorageAccessHandle"), SV("StorageEvent"), SV("StylePropertyMap"), SV("StyleSheetList"), SV("SubmitEvent"), SV("Summarizer"), SV("TaskAttributionTiming"), SV("TextEvent"), SV("TextFormat"), SV("TextFormatUpdateEvent"), SV("TextTrack"), SV("TextTrackCueList"), SV("TextTrackList"), SV("TextUpdateEvent"), SV("TimeEvent"), SV("TimeRanges"), SV("TimelineTriggerRange"), SV("ToggleEvent"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Touch"), SV("TouchEvent"), SV("TouchList"), SV("TrackEvent"), SV("TransitionEvent"), SV("Translator"), SV("TreeWalker"), SV("TrustedHTMLParserOptions"), SV("UncalibratedMagnetometer"), SV("UserActivation"), SV("VTTCue"), SV("VTTRegion"), SV("ValidityState"), SV("ValueEvent"), SV("VideoColorSpace"), SV("VideoDecoder"), SV("VideoEncoder"), SV("VideoFrame"), SV("VideoPlaybackQuality"), SV("VideoTrack"), SV("VideoTrackList"), SV("ViewTimeline"), SV("ViewTransition"), SV("ViewTransitionTypeSet"), SV("Viewport"), SV("VirtualKeyboard"), SV("VisibilityStateEntry"), SV("VisualViewport"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WaveShaperNode"), SV("WheelEvent"), SV("Window"), SV("WindowControlsOverlay"), SV("WindowControlsOverlayGeometryChangeEvent"), SV("WorkletAnimation"), SV("Writer"), SV("XMLDocument"), SV("XMLSerializer"), SV("XPathEvaluator"), SV("XPathExpression"), SV("XPathResult"), SV("XRAnchor"), SV("XRAnchorSet"), SV("XRBody"), SV("XRSpace"), SV("XRBodySpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCPUDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRCompositionLayer"), SV("XRCubeLayer"), SV("XRCylinderLayer"), SV("XREquirectLayer"), SV("XRFisheyeLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUDepthInformation"), SV("XRSubImage"), SV("XRGPUSubImage"), SV("XRHand"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRJointPose"), SV("XRJointSpace"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRMediaBinding"), SV("XRMesh"), SV("XRMeshSet"), SV("XRPermissionStatus"), SV("XRPlane"), SV("XRPlaneSet"), SV("XRProjectionLayer"), SV("XRQuadLayer"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLBinding"), SV("XRWebGLDepthInformation"), SV("XRWebGLLayer"), SV("XRWebGLSubImage"), SV("XSLTProcessor")}>>,
+   SharedWorker |-> << <<"GlobalObject", {SV("Sensor"), SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("AbstractRange"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("AudioNode"), SV("AnalyserNode"), SV("Animation"), SV("AnimationEffect"), SV("AnimationEvent"), SV("AnimationNodeList"), SV("AnimationPlaybackEvent"), SV("AnimationTimeline"), SV("AnimationTrigger"), SV("Node"), SV("Attr"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioBuffer"), SV("AudioScheduledSourceNode"), SV("AudioBufferSourceNode"), SV("BaseAudioContext"), SV("AudioContext"), SV("AudioData"), SV("AudioDecoder"), SV("AudioDestinationNode"), SV("AudioEncoder"), SV("AudioListener"), SV("AudioParam"), SV("AudioParamMap"), SV("AudioPlaybackStats"), SV("AudioProcessingEvent"), SV("AudioSession"), SV("AudioSinkInfo"), SV("AudioTrack"), SV("AudioTrackList"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("AutofillEvent"), SV("BarProp"), SV("Baseline"), SV("BatteryManager"), SV("BeforeInstallPromptEvent"), SV("BeforeUnloadEvent"), SV("BiquadFilterNode"), SV("BlobEvent"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothPermissionResult"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("BluetoothUUID"), SV("MediaStreamTrack"), SV("BrowserCaptureMediaStreamTrack"), SV("BufferedChangeEvent"), SV("CharacterData"), SV("Text"), SV("CDATASection"), SV("CSSAnimation"), SV("CSSRule"), SV("CSSGroupingRule"), SV("CSSApplyBlockRule"), SV("CSSApplyStatementRule"), SV("CSSColorProfileRule"), SV("CSSConditionRule"), SV("CSSContainerRule"), SV("CSSContentsBlockRule"), SV("CSSContentsStatementRule"), SV("CSSCounterStyleRule"), SV("CSSCustomMediaRule"), SV("CSSStyleDeclaration"), SV("CSSFontFaceDescriptors"), SV("CSSFontFaceRule"), SV("CSSFontFeatureValuesMap"), SV("CSSFontFeatureValuesRule"), SV("CSSFontPaletteValuesRule"), SV("CSSFunctionDeclarations"), SV("CSSFunctionDescriptors"), SV("CSSFunctionRule"), SV("CSSImportRule"), SV("CSSKeyframeRule"), SV("CSSKeyframesRule"), SV("CSSLayerBlockRule"), SV("CSSLayerStatementRule"), SV("CSSMarginRule"), SV("CSSMediaRule"), SV("CSSMixinRule"), SV("CSSNamespaceRule"), SV("CSSNestedDeclarations"), SV("CSSPageDescriptors"), SV("CSSPageRule"), SV("CSSParserRule"), SV("CSSParserAtRule"), SV("CSSParserValue"), SV("CSSParserBlock"), SV("CSSParserDeclaration"), SV("CSSParserFunction"), SV("CSSParserQualifiedRule"), SV("CSSPositionTryDescriptors"), SV("CSSPositionTryRule"), SV("CSSPropertyRule"), SV("CSSPseudoElement"), SV("CSSRuleList"), SV("CSSScopeRule"), SV("CSSStartingStyleRule"), SV("CSSStyleProperties"), SV("CSSStyleRule"), SV("StyleSheet"), SV("CSSStyleSheet"), SV("CSSSupportsConditionRule"), SV("CSSSupportsRule"), SV("CSSTransition"), SV("CSSViewTransitionRule"), SV("CanvasCaptureMediaStreamTrack"), SV("CanvasRenderingContext2D"), SV("CaptureActionEvent"), SV("CaptureController"), SV("CapturedMouseEvent"), SV("CaretPosition"), SV("ChannelMergerNode"), SV("ChannelSplitterNode"), SV("ChapterInformation"), SV("CharacterBoundsUpdateEvent"), SV("Clipboard"), SV("ClipboardChangeEvent"), SV("ClipboardEvent"), SV("ClipboardItem"), SV("CloseWatcher"), SV("CommandEvent"), SV("Comment"), SV("UIEvent"), SV("CompositionEvent"), SV("ConstantSourceNode"), SV("ContactAddress"), SV("ContactsManager"), SV("ContainerQueryList"), SV("ContentVisibilityAutoStateChangeEvent"), SV("ContentfulPaint"), SV("ConvolverNode"), SV("CookieChangeEvent"), SV("CookieStore"), SV("CrashReportContext"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CustomElementRegistry"), SV("CustomStateSet"), SV("DOMImplementation"), SV("DOMParser"), SV("DOMRectList"), SV("DOMStringMap"), SV("DOMTokenList"), SV("TextTrackCue"), SV("DataCue"), SV("DataTransfer"), SV("DataTransferItem"), SV("DataTransferItemList"), SV("DelayNode"), SV("DelegatedInkTrailPresenter"), SV("DeviceChangeEvent"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("Document"), SV("HTMLDocument"), SV("DocumentFragment"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("DocumentTimeline"), SV("DocumentType"), SV("MouseEvent"), SV("DragEvent"), SV("DynamicsCompressorNode"), SV("EditContext"), SV("Element"), SV("ElementInternals"), SV("EncodedAudioChunk"), SV("EncodedVideoChunk"), SV("EventCounts"), SV("External"), SV("EyeDropper"), SV("FederatedCredential"), SV("Fence"), SV("FencedFrameConfig"), SV("FetchLaterResult"), SV("FileSystem"), SV("FileSystemEntry"), SV("FileSystemDirectoryEntry"), SV("FileSystemDirectoryReader"), SV("FileSystemFileEntry"), SV("FocusEvent"), SV("Font"), SV("FontData"), SV("FontMetrics"), SV("FormDataEvent"), SV("FragmentDirective"), SV("GainNode"), SV("Gamepad"), SV("GamepadButton"), SV("GamepadEvent"), SV("GamepadHapticActuator"), SV("Geolocation"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GeolocationPositionError"), SV("GravitySensor"), SV("GroupEffect"), SV("Gyroscope"), SV("HID"), SV("HIDConnectionEvent"), SV("HIDDevice"), SV("HIDInputReportEvent"), SV("HTMLAllCollection"), SV("HTMLElement"), SV("HTMLAnchorElement"), SV("HTMLAreaElement"), SV("HTMLMediaElement"), SV("HTMLAudioElement"), SV("Audio"), SV("HTMLBRElement"), SV("HTMLBaseElement"), SV("HTMLBodyElement"), SV("HTMLButtonElement"), SV("HTMLCameraElement"), SV("HTMLCanvasElement"), SV("HTMLCollection"), SV("HTMLDListElement"), SV("HTMLDataElement"), SV("HTMLDataListElement"), SV("HTMLDetailsElement"), SV("HTMLDialogElement"), SV("HTMLDirectoryElement"), SV("HTMLDivElement"), SV("HTMLEmbedElement"), SV("HTMLFencedFrameElement"), SV("HTMLFieldSetElement"), SV("HTMLFontElement"), SV("HTMLFormControlsCollection"), SV("HTMLFormElement"), SV("HTMLFrameElement"), SV("HTMLFrameSetElement"), SV("HTMLGeolocationElement"), SV("HTMLHRElement"), SV("HTMLHeadElement"), SV("HTMLHeadingElement"), SV("HTMLHtmlElement"), SV("HTMLIFrameElement"), SV("HTMLImageElement"), SV("Image"), SV("HTMLInputElement"), SV("HTMLInstallElement"), SV("HTMLLIElement"), SV("HTMLLabelElement"), SV("HTMLLegendElement"), SV("HTMLLinkElement"), SV("HTMLMapElement"), SV("HTMLMarqueeElement"), SV("HTMLMenuElement"), SV("HTMLMetaElement"), SV("HTMLMeterElement"), SV("HTMLMicrophoneElement"), SV("HTMLModElement"), SV("HTMLModelElement"), SV("HTMLOListElement"), SV("HTMLObjectElement"), SV("HTMLOptGroupElement"), SV("HTMLOptionElement"), SV("Option"), SV("HTMLOptionsCollection"), SV("HTMLOutputElement"), SV("HTMLParagraphElement"), SV("HTMLParamElement"), SV("HTMLPictureElement"), SV("HTMLPortalElement"), SV("HTMLPreElement"), SV("HTMLProgressElement"), SV("HTMLQuoteElement"), SV("HTMLScriptElement"), SV("HTMLSelectElement"), SV("HTMLSelectedContentElement"), SV("HTMLSlotElement"), SV("HTMLSourceElement"), SV("HTMLSpanElement"), SV("HTMLStyleElement"), SV("HTMLTableCaptionElement"), SV("HTMLTableCellElement"), SV("HTMLTableColElement"), SV("HTMLTableElement"), SV("HTMLTableRowElement"), SV("HTMLTableSectionElement"), SV("HTMLTemplateElement"), SV("HTMLTextAreaElement"), SV("HTMLTimeElement"), SV("HTMLTitleElement"), SV("HTMLTrackElement"), SV("HTMLUListElement"), SV("HTMLUnknownElement"), SV("HTMLUserMediaElement"), SV("HTMLVideoElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("HashChangeEvent"), SV("Highlight"), SV("HighlightRegistry"), SV("History"), SV("IIRFilterNode"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDeadline"), SV("IdleDetector"), SV("ImageCapture"), SV("ImageDecoder"), SV("ImageTrack"), SV("ImageTrackList"), SV("Ink"), SV("InputDeviceCapabilities"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("InputEvent"), SV("InstallResultEvent"), SV("InteractionContentfulPaint"), SV("IntersectionObserver"), SV("IntersectionObserverEntry"), SV("Keyboard"), SV("KeyboardEvent"), SV("KeyboardLayoutMap"), SV("KeyframeEffect"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LargestContentfulPaint"), SV("LaunchParams"), SV("LaunchQueue"), SV("LayoutShift"), SV("LayoutShiftAttribution"), SV("LinearAccelerationSensor"), SV("Location"), SV("Magnetometer"), SV("MediaSource"), SV("ManagedMediaSource"), SV("SourceBuffer"), SV("ManagedSourceBuffer"), SV("MathMLElement"), SV("MathMLAnchorElement"), SV("MediaDevices"), SV("MediaElementAudioSourceNode"), SV("MediaEncryptedEvent"), SV("MediaError"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("MediaList"), SV("MediaMetadata"), SV("MediaQueryList"), SV("MediaQueryListEvent"), SV("MediaRecorder"), SV("MediaSession"), SV("MediaSourceHandle"), SV("MediaStream"), SV("MediaStreamAudioDestinationNode"), SV("MediaStreamAudioSourceNode"), SV("MediaStreamTrackAudioSourceNode"), SV("MediaStreamTrackAudioStats"), SV("MediaStreamTrackEvent"), SV("MediaStreamTrackHandle"), SV("MediaStreamTrackVideoStats"), SV("MimeType"), SV("MimeTypeArray"), SV("ModelContext"), SV("MutationObserver"), SV("MutationRecord"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NamedFlow"), SV("NamedFlowMap"), SV("NamedNodeMap"), SV("NavigateEvent"), SV("Navigation"), SV("NavigationActivation"), SV("NavigationCurrentEntryChangeEvent"), SV("NavigationDestination"), SV("NavigationEvent"), SV("NavigationHistoryEntry"), SV("NavigationPrecommitController"), SV("NavigationTransition"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("NodeFilter"), SV("NodeIterator"), SV("NodeList"), SV("NodeRange"), SV("NotRestoredReasonDetails"), SV("NotRestoredReasons"), SV("OTPCredential"), SV("OfflineAudioCompletionEvent"), SV("OfflineAudioContext"), SV("OscillatorNode"), SV("OverconstrainedError"), SV("OverscrollEvent"), SV("PageRevealEvent"), SV("PageSwapEvent"), SV("PageTransitionEvent"), SV("PannerNode"), SV("PasswordCredential"), SV("PaymentManager"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PerformanceContainerTiming"), SV("PerformanceElementTiming"), SV("PerformanceEventTiming"), SV("PerformanceLongAnimationFrameTiming"), SV("PerformanceLongTaskTiming"), SV("PerformanceNavigation"), SV("PerformanceNavigationTiming"), SV("PerformancePaintTiming"), SV("PerformanceScriptTiming"), SV("PerformanceSoftNavigation"), SV("PerformanceTiming"), SV("PerformanceTimingConfidence"), SV("PeriodicWave"), SV("PermissionsPolicy"), SV("PictureInPictureEvent"), SV("PictureInPictureWindow"), SV("Plugin"), SV("PluginArray"), SV("PointerEvent"), SV("PointerTimeline"), SV("PopStateEvent"), SV("PortalActivateEvent"), SV("PortalHost"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("ProcessingInstruction"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("RTCCertificate"), SV("RTCDTMFSender"), SV("RTCDTMFToneChangeEvent"), SV("RTCDataChannel"), SV("RTCDataChannelEvent"), SV("RTCDtlsTransport"), SV("RTCEncodedAudioFrame"), SV("RTCEncodedVideoFrame"), SV("RTCError"), SV("RTCErrorEvent"), SV("RTCIceCandidate"), SV("RTCIceCandidatePair"), SV("RTCIceCandidatePairEvent"), SV("RTCIceTransport"), SV("RTCIdentityAssertion"), SV("RTCPeerConnection"), SV("RTCPeerConnectionIceErrorEvent"), SV("RTCPeerConnectionIceEvent"), SV("RTCRtpReceiver"), SV("RTCRtpSFrameDecryptor"), SV("RTCRtpSFrameEncryptor"), SV("RTCRtpScriptTransform"), SV("RTCRtpSender"), SV("RTCRtpTransceiver"), SV("RTCSctpTransport"), SV("RTCSessionDescription"), SV("RTCStatsReport"), SV("RTCTrackEvent"), SV("RadioNodeList"), SV("Range"), SV("RelativeOrientationSensor"), SV("RemotePlayback"), SV("ResizeObserver"), SV("ResizeObserverEntry"), SV("ResizeObserverSize"), SV("Rewriter"), SV("SFrameDecryptorStream"), SV("SFrameEncryptorStream"), SV("SFrameTransformErrorEvent"), SV("SVGElement"), SV("SVGGraphicsElement"), SV("SVGAElement"), SV("SVGAngle"), SV("SVGAnimationElement"), SV("SVGAnimateElement"), SV("SVGAnimateMotionElement"), SV("SVGAnimateTransformElement"), SV("SVGAnimatedAngle"), SV("SVGAnimatedBoolean"), SV("SVGAnimatedEnumeration"), SV("SVGAnimatedInteger"), SV("SVGAnimatedLength"), SV("SVGAnimatedLengthList"), SV("SVGAnimatedNumber"), SV("SVGAnimatedNumberList"), SV("SVGAnimatedPreserveAspectRatio"), SV("SVGAnimatedRect"), SV("SVGAnimatedString"), SV("SVGAnimatedTransformList"), SV("SVGGeometryElement"), SV("SVGCircleElement"), SV("SVGClipPathElement"), SV("SVGComponentTransferFunctionElement"), SV("SVGDefsElement"), SV("SVGDescElement"), SV("SVGEllipseElement"), SV("SVGFEBlendElement"), SV("SVGFEColorMatrixElement"), SV("SVGFEComponentTransferElement"), SV("SVGFECompositeElement"), SV("SVGFEConvolveMatrixElement"), SV("SVGFEDiffuseLightingElement"), SV("SVGFEDisplacementMapElement"), SV("SVGFEDistantLightElement"), SV("SVGFEDropShadowElement"), SV("SVGFEFloodElement"), SV("SVGFEFuncAElement"), SV("SVGFEFuncBElement"), SV("SVGFEFuncGElement"), SV("SVGFEFuncRElement"), SV("SVGFEGaussianBlurElement"), SV("SVGFEImageElement"), SV("SVGFEMergeElement"), SV("SVGFEMergeNodeElement"), SV("SVGFEMorphologyElement"), SV("SVGFEOffsetElement"), SV("SVGFEPointLightElement"), SV("SVGFESpecularLightingElement"), SV("SVGFESpotLightElement"), SV("SVGFETileElement"), SV("SVGFETurbulenceElement"), SV("SVGFilterElement"), SV("SVGForeignObjectElement"), SV("SVGGElement"), SV("SVGGradientElement"), SV("SVGImageElement"), SV("SVGLength"), SV("SVGLengthList"), SV("SVGLineElement"), SV("SVGLinearGradientElement"), SV("SVGMPathElement"), SV("SVGMarkerElement"), SV("SVGMaskElement"), SV("SVGMetadataElement"), SV("SVGNumber"), SV("SVGNumberList"), SV("SVGPathElement"), SV("SVGPatternElement"), SV("SVGPointList"), SV("SVGPolygonElement"), SV("SVGPolylineElement"), SV("SVGPreserveAspectRatio"), SV("SVGRadialGradientElement"), SV("SVGRectElement"), SV("SVGSVGElement"), SV("SVGScriptElement"), SV("SVGSetElement"), SV("SVGStopElement"), SV("SVGStringList"), SV("SVGStyleElement"), SV("SVGSwitchElement"), SV("SVGSymbolElement"), SV("SVGTextContentElement"), SV("SVGTextPositioningElement"), SV("SVGTSpanElement"), SV("SVGTextElement"), SV("SVGTextPathElement"), SV("SVGTitleElement"), SV("SVGTransform"), SV("SVGTransformList"), SV("SVGUnitTypes"), SV("SVGUseElement"), SV("SVGViewElement"), SV("Sanitizer"), SV("Scheduling"), SV("Screen"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("ScreenOrientation"), SV("ScriptProcessorNode"), SV("ScrollTimeline"), SV("Selection"), SV("SensorErrorEvent"), SV("SequenceEffect"), SV("Serial"), SV("SerialPort"), SV("ShadowAnimation"), SV("ShadowRoot"), SV("SnapEvent"), SV("SourceBufferList"), SV("SpeechGrammar"), SV("SpeechGrammarList"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("SpeechSynthesis"), SV("SpeechSynthesisEvent"), SV("SpeechSynthesisErrorEvent"), SV("SpeechSynthesisUtterance"), SV("SpeechSynthesisVoice"), SV("StaticRange"), SV("StereoPannerNode"), SV("Storage"), SV("StorageAccessHandle"), SV("StorageEvent"), SV("StylePropertyMap"), SV("StyleSheetList"), SV("SubmitEvent"), SV("Summarizer"), SV("TaskAttributionTiming"), SV("TextEvent"), SV("TextFormat"), SV("TextFormatUpdateEvent"), SV("TextTrack"), SV("TextTrackCueList"), SV("TextTrackList"), SV("TextUpdateEvent"), SV("TimeEvent"), SV("TimeRanges"), SV("TimelineTriggerRange"), SV("ToggleEvent"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Touch"), SV("TouchEvent"), SV("TouchList"), SV("TrackEvent"), SV("TransitionEvent"), SV("Translator"), SV("TreeWalker"), SV("TrustedHTMLParserOptions"), SV("UncalibratedMagnetometer"), SV("UserActivation"), SV("VTTCue"), SV("VTTRegion"), SV("ValidityState"), SV("ValueEvent"), SV("VideoColorSpace"), SV("VideoDecoder"), SV("VideoEncoder"), SV("VideoFrame"), SV("VideoPlaybackQuality"), SV("VideoTrack"), SV("VideoTrackList"), SV("ViewTimeline"), SV("ViewTransition"), SV("ViewTransitionTypeSet"), SV("Viewport"), SV("VirtualKeyboard"), SV("VisibilityStateEntry"), SV("VisualViewport"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WaveShaperNode"), SV("WheelEvent"), SV("Window"), SV("WindowControlsOverlay"), SV("WindowControlsOverlayGeometryChangeEvent"), SV("WorkletAnimation"), SV("Writer"), SV("XMLDocument"), SV("XMLSerializer"), SV("XPathEvaluator"), SV("XPathExpression"), SV("XPathResult"), SV("XRAnchor"), SV("XRAnchorSet"), SV("XRBody"), SV("XRSpace"), SV("XRBodySpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCPUDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRCompositionLayer"), SV("XRCubeLayer"), SV("XRCylinderLayer"), SV("XREquirectLayer"), SV("XRFisheyeLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUDepthInformation"), SV("XRSubImage"), SV("XRGPUSubImage"), SV("XRHand"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRJointPose"), SV("XRJointSpace"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRMediaBinding"), SV("XRMesh"), SV("XRMeshSet"), SV("XRPermissionStatus"), SV("XRPlane"), SV("XRPlaneSet"), SV("XRProjectionLayer"), SV("XRQuadLayer"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLBinding"), SV("XRWebGLDepthInformation"), SV("XRWebGLLayer"), SV("XRWebGLSubImage"), SV("XSLTProcessor")}>>,
      <<"WebCSS", {SV("escape"), SV("animationWorklet"), SV("supports"), SV("highlights"), SV("elementSources"), SV("layoutWorklet"), SV("paintWorklet"), SV("registerProperty")}>>,
      <<"WebCSSStyleValue", {SV("parse"), SV("parseAll")}>>,
      <<"WebCSSColorValue", {SV("parse")}>>,
@@ -775,7 +944,7 @@ WorkerHiddenNames ==
      <<"WebStorageManagerPrototype", {SV("persist")}>>,
      <<"WebTrustedTypePolicyPrototype", {SV("createParserOptions")}>>,
      <<"WebUSBPrototype", {SV("requestDevice")}>>,
-     <<"WebXMLHttpRequestPrototype", {SV("responseXML")}>> >> \o << <<"GlobalObject", {SV("ExtendableEvent"), SV("BackgroundFetchEvent"), SV("BackgroundFetchUpdateUIEvent"), SV("CanMakePaymentEvent"), SV("Client"), SV("Clients"), SV("ContentIndexEvent"), SV("DedicatedWorkerGlobalScope"), SV("ExtendableCookieChangeEvent"), SV("ExtendableMessageEvent"), SV("FetchEvent"), SV("FileSystemSyncAccessHandle"), SV("InstallEvent"), SV("KeyFrameRequestEvent"), SV("MediaStreamTrackProcessor"), SV("Navigator"), SV("NotificationEvent"), SV("PaymentRequestEvent"), SV("PeriodicSyncEvent"), SV("PushEvent"), SV("PushMessageData"), SV("PushSubscriptionChangeEvent"), SV("RTCRtpScriptTransformer"), SV("RTCTransformEvent"), SV("ServiceWorkerGlobalScope"), SV("SharedWorker"), SV("SyncEvent"), SV("VideoTrackGenerator"), SV("WindowClient")}>>,
+     <<"WebXMLHttpRequestPrototype", {SV("responseXML")}>> >> \o << <<"GlobalObject", {SV("ExtendableEvent"), SV("BackgroundFetchEvent"), SV("BackgroundFetchUpdateUIEvent"), SV("CanMakePaymentEvent"), SV("Client"), SV("Clients"), SV("ContentIndexEvent"), SV("CookieStoreManager"), SV("DedicatedWorkerGlobalScope"), SV("ExtendableCookieChangeEvent"), SV("ExtendableMessageEvent"), SV("FetchEvent"), SV("FileSystemSyncAccessHandle"), SV("InstallEvent"), SV("KeyFrameRequestEvent"), SV("MediaStreamTrackProcessor"), SV("Navigator"), SV("NotificationEvent"), SV("PaymentRequestEvent"), SV("PeriodicSyncEvent"), SV("PushEvent"), SV("PushMessageData"), SV("PushSubscriptionChangeEvent"), SV("RTCRtpScriptTransformer"), SV("RTCTransformEvent"), SV("ServiceWorkerGlobalScope"), SV("SharedWorker"), SV("SyncEvent"), SV("VideoTrackGenerator"), SV("WindowClient")}>>,
      <<"WebServiceWorkerRegistrationPrototype", {SV("cookies")}>>,
      <<"WebWorkerNavigatorPrototype", {SV("hid"), SV("serial"), SV("productSub"), SV("vendor"), SV("vendorSub"), SV("taintEnabled"), SV("oscpu")}>> >>,
    ServiceWorker |-> << <<"GlobalObject", {SV("Sensor"), SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("AbstractRange"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("AudioNode"), SV("AnalyserNode"), SV("Animation"), SV("AnimationEffect"), SV("AnimationEvent"), SV("AnimationNodeList"), SV("AnimationPlaybackEvent"), SV("AnimationTimeline"), SV("AnimationTrigger"), SV("Node"), SV("Attr"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioBuffer"), SV("AudioScheduledSourceNode"), SV("AudioBufferSourceNode"), SV("BaseAudioContext"), SV("AudioContext"), SV("AudioData"), SV("AudioDecoder"), SV("AudioDestinationNode"), SV("AudioEncoder"), SV("AudioListener"), SV("AudioParam"), SV("AudioParamMap"), SV("AudioPlaybackStats"), SV("AudioProcessingEvent"), SV("AudioSession"), SV("AudioSinkInfo"), SV("AudioTrack"), SV("AudioTrackList"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("AutofillEvent"), SV("BarProp"), SV("Baseline"), SV("BatteryManager"), SV("BeforeInstallPromptEvent"), SV("BeforeUnloadEvent"), SV("BiquadFilterNode"), SV("BlobEvent"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothPermissionResult"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("BluetoothUUID"), SV("MediaStreamTrack"), SV("BrowserCaptureMediaStreamTrack"), SV("BufferedChangeEvent"), SV("CharacterData"), SV("Text"), SV("CDATASection"), SV("CSSAnimation"), SV("CSSRule"), SV("CSSGroupingRule"), SV("CSSApplyBlockRule"), SV("CSSApplyStatementRule"), SV("CSSColorProfileRule"), SV("CSSConditionRule"), SV("CSSContainerRule"), SV("CSSContentsBlockRule"), SV("CSSContentsStatementRule"), SV("CSSCounterStyleRule"), SV("CSSCustomMediaRule"), SV("CSSStyleDeclaration"), SV("CSSFontFaceDescriptors"), SV("CSSFontFaceRule"), SV("CSSFontFeatureValuesMap"), SV("CSSFontFeatureValuesRule"), SV("CSSFontPaletteValuesRule"), SV("CSSFunctionDeclarations"), SV("CSSFunctionDescriptors"), SV("CSSFunctionRule"), SV("CSSImportRule"), SV("CSSKeyframeRule"), SV("CSSKeyframesRule"), SV("CSSLayerBlockRule"), SV("CSSLayerStatementRule"), SV("CSSMarginRule"), SV("CSSMediaRule"), SV("CSSMixinRule"), SV("CSSNamespaceRule"), SV("CSSNestedDeclarations"), SV("CSSPageDescriptors"), SV("CSSPageRule"), SV("CSSParserRule"), SV("CSSParserAtRule"), SV("CSSParserValue"), SV("CSSParserBlock"), SV("CSSParserDeclaration"), SV("CSSParserFunction"), SV("CSSParserQualifiedRule"), SV("CSSPositionTryDescriptors"), SV("CSSPositionTryRule"), SV("CSSPropertyRule"), SV("CSSPseudoElement"), SV("CSSRuleList"), SV("CSSScopeRule"), SV("CSSStartingStyleRule"), SV("CSSStyleProperties"), SV("CSSStyleRule"), SV("StyleSheet"), SV("CSSStyleSheet"), SV("CSSSupportsConditionRule"), SV("CSSSupportsRule"), SV("CSSTransition"), SV("CSSViewTransitionRule"), SV("CanvasCaptureMediaStreamTrack"), SV("CanvasRenderingContext2D"), SV("CaptureActionEvent"), SV("CaptureController"), SV("CapturedMouseEvent"), SV("CaretPosition"), SV("ChannelMergerNode"), SV("ChannelSplitterNode"), SV("ChapterInformation"), SV("CharacterBoundsUpdateEvent"), SV("Clipboard"), SV("ClipboardChangeEvent"), SV("ClipboardEvent"), SV("ClipboardItem"), SV("CloseWatcher"), SV("CommandEvent"), SV("Comment"), SV("UIEvent"), SV("CompositionEvent"), SV("ConstantSourceNode"), SV("ContactAddress"), SV("ContactsManager"), SV("ContainerQueryList"), SV("ContentVisibilityAutoStateChangeEvent"), SV("ContentfulPaint"), SV("ConvolverNode"), SV("CookieChangeEvent"), SV("CrashReportContext"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CustomElementRegistry"), SV("CustomStateSet"), SV("DOMImplementation"), SV("DOMParser"), SV("DOMRectList"), SV("DOMStringMap"), SV("DOMTokenList"), SV("TextTrackCue"), SV("DataCue"), SV("DataTransfer"), SV("DataTransferItem"), SV("DataTransferItemList"), SV("DelayNode"), SV("DelegatedInkTrailPresenter"), SV("DeviceChangeEvent"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("Document"), SV("HTMLDocument"), SV("DocumentFragment"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("DocumentTimeline"), SV("DocumentType"), SV("MouseEvent"), SV("DragEvent"), SV("DynamicsCompressorNode"), SV("EditContext"), SV("Element"), SV("ElementInternals"), SV("EncodedAudioChunk"), SV("EncodedVideoChunk"), SV("EventCounts"), SV("External"), SV("EyeDropper"), SV("FederatedCredential"), SV("Fence"), SV("FencedFrameConfig"), SV("FetchLaterResult"), SV("FileSystem"), SV("FileSystemEntry"), SV("FileSystemDirectoryEntry"), SV("FileSystemDirectoryReader"), SV("FileSystemFileEntry"), SV("FocusEvent"), SV("Font"), SV("FontData"), SV("FontMetrics"), SV("FormDataEvent"), SV("FragmentDirective"), SV("GainNode"), SV("Gamepad"), SV("GamepadButton"), SV("GamepadEvent"), SV("GamepadHapticActuator"), SV("Geolocation"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GeolocationPositionError"), SV("GravitySensor"), SV("GroupEffect"), SV("Gyroscope"), SV("HTMLAllCollection"), SV("HTMLElement"), SV("HTMLAnchorElement"), SV("HTMLAreaElement"), SV("HTMLMediaElement"), SV("HTMLAudioElement"), SV("Audio"), SV("HTMLBRElement"), SV("HTMLBaseElement"), SV("HTMLBodyElement"), SV("HTMLButtonElement"), SV("HTMLCameraElement"), SV("HTMLCanvasElement"), SV("HTMLCollection"), SV("HTMLDListElement"), SV("HTMLDataElement"), SV("HTMLDataListElement"), SV("HTMLDetailsElement"), SV("HTMLDialogElement"), SV("HTMLDirectoryElement"), SV("HTMLDivElement"), SV("HTMLEmbedElement"), SV("HTMLFencedFrameElement"), SV("HTMLFieldSetElement"), SV("HTMLFontElement"), SV("HTMLFormControlsCollection"), SV("HTMLFormElement"), SV("HTMLFrameElement"), SV("HTMLFrameSetElement"), SV("HTMLGeolocationElement"), SV("HTMLHRElement"), SV("HTMLHeadElement"), SV("HTMLHeadingElement"), SV("HTMLHtmlElement"), SV("HTMLIFrameElement"), SV("HTMLImageElement"), SV("Image"), SV("HTMLInputElement"), SV("HTMLInstallElement"), SV("HTMLLIElement"), SV("HTMLLabelElement"), SV("HTMLLegendElement"), SV("HTMLLinkElement"), SV("HTMLMapElement"), SV("HTMLMarqueeElement"), SV("HTMLMenuElement"), SV("HTMLMetaElement"), SV("HTMLMeterElement"), SV("HTMLMicrophoneElement"), SV("HTMLModElement"), SV("HTMLModelElement"), SV("HTMLOListElement"), SV("HTMLObjectElement"), SV("HTMLOptGroupElement"), SV("HTMLOptionElement"), SV("Option"), SV("HTMLOptionsCollection"), SV("HTMLOutputElement"), SV("HTMLParagraphElement"), SV("HTMLParamElement"), SV("HTMLPictureElement"), SV("HTMLPortalElement"), SV("HTMLPreElement"), SV("HTMLProgressElement"), SV("HTMLQuoteElement"), SV("HTMLScriptElement"), SV("HTMLSelectElement"), SV("HTMLSelectedContentElement"), SV("HTMLSlotElement"), SV("HTMLSourceElement"), SV("HTMLSpanElement"), SV("HTMLStyleElement"), SV("HTMLTableCaptionElement"), SV("HTMLTableCellElement"), SV("HTMLTableColElement"), SV("HTMLTableElement"), SV("HTMLTableRowElement"), SV("HTMLTableSectionElement"), SV("HTMLTemplateElement"), SV("HTMLTextAreaElement"), SV("HTMLTimeElement"), SV("HTMLTitleElement"), SV("HTMLTrackElement"), SV("HTMLUListElement"), SV("HTMLUnknownElement"), SV("HTMLUserMediaElement"), SV("HTMLVideoElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("HashChangeEvent"), SV("Highlight"), SV("HighlightRegistry"), SV("History"), SV("IIRFilterNode"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDeadline"), SV("IdleDetector"), SV("ImageCapture"), SV("ImageDecoder"), SV("ImageTrack"), SV("ImageTrackList"), SV("Ink"), SV("InputDeviceCapabilities"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("InputEvent"), SV("InstallResultEvent"), SV("InteractionContentfulPaint"), SV("IntersectionObserver"), SV("IntersectionObserverEntry"), SV("Keyboard"), SV("KeyboardEvent"), SV("KeyboardLayoutMap"), SV("KeyframeEffect"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LargestContentfulPaint"), SV("LaunchParams"), SV("LaunchQueue"), SV("LayoutShift"), SV("LayoutShiftAttribution"), SV("LinearAccelerationSensor"), SV("Location"), SV("Magnetometer"), SV("MediaSource"), SV("ManagedMediaSource"), SV("SourceBuffer"), SV("ManagedSourceBuffer"), SV("MathMLElement"), SV("MathMLAnchorElement"), SV("MediaDevices"), SV("MediaElementAudioSourceNode"), SV("MediaEncryptedEvent"), SV("MediaError"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("MediaList"), SV("MediaMetadata"), SV("MediaQueryList"), SV("MediaQueryListEvent"), SV("MediaRecorder"), SV("MediaSession"), SV("MediaSourceHandle"), SV("MediaStream"), SV("MediaStreamAudioDestinationNode"), SV("MediaStreamAudioSourceNode"), SV("MediaStreamTrackAudioSourceNode"), SV("MediaStreamTrackAudioStats"), SV("MediaStreamTrackEvent"), SV("MediaStreamTrackHandle"), SV("MediaStreamTrackVideoStats"), SV("MimeType"), SV("MimeTypeArray"), SV("ModelContext"), SV("MutationObserver"), SV("MutationRecord"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NamedFlow"), SV("NamedFlowMap"), SV("NamedNodeMap"), SV("NavigateEvent"), SV("Navigation"), SV("NavigationActivation"), SV("NavigationCurrentEntryChangeEvent"), SV("NavigationDestination"), SV("NavigationEvent"), SV("NavigationHistoryEntry"), SV("NavigationPrecommitController"), SV("NavigationTransition"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("NodeFilter"), SV("NodeIterator"), SV("NodeList"), SV("NodeRange"), SV("NotRestoredReasonDetails"), SV("NotRestoredReasons"), SV("OTPCredential"), SV("OfflineAudioCompletionEvent"), SV("OfflineAudioContext"), SV("OscillatorNode"), SV("OverconstrainedError"), SV("OverscrollEvent"), SV("PageRevealEvent"), SV("PageSwapEvent"), SV("PageTransitionEvent"), SV("PannerNode"), SV("PasswordCredential"), SV("PaymentManager"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PerformanceContainerTiming"), SV("PerformanceElementTiming"), SV("PerformanceEventTiming"), SV("PerformanceLongAnimationFrameTiming"), SV("PerformanceLongTaskTiming"), SV("PerformanceNavigation"), SV("PerformanceNavigationTiming"), SV("PerformancePaintTiming"), SV("PerformanceScriptTiming"), SV("PerformanceSoftNavigation"), SV("PerformanceTiming"), SV("PerformanceTimingConfidence"), SV("PeriodicWave"), SV("PermissionsPolicy"), SV("PictureInPictureEvent"), SV("PictureInPictureWindow"), SV("Plugin"), SV("PluginArray"), SV("PointerEvent"), SV("PointerTimeline"), SV("PopStateEvent"), SV("PortalActivateEvent"), SV("PortalHost"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("PressureObserver"), SV("PressureRecord"), SV("ProcessingInstruction"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("RTCCertificate"), SV("RTCDTMFSender"), SV("RTCDTMFToneChangeEvent"), SV("RTCDataChannel"), SV("RTCDataChannelEvent"), SV("RTCDtlsTransport"), SV("RTCEncodedAudioFrame"), SV("RTCEncodedVideoFrame"), SV("RTCError"), SV("RTCErrorEvent"), SV("RTCIceCandidate"), SV("RTCIceCandidatePair"), SV("RTCIceCandidatePairEvent"), SV("RTCIceTransport"), SV("RTCIdentityAssertion"), SV("RTCPeerConnection"), SV("RTCPeerConnectionIceErrorEvent"), SV("RTCPeerConnectionIceEvent"), SV("RTCRtpReceiver"), SV("RTCRtpSFrameDecryptor"), SV("RTCRtpSFrameEncryptor"), SV("RTCRtpScriptTransform"), SV("RTCRtpSender"), SV("RTCRtpTransceiver"), SV("RTCSctpTransport"), SV("RTCSessionDescription"), SV("RTCStatsReport"), SV("RTCTrackEvent"), SV("RadioNodeList"), SV("Range"), SV("RelativeOrientationSensor"), SV("RemotePlayback"), SV("ResizeObserver"), SV("ResizeObserverEntry"), SV("ResizeObserverSize"), SV("Rewriter"), SV("SFrameDecryptorStream"), SV("SFrameEncryptorStream"), SV("SFrameTransformErrorEvent"), SV("SVGElement"), SV("SVGGraphicsElement"), SV("SVGAElement"), SV("SVGAngle"), SV("SVGAnimationElement"), SV("SVGAnimateElement"), SV("SVGAnimateMotionElement"), SV("SVGAnimateTransformElement"), SV("SVGAnimatedAngle"), SV("SVGAnimatedBoolean"), SV("SVGAnimatedEnumeration"), SV("SVGAnimatedInteger"), SV("SVGAnimatedLength"), SV("SVGAnimatedLengthList"), SV("SVGAnimatedNumber"), SV("SVGAnimatedNumberList"), SV("SVGAnimatedPreserveAspectRatio"), SV("SVGAnimatedRect"), SV("SVGAnimatedString"), SV("SVGAnimatedTransformList"), SV("SVGGeometryElement"), SV("SVGCircleElement"), SV("SVGClipPathElement"), SV("SVGComponentTransferFunctionElement"), SV("SVGDefsElement"), SV("SVGDescElement"), SV("SVGEllipseElement"), SV("SVGFEBlendElement"), SV("SVGFEColorMatrixElement"), SV("SVGFEComponentTransferElement"), SV("SVGFECompositeElement"), SV("SVGFEConvolveMatrixElement"), SV("SVGFEDiffuseLightingElement"), SV("SVGFEDisplacementMapElement"), SV("SVGFEDistantLightElement"), SV("SVGFEDropShadowElement"), SV("SVGFEFloodElement"), SV("SVGFEFuncAElement"), SV("SVGFEFuncBElement"), SV("SVGFEFuncGElement"), SV("SVGFEFuncRElement"), SV("SVGFEGaussianBlurElement"), SV("SVGFEImageElement"), SV("SVGFEMergeElement"), SV("SVGFEMergeNodeElement"), SV("SVGFEMorphologyElement"), SV("SVGFEOffsetElement"), SV("SVGFEPointLightElement"), SV("SVGFESpecularLightingElement"), SV("SVGFESpotLightElement"), SV("SVGFETileElement"), SV("SVGFETurbulenceElement"), SV("SVGFilterElement"), SV("SVGForeignObjectElement"), SV("SVGGElement"), SV("SVGGradientElement"), SV("SVGImageElement"), SV("SVGLength"), SV("SVGLengthList"), SV("SVGLineElement"), SV("SVGLinearGradientElement"), SV("SVGMPathElement"), SV("SVGMarkerElement"), SV("SVGMaskElement"), SV("SVGMetadataElement"), SV("SVGNumber"), SV("SVGNumberList"), SV("SVGPathElement"), SV("SVGPatternElement"), SV("SVGPointList"), SV("SVGPolygonElement"), SV("SVGPolylineElement"), SV("SVGPreserveAspectRatio"), SV("SVGRadialGradientElement"), SV("SVGRectElement"), SV("SVGSVGElement"), SV("SVGScriptElement"), SV("SVGSetElement"), SV("SVGStopElement"), SV("SVGStringList"), SV("SVGStyleElement"), SV("SVGSwitchElement"), SV("SVGSymbolElement"), SV("SVGTextContentElement"), SV("SVGTextPositioningElement"), SV("SVGTSpanElement"), SV("SVGTextElement"), SV("SVGTextPathElement"), SV("SVGTitleElement"), SV("SVGTransform"), SV("SVGTransformList"), SV("SVGUnitTypes"), SV("SVGUseElement"), SV("SVGViewElement"), SV("Sanitizer"), SV("Scheduling"), SV("Screen"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("ScreenOrientation"), SV("ScriptProcessorNode"), SV("ScrollTimeline"), SV("Selection"), SV("SensorErrorEvent"), SV("SequenceEffect"), SV("Serial"), SV("SerialPort"), SV("ShadowAnimation"), SV("ShadowRoot"), SV("SnapEvent"), SV("SourceBufferList"), SV("SpeechGrammar"), SV("SpeechGrammarList"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("SpeechSynthesis"), SV("SpeechSynthesisEvent"), SV("SpeechSynthesisErrorEvent"), SV("SpeechSynthesisUtterance"), SV("SpeechSynthesisVoice"), SV("StaticRange"), SV("StereoPannerNode"), SV("Storage"), SV("StorageAccessHandle"), SV("StorageEvent"), SV("StylePropertyMap"), SV("StyleSheetList"), SV("SubmitEvent"), SV("Summarizer"), SV("TaskAttributionTiming"), SV("TextEvent"), SV("TextFormat"), SV("TextFormatUpdateEvent"), SV("TextTrack"), SV("TextTrackCueList"), SV("TextTrackList"), SV("TextUpdateEvent"), SV("TimeEvent"), SV("TimeRanges"), SV("TimelineTriggerRange"), SV("ToggleEvent"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Touch"), SV("TouchEvent"), SV("TouchList"), SV("TrackEvent"), SV("TransitionEvent"), SV("Translator"), SV("TreeWalker"), SV("TrustedHTMLParserOptions"), SV("UncalibratedMagnetometer"), SV("UserActivation"), SV("VTTCue"), SV("VTTRegion"), SV("ValidityState"), SV("ValueEvent"), SV("VideoColorSpace"), SV("VideoDecoder"), SV("VideoEncoder"), SV("VideoFrame"), SV("VideoPlaybackQuality"), SV("VideoTrack"), SV("VideoTrackList"), SV("ViewTimeline"), SV("ViewTransition"), SV("ViewTransitionTypeSet"), SV("Viewport"), SV("VirtualKeyboard"), SV("VisibilityStateEntry"), SV("VisualViewport"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WaveShaperNode"), SV("WheelEvent"), SV("Window"), SV("WindowControlsOverlay"), SV("WindowControlsOverlayGeometryChangeEvent"), SV("WorkletAnimation"), SV("Writer"), SV("XMLDocument"), SV("XMLHttpRequestEventTarget"), SV("XMLHttpRequest"), SV("XMLHttpRequestUpload"), SV("XMLSerializer"), SV("XPathEvaluator"), SV("XPathExpression"), SV("XPathResult"), SV("XRAnchor"), SV("XRAnchorSet"), SV("XRBody"), SV("XRSpace"), SV("XRBodySpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCPUDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRCompositionLayer"), SV("XRCubeLayer"), SV("XRCylinderLayer"), SV("XREquirectLayer"), SV("XRFisheyeLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUDepthInformation"), SV("XRSubImage"), SV("XRGPUSubImage"), SV("XRHand"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRJointPose"), SV("XRJointSpace"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRMediaBinding"), SV("XRMesh"), SV("XRMeshSet"), SV("XRPermissionStatus"), SV("XRPlane"), SV("XRPlaneSet"), SV("XRProjectionLayer"), SV("XRQuadLayer"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLBinding"), SV("XRWebGLDepthInformation"), SV("XRWebGLLayer"), SV("XRWebGLSubImage"), SV("XSLTProcessor")}>>,
@@ -809,6 +978,9 @@ ServeNamed == [parsed |-> SV("parsed"), installing |-> SV("installing"), install
 ServeIn(s, this, Run(_)) == WebInPage(s, Slots(s, this).realm, Run)
 ServeMain == {N("document"), N("iframe"), N("frame"), N("worker"), N("sharedworker")}
 ServeNarrow == {"urlPattern", "requestMethod", "requestMode", "requestDestination", "runningStatus"}
+PushTries == 3
+SyncTries == 3
+SyncWait == 300000
 
 WebExtendableEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ExtendableEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ExtendableEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -818,8 +990,31 @@ WebBackgroundFetchEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "BackgroundFetchEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BackgroundFetchEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get registration" -> IF ~WebIs(s, this, "BackgroundFetchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "registration", Null)
     [] OTHER -> WebStop(<<"BackgroundFetchEvent", m>>)
+WebBackgroundFetchManagerBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "BackgroundFetchManager", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BackgroundFetchOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BackgroundFetchManager_fetch(r.s, Val(r).this, Val(r).args))
+    [] m = "get" -> WebPromise(LET r == WebOperation(s, "BackgroundFetchManager", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BackgroundFetchManager_get(r.s, Val(r).this, Val(r).args))
+    [] m = "getIds" -> WebPromise(LET r == WebOperation(s, "BackgroundFetchManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BackgroundFetchManager_getIds(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"BackgroundFetchManager", m>>)
+WebBackgroundFetchRegistrationBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get id" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).id)
+    [] m = "get uploadTotal" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).uploadTotal)
+    [] m = "get uploaded" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).uploaded)
+    [] m = "get downloadTotal" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).downloadTotal)
+    [] m = "get downloaded" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).downloaded)
+    [] m = "get result" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).result)
+    [] m = "get failureReason" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).failureReason)
+    [] m = "get recordsAvailable" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).recordsAvailable)
+    [] m = "get onprogress" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("progress"))
+    [] m = "set onprogress" -> IF ~WebIs(s, this, "BackgroundFetchRegistration") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("progress"), Val(r))
+    [] m = "abort" -> WebPromise(LET r == WebOperation(s, "BackgroundFetchRegistration", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BackgroundFetchRegistration_abort(r.s, Val(r).this, Val(r).args))
+    [] m = "match" -> WebPromise(LET r == WebOperation(s, "BackgroundFetchRegistration", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CacheQueryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BackgroundFetchRegistration_match(r.s, Val(r).this, Val(r).args))
+    [] m = "matchAll" -> WebPromise(LET r == WebOperation(s, "BackgroundFetchRegistration", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CacheQueryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BackgroundFetchRegistration_matchAll(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"BackgroundFetchRegistration", m>>)
 WebBackgroundFetchUpdateUIEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "BackgroundFetchUpdateUIEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BackgroundFetchEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
+    [] m = "updateUI" -> WebPromise(LET r == WebOperation(s, "BackgroundFetchUpdateUIEvent", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "BackgroundFetchUIOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BackgroundFetchUpdateUIEvent_updateUI(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"BackgroundFetchUpdateUIEvent", m>>)
 WebCanMakePaymentEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CanMakePaymentEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -830,6 +1025,7 @@ WebClientBuiltin(s, f, m, this, args, nt) ==
     [] m = "get frameType" -> IF ~WebIs(s, this, "Client") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).frameType)
     [] m = "get id" -> IF ~WebIs(s, this, "Client") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).id)
     [] m = "get type" -> IF ~WebIs(s, this, "Client") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).type)
+    [] m = "get lifecycleState" -> IF ~WebIs(s, this, "Client") THEN ThrowTypeError(s) ELSE Client_get_lifecycleState(s, this)
     [] m = "postMessage" -> LET r == WebOperation(s, "Client", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "object"]]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StructuredSerializeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Client_postMessage(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Client", m>>)
 WebClientsBuiltin(s, f, m, this, args, nt) ==
@@ -839,10 +1035,22 @@ WebClientsBuiltin(s, f, m, this, args, nt) ==
     [] m = "openWindow" -> WebPromise(LET r == WebOperation(s, "Clients", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Clients_openWindow(r.s, Val(r).this, Val(r).args))
     [] m = "claim" -> WebPromise(LET r == WebOperation(s, "Clients", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Clients_claim(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Clients", m>>)
+WebContentIndexBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "add" -> WebPromise(LET r == WebOperation(s, "ContentIndex", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ContentDescription"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ContentIndex_add(r.s, Val(r).this, Val(r).args))
+    [] m = "delete" -> WebPromise(LET r == WebOperation(s, "ContentIndex", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ContentIndex_delete(r.s, Val(r).this, Val(r).args))
+    [] m = "getAll" -> WebPromise(LET r == WebOperation(s, "ContentIndex", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ContentIndex_getAll(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"ContentIndex", m>>)
 WebContentIndexEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ContentIndexEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ContentIndexEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get id" -> IF ~WebIs(s, this, "ContentIndexEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "id", Null)
     [] OTHER -> WebStop(<<"ContentIndexEvent", m>>)
+WebCookieStoreManagerBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "subscribe" -> WebPromise(LET r == WebOperation(s, "CookieStoreManager", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "CookieStoreGetOptions"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CookieStoreManager_subscribe(r.s, Val(r).this, Val(r).args))
+    [] m = "getSubscriptions" -> WebPromise(LET r == WebOperation(s, "CookieStoreManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CookieStoreManager_getSubscriptions(r.s, Val(r).this, Val(r).args))
+    [] m = "unsubscribe" -> WebPromise(LET r == WebOperation(s, "CookieStoreManager", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "CookieStoreGetOptions"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CookieStoreManager_unsubscribe(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"CookieStoreManager", m>>)
 WebWorkerGlobalScopeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get self" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WorkerGlobalScope_get_self(s, self)
@@ -863,13 +1071,13 @@ WebWorkerGlobalScopeBuiltin(s, f, m, this, args, nt) ==
     [] m = "get fonts" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE FontFaceSource_get_fonts(s, self)
     [] m = "get indexedDB" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_indexedDB(s, self)
     [] m = "get performance" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_performance(s, self)
-    [] m = "set performance" -> WebReplace(s, this, N("performance"), args)
+    [] m = "set performance" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("performance"), args)
     [] m = "get origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE Window_get_origin(s, self)
-    [] m = "set origin" -> WebReplace(s, this, N("origin"), args)
+    [] m = "set origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("origin"), args)
     [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE Window_get_isSecureContext(s, self)
     [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
     [] m = "get scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_scheduler(s, self)
-    [] m = "set scheduler" -> WebReplace(s, this, N("scheduler"), args)
+    [] m = "set scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("scheduler"), args)
     [] m = "get caches" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_caches(s, self)
     [] m = "get trustedTypes" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_trustedTypes(s, self)
     [] m = "get crypto" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_crypto(s, self)
@@ -889,7 +1097,7 @@ WebWorkerGlobalScopeBuiltin(s, f, m, this, args, nt) ==
 WebDedicatedWorkerGlobalScopeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "DedicatedWorkerGlobalScope") THEN ThrowTypeError(s) ELSE DedicatedWorkerGlobalScope_get_name(s, self)
-    [] m = "set name" -> WebReplace(s, this, N("name"), args)
+    [] m = "set name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "DedicatedWorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("name"), args)
     [] m = "get onrtctransform" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "DedicatedWorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("rtctransform"))
     [] m = "set onrtctransform" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "DedicatedWorkerGlobalScope") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("rtctransform"), Val(r))
     [] m = "get onmessage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "DedicatedWorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("message"))
@@ -903,6 +1111,8 @@ WebDedicatedWorkerGlobalScopeBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DedicatedWorkerGlobalScope", m>>)
 WebExtendableCookieChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ExtendableCookieChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ExtendableCookieChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
+    [] m = "get changed" -> IF ~WebIs(s, this, "ExtendableCookieChangeEvent") THEN ThrowTypeError(s) ELSE ExtendableCookieChangeEvent_get_changed(s, this)
+    [] m = "get deleted" -> IF ~WebIs(s, this, "ExtendableCookieChangeEvent") THEN ThrowTypeError(s) ELSE ExtendableCookieChangeEvent_get_deleted(s, this)
     [] OTHER -> WebStop(<<"ExtendableCookieChangeEvent", m>>)
 WebExtendableMessageEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ExtendableMessageEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ExtendableMessageEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -956,14 +1166,20 @@ WebNavigationPreloadManagerBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"NavigationPreloadManager", m>>)
 WebNavigatorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get audioSession" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_audioSession(s, this)
     [] m = "get bluetooth" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_bluetooth(s, this)
+    [] m = "get clipboard" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_clipboard(s, this)
     [] m = "get contacts" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_contacts(s, this)
+    [] m = "get cpuPerformance" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_cpuPerformance(s, this)
     [] m = "get devicePosture" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_devicePosture(s, this)
     [] m = "get geolocation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_geolocation(s, this)
     [] m = "get hid" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_hid(s, this)
     [] m = "get userActivation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_userActivation(s, this)
+    [] m = "get scheduling" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_scheduling(s, this)
     [] m = "get keyboard" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_keyboard(s, this)
     [] m = "get managed" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_managed(s, this)
+    [] m = "get mediaCapabilities" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_mediaCapabilities(s, this)
+    [] m = "get mediaSession" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_mediaSession(s, this)
     [] m = "get permissions" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_permissions(s, this)
     [] m = "get maxTouchPoints" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_maxTouchPoints(s, this)
     [] m = "get presentation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_presentation(s, this)
@@ -972,6 +1188,8 @@ WebNavigatorBuiltin(s, f, m, this, args, nt) ==
     [] m = "get serviceWorker" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_serviceWorker(s, this)
     [] m = "get usb" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_usb(s, this)
     [] m = "get virtualKeyboard" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_virtualKeyboard(s, this)
+    [] m = "get deviceMemory" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorDeviceMemory_get_deviceMemory(s, this)
+    [] m = "get globalPrivacyControl" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE GlobalPrivacyControl_get_globalPrivacyControl(s, this)
     [] m = "get appCodeName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appCodeName(s, this)
     [] m = "get appName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appName(s, this)
     [] m = "get appVersion" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appVersion(s, this)
@@ -993,7 +1211,9 @@ WebNavigatorBuiltin(s, f, m, this, args, nt) ==
     [] m = "get connection" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorNetworkInformation_get_connection(s, this)
     [] m = "get storageBuckets" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorStorageBuckets_get_storageBuckets(s, this)
     [] m = "get storage" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorStorage_get_storage(s, this)
+    [] m = "get userAgentData" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorUA_get_userAgentData(s, this)
     [] m = "get locks" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorLocks_get_locks(s, this)
+    [] m = "getAutoplayPolicy" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "AutoplayPolicyMediaType"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "HTMLMediaElement"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "AudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getAutoplayPolicy(r.s, Val(r).this, Val(r).args)
     [] m = "getBattery" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getBattery(r.s, Val(r).this, Val(r).args))
     [] m = "sendBeacon" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_sendBeacon(r.s, Val(r).this, Val(r).args)
     [] m = "getGamepads" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getGamepads(r.s, Val(r).this, Val(r).args)
@@ -1023,13 +1243,41 @@ WebPeriodicSyncEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "PeriodicSyncEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PeriodicSyncEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get tag" -> IF ~WebIs(s, this, "PeriodicSyncEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "tag", Null)
     [] OTHER -> WebStop(<<"PeriodicSyncEvent", m>>)
+WebPeriodicSyncManagerBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "register" -> WebPromise(LET r == WebOperation(s, "PeriodicSyncManager", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BackgroundSyncOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PeriodicSyncManager_register(r.s, Val(r).this, Val(r).args))
+    [] m = "getTags" -> WebPromise(LET r == WebOperation(s, "PeriodicSyncManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PeriodicSyncManager_getTags(r.s, Val(r).this, Val(r).args))
+    [] m = "unregister" -> WebPromise(LET r == WebOperation(s, "PeriodicSyncManager", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PeriodicSyncManager_unregister(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"PeriodicSyncManager", m>>)
 WebPushEventBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "PushEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PushEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
-    [] m = "get notification" -> IF ~WebIs(s, this, "PushEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "notification", Null)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "PushEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PushEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PushEvent_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get data" -> IF ~WebIs(s, this, "PushEvent") THEN ThrowTypeError(s) ELSE PushEvent_get_data(s, this)
+    [] m = "get notification" -> IF ~WebIs(s, this, "PushEvent") THEN ThrowTypeError(s) ELSE PushEvent_get_notification(s, this)
     [] OTHER -> WebStop(<<"PushEvent", m>>)
+WebPushManagerBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get supportedContentEncodings" -> PushManager_get_supportedContentEncodings(s, this)
+    [] m = "subscribe" -> WebPromise(LET r == WebOperation(s, "PushManager", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "PushSubscriptionOptionsInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PushManager_subscribe(r.s, Val(r).this, Val(r).args))
+    [] m = "getSubscription" -> WebPromise(LET r == WebOperation(s, "PushManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PushManager_getSubscription(r.s, Val(r).this, Val(r).args))
+    [] m = "permissionState" -> WebPromise(LET r == WebOperation(s, "PushManager", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "PushSubscriptionOptionsInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PushManager_permissionState(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"PushManager", m>>)
 WebPushMessageDataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "arrayBuffer" -> LET r == WebOperation(s, "PushMessageData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PushMessageData_arrayBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "blob" -> LET r == WebOperation(s, "PushMessageData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PushMessageData_blob(r.s, Val(r).this, Val(r).args)
+    [] m = "bytes" -> LET r == WebOperation(s, "PushMessageData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PushMessageData_bytes(r.s, Val(r).this, Val(r).args)
+    [] m = "json" -> LET r == WebOperation(s, "PushMessageData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PushMessageData_json(r.s, Val(r).this, Val(r).args)
+    [] m = "text" -> LET r == WebOperation(s, "PushMessageData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PushMessageData_text(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"PushMessageData", m>>)
+WebPushSubscriptionBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get endpoint" -> IF ~WebIs(s, this, "PushSubscription") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).endpoint)
+    [] m = "get expirationTime" -> IF ~WebIs(s, this, "PushSubscription") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).expirationTime)
+    [] m = "get options" -> IF ~WebIs(s, this, "PushSubscription") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).options)
+    [] m = "getKey" -> LET r == WebOperation(s, "PushSubscription", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "PushEncryptionKeyName"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PushSubscription_getKey(r.s, Val(r).this, Val(r).args)
+    [] m = "unsubscribe" -> WebPromise(LET r == WebOperation(s, "PushSubscription", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PushSubscription_unsubscribe(r.s, Val(r).this, Val(r).args))
+    [] m = "toJSON" -> LET r == WebOperation(s, "PushSubscription", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PushSubscription_toJSON(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"PushSubscription", m>>)
 WebPushSubscriptionChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "PushSubscriptionChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PushSubscriptionChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get newSubscription" -> IF ~WebIs(s, this, "PushSubscriptionChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "newSubscription", Null)
@@ -1095,6 +1343,7 @@ WebServiceWorkerGlobalScopeBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onsync" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "ServiceWorkerGlobalScope") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("sync"), Val(r))
     [] m = "get oncontentdelete" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "ServiceWorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("contentdelete"))
     [] m = "set oncontentdelete" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "ServiceWorkerGlobalScope") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("contentdelete"), Val(r))
+    [] m = "get cookieStore" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "ServiceWorkerGlobalScope") THEN ThrowTypeError(s) ELSE ServiceWorkerGlobalScope_get_cookieStore(s, self)
     [] m = "get oncookiechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "ServiceWorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("cookiechange"))
     [] m = "set oncookiechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "ServiceWorkerGlobalScope") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cookiechange"), Val(r))
     [] m = "get onnotificationclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "ServiceWorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("notificationclick"))
@@ -1123,8 +1372,16 @@ WebServiceWorkerRegistrationBuiltin(s, f, m, this, args, nt) ==
     [] m = "get updateViaCache" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE ServiceWorkerRegistration_get_updateViaCache(s, this)
     [] m = "get onupdatefound" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("updatefound"))
     [] m = "set onupdatefound" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("updatefound"), Val(r))
+    [] m = "get backgroundFetch" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE ServiceWorkerRegistration_get_backgroundFetch(s, this)
+    [] m = "get sync" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE ServiceWorkerRegistration_get_sync(s, this)
+    [] m = "get index" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE ServiceWorkerRegistration_get_index(s, this)
+    [] m = "get cookies" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE ServiceWorkerRegistration_get_cookies(s, this)
+    [] m = "get periodicSync" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE ServiceWorkerRegistration_get_periodicSync(s, this)
+    [] m = "get pushManager" -> IF ~WebIs(s, this, "ServiceWorkerRegistration") THEN ThrowTypeError(s) ELSE PushManagerAttribute_get_pushManager(s, this)
     [] m = "update" -> WebPromise(LET r == WebOperation(s, "ServiceWorkerRegistration", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ServiceWorkerRegistration_update(r.s, Val(r).this, Val(r).args))
     [] m = "unregister" -> WebPromise(LET r == WebOperation(s, "ServiceWorkerRegistration", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ServiceWorkerRegistration_unregister(r.s, Val(r).this, Val(r).args))
+    [] m = "showNotification" -> WebPromise(LET r == WebOperation(s, "ServiceWorkerRegistration", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "NotificationOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ServiceWorkerRegistration_showNotification(r.s, Val(r).this, Val(r).args))
+    [] m = "getNotifications" -> WebPromise(LET r == WebOperation(s, "ServiceWorkerRegistration", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GetNotificationOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ServiceWorkerRegistration_getNotifications(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"ServiceWorkerRegistration", m>>)
 WebSharedWorkerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "SharedWorker", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedScriptURL"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "SharedWorkerOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE SharedWorker_new(r.s, Val(r).this, Val(r).args)
@@ -1135,7 +1392,7 @@ WebSharedWorkerBuiltin(s, f, m, this, args, nt) ==
 WebSharedWorkerGlobalScopeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "SharedWorkerGlobalScope") THEN ThrowTypeError(s) ELSE SharedWorkerGlobalScope_get_name(s, self)
-    [] m = "set name" -> WebReplace(s, this, N("name"), args)
+    [] m = "set name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "SharedWorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("name"), args)
     [] m = "get onconnect" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "SharedWorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("connect"))
     [] m = "set onconnect" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "SharedWorkerGlobalScope") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("connect"), Val(r))
     [] m = "close" -> LET r == WebOperation(s, "SharedWorkerGlobalScope", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SharedWorkerGlobalScope_close(r.s, Val(r).this, Val(r).args)
@@ -1145,6 +1402,11 @@ WebSyncEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get tag" -> IF ~WebIs(s, this, "SyncEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "tag", Null)
     [] m = "get lastChance" -> IF ~WebIs(s, this, "SyncEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "lastChance", Null)
     [] OTHER -> WebStop(<<"SyncEvent", m>>)
+WebSyncManagerBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "register" -> WebPromise(LET r == WebOperation(s, "SyncManager", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SyncManager_register(r.s, Val(r).this, Val(r).args))
+    [] m = "getTags" -> WebPromise(LET r == WebOperation(s, "SyncManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SyncManager_getTags(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"SyncManager", m>>)
 WebVideoTrackGeneratorBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"VideoTrackGenerator", m>>)
 WebWindowClientBuiltin(s, f, m, this, args, nt) ==
@@ -1182,10 +1444,13 @@ WebWorkerLocationBuiltin(s, f, m, this, args, nt) ==
 WebWorkerNavigatorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get hid" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE WorkerNavigator_get_hid(s, this)
+    [] m = "get mediaCapabilities" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE WorkerNavigator_get_mediaCapabilities(s, this)
     [] m = "get permissions" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE Navigator_get_permissions(s, this)
     [] m = "get serial" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE WorkerNavigator_get_serial(s, this)
     [] m = "get serviceWorker" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE WorkerNavigator_get_serviceWorker(s, this)
     [] m = "get usb" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE WorkerNavigator_get_usb(s, this)
+    [] m = "get deviceMemory" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE NavigatorDeviceMemory_get_deviceMemory(s, this)
+    [] m = "get globalPrivacyControl" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE GlobalPrivacyControl_get_globalPrivacyControl(s, this)
     [] m = "get appCodeName" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appCodeName(s, this)
     [] m = "get appName" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appName(s, this)
     [] m = "get appVersion" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appVersion(s, this)
@@ -1203,6 +1468,7 @@ WebWorkerNavigatorBuiltin(s, f, m, this, args, nt) ==
     [] m = "get connection" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE NavigatorNetworkInformation_get_connection(s, this)
     [] m = "get storageBuckets" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE NavigatorStorageBuckets_get_storageBuckets(s, this)
     [] m = "get storage" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE NavigatorStorage_get_storage(s, this)
+    [] m = "get userAgentData" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE NavigatorUA_get_userAgentData(s, this)
     [] m = "get locks" -> IF ~WebIs(s, this, "WorkerNavigator") THEN ThrowTypeError(s) ELSE NavigatorLocks_get_locks(s, this)
     [] m = "setAppBadge" -> WebPromise(LET r == WebOperation(s, "WorkerNavigator", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorBadge_setAppBadge(r.s, Val(r).this, Val(r).args))
     [] m = "clearAppBadge" -> WebPromise(LET r == WebOperation(s, "WorkerNavigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorBadge_clearAppBadge(r.s, Val(r).this, Val(r).args))
@@ -1223,7 +1489,7 @@ WorkerOpen(s, worker) ==
       id == Len(s1.realms)
       owner == WebPage(s)
       url == O(s, owner.document).slots.url
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s)])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s)])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> url, readiness |-> "complete"])
       s4 == IF owner.isSecure THEN s3 ELSE WebHideSecure(s3)
@@ -1235,7 +1501,7 @@ WorkersLeave(state, id) ==
         LET worker == WebPageAt(t, page).worker IN
         IF worker.owners = {id} /\ ~worker.isExtended THEN WorkerEnd(t, page) ELSE SetWebPageAt(t, page, [worker |-> [worker EXCEPT !.owners = @ \ {id}]])
   IN IF ~WebState(s).hasWorkers THEN s ELSE WebFold(Leave, s, WorkersOf(s, id))
-WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(s, id, [isClosed |-> TRUE]), id), id), id)
+WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(WebForsake(s, id), id, [isClosed |-> TRUE]), id), id), id)
 WorkerPorts(s, outside, isEnabled) ==
   LET n == Cardinality(DOMAIN WebPorts(s))
       start == [peer |-> n + 2, object |-> outside, page |-> s.realmId, queue |-> <<>>, isEnabled |-> isEnabled, sink |-> Absent]
@@ -1273,10 +1539,10 @@ WorkerStart(s, task) ==
       \* What its id as a client is made of, which no navigation has.
       id == <<task.port, 65535>>
       opened == WorkerOpen(s, worker)
-      inside == SetWebPage(EnterRealm(opened.s, opened.v), [served |-> [WebServedStart EXCEPT !.id = id]])
+      inside == SetWebPage(EnterRealm(opened.s, opened.v), [outside |-> s.realmId, served |-> [WebServedStart EXCEPT !.id = id]])
       now == WebState(s).time
       isModule == task.type = N("module")
-      options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), waited |-> task.plan.waited, mayHold |-> TRUE,
+      options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> NetSource(s), waited |-> task.plan.waited, mayHold |-> TRUE,
                   destination |-> IF isShared THEN N("sharedworker") ELSE N("worker")]
       got == WorkerGet(inside, task.url, options)
       module == ScriptFetch(inside, task.url, <<>>, options, now)
@@ -1295,13 +1561,13 @@ WorkerStart(s, task) ==
       reg == IF url.scheme \in {N("data"), N("about")} THEN 0 ELSE NavServed(s1)[1]
       controller == IF url.scheme = N("blob") THEN WebPage(s).served.controller ELSE IF reg = 0 THEN 0 ELSE ServeReg(s1, reg).active
       s2 == SetSlots(s1, WebPage(s1).document, [url |-> address])
-      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE [csp |-> CspSent(IF isModule THEN module.list ELSE got.r.list, url)]) @@ [served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
+      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE LET list == IF isModule THEN module.list ELSE got.r.list IN [csp |-> CspSent(list, url), referring |-> NetListPolicy(list, NetPolicyStart)]) @@ [outside |-> 0, served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
       s4 == WebAddTimer(s3, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
       \* The script counts as a resource of the page that made the worker.
       reply == WebFieldOr(IF isModule THEN module ELSE got, "r", Absent)
       sort == IF isModule THEN N("script") ELSE N("other")
-      Told(state) == IF reply = Absent THEN state ELSE IF "timing" \in DOMAIN reply THEN ScriptTimed([s |-> state, r |-> reply, ready |-> ready], task.url, sort, now, FALSE).s ELSE PerfFile(state, task.url, WebResourceAt(task.url), sort, FALSE)
-  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId), page |-> 0, ready |-> ready] ELSE [s |-> Told(EnterRealm(s4, s.realmId)), page |-> opened.v, ready |-> ready]
+      Told(state) == IF reply = Absent THEN state ELSE IF "timing" \in DOMAIN reply THEN ScriptTimed([s |-> state, r |-> reply, ready |-> ready], task.url, sort, now, FALSE).s ELSE PerfFile(state, task.url, WebResourceAt(task.url), sort, FALSE, FALSE)
+  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> Told(EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId)), page |-> 0, ready |-> ready] ELSE [s |-> Told(EnterRealm(s4, s.realmId)), page |-> opened.v, ready |-> ready]
 WorkerGet(s, url, options) ==
   LET file == WebResourceAt(url)
       now == WebState(s).time
@@ -1319,7 +1585,7 @@ WorkerGet(s, url, options) ==
       at == IF got.r = Absent THEN 0 ELSE IF "script" \in DOMAIN got.r THEN got.r.script ELSE IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0
   IN IF ~isFile \/ (isFar /\ options.mode = N("same-origin")) THEN [at |-> at, text |-> text] @@ got
      ELSE IF policed.isBlocked THEN [s |-> policed.s, r |-> Absent, ready |-> now, at |-> 0, text |-> <<>>]
-     ELSE [s |-> IF initiator = Absent THEN policed.s ELSE PerfFile(policed.s, url, file, initiator, FALSE), r |-> r, ready |-> now, at |-> file.code, text |-> <<>>]
+     ELSE [s |-> IF initiator = Absent THEN policed.s ELSE PerfFile(policed.s, url, file, initiator, FALSE, FALSE), r |-> r, ready |-> now, at |-> file.code, text |-> <<>>]
 WorkerIsScript(r, isMain) ==
   IF r = Absent THEN FALSE ELSE
   LET mime == FetchMime(r.list)
@@ -1429,6 +1695,21 @@ ServeRegObject(s, reg) ==
 ServiceWorker_get_scriptURL(s, this) == Ok(s, Str(WebWriteUrl(ServeWorker(s, Slots(s, this).served).url)))
 ServiceWorkerRegistration_get_scope(s, this) == Ok(s, Str(ServeReg(s, Slots(s, this).reg).scope))
 ServiceWorkerRegistration_get_updateViaCache(s, this) == Ok(s, Str(ServeReg(s, Slots(s, this).reg).via))
+ServiceWorkerRegistration_showNotification(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      made == NoticeMake(s, a[1], a[2])
+      e == StreamTypeError(s)
+      promise == StreamNewPromise(e.s)
+      refused == WebAddTimer(promise.s, NumFromInt(0), [kind |-> "settle", isDone |-> FALSE, promise |-> promise.v, value |-> e.v]).s
+  IN IF ServeReg(s, reg).active = 0 THEN DeviceBad(s) ELSE IF IsAbrupt(made) THEN WebPromise(made)
+     ELSE IF NoticeState(s) # N("granted") THEN Ok(refused, promise.v) ELSE DeviceAnswer(NoticeShow(SetServeReg(made.s, reg, [hasShown |-> TRUE]), [Val(made) EXCEPT !.reg = reg]), Undefined)
+ServiceWorkerRegistration_getNotifications(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      tag == a[1]["tag"]
+      Is(notice) == notice.reg = reg /\ (tag = EmptyStr \/ notice.fields.tag = tag) /\ NavSameOrigin(notice.origin, WebOriginUrl(s))
+      Step(got, notice) == LET made == WebAlloc(got.s, "Notification", DeviceTarget @@ [notice |-> notice.id, data |-> notice.data] @@ notice.fields) IN [s |-> made.s, list |-> Append(got.list, made.v)]
+      found == WebFold(Step, [s |-> s, list |-> <<>>], IF ServeReg(s, reg).isIn THEN SelectSeq(WebState(s).notices, Is) ELSE <<>>)
+  IN DeviceList(found.s, found.list)
 ServiceWorkerRegistration_get_navigationPreload(s, this) == WebSame(s, this, "navigationPreload", "NavigationPreloadManager", [reg |-> Slots(s, this).reg])
 ServeFind(s, key, scope) ==
   LET regs == Serving(s).regs
@@ -1480,7 +1761,8 @@ ServeRegister(s, job) ==
       newest == IF reg = 0 THEN 0 ELSE ServeNewest(s, reg)
       it == ServeWorker(s, newest)
       isSame == newest # 0 /\ (IF newest = 0 THEN FALSE ELSE it.url = job.url /\ it.type = job.workerType /\ ServeReg(s, reg).via = job.via)
-      new == [key |-> job.key, scope |-> job.scope, via |-> job.via, installing |-> 0, waiting |-> 0, active |-> 0, isIn |-> TRUE, checked |-> Absent, preload |-> FALSE, header |-> N("true")]
+      new == [key |-> job.key, scope |-> job.scope, via |-> job.via, installing |-> 0, waiting |-> 0, active |-> 0, isIn |-> TRUE, checked |-> Absent, preload |-> FALSE, header |-> N("true"),
+              syncs |-> <<>>, periods |-> <<>>, index |-> <<>>, cookies |-> <<>>, hasShown |-> FALSE]
       Near(url) == NavSameOrigin(url, job.from)
   IN IF ~NetIsSafeOrigin(job.url) \/ ~Near(job.url) \/ ~Near(WebParseUrl(job.scope, Empty).url) THEN ServeReject(s, job, "SecurityError")
      ELSE IF isSame THEN ServeFinish(ServeResolve(s, job, reg), job)
@@ -1557,11 +1839,11 @@ ServeOpen(s, job, reg, task) ==
       at == WebFirstOf(it.key, {32}, 1)
       worker == [kind |-> "ServiceWorker", object |-> Null, owners |-> {}, port |-> 0, name |-> EmptyStr, type |-> job.workerType, isExtended |-> FALSE, partition |-> WebFrom(it.key, at),
                  served |-> Len(Serving(s).workers) + 1, cache |-> IF it.via = N("all") THEN N("default") ELSE N("no-cache")]
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.referring = NetListPolicy(task.r.list, NetPolicyStart), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> WebWriteUrl(job.url), readiness |-> "complete"])
       new == [reg |-> reg, url |-> job.url, type |-> job.workerType, state |-> "parsed", page |-> id, at |-> task.code.at, text |-> task.code.text, stored |-> SelectSeq(task.stored, LAMBDA item : item.got # Absent), used |-> {},
-              isSkipping |-> FALSE, isImporting |-> FALSE, types |-> {}, events |-> <<>>, rules |-> <<>>, skips |-> <<>>]
+              isSkipping |-> FALSE, isImporting |-> FALSE, types |-> {}, events |-> <<>>, rules |-> <<>>, skips |-> <<>>, later |-> <<>>]
   IN SetServing(SetWebState(EnterRealm(s3, s.realmId), [hasWorkers |-> TRUE]), [workers |-> Append(Serving(s).workers, new)])
 ServeEvaluate(s, code) ==
   LET old == WebState(s)
@@ -1623,12 +1905,13 @@ ServeActivated(s, at) ==
   LET waiting == SelectSeq(Serving(s).asks, LAMBDA ask : ask.worker = at)
       it == ServeWorker(s, at)
       Skipped(t, promise) == EnterRealm(WebAddTimer(EnterRealm(t, it.page), NumFromInt(0), [kind |-> "resolve", promise |-> promise, value |-> Undefined]).s, s.realmId)
-      s1 == WebFold(ServeSend, ServeTurn(WebFold(Skipped, s, it.skips), at, "activated"), waiting)
+      turned == SetServeWorker(ServeTurn(WebFold(Skipped, s, it.skips), at, "activated"), at, [later |-> <<>>])
+      s1 == WebFold(LAMBDA t, task : ServeLater(t, it.page, task), WebFold(ServeSend, turned, waiting), it.later)
   IN IF ServeWorker(s, at).state # "activating" THEN s ELSE ServeLater(s1, s1.realmId, [step |-> "try", reg |-> ServeWorker(s, at).reg])
 ServeUnregister(s, job) ==
   LET reg == ServeFind(s, job.key, job.scope)
       gone == ServeResolve(SetServeReg(s, reg, [isIn |-> FALSE]), job, True)
-  IN IF reg = 0 THEN ServeFinish(ServeResolve(s, job, False), job) ELSE ServeFinish(ServeTryClear(gone, reg), job)
+  IN IF reg = 0 THEN ServeFinish(ServeResolve(s, job, False), job) ELSE ServeFinish(ServeTryClear(PushLeft(gone, reg), reg), job)
 ServeTryClear(s, reg) ==
   LET it == ServeReg(s, reg)
       Clear(t, target) == IF ServeReg(t, reg)[target] = 0 THEN t ELSE ServePlace(ServeEnd(t, ServeReg(t, reg)[target]), reg, target, 0)
@@ -1768,6 +2051,7 @@ ServeClient(s, id) ==
       made == WebAlloc(s, "WindowClient", [frameType |-> ServeFrame(s, id), type |-> type, visibilityState |-> Val(Document_get_visibilityState(s, page.document)), focused |-> Val(Document_hasFocus(s, page.document, <<>>)),
                                            origins |-> WebAncestorOrigins(s, id)] @@ common)
   IN IF page.worker # Absent THEN WebAlloc(s, "Client", [frameType |-> SV("none"), type |-> type] @@ common) ELSE made
+Client_get_lifecycleState(s, this) == Ok(s, SV("active"))
 WindowClient_get_ancestorOrigins(s, this) ==
   LET slots == Slots(s, this)
       made == WebFrozenArray(s, slots.origins)
@@ -1873,7 +2157,8 @@ ServeFire(s, iface, type, fields, after) ==
   IN [s |-> IF isActive THEN kept ELSE ServeOver(fired.s, event.v), v |-> event.v, isCanceled |-> Val(fired) = False]
 ServeOver(s, event) ==
   ServeAfter(s, Slots(s, event).after, Slots(s, event).isLost)
-ServeAfter(s, after, isLost) == CASE after.kind = "install" -> ServeInstalled(s, after, isLost) [] after.kind = "activate" -> ServeActivated(s, after.worker) [] OTHER -> s
+ServeAfter(s, after, isLost) == CASE after.kind = "install" -> ServeInstalled(s, after, isLost) [] after.kind = "activate" -> ServeActivated(s, after.worker)
+                                  [] after.kind = "push" -> PushFired(s, after, isLost) [] after.kind = "sync" -> SyncFired(s, after, isLost) [] after.kind = "haul" -> HaulOver(s, after.haul) [] OTHER -> s
 ServeExtend(s, event, promise) ==
   LET slots == Slots(s, event)
       s1 == SetSlots(s, event, [pending |-> slots.pending + 1])
@@ -1998,6 +2283,7 @@ ServeRequest(s, q) ==
   IN WebAlloc(IF q.body = Absent THEN headers.s ELSE body.s, "Request",
               [url |-> NetUrl(q), method |-> q.method, referrer |-> q.referrer, referrerPolicy |-> Str(q.policy), mode |-> Str(q.mode), credentials |-> Str(q.credentials), cache |-> Str(q.cache),
                redirect |-> IF isNavigation THEN SV("manual") ELSE Str(q.redirect), integrity |-> Str(q.integrity), keepalive |-> q.keepalive, destination |-> Str(q.destination), headers |-> headers.v, signal |-> Val(signal),
+               past |-> IF isNavigation THEN [origin |-> q.origin, urls |-> SubSeq(q.urls, 1, Len(q.urls) - 1), isTainted |-> q.isTainted, destination |-> q.destination] ELSE Absent,
                isReload |-> WebFieldOr(q, "isReload", FALSE), isTraversal |-> WebFieldOr(q, "isTraversal", FALSE), body |-> IF q.body = Absent THEN Null ELSE [stream |-> body.v, source |-> IF q.hasSource THEN q.body ELSE Absent]])
 ServeAsked(s, id) ==
   LET found == SelectSeq(Serving(s).asks, LAMBDA ask : ask.id = id)
@@ -2034,7 +2320,7 @@ ServeEarly(s, task) ==
   LET found == SelectSeq(Serving(s).asks, LAMBDA ask : ask.id = task.ask)
       ask == found[1]
       list == IF ask.isRace THEN ask.q.list ELSE Append(ask.q.list, <<N("Service-Worker-Navigation-Preload"), ServeReg(s, ask.reg).header>>)
-      q == [urls |-> <<NetUrl(ask.q)>>, isUnserved |-> TRUE, list |-> list, mayHold |-> TRUE, waited |-> WebFieldOr(task.plan, "waited", 0), redirect |-> IF ask.q.mode = N("navigate") /\ ~ask.isRace THEN N("manual") ELSE ask.q.redirect] @@ ask.q
+      q == [urls |-> <<NetUrl(ask.q)>>, isUnserved |-> TRUE, past |-> [urls |-> SubSeq(ask.q.urls, 1, Len(ask.q.urls) - 1), destination |-> ask.q.destination], list |-> list, mayHold |-> TRUE, waited |-> WebFieldOr(task.plan, "waited", 0), redirect |-> IF ask.q.mode = N("navigate") /\ ~ask.isRace THEN N("manual") ELSE ask.q.redirect] @@ ask.q
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), q)
   IN IF found = <<>> THEN s ELSE IF WebState(got.s).isHeld THEN WebAddTimer(SetWebState(s, [hostStore |-> WebState(got.s).hostStore]), NumFromInt(500), NetHeld(task)).s
      ELSE EnterRealm(WebAddTimer(EnterRealm(got.s, ServeWorker(s, ask.worker).page), NumFromInt(WebState(got.s).netDelay), [kind |-> "serve", step |-> "earlier", ask |-> task.ask, url |-> NetUrl(ask.q), since |-> ask.startAt, r |-> got.r, preload |-> ask.preload, isRace |-> ask.isRace]).s, s.realmId)
@@ -2088,6 +2374,7 @@ ServeStep(s, m, data, args) ==
        [] m = "serveRefused" -> ServeAnswer(s, data, [kind |-> "error"])
        [] m = "serveBody" -> ServeAnswer(s, data.ask, ServeTaken(s, data.response, v.item, Absent))
        [] m = "serveBroken" -> ServeAnswer(s, data.ask, ServeTaken(s, data.response, <<>>, [parts |-> <<>>, end |-> [at |-> 0, kind |-> "error"], gone |-> <<>>]))
+       [] m \in {"haulRead", "haulUnread"} -> HaulStep(s, m, data, v)
        [] m = "serveRouted" -> StreamResolve(s, data, Undefined), Undefined)
 ServeAborted(s, cell, reason) ==
   LET found == SelectSeq(Serving(s).asks, LAMBDA ask : IF ask.task = Absent THEN FALSE ELSE IF ask.task.kind = "fetched" THEN ask.task.cell = cell ELSE FALSE)
@@ -2190,6 +2477,7 @@ ServeRunTask(s, task) ==
        [] step = "early" -> ServeEarly(s, task)
        [] step = "fetch" /\ isClosed -> ServeAnswer(s, task.ask, [kind |-> "error"])
        [] step \in {"event", "over"} /\ isClosed -> IF task.after.kind = "install" THEN ServeInstalled(s, task.after, TRUE) ELSE s
+       [] step = "haul" -> HaulRunTask(s, task)
        [] isClosed /\ step \notin {"resolved", "refused"} -> s
        [] step = "resolved" -> IF task.isReg THEN Settled(Object(task.value).s, Object(task.value).v) ELSE Settled(s, task.value)
        [] step = "refused" -> StreamReject(e.s, task.promise, e.v)
@@ -2203,7 +2491,10 @@ ServeRunTask(s, task) ==
        [] step = "told" -> ServeTold(s, task)
        [] step = "message" -> ServeHeard(s, task)
        [] step = "over" -> ServeAfter(s, task.after, FALSE)
-       [] step = "event" -> ServeFire(s, task.iface, task.type, <<>>, task.after).s
+       [] step = "event" -> ServeFire(s, task.iface, task.type, WebFieldOr(task, "fields", <<>>), task.after).s
+       [] step = "push" -> PushFire(s, task)
+       [] step = "sync" -> SyncAgain(s, task)
+       [] step = "cookies" -> RegFire(s, task.reg, "ExtendableCookieChangeEvent", N("cookiechange"), task.fields, [kind |-> "none"])
        [] step = "fetch" -> ServeAsked(s, task.ask)
        [] step = "earlier" -> ServeEarlier(s, task)
        [] step = "aborted" -> ServeAbort(s, task)
@@ -2213,4 +2504,373 @@ ServeRunTask(s, task) ==
        [] step = "clients" -> ServeClientsAll(s, task)
        [] step = "focused" -> IF WebPageAt(s, task.client).isClosed THEN StreamReject(StreamTypeError(s).s, task.promise, StreamTypeError(s).v) ELSE Settled(client.s, client.v)
        [] step = "moved" -> ServeMoved(s, task)
+RegActive(s, reg) == IF reg = 0 THEN 0 ELSE ServeReg(s, reg).active
+RegPage(s, reg) == ServeWorker(s, RegActive(s, reg)).page
+RegAdd(s, reg, delay, task) == EnterRealm(WebAddTimer(EnterRealm(s, RegPage(s, reg)), NumFromInt(delay), [kind |-> "serve"] @@ task).s, s.realmId)
+RegFire(s, reg, iface, type, fields, after) ==
+  LET at == RegActive(s, reg)
+      it == ServeWorker(s, at)
+      task == [step |-> IF type \in it.types THEN "event" ELSE "over", iface |-> iface, type |-> type, fields |-> fields, after |-> after]
+      soft == IF ServeIsStale(s, reg) THEN ServeLater(s, it.page, [step |-> "soft", reg |-> reg]) ELSE s
+  IN IF at = 0 THEN s ELSE IF it.state = "activating" THEN SetServeWorker(s, at, [later |-> Append(it.later, task)]) ELSE ServeLater(soft, it.page, task)
+RegManager(s, this, name, iface) == WebSame(s, this, name, iface, [reg |-> Slots(s, this).reg, realm |-> WebHomeOf(s, this)])
+RegIsSeen(s, reg) == \E id \in Range(ServeClients(s, ServeReg(s, reg).key)) : WebPageAt(s, id).worker = Absent /\ WebPageAt(s, id).container = Null
+PushManager_get_supportedContentEncodings(s, this) == WebKeptArray(s, Intrinsic(s, "GlobalObject"), "pushEncodings", <<SV("aes128gcm")>>)
+PushScope(s, reg) ==
+  LET url == WebParseUrl(<<47>>, WebDocumentUrl(s, WebPage(s).document))
+  IN IF reg # 0 THEN ServeReg(s, reg).scope ELSE IF ~url.ok THEN Absent ELSE IF url.url.scheme # N("https") THEN Absent ELSE WebWriteUrl(url.url)
+PushKnown(s, reg) == LET scope == PushScope(s, reg) IN IF scope = Absent THEN Absent ELSE PushFind(s, IF reg = 0 THEN StorageKey(s) ELSE ServeReg(s, reg).key, scope)
+PushObject(s, push) ==
+  LET buffer == IF push.server = Absent THEN [s |-> s, v |-> Null] ELSE StreamBufferOf(s, push.server)
+      options == WebAlloc(buffer.s, "PushSubscriptionOptions", [userVisibleOnly |-> Bool(push.isVisible), applicationServerKey |-> buffer.v])
+  IN WebAlloc(options.s, "PushSubscription", [push |-> push.id, endpoint |-> Str(PushEndpoint(push)), expirationTime |-> Null, options |-> options.v, public |-> push.public, auth |-> push.auth])
+PushManager_subscribe(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      given == a[1]["applicationServerKey"]
+      server == IF given = Null THEN Absent ELSE IF IsString(given) THEN PushBase64(given.value) ELSE WebSourceBytes(s, given)
+      point == IF Len(server) # 65 THEN Empty ELSE CurveRead(CurveOf("P-256"), server)
+      isVisible == a[1]["userVisibleOnly"] = True
+  IN WebInPage(s, WebHomeOf(s, this), LAMBDA t :
+       LET known == PushKnown(t, reg)
+           made == PushMake(t, IF reg = 0 THEN StorageKey(t) ELSE ServeReg(t, reg).key, PushScope(t, reg), isVisible, server)
+           push == IF known = Absent THEN made.v ELSE known
+           object == PushObject(IF known = Absent THEN made.s ELSE t, push)
+       IN IF PushScope(t, reg) = Absent THEN DeviceRefused(t, "NotAllowedError")
+          ELSE IF given # Null /\ server = Absent THEN DeviceRefused(t, "InvalidCharacterError")
+          ELSE IF given # Null /\ point = Empty THEN DeviceRefused(t, "InvalidAccessError")
+          ELSE IF reg # 0 /\ RegActive(t, reg) = 0 THEN DeviceRefused(t, "InvalidStateError")
+          ELSE IF ~PermissionIsGiven(t, t.realmId, N("push")) THEN DeviceRefused(t, "NotAllowedError")
+          ELSE IF push.isVisible # isVisible \/ push.server # server THEN DeviceRefused(t, "InvalidStateError")
+          ELSE DeviceAnswer(object.s, object.v))
+PushManager_getSubscription(s, this, a) ==
+  WebInPage(s, WebHomeOf(s, this), LAMBDA t :
+    LET known == PushKnown(t, Slots(t, this).reg)
+        object == PushObject(t, known)
+    IN IF known = Absent THEN DeviceAnswer(t, Null) ELSE DeviceAnswer(object.s, object.v))
+PushManager_permissionState(s, this, a) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : DeviceAnswer(t, PermissionState(t, N("push"))))
+PushSubscription_getKey(s, this, a) == LET made == StreamBufferOf(s, IF a[1] = SV("auth") THEN Slots(s, this).auth ELSE Slots(s, this).public) IN Ok(made.s, made.v)
+PushSubscription_unsubscribe(s, this, a) ==
+  LET id == Slots(s, this).push IN DeviceAnswer(PushDrop(s, id), Bool(\E one \in Range(WebState(s).pushes) : one.id = id))
+PushSubscription_toJSON(s, this, a) ==
+  LET slots == Slots(s, this)
+      keys == WebRecord(s, <<<<SV("auth"), Str(PushText(slots.auth))>>, <<SV("p256dh"), Str(PushText(slots.public))>>>>)
+      made == WebRecord(keys.s, <<<<SV("endpoint"), slots.endpoint>>, <<SV("expirationTime"), slots.expirationTime>>, <<SV("keys"), keys.v>>>>)
+  IN Ok(made.s, made.v)
+PushData(s, bytes) == WebAlloc(s, "PushMessageData", [bytes |-> bytes])
+PushPackage(s, this, kind) == LET made == BlobPackage(s, Slots(s, this).bytes, kind, <<>>, Absent) IN Ok(made.s, made.v)
+PushMessageData_arrayBuffer(s, this, a) == PushPackage(s, this, "buffer")
+PushMessageData_bytes(s, this, a) == PushPackage(s, this, "bytes")
+PushMessageData_text(s, this, a) == PushPackage(s, this, "utf-8")
+PushMessageData_blob(s, this, a) == LET made == BlobMake(s, Slots(s, this).bytes, <<>>) IN Ok(made.s, made.v)
+PushMessageData_json(s, this, a) == JSONParse(s, Val(PushPackage(s, this, "utf-8")), Undefined)
+PushEvent_new(s, this, a) ==
+  LET data == a[2]["data"]
+      made == PushData(s, IF IsString(data) THEN WebUtf8Encode(data.value) ELSE WebSourceBytes(s, data))
+  IN IF data = Null THEN WebEventNew(s, this, a) ELSE WebEventNew(made.s, this, [a EXCEPT ![2] = ("data" :> made.v) @@ @])
+PushEvent_get_data(s, this) == WebEventGet(s, this, "data", Null)
+PushEvent_get_notification(s, this) == WebEventGet(s, this, "notification", Null)
+PushFire(s, task) ==
+  LET data == IF task.bytes = Null THEN [s |-> s, v |-> Null] ELSE PushData(s, task.bytes)
+      notice == task.notice
+      seen == WebAlloc(data.s, "Notification", DeviceTarget @@ [notice |-> notice.id, data |-> notice.data] @@ notice.fields)
+      shown == IF notice = Absent THEN [s |-> data.s, v |-> Null] ELSE seen
+  IN RegFire(SetServeReg(shown.s, task.reg, [hasShown |-> FALSE]), task.reg, "PushEvent", N("push"), [data |-> data.v, notification |-> shown.v], [kind |-> "push", task |-> task])
+PushFired(s, after, isLost) ==
+  LET task == after.task
+      isShown == ServeReg(s, task.reg).hasShown /\ ~isLost
+  IN IF task.notice # Absent THEN IF isShown THEN s ELSE PushShow(s, s.realmId, task.notice)
+     ELSE IF isLost /\ task.tries < PushTries /\ RegActive(s, task.reg) # 0 THEN RegAdd(s, task.reg, 0, [task EXCEPT !.tries = @ + 1]) ELSE s
+PushLeft(s, reg) ==
+  LET it == ServeReg(s, reg)
+      push == PushFind(s, it.key, it.scope)
+  IN IF push = Absent \/ WebWritePath(WebParseUrl(it.scope, Empty).url) = <<47>> THEN s ELSE PushDrop(s, push.id)
+SyncAt(s, reg, tag) == LET found == {i \in DOMAIN ServeReg(s, reg).syncs : ServeReg(s, reg).syncs[i].tag = tag} IN IF found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
+SyncPut(s, reg, tag, fields) == SetServeReg(s, reg, [syncs |-> [ServeReg(s, reg).syncs EXCEPT ![SyncAt(s, reg, tag)] = fields @@ @]])
+SyncFire(s, reg, tag) ==
+  LET one == ServeReg(s, reg).syncs[SyncAt(s, reg, tag)]
+  IN RegFire(SyncPut(s, reg, tag, [state |-> "firing", tries |-> one.tries + 1]), reg, "SyncEvent", N("sync"), [tag |-> tag, lastChance |-> Bool(one.tries + 1 = SyncTries)], [kind |-> "sync", reg |-> reg, tag |-> tag])
+SyncFired(s, after, isLost) ==
+  LET reg == after.reg
+      tag == after.tag
+      one == ServeReg(s, reg).syncs[SyncAt(s, reg, tag)]
+      gone == SetServeReg(s, reg, [syncs |-> SelectSeq(ServeReg(s, reg).syncs, LAMBDA other : other.tag # tag)])
+  IN IF RegActive(s, reg) = 0 THEN gone ELSE IF one.state = "again" THEN SyncFire(SyncPut(s, reg, tag, [tries |-> 0]), reg, tag)
+     ELSE IF isLost /\ one.tries < SyncTries THEN RegAdd(SyncPut(s, reg, tag, [state |-> "waiting"]), reg, SyncWait, [step |-> "sync", reg |-> reg, tag |-> tag, tries |-> one.tries]) ELSE gone
+SyncAgain(s, task) ==
+  LET at == SyncAt(s, task.reg, task.tag)
+      one == ServeReg(s, task.reg).syncs[at]
+  IN IF at = 0 THEN s ELSE IF one.state = "waiting" /\ one.tries = task.tries THEN SyncFire(s, task.reg, task.tag) ELSE s
+ServiceWorkerRegistration_get_sync(s, this) == RegManager(s, this, "sync", "SyncManager")
+SyncManager_register(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      at == SyncAt(s, reg, a[1])
+      one == ServeReg(s, reg).syncs[at]
+      new == SetServeReg(s, reg, [syncs |-> Append(ServeReg(s, reg).syncs, [tag |-> a[1], state |-> "pending", tries |-> 0])])
+      added == DeviceAnswer(s, Undefined)
+      Then(state) == DeviceAnswer(state, Undefined)
+  IN IF RegActive(s, reg) = 0 THEN DeviceRefused(s, "InvalidStateError")
+     ELSE IF ~PermissionIsGiven(s, s.realmId, N("background-sync")) THEN DeviceRefused(s, "NotAllowedError")
+     ELSE IF ~RegIsSeen(s, reg) THEN DeviceRefused(s, "InvalidAccessError")
+     ELSE IF at = 0 THEN LET kept == Then(new) IN [kept EXCEPT !.s = SyncFire(@, reg, a[1])]
+     ELSE IF one.state = "waiting" THEN [added EXCEPT !.s = SyncFire(@, reg, a[1])] ELSE Then(SyncPut(s, reg, a[1], [state |-> "again"]))
+SyncTags(s, list) == DeviceList(s, [i \in DOMAIN list |-> list[i].tag] \o <<>>)
+SyncManager_getTags(s, this, a) == SyncTags(s, ServeReg(s, Slots(s, this).reg).syncs)
+ServiceWorkerRegistration_get_periodicSync(s, this) == RegManager(s, this, "periodicSync", "PeriodicSyncManager")
+PeriodicSyncManager_register(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      list == ServeReg(s, reg).periods
+      one == [tag |-> a[1], interval |-> a[2]["minInterval"]]
+      isKnown == \E i \in DOMAIN list : list[i].tag = a[1]
+  IN IF RegActive(s, reg) = 0 THEN DeviceRefused(s, "InvalidStateError")
+     ELSE IF ~PermissionIsGiven(s, s.realmId, N("periodic-background-sync")) THEN DeviceRefused(s, "NotAllowedError")
+     ELSE IF ~RegIsSeen(s, reg) THEN DeviceRefused(s, "InvalidAccessError")
+     ELSE DeviceAnswer(SetServeReg(s, reg, [periods |-> IF isKnown THEN [i \in DOMAIN list |-> IF list[i].tag = a[1] THEN one ELSE list[i]] \o <<>> ELSE Append(list, one)]), Undefined)
+PeriodicSyncManager_getTags(s, this, a) == SyncTags(s, ServeReg(s, Slots(s, this).reg).periods)
+PeriodicSyncManager_unregister(s, this, a) ==
+  LET reg == Slots(s, this).reg IN DeviceAnswer(SetServeReg(s, reg, [periods |-> SelectSeq(ServeReg(s, reg).periods, LAMBDA one : one.tag # a[1])]), Undefined)
+ServiceWorkerRegistration_get_index(s, this) == RegManager(s, this, "index", "ContentIndex")
+ContentIndex_add(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      list == ServeReg(s, reg).index
+      url == WebParseUrl(a[1]["url"].value, WebBaseUrl(s, WebPage(s).document))
+      isKnown == \E i \in DOMAIN list : list[i]["id"] = a[1]["id"]
+      isEmpty == \E name \in {"id", "title", "description", "url"} : a[1][name] = EmptyStr
+      bad == DeviceBad(s)
+  IN IF RegActive(s, reg) = 0 \/ isEmpty \/ ~url.ok THEN bad
+     ELSE IF ServeMatch(s, ServeReg(s, reg).key, WebWriteUrl(url.url)) # reg \/ N("fetch") \notin ServeWorker(s, RegActive(s, reg)).types THEN bad
+     ELSE DeviceAnswer(SetServeReg(s, reg, [index |-> IF isKnown THEN [i \in DOMAIN list |-> IF list[i]["id"] = a[1]["id"] THEN a[1] ELSE list[i]] \o <<>> ELSE Append(list, a[1])]), Undefined)
+ContentIndex_delete(s, this, a) ==
+  LET reg == Slots(s, this).reg IN DeviceAnswer(SetServeReg(s, reg, [index |-> SelectSeq(ServeReg(s, reg).index, LAMBDA one : one["id"] # a[1])]), Undefined)
+ContentIndex_getAll(s, this, a) ==
+  LET made == WebOfValue(s, [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "ContentDescription"]], ServeReg(s, Slots(s, this).reg).index) IN DeviceAnswer(made.s, made.v)
+ServiceWorkerGlobalScope_get_cookieStore(s, this) == Window_get_cookieStore(s, Intrinsic(s, "GlobalObject"))
+ServiceWorkerRegistration_get_cookies(s, this) == RegManager(s, this, "cookies", "CookieStoreManager")
+CookieWishes(s, reg, list) ==
+  LET scope == ServeReg(s, reg).scope
+      Read(options) ==
+        LET url == WebParseUrl(options["url"].value, WebBaseUrl(s, WebPage(s).document))
+        IN [name |-> IF "name" \in DOMAIN options THEN Str(WebCookieTrim(options["name"].value)) ELSE Absent,
+            url |-> IF "url" \notin DOMAIN options THEN scope ELSE IF url.ok THEN WebWriteUrl(url.url) ELSE <<>>]
+      wishes == [i \in DOMAIN list |-> Read(list[i])] \o <<>>
+  IN IF \E i \in DOMAIN wishes : ~FetchStarts(wishes[i].url, scope) THEN Absent ELSE wishes
+CookieStoreManager_subscribe(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      wishes == CookieWishes(s, reg, a[1])
+      kept == WebFold(LAMBDA acc, wish : IF \E i \in DOMAIN acc : acc[i] = wish THEN acc ELSE Append(acc, wish), ServeReg(s, reg).cookies, wishes)
+  IN IF wishes = Absent THEN DeviceBad(s) ELSE DeviceAnswer(SetServeReg(SetWebState(s, [hasCookieStore |-> TRUE]), reg, [cookies |-> kept]), Undefined)
+CookieStoreManager_unsubscribe(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      wishes == CookieWishes(s, reg, a[1])
+      kept == SelectSeq(ServeReg(s, reg).cookies, LAMBDA one : \A i \in DOMAIN wishes : wishes[i] # one)
+  IN IF wishes = Absent THEN DeviceBad(s) ELSE DeviceAnswer(SetServeReg(s, reg, [cookies |-> kept]), Undefined)
+CookieStoreManager_getSubscriptions(s, this, a) ==
+  LET list == ServeReg(s, Slots(s, this).reg).cookies
+      Step(got, one) == LET made == WebRecord(got.s, (IF one.name = Absent THEN <<>> ELSE <<<<SV("name"), one.name>>>>) \o <<<<SV("url"), Str(one.url)>>>>) IN [s |-> made.s, v |-> Append(got.v, made.v)]
+      found == WebFold(Step, [s |-> s, v |-> <<>>], list)
+  IN DeviceList(found.s, found.v)
+ExtendableCookieChangeEvent_get_changed(s, this) == CookieEventList(s, this, "changed", "changedCookies")
+ExtendableCookieChangeEvent_get_deleted(s, this) == CookieEventList(s, this, "deleted", "deletedCookies")
+Hauls(s) == WebState(s).hauls
+SetHaul(s, n, fields) == SetWebState(s, [hauls |-> [Hauls(s) EXCEPT ![n] = fields @@ @]])
+SetHaulRecord(s, n, i, fields) == SetHaul(s, n, [records |-> [Hauls(s)[n].records EXCEPT ![i] = fields @@ @]])
+HaulLater(s, page, delay, task) == EnterRealm(WebAddTimer(EnterRealm(s, page), NumFromInt(delay), [kind |-> "serve", step |-> "haul"] @@ task).s, s.realmId)
+HaulFind(s, reg, id) ==
+  LET found == {n \in DOMAIN Hauls(s) : Hauls(s)[n].reg = reg /\ Hauls(s)[n].id = id /\ Hauls(s)[n].isActive} IN IF found = {} THEN 0 ELSE CHOOSE n \in found : TRUE
+HaulSize(haul) == WebFold(LAMBDA sum, one : sum + Len(one.bytes), 0, haul.records)
+HaulNews(haul) ==
+  [uploaded |-> IntV(haul.uploaded), downloaded |-> IntV(HaulSize(haul)), result |-> Str(haul.result), failureReason |-> Str(haul.reason)]
+HaulObject(s, n) ==
+  LET haul == Hauls(s)[n]
+      known == SelectSeq(haul.objects, LAMBDA one : one.page = s.realmId)
+      made == WebAlloc(s, "BackgroundFetchRegistration", DeviceTarget @@ HaulNews(haul) @@
+                [haul |-> n, realm |-> s.realmId, id |-> haul.id, uploadTotal |-> IntV(haul.uploadTotal), downloadTotal |-> Num(haul.total), recordsAvailable |-> Bool(haul.isOpen)])
+  IN IF known # <<>> THEN [s |-> s, v |-> known[1].object] ELSE [s |-> SetHaul(made.s, n, [objects |-> Append(haul.objects, [page |-> s.realmId, object |-> made.v])]), v |-> made.v]
+HaulTell(s, n) ==
+  LET haul == Hauls(s)[n] IN
+  WebFold(LAMBDA t, one : HaulLater(t, one.page, 0, [op |-> "tell", object |-> one.object, news |-> HaulNews(haul), isOpen |-> haul.isOpen]), s, haul.objects)
+HaulTold(s, task) ==
+  LET slots == Slots(s, task.object)
+      s1 == IF task.isOpen THEN s ELSE SetSlots(s, task.object, [recordsAvailable |-> False])
+  IN IF slots.result # EmptyStr \/ \A name \in DOMAIN task.news : slots[name] = task.news[name] THEN s1 ELSE WebFire(SetSlots(s1, task.object, task.news), task.object, N("progress")).s
+HaulShow(s, n, i) ==
+  LET one == Hauls(s)[n].records[i]
+      state == [answer |-> one.answer, bytes |-> one.bytes, result |-> one.result]
+      told == WebFold(LAMBDA t, reader : HaulLater(t, reader.page, 0, [op |-> "read", cell |-> reader.cell, state |-> state]), s, one.readers)
+  IN IF one.result = <<>> THEN told ELSE SetHaulRecord(told, n, i, [readers |-> <<>>])
+HaulSettle(s, n, i, result) ==
+  LET haul == Hauls(s)[n]
+      s1 == HaulShow(SetHaulRecord(s, n, i, [result |-> result]), n, i)
+      s2 == IF haul.reason # <<>> \/ result = N("success") THEN s1 ELSE SetHaul(s1, n, [reason |-> result])
+      isLast == \A j \in DOMAIN haul.records : j = i \/ haul.records[j].result # <<>>
+  IN IF haul.records[i].result # <<>> THEN s ELSE IF isLast THEN HaulEnd(s2, n) ELSE IF result = N("download-total-exceeded") THEN HaulStop(s2, n) ELSE HaulTell(s2, n)
+HaulStop(s, n) ==
+  WebFold(LAMBDA t, i : IF Hauls(t)[n].records[i].result = <<>> THEN HaulSettle(t, n, i, N("aborted")) ELSE t, s, [i \in DOMAIN Hauls(s)[n].records |-> i] \o <<>>)
+HaulEnd(s, n) ==
+  LET haul == Hauls(s)[n]
+      reason == IF haul.isActive THEN haul.reason ELSE N("aborted")
+      s1 == HaulTell(SetHaul(s, n, [isActive |-> FALSE, reason |-> reason, result |-> IF reason = <<>> THEN N("success") ELSE N("failure")]), n)
+      Fire(t) == HaulObject(t, n)
+      object == WebInPage(s1, RegPage(s1, haul.reg), Fire)
+      name == CASE reason = <<>> -> N("backgroundfetchsuccess") [] reason = N("aborted") -> N("backgroundfetchabort") [] OTHER -> N("backgroundfetchfail")
+  IN IF RegActive(s, haul.reg) = 0 THEN s1
+     ELSE RegFire(object.s, haul.reg, IF reason = N("aborted") THEN "BackgroundFetchEvent" ELSE "BackgroundFetchUpdateUIEvent", name, [registration |-> object.v], [kind |-> "haul", haul |-> n])
+HaulOver(s, n) == LET s1 == HaulTell(SetHaul(s, n, [isOpen |-> FALSE]), n) IN SetHaul(s1, n, [objects |-> <<>>])
+HaulRange(list) ==
+  LET value == FetchGet(list, N("content-range"))
+      dash == WebFirstOf(value, {45}, 7)
+      slash == WebFirstOf(value, {47}, dash)
+      first == WebDigitsOf(SubSeq(value, 7, dash - 1))
+      last == WebDigitsOf(SubSeq(value, dash + 1, slash - 1))
+      whole == WebFrom(value, slash + 1)
+      size == WebDigitsOf(whole)
+  IN IF value = Absent THEN Absent ELSE IF ~FetchStarts(WebLower(value), N("bytes ")) \/ slash > Len(value) THEN Absent
+     ELSE IF first < 0 \/ last < 0 \/ (size < 0 /\ whole # <<42>>) THEN Absent ELSE [first |-> first, last |-> last, size |-> IF size < 0 THEN Absent ELSE size]
+HaulIsFit(list, start, old) ==
+  LET range == HaulRange(list)
+      was == IF old = Absent THEN Absent ELSE IF old.status = 206 THEN HaulRange(old.list) ELSE Absent
+  IN /\ range # Absent /\ (IF range = Absent THEN FALSE ELSE range.first = start)
+     /\ (IF old = Absent THEN TRUE ELSE \A name \in {N("etag"), N("last-modified")} : FetchHas(old.list, name) => FetchGet(old.list, name) = FetchGet(list, name))
+     /\ (IF was = Absent THEN TRUE ELSE was.size = Absent \/ was.size = range.size)
+HaulAsk(s, task) ==
+  LET one == Hauls(s)[task.haul].records[task.at]
+      start == Len(one.bytes)
+      plan == IF start = 0 THEN one.plan ELSE [one.plan EXCEPT !.list = FetchPut(@, N("Range"), N("bytes=") \o IntUnits(start) \o <<45>>)]
+      got == NetFetch(SetWebState(s, [netDelay |-> 0]), plan)
+  IN IF one.result # <<>> THEN s ELSE HaulLater(SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), s.realmId, WebState(got.s).netDelay, [task EXCEPT !.op = "answer"] @@ [r |-> got.r, start |-> start])
+HaulAnswered(s, task) ==
+  LET n == task.haul
+      i == task.at
+      r == task.r
+      one == Hauls(s)[n].records[i]
+      sent == SetHaul(s, n, [uploaded |-> Hauls(s)[n].uploaded + (IF task.start # 0 \/ one.plan.body = Absent THEN 0 ELSE Len(one.plan.body))])
+      isMore == r.status = 206 /\ task.start # 0
+      left == IF task.start = 0 \/ isMore THEN sent ELSE HaulShow(SetHaulRecord(sent, n, i, [result |-> N("redundant")]), n, i)
+      kept == IF isMore THEN left ELSE HaulShow(SetHaulRecord(left, n, i, [answer |-> r, bytes |-> <<>>, result |-> <<>>]), n, i)
+      rest == IF r.rest = Absent THEN [parts |-> <<>>, end |-> [at |-> 0, kind |-> "close"]] ELSE r.rest
+      part == [task EXCEPT !.op = "part"]
+      first == HaulPart(kept, part @@ [bytes |-> IF r.bytes = Absent THEN <<>> ELSE r.bytes])
+      more == WebFold(LAMBDA t, x : HaulLater(t, s.realmId, x.at, part @@ [bytes |-> x.bytes]), first, rest.parts)
+      end == [task EXCEPT !.op = "end"] @@ [isError |-> rest.end.kind = "error"]
+  IN IF one.result # <<>> THEN s ELSE IF r.kind = "error" THEN HaulSettle(s, n, i, N("fetch-error"))
+     ELSE IF r.status = 206 /\ ~HaulIsFit(r.inner.list, task.start, one.answer) THEN HaulSettle(s, n, i, N("fetch-error"))
+     ELSE IF rest.end.kind = "never" THEN more ELSE IF r.rest = Absent THEN HaulDone(first, end) ELSE HaulLater(more, s.realmId, rest.end.at, end)
+HaulPart(s, task) ==
+  LET haul == Hauls(s)[task.haul]
+      one == haul.records[task.at]
+      isOver == ~NumIsZero(haul.total) /\ NumLess(haul.total, NumFromInt(HaulSize(haul) + Len(task.bytes)))
+      kept == SetHaulRecord(s, task.haul, task.at, [bytes |-> one.bytes \o task.bytes])
+  IN IF one.result # <<>> THEN s ELSE IF isOver THEN HaulSettle(s, task.haul, task.at, N("download-total-exceeded")) ELSE HaulTell(HaulShow(kept, task.haul, task.at), task.haul)
+HaulDone(s, task) ==
+  LET one == Hauls(s)[task.haul].records[task.at]
+      Settle(result) == HaulSettle(s, task.haul, task.at, result)
+      size == HaulRange(task.r.inner.list).size
+  IN IF one.result # <<>> THEN s ELSE IF task.isError THEN Settle(N("fetch-error"))
+     ELSE IF task.r.status = 206 THEN IF size = Len(one.bytes) THEN Settle(N("success")) ELSE HaulLater(s, s.realmId, 0, [op |-> "ask", haul |-> task.haul, at |-> task.at])
+     ELSE Settle(IF task.r.status \in 200..299 THEN N("success") ELSE N("bad-status"))
+HaulBegin(s, cell) ==
+  LET slots == Slots(s, cell)
+      e == StreamTypeError(s)
+      Record(i) ==
+        LET request == Slots(s, slots.requests[i]) IN
+        [item |-> [request |-> [name \in CacheRequestSlots |-> request[name]], list |-> CacheHeaders(s, slots.requests[i])], body |-> slots.bodies[i],
+         plan |-> [isUnserved |-> TRUE] @@ [FetchPlan(s, slots.requests[i], slots.bodies[i]) EXCEPT !.keepalive = TRUE, !.mayHold = FALSE], answer |-> Absent, bytes |-> <<>>, result |-> <<>>, readers |-> <<>>]
+      size == WebFold(LAMBDA sum, body : sum + (IF body = Absent THEN 0 ELSE Len(body)), 0, slots.bodies)
+      haul == [id |-> slots.id, reg |-> slots.reg, page |-> s.realmId, records |-> [i \in DOMAIN slots.requests |-> Record(i)] \o <<>>, total |-> slots.total, uploadTotal |-> size, uploaded |-> 0,
+               result |-> <<>>, reason |-> <<>>, isOpen |-> TRUE, isActive |-> TRUE, objects |-> <<>>]
+  IN IF slots.left > 0 THEN s ELSE IF HaulFind(s, slots.reg, slots.id) # 0 THEN StreamReject(e.s, slots.promise, e.v)
+     ELSE HaulLater(SetWebState(s, [hauls |-> Append(Hauls(s), haul)]), s.realmId, 0, [op |-> "start", haul |-> Len(Hauls(s)) + 1, promise |-> slots.promise])
+HaulStarted(s, task) ==
+  LET object == HaulObject(s, task.haul)
+      Ask(t, i) == HaulLater(t, s.realmId, 0, [op |-> "ask", haul |-> task.haul, at |-> i])
+  IN WebFold(Ask, StreamResolve(object.s, task.promise, object.v), [i \in DOMAIN Hauls(s)[task.haul].records |-> i] \o <<>>)
+HaulStep(s, m, data, v) ==
+  LET slots == Slots(s, data[1])
+      e == StreamTypeError(s)
+  IN IF m = "haulUnread" THEN StreamReject(e.s, slots.promise, e.v) ELSE HaulBegin(SetSlots(s, data[1], [left |-> slots.left - 1, bodies |-> [slots.bodies EXCEPT ![data[2]] = v.item]]), data[1])
+ServiceWorkerRegistration_get_backgroundFetch(s, this) == RegManager(s, this, "backgroundFetch", "BackgroundFetchManager")
+BackgroundFetchManager_fetch(s, this, a) ==
+  LET reg == Slots(s, this).reg
+      given == IF "type" \notin DOMAIN a[2] THEN <<a[2]>> ELSE IF a[2].type = "sequence" THEN a[2].items ELSE <<a[2]>>
+      Make(acc, v) == IF IsAbrupt(acc) THEN acc ELSE LET r == FetchStart(acc.s, <<v, <<>>>>) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Append(Val(acc), Val(r)))
+      made == WebFold(Make, Ok(s, <<>>), given)
+      requests == Val(made)
+      total == a[3]["downloadTotal"].value
+      Body(i) == FetchBody(made.s, requests[i])
+      wanted == SelectSeq([i \in DOMAIN requests |-> i] \o <<>>, LAMBDA i : Body(i) # Null)
+      promise == StreamNewPromise(made.s)
+      cell == StreamCell(promise.s, [reg |-> reg, id |-> a[1], total |-> total, promise |-> promise.v, requests |-> requests, bodies |-> [i \in DOMAIN requests |-> Absent] \o <<>>, left |-> Len(wanted)])
+      Read(t, i) ==
+        LET reader == ReaderAcquire(t, Body(i).stream, "ReadableStreamDefaultReader")
+            all == StreamReadAll(reader.s, Val(reader))
+        IN StreamUpon(all.s, all.v, "haulRead", "haulUnread", <<cell.v, i>>)
+      usage == NumAdd(total, NumFromInt(FsUsage(s, <<ServeReg(s, reg).key, 0>>)))
+  IN IF given = <<>> THEN DeviceBad(s) ELSE IF IsAbrupt(made) THEN made ELSE IF \E i \in DOMAIN requests : Slots(made.s, requests[i]).mode = SV("no-cors") THEN DeviceBad(made.s)
+     ELSE IF PermissionAt(s, s.realmId, N("background-fetch")) = N("denied") THEN DeviceRefused(made.s, "NotAllowedError")
+     ELSE IF RegActive(s, reg) = 0 \/ HaulFind(s, reg, a[1]) # 0 THEN DeviceBad(made.s)
+     ELSE IF ~NumLess(usage, FsQuota) THEN WebThrowQuota(made.s, Null, Null)
+     ELSE Ok(HaulBegin(WebFold(Read, cell.s, wanted), cell.v), promise.v)
+BackgroundFetchManager_get(s, this, a) ==
+  LET n == HaulFind(s, Slots(s, this).reg, a[1])
+      object == HaulObject(s, n)
+  IN IF n = 0 THEN DeviceAnswer(s, Undefined) ELSE DeviceAnswer(object.s, object.v)
+BackgroundFetchManager_getIds(s, this, a) ==
+  LET found == SelectSeq(Hauls(s), LAMBDA haul : haul.reg = Slots(s, this).reg /\ haul.isActive) IN DeviceList(s, [i \in DOMAIN found |-> found[i].id] \o <<>>)
+BackgroundFetchRegistration_abort(s, this, a) ==
+  LET n == Slots(s, this).haul
+      answer == DeviceAnswer(s, Bool(Hauls(s)[n].isActive))
+  IN IF ~Hauls(s)[n].isActive THEN answer ELSE [answer EXCEPT !.s = HaulStop(SetHaul(@, n, [isActive |-> FALSE]), n)]
+HaulMatches(s, this, request, given) ==
+  LET records == Hauls(s)[Slots(s, this).haul].records
+      made == CacheRequest(s, request)
+      url == Slots(made.s, Val(made)).url
+      headers == CacheHeaders(made.s, Val(made))
+      Fits(one) == /\ (given["ignoreMethod"] = True \/ one.item.request.method = N("GET"))
+                   /\ CacheMatches(url, headers, one.item @@ [answer |-> IF one.answer = Absent THEN <<>> ELSE one.answer.list], CacheOptions(given))
+      places == [i \in DOMAIN records |-> i] \o <<>>
+  IN IF Slots(s, this).recordsAvailable = False THEN WebThrow(s, "InvalidStateError") ELSE IF request = Absent THEN Ok(s, places)
+     ELSE IF IsAbrupt(made) THEN made ELSE Ok(made.s, SelectSeq(places, LAMBDA i : Fits(records[i])))
+HaulMake(s, n, i) ==
+  LET one == Hauls(s)[n].records[i]
+      asked == CacheAsked(s, one.item)
+      stream == ReadableOfBytes(asked.s, one.body)
+      request == IF one.body = Absent THEN asked.s ELSE SetSlots(stream.s, Val(asked), [body |-> [stream |-> stream.v, source |-> one.body]])
+      promise == StreamNewPromise(request)
+      cell == StreamCell(promise.s, [stream |-> Null, promise |-> promise.v, sent |-> 0, isEnded |-> FALSE])
+      made == WebAlloc(cell.s, "BackgroundFetchRecord", [request |-> Val(asked), responseReady |-> promise.v])
+      reader == [page |-> s.realmId, cell |-> cell.v]
+      state == [answer |-> one.answer, bytes |-> one.bytes, result |-> one.result]
+      s1 == HaulLater(made.s, s.realmId, 0, [op |-> "read", cell |-> cell.v, state |-> state])
+  IN [s |-> IF one.result = <<>> THEN SetHaulRecord(s1, n, i, [readers |-> Append(one.readers, reader)]) ELSE s1, v |-> made.v]
+BackgroundFetchRegistration_match(s, this, a) ==
+  LET found == HaulMatches(s, this, a[1], a[2])
+      made == HaulMake(found.s, Slots(s, this).haul, Val(found)[1])
+  IN IF IsAbrupt(found) THEN found ELSE IF Val(found) = <<>> THEN DeviceAnswer(found.s, Undefined) ELSE DeviceAnswer(made.s, made.v)
+BackgroundFetchRegistration_matchAll(s, this, a) ==
+  LET found == HaulMatches(s, this, a[1], a[2])
+      all == WebFold(LAMBDA acc, i : LET made == HaulMake(acc.s, Slots(s, this).haul, i) IN [s |-> made.s, v |-> Append(acc.v, made.v)], [s |-> found.s, v |-> <<>>], Val(found))
+  IN IF IsAbrupt(found) THEN found ELSE DeviceList(all.s, all.v)
+HaulRead(s, task) ==
+  LET slots == Slots(s, task.cell)
+      state == task.state
+      isShown == state.result \in {<<>>, N("success"), N("bad-status")}
+      isStarted == slots.stream # Null
+      e == IF state.result = N("aborted") THEN WebException(s, "AbortError", N("The background fetch was aborted.")) ELSE StreamTypeError(s)
+      list == SelectSeq(state.answer.list, LAMBDA pair : WebLower(pair[1]) \notin {N("content-range"), N("content-length")})
+      made == FetchResponse(s, [state.answer EXCEPT !.list = list, !.bytes = <<>>, !.rest = [parts |-> <<>>, end |-> [at |-> 0, kind |-> "never"], gone |-> <<>>]])
+      ready == IF isStarted THEN s ELSE SetSlots(StreamResolve(made.s, slots.promise, Val(made)), task.cell, [stream |-> Slots(made.s, Val(made)).body.stream])
+      more == SubSeq(state.bytes, slots.sent + 1, Len(state.bytes))
+      s1 == IF more = <<>> THEN ready ELSE FetchPart(SetSlots(ready, task.cell, [sent |-> Len(state.bytes)]), [cell |-> task.cell, bytes |-> more])
+      stream == Slots(s, slots.stream)
+      failed == SetSlots(e.s, task.cell, [isEnded |-> TRUE])
+  IN IF slots.isEnded THEN s
+     ELSE IF ~isShown THEN IF ~isStarted THEN StreamReject(failed, slots.promise, e.v) ELSE IF stream.state # "readable" THEN failed ELSE ControllerFail(failed, stream.controller, e.v)
+     ELSE IF state.answer = Absent THEN s
+     ELSE IF state.result = <<>> THEN s1 ELSE FetchBodyEnd(SetSlots(s1, task.cell, [isEnded |-> TRUE]), [cell |-> task.cell, isError |-> FALSE])
+BackgroundFetchUpdateUIEvent_updateUI(s, this, a) ==
+  LET slots == Slots(s, this)
+      isActive == slots.isDispatched \/ WebSlotOr(s, this, "pending", 0) > 0
+  IN IF ~slots.isTrusted \/ ~isActive \/ WebSlotOr(s, this, "isUpdated", FALSE) THEN WebThrow(s, "InvalidStateError") ELSE DeviceAnswer(SetSlots(s, this, [isUpdated |-> TRUE]), Undefined)
+HaulRunTask(s, task) ==
+  CASE task.op = "start" -> HaulStarted(s, task) [] task.op = "ask" -> HaulAsk(s, task) [] task.op = "answer" -> HaulAnswered(s, task) [] task.op = "part" -> HaulPart(s, task)
+    [] task.op = "end" -> HaulDone(s, task) [] WebPage(s).isClosed -> s [] task.op = "tell" -> HaulTold(s, task) [] task.op = "read" -> HaulRead(s, task)
 ====

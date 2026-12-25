@@ -27,6 +27,12 @@ DeviceRunTask(s, task) ==
     [] task.step = "share" -> ShareGot(s, task)
     [] task.step = "idle" -> IdleGot(s, task)
     [] task.step = "dropper" -> DropperGot(s, task)
+    [] task.step = "entries" -> SetSlots(s, task.reader, [isReading |-> FALSE])
+    [] task.step = "pip" -> PipGot(s, task)
+    [] task.step = "pipLeft" -> WebFireWith(s, task.element, "PictureInPictureEvent", N("leavepictureinpicture"), [bubbles |-> True, pictureInPictureWindow |-> task.window]).s
+    [] task.step = "clip" -> ClipFire(s, task.client)
+    [] task.step = "soundType" -> SoundApply(s, task.client)
+    [] task.step \in {"soundOn", "soundOff"} -> SoundTold(s, task.client, IF task.step = "soundOn" THEN N("active") ELSE N("inactive"))
 
 \* Battery Status §4.
 Navigator_getBattery(s, this, a) ==
@@ -137,9 +143,9 @@ Navigator_get_devicePosture(s, this) == WebSame(s, this, "devicePosture", "Devic
 DevicePosture_get_type(s, this) == Ok(s, Str(WebState(s).posture))
 DevicePostureSet(s, posture) ==
   LET Tell(t, id) ==
-        LET navigator == WebSlotOr(t, Intrinsic(EnterRealm(t, id), "GlobalObject"), "navigator", Absent)
+        LET navigator == IF WebPageAt(t, id).isClosed THEN Absent ELSE WebSlotOr(t, Intrinsic(EnterRealm(t, id), "GlobalObject"), "navigator", Absent)
             own == IF navigator = Absent THEN Absent ELSE WebSlotOr(t, navigator, "devicePosture", Absent)
-        IN IF own = Absent \/ WebPageAt(t, id).isClosed THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> DeviceFireLater(u, own, N("change"))]).s
+        IN IF own = Absent THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> DeviceFireLater(u, own, N("change"))]).s
   IN IF posture = WebState(s).posture THEN s ELSE WebFold(Tell, SetWebState(s, [posture |-> posture]), [i \in 1..Len(s.realms) |-> i] \o <<>>)
 
 \* Keyboard Lock and Keyboard Map, of a keyboard with the US layout.

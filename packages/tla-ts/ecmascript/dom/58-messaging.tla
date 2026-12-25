@@ -30,8 +30,13 @@ Window_postMessage(s, this, a) ==
                fields |-> [origin |-> Str(origin), source |-> WebProxy(s, from)]]
       \* Browsers fire load in the task that ends a document, before what the document has posted gets there.
       delay == IF WebPageAt(s, from).worker = Absent /\ WebPageAt(s, from).document # Null /\ ~WebPageAt(s, from).isLoaded /\ from # s.realmId THEN 1 ELSE 0
+      sent == WebAddTimer(message.s, NumFromInt(delay), task)
+      IsEarlier(timer) == IF timer.task.kind = "message" THEN timer.task.target = task.target /\ timer.task.fields.source = task.fields.source ELSE FALSE
+      earlier == SelectSeq(WebState(message.s).tasks, IsEarlier)
+      last == IF earlier = <<>> THEN 0 ELSE earlier[Len(earlier)].at
+      isHeld == last > WebState(message.s).time + delay
   IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, from, "SyntaxError")
-     ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebAddTimer(message.s, NumFromInt(delay), task).s, Undefined)
+     ELSE IF IsAbrupt(message) THEN message ELSE Ok(IF isHeld THEN WebAddTimerAt(message.s, last, task).s ELSE sent.s, Undefined)
 WebThrowIn(s, page, name) == WebInPage(s, page, LAMBDA t : WebThrow(t, name))
 WebRunMessage(s, task) == IF task.isWanted THEN WebFireMessage(s, task.target, task.message, task.fields) ELSE s
 MessageEvent_get_source(s, this) == WebEventGet(s, this, "source", Null)

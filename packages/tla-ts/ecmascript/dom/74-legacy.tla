@@ -35,11 +35,7 @@ Document_get_designMode(s, this) == Ok(s, IF WebSlotOr(s, this, "isDesigned", FA
 Document_set_designMode(s, this, v) ==
   LET word == WebLower(v.value) IN Ok(IF word \in {N("on"), N("off")} THEN SetSlots(s, this, [isDesigned |-> word = N("on")]) ELSE s, Undefined)
 \* Only a page's first document has no referrer: the others come from the page that embeds or opened it.
-Document_get_referrer(s, this) ==
-  LET page == WebPageAt(s, WebPageOf(s, this))
-      from == IF page.container # Null THEN O(s, page.container).slots.doc ELSE IF page.opener # Null THEN WebPageAt(s, WebPageOf(s, page.opener)).document ELSE Null
-      url == IF from = Null THEN Empty ELSE WebBaseUrl(s, from)
-  IN Ok(s, IF ~WebIsActive(s, this) THEN EmptyStr ELSE IF WebSlotOr(s, this, "referrer", Absent) # Absent THEN Str(O(s, this).slots.referrer) ELSE IF from = Null THEN EmptyStr ELSE IF url.scheme \in {N("http"), N("https")} THEN Str(WebWriteUrlWithout(url)) ELSE EmptyStr)
+Document_get_referrer(s, this) == Ok(s, IF WebIsActive(s, this) THEN Str(WebSlotOr(s, this, "referrer", <<>>)) ELSE EmptyStr)
 Document_get_domain(s, this) ==
   LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> IF NavDomainAt(t, t.realmId) # Absent THEN NavDomainAt(t, t.realmId) ELSE WebUrlPart(WebOriginUrl(t).host)]).v IN Ok(s, Str(url))
 Document_set_domain(s, this, v) ==
@@ -96,8 +92,9 @@ WebCookieDate(units) ==
 \* Whether a time is past, which a page without a time origin tells only of the years before any page.
 WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumMul(NumFromInt(1000000000), NumFromInt(600))) THEN TRUE ELSE FALSE ELSE ~NumLess(WebNowOf(s), t)
 WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
-WebCookieText(s, url) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly))
-WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site = N("none")))
+WebCookieText(s, url) == LET isAway == NetIsAway(s, s.realmId, url) IN WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly /\ (~isAway \/ cookie.site = N("none"))))
+\* The cookies that go with a request of a same-site mode: "strict", "lax", or without cookies that ask for one.
+WebCookiesSent(s, url, mode) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : mode = "strict" \/ cookie.site = N("none") \/ (mode = "lax" /\ cookie.site # N("strict"))))
 WebCookiesSorted(found) ==
   ConcatMap(SortDescending({Len(found[i].path) : i \in DOMAIN found}), LAMBDA length : SelectSeq(found, LAMBDA cookie : Len(cookie.path) = length))
 WebCookieJoined(found) ==
@@ -110,11 +107,13 @@ WebDefaultPath(url) ==
       last == IF slashes = {} THEN 1 ELSE CHOOSE i \in slashes : \A j \in slashes : i >= j
   IN IF last = 1 THEN <<47>> ELSE SubSeq(path, 1, last - 1)
 \* Sets a cookie from the octets that a script gives, or a response, which isHttp tells.
-WebPutCookie(s, url, bytes, isHttp) ==
+WebPutCookie(s, url, bytes, isHttp, isNear) ==
   LET parts == WebSplitOn(bytes, 59)
       pair == WebCookiePair(parts[1])
       attributes == [i \in 1..(Len(parts) - 1) |-> LET one == WebCookiePair(parts[i + 1]) IN IF one[1] = <<>> THEN <<WebLower(one[2]), <<>>>> ELSE <<WebLower(one[1]), one[2]>>]
-  IN IF \E i \in DOMAIN bytes : bytes[i] \in (0..8) \cup (10..31) \cup {127} THEN s
+      sites == SelectSeq(attributes, LAMBDA one : one[1] = N("samesite"))
+      isOpen == IF sites = <<>> THEN FALSE ELSE WebLower(sites[Len(sites)][2]) = N("none")
+  IN IF (~isNear /\ ~isOpen) \/ \E i \in DOMAIN bytes : bytes[i] \in (0..8) \cup (10..31) \cup {127} THEN s
      ELSE WebStoreCookie(s, url, pair[1], pair[2], SelectSeq(attributes, LAMBDA one : Len(one[2]) <= 1024), isHttp)
 \* The storage model (§5.7), given a list of attributes, each <<name, value>>.
 WebStoreCookie(s, url, name, value, attributes, isHttp) ==
@@ -125,7 +124,10 @@ WebStoreCookie(s, url, name, value, attributes, isHttp) ==
       age == Given(N("max-age"))
       isAge == IF age = Absent THEN FALSE ELSE WebDigitsOf(IF age # <<>> /\ age[1] = 45 THEN Tail(age) ELSE age) >= 0
       until == IF Given(N("expires")) = Absent THEN Absent ELSE WebCookieDate(Given(N("expires")))
-      expires == IF ~isAge THEN until ELSE IF age[1] = 45 \/ StrToNum(age) = PosZero THEN PosZero ELSE IF WebState(s).timeOrigin = Absent THEN PosInf ELSE NumAdd(WebNowOf(s), NumMul(StrToNum(age), NumFromInt(1000)))
+      asked == IF ~isAge THEN until ELSE IF age[1] = 45 \/ StrToNum(age) = PosZero THEN PosZero ELSE IF WebState(s).timeOrigin = Absent THEN PosInf ELSE NumAdd(WebNowOf(s), NumMul(StrToNum(age), NumFromInt(1000)))
+      \* A cookie lasts for 400 days at most.
+      limit == NumAdd(WebNowOf(s), NumMul(NumFromInt(34560000), NumFromInt(1000)))
+      expires == IF asked \in {Absent, PosZero} \/ WebState(s).timeOrigin = Absent THEN asked ELSE MathMin2(asked, limit)
       isSecure == Given(N("secure")) # Absent
       isTrusted == url.scheme = N("https") \/ host \in {N("localhost"), N("127.0.0.1")}
       isHttpOnly == Given(N("httponly")) # Absent
@@ -157,7 +159,7 @@ WebStoreCookie(s, url, name, value, attributes, isHttp) ==
 Document_get_cookie(s, this) ==
   IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebUtf8Decode(WebCookieText(t, WebOriginUrl(t))))))
 Document_set_cookie(s, this, v) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE), Undefined))
+  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE, ~NetIsAway(t, t.realmId, WebOriginUrl(t))), Undefined))
 
 \* The navigator (§8.9.1), whose compatibility mode is Gecko: the one that gives every member of the standard.
 Window_get_navigator(s, this) == WebSame(s, this, "navigator", "Navigator", <<>>)

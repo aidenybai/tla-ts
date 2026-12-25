@@ -16,6 +16,13 @@ WebMoveObject(o, offset, id) ==
 WebMovePages(s, pages, offset, id) ==
   IF pages = <<>> THEN s
   ELSE WebMovePages([s EXCEPT !.objs = HeapAppendFrom(@, [i \in DOMAIN Head(pages) |-> WebMoveObject(Head(pages)[i], offset, id)], 1)], Tail(pages), offset, id)
+\* Lets the realm of a page that closed go once no value that a script can reach is of it, but for the page's own cell.
+WebForsake(s, id) ==
+  LET doc == WebPageAt(s, id).document
+      state == WebState(s)
+      Others(nodes) == {node \in nodes : O(s, node).slots.doc # doc}
+  IN SetWebState([s EXCEPT !.realms[id] = [cell |-> @.intrinsics["WebAgent"]] @@ @],
+       [past |-> [one \in DOMAIN state.past \ {doc} |-> state.past[one]] @@ <<>>, styled |-> state.styled \ {doc}, touched |-> Others(state.touched), uprooted |-> Others(state.uprooted)])
 WebNewRealm(s) == WebNewRealmOf(s, WebRealmState)
 WebNewRealmOf(s, base) ==
   LET offset == s.objs.size
@@ -40,13 +47,15 @@ WebOpenPage(s, container, opener, name) ==
       cell == WebPageCell(s1, id)
       flags == IF container # Null THEN NavContainerFlags(s, container) ELSE IF "escape" \in WebPage(s).flags THEN WebPage(s).flags ELSE {}
       origin == IF "origin" \in flags THEN NavOpaque(id) ELSE WebOriginUrl(s)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [referring |-> WebPage(s).referring, ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
                                                     group |-> IF container = Null /\ opener = Null THEN id ELSE WebPage(s).group, isKeyed |-> IF "origin" \in flags THEN TRUE ELSE WebPage(s).isKeyed,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
                                                     origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, tuple |-> IF "origin" \in flags THEN 0 - id ELSE WebPage(s).tuple,
                                                     served |-> [WebServedStart EXCEPT !.controller = IF "origin" \in flags THEN 0 ELSE WebPage(s).served.controller]] @@ WebPageStart])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
-      html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks"]), doc.v, doc.v, N("html"))
+      base == WebBaseUrl(s, IF container = Null THEN WebPage(s).document ELSE O(s, container).slots.doc)
+      referrer == IF (container = Null /\ opener = Null) \/ ~NetIsHttp(base) THEN <<>> ELSE WebWriteUrlWithout(base)
+      html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks", isComplete |-> TRUE, referrer |-> referrer]), doc.v, doc.v, N("html"))
       head == WebUnder(html.s, doc.v, html.v, N("head"))
       body == WebUnder(head.s, doc.v, html.v, N("body"))
   IN [s |-> NavLook(SetWebState(EnterRealm(UserGiven(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s)), s.realmId), [hasFrames |-> TRUE, hasForeign |-> TRUE])), v |-> id]
@@ -73,7 +82,7 @@ WebProcessFrame(s, element, isFirst) ==
       isBlank == url.scheme = N("about") /\ WebWritePath(url) = N("blank")
       blank == SetSlots(s, WebPageAt(s, id).document, [url |-> WebWriteUrl(url)])
       policy == WebLower(WebAttrOr(s, element, N("referrerpolicy"), <<>>))
-      how == [NavPlain EXCEPT !.isReplacing = ~WebPageAt(s, id).isLoaded, !.markup = srcdoc, !.policy = IF policy \in NetPolicies THEN policy ELSE <<>>]
+      how == [NavPlain EXCEPT !.isReplacing = ~WebPageAt(s, id).isLoaded, !.markup = srcdoc, !.policy = IF isInline /\ policy \in NetPolicies THEN policy ELSE <<>>]
       IsAbove(page) == WebWriteUrlWithout(WebDocumentUrl(s, WebPageAt(s, page).document)) = WebWriteUrlWithout(url) /\ url.scheme # N("about")
       isRepeated == \E page \in 1..Len(s.realms) : (page = s.realmId \/ NavIsAbove(s, page, s.realmId)) /\ ~WebPageAt(s, page).isClosed /\ IsAbove(page)
       isLazy == isInline /\ WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") /\ NavCanScript(s)
@@ -97,11 +106,18 @@ WebFrameChanged(s, element, local) ==
        [] local = N("name") -> SetWebPageAt(s, id, [name |-> Str(WebAttrOr(s, element, N("name"), <<>>))])
        [] isSource -> WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebProcessFrame(t, element, FALSE)]).s
        [] OTHER -> s
+WebFrameTold(s, element) ==
+  LET untold == WebSlotOr(s, element, "untold", Absent)
+      Tell(t) == [s |-> PerfResource(SetSlots(t, element, [untold |-> Absent]),
+                          [url |-> WebWriteUrl(untold.url), initiator |-> N("iframe"), start |-> untold.start, response |-> WebNowNumber(t),
+                           timing |-> [isShared |-> FALSE, status |-> 0, size |-> 0, content |-> <<>>, server |-> Absent]])]
+  IN IF untold = Absent THEN s ELSE IF ~NetIsHttp(untold.url) THEN s ELSE WebInPage(s, WebPageOfNode(s, element), Tell).s
 \* A frame's document has loaded.
 WebFrameLoaded(s, element) ==
   LET id == WebPageOfNode(s, element)
-      s1 == SetWebPageAt(s, id, [delays |-> WebPageAt(s, id).delays \ {element}])
       doc == WebPageAt(s, WebFrameOf(s, element)).document
+      told == IF WebSlotOr(s, doc, "isMuted", FALSE) THEN s ELSE WebFrameTold(s, element)
+      s1 == SetWebPageAt(told, id, [delays |-> WebPageAt(told, id).delays \ {element}])
       fired == WebFire(SetSlots(s1, doc, [isLoadRunning |-> TRUE]), element, N("load")).s
   IN IF WebSlotOr(s, doc, "isMuted", FALSE) THEN SetSlots(s1, doc, [isMuted |-> FALSE]) ELSE SetSlots(fired, doc, [isLoadRunning |-> FALSE])
 \* Closes the pages of the frames among some nodes, and those inside them.
@@ -117,12 +133,11 @@ WebClosePage(s, id) ==
   LET doc == WebPageAt(s, id).document
       s0 == WebFold(LAMBDA t, x : InsertionFail(t, x, "InvalidStateError"), s, WebSlotOr(s, doc, "insertions", <<>>))
       s1 == WebLeaveWorkers(IdbLeave(LockClose(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id), id), id)
-  IN SetSlots(SetWebPageAt(s1, id, [isClosed |-> TRUE, container |-> Null, was |-> IF WebPageAt(s, id).container = Null THEN WebPageAt(s, id).was ELSE WebPageAt(s, id).container]), doc, [page |-> 0])
+  IN SetSlots(SetWebPageAt(WebForsake(s1, id), id, [isClosed |-> TRUE, container |-> Null, was |-> IF WebPageAt(s, id).container = Null THEN WebPageAt(s, id).was ELSE WebPageAt(s, id).container]), doc, [page |-> 0])
 WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE IF NavIsNear(s, WebCallingPage(s), id) THEN WebPageAt(s, id).document ELSE Null)
 WebFrameWindow(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebWindowAt(s, id))
 HTMLIFrameElement_get_contentDocument(s, this) == WebFrameDocument(s, this)
 HTMLIFrameElement_get_contentWindow(s, this) == WebFrameWindow(s, this)
-HTMLIFrameElement_getSVGDocument(s, this, a) == Ok(s, Null)
 HTMLFrameElement_get_contentDocument(s, this) == WebFrameDocument(s, this)
 HTMLFrameElement_get_contentWindow(s, this) == WebFrameWindow(s, this)
 HTMLIFrameElement_get_srcdoc(s, this) == Ok(s, Str(WebAttrOr(s, this, N("srcdoc"), <<>>)))

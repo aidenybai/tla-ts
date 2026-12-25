@@ -64,7 +64,20 @@ ImageSelected(s, job) ==
        [] ~url.ok -> Broken(selected.density, selected.url, selected.url, TRUE)
        [] (IF image.pending = Absent THEN FALSE ELSE image.pending.url = text) -> ImagePut(s, element, [pending |-> [image.pending EXCEPT !.density = selected.density], source |-> selected.url])
        [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ViewLazy(waiting, element) ELSE waiting
-       [] OTHER -> ImageFetch(placed, element, url.url, job, TRUE)
+       [] OTHER -> ImageFetch(IF ImageUsesSet(s, element) /\ WebPage(s).container # Null THEN ViewWatch(placed) ELSE placed, element, url.url, job, TRUE)
+\* Chooses the sources of a document's images again after its viewport changed (§4.8.4.3.13).
+ImagesReact(s, doc) == WebFold(LAMBDA t, x : ImageReact(t, x), s, SelectSeq(WebDescendants(s, doc), LAMBDA x : IF ImageIs(s, x) THEN ImageUsesSet(s, x) ELSE FALSE))
+ImageReact(s, element) ==
+  LET image == ImageOf(s, element)
+      selected == ImageSelect(s, element)
+      url == WebEncodingParse(s, O(s, element).slots.doc, selected.url)
+      run == WebNextId(s)
+      job == [run |-> run.v, isQuiet |-> FALSE, previous |-> <<>>, reaction |-> selected.url]
+      placed == ImagePut(run.s, element, [pending |-> [ImageRequest EXCEPT !.id = run.v, !.url = WebWriteUrl(url.url), !.density = selected.density]])
+      known == ImageKnown(s, element, WebWriteUrl(url.url))
+      loaded == [step |-> "loaded", id |-> run.v, key |-> ImageKey(s, element, WebWriteUrl(url.url)), data |-> known, delay |-> [element |-> element, image |-> run.v], entry |-> Absent, isWanted |-> TRUE, reaction |-> selected.url]
+  IN IF image.pending # Absent \/ selected = Absent THEN s ELSE IF (selected.url = image.source /\ selected.density = image.current.density) \/ ~url.ok THEN s
+     ELSE IF known # Absent THEN ImageTask(placed, element, loaded) ELSE ImageFetch(placed, element, url.url, job, FALSE)
 \* Loads a lazy image that nears its viewport.
 ImageResume(s, element) ==
   LET resume == ImageOf(s, element).resume IN
@@ -97,8 +110,8 @@ ImageFetch(s, element, url, job, isDelaying) ==
       delay == [element |-> element, image |-> job.run]
       s1 == IF isDelaying THEN SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]) ELSE got.s
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
-               ELSE [url |-> WebWriteUrlWithout(url), initiator |-> N("img"), start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
-  IN WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry,
+               ELSE [url |-> WebWriteUrl(url), initiator |-> O(s, element).slots.local, start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
+  IN WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
                                                    isWanted |-> ~job.isQuiet \/ job.previous # key.url]).s
 ImageLoaded(s, task) ==
   LET element == task.element
@@ -109,10 +122,11 @@ ImageLoaded(s, task) ==
       doc == O(s, element).slots.doc
       timed == IF task.entry = Absent THEN s ELSE PerfResource(s, task.entry)
       state == IF task.data = Absent THEN "broken" ELSE "complete"
-      s1 == ImagePut(timed, element, [current |-> [request EXCEPT !.state = state, !.data = task.data], pending |-> Absent])
+      isIgnored == task.reaction # Absent /\ (~isPending \/ task.data = Absent)
+      s1 == ImagePut(timed, element, [current |-> [request EXCEPT !.state = state, !.data = task.data], pending |-> Absent, source |-> IF task.reaction = Absent THEN image.source ELSE task.reaction])
       s2 == IF task.data = Absent THEN s1 ELSE SetSlots(s1, doc, [available |-> Append(SelectSeq(WebSlotOr(s1, doc, "available", <<>>), LAMBDA entry : entry.key # task.key), [key |-> task.key, data |-> task.data])])
       done == IF isCurrent \/ isPending THEN ImageFire(s2, element, IF task.data = Absent THEN N("error") ELSE N("load"), task.isWanted) ELSE s
-  IN SetWebPage(done, [delays |-> WebPage(done).delays \ {task.delay}])
+  IN IF isIgnored THEN IF isPending THEN ImagePut(timed, element, [pending |-> Absent]) ELSE timed ELSE SetWebPage(done, [delays |-> WebPage(done).delays \ {task.delay}])
 ImageRunTask(s, task) ==
   LET image == ImageOf(s, task.element)
       error == WebException(s, "EncodingError", <<>>)
@@ -138,6 +152,14 @@ ImageAttrChanged(s, element, local, old, value) ==
        [] isChange -> ImageUpdate(s, element, FALSE)
        [] local = N("loading") /\ page # 0 /\ ~ImageIsLazy(s, element) -> WebInPage(s, page, LAMBDA t : [s |-> ImageResume(t, element)]).s
        [] OTHER -> s
+\* An image button's src attribute is set, or its type becomes one with another src than before (§4.10.5.1.20).
+ImageButton(s, element) ==
+  LET src == WebAttrOr(s, element, N("src"), <<>>)
+      page == WebPageOfNode(s, element)
+      run == WebNextId(s)
+      url == WebEncodingParse(s, O(s, element).slots.doc, src)
+      asked == ImagePut(run.s, element, [run |-> run.v, source |-> src, pending |-> Absent, current |-> [ImageRequest EXCEPT !.id = run.v, !.url = WebWriteUrl(url.url)]])
+  IN IF page = 0 \/ src = <<>> \/ ~url.ok THEN s ELSE WebInPage(asked, page, LAMBDA t : [s |-> ImageFetch(t, element, url.url, [run |-> run.v, isQuiet |-> FALSE, previous |-> <<>>], TRUE)]).s
 \* A node that a picture element gains or loses, with the node after it.
 ImagePlaced(s, node, next) == IF ImageIs(s, node) THEN ImageUpdate(s, node, FALSE) ELSE IF WebIsHtml(s, node, {N("source")}) THEN ImageUpdateEach(s, ImageFollowing(s, next)) ELSE s
 ImageConnected(s, element) ==
@@ -314,55 +336,53 @@ ImageTags(bytes, base, tags) ==
 ImageVector(s, bytes) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(bytes), N("image/svg+xml"), <<>>)
       roots == SelectSeq(WebChildren(read.s, read.v), LAMBDA x : WebIs(read.s, x, "Element"))
-      root == O(read.s, roots[1]).slots
-      Side(name) == LET text == WebAttrOrAbsent(read.s, roots[1], name)
+  IN IF ~read.ok \/ roots = <<>> THEN Absent ELSE ImageVectorSides(read.s, roots[1])
+ImageVectorSides(s, element) ==
+  LET root == O(s, element).slots
+      Side(name) == LET text == WebAttrOrAbsent(s, element, name)
                         ts == CssNoSpace(CssTokensOf(text))
                         size == CssMediaSize("length", ts, CssViewport)
                     IN IF text = Absent THEN Absent ELSE IF Len(ts) # 1 THEN Absent
                        ELSE IF ts[1].t = "number" THEN WebParseFloat(text) ELSE IF ts[1].t # "dimension" \/ size = Absent THEN Absent ELSE size.n
       width == Side(N("width"))
       height == Side(N("height"))
-      words == WebSplit([i \in DOMAIN WebAttrOr(read.s, roots[1], N("viewBox"), <<>>) |-> LET unit == WebAttrOf(read.s, roots[1], N("viewBox"))[i] IN IF unit = 44 THEN 32 ELSE unit], 1, 1, <<>>)
+      words == WebSplit([i \in DOMAIN WebAttrOr(s, element, N("viewBox"), <<>>) |-> LET unit == WebAttrOf(s, element, N("viewBox"))[i] IN IF unit = 44 THEN 32 ELSE unit], 1, 1, <<>>)
       sides == IF Len(words) # 4 THEN <<Absent, Absent>> ELSE <<WebParseFloat(words[3]), WebParseFloat(words[4])>>
       IsPositive(n) == IF n = Absent THEN FALSE ELSE NumLess(PosZero, n)
       ratio == IF IsPositive(width) /\ IsPositive(height) THEN NumDivide(width, height) ELSE IF IsPositive(sides[1]) /\ IsPositive(sides[2]) THEN NumDivide(sides[1], sides[2]) ELSE Absent
-  IN IF ~read.ok \/ roots = <<>> THEN Absent ELSE IF root.ns # SanitizerSvg \/ root.local # N("svg") THEN Absent ELSE [width |-> width, height |-> height, ratio |-> ratio]
+  IN IF root.ns # SanitizerSvg \/ root.local # N("svg") THEN Absent ELSE [width |-> width, height |-> height, ratio |-> ratio]
 
 \* The density-corrected natural size (§4.8.4.3.1), by the default sizing algorithm (CSS Images §5.2).
-ImageNatural(s, element) ==
-  LET request == ImageOf(s, element).current
-      data == request.data
-      Corrected(side) == IF side = Absent THEN Absent ELSE NumDivide(side, request.density)
+ImageNatural(s, element) == LET request == ImageOf(s, element).current IN IF request.data = Absent THEN Absent ELSE ImageSizeOf(request.data, request.density)
+ImageSizeOf(data, density) ==
+  LET Corrected(side) == IF side = Absent THEN Absent ELSE NumDivide(side, density)
       width == Corrected(data.width)
       height == Corrected(data.height)
       isWide == ~NumLess(data.ratio, NumFromInt(2))
-  IN IF data = Absent THEN Absent
-     ELSE CASE width # Absent /\ height # Absent -> [width |-> width, height |-> height]
-            [] width # Absent -> [width |-> width, height |-> IF data.ratio = Absent THEN NumFromInt(150) ELSE NumDivide(width, data.ratio)]
-            [] height # Absent -> [width |-> IF data.ratio = Absent THEN NumFromInt(300) ELSE NumMul(height, data.ratio), height |-> height]
-            [] data.ratio = Absent -> [width |-> NumFromInt(300), height |-> NumFromInt(150)]
-            [] isWide -> [width |-> NumFromInt(300), height |-> NumDivide(NumFromInt(300), data.ratio)]
-            [] OTHER -> [width |-> NumMul(NumFromInt(150), data.ratio), height |-> NumFromInt(150)]
-\* The dimensions of an image: its style's and attributes' ones, with the other side by the natural ratio, since this host lays nothing out.
+  IN CASE width # Absent /\ height # Absent -> [width |-> width, height |-> height]
+       [] width # Absent -> [width |-> width, height |-> IF data.ratio = Absent THEN NumFromInt(150) ELSE NumDivide(width, data.ratio)]
+       [] height # Absent -> [width |-> IF data.ratio = Absent THEN NumFromInt(300) ELSE NumMul(height, data.ratio), height |-> height]
+       [] data.ratio = Absent -> [width |-> NumFromInt(300), height |-> NumFromInt(150)]
+       [] isWide -> [width |-> NumFromInt(300), height |-> NumDivide(NumFromInt(300), data.ratio)]
+       [] OTHER -> [width |-> NumMul(NumFromInt(150), data.ratio), height |-> NumFromInt(150)]
+\* The size that an element's image is rendered with, or without that its attributes', its natural one or none (§4.8.3), as [s, width, height].
 ImageBox(s, element) ==
-  LET natural == ImageNatural(s, element)
-      own == IF natural = Absent THEN [width |-> PosZero, height |-> PosZero] ELSE natural
-      block == CssInlineOf(s, element)
-      isShown == WebIsConnected(s, element) /\ WebPageOfNode(s, element) # 0
-      Given(name) ==
-        LET style == IF isShown THEN WebStyleFind(block, name) ELSE Absent
-            pixels == IF style = Absent THEN Absent ELSE CssPixels(style.value)
-            attr == WebParseInteger(WebAttrOr(s, element, name, <<>>))
-        IN IF pixels # Absent THEN pixels ELSE IF attr = Absent THEN Absent ELSE IF NumLess(attr, PosZero) THEN Absent ELSE attr
-      width == Given(N("width"))
-      height == Given(N("height"))
-      ratio == IF natural = Absent THEN Absent ELSE IF natural.height = PosZero THEN Absent ELSE NumDivide(natural.width, natural.height)
-      isScaled == isShown /\ ratio # Absent
-  IN [width |-> IF width # Absent THEN width ELSE IF height # Absent /\ isScaled THEN NumMul(height, ratio) ELSE own.width,
-      height |-> IF height # Absent THEN height ELSE IF width # Absent /\ isScaled THEN NumDivide(width, ratio) ELSE own.height]
+  LET got == ViewOf(s, element)
+      sizes == ViewSizes(got, element)
+      natural == ImageNatural(s, element)
+      Side(name, own) ==
+        LET attr == WebParseInteger(WebAttrOr(s, element, name, <<>>))
+            isError == IF attr = Absent THEN TRUE ELSE NumLess(attr, PosZero)
+        IN IF ~isError THEN NumAdd(attr, PosZero) ELSE IF natural = Absent THEN PosZero ELSE own
+  IN IF ViewIsBlock(got) THEN [s |-> got.s, width |-> LayoutNum(sizes.w), height |-> LayoutNum(sizes.h)]
+     ELSE [s |-> got.s, width |-> Side(N("width"), natural.width), height |-> Side(N("height"), natural.height)]
 ImageWhole(n) == IF ~NumIsFinite(n) THEN PosZero ELSE MathFloor(n)
-HTMLImageElement_get_width(s, this) == Ok(s, Num(ImageWhole(ImageBox(s, this).width)))
-HTMLImageElement_get_height(s, this) == Ok(s, Num(ImageWhole(ImageBox(s, this).height)))
+ImageWidth(s, element) == LET box == ImageBox(s, element) IN Ok(box.s, Num(ImageWhole(box.width)))
+ImageHeight(s, element) == LET box == ImageBox(s, element) IN Ok(box.s, Num(ImageWhole(box.height)))
+HTMLImageElement_get_width(s, this) == ImageWidth(s, this)
+HTMLImageElement_get_height(s, this) == ImageHeight(s, this)
+HTMLInputElement_get_width(s, this) == IF WebIsImageButton(s, this) THEN ImageWidth(s, this) ELSE Ok(s, IntV(0))
+HTMLInputElement_get_height(s, this) == IF WebIsImageButton(s, this) THEN ImageHeight(s, this) ELSE Ok(s, IntV(0))
 HTMLImageElement_get_naturalWidth(s, this) == LET natural == ImageNatural(s, this) IN Ok(s, Num(IF natural = Absent THEN PosZero ELSE ImageWhole(natural.width)))
 HTMLImageElement_get_naturalHeight(s, this) == LET natural == ImageNatural(s, this) IN Ok(s, Num(IF natural = Absent THEN PosZero ELSE ImageWhole(natural.height)))
 HTMLImageElement_get_currentSrc(s, this) == Ok(s, Str(ImageOf(s, this).current.url))

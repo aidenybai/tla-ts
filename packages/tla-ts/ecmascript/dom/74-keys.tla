@@ -115,7 +115,8 @@ KeyActs(s, at, units, modifiers) ==
       isTicked == type \in {N("checkbox"), N("radio")}
       isEditing == IF element = Null THEN FALSE ELSE EditIsText(s, element)
       isHosted == IF element = Null THEN FALSE ELSE WebIs(s, element, "Element") /\ ~WebIsHtml(s, element, {N("input"), N("textarea"), N("select"), N("button")}) /\ WebIsMutable(s, element)
-  IN CASE name = N("Tab") -> IF isPlain THEN FocusStep(s, ~isShifted) ELSE s
+  IN CASE ~isPlain /\ modifiers.altKey = False /\ WebLower(name) \in DOMAIN ClipKeys -> ClipAct(s, at, ClipKeys[WebLower(name)])
+       [] name = N("Tab") -> IF isPlain THEN FocusStep(s, ~isShifted) ELSE s
        [] isEditing -> EditKey(s, element, name, units, modifiers)
        [] isHosted /\ ((isPlain /\ (KeyIsPrinted(units) \/ name = N("Enter"))) \/ name \in {N("Backspace"), N("Delete")}) -> EditHosted(s, element, name, isShifted, modifiers.ctrlKey = True \/ modifiers.altKey = True)
        [] (KeyIsEnter(units) \/ isSpace) /\ (IF element = Null THEN FALSE ELSE LayoutIsUnsummed(s, element)) -> LET clicked == WebClickAsked(s, element, TRUE) IN IF Val(clicked) = True THEN WebToggleDetails(clicked.s, element) ELSE clicked.s

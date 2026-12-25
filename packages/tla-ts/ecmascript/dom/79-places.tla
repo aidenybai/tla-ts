@@ -113,6 +113,19 @@ HostSensorKeys ==
     <<"distance", SV("distance")>>, <<"max", SV("max")>>, <<"width", SV("width")>>, <<"height", SV("height")>>>>
 HostPlaceKeys ==
   <<<<"latitude", SV("latitude")>>, <<"longitude", SV("longitude")>>, <<"accuracy", SV("accuracy")>>, <<"altitude", SV("altitude")>>, <<"altitudeAccuracy", SV("altitudeAccuracy")>>, <<"heading", SV("heading")>>, <<"speed", SV("speed")>>>>
+\* A cookie as WebDriver §14 serializes it, which has a SameSite cookie without a known value be Lax.
+HostCookie(s, cookie) ==
+  LET site == IF cookie.site = N("none") THEN SV("None") ELSE IF cookie.site = N("strict") THEN SV("Strict") ELSE SV("Lax")
+      until == IF cookie.expires = Absent THEN <<>> ELSE <<<<SV("expiry"), Num(MathFloor(NumDivide(cookie.expires, NumFromInt(1000))))>>>>
+      Text(bytes) == Str(WebUtf8Decode(bytes))
+  IN WebRecord(s, <<<<SV("name"), Text(cookie.name)>>, <<SV("value"), Text(cookie.value)>>, <<SV("path"), Text(cookie.path)>>, <<SV("domain"), Text(cookie.host)>>,
+                    <<SV("secure"), Bool(cookie.isSecure)>>, <<SV("httpOnly"), Bool(cookie.isHttpOnly)>>>> \o until \o <<<<SV("sameSite"), site>>>>)
+HostCookies(s) ==
+  LET made == WebFold(LAMBDA acc, cookie : LET one == HostCookie(acc.s, cookie) IN [s |-> one.s, v |-> Append(acc.v, one.v)], [s |-> s, v |-> <<>>], WebCookies(s, WebOriginUrl(s))) IN CreateArrayFromList(made.s, made.v)
+HostNamedCookie(s, name) ==
+  LET found == SelectSeq(WebCookies(s, WebOriginUrl(s)), LAMBDA cookie : WebUtf8Decode(cookie.name) = name)
+      one == HostCookie(s, found[1])
+  IN IF found = <<>> THEN Ok(s, Null) ELSE Ok(one.s, one.v)
 HostAct(s, id, key, name, state, data) ==
   LET fields == HostFields(s, data, HostSensorKeys)
       place == HostFields(s, data, HostPlaceKeys)
@@ -121,6 +134,9 @@ HostAct(s, id, key, name, state, data) ==
       source == WebState(s).pressure
       isPress == name = N("cpu")
   IN CASE key = N("permission") -> IF state \notin {N("granted"), N("denied"), N("prompt")} THEN ThrowTypeError(s) ELSE Ok(PermissionSet(s, id, name, state), Undefined)
+       [] key = N("cookies") -> WebInPage(s, id, HostCookies)
+       [] key = N("cookie") -> WebInPage(s, id, LAMBDA t : HostNamedCookie(t, name))
+       [] key = N("dropCookies") -> WebInPage(s, id, LAMBDA t : LET dropped == WebCookies(t, WebOriginUrl(t)) IN Ok(SetWebState(t, [cookies |-> SelectSeq(WebState(t).cookies, LAMBDA cookie : ~\E i \in DOMAIN dropped : dropped[i] = cookie)]), Undefined))
        [] key = N("createSensor") -> SensorMake(s, name, fields)
        [] key = N("updateSensor") -> SensorUpdate(s, name, fields)
        [] key = N("removeSensor") -> SensorDrop(s, name)

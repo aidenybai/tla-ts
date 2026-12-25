@@ -24,9 +24,7 @@
   "EXT_clip_control": {
     "members": 7,
     "implemented": 6,
-    "missing": [
-      "EXT_clip_control.clipControlEXT"
-    ],
+    "missing": ["EXT_clip_control.clipControlEXT"],
     "unreachable": []
   },
   "EXT_color_buffer_half_float": {
@@ -59,17 +57,13 @@
   "EXT_disjoint_timer_query_webgl2": {
     "members": 5,
     "implemented": 4,
-    "missing": [
-      "EXT_disjoint_timer_query_webgl2.queryCounterEXT"
-    ],
+    "missing": ["EXT_disjoint_timer_query_webgl2.queryCounterEXT"],
     "unreachable": []
   },
   "EXT_polygon_offset_clamp": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "EXT_polygon_offset_clamp.polygonOffsetClampEXT"
-    ],
+    "missing": ["EXT_polygon_offset_clamp.polygonOffsetClampEXT"],
     "unreachable": []
   },
   "EXT_sRGB": {
@@ -172,9 +166,7 @@
   "OVR_multiview2": {
     "members": 5,
     "implemented": 4,
-    "missing": [
-      "OVR_multiview2.framebufferTextureMultiviewOVR"
-    ],
+    "missing": ["OVR_multiview2.framebufferTextureMultiviewOVR"],
     "unreachable": []
   },
   "SVG": {
@@ -215,9 +207,7 @@
   "WEBGL_compressed_texture_astc": {
     "members": 29,
     "implemented": 28,
-    "missing": [
-      "WEBGL_compressed_texture_astc.getSupportedProfiles"
-    ],
+    "missing": ["WEBGL_compressed_texture_astc.getSupportedProfiles"],
     "unreachable": []
   },
   "WEBGL_compressed_texture_etc": {
@@ -259,9 +249,7 @@
   "WEBGL_debug_shaders": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "WEBGL_debug_shaders.getTranslatedShaderSource"
-    ],
+    "missing": ["WEBGL_debug_shaders.getTranslatedShaderSource"],
     "unreachable": []
   },
   "WEBGL_depth_texture": {
@@ -273,9 +261,7 @@
   "WEBGL_draw_buffers": {
     "members": 35,
     "implemented": 34,
-    "missing": [
-      "WEBGL_draw_buffers.drawBuffersWEBGL"
-    ],
+    "missing": ["WEBGL_draw_buffers.drawBuffersWEBGL"],
     "unreachable": []
   },
   "WEBGL_draw_instanced_base_vertex_base_instance": {
@@ -290,10 +276,7 @@
   "WEBGL_lose_context": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "WEBGL_lose_context.loseContext",
-      "WEBGL_lose_context.restoreContext"
-    ],
+    "missing": ["WEBGL_lose_context.loseContext", "WEBGL_lose_context.restoreContext"],
     "unreachable": []
   },
   "WEBGL_multi_draw": {
@@ -319,17 +302,13 @@
   "WEBGL_polygon_mode": {
     "members": 5,
     "implemented": 4,
-    "missing": [
-      "WEBGL_polygon_mode.polygonModeWEBGL"
-    ],
+    "missing": ["WEBGL_polygon_mode.polygonModeWEBGL"],
     "unreachable": []
   },
   "WEBGL_provoking_vertex": {
     "members": 4,
     "implemented": 3,
-    "missing": [
-      "WEBGL_provoking_vertex.provokingVertexWEBGL"
-    ],
+    "missing": ["WEBGL_provoking_vertex.provokingVertexWEBGL"],
     "unreachable": []
   },
   "WEBGL_shader_pixel_local_storage": {
@@ -405,10 +384,7 @@
   "anonymous-iframe": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "HTMLIFrameElement.credentialless",
-      "Window.credentialless"
-    ],
+    "missing": ["HTMLIFrameElement.credentialless", "Window.credentialless"],
     "unreachable": []
   },
   "attribution": {
@@ -434,64 +410,32 @@
   },
   "audio-session": {
     "members": 4,
-    "implemented": 1,
-    "missing": [
-      "AudioSession.type",
-      "AudioSession.state",
-      "Navigator.audioSession"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "autofill-event": {
     "members": 3,
     "implemented": 1,
-    "missing": [
-      "AutofillEvent.autofillValues",
-      "AutofillEvent.refill"
-    ],
+    "missing": ["AutofillEvent.autofillValues", "AutofillEvent.refill"],
     "unreachable": []
   },
   "autoplay-detection": {
     "members": 3,
-    "implemented": 0,
-    "missing": [
-      "Navigator.getAutoplayPolicy"
-    ],
+    "implemented": 3,
+    "missing": [],
     "unreachable": []
   },
   "background-fetch": {
     "members": 26,
-    "implemented": 8,
-    "missing": [
-      "ServiceWorkerRegistration.backgroundFetch",
-      "BackgroundFetchManager.fetch",
-      "BackgroundFetchManager.get",
-      "BackgroundFetchManager.getIds",
-      "BackgroundFetchRegistration.id",
-      "BackgroundFetchRegistration.uploadTotal",
-      "BackgroundFetchRegistration.uploaded",
-      "BackgroundFetchRegistration.downloadTotal",
-      "BackgroundFetchRegistration.downloaded",
-      "BackgroundFetchRegistration.result",
-      "BackgroundFetchRegistration.failureReason",
-      "BackgroundFetchRegistration.recordsAvailable",
-      "BackgroundFetchRegistration.abort",
-      "BackgroundFetchRegistration.match",
-      "BackgroundFetchRegistration.matchAll",
-      "BackgroundFetchRecord.request",
-      "BackgroundFetchRecord.responseReady",
-      "BackgroundFetchUpdateUIEvent.updateUI"
-    ],
+    "implemented": 26,
+    "missing": [],
     "unreachable": []
   },
   "background-sync": {
     "members": 7,
-    "implemented": 4,
-    "missing": [
-      "ServiceWorkerRegistration.sync",
-      "SyncManager.register",
-      "SyncManager.getTags"
-    ],
+    "implemented": 7,
+    "missing": [],
     "unreachable": []
   },
   "badging": {
@@ -592,10 +536,7 @@
   "capture-handle-identity": {
     "members": 3,
     "implemented": 1,
-    "missing": [
-      "MediaDevices.setCaptureHandleConfig",
-      "MediaStreamTrack.getCaptureHandle"
-    ],
+    "missing": ["MediaDevices.setCaptureHandleConfig", "MediaStreamTrack.getCaptureHandle"],
     "unreachable": []
   },
   "captured-mouse-events": {
@@ -606,28 +547,14 @@
   },
   "clipboard-apis": {
     "members": 15,
-    "implemented": 4,
-    "missing": [
-      "ClipboardChangeEvent.types",
-      "Navigator.clipboard",
-      "ClipboardItem.constructor",
-      "ClipboardItem.presentationStyle",
-      "ClipboardItem.types",
-      "ClipboardItem.getType",
-      "ClipboardItem.supports",
-      "Clipboard.read",
-      "Clipboard.readText",
-      "Clipboard.write",
-      "Clipboard.writeText"
-    ],
+    "implemented": 15,
+    "missing": [],
     "unreachable": []
   },
   "compat": {
     "members": 3,
     "implemented": 2,
-    "missing": [
-      "Window.orientation"
-    ],
+    "missing": ["Window.orientation"],
     "unreachable": []
   },
   "compression": {
@@ -645,9 +572,7 @@
   "connection-allowlists": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "HTMLIFrameElement.connectionAllowlist"
-    ],
+    "missing": ["HTMLIFrameElement.connectionAllowlist"],
     "unreachable": []
   },
   "console": {
@@ -696,35 +621,20 @@
   },
   "content-index": {
     "members": 7,
-    "implemented": 3,
-    "missing": [
-      "ServiceWorkerRegistration.index",
-      "ContentIndex.add",
-      "ContentIndex.delete",
-      "ContentIndex.getAll"
-    ],
+    "implemented": 7,
+    "missing": [],
     "unreachable": []
   },
   "cookiestore": {
     "members": 22,
-    "implemented": 15,
-    "missing": [
-      "CookieStoreManager.subscribe",
-      "CookieStoreManager.getSubscriptions",
-      "CookieStoreManager.unsubscribe",
-      "ServiceWorkerRegistration.cookies",
-      "ExtendableCookieChangeEvent.changed",
-      "ExtendableCookieChangeEvent.deleted",
-      "ServiceWorkerGlobalScope.cookieStore"
-    ],
+    "implemented": 22,
+    "missing": [],
     "unreachable": []
   },
   "cpu-performance": {
     "members": 1,
-    "implemented": 0,
-    "missing": [
-      "Navigator.cpuPerformance"
-    ],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "crash-reporting": {
@@ -772,9 +682,7 @@
   "csp-embedded-enforcement": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "HTMLIFrameElement.csp"
-    ],
+    "missing": ["HTMLIFrameElement.csp"],
     "unreachable": []
   },
   "css-anchor-position": {
@@ -882,22 +790,14 @@
   },
   "css-highlight-api": {
     "members": 7,
-    "implemented": 2,
-    "missing": [
-      "Highlight.constructor",
-      "Highlight.priority",
-      "Highlight.type",
-      "CSS.highlights",
-      "HighlightRegistry.highlightsFromPoint"
-    ],
+    "implemented": 7,
+    "missing": [],
     "unreachable": []
   },
   "css-images-4": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "CSS.elementSources"
-    ],
+    "missing": ["CSS.elementSources"],
     "unreachable": []
   },
   "css-layout-api": {
@@ -1069,17 +969,13 @@
   "css-shadow": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Element.part"
-    ],
+    "missing": ["Element.part"],
     "unreachable": []
   },
   "css-sizing-4": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Window.requestResize"
-    ],
+    "missing": ["Window.requestResize"],
     "unreachable": []
   },
   "css-transitions-2": {
@@ -1123,10 +1019,7 @@
   "css-viewport": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "Window.viewport",
-      "Viewport.segments"
-    ],
+    "missing": ["Window.viewport", "Viewport.segments"],
     "unreachable": []
   },
   "cssom-view": {
@@ -1144,11 +1037,7 @@
   "datacue": {
     "members": 3,
     "implemented": 0,
-    "missing": [
-      "DataCue.constructor",
-      "DataCue.value",
-      "DataCue.type"
-    ],
+    "missing": ["DataCue.constructor", "DataCue.value", "DataCue.type"],
     "unreachable": []
   },
   "device-attributes": {
@@ -1159,10 +1048,8 @@
   },
   "device-memory": {
     "members": 1,
-    "implemented": 0,
-    "missing": [
-      "NavigatorDeviceMemory.deviceMemory"
-    ],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "device-posture": {
@@ -1248,10 +1135,7 @@
   "element-capture": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "RestrictionTarget.fromElement",
-      "BrowserCaptureMediaStreamTrack.restrictTo"
-    ],
+    "missing": ["RestrictionTarget.fromElement", "BrowserCaptureMediaStreamTrack.restrictTo"],
     "unreachable": []
   },
   "element-timing": {
@@ -1306,26 +1190,8 @@
   },
   "entries-api": {
     "members": 17,
-    "implemented": 0,
-    "missing": [
-      "File.webkitRelativePath",
-      "HTMLInputElement.webkitdirectory",
-      "HTMLInputElement.webkitEntries",
-      "DataTransferItem.webkitGetAsEntry",
-      "FileSystemEntry.isFile",
-      "FileSystemEntry.isDirectory",
-      "FileSystemEntry.name",
-      "FileSystemEntry.fullPath",
-      "FileSystemEntry.filesystem",
-      "FileSystemEntry.getParent",
-      "FileSystemDirectoryEntry.createReader",
-      "FileSystemDirectoryEntry.getFile",
-      "FileSystemDirectoryEntry.getDirectory",
-      "FileSystemDirectoryReader.readEntries",
-      "FileSystemFileEntry.file",
-      "FileSystem.name",
-      "FileSystem.root"
-    ],
+    "implemented": 17,
+    "missing": [],
     "unreachable": []
   },
   "event-timing": {
@@ -1510,17 +1376,13 @@
   "get-installed-related-apps": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Navigator.getInstalledRelatedApps"
-    ],
+    "missing": ["Navigator.getInstalledRelatedApps"],
     "unreachable": []
   },
   "gpc": {
     "members": 1,
-    "implemented": 0,
-    "missing": [
-      "GlobalPrivacyControl.globalPrivacyControl"
-    ],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "gyroscope": {
@@ -1570,23 +1432,18 @@
   "hr-time": {
     "members": 6,
     "implemented": 4,
-    "missing": [
-      "WorkletPerformance.now",
-      "AudioWorkletGlobalScope.performance"
-    ],
+    "missing": ["WorkletPerformance.now", "AudioWorkletGlobalScope.performance"],
     "unreachable": []
   },
   "html-media-capture": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "HTMLInputElement.capture"
-    ],
+    "missing": ["HTMLInputElement.capture"],
     "unreachable": []
   },
   "html": {
     "members": 1476,
-    "implemented": 1437,
+    "implemented": 1443,
     "missing": [
       "HTMLAllCollection.length",
       "HTMLAllCollection.getter",
@@ -1598,12 +1455,6 @@
       "Document.queryCommandState",
       "Document.queryCommandSupported",
       "Document.queryCommandValue",
-      "HTMLEmbedElement.getSVGDocument",
-      "HTMLObjectElement.contentDocument",
-      "HTMLObjectElement.contentWindow",
-      "HTMLObjectElement.getSVGDocument",
-      "HTMLInputElement.height",
-      "HTMLInputElement.width",
       "Window.getter",
       "NotRestoredReasonDetails.reason",
       "NotRestoredReasons.src",
@@ -1662,12 +1513,8 @@
   },
   "input-device-capabilities": {
     "members": 4,
-    "implemented": 1,
-    "missing": [
-      "InputDeviceCapabilities.constructor",
-      "InputDeviceCapabilities.firesTouchEvents",
-      "InputDeviceCapabilities.pointerMovementScrolls"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "input-events": {
@@ -1694,11 +1541,8 @@
   },
   "is-input-pending": {
     "members": 2,
-    "implemented": 0,
-    "missing": [
-      "Scheduling.isInputPending",
-      "Navigator.scheduling"
-    ],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "js-self-profiling": {
@@ -1765,18 +1609,13 @@
   "local-network-access": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Request.targetAddressSpace"
-    ],
+    "missing": ["Request.targetAddressSpace"],
     "unreachable": []
   },
   "login-status": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "NavigatorLogin.setStatus",
-      "Navigator.login"
-    ],
+    "missing": ["NavigatorLogin.setStatus", "Navigator.login"],
     "unreachable": []
   },
   "long-animation-frames": {
@@ -1836,40 +1675,25 @@
   "manifest-incubations": {
     "members": 4,
     "implemented": 3,
-    "missing": [
-      "BeforeInstallPromptEvent.prompt"
-    ],
+    "missing": ["BeforeInstallPromptEvent.prompt"],
     "unreachable": []
   },
   "mathml-core": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "MathMLAnchorElement.href"
-    ],
+    "missing": ["MathMLAnchorElement.href"],
     "unreachable": []
   },
   "media-capabilities": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "Navigator.mediaCapabilities",
-      "WorkerNavigator.mediaCapabilities",
-      "MediaCapabilities.decodingInfo",
-      "MediaCapabilities.encodingInfo"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "media-playback-quality": {
     "members": 5,
-    "implemented": 0,
-    "missing": [
-      "HTMLVideoElement.getVideoPlaybackQuality",
-      "VideoPlaybackQuality.creationTime",
-      "VideoPlaybackQuality.droppedVideoFrames",
-      "VideoPlaybackQuality.totalVideoFrames",
-      "VideoPlaybackQuality.corruptedVideoFrames"
-    ],
+    "implemented": 5,
+    "missing": [],
     "unreachable": []
   },
   "media-source": {
@@ -2050,9 +1874,7 @@
   "mediacapture-viewport": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "MediaDevices.getViewportMedia"
-    ],
+    "missing": ["MediaDevices.getViewportMedia"],
     "unreachable": []
   },
   "mediaqueries-5": {
@@ -2077,26 +1899,8 @@
   },
   "mediasession": {
     "members": 17,
-    "implemented": 0,
-    "missing": [
-      "Navigator.mediaSession",
-      "MediaSession.metadata",
-      "MediaSession.playbackState",
-      "MediaSession.setActionHandler",
-      "MediaSession.setPositionState",
-      "MediaSession.setMicrophoneActive",
-      "MediaSession.setCameraActive",
-      "MediaSession.setScreenshareActive",
-      "MediaMetadata.constructor",
-      "MediaMetadata.title",
-      "MediaMetadata.artist",
-      "MediaMetadata.album",
-      "MediaMetadata.artwork",
-      "MediaMetadata.chapterInfo",
-      "ChapterInformation.title",
-      "ChapterInformation.startTime",
-      "ChapterInformation.artwork"
-    ],
+    "implemented": 17,
+    "missing": [],
     "unreachable": []
   },
   "mediastream-recording": {
@@ -2137,9 +1941,7 @@
   "mst-content-hint": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "MediaStreamTrack.contentHint"
-    ],
+    "missing": ["MediaStreamTrack.contentHint"],
     "unreachable": []
   },
   "navigation-timing": {
@@ -2156,31 +1958,8 @@
   },
   "notifications": {
     "members": 31,
-    "implemented": 9,
-    "missing": [
-      "Notification.constructor",
-      "Notification.permission",
-      "Notification.requestPermission",
-      "Notification.maxActions",
-      "Notification.title",
-      "Notification.dir",
-      "Notification.lang",
-      "Notification.body",
-      "Notification.navigate",
-      "Notification.tag",
-      "Notification.image",
-      "Notification.icon",
-      "Notification.badge",
-      "Notification.timestamp",
-      "Notification.renotify",
-      "Notification.silent",
-      "Notification.requireInteraction",
-      "Notification.data",
-      "Notification.actions",
-      "Notification.close",
-      "ServiceWorkerRegistration.showNotification",
-      "ServiceWorkerRegistration.getNotifications"
-    ],
+    "implemented": 31,
+    "missing": [],
     "unreachable": []
   },
   "observable": {
@@ -2203,11 +1982,8 @@
   },
   "page-lifecycle": {
     "members": 4,
-    "implemented": 2,
-    "missing": [
-      "Document.wasDiscarded",
-      "Client.lifecycleState"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "paint-timing": {
@@ -2245,9 +2021,7 @@
   "performance-measure-memory": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Performance.measureUserAgentSpecificMemory"
-    ],
+    "missing": ["Performance.measureUserAgentSpecificMemory"],
     "unreachable": []
   },
   "performance-timeline": {
@@ -2258,13 +2032,8 @@
   },
   "periodic-background-sync": {
     "members": 7,
-    "implemented": 3,
-    "missing": [
-      "ServiceWorkerRegistration.periodicSync",
-      "PeriodicSyncManager.register",
-      "PeriodicSyncManager.getTags",
-      "PeriodicSyncManager.unregister"
-    ],
+    "implemented": 7,
+    "missing": [],
     "unreachable": []
   },
   "permissions-policy": {
@@ -2293,26 +2062,14 @@
   },
   "picture-in-picture": {
     "members": 12,
-    "implemented": 5,
-    "missing": [
-      "HTMLVideoElement.requestPictureInPicture",
-      "HTMLVideoElement.disablePictureInPicture",
-      "Document.pictureInPictureEnabled",
-      "Document.exitPictureInPicture",
-      "DocumentOrShadowRoot.pictureInPictureElement",
-      "PictureInPictureWindow.width",
-      "PictureInPictureWindow.height"
-    ],
+    "implemented": 12,
+    "missing": [],
     "unreachable": []
   },
   "pointer-animations": {
     "members": 3,
     "implemented": 0,
-    "missing": [
-      "PointerTimeline.constructor",
-      "PointerTimeline.source",
-      "PointerTimeline.axis"
-    ],
+    "missing": ["PointerTimeline.constructor", "PointerTimeline.source", "PointerTimeline.axis"],
     "unreachable": []
   },
   "pointerevents": {
@@ -2343,11 +2100,8 @@
   },
   "prerendering-revamped": {
     "members": 3,
-    "implemented": 1,
-    "missing": [
-      "Document.prerendering",
-      "PerformanceNavigationTiming.activationStart"
-    ],
+    "implemented": 3,
+    "missing": [],
     "unreachable": []
   },
   "presentation-api": {
@@ -2372,9 +2126,7 @@
   "private-click-measurement": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "HTMLAnchorElement.attributionSourceId"
-    ],
+    "missing": ["HTMLAnchorElement.attributionSourceId"],
     "unreachable": []
   },
   "prompt-api": {
@@ -2438,28 +2190,8 @@
   },
   "push-api": {
     "members": 26,
-    "implemented": 7,
-    "missing": [
-      "PushManagerAttribute.pushManager",
-      "PushManager.supportedContentEncodings",
-      "PushManager.subscribe",
-      "PushManager.getSubscription",
-      "PushManager.permissionState",
-      "PushSubscriptionOptions.userVisibleOnly",
-      "PushSubscriptionOptions.applicationServerKey",
-      "PushSubscription.endpoint",
-      "PushSubscription.expirationTime",
-      "PushSubscription.options",
-      "PushSubscription.getKey",
-      "PushSubscription.unsubscribe",
-      "PushSubscription.toJSON",
-      "PushMessageData.arrayBuffer",
-      "PushMessageData.blob",
-      "PushMessageData.bytes",
-      "PushMessageData.json",
-      "PushMessageData.text",
-      "PushEvent.data"
-    ],
+    "implemented": 26,
+    "missing": [],
     "unreachable": []
   },
   "raw-camera-access": {
@@ -2488,15 +2220,8 @@
   },
   "remote-playback": {
     "members": 9,
-    "implemented": 3,
-    "missing": [
-      "RemotePlayback.watchAvailability",
-      "RemotePlayback.cancelWatchAvailability",
-      "RemotePlayback.state",
-      "RemotePlayback.prompt",
-      "HTMLMediaElement.remote",
-      "HTMLMediaElement.disableRemotePlayback"
-    ],
+    "implemented": 9,
+    "missing": [],
     "unreachable": []
   },
   "reporting": {
@@ -2585,9 +2310,7 @@
   "scroll-to-text-fragment": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Document.fragmentDirective"
-    ],
+    "missing": ["Document.fragmentDirective"],
     "unreachable": []
   },
   "secure-payment-confirmation": {
@@ -2601,11 +2324,8 @@
   },
   "selection-api": {
     "members": 29,
-    "implemented": 27,
-    "missing": [
-      "Selection.getComposedRanges",
-      "Selection.modify"
-    ],
+    "implemented": 29,
+    "missing": [],
     "unreachable": []
   },
   "serial": {
@@ -2724,10 +2444,7 @@
   "storage-access": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "Document.hasStorageAccess",
-      "Document.requestStorageAccess"
-    ],
+    "missing": ["Document.hasStorageAccess", "Document.requestStorageAccess"],
     "unreachable": []
   },
   "storage-buckets": {
@@ -2834,15 +2551,8 @@
   },
   "ua-client-hints": {
     "members": 6,
-    "implemented": 0,
-    "missing": [
-      "NavigatorUAData.brands",
-      "NavigatorUAData.mobile",
-      "NavigatorUAData.platform",
-      "NavigatorUAData.getHighEntropyValues",
-      "NavigatorUAData.toJSON",
-      "NavigatorUA.userAgentData"
-    ],
+    "implemented": 6,
+    "missing": [],
     "unreachable": []
   },
   "uievents": {
@@ -2937,11 +2647,8 @@
   },
   "video-rvfc": {
     "members": 2,
-    "implemented": 0,
-    "missing": [
-      "HTMLVideoElement.requestVideoFrameCallback",
-      "HTMLVideoElement.cancelVideoFrameCallback"
-    ],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "virtual-keyboard": {
@@ -2953,9 +2660,7 @@
   "wai-aria": {
     "members": 53,
     "implemented": 52,
-    "missing": [
-      "ARIANotifyMixin.ariaNotify"
-    ],
+    "missing": ["ARIANotifyMixin.ariaNotify"],
     "unreachable": []
   },
   "wasm-js-api": {
@@ -3050,9 +2755,7 @@
   "web-otp": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "OTPCredential.code"
-    ],
+    "missing": ["OTPCredential.code"],
     "unreachable": []
   },
   "web-share": {
@@ -3409,9 +3112,7 @@
   "webdriver": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "NavigatorAutomationInformation.webdriver"
-    ],
+    "missing": ["NavigatorAutomationInformation.webdriver"],
     "unreachable": []
   },
   "webgl1": {
@@ -4105,9 +3806,7 @@
   "webrtc-priority": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "RTCDataChannel.priority"
-    ],
+    "missing": ["RTCDataChannel.priority"],
     "unreachable": []
   },
   "webrtc": {
@@ -4337,17 +4036,13 @@
   "webxr-dom-overlays": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "XRSession.domOverlayState"
-    ],
+    "missing": ["XRSession.domOverlayState"],
     "unreachable": []
   },
   "webxr-gamepads-module": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "XRInputSource.gamepad"
-    ],
+    "missing": ["XRInputSource.gamepad"],
     "unreachable": []
   },
   "webxr-hand-input": {

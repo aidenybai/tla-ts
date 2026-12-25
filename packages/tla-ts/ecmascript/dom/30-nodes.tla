@@ -204,23 +204,18 @@ WebInsertEach(s, nodes, parent, child, doc) ==
 \* The insertion and post-connection steps of nodes that enter a document.
 WebFramers == {N("iframe"), N("frame")}
 WebLoaders == {N("object"), N("embed")}
-WebLoadAttributes == {N("src"), N("data")}
-WebIsLoading(s, node) ==
-  /\ WebIsHtml(s, node, WebLoaders)
-  /\ WebPageOfNode(s, node) # 0
-  /\ LET slots == O(s, node).slots IN
-     \E i \in DOMAIN slots.attrs : slots.attrs[i].ns = Null /\ slots.attrs[i].local \in WebLoadAttributes
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
-  ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
   ELSE IF WebIs(s, Head(nodes), "ProcessingInstruction") THEN WebConnect(SheetInstruct(s, Head(nodes)), Tail(nodes))
   ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
   ELSE IF CspIsHiding(s, Head(nodes)) THEN WebConnect(CspHide(s, Head(nodes)), nodes)
-  ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnect(CspMeta(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnect(RefreshMeta(NetMetaSeen(CspMeta(s, Head(nodes)), Head(nodes)), Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnect(CspBaseSeen(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), WebLoaders) THEN WebConnect(EmbedQueue(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
   ELSE IF ImageIs(s, Head(nodes)) THEN WebConnect(ImageConnected(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIs(s, Head(nodes), "SVGUseElement") THEN WebConnect(OuterChanged(s, Head(nodes)), Tail(nodes))
   ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, Head(nodes), {N("option"), N("selectedcontent")}) THEN WebConnect(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))
@@ -380,12 +375,14 @@ WebClone(s, node, doc, isDeep, parent, fallback) ==
       below == IF WebIs(s, node, "Element") /\ WebIsKept(s, node) THEN Null ELSE fallback
       started == IF ~isDeep \/ ~WebIsHtml(s, node, {N("template")}) THEN copy.s ELSE
                  LET content == O(copy.s, copy.v).slots.content
-                 IN WebCloneEach(copy.s, WebChildren(s, O(s, node).slots.content), O(copy.s, content).slots.doc, content, Null)
+                     whole == WebCloneEach(SetWebState(copy.s, [isMirroring |-> FALSE]), WebChildren(s, O(s, node).slots.content), O(copy.s, content).slots.doc, content, Null)
+                 IN SetWebState(whole, [isMirroring |-> WebState(s).isMirroring])
       s1 == IF parent = Null THEN started ELSE WebInsert(started, copy.v, parent, Null)
       s2 == IF isDeep THEN WebCloneEach(s1, WebChildren(s1, node), IF WebIs(s1, node, "Document") THEN copy.v ELSE doc, copy.v, below) ELSE s1
   IN [s |-> IF WebState(s2).hasShadows THEN WebCloneShadow(s2, node, copy.v, doc) ELSE s2, v |-> copy.v]
 WebCloneEach(s, nodes, doc, parent, fallback) ==
-  IF nodes = <<>> THEN s ELSE WebCloneEach(WebClone(s, Head(nodes), doc, TRUE, parent, fallback).s, Tail(nodes), doc, parent, fallback)
+  LET isLeft == WebState(s).isMirroring /\ WebIsUnmirrored(s, Head(nodes))
+  IN IF nodes = <<>> THEN s ELSE WebCloneEach(IF isLeft THEN s ELSE WebClone(s, Head(nodes), doc, TRUE, parent, fallback).s, Tail(nodes), doc, parent, fallback)
 Node_cloneNode(s, this, a) ==
   IF WebIsShadowRoot(s, this) THEN WebThrow(s, "NotSupportedError") ELSE LET copy == WebClone(s, this, O(s, this).slots.doc, a[1] = True, Null, Null) IN Ok(copy.s, copy.v)
 

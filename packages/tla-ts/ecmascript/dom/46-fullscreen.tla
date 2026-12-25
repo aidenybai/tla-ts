@@ -6,7 +6,7 @@ FullIsFit(s, element) == WebIsConnected(s, element) /\ FullMay(s, O(s, element).
 FullNote(s, doc, type, element) == SetSlots(s, doc, [fullEvents |-> LET kept == WebSlotOr(s, doc, "fullEvents", <<>>) IN IF <<type, element>> \in Range(kept) THEN kept ELSE Append(kept, <<type, element>>)])
 FullEnter(s, element, isAsked) ==
   LET doc == O(s, element).slots.doc
-      hidden == WebHideUntil(s, doc, WebPopoverAbove(s, element, Null), FALSE, TRUE)
+      hidden == WebHideUntil(PipLeave(s, element), doc, WebPopoverAbove(s, element, Null), FALSE, TRUE)
       flagged == SetSlots(hidden, element, [isFullscreen |-> TRUE, isFrameFull |-> isAsked /\ WebIsHtml(s, element, {N("iframe")})])
   IN FullNote(WebEnterTop(flagged, element), doc, N("fullscreenchange"), element)
 FullLeave(s, element) == SetSlots(WebLeaveTop(s, element), element, [isFullscreen |-> FALSE, isFrameFull |-> FALSE, isKeyLocked |-> FALSE])
