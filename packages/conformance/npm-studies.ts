@@ -334015,4 +334015,111 @@ rmSync(base, { recursive: true, force: true })
            );
 `,
   },
+  {
+    name: "fractional-indexing",
+    version: "4.0.0",
+    slug: "fractional-indexing-reversed-bounds",
+    file: "src/index.js",
+    line: 583,
+    project: "fractional-indexing",
+    finder: "dibas-np",
+    title: "fractional-indexing returned keys in descending order for reversed bounds",
+    summary:
+      '`generateNKeysBetween("a2", "a1", 2)` returned `["a1l", "a1V"]`, which is descending. The function documents that it returns distinct keys in sorted order.',
+    example:
+      'An app moves two items between their neighbors and passes the upper neighbor first. `generateNKeysBetween("a2", "a1", 2)` returns `["a1l", "a1V"]`. The app assigns the keys in array order, so the two items swap places when it sorts by key. No error is thrown.',
+    cause:
+      "Version 3.3.0 let callers pass the bounds in either order. `generateKeyBetween` swaps reversed bounds, but `generateNKeysBetween` passed them on in the original order. It put the keys between the upper bound and the middle key first. Version 3.2.0 threw `a2 >= a1` for the same call. The patch swaps reversed bounds before it generates the keys on each side of the middle key.",
+    action: `insert("a2", "a1", 2)`,
+    observation: "keys",
+    actual: ["a1l", "a1V"],
+    expected: ["a1G", "a1V"],
+    invariant: "keysAreSortedBetweenBounds",
+    property:
+      "`insert` asks for up to three keys between two bounds, in either order or with an open end. It skips equal bounds, which have no key between them. `keysAreSortedBetweenBounds` requires the requested number of keys, in ascending order, strictly between the lower and the upper bound.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ start = Null
+/\ end = Null
+/\ count = 0
+/\ keys = <<>>
+
+State 2: <insert("a2","a1",2)>
+/\ start = "a2"
+/\ end = "a1"
+/\ count = 2
+/\ keys = <<"a1l", "a1V">>`,
+    states: 187,
+    model: `import { generateNKeysBetween } from "./package/src/index.js";
+
+type Bound = "Zz" | "a0" | "a0V" | "a1" | "a2" | null;
+
+let start: Bound = null;
+let end: Bound = null;
+let count = 0;
+let keys: string[] = [];
+
+export const insert = (first: Bound, second: Bound, total: 0 | 1 | 2 | 3) => {
+  if (first !== null && first === second) return;
+  keys = generateNKeysBetween(first, second, total);
+  start = first;
+  end = second;
+  count = total;
+};
+
+export const keysAreSortedBetweenBounds = () => {
+  const isReversed = start !== null && end !== null && start > end;
+  const low = isReversed ? end : start;
+  const high = isReversed ? start : end;
+  return (
+    keys.length === count &&
+    keys.every(
+      (key, index) =>
+        (low === null || low < key) &&
+        (high === null || key < high) &&
+        (index === 0 || keys[index - 1] < key),
+    )
+  );
+};
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index ef2e8f4..20b1f28 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -579,6 +579,13 @@ export function generateNKeysBetween(
+   }
+   const mid = Math.floor(n / 2);
+   const c = generateKeyBetween(a, b, digits, intDigits);
++  // generateKeyBetween accepts its bounds in either order.  swap them here too,
++  // so that the keys on each side of \`c\` come out in ascending order.
++  if (a > b) {
++    const temp = a;
++    a = b;
++    b = temp;
++  }
+   return [
+     ...generateNKeysBetween(a, c, mid, digits, intDigits),
+     c,
+diff --git a/src/test.js b/src/test.js
+index 8dee36b..501f971 100644
+--- a/src/test.js
++++ b/src/test.js
+@@ -107,6 +107,16 @@ testN(
+   "501 502 503 5035 504 505 506 507 508 509 51 511 512 513 514 515 516 517 518 519"
+ );
+ 
++// The bounds may be passed in either order; the keys are still ascending.
++testN("52", "50", 2, "505 51");
++testN("52", "50", 3, "505 51 515");
++testN(
++  "52",
++  "50",
++  20,
++  "501 502 503 5035 504 505 506 507 508 509 51 511 512 513 514 515 516 517 518 519"
++);
++
+ /**
+  * @param {string | null} a
+  * @param {string | null} b
+`,
+  },
 ];
