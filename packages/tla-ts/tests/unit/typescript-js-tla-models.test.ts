@@ -10676,7 +10676,7 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       const explored = await exploreInNode(`${BODY}\nexport { isShort, add, drop };`, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(`${BODY}\n${exported}`, "spec.ts", "native");
-      expect(result.code.match(/ApplyTo\(NativeStep\d+/g)).toHaveLength(2);
+      expect(result.code?.match(/ApplyTo\(NativeStep\d+/g)).toHaveLength(2);
       expectCounts(result).toEqual([
         explored.status,
         explored.distinctStates,
