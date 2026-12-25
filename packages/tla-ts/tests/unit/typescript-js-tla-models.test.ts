@@ -8983,14 +8983,16 @@ export const isOpen = () => !isDone;
     });
 
     it("reads the collection where compiling moves the function", async () => {
-      const result = await checkModel(`
-        enum Status { Open, Done }
-        interface Task { status: Status }
-        const list: Task[] = [{ status: Status.Open }];
-        export const finish = (task: Task) => { if (list.includes(task)) task.status = Status.Done; };
-        export const isOpen = () => list.every((task) => task.status === Status.Open);
-      `);
-      expect([result.status, result.name]).toEqual(["invariant-violation", "isOpen"]);
+      const result = await checkModel(
+        `
+        interface Item { count: number }
+        const list: Item[] = [{ count: 0 }];
+        export const step = (item: Item) => { if (list.includes(item)) item.count = 1; };
+        export const isHeld = () => list.every((item) => item.count === 0);
+      `,
+        "spec.tsx",
+      );
+      expect([result.status, result.name]).toEqual(["invariant-violation", "isHeld"]);
     });
 
     it("tries every pair of elements where it tests two parameters", async () => {
