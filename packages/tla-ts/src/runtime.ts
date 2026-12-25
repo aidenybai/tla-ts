@@ -52,8 +52,8 @@ export interface CheckerRuntime {
   files: FileSystem;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;
+  print: (text: string) => void;
   printed: number;
-  onEffect: () => void;
   warn: (code: number, text: string) => void;
   hasWarned: boolean;
   isWarningEnabled: boolean;
@@ -212,8 +212,8 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     },
     readLine: undefined,
     printPrompt: () => {},
+    print: () => {},
     printed: 0,
-    onEffect: () => {},
     warn: () => {},
     hasWarned: false,
     isWarningEnabled: true,

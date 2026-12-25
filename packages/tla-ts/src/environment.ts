@@ -1659,14 +1659,14 @@ export const createEnvironment = (
       }
     };
   }
+  runtime.print = options.print;
   const print = (text: string) => {
-    runtime.onEffect();
+    runtime.print(text);
     runtime.printed++;
-    options.print(text);
   };
   runtime.printPrompt =
     options.printPrompt ??
-    ((text, code) => options.print(formatPrompt(runtime.isTool, text, code)));
+    ((text, code) => runtime.print(formatPrompt(runtime.isTool, text, code)));
   runtime.properties = new Map(options.systemProperties);
   const linkedModules = new Map<string, LinkedModule>();
   const checkedModules = new Map<string, LinkedModule>();
