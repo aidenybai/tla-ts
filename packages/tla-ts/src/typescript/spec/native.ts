@@ -3282,30 +3282,19 @@ export const getNativeFunctions = (
     for (let node = change; !isContained(declaration, node); node = node.parent) {
       if (isFunctionLike(node) || isIterationStatement(node, false)) return false;
     }
-    const names = new Set(getBoundNames(declaration.name));
+    const names = getBoundNames(declaration.name);
     const isShadowed = (name: string, node: ts.Node): boolean =>
       !isContained(declaration, node) &&
       ((isFunctionLike(node) &&
         node.parameters.some((parameter) => getBoundNames(parameter.name).includes(name))) ||
         isShadowed(name, node.parent));
-    const isUsing = (node: ts.Node): boolean =>
+    const isRead = (node: ts.Node): boolean =>
       (isIdentifier(node) &&
-        names.has(node.text) &&
+        node.pos >= change.end &&
+        names.includes(node.text) &&
         !isNameOnly(node) &&
         !isShadowed(node.text, node.parent)) ||
-      (forEachChild(node, isUsing) ?? false);
-    const isRead = (node: ts.Node): boolean => {
-      if (isIdentifier(node)) return node.pos >= change.end && isUsing(node);
-      if (isFunctionLike(node) && !isContained(declaration, node)) {
-        const isRunBefore = node.pos >= declaration.pos && node.end <= change.pos;
-        return (!isRunBefore || isFunctionDeclaration(node)) && isUsing(node);
-      }
-      if (forEachChild(node, isRead) === true) return true;
-      if (isVariableDeclaration(node) && node.initializer && isUsing(node.initializer)) {
-        for (const name of getBoundNames(node.name)) names.add(name);
-      }
-      return false;
-    };
+      (forEachChild(node, isRead) ?? false);
     return !isRead(body);
   };
 
