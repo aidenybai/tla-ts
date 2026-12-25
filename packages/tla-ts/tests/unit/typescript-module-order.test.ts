@@ -474,7 +474,12 @@ describe("reuse immutable per-module compilation units soundly", () => {
         preparedModules: compiled.preparedModules,
         isSanyAccepted: true,
         print: () => {},
-        files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+        files: {
+          readFile: undefined,
+          writeFile: undefined,
+          appendFile: undefined,
+          makeDirectory: undefined,
+        },
       });
       return Array.from(linked.environment.facts.rows);
     };
