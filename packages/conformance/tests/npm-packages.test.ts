@@ -29,6 +29,7 @@ afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
 
 describe.concurrent("npm packages", () => {
   it.each([
+    ["ajv-cart.ts", 4],
     ["date-fns-months.ts", 10],
     ["decimal-total.ts", 11],
     ["eventemitter3-once.ts", 6],
@@ -54,6 +55,7 @@ describe.concurrent("npm packages", () => {
   });
 
   it.each([
+    ["ajv-empty-cart.ts", ["order(0)"], "isSomethingOrdered"],
     ["date-fns-round-trip.ts", ["setDay(31)"], "doesSubtractingUndoAdding"],
     ["lodash-union-objects.ts", ["addUser(1)", "addUser(1)"], "isEveryUserUnique"],
     ["lru-cache-eviction.ts", ['save("blog")'], "isHomeKept"],
