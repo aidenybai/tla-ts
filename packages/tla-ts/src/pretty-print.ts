@@ -285,8 +285,9 @@ const hasUnparsedUnderscore = (text: string) => {
 
 // Deviation from TLC: tlc2.pprint's Parse and Format recurse once per nesting level, so TLC at its default stack can overflow printing a value about 1,700 levels deep, at a depth its JIT decides, and drops the rest of the trace.
 export const prettyPrint = (text: string) => {
-  if (hasUnparsedUnderscore(text)) return text;
-  const tree = text.length === 0 ? undefined : parsePrinted(text);
+  const isOneLine = text.length <= WIDTH && !isWhitespace(text[0]);
+  if (isOneLine || hasUnparsedUnderscore(text)) return text;
+  const tree = parsePrinted(text);
   if (!tree || tree.last < text.length - 1) return text;
 
   const getText = (node: PrintedNode) => text.slice(node.first, node.last + 1);

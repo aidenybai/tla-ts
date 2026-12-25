@@ -1443,8 +1443,13 @@ describe("line breaking matches TLC's pretty printer", () => {
     expect((await checkPrinting(`ASSUME PrintT(${expression})`)).printed).toEqual([text]);
   });
 
-  it("leaves a value as it is without parsing it when a name after its strings has an underscore, where TLC's parser fails", async () => {
-    const text = `<<${'[a |-> "s_t", b |-> <<"u">>], '.repeat(1000)}[c_d |-> 1]>>`;
+  it.each([
+    ["a value that fits on one line", '[a |-> "s_t", b |-> <<"u">>]'],
+    [
+      "a value with an underscore in a name, where TLC's parser fails",
+      `<<${'[a |-> "s_t", b |-> <<"u">>], '.repeat(1000)}[c_d |-> 1]>>`,
+    ],
+  ])("prints %s as it is without parsing it", async (_kind, text) => {
     const session = new Session();
     session.connect();
     await session.post("Profiler.enable");
