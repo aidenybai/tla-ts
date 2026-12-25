@@ -3727,6 +3727,11 @@ export const isEqualLikeTlc = (left: Value, right: Value) =>
     ? left === right
     : computeLikeTlcOnFailure(valuesEqual, equalsLikeTlc, left, right, isFailingLikeTlc);
 
+export const isChargedEqual = (charges: ChargeTable, left: Value, right: Value) =>
+  charges.hasHashedSet && (hasLazyPart(left) || hasLazyPart(right))
+    ? equalsLikeTlc(left, right)
+    : isEqualLikeTlc(left, right);
+
 export const isReceiverEqual = (left: Value, right: Value) => {
   const sets = setTrace.sets;
   if (sets === undefined) return isEqualLikeTlc(left, right);
@@ -6240,6 +6245,7 @@ export interface ChargeTable {
   ) => SetValue;
   chargeIsEmpty: (set: Value) => void;
   isFinite: (set: Value) => boolean;
+  hasHashedSet: boolean;
 }
 
 interface PlainStream {
@@ -9645,6 +9651,8 @@ export const getValueHash = (value: Value): number => {
   }
   if (value.kind === "Interval") return getIntervalHash(value);
   if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
+  const charges = getSetCharges(value);
+  if (charges) charges.hasHashedSet = true;
   return getValueHash(convertAndCacheSet(value));
 };
 
