@@ -1724,8 +1724,11 @@ const getImportingProject = (path: string, text: string, system: ProgramSystem) 
   return getProject(path, system);
 };
 
+export const getCompilingProject = (path: string, text: string, system: ProgramSystem) =>
+  getProject(path, system) ?? getImportingProject(path, text, system);
+
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
-  const options = (getProject(path, system) ?? getImportingProject(path, text, system))?.options;
+  const options = getCompilingProject(path, text, system)?.options;
   if (options === undefined) return text;
   const format = getDeclaredFormat(system, system.resolvePath(path));
   const isElidable =
