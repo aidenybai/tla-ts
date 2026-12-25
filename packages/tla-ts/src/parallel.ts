@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import { isAcceptedCompiledSpec, isProgramReplaced } from "./compile";
+import { isAcceptedCompiledSpec, isProgramReplaced, recompileStoppedSpec } from "./compile";
 import {
   checkSequentially,
   type Clock,
@@ -264,7 +264,21 @@ export const checkWithClock = async (
             },
         hostKeys,
       );
-      if (hostKeys.length === 0) return result;
+      if (hostKeys.length === 0) {
+        const stopMessage = result.failure?.message ?? result.violation?.message;
+        const recompiled =
+          stopMessage === undefined || attemptOptions.preparedModules === undefined
+            ? undefined
+            : recompileStoppedSpec(
+                attemptOptions.preparedModules,
+                attemptOptions.source,
+                attemptOptions.config,
+                stopMessage,
+              );
+        return recompiled === undefined
+          ? result
+          : checkLearning({ ...attemptOptions, ...recompiled });
+      }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
         return checkLearning({ ...attemptOptions, ...(await learnKeys([...hostKeys, error.key])) });

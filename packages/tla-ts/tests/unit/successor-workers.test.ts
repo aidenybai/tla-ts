@@ -84,6 +84,7 @@ import { DIST_CLI } from "./cli-harness";
 import { runStepsInNode } from "./node-steps";
 import { TlaWithheldValueError } from "../../src/errors";
 import {
+  applyFunction,
   CanonicalPage,
   createModelValue,
   createRecord,
@@ -470,15 +471,34 @@ describe("a worker's states", () => {
     expect([read.length, decoded < made * 1.25]).toEqual([values.length, true]);
   });
 
-  it("leave to the search a value that the worker can't write as it is", () => {
+  it("hold a lazy function whose body has effects as the values it already computed", () => {
     const observed: LazyFunctionValue = {
       kind: "LazyFunction",
       domain: createSet([1]),
       apply: () => 0,
       isApplicationObserved: true,
-      enumerated: createTuple([0]),
+      enumerated: createTuple([5]),
     };
-    expect(getRoundTrip([[1, observed]]).isEncoded).toBe(false);
+    const read = getRoundTrip([[observed]]);
+    expect([read.isEncoded, applyFunction(read.states[0][0], 1)]).toEqual([true, 5]);
+  });
+
+  it("leave to the search a value that the worker can't write as it is", () => {
+    const pending: LazyFunctionValue = {
+      kind: "LazyFunction",
+      domain: createSet([1]),
+      apply: () => 0,
+      isApplicationObserved: true,
+    };
+    const counted = {
+      ...pending,
+      enumerated: createTuple([0]),
+      costModel: undefined,
+    };
+    expect([pending, counted].map((value) => getRoundTrip([[1, value]]).isEncoded)).toEqual([
+      false,
+      false,
+    ]);
   });
 });
 
@@ -904,7 +924,7 @@ describe("a worker's program", () => {
   it("sends the startup values that Next and every operator can read, and withholds the others", async () => {
     const expanded = await expandOnWorkerValues(getWorkerReach);
     expect([expanded.withheld, expanded.read()]).toEqual([
-      ["ModelStartState", "InitialSet", "LEmptyObject"],
+      ["ModelStartState", "InitialSet"],
       expanded.expected,
     ]);
   });

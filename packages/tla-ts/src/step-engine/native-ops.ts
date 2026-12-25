@@ -38,6 +38,7 @@ import {
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
+import { joinLimbs, splitLimbs } from "./limbs";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
   createField,
@@ -441,15 +442,20 @@ const isBigInt = (value: NativeValue): value is Value =>
   "kind" in value &&
   getField(value, FIELDS.type) === "bigint";
 
-const getBigInt = (value: Value) => {
-  const bigint = getFieldOf(value, FIELDS.value);
-  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
-  let magnitude = 0n;
-  for (let index = limbs.length - 1; index >= 0; index--) {
-    magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
-  }
+const rawBigIntFromTla = (bigint: Value): bigint => {
+  const magnitude = joinLimbs(getList(getFieldOf(bigint, FIELDS.mag)));
   return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
 };
+
+const rawBigIntToTla = (value: bigint): Value => {
+  const isNegative = value < 0n;
+  return registers.constants.makeBigInt([
+    isNegative,
+    createTuple(splitLimbs(isNegative ? -value : value)),
+  ]);
+};
+
+const getBigInt = (value: Value) => rawBigIntFromTla(getFieldOf(value, FIELDS.value));
 
 const compareMagnitudes = (left: Value[], right: Value[]) => {
   if (left.length !== right.length) return left.length < right.length ? -1 : 1;
@@ -473,15 +479,8 @@ const isBigIntLess = (left: Value, right: Value) => {
     : compareMagnitudes(leftMagnitude, rightMagnitude) < 0;
 };
 
-const bigIntToTla = (value: bigint) => {
-  const isNegative = value < 0n;
-  const limbs: Value[] = [];
-  for (let magnitude = isNegative ? -value : value; magnitude > 0n; magnitude >>= 15n) {
-    limbs.push(Number(magnitude & 32767n));
-  }
-  const constants = registers.constants;
-  return constants.makeTyped(["bigint", constants.makeBigInt([isNegative, createTuple(limbs)])]);
-};
+const bigIntToTla = (value: bigint) =>
+  registers.constants.makeTyped(["bigint", rawBigIntToTla(value)]);
 
 const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
   switch (operator) {
@@ -719,24 +718,6 @@ const VARYING_PROCESS_KEYS = new Set([
 
 const CLOCK_RANGE_C = (86400000n * 100000000n) << 9n;
 const CLOCK_TOP_C = (1n << 73n) / 1000000n + 1n;
-
-const rawBigIntFromTla = (bigint: Value): bigint => {
-  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
-  let magnitude = 0n;
-  for (let index = limbs.length - 1; index >= 0; index--) {
-    magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
-  }
-  return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
-};
-
-const rawBigIntToTla = (value: bigint): Value => {
-  const isNegative = value < 0n;
-  const limbs: Value[] = [];
-  for (let magnitude = isNegative ? -value : value; magnitude > 0n; magnitude >>= 15n) {
-    limbs.push(Number(magnitude & 32767n));
-  }
-  return registers.constants.makeBigInt([isNegative, createTuple(limbs)]);
-};
 
 interface ClockBoundNative {
   readonly isInf: boolean;

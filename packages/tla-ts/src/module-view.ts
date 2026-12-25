@@ -552,6 +552,7 @@ export const createModuleView = (prepared: PreparedModule) => {
           },
       levels,
       values: getValues(isKept),
+      valueOrder: prepared.valueOrder,
       facts,
       letOwners,
       hasLetInstances,

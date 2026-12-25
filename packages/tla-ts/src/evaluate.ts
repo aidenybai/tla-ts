@@ -402,6 +402,8 @@ export class DeferredStartupTable {
   }
 }
 
+export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
@@ -429,7 +431,7 @@ export interface Environment {
     readonly hasModule?: (moduleName: string) => boolean;
   };
   startupValues: (Value | undefined)[];
-  preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
+  preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: DeferredStartupTable;
   startupErrors: (TlaAssertionError | undefined)[];
@@ -3664,7 +3666,7 @@ const getSetCost = (
   return node !== undefined ||
     hasSetCosts(coverage, sets) ||
     (domain !== undefined && isCostedSet(coverage, domain))
-    ? { node, charges: coverage }
+    ? { node, charges: coverage, isConverted: false }
     : undefined;
 };
 
@@ -4530,7 +4532,9 @@ const compileCoveredBuiltin = (
         return set;
       }
       // TLC's SetEnumValue#cup builds its result without a cost model, but the sets inside keep theirs.
-      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
+      return markStreamedSet(
+        createUnion(union.base, { node, charges: coverage, isConverted: false }),
+      );
     };
   }
   if (isSetOperator(builtin.name) && args.length === 2) {

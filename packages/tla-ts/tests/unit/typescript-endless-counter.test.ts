@@ -600,7 +600,7 @@ describe("doesn't start or finish a proof", () => {
 
   it("in a model whose state is lowered", async () => {
     const source = `const store = { count: 0 };\n${ADD}`;
-    expect(await checkLimited(source)).toMatchObject(OVER_LIMIT);
+    expect(await checkLimited(source, { isLowerable: true })).toMatchObject(OVER_LIMIT);
   });
 
   it("where a BigInt counts", async () => {

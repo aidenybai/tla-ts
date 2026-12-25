@@ -1064,6 +1064,94 @@ registerHooks({
     });
   });
 
+  describe("runs a decorated class without fields as tsc compiles it in a project", () => {
+    const getRun = (options: string, source: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        `{ "compilerOptions": { ${options}, "module": "nodenext", "strict": true, "outDir": "out" } }\n`,
+      );
+      writeFileSync(join(directory, "part.ts"), "export interface Part {\n    size: number;\n}\n");
+      writeFileSync(join(directory, "main.ts"), source);
+      return runTscOutput(directory);
+    };
+    const getSource = (count: number) =>
+      `const names: string[] = [];\nconst register = (target: { name: string }, _context?: unknown): void => {\n    names.push(target.name);\n};\n@register\nclass Box {\n}\nif (names.length !== ${count} || names[0] !== new Box().constructor.name) {\n    throw new Error("names " + names.join());\n}\nexport {};\n`;
+
+    describe.each([
+      ["legacy decorators", '"target": "es2022", "experimentalDecorators": true'],
+      ["standard decorators", '"target": "es2022"'],
+      ["erasableSyntaxOnly", '"target": "es2022", "erasableSyntaxOnly": true'],
+    ])("with %s", (_name, options) => {
+      it("agrees with Node running tsc's output", () => {
+        const [node, cli] = getRun(options, getSource(1));
+        expect(node).toEqual([0, ""]);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = getRun(options, getSource(2));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: names Box");
+        expect(cli).toEqual(node);
+      });
+    });
+
+    it.each([
+      ["behind a comment", "/* note */ @register"],
+      ["behind the last line of a comment", "/**\n * @note text\n */ @register"],
+      ["between comments with tags", "// @note\n@register // @note"],
+      ["on the line of the class", "@register class Other {\n}\n@register"],
+    ])("applies a decorator %s", (_name, decorator) => {
+      const source = getSource(decorator.includes("Other") ? 2 : 1)
+        .replace("@register", decorator)
+        .replace("names[0]", "names.at(-1)");
+      const [node, cli] = getRun('"target": "es2022"', source);
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it.each([
+      ["agrees", "Part", 0],
+      ["rejects another type", "Box", 1],
+    ])("loads an imported parameter type where module is commonjs: %s", (_name, type, status) => {
+      const directory = writeBundlerProject({
+        "package.json": "{}\n",
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "commonjs", "moduleResolution": "bundler", "target": "es2022", "strict": true, "outDir": "out", "experimentalDecorators": true, "emitDecoratorMetadata": true } }\n',
+        "part.ts": "export class Part {\n}\n",
+        "main.ts": `import { Part } from "./part.js";\nconst types: unknown[] = [];\nObject.assign(Reflect, {\n    metadata: (_key: string, value: unknown) => () => {\n        types.push(value);\n    }\n});\nconst register = (_target: object): void => { };\n@register\nclass Box {\n    constructor(part: Part) {\n        void part;\n    }\n}\nconst [parameters] = types as [unknown[]];\nif (parameters[0] !== ${type}) {\n    throw new Error("another type");\n}\n`,
+      });
+      const runs = runTscOutput(directory);
+      expect([runs[0][0], runs[1][0]]).toEqual([status, status]);
+      expect(runs.map((run) => `${run[1]}`.includes("Error: another type"))).toEqual([
+        status === 1,
+        status === 1,
+      ]);
+    });
+
+    describe.each([
+      ["a class", "", "class Part {\n}", "Part"],
+      ["a class with isolatedModules", ', "isolatedModules": true', "class Part {\n}", "Part"],
+      ["an imported interface", "", 'import { Part } from "./part.js";', "Object"],
+    ])("with emitDecoratorMetadata and a parameter of %s", (_name, option, part, written) => {
+      it.each([
+        ["agrees with Node running tsc's output", written, 0],
+        ["rejects another type", "Box", 1],
+      ])("%s", (_result, type, status) => {
+        const [node, cli] = getRun(
+          `"target": "es2022", "experimentalDecorators": true, "emitDecoratorMetadata": true${option}`,
+          `${part}\nconst types: unknown[] = [];\nObject.assign(Reflect, {\n    metadata: (_key: string, value: unknown) => () => {\n        types.push(value);\n    }\n});\nconst register = (_target: object): void => { };\n@register\nclass Box {\n    constructor(part: Part) {\n        void part;\n    }\n}\nconst [parameters] = types as [unknown[]];\nif (parameters[0] !== ${type}) {\n    throw new Error("another type");\n}\nexport {};\n`,
+        );
+        expect(node[0]).toBe(status);
+        expect(`${node[1]}`.includes("Error: another type")).toBe(status === 1);
+        expect(cli).toEqual(node);
+      });
+    });
+  });
+
   describe("names a constant that the project only declares", () => {
     const getRuns = (declaration: string, source: string, files: Record<string, string> = {}) => {
       const directory = writeBundlerProject({
@@ -2372,6 +2460,63 @@ registerHooks({
     expect(node.status).toBe(1);
     expect(node.stderr).toContain("fail.mjs:2");
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+  });
+
+  describe("prints an engine error in an imported file as Node does", () => {
+    const LIBRARY = "export const tags = { first: 1 };\n";
+
+    it.each([
+      ["an undeclared name", "dep.mjs", "export const mode = isDev ? 1 : 2;\n"],
+      [
+        "a property of undefined",
+        "dep.mjs",
+        'import { tags } from "./tags.mjs";\n\n// é\n\texport const size = "é" + tags.second.size;\n',
+      ],
+      ["a call of a number", "dep.cjs", "const one = 1;\nexports.value = one();\n"],
+      [
+        "a name in TypeScript",
+        "dep.ts",
+        "interface Tags {\n  size: number;\n}\nexport const size: Tags['size'] = missing;\n",
+      ],
+    ])("for %s", (_name, file, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(join(directory, "tags.mjs"), LIBRARY);
+      writeFileSync(join(directory, file), source);
+      writeFileSync(join(directory, "main.mjs"), `import "./${file}";\n`);
+      const node = runNode(directory, "main.mjs");
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain(`${file}:`);
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+    });
+
+    it("where a function of the file throws", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dep.mjs"), "export const read = (tags) =>\n  tags.first;\n");
+      writeFileSync(
+        join(directory, "main.mjs"),
+        'import { read } from "./dep.mjs";\nread({ first: 1 });\nread(undefined);\n',
+      );
+      const node = runNode(directory, "main.mjs");
+      expect(node.stderr).toContain("dep.mjs:2");
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+    });
+
+    it("where a module has nothing to check", () => {
+      const directory = writeBundlerProject({
+        "env.d.ts": "declare const __DEV__: boolean;\n",
+        "lib.ts": 'export const mode = __DEV__ ? "dev" : "prod";\n',
+        "main.ts": 'import { mode } from "./lib.ts";\nexport class Box {\n    mode = mode;\n}\n',
+      });
+      const node = runNode(directory, "main.ts");
+      expect(node.stderr).toContain("lib.ts:1");
+      expect(node.stderr).toContain("__DEV__ is not defined");
+      const cli = runCli(directory, ["main.ts"]);
+      const note =
+        "env.d.ts:1 only declares __DEV__. If your build sets it, set it on globalThis in a file that is imported first.\n";
+      expect(cli.stderr.endsWith(note)).toBe(true);
+      expect(getExit({ ...cli, stderr: cli.stderr.slice(0, -note.length) })).toEqual(getExit(node));
+    });
   });
 
   it.each([

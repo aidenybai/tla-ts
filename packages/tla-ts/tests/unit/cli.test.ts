@@ -136,6 +136,52 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "UnprintableInitialState",
+    255,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ': Attempted to compare string "a" with non-string:',
+      "1",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnprintableInitialAlias",
+    75,
+    [
+      "Starting... (_)",
+      "1",
+      "2",
+      "Computing initial states...",
+      "1",
+      "2",
+      'Error: Attempted to compare string "a" with non-string:',
+      "1",
+      "While working on the initial state:",
+      "x = 1",
+      "",
+      "1",
+      "2",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "1) line 7, col 66 to line 7, col 73 of module UnprintableInitialAlias",
+      "0) line 7, col 65 to line 7, col 80 of module UnprintableInitialAlias",
+      "",
+      "Reason:",
+      'Attempted to compare string "a" with non-string:',
+      "1",
+      "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "Lasso",
     13,
     [
@@ -2542,6 +2588,8 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
       "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
+      "Checking UnprintableInitialAlias.tla with UnprintableInitialAlias.cfg",
+      "Checking UnprintableInitialState.tla with UnprintableInitialState.cfg",
       "Checking UnrecoveredViolation.tla with UnrecoveredViolation.cfg",
       "Checking UnspecifiedFairness.tla with UnspecifiedFairness.cfg",
       "Checking UserFile.tla with UserFile.cfg",
@@ -3137,6 +3185,26 @@ describe("the CLI repeats an EXCEPT warning on a successor that leaves the varia
       readFileSync(join(cli.fixtures, "reused-warnings", `${name}.out`), "utf8").split("\n"),
     );
   });
+});
+
+it("reports an initial state that a simulation can't sort as an unexpected exception, as TLC does", () => {
+  const result = cli.runCliWith("tool-output", [
+    "-simulate",
+    "num=1",
+    "-depth",
+    "3",
+    "UncomparableInitialSet.tla",
+  ]);
+  const lines = result.stdout.split("\n");
+  expect(lines.slice(lines.indexOf("Computed 1 initial states...") + 2, -2)).toEqual([
+    "Error: TLC threw an unexpected exception.",
+    "This was probably caused by an error in the spec or model.",
+    "See the User Output or TLC Console for clues to what happened.",
+    "The exception was a java.lang.RuntimeException",
+    ': Attempted to compare string "a" with non-string:',
+    "1",
+  ]);
+  expect(result.status).toBe(255);
 });
 
 describe("the CLI reports an ACTION_CONSTRAINT that is not a boolean like TLC", () => {

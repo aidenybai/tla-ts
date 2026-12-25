@@ -94,11 +94,7 @@ const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefin
       continue;
     }
     const headline = getInitialViolationHeadline(line.status, line.name);
-    printer.print(
-      headline.code,
-      MESSAGE_LEVEL.error,
-      `${headline.text}\n${formatInitialState(line.state)}`,
-    );
+    printer.print(headline.code, MESSAGE_LEVEL.error, `${headline.text}\n${line.text}`);
   }
 };
 
@@ -512,7 +508,7 @@ const printViolation = (
   if (isInitial) printTraceOutput(printer, violation.trace[0].aliasOutput);
   if (headline) {
     const text = isInitial
-      ? `${headline.text}\n${formatInitialState(violation.trace[0].state)}`
+      ? `${headline.text}\n${violation.trace[0].text ?? formatInitialState(violation.trace[0].state)}`
       : headline.text;
     print(headline.code, MESSAGE_LEVEL.error, text);
   }
