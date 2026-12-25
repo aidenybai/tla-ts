@@ -1330,7 +1330,7 @@ registerHooks({
       for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
       return directory;
     };
-    const getSource = (name: string, base: string) => {
+    const getSource = (name: string, base: string): Record<string, string> => {
       const check = `if (path.basename("/app/two") !== "${base}") {\n    throw new Error("another base");\n}\n`;
       if (name === "an import =")
         return { "main.ts": `import path = require("node:path");\n${check}` };
@@ -1436,20 +1436,22 @@ registerHooks({
         );
         expect(node[0]).toBe(status);
         expect(cli[0]).toBe(status);
-        expect(cli[1].includes("Error: another base")).toBe(status === 1);
+        expect(String(cli[1]).includes("Error: another base")).toBe(status === 1);
       },
     );
 
     it.each([
       [2, 0],
-      [1, 12],
+      [1, 10],
     ])("calls an exported function beside an import = with its typed values", (limit, status) => {
       const directory = write({
-        "main.ts": `import path = require("node:path");\nexport const isBelow = (value: 0 | 1) => path.basename("/app/two") === "two" && value < ${limit};\n`,
+        "main.ts": `import path = require("node:path");\nexport const check = (value: 0 | 1) => {\n  if (path.basename("/app/two") === "two" && value >= ${limit}) throw new Error("above");\n  return value;\n};\n`,
         "package.json": '{ "type": "commonjs" }\n',
         "tsconfig.json": TSCONFIG,
       });
-      expect(runCli(directory, ["main.ts"]).status).toBe(status);
+      const run = runCli(directory, ["-strictThrows", "main.ts"]);
+      expect(run.status).toBe(status);
+      expect(run.stdout.includes('[function |-> "check", arguments |-> <<1>>')).toBe(status === 10);
     });
   });
 
