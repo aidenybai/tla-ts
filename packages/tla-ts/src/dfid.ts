@@ -1,9 +1,9 @@
 import type { Expression } from "./ast";
 import type { CheckOptions } from "./check";
+import { getUnexpectedPrefix } from "./check-failure";
 import type { CoverageOutput } from "./coverage";
 import {
   getErrorExitCode,
-  getUnexpectedException,
   isStackOverflow,
   isTraceStateFailure,
   isVirtualMachineError,
@@ -37,7 +37,6 @@ import {
   formatNestedMessage,
   formatTlcDate,
   getFailureMessage,
-  isEvalException,
   MESSAGE_CODE,
   TOO_MANY_INIT_MESSAGE,
   withUnexpectedException,
@@ -49,7 +48,6 @@ import { getOptimisticProbability, getActualProbability } from "./tlc/summary";
 import { formatTraceSpecState } from "./tlc/trace-spec";
 import {
   formatErrorState,
-  formatFingerprintedState,
   formatInitialState,
   formatState,
   getSetBound,
@@ -131,14 +129,11 @@ const getFingerprintDistance = (fingerprints: bigint[], buckets: bigint) => {
   return [...gaps, ...wraps].reduce((min, gap) => (gap < min ? gap : min), LONG_MAX);
 };
 
-const getUnexpectedMessage = (cause: string, error: TlaEvaluationError) => {
-  const exception = isEvalException(error)
-    ? "tlc2.tool.EvalException"
-    : "java.lang.RuntimeException";
-  return cause === ""
-    ? getUnexpectedException(exception)
-    : `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nThe error occurred when TLC was ${cause}.\nThe exception was a ${exception}\n: `;
-};
+const getUnexpectedMessage = (cause: string, error: TlaEvaluationError) =>
+  getUnexpectedPrefix(error).replace(
+    "See the User Output or TLC Console for clues to what happened.",
+    `The error occurred when TLC was ${cause}.`,
+  );
 
 // Deviation from TLC: DFIDWorker picks the next initial state and successor with an unseeded generator, so tla-ts picks the first one.
 export const checkDepthFirst = (options: DepthFirstOptions): number => {
@@ -322,7 +317,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (status !== 0) continue;
       if (isInModel) {
         initialEntries.push({ state, fingerprint, level: 1 });
-        stateWriter?.writeInitialState(search.getGraphState(state, fingerprint, 1));
+        stateWriter?.writeInitialState(search.getGraphState(state, 1, fingerprint));
       }
       const alias = () =>
         config.alias === undefined
@@ -458,26 +453,28 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const records = states.map(toRecord);
     const isInvariant =
       options.version !== "1.7.4" && code === MESSAGE_CODE.invariantViolatedBehavior;
+    const searchLevel = runtime.getLevel;
     try {
       for (let index = 0; index < records.length; index++) {
-        const record = records[index];
-        output({
-          kind: "state",
-          number: index + 1,
-          text: isInvariant
-            ? formatFingerprintedState(
-                record,
-                options.isDiffTrace ? records[index - 1] : undefined,
-                Object.values(record),
-                index + 1,
-              )
-            : formatState(record, undefined, index + 1),
-          isInvariant,
-        });
+        const state = states[index];
+        const stateText = formatState(
+          records[index],
+          isInvariant && options.isDiffTrace ? records[index - 1] : undefined,
+          index + 1,
+        );
+        if (isInvariant && isComplete(state)) {
+          runtime.getLevel = () => index + 1;
+          search.fingerprintView(state);
+        }
+        // TLC's MCState formats the state that StatePrinter prints again.
+        if (isInvariant) formatState(records[index], undefined, index + 1);
+        output({ kind: "state", number: index + 1, text: stateText, isInvariant });
       }
     } catch (error) {
       // TLC's DFIDWorker drops an exception it raises printing a trace, since its error state is already set.
       if (!isTraceStateFailure(error)) throw error;
+    } finally {
+      runtime.getLevel = searchLevel;
     }
     const traceSpec = isInvariant
       ? prepared.getTraceSpec?.(records.map(formatTraceSpecState), undefined)
@@ -489,7 +486,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const state = entry.state;
     evaluatedState = state;
     evaluatedLevel = entry.level;
-    const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1);
+    const source = stateWriter && search.getGraphState(state, depth + 1, entry.fingerprint);
     let isDeadlocked = true;
     let isAllDone = true;
     let isNoLeaf = true;
@@ -523,7 +520,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             if (source) {
               stateWriter?.writeUnlabeledSuccessor(
                 source,
-                search.getGraphState(successor, fingerprint, depth + 2),
+                search.getGraphState(successor, depth + 2, fingerprint),
                 status !== 0,
               );
             }
@@ -646,7 +643,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         message(MESSAGE_CODE.general, UNEXPECTED_STACK_OVERFLOW);
         return;
       }
-      const unexpected = getUnexpectedMessage("", error);
+      const unexpected = getUnexpectedPrefix(error);
       message(
         MESSAGE_CODE.general,
         `${unexpected}${error.message}`,
@@ -659,13 +656,16 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const level = entry.level;
     evaluatedState = entry.state;
     evaluatedLevel = level;
-    const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
+    const source = stateWriter && search.getGraphState(entry.state, level, entry.fingerprint);
     let isViolated = false;
     let unfinished = 0;
     try {
+      search.fingerprintView(entry.state);
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         if (isLiteralAction(action)) return true;
-        const successors = getReplayedSuccessors(action, entry.state, tracing, getSetBound());
+        const successors = getReplayedSuccessors(action, entry.state, tracing, () => {
+          throw new TlaTooManyStatesError();
+        });
         generatedCount += successors.length;
         return successors.every((successor) => {
           checkedSuccessor = successor;
@@ -680,7 +680,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
               if (source) {
                 stateWriter?.writeUnlabeledSuccessor(
                   source,
-                  search.getGraphState(successor, fingerprint, level + 1),
+                  search.getGraphState(successor, level + 1, fingerprint),
                   !isNew,
                 );
               }

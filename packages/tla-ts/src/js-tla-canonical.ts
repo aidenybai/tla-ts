@@ -1191,6 +1191,7 @@ const NAMED_BUILTINS = new Set([
   "Module hostStop",
   "Module hostMethodGet",
   "Module hostQuietConstructor",
+  "Module consoleWrite",
   "Module require",
   "Module streamGet",
   "RegExp constructor",
@@ -4827,6 +4828,12 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
       return (
         toFiniteSet(data).elements.every((key) => isElementOf(key, keptData)) &&
         toFiniteSet(keptData).elements.every((key) => isElementOf(key, data) || isNewKey(key))
+      );
+    }
+    if (objectClass === "builtin") {
+      return (
+        getList(get(get(record, FIELDS.slots), FIELDS.id)).join(" ") === "RegExp constructor" &&
+        isSameBut(record, kept, "data")
       );
     }
     return false;

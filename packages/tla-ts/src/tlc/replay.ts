@@ -10,14 +10,12 @@ import {
   formatRange,
   TlaBoundValueError,
   TlaEvaluationError,
-  TlaTooManyStatesError,
   TlaUnassignedError,
   TlaUncodedError,
 } from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import {
   chargeContexts,
-  chargeRandomOrder,
   countArgumentTuple,
   countCoverage,
   createChargedEnumerator,
@@ -25,6 +23,7 @@ import {
   enterFrames,
   exitFrames,
   getCoverageNode,
+  getCoverageSite,
   getEnteredFrames,
   getLetDefinition,
   getSubstitutionNode,
@@ -54,14 +53,14 @@ import {
   getMissingArgumentDescriber,
   getElementAt,
   getElementCount,
-  getRandomizedElements,
+  createBoundOrder,
   getSubstituteClosure,
   getUncachedDefinitions,
   getUnchangedVariables,
   getZeroArityBody,
   hasCachedValue,
   hasStartupValue,
-  mapBoundSets,
+  mapBoundValues,
   NULL_STATE,
   toKeepLazyContext,
   lookupScope,
@@ -94,6 +93,7 @@ import {
   setTrace,
   someStreamedElement,
   type Value,
+  getSetBound,
 } from "../values";
 import {
   getActionPredicate,
@@ -108,7 +108,7 @@ import { getKeyName, untracedExpressions } from "../resolve";
 import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
-import { createRandomInterval, getRandomSubset, getSizedElements, nextPrime } from "./random";
+import { createRandomOrder, nextPrime } from "./random";
 import { withRangeEnd } from "../source-location";
 
 interface ReplayAction {
@@ -214,7 +214,7 @@ const evaluateOperatorAt = (
     return evaluateAt(replay, node, expression, context);
   } finally {
     const coverage = replay.coverage;
-    if (coverage?.covered.has(expression)) {
+    if (coverage && getCoverageSite(coverage, expression).isCovered) {
       for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
     }
   }
@@ -804,7 +804,7 @@ const visitDefined = (
             getLetDefinition(expression.name, scope) !== undefined) &&
           getBodyLiteral(binding.expression, replay.environment) === undefined)
     ) {
-      const thunkNode = replay.coverage?.values.get(binding) ?? node;
+      const thunkNode = typeof binding.site === "number" ? binding.site : node;
       return visit(replay, binding.expression, items, binding.scope, partial, thunkNode);
     }
     if (binding?.kind === "Value" && binding.argument !== undefined) {
@@ -934,7 +934,11 @@ const visitAssignment = (
     expression.operator !== "\\subseteq"
       ? value
       : replay.coverage
-        ? { kind: "Subset", base: value, cost: { node, charges: replay.coverage } }
+        ? {
+            kind: "Subset",
+            base: value,
+            cost: { node, charges: replay.coverage, isConverted: false },
+          }
         : { kind: "Subset", base: value, cost: undefined };
   if (typeof set === "object" && set !== value) replay.callStack?.sources.set(set, source);
   if (assigned !== undefined) {
@@ -954,25 +958,10 @@ const visitAssignment = (
     isProduced = proceed(replay, items, assign(partial, index, element), node) || isProduced;
     return false;
   };
-  if (!generator && coverage && forEachChargedElement(coverage, set, proceedWith)) {
-    return isProduced;
-  }
-  const isUncachedFilter = typeof set === "object" && set.kind === "FilteredSet" && !set.isCached;
-  if (!generator && (!coverage || isUncachedFilter)) {
-    someStreamedElement(set, proceedWith);
-    return isProduced;
-  }
-  const getElements = generator ? getSizedElements : getStreamedElements;
-  const elements =
-    typeof set === "object" && set.kind === "Interval"
-      ? set
-      : coverage
-        ? getChargedElements(coverage, set, () => getElements(set))
-        : getElements(set);
-  if (generator && !Array.isArray(elements)) {
+  if (generator) {
     const runtime = replay.environment.runtime;
     let isKeptProduced = false;
-    const isKept = createRandomInterval(elements, runtime.getRandom(), runtime.version).some(
+    const isKept = createRandomOrder(set, runtime.getRandom(), runtime.version, coverage).some(
       (element) => {
         isKeptProduced = proceed(replay, items, assign(partial, index, element), node);
         return generator.kept > 0;
@@ -980,24 +969,29 @@ const visitAssignment = (
     );
     if (isKept) return isKeptProduced;
   }
-  if (generator && Array.isArray(elements)) {
-    const order = getRandomOrder(replay, set, elements.length);
-    for (let position = 0; position < order.length; position++) {
-      const isKeptProduced = proceed(replay, items, assign(partial, index, order[position]), node);
-      if (generator.kept > 0) return isKeptProduced;
-    }
+  if (coverage && forEachChargedElement(coverage, set, proceedWith)) {
+    return isProduced;
   }
-  const enumerator = coverage ? createChargedEnumerator(coverage, set, elements, false) : undefined;
+  const isUncachedFilter = typeof set === "object" && set.kind === "FilteredSet" && !set.isCached;
+  if (!coverage || isUncachedFilter) {
+    someStreamedElement(set, proceedWith);
+    return isProduced;
+  }
+  const elements =
+    typeof set === "object" && set.kind === "Interval"
+      ? set
+      : getChargedElements(coverage, set, () => getStreamedElements(set));
+  const enumerator = createChargedEnumerator(coverage, set, elements, false);
   // TLC's \in enumerates an interval without sizing it, which fails past 2^31 - 1 elements.
   const count =
     !Array.isArray(elements) && elements.kind === "Interval"
       ? Math.max(0, elements.high - elements.low + 1)
       : getElementCount(elements);
   for (let position = 0; position < count; position++) {
-    enumerator?.next();
+    enumerator.next();
     proceedWith(getElementAt(elements, position));
   }
-  enumerator?.next();
+  enumerator.next();
   return isProduced;
 };
 
@@ -1033,13 +1027,6 @@ export const getEnabledFailure = (expression: Expression) => {
   return undefined;
 };
 
-const getRandomOrder = (replay: Replay, set: Value, count: number) => {
-  const runtime = replay.environment.runtime;
-  const order = getRandomSubset(count, set, runtime.getRandom(), runtime.version);
-  if (replay.coverage) chargeRandomOrder(replay.coverage, set, count);
-  return order;
-};
-
 const forEachExistentialBinding = (
   replay: Replay,
   bounds: Bound[],
@@ -1048,15 +1035,13 @@ const forEachExistentialBinding = (
   visitBinding: (scope: Scope | undefined) => boolean,
 ) => {
   if (replay.generator) {
-    const version = replay.environment.runtime.version;
     const orders = runAt(replay, node, () =>
-      mapBoundSets(bounds, (set) => evaluate(set, context)),
-    ).map((set, position) => {
-      const elements = getRandomizedElements(set, bounds[position].set, version);
-      return !Array.isArray(elements) && elements.kind === "Interval"
-        ? createRandomInterval(elements, replay.environment.runtime.getRandom(), version)
-        : getRandomOrder(replay, set, getElementCount(elements));
-    });
+      mapBoundValues(
+        bounds,
+        (set) => evaluate(set, context),
+        (value, set) => createBoundOrder(value, set, replay.environment.runtime, replay.coverage),
+      ),
+    );
     return forEachBoundElement(bounds, orders, context.scope, visitBinding);
   }
   return replay.coverage
@@ -1570,16 +1555,18 @@ export const getReplayedSuccessors = (
   action: ReplayAction,
   state: Value[],
   environment: Environment,
-  bound = Infinity,
+  onFull: (successors: Value[][]) => void,
 ): Value[][] => {
   const successors: Value[][] = [];
+  let count = 0;
   const node = action.node ?? -1;
   walkSuccessors(action, node, state, environment, (next) => {
-    if (successors.length === bound) throw new TlaTooManyStatesError();
+    if (successors.length === getSetBound()) onFull(successors);
     successors.push(next);
+    count++;
   });
   const coverage = environment.coverage;
-  if (coverage && node !== -1) coverage.primary[node] += successors.length;
+  if (coverage && node !== -1) coverage.primary[node] += count;
   return successors;
 };
 
