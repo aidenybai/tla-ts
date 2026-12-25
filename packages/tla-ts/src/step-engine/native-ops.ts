@@ -8664,7 +8664,6 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!(buffer instanceof NObj) || typeof length !== "number") return NONE;
     const stored = heap().getBufferSlots(buffer.id);
     const bufferSlots = stored instanceof NBuffer ? stored.slots : stored;
-    if (getFieldOf(bufferSlots, FIELD_DETACHED) === true) return NONE;
     const offset = getNumber(getFieldOf(slots, FIELDS.byteOffset));
     const size = getNumber(getFieldOf(getFieldOf(bufferSlots, FIELDS.data), FIELDS.size));
     return offset + length > size ? NONE : offset;

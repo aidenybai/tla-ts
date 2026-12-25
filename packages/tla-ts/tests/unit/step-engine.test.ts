@@ -887,6 +887,126 @@ describe("runs the hooks of Node's Buffer module natively", () => {
   });
 });
 
+describe("reads a view's place in its memory as JS.tla does", () => {
+  const getSource = (setup: string, read: string, expected: string) => `
+    const readView = (view: unknown, key: string, kind?: string) =>
+      Reflect.apply(process.getBuiltinModule, process, ["tla-ts:view", view, key, kind]);
+    const getError = (run: () => unknown) => {
+      try {
+        return String(run());
+      } catch (error) {
+        return String((error as Error).name);
+      }
+    };
+    let text = "";
+    export const run = () => {
+      ${setup}
+      text = String(${read});
+    };
+    export const isExpected = () => text === "" || text === "${expected}";
+  `;
+  const RESIZABLE = "const buffer = new ArrayBuffer(16, { maxByteLength: 32 });";
+
+  it.each([
+    [
+      "within its bounds",
+      `${RESIZABLE} const view = new Uint8Array(buffer, 4, 8);`,
+      '[readView(view, "byteOffset"), readView(view, "buffer") === buffer]',
+      "4,true",
+    ],
+    [
+      "out of bounds after a resize",
+      `${RESIZABLE} const view = new Uint8Array(buffer, 4, 8); buffer.resize(11);`,
+      'readView(view, "byteOffset")',
+      "0",
+    ],
+    [
+      "that follows its buffer's length",
+      `${RESIZABLE} const view = new Uint8Array(buffer, 4); const first = readView(view, "byteOffset"); buffer.resize(3);`,
+      '[first, readView(view, "byteOffset")]',
+      "4,0",
+    ],
+    [
+      "of a detached buffer",
+      "const buffer = new ArrayBuffer(16); const view = new Uint8Array(buffer, 4, 0); buffer.transfer();",
+      'readView(view, "byteOffset")',
+      "0",
+    ],
+    [
+      "that is a DataView",
+      `${RESIZABLE} const view = new DataView(buffer, 4, 8); const first = readView(view, "byteOffset", "dataView"); buffer.resize(11);`,
+      '[first, readView(view, "byteOffset")]',
+      "4,0",
+    ],
+    [
+      "of another kind",
+      "const view = new Uint8Array(4);",
+      '[getError(() => readView(view, "buffer", "dataView")), getError(() => readView({}, "buffer"))]',
+      "TypeError,TypeError",
+    ],
+    [
+      "whose class and prototype have other getters",
+      `class Named extends Uint8Array { get byteLength() { return 99; } get [Symbol.toStringTag]() { return "Other"; } }
+      const view = new Named(3);
+      const plain = new Uint8Array(2);
+      Object.setPrototypeOf(plain, { byteLength: 7, [Symbol.toStringTag]: "Plain", byteOffset: 5 });`,
+      '[view.byteLength, view[Symbol.toStringTag], plain.byteLength, plain[Symbol.toStringTag], readView(plain, "byteOffset"), Buffer.alloc(3).equals(view)]',
+      "99,Other,7,Plain,0,true",
+    ],
+    [
+      "of every element size",
+      `const kinds = [Int8Array, Uint8ClampedArray, Uint16Array, Float32Array, BigInt64Array];
+      const all = kinds.map((Kind) => new Kind(3));`,
+      "all.map((view) => view[Symbol.toStringTag] + view.byteLength)",
+      "Int8Array3,Uint8ClampedArray3,Uint16Array6,Float32Array12,BigInt64Array24",
+    ],
+    [
+      "whose byte length follows its buffer",
+      `${RESIZABLE} const follows = new Uint32Array(buffer, 4); const fixed = new Uint32Array(buffer, 4, 2);
+      const getSizes = () => [follows.byteLength, fixed.byteLength].join("+");
+      const sizes = [getSizes()];
+      for (const size of [31, 11, 3]) { buffer.resize(size); sizes.push(getSizes()); }
+      buffer.transfer(); sizes.push(getSizes());`,
+      "sizes",
+      "12+8,24+8,4+0,0+0,0+0",
+    ],
+    [
+      "whose getters get another receiver",
+      `const prototype = Object.getPrototypeOf(Uint8Array.prototype);
+      const others = [{}, new DataView(new ArrayBuffer(4)), Uint8Array.prototype];`,
+      `others.map((other) => [getError(() => Reflect.get(prototype, "byteLength", other)),
+        Reflect.get(prototype, Symbol.toStringTag, other)].join("+"))`,
+      "TypeError+,TypeError+,TypeError+",
+    ],
+  ])("%s", async (_title, setup, read, expected) => {
+    const source = getSource(setup, read, expected);
+    const native = await checkModel(source, "differential");
+    expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(["success", 2, 3, undefined]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+    const wrong = await checkModel(getSource(setup, read, `${expected}!`), "differential");
+    expect(wrong.status).toBe("invariant-violation");
+  });
+
+  it.each([
+    ["65536", "success", undefined],
+    ["65600", "success", undefined],
+    ["2 ** 33", "error", "tla-ts can't build an ArrayBuffer of more than 67108864 bytes"],
+  ])("makes unwritten memory of %s bytes as JS.tla does", async (size, status, message) => {
+    const source = `
+      let length = new ArrayBuffer(1).byteLength;
+      export const run = () => {
+        length = Reflect.apply(process.getBuiltinModule, process, ["tla-ts:unsafe", ${size}]).byteLength;
+      };
+      export const isExpected = () => length === 1 || length === ${size};
+    `;
+    const native = await checkModel(source, "differential");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+    expect(native.status).toBe(status);
+    if (message !== undefined) expect(native.message).toContain(message);
+  });
+});
+
 describe("keeps typed array pages private to each successor", () => {
   const source = `
     let values = new Uint16Array(130);
