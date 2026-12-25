@@ -13,7 +13,10 @@ const check = (source: string, workers: number) => {
   return {
     status: result.status,
     stderr: result.stderr,
-    stdout: result.stdout.replace(/^(?:Running .*|Starting\.\.\. .*|Finished .*)$/gm, ""),
+    stdout: result.stdout.replace(
+      /^(?:Running .*|Starting\.\.\. .*|Finished .*|Progress\(.*)$/gm,
+      "",
+    ),
   };
 };
 
@@ -47,7 +50,7 @@ describe("stops at a counter that nothing reads", () => {
 
   it("prints a fault's trace with real numbers, with 1 and 4 workers", () => {
     const single = check(`${TEN_THOUSAND_CALLS}${MODE}`, 1);
-    expect(single.status).toBe(12);
+    expect(single.status).toBe(14);
     expect(single.stdout).toContain("mode 3");
     expect(single.stdout).toContain("State 3: ");
     expect(single.stdout).not.toContain('"count"');
@@ -60,19 +63,21 @@ describe("stops at a counter that nothing reads", () => {
       995,
       'export const wait = () => {\n  if (store.count === 1000) throw new Error("reached");\n};\n',
       "Error: reached",
+      14,
     ],
     [
       "an invariant that needs less than 500",
       495,
       "export const isSmall = () => store.count < 500;\n",
       "isSmall",
+      12,
     ],
-  ])("finds the fault of %s", (_title, start, reader, fault) => {
+  ])("finds the fault of %s", (_title, start, reader, fault, status) => {
     const result = check(
       `${TEN_THOUSAND_CALLS.replace("count = 0", `count = ${start}`)}${reader}`,
       4,
     );
-    expect(result.status).toBe(12);
+    expect(result.status).toBe(status);
     expect(result.stdout).toContain(fault);
     expect(result.stdout).not.toContain("for ever");
   });
