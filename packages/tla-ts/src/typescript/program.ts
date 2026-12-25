@@ -1793,7 +1793,7 @@ export const shareParsedFiles = async <Result>(
   }
 };
 
-// TypeScript returns an alias without declarations for a type name that it can't resolve.
+// HACK: TypeScript returns an alias without declarations for a type name that it can't resolve.
 const isResolvedSymbol = (symbol: ts.Symbol | undefined) =>
   symbol !== undefined &&
   ((symbol.flags & ts.SymbolFlags.TypeAlias) === 0 || symbol.declarations !== undefined);
@@ -1849,7 +1849,7 @@ const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): b
       }
     }
     forEachChild(node, visit);
-    getOwnJsDoc(node).forEach(visit);
+    for (const comment of getOwnJsDoc(node)) visit(comment);
   };
   visit(rootFile);
   return isResolved;
@@ -1908,9 +1908,9 @@ const areImportsResolvedWithoutTypes = (program: ts.Program, rootFile: ts.Source
     const isEntry = node.getSourceFile() === rootFile;
     if (isIdentifier(node)) {
       const parent = node.parent;
-      const isDeclared = "name" in parent && parent.name === node;
+      const isOwnName = "name" in parent && parent.name === node;
       return (
-        (!isDeclared ||
+        (!isOwnName ||
           (isEntry && isPropertyAccessExpression(parent)) ||
           isShorthandPropertyAssignment(parent)) &&
         !isMemberName(node) &&
