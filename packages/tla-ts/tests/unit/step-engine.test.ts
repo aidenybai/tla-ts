@@ -4058,6 +4058,117 @@ export const mix = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("multiplies two BigInts too large for JS.tla", () => {
+  const source = `
+export const multiply = () => {
+  const factor = 1n << 1000000n;
+  const product = (factor - 12345n) * (factor + 6789n);
+  if (product % 1000007n !== 631496n) throw new Error("wrong");
+  return true;
+};
+`;
+
+  it("gives V8's product natively", async () => {
+    expect((await checkModel(source, "on")).status).toBe("success");
+  });
+
+  it("stops in JS.tla", async () => {
+    expect((await checkModel(source, "off")).message).toContain(
+      "tla-ts can't multiply two BigInts of more than 983,025 bits",
+    );
+  });
+
+  it("multiplies in JS.tla where only one of them is too large", async () => {
+    const oneLarge = `
+export const multiply = () => {
+  const factor = 1n << 1000000n;
+  if ((factor * 3n) >> 999999n !== 6n || (-5n * factor) >> 999999n !== -10n) throw new Error("wrong");
+  return true;
+};
+`;
+    expect((await checkModel(oneLarge, "off")).status).toBe("success");
+    expect((await checkModel(oneLarge.replace("6n", "7n"), "off")).message).toContain("wrong");
+  });
+});
+
+describe("raises a BigInt to a power too large for JS.tla", () => {
+  const getSource = (expression: string, value: string) => `
+export const raise = () => {
+  const rest = (${expression}) % 1000007n;
+  if (rest !== ${value}) throw new Error("wrong: " + rest);
+  return true;
+};
+`;
+
+  it.each([
+    ["3n ** 1000000n", "81323n"],
+    ["3n ** 1000001n", "243969n"],
+    ["4n ** 1000001n", "599907n"],
+    ["3n ** 1300000n", "486002n"],
+    ["(-7n) ** 1000001n", "-595013n"],
+  ])("gives V8's value of %s natively", async (expression, value) => {
+    expect((await checkModel(getSource(expression, value), "on")).status).toBe("success");
+    expect((await checkModel(getSource(expression, "0n"), "on")).message).toContain(
+      `wrong: ${value.slice(0, -1)}`,
+    );
+  });
+
+  it.each([
+    ["(-1n) ** 1065000000n", "1n", 0],
+    ["(-1n) ** 1065000001n", "-1n", 1],
+    ["1n ** 532500000n", "1n", 0],
+    ["1n ** 532500001n", "1n", 1],
+    ["0n ** (10n ** 30n)", "0n", 0],
+    ["1n ** (10n ** 30n)", "1n", 1],
+    ["(-1n) ** (10n ** 30n + 1n)", "-1n", 1],
+  ])("computes %s natively up to its size limit", async (expression, value, crossed) => {
+    const native = await checkModel(getSource(expression, value), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["BinaryRightThen"])).toHaveLength(crossed);
+  });
+
+  it("stops at the first power of 3n over that limit", async () => {
+    const native = await checkModel(getSource("3n ** 355000001n", "0n"), "on");
+    expect(native.message).toContain("tla-ts can't multiply two BigInts of more than 983,025 bits");
+  });
+
+  it("throws Node's RangeError for a huge exponent", async () => {
+    const source = `
+export const raise = () => {
+  try {
+    return String(3n ** (10n ** 30n));
+  } catch (error) {
+    const name = (error as Error).name;
+    if (name !== "RangeError") throw new Error("wrong: " + name);
+    return name;
+  }
+};
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["BinaryRightThen"])).toHaveLength(1);
+    expect(
+      (await checkModel(source.replace('!== "RangeError"', '!== "TypeError"'), "on")).message,
+    ).toContain("wrong: RangeError");
+  });
+
+  it.each(["4n ** 1000001n", "3n ** 1300000n"])("stops at %s in JS.tla", async (expression) => {
+    const source = `
+export const raise = () => {
+  try {
+    if (${expression} === 0n) throw new Error("zero");
+  } catch {
+    throw new Error("caught");
+  }
+  return true;
+};
+`;
+    expect((await checkModel(source, "off")).message).toContain(
+      "tla-ts can't multiply two BigInts of more than 983,025 bits",
+    );
+  });
+});
+
 describe("raises, shifts and masks BigInts natively", () => {
   const getSource = (expected: string) =>
     `const values = [0n, 1n, -1n, 7n, -32768n, 9007199254740995n, -123456789012345678901234567890n];
