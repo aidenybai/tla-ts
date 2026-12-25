@@ -306,10 +306,10 @@ exports.getFirst = (isLong) => digits[0].toFixed(isLong ? 1 : 0);
 
   it("keeps no parse of a JavaScript file", () => {
     const entry = writeModel(3);
-    const library = join(entry.directory, "script.js");
+    const library = join(entry.directory, "plain.js");
     fileSystem.writeFileSync(library, "export const total = () => 3;\n");
     const system = getHostSystem();
-    const source = entry.source.replace("./library.ts", "./script.js");
+    const source = entry.source.replace("./library.ts", "./plain.js");
     const program = createProgram(source, entry.path, undefined, system);
     expect(program.sourceFiles.map((file) => file.fileName)).toContain(library);
     expect([...system.parsedFiles.keys()]).toContain(entry.path);
