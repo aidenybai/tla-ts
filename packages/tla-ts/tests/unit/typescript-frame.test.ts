@@ -132,16 +132,16 @@ describe("note a collection whose values no call tries", () => {
 
   it.each([
     [
-      "a Map's keys",
-      `const known = new Map([["x7", { count: 0 }]]);
-export const bump = (id: string) => { if (known.has(id)) return 1; return 0; };`,
-      "it tries only what a Set or an array holds",
+      "a WeakMap",
+      `const known = new WeakMap<object, number>();
+export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
+      "it tries only what a Set, a Map or an array holds",
     ],
     [
       "a WeakSet",
       `const known = new WeakSet<object>();
 export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
-      "it tries only what a Set or an array holds",
+      "it tries only what a Set, a Map or an array holds",
     ],
     [
       "a Set that the function makes",
@@ -162,6 +162,7 @@ export const bump = (id: string) => known.has(id);`,
 
   it.each([
     ["a Set", 'new Set(["x7"])', "has"],
+    ["a Map", 'new Map([["x7", 1]])', "has"],
     ["an array", '["x7"]', "includes"],
     ["a string", '"x7"', "includes"],
   ])("notes nothing for %s", (_title, known, method) => {
