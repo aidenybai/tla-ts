@@ -66,7 +66,6 @@ import {
   computeOnFailure,
   createRecord,
   formatErrorState,
-  markFingerprinted,
   formatInitialState,
   formatState,
   getDiffBase,
@@ -985,7 +984,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       config.alias === undefined ? node.state : environment.variables.map((name) => printed[name]);
     if (state !== node.state) walkedNodes.set(state, { ...node, state, level: 1 });
     try {
-      for (const item of search.getViewState(state)) markFingerprinted(item);
+      search.fingerprintView(state);
     } catch (error) {
       if (!(error instanceof TlaEvaluationError)) throw error;
     }

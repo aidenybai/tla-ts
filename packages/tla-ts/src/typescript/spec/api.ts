@@ -91,15 +91,16 @@ export const compileJsTla = (
       : /^CHECK_DEADLOCK /m.test(compiled.config)
         ? compiled.config
         : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`;
-    markAcceptedCompiledSpec(compiled.preparedModules, {
-      source: compiled.source,
+    markAcceptedCompiledSpec(
+      compiled.preparedModules,
+      compiled.source,
       config,
-      program: options,
-      recompile: (stopMessage) =>
+      options,
+      (stopMessage) =>
         !model.isScript && model.isLowered && isLoweredStop(stopMessage)
           ? compileJsTla(options, runtime, { ...sources, isLowerable: false }, heldExports)
           : undefined,
-    });
+    );
     return {
       name: compiled.name,
       source: compiled.source,

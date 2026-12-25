@@ -1146,6 +1146,10 @@ const searchStates = (
       }),
     );
   const tlcFingerprints: number[] = [];
+  const setTlcFingerprint = (index: number, fingerprintState: Value[]) => {
+    tlcFingerprints[index] = Number(BigInt.asIntN(32, search.toTlcFingerprint(fingerprintState)));
+  };
+  const isViewRepeated = search.isViewed && (coverage !== undefined || !search.isViewPure);
   if (search.properties.liveness.length > 0) {
     options.onProgress?.({
       kind: "liveness-initializing",
@@ -1162,13 +1166,11 @@ const searchStates = (
         spec.temporals,
         environment,
         {
-          getFingerprint: (successor) =>
-            (tlcFingerprints[successor.index] ??= Number(
-              BigInt.asIntN(32, runtime.getFingerprint(successor.state)),
-            )),
+          getFingerprint: (successor) => tlcFingerprints[successor.index],
           getLevel: (index) => depths[index],
           isChargedSame:
             coverage && ((left, right) => isEqualState(left, right, search.getTlcOrder())),
+          fingerprintView: isViewRepeated ? search.fingerprintView : undefined,
           forEachActionSuccessors: (sourceState, onSuccessors, replay) => {
             const state = sourceState.state;
             const generated: State[] = [];
@@ -1302,6 +1304,7 @@ const searchStates = (
     if (found === -1) {
       markSeenState(pendingStates, hash, position);
       pendingFingerprintStates.push(fingerprintState);
+      setTlcFingerprint(-2 - position, fingerprintState);
     }
     return -2 - position;
   };
@@ -1754,6 +1757,7 @@ const searchStates = (
       );
       runtime.diameter = Math.max(runtime.diameter, 1);
       runtime.queueSize++;
+      if (liveness) setTlcFingerprint(states.length, fingerprintState);
       liveness?.addInitialState(states.length, state);
     }
     if (violatingStates) {
@@ -1900,10 +1904,13 @@ const searchStates = (
       });
     }
     if (isNew && liveness) {
+      setTlcFingerprint(states.length, found.fingerprintState);
       liveSuccessors.push({ index: states.length, state: successor.state, action });
     }
     // TLC's Worker#isSeenState compares each successor with those before it as Next yields it, which can convert a lazy set they share.
-    if (coverage && found.isInModel) liveness?.storeSuccessors(index, state, liveSuccessors);
+    if ((coverage || isViewRepeated) && found.isInModel) {
+      liveness?.storeSuccessors(index, state, liveSuccessors);
+    }
     unstoredFingerprint = isNew ? found.fingerprintState : undefined;
     if (isNew) {
       runtime.diameter = Math.max(runtime.diameter, depths[index] + 1);

@@ -301,6 +301,9 @@ interface LimitedRun {
   states: number;
 }
 
+const isHeldToProgress = (compiled: CompiledInput | undefined) =>
+  compiled?.isLowered === true && compiled.isStartLooping !== true;
+
 const checkSpec = async (
   specPath: string,
   args: SeededArguments,
@@ -602,10 +605,7 @@ const checkSpec = async (
           ? await import("../typescript/spec/worker-program")
           : undefined;
       const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
-        markAcceptedCompiledSpec(input.preparedModules, {
-          source: input.source,
-          config: input.config,
-        });
+        markAcceptedCompiledSpec(input.preparedModules, input.source, input.config);
         const learnedConfig = readConfig(input.config);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
@@ -621,10 +621,7 @@ const checkSpec = async (
         };
       };
       if (compiled !== undefined) {
-        markAcceptedCompiledSpec(compiled.preparedModules, {
-          source: compiled.source,
-          config: compiled.config,
-        });
+        markAcceptedCompiledSpec(compiled.preparedModules, compiled.source, compiled.config);
       }
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
@@ -675,7 +672,7 @@ const checkSpec = async (
           if (
             held !== undefined &&
             progress.kind ===
-              (compiled?.isLowered === true || limited !== undefined
+              (isHeldToProgress(compiled) || limited !== undefined
                 ? "progress"
                 : "initial-states-started")
           ) {
@@ -1085,7 +1082,7 @@ export const checkSpecs = async (
               : undefined;
             if (
               held !== undefined &&
-              compiled?.isLowered !== true &&
+              !isHeldToProgress(compiled) &&
               compiled?.limitedClasses === undefined &&
               (groupPaths.length > 1 || (compiled?.exportTables?.size ?? 0) === 0)
             ) {
