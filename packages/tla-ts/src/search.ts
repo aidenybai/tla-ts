@@ -172,6 +172,7 @@ import {
   isFunctionValue,
   isLazyValueExpanded,
   isUpdatedElementOf,
+  markFingerprinted,
   markNormalized,
   normalizeDeeply,
   raiseValueFlags,
@@ -1225,6 +1226,7 @@ export interface Search {
   getFingerprintState: (state: Value[]) => Value[];
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
   toFingerprintState: (viewState: Value[]) => Value[];
+  fingerprintView: (state: Value[]) => void;
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
@@ -2297,6 +2299,9 @@ export const createSearch = (
     },
     getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    fingerprintView: (state) => {
+      for (const item of getViewState(state)) markFingerprinted(item);
+    },
     toFingerprintState,
     getViewFingerprint,
     toTlcFingerprint: (fingerprintState) =>

@@ -77,6 +77,7 @@ interface JsTlaModel extends JsTlaSpec {
   stateVariables: readonly string[];
   hasView: boolean;
   isLowered: boolean;
+  isStartLooping: boolean;
   serviceVariables: ServiceVariables | undefined;
   callLimit: number | undefined;
   limitedClasses: LimitedClasses | undefined;
@@ -3567,6 +3568,7 @@ const planModel = (
       stateVariables: today.variables.map((v) => v.name),
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
+      isStartLooping: lowered !== undefined && createNativeUnits(file, system).isStartLooping(),
       serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
       callLimit: options.isService === true ? callLimit : undefined,
       limitedClasses,

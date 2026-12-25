@@ -267,10 +267,36 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     for (const node of pending) visit(node, ts.isSourceFile(node));
     return isChanging;
   };
+  const isStartLooping = () => {
+    const pending: ts.Node[] = [entry];
+    const reached = new Set(pending);
+    const reach = (node: ts.Node | undefined) => {
+      if (node === undefined || reached.has(node)) return;
+      reached.add(node);
+      pending.push(node);
+    };
+    const isLooping = (node: ts.Node): boolean => {
+      if (ts.isIterationStatement(node, false)) return true;
+      const file = getFile(node);
+      if (ts.isIdentifier(node) && isReference(node)) reach(findLocal(file, node.text, new Set()));
+      const specifier = ts.isStatement(node) ? getRuntimeSpecifier(node) : undefined;
+      if (specifier !== undefined) reach(readFile(specifier)?.source);
+      return (
+        ts.forEachChild(
+          node,
+          (child) =>
+            ![...file.unit.functions.values()].some((inner) => inner === child) && isLooping(child),
+        ) ?? false
+      );
+    };
+    for (const node of pending) if (isLooping(node)) return true;
+    return false;
+  };
   return {
     getUnit: (node: ts.Node) => getFile(node).unit,
     findDeclaration: (node: ts.Node, name: string) => findLocal(getFile(node), name, new Set()),
     isChangingImport,
+    isStartLooping,
     findEntryFunction: (name: string) => entryFile.unit.functions.get(name),
   };
 };
