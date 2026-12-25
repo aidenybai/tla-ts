@@ -1700,15 +1700,14 @@ const STACK_DEFINITIONS = [
   IF lines = <<>> THEN r ELSE VisitHostFrames(s, t, Tail(lines), VisitFrame(s, t, [kind |-> "host", text |-> Head(lines)], r))`,
   `FrameText(s, frame) ==
   CASE frame.kind = "host" -> frame.text
-    [] frame.kind = "top" -> Location(frame.pos)
+    [] frame.kind = "top" -> IF frame.pos = <<>> THEN <<>> ELSE Location(frame.pos)
     [] frame.kind = "builtin" -> CallText(s, frame, N("<anonymous>"))
     [] frame.kind = "default" -> CallText(s, frame, Location(O(s, frame.f).slots.data))
     [] OTHER -> CallText(s, frame, Location(frame.pos))`,
   `IsPlaced(s, frame) ==
-  LET pos == CASE frame.kind \\in {"host", "builtin"} -> <<>>
-               [] frame.kind = "default" -> O(s, frame.f).slots.data
-               [] OTHER -> frame.pos
-  IN pos = <<>> \\/ HostFileLocation(PositionFile(pos)) # Empty`,
+  IF frame.kind \\in {"host", "builtin"} THEN TRUE ELSE
+  LET pos == IF frame.kind = "default" THEN O(s, frame.f).slots.data ELSE frame.pos
+  IN IF pos = <<>> THEN frame.kind # "top" ELSE HostFileLocation(PositionFile(pos)) # Empty`,
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
   IF pos = <<>> THEN Assert(FALSE, "tla-ts can't tell the position V8 gives this frame") ELSE

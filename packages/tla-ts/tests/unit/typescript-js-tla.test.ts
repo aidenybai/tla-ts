@@ -4211,9 +4211,9 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
   });
 
   describe("keeps a stack whose frames are in a script, which Node gives no location, as unknown text", () => {
-    const LOCATION = "as it can't tell the location Node gives this file";
-    const READ = `tla-ts can't read an error's stack, ${LOCATION}`;
-    const EQUAL = `tla-ts can't tell whether an error's stack equals another string, ${LOCATION}`;
+    const FRAMES = "as it can't tell the frames that Node writes in it";
+    const READ = `tla-ts can't read an error's stack, ${FRAMES}`;
+    const EQUAL = `tla-ts can't tell whether an error's stack equals another string, ${FRAMES}`;
     const DECLARED =
       'const error = new Error("m"); const stack: any = error.stack; const other: any = new Error("m").stack;';
 

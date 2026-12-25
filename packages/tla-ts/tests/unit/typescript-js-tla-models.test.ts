@@ -407,7 +407,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it.each(['text.replace(words, "x")', '(words.test(text), (words.lastIndex = 0), "read")'])(
       "agrees with Node on %s",
       async (read) => {
-        expectCounts(await checkModel(getSource(read))).toEqual(["success", 3, 7]);
+        expectCounts(await checkModel(getSource(read))).toEqual(["success", 3, 6]);
         expectCounts(await checkModel(getSource(read), "spec.ts", "raw")).toEqual([
           "success",
           3,
@@ -4372,7 +4372,7 @@ export const small = () => count < 2;
   });
 
   describe("keeps an error's stack in the state as text that it can't tell", () => {
-    const LOCATION = "as it can't tell the location Node gives this file";
+    const FRAMES = "as it can't tell the frames that Node writes in it";
     const getSource = (check: string) =>
       `class Failure {\n  stack: string | undefined;\n  constructor() {\n    this.stack = new Error("full").stack;\n  }\n}\nlet count = 0;\nlet last: Failure | undefined = undefined;\nexport const add = (by: 1 | 2) => {\n  if (count > 2) {\n    last = new Failure();\n    count = 0;\n    return;\n  }\n  count += by;\n};\nexport const isKept = () => ${check};\n`;
 
@@ -4398,7 +4398,34 @@ export const small = () => count < 2;
             getSource('last === undefined || last.stack === new Error("full").stack'),
           )
         ).message,
-      ).toContain(`tla-ts can't tell whether an error's stack equals another string, ${LOCATION}`);
+      ).toContain(`tla-ts can't tell whether an error's stack equals another string, ${FRAMES}`);
+    });
+
+    describe("with an error class of another file, as rxjs makes its own", () => {
+      const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-stacks-"));
+      const path = join(directory, "gate.ts");
+      afterAll(() => rmSync(directory, { recursive: true, force: true }));
+      const checkGate = (check: string) => {
+        writeFileSync(
+          join(directory, "closed.ts"),
+          'const createErrorClass = (create: (base: (error: any) => void) => any): any => {\n  const base = (error: any) => {\n    Error.call(error);\n    error.stack = new Error().stack;\n  };\n  const made = create(base);\n  made.prototype = Object.create(Error.prototype);\n  made.prototype.constructor = made;\n  return made;\n};\nexport const Closed = createErrorClass(\n  (base) =>\n    function ClosedImpl(this: any) {\n      base(this);\n      this.name = "Closed";\n    },\n);\n',
+        );
+        const source = `import { Closed } from "./closed.ts";\nlet isOpen = true;\nlet caught: any = undefined;\nexport const next = () => {\n  try {\n    if (!isOpen) throw new Closed();\n  } catch (error) {\n    caught = error;\n  }\n};\nexport const close = () => {\n  isOpen = false;\n};\nexport const isNamed = () => caught === undefined || (${check});\n`;
+        writeFileSync(path, source);
+        return checkModel(source, path, "compared");
+      };
+
+      it("agrees with Node", async () => {
+        expectCounts(
+          await checkGate('caught.name === "Closed" && typeof caught.stack === "string"'),
+        ).toEqual(["success", 3, 6]);
+      });
+
+      it("rejects another result", async () => {
+        expect((await checkGate('caught.name !== "Closed" && !!caught.stack')).status).toBe(
+          "invariant-violation",
+        );
+      });
     });
 
     it("stops where a trace would show it", async () => {
@@ -4407,7 +4434,7 @@ export const small = () => count < 2;
       );
       expect(result.status).toBe("invariant-violation");
       expect(result.trace?.at(-1)?._ALIASEvalError).toContain(
-        `tla-ts can't show an error's stack, ${LOCATION}`,
+        `tla-ts can't show an error's stack, ${FRAMES}`,
       );
     });
   });
@@ -8063,7 +8090,7 @@ export const small = () => count < 2;
     });
 
     it("gives natively what JS.tla gives", async () => {
-      const counts = ["success", 3, 7];
+      const counts = ["success", 3, 6];
       expectCounts(await checkModel(mixed, "spec.ts", "native")).toEqual(counts);
       expectCounts(await checkModel(mixed, "spec.ts", "compared")).toEqual(counts);
     });

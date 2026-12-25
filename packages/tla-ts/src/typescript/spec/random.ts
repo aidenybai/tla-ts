@@ -6,9 +6,9 @@ import {
   type Library,
 } from "./library";
 
-const NO_LOCATION = "as it can't tell the location Node gives this file";
+const UNKNOWN_FRAMES = "as it can't tell the frames that Node writes in it";
 const getStop = (stack: string, random: string) =>
-  `Assert(FALSE, IF StackIn(values) THEN "tla-ts can't ${stack}, ${NO_LOCATION}" ELSE "tla-ts can't ${random}")`;
+  `Assert(FALSE, IF StackIn(values) THEN "tla-ts can't ${stack}, ${UNKNOWN_FRAMES}" ELSE "tla-ts can't ${random}")`;
 const KEY_STOP = `Assert(FALSE, "tla-ts can't tell which property a key made from Math.random names, as the host picks its value at random")`;
 const KEYS_STOP = `Assert(FALSE, "tla-ts can't list the keys of an object with a key made from Math.random, as the host picks its value at random")`;
 
