@@ -95,6 +95,17 @@ describe("proves that nothing reads a counter", () => {
     });
   });
 
+  it("beside a tagged template's object", async () => {
+    const source = `${STORE}${ADD}const read = (parts: TemplateStringsArray) => parts;
+const parts = read\`first\`;
+export const isKept = () => parts.length === 1;
+`;
+    expect(await checkEarly(source, "default", { maxStoredValues: MOST_VALUES })).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
   it("where a call throws an error that isn't a fault", async () => {
     const source = `${STORE}${ADD}let mode = 0;
 export const turn = () => {
