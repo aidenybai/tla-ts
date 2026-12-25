@@ -81,6 +81,7 @@ import {
   type Filter,
   type Samples,
 } from "./web-audio";
+import { coverShape, type CanvasBox, type CanvasEdges } from "./web-canvas";
 import { getDigest, stretchDigest } from "./web-digests";
 import { runSponge } from "./web-sponge";
 import {
@@ -3351,11 +3352,87 @@ const createVideoOperators = (callReplaced: CallReplaced): Builtin[] => {
   ];
 };
 
+const CANVAS_FIELDS = {
+  edges: createField("edges"),
+  isEvenOdd: createField("isEvenOdd"),
+  box: createField("box"),
+  top: createField("top"),
+  bottom: createField("bottom"),
+  x: createField("x"),
+  run: createField("run"),
+  way: createField("way"),
+};
+
+const getCanvasBox = (value: Value | undefined): CanvasBox | undefined => {
+  const sides = getTuple(value);
+  if (sides?.length !== 4) return undefined;
+  const left = sides[0];
+  const top = sides[1];
+  const width = sides[2];
+  const height = sides[3];
+  return typeof left === "number" &&
+    typeof top === "number" &&
+    typeof width === "number" &&
+    typeof height === "number"
+    ? { left, top, width, height }
+    : undefined;
+};
+
+const getCanvasEdges = (value: Value | undefined): CanvasEdges | undefined => {
+  const items = getTuple(value);
+  if (items === undefined) return undefined;
+  const edges = {
+    tops: new Float64Array(items.length),
+    bottoms: new Float64Array(items.length),
+    places: new Float64Array(items.length),
+    runs: new Float64Array(items.length),
+    ways: new Int8Array(items.length),
+  };
+  for (let index = 0; index < items.length; index++) {
+    const top = getNumber(getField(items[index], CANVAS_FIELDS.top));
+    const bottom = getNumber(getField(items[index], CANVAS_FIELDS.bottom));
+    const place = getNumber(getField(items[index], CANVAS_FIELDS.x));
+    const run = getNumber(getField(items[index], CANVAS_FIELDS.run));
+    const way = getField(items[index], CANVAS_FIELDS.way);
+    if (
+      top === undefined ||
+      bottom === undefined ||
+      place === undefined ||
+      run === undefined ||
+      typeof way !== "number"
+    ) {
+      return undefined;
+    }
+    edges.tops[index] = top;
+    edges.bottoms[index] = bottom;
+    edges.places[index] = place;
+    edges.runs[index] = run;
+    edges.ways[index] = way;
+  }
+  return edges;
+};
+
+const createCanvasOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  return [
+    define("CanvasCover", 2, (args) => {
+      const shape = getValue(args[0]);
+      const box = getCanvasBox(getValue(args[1]));
+      const reach = getCanvasBox(getField(shape, CANVAS_FIELDS.box));
+      const edges = getCanvasEdges(getField(shape, CANVAS_FIELDS.edges));
+      if (box === undefined || reach === undefined || edges === undefined) return undefined;
+      const isEvenOdd = getField(shape, CANVAS_FIELDS.isEvenOdd) === true;
+      return createTuple([...coverShape(edges, isEvenOdd, reach, box)]);
+    }),
+  ];
+};
+
 const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
     ...createAudioOperators(callReplaced),
     ...createVideoOperators(callReplaced),
+    ...createCanvasOperators(callReplaced),
     define("WebMoveObject", 3, (args) => {
       const source = getValue(args[0]);
       const offset = getValue(args[1]);
