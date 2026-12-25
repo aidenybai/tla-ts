@@ -1,6 +1,6 @@
-import type { Compilation } from "./compilation";
+import type { Compilation, Precompiled } from "./compilation";
 import { getErrorResult, UNFINISHED_TITLE } from "./run-error";
-import type { RunProgress, RunRequest, RunResult } from "./run-worker";
+import type { RunProgress, RunRequest, RunResult } from "./run-check";
 import type { Source } from "./site-data";
 import { createPartsContext } from "./utils";
 
@@ -69,6 +69,7 @@ export const createJsTlaWorker = () => {
   const compileListeners = new Set<(response: CompileResponse) => void>();
   const progressListeners = new Set<(progress: RunProgress) => void>();
   let runListener: ((result: RunResult) => void) | undefined;
+  let recordedLoad: AbortController | undefined;
   let lastCompile: CompileRequest | undefined;
 
   const fail = (kind: FailedCompile["kind"], message: string) => {
@@ -142,15 +143,33 @@ export const createJsTlaWorker = () => {
         progressListeners.delete(listener);
       };
     },
-    run: (request: RunRequest, onResult: (result: RunResult) => void) => {
-      runListener = onResult;
-      leaveCrashNote("run", {
-        fileName: request.typescript.fileName,
-        characters: request.typescript.source.length,
-      });
-      getWorker().postMessage(request satisfies JsTlaRequest);
+    run: (
+      request: RunRequest,
+      onResult: (result: RunResult) => void,
+      loadRun: Precompiled["loadRun"],
+    ) => {
+      const check = () => {
+        runListener = onResult;
+        leaveCrashNote("run", {
+          fileName: request.typescript.fileName,
+          characters: request.typescript.source.length,
+        });
+        getWorker().postMessage(request satisfies JsTlaRequest);
+      };
+      if (loadRun === undefined) return check();
+      const load = new AbortController();
+      recordedLoad = load;
+      loadRun().then(
+        (recorded) => {
+          if (!load.signal.aborted) onResult(recorded);
+        },
+        () => {
+          if (!load.signal.aborted) check();
+        },
+      );
     },
     stopRun: () => {
+      recordedLoad?.abort();
       if (runListener === undefined) return;
       runListener = undefined;
       clearCrashNote("run");

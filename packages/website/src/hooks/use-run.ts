@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import type { Precompiled } from "@/lib/compilation";
 import { clearCrashNote, jsTlaWorkerContext } from "@/lib/js-tla-worker";
-import type { RunRequest, RunResult } from "@/lib/run-worker";
+import type { RunRequest, RunResult } from "@/lib/run-check";
 
 export type RunState = "idle" | "running" | "done";
 
@@ -18,13 +19,17 @@ export const useRun = () => {
     if (result !== undefined) clearCrashNote("run");
   }, [result]);
 
-  const run = (request: RunRequest) => {
+  const run = (request: RunRequest, loadRun?: Precompiled["loadRun"]) => {
     worker.stopRun();
     setIsRunning(true);
-    worker.run(request, (nextResult) => {
-      setResult(nextResult);
-      setIsRunning(false);
-    });
+    worker.run(
+      request,
+      (nextResult) => {
+        setResult(nextResult);
+        setIsRunning(false);
+      },
+      loadRun,
+    );
   };
 
   const state: RunState = isRunning ? "running" : result === undefined ? "idle" : "done";
