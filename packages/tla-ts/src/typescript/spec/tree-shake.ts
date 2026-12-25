@@ -7,6 +7,12 @@ import {
   saveCachedSccPurity,
   type SerializedFileShake,
 } from "./module-unit";
+import {
+  findBuiltinUses,
+  isAssignmentOperator,
+  isWatchedGlobal,
+  KNOWN_PURE_GLOBALS,
+} from "./replaced-builtins";
 import type { ProgramFile } from "./specialize";
 
 const SK = ts.SyntaxKind;
@@ -75,12 +81,13 @@ type TopLevelBinding =
 interface FileShakeAst {
   readonly stmtCount: number;
   readonly isSummaryOnly: boolean;
-  readonly hasGlobalPropWrites: boolean;
-  readonly globalPropWriteKeyNames: readonly string[];
+  readonly hasGlobalKeys: boolean;
+  readonly globalKeyNames: readonly string[];
   readonly safeConstExports: ReadonlySet<string>;
   readonly hasBailout: boolean;
-  readonly mutatesBuiltins: boolean;
-  readonly globalPropWriteKeys: readonly ts.Expression[];
+  readonly hasBuiltinLeak: boolean;
+  readonly hasPropertyWrite: boolean;
+  readonly globalKeys: readonly ts.Expression[];
   readonly hasTopLevelAwait: boolean;
   readonly imports: ReadonlyMap<string, ImportBinding>;
   readonly importDecls: readonly ImportDeclInfo[];
@@ -125,11 +132,10 @@ const libShakeCache: LibShakeSnapshot[] = [];
 const serializeFileShakeAst = (ast: FileShakeAst): SerializedFileShake => ({
   stmtCount: ast.stmtCount,
   hasBailout: ast.hasBailout,
-  mutatesBuiltins: ast.mutatesBuiltins,
-  hasGlobalPropWrites: ast.hasGlobalPropWrites,
-  ...(ast.globalPropWriteKeyNames.length > 0
-    ? { globalPropWriteKeyNames: ast.globalPropWriteKeyNames }
-    : {}),
+  hasBuiltinLeak: ast.hasBuiltinLeak,
+  hasPropertyWrite: ast.hasPropertyWrite,
+  hasGlobalKeys: ast.hasGlobalKeys,
+  ...(ast.globalKeyNames.length > 0 ? { globalKeyNames: ast.globalKeyNames } : {}),
   ...(ast.safeConstExports.size > 0 ? { safeConstExports: [...ast.safeConstExports] } : {}),
   hasTopLevelAwait: ast.hasTopLevelAwait,
   imports: [...ast.imports.entries()].map(([k, v]) => [k, v.specifier, v.importedName, v.stmtIdx]),
@@ -222,15 +228,16 @@ const hydrateFileShakeAst = (s: SerializedFileShake): FileShakeAst => {
   const ast: FileShakeAst = {
     stmtCount: s.stmtCount,
     isSummaryOnly: true,
-    hasGlobalPropWrites: s.hasGlobalPropWrites,
-    globalPropWriteKeyNames: s.globalPropWriteKeyNames ?? EMPTY_STRINGS,
+    hasGlobalKeys: s.hasGlobalKeys,
+    globalKeyNames: s.globalKeyNames ?? EMPTY_STRINGS,
     safeConstExports:
       s.safeConstExports !== undefined && s.safeConstExports.length > 0
         ? new Set(s.safeConstExports)
         : EMPTY_STRING_SET,
     hasBailout: s.hasBailout,
-    mutatesBuiltins: s.mutatesBuiltins,
-    globalPropWriteKeys: EMPTY_GLOBAL_KEYS,
+    hasBuiltinLeak: s.hasBuiltinLeak,
+    hasPropertyWrite: s.hasPropertyWrite,
+    globalKeys: EMPTY_GLOBAL_KEYS,
     hasTopLevelAwait: s.hasTopLevelAwait,
     imports,
     importDecls,
@@ -253,110 +260,6 @@ const hydrateFileShakeAst = (s: SerializedFileShake): FileShakeAst => {
   hydratedSummaryCache.set(s, ast);
   return ast;
 };
-
-const KNOWN_PURE_GLOBALS = new Set([
-  "undefined",
-  "NaN",
-  "Infinity",
-  "Object",
-  "Array",
-  "Map",
-  "Set",
-  "WeakMap",
-  "WeakSet",
-  "Symbol",
-  "BigInt",
-  "Number",
-  "String",
-  "Boolean",
-  "Math",
-  "Date",
-  "RegExp",
-  "Promise",
-  "Error",
-  "TypeError",
-  "RangeError",
-  "SyntaxError",
-  "ReferenceError",
-  "URIError",
-  "EvalError",
-  "AggregateError",
-  "Function",
-  "Reflect",
-  "Proxy",
-  "JSON",
-  "ArrayBuffer",
-  "SharedArrayBuffer",
-  "DataView",
-  "Int8Array",
-  "Uint8Array",
-  "Uint8ClampedArray",
-  "Int16Array",
-  "Uint16Array",
-  "Int32Array",
-  "Uint32Array",
-  "Float32Array",
-  "Float64Array",
-  "BigInt64Array",
-  "BigUint64Array",
-  "URL",
-  "URLSearchParams",
-  "TextEncoder",
-  "TextDecoder",
-  "AbortController",
-  "AbortSignal",
-  "EventTarget",
-  "Event",
-  "CustomEvent",
-  "Headers",
-  "Request",
-  "Response",
-  "ReadableStream",
-  "WritableStream",
-  "TransformStream",
-  "MessageChannel",
-  "StructuredClone",
-  "globalThis",
-  "console",
-  "queueMicrotask",
-  "setTimeout",
-  "clearTimeout",
-  "setInterval",
-  "clearInterval",
-  "encodeURI",
-  "decodeURI",
-  "encodeURIComponent",
-  "decodeURIComponent",
-  "isNaN",
-  "isFinite",
-  "parseInt",
-  "parseFloat",
-]);
-
-const WATCHED_BUILTINS = new Set([
-  "globalThis",
-  "window",
-  "self",
-  "Object",
-  "Array",
-  "Map",
-  "Set",
-  "WeakMap",
-  "WeakSet",
-  "Symbol",
-  "BigInt",
-  "Number",
-  "String",
-  "Boolean",
-  "Math",
-  "Date",
-  "RegExp",
-  "Promise",
-  "Function",
-  "Reflect",
-  "Proxy",
-  "JSON",
-]);
 
 const WELL_KNOWN_SYMBOLS = new Set([
   "asyncIterator",
@@ -444,17 +347,6 @@ const collectBindingNames = (name: ts.BindingName, out: string[]): void => {
   }
 };
 
-const getRootIdentifierName = (expr: ts.Expression): string | undefined => {
-  let cur = unwrapExpr(expr);
-  while (ts.isPropertyAccessExpression(cur) || ts.isElementAccessExpression(cur)) {
-    cur = unwrapExpr(cur.expression);
-  }
-  return ts.isIdentifier(cur) ? cur.text : undefined;
-};
-
-const isAssignmentOperator = (kind: ts.SyntaxKind): boolean =>
-  kind >= SK.FirstAssignment && kind <= SK.LastAssignment;
-
 const detectOwnerAttachment = (
   stmt: ts.Statement,
   declToStmts: ReadonlyMap<string, readonly number[]>,
@@ -513,8 +405,7 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
   const allStaticSpecifiersSet = new Set<string>();
 
   let hasBailout = false;
-  let mutatesBuiltins = false;
-  const globalPropWriteKeys: ts.Expression[] = [];
+  const builtinUses = findBuiltinUses(sf);
   let hasTopLevelAwait = false;
 
   const addDecl = (name: string, stmtIdx: number) => {
@@ -801,35 +692,6 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
       ts.forEachChild(body, scan);
     };
 
-    const classifyGlobalPropWrite = (lhs: ts.Expression): "safe" | "check-key" | "unsafe" => {
-      if (ts.isPropertyAccessExpression(lhs)) {
-        const obj = unwrapExpr(lhs.expression);
-        if (
-          ts.isIdentifier(obj) &&
-          (obj.text === "globalThis" || obj.text === "window" || obj.text === "self")
-        ) {
-          return WATCHED_BUILTINS.has(lhs.name.text) ? "unsafe" : "safe";
-        }
-      } else if (ts.isElementAccessExpression(lhs)) {
-        const obj = unwrapExpr(lhs.expression);
-        if (
-          ts.isIdentifier(obj) &&
-          (obj.text === "globalThis" || obj.text === "window" || obj.text === "self")
-        ) {
-          const arg = unwrapExpr(lhs.argumentExpression);
-          if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
-            return WATCHED_BUILTINS.has(arg.text) ? "unsafe" : "safe";
-          }
-          if (ts.isIdentifier(arg)) {
-            globalPropWriteKeys.push(arg);
-            return "check-key";
-          }
-          return "unsafe";
-        }
-      }
-      return "unsafe";
-    };
-
     const visit = (node: ts.Node, parent: ts.Node | undefined): void => {
       const kind = node.kind;
       if (kind === SK.HeritageClause) {
@@ -867,103 +729,17 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
           hasBailout = true;
           return;
         }
-        // Detect Object.defineProperty(Object.prototype, ...) or Object.assign(globalThis, ...)
-        const callee = unwrapExpr(call.expression);
-        if (
-          ts.isPropertyAccessExpression(callee) &&
-          ts.isIdentifier(callee.expression) &&
-          callee.expression.text === "Object" &&
-          (callee.name.text === "defineProperty" ||
-            callee.name.text === "defineProperties" ||
-            callee.name.text === "setPrototypeOf" ||
-            callee.name.text === "assign") &&
-          call.arguments.length >= 1
-        ) {
-          const arg0 = unwrapExpr(call.arguments[0]);
-          const root = getRootIdentifierName(arg0);
-          if (
-            root !== undefined &&
-            WATCHED_BUILTINS.has(root) &&
-            !isShadowed(root) &&
-            !declToStmts.has(root) &&
-            !imports.has(root)
-          ) {
-            let safeGlobalAssign = false;
-            if (
-              callee.name.text === "assign" &&
-              ts.isIdentifier(arg0) &&
-              (arg0.text === "globalThis" || arg0.text === "window" || arg0.text === "self") &&
-              call.arguments.length >= 2
-            ) {
-              safeGlobalAssign = true;
-              for (let ai = 1; ai < call.arguments.length && safeGlobalAssign; ai++) {
-                const src = unwrapExpr(call.arguments[ai]);
-                if (!ts.isObjectLiteralExpression(src)) {
-                  safeGlobalAssign = false;
-                  break;
-                }
-                for (let pi = 0; pi < src.properties.length; pi++) {
-                  const prop = src.properties[pi];
-                  if (
-                    ts.isSpreadAssignment(prop) ||
-                    ts.isGetAccessorDeclaration(prop) ||
-                    ts.isSetAccessorDeclaration(prop)
-                  ) {
-                    safeGlobalAssign = false;
-                    break;
-                  }
-                  const pname = prop.name;
-                  const key =
-                    ts.isIdentifier(pname) || ts.isStringLiteral(pname) ? pname.text : undefined;
-                  if (
-                    key === undefined ||
-                    key === "__proto__" ||
-                    key === "constructor" ||
-                    WATCHED_BUILTINS.has(key) ||
-                    KNOWN_PURE_GLOBALS.has(key)
-                  ) {
-                    safeGlobalAssign = false;
-                    break;
-                  }
-                }
-              }
-            }
-            if (!safeGlobalAssign) mutatesBuiltins = true;
-          }
-        }
       }
 
-      // Detect reassignments and builtin mutations
       if (kind === SK.BinaryExpression) {
         const bin = node as ts.BinaryExpression;
         if (isAssignmentOperator(bin.operatorToken.kind)) {
           const lhs = unwrapExpr(bin.left);
           if (ts.isIdentifier(lhs)) {
             reassignedNames.add(lhs.text);
-            if (
-              WATCHED_BUILTINS.has(lhs.text) &&
-              !isShadowed(lhs.text) &&
-              !declToStmts.has(lhs.text) &&
-              !imports.has(lhs.text)
-            ) {
-              mutatesBuiltins = true;
-            }
-          } else {
-            const root = getRootIdentifierName(lhs);
-            if (
-              root !== undefined &&
-              WATCHED_BUILTINS.has(root) &&
-              !isShadowed(root) &&
-              !declToStmts.has(root) &&
-              !imports.has(root) &&
-              classifyGlobalPropWrite(lhs) === "unsafe"
-            ) {
-              mutatesBuiltins = true;
-            }
-            if (ts.isPropertyAccessExpression(lhs) && ts.isIdentifier(lhs.expression)) {
-              const nsName = lhs.expression.text;
-              if (nsImportNames.has(nsName) && !isShadowed(nsName)) nsEscaped.add(nsName);
-            }
+          } else if (ts.isPropertyAccessExpression(lhs) && ts.isIdentifier(lhs.expression)) {
+            const nsName = lhs.expression.text;
+            if (nsImportNames.has(nsName) && !isShadowed(nsName)) nsEscaped.add(nsName);
           }
         }
       } else if (kind === SK.PrefixUnaryExpression || kind === SK.PostfixUnaryExpression) {
@@ -971,30 +747,6 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
         if (un.operator === SK.PlusPlusToken || un.operator === SK.MinusMinusToken) {
           const op = unwrapExpr(un.operand);
           if (ts.isIdentifier(op)) reassignedNames.add(op.text);
-          else {
-            const root = getRootIdentifierName(op);
-            if (
-              root !== undefined &&
-              WATCHED_BUILTINS.has(root) &&
-              !isShadowed(root) &&
-              !declToStmts.has(root) &&
-              !imports.has(root)
-            ) {
-              mutatesBuiltins = true;
-            }
-          }
-        }
-      } else if (kind === SK.DeleteExpression) {
-        const del = node as ts.DeleteExpression;
-        const root = getRootIdentifierName(del.expression);
-        if (
-          root !== undefined &&
-          WATCHED_BUILTINS.has(root) &&
-          !isShadowed(root) &&
-          !declToStmts.has(root) &&
-          !imports.has(root)
-        ) {
-          mutatesBuiltins = true;
         }
       }
 
@@ -1150,7 +902,7 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
   const isSafeConstInit = (init: ts.Expression): boolean => {
     const u = unwrapExpr(init);
     if (ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u)) {
-      return !WATCHED_BUILTINS.has(u.text);
+      return !isWatchedGlobal(u.text);
     }
     if (ts.isCallExpression(u)) {
       const c = unwrapExpr(u.expression);
@@ -1167,35 +919,17 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
     return false;
   };
 
-  // Filter out globalThis[key] writes whose key is already proven safe as a local non-reassigned const.
-  if (globalPropWriteKeys.length > 0 && !mutatesBuiltins) {
-    let writeIdx = 0;
-    for (let i = 0; i < globalPropWriteKeys.length; i++) {
-      const arg = globalPropWriteKeys[i];
-      let locallySafe = false;
-      if (ts.isIdentifier(arg)) {
-        const b = bindings.get(arg.text);
-        if (
-          b !== undefined &&
-          b.kind === "var" &&
-          b.isConst &&
-          !b.isReassigned &&
-          b.init !== undefined &&
-          isSafeConstInit(b.init)
-        ) {
-          locallySafe = true;
-        }
-      }
-      if (!locallySafe) globalPropWriteKeys[writeIdx++] = arg;
-    }
-    globalPropWriteKeys.length = writeIdx;
-  }
-
-  const globalPropWriteKeyNames: string[] = [];
-  for (let i = 0; i < globalPropWriteKeys.length; i++) {
-    const arg = globalPropWriteKeys[i];
-    if (ts.isIdentifier(arg)) globalPropWriteKeyNames.push(arg.text);
-  }
+  const unresolvedKeys = builtinUses.globalKeys.filter((key) => {
+    const binding = ts.isIdentifier(key) ? bindings.get(key.text) : undefined;
+    return !(
+      binding?.kind === "var" &&
+      binding.isConst &&
+      !binding.isReassigned &&
+      binding.init !== undefined &&
+      isSafeConstInit(binding.init)
+    );
+  });
+  const unresolvedNames = unresolvedKeys.flatMap((key) => (ts.isIdentifier(key) ? [key.text] : []));
   const safeConstExports = new Set<string>();
   for (const [expName, localExp] of localExports) {
     if (localExp.localName === undefined) continue;
@@ -1215,13 +949,14 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
   const ast: FileShakeAst = {
     stmtCount: stmts.length,
     isSummaryOnly: false,
-    hasGlobalPropWrites: globalPropWriteKeys.length > 0,
-    globalPropWriteKeyNames:
-      globalPropWriteKeyNames.length > 0 ? globalPropWriteKeyNames : EMPTY_STRINGS,
+    hasGlobalKeys: unresolvedKeys.length > 0,
+    globalKeyNames:
+      unresolvedNames.length === unresolvedKeys.length ? unresolvedNames : EMPTY_STRINGS,
     safeConstExports: safeConstExports.size > 0 ? safeConstExports : EMPTY_STRING_SET,
     hasBailout,
-    mutatesBuiltins,
-    globalPropWriteKeys,
+    hasBuiltinLeak: builtinUses.hasBuiltinLeak,
+    hasPropertyWrite: builtinUses.hasPropertyWrite,
+    globalKeys: unresolvedKeys,
     hasTopLevelAwait,
     imports,
     importDecls,
@@ -1398,6 +1133,8 @@ export const pruneModuleGraph = (
   // Step 1: Global safety bailouts and AST analysis for all ES modules.
   const asts: (FileShakeAst | undefined)[] = new Array(files.length);
   let anyMutatesBuiltins = false;
+  let hasAnyBuiltinLeak = false;
+  let hasAnyPropertyWrite = false;
 
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
@@ -1411,13 +1148,15 @@ export const pruneModuleGraph = (
       ) {
         return files;
       }
+      if (file.kind !== "json") anyMutatesBuiltins = true;
       continue;
     }
     if (i >= 1 && file.ensureSourceFile !== undefined && file.rawTextHash !== undefined) {
       const cached = loadCachedFileShake(file.rawTextHash);
       if (cached !== undefined) {
         if (cached.hasBailout) return files;
-        if (cached.mutatesBuiltins) anyMutatesBuiltins = true;
+        if (cached.hasBuiltinLeak) hasAnyBuiltinLeak = true;
+        if (cached.hasPropertyWrite) hasAnyPropertyWrite = true;
         asts[i] = hydrateFileShakeAst(cached);
         continue;
       }
@@ -1431,10 +1170,12 @@ export const pruneModuleGraph = (
       saveCachedFileShake(file.rawTextHash, serializeFileShakeAst(ast));
     }
     if (ast.hasBailout) return files;
-    if (ast.mutatesBuiltins) anyMutatesBuiltins = true;
+    if (ast.hasBuiltinLeak) hasAnyBuiltinLeak = true;
+    if (ast.hasPropertyWrite) hasAnyPropertyWrite = true;
     asts[i] = ast;
   }
   if (!isLinkable(files, asts)) return files;
+  if (hasAnyBuiltinLeak && hasAnyPropertyWrite) anyMutatesBuiltins = true;
 
   const ensureParsed = (fileIdx: number): FileShakeAst | undefined => {
     const existing = asts[fileIdx];
@@ -1726,11 +1467,11 @@ export const pruneModuleGraph = (
   if (!anyMutatesBuiltins) {
     for (let i = 0; i < n && !anyMutatesBuiltins; i++) {
       const rawAst = asts[i];
-      if (rawAst === undefined || !rawAst.hasGlobalPropWrites) continue;
-      if (rawAst.isSummaryOnly && rawAst.globalPropWriteKeyNames.length > 0) {
+      if (rawAst === undefined || !rawAst.hasGlobalKeys) continue;
+      if (rawAst.isSummaryOnly && rawAst.globalKeyNames.length > 0) {
         let allSafeFromSummary = true;
-        for (let k = 0; k < rawAst.globalPropWriteKeyNames.length; k++) {
-          const imp = rawAst.imports.get(rawAst.globalPropWriteKeyNames[k]);
+        for (let keyIdx = 0; keyIdx < rawAst.globalKeyNames.length; keyIdx++) {
+          const imp = rawAst.imports.get(rawAst.globalKeyNames[keyIdx]);
           if (imp === undefined || imp.importedName === "*") {
             allSafeFromSummary = false;
             break;
@@ -1748,8 +1489,8 @@ export const pruneModuleGraph = (
         if (allSafeFromSummary) continue;
       }
       const ast = ensureParsed(i)!;
-      for (let k = 0; k < ast.globalPropWriteKeys.length; k++) {
-        const resolved = resolveBindingExpr(i, ast.globalPropWriteKeys[k], -1);
+      for (let keyIdx = 0; keyIdx < ast.globalKeys.length; keyIdx++) {
+        const resolved = resolveBindingExpr(i, ast.globalKeys[keyIdx], -1);
         let safe = false;
         if (
           resolved !== undefined &&
@@ -1760,7 +1501,7 @@ export const pruneModuleGraph = (
         ) {
           const u = unwrapExpr(resolved.binding.init);
           if (ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u)) {
-            safe = !WATCHED_BUILTINS.has(u.text);
+            safe = !isWatchedGlobal(u.text);
           } else if (ts.isCallExpression(u)) {
             const c = unwrapExpr(u.expression);
             if (
@@ -2059,7 +1800,7 @@ export const pruneModuleGraph = (
           return PURE_UNKNOWN;
         }
         // Check known global identifier
-        if (KNOWN_PURE_GLOBALS.has(name)) {
+        if (!anyMutatesBuiltins && KNOWN_PURE_GLOBALS.has(name)) {
           return PURE_UNKNOWN;
         }
         return IMPURE;
@@ -2084,7 +1825,12 @@ export const pruneModuleGraph = (
             abstractVal: { tag: "string", value: t },
           };
         }
-        if (ts.isIdentifier(op) && !ast.declToStmts.has(op.text) && !ast.imports.has(op.text)) {
+        if (
+          !anyMutatesBuiltins &&
+          ts.isIdentifier(op) &&
+          !ast.declToStmts.has(op.text) &&
+          !ast.imports.has(op.text)
+        ) {
           return {
             pure: true,
             fresh: false,
@@ -2732,6 +2478,13 @@ export const pruneModuleGraph = (
           };
         }
 
+        if (
+          anyMutatesBuiltins &&
+          !(objRes.abstractVal.tag === "plainObj" && objRes.abstractVal.props.has(propName))
+        ) {
+          return IMPURE;
+        }
+
         // Optional chaining on null/undefined
         if (pa.questionDotToken !== undefined) {
           if (objRes.abstractVal.tag === "null" || objRes.abstractVal.tag === "undefined") {
@@ -2827,24 +2580,25 @@ export const pruneModuleGraph = (
                 ? String(keyRes.abstractVal.value)
                 : undefined;
           if (propKey !== undefined) {
-            const av = objRes.abstractVal.props.get(propKey) ?? { tag: "undefined" as const };
+            if (anyMutatesBuiltins && !objRes.abstractVal.props.has(propKey)) return IMPURE;
+            const own = objRes.abstractVal.props.get(propKey) ?? { tag: "undefined" as const };
             return {
               pure: true,
               fresh: false,
-              plainObj: av.tag === "plainObj",
+              plainObj: own.tag === "plainObj",
               primitiveKind:
-                av.tag === "number" ||
-                av.tag === "string" ||
-                av.tag === "boolean" ||
-                av.tag === "null" ||
-                av.tag === "undefined"
-                  ? av.tag
+                own.tag === "number" ||
+                own.tag === "string" ||
+                own.tag === "boolean" ||
+                own.tag === "null" ||
+                own.tag === "undefined"
+                  ? own.tag
                   : undefined,
-              abstractVal: av,
+              abstractVal: own,
             };
           }
         }
-        return PURE_UNKNOWN;
+        return anyMutatesBuiltins ? IMPURE : PURE_UNKNOWN;
       }
 
       case SK.NewExpression: {
@@ -3861,6 +3615,7 @@ export const pruneModuleGraph = (
             else callEnv.fns.delete(lhs.text);
             return STMT_OK;
           }
+          if (anyMutatesBuiltins) return STMT_IMPURE;
           if (ts.isPropertyAccessExpression(lhs)) {
             const obj = unwrapExpr(lhs.expression);
             const objName =
