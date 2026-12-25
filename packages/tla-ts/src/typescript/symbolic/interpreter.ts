@@ -258,7 +258,8 @@ const readUsage = (root: FunctionLike): Usage => {
         isCallRead = true;
       }
     }
-    const isInnerOwn = isOwn && (node === root || !ts.isFunctionLike(node) || ts.isArrowFunction(node));
+    const isInnerOwn =
+      isOwn && (node === root || !ts.isFunctionLike(node) || ts.isArrowFunction(node));
     ts.forEachChild(node, (child) => visit(child, isInnerOwn));
   };
   visit(root, true);

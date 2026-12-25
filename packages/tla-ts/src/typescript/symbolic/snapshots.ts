@@ -125,7 +125,8 @@ export const createSnapshots = (heap: Heap) => {
 
   const requireCopyable = (object: JsObject) => {
     if (object.proxy !== undefined) throw heap.refuse("a proxy in the state");
-    if (object.call !== undefined && object.getClosure === undefined) throw heap.refuse("a function that a step makes in the state");
+    if (object.call !== undefined && object.getClosure === undefined)
+      throw heap.refuse("a function that a step makes in the state");
     if (object.mapped !== undefined) throw heap.refuse("a function's arguments in the state");
     if (object.typed !== undefined && object.typed.owner !== object) {
       throw heap.refuse("a view of another typed array in the state");
@@ -150,7 +151,9 @@ export const createSnapshots = (heap: Heap) => {
       const entries = new Map<JsValue, JsValue>();
       for (const [key, value] of object.entries) {
         const copiedKey = copy(key, depth + 1, copies);
-        const copiedValue = object.className.endsWith("Set") ? copiedKey : copy(value, depth + 1, copies);
+        const copiedValue = object.className.endsWith("Set")
+          ? copiedKey
+          : copy(value, depth + 1, copies);
         entries.set(copiedKey.value, copiedValue.value);
         parts.push(`${copiedKey.text}=>${copiedValue.text}`);
       }
@@ -223,7 +226,8 @@ export const createSnapshots = (heap: Heap) => {
 
   return {
     copyValue: (stored: Stored) => copy(stored, 0, new Map()),
-    copyContents: (object: JsObject, target: JsObject) => copyContents(object, target, 0, new Map()),
+    copyContents: (object: JsObject, target: JsObject) =>
+      copyContents(object, target, 0, new Map()),
     listObjects,
   };
 };
