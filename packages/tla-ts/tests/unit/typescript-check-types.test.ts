@@ -134,7 +134,7 @@ const STOPS = [
     source:
       'import { label } from "./label.ts";\nconst load = async (): Promise<string> => {\n  await null;\n  return String(new Error(label).stack);\n};\nconst outer = async (): Promise<string> => {\n  const text = await load();\n  return text;\n};\nexport const read = async () => (await outer()).length;\n',
     status: 75,
-    text: "tla-ts can't write the async frames of a stack as Node does",
+    text: "tla-ts can't read an error's stack, as it can't tell the frames that Node writes in it",
   },
   {
     name: "a comparison of the clock's time",
