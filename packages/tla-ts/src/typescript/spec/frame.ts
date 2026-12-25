@@ -4817,6 +4817,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       returnType !== undefined && isAsync ? checker.getAwaitedType(returnType) : returnType;
     if (
       definition.method === undefined &&
+      !components.has(definition) &&
       definition.node.parameters.length === 0 &&
       settledType !== undefined &&
       (isAsync || (settledType.flags & ts.TypeFlags.BooleanLike) === 0) &&
