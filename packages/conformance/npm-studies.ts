@@ -334015,4 +334015,101 @@ rmSync(base, { recursive: true, force: true })
            );
 `,
   },
+  {
+    name: "@bitkyc08/opencodex",
+    version: "2.100.35",
+    slug: "opencodex-retry-delay",
+    file: "src/lib/retry-delay.ts",
+    line: 38,
+    project: "OpenCodex",
+    finder: "FredAmartey",
+    title: "OpenCodex adds a second to some retry delays",
+    summary:
+      "For a 429 response that says `try again in 0.07h`, OpenCodex tells the client to wait 253 seconds instead of 252.",
+    example:
+      "With no Retry-After header, the message `try again in 0.07h` sets the client’s wait. The parser rounds up to whole seconds after adding all the parts. This delay is already a whole number of seconds.",
+    cause:
+      "JavaScript evaluates `0.07 * 3600` as `252.00000000000003`. Rounding up adds a second. The patch adds the fractional digits by place so it can tell an exact second from a delay just over it.",
+    action: 'advise("0.07")',
+    observation: "result",
+    actual: 253,
+    expected: 252,
+    invariant: "waitInWholeSeconds",
+    property:
+      "The model checks the wait for 0.07, 0.5, 1.1 and 1.01 hours. Each converts to an exact number of seconds.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ result = 0
+/\ expected = 0
+
+State 2: <advise("0.07")>
+/\ result = 253
+/\ expected = 252`,
+    states: 5,
+    model: `import { parseRetryAfterFromMessage } from "./package/src/lib/retry-delay.ts"
+
+let result = 0
+let expected = 0
+
+export const advise = (hours: "0.07" | "0.5" | "1.1" | "1.01") => {
+  result = parseRetryAfterFromMessage("try again in " + hours + "h") ?? -1
+  expected = hours === "0.07" ? 252 : hours === "0.5" ? 1800 : hours === "1.1" ? 3960 : 3636
+}
+
+export const waitInWholeSeconds = () => result === expected
+`,
+    patch: `diff --git a/src/lib/retry-delay.ts b/src/lib/retry-delay.ts
+index 337103abc..7ebe36428 100644
+--- a/src/lib/retry-delay.ts
++++ b/src/lib/retry-delay.ts
+@@ -22,4 +22,19 @@ function durationSeconds(tail: string, allowBareSeconds: boolean): number | unde
+   if (allowBareSeconds && rest.startsWith("~")) rest = rest.slice(1).trimStart();
+   let seconds = 0;
++  const fractions: { digits: string; factor: number }[] = [];
++  let places = 0;
++  const add = (amount: string, unit: number) => {
++    let [whole, digits = ""] = amount.split(".");
++    if (unit === 0.001) {
++      digits = whole!.slice(-3).padStart(3, "0") + digits;
++      whole = whole!.slice(0, -3);
++      unit = 1;
++    }
++    seconds += Number(whole) * unit;
++    if (digits.length) {
++      fractions.push({ digits, factor: unit });
++      places = Math.max(places, digits.length);
++    }
++  };
+   let components = 0;
+   while (true) {
+@@ -31,10 +46,10 @@ function durationSeconds(tail: string, allowBareSeconds: boolean): number | unde
+       const bare = /^(\\d+(?:\\.\\d+)?)(?=\\s*(?:$|[,;!?)\\]}]|\\.(?=\\s|$)))/.exec(rest);
+       if (!bare) return undefined;
+-      seconds = Number(bare[1]);
++      add(bare[1]!, 1);
+       break;
+     }
+     const unit = UNIT_SECONDS[component[2]!.toLowerCase()];
+     if (unit === undefined) return undefined;
+-    seconds += Number(component[1]) * unit;
++    add(component[1]!, unit);
+     if (!Number.isFinite(seconds) || ++components > MAX_COMPONENTS) return undefined;
+     rest = rest.slice(component[0].length);
+@@ -50,5 +65,14 @@ function durationSeconds(tail: string, allowBareSeconds: boolean): number | unde
+     rest = next;
+   }
+-  const rounded = Math.ceil(seconds);
++  // Carry decimal places from right to left. Rounding the carry up preserves
++  // the final ceiling without nudging exact totals like 0.07 hours past 252.
++  let carry = 0;
++  for (let i = places - 1; i >= 0; i--) {
++    for (const { digits, factor } of fractions) {
++      if (i < digits.length) carry += Number(digits[i]) * factor;
++    }
++    carry = Math.ceil(carry / 10);
++  }
++  const rounded = seconds + carry;
+   return Number.isSafeInteger(rounded) && rounded > 0 ? rounded : undefined;
+ }
+`,
+  },
 ];
