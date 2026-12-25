@@ -3118,6 +3118,25 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     expect(getExit(runCli(directory, [file]))).toEqual(getExit(node));
   });
 
+  it.each([
+    ["a string property", "error.id = Math.random().toString(36);"],
+    ["a number property", "error.id = Math.random();"],
+    ["a stack", 'error.stack = "Error: " + Math.random().toString(36);'],
+    ["a name beside a stack", 'error.stack = "Error: a"; error.name = Math.random().toString(36);'],
+  ])("stops where an uncaught error holds %s made from Math.random", (_name, setup) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "drawn.ts"),
+      `const error: any = new Error("a");\n${setup}\nthrow error;\n`,
+    );
+    expect(runNode(directory, "drawn.ts").status).toBe(1);
+    const result = runCli(directory, ["drawn.ts"]);
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      "tla-ts can't print what Node prints for this uncaught exception",
+    );
+  });
+
   it("prints the ReferenceError of a CommonJS global in an ES module with top-level await as Node does", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "main.mjs"), "await 0;\nrequire;\nexport {};\n");

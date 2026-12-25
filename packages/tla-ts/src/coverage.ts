@@ -66,6 +66,7 @@ import {
   createInfiniteFilterError,
   everyChargedElement,
   isFiniteSet,
+  hasLazyPart,
   isCostedSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
@@ -226,8 +227,12 @@ export const getCoverageEnvironment = (
   // TLC enumerates until it decides membership, then once more to find the end.
   const isMember = (element: Value, set: Value): boolean => {
     if (typeof set !== "object") return isElementOf(element, set);
-    if (set.kind === "Set" && isCostedSet(coverage, element))
+    if (
+      set.kind === "Set" &&
+      (isCostedSet(coverage, element) || (coverage.hasHashedSet && hasLazyPart(element)))
+    ) {
       return isElementOfSetLikeTlc(element, set);
+    }
     if (set.kind === "KSubset") {
       if (isChargedEmpty(coverage, set) || chargeSize(coverage, element) !== set.size) return false;
       return isTlcEnumerable(element)
@@ -260,6 +265,7 @@ export const getCoverageEnvironment = (
   };
   const coverage: Coverage = {
     current: -1,
+    hasHashedSet: false,
     expressions: [],
     ranges: [],
     firstChild: [],
