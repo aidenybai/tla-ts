@@ -5588,8 +5588,8 @@ export const small = () => count < 2;
         "that tests instances itself",
         "class Full extends Error { code = 1; static [Symbol.hasInstance]() { return false; } }",
       ],
-    ])("throws an imported error class %s as Node does", async (_title, library) => {
-      const imported = `export ${library}`;
+    ])("throws an imported error class %s as Node does", async (_title, declaration) => {
+      const imported = `export ${declaration}`;
       const source = `
         let total = 0;
         export const add = () => {
@@ -10181,7 +10181,7 @@ export const grow = (size: number) => add(size, STEP);
         "changes an object",
         "const total = { calls: 0 };\nexport const grow = (size: number) => {\n  total.calls += 1;\n  return size + total.calls;\n};\n",
       ],
-    ])("runs the function on JS.tla where its module %s", async (_title, library) => {
+    ])("runs the function on JS.tla where its module %s", async (_title, declaration) => {
       write("reached.ts", library);
       const path = write("reached-model.ts", source("reached.ts"));
       const result = await checkModel(source("reached.ts"), path);
@@ -10202,7 +10202,7 @@ export const grow = (size: number) => add(size, STEP);
         "changes a variable as it loads",
         "let base = 1;\nbase += 2;\nexport const grow = (size: number) => size + base;\n",
       ],
-    ])("runs only the step on JS.tla where its module %s", async (_title, library) => {
+    ])("runs only the step on JS.tla where its module %s", async (_title, declaration) => {
       write("kept.ts", library);
       const text = source("kept.ts");
       const result = await checkModel(text, write("kept-model.ts", text));
