@@ -6056,6 +6056,55 @@ export const small = () => count < 2;
       expect(result.message).toContain("the lowered state materializes to another state");
     });
 
+    it.each(["console.log(id)", "structuredClone(id)"])(
+      "starts a class that calls %s from each choice of its constructor's arguments",
+      async (call) => {
+        const explored = await Promise.all(
+          [1, 2].map((size) =>
+            exploreInNode(
+              `
+                let used: number[] = [];
+                export const take = (id: 1 | 2) => {
+                  if (used.length < ${size}) used.push(id);
+                };
+                export const clear = () => {
+                  used = [];
+                };
+              `,
+              "spec.ts",
+            ),
+          ),
+        );
+        expect(explored.map((search) => search.error)).toEqual([undefined, undefined]);
+        const getSource = (limit: string) => `
+          export class Pool {
+            #used: number[] = [];
+            #size: number;
+            constructor(size: 1 | 2) {
+              this.#size = size;
+            }
+            take(id: 1 | 2) {
+              ${call};
+              if (this.#used.length < this.#size) this.#used.push(id);
+              if (this.#used.length > ${limit}) throw new Error("full");
+            }
+            clear() {
+              this.#used = [];
+            }
+          }
+        `;
+        const right = await checkModel(getSource("this.#size"), "spec.ts", "native");
+        expect([right.status, right.message]).toEqual(["success", undefined]);
+        expect(right.code).toContain("Pool_take(id) == model' \\in ApplyTo(Native");
+        expect(right.distinct).toBe(
+          explored.reduce((total, search) => total + (search.distinctStates ?? 0), 0),
+        );
+        const wrong = await checkModel(getSource("1"), "spec.ts", "native");
+        expect(wrong.status).not.toBe("success");
+        expect(wrong.message).toContain("full");
+      },
+    );
+
     it("starts from each choice of the constructor's arguments", async () => {
       const explored = await Promise.all(
         [1, 2].map((size) =>
