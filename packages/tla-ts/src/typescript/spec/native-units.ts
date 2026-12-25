@@ -142,7 +142,10 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
         if (initializer.name === undefined || initializer.name.text === name) {
           functions.set(name, initializer);
         }
-      } else if (isConst && !isEntry && isPrimitive(initializer)) {
+      } else if (
+        isConst &&
+        (ts.isRegularExpressionLiteral(initializer) || (!isEntry && isPrimitive(initializer)))
+      ) {
         constants.set(name, initializer);
       }
     }

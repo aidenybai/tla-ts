@@ -35,7 +35,7 @@ import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
-import { createComponentReader, type ReactProject } from "./react";
+import { createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import {
   type ClassInstance,
   type LimitedInstance,
@@ -1053,27 +1053,24 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     return { name: getName(declared, "state variable"), symbol, declared };
   });
-  const shownInstances = declarations.flatMap((declared) => {
+  const isInstance = (declared: Declared) => {
     const declaration = declared.declaration;
-    if (
-      isLet(declared) ||
-      !isVariableDeclaration(declaration) ||
-      declaration.initializer === undefined
-    ) {
-      return [];
-    }
+    if (!isVariableDeclaration(declaration) || declaration.initializer === undefined) return false;
     const initializer = skipCasts(declaration.initializer);
     const symbol = isNewExpression(initializer) ? getSymbol(initializer.expression) : undefined;
     const constructed =
       symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0
         ? checker.getAliasedSymbol(symbol)
         : symbol;
-    return constructed?.valueDeclaration !== undefined &&
+    return (
+      constructed?.valueDeclaration !== undefined &&
       ts.isClassLike(constructed.valueDeclaration) &&
       !constructed.valueDeclaration.getSourceFile().isDeclarationFile
-      ? [declared.name]
-      : [];
-  });
+    );
+  };
+  const shownInstances = declarations
+    .filter((declared) => !isLet(declared) && isInstance(declared))
+    .map((declared) => declared.name);
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
   const stateSymbolNames = new Set(variables.map((variable) => variable.declared.name));
   const getBound = (node: ts.Node | undefined): ts.Node | undefined =>
@@ -3890,9 +3887,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       definition.node.parameters.map((parameter) => parameter.name.getText()),
     ).length > 0 && readStateGuards(definition, getParameters(definition)).size > 0;
   const hasState = variables.length > 0 || exported.some(picksParameter);
-  const isStepExport = (definition: Exported) => {
-    if (isStarted(definition)) return true;
-    if (!hasState || components.has(definition) || hooks.has(definition)) return false;
+  const isAction = (definition: Exported) => {
+    if (components.has(definition) || hooks.has(definition)) return false;
     const returnType = getReturnType(definition);
     const written = findWrittenState(definition.body, new Set());
     if (
@@ -3915,6 +3911,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       picksParameter(definition)
     );
   };
+  const isStepExport = (definition: Exported) =>
+    isStarted(definition) || (hasState && isAction(definition));
   const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
     if (type.flags & ts.TypeFlags.Any) return node === undefined ? UNTYPED_KIND : ANY_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
@@ -4381,7 +4379,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     else if (isComponent)
       notes.push(
-        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it, except after a click on a link that leaves the page, which tla-ts doesn't follow`,
+        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of ${NUMBERS.map((value) => JSON.stringify(value)).join(", ")} and of another text field to one of ${TEXTS.map((value) => JSON.stringify(value)).join(", ")}, except after a click on a link that leaves the page, which tla-ts doesn't follow`,
       );
     else if (isHook)
       notes.push(
@@ -4400,6 +4398,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return reason === undefined;
   });
   const called = callable.filter((definition) => !isPartlyChecked(definition));
+  if (!hasState && called.some((definition) => components.has(definition))) {
+    steps.push(
+      ...called.filter(
+        (definition) =>
+          !steps.includes(definition) && !callSites.has(definition.name) && isAction(definition),
+      ),
+    );
+  }
   const growths = new Map<ts.Node, string>(
     instanceMethods.flatMap((method) => {
       const growth = getEndlessGrowth(method.node);
@@ -4906,7 +4912,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       path: file.fileName,
       names: file.statements
         .flatMap(getDeclared)
-        .filter(isLet)
+        .filter((declared) => isLet(declared) || isInstance(declared))
         .map((declared) => declared.name),
     })),
     notes,

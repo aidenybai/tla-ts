@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
-import { isTypeReference, skipCasts } from "../context";
+import { getReturned, isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
 import {
   apply,
@@ -794,6 +794,10 @@ export const buildDomDefinitions = (tables: DomTables): CodeDefinition[] => {
   ];
 };
 
+export const TEXTS = ["", "a", "b"];
+
+export const NUMBERS = ["", "0", "1"];
+
 export const DOM_MODEL = `const setOwn = (object, fields) => {
   for (const key of Object.keys(fields)) {
     Reflect.defineProperty(object, key, { value: fields[key], writable: true, enumerable: true, configurable: true });
@@ -1206,16 +1210,22 @@ const followLink = (link, isActivated) => {
   else if (!isFragment) navigation = ["follow", href];
 };
 
-const CHANGED = ["", "a", "b"];
+const TEXTS = ${JSON.stringify(TEXTS)};
+
+const NUMBERS = ${JSON.stringify(NUMBERS)};
+
+const UNLISTED = ["color", "date", "datetime-local", "file", "month", "range", "time", "week"];
 
 export const getEvents = () =>
   getRendered().flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
-    if (element.hasAttribute("disabled")) return [];
+    const type = element.tagName === "INPUT" ? element.type : "";
+    if (element.hasAttribute("disabled") || type === "hidden") return [];
+    if (UNLISTED.includes(type)) return [["stop", label, type]];
     const isTyped =
       element.tagName === "TEXTAREA" ||
       (element.tagName === "INPUT" &&
-        !["button", "checkbox", "radio", "reset", "submit"].includes(element.type));
+        !["button", "checkbox", "image", "radio", "reset", "submit"].includes(type));
     const values =
       element.tagName === "SELECT"
         ? getElements(element).flatMap((option) =>
@@ -1223,9 +1233,11 @@ export const getEvents = () =>
               ? [option.getAttribute("value") ?? option.textContent.replace(/[\\t\\n\\f\\r ]+/g, " ").replace(/^ | $/g, "")]
               : [],
           )
-        : isTyped
-          ? CHANGED
-          : [];
+        : !isTyped
+          ? []
+          : type === "number"
+            ? NUMBERS
+            : TEXTS;
     return [
       ["click", label, ""],
       ...(element.tagName === "FORM" ? [["submit", label, ""]] : []),
@@ -1409,17 +1421,6 @@ const ${DRIVER.timed} = () => $tlaTsTakeTimed();
 const ${DRIVER.act} = () => {
   $tlaTsEvent = "";
 };`;
-
-const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
-  if (!ts.isBlock(body)) return [body];
-  const returned: ts.Expression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isReturnStatement(node) && node.expression !== undefined) returned.push(node.expression);
-    else if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
-  };
-  visit(body);
-  return returned;
-};
 
 const isJsx = (node: ts.Expression): boolean => {
   const inner = skipCasts(node);
