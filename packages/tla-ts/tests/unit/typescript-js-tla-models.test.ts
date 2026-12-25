@@ -4544,8 +4544,13 @@ export const small = () => count < 2;
   it.each([
     ["model", "const doubled = [1, 2].map((value) => value * 2);", "doubled[1]"],
     [
-      "heap",
+      "model",
       "const doublers = [(value: number) => value * 2, (value: number) => value * 4];",
+      "doublers[1](1)",
+    ],
+    [
+      "heap",
+      "let doublers = [(value: number) => value * 2, (value: number) => value * 4];",
       "doublers[1](1)",
     ],
     ["model", "// Only then does an async step use a Promise or setTimeout.", "4"],
@@ -6599,6 +6604,136 @@ export const small = () => count < 2;
     ] as const)("tells a plain form that %s", async (_rule, mutation) => {
       const result = await checkModel(source, "spec.ts", "native", [...mutation]);
       expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
+  describe("keeps constants that no step changes out of the state, as Node runs them", () => {
+    it.each([
+      [
+        "a table of functions",
+        `const isShort = (text: string) => text.length < 3;
+        const RULES = [(form: Form) => form.name.length > 0, (form: Form) => isShort(form.code)];
+        interface Form { name: string; code: string }
+        const form: Form = { name: "", code: "" };
+        let errors = 0;
+        export const setName = (name: "" | "Ann") => { form.name = name; };
+        export const setCode = (code: "" | "ab" | "abcd") => { form.code = code; };
+        export const submit = () => { errors = RULES.filter((rule) => !rule(form)).length; };
+        export const holds = () => errors <= RULES.length;`,
+      ],
+      [
+        "frozen data",
+        `const PLANS = Object.freeze({
+          free: Object.freeze({ seats: 1, tags: Object.freeze(["a"]) }),
+          team: Object.freeze({ seats: 3, tags: Object.freeze(["a", "b"]) }),
+        });
+        let plan: "free" | "team" = "free";
+        let members = 1;
+        let text = "";
+        export const invite = () => { if (members < PLANS[plan].seats) members += 1; };
+        export const change = (to: "free" | "team") => {
+          if (PLANS[to].seats >= members) plan = to;
+          text = "";
+          for (const tag of PLANS[plan].tags) text += tag;
+        };
+        export const holds = () => members <= PLANS[plan].seats;`,
+      ],
+      [
+        "frozen data that a step can't change",
+        `const PLANS = Object.freeze({ free: Object.freeze({ seats: 1 }), team: Object.freeze({ seats: 3 }) });
+        const pick = (name: "free" | "team") => PLANS[name];
+        let seats = 0;
+        let caught = false;
+        export const run = (name: "free" | "team") => {
+          const plan = pick(name) as { seats: number };
+          caught = false;
+          try { plan.seats = 9; } catch { caught = true; }
+          seats = plan.seats;
+        };
+        export const holds = () => seats < 9 && (seats === 0 || caught);`,
+      ],
+      [
+        "an error class",
+        `class OutOfStock extends Error {
+          left: number;
+          constructor(left: number) { super("only " + left); this.name = "OutOfStock"; this.left = left; }
+        }
+        let stock = 2;
+        let message = "";
+        export const take = (count: 1 | 2) => {
+          message = "";
+          try {
+            if (stock < count) throw new OutOfStock(stock);
+            stock -= count;
+          } catch (error) {
+            if (error instanceof OutOfStock) message = error.message + error.left;
+          }
+        };
+        export const fill = () => { stock = 2; };
+        export const holds = () => stock >= 0;`,
+      ],
+    ])("%s", async (_name, source) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LowerModel(s) ==");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      [
+        "changes a constant through another name",
+        "const table = TABLE; table.size.width = 2;",
+        "a change outside the module's bindings",
+      ],
+      [
+        "stores what a constant holds",
+        "const getSize = () => TABLE.size; size = getSize();",
+        "an object that a constant or another module holds",
+      ],
+      [
+        "stores a frozen list that a function returns",
+        "size = getList();",
+        "an array other than one of data elements",
+      ],
+    ])("stops where a step %s", async (_name, step, message) => {
+      const result = await checkModel(
+        `const TABLE = { grow: (by: number) => by + 1, size: { width: 1 } };
+        const LIST = Object.freeze([1]);
+        const getList = () => LIST;
+        let size: unknown = { width: 0 };
+        export const run = () => { ${step} };
+        export const holds = () => size !== 9;`,
+      );
+      expect(result.message).toContain(message);
+    });
+
+    it.each([
+      [
+        "an object whose method changes it",
+        "const counter = { count: 0, up() { this.count = (this.count + 1) % 3; } };",
+        "counter.up();",
+      ],
+      [
+        "a list of functions that grows",
+        "const steps = [() => 1];",
+        "if (steps.length < 3) steps.push(() => 2);",
+      ],
+      [
+        "frozen data that a step stores",
+        "const THEMES = Object.freeze({ dark: Object.freeze({ size: 1 }) });\nlet theme = { size: 0 };",
+        "theme = THEMES.dark;",
+      ],
+    ])("leaves %s to the full engine", async (_name, table, step) => {
+      const result = await checkModel(
+        `${table}\nlet turn = 0;\nexport const run = () => { ${step} turn = (turn + 1) % 2; };\nexport const holds = () => turn < 2;`,
+      );
+      expect(result.code).not.toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
     });
   });
 
