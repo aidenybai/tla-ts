@@ -973,153 +973,152 @@ const internStrings = (module: Module, intern: (text: string) => void) => {
   }
 };
 
-const createContexts = (getParsed: ModuleSet) => {
-  const getUnits = (unit: ParsedModule) => {
-    const module = unit.getModule();
-    const tokens = unit.tokens;
-    const cacheKey = tokens.length > 0 ? `${unit.start}:${unit.end}:${tokens.length}` : undefined;
-    let cachedStatic: readonly ModuleUnit[] | undefined;
-    if (cacheKey !== undefined) {
-      cachedStatic = staticModuleUnitsCache.get(module)?.get(cacheKey);
+const createStaticUnits = (unit: ParsedModule, module: Module): ModuleUnit[] => {
+  const tokens = unit.tokens;
+  const units: ModuleUnit[] = [];
+  const statementLocations: SourceLocation[] = [];
+  const declare = (index: number, kind: SymbolKind) => {
+    const names = getDeclarations(tokens, index + 1);
+    units.push({
+      location: getLocation(tokens, index),
+      apply: (table) => {
+        for (const name of names) table.put(createEntry(name, kind, false));
+      },
+    });
+  };
+  const recursiveNames = new Set<string>();
+  const defs = module.definitions;
+  for (let index = 0; index < defs.length; index++) {
+    if (defs[index].isRecursive) recursiveNames.add(defs[index].name);
+  }
+  const declarationKeywords: number[] = [];
+  const moduleUnits = module.units;
+  for (let index = 0; index < moduleUnits.length; index++) {
+    const moduleUnit = moduleUnits[index];
+    if (moduleUnit.kind === "Constants" || moduleUnit.kind === "Variables") {
+      declarationKeywords.push(moduleUnit.location.line * 0x100000 + moduleUnit.location.column);
     }
-    if (cachedStatic !== undefined) {
-      if (module.instances.length === 0) return cachedStatic;
-      const withInstances: ModuleUnit[] = cachedStatic.slice();
-      for (const instance of module.instances) {
-        withInstances.push({
-          location: instance.location,
-          apply: (table) => putInstance(table, instance),
-        });
+  }
+  if (tokens.length === 0) {
+    for (const moduleUnit of module.units) {
+      if (
+        moduleUnit.kind !== "Constants" &&
+        moduleUnit.kind !== "Variables" &&
+        moduleUnit.kind !== "Recursive"
+      ) {
+        continue;
       }
-      return sortUnits(withInstances);
-    }
-    const units: ModuleUnit[] = [];
-    const statementLocations: SourceLocation[] = [];
-    const declare = (index: number, kind: SymbolKind) => {
-      const names = getDeclarations(tokens, index + 1);
+      const names = moduleUnit.declarations.map((declaration) => declaration.name);
+      const kind =
+        moduleUnit.kind === "Constants"
+          ? "constant"
+          : moduleUnit.kind === "Variables"
+            ? "variable"
+            : "definition";
+      if (kind === "definition" && !names.every((name) => recursiveNames.has(name))) continue;
       units.push({
-        location: getLocation(tokens, index),
+        location: moduleUnit.location,
         apply: (table) => {
           for (const name of names) table.put(createEntry(name, kind, false));
         },
       });
-    };
-    const recursiveNames = new Set<string>();
-    const defs = module.definitions;
-    for (let index = 0; index < defs.length; index++) {
-      if (defs[index].isRecursive) recursiveNames.add(defs[index].name);
     }
-    const declarationKeywords: number[] = [];
-    const moduleUnits = module.units;
-    for (let index = 0; index < moduleUnits.length; index++) {
-      const moduleUnit = moduleUnits[index];
-      if (moduleUnit.kind === "Constants" || moduleUnit.kind === "Variables") {
-        declarationKeywords.push(moduleUnit.location.line * 0x100000 + moduleUnit.location.column);
-      }
-    }
-    if (tokens.length === 0) {
-      for (const moduleUnit of module.units) {
-        if (
-          moduleUnit.kind !== "Constants" &&
-          moduleUnit.kind !== "Variables" &&
-          moduleUnit.kind !== "Recursive"
-        ) {
-          continue;
-        }
-        const names = moduleUnit.declarations.map((declaration) => declaration.name);
-        const kind =
-          moduleUnit.kind === "Constants"
-            ? "constant"
-            : moduleUnit.kind === "Variables"
-              ? "variable"
-              : "definition";
-        if (kind === "definition" && !names.every((name) => recursiveNames.has(name))) continue;
-        units.push({
-          location: moduleUnit.location,
-          apply: (table) => {
-            for (const name of names) table.put(createEntry(name, kind, false));
-          },
-        });
-      }
-    }
-    let depth = 0;
-    for (let index = unit.start; index < unit.end; index++) {
-      const tokenKind = tokens.getKind(index);
-      const text = tokens.getText(index) ?? "";
-      if (tokenKind === "Separator" && tokens.getText(index + 1) === "MODULE") {
-        depth++;
-        if (depth === 2) {
-          const name = tokens.getText(index + 2) ?? "";
-          units.push({
-            location: getLocation(tokens, index),
-            apply: (table) => table.put(createEntry(name, "module", false)),
-          });
-        }
-        continue;
-      }
-      if (tokenKind === "ModuleEnd") depth--;
-      if (depth !== 1 || tokenKind !== "Keyword") continue;
-      const kind = DECLARATION_KINDS.get(text);
-      if (
-        kind !== undefined &&
-        declarationKeywords.includes(tokens.getLine(index) * 0x100000 + tokens.getColumn(index))
-      ) {
-        declare(index, kind);
-      }
-      if (text === "RECURSIVE") {
-        const names = getDeclarations(tokens, index + 1);
-        if (names.every((name) => recursiveNames.has(name))) declare(index, "definition");
-      }
-      const isNamedTheorem =
-        THEOREM_KEYWORDS.has(text) &&
-        tokens.getKind(index + 1) === "Identifier" &&
-        tokens.getText(index + 2) === "==";
-      if (isNamedTheorem) {
-        const name = tokens.getText(index + 1) ?? "";
-        statementLocations.push(getLocation(tokens, index));
+  }
+  let depth = 0;
+  for (let index = unit.start; index < unit.end; index++) {
+    const tokenKind = tokens.getKind(index);
+    const text = tokens.getText(index) ?? "";
+    if (tokenKind === "Separator" && tokens.getText(index + 1) === "MODULE") {
+      depth++;
+      if (depth === 2) {
+        const name = tokens.getText(index + 2) ?? "";
         units.push({
           location: getLocation(tokens, index),
-          apply: (table) => table.put(createEntry(name, "theorem", false)),
+          apply: (table) => table.put(createEntry(name, "module", false)),
         });
       }
+      continue;
     }
-    for (const assumption of module.assumptions) {
-      statementLocations.push(assumption.location);
-      const name = assumption.name;
-      if (name === undefined) continue;
+    if (tokenKind === "ModuleEnd") depth--;
+    if (depth !== 1 || tokenKind !== "Keyword") continue;
+    const kind = DECLARATION_KINDS.get(text);
+    if (
+      kind !== undefined &&
+      declarationKeywords.includes(tokens.getLine(index) * 0x100000 + tokens.getColumn(index))
+    ) {
+      declare(index, kind);
+    }
+    if (text === "RECURSIVE") {
+      const names = getDeclarations(tokens, index + 1);
+      if (names.every((name) => recursiveNames.has(name))) declare(index, "definition");
+    }
+    const isNamedTheorem =
+      THEOREM_KEYWORDS.has(text) &&
+      tokens.getKind(index + 1) === "Identifier" &&
+      tokens.getText(index + 2) === "==";
+    if (isNamedTheorem) {
+      const name = tokens.getText(index + 1) ?? "";
+      statementLocations.push(getLocation(tokens, index));
       units.push({
-        location: assumption.location,
+        location: getLocation(tokens, index),
         apply: (table) => table.put(createEntry(name, "theorem", false)),
       });
     }
-    const hasStatements = statementLocations.length > 0;
-    const isStatement = (location: SourceLocation) =>
-      hasStatements &&
-      statementLocations.some(
-        (statement) => statement.line === location.line && statement.column === location.column,
-      );
-    for (let index = 0; index < defs.length; index++) {
-      const definition = defs[index];
-      if (isStatement(definition.location)) continue;
-      units.push({
-        location: definition.location,
-        entry: createEntry(getCanonicalName(definition.name), "definition", definition.isLocal),
-      });
-    }
-    if (cacheKey !== undefined) {
-      const staticSorted = sortUnits(units.slice());
-      let byRange = staticModuleUnitsCache.get(module);
-      if (byRange === undefined) {
-        byRange = new Map();
-        staticModuleUnitsCache.set(module, byRange);
-      }
-      byRange.set(cacheKey, staticSorted);
-      if (module.instances.length === 0) return staticSorted;
-    }
-    for (const instance of module.instances) {
-      units.push({ location: instance.location, apply: (table) => putInstance(table, instance) });
-    }
-    return sortUnits(units);
+  }
+  for (const assumption of module.assumptions) {
+    statementLocations.push(assumption.location);
+    const name = assumption.name;
+    if (name === undefined) continue;
+    units.push({
+      location: assumption.location,
+      apply: (table) => table.put(createEntry(name, "theorem", false)),
+    });
+  }
+  const hasStatements = statementLocations.length > 0;
+  const isStatement = (location: SourceLocation) =>
+    hasStatements &&
+    statementLocations.some(
+      (statement) => statement.line === location.line && statement.column === location.column,
+    );
+  for (let index = 0; index < defs.length; index++) {
+    const definition = defs[index];
+    if (isStatement(definition.location)) continue;
+    units.push({
+      location: definition.location,
+      entry: createEntry(getCanonicalName(definition.name), "definition", definition.isLocal),
+    });
+  }
+  return sortUnits(units);
+};
+
+const getStaticUnits = (unit: ParsedModule, module: Module): readonly ModuleUnit[] => {
+  const tokens = unit.tokens;
+  if (tokens.length === 0) return createStaticUnits(unit, module);
+  let byRange = staticModuleUnitsCache.get(module);
+  if (byRange === undefined) {
+    byRange = new Map();
+    staticModuleUnitsCache.set(module, byRange);
+  }
+  const range = `${unit.start}:${unit.end}:${tokens.length}`;
+  const known = byRange.get(range);
+  if (known !== undefined) return known;
+  const units = createStaticUnits(unit, module);
+  byRange.set(range, units);
+  return units;
+};
+
+const createContexts = (getParsed: ModuleSet) => {
+  const getUnits = (unit: ParsedModule) => {
+    const module = unit.getModule();
+    const units = getStaticUnits(unit, module);
+    if (module.instances.length === 0) return units;
+    return sortUnits([
+      ...units,
+      ...module.instances.map((instance): ModuleUnit => ({
+        location: instance.location,
+        apply: (table) => putInstance(table, instance),
+      })),
+    ]);
   };
 
   const putInstance = (table: SymbolTable, instance: Instance) => {
