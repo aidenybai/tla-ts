@@ -318,7 +318,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (status !== 0) continue;
       if (isInModel) {
         initialEntries.push({ state, fingerprint, level: 1 });
-        stateWriter?.writeInitialState(search.getGraphState(state, fingerprint, 1));
+        stateWriter?.writeInitialState(search.getGraphState(state, 1, fingerprint));
       }
       const alias = () =>
         config.alias === undefined
@@ -483,7 +483,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const state = entry.state;
     evaluatedState = state;
     evaluatedLevel = entry.level;
-    const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1);
+    const source = stateWriter && search.getGraphState(state, depth + 1, entry.fingerprint);
     let isDeadlocked = true;
     let isAllDone = true;
     let isNoLeaf = true;
@@ -517,7 +517,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             if (source) {
               stateWriter?.writeUnlabeledSuccessor(
                 source,
-                search.getGraphState(successor, fingerprint, depth + 2),
+                search.getGraphState(successor, depth + 2, fingerprint),
                 status !== 0,
               );
             }
@@ -653,7 +653,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const level = entry.level;
     evaluatedState = entry.state;
     evaluatedLevel = level;
-    const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
+    const source = stateWriter && search.getGraphState(entry.state, level, entry.fingerprint);
     let isViolated = false;
     let unfinished = 0;
     try {
@@ -676,7 +676,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
               if (source) {
                 stateWriter?.writeUnlabeledSuccessor(
                   source,
-                  search.getGraphState(successor, fingerprint, level + 1),
+                  search.getGraphState(successor, level + 1, fingerprint),
                   !isNew,
                 );
               }
