@@ -5462,9 +5462,7 @@ describe("evaluation errors match TLC", () => {
     "(CHOOSE member \\in {S, {7}} : TRUE) # {}",
     "(CHOOSE member \\in {[f |-> S], [f |-> {7}]} : TRUE).f # {}",
   ])("sorts the sets that TLC's ValueVec#sort compares in %s", async (expression) => {
-    const result = await checkModule(
-      `ASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S`,
-    );
+    const result = await checkModule(`ASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S`);
     expect(result.violation?.message).toBe('Attempted to compare string "b" with non-string:\n2');
   });
 
