@@ -10654,6 +10654,54 @@ ${steps("list.add(id)", "list.remove(id)")}`;
     });
   });
 
+  describe("runs a module's steps natively however it exports them, as Node runs its named exports", () => {
+    const BODY = `
+      interface Row { id: number; isDone: boolean }
+      let rows: Row[] = [];
+      const isShort = () => rows.length <= 2;
+      function add(id: 1 | 2) {
+        if (rows.length < 2) rows = [...rows, { id, isDone: false }];
+      }
+      const drop = () => { rows = rows.slice(1); };
+    `;
+
+    it.each([
+      ["in a list", "export { isShort, add, drop };"],
+      ["under other names", "export { isShort, add as append, drop as before };"],
+      ["beside its state", "export { isShort, add, drop, rows as current };"],
+      ["as a named default", "export { isShort, add };\nexport default drop;"],
+      ["in a default object", "export { isShort, add, drop };\nexport default { add, drop };"],
+      ["as an anonymous default", "export { isShort, add };\nexport default () => drop();"],
+    ])("exports them %s", async (_title, exported) => {
+      const explored = await exploreInNode(`${BODY}\nexport { isShort, add, drop };`, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(`${BODY}\n${exported}`, "spec.ts", "native");
+      expect(result.code.match(/ApplyTo\(NativeStep\d+/g)).toHaveLength(2);
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("keeps the full engine for a default export that holds the state's object", async () => {
+      const store = `
+        const store = { count: 0 };
+        export const step = () => { store.count = (store.count + 1) % 3; };
+        export const isSmall = () => store.count < 3;
+      `;
+      const explored = await exploreInNode(store, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(`${store}\nexport default store;`);
+      expect(result.code).not.toContain("LowerModel(s) ==");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("lowers a step whose helper calls process.exit", () => {
     const stock =
       'const stock: Record<string, number> = { a: 1, b: 2 };\nexport const fill = (key: "a" | "b") => {\n  stock[key] = 2;\n};\n';
