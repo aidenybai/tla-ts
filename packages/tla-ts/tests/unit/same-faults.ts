@@ -231,7 +231,7 @@ export const FAULTS: Fault[] = [
       const fail = (): string => { throw new Error("low"); };
       export const first = () => { document.getElementById(fail()); };
       export const second = () => { fail(); };`,
-    reason: "it doesn't model document",
+    reason: "it doesn't model document.getElementById(fail())",
   },
   {
     title: "a copy of a function that has a property",

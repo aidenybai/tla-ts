@@ -420,8 +420,10 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
     }
     if (node.questionDotToken !== undefined) return refuse(node);
     const owner = getGlobalName(callee.expression);
-    if (owner !== undefined && STATIC_OWNERS.has(owner)) {
-      return builtins.callStatic(owner, callee.name.text, evaluateArguments(), node);
+    if (owner !== undefined && !GLOBAL_NUMBERS.has(owner)) {
+      return STATIC_OWNERS.has(owner)
+        ? builtins.callStatic(owner, callee.name.text, evaluateArguments(), node)
+        : refuse(node);
     }
     const receiver = evaluateInner(callee.expression);
     if (callee.questionDotToken !== undefined) {
