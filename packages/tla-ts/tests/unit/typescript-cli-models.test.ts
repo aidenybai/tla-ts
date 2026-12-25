@@ -916,6 +916,44 @@ ${Array.from(
     });
   });
 
+  describe("constructs a class that it couldn't construct inside its own construction", () => {
+    const getModel = (last: number) =>
+      `interface Shelf {\n  readonly box: Box<0 | 1> | null;\n}\nexport class Box<T> {\n  readonly shelf: Shelf;\n  readonly item: T;\n  constructor(shelf: Shelf, item: T) {\n    this.shelf = shelf;\n    this.item = item;\n  }\n}\nexport const make = (item: 0 | 1): Box<0 | 1> => new Box({ box: null }, item);\nexport const unpack = (box: Box<Box<0 | 1>>) => box.item.item;\nexport const open = (shelf: Shelf) => {\n  if (shelf.box?.item === ${last}) throw new Error("open");\n  return shelf.box === null;\n};\n`;
+    const NOTES = [
+      "tla-ts calls no unpack: its parameter box is an instance of a class, whose values tla-ts can't list",
+      "tla-ts calls open with Box<0 | 1> := make(item)",
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "shelf.ts"), getModel(3));
+      expect(runNode(directory, "shelf.ts").status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "shelf.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "shelf.ts"), getModel(1));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { make, open } from "./shelf.ts"; open({ box: make(1) });',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: open");
+      const result = runCli(directory, ["-strictThrows", "shelf.ts"]);
+      expect(result.status).not.toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain('"open throws: open"');
+    });
+  });
+
   describe("constructs a class as deep as the construction where it first found it allows", () => {
     const CLASSES =
       "export class Leaf {\n  readonly value: 0 | 1;\n  constructor(value: 0 | 1) {\n    this.value = value;\n  }\n}\nexport class Middle {\n  readonly leaf: Leaf;\n  constructor(leaf: Leaf) {\n    this.leaf = leaf;\n  }\n}\nexport class Top {\n  readonly middle: Middle;\n  constructor(middle: Middle) {\n    this.middle = middle;\n  }\n}\n";
