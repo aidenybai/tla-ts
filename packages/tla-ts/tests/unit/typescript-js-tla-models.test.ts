@@ -9807,4 +9807,65 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       ]);
     });
   });
+
+  describe("lowers a step whose helper calls process.exit", () => {
+    const stock =
+      'const stock: Record<string, number> = { a: 1, b: 2 };\nexport const fill = (key: "a" | "b") => {\n  stock[key] = 2;\n};\n';
+    const must =
+      "const must = (isMet: boolean): asserts isMet => {\n  if (!isMet) process.exit();\n};\n";
+    const isStocked = "stock.a! >= 0 && stock.b! >= 0";
+
+    it.each([
+      [
+        "that takes a condition",
+        `${stock}${must}export const buy = (key: "a" | "b") => {\n  must(stock[key]! > 0);\n  must(key === "a" || stock.a! > 0);\n  stock[key]! -= 1;\n};\n`,
+        `${stock}export const buy = (key: "a" | "b") => {\n  if (stock[key]! === 0 || (key !== "a" && stock.a === 0)) return;\n  stock[key]! -= 1;\n};\n`,
+        isStocked,
+      ],
+      [
+        "that returns a value",
+        `${stock}const getLeft = (key: string) => {\n  const count = stock[key];\n  if (count === undefined || count === 0) return process.exit(0);\n  return count;\n};\nexport const buy = (key: "a" | "b" | "c") => {\n  const left = getLeft(key);\n  stock[key] = left - 1;\n};\n`,
+        `${stock}export const buy = (key: "a" | "b" | "c") => {\n  const left = stock[key];\n  if (left) stock[key] = left - 1;\n};\n`,
+        isStocked,
+      ],
+      [
+        "through another helper, in a loop and in a try",
+        `${stock}${must}const take = (key: string, count: number) => {\n  must(stock[key]! >= count);\n  if (count === 2) throw new Error("two");\n  stock[key]! -= count;\n};\nexport const buy = (key: "a" | "b", count: 1 | 2) => {\n  try {\n    for (const part of [count, 3]) {\n      if (part === 3) break;\n      take(key, part);\n    }\n  } catch {\n    stock[key] = 0;\n  }\n};\n`,
+        `${stock}export const buy = (key: "a" | "b", count: 1 | 2) => {\n  if (stock[key]! >= count) stock[key] = count === 2 ? 0 : stock[key]! - 1;\n};\n`,
+        isStocked,
+      ],
+      [
+        "that changes its argument, or throws",
+        `const rows = [{ left: 1 }, { left: 2 }];\nlet failed = 0;\nconst take = (row: { left: number }, count: number) => {\n  if (row.left === 0) process.exit();\n  if (row.left < count) throw new Error("few");\n  row.left -= count;\n  if (count === 2) throw new Error("late");\n};\nexport const buy = (key: 0 | 1, count: 1 | 2) => {\n  try {\n    take(rows[key], count);\n  } catch {\n    failed = (failed + 1) % 3;\n  }\n};\nexport const refill = (key: 0 | 1) => {\n  rows[key].left = 2;\n};\n`,
+        `const rows = [{ left: 1 }, { left: 2 }];\nlet failed = 0;\nexport const buy = (key: 0 | 1, count: 1 | 2) => {\n  const row = rows[key];\n  if (row.left === 0) return;\n  if (row.left >= count) row.left -= count;\n  else count = 2;\n  if (count === 2) failed = (failed + 1) % 3;\n};\nexport const refill = (key: 0 | 1) => {\n  rows[key].left = 2;\n};\n`,
+        "failed < 3",
+      ],
+    ])("%s, as Node does", async (_title, steps, returning, invariant) => {
+      const holds = `export const holds = () => ${invariant};\n`;
+      const explored = await exploreInNode(`${returning}${holds}`, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(`${steps}${holds}`, "spec.ts", "native");
+      expect(result.code).not.toMatch(/\\in ApplyTo\(Step\d/);
+      expect([result.status, result.distinct], result.message).toEqual([
+        explored.status,
+        explored.distinctStates,
+      ]);
+    });
+
+    it("stops where the helper exits after the step changed the state", async () => {
+      const result = await checkModel(
+        `${stock}${must}export const buy = (key: "a" | "b") => {\n  stock[key]! -= 1;\n  must(stock[key]! >= 0);\n};\n`,
+      );
+      expect(result.message).toContain(
+        '"tla-ts can\'t model an action that changes the state and then calls process.exit"',
+      );
+    });
+
+    it("stops where an invariant's helper exits", async () => {
+      const result = await checkModel(
+        `${stock}${must}export const holds = () => {\n  must(stock.a! < 2);\n  return true;\n};\n`,
+      );
+      expect(result.message).toContain('"tla-ts can\'t check a function that calls process.exit"');
+    });
+  });
 });

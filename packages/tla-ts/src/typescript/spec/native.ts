@@ -363,7 +363,7 @@ interface Scope {
   isBorrowed?: boolean;
   exits?: Exits;
   onThrow?: Throw;
-  onEnd?: (mName: string, wName: string) => string;
+  onEnd?: (mName: string, wName: string, locals: Locals) => string;
   isFinalized?: boolean;
   label?: string;
   labels?: ReadonlyMap<string, Rest>;
@@ -497,6 +497,8 @@ interface NativeFunctions {
 
 interface Thrower {
   operator: string;
+  isThrowing: boolean;
+  isEnding: boolean;
   isFresh: boolean;
   isCopy: boolean;
 }
@@ -939,6 +941,18 @@ export const getNativeFunctions = (
   const getCallee = (node: ts.Expression, scope: Scope) => {
     const functionNode = getCalleeNode(node, scope);
     return functionNode === undefined ? undefined : compileFunction(functionNode);
+  };
+
+  const compileAnyFunction = (functionNode: FunctionNode) =>
+    compileFunction(functionNode) ?? endings.get(functionNode);
+
+  const getRunCallee = (node: ts.Expression, scope: Scope) => {
+    const functionNode = getCalleeNode(node, scope);
+    return functionNode === undefined
+      ? undefined
+      : scope.onEnd === undefined
+        ? compileFunction(functionNode)
+        : compileAnyFunction(functionNode);
   };
 
   const getOwned = (value: Value, scope: Scope) =>
@@ -2751,7 +2765,7 @@ export const getNativeFunctions = (
     if (!isCallExpression(node)) return [];
     if (isIdentifier(node.expression)) {
       const functionNode = findFunction(node.expression);
-      const callee = functionNode && compileFunction(functionNode);
+      const callee = functionNode && compileAnyFunction(functionNode);
       if (functionNode === undefined || callee?.isPure === true) return [];
       if (callee?.isStateless !== true) return "any";
       const changes: Change[] = [];
@@ -4269,7 +4283,7 @@ export const getNativeFunctions = (
   const isChangingCall = (node: ts.CallExpression, scope: Scope) =>
     isPropertyAccessExpression(node.expression)
       ? node.expression.questionDotToken === undefined && TAKERS.has(node.expression.name.text)
-      : getCallee(node.expression, scope)?.isPure === false ||
+      : getRunCallee(node.expression, scope)?.isPure === false ||
         getThrowingForm(node.expression, scope) !== undefined;
 
   const getFirstCall = (node: ts.Expression, scope: Scope): ts.CallExpression | undefined => {
@@ -4407,7 +4421,7 @@ export const getNativeFunctions = (
     rest: (inner: Scope) => string | undefined,
     state: FunctionState,
   ): string | undefined => {
-    const callee = getCallee(call.expression, scope);
+    const callee = getRunCallee(call.expression, scope);
     const functionNode = getCalleeNode(call.expression, scope);
     if (callee === undefined || functionNode === undefined) {
       return compileMutation(call, scope, state, (changed, taken) =>
@@ -4548,7 +4562,7 @@ export const getNativeFunctions = (
     };
     if (isParenthesizedExpression(node)) return compileEffect(node.expression, scope, next, state);
     if (isProcessExit(node) && !isProcessDeclared(node.getSourceFile())) {
-      return scope.onEnd?.(scope.m, scope.w);
+      return scope.onEnd?.(scope.m, scope.w, scope.locals);
     }
     if (isConsoleWrite(node, scope)) {
       const args = node.arguments.map((argument) => compileBorrowed(argument, scope)?.text);
@@ -4743,7 +4757,7 @@ export const getNativeFunctions = (
       );
     }
     if (isCallExpression(node) && node.questionDotToken === undefined) {
-      const callee = getCallee(node.expression, scope);
+      const callee = getRunCallee(node.expression, scope);
       const functionNode = getCalleeNode(node.expression, scope);
       if (callee !== undefined && functionNode !== undefined) {
         return compileInvocation(node, callee, functionNode, scope, state, carryOn);
@@ -5082,20 +5096,33 @@ export const getNativeFunctions = (
   const getThrower = (functionNode: FunctionNode): Thrower | undefined => {
     if (throwers.has(functionNode)) return throwers.get(functionNode);
     throwers.set(functionNode, undefined);
-    const generic = compileFunction(functionNode);
-    if (generic === undefined || generic.changes.length > 0) return undefined;
+    const generic = compileAnyFunction(functionNode);
+    if (generic === undefined) return undefined;
     const names = functionNode.parameters.map(getParameterName);
     const params = names.map(() => fresh("p"));
     const captured = new Map(generic.captures.map((name) => [name, fresh("p")]));
     const given = openParameters(functionNode, params, captured);
     if (given === undefined) return undefined;
     const assigned = names.filter((name) => isAssignedIn(functionNode, name));
+    const changed = generic.changes.map((index) => names[index]);
+    const leaveUnchanged = (
+      type: "end" | "throw",
+      mName: string,
+      wName: string,
+      locals: Locals,
+      value: string,
+    ) => {
+      const flags = changed
+        .map((name) => locals.get(getFlag(name)))
+        .filter((flag) => flag !== "FALSE");
+      return `${flags.length === 0 ? "" : `IF ${flags.join(" \\/ ")} THEN LBail ELSE `}[type |-> "${type}", m |-> ${mName}, w |-> ${wName}, v |-> ${value}]`;
+    };
     const state: FunctionState = {
       isPure: true,
       isFresh: true,
       isCopy: true,
       loops: [],
-      changed: [],
+      changed,
     };
     const text = compileBody(
       functionNode,
@@ -5104,20 +5131,33 @@ export const getNativeFunctions = (
         w: "w",
         body: functionNode,
         fresh: new Set(),
-        locals: given.locals,
-        assignable: new Set(assigned),
+        locals: new Map([
+          ...given.locals,
+          ...changed.map((name) => [getFlag(name), "FALSE"] as const),
+        ]),
+        assignable: new Set([...assigned, ...changed, ...changed.map(getFlag)]),
         borrowed: new Set(assigned),
-        params: new Set(names.map((name) => given.locals.get(name) ?? "")),
-        onThrow: (mName, wName, _locals, value) => {
+        params: new Set(
+          names.flatMap((name) => (changed.includes(name) ? [] : [given.locals.get(name) ?? ""])),
+        ),
+        onThrow: (mName, wName, locals, value) => {
           state.isThrowing = true;
-          return `[type |-> "throw", m |-> ${mName}, w |-> ${wName}, v |-> ${value}]`;
+          return leaveUnchanged("throw", mName, wName, locals, value);
+        },
+        onEnd: (mName, wName, locals) => {
+          state.isEnding = true;
+          return leaveUnchanged("end", mName, wName, locals, "Undefined");
         },
       },
       state,
     );
-    if (text === undefined || state.isThrowing !== true) return undefined;
+    const isThrowing = state.isThrowing === true;
+    const isEnding = state.isEnding === true;
+    if (text === undefined || (!isThrowing && !isEnding)) return undefined;
     const thrower = {
       operator: `${generic.operator}Throws`,
+      isThrowing,
+      isEnding,
       isFresh: generic.isFresh && state.isFresh,
       isCopy: generic.isCopy && state.isCopy,
     };
@@ -5130,8 +5170,10 @@ export const getNativeFunctions = (
   };
 
   const getThrowingForm = (callee: ts.Expression, scope: Scope): Thrower | undefined => {
-    const functionNode = scope.onThrow === undefined ? undefined : getCalleeNode(callee, scope);
-    return functionNode && getThrower(functionNode);
+    const functionNode = getCalleeNode(callee, scope);
+    return functionNode && (scope.onThrow !== undefined || endings.has(functionNode))
+      ? getThrower(functionNode)
+      : undefined;
   };
 
   const twins = new Map<FunctionNode, Twin | undefined>();
@@ -5267,6 +5309,7 @@ export const getNativeFunctions = (
     }
     if (!callee.isStateless) state.isPure = false;
     const thrower = getThrowingForm(node.expression, scope);
+    if (thrower === undefined && endings.has(functionNode)) return undefined;
     const form = thrower ?? callee;
     const name = fresh("r");
     const writeFrom = (position: number, from: Scope): string | undefined => {
@@ -5297,15 +5340,19 @@ export const getNativeFunctions = (
         ),
     );
     const thrown =
-      thrower === undefined || scope.onThrow === undefined
-        ? ""
-        : `IF ${name}.type = "throw" THEN ${scope.onThrow(`${name}.m`, `${name}.w`, scope.locals, `${name}.v`)} ELSE\n  `;
+      thrower?.isThrowing === true
+        ? `IF ${name}.type = "throw" THEN ${scope.onThrow?.(`${name}.m`, `${name}.w`, scope.locals, `${name}.v`) ?? "LBail"} ELSE\n  `
+        : "";
+    const ended =
+      thrower?.isEnding === true
+        ? `IF ${name}.type = "end" THEN ${scope.onEnd?.(`${name}.m`, `${name}.w`, scope.locals) ?? "LBail"} ELSE\n  `
+        : "";
     return body === undefined
       ? undefined
       : passArguments(
           args,
           (passed) =>
-            `LET ${name} == ${form.operator}(${[scope.m, scope.w, ...passed, ...captured].join(", ")}) IN IF ${overlaps.join("")}${name}.type = "bail" THEN LBail ELSE\n  ${thrown}${body}`,
+            `LET ${name} == ${form.operator}(${[scope.m, scope.w, ...passed, ...captured].join(", ")}) IN IF ${overlaps.join("")}${name}.type = "bail" THEN LBail ELSE\n  ${thrown}${ended}${body}`,
         );
   };
 
@@ -5488,13 +5535,7 @@ export const getNativeFunctions = (
     },
     getStepOperator: (name) => {
       const functionNode = units.findEntryFunction(name);
-      return (
-        functionNode &&
-        getCompiledOperator(
-          functionNode,
-          compileFunction(functionNode) ?? endings.get(functionNode),
-        )
-      );
+      return functionNode && getCompiledOperator(functionNode, compileAnyFunction(functionNode));
     },
     getExpressionOperator,
   };
