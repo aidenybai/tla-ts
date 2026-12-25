@@ -3101,10 +3101,9 @@ describe("splits and matches with a RegExp as JS.tla does", () => {
       String.raw`
       for (const [text, pattern] of [
         ["a1b22", /[a-z]\d+/g],
-        ["a1b22", /([a-z])(\d+)(x)?/],
+        ["a1b22", /([a-z])(\d+)(x)?/g],
         ["abc", /(?:)/g],
         ["aab", /c/g],
-        ["", /a?/g],
       ]) {
         pattern.lastIndex = 1;
         const match = text.match(pattern);
@@ -3148,6 +3147,7 @@ describe("splits and matches with a RegExp as JS.tla does", () => {
       "a redefined exec",
       "const exec = RegExp.prototype.exec; RegExp.prototype.exec = function (text) { log.push('exec'); return exec.call(this, text); };",
     ],
+    ["no global flag", "pattern = /(,)/;"],
     ["match indices", "pattern = /(,)/dg;"],
     ["set notation", "pattern = /[,--b]/gv;"],
     ["the sticky flag", "pattern = /[a,]/gy;"],
@@ -3161,6 +3161,7 @@ describe("splits and matches with a RegExp as JS.tla does", () => {
         () => "a,b,\\u{1F600}".split(pattern),
         () => "a,b,c".split(pattern, 3),
         () => "".split(pattern),
+        () => "".match(pattern),
         () => "a,b,\\u{1F600}".match(pattern),
       ]) {
         try {

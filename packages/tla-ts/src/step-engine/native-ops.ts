@@ -7405,13 +7405,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (typeof first !== "string") return NONE;
     if (method === "match" || method === "split") {
       const compiled = getUnmodifiedRegExp(thisValue);
-      if (compiled === undefined) return NONE;
-      if (method === "split") {
-        return first === "" || second !== undefined
-          ? NONE
-          : regExpSplit(thisValue, compiled, first);
-      }
-      return compiled.global ? regExpMatch(thisValue, first) : regExpBuiltinExec(thisValue, first);
+      if (compiled === undefined || first === "" || second !== undefined) return NONE;
+      if (method === "split") return regExpSplit(thisValue, compiled, first);
+      return compiled.global ? regExpMatch(thisValue, first) : NONE;
     }
     if (method !== "test") return NONE;
     const execMethod = getChainData(thisValue, "exec");
