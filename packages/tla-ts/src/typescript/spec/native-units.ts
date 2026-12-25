@@ -4,6 +4,7 @@ import { getAssignedTarget } from "../early-errors";
 import { parseFile } from "../program";
 import type { ProgramSystem } from "../system";
 import { getWritten, getWrittenRoots } from "./frame";
+import { isFreezing } from "./lowered";
 import { createModuleResolver } from "./resolve";
 
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
@@ -13,6 +14,7 @@ export interface NativeUnit {
   constants: ReadonlyMap<string, ts.Expression>;
   declared: ReadonlySet<string>;
   topLevel: ReadonlySet<string>;
+  innerScopes: ReadonlyMap<string, readonly ts.Node[]>;
   isEntry: boolean;
 }
 
@@ -32,7 +34,7 @@ interface UnitFile {
   stars: readonly ts.StringLiteralLike[];
 }
 
-const isPrimitive = (node: ts.Expression): boolean =>
+export const isPrimitive = (node: ts.Expression): boolean =>
   ts.isStringLiteral(node) ||
   ts.isNoSubstitutionTemplateLiteral(node) ||
   ts.isNumericLiteral(node) ||
@@ -45,8 +47,56 @@ const isPrimitive = (node: ts.Expression): boolean =>
     node.operator === ts.SyntaxKind.MinusToken &&
     ts.isNumericLiteral(node.operand));
 
+const isFrozen = (node: ts.Expression): boolean => {
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node))
+    return isFrozen(node.expression);
+  if (isPrimitive(node)) return true;
+  if (!isFreezing(node)) return false;
+  const value = node.arguments.at(0);
+  return value !== undefined && ts.isArrayLiteralExpression(value)
+    ? value.elements.every(isFrozen)
+    : value !== undefined &&
+        ts.isObjectLiteralExpression(value) &&
+        value.properties.every(
+          (property) =>
+            ts.isPropertyAssignment(property) &&
+            !ts.isComputedPropertyName(property.name) &&
+            isFrozen(property.initializer),
+        );
+};
+
+const getScopeNode = (declaration: ts.NamedDeclaration): ts.Node | undefined => {
+  if (ts.isFunctionExpression(declaration) || ts.isClassExpression(declaration)) return declaration;
+  const isBlockScoped =
+    ts.isCatchClause(declaration.parent) ||
+    (!ts.isParameter(declaration) &&
+      !ts.isBindingElement(declaration) &&
+      !ts.isVariableDeclaration(declaration)) ||
+    (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.BlockScoped) !== 0;
+  return ts.findAncestor(
+    declaration.parent,
+    (node) =>
+      ts.isFunctionLike(node) ||
+      ts.isSourceFile(node) ||
+      (isBlockScoped &&
+        (ts.isBlock(node) ||
+          ts.isCaseBlock(node) ||
+          ts.isCatchClause(node) ||
+          ts.isIterationStatement(node, false))),
+  );
+};
+
+const isNamingItself = (node: ts.Node): node is ts.FunctionExpression =>
+  ts.isFunctionExpression(node) &&
+  !(
+    ts.isVariableDeclaration(node.parent) &&
+    ts.isIdentifier(node.parent.name) &&
+    node.parent.name.text === node.name?.text
+  );
+
 const getFileNames = (file: ts.SourceFile) => {
   const declared = new Set<string>();
+  const innerScopes = new Map<string, ts.Node[]>();
   const topLevel = new Set<string>();
   const written = new Set<string>();
   const addWritten = (node: ts.Node) => {
@@ -73,11 +123,27 @@ const getFileNames = (file: ts.SourceFile) => {
       declared.add(node.name.text);
       if (isTopLevel) topLevel.add(node.name.text);
     }
+    if (
+      (ts.isVariableDeclaration(node) ||
+        ts.isParameter(node) ||
+        ts.isBindingElement(node) ||
+        ts.isFunctionDeclaration(node) ||
+        isNamingItself(node) ||
+        ts.isClassLike(node) ||
+        ts.isEnumDeclaration(node)) &&
+      node.name !== undefined &&
+      ts.isIdentifier(node.name)
+    ) {
+      const scopeNode = getScopeNode(node);
+      if (scopeNode !== undefined && !ts.isSourceFile(scopeNode)) {
+        innerScopes.set(node.name.text, [...(innerScopes.get(node.name.text) ?? []), scopeNode]);
+      }
+    }
     const isOuter = isTopLevel && !ts.isFunctionLike(node);
     ts.forEachChild(node, (child) => visit(child, isOuter));
   };
   visit(file, true);
-  return { declared, topLevel, written };
+  return { declared, innerScopes, topLevel, written };
 };
 
 const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
@@ -142,10 +208,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
         if (initializer.name === undefined || initializer.name.text === name) {
           functions.set(name, initializer);
         }
-      } else if (
-        isConst &&
-        (ts.isRegularExpressionLiteral(initializer) || isPrimitive(initializer))
-      ) {
+      } else if (isConst && (ts.isRegularExpressionLiteral(initializer) || isFrozen(initializer))) {
         constants.set(name, initializer);
       }
     }
@@ -156,6 +219,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
       constants,
       declared: fileNames.declared,
       topLevel: fileNames.topLevel,
+      innerScopes: fileNames.innerScopes,
       isEntry,
     },
     source: file,
@@ -305,9 +369,15 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     for (const node of pending) if (isLooping(node)) return true;
     return false;
   };
+  const isHidden = (node: ts.Identifier) =>
+    (getFile(node).unit.innerScopes.get(node.text) ?? []).some(
+      (scopeNode) => node.pos >= scopeNode.pos && node.end <= scopeNode.end,
+    );
   return {
     getUnit: (node: ts.Node) => getFile(node).unit,
-    findDeclaration: (node: ts.Node, name: string) => findLocal(getFile(node), name, new Set()),
+    isHidden,
+    findDeclaration: (node: ts.Identifier) =>
+      isHidden(node) ? undefined : findLocal(getFile(node), node.text, new Set()),
     isChangingImport,
     isStartLooping,
     findEntryFunction: (name: string) => entryFile.unit.functions.get(name),

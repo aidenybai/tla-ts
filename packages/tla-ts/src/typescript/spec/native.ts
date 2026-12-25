@@ -6,7 +6,8 @@ import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 import { getPresent } from "../../get-present";
 import type { ProgramSystem } from "../system";
-import { createNativeUnits, type FunctionNode } from "./native-units";
+import { isFreezing } from "./lowered";
+import { createNativeUnits, isPrimitive, type FunctionNode } from "./native-units";
 import { CHARACTERS, getUnitsOf, isTlaString } from "./units";
 
 const {
@@ -404,6 +405,7 @@ interface Scope {
   borrowed?: ReadonlySet<string>;
   settled?: ts.Expression;
   isLocating?: boolean;
+  isConstant?: boolean;
 }
 
 interface Taken {
@@ -599,8 +601,8 @@ export const getNativeFunctions = (
   };
   const isStateName = (name: string, node: ts.Node) =>
     bindings.has(name) && units.getUnit(node).isEntry;
-  const isBinding = (name: string, scope: Scope) =>
-    !scope.locals.has(name) && isStateName(name, scope.body);
+  const isBinding = (node: ts.Identifier, scope: Scope) =>
+    !scope.locals.has(node.text) && isStateName(node.text, scope.body) && !units.isHidden(node);
   const getDeclarations = (area: ts.Node, name: string): ts.NamedDeclaration[] => {
     const found: ts.NamedDeclaration[] = [];
     const visit = (node: ts.Node): void => {
@@ -707,7 +709,7 @@ export const getNativeFunctions = (
 
   const findFunction = (node: ts.Expression) => {
     const found = isIdentifier(node)
-      ? (units.findDeclaration(node, node.text) ?? findLocalFunction(node))
+      ? (units.findDeclaration(node) ?? findLocalFunction(node))
       : undefined;
     return found !== undefined &&
       (isFunctionDeclaration(found) || isArrowFunction(found) || isFunctionExpression(found))
@@ -863,9 +865,7 @@ export const getNativeFunctions = (
 
   const getPattern = (node: ts.Expression, scope: Scope) => {
     const literal =
-      isIdentifier(node) && !scope.locals.has(node.text)
-        ? units.findDeclaration(node, node.text)
-        : node;
+      isIdentifier(node) && !scope.locals.has(node.text) ? units.findDeclaration(node) : node;
     if (literal === undefined || !ts.isRegularExpressionLiteral(literal)) return undefined;
     const end = literal.text.lastIndexOf("/");
     const flags = literal.text.slice(end + 1);
@@ -1913,7 +1913,7 @@ export const getNativeFunctions = (
       return (
         isIdentifier(node) &&
         node.text === path[0] &&
-        (isBinding(node.text, scope) ||
+        (isBinding(node, scope) ||
           scope.movable === node.text ||
           isHolding(node.text, scope) ||
           getPlace(node, scope) !== undefined)
@@ -2152,17 +2152,24 @@ export const getNativeFunctions = (
             !isUsedLater(node, scope.body),
         };
       }
-      if (isBinding(node.text, scope)) {
+      if (isBinding(node, scope)) {
         return { text: `${scope.m}.${node.text}`, isFresh: false };
       }
       const global = GLOBAL_VALUES.get(node.text);
       if (global !== undefined) {
         return isRealmGlobal(node.text, scope) ? { text: global, isFresh: true } : undefined;
       }
-      const constant = units.findDeclaration(node, node.text);
-      return constant === undefined || isFunctionLike(constant)
-        ? undefined
-        : compileExpression(constant, { ...scope, locals: new Map(), fields: undefined });
+      const constant = units.findDeclaration(node);
+      if (constant === undefined || isFunctionLike(constant)) return undefined;
+      const value = compileExpression(constant, {
+        ...scope,
+        locals: new Map(),
+        fields: undefined,
+        isConstant: true,
+      });
+      return value === undefined || isPrimitive(constant)
+        ? value
+        : { text: getConstant(value.text), isFresh: false };
     }
     if (
       isPropertyAccessExpression(node) &&
@@ -2299,6 +2306,9 @@ export const getNativeFunctions = (
       return undefined;
     }
     if (isObjectLiteralExpression(node)) return compileObjectLiteral(node, scope, false);
+    if (scope.isConstant === true && isFreezing(node)) {
+      return compileExpression(node.arguments[0], scope);
+    }
     if (isArrayLiteralExpression(node)) return compileArrayLiteral(node, scope, undefined);
     const taker = getEntriesTaker(node, scope);
     if (taker !== undefined) {
@@ -2341,7 +2351,7 @@ export const getNativeFunctions = (
     }
     if (isBinaryExpression(node) && scope.settled === node) return getPath(node.left, scope);
     if (isIdentifier(node)) {
-      if (isBinding(node.text, scope)) return { root: node.text, keys: [] };
+      if (isBinding(node, scope)) return { root: node.text, keys: [] };
       const place = getPlace(node, scope);
       if (place !== undefined) return { root: place.root, keys: getPlaceKeys(place, scope) };
       return isHolding(node.text, scope)
@@ -3152,7 +3162,8 @@ export const getNativeFunctions = (
     return replaced === undefined ||
       others.length > 0 ||
       replaced.some((step) => step.startsWith("[")) ||
-      !isBinding(replaced[0], scope) ||
+      scope.locals.has(replaced[0]) ||
+      !isStateName(replaced[0], scope.body) ||
       !isOnlyRead(scope.body, target, (node) => node === store.right) ||
       isChangedAfter(
         scope.body,
@@ -4618,7 +4629,7 @@ export const getNativeFunctions = (
             : undefined;
 
   const isReassignable = (target: ts.Identifier, scope: Scope) =>
-    isBinding(target.text, scope)
+    isBinding(target, scope)
       ? mutable.has(target.text)
       : scope.assignable?.has(target.text) === true && isAssignedIn(scope.body, target.text);
 
@@ -4799,7 +4810,7 @@ export const getNativeFunctions = (
               : `LArith("${operator}", ${scope.locals.get(target.text)}, ${value.text})`,
           );
         }
-        if (!isBinding(target.text, scope) || !mutable.has(target.text)) return undefined;
+        if (!isBinding(target, scope) || !mutable.has(target.text)) return undefined;
         const name = fresh("v");
         const mName = fresh("m");
         const assigned =
@@ -4850,7 +4861,7 @@ export const getNativeFunctions = (
         if (scope.assignable?.has(target.text)) {
           return assignLocal(target.text, `LIncrement(${scope.locals.get(target.text)}, ${delta})`);
         }
-        if (!isBinding(target.text, scope) || !mutable.has(target.text)) return undefined;
+        if (!isBinding(target, scope) || !mutable.has(target.text)) return undefined;
         const name = fresh("v");
         const mName = fresh("m");
         const body = written(mName);
@@ -4911,11 +4922,7 @@ export const getNativeFunctions = (
     if (isIdentifier(node)) {
       const local = locals.get(node.text);
       if (local !== undefined) return local;
-      const functionNode = plainCompiling.at(-1)?.node;
-      const constant =
-        functionNode !== undefined && getDeclarations(functionNode, node.text).length > 0
-          ? undefined
-          : units.findDeclaration(node, node.text);
+      const constant = units.findDeclaration(node);
       return constant === undefined || isFunctionLike(constant)
         ? undefined
         : compilePlain(constant, new Map());
