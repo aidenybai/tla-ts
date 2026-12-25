@@ -144,13 +144,15 @@ export const getModuleInstance = (file: ts.SourceFile): HeldInstance | undefined
   return instances.length === 1 ? instances[0] : undefined;
 };
 
+const isBaseClass = (statement: ts.Statement): statement is ts.ClassDeclaration =>
+  ts.isClassDeclaration(statement) && statement.heritageClauses === undefined;
+
 const getClassMembers = (file: ts.SourceFile, className: string): InstanceMembers | undefined => {
-  const classes = file.statements.filter(ts.isClassDeclaration);
+  const classes = file.statements.filter(isBaseClass);
   const declaration = classes[0];
   if (
     classes.length !== 1 ||
     declaration.name?.text !== className ||
-    declaration.heritageClauses !== undefined ||
     ts.getDecorators(declaration) !== undefined ||
     hasModifier(declaration, SyntaxKind.AbstractKeyword)
   ) {
@@ -397,7 +399,7 @@ export const getLoweredInstance = (
   const appended = new Set([instance.instance, ...parameters.values()]);
   const others = file.statements.filter(
     (statement) =>
-      !ts.isClassDeclaration(statement) &&
+      !isBaseClass(statement) &&
       !(
         ts.isVariableStatement(statement) &&
         statement.declarationList.declarations.some(

@@ -384,6 +384,12 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     isHidden,
     findDeclaration: (node: ts.Identifier) =>
       isHidden(node) ? undefined : findLocal(getFile(node), node.text, new Set()),
+    findEntryClass: (node: ts.Identifier) =>
+      isHidden(node) || getFile(node) !== entryFile
+        ? undefined
+        : entry.statements
+            .filter(ts.isClassDeclaration)
+            .find((statement) => statement.name?.text === node.text),
     isChangingImport,
     isStartLooping,
     findEntryFunction: (name: string) => entryFile.unit.functions.get(name),
