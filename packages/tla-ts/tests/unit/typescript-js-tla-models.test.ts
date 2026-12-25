@@ -6176,6 +6176,83 @@ export const small = () => count < 2;
       expect(result.message).toContain("the lowered state materializes to another state");
     });
 
+    describe("starts a class as Node does where its file names a global of the host", () => {
+      const getPool = (constructorText: string, call: string, limit: string, end = "") => `
+        export class Pool {
+          #used: number[] = [];
+          #size = 1;
+          ${constructorText}
+          take(id: 1 | 2) {
+            ${call};
+            if (this.#used.length < this.#size) this.#used.push(id);
+            if (this.#used.length > ${limit}) throw new Error("full");
+          }
+          clear() {
+            this.#used = [];
+          }
+        }
+        ${end}
+      `;
+      const explorePools = async (sizes: number[]) => {
+        const explored = await Promise.all(
+          sizes.map((size) =>
+            exploreInNode(
+              `
+                let used: number[] = [];
+                export const take = (id: 1 | 2) => {
+                  if (used.length < ${size}) used.push(id);
+                };
+                export const clear = () => {
+                  used = [];
+                };
+              `,
+              "spec.ts",
+            ),
+          ),
+        );
+        expect(explored.map((search) => search.error)).toEqual(sizes.map(() => undefined));
+        return explored.reduce((total, search) => total + (search.distinctStates ?? 0), 0);
+      };
+      const ONE = "constructor(size: 2) { this.#size = size; }";
+      const TWO = "constructor(size: 1 | 2) { this.#size = size; }";
+
+      it.each([
+        ["console.log", "no arguments", "", "console.log(id)", [1]],
+        ["console.log", "one choice", ONE, "console.log(id)", [2]],
+        ["console.log", "two choices", TWO, "console.log(id)", [1, 2]],
+        ["structuredClone", "no arguments", "", "structuredClone(id)", [1]],
+        ["structuredClone", "one choice", ONE, "structuredClone(id)", [2]],
+        ["structuredClone", "two choices", TWO, "structuredClone(id)", [1, 2]],
+        ["btoa", "no arguments", "", 'btoa("a")', [1]],
+        ["btoa", "one choice", ONE, 'btoa("a")', [2]],
+        ["btoa", "two choices", TWO, 'btoa("a")', [1, 2]],
+        ["globalThis", "two choices", TWO, "globalThis.process", [1, 2]],
+      ])("%s with %s", async (_name, _choices, constructorText, call, sizes) => {
+        const right = await checkModel(getPool(constructorText, call, "this.#size"));
+        expect([right.status, right.message]).toEqual(["success", undefined]);
+        expect(right.distinct).toBe(await explorePools(sizes));
+        const wrong = await checkModel(getPool(constructorText, call, "0"));
+        expect(wrong.status).not.toBe("success");
+        expect(wrong.message).toContain("full");
+      });
+
+      it("the module's this with two choices", async () => {
+        const right = await checkModel(getPool(TWO, "id", "this.#size", "void this;"));
+        expect([right.status, right.message]).toEqual(["success", undefined]);
+        expect(right.distinct).toBe(await explorePools([1, 2]));
+      });
+
+      it("console.log with two choices on the fast path", async () => {
+        const right = await checkModel(
+          getPool(TWO, "console.log(id)", "this.#size"),
+          "spec.ts",
+          "native",
+        );
+        expect([right.status, right.message]).toEqual(["success", undefined]);
+        expect(right.code).toContain("Pool_take(id) == model' \\in ApplyTo(Native");
+      });
+    });
+
     it("starts from each choice of the constructor's arguments", async () => {
       const explored = await Promise.all(
         [1, 2].map((size) =>
