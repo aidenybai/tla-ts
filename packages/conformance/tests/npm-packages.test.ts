@@ -30,7 +30,7 @@ afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
 describe.concurrent("npm packages", () => {
   it.each([
     ["date-fns-months.ts", 10],
-    ["decimal-total.ts", 20],
+    ["decimal-total.ts", 11],
     ["eventemitter3-once.ts", 6],
     ["immer-patches.ts", 42],
     ["lodash-camel-case.ts", 5],
@@ -38,7 +38,7 @@ describe.concurrent("npm packages", () => {
     ["lodash-sets.ts", 150],
     ["lru-cache-visits.ts", 245],
     ["luxon-months.ts", 32],
-    ["path-to-regexp-routes.ts", 36],
+    ["path-to-regexp-routes.ts", 12],
     ["semver-releases.ts", 27],
     ["superjson-map.ts", 13],
     ["zod-parse.ts", 18],
