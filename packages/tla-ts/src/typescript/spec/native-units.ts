@@ -9,9 +9,12 @@ import { createModuleResolver } from "./resolve";
 
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
+type Definition = ts.Expression | FunctionNode | ts.ClassDeclaration;
+
 export interface NativeUnit {
   functions: ReadonlyMap<string, FunctionNode>;
   constants: ReadonlyMap<string, ts.Expression>;
+  classes: ReadonlyMap<string, ts.ClassDeclaration>;
   declared: ReadonlySet<string>;
   topLevel: ReadonlySet<string>;
   innerScopes: ReadonlyMap<string, readonly ts.Node[]>;
@@ -150,6 +153,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
   const fileNames = getFileNames(file);
   const functions = new Map<string, FunctionNode>();
   const constants = new Map<string, ts.Expression>();
+  const classes = new Map<string, ts.ClassDeclaration>();
   const imports = new Map<string, ImportedName>();
   const exports = new Map<string, string>();
   const forwarded = new Map<string, ImportedName>();
@@ -194,6 +198,13 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
         exports.set(statement.name.text, statement.name.text);
       }
     }
+    if (ts.isClassDeclaration(statement) && statement.name !== undefined) {
+      names.add(statement.name.text);
+      classes.set(statement.name.text, statement);
+      if (isExported && !hasModifier(statement, ts.SyntaxKind.DefaultKeyword)) {
+        exports.set(statement.name.text, statement.name.text);
+      }
+    }
     if (
       ts.isExportAssignment(statement) &&
       (ts.isArrowFunction(statement.expression) || ts.isFunctionExpression(statement.expression))
@@ -223,6 +234,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
     unit: {
       functions,
       constants,
+      classes,
       declared: fileNames.declared,
       topLevel: fileNames.topLevel,
       innerScopes: fileNames.innerScopes,
@@ -281,15 +293,13 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     return file;
   };
   const findLocal = (file: UnitFile, name: string, visited: Set<string>) => {
-    const node = file.unit.functions.get(name) ?? file.unit.constants.get(name);
+    const node =
+      file.unit.functions.get(name) ?? file.unit.constants.get(name) ?? file.unit.classes.get(name);
     if (node !== undefined) return node;
     const imported = file.imports.get(name);
     return imported === undefined ? undefined : findImported(imported, visited);
   };
-  const findImported = (
-    imported: ImportedName,
-    visited: Set<string>,
-  ): ts.Expression | FunctionNode | undefined => {
+  const findImported = (imported: ImportedName, visited: Set<string>): Definition | undefined => {
     const file = readFile(imported.specifier);
     if (file === undefined) return undefined;
     return findExport(file, imported.name, visited);
@@ -298,7 +308,7 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     file: UnitFile,
     name: string,
     visited: Set<string>,
-  ): ts.Expression | FunctionNode | undefined => {
+  ): Definition | undefined => {
     const key = `${[...units.values()].indexOf(file)} ${name}`;
     if (visited.has(key)) return undefined;
     visited.add(key);
@@ -379,11 +389,19 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     (getFile(node).unit.innerScopes.get(node.text) ?? []).some(
       (scopeNode) => node.pos >= scopeNode.pos && node.end <= scopeNode.end,
     );
+  const findDefinition = (node: ts.Identifier) =>
+    isHidden(node) ? undefined : findLocal(getFile(node), node.text, new Set());
   return {
     getUnit: (node: ts.Node) => getFile(node).unit,
     isHidden,
-    findDeclaration: (node: ts.Identifier) =>
-      isHidden(node) ? undefined : findLocal(getFile(node), node.text, new Set()),
+    findDeclaration: (node: ts.Identifier) => {
+      const found = findDefinition(node);
+      return found !== undefined && ts.isClassDeclaration(found) ? undefined : found;
+    },
+    findClass: (node: ts.Identifier) => {
+      const found = findDefinition(node);
+      return found !== undefined && ts.isClassDeclaration(found) ? found : undefined;
+    },
     isChangingImport,
     isStartLooping,
     findEntryFunction: (name: string) => entryFile.unit.functions.get(name),

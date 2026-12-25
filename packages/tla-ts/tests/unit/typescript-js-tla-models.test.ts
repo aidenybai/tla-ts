@@ -5573,6 +5573,55 @@ export const small = () => count < 2;
       expectCounts(await checkImporting(model, "lowered")).toEqual(counts);
     });
 
+    it.each([
+      [
+        "that sets its name",
+        "constructor(message: string) { super(message); this.name = new.target.name; }",
+        "new Full",
+        true,
+      ],
+      [
+        "with a static name",
+        'static name = "Fullest"; constructor() { super("no"); this.name = this.constructor.name; }',
+        "new Full",
+        false,
+      ],
+      [
+        "that tests instances itself",
+        "static [Symbol.hasInstance]() { return true; }",
+        "new Error",
+        false,
+      ],
+    ])("throws or tests an imported error class %s", async (_title, members, thrown, isNative) => {
+      const imported = `export class Full extends Error { ${members} }`;
+      const source = `
+        let total = 0;
+        let seen = "";
+        export const add = () => {
+          try {
+            if (total > 2) throw new Full("full");
+            if (total > 1) throw ${thrown}("no");
+            total += 1;
+          } catch (error) {
+            seen = (error instanceof Full) + (error as Error).name + (error as Error).message;
+            total = 0;
+          }
+        };
+        export const isSmall = () => total < 3;
+      `;
+      const explored = await exploreTogether(source, imported);
+      writeFileSync(join(directory, "library.ts"), imported);
+      const result = await checkModel(
+        `import { Full } from "./library.ts";${source}`,
+        path,
+        "native",
+      );
+      expect(getNativeStep("add").test(result.code) && !/== LBail$/m.test(result.code)).toBe(
+        isNative,
+      );
+      expectCounts(result).toEqual(["success", explored.distinctStates, explored.generatedStates]);
+    });
+
     it("tells a sum that an imported function gets wrong", async () => {
       writeFileSync(join(directory, "library.ts"), library);
       const result = await checkModel(imports + model, path, "native", [
@@ -10867,6 +10916,162 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       const result = await checkModel(`${store}\nexport default store;`);
       expect(result.code).not.toContain("LowerModel(s) ==");
       expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  describe("throws a model's own error classes natively, as Node does", () => {
+    const getSource = (classes: string, step: string) => `
+      let total = 0;
+      let seen: unknown = "";
+      ${classes}
+      export const run = (id: 1 | 2) => { ${step} };
+      export const raise = () => { total = (total + 1) % 3; };
+      export const isSmall = () => total < 9;
+    `;
+
+    it.each([
+      [
+        "with a message and no constructor",
+        "class Full extends Error {}",
+        'try { if (total > 0) throw new Full(`no ${id}`); seen = ""; } catch (error) { seen = (error as Error).message; }',
+      ],
+      [
+        "that sets its name and its fields",
+        'class Full extends Error { item: number; constructor(item: number) { super(`no ${item}`); this.name = "Full"; this.item = item; } }',
+        "try { if (total > 0) throw new Full(id); } catch (error) { if (error instanceof Full) seen = error.name + error.message + error.item; }",
+      ],
+      [
+        "that takes its name from the class that new names",
+        "class Base extends Error { made = this.constructor.name; constructor(message: string) { super(message); this.name = new.target.name; } }\nclass Full extends Base {}",
+        'try { if (total > 0) throw new Full("no"); throw new Base("no"); } catch (error) { seen = (error as Error).name + (error as Base).made; }',
+      ],
+      [
+        "that a class between it and TypeError gives a field",
+        "class Base extends TypeError { code = 1; level = 1; }\nclass Full extends Base { level; retry = 2; constructor(code: number) { super(); this.code = code; } }",
+        "try { if (total > 0) throw new Full(id); throw new Base(); } catch (error) { seen = [error instanceof Full, error instanceof Base, error instanceof TypeError, error instanceof RangeError, (error as any).code, (error as any).level, (error as Error).name].join(); }",
+      ],
+      [
+        "that takes the name of another class",
+        'class Full extends Error { name = "TypeError"; }',
+        "try { throw new Full(); } catch (error) { seen = error instanceof TypeError ? id : total; }",
+      ],
+      [
+        "whose constructor has defaults",
+        "class Full extends Error { retry: number; constructor(message = `at ${total}`, retry = 2) { super(message); this.retry = retry; } }",
+        "try { total = 2 - total; if (id === 1) throw new Full(); throw new Full(undefined, id); } catch (error) { seen = (error as Error).message + (error as Full).retry; }",
+      ],
+      [
+        "whose field reads the state that the step changed",
+        "class Full extends Error { at = total; }",
+        'try { total = 2 - total; throw new Full("no"); } catch (error) { seen = (error as Full).at; }',
+      ],
+      [
+        "whose constructor's parameter has the name of a local variable and of the state",
+        "class Full extends Error { at: number; constructor(total: number) { super(); this.at = total * 2; } }",
+        "const at = id + 1; try { throw new Full(at); } catch (error) { seen = (error as Full).at + total; }",
+      ],
+      [
+        "whose constructor reads the state that a local variable hides",
+        "class Full extends Error { at: number; constructor(message: string) { super(message); this.at = total; } }",
+        "try { const total = 5; throw new Full(`${total}`); } catch (error) { seen = (error as Full).message + (error as Full).at; }",
+      ],
+      [
+        "that a helper throws, and the step throws again",
+        'class Full extends Error {}\nclass Closed extends Full {}\nconst check = (id: number) => { if (id === total) throw new Closed("closed"); if (total > 0) throw new Full("full"); };',
+        "try { try { check(id); seen = 0; } catch (error) { if (error instanceof Closed) throw error; seen = 1; } } catch (error) { seen = (error as Error).message; }",
+      ],
+    ])("%s", async (_title, classes, step) => {
+      const source = getSource(classes, step);
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toMatch(getNativeStep("run"));
+      expect(result.code).not.toMatch(/== LBail$/m);
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      [
+        "whose getter gives its name",
+        'class Full extends Error { get name() { return "Full"; } }',
+        "seen = (error as Error).name + total;",
+      ],
+      [
+        "whose setter changes what its constructor stores",
+        "class Full extends Error { twice = 0; constructor(code: any) { super(); this.code = code; } set code(code: any) { this.twice = code * 2; } }",
+        "seen = (error as any).twice;",
+      ],
+      [
+        "whose constructor does more than set fields",
+        "class Full extends Error { code = 0; constructor(code: any) { super(); if (total > 0) this.code = code; } }",
+        "seen = (error as any).code;",
+      ],
+      [
+        "whose constructor doesn't call super",
+        "class Full extends Error { constructor(_code: any) { String(total); } }",
+        "seen = (error as Error).name + total;",
+      ],
+      [
+        "whose constructor changes the state",
+        "class Full extends Error { constructor(_code: any) { total = (total + 1) % 3; super(); } }",
+        "seen = total;",
+      ],
+      [
+        "whose constructor collects its arguments",
+        "class Full extends Error { kind: string; constructor(...codes: unknown[]) { super(); this.kind = typeof codes; } }",
+        "seen = (error as any).kind + total;",
+      ],
+      [
+        "whose field has a dollar sign in its name",
+        "class Full extends Error { $code = total; }",
+        "seen = total;",
+      ],
+      [
+        "with a cause",
+        "class Full extends Error { constructor(code: any) { super(`no ${code}`, { cause: total }); } }",
+        "seen = (error as Error).message + (error as Error).cause;",
+      ],
+      [
+        "with a field it lacks",
+        "class Full extends Error {}",
+        "seen = (error as any).code; if (seen === undefined) seen = total;",
+      ],
+      [
+        "whose message is a number",
+        "class Full extends Error { constructor(_code: any) { super(total as any); } }",
+        "seen = typeof (error as Error).message + total;",
+      ],
+      [
+        "that keeps an object",
+        "const rows = [{ size: 1 }];\nclass Full extends Error { row: any; constructor(_code: any) { super(); this.row = rows[0]; } }",
+        "rows[0].size = total; seen = (error as any).row.size;",
+      ],
+      [
+        "whose method it calls",
+        "class Full extends Error { includes(code: number) { return code === total; } }",
+        "seen = (error as any).includes(id);",
+      ],
+      [
+        "whose class it calls without new",
+        "class Full extends Error {}",
+        "try { throw Full(total); } catch (other) { seen = other instanceof TypeError ? total : 9; }",
+      ],
+    ])("checks a step as Node does that catches an error %s", async (_title, classes, caught) => {
+      const source = getSource(
+        classes,
+        `try { throw new Full(String(id)); } catch (error) { ${caught} }`,
+      );
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.status).toBe("success");
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual([
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
