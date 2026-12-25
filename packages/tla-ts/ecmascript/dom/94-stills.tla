@@ -3,7 +3,7 @@
 StillKind(units) ==
   LET mime == MimeParse(units)
       name == MimeEssence(mime)
-  IN IF mime = Absent THEN Absent ELSE CASE name \in {N("image/png"), N("image/apng")} -> "png" [] name = N("image/gif") -> "gif" [] name \in {N("image/jpeg"), N("image/jpg")} -> "jpeg" [] name \in {N("image/bmp"), N("image/x-ms-bmp")} -> "bmp" [] OTHER -> "none"
+  IN IF mime = Absent THEN Absent ELSE CASE name \in {N("image/png"), N("image/apng")} -> "png" [] name = N("image/gif") -> "gif" [] name \in {N("image/jpeg"), N("image/jpg")} -> "jpeg" [] name \in {N("image/bmp"), N("image/x-ms-bmp")} -> "bmp" [] name = N("image/webp") -> "webp" [] OTHER -> "none"
 StillIsImage(units) == LET mime == MimeParse(units) IN IF mime = Absent THEN FALSE ELSE mime.type = N("image")
 StillTime(count, rate) == NumDiv(NumMul(NumFromInt(count), NumFromInt(1000000)), NumFromInt(IF rate = 0 THEN 100 ELSE rate))
 \* The octet after a list of blocks of a GIF, or 0 where it doesn't end.
@@ -47,11 +47,14 @@ StillScan(kind, bytes, isComplete) ==
       plays == ImageBig(marks[1].data, 6, 3)
       Still(isWhole) == [frames |-> IF isWhole \/ isComplete THEN <<[delay |-> Absent]>> ELSE <<>>, count |-> 1, loops |-> PosZero, isAnimated |-> FALSE]
       size == Len(bytes)
+      webp == IF WebpIsFile(bytes) THEN WebpFile(bytes) ELSE Absent
   IN CASE kind = "gif" -> IF size < 14 THEN Absent ELSE IF ~FetchStarts(bytes, N("GIF8")) THEN Absent ELSE IF gif.frames = <<>> THEN Absent
                           ELSE [frames |-> gif.frames, count |-> Len(gif.frames), loops |-> IF gif.loops = 0 THEN PosInf ELSE NumFromInt(IntegerMax(0, gif.loops)), isAnimated |-> Len(gif.frames) > 1 \/ gif.loops >= 0]
        [] kind = "png" -> IF ~FetchStarts(bytes, <<137, 80, 78, 71>>) \/ chunks = <<>> THEN Absent ELSE IF chunks[1].name # N("IHDR") \/ Len(head) # 13 \/ (start = 0 /\ ~isComplete) THEN Absent
                           ELSE [frames |-> SubSeq(png.frames, 1, png.ready), count |-> IF isMoving THEN ImageBig(marks[1].data, 2, 3) ELSE 1, loops |-> IF ~isMoving THEN PosZero ELSE IF plays = 0 THEN PosInf ELSE NumFromInt(plays - 1), isAnimated |-> isMoving]
        [] kind = "jpeg" -> IF ~FetchStarts(bytes, <<255, 216, 255>>) THEN Absent ELSE Still(SubSeq(bytes, size - 1, size) = <<255, 217>>)
+       [] kind = "webp" -> IF webp = Absent THEN Absent ELSE IF ~webp.isAnimated THEN Still(webp.frames # <<>>) ELSE IF webp.frames = <<>> THEN Absent
+                           ELSE [frames |-> webp.frames, count |-> Len(webp.frames), loops |-> IF webp.loops = 0 THEN PosInf ELSE NumFromInt(webp.loops - 1), isAnimated |-> TRUE]
        [] OTHER -> IF size < 30 THEN Absent ELSE IF ~FetchStarts(bytes, N("BM")) THEN Absent ELSE Still(size >= ImageLittle(bytes, 3, 3))
 \* An animation's screen after some frames. Each is put over what the one before it left (GIF89a §23, PNG §11.3.6.2).
 StillShown(kind, bytes, frames, width, height) ==
@@ -61,17 +64,16 @@ StillShown(kind, bytes, frames, width, height) ==
       plain == SelectSeq(chunks, LAMBDA chunk : chunk.name \in {N("PLTE"), N("tRNS"), N("cICP"), N("iCCP"), N("sRGB"), N("gAMA"), N("cHRM")})
       Word(n) == <<n \div 16777216, (n \div 65536) % 256, (n \div 256) % 256, n % 256>>
       Png(frame) == PngPicture(<<[name |-> N("IHDR"), data |-> Word(frame.width) \o Word(frame.height) \o WebFrom(head, 9)]>> \o plain \o <<[name |-> N("IDAT"), data |-> frame.data]>>)
-      Listed(picture) == [i \in 1..(picture.width * picture.height) |-> BlockBytes(picture.block, 4 * (i - 1), 4)] \o <<>>
       none == <<0, 0, 0, 0>>
       IsIn(i, frame) == LET x == ((i - 1) % width) - frame.left y == (i - 1) \div width - frame.top IN x \in 0..(frame.width - 1) /\ y \in 0..(frame.height - 1)
       Cleared(pixels, frame) == [i \in DOMAIN pixels |-> IF IsIn(i, frame) THEN none ELSE pixels[i]] \o <<>>
       Step(got, frame) ==
-        LET picture == IF kind = "png" THEN Png(frame) ELSE Absent
+        LET picture == CASE kind = "png" -> Png(frame) [] kind = "webp" -> WebpPicture(bytes, frame.part, frame.width, frame.height) [] OTHER -> Absent
             gif == GifFrame(bytes, frame.from, SubSeq(bytes, 14, 13 + table), -1)
-            under == IF kind = "png" THEN IF frame.isOver THEN got.left ELSE Cleared(got.left, frame) ELSE got.left
-            shown == PictureLaid(under, width, frame, IF kind = "png" THEN Listed(picture) ELSE GifPixels(gif))
-        IN IF got = Absent THEN Absent ELSE IF kind = "png" /\ picture = Absent THEN Absent ELSE IF kind = "png" /\ (IF kind = "png" THEN picture.k = "halves" ELSE FALSE) THEN WebStopWhere("an animated PNG with samples of 16 bits")
-           ELSE [shown |-> shown, left |-> IF frame.dispose = 2 THEN Cleared(shown, frame) ELSE IF frame.dispose = 3 THEN got.left ELSE shown, space |-> IF kind = "png" THEN picture.space ELSE N("srgb")]
+            under == IF kind # "gif" THEN IF frame.isOver THEN got.left ELSE Cleared(got.left, frame) ELSE got.left
+            shown == PictureLaid(under, width, frame, IF kind = "gif" THEN GifPixels(gif) ELSE WebpPixels(picture))
+        IN IF got = Absent THEN Absent ELSE IF kind # "gif" /\ picture = Absent THEN Absent ELSE IF kind = "png" /\ (IF kind = "png" THEN picture.k = "halves" ELSE FALSE) THEN WebStopWhere("an animated PNG with samples of 16 bits")
+           ELSE [shown |-> shown, left |-> IF frame.dispose = 2 THEN Cleared(shown, frame) ELSE IF frame.dispose = 3 THEN got.left ELSE shown, space |-> IF kind = "gif" THEN N("srgb") ELSE picture.space]
       done == WebFold(Step, [shown |-> <<>>, left |-> Repeat(none, width * height), space |-> N("srgb")], frames)
   IN IF done = Absent THEN Absent ELSE [PictureOf(width, height, FoldLeftSeq(done.shown)) EXCEPT !.space = done.space]
 \* The slots of a frame of the image, or Absent for damaged data. The orientation of a JPEG is left to the frame.
@@ -80,20 +82,25 @@ StillFrame(kind, bytes, seen, index) ==
       head == PngChunks(bytes, 9, <<>>)[1].data
       read == IF kind = "jpeg" THEN JpegRead(bytes) ELSE Absent
       planes == IF read = Absent THEN Absent ELSE JpegPlanes(read)
+      film == IF kind = "webp" THEN WebpFilm(WebpFile(bytes), bytes) ELSE Absent
       picture == CASE kind = "gif" -> StillShown(kind, bytes, frames, ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2)) [] kind = "jpeg" -> IF planes = Absent THEN JpegPicture(bytes) ELSE [width |-> read.width, height |-> read.height] [] kind = "bmp" -> BmpDecode(bytes)
+                   [] kind = "webp" -> IF film # Absent THEN [width |-> film.memory.width, height |-> film.memory.height] ELSE IF seen.isAnimated THEN StillShown(kind, bytes, frames, WebpSides(bytes)[1], WebpSides(bytes)[2]) ELSE WebpDecode(bytes)
                    [] OTHER -> IF seen.isAnimated THEN StillShown(kind, bytes, frames, ImageBig(head, 2, 3), ImageBig(head, 6, 3)) ELSE PngDecode(bytes)
+      isPlain == planes = Absent /\ film = Absent
+      places == VpPlanes(FrameUp(film.memory.width, 16), FrameUp(film.memory.height, 16))
       turn == IF kind = "jpeg" THEN JpegTurn(bytes, 3) ELSE 1
       angle == CASE turn \in {3, 4} -> 180 [] turn \in {5, 6} -> 90 [] turn \in {7, 8} -> 270 [] OTHER -> 0
       delay == frames[index + 1].delay
       time == WebFold(LAMBDA got, i : IF frames[i].delay = Absent THEN got ELSE NumAdd(got, frames[i].delay), PosZero, [i \in 1..index |-> i])
       sizes == [i \in 1..3 |-> Len(planes.planes[i])] \o <<>>
+      filmed == [k |-> "planes", block |-> film.frame, planes |-> [i \in 1..3 |-> [offset |-> places[i][1], stride |-> places[i][2]]] \o <<>>]
       stored == [k |-> "planes", block |-> BlockStore(ZeroBlock(sizes[1] + 2 * sizes[2]), 0, FoldLeftSeq(planes.planes)),
                  planes |-> <<[offset |-> 0, stride |-> read.width], [offset |-> sizes[1], stride |-> FrameUp(read.width, FramePlanes(planes.format)[2].across)], [offset |-> sizes[1] + sizes[2], stride |-> FrameUp(read.width, FramePlanes(planes.format)[2].across)]>>]
-      made == FrameOf(IF planes = Absent THEN picture ELSE CanvasImage(picture.width, picture.height, CanvasPlain), FrameTurned(angle, <<NumFromInt(picture.width), NumFromInt(picture.height)>>), Num(MathRound(time)), IF delay = Absent THEN Null ELSE Num(MathRound(delay)))
+      made == FrameOf(IF isPlain THEN picture ELSE CanvasImage(picture.width, picture.height, CanvasPlain), FrameTurned(angle, <<NumFromInt(picture.width), NumFromInt(picture.height)>>), Num(MathRound(time)), IF delay = Absent THEN Null ELSE Num(MathRound(delay)))
       shown == [made EXCEPT !.turn = angle, !.isFlipped = turn \in {2, 4, 5, 7}, !.format = IF kind \in {"jpeg", "bmp"} THEN N("RGBX") ELSE @]
-  \* JFIF's colors are those of BT.601 with the whole range, for the primaries and the transfer function of sRGB.
-  IN IF picture = Absent THEN Absent ELSE IF planes = Absent THEN shown
-     ELSE [shown EXCEPT !.resource = stored, !.format = planes.format, !.space = [primaries |-> SV("bt709"), transfer |-> SV("iec61966-2-1"), matrix |-> SV("smpte170m"), fullRange |-> True]]
+  \* The colors of JFIF and WebP are those of BT.601, with the whole range for JFIF, for the primaries and the transfer function of sRGB.
+  IN IF picture = Absent THEN Absent ELSE IF isPlain THEN shown
+     ELSE [shown EXCEPT !.resource = IF film = Absent THEN stored ELSE filmed, !.format = IF film = Absent THEN planes.format ELSE N("I420"), !.space = [primaries |-> SV("bt709"), transfer |-> SV("iec61966-2-1"), matrix |-> SV("smpte170m"), fullRange |-> Bool(film = Absent)]]
 
 StillTask(s, this, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "still", decoder |-> this] @@ task).s
 StillAbort(s, this, reason) == LET slots == Slots(s, this) IN WebFold(LAMBDA t, promise : StreamReject(t, promise, reason), SetSlots(s, this, [waiting |-> <<>>, pending |-> <<>>]), slots.pending)

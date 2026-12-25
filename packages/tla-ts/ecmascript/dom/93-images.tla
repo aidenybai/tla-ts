@@ -289,11 +289,7 @@ ImageDecode(s, bytes, list) ==
        [] Starts(13, N("GIF87a")) \/ Starts(13, N("GIF89a")) -> ImageSided(ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2))
        [] Starts(26, N("BM")) -> ImageSided(ImageLittle(bytes, 19, 3), IF bytes[26] = 255 THEN 16777216 - height ELSE height)
        [] Starts(30, N("RIFF")) ->
-            CASE SubSeq(bytes, 9, 12) # N("WEBP") -> Absent
-              [] chunk = N("VP8X") -> ImageSided(ImageLittle(bytes, 25, 3) + 1, ImageLittle(bytes, 28, 3) + 1)
-              [] chunk = N("VP8L") -> ImageSided((bytes[23] % 64) * 256 + bytes[22] + 1, (bytes[25] % 16) * 1024 + bytes[24] * 4 + bytes[23] \div 64 + 1)
-              [] chunk = N("VP8 ") -> ImageSided(ImageLittle(bytes, 27, 2) % 16384, ImageLittle(bytes, 29, 2) % 16384)
-              [] OTHER -> Absent
+            LET sides == IF WebpIsFile(bytes) THEN WebpSides(bytes) ELSE Absent IN IF sides = Absent THEN Absent ELSE ImageSided(sides[1], sides[2])
        [] Starts(22, <<0, 0, 1, 0>>) -> ImageSided(Side(bytes[7]), Side(bytes[8]))
        [] Starts(4, <<255, 216, 255>>) -> ImageJpeg(bytes, 3, ImageNoTags)
        [] size > 40 /\ (IF size > 40 THEN SubSeq(bytes, 5, 8) = N("ftyp") ELSE FALSE) -> IF box = 0 \/ box + 15 > size THEN Absent ELSE ImageSided(ImageBig(bytes, box + 9, 3), ImageBig(bytes, box + 13, 3))

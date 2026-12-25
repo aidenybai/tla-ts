@@ -195,4 +195,5 @@ PictureDecode(bytes) ==
     [] FetchStarts(bytes, N("GIF8")) -> GifDecode(bytes)
     [] FetchStarts(bytes, <<255, 216, 255>>) -> JpegDecode(bytes)
     [] FetchStarts(bytes, N("BM")) -> BmpDecode(bytes)
+    [] FetchStarts(bytes, N("RIFF")) -> WebpDecode(bytes)
     [] OTHER -> WebStopWhere("a canvas with an image of this format")

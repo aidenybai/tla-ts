@@ -82,6 +82,7 @@ import {
   type Samples,
 } from "./web-audio";
 import { coverShape, type CanvasBox, type CanvasEdges } from "./web-canvas";
+import { colorFrame, decodeAlpha, decodeLossless } from "./web-lossless";
 import { getDigest, stretchDigest } from "./web-digests";
 import { runSponge } from "./web-sponge";
 import {
@@ -3352,6 +3353,48 @@ const createVideoOperators = (callReplaced: CallReplaced): Builtin[] => {
   ];
 };
 
+const createPictureOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  const blockShape = createShape(["size", "pages"]);
+  const defineDecoder = (name: string, decode: typeof decodeLossless) =>
+    define(name, 4, (args) => {
+      const offsets = getIntegers(getValue(args[0]));
+      const octets = getOctets(getValue(args[1]));
+      const width = getValue(args[2]);
+      const height = getValue(args[3]);
+      if (
+        offsets === undefined ||
+        octets === undefined ||
+        typeof width !== "number" ||
+        typeof height !== "number"
+      ) {
+        return undefined;
+      }
+      const decoded = decode(offsets, octets, width, height);
+      return decoded && createOctetBlock(blockShape, decoded);
+    });
+  return [
+    defineDecoder("WebpLossless", decodeLossless),
+    defineDecoder("WebpAlpha", decodeAlpha),
+    define("WebpColored", 4, (args) => {
+      const frame = getBlockOctets(getValue(args[0]));
+      const alphaBlock = getValue(args[1]);
+      const alphas = getBlockOctets(alphaBlock);
+      const width = getValue(args[2]);
+      const height = getValue(args[3]);
+      if (
+        frame === undefined ||
+        (alphas === undefined && isFunctionValue(alphaBlock)) ||
+        typeof width !== "number" ||
+        typeof height !== "number"
+      ) {
+        return undefined;
+      }
+      return createOctetBlock(blockShape, colorFrame(frame, alphas, width, height));
+    }),
+  ];
+};
+
 const CANVAS_FIELDS = {
   edges: createField("edges"),
   isEvenOdd: createField("isEvenOdd"),
@@ -3432,6 +3475,7 @@ const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
   return [
     ...createAudioOperators(callReplaced),
     ...createVideoOperators(callReplaced),
+    ...createPictureOperators(callReplaced),
     ...createCanvasOperators(callReplaced),
     define("WebMoveObject", 3, (args) => {
       const source = getValue(args[0]);
