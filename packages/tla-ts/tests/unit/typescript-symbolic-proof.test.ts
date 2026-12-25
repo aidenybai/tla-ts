@@ -1143,7 +1143,7 @@ export const swap = () => {
 };
 export const isGrown = () => second.size > 0;
 `,
-      "a place of the state that takes more than 200 values, each of which the program's code needs",
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
     ],
     [
       "a write into an object that another step freezes",
@@ -1184,6 +1184,39 @@ export const grow = () => {
   if (first.length < 3) first.push(1);
 };
 export const isFilled = () => second.length > 0;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "a record that a step leaves in two variables, where another step writes into it",
+      `let first = { size: 0 };
+let second = { size: 0 };
+export const share = () => {
+  const made = { size: 1 };
+  first = made;
+  second = made;
+};
+export const grow = () => {
+  first.size = 2;
+};
+export const isSmall = () => second.size < 2;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "a record of the state that a step also puts into a list",
+      `let list = [{ size: 0 }];
+let box = { size: 0 };
+export const reset = () => {
+  box = { size: 0 };
+};
+export const share = () => {
+  list = [box];
+};
+export const grow = () => {
+  list[0].size = 1;
+};
+export const isEmpty = () => box.size === 0;
 `,
       "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
     ],
