@@ -167,6 +167,7 @@ import type { TypedResult } from "./typed-tier";
 type TypedTierModule = typeof import("./typed-tier");
 import {
   createCanonicalizer,
+  DEFAULT_SET_BOUND,
   formatInitialState,
   formatValue,
   getValueHash,
@@ -561,7 +562,7 @@ export const checkSequentially = (
   };
   if (
     options.preparedModules === undefined &&
-    options.maxSetSize === undefined &&
+    (options.maxSetSize === undefined || options.maxSetSize > DEFAULT_SET_BOUND) &&
     !sequential.isTypedTierSkipped
   ) {
     return import("./typed-tier").then(run);
@@ -691,12 +692,11 @@ const searchStates = (
       : undefined;
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
-  const isTierBounded = options.maxSetSize === undefined;
   const startupCache = reportStartup(
     specification,
     config,
     options.onProgress,
-    typedTier !== undefined && isTierBounded && options.coverage === undefined
+    typedTier !== undefined && options.coverage === undefined
       ? (filter) => typedTier.enumerateTypedFilter(specification.environment, filter)
       : undefined,
     true,
@@ -819,9 +819,7 @@ const searchStates = (
       specification.assumptions,
       environment,
       (expression) =>
-        typedTier !== undefined &&
-        isTierBounded &&
-        typedTier.holdsTypedAssumption(environment, expression),
+        typedTier !== undefined && typedTier.holdsTypedAssumption(environment, expression),
     );
   const hasPostconditions =
     config.postconditions.length > 0 ||
@@ -2117,10 +2115,9 @@ const searchStates = (
   let typedGraph: PeriodicGraph | undefined;
   const typedChecks =
     !(config.checkDeadlock && isStepless) &&
-    !sequential.isTypedTierSkipped &&
+    typedTier !== undefined &&
     options.dump === undefined &&
     options.stateGraph === undefined &&
-    isTierBounded &&
     isTypedSearchable &&
     !getDescription().isNextOverlapping
       ? search.getTypedChecks(liveness?.solutions)
