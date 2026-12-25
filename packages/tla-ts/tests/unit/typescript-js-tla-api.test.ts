@@ -1231,6 +1231,10 @@ describe("run a program on the files that a host passes, as Node runs it on them
         "const out: number[] = [];\n  const lengths = (function* () {\n    while (true) yield out.length;\n  })();\n  while (lengths.next().value! < LIMIT) out.push(1);\n  return out.length;",
       ],
       [
+        "pauses at each turn",
+        "const filler = (function* (): Generator<void, void, number> {\n    const out: number[] = [];\n    while (true) out.push(yield);\n  })();\n  let count = 0;\n  while (count < LIMIT) {\n    filler.next(1);\n    count++;\n  }\n  return count;",
+      ],
+      [
         "reads it through an eval",
         'const out: number[] = [];\n  while (eval("out.length") < LIMIT) out.push(1);\n  return out.length;',
       ],
