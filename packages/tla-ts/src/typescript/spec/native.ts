@@ -3276,6 +3276,37 @@ export const getNativeFunctions = (
       : compileReplacement(initializer, replaced, scope);
   };
 
+  const isUnreadAfter = (declaration: ts.VariableDeclaration, change: ts.Node, body: ts.Node) => {
+    for (let node = change; !isContained(declaration, node); node = node.parent) {
+      if (isFunctionLike(node) || isIterationStatement(node, false)) return false;
+    }
+    const names = new Set(getBoundNames(declaration.name));
+    const isShadowed = (name: string, node: ts.Node): boolean =>
+      !isContained(declaration, node) &&
+      ((isFunctionLike(node) &&
+        node.parameters.some((parameter) => getBoundNames(parameter.name).includes(name))) ||
+        isShadowed(name, node.parent));
+    const isUsing = (node: ts.Node): boolean =>
+      (isIdentifier(node) &&
+        names.has(node.text) &&
+        !isNameOnly(node) &&
+        !isShadowed(node.text, node.parent)) ||
+      (forEachChild(node, isUsing) ?? false);
+    const isRead = (node: ts.Node): boolean => {
+      if (isIdentifier(node)) return node.pos >= change.end && isUsing(node);
+      if (isFunctionLike(node) && !isContained(declaration, node)) {
+        const isRunBefore = node.pos >= declaration.pos && node.end <= change.pos;
+        return (!isRunBefore || isFunctionDeclaration(node)) && isUsing(node);
+      }
+      if (forEachChild(node, isRead) === true) return true;
+      if (isVariableDeclaration(node) && node.initializer && isUsing(node.initializer)) {
+        for (const name of getBoundNames(node.name)) names.add(name);
+      }
+      return false;
+    };
+    return !isRead(body);
+  };
+
   const compileDeclarations = (
     list: ts.VariableDeclarationList,
     scope: Scope,
@@ -3384,6 +3415,7 @@ export const getNativeFunctions = (
             declaration.getEnd(),
             path?.root,
             path?.keys.length ?? 0,
+            (change) => isUnreadAfter(declaration, change, scope.body),
           ));
       lines.push(
         `${name} == ${isHeld || !isIdentifier(target) ? value.text : getOwned(value, scope)}`,
