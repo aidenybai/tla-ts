@@ -295,6 +295,29 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("views a Buffer of an earlier step through Uint8Array's subarray as Node does", () => {
+    const VIEWED = `const whole = Buffer.from([0, 0, 0]);
+const view = () => Uint8Array.prototype.subarray.call(whole, 1);
+export const setFirst = () => { whole[1] = 1 - whole[1]!; };
+export const setSecond = () => { const part = view(); part[1] = 1 - part[1]!; };
+`;
+
+    it("agrees with Node", async () => {
+      expect(countStatesInNode(VIEWED, ["setFirst()", "setSecond()"], "whole")).toBe(4);
+      const result = await checkModel(
+        `${VIEWED}export const holds = () => view()[0] === whole[1] && Buffer.isBuffer(view());\n`,
+      );
+      expectCounts(result).toEqual(["success", 4, 9]);
+    });
+
+    it("rejects another byte", async () => {
+      const result = await checkModel(
+        `${VIEWED}export const holds = () => view()[0] === whole[2];\n`,
+      );
+      expect(result.status).toBe("invariant-violation");
+    });
+  });
+
   describe("counts states that differ only in how often eval or Function ran once", () => {
     const getSource = (code: string, limit: number) =>
       `let calls = 0;\nlet total = 1;\nexport const run = (isEvaluated: boolean) => {\n  if (calls === 3) process.exit();\n  calls += 1;\n  if (isEvaluated) total = ${code};\n};\nexport const holds = () => calls + total < ${limit};\n`;
@@ -6317,6 +6340,34 @@ export const small = () => count < 2;
       expect(result.status).toBe("error");
       expect(result.message).toContain("the lowered state materializes to another state");
     });
+
+    it.each(["console", "fetch"])(
+      "keeps a class with arguments that only holds the string %s native",
+      async (name) => {
+        const result = await checkModel(
+          `
+          export class Pool {
+            #used: number[] = [];
+            #size: number;
+            readonly kind = "${name}";
+            constructor(size: 1 | 2) {
+              this.#size = size;
+            }
+            take(id: 1 | 2) {
+              if (this.#used.length < this.#size) this.#used.push(id);
+            }
+            clear() {
+              this.#used = [];
+            }
+          }
+        `,
+          "spec.ts",
+          "native",
+        );
+        expect(result.code).toContain("Pool_take(id) == model' \\in ApplyTo(Native");
+        expect(result.status).toBe("success");
+      },
+    );
 
     describe("starts a class as Node does where its file names a global of the host", () => {
       const getPool = (constructorText: string, call: string, limit: string, end = "") => `

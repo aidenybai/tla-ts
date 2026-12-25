@@ -153,7 +153,7 @@ const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value =
       ["thrown", createTuple([toResultTla(heap.materialize(), result)])],
     ]);
   }
-  const isKept = heap.isWritten ? isCheckKept(args[0], heap.materialize()) : true;
+  const isKept = heap.isWritten ? isCheckKept(args[0], heap.materializeWrites()) : true;
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
   const isHeld =
     applyFunction(args[3], "kind") === "any" ||
@@ -352,10 +352,11 @@ const getStepped = (
     throw new TlaStepEngineFallback("a settled check step that returns false");
   }
   if (!heap.isWritten) return EMPTY_SET;
-  const after = heap.materialize();
-  const isKept = isCheckKept(before, after);
+  const isKept = isCheckKept(before, heap.materializeWrites());
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
-  return isKept ? EMPTY_SET : createSet([callTla(engine.program, "StepEnd@ProgramCode", [after])]);
+  return isKept
+    ? EMPTY_SET
+    : createSet([callTla(engine.program, "StepEnd@ProgramCode", [heap.materialize()])]);
 };
 
 const runConversion = (fragment: Fragment, input: Value) => {
