@@ -1412,7 +1412,7 @@ export const getNativeFunctions = (
       node.arguments.length === 1
     ) {
       const pattern = getPattern(node.expression.expression, scope);
-      const text = pattern && compileBorrowed(source, scope);
+      const text = pattern === undefined ? undefined : compileBorrowed(source, scope);
       return text && { text: `LTest(${pattern}, ${text.text})`, isFresh: true };
     }
     if (
