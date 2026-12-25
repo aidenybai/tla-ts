@@ -97,9 +97,9 @@ interface Host {
 export const HOSTS = new Map<string, Host>([
   ["tlc", { tlc: TLC }],
   ["tlapm", { tlapm: [TLAPM_BINARY] }],
-  ...Object.entries(TLA_TS_RUNTIMES).map(([name, runtime]): [string, Host] => [
-    name,
-    { tlc: [...runtime, TLA_TS_CLI], tlapm: [...runtime, TLA_TS_CLI, "tlapm"] },
+  ...Object.entries(TLA_TS_RUNTIMES).map((entry): [string, Host] => [
+    entry[0],
+    { tlc: [...entry[1], TLA_TS_CLI], tlapm: [...entry[1], TLA_TS_CLI, "tlapm"] },
   ]),
 ]);
 
