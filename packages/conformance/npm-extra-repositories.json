@@ -4915,6 +4915,11 @@
     "commit": "ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754"
   },
   {
+    "name": "@nvidia-elements/cli",
+    "repository": "https://github.com/NVIDIA/elements.git",
+    "commit": "72f8a165a7db40bf8642094b15718be91914505b"
+  },
+  {
     "name": "effect-release",
     "repository": "https://github.com/Effect-TS/effect.git",
     "commit": "41ae3ce37fa43400c9ec758dfaaaa07ee7708e82"
