@@ -5184,7 +5184,7 @@ export const small = () => count < 2;
       ["findIndex that counts from one", "LBail ELSE IntV(i - 1)", "LBail ELSE IntV(i)"],
       [
         "a read that misses an inherited method",
-        "ELSE IF i.value \\in inherited THEN LBail",
+        "ELSE IF k \\in inherited THEN LBail",
         "ELSE IF FALSE THEN LBail",
       ],
       ["strings compared backwards", "LexLess(a.value, b.value)", "LexLess(b.value, a.value)"],
@@ -7200,7 +7200,7 @@ export const small = () => count < 2;
 
     it("tells an own property that another key gives", async () => {
       const result = await checkModel(SETTINGS, "spec.ts", "native", [
-        "THEN Bool(k.value \\in DOMAIN o.vals)",
+        "THEN Bool(LPropertyKey(k).value \\in DOMAIN o.vals)",
         "THEN Bool(o.keys # <<>>)",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
@@ -7341,6 +7341,18 @@ export const small = () => count < 2;
     });
   });
 
+  const checkAsNode = async (source: string) => {
+    const explored = await exploreInNode(source, "spec.ts");
+    expect(explored.error).toBeUndefined();
+    const result = await checkModel(source, "spec.ts", "native");
+    expect(result.code).toContain("step(group, name) == model' \\in ApplyTo(Native");
+    expectCounts(result).toEqual([
+      explored.status,
+      explored.distinctStates,
+      explored.generatedStates,
+    ]);
+  };
+
   describe("changes an entry through the variable that got or created it, natively, as Node does", () => {
     const getSource = (body: string) => `
       const groups = new Map<string, string[]>();
@@ -7359,18 +7371,6 @@ export const small = () => count < 2;
       };
       export const isShort = () => [...groups.values()].every((names) => names.length <= 3);
     `;
-    const checkAsNode = async (source: string) => {
-      const explored = await exploreInNode(source, "spec.ts");
-      expect(explored.error).toBeUndefined();
-      const result = await checkModel(source, "spec.ts", "native");
-      expect(result.code).toContain("step(group, name) == model' \\in ApplyTo(Native");
-      expectCounts(result).toEqual([
-        explored.status,
-        explored.distinctStates,
-        explored.generatedStates,
-      ]);
-    };
-
     it.each([
       [
         "an if statement",
@@ -7486,6 +7486,155 @@ export const small = () => count < 2;
       `;
       expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(["success", 5, 11]);
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 5, 11]);
+    });
+  });
+
+  describe("fills a reduce's accumulator natively, as Node does", () => {
+    const getSource = (body: string) => `
+      const rows = [{ id: "x", tags: ["t"] }, { id: "y", tags: [] as string[] }];
+      let counts: Record<string, number> = { x: 1 };
+      let lists: string[][] = [];
+      let turns = 0;
+      export const step = (group: "x" | "y", name: "a" | "b") => {
+        if (turns >= 2) return;
+        turns += 1;
+        ${body}
+      };
+      export const isShort = () => lists.length < 9;
+    `;
+
+    it.each([
+      [
+        "a new object",
+        `counts = rows.reduce<Record<string, number>>((all, row) => {
+          all[row.id] = (all[row.id] ?? 0) + turns;
+          if (row.id === group) all[name] = 1;
+          return all;
+        }, {});`,
+      ],
+      [
+        "a new array that holds an argument",
+        `lists = [
+          rows.reduce<string[]>((all, row, index) => {
+            if (index > 0 && !all.includes(row.id)) all.push(row.id + name);
+            return all;
+          }, [group]),
+        ];`,
+      ],
+      [
+        "a new object's array",
+        `const totals = rows.reduce<{ size: number; ids: string[] }>((all, row) => {
+          all.size += row.tags.length;
+          if (row.id !== group) all.ids.push(row.id);
+          return all;
+        }, { size: 0, ids: [name] });
+        counts[name] = totals.size;
+        counts[totals.ids.join()] = turns;`,
+      ],
+      [
+        "an array that a reduce within the callback fills",
+        `lists = rows.reduce<string[][]>((all, row) => {
+          all.push(rows.reduce<string[]>((inner, other) => {
+            inner.push(row.id + other.id + name);
+            return inner;
+          }, []));
+          return all;
+        }, []);`,
+      ],
+    ])("with %s", async (_title, body) => {
+      await checkAsNode(getSource(body));
+    });
+
+    it("leaves a reduce that fills the state's own object to JS.tla", async () => {
+      const source = getSource(`rows.reduce((all, row) => {
+          all[row.id + name] = turns;
+          return all;
+        }, counts);`);
+      const explored = await exploreInNode(source, "spec.ts");
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).not.toContain("== model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  describe("reads and writes an object's number keys natively, as Node does", () => {
+    const getSource = (body: string) => `
+      let table: Record<string, number> = { b: 1, 5: 2 };
+      const rows: Record<number, { size: number }> = {};
+      let text = "";
+      let turns = 0;
+      const swap = (from: { size: number }, to: { size: number }) => {
+        from.size += 5;
+        to.size *= 2;
+      };
+      export const step = (group: 2 | 10, name: 1 | 5) => {
+        if (turns >= 2) return;
+        turns += 1;
+        ${body}
+      };
+      export const isShort = () => text.length < 99;
+    `;
+
+    it.each([
+      ["a sum at each key", `table[group] = (table[group] ?? 0) + name;`],
+      [
+        "indices in ascending order before the names",
+        `table[group] = name;
+        table["z" + name] = 1;
+        table[name] = group;
+        text = Object.keys(table).join();`,
+      ],
+      [
+        "numbers that aren't array indices in insertion order",
+        `table[-name] = group;
+        table[name + 4294967294] = 1;
+        table[group / 4] = 2;
+        table[1e21] = 3;
+        table[4294967294] = 4;
+        text = Object.keys(table).join();`,
+      ],
+      [
+        "a number and its string as one key",
+        `table[group] = name;
+        table[String(group)] = (table[group] ?? 0) + 1;`,
+      ],
+      [
+        "a function that changes one object through a number and its string",
+        `rows[2] ??= { size: 1 };
+        rows[10] ??= { size: 1 };
+        swap(rows[group]!, rows[String(name * 2) as never]!);
+        text = String(rows[2].size);`,
+      ],
+      [
+        "a delete and in",
+        `if (group in table) delete table[group];
+        else table[group] = name;`,
+      ],
+      [
+        "a new object at a key",
+        `(rows[group] ??= { size: 0 }).size += name;
+        text = String(rows[group].size);`,
+      ],
+      [
+        "a spread among an object literal's keys",
+        `table = { a: group, ...table, 7: name, 1: 0 };
+        text = Object.keys(table).join();`,
+      ],
+    ])("with %s", async (_title, body) => {
+      const source = getSource(body);
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("step(group, name) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
     });
   });
 
@@ -8157,12 +8306,13 @@ PoolPrimitives == PoolNumbers \cup PoolStrings \cup {[type |-> "undefined"], [ty
 PoolComposites == {[type |-> "lobject", keys |-> <<>>, vals |-> <<>>],
   [type |-> "lobject", keys |-> <<<<97>>>>, vals |-> <<97>> :> PoolInt(1)],
   [type |-> "lobject", keys |-> <<<<97>>, <<98>>>>, vals |-> (<<97>> :> PoolInt(1)) @@ (<<98>> :> [type |-> "lobject", keys |-> <<>>, vals |-> <<>>])],
+  [type |-> "lobject", keys |-> <<<<53>>, <<97>>>>, vals |-> (<<53>> :> PoolInt(1)) @@ (<<97>> :> PoolInt(2))],
   [type |-> "larray", elems |-> <<>>], [type |-> "larray", elems |-> <<PoolInt(1), PoolInt(0)>>],
   [type |-> "larray", elems |-> <<[type |-> "string", value |-> <<97>>], [type |-> "null"], PoolInt(2)>>],
   [type |-> "lset", elems |-> <<PoolInt(1)>>], [type |-> "lmap", keys |-> <<PoolInt(1)>>, vals |-> <<PoolInt(2)>>]}
 PoolBail == [type |-> "bail"]
 Pool == PoolPrimitives \cup PoolComposites \cup {PoolBail}
-PoolKeys == {<<97>>, <<98>>, <<99>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>,
+PoolKeys == {<<97>>, <<98>>, <<99>>, <<49>>, <<48, 49>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>,
   <<116, 111, 83, 116, 114, 105, 110, 103>>, <<99, 111, 110, 115, 116, 114, 117, 99, 116, 111, 114>>}
 PoolArithmetic == {"+", "-", "*", "/", "%", "**"}
 PoolBitwise == {"&", "|", "^", "<<", ">>", ">>>"}
