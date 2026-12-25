@@ -8970,6 +8970,28 @@ export const small = () => count < 2;
     });
   });
 
+  describe("stops some and every before an element whose callback overflows the stack", () => {
+    const getSource = (first: number) => `
+      const getDepth = (n: number): number => (n === 0 ? 0 : 1 + getDepth(n + 1));
+      let count = 0;
+      export const step = () => {
+        count = 1 - count;
+      };
+      export const isFound = () => [${first}, 1].some((n) => n === 0 || getDepth(n) > 0);
+      export const isMissed = () => ![${first}, 1].every((n) => n !== 0 && getDepth(n) > 0);
+    `;
+
+    it("agrees with Node", async () => {
+      expectCounts(await checkModel(getSource(0))).toEqual(["success", 2, 3]);
+    });
+
+    it("stops at the overflow where no element before it decides", async () => {
+      const result = await checkModel(getSource(1));
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("StackOverflowError");
+    });
+  });
+
   describe("runs ESNative's operators natively, as their TLA+ runs them", () => {
     const source = `
       let count = 0;
@@ -9110,6 +9132,65 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
 
     it("agrees with the TLA+ on every argument of the pool", async () => {
       const result = await checkModel(source, "spec.ts", "operators", undefined, operators);
+      expect(result.message).toBeUndefined();
+      expectCounts(result).toEqual(["deadlock", 2, 2]);
+    });
+
+    it("calls some's and every's callback on the elements that Node does", async () => {
+      const falsy: [unknown, string][] = [
+        [false, "False"],
+        [0, "IntV(0)"],
+        [-0, "Num(NegZero)"],
+        [Number.NaN, "Num(NaN)"],
+        ["", "Str(<<>>)"],
+        [null, "Null"],
+        [undefined, "Undefined"],
+      ];
+      const truthy: [unknown, string][] = [
+        [true, "True"],
+        [-1, "IntV(-1)"],
+        [Infinity, "Num(PosInf)"],
+        ["0", "Str(<<48>>)"],
+        [[], "LArray(<<>>)"],
+      ];
+      const getAssumption = (
+        operator: string,
+        elements: string[],
+        indexes: number[],
+        result: string,
+      ) =>
+        `ASSUME /\\ TLCSet(1, <<>>)
+          /\\ ${operator}([type |-> "larray", elems |-> <<${elements.join(", ")}>>], LAMBDA x, i : IF TLCSet(1, Append(TLCGet(1), i.value.i)) THEN x ELSE x) = ${result}
+          /\\ TLCGet(1) = <<${indexes.join(", ")}>>`;
+      const assumptions = [[], falsy, truthy, [...falsy, ...truthy], [...truthy, ...falsy]].flatMap(
+        (elements) =>
+          (["some", "every"] as const).map((method) => {
+            const indexes: number[] = [];
+            const result = elements[method]((element, index) => {
+              indexes.push(index);
+              return element[0];
+            });
+            return getAssumption(
+              method === "some" ? "LSome" : "LEvery",
+              elements.map((element) => element[1]),
+              indexes,
+              result ? "True" : "False",
+            );
+          }),
+      );
+      const bails = [
+        getAssumption("LSome", ["False", "LBail", "True"], [0, 1], "LBail"),
+        getAssumption("LSome", ["False", "True", "LBail"], [0, 1], "True"),
+        getAssumption("LEvery", ["True", "LBail", "False"], [0, 1], "LBail"),
+        getAssumption("LEvery", ["True", "False", "LBail"], [0, 1], "False"),
+      ];
+      const result = await checkModel(
+        source,
+        "spec.ts",
+        "operators",
+        undefined,
+        [...assumptions, ...bails].join("\n"),
+      );
       expect(result.message).toBeUndefined();
       expectCounts(result).toEqual(["deadlock", 2, 2]);
     });
