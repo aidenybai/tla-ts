@@ -605,7 +605,7 @@ export const reportStartup = (
     }
     if (candidateValues.length > 0) {
       for (let i = 0; i < candidateValues.length; i++) markNormalized(candidateValues[i]);
-      const encoder = createStateEncoder({ allowObservedEnumerated: true });
+      const encoder = createStateEncoder();
       const kept = encoder.encodeEach(candidateValues);
       if (kept.length > 0) {
         const keptStartup: [number, string, string][] = [];
@@ -632,7 +632,7 @@ export const reportStartup = (
         }
         if (canIncludeInit && keptInitValues > 0) {
           // Some initial state value was unencodable; re-encode startup values only.
-          const startupOnly = createStateEncoder({ allowObservedEnumerated: true });
+          const startupOnly = createStateEncoder();
           const keptOnly = startupOnly.encodeEach(candidateValues.slice(0, startupCount));
           if (keptOnly.length > 0) {
             const encodedOnly = startupOnly.finish();

@@ -252,9 +252,9 @@ const DEFINITIONS = [
   IN Alloc(s, withCallee)`,
   `AddRealmProperties(s, ps) == OrderRealmKeys(AddRealmPropertiesIn(s, ps, 1, Len(ps)), 1)`,
   `OrderRealmKeys(s, i) ==
-  IF i > Len(HostKeyOrders) THEN s
-  ELSE LET order == HostKeyOrders[i].keys
-           v == Intrinsic(s, HostKeyOrders[i].name)
+  IF i > Len(HostRealm.keyOrders) THEN s
+  ELSE LET order == HostRealm.keyOrders[i].keys
+           v == Intrinsic(s, HostRealm.keyOrders[i].name)
            keys == O(s, v).keys
        IN OrderRealmKeys(SetO(s, v, [O(s, v) EXCEPT !.keys = SelectSeq(order, LAMBDA k : k \\in Range(keys)) \\o
                                                         SelectSeq(keys, LAMBDA k : k \\notin Range(order))]), i + 1)`,
@@ -3413,7 +3413,6 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
 export const getMessageDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
-  realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
   const changed = getPatchedDefinitions(library, overrides, MESSAGE_PATCHES);
   return [
@@ -3422,7 +3421,7 @@ export const getMessageDefinitions = (
       name: "NotDefined",
       arity: 3,
       text: `NotDefined(s, name, pos) ==
-  IF name \\in {${realm.moduleGlobals.map((global) => getUnitsOf(global.name)).join(", ")}} THEN ThrowError(s, "ReferenceError")
+  IF name \\in HostRealm.globals THEN ThrowError(s, "ReferenceError")
   ELSE ThrowMessageAt(s, "ReferenceError", name \\o N(" is not defined"), pos)`,
     },
   ];
@@ -3554,39 +3553,39 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
 ];
 
-export const getRealmDefinitions = (
-  library: Library,
-  realm: RuntimeRealm,
-): GeneratedDefinition[] => {
-  const all = library.definitions.get("RealmProperties")?.text ?? "";
+export const getHostRealmText = (realm: RuntimeRealm) => {
+  const globals = realm.moduleGlobals.map((global) => getUnitsOf(global.name));
+  const keyOrders = realm.keyOrders.map(
+    (order) =>
+      `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
+  );
   const missing = realm.missingProperties
     .filter((property) => property.owner !== "ErrorPrototype" || property.key !== "stack")
     .map((property) => `<<"${property.owner}", Str(${getUnitsOf(property.key)})>>`);
-  return [
-    {
-      name: "HostKeyOrders",
-      arity: 0,
-      text: `HostKeyOrders == <<${realm.keyOrders
-        .map(
-          (order) =>
-            `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
-        )
-        .join(",\n  ")}>>`,
-    },
-    {
-      name: "HostRealmProperties",
-      arity: 0,
-      text: all.replace("RealmProperties ==", "HostRealmProperties =="),
-    },
-    {
-      name: "ContextPropertyList",
-      arity: 0,
-      text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin {${missing.join(", ")}})`,
-    },
-    {
-      name: "RealmProperties",
-      arity: 0,
-      text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
-    },
-  ];
+  return `HostRealm == [globals |-> {${globals.join(", ")}}, keyOrders |-> <<${keyOrders.join(",\n  ")}>>, missingProperties |-> {${missing.join(", ")}}]`;
 };
+
+export const getRealmDefinitions = (
+  library: Library,
+  realm: RuntimeRealm,
+): GeneratedDefinition[] => [
+  { name: "HostRealm", arity: 0, text: getHostRealmText(realm) },
+  {
+    name: "HostRealmProperties",
+    arity: 0,
+    text: (library.definitions.get("RealmProperties")?.text ?? "").replace(
+      "RealmProperties ==",
+      "HostRealmProperties ==",
+    ),
+  },
+  {
+    name: "ContextPropertyList",
+    arity: 0,
+    text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin HostRealm.missingProperties)`,
+  },
+  {
+    name: "RealmProperties",
+    arity: 0,
+    text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
+  },
+];

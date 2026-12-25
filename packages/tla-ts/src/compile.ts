@@ -31,6 +31,7 @@ const acceptedCompiledSpecs = new WeakMap<
     readonly source: string;
     readonly config: string;
     readonly program?: CompileOptions;
+    readonly loadModule?: CompiledSpec["loadModule"];
     /** Compiles the program for the full engine where the fast one stopped with this message. */
     readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
   }
@@ -41,10 +42,14 @@ export const markAcceptedCompiledSpec = (
   source: string,
   config: string,
   program?: CompileOptions,
+  loadModule?: CompiledSpec["loadModule"],
   recompile?: (stopMessage: string) => CompiledSpec | undefined,
 ) => {
-  acceptedCompiledSpecs.set(preparedModules, { source, config, program, recompile });
+  acceptedCompiledSpecs.set(preparedModules, { source, config, program, loadModule, recompile });
 };
+
+export const getAcceptedCompiledSpec = (preparedModules: readonly PreparedModule[]) =>
+  acceptedCompiledSpecs.get(preparedModules);
 
 const isPreparedModules = (value: unknown): value is readonly PreparedModule[] =>
   Array.isArray(value);
@@ -55,28 +60,6 @@ export const getCompiledProgram = (spec: ProveOptions): CompileOptions | undefin
   const accepted = acceptedCompiledSpecs.get(spec.preparedModules);
   return accepted?.source === spec.source ? accepted.program : undefined;
 };
-
-const getAcceptedSpec = (
-  preparedModules: readonly PreparedModule[],
-  source: unknown,
-  config: unknown,
-) => {
-  const accepted = acceptedCompiledSpecs.get(preparedModules);
-  return accepted?.source === source && accepted?.config === config ? accepted : undefined;
-};
-
-export const isAcceptedCompiledSpec = (
-  preparedModules: readonly PreparedModule[],
-  source: unknown,
-  config: unknown,
-): boolean => getAcceptedSpec(preparedModules, source, config) !== undefined;
-
-export const recompileStoppedSpec = (
-  preparedModules: readonly PreparedModule[],
-  source: unknown,
-  config: unknown,
-  stopMessage: string,
-) => getAcceptedSpec(preparedModules, source, config)?.recompile?.(stopMessage);
 
 const getConstantLines = (config: string | ModelConfig, version: TlcVersion | undefined) => {
   const parsed = typeof config === "string" ? parseConfig(config, version) : config;
@@ -106,19 +89,16 @@ export const getJsTlaRuntime = async () => {
     throw new TlaTypeScriptError("tla-ts can't compile TypeScript outside Node yet");
   }
   const directory = path.join(import.meta.dirname, "../ecmascript");
-  if (globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined) {
-    const fast = await import("./typescript/spec/prepare-fast");
-    const prepared = fast.tryPrepareFastRuntime(directory);
-    if (prepared !== undefined) {
-      jsTlaRuntime = prepared;
-      return jsTlaRuntime;
-    }
+  if (globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL !== undefined) {
+    const prepare = await import("./typescript/spec/prepare");
+    jsTlaRuntime = prepare.prepareDifferentialRuntime(directory);
+    return jsTlaRuntime;
   }
-  const prepare = await import("./typescript/spec/prepare");
-  jsTlaRuntime =
-    globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined
-      ? prepare.prepareRuntime(directory)
-      : prepare.prepareDifferentialRuntime(directory);
+  const fast = await import("./typescript/spec/prepare-fast");
+  const built = fast.readBuiltRuntime(directory);
+  jsTlaRuntime = built?.isRealmRecorded
+    ? fast.createJsTlaRuntime(built.parts, built.realm)
+    : (await import("./typescript/spec/prepare")).prepareRuntime(directory, built);
   return jsTlaRuntime;
 };
 
