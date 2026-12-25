@@ -52,10 +52,10 @@ import {
   getClaimLimit,
   postPlainRecord,
   type WorkerMessage,
-  type WorkerStart,
   type WorkerStartup,
   type WorkerUpdate,
   successorWorkerLauncher,
+  type SupervisorData,
 } from "../../src/successor-workers";
 import { check, checkWithClock } from "../../src/parallel";
 import {
@@ -453,6 +453,7 @@ describe("a worker's states", () => {
     // HACK: Node exposes gc only to a context made after --expose-gc is set, so a heap reading can't collect garbage first otherwise.
     setFlagsFromString("--expose-gc");
     const collectGarbage: unknown = runInNewContext("gc");
+    setFlagsFromString("--no-expose-gc");
     const getUsed = () => {
       if (typeof collectGarbage === "function") collectGarbage();
       return getHeapStatistics().used_heap_size;
@@ -1139,12 +1140,20 @@ const getNamedDefinition = (environment: Environment, name: string) => {
   return found;
 };
 
+const MAIN_GLOBALS: string[] = JSON.parse(
+  spawnSync(process.execPath, ["--input-type=module"], {
+    encoding: "utf8",
+    input: "console.log(JSON.stringify(Object.getOwnPropertyNames(globalThis)));",
+  }).stdout,
+);
+
 const expandGridState = async (
   isPlainPosted: boolean,
   getReached: (
     environment: Environment,
     next: Expression,
   ) => ReadonlySet<Definition> = getWorkerReach,
+  execArgv: string[] = [],
 ) => {
   const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
   const config = parseConfig(compiled.config);
@@ -1202,11 +1211,13 @@ const expandGridState = async (
         control,
         window: 16,
         seen: createSeenFingerprints().slots.buffer,
-      } satisfies WorkerStart,
+      },
       ports: [channel.port2],
       heapLimitMb: 4096,
-    },
+      mainGlobals: MAIN_GLOBALS,
+    } satisfies SupervisorData,
     transferList: [channel.port2],
+    execArgv,
   });
   postPlainRecord([channel.port1], isPlainPosted ? records[0] : undefined);
   channel.port1.postMessage({
@@ -1381,10 +1392,11 @@ export const isBelowCorner = () => x + y < 2 * size;
           control,
           window: 16 * count,
           seen: createSeenFingerprints().slots.buffer,
-        } satisfies WorkerStart,
+        },
         ports: channels.map((channel) => channel.port2),
         heapLimitMb: 4096,
-      },
+        mainGlobals: MAIN_GLOBALS,
+      } satisfies SupervisorData,
       transferList: channels.map((channel) => channel.port2),
     });
     await once(supervisor, "exit");
@@ -1403,6 +1415,31 @@ export const isBelowCorner = () => x + y < 2 * size;
       successors: [true, true, true, true],
       expected: 4,
     });
+  });
+
+  it("read the JS.tla runtime that the build prepared, instead of preparing it again", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    const loads = join(directory, "loads");
+    const hook = `import { appendFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+registerHooks({
+  load: (url, context, nextLoad) => {
+    appendFileSync(${JSON.stringify(loads)}, url.slice(url.lastIndexOf("/") + 1) + "\\n");
+    return nextLoad(url, context);
+  },
+});`;
+    const expanded = await expandGridState(true, getWorkerReach, [
+      "--import",
+      `data:text/javascript,${encodeURIComponent(hook)}`,
+    ]);
+    const files = readFileSync(loads, "utf8").split("\n");
+    rmSync(directory, { recursive: true, force: true });
+    expect([
+      expanded.index,
+      ["successor-worker.js", "prepare-fast.js", "prepare.js"].filter((file) =>
+        files.includes(file),
+      ),
+    ]).toEqual([0, ["successor-worker.js", "prepare-fast.js"]]);
   });
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {
