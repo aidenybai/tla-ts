@@ -1238,6 +1238,116 @@ ${Array.from(
     });
   });
 
+  describe("repeats a check after each step, whatever holds the state that it reads", () => {
+    const BOX = "const box = { count: 0 };\n";
+    const GROW = "item.count = Math.min(item.count + 1, 2);\n";
+    const HOLDERS = [
+      {
+        name: "an array",
+        write: `${BOX}const list = [box];\nexport const bump = () => {\n  for (const item of list) ${GROW}};\n`,
+        read: "box.count",
+      },
+      {
+        name: "an object",
+        write: `${BOX}const holder = { item: box };\nexport const bump = () => {\n  holder.${GROW.replace("(item", "(holder.item")}};\n`,
+        read: "box.count",
+      },
+      {
+        name: "a Map",
+        write: `${BOX}const held = new Map([["a", box]]);\nexport const bump = () => {\n  for (const item of held.values()) ${GROW}};\n`,
+        read: "box.count",
+      },
+      {
+        name: "a Set",
+        write: `${BOX}const held = new Set([box]);\nexport const bump = () => {\n  for (const item of held) ${GROW}};\n`,
+        read: "box.count",
+      },
+      {
+        name: "a function that returns it",
+        write: `${BOX}let calls = 0;\nconst getBox = () => box;\nexport const bump = () => {\n  calls = 1;\n  const item = getBox();\n  ${GROW}};\n`,
+        read: "getBox().count",
+      },
+      {
+        name: "a callback that captures it",
+        write: `const item = { count: 0 };\nlet calls = 0;\nconst jobs = [() => {\n  ${GROW}}];\nexport const bump = () => {\n  calls = 1;\n  for (const job of jobs) job();\n};\n`,
+        read: "item.count",
+      },
+      {
+        name: "a closure",
+        write: `const make = () => {\n  const item = { count: 0 };\n  return { grow: () => {\n    ${GROW}  }, read: () => item.count };\n};\nconst counter = make();\nlet calls = 0;\nexport const bump = () => {\n  calls = 1;\n  counter.grow();\n};\n`,
+        read: "counter.read()",
+      },
+      {
+        name: "a class instance",
+        write: `class Counter {\n  count = 0;\n  grow() {\n    this.count = Math.min(this.count + 1, 2);\n  }\n}\nconst counter = new Counter();\nlet calls = 0;\nexport const bump = () => {\n  calls = 1;\n  counter.grow();\n};\n`,
+        read: "counter.count",
+      },
+      {
+        name: "an imported file",
+        write: `import { box, grow } from "./store.ts";\nlet calls = 0;\nexport const bump = () => {\n  calls = 1;\n  grow();\n};\n`,
+        read: "box.count",
+      },
+    ];
+    const writeModel = (write: string, read: string, limit: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "store.ts"),
+        "export const box = { count: 0 };\nexport const grow = () => {\n  box.count = Math.min(box.count + 1, 2);\n};\n",
+      );
+      writeFileSync(
+        join(directory, "model.ts"),
+        `${write}export const check = () => {\n  if (${read} === ${limit}) return (undefined as any).size;\n  return ${read};\n};\n`,
+      );
+      return directory;
+    };
+    const callInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'const model = await import("./model.ts"); model.check(); model.bump(); model.bump(); console.log(model.check());',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+    const FAULT = "TypeError: Cannot read properties of undefined (reading 'size')";
+
+    it.each(HOLDERS)("reports a throw after two steps of state in $name", (holder) => {
+      const directory = writeModel(holder.write, holder.read, 2);
+      expect(callInNode(directory).stderr).toContain(FAULT);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(FAULT);
+      expect(result.stdout).toContain("State 3:");
+      expect(result.status).toBe(14);
+    });
+
+    it.each(HOLDERS)("passes where no step makes the check throw for $name", (holder) => {
+      const directory = writeModel(holder.write, holder.read, 3);
+      expect(callInNode(directory).stdout).toBe("2\n");
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.stdout).toContain("3 distinct states found");
+      expect(result.status).toBe(0);
+    });
+
+    it("reports a throw in the start state as before", () => {
+      const directory = writeModel(HOLDERS[0].write, HOLDERS[0].read, 0);
+      expect(callInNode(directory).stderr).toContain(FAULT);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(`"check throws: ${FAULT}"`);
+      expect(result.stdout).toContain("Error: Evaluating assumption");
+      expect(result.status).toBe(10);
+    });
+
+    it("passes a check that reads a constant table", () => {
+      const directory = writeModel(`const TABLE = [1];\n${HOLDERS[0].write}`, "TABLE[0]", 2);
+      expect(callInNode(directory).stdout).toBe("1\n");
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("3 distinct states found");
+      expect(result.status).toBe(0);
+    });
+  });
+
   describe("calls no export whose record of optional fields has more values than TLC lists", () => {
     const getModel = (count: number, throws: string) =>
       `export const pick = (options: { ${Array.from({ length: count }, (_value, index) => `f${index}?: boolean`).join("; ")} }) => {\n  if (${throws}) throw new Error("pick " + Object.keys(options).join());\n  return Object.keys(options).length;\n};\n`;
