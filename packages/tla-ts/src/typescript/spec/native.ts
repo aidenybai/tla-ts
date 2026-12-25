@@ -4705,7 +4705,7 @@ export const getNativeFunctions = (
     return !isSkippable && isAlwaysRun(parent, area);
   };
 
-  const isApart = (node: ts.Expression, other: ts.Expression) => {
+  const isSeparatePath = (node: ts.Expression, other: ts.Expression) => {
     const path = getNamedPath(node);
     const steps = getNamedPath(other);
     return (
@@ -4746,7 +4746,7 @@ export const getNativeFunctions = (
         isIdentifier(node) &&
         !isNameOnly(node) &&
         node.text === getNamedPath(target)?.[0] &&
-        !isApart(target, getWholePath(node))
+        !isSeparatePath(target, getWholePath(node))
       ) {
         return true;
       }
