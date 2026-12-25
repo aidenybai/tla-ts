@@ -69,6 +69,7 @@ export interface LimitedClasses {
   stop: string;
   growths: ReadonlyMap<string, string | undefined>;
   isDroppable: boolean;
+  hasGuardedSteps: boolean;
   mostStates: number;
 }
 
@@ -954,6 +955,7 @@ const isReadingImportMeta = (node: ts.Node): boolean =>
 interface ModelOptions {
   library?: Library;
   isLowerable?: boolean;
+  isLoopNative?: boolean;
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number;
   system?: ProgramSystem;
@@ -2222,17 +2224,20 @@ const planModel = (
           ![...loweredInstance.parameters.values()].includes(binding)))
     );
   });
-  const lowered =
+  const lowerable =
     (isModule && !isLowerableModule) ||
     isCommonJs ||
     options.isLowerable === false ||
     options.isService === true ||
     isRenamed ||
     isDriven ||
-    today.prevConstBindings.length > 0 ||
-    (isModule && createNativeUnits(loweredFile, system).isChangingImport())
+    today.prevConstBindings.length > 0
       ? undefined
       : getLoweredBindings(loweredFile, new Set(choices.map((choice) => choice.name)));
+  const lowered =
+    lowerable !== undefined && isModule && createNativeUnits(loweredFile, system).isChangingImport()
+      ? undefined
+      : lowerable;
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
     const condition = getExitCondition(statement);
     return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
@@ -2316,7 +2321,9 @@ const planModel = (
   const native =
     lowered === undefined || useTlcSymmetry
       ? undefined
-      : getNativeFunctions(loweredFile, lowered, system);
+      : getNativeFunctions(loweredFile, lowered, system, {
+          isLoopNative: options.isLoopNative ?? true,
+        });
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
     return definitions.has(term)
@@ -3124,8 +3131,9 @@ const planModel = (
     lowered: getConverter(choice.domain).lowered,
     set: printExpression(rewriteGuards(choice.domain)),
   }));
-  const settle =
-    "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
+  const settle = isDriven
+    ? `ModelRethrow(s) == LET g == GetValue(s, Val(ResolveBinding(s, ModelContext(s), ${getUnitsOf(DRIVER.rethrow)}, TRUE))) IN IF IsAbrupt(g) THEN g ELSE Call(g.s, Val(g), Undefined, <<>>) ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE LET e == ModelRethrow(t.s) IN IF IsAbrupt(e) THEN e ELSE [e EXCEPT !.c = r.c]`
+    : "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
   const isChosenAtLoad = lowered === undefined || loweredInstance !== undefined;
   const isChoiceLowered = !useTlcSymmetry && choose.every((choice) => choice.lowered !== undefined);
   const loweredInitialSteps = [
@@ -3325,6 +3333,10 @@ const planModel = (
       const name = bindings.get(innerVariable.name) ?? innerVariable.name;
       return { name, value: `ShownBinding(s, ${getUnitsOf(name)})` };
     }),
+    ...today.shownInstances.map((name) => ({
+      name,
+      value: `ShownOr(ShownBinding(s, ${getUnitsOf(name)}), "tla-ts can't show this instance")`,
+    })),
     ...(options.isService === true
       ? [
           { name: "openRequests", value: "IoLabels(s)" },
@@ -3339,7 +3351,7 @@ const planModel = (
         ]
       : []),
   ];
-  const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));
+  const isSpelled = fields.every((field) => /^(?![WS]F_)\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>
@@ -3439,6 +3451,7 @@ const planModel = (
         stop: `tla-ts can't check every state of ${[...growths.keys()].join(" or ")}: ${grown.length > 0 ? `${[...growths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${limit} of them` : `the check stopped once it had more than ${limit} states, and there may be more`}`,
         growths,
         isDroppable: options.isClassKept !== true && config.properties.length === 0,
+        hasGuardedSteps: today.growingMethods.size > 0,
         mostStates: MOST_CLASS_STATES,
       };
   if (limitedClasses !== undefined) {
@@ -3464,12 +3477,13 @@ const planModel = (
           ? "<<>>"
           : `[n \\in {${addedNames.map(getBinding).join(", ")}} |-> CASE ${addedNames.map((name) => `n = ${getBinding(name)} -> ${JSON.stringify(getShownName(name))}`).join(" [] ")}]`
       }`,
-      settle,
+      ...(isDriven ? [] : [settle]),
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`
         : isCommonJs
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[HostEntryFile].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(${commonJsScope})`
           : "ModelContext(s) == ScriptContext(s)",
+      ...(isDriven ? [settle] : []),
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
     ];

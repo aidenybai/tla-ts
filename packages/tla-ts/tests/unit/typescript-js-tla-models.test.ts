@@ -67,8 +67,12 @@ const worker = new Worker(
       // the one that renames every record anew.
       loaded.canonicalCounts.isDifferential = isCompared;
       const isOperators = spec.mode === "operators";
-      const mutate = (text, isMutated) =>
-        isMutated ? text.replace(spec.mutation?.[0] ?? "", spec.mutation?.[1] ?? "") : text;
+      let didMutate = spec.mutation === undefined;
+      const mutate = (text, isMutated) => {
+        if (!isMutated || !text.includes(spec.mutation?.[0] ?? "")) return text;
+        didMutate = true;
+        return text.replace(spec.mutation?.[0] ?? "", spec.mutation?.[1] ?? "");
+      };
       // A mutation runs ESNative's TLA+, which tla-ts otherwise runs natively where it can, as the
       // module ESNativeTla.
       const nativeName = spec.mutation !== undefined && !isCompared && !isOperators ? "ESNativeTla" : "ESNative";
@@ -93,10 +97,13 @@ const worker = new Worker(
       // written, with spec.mutation replaced in it.
       const canonical = compiled.loadModule("ESCanonical");
       const names = [...canonical.matchAll(/^([A-Z]\\w*)(?:\\(.*\\))? ==/gm)].map((match) => match[1]);
-      const plain = canonical
-        .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
-        .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1")
-        .replace(isCompared ? (spec.mutation?.[0] ?? "") : "", isCompared ? (spec.mutation?.[1] ?? "") : "");
+      const plain = mutate(
+        canonical
+          .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
+          .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1"),
+        isCompared,
+      );
+      if (!didMutate) throw new Error("the model has no " + spec.mutation[0]);
       const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
       if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
       const changed = code.replace(stepEnd, (line, state) =>
@@ -264,6 +271,9 @@ interface NodeRun {
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
 
 const expectCounts = (result: ModelResult) => expect(getCounts(result), result.message);
+
+const getNativeStep = (action: string) =>
+  new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m");
 
 describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("checks the calls of a model without state", () => {
@@ -2050,6 +2060,52 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         { node: "[size |-> 2]", sizes: "{1, 3}", count: "0" },
         { node: '"{ size: 2, next: { node: [Circular] } }"', sizes: "{1, 3}", count: "1" },
       ]);
+    });
+
+    it.each(["box", "$box", "WF_box"])(
+      "shows the fields of a constant instance %s of the model's own class",
+      async (name) => {
+        const source = `class Box {\n  count = 0;\n  items: number[] = [];\n  add(item: number) {\n    this.count += item;\n    this.items.push(item);\n  }\n}\nconst ${name} = new Box();\nexport const add = () => {\n  ${name}.add(2);\n};\nexport const isSmall = () => ${name}.count < 4;\n`;
+        const directory = mkdtempSync(join(tmpdir(), "tla-ts-instance-"));
+        try {
+          const path = join(directory, "model.ts");
+          writeFileSync(
+            path,
+            `${source}export const getFields = () => ({ count: ${name}.count, items: [...${name}.items] });\n`,
+          );
+          const states = runStepsInNode(path, ["add", "add"]);
+          expect(states.map((state) => state.isSmall)).toEqual([true, true, false]);
+          expect(states.map((state) => state.getFields)).toEqual([
+            { count: 0, items: [] },
+            { count: 2, items: [2] },
+            { count: 4, items: [2, 2] },
+          ]);
+        } finally {
+          rmSync(directory, { recursive: true });
+        }
+        expect((await checkModel(source)).trace).toEqual([
+          { [name]: "[count |-> 0, items |-> <<>>]" },
+          { [name]: "[count |-> 2, items |-> <<2>>]" },
+          { [name]: "[count |-> 4, items |-> <<2, 2>>]" },
+        ]);
+      },
+    );
+
+    it("shows a model's variables beside a constant instance that it can't show", async () => {
+      const result = await checkModel(
+        "class Session {\n  id = Math.random();\n}\nconst session = new Session();\nlet count = 0;\nexport const add = () => {\n  count += 1;\n};\nexport const isSmall = () => count < 1 || session === undefined;\n",
+      );
+      expect(result.trace).toEqual([
+        { count: "0", session: '"tla-ts can\'t show this instance"' },
+        { count: "1", session: '"tla-ts can\'t show this instance"' },
+      ]);
+    });
+
+    it("shows no instance of a class that the host or a library declares", async () => {
+      const result = await checkModel(
+        "const start = new Date(0);\nlet count = 0;\nexport const add = () => {\n  count += 1;\n};\nexport const isSmall = () => count < 1 && start.getTime() === 0;\n",
+      );
+      expect(result.trace).toEqual([{ count: "0" }, { count: "1" }]);
     });
 
     it.each([
@@ -4854,16 +4910,16 @@ export const small = () => count < 2;
 
     it("tells a native array that leaves out its first element", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        'LElems(v) == IF v.type \\in {"larray", "lset"} THEN v.elems',
-        'LElems(v) == IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
+        'LSpreadElemsOwned(v) ==\n  IF v.type \\in {"larray", "lset"} THEN v.elems',
+        'LSpreadElemsOwned(v) ==\n  IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
       ]);
       expect(result.message).toContain("differs from JS.tla's");
     });
 
     it("tells a native object that loses the fields it copies", async () => {
       const result = await checkModel(nested, "spec.ts", "native", [
-        'LFields(v) == IF v.type = "lobject" THEN v',
-        'LFields(v) == IF v.type = "lobject" THEN LEmptyObject',
+        "IF o.keys = <<>> THEN a",
+        "IF o.keys = <<>> THEN o",
       ]);
       expect(result.message).toContain("differs from JS.tla's");
     });
@@ -5283,8 +5339,12 @@ export const small = () => count < 2;
         };
         export const isSmall = () => size < 2;
       `;
-      const explored = await exploreTogether(sharing);
-      expect(explored.status).toBe("invariant-violation");
+      writeFileSync(join(directory, "library.ts"), library);
+      const sharingPath = join(directory, "sharing.ts");
+      writeFileSync(sharingPath, imports + sharing);
+      expect(runStepsInNode(sharingPath, ["take", "write", "write"]).at(-1)).toEqual({
+        isSmall: false,
+      });
       expect((await checkImporting(sharing, "raw")).status).toBe("invariant-violation");
       expect((await checkImporting(sharing, "native")).message).toContain(
         "an object that another module holds",
@@ -5638,7 +5698,7 @@ export const small = () => count < 2;
         try {
           complete(id);
         } catch (error) {
-          reason = error instanceof RangeError ? (error as Error).message : "other";
+          reason = JSON.stringify((error as Error).message);
         }
       };
       export const isSmall = () => done.every((id) => id < 3);
@@ -5668,7 +5728,7 @@ export const small = () => count < 2;
     it("stops at an error that a variable keeps", async () => {
       const kept = source
         .replace('reason = ""', "reason: unknown = null")
-        .replace(/reason = error instanceof .*/, "reason = error;");
+        .replace(/reason = JSON.*/, "reason = error;");
       const result = await checkModel(kept, "spec.ts", "canonical");
       expect(result.message).toContain("tla-ts can't keep an object of class error");
     });
@@ -5713,8 +5773,8 @@ export const small = () => count < 2;
       );
       expect(explored.error).toBeUndefined();
       const result = await checkModel(QUEUE, "spec.ts", "native");
-      for (const action of ["Queue_add(id)", "Queue_finish(id)", "Queue_clear"]) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+      for (const action of ["Queue_add", "Queue_finish", "Queue_clear"]) {
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -5774,7 +5834,19 @@ export const small = () => count < 2;
     });
 
     it("tells a materialized state whose fields changed places", async () => {
-      const result = await checkModel(QUEUE, "spec.ts", "lowered", [
+      const source = `
+        export class Pair {
+          #left = 0;
+          right = 0;
+          bump() {
+            if (this.#left < 2) this.#left += 1;
+          }
+          isSmall() {
+            return this.right <= 2;
+          }
+        }
+      `;
+      const result = await checkModel(source, "spec.ts", "lowered", [
         ", <<v1.v, v2.v>>)",
         ", <<v2.v, v1.v>>)",
       ]);
@@ -5860,7 +5932,7 @@ export const small = () => count < 2;
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -5888,7 +5960,8 @@ export const small = () => count < 2;
       };
       export const run = (index: 0 | 1, id: 1 | 2) => {
         const task = tasks.get(id);
-        if (task?.state === "todo" && claim(workers[index], id)) start(task);
+        if (task?.state !== "todo") return;
+        if (claim(workers[index], id)) start(task);
       };
       export const reclaim = (index: 0 | 1) => {
         claim(workers[index], 1);
@@ -5906,13 +5979,7 @@ export const small = () => count < 2;
     `;
 
     it("claims a task of a Map through two helpers", async () => {
-      await expectNative(TASKS, [
-        "add(id)",
-        "run(index, id)",
-        "reclaim(index)",
-        "stop",
-        "drop(id)",
-      ]);
+      await expectNative(TASKS, ["add", "run", "reclaim", "stop", "drop"]);
     });
 
     it("calls functions declared inside a function", async () => {
@@ -5946,7 +6013,7 @@ export const small = () => count < 2;
             depth = countDown(2) + outer(1) - 6;
           };
         `,
-        ["add(id)", "finish(id)", "measure(id)"],
+        ["add", "finish", "measure"],
       );
     });
 
@@ -5968,7 +6035,10 @@ export const small = () => count < 2;
           export const drain = () => {
             const queue = [3, 2, 1];
             let total = 0;
-            while (queue.length > size) total += queue.shift()!;
+            while (queue.length > size) {
+              const first = queue.shift()!;
+              total += first;
+            }
             size = total % 3;
           };
           export const swap = () => {
@@ -5976,7 +6046,7 @@ export const small = () => count < 2;
           };
           export const isPair = () => items.length === 2;
         `,
-        ["edit(id)", "collect", "drain", "swap"],
+        ["edit", "collect", "drain", "swap"],
       );
     });
 
@@ -6007,7 +6077,7 @@ export const small = () => count < 2;
           };
           export const isSmall = () => items.every((item) => item.pos.x < 3);
         `,
-        ["moveOne(from, to)", "store", "alias"],
+        ["moveOne", "store", "alias"],
       );
     });
 
@@ -6047,7 +6117,7 @@ export const small = () => count < 2;
           };
           export const isShort = () => text.length < 5;
         `,
-        ["count(key)", "remove(key)", "omit", "total", "label(size)", "find(goal)"],
+        ["count", "remove", "omit", "total", "label", "find"],
       );
     });
 
@@ -6197,8 +6267,8 @@ export const small = () => count < 2;
 
     it("tells a native filter that keeps what fails", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        "LAMBDA i : LTruthy(rs[i])",
-        "LAMBDA i : ~LTruthy(rs[i])",
+        "LAMBDA i : LTruthy(rs[i]))\n  IN LArray",
+        "LAMBDA i : ~LTruthy(rs[i]))\n  IN LArray",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
     });
@@ -6608,8 +6678,8 @@ export const small = () => count < 2;
 
     it("tells a spread that drops the last element", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        "THEN v.elems\n",
-        "THEN SubSeq(v.elems, 1, Len(v.elems) - 1)\n",
+        'THEN v.elems ELSE IF v.type = "lmap"',
+        'THEN SubSeq(v.elems, 1, Len(v.elems) - 1) ELSE IF v.type = "lmap"',
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
     });
@@ -6722,15 +6792,15 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["a Map rebuilt from its entries", TASKS, ["add(id)", "vote(id)", "remove(id)"]],
-      ["a record rebuilt from its entries", PRICES, ["raise(name)", "drop(name)"]],
-      ["equal keys and -0", KEYS, ["write(key)"]],
+      ["a Map rebuilt from its entries", TASKS, ["add", "vote", "remove"]],
+      ["a record rebuilt from its entries", PRICES, ["raise", "drop"]],
+      ["equal keys and -0", KEYS, ["write"]],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -6829,15 +6899,15 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["a Map that a loop deletes from", SESSIONS, ["tick()", "evict()"]],
-      ["a record that a loop writes and deletes", STOCK, ["sell()", "refill()", "close()"]],
+      ["a Map that a loop deletes from", SESSIONS, ["tick", "evict"]],
+      ["a record that a loop writes and deletes", STOCK, ["sell", "refill", "close"]],
       ["a Map that a loop deletes another key of", QUEUE, []],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -6959,15 +7029,15 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["a cart", CART, ["add(id)", "remove(id)", "coupon(code)", "pay"]],
-      ["reducers that call reducers", BOARD, ["play(name, votes)"]],
+      ["a cart", CART, ["add", "remove", "coupon", "pay"]],
+      ["reducers that call reducers", BOARD, ["play"]],
       ["a reducer that writes into its copy", GAME, []],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -7023,14 +7093,14 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["settings that a step assigns", SETTINGS, ["raise", "recolor(theme)", "toggle(name)"]],
-      ["a path that a step splits", PATH, ["rotate", "spell(text)"]],
+      ["settings that a step assigns", SETTINGS, ["raise", "recolor", "toggle"]],
+      ["a path that a step splits", PATH, ["rotate", "spell"]],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -7153,14 +7223,14 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["a shop that reports what it catches", SHOP, ["add(item)", "checkout"]],
-      ["a parser that throws among its writes", PARSER, ["push(size)", "read(size)", "drop"]],
+      ["a shop that reports what it catches", SHOP, ["add", "checkout"]],
+      ["a parser that throws among its writes", PARSER, ["push", "read", "drop"]],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -8072,6 +8142,33 @@ export const small = () => count < 2;
     });
   });
 
+  describe("counts an object that a class declared in a step makes, as Node does", () => {
+    it("counts one state where another object is made before or after it", async () => {
+      const getSource = (made: string) => `
+        let first: { size: number } | null = null;
+        let item: { size: number } | null = null;
+        export const fill = () => {
+          first = { size: 1 };
+        };
+        export const make = () => {
+          ${made}
+        };
+        export const drop = () => {
+          first = null;
+          item = null;
+        };
+      `;
+      const explored = await exploreInNode(getSource("item = { size: 1 };"), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const source = getSource("class Item { size = 1; } item = new Item();");
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("calls a named function expression by its own name, as Node does", () => {
     it("calls itself where the module has another function of that name", async () => {
       const source = `
@@ -8339,7 +8436,7 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         source,
         "spec.ts",
         "operators",
-        ["[] OTHER -> PlainLBail\nPlainLIsIndex", '[] OTHER -> [type |-> "other"]\nPlainLIsIndex'],
+        ["[] OTHER -> PlainLBail\n\\* The names", '[] OTHER -> [type |-> "other"]\n\\* The names'],
         operators,
       );
       expect(result.status).toBe("assumption-violation");
@@ -8496,6 +8593,105 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         '"checkMutex throws: two clients hold a resource (arguments <<\\"c2\\", \\"c1\\">>, at ',
       );
       expect(result.message).toContain('simple-allocator.ts:32)"');
+    });
+  });
+
+  describe("keeps a const object that a step changes through another name as state", () => {
+    const list = "const rows = [{ left: 2 }, { left: 2 }];";
+    const map = "const rows = new Map([[0, { left: 2 }], [1, { left: 2 }]]);";
+    const change = "if (row.left === 0) process.exit();\nrow.left -= 1;";
+
+    it.each([
+      ["an element", list, `const row = rows[key];\n${change}`],
+      ["an element of let", list, `let row = rows[key];\n${change}`],
+      ["a Map's value", map, `const row = rows.get(key)!;\n${change}`],
+      [
+        "a found element",
+        list,
+        `const row = rows.find((_row, index) => index === key)!;\n${change}`,
+      ],
+      [
+        "a destructured element",
+        list,
+        `const [first, second] = rows;\nconst row = key === 0 ? first : second;\n${change}`,
+      ],
+      [
+        "a parameter",
+        `${list}\nconst take = (row: { left: number }) => {\n${change}\n};`,
+        "take(rows[key]);",
+      ],
+      [
+        "a call's result",
+        map,
+        "if (rows.get(key)!.left === 0) process.exit();\nrows.get(key)!.left -= 1;",
+      ],
+    ])("through %s", async (_name, state, body) => {
+      const result = await checkModel(
+        `${state}\nexport const step = (key: 0 | 1) => {\n${body}\n};\n`,
+      );
+      expectCounts(result).toEqual(["success", 9, 19]);
+    });
+
+    it.each([
+      ["for...of", list, "rows[0]", "for (const row of rows) row.left -= 1;"],
+      ["forEach", list, "rows[0]", "rows.forEach((row) => { row.left -= 1; });"],
+      ["a Map's values", map, "rows.get(0)!", "for (const row of rows.values()) row.left -= 1;"],
+    ])("in %s", async (_name, state, first, body) => {
+      const result = await checkModel(
+        `${state}\nexport const step = () => {\nif (${first}.left === 0) process.exit();\n${body}\n};\n`,
+      );
+      expectCounts(result).toEqual(["success", 3, 4]);
+    });
+
+    it.each([
+      ["Object.assign", "Object.assign(row, { left: row.left - 1 });", 3, 4],
+      ["delete", "delete row.left;", 2, 3],
+    ])("with %s", async (_name, body, distinct, generated) => {
+      const result = await checkModel(
+        `const row: { left?: number } = { left: 2 };\nexport const step = () => {\nif (!row.left) process.exit();\n${body}\n};\n`,
+      );
+      expectCounts(result).toEqual(["success", distinct, generated]);
+    });
+
+    it("shows the object in a trace of a step that returns a value", async () => {
+      const result = await checkModel(`${list}
+        export const step = (key: 0 | 1): number => {
+          const row = rows[key];
+          if (row.left > 0) row.left -= 1;
+          return row.left;
+        };
+        export const isPositive = () => rows.every((row) => row.left > 0);
+      `);
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace).toEqual([
+        { rows: "<<[left |-> 2], [left |-> 2]>>" },
+        { rows: "<<[left |-> 1], [left |-> 2]>>" },
+        { rows: "<<[left |-> 0], [left |-> 2]>>" },
+      ]);
+    });
+
+    it.each([
+      [
+        "reduce",
+        "rows.reduce((all, row) => { all.sum += row.left; return all; }, { sum: 0 }).sum === 4",
+      ],
+      [
+        "a rest pattern",
+        "(({ ...copy }) => { copy.left = 0; return rows[0].left === 2; })(rows[0])",
+      ],
+      ["slice", "rows.slice().reverse().length === 2"],
+      ["filter", "rows.filter((row) => row.left > 0).sort().length === 2"],
+      ["a new Set", "[new Set(rows)].every((copy) => copy.delete(rows[0]) && rows.length === 2)"],
+    ])("lets an invariant change a copy from %s", async (_name, value) => {
+      const result = await checkModel(`${list}
+        let turns = 0;
+        export const step = () => {
+          if (turns === 2) process.exit();
+          turns += 1;
+        };
+        export const isKept = () => ${value};
+      `);
+      expectCounts(result).toEqual(["success", 3, 4]);
     });
   });
 
@@ -9183,10 +9379,6 @@ export const grow = (size: number) => add(size, STEP);
         "function add(size: number) {\n  return size + 1;\n}\nadd = (size) => size + 3;\nexport const grow = (size: number) => add(size);\n",
       ],
       [
-        "names a function expression as another function",
-        "const step = (size: number) => size + 3;\nexport const grow = function step(size: number): number {\n  return size > 3 ? 1 : step(size * 2 + 1);\n};\n",
-      ],
-      [
         "changes an object",
         "const total = { calls: 0 };\nexport const grow = (size: number) => {\n  total.calls += 1;\n  return size + total.calls;\n};\n",
       ],
@@ -9198,15 +9390,41 @@ export const grow = (size: number) => add(size, STEP);
       expect(result.code).not.toContain("ModelRawEnv");
     });
 
-    it("runs only the step on JS.tla where its module declares its own Math", async () => {
-      const library =
-        "const Math = { max: (size: number, _least: number) => size + 2 };\nexport const grow = (size: number) => Math.max(size, 1);\n";
-      const path = write("own-math.ts", library);
-      const text = source("own-math.ts");
-      const result = await checkModel(text, path.replace("own-math", "own-math-model"));
+    it.each([
+      [
+        "declares its own Math",
+        "const Math = { max: (size: number, _least: number) => size + 2 };\nexport const grow = (size: number) => Math.max(size, 1);\n",
+      ],
+      [
+        "names a function expression as another function",
+        "const add = (size: number) => size + 3;\nexport const grow = function add(size: number): number {\n  return size > 3 ? 1 : add(size * 2 + 1);\n};\n",
+      ],
+      [
+        "changes a variable as it loads",
+        "let base = 1;\nbase += 2;\nexport const grow = (size: number) => size + base;\n",
+      ],
+    ])("runs only the step on JS.tla where its module %s", async (_title, library) => {
+      write("kept.ts", library);
+      const text = source("kept.ts");
+      const result = await checkModel(text, write("kept-model.ts", text));
       expectCounts(result).toEqual(await checkInNode(library));
       expect(result.code).toContain("step == model' \\in ApplyTo(Step");
       expect(result.code).toContain("isGrowing == ApplyTo(Native");
+    });
+
+    it("runs a function on JS.tla that a CommonJS module exports", async () => {
+      write(
+        "counter.cjs",
+        "let calls = 0;\nexports.grow = (size) => {\n  calls += 1;\n  return size + calls;\n};\n",
+      );
+      const text = source("counter.cjs");
+      const result = await checkModel(text, write("counter-model.ts", text));
+      expectCounts(result).toEqual(
+        await checkInNode(
+          "let calls = 0;\nconst grow = (size: number) => {\n  calls += 1;\n  return size + calls;\n};\n",
+        ),
+      );
+      expect(result.code).not.toContain("ModelRawEnv");
     });
 
     it("runs a function on JS.tla that reaches another module's state through a cycle", async () => {

@@ -439,6 +439,49 @@ describe("compile and check a model whose actions Node runs", () => {
   });
 });
 
+describe("check a compiled model whose step makes two variables hold one object", () => {
+  const getSource = (most: number) => `interface Seat { taken: number }
+const box: { seats: Seat[]; held: Seat | null } = { seats: [{ taken: 0 }, { taken: 0 }], held: null };
+export const hold = (index: 0 | 1) => {
+  box.held = box.seats[index];
+};
+export const take = () => {
+  if (box.held !== null && box.held.taken < 2) box.held.taken += 1;
+};
+export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
+`;
+  const replay = (source: string, actions: string[]) =>
+    JSON.parse(
+      runNode(
+        {
+          "seats.ts": source,
+          "replay.mts": `import * as model from "./seats.ts";\nconst held = [model.isFree()];\nfor (const action of ${JSON.stringify(actions)}) {\n  const call = /^(\\w+)(?:\\((.*)\\))?$/.exec(action);\n  model[call[1]](...JSON.parse("[" + (call[2] ?? "") + "]"));\n  held.push(model.isFree());\n}\nconsole.log(JSON.stringify(held));\n`,
+        },
+        "replay.mts",
+      ).stdout,
+    );
+
+  it.each([
+    ["Node", getOutcome, false],
+    ["a browser's worker", getBrowserOutcome, true],
+  ])("agrees with Node on %s", async (_title, getResult, isRecorded) => {
+    const outcome = await getResult(getSource(2), "seats.ts", isRecorded);
+    expect(outcome).toMatchObject({
+      status: "invariant-violation",
+      name: "isFree",
+      actions: ["hold(0)", "take", "take"],
+    });
+    expect(replay(getSource(2), outcome.actions ?? [])).toEqual([true, true, true, false]);
+  });
+
+  it("rejects another result", async () => {
+    expect(await getOutcome(getSource(5), "seats.ts")).toMatchObject({
+      status: "success",
+      distinctStates: 19,
+    });
+  });
+});
+
 describe("check a compiled model whose config differs from the generated one", () => {
   const getEditedOutcome = (configEdit?: [string, string]) =>
     getOutcome(

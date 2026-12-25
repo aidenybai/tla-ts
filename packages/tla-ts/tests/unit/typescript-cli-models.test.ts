@@ -32,9 +32,9 @@ registerHooks({
 
   describe("stops a check that runs out of the heap that Node gives it", () => {
     const getScript = (count: number) =>
-      `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
+      `const values = Array.from({ length: ${count} }, (_value, index) => ({ index }));\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
     const runLimited = (directory: string, file: string) =>
-      spawnSync(process.execPath, ["--max-old-space-size=300", DIST_CLI, file], {
+      spawnSync(process.execPath, ["--max-old-space-size=100", DIST_CLI, file], {
         cwd: directory,
         encoding: "utf8",
       });
@@ -48,7 +48,7 @@ registerHooks({
 
     it("rejects another result", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "values.mjs"), getScript(24_000));
+      writeFileSync(join(directory, "values.mjs"), getScript(80_000));
       expect(runNode(directory, "values.mjs").status).toBe(0);
       const result = runLimited(directory, "values.mjs");
       expect(result.status).toBe(255);
@@ -60,11 +60,11 @@ registerHooks({
     it("keeps the files a shared group checked before it ran out of the heap", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "small.mjs"), getScript(10));
-      writeFileSync(join(directory, "large.mjs"), getScript(24_000));
+      writeFileSync(join(directory, "large.mjs"), getScript(80_000));
       writeFileSync(join(directory, "late.mjs"), getScript(10));
       const result = spawnSync(
         process.execPath,
-        ["--max-old-space-size=300", DIST_CLI, "-shared", "small.mjs", "large.mjs", "late.mjs"],
+        ["--max-old-space-size=100", DIST_CLI, "-shared", "small.mjs", "large.mjs", "late.mjs"],
         { cwd: directory, encoding: "utf8" },
       );
       expect(result.status).toBe(255);
@@ -2522,7 +2522,7 @@ export const measure = (box: Box) => {
       },
     );
 
-    it("stops where it printed the file's output before the stop, as a run of several files does", () => {
+    it("passes in a run of several files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "model.ts"), stepped);
       writeFileSync(
@@ -2530,10 +2530,8 @@ export const measure = (box: Box) => {
         "export const isOne = (value: 1) => value === 1;\n",
       );
       const result = runCli(directory, ["model.ts", "other.ts"]);
-      expect(getExit(result)).toEqual([75, ""]);
-      expect(result.stdout).toContain(
-        "\"tla-ts can't keep an object other than one of data properties in a model's lowered state yet\"",
-      );
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("lowered state");
       expect(getStarts(result.stdout)).toBe(2);
     });
   });
