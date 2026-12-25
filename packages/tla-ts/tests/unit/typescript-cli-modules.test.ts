@@ -2511,7 +2511,11 @@ registerHooks({
       const node = runNode(directory, "main.ts");
       expect(node.stderr).toContain("lib.ts:1");
       expect(node.stderr).toContain("__DEV__ is not defined");
-      expect(getExit(runCli(directory, ["main.ts"]))).toEqual(getExit(node));
+      const cli = runCli(directory, ["main.ts"]);
+      const note =
+        "env.d.ts:1 only declares __DEV__. If your build sets it, set it on globalThis in a file that is imported first.\n";
+      expect(cli.stderr.endsWith(note)).toBe(true);
+      expect(getExit({ ...cli, stderr: cli.stderr.slice(0, -note.length) })).toEqual(getExit(node));
     });
   });
 
