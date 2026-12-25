@@ -5,6 +5,7 @@ import {
   TlaCommonJsLoadError,
   TlaLinkError,
   TlaStrippingError,
+  TlaTakenNameError,
   TlaTypeScriptError,
   type TypelessModule,
 } from "../../errors";
@@ -3206,7 +3207,7 @@ const parse = (
   return !isModule || isExternalModule(sourceFile) ? sourceFile : read(`${code}\nexport {};\n`);
 };
 
-const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
+export const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
   try {
     return { value: run() };
   } catch (error) {
@@ -7188,9 +7189,7 @@ export const compileToJsTla = (
     }
   }
   if (twice !== undefined) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't name ${twice} in TLA+, which the program's spec defines twice or its runtime declares`,
-    );
+    throw new TlaTakenNameError(twice, "the program's spec defines twice or its runtime declares");
   }
   const stepDefinitions = cachedStepsAnalysis.stepDefinitions;
   const rebound = cachedStepsAnalysis.bindings.find(
@@ -7200,9 +7199,7 @@ export const compileToJsTla = (
       (stepDefinitions.get(binding.name) ?? Infinity) < binding.index,
   )?.name;
   if (rebound !== undefined) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
-    );
+    throw new TlaTakenNameError(rebound, "the program's spec binds again after it defines it");
   }
   let rawViewNames: string[];
   if (collectedNames !== undefined) {

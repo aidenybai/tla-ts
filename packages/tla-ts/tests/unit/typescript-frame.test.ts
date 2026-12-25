@@ -66,6 +66,43 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
       "new_Box_1",
     ]);
   });
+
+  it.each([
+    [
+      "that differs only in the names it binds",
+      "constructor(readonly value: T)",
+      ["boolean", "unknown", "unknown"],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "with a record field that has the name of a variable it binds",
+      "constructor(readonly value: Record<string, T>)",
+      ["boolean", "boolean"],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "with a string that has the name of a variable it binds",
+      "constructor(readonly value: T)",
+      ["boolean", '{ name: "index"; value: unknown }', '{ name: "index"; value: unknown }'],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "of arrays, whose lengths it bounds by a variable",
+      "constructor(readonly value: T)",
+      ["number[]", "number[]", "boolean[]"],
+      ["new_Box", "new_Box_1"],
+    ],
+  ])("names a field for a domain %s", (_title, member, types, fields) => {
+    const uses = types.map(
+      (type, index) => `export const read${index} = (box: Box<${type}>) => box.value;`,
+    );
+    const frame = frameModel(
+      `export class Box<T> { ${member} {} }\n${uses.join("\n")}\n`,
+      "/project/box.ts",
+    );
+    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    expect([...frame.constructors.keys()]).toEqual(fields);
+  });
 });
 
 describe("call no function that tells a missing optional argument from undefined", () => {

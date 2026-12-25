@@ -557,6 +557,8 @@ const FIELD_MARK = "\u0001";
 
 const NAME_MARK = "\u0002";
 
+const QUOTED_OR_NAME = /"(?:\\.|[^"\\])*"|\b[A-Za-z_]\w*/g;
+
 const MOST_FIELD_SUFFIX = `_${Number.MAX_SAFE_INTEGER}`.length;
 
 const replaceTokens = (text: string, mark: string, replace: (token: string) => string) => {
@@ -1593,7 +1595,39 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const isNumbered = checker.isTupleType(part) || [...values.keys()].every(isNumericKey);
     return [{ kind: "function", keys: isNumbered ? "number" : "string", values }];
   };
+  const createNestingCounter = () => {
+    const nestings = new Map<ts.Type, number>();
+    const getInnerTypes = (type: ts.Type): readonly ts.Type[] => {
+      if (type.isUnionOrIntersection()) return type.types;
+      const typeArguments = getTypeArguments(type);
+      const symbol = getTarget(type);
+      if (typeArguments.length > 0 || symbol === undefined) return typeArguments;
+      if ((symbol.flags & ts.SymbolFlags.TypeLiteral) === 0) return [];
+      return [
+        ...type.getProperties().map((property) => checker.getTypeOfSymbol(property)),
+        ...type
+          .getCallSignatures()
+          .flatMap((signature) => [
+            signature.getReturnType(),
+            ...signature.getParameters().map((parameter) => checker.getTypeOfSymbol(parameter)),
+          ]),
+      ];
+    };
+    const countNesting = (type: ts.Type): number => {
+      const known = nestings.get(type);
+      if (known !== undefined) return known;
+      nestings.set(type, 0);
+      const nesting = getInnerTypes(type).reduce(
+        (most, inner) => Math.max(most, countNesting(inner) + 1),
+        0,
+      );
+      nestings.set(type, nesting);
+      return nesting;
+    };
+    return countNesting;
+  };
   const getCommonKind = (members: readonly ShapePart[]) => {
+    const countNesting = createNestingCounter();
     const partIds = new Map<ShapePart, number>();
     const visited = new Set<string>();
     const pending = [members];
@@ -1608,6 +1642,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const position = ids.toSorted((left, right) => left - right).join();
       if (visited.has(position)) continue;
       visited.add(position);
+      if (
+        uniqueParts.some(
+          (part) => typeof part !== "string" && countNesting(part) > MOST_NESTED_TYPES,
+        )
+      ) {
+        return "endless";
+      }
       const shapes = uniqueParts
         .flatMap((part) => getShapes(part, []))
         .filter((shape) => shape.kind !== "model");
@@ -1754,6 +1795,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const firstName = boundPrefixes.length - boundIndexes.length;
       return getFreshName(boundPrefixes[id], boundIndexes[id - firstName]);
     });
+  const hideBoundNames = (text: string) => {
+    const bound = new Set<string>();
+    const written = replaceTokens(text, NAME_MARK, (token) => {
+      const name = writeBoundNames(token);
+      bound.add(name);
+      return name;
+    });
+    if (bound.size === 0) return written;
+    return written.replaceAll(QUOTED_OR_NAME, (word) => (bound.has(word) ? NAME_MARK : word));
+  };
   const assumed = RUNGS.map(() => new Set<string>());
   const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
@@ -2331,11 +2382,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     known.runner?.join(".") === constructor.runner?.join(".");
   const getField = (constructor: Constructor, domains: readonly Domain[]) => {
     const base = getFieldBase(constructor);
-    const domainKey = getDomainKey(
-      parseModule(
-        `---- MODULE Field ----\nField == <<${domains.map((domain) => writeBoundNames(domain.text)).join(", ")}>>\n====`,
-      ).definitions,
-    );
+    const domainKey = hideBoundNames(domains.map((domain) => domain.text).join("\n"));
     const keyed = keyedFields.get(domainKey);
     const getFree = (count: number): string => {
       const field = count === 0 ? base : `${base}_${count}`;
@@ -3114,6 +3161,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         const unionKind = getUnionKind(
           isTaggable ? otherTypes.map((inner) => inner.member) : constructed,
         );
+        if (unionKind === "endless") {
+          return { type, reason: "holds types that grow without end" };
+        }
         if (unionKind === undefined) {
           return {
             type,

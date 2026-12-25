@@ -741,6 +741,45 @@ export const isSmall = () => total < 2;
     });
   });
 
+  describe("stops comparing the types of a field that grow without end", () => {
+    const getModel = (last: number) =>
+      `export class Box<T> {\n  readonly held?: ReadonlySet<Box<Box<T>>>;\n  readonly made?: ReadonlySet<Box<() => T>>;\n  readonly kept?: ReadonlySet<Box<{ readonly item: T }>>;\n  readonly size: 0 | 1;\n  constructor(\n    size: 0 | 1,\n    held?: ReadonlySet<Box<Box<T>>>,\n    made?: ReadonlySet<Box<() => T>>,\n    kept?: ReadonlySet<Box<{ readonly item: T }>>,\n  ) {\n    this.size = size;\n    this.held = held;\n    this.made = made;\n    this.kept = kept;\n  }\n  get() {\n    return this.size;\n  }\n}\nexport const read = (box: Box<0 | 1>) => {\n  if (box.get() === ${last}) throw new Error("read");\n  return box.get();\n};\n`;
+    const NOTES = [
+      "tla-ts calls new Box without held: ReadonlySet<Box<Box<unknown>>> | undefined holds types that grow without end",
+      "tla-ts calls new Box without made: ReadonlySet<Box<() => unknown>> | undefined holds types that grow without end",
+      "tla-ts calls new Box without kept: ReadonlySet<Box<{ readonly item: unknown; }>> | undefined holds types that grow without end",
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "grow.ts"), getModel(3));
+      expect(runNode(directory, "grow.ts").status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "grow.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "grow.ts"), getModel(1));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { Box, read } from "./grow.ts"; read(new Box(1));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: read");
+      const result = runCli(directory, ["-strictThrows", "grow.ts"]);
+      expect(result.status).not.toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain('"read throws: read"');
+    });
+  });
+
   describe("stops comparing a type's values at the first member or field that TLC can't compare", () => {
     const DEPTH = 40;
     const getModel = (thrown: string) =>

@@ -38,10 +38,8 @@ const {
   isInterfaceDeclaration,
   isIntersectionTypeNode,
   isJsxAttribute,
-  isJsxClosingElement,
   isJsxElement,
   isJsxFragment,
-  isJsxOpeningElement,
   isJsxSelfClosingElement,
   isLabeledStatement,
   isLiteralTypeNode,
@@ -1302,15 +1300,17 @@ const resolveLiteral = (
   return { resolvedModule: { resolvedFileName: found, extension, isExternalLibraryImport: false } };
 };
 
-const parseProject = (configPath: string, targetFile: string, system: ProgramSystem) => {
-  const project = ts.getParsedCommandLineOfConfigFile(
+const parseConfig = (
+  configPath: string,
+  readDirectory: ProgramSystem["readDirectory"],
+  system: ProgramSystem,
+) =>
+  ts.getParsedCommandLineOfConfigFile(
     configPath,
     {},
     {
       ...system,
-      readDirectory: system.isHost
-        ? createSingleFileReadDirectory(targetFile, system)
-        : system.readDirectory,
+      readDirectory,
       onUnRecoverableConfigFileDiagnostic: (error) => {
         throw new TlaTypeScriptError(
           ts.flattenDiagnosticMessageText(error.messageText, "\n"),
@@ -1320,13 +1320,51 @@ const parseProject = (configPath: string, targetFile: string, system: ProgramSys
       },
     },
   );
+
+const parseProject = (configPath: string, targetFile: string, system: ProgramSystem) => {
+  const key = system.isHost ? `${configPath}\0${targetFile}` : configPath;
+  const found = system.projects.get(key);
+  if (found !== undefined) return found;
+  const readDirectory = system.isHost
+    ? createSingleFileReadDirectory(targetFile, system)
+    : system.readDirectory;
+  const project = parseConfig(configPath, readDirectory, system);
   if (project === undefined) return undefined;
   const parsed = { project, fileNames: new Set(project.fileNames) };
-  system.projects.set(system.isHost ? `${configPath}\0${targetFile}` : configPath, parsed);
+  system.projects.set(key, parsed);
   return parsed;
 };
 
-const findIncludingProject = (configPath: string, file: string, system: ProgramSystem) => {
+const parseProjectImports = (configPath: string, _file: string, system: ProgramSystem) => {
+  const key = `${configPath}\0`;
+  const found = system.projects.get(key);
+  if (found !== undefined) return found;
+  const project = parseConfig(configPath, system.readDirectory, system);
+  if (project === undefined) return undefined;
+  const program = ts.createProgram({
+    rootNames: project.fileNames,
+    options: { ...project.options, noLib: true, lib: undefined, types: [] },
+    projectReferences: project.projectReferences,
+  });
+  const parsed = {
+    project,
+    fileNames: new Set(
+      program
+        .getSourceFiles()
+        .filter((sourceFile) => !program.isSourceFileFromExternalLibrary(sourceFile))
+        .map((sourceFile) => sourceFile.fileName),
+    ),
+  };
+  system.projects.set(key, parsed);
+  return parsed;
+};
+
+const findProject = (
+  configPath: string,
+  file: string,
+  system: ProgramSystem,
+  parse: typeof parseProject,
+) => {
   const seen = new Set<string>();
   const pending = [[configPath]];
   for (let paths = pending.pop(); paths !== undefined; paths = pending.pop()) {
@@ -1334,9 +1372,7 @@ const findIncludingProject = (configPath: string, file: string, system: ProgramS
     for (const path of paths) {
       if (seen.has(path) || !system.fileExists(path)) continue;
       seen.add(path);
-      const parsed =
-        system.projects.get(system.isHost ? `${path}\0${file}` : path) ??
-        parseProject(path, file, system);
+      const parsed = parse(path, file, system);
       if (parsed === undefined) continue;
       if (parsed.fileNames.has(file)) return parsed.project;
       references.push((parsed.project.projectReferences ?? []).map(ts.resolveProjectReferencePath));
@@ -1351,7 +1387,7 @@ export const getProject = (path: string, system: ProgramSystem) => {
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
   const project =
-    configPath === undefined ? undefined : findIncludingProject(configPath, file, system);
+    configPath === undefined ? undefined : findProject(configPath, file, system, parseProject);
   if (project === undefined) return undefined;
   const error = ts.getConfigFileParsingDiagnostics(project)[0];
   if (error !== undefined) {
@@ -1668,8 +1704,29 @@ const DECORATOR_TEXT =
 const hasDecorator = (node: ts.Node): boolean =>
   isDecorator(node) || (ts.forEachChild(node, hasDecorator) ?? false);
 
+const isRejectedByNode = (path: string, text: string) => {
+  const isDecorated = /\bclass\b/.test(text) && DECORATOR_TEXT.test(text);
+  if (!isDecorated && !NON_ERASABLE_TEXT.test(text)) return false;
+  const parsed = parseFile(path, text);
+  return hasNonErasableSyntax(parsed) || (isDecorated && hasDecorator(parsed));
+};
+
+const getImportingProject = (path: string, text: string, system: ProgramSystem) => {
+  if (!system.isHost || !system.fileExists(path)) return undefined;
+  const file = system.resolvePath(path).replaceAll("\\", "/");
+  const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
+  if (configPath === undefined || !isRejectedByNode(path, text)) return undefined;
+  const project = findProject(configPath, file, system, parseProjectImports);
+  if (project === undefined) return undefined;
+  system.projects.set(`${configPath}\0${file}`, { project, fileNames: new Set([file]) });
+  return getProject(path, system);
+};
+
+export const getCompilingProject = (path: string, text: string, system: ProgramSystem) =>
+  getProject(path, system) ?? getImportingProject(path, text, system);
+
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
-  const options = getProject(path, system)?.options;
+  const options = getCompilingProject(path, text, system)?.options;
   if (options === undefined) return text;
   const format = getDeclaredFormat(system, system.resolvePath(path));
   const isElidable =
@@ -1776,7 +1833,10 @@ interface RunProject {
 export const shareParsedFiles = async <Result>(
   run: (releaseParsedFiles?: () => void) => Promise<Result>,
 ) => {
-  if (runFiles !== undefined) return run();
+  if (runFiles !== undefined) {
+    runProjects?.clear();
+    return run();
+  }
   const files = new Map<string, ts.SourceFile>();
   const projects = new Map<string, RunProject>();
   runFiles = files;
@@ -1791,6 +1851,16 @@ export const shareParsedFiles = async <Result>(
     runProjects = undefined;
   }
 };
+
+// HACK: TypeScript returns an alias without declarations for a type name that it can't resolve.
+const isResolvedSymbol = (symbol: ts.Symbol | undefined) =>
+  symbol !== undefined &&
+  ((symbol.flags & ts.SymbolFlags.TypeAlias) === 0 || symbol.declarations !== undefined);
+
+const getOwnJsDoc = (node: ts.Node) =>
+  (node.flags & NF.JavaScriptFile) === 0
+    ? []
+    : ts.getJSDocCommentsAndTags(node).filter((comment) => comment.parent === node);
 
 const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): boolean => {
   if (rootFile.typeReferenceDirectives.length > 0) return false;
@@ -1831,18 +1901,90 @@ const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): b
         (isLabeledStatement(parent) && parent.label === node) ||
         (isBreakOrContinueStatement(parent) && parent.label === node) ||
         (isJsxAttribute(parent) && parent.name === node) ||
-        (isJsxOpeningElement(parent) && parent.tagName === node) ||
-        (isJsxClosingElement(parent) && parent.tagName === node) ||
-        (isJsxSelfClosingElement(parent) && parent.tagName === node);
-      if (!isSkipped && checker.getSymbolAtLocation(node) === undefined) {
+        ("tagName" in parent && parent.tagName === node);
+      if (!isSkipped && !isResolvedSymbol(checker.getSymbolAtLocation(node))) {
         isResolved = false;
         return;
       }
     }
     forEachChild(node, visit);
+    for (const comment of getOwnJsDoc(node)) visit(comment);
   };
   visit(rootFile);
   return isResolved;
+};
+
+const getHiddenPart = (node: ts.Node): ts.Node | undefined =>
+  (isVariableDeclaration(node) || isPropertyDeclaration(node) || isParameter(node)) &&
+  node.type !== undefined
+    ? node.initializer
+    : isFunctionLike(node) && node.type !== undefined && "body" in node
+      ? node.body
+      : undefined;
+
+const isMemberName = (node: ts.Identifier) => {
+  const parent = node.parent;
+  return (
+    (isBindingElement(parent) && parent.propertyName === node) ||
+    ("tagName" in parent && parent.tagName === node) ||
+    ts.isNamedTupleMember(parent) ||
+    isLabeledStatement(parent) ||
+    isBreakOrContinueStatement(parent)
+  );
+};
+
+const areImportsResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): boolean => {
+  const checker = program.getTypeChecker();
+  const reached = new Set<ts.Node>();
+  const pending: ts.Node[] = [rootFile];
+  const isReachResolved = (name: ts.Identifier) => {
+    const parent = name.parent;
+    const symbol = isShorthandPropertyAssignment(parent)
+      ? checker.getShorthandAssignmentValueSymbol(parent)
+      : checker.getSymbolAtLocation(name);
+    if (symbol === undefined || !isResolvedSymbol(symbol)) return name.getSourceFile() === rootFile;
+    const isAlias = (symbol.flags & ts.SymbolFlags.Alias) !== 0;
+    const declarations = (isAlias ? checker.getAliasedSymbol(symbol) : symbol).declarations;
+    for (const declaration of declarations ?? []) {
+      const file = declaration.getSourceFile();
+      if (
+        file === rootFile ||
+        file === declaration ||
+        reached.has(declaration) ||
+        program.isSourceFileDefaultLibrary(file)
+      ) {
+        continue;
+      }
+      reached.add(declaration);
+      pending.push(declaration);
+      if ((declaration.flags & NF.JavaScriptFile) !== 0) {
+        pending.push(...ts.getJSDocCommentsAndTags(declaration));
+      }
+    }
+    return !isAlias || declarations !== undefined;
+  };
+  const isUnresolved = (node: ts.Node): boolean => {
+    const isEntry = node.getSourceFile() === rootFile;
+    if (isIdentifier(node)) {
+      const parent = node.parent;
+      const isOwnName = "name" in parent && parent.name === node;
+      return (
+        (!isOwnName ||
+          (isEntry && isPropertyAccessExpression(parent)) ||
+          isShorthandPropertyAssignment(parent)) &&
+        !isMemberName(node) &&
+        !isReachResolved(node)
+      );
+    }
+    if (ts.isConstTypeReference(node)) return false;
+    const hiddenPart = isEntry ? undefined : getHiddenPart(node);
+    return (
+      forEachChild(node, (child) => child !== hiddenPart && isUnresolved(child)) === true ||
+      getOwnJsDoc(node).some(isUnresolved)
+    );
+  };
+  for (const node of pending) if (isUnresolved(node)) return false;
+  return true;
 };
 
 const parseAllJsDoc = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => ({
@@ -1978,6 +2120,12 @@ const createRootsProgram = (
     if (file !== undefined) sourceFileJsDocModes.set(file, getExpectedJsDocMode(languageVersion));
     return file;
   };
+  const readText = (fileName: string) =>
+    fileName === JSON_DECLARATIONS.path
+      ? JSON_DECLARATIONS.text
+      : fileName === source?.path
+        ? source.text
+        : host.readFile(fileName);
   const getSourceFile = (
     fileName: string,
     languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
@@ -2038,7 +2186,10 @@ const createRootsProgram = (
       if (runFiles !== undefined) {
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
         const shared = runFiles.get(key);
-        if (shared !== undefined && (fileName !== source?.path || shared.text === source.text)) {
+        if (
+          shared !== undefined &&
+          (isLibraryFile(fileName) || shared.text === readText(fileName))
+        ) {
           return shared;
         }
         const file = getSourceFile(fileName, languageVersion);
@@ -2134,7 +2285,8 @@ const createRootsProgram = (
       rootFile !== undefined &&
       (isResolvedWithoutTypes(withoutTypes, rootFile) ||
         (canReadDiagnostics(rootFile) &&
-          withoutTypes.getSemanticDiagnostics(rootFile).length === 0))
+          withoutTypes.getSemanticDiagnostics(rootFile).length === 0)) &&
+      areImportsResolvedWithoutTypes(withoutTypes, rootFile)
     ) {
       if (!system.isHost && project?.projectReferences === undefined) {
         const mergedPkgJsons = new Map<string, string | undefined>(
