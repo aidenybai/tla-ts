@@ -39,6 +39,9 @@ import {
   getTable,
   getTagged,
   getUnionValues,
+  holdsMixedTag,
+  holdsNestedMixedUnion,
+  holdsPairTag,
   isPrimitiveKey,
   type ListedValues,
 } from "./listed-values";
@@ -212,6 +215,7 @@ interface Parameter {
   symbol: ts.Symbol | undefined;
   type: ts.Type;
   props: ReadonlySet<string> | undefined;
+  leftOut: ReadonlySet<string> | undefined;
 }
 
 interface ListedProps {
@@ -237,6 +241,12 @@ interface Domain {
   size: number;
   values: ListedValues;
   isTagged?: boolean;
+  parts?: readonly DomainPart[];
+}
+
+interface DomainPart {
+  label: string;
+  size: number;
 }
 
 interface Guard {
@@ -247,7 +257,8 @@ interface Guard {
 interface ExportFacts {
   parameters: Parameter[];
   domains: (Domain | Infinite)[];
-  assumed: string[];
+  taken: readonly (readonly string[])[];
+  isLimited: readonly boolean[];
   guarded: ReadonlyMap<Parameter, Guard>;
 }
 
@@ -324,6 +335,7 @@ interface DomainSearch {
   isHeldOptional?: boolean;
   isMethod?: boolean;
   props?: ReadonlySet<string>;
+  leftOut?: ReadonlySet<string>;
 }
 
 interface FieldSearch {
@@ -375,7 +387,9 @@ interface DomainRowTree extends DomainRowNode {
   isHeldOptional: boolean;
   isMethod: boolean;
   props: ReadonlySet<string> | undefined;
+  leftOut: ReadonlySet<string> | undefined;
   isSampling: boolean;
+  isMarking: boolean;
   eagerRung: number;
   numberRung: number;
   isRunAllowed: boolean;
@@ -453,6 +467,8 @@ export const DATE_VALUES = [
 
 const TAGGED_KINDS = new Set(["number", "string", "bigint"]);
 
+const ONE_OF_PAIR = "one value of each pair in ";
+
 const MODEL_LITERALS = new Set(["Null", "Undefined"]);
 
 const MOST_TYPE_CHARACTERS = 320;
@@ -526,6 +542,8 @@ const NOT_LISTED: (Domain | Infinite)[] = [];
 const NOT_CONSTRUCTED: (Domain | undefined)[] = RUNGS.map(() => undefined);
 
 const NO_PARTS: ConstructedPart[] = [];
+
+const NO_DOMAIN_PARTS: readonly DomainPart[] = [];
 
 const LISTED_PROPS: ListedProps = { kind: "listed" };
 
@@ -1546,6 +1564,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   let rung = RUNGS[0];
   let numberRung = 0;
   let isSampling = true;
+  let isMarking = true;
   let eagerRung = 0;
   let unsureRungs = 0;
   const getArrayDomain = (element: Domain, shortest: number, index: number): Domain => {
@@ -2257,7 +2276,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
   };
-  const getConstructedDomain = (type: ts.Type, mask: number): (Domain | undefined)[] => {
+  const keepSmallestParts = (
+    parts: readonly DomainPart[],
+    leftOut: ReadonlySet<string> | undefined,
+  ) => {
+    const kept = new Set<DomainPart>();
+    let total = 0;
+    for (const part of parts.toSorted((left, right) => left.size - right.size)) {
+      if (leftOut?.has(part.label) === true) continue;
+      if (kept.size > 0 && total + part.size > INSTANTIATED_LISTS) break;
+      kept.add(part);
+      total += part.size;
+    }
+    return kept;
+  };
+  const getConstructedDomain = (
+    type: ts.Type,
+    mask: number,
+    leftOut: ReadonlySet<string> | undefined,
+  ): (Domain | undefined)[] => {
     const symbol = getTarget(type);
     readConstructedCut(symbol);
     if (
@@ -2315,18 +2352,24 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               called.reduce((product, domain) => product * domain.size, 1) > setBound
             );
           });
-          const shorter = largeMask === 0 ? undefined : getShorter(largeMask);
           const failedMask = getRungMask(calledMask, (index) => !Array.isArray(domains[index]));
+          const droppedMask = largeMask | failedMask;
+          const dropped = assumed.map((notes, index) =>
+            droppedMask & (1 << index) ? [...notes].slice(takenCounts[index]) : [],
+          );
           for (let index = 0; index < RUNGS.length; index++) {
-            const notes = assumed[index];
-            if ((failedMask & (1 << index)) === 0 || notes.size === takenCounts[index]) continue;
-            for (const note of [...notes].slice(takenCounts[index])) notes.delete(note);
+            for (const note of dropped[index]) assumed[index].delete(note);
           }
           for (let index = effectStart; index < domainEffects.length; index++) {
             const effect = domainEffects[index];
-            if (effect.kind === "note" && effect.group & failedMask) {
-              domainEffects[index] = { ...effect, group: effect.group & ~failedMask };
+            if (effect.kind === "note" && effect.group & droppedMask) {
+              domainEffects[index] = { ...effect, group: effect.group & ~droppedMask };
             }
+          }
+          const shorter = largeMask === 0 ? undefined : getShorter(largeMask);
+          for (let index = 0; index < RUNGS.length; index++) {
+            if ((largeMask & (1 << index)) === 0 || shorter?.[index].length !== 0) continue;
+            for (const note of dropped[index]) addAssumed(1 << index, note);
           }
           const shortest = failedMask === 0 ? undefined : getShorter(failedMask);
           return mapRungs(calledMask, [domains, shorter, shortest], (index) => {
@@ -2389,14 +2432,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
     };
     return mapRungs(mask, [direct, unwrapped, run], (index, group) => {
-      const parts =
+      const found =
         [direct, unwrapped, run]
-          .map((found) => found?.[index] ?? NO_PARTS)
-          .find((found) => found.length > 0) ?? NO_PARTS;
-      if (parts.length === 0) return undefined;
+          .map((candidates) => candidates?.[index] ?? NO_PARTS)
+          .find((candidates) => candidates.length > 0) ?? NO_PARTS;
+      if (found.length === 0) return undefined;
+      const sizes = found.map((part) => ({
+        label: getLabel(part.constructor),
+        size: part.domains.reduce((product, domain) => product * domain.size, 1),
+      }));
+      const kept = keepSmallestParts(sizes, leftOut);
+      const parts = found.filter((_part, position) => kept.has(sizes[position]));
+      const missing = sizes
+        .filter((part) => !kept.has(part))
+        .map((part) => `${part.label} and its ${part.size.toLocaleString("en-US")} values`);
       addAssumed(
         group,
-        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
+        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${missing.length === 0 ? "" : `, without ${missing.join(", ")}`}`,
       );
       const texts = parts.map((part) => {
         const bound = part.domains.map(() => getBoundName("argument"));
@@ -2407,10 +2459,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
       return {
         text: texts.map((text) => `(${text})`).join(" \\cup "),
-        size: parts.reduce(
-          (sum, part) => sum + part.domains.reduce((product, domain) => product * domain.size, 1),
-          0,
-        ),
+        size: [...kept].reduce((sum, part) => sum + part.size, 0),
+        parts: sizes.filter((part) => kept.has(part)),
         values: getUnionValues(
           parts.map((part) =>
             getConstructedValues(
@@ -2676,7 +2726,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             tree.isHeldOptional === isHeldOptional &&
             tree.isMethod === isMethod &&
             tree.props === search.props &&
+            tree.leftOut === search.leftOut &&
             tree.isSampling === isSampling &&
+            tree.isMarking === isMarking &&
             tree.eagerRung === eagerRung &&
             tree.numberRung === numberRung &&
             tree.isRunAllowed === isRunAllowed,
@@ -2758,7 +2810,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           isHeldOptional,
           isMethod,
           props: search.props,
+          leftOut: search.leftOut,
           isSampling,
+          isMarking,
           eagerRung,
           numberRung,
           isRunAllowed,
@@ -2805,14 +2859,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     }
     const isConstructing = hasMethods(type) && isSampling;
-    const constructed = isConstructing ? getConstructedDomain(type, mask) : NOT_CONSTRUCTED;
+    const constructed = isConstructing
+      ? getConstructedDomain(type, mask, search.leftOut)
+      : NOT_CONSTRUCTED;
     const listedMask = getRungMask(mask, (index) => constructed[index] === undefined);
     const expanded = listedMask === 0 ? NOT_LISTED : findListedDomain(type, listedMask, search);
     const retriedMask =
       isConstructing || !isSampling
         ? 0
         : getRungMask(listedMask, (index) => isUnlisted(expanded[index]));
-    const retried = retriedMask === 0 ? NOT_CONSTRUCTED : getConstructedDomain(type, retriedMask);
+    const retried =
+      retriedMask === 0 ? NOT_CONSTRUCTED : getConstructedDomain(type, retriedMask, search.leftOut);
     return mapRungs(
       mask,
       [constructed, expanded, retried],
@@ -2887,6 +2944,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         isHeldOptional: search.isHeldOptional,
         isMethod: search.isMethod,
         props: search.props,
+        leftOut: search.leftOut,
       });
     }
     if (!isSampling && isSampled(type)) {
@@ -2972,19 +3030,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               : "",
         }))
         .toSorted((left, right) => left.place - right.place || compareNames(left.text, right.text));
-      const listedOthers = findDomains(
-        otherTypes.map((inner) => inner.member),
-        otherTypes.map((inner) => inner.node),
-        mask,
-        { isMethod: search.isMethod },
-      );
-      return mapRungs(mask, [listedOthers], (index): Domain | Infinite => {
-        const others = listedOthers[index];
+      const findOthers = (othersMask: number) =>
+        findDomains(
+          otherTypes.map((inner) => inner.member),
+          otherTypes.map((inner) => inner.node),
+          othersMask,
+          { isMethod: search.isMethod },
+        );
+      const getUnion = (others: Domain[] | Infinite, group: number): Domain | Infinite => {
         if (!Array.isArray(others)) return others;
         const enumerated = literalTypes.flatMap((member) => getLiteral(member) ?? []);
         const literals = enumerated.length > 0 ? [getPrimitives(enumerated)] : [];
         const values = others.map((other) => other.values);
-        const isAmbiguous = areAmbiguous(values);
+        const hasSharedValue = areAmbiguous(values);
+        const isAmbiguous = hasSharedValue && isMarking;
         const isUnmarked = !isAmbiguous && areComparable([...literals, ...values]);
         const isTaggable =
           enumerated.every((member) => MODEL_LITERALS.has(member)) &&
@@ -3000,6 +3059,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             isIncomparable: true,
           };
         }
+        if (hasSharedValue && !isMarking) {
+          addAssumed(group, `${ONE_OF_PAIR}${printType(type)} that TLA+ writes the same way`);
+        }
         const tagged = isUnmarked
           ? others
           : others.map((other, position) => {
@@ -3010,7 +3072,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               return {
                 text: `{[${tag} |-> ${value}] : ${value} \\in (${other.text})}`,
                 size: other.size,
-                values: getTagged(tag, other.values),
+                values: getTagged(tag, other.values, isAmbiguous ? "pair" : "mixed"),
               };
             });
         return {
@@ -3021,9 +3083,33 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             .map((domain) => `(${domain})`)
             .join(" \\cup "),
           size: tagged.reduce((size, other) => size + other.size, enumerated.length),
-          values: getUnionValues([...literals, ...tagged.map((other) => other.values)]),
+          values: getUnionValues(
+            [...literals, ...tagged.map((other) => other.values)],
+            others.some((other) => other.isTagged !== true && holdsMixedTag(other.values)),
+          ),
         };
+      };
+      const listedOthers = findOthers(mask);
+      const found = mapRungs(mask, [listedOthers], (index, group) =>
+        getUnion(listedOthers[index], group),
+      );
+      const unmarkedMask = getRungMask(mask, (index) => {
+        const others = listedOthers[index];
+        return (
+          isMarking &&
+          isUnlisted(found[index]) &&
+          Array.isArray(others) &&
+          others.some((other) => holdsPairTag(other.values))
+        );
       });
+      if (unmarkedMask === 0) return found;
+      isMarking = false;
+      const unmarkedOthers = findOthers(unmarkedMask);
+      const unmarked = mapRungs(unmarkedMask, [unmarkedOthers], (index, group) =>
+        getUnion(unmarkedOthers[index], group),
+      );
+      isMarking = true;
+      return found.map((domain, index) => (unmarkedMask & (1 << index) ? unmarked[index] : domain));
     }
     const literal = getLiteral(type);
     if (literal !== undefined) {
@@ -3468,7 +3554,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   // The values that a parameter of an exported function ranges over, which TLC lists.
   const getDomain = (parameter: Parameter) => {
     const node = parameter.node;
-    const domain = findDomain(parameter.type, { node: node.type, props: parameter.props });
+    const domain = findDomain(parameter.type, {
+      node: node.type,
+      props: parameter.props,
+      leftOut: parameter.leftOut,
+    });
     if (!isInfinite(domain)) return writeBoundNames(domain);
     const name = isIdentifier(node.name) ? node.name.text : undefined;
     if (name === undefined) throw new TlaTypeScriptError(getMessage(domain), node);
@@ -3478,6 +3568,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const keptCounts = new Map<Exported, number>();
+  const leftOutParts = new Map<Exported, readonly ReadonlySet<string>[]>();
   const keptProps = new Map<Exported, ReadonlySet<string>>();
   const getParameters = (definition: Exported): Parameter[] =>
     definition.node.parameters.slice(0, keptCounts.get(definition)).map((node, index) => {
@@ -3495,6 +3586,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             ? type
             : checker.getNullableType(type, ts.TypeFlags.Undefined),
         props: index === 0 ? keptProps.get(definition) : undefined,
+        leftOut: leftOutParts.get(definition)?.[index],
       };
     });
   const getReturnType = (definition: Exported) =>
@@ -3937,7 +4029,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? `its parameter ${unlisted.name} is a union of ${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}, whose values TLC can't compare`
       : `its parameter ${unlisted.name} takes values it can't list: ${isInfinite(listedText) ? getMessage(listedText) : ""}`;
   };
-  const isLeftOut = (facts: ExportFacts, index: number) => {
+  const isOmittable = (facts: ExportFacts, index: number) => {
     const parameter = facts.parameters[index];
     const kind = getUnlistedKind(parameter.type, parameter.node.type);
     return (
@@ -3945,10 +4037,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       checker.isOptionalParameter(parameter.node) &&
       !facts.guarded.has(parameter) &&
       kind !== UNTYPED_KIND &&
-      kind !== ANY_KIND &&
-      isInfinite(getListedText(parameter.type, facts.domains[index]))
+      kind !== ANY_KIND
     );
   };
+  const isLeftOut = (facts: ExportFacts, index: number) =>
+    isOmittable(facts, index) &&
+    isInfinite(getListedText(facts.parameters[index].type, facts.domains[index]));
   const getUncalledReason = (definition: Exported, facts: ExportFacts) => {
     if (getTag(definition) !== undefined) return undefined;
     const node = definition.node;
@@ -4037,7 +4131,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
     const stopped = named.find((property) => !isOptionalProp(property) && isUnlistedProp(property));
     if (stopped !== undefined) return { kind: "stopped", reason: getUnlistedPropReason(stopped) };
-    const leftOut = named.filter(isUnlistedProp);
+    const domains = named.map((property) => findRungDomain(checker.getTypeOfSymbol(property)));
+    const count = domains.reduce(
+      (product, domain) => (isUnlisted(domain) ? product : product * domain.size),
+      1,
+    );
+    const leftOut = named.filter((property, index) => {
+      const domain = domains[index];
+      return (
+        isUnlisted(domain) ||
+        (count > INSTANTIATED_LISTS &&
+          isOptionalProp(property) &&
+          holdsNestedMixedUnion(domain.values))
+      );
+    });
     const kept = named.filter((property) => !leftOut.includes(property));
     keptProps.set(definition, new Set(kept.map((property) => property.name)));
     return {
@@ -4046,6 +4153,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       leftOut,
       unread: properties.length - named.length,
     };
+  };
+  const getLeftOutPropReason = (property: ts.Symbol) => {
+    const domain = findRungDomain(checker.getTypeOfSymbol(property));
+    return isUnlisted(domain)
+      ? getUnlistedPropReason(property)
+      : `with its ${domain.size.toLocaleString("en-US")} values, the props would make more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} props values that tla-ts renders`;
   };
   const getPropsNotes = (shownName: string, plan: NarrowedProps) => [
     ...plan.sampled.map((property) => {
@@ -4058,7 +4171,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }),
     ...plan.leftOut.map(
       (property) =>
-        `tla-ts renders ${shownName} without its prop ${property.name}: ${getUnlistedPropReason(property)}`,
+        `tla-ts renders ${shownName} without its prop ${property.name}: ${getLeftOutPropReason(property)}`,
     ),
     ...(plan.unread === 0
       ? []
@@ -4075,35 +4188,101 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     unsureRungs = 0;
     for (let index = 0; index < RUNGS.length; index++) {
       if ((mask & (1 << index)) === 0) continue;
-      assumed[index].clear();
       deferredFields[index] = [];
     }
-    const domains = parameters.map((parameter) =>
-      parameter.node.dotDotDotToken === undefined
-        ? findSizedDomain(parameter.type, mask, {
-            node: parameter.node.type,
-            props: parameter.props,
-          })
-        : findListedDomain(parameter.type, mask, { node: parameter.node.type }),
-    );
+    const takenNotes: string[][][] = [];
+    const domains = parameters.map((parameter) => {
+      for (const variableNotes of assumed) variableNotes.clear();
+      const found =
+        parameter.node.dotDotDotToken === undefined
+          ? findSizedDomain(parameter.type, mask, {
+              node: parameter.node.type,
+              props: parameter.props,
+              leftOut: parameter.leftOut,
+            })
+          : findListedDomain(parameter.type, mask, { node: parameter.node.type });
+      takenNotes.push(assumed.map((variableNotes) => [...variableNotes]));
+      return found;
+    });
     const guarded: ReadonlyMap<Parameter, Guard> = isStep
       ? readGuards(definition, parameters)
       : new Map();
     return (index: number): ExportFacts => ({
       parameters,
       domains: domains.map((domain) => domain[index]),
-      assumed: [
-        ...new Set([...assumed[index]].map((note) => writeBoundNames(resolveFields(note)))),
-      ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
+      taken: takenNotes.map((innerNotes) =>
+        innerNotes[index].map((note) => writeBoundNames(resolveFields(note))),
+      ),
+      isLimited: domains.map((domain, position) => {
+        const found = domain[index];
+        return (
+          isInstantiated(takenNotes[position][index]) ||
+          (!isUnlisted(found) && holdsNestedMixedUnion(found.values))
+        );
+      }),
       guarded,
     });
   };
+  const joinTaken = (taken: readonly (readonly string[])[]) =>
+    [...new Set(taken.flat())].toSorted(
+      (left, right) => Number(right.includes(" := ")) - Number(left.includes(" := ")),
+    );
   const hasSampleNote = (taken: readonly string[]) =>
     taken.some((entry) => !entry.startsWith("arrays up to length"));
   const isInstantiated = (taken: readonly string[]) =>
     taken.some(
-      (entry) => !entry.startsWith("arrays up to length") && !entry.startsWith("numbers in "),
+      (entry) =>
+        !entry.startsWith("arrays up to length") &&
+        !entry.startsWith("numbers in ") &&
+        !entry.startsWith(ONE_OF_PAIR),
     );
+  const getListLimit = (facts: ExportFacts, count: number) =>
+    facts.isLimited.slice(0, count).includes(true) ? INSTANTIATED_LISTS : setBound;
+  const getRequiredCount = (facts: ExportFacts) => {
+    let listed = facts.parameters.length;
+    while (listed > 0 && isLeftOut(facts, listed - 1)) listed--;
+    const unlisted = findUnlisted(facts);
+    if (unlisted !== undefined && unlisted.index < listed) return facts.parameters.length;
+    let required = listed;
+    while (required > 0 && isOmittable(facts, required - 1)) required--;
+    return required;
+  };
+  const getParts = (facts: ExportFacts, index: number) => {
+    const domain = facts.domains[index];
+    return facts.guarded.has(facts.parameters[index]) || isUnlisted(domain)
+      ? NO_DOMAIN_PARTS
+      : (domain.parts ?? [{ label: "", size: domain.size }]);
+  };
+  const getSmallestSizes = (facts: ExportFacts) =>
+    facts.parameters.map((_parameter, index) => {
+      const sizes = getParts(facts, index).map((part) => part.size);
+      return sizes.length === 0 ? 1 : Math.min(...sizes);
+    });
+  const fitParameters = (facts: ExportFacts, required: number, listed: number) => {
+    const sizes = getSmallestSizes(facts);
+    const getCount = (count: number) =>
+      sizes.slice(0, count).reduce((product, size) => product * size, 1);
+    if (getCount(required) > getListLimit(facts, required)) return undefined;
+    const leftOut = facts.parameters.map(() => new Set<string>());
+    let kept = Math.min(required, listed);
+    for (let index = 0; index < listed; index++) {
+      if (index >= required) {
+        if (getCount(index + 1) > getListLimit(facts, index + 1)) break;
+        kept = index + 1;
+      }
+      const parts = getParts(facts, index);
+      const smallest = parts.findIndex((part) => part.size === sizes[index]);
+      for (let position = 0; position < parts.length; position++) {
+        if (position === smallest) continue;
+        const size = sizes[index];
+        sizes[index] += parts[position].size;
+        if (getCount(kept) <= getListLimit(facts, kept)) continue;
+        sizes[index] = size;
+        leftOut[index].add(parts[position].label);
+      }
+    }
+    return { kept, leftOut };
+  };
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
@@ -4251,6 +4430,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const isHook = hooks.has(definition);
     rung = RUNGS[0];
     const propsPlan = isComponent ? planProps(definition) : LISTED_PROPS;
+    const isShortenable =
+      !isComponent &&
+      !isHook &&
+      getTag(definition) === undefined &&
+      definition.signature?.isArityDispatched !== true;
     const getRungFacts = getFacts(definition, isStep, ALL_RUNGS);
     const unsure = unsureRungs;
     let facts = getRungFacts(0);
@@ -4266,33 +4450,56 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           facts = getRungFacts(index);
         }
       }
-      return !isInstantiated(facts.assumed) || getListCount(facts) <= INSTANTIATED_LISTS;
+      const required = isShortenable ? getRequiredCount(facts) : facts.parameters.length;
+      return (
+        !facts.isLimited.slice(0, required).includes(true) ||
+        getSmallestSizes(facts)
+          .slice(0, required)
+          .reduce((product, size) => product * size, 1) <= INSTANTIATED_LISTS
+      );
     });
     rung = fitting ?? RUNGS[RUNGS.length - 1];
     rungs.set(definition, rung);
-    const isShortenable =
-      !isComponent &&
-      !isHook &&
-      getTag(definition) === undefined &&
-      definition.signature?.isArityDispatched !== true;
-    let kept = facts.parameters.length;
-    while (isShortenable && kept > 0 && isLeftOut(facts, kept - 1)) kept--;
+    let listed = facts.parameters.length;
+    while (isShortenable && listed > 0 && isLeftOut(facts, listed - 1)) listed--;
+    const fitted =
+      fitting === undefined
+        ? undefined
+        : fitParameters(
+            facts,
+            isShortenable ? getRequiredCount(facts) : facts.parameters.length,
+            listed,
+          );
+    if (fitted?.leftOut.some((labels) => labels.size > 0) === true) {
+      leftOutParts.set(definition, fitted.leftOut);
+      facts = getFacts(definition, isStep, 1 << RUNGS.indexOf(rung))(RUNGS.indexOf(rung));
+    }
+    const kept = fitted?.kept ?? listed;
     const shownName = getShownName(definition);
+    const listedFacts = facts;
+    const getLeftOutReason = (parameter: Parameter, index: number) => {
+      const domain = facts.domains[index];
+      if (index >= listed || isUnlisted(domain)) return getUnlistedReason(parameter, domain);
+      return index > kept
+        ? `it comes after ${facts.parameters[kept].name}, which tla-ts leaves out`
+        : `with its ${domain.size.toLocaleString("en-US")} values, the parameters would make more than the ${getListLimit(listedFacts, index + 1).toLocaleString("en-US")} argument lists that tla-ts calls`;
+    };
     const leftOut = facts.parameters
       .slice(kept)
       .map(
         (parameter, index) =>
-          `tla-ts calls ${shownName} without ${parameter.name}: ${getUnlistedReason(parameter, facts.domains[kept + index])}`,
+          `tla-ts calls ${shownName} without ${parameter.name}: ${getLeftOutReason(parameter, kept + index)}`,
       );
     if (kept < facts.parameters.length) {
       facts = {
         parameters: facts.parameters.slice(0, kept),
         domains: facts.domains.slice(0, kept),
-        assumed: facts.assumed,
+        taken: facts.taken.filter((_taken, index) => index < kept || index >= listed),
+        isLimited: facts.isLimited.slice(0, kept),
         guarded: facts.guarded,
       };
     }
-    const taken = facts.assumed;
+    const taken = joinTaken(facts.taken);
     const count = getListCount(facts);
     const reason =
       options.heldExports?.get(exportIndex) ??
@@ -4300,7 +4507,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??
       (fitting === undefined
-        ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
+        ? `its parameters make ${count.toLocaleString("en-US")} argument lists${taken.length === 0 ? "" : ` with ${taken.join("; ")}`}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with ${isInstantiated(taken) ? "values in place of a type" : "a union of mixed values inside another union"}`
         : undefined) ??
       ((isComponent || isHook) && react?.isMountable !== true
         ? `it's a React ${isComponent ? "component" : "hook, which only a component's render calls"}, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server`
@@ -4436,17 +4643,29 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     } else if (isVariableDeclaration(declaration) && declaration.initializer === undefined) {
       const variableNotes = assumed[RUNGS.indexOf(rung)];
       variableNotes.clear();
-      const domain = findDomain(getType(declaration), { node: declaration.type });
+      const listedDomain = findRungDomain(getType(declaration), { node: declaration.type });
+      const domain = getListedText(getType(declaration), listedDomain);
       const taken = [...variableNotes].map(writeBoundNames);
       if (isInfinite(domain)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
         );
-      } else if (hasSampleNote(taken)) {
+      } else if (
+        !isUnlisted(listedDomain) &&
+        listedDomain.size > INSTANTIATED_LISTS &&
+        holdsNestedMixedUnion(listedDomain.values)
+      ) {
+        notes.push(
+          `tla-ts starts ${variable.declared.name} at undefined, as Node does: its type has ${listedDomain.size.toLocaleString("en-US")} values, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it lists for a union of mixed values inside another union`,
+        );
+      } else if (hasSampleNote(taken.filter((entry) => !entry.startsWith(ONE_OF_PAIR)))) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: only a call's arguments take ${taken.join("; ")}`,
         );
       } else {
+        if (hasSampleNote(taken)) {
+          notes.push(`tla-ts starts ${variable.declared.name} with ${taken.join("; ")}`);
+        }
         init.push(`${variable.name} \\in ${writeBoundNames(domain)}`);
       }
     }

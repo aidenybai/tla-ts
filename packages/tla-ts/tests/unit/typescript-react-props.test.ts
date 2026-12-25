@@ -10,6 +10,23 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("renders a component without an optional prop whose values make too many props", () => {
+    const outcome = checkComponents(
+      "tags.tsx",
+      [],
+      [
+        [
+          'start }: { isRemovable: boolean; start?: "one" | "two" }',
+          "start, labels }: { isRemovable: boolean; isLarge: boolean; start?: string; labels?: (string | number)[] }",
+        ],
+      ],
+    );
+    expect(outcome.notes).toContain(
+      "tla-ts renders Tags without its prop labels: with its 1,112 values, the props would make more than the 10,000 props values that tla-ts renders",
+    );
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it("renders no component whose required prop takes values it can't list", () => {
     const outcome = checkComponents(
       "tags.tsx",

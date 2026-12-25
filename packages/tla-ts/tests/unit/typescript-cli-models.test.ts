@@ -1618,13 +1618,13 @@ ${Array.from(
     });
   });
 
-  const getNodeThrows = (directory: string, inputs: string) =>
+  const getNodeThrows = (directory: string, inputs: string, name = "check") =>
     spawnSync(
       process.execPath,
       [
         "--input-type=module",
         "-e",
-        `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\nconst thrown = new Set();\nfor (const input of ${inputs}) {\n  try {\n    model.check(input);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\nconst thrown = new Set();\nfor (const input of ${inputs}) {\n  try {\n    model.${name}(input);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
       ],
       { cwd: directory, encoding: "utf8" },
     ).stdout.trim();
@@ -2653,7 +2653,6 @@ export const read = (value) => { last = describe(value); };
       "bigint | [1]",
       '{ a: 1 } | { a: "a" }',
       "{ a: bigint } | { a: 1 }",
-      '{ a: ["a"] | { 1: "a" } } | { a: ["b"] }',
       '"a" | 1',
       'null | "a" | 1',
     ])("calls no function on %s, whose values TLC can't compare", (union) => {
@@ -2665,6 +2664,23 @@ export const read = (value) => { last = describe(value); };
       const stdout = runCli(directory, ["model.ts"]).stdout;
       expect(stdout).toContain("tla-ts calls no read: its parameter value ");
       expect(stdout).toContain("TLC can't compare");
+    });
+
+    it("passes one value of a pair that it can't tell apart beside a type that TLC compares it with", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const read = (value: { a: ["a"] | { 1: "a" } } | { a: ["b"] }): number => {\n  if (Array.isArray(value.a) && value.a[0] === "b") throw new Error("read");\n  return 0;\n};\n`,
+      );
+      expect(
+        getNodeThrows(directory, '[{ a: ["a"] }, { a: { 1: "a" } }, { a: ["b"] }]', "read"),
+      ).toBe('["read"]');
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"read throws: read"');
+      expect(result.stdout).toContain(
+        'tla-ts calls read with one value of each pair in ["a"] | { 1: "a"; } that TLA+ writes the same way',
+      );
     });
 
     it("calls no function on unions nested 12 levels deep whose members share types", () => {
@@ -2698,6 +2714,96 @@ export const read = (value) => { last = describe(value); };
       const result = runCli(directory, ["-strictThrows", "model.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain(String.raw`"check throws: {\"1\":\"x\",\"2\":\"y\"}"`);
+    });
+  });
+
+  describe("leaves out the values that would make too many argument lists, with a note", () => {
+    const runModel = (model: string, values: string, name: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), model);
+      return {
+        thrown: getNodeThrows(directory, values, name),
+        result: runCli(directory, ["-strictThrows", "model.ts"]),
+      };
+    };
+
+    it("keeps the smaller constructor of a type where another one builds too many values", () => {
+      const checks = runModel(
+        `interface Version {
+  readonly major: number;
+  isSame(other: Version): boolean;
+}
+interface Fields { major: number; minor: number; patch: number; prerelease?: (string | number)[] }
+const create = (major: number): Version => ({ major, isSame: (other) => other.major === major });
+export const make = (fields: Fields): Version => create(fields.major);
+export const parse = (input: "1" | "2"): Version => create(Number(input));
+export const next = (version: Version): number => {
+  if (version.major === 2) throw new Error("next");
+  return version.major + 1;
+};
+`,
+        '["1", "2"].map((input) => model.parse(input))',
+        "next",
+      );
+      expect(checks.thrown).toBe('["next"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"next throws: next"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls next with Version := parse(input), without make(fields) and its 381,416 values\n",
+      );
+    });
+
+    it("calls no function whose union inside another union makes too many argument lists", () => {
+      const checks = runModel(
+        `interface Entry { major: number; minor: number; patch: number; labels?: (string | number)[] }
+export const compare = (left: Entry, right: Entry, base: Entry): number => {
+  if (left.major + right.major + base.major === 3) throw new Error("compare");
+  return 0;
+};
+export const count = (left: number, entry?: Entry, other?: Entry, base?: Entry): number => {
+  if (left === 1) throw new Error("count");
+  return entry === undefined ? 0 : 1;
+};
+`,
+        "[0, 1]",
+        "count",
+      );
+      expect(checks.thrown).toBe('["count"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"count throws: count"');
+      expect(checks.result.stdout).toMatch(
+        /tla-ts calls no compare: its parameters make [\d,]+ argument lists.*, more than the 10,000 it calls with a union of mixed values inside another union\n/,
+      );
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls count without entry: with its 381,417 values, the parameters would make more than the 10,000 argument lists that tla-ts calls\n",
+      );
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls count without base: it comes after entry, which tla-ts leaves out\n",
+      );
+    });
+
+    it("keeps the values of a required parameter where an optional one has too many", () => {
+      const checks = runModel(
+        `interface Options {
+  count?: number;
+  size?: number;
+  limit?: number;
+  seed?: string | number;
+}
+export const sample = <Value>(value: Value, options?: Options): number => {
+  if (value === 2) throw new Error("sample");
+  return options?.count ?? 0;
+};
+`,
+        "[0, 1, 2]",
+        "sample",
+      );
+      expect(checks.thrown).toBe('["sample"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"sample throws: sample"');
+      expect(checks.result.stdout).toMatch(
+        /tla-ts calls sample without options: with its [\d,]+ values, the parameters would make more than the 10,000 argument lists that tla-ts calls/,
+      );
     });
   });
 
