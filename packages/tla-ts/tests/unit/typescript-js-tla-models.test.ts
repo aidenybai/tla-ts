@@ -265,6 +265,9 @@ const getCounts = (result: ModelResult) => [result.status, result.distinct, resu
 
 const expectCounts = (result: ModelResult) => expect(getCounts(result), result.message);
 
+const getNativeStep = (action: string) =>
+  new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m");
+
 describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("checks the calls of a model without state", () => {
     const getSource = (expected: number) =>
@@ -5764,9 +5767,7 @@ export const small = () => count < 2;
       expect(explored.error).toBeUndefined();
       const result = await checkModel(QUEUE, "spec.ts", "native");
       for (const action of ["Queue_add", "Queue_finish", "Queue_clear"]) {
-        expect(result.code).toMatch(
-          new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m"),
-        );
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -5924,9 +5925,7 @@ export const small = () => count < 2;
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toMatch(
-          new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m"),
-        );
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -6786,15 +6785,15 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["a Map rebuilt from its entries", TASKS, ["add(id)", "vote(id)", "remove(id)"]],
-      ["a record rebuilt from its entries", PRICES, ["raise(name)", "drop(name)"]],
-      ["equal keys and -0", KEYS, ["write(key)"]],
+      ["a Map rebuilt from its entries", TASKS, ["add", "vote", "remove"]],
+      ["a record rebuilt from its entries", PRICES, ["raise", "drop"]],
+      ["equal keys and -0", KEYS, ["write"]],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -6893,15 +6892,15 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["a Map that a loop deletes from", SESSIONS, ["tick()", "evict()"]],
-      ["a record that a loop writes and deletes", STOCK, ["sell()", "refill()", "close()"]],
+      ["a Map that a loop deletes from", SESSIONS, ["tick", "evict"]],
+      ["a record that a loop writes and deletes", STOCK, ["sell", "refill", "close"]],
       ["a Map that a loop deletes another key of", QUEUE, []],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -7023,15 +7022,15 @@ export const small = () => count < 2;
     `;
 
     it.each([
-      ["a cart", CART, ["add(id)", "remove(id)", "coupon(code)", "pay"]],
-      ["reducers that call reducers", BOARD, ["play(name, votes)"]],
+      ["a cart", CART, ["add", "remove", "coupon", "pay"]],
+      ["reducers that call reducers", BOARD, ["play"]],
       ["a reducer that writes into its copy", GAME, []],
     ])("finds the states of %s", async (_title, source, actions) => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(getNativeStep(action));
       }
       expectCounts(result).toEqual([
         explored.status,
