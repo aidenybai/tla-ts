@@ -2578,6 +2578,46 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("drops a WeakMap's entry for a key that a new object replaces", () => {
+    const getSource = (operator: string) =>
+      `let current = { count: 0 };\nconst notes = new WeakMap<object, number>([[current, 0]]);\nexport const tick = () => {\n  if (current.count < 3) {\n    current = { count: current.count + 1 };\n    notes.set({}, current.count);\n  }\n};\nexport const isNoted = () =>\n  current.count ${operator} 3 && notes.has(current) === (current.count === 0);\n`;
+
+    it("agrees with Node", async () => {
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 4, 4]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 4, 4]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      const result = await checkModel(getSource("<="), "spec.ts", "compared");
+      expectCounts(result).toEqual(["deadlock", 4, 4]);
+      expect(result.reused).toBeGreaterThan(0);
+    });
+  });
+
+  describe("walks the heap again where a step replaces a WeakMap", () => {
+    const getSource = (operator: string) =>
+      `const keys = [{ id: 0 }, { id: 1 }];\nlet notes = new WeakMap<object, { note: number }>([[keys[0], { note: 0 }]]);\nlet count = 0;\nexport const tick = () => {\n  if (count < 3) {\n    count += 1;\n    notes = new WeakMap([[keys[count % 2], { note: count }]]);\n  }\n};\nexport const isNoted = () =>\n  count ${operator} 3 && notes.get(keys[count % 2])?.note === count && !notes.has(keys[(count + 1) % 2]);\n`;
+
+    it("agrees with Node", async () => {
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 4, 4]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 4, 4]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      const result = await checkModel(getSource("<="), "spec.ts", "compared");
+      expectCounts(result).toEqual(["deadlock", 4, 4]);
+      expect(result.fallbacks.map((fallback) => fallback[0])).toContain(
+        "a weak collection was replaced",
+      );
+    });
+  });
+
   describe("walks the heap again where a copy replaces a template's strings", () => {
     const getSource = (text: string) =>
       `const tagged = (parts: TemplateStringsArray): readonly string[] => parts;\nconst site = () => tagged\`one\`;\nlet kept = site();\nexport const copy = () => {\n  kept = Object.assign(["one"], { raw: ["one"] });\n};\nexport const restore = () => {\n  kept = site();\n};\nexport const isOne = () => kept[0] === "one" && site()[0] === "${text}";\n`;
