@@ -1928,6 +1928,14 @@ const areImportsResolvedWithoutTypes = (program: ts.Program, rootFile: ts.Source
   return true;
 };
 
+// Node reads the names of ES2015 and later, whatever the project's target.
+const getNodeOptions = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => {
+  const options = typeof given === "object" ? given : { languageVersion: given };
+  return options.languageVersion < ts.ScriptTarget.ES2015
+    ? { ...options, languageVersion: ts.ScriptTarget.ES2015 }
+    : options;
+};
+
 const parseAllJsDoc = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => ({
   ...(typeof given === "object" ? given : { languageVersion: given }),
   jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
@@ -2125,7 +2133,8 @@ const createRootsProgram = (
     jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
     useSourceOfProjectReferenceRedirect: () => true,
     getSourceFile: (fileName, given) => {
-      const languageVersion = roots.includes(fileName) ? parseAllJsDoc(given) : given;
+      const nodeOptions = getNodeOptions(given);
+      const languageVersion = roots.includes(fileName) ? parseAllJsDoc(nodeOptions) : nodeOptions;
       if (runFiles !== undefined) {
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
         const shared = runFiles.get(key);
@@ -2140,7 +2149,7 @@ const createRootsProgram = (
         return file;
       }
       const file = getSourceFile(fileName, languageVersion);
-      if (file !== undefined) system.parsedFiles.set(fileName, file);
+      if (file !== undefined && !isJavaScriptFile(fileName)) system.parsedFiles.set(fileName, file);
       return file;
     },
     getModuleResolutionCache: system.isHost ? () => resolutionCache : undefined,

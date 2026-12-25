@@ -266,6 +266,56 @@ exports.getFirst = (isLong) => digits[0].toFixed(isLong ? 1 : 0);
     expect(getLibraryFile()?.text).toBe(text);
   });
 
+  it("reads an import's names as Node does where its project targets es5", async () => {
+    const compileWith = async (target: string) => {
+      const spec = await compile({
+        source:
+          'import { limit } from "./library.ts";\nlet total = 0;\nexport const add = () => { total = 1; };\nexport const isSmall = () => total < limit;\n',
+        fileName: "/virtual/main.ts",
+        files: new Map([
+          ["/virtual/package.json", '{"type":"module"}'],
+          [
+            "/virtual/tsconfig.json",
+            `{"compilerOptions":{"target":"${target}","module":"nodenext","ignoreDeprecations":"6.0"}}`,
+          ],
+          ["/virtual/library.ts", "const \u{20BB7} = 2;\nexport const limit = \u{20BB7};\n"],
+        ]),
+      });
+      return spec.loadModule("ProgramCode");
+    };
+    expect(await compileWith("es5")).toBe(await compileWith("es2022"));
+  });
+
+  it("checks an import whose name es5 didn't allow in a project that targets es5", () => {
+    const directory = copyFixtures("passing");
+    const write = (file: string, text: string) =>
+      fileSystem.writeFileSync(join(directory, file), text);
+    write("package.json", '{"type":"module"}');
+    write(
+      "tsconfig.json",
+      '{"compilerOptions":{"target":"es5","module":"nodenext","ignoreDeprecations":"6.0","allowImportingTsExtensions":true,"noEmit":true}}',
+    );
+    write("library.ts", "const \u{20BB7} = 2;\nexport const limit = \u{20BB7};\n");
+    write(
+      "main.ts",
+      'import { limit } from "./library.ts";\nlet total = 0;\nexport const add = () => { total = 1; };\nexport const isSmall = () => total < limit;\n',
+    );
+    expect(runNode(directory, "main.ts").status).toBe(0);
+    expect(runCli(directory, ["main.ts"]).status).toBe(0);
+  });
+
+  it("keeps no parse of a JavaScript file", () => {
+    const entry = writeModel(3);
+    const library = join(entry.directory, "script.js");
+    fileSystem.writeFileSync(library, "export const total = () => 3;\n");
+    const system = getHostSystem();
+    const source = entry.source.replace("./library.ts", "./script.js");
+    const program = createProgram(source, entry.path, undefined, system);
+    expect(program.sourceFiles.map((file) => file.fileName)).toContain(library);
+    expect([...system.parsedFiles.keys()]).toContain(entry.path);
+    expect([...system.parsedFiles.keys()]).not.toContain(library);
+  });
+
   it("keeps no parsed file once a model is compiled", () => {
     const entry = writeModel(3);
     const system = getHostSystem();
