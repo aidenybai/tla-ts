@@ -4956,6 +4956,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),
     exportIndexes: new Map(exported.map((definition, index) => [definition.name, index])),
+    nodes: new Map(exported.map((definition) => [definition.name, definition.node])),
     started: steps.flatMap((definition) => (isStarted(definition) ? [definition.name] : [])),
     hasSyncStarts: steps.some(isSyncStarted),
   };
