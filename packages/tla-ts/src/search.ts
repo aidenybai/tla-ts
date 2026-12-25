@@ -1264,6 +1264,7 @@ export interface Search {
         view: Expression | undefined;
         variableOrder: number[];
         liveness: Solution[] | undefined;
+        hasEffects: boolean;
       }
     | undefined;
   findViolatedInvariant: (state: Value[], parent?: InvariantParent) => StateCheck | undefined;
@@ -2257,30 +2258,27 @@ export const createSearch = (
       const initialExpressions = properties.initialPredicates.map(
         (predicate) => predicate.expression,
       );
+      const searchedExpressions = [
+        spec.next,
+        ...invariantExpressions,
+        ...constraintExpressions,
+        ...actionConstraintExpressions,
+        ...properties.actionProperties.flatMap((property) => [
+          property.action,
+          property.subscript,
+          ...(getScopeExpressions(property.scope) ?? []),
+        ]),
+        ...(view ? [view.expression] : []),
+        ...(scopeExpressions ?? []),
+        ...getLiveExpressions(liveness ?? []),
+      ];
       const hasUntrappedEffects =
         isStartupValueReplayed ||
         (scopeExpressions === undefined
           ? hasReplayedDefinition(environment)
           : hasReplayedConstant(environment) ||
             isExpressionImpure([spec.init, ...initialExpressions], environment, "replayed") ||
-            isExpressionImpure(
-              [
-                spec.next,
-                ...invariantExpressions,
-                ...constraintExpressions,
-                ...actionConstraintExpressions,
-                ...properties.actionProperties.flatMap((property) => [
-                  property.action,
-                  property.subscript,
-                  ...(getScopeExpressions(property.scope) ?? []),
-                ]),
-                ...(view ? [view.expression] : []),
-                ...scopeExpressions,
-                ...getLiveExpressions(liveness ?? []),
-              ],
-              environment,
-              "untrapped",
-            ));
+            isExpressionImpure(searchedExpressions, environment, "untrapped"));
       return hasUntrappedEffects || symmetryGroup?.some((images) => !isPermutation(images))
         ? undefined
         : {
@@ -2307,6 +2305,7 @@ export const createSearch = (
             view: view?.expression,
             variableOrder: getTlcOrder(),
             liveness,
+            hasEffects: isExpressionImpure(searchedExpressions, environment, "replayed"),
           };
     },
     getTlcOrder,
