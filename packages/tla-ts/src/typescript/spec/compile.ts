@@ -124,6 +124,7 @@ import {
   LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
+import { getConstantString, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
@@ -6055,7 +6056,7 @@ const prefixFileByTextIdCache = new Map<
   }
 >();
 
-const getRuntimeAllGlobals = (runtime: JsTlaRuntime): Set<string> => {
+export const getRuntimeAllGlobals = (runtime: JsTlaRuntime): Set<string> => {
   let cached = runtimeAllGlobalsCache.get(runtime);
   if (cached === undefined) {
     cached = new Set(runtime.globals);
@@ -6348,13 +6349,27 @@ export const compileToJsTla = (
       break;
     }
   }
-  const words: ReadonlySet<string> = hasMissingEntry
-    ? (() => {
-        const next = new Set(program.words);
-        for (let i = 0; i < model.entries.length; i++) next.add(model.entries[i]);
-        return next;
-      })()
-    : program.words;
+  const isReadingAny = isReadingAnyGlobal(program, (key) => {
+    const file = files[compiled.moduleKeys.indexOf(key.module)];
+    if (file.ensureSourceFile !== undefined) {
+      file.sourceFile = file.ensureSourceFile();
+      file.ensureSourceFile = undefined;
+    }
+    return getConstantString(file.sourceFile, key.name, true) !== undefined;
+  });
+  const words: ReadonlySet<string> =
+    hasMissingEntry || isReadingAny
+      ? new Set([
+          ...program.words,
+          ...model.entries,
+          ...(isReadingAny
+            ? isModule
+              ? runtime.realm.moduleGlobals
+              : runtime.realm.scriptGlobals.filter((global) => global.record !== undefined)
+            : []
+          ).map((global) => global.name),
+        ])
+      : program.words;
   const hostOnly = isModule
     ? undefined
     : (runtime.realm.scriptGlobals.find(
@@ -6390,7 +6405,7 @@ export const compileToJsTla = (
         ...runtime.realm.builtInProperties.flatMap((property) =>
           words.has(property.key) && property.record !== undefined ? [property.record] : [],
         ),
-        ...(model.hasProcess !== true || !program.identifiers.has("process")
+        ...(model.hasProcess !== true || !isNamingGlobal(program, "process")
           ? []
           : runtime.realm.moduleGlobals.flatMap((global) =>
               global.name === "process" && global.record !== undefined ? [global.record] : [],
@@ -6438,12 +6453,17 @@ export const compileToJsTla = (
   }
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
-  const defineHost = files.reduce((text, file, index) => {
-    const globals = GLOBAL_MODULES.get(file.path);
-    return globals === undefined
-      ? text
-      : `LET e${index} == ${text} IN IF IsAbrupt(e${index}) THEN e${index} ELSE SetupGlobals(e${index}.s, ${fileIds[index]}, <<${globals.names.map((name) => `SV("${name}")`).join(", ")}>>, ${globals.isAccessor ? "TRUE" : "FALSE"})`;
-  }, "DefineHost(s, HostProperties)");
+  const defineHost = files.reduce(
+    (text, file, index) => {
+      const globals = GLOBAL_MODULES.get(file.path);
+      return globals === undefined
+        ? text
+        : `LET e${index} == ${text} IN IF IsAbrupt(e${index}) THEN e${index} ELSE SetupGlobals(e${index}.s, ${fileIds[index]}, <<${globals.names.map((name) => `SV("${name}")`).join(", ")}>>, ${globals.isAccessor ? "TRUE" : "FALSE"})`;
+    },
+    isReadingAny
+      ? `DefineEveryGlobal(s, HostProperties, <<${runtime.realm.moduleGlobalNames.map((name) => `SV("${name}")`).join(", ")}>>)`
+      : "DefineHost(s, HostProperties)",
+  );
   const hostImport =
     hostFile === 0
       ? defineHost
@@ -6456,7 +6476,7 @@ export const compileToJsTla = (
       : tasks;
   const run =
     files[0].kind === "module"
-      ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
+      ? "RunProgram(s) == LET h == ProgramSetup(s) IN IF IsAbrupt(h) THEN h ELSE ProgramFinish(Program(h.s))"
       : isModule
         ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd("RunTasks(u.s)")}`
         : hostFile !== 0
@@ -6465,10 +6485,11 @@ export const compileToJsTla = (
             ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
             : "RunProgram(s) == Program(s)";
   const isHosted = !isModule && hostProperties.length > 0;
+  const hostState = isReadingAny ? "OrderRealmKeys(host.s, 1)" : "host.s";
   const hosted = isHosted
     ? run.replace(
         "RunProgram(s) ==",
-        "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+        `RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
       )
     : run;
   const hasAgents = isRunningAgents ? "TRUE" : "FALSE";
@@ -6477,7 +6498,7 @@ export const compileToJsTla = (
       ? run.replace(
           "RunProgram(s) ==",
           isHosted
-            ? `RunProgram(start) == LET context == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`
+            ? `RunProgram(start) == LET context == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`
             : `RunProgram(start) == LET host == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`,
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
@@ -6627,7 +6648,7 @@ export const compileToJsTla = (
     {
       name: "HostNavigator",
       arity: 1,
-      text: getHostNavigator(program.words, system),
+      text: getHostNavigator(words, system),
     },
     {
       name: "HostFilePath",
@@ -6708,6 +6729,16 @@ export const compileToJsTla = (
       arity: 1,
       text: runProgram,
     },
+    ...(files[0].kind === "module"
+      ? [
+          { name: "ProgramSetup", arity: 1, text: `ProgramSetup(s) == ${hostImport}` },
+          {
+            name: "ProgramFinish",
+            arity: 1,
+            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
+          },
+        ]
+      : []),
     ...(model.domTables !== undefined
       ? buildDomDefinitions(model.domTables)
       : [{ name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" }]),

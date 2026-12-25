@@ -5019,7 +5019,7 @@ const getSubsetBase = (value: SubsetValue) => {
   return toFiniteSet(value.base).elements;
 };
 
-const getBinomialCoefficient = (size: number, chosen: number) => {
+export const getBinomialCoefficient = (size: number, chosen: number) => {
   let result = chosen < 0 || chosen > size ? 0n : 1n;
   for (let index = 1; index <= Math.min(chosen, size - chosen); index++) {
     result = (result * BigInt(size - index + 1)) / BigInt(index);
@@ -5056,6 +5056,13 @@ const openKSubsetBase = (value: KSubsetValue, charges: ChargeTable | undefined) 
 const getKSubsetBase = (value: KSubsetValue) => {
   const base = openKSubsetBase(value, undefined);
   return base === undefined ? undefined : toFiniteSet(base).elements;
+};
+
+export const getKSubsetDrawElements = (value: KSubsetValue, charges: ChargeTable | undefined) => {
+  if (hasNoKSubsets(value, charges)) return undefined;
+  // Deviation from TLC: RandomSubsetGenerator throws a NullPointerException on an infinite S, where kSubset(0, S) is {{}}.
+  if (value.size === 0 && !isFiniteSet(value.base)) return [];
+  return getSortedFiniteElements(charges ? toSetEnumLikeTlc(value.base) : value.base);
 };
 
 export const isPowerSet = (value: Value): value is SubsetValue | KSubsetValue =>
@@ -5366,6 +5373,7 @@ const isConvertedNormalizedLikeTlc = (value: Value) => {
     case "ProductSet":
       return isNormalizedLikeTlc(value);
     case "Subset":
+    case "KSubset":
     case "MixedSet":
       return true;
     default:
@@ -7627,7 +7635,7 @@ export const isFiniteSet = (value: Value): boolean => {
       if (!isFiniteSet(value.right)) throw createInfiniteCheckError(value);
       return false;
     case "FilteredSet":
-      if (!isFiniteSet(value.base)) {
+      if (!isFiniteSet(getFilterInput(value))) {
         throw createInfiniteFilterError(value);
       }
       return true;
