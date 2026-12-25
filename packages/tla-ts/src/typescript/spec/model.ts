@@ -3159,6 +3159,7 @@ const planModel = (
       ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN ({ApplyTo(${mount}, <<s>>) : s \\in InitialSet} \\ {Empty}) ELSE {})`
       : `({ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}} \\ {Empty})`;
   });
+  const unnavigated = getFreeName("Unnavigated");
   if (isMounting) {
     const events = define(
       "Events",
@@ -3168,7 +3169,10 @@ const planModel = (
     const fire = define(
       "Fire",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnitsOf(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r))\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
+        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnitsOf(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r)) ELSE\n  LET c == Completed(ModelCall(r.s, ${getUnitsOf(DRIVER.navigation)}, <<>>))\n      n == Shown(c.s, Val(c), 0)\n  IN IF n = <<>> THEN IF r.s.written THEN {StepEnd(r.s)} ELSE {}\n     ELSE IF n[1] = "unknown" THEN Assert(FALSE, "tla-ts can't tell whether a click on a link to " \\o n[2] \\o " unloads the page")\n     ELSE {StepEnd(r.s)}`,
+    );
+    steps.push(
+      `${unnavigated} == LET c == Completed(ModelCall(${variable}, ${getUnitsOf(DRIVER.navigation)}, <<>>)) IN Shown(c.s, Val(c), 0) = <<>>`,
     );
     const targets = define(
       "Targets",
@@ -3532,7 +3536,7 @@ const planModel = (
       ...config.constraints.map((name) => `CONSTRAINT ${name}`),
       ...config.actionConstraints.map((name) => `ACTION_CONSTRAINT ${name}`),
       ...(today.endlessCount === undefined ? [] : ["CONSTRAINT EndlessCount"]),
-      ...(isMounting ? [`CONSTRAINT ${endlessEvents}`] : []),
+      ...(isMounting ? [`CONSTRAINT ${endlessEvents}`, `CONSTRAINT ${unnavigated}`] : []),
       ...(limitedClasses === undefined ? [] : [`CONSTRAINT ${classLimit}`]),
       ...(config.view !== undefined
         ? [`VIEW ${config.view}`]
