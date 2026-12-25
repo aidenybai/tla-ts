@@ -334015,4 +334015,37 @@ rmSync(base, { recursive: true, force: true })
            );
 `,
   },
+  {
+    name: "node-html-parser",
+    finder: "GatienBoquet",
+    dependencies: ["css-select", "entities"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "9.0.22",
+    slug: "node-html-parser-comment-text-escaped",
+    file: "src/nodes/comment.ts",
+    line: 5,
+    project: "node-html-parser",
+    title: "Setting a comment's textContent wrote HTML entities into the comment",
+    summary:
+      "Set the `textContent` of a comment to `x < y` and the document serializes as `<!--x &lt; y-->`. The expected result is `<!--x < y-->`, because HTML never decodes entities inside a comment.",
+    example:
+      "Parse a page with `comment: true`, edit a comment through `textContent` and save the page. Every `<`, `>`, `&` and accented letter in the comment turns into an entity. `comment.textContent = comment.textContent` is enough to change `<!--if x<y-->`. Reading fails the other way: `<!--a &amp; b-->` reads as `a & b`, while `text` on the same node returns `a &amp; b`. The [HTML standard](https://html.spec.whatwg.org/multipage/parsing.html#comment-state) doesn't decode character references in comments. The package already treats `script` and `style` as raw text, after [issue #334](https://github.com/taoqf/node-html-parser/issues/334).",
+    cause:
+      "`CommentNode` inherits `textContent` from `Node`, which decodes on read and encodes on write. That is right for text between tags, but a comment holds raw text. Release 9.0.23 has the same code.\n\nThe patch gives `CommentNode` its own `textContent`, which reads and writes the raw text. Text that would end the comment early, such as `-->`, is still escaped, so it can't add markup to the document. That text now reads back in its escaped form.",
+    action: 'editComment("x < y")',
+    observation: "html",
+    actual: "<p><!--x &lt; y--></p>",
+    expected: "<p><!--x < y--></p>",
+    invariant: "commentTextIsRaw",
+    property:
+      "`editComment` sets the text of a parsed comment, and `readComment` parses a comment that holds the text. Both store the document and what `textContent` returns. `commentTextIsRaw` requires both to hold the text unchanged.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ source = ""\n/\\ html = ""\n/\\ read = ""\n\nState 2: <editComment("x < y")>\n/\\ source = "x < y"\n/\\ html = "<p><!--x &lt; y--></p>"\n/\\ read = "x < y"',
+    states: 9,
+    model:
+      'import { parse } from "./module.js";\n\ntype Text = "note" | "x < y" | "a & b" | "a &amp; b";\n\nlet source = "";\nlet html = "";\nlet read = "";\n\nconst getComment = (root: ReturnType<typeof parse>) => root.childNodes[0].childNodes[0];\n\nexport const editComment = (text: Text) => {\n  source = text;\n  const root = parse("<p><!--old--></p>", { comment: true });\n  const comment = getComment(root);\n  comment.textContent = text;\n  html = root.toString();\n  read = comment.textContent;\n};\n\nexport const readComment = (text: Text) => {\n  source = text;\n  html = "<p><!--" + text + "--></p>";\n  read = getComment(parse(html, { comment: true })).textContent;\n};\n\nexport const commentTextIsRaw = () =>\n  html === "" || (html === "<p><!--" + source + "--></p>" && read === source);',
+    patch:
+      "diff --git a/src/nodes/comment.ts b/src/nodes/comment.ts\nindex 3b9e840..add62be 100644\n--- a/src/nodes/comment.ts\n+++ b/src/nodes/comment.ts\n@@ -1,3 +1,4 @@\n+import { encode } from 'entities';\n import HTMLElement from './html';\n import Node from './node';\n import NodeType from './type';\n@@ -24,6 +25,18 @@ export default class CommentNode extends Node {\n \t\treturn this.rawText;\n \t}\n \n+\t/**\n+\t * A comment holds raw text, so entities are neither decoded nor encoded.\n+\t */\n+\tpublic get textContent() {\n+\t\treturn this.rawText;\n+\t}\n+\n+\tpublic set textContent(val: string) {\n+\t\t// text that would end the comment early can't be written raw, so it stays escaped\n+\t\tthis.rawText = /^-?>|--!?>/.test(val) ? encode(val) : val;\n+\t}\n+\n \tpublic toString() {\n \t\treturn `<!--${this.rawText}-->`;\n \t}\n",
+  },
 ];
