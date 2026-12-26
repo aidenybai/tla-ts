@@ -620,13 +620,8 @@
   },
   "crash-reporting": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "Window.crashReport",
-      "CrashReportContext.initialize",
-      "CrashReportContext.set",
-      "CrashReportContext.delete"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "credential-management": {
@@ -848,38 +843,8 @@
   },
   "css-parser-api": {
     "members": 29,
-    "implemented": 0,
-    "missing": [
-      "CSS.parseStylesheet",
-      "CSS.parseRuleList",
-      "CSS.parseRule",
-      "CSS.parseDeclarationList",
-      "CSS.parseDeclaration",
-      "CSS.parseValue",
-      "CSS.parseValueList",
-      "CSS.parseCommaValueList",
-      "CSSParserAtRule.constructor",
-      "CSSParserAtRule.name",
-      "CSSParserAtRule.prelude",
-      "CSSParserAtRule.body",
-      "CSSParserAtRule.stringifier",
-      "CSSParserQualifiedRule.constructor",
-      "CSSParserQualifiedRule.prelude",
-      "CSSParserQualifiedRule.body",
-      "CSSParserQualifiedRule.stringifier",
-      "CSSParserDeclaration.constructor",
-      "CSSParserDeclaration.name",
-      "CSSParserDeclaration.body",
-      "CSSParserDeclaration.stringifier",
-      "CSSParserBlock.constructor",
-      "CSSParserBlock.name",
-      "CSSParserBlock.body",
-      "CSSParserBlock.stringifier",
-      "CSSParserFunction.constructor",
-      "CSSParserFunction.name",
-      "CSSParserFunction.args",
-      "CSSParserFunction.stringifier"
-    ],
+    "implemented": 29,
+    "missing": [],
     "unreachable": []
   },
   "css-properties-values-api": {
@@ -986,8 +951,8 @@
   },
   "datacue": {
     "members": 3,
-    "implemented": 0,
-    "missing": ["DataCue.constructor", "DataCue.value", "DataCue.type"],
+    "implemented": 3,
+    "missing": [],
     "unreachable": []
   },
   "device-attributes": {
@@ -1177,29 +1142,8 @@
   },
   "font-metrics-api": {
     "members": 20,
-    "implemented": 0,
-    "missing": [
-      "Document.measureElement",
-      "Document.measureText",
-      "FontMetrics.width",
-      "FontMetrics.advances",
-      "FontMetrics.boundingBoxLeft",
-      "FontMetrics.boundingBoxRight",
-      "FontMetrics.height",
-      "FontMetrics.emHeightAscent",
-      "FontMetrics.emHeightDescent",
-      "FontMetrics.boundingBoxAscent",
-      "FontMetrics.boundingBoxDescent",
-      "FontMetrics.fontBoundingBoxAscent",
-      "FontMetrics.fontBoundingBoxDescent",
-      "FontMetrics.dominantBaseline",
-      "FontMetrics.baselines",
-      "FontMetrics.fonts",
-      "Baseline.name",
-      "Baseline.value",
-      "Font.name",
-      "Font.glyphsRendered"
-    ],
+    "implemented": 20,
+    "missing": [],
     "unreachable": []
   },
   "fs": {
@@ -1287,23 +1231,17 @@
   },
   "handwriting-recognition": {
     "members": 13,
-    "implemented": 0,
-    "missing": [
-      "Navigator.queryHandwritingRecognizer",
-      "Navigator.createHandwritingRecognizer",
-      "HandwritingRecognizer.startDrawing",
-      "HandwritingRecognizer.finish",
-      "HandwritingDrawing.addStroke",
-      "HandwritingDrawing.removeStroke",
-      "HandwritingDrawing.clear",
-      "HandwritingDrawing.getStrokes",
-      "HandwritingDrawing.getPrediction",
-      "HandwritingStroke.constructor",
-      "HandwritingStroke.addPoint",
-      "HandwritingStroke.getPoints",
-      "HandwritingStroke.clear"
-    ],
-    "unreachable": []
+    "implemented": 6,
+    "missing": [],
+    "unreachable": [
+      "HandwritingRecognizer.startDrawing: the host has no handwriting recognizer",
+      "HandwritingRecognizer.finish: the host has no handwriting recognizer",
+      "HandwritingDrawing.addStroke: the host has no handwriting recognizer",
+      "HandwritingDrawing.removeStroke: the host has no handwriting recognizer",
+      "HandwritingDrawing.clear: the host has no handwriting recognizer",
+      "HandwritingDrawing.getStrokes: the host has no handwriting recognizer",
+      "HandwritingDrawing.getPrediction: the host has no handwriting recognizer"
+    ]
   },
   "hid": {
     "members": 24,
@@ -1388,13 +1326,8 @@
   },
   "ink-enhancement": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "Ink.requestPresenter",
-      "DelegatedInkTrailPresenter.presentationArea",
-      "DelegatedInkTrailPresenter.updateInkTrailStartPoint",
-      "Navigator.ink"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "input-device-capabilities": {
@@ -1628,22 +1561,8 @@
   },
   "mediaqueries-5": {
     "members": 14,
-    "implemented": 1,
-    "missing": [
-      "CSSCustomMediaRule.name",
-      "CSSCustomMediaRule.query",
-      "Navigator.preferences",
-      "PreferenceManager.colorScheme",
-      "PreferenceManager.contrast",
-      "PreferenceManager.reducedMotion",
-      "PreferenceManager.reducedTransparency",
-      "PreferenceManager.reducedData",
-      "PreferenceObject.override",
-      "PreferenceObject.value",
-      "PreferenceObject.validValues",
-      "PreferenceObject.clearOverride",
-      "PreferenceObject.requestOverride"
-    ],
+    "implemented": 12,
+    "missing": ["CSSCustomMediaRule.name", "CSSCustomMediaRule.query"],
     "unreachable": []
   },
   "mediasession": {
@@ -1729,19 +1648,8 @@
   },
   "payment-request": {
     "members": 28,
-    "implemented": 18,
-    "missing": [
-      "PaymentResponse.requestId",
-      "PaymentResponse.methodName",
-      "PaymentResponse.details",
-      "PaymentResponse.shippingAddress",
-      "PaymentResponse.shippingOption",
-      "PaymentResponse.payerName",
-      "PaymentResponse.payerEmail",
-      "PaymentResponse.payerPhone",
-      "PaymentResponse.complete",
-      "PaymentResponse.retry"
-    ],
+    "implemented": 28,
+    "missing": [],
     "unreachable": []
   },
   "performance-measure-memory": {
@@ -2007,11 +1915,8 @@
   },
   "secure-payment-confirmation": {
     "members": 2,
-    "implemented": 0,
-    "missing": [
-      "PaymentRequest.securePaymentConfirmationAvailability",
-      "PaymentRequest.getSecurePaymentConfirmationCapabilities"
-    ],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "selection-api": {
@@ -2050,14 +1955,8 @@
   },
   "shape-detection-api": {
     "members": 5,
-    "implemented": 0,
-    "missing": [
-      "FaceDetector.constructor",
-      "FaceDetector.detect",
-      "BarcodeDetector.constructor",
-      "BarcodeDetector.getSupportedFormats",
-      "BarcodeDetector.detect"
-    ],
+    "implemented": 5,
+    "missing": [],
     "unreachable": []
   },
   "soft-navigations": {
@@ -2137,13 +2036,8 @@
   },
   "text-detection-api": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "TextDetector.constructor",
-      "TextDetector.availability",
-      "TextDetector.create",
-      "TextDetector.detect"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "touch-events": {
@@ -2356,23 +2250,8 @@
   },
   "web-based-payment-handler": {
     "members": 21,
-    "implemented": 7,
-    "missing": [
-      "ServiceWorkerRegistration.paymentManager",
-      "PaymentManager.userHint",
-      "PaymentManager.enableDelegations",
-      "CanMakePaymentEvent.respondWith",
-      "PaymentRequestEvent.methodData",
-      "PaymentRequestEvent.total",
-      "PaymentRequestEvent.modifiers",
-      "PaymentRequestEvent.paymentOptions",
-      "PaymentRequestEvent.shippingOptions",
-      "PaymentRequestEvent.openWindow",
-      "PaymentRequestEvent.changePaymentMethod",
-      "PaymentRequestEvent.changeShippingAddress",
-      "PaymentRequestEvent.changeShippingOption",
-      "PaymentRequestEvent.respondWith"
-    ],
+    "implemented": 21,
+    "missing": [],
     "unreachable": []
   },
   "web-locks": {

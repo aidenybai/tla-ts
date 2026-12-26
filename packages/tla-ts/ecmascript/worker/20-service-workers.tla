@@ -768,7 +768,7 @@ ServeHanded(s, id, v) ==
   LET isResponse == IF IsObject(v) THEN WebIs(s, v, "Response") ELSE FALSE
       body == FetchBody(s, v)
       reader == ReaderAcquire(s, body.stream, "ReadableStreamDefaultReader")
-      all == StreamReadAll(reader.s, Val(reader))
+      all == StreamReadAll(reader.s, Val(reader), FALSE)
       Fail == ServeAnswer(s, id, [kind |-> "error"])
       ask == SelectSeq(Serving(s).asks, LAMBDA one : one.id = id)
       controller == Slots(s, Slots(s, body.stream).controller)

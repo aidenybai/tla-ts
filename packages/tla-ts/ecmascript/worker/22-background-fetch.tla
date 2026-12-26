@@ -147,7 +147,7 @@ BackgroundFetchManager_fetch(s, this, a) ==
       cell == StreamCell(promise.s, [reg |-> reg, id |-> a[1], total |-> total, promise |-> promise.v, requests |-> requests, bodies |-> [i \in DOMAIN requests |-> Absent] \o <<>>, left |-> Len(wanted)])
       Read(t, i) ==
         LET reader == ReaderAcquire(t, Body(i).stream, "ReadableStreamDefaultReader")
-            all == StreamReadAll(reader.s, Val(reader))
+            all == StreamReadAll(reader.s, Val(reader), FALSE)
         IN StreamUpon(all.s, all.v, "haulRead", "haulUnread", <<cell.v, i>>)
       usage == NumAdd(total, NumFromInt(FsUsage(s, <<ServeReg(s, reg).key, 0>>)))
   IN IF given = <<>> THEN DeviceBad(s) ELSE IF IsAbrupt(made) THEN made ELSE IF \E i \in DOMAIN requests : Slots(made.s, requests[i]).mode = SV("no-cors") THEN DeviceBad(made.s)

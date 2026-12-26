@@ -351,6 +351,7 @@ NetSend(s, q) ==
               \o One(q.referrer # <<>>, N("Referer"), q.referrer)
               \o One(isCors \/ q.method \notin {N("GET"), N("HEAD")}, N("Origin"), IF isCors THEN NetOrigin(q) ELSE origin)
               \o (IF NetIsSafeOrigin(url) THEN NetMetadata(q) ELSE <<>>)
+              \o One(Missing(N("save-data")) /\ TasteAt(s, s.realmId, "reducedData") = N("reduce"), N("Save-Data"), N("on"))
               \o One(Missing(N("user-agent")), N("User-Agent"), Val(NavigatorID_get_userAgent(s, Null)).value)
               \o One(cache = N("no-cache") /\ ~isRefresh /\ Missing(N("cache-control")), N("Cache-Control"), N("max-age=0"))
               \o One(isFresh /\ Missing(N("pragma")), N("Pragma"), N("no-cache")) \o One(isFresh /\ Missing(N("cache-control")), N("Cache-Control"), N("no-cache"))

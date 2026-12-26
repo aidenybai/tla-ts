@@ -180,6 +180,9 @@ VttIsShare(v) == IsNumber(v) => ~NumLess(v.value, PosZero) /\ ~NumLess(NumFromIn
 VTTCue_set(s, this, name, v) == IF name \in {"position", "size"} /\ ~VttIsShare(v) THEN WebThrow(s, "IndexSizeError") ELSE Ok(SetSlots(s, this, name :> v), Undefined)
 VTTCue_new(s, this, a) ==
   IF ~CueCanEnd(a[2].value) THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [VttCue EXCEPT !.start = a[1].value, !.end = a[2].value, !.text = a[3]]), this)
+WebSlots_DataCue == {"value", "type"}
+DataCue_new(s, this, a) ==
+  IF ~CueCanEnd(a[2].value) THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [value |-> a[3], type |-> IF a[4] = Absent THEN EmptyStr ELSE a[4]] @@ [VttCue EXCEPT !.start = a[1].value, !.end = a[2].value]), this)
 VTTCue_getCueAsHTML(s, this, a) ==
   LET fragment == WebNewNode(s, "DocumentFragment", WebPage(s).document, <<>>)
   IN Ok(VttBuild(fragment.s, O(s, this).slots.text.value, 1, <<[el |-> fragment.v, name |-> <<>>]>>, <<>>), fragment.v)

@@ -152,6 +152,7 @@ HostAct(s, id, key, name, state, data) ==
             IF ~isPress \/ source = Absent \/ state \notin {N("nominal"), N("fair"), N("serious"), N("critical")} THEN ThrowTypeError(s)
             ELSE LET s1 == SetWebState(s, [pressure |-> [source EXCEPT !.state = state]]) IN Ok(WebFold(PressureTake, s1, WebState(s1).pressing), Undefined)
        [] key = N("removePressure") -> IF ~isPress \/ source = Absent THEN ThrowTypeError(s) ELSE Ok(SetWebState(s, [pressure |-> Absent]), Undefined)
+       [] key = N("payment") -> Ok(SetWebState(s, [till |-> [WebState(s).till EXCEPT !.mode = state]]), Undefined)
        [] key = N("access") -> Ok(SetWebState(s, [isGuarded |-> state = N("blocked")]), Undefined)
        [] key = N("provider") -> IdpDrive(s, name, state)
        [] key = N("wallet") -> WalletDrive(s, id, name, state, data)

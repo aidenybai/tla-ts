@@ -20,6 +20,7 @@ DeviceTarget == [listeners |-> <<>>, handlers |-> <<>>]
 DeviceRunTask(s, task) ==
   CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
     [] task.step = "wake" -> WebInPage(s, task.page, LAMBDA t : [s |-> WakeGot(t, task)]).s
+    [] task.step = "crashReady" -> CrashReady(s, task)
     [] task.step = "credGet" -> CredGot(s, task)
     [] task.step = "credCreate" -> CredCreated(s, task)
     [] task.step = "credStore" -> CredStored(s, task)
@@ -31,6 +32,8 @@ DeviceRunTask(s, task) ==
     [] task.step = "authnGet" -> AuthnGot(s, task)
     [] task.step = "payFail" -> PayClose(s, task.request, task.value)
     [] task.step = "payAbort" -> PayAborted(s, task)
+    [] task.step = "spcReady" -> SpcReady(s, task)
+    [] task.step = "spcGo" -> SpcGo(s, task.request)
     [] task.step = "keys" -> KeyboardGot(s, task)
     [] task.step = "turn" -> TurnGot(s, task)
     [] task.step = "turned" -> TurnTold(s, task)
@@ -232,7 +235,7 @@ NetworkInformation_get_effectiveType(s, this) == Ok(s, SV("4g"))
 NetworkInformation_get_downlinkMax(s, this) == Ok(s, Num(PosInf))
 NetworkInformation_get_downlink(s, this) == Ok(s, IntV(10))
 NetworkInformation_get_rtt(s, this) == Ok(s, IntV(0))
-NetworkInformationSaveData_get_saveData(s, this) == Ok(s, False)
+NetworkInformationSaveData_get_saveData(s, this) == Ok(s, Bool(TasteAt(s, WebHomeOf(s, this), "reducedData") = N("reduce")))
 
 \* Gamepad, EyeDropper, Local Font Access, Managed Configuration and Device Attributes.
 Navigator_getGamepads(s, this, a) ==

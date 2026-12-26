@@ -167,16 +167,18 @@ StreamFailed(s, request, e) ==
     [] request.kind = "all" -> StreamReject(s, request.promise, e)
     [] request.kind = "still" -> StillTask(s, request.decoder, [step |-> "end", name |-> "NotReadableError"])
 \* Reads all of a stream's bytes, with which, as an item, the promise is fulfilled.
-StreamReadAll(s, reader) ==
+StreamReadAll(s, reader, hasText) ==
   LET promise == StreamNewPromise(s)
       cell == StreamCell(promise.s, [bytes |-> <<>>])
-  IN [s |-> ReaderRead(cell.s, reader, [kind |-> "all", promise |-> promise.v, cell |-> cell.v, reader |-> reader]), v |-> promise.v]
+  IN [s |-> ReaderRead(cell.s, reader, [kind |-> "all", promise |-> promise.v, cell |-> cell.v, reader |-> reader, hasText |-> hasText]), v |-> promise.v]
 StreamAllChunk(s, request, chunk) ==
   LET isBytes == IF IsObject(chunk) THEN O(s, chunk).class = "typedArray" /\ O(s, chunk).slots.name = "Uint8Array" ELSE FALSE
       view == StreamViewOf(s, chunk)
       e == StreamTypeError(s)
-      s1 == SetSlots(s, request.cell, [bytes |-> Slots(s, request.cell).bytes \o BufferBytes(s, view.buffer, view.offset, view.length)])
-  IN IF isBytes THEN ReaderRead(s1, request.reader, request) ELSE StreamReject(e.s, request.promise, e.v)
+      isText == request.hasText /\ IsString(chunk)
+      bytes == IF isText THEN WebUtf8Encode(chunk.value) ELSE BufferBytes(s, view.buffer, view.offset, view.length)
+      s1 == SetSlots(s, request.cell, [bytes |-> Slots(s, request.cell).bytes \o bytes])
+  IN IF isBytes \/ isText THEN ReaderRead(s1, request.reader, request) ELSE StreamReject(e.s, request.promise, e.v)
 
 \* What both kinds of controller do (§4.9.4, §4.9.5).
 ControllerCanEnqueue(s, c) == ~Slots(s, c).isCloseRequested /\ Slots(s, Slots(s, c).stream).state = "readable"
@@ -495,6 +497,7 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
        [] m = "capturePressed" -> Finished(CapturePressed(s, data, v))
        [] m = "captureMissed" -> Finished(CaptureMissed(s, data, v))
        [] m = "credDone" -> Finished(CredDone(s, data))
+       [] m = "parserRead" -> ParserParsed(s, data, WebUtf8Decode(v.item))
        [] m = "payUpdated" -> Finished(PayUpdated(s, data, v))
        [] m = "payFailed" -> Finished(PayFailed(s, data))
        [] m = "fontReady" -> Finished(FontNext(s, data))

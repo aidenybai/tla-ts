@@ -118,7 +118,7 @@ CacheKeep(s, data, bytes) ==
 CacheRead(s, data) ==
   LET body == FetchBody(s, data.response)
       reader == ReaderAcquire(s, body.stream, "ReadableStreamDefaultReader")
-      all == StreamReadAll(reader.s, Val(reader))
+      all == StreamReadAll(reader.s, Val(reader), FALSE)
   IN IF body = Null THEN CacheKeep(s, data, Absent) ELSE StreamUpon(all.s, all.v, "cacheBody", "cacheFailed", data)
 CacheIsVague(s, response) == LET varies == CacheVaries(CacheHeaders(s, response)) IN \E i \in DOMAIN varies : varies[i] = <<42>>
 CacheStep(s, m, data, args) ==

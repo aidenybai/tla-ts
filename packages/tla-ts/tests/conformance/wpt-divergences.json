@@ -10743,5 +10743,80 @@
     "test": "navigation-api/navigation-methods/back-forward-multiple-frames.html",
     "subtest": "navigation.back() and navigation.forward() can navigate multiple frames",
     "reason": "HTML applies the step of the frame's entry, which also moves the page above it"
+  },
+  {
+    "test": "secure-payment-confirmation/authentication-cannot-bypass-spc.https.html",
+    "subtest": "Cannot bypass SPC authentication UI via navigator.credentials.get",
+    "reason": "The test gives a total without its required currency (https://w3c.github.io/payment-request/#dom-paymentcurrencyamount), so the conversion of the options fails before the payment extension is refused."
+  },
+  {
+    "test": "secure-payment-confirmation/enrollment-in-iframe.sub.https.html",
+    "subtest": "SPC enrollment in cross-origin iframe without payment permission",
+    "reason": "A create permissions policy that refuses gives a NotAllowedError (https://w3c.github.io/webappsec-credential-management/#algorithm-create)."
+  },
+  {
+    "test": "secure-payment-confirmation/enrollment.https.html",
+    "subtest": "Payment credential requires userVerification to be \"required\", not \"preferred\".",
+    "reason": "The payment extension's registration steps refuse such an authenticator selection with a TypeError (https://w3c.github.io/secure-payment-confirmation/#sctn-payment-extension-registration)."
+  },
+  {
+    "test": "secure-payment-confirmation/enrollment.https.html",
+    "subtest": "Payment credential requires userVerification to be \"required\", not \"discouraged\".",
+    "reason": "The payment extension's registration steps refuse such an authenticator selection with a TypeError (https://w3c.github.io/secure-payment-confirmation/#sctn-payment-extension-registration)."
+  },
+  {
+    "test": "secure-payment-confirmation/enrollment.https.html",
+    "subtest": "Payment credential does not allow residentKey to be \"discouraged\".",
+    "reason": "The payment extension's registration steps refuse such an authenticator selection with a TypeError (https://w3c.github.io/secure-payment-confirmation/#sctn-payment-extension-registration)."
+  },
+  {
+    "test": "secure-payment-confirmation/enrollment.https.html",
+    "subtest": "Payment credential requires authenticatorAttachment to be \"platform\", not \"cross-platform\".",
+    "reason": "The payment extension's registration steps refuse such an authenticator selection with a TypeError (https://w3c.github.io/secure-payment-confirmation/#sctn-payment-extension-registration)."
+  },
+  {
+    "test": "web-based-payment-handler/can-make-payment-event-constructor.https.serviceworker.html",
+    "subtest": "CanMakePaymentEvent can be constructed with an EventInitDict, even if not trusted",
+    "reason": "The constructor of CanMakePaymentEvent takes only a type (https://w3c.github.io/web-based-payment-handler/#the-canmakepaymentevent)."
+  },
+  {
+    "test": "web-based-payment-handler/can-make-payment-event.https.html",
+    "subtest": "If a payment handler is not installed, but can be installed just-in-time, then the payment method is supported.",
+    "reason": "The host installs no payment handler while a payment is requested, which https://w3c.github.io/web-based-payment-handler/#just-in-time-registration leaves to it."
+  },
+  {
+    "test": "web-based-payment-handler/can-make-payment-event.https.html",
+    "subtest": "If CanMakePaymentEvent.respondWith(false) is called, then canMakePayment() still returns true and the app can still be invoked.",
+    "reason": "The host installs no payment handler while a payment is requested, which https://w3c.github.io/web-based-payment-handler/#just-in-time-registration leaves to it."
+  },
+  {
+    "test": "web-based-payment-handler/can-make-payment-event.https.html",
+    "subtest": "If CanMakePaymentEvent.respondWith(Promise.resolve(false)) is called, then canMakePayment() still returns true and the app can still be invoked.",
+    "reason": "The host installs no payment handler while a payment is requested, which https://w3c.github.io/web-based-payment-handler/#just-in-time-registration leaves to it."
+  },
+  {
+    "test": "web-based-payment-handler/can-make-payment-event.https.html",
+    "subtest": "If CanMakePaymentEvent.respondWith(true) is called, then canMakePayment() returns true and the app can be invoked.",
+    "reason": "The host installs no payment handler while a payment is requested, which https://w3c.github.io/web-based-payment-handler/#just-in-time-registration leaves to it."
+  },
+  {
+    "test": "web-based-payment-handler/can-make-payment-event.https.html",
+    "subtest": "If CanMakePaymentEvent.respondWith(Promise.resolve(true)) is called, then canMakePayment() returns true and the app can be invoked.",
+    "reason": "The host installs no payment handler while a payment is requested, which https://w3c.github.io/web-based-payment-handler/#just-in-time-registration leaves to it."
+  },
+  {
+    "test": "web-based-payment-handler/can-make-payment-event.https.html",
+    "subtest": "If CanMakePaymentEvent.respondWith(Promise.reject(error)) is called, then canMakePayment() still returns true and the app can still be invoked.",
+    "reason": "The host installs no payment handler while a payment is requested, which https://w3c.github.io/web-based-payment-handler/#just-in-time-registration leaves to it."
+  },
+  {
+    "test": "web-based-payment-handler/untrusted-event.https.html",
+    "subtest": "Test for untrusted event",
+    "reason": "The source of a message to a service worker is the client of the incumbent settings object, which is the test's own page (https://w3c.github.io/ServiceWorker/#service-worker-postmessage-options)."
+  },
+  {
+    "test": "payment-method-basic-card/payment-request-canmakepayment-method.https.html",
+    "subtest": "Must return true when basic-card is amongst unsupported PMIs.",
+    "reason": "The test repeats a payment method identifier, which the constructor refuses with a RangeError (https://w3c.github.io/payment-request/#constructor)."
   }
 ]

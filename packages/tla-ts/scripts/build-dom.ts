@@ -153,6 +153,8 @@ const UNREACHABLE = new Map([
   ["GamepadButton", "the host has no gamepad"],
   ["GamepadHapticActuator", "the host has no gamepad"],
   ["HIDDevice", "the host has no HID device"],
+  ["HandwritingDrawing", "the host has no handwriting recognizer"],
+  ["HandwritingRecognizer", "the host has no handwriting recognizer"],
   ["LanguageDetector", "the host has no AI model"],
   ["LanguageModel", "the host has no AI model"],
   ["LanguageModelParams", "the host has no AI model"],

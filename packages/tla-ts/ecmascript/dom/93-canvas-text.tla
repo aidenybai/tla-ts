@@ -8,7 +8,7 @@ CanvasUnits(s, canvas) ==
       isStyled == CanvasIsStyled(s, element)
       ready == CssReady(s, element)
       target == [node |-> element, pseudo |-> <<>>]
-      size == IF isStyled THEN CssFontSize(ready.s, ready.cx, target) ELSE NumFromInt(10)
+      size == IF isStyled THEN CssFontSize(ready.s, ready.cx, target) ELSE NumFromInt(IF canvas = Null THEN 16 ELSE 10)
       root == IF isStyled THEN CssFontSize(ready.s, ready.cx, [node |-> WebDocumentElement(s, O(s, element).slots.doc), pseudo |-> <<>>]) ELSE NumFromInt(16)
       Of(n) == <<n, N("px")>>
       relative == [unit \in WebLengthUnits \cap CssRelativeUnits |->
@@ -170,11 +170,11 @@ CanvasTextLine(s, canvas, pen, given) ==
             em == IF face.font = Absent THEN OneNum ELSE NumFromInt(face.font.units)
             scale == NumDiv(NumMul(IF isLess THEN NumMul(size, CssRatio(7, 10)) ELSE size, face.scale), em)
             wide == IF code \in FontHidden THEN PosZero ELSE IF face.font # Absent THEN NumFromInt(FontWidth(face.font, glyph)) ELSE IF face.isAhem \/ LayoutIsWide(code) \/ code = 12288 THEN OneNum ELSE PathHalf
-        IN [pieces |-> IF face.font = Absent THEN CanvasHostGlyph(code, face.isAhem) ELSE GlyphPieces(face.font, glyph, 0), scale |-> scale,
+        IN [face |-> face.name, pieces |-> IF face.font = Absent THEN CanvasHostGlyph(code, face.isAhem) ELSE GlyphPieces(face.font, glyph, 0), scale |-> scale,
             width |-> NumAdd(NumAdd(NumMul(wide, scale), IF code \in FontHidden THEN PosZero ELSE letter), IF code \in {32, 160} THEN word ELSE PosZero)]
       side == WebStrongSide(text)
       shown == [i \in DOMAIN codes |-> One(codes[IF side = N("rtl") THEN Len(codes) + 1 - i ELSE i])] \o <<>>
-      Place(acc, glyph) == [x |-> NumAdd(acc.x, glyph.width), list |-> Append(acc.list, [pieces |-> glyph.pieces, scale |-> glyph.scale, x |-> acc.x])]
+      Place(acc, glyph) == [x |-> NumAdd(acc.x, glyph.width), list |-> Append(acc.list, [x |-> acc.x] @@ glyph)]
       placed == WebFold(Place, [x |-> PosZero, list |-> <<>>], shown)
       direction == CanvasDirection(s, canvas, pen)
       align == CASE pen.align = N("start") -> IF direction = N("rtl") THEN N("right") ELSE N("left") [] pen.align = N("end") -> IF direction = N("rtl") THEN N("left") ELSE N("right") [] OTHER -> pen.align

@@ -652,7 +652,6 @@ RECURSIVE WebPageTransitionEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPannerNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPasswordCredentialBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPath2DBuiltin(_, _, _, _, _, _)
-RECURSIVE WebPaymentManagerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPaymentRequestUpdateEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPaymentMethodChangeEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPaymentRequestBuiltin(_, _, _, _, _, _)
@@ -3994,7 +3993,7 @@ RECURSIVE ReaderRead(_, _, _)
 RECURSIVE StreamChunk(_, _, _)
 RECURSIVE StreamClosed(_, _, _)
 RECURSIVE StreamFailed(_, _, _)
-RECURSIVE StreamReadAll(_, _)
+RECURSIVE StreamReadAll(_, _, _)
 RECURSIVE StreamAllChunk(_, _, _)
 RECURSIVE ControllerCanEnqueue(_, _)
 RECURSIVE ControllerDesiredSize(_, _)
@@ -5918,6 +5917,44 @@ RECURSIVE CSSColorValue_parse(_, _, _)
 RECURSIVE TypedColorText(_, _)
 RECURSIVE TypedText(_, _)
 RECURSIVE CSSStyleValue_toString(_, _, _)
+RECURSIVE ParserIsBlock(_, _)
+RECURSIVE ParserEnd(_, _, _)
+RECURSIVE ParserStop(_, _)
+RECURSIVE ParserAt(_, _)
+RECURSIVE ParserQualified(_, _, _)
+RECURSIVE ParserDeclared(_)
+RECURSIVE ParserRules(_, _, _, _)
+RECURSIVE ParserItems(_, _, _)
+RECURSIVE ParserFill(_, _, _, _)
+RECURSIVE ParserMake(_, _, _, _)
+RECURSIVE ParserTokens(_, _)
+RECURSIVE ParserLists(_, _)
+RECURSIVE ParserToken(_, _)
+RECURSIVE ParserRule(_, _)
+RECURSIVE ParserRuleList(_, _)
+RECURSIVE ParserGiven(_)
+RECURSIVE CSSParserAtRule_new(_, _, _)
+RECURSIVE CSSParserQualifiedRule_new(_, _, _)
+RECURSIVE CSSParserDeclaration_new(_, _, _)
+RECURSIVE CSSParserBlock_new(_, _, _)
+RECURSIVE CSSParserFunction_new(_, _, _)
+RECURSIVE ParserJoined(_, _)
+RECURSIVE ParserText(_, _)
+RECURSIVE CSSParserAtRule_toString(_, _, _)
+RECURSIVE CSSParserQualifiedRule_toString(_, _, _)
+RECURSIVE CSSParserDeclaration_toString(_, _, _)
+RECURSIVE CSSParserBlock_toString(_, _, _)
+RECURSIVE CSSParserFunction_toString(_, _, _)
+RECURSIVE ParserParsed(_, _, _)
+RECURSIVE ParserFrom(_, _, _)
+RECURSIVE CSS_parseStylesheet(_, _, _)
+RECURSIVE CSS_parseRuleList(_, _, _)
+RECURSIVE CSS_parseRule(_, _, _)
+RECURSIVE CSS_parseDeclarationList(_, _, _)
+RECURSIVE CSS_parseDeclaration(_, _, _)
+RECURSIVE CSS_parseValue(_, _, _)
+RECURSIVE CSS_parseValueList(_, _, _)
+RECURSIVE CSS_parseCommaValueList(_, _, _)
 RECURSIVE MapNumbers(_, _, _)
 RECURSIVE MapOf(_, _)
 RECURSIVE MapAreas(_, _)
@@ -7298,6 +7335,9 @@ RECURSIVE ScreenDetailed_get_isPrimary(_, _)
 RECURSIVE ScreenDetailed_get_isInternal(_, _)
 RECURSIVE ScreenDetailed_get_devicePixelRatio(_, _)
 RECURSIVE ScreenDetailed_get_label(_, _)
+RECURSIVE Navigator_get_ink(_, _)
+RECURSIVE Ink_requestPresenter(_, _, _)
+RECURSIVE DelegatedInkTrailPresenter_updateInkTrailStartPoint(_, _, _)
 RECURSIVE NfcExternal(_)
 RECURSIVE NfcIsLocal(_)
 RECURSIVE NfcLength(_)
@@ -7389,6 +7429,27 @@ RECURSIVE SerialIsFilter(_)
 RECURSIVE Serial_getPorts(_, _, _)
 RECURSIVE Serial_requestPort(_, _, _)
 RECURSIVE Navigator_requestMIDIAccess(_, _, _)
+RECURSIVE TasteFeature(_)
+RECURSIVE TasteOrigin(_, _)
+RECURSIVE TasteAt(_, _, _)
+RECURSIVE TasteWords(_, _)
+RECURSIVE TasteOwn(_, _)
+RECURSIVE TasteValue(_, _)
+RECURSIVE TasteValues(_)
+RECURSIVE Navigator_get_preferences(_, _)
+RECURSIVE TasteObject(_, _, _)
+RECURSIVE PreferenceManager_get_colorScheme(_, _)
+RECURSIVE PreferenceManager_get_contrast(_, _)
+RECURSIVE PreferenceManager_get_reducedMotion(_, _)
+RECURSIVE PreferenceManager_get_reducedTransparency(_, _)
+RECURSIVE PreferenceManager_get_reducedData(_, _)
+RECURSIVE PreferenceObject_get_override(_, _)
+RECURSIVE PreferenceObject_get_value(_, _)
+RECURSIVE PreferenceObject_get_validValues(_, _)
+RECURSIVE TastePut(_, _, _, _)
+RECURSIVE TasteClear(_, _)
+RECURSIVE PreferenceObject_clearOverride(_, _, _)
+RECURSIVE PreferenceObject_requestOverride(_, _, _)
 RECURSIVE Navigator_get_presentation(_, _)
 RECURSIVE Presentation_set_defaultRequest(_, _, _)
 RECURSIVE PresentationRequest_new(_, _, _)
@@ -7590,6 +7651,14 @@ RECURSIVE Clipboard_readText(_, _, _)
 RECURSIVE Clipboard_read(_, _, _)
 RECURSIVE ClipSelection(_, _)
 RECURSIVE ClipAct(_, _, _)
+RECURSIVE Window_get_crashReport(_, _)
+RECURSIVE CrashReportContext_initialize(_, _, _)
+RECURSIVE CrashReady(_, _)
+RECURSIVE CrashIsOpen(_, _)
+RECURSIVE CrashWithout(_, _)
+RECURSIVE CrashText(_)
+RECURSIVE CrashReportContext_set(_, _, _)
+RECURSIVE CrashReportContext_delete(_, _, _)
 RECURSIVE WebDispatch(_, _, _, _)
 RECURSIVE DeedBegun(_, _, _, _)
 RECURSIVE DeedAimed(_, _, _)
@@ -8089,6 +8158,22 @@ RECURSIVE InteractionContentfulPaint_get_interactionId(_, _)
 RECURSIVE PerformanceSoftNavigation_get_navigationType(_, _)
 RECURSIVE PerformanceSoftNavigation_get_interactionId(_, _)
 RECURSIVE PerformanceSoftNavigation_getLargestInteractionContentfulPaint(_, _, _)
+RECURSIVE FaceDetector_new(_, _, _)
+RECURSIVE BarcodeDetector_new(_, _, _)
+RECURSIVE TextDetector_new(_, _, _)
+RECURSIVE FaceDetector_detect(_, _, _)
+RECURSIVE BarcodeDetector_detect(_, _, _)
+RECURSIVE TextDetector_detect(_, _, _)
+RECURSIVE BarcodeDetector_getSupportedFormats(_, _, _)
+RECURSIVE TextDetector_availability(_, _, _)
+RECURSIVE TextDetector_create(_, _, _)
+RECURSIVE DetectIn(_, _)
+RECURSIVE Navigator_queryHandwritingRecognizer(_, _, _)
+RECURSIVE Navigator_createHandwritingRecognizer(_, _, _)
+RECURSIVE HandwritingStroke_new(_, _, _)
+RECURSIVE HandwritingStroke_addPoint(_, _, _)
+RECURSIVE HandwritingStroke_getPoints(_, _, _)
+RECURSIVE HandwritingStroke_clear(_, _, _)
 RECURSIVE MindLanguages(_, _)
 RECURSIVE MindTags(_, _, _)
 RECURSIVE MindCreate(_, _, _)
@@ -8163,6 +8248,10 @@ RECURSIVE PayIsShown(_, _)
 RECURSIVE PayLater(_, _, _, _)
 RECURSIVE PaymentRequest_show(_, _, _)
 RECURSIVE PayClose(_, _, _)
+RECURSIVE PayRefused(_, _, _)
+RECURSIVE PayAccepted(_, _, _, _)
+RECURSIVE PaymentResponse_complete(_, _, _)
+RECURSIVE PaymentResponse_retry(_, _, _)
 RECURSIVE PayAbort(_, _)
 RECURSIVE PayAborted(_, _)
 RECURSIVE PayFailed(_, _)
@@ -8296,6 +8385,7 @@ RECURSIVE CredSeen(_)
 RECURSIVE CredIsOpaque(_)
 RECURSIVE CredIsNear(_)
 RECURSIVE CredIsAllowed(_, _)
+RECURSIVE CredMayCreate(_, _)
 RECURSIVE Credential_isConditionalMediationAvailable(_, _, _)
 RECURSIVE Navigator_get_credentials(_, _)
 RECURSIVE CredFill(_, _, _, _, _)
@@ -8367,6 +8457,7 @@ RECURSIVE CborText(_)
 RECURSIVE CborBool(_)
 RECURSIVE CborMap(_)
 RECURSIVE AuthnPoint(_)
+RECURSIVE AuthnCose(_)
 RECURSIVE AuthnPlace(_)
 RECURSIVE AuthnHas(_, _)
 RECURSIVE AuthnDecoded(_)
@@ -8378,7 +8469,7 @@ RECURSIVE AuthnBytes(_)
 RECURSIVE AuthnFields(_)
 RECURSIVE AuthnShow(_, _, _)
 RECURSIVE AuthnParty(_, _)
-RECURSIVE AuthnClientData(_, _, _)
+RECURSIVE AuthnClientData(_, _, _, _)
 RECURSIVE AuthnIds(_, _)
 RECURSIVE AuthnWord(_, _, _, _)
 RECURSIVE AuthnVerification(_)
@@ -8391,6 +8482,7 @@ RECURSIVE AuthnTry(_, _, _)
 RECURSIVE AuthnObject(_, _, _, _)
 RECURSIVE AuthnEnd(_, _, _, _, _)
 RECURSIVE AuthnMade(_, _)
+RECURSIVE AuthnPlanToGet(_, _, _, _)
 RECURSIVE AuthnAskToGet(_, _)
 RECURSIVE AuthnGetWith(_, _, _)
 RECURSIVE AuthnGot(_, _)
@@ -8416,6 +8508,30 @@ RECURSIVE PublicKeyCredential_signalCurrentUserDetails(_, _, _)
 RECURSIVE AuthnSecret(_)
 RECURSIVE AuthnListed(_, _)
 RECURSIVE AuthnDrive(_, _, _, _, _)
+RECURSIVE SpcIsUrl(_)
+RECURSIVE SpcIsDomain(_)
+RECURSIVE SpcLocale(_, _)
+RECURSIVE SpcRead(_, _)
+RECURSIVE SpcIsPicture(_, _)
+RECURSIVE SpcBegin(_, _)
+RECURSIVE SpcHas(_, _, _)
+RECURSIVE SpcReady(_, _)
+RECURSIVE SpcGo(_, _)
+RECURSIVE SpcQuoted(_)
+RECURSIVE SpcObject(_)
+RECURSIVE SpcOf(_)
+RECURSIVE SpcPart(_)
+RECURSIVE SpcKeyPart(_)
+RECURSIVE SpcTold(_, _, _, _)
+RECURSIVE SpcNew(_, _)
+RECURSIVE SpcMade(_, _, _)
+RECURSIVE SpcBound(_, _, _)
+RECURSIVE SpcBind(_, _, _)
+RECURSIVE SpcIsFit(_)
+RECURSIVE SpcSigned(_, _)
+RECURSIVE SpcAccept(_, _, _)
+RECURSIVE PaymentRequest_securePaymentConfirmationAvailability(_, _, _)
+RECURSIVE PaymentRequest_getSecurePaymentConfirmationCapabilities(_, _, _)
 RECURSIVE ObsMake(_, _)
 RECURSIVE ObsKeep(_, _, _)
 RECURSIVE ObsCall(_, _, _, _)
@@ -9551,6 +9667,13 @@ RECURSIVE VectorPaint(_, _, _, _, _, _)
 RECURSIVE VectorGradient(_, _, _, _, _, _)
 RECURSIVE VectorServers(_, _, _)
 RECURSIVE VectorStops(_, _)
+RECURSIVE MeasurePen(_, _)
+RECURSIVE MeasureMake(_, _, _, _)
+RECURSIVE MeasureBaseline(_, _)
+RECURSIVE MeasureNothing(_)
+RECURSIVE MeasureText(_, _, _)
+RECURSIVE Document_measureText(_, _, _)
+RECURSIVE Document_measureElement(_, _, _)
 RECURSIVE ImageOf(_, _)
 RECURSIVE ImageIs(_, _)
 RECURSIVE ImageIsSvg(_, _)
@@ -10747,6 +10870,7 @@ RECURSIVE VttStamp(_)
 RECURSIVE VttIsShare(_)
 RECURSIVE VTTCue_set(_, _, _, _)
 RECURSIVE VTTCue_new(_, _, _)
+RECURSIVE DataCue_new(_, _, _)
 RECURSIVE VTTCue_getCueAsHTML(_, _, _)
 RECURSIVE VTTRegion_set(_, _, _, _)
 RECURSIVE VTTRegion_new(_, _, _)
@@ -12611,7 +12735,6 @@ DomInterfaces ==
      [name |-> "PannerNode", units |-> N("PannerNode"), tag |-> N("PannerNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PasswordCredential", units |-> N("PasswordCredential"), tag |-> N("PasswordCredential"), parent |-> "Credential", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "Path2D", units |-> N("Path2D"), tag |-> N("Path2D"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PaymentManager", units |-> N("PaymentManager"), tag |-> N("PaymentManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PaymentRequestUpdateEvent", units |-> N("PaymentRequestUpdateEvent"), tag |-> N("PaymentRequestUpdateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PaymentMethodChangeEvent", units |-> N("PaymentMethodChangeEvent"), tag |-> N("PaymentMethodChangeEvent"), parent |-> "PaymentRequestUpdateEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PaymentRequest", units |-> N("PaymentRequest"), tag |-> N("PaymentRequest"), parent |-> "EventTarget", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -19568,8 +19691,6 @@ DomRealmMembers ==
      WebM("WebPath2DPrototype", SV("roundRect"), "WebPath2D", "roundRect", 4, TRUE),
      WebM("WebPath2DPrototype", SV("arc"), "WebPath2D", "arc", 5, TRUE),
      WebM("WebPath2DPrototype", SV("ellipse"), "WebPath2D", "ellipse", 7, TRUE),
-     WebG("WebPaymentManagerPrototype", SV("userHint"), "WebPaymentManager", "get userHint", "set userHint", TRUE),
-     WebM("WebPaymentManagerPrototype", SV("enableDelegations"), "WebPaymentManager", "enableDelegations", 1, TRUE),
      WebM("WebPaymentRequestUpdateEventPrototype", SV("updateWith"), "WebPaymentRequestUpdateEvent", "updateWith", 1, TRUE),
      WebG("WebPaymentMethodChangeEventPrototype", SV("methodName"), "WebPaymentMethodChangeEvent", "get methodName", "", TRUE),
      WebG("WebPaymentMethodChangeEventPrototype", SV("methodDetails"), "WebPaymentMethodChangeEvent", "get methodDetails", "", TRUE),
@@ -24997,7 +25118,7 @@ DomRealmMembers ==
      WebM("Webconsole", SV("timeEnd"), "Webconsole", "timeEnd", 0, TRUE) >>
 WebRealmMembers == DomRealmMembers
 DomSecureNames ==
-  << <<"GlobalObject", {SV("Sensor"), SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioDecoder"), SV("AudioEncoder"), SV("AudioPlaybackStats"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("BarcodeDetector"), SV("BatteryManager"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("Cache"), SV("CacheStorage"), SV("CaptureController"), SV("Clipboard"), SV("ClipboardItem"), SV("ContactsManager"), SV("CookieChangeEvent"), SV("CookieStore"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CrossOriginStorageManager"), SV("CryptoKey"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("EyeDropper"), SV("FaceDetector"), SV("FederatedCredential"), SV("FileSystemHandle"), SV("FileSystemDirectoryHandle"), SV("FileSystemFileHandle"), SV("FileSystemWritableFileStream"), SV("GPU"), SV("GPUAdapter"), SV("GPUAdapterInfo"), SV("GPUBindGroup"), SV("GPUBindGroupLayout"), SV("GPUBuffer"), SV("GPUBufferUsage"), SV("GPUCanvasContext"), SV("GPUColorWrite"), SV("GPUCommandBuffer"), SV("GPUCommandEncoder"), SV("GPUCompilationInfo"), SV("GPUCompilationMessage"), SV("GPUComputePassEncoder"), SV("GPUComputePipeline"), SV("GPUDevice"), SV("GPUDeviceLostInfo"), SV("GPUError"), SV("GPUExternalTexture"), SV("GPUInternalError"), SV("GPUMapMode"), SV("GPUOutOfMemoryError"), SV("GPUPipelineError"), SV("GPUPipelineLayout"), SV("GPUQuerySet"), SV("GPUQueue"), SV("GPURenderBundle"), SV("GPURenderBundleEncoder"), SV("GPURenderPassEncoder"), SV("GPURenderPipeline"), SV("GPUSampler"), SV("GPUShaderModule"), SV("GPUShaderStage"), SV("GPUSupportedFeatures"), SV("GPUSupportedLimits"), SV("GPUTexture"), SV("GPUTextureUsage"), SV("GPUTextureView"), SV("GPUUncapturedErrorEvent"), SV("GPUValidationError"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GravitySensor"), SV("Gyroscope"), SV("HID"), SV("HIDConnectionEvent"), SV("HIDDevice"), SV("HIDInputReportEvent"), SV("HTMLModelElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDetector"), SV("ImageCapture"), SV("ImageDecoder"), SV("ImageTrack"), SV("ImageTrackList"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("Keyboard"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LinearAccelerationSensor"), SV("Lock"), SV("LockManager"), SV("MIDIAccess"), SV("MIDIConnectionEvent"), SV("MIDIPort"), SV("MIDIInput"), SV("MIDIInputMap"), SV("MIDIMessageEvent"), SV("MIDIOutput"), SV("MIDIOutputMap"), SV("ML"), SV("MLContext"), SV("MLGraph"), SV("MLGraphBuilder"), SV("MLOperand"), SV("MLTensor"), SV("Magnetometer"), SV("MediaDevices"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("ModelContext"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("OTPCredential"), SV("PasswordCredential"), SV("PaymentManager"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("PressureObserver"), SV("PressureRecord"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("PushSubscriptionOptions"), SV("RelativeOrientationSensor"), SV("Rewriter"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("SensorErrorEvent"), SV("Serial"), SV("SerialPort"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("StorageBucket"), SV("StorageBucketManager"), SV("StorageManager"), SV("SubtleCrypto"), SV("Summarizer"), SV("TextDetector"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Translator"), SV("USB"), SV("USBAlternateInterface"), SV("USBConfiguration"), SV("USBConnectionEvent"), SV("USBDevice"), SV("USBEndpoint"), SV("USBInTransferResult"), SV("USBInterface"), SV("USBIsochronousInTransferPacket"), SV("USBIsochronousInTransferResult"), SV("USBIsochronousOutTransferPacket"), SV("USBIsochronousOutTransferResult"), SV("USBOutTransferResult"), SV("UncalibratedMagnetometer"), SV("ValueEvent"), SV("VideoDecoder"), SV("VideoEncoder"), SV("VirtualKeyboard"), SV("WGSLLanguageFeatures"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WebTransport"), SV("WebTransportBidirectionalStream"), SV("WebTransportDatagramDuplexStream"), SV("WebTransportDatagramsWritable"), SV("WebTransportError"), SV("WebTransportReceiveStream"), SV("WebTransportSendGroup"), SV("WebTransportSendStream"), SV("WebTransportWriter"), SV("cookieStore"), SV("getDigitalGoodsService"), SV("documentPictureInPicture"), SV("fetchLater"), SV("showOpenFilePicker"), SV("showSaveFilePicker"), SV("showDirectoryPicker"), SV("queryLocalFonts"), SV("ondeviceorientation"), SV("ondeviceorientationabsolute"), SV("ondevicemotion"), SV("toolManager"), SV("getScreenDetails"), SV("minimize"), SV("maximize"), SV("restore"), SV("setResizable"), SV("onpointerrawupdate"), SV("caches"), SV("pushManager"), SV("Writer"), SV("XRAnchor"), SV("XRSpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUSubImage"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLLayer")}>>,
+  << <<"GlobalObject", {SV("Sensor"), SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioDecoder"), SV("AudioEncoder"), SV("AudioPlaybackStats"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("BarcodeDetector"), SV("BatteryManager"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("Cache"), SV("CacheStorage"), SV("CaptureController"), SV("Clipboard"), SV("ClipboardItem"), SV("ContactsManager"), SV("CookieChangeEvent"), SV("CookieStore"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CrossOriginStorageManager"), SV("CryptoKey"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("EyeDropper"), SV("FaceDetector"), SV("FederatedCredential"), SV("FileSystemHandle"), SV("FileSystemDirectoryHandle"), SV("FileSystemFileHandle"), SV("FileSystemWritableFileStream"), SV("GPU"), SV("GPUAdapter"), SV("GPUAdapterInfo"), SV("GPUBindGroup"), SV("GPUBindGroupLayout"), SV("GPUBuffer"), SV("GPUBufferUsage"), SV("GPUCanvasContext"), SV("GPUColorWrite"), SV("GPUCommandBuffer"), SV("GPUCommandEncoder"), SV("GPUCompilationInfo"), SV("GPUCompilationMessage"), SV("GPUComputePassEncoder"), SV("GPUComputePipeline"), SV("GPUDevice"), SV("GPUDeviceLostInfo"), SV("GPUError"), SV("GPUExternalTexture"), SV("GPUInternalError"), SV("GPUMapMode"), SV("GPUOutOfMemoryError"), SV("GPUPipelineError"), SV("GPUPipelineLayout"), SV("GPUQuerySet"), SV("GPUQueue"), SV("GPURenderBundle"), SV("GPURenderBundleEncoder"), SV("GPURenderPassEncoder"), SV("GPURenderPipeline"), SV("GPUSampler"), SV("GPUShaderModule"), SV("GPUShaderStage"), SV("GPUSupportedFeatures"), SV("GPUSupportedLimits"), SV("GPUTexture"), SV("GPUTextureUsage"), SV("GPUTextureView"), SV("GPUUncapturedErrorEvent"), SV("GPUValidationError"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GravitySensor"), SV("Gyroscope"), SV("HID"), SV("HIDConnectionEvent"), SV("HIDDevice"), SV("HIDInputReportEvent"), SV("HTMLModelElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDetector"), SV("ImageCapture"), SV("ImageDecoder"), SV("ImageTrack"), SV("ImageTrackList"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("Keyboard"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LinearAccelerationSensor"), SV("Lock"), SV("LockManager"), SV("MIDIAccess"), SV("MIDIConnectionEvent"), SV("MIDIPort"), SV("MIDIInput"), SV("MIDIInputMap"), SV("MIDIMessageEvent"), SV("MIDIOutput"), SV("MIDIOutputMap"), SV("ML"), SV("MLContext"), SV("MLGraph"), SV("MLGraphBuilder"), SV("MLOperand"), SV("MLTensor"), SV("Magnetometer"), SV("MediaDevices"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("ModelContext"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("OTPCredential"), SV("PasswordCredential"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("PressureObserver"), SV("PressureRecord"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("PushSubscriptionOptions"), SV("RelativeOrientationSensor"), SV("Rewriter"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("SensorErrorEvent"), SV("Serial"), SV("SerialPort"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("StorageBucket"), SV("StorageBucketManager"), SV("StorageManager"), SV("SubtleCrypto"), SV("Summarizer"), SV("TextDetector"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Translator"), SV("USB"), SV("USBAlternateInterface"), SV("USBConfiguration"), SV("USBConnectionEvent"), SV("USBDevice"), SV("USBEndpoint"), SV("USBInTransferResult"), SV("USBInterface"), SV("USBIsochronousInTransferPacket"), SV("USBIsochronousInTransferResult"), SV("USBIsochronousOutTransferPacket"), SV("USBIsochronousOutTransferResult"), SV("USBOutTransferResult"), SV("UncalibratedMagnetometer"), SV("ValueEvent"), SV("VideoDecoder"), SV("VideoEncoder"), SV("VirtualKeyboard"), SV("WGSLLanguageFeatures"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WebTransport"), SV("WebTransportBidirectionalStream"), SV("WebTransportDatagramDuplexStream"), SV("WebTransportDatagramsWritable"), SV("WebTransportError"), SV("WebTransportReceiveStream"), SV("WebTransportSendGroup"), SV("WebTransportSendStream"), SV("WebTransportWriter"), SV("cookieStore"), SV("getDigitalGoodsService"), SV("documentPictureInPicture"), SV("fetchLater"), SV("showOpenFilePicker"), SV("showSaveFilePicker"), SV("showDirectoryPicker"), SV("queryLocalFonts"), SV("ondeviceorientation"), SV("ondeviceorientationabsolute"), SV("ondevicemotion"), SV("toolManager"), SV("getScreenDetails"), SV("minimize"), SV("maximize"), SV("restore"), SV("setResizable"), SV("onpointerrawupdate"), SV("caches"), SV("pushManager"), SV("Writer"), SV("XRAnchor"), SV("XRSpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUSubImage"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLLayer")}>>,
      <<"WebAttributionPrototype", {SV("saveImpression"), SV("measureConversion")}>>,
      <<"WebBaseAudioContextPrototype", {SV("audioWorklet")}>>,
      <<"WebAudioContextPrototype", {SV("sinkId"), SV("setSinkId")}>>,
@@ -26956,1392 +27077,1389 @@ DomIntrinsicIndex ==
    WebPath2D |-> 1926,
    WebPath2DPrototype |-> 1927,
    WebOwnPath2D |-> 1928,
-   WebPaymentManager |-> 1929,
-   WebPaymentManagerPrototype |-> 1930,
-   WebOwnPaymentManager |-> 1931,
-   WebPaymentRequestUpdateEvent |-> 1932,
-   WebPaymentRequestUpdateEventPrototype |-> 1933,
-   WebOwnPaymentRequestUpdateEvent |-> 1934,
-   WebPaymentMethodChangeEvent |-> 1935,
-   WebPaymentMethodChangeEventPrototype |-> 1936,
-   WebOwnPaymentMethodChangeEvent |-> 1937,
-   WebPaymentRequest |-> 1938,
-   WebPaymentRequestPrototype |-> 1939,
-   WebOwnPaymentRequest |-> 1940,
-   WebPaymentResponse |-> 1941,
-   WebPaymentResponsePrototype |-> 1942,
-   WebOwnPaymentResponse |-> 1943,
-   WebPerformance |-> 1944,
-   WebPerformancePrototype |-> 1945,
-   WebOwnPerformance |-> 1946,
-   WebPerformanceContainerTiming |-> 1947,
-   WebPerformanceContainerTimingPrototype |-> 1948,
-   WebOwnPerformanceContainerTiming |-> 1949,
-   WebPerformanceElementTiming |-> 1950,
-   WebPerformanceElementTimingPrototype |-> 1951,
-   WebOwnPerformanceElementTiming |-> 1952,
-   WebPerformanceEventTiming |-> 1953,
-   WebPerformanceEventTimingPrototype |-> 1954,
-   WebOwnPerformanceEventTiming |-> 1955,
-   WebPerformanceLongAnimationFrameTiming |-> 1956,
-   WebPerformanceLongAnimationFrameTimingPrototype |-> 1957,
-   WebOwnPerformanceLongAnimationFrameTiming |-> 1958,
-   WebPerformanceLongTaskTiming |-> 1959,
-   WebPerformanceLongTaskTimingPrototype |-> 1960,
-   WebOwnPerformanceLongTaskTiming |-> 1961,
-   WebPerformanceMark |-> 1962,
-   WebPerformanceMarkPrototype |-> 1963,
-   WebOwnPerformanceMark |-> 1964,
-   WebPerformanceMeasure |-> 1965,
-   WebPerformanceMeasurePrototype |-> 1966,
-   WebOwnPerformanceMeasure |-> 1967,
-   WebPerformanceNavigation |-> 1968,
-   WebPerformanceNavigationPrototype |-> 1969,
-   WebOwnPerformanceNavigation |-> 1970,
-   WebPerformanceResourceTiming |-> 1971,
-   WebPerformanceResourceTimingPrototype |-> 1972,
-   WebOwnPerformanceResourceTiming |-> 1973,
-   WebPerformanceNavigationTiming |-> 1974,
-   WebPerformanceNavigationTimingPrototype |-> 1975,
-   WebOwnPerformanceNavigationTiming |-> 1976,
-   WebPerformanceObserver |-> 1977,
-   WebPerformanceObserverPrototype |-> 1978,
-   WebOwnPerformanceObserver |-> 1979,
-   WebPerformanceObserverEntryList |-> 1980,
-   WebPerformanceObserverEntryListPrototype |-> 1981,
-   WebOwnPerformanceObserverEntryList |-> 1982,
-   WebPerformancePaintTiming |-> 1983,
-   WebPerformancePaintTimingPrototype |-> 1984,
-   WebOwnPerformancePaintTiming |-> 1985,
-   WebPerformanceScriptTiming |-> 1986,
-   WebPerformanceScriptTimingPrototype |-> 1987,
-   WebOwnPerformanceScriptTiming |-> 1988,
-   WebPerformanceServerTiming |-> 1989,
-   WebPerformanceServerTimingPrototype |-> 1990,
-   WebOwnPerformanceServerTiming |-> 1991,
-   WebPerformanceSoftNavigation |-> 1992,
-   WebPerformanceSoftNavigationPrototype |-> 1993,
-   WebOwnPerformanceSoftNavigation |-> 1994,
-   WebPerformanceTiming |-> 1995,
-   WebPerformanceTimingPrototype |-> 1996,
-   WebOwnPerformanceTiming |-> 1997,
-   WebPerformanceTimingConfidence |-> 1998,
-   WebPerformanceTimingConfidencePrototype |-> 1999,
-   WebOwnPerformanceTimingConfidence |-> 2000,
-   WebPeriodicWave |-> 2001,
-   WebPeriodicWavePrototype |-> 2002,
-   WebOwnPeriodicWave |-> 2003,
-   WebPermissions |-> 2004,
-   WebPermissionsPrototype |-> 2005,
-   WebOwnPermissions |-> 2006,
-   WebPermissionsPolicy |-> 2007,
-   WebPermissionsPolicyPrototype |-> 2008,
-   WebOwnPermissionsPolicy |-> 2009,
-   WebPictureInPictureEvent |-> 2010,
-   WebPictureInPictureEventPrototype |-> 2011,
-   WebOwnPictureInPictureEvent |-> 2012,
-   WebPictureInPictureWindow |-> 2013,
-   WebPictureInPictureWindowPrototype |-> 2014,
-   WebOwnPictureInPictureWindow |-> 2015,
-   WebPlugin |-> 2016,
-   WebPluginPrototype |-> 2017,
-   WebOwnPlugin |-> 2018,
-   WebPluginArray |-> 2019,
-   WebPluginArrayPrototype |-> 2020,
-   WebOwnPluginArray |-> 2021,
-   WebPointerEvent |-> 2022,
-   WebPointerEventPrototype |-> 2023,
-   WebOwnPointerEvent |-> 2024,
-   WebPointerTimeline |-> 2025,
-   WebPointerTimelinePrototype |-> 2026,
-   WebOwnPointerTimeline |-> 2027,
-   WebPopStateEvent |-> 2028,
-   WebPopStateEventPrototype |-> 2029,
-   WebOwnPopStateEvent |-> 2030,
-   WebPortalActivateEvent |-> 2031,
-   WebPortalActivateEventPrototype |-> 2032,
-   WebOwnPortalActivateEvent |-> 2033,
-   WebPortalHost |-> 2034,
-   WebPortalHostPrototype |-> 2035,
-   WebOwnPortalHost |-> 2036,
-   WebPreferenceManager |-> 2037,
-   WebPreferenceManagerPrototype |-> 2038,
-   WebOwnPreferenceManager |-> 2039,
-   WebPreferenceObject |-> 2040,
-   WebPreferenceObjectPrototype |-> 2041,
-   WebOwnPreferenceObject |-> 2042,
-   WebPresentation |-> 2043,
-   WebPresentationPrototype |-> 2044,
-   WebOwnPresentation |-> 2045,
-   WebPresentationAvailability |-> 2046,
-   WebPresentationAvailabilityPrototype |-> 2047,
-   WebOwnPresentationAvailability |-> 2048,
-   WebPresentationConnection |-> 2049,
-   WebPresentationConnectionPrototype |-> 2050,
-   WebOwnPresentationConnection |-> 2051,
-   WebPresentationConnectionAvailableEvent |-> 2052,
-   WebPresentationConnectionAvailableEventPrototype |-> 2053,
-   WebOwnPresentationConnectionAvailableEvent |-> 2054,
-   WebPresentationConnectionCloseEvent |-> 2055,
-   WebPresentationConnectionCloseEventPrototype |-> 2056,
-   WebOwnPresentationConnectionCloseEvent |-> 2057,
-   WebPresentationConnectionList |-> 2058,
-   WebPresentationConnectionListPrototype |-> 2059,
-   WebOwnPresentationConnectionList |-> 2060,
-   WebPresentationReceiver |-> 2061,
-   WebPresentationReceiverPrototype |-> 2062,
-   WebOwnPresentationReceiver |-> 2063,
-   WebPresentationRequest |-> 2064,
-   WebPresentationRequestPrototype |-> 2065,
-   WebOwnPresentationRequest |-> 2066,
-   WebPressureObserver |-> 2067,
-   WebPressureObserverPrototype |-> 2068,
-   WebOwnPressureObserver |-> 2069,
-   WebPressureRecord |-> 2070,
-   WebPressureRecordPrototype |-> 2071,
-   WebOwnPressureRecord |-> 2072,
-   WebProcessingInstruction |-> 2073,
-   WebProcessingInstructionPrototype |-> 2074,
-   WebOwnProcessingInstruction |-> 2075,
-   WebProfiler |-> 2076,
-   WebProfilerPrototype |-> 2077,
-   WebOwnProfiler |-> 2078,
-   WebProgressEvent |-> 2079,
-   WebProgressEventPrototype |-> 2080,
-   WebOwnProgressEvent |-> 2081,
-   WebPromiseRejectionEvent |-> 2082,
-   WebPromiseRejectionEventPrototype |-> 2083,
-   WebOwnPromiseRejectionEvent |-> 2084,
-   WebProofreader |-> 2085,
-   WebProofreaderPrototype |-> 2086,
-   WebOwnProofreader |-> 2087,
-   WebProximitySensor |-> 2088,
-   WebProximitySensorPrototype |-> 2089,
-   WebOwnProximitySensor |-> 2090,
-   WebPublicKeyCredential |-> 2091,
-   WebPublicKeyCredentialPrototype |-> 2092,
-   WebOwnPublicKeyCredential |-> 2093,
-   WebPushSubscriptionOptions |-> 2094,
-   WebPushSubscriptionOptionsPrototype |-> 2095,
-   WebOwnPushSubscriptionOptions |-> 2096,
-   WebQuotaExceededError |-> 2097,
-   WebQuotaExceededErrorPrototype |-> 2098,
-   WebOwnQuotaExceededError |-> 2099,
-   WebRTCCertificate |-> 2100,
-   WebRTCCertificatePrototype |-> 2101,
-   WebOwnRTCCertificate |-> 2102,
-   WebRTCDTMFSender |-> 2103,
-   WebRTCDTMFSenderPrototype |-> 2104,
-   WebOwnRTCDTMFSender |-> 2105,
-   WebRTCDTMFToneChangeEvent |-> 2106,
-   WebRTCDTMFToneChangeEventPrototype |-> 2107,
-   WebOwnRTCDTMFToneChangeEvent |-> 2108,
-   WebRTCDataChannel |-> 2109,
-   WebRTCDataChannelPrototype |-> 2110,
-   WebOwnRTCDataChannel |-> 2111,
-   WebRTCDataChannelEvent |-> 2112,
-   WebRTCDataChannelEventPrototype |-> 2113,
-   WebOwnRTCDataChannelEvent |-> 2114,
-   WebRTCDtlsTransport |-> 2115,
-   WebRTCDtlsTransportPrototype |-> 2116,
-   WebOwnRTCDtlsTransport |-> 2117,
-   WebRTCEncodedAudioFrame |-> 2118,
-   WebRTCEncodedAudioFramePrototype |-> 2119,
-   WebOwnRTCEncodedAudioFrame |-> 2120,
-   WebRTCEncodedVideoFrame |-> 2121,
-   WebRTCEncodedVideoFramePrototype |-> 2122,
-   WebOwnRTCEncodedVideoFrame |-> 2123,
-   WebRTCError |-> 2124,
-   WebRTCErrorPrototype |-> 2125,
-   WebOwnRTCError |-> 2126,
-   WebRTCErrorEvent |-> 2127,
-   WebRTCErrorEventPrototype |-> 2128,
-   WebOwnRTCErrorEvent |-> 2129,
-   WebRTCIceCandidate |-> 2130,
-   WebRTCIceCandidatePrototype |-> 2131,
-   WebOwnRTCIceCandidate |-> 2132,
-   WebRTCIceCandidatePair |-> 2133,
-   WebRTCIceCandidatePairPrototype |-> 2134,
-   WebOwnRTCIceCandidatePair |-> 2135,
-   WebRTCIceCandidatePairEvent |-> 2136,
-   WebRTCIceCandidatePairEventPrototype |-> 2137,
-   WebOwnRTCIceCandidatePairEvent |-> 2138,
-   WebRTCIceTransport |-> 2139,
-   WebRTCIceTransportPrototype |-> 2140,
-   WebOwnRTCIceTransport |-> 2141,
-   WebRTCIdentityAssertion |-> 2142,
-   WebRTCIdentityAssertionPrototype |-> 2143,
-   WebOwnRTCIdentityAssertion |-> 2144,
-   WebRTCPeerConnection |-> 2145,
-   WebRTCPeerConnectionPrototype |-> 2146,
-   WebOwnRTCPeerConnection |-> 2147,
-   WebRTCPeerConnectionIceErrorEvent |-> 2148,
-   WebRTCPeerConnectionIceErrorEventPrototype |-> 2149,
-   WebOwnRTCPeerConnectionIceErrorEvent |-> 2150,
-   WebRTCPeerConnectionIceEvent |-> 2151,
-   WebRTCPeerConnectionIceEventPrototype |-> 2152,
-   WebOwnRTCPeerConnectionIceEvent |-> 2153,
-   WebRTCRtpReceiver |-> 2154,
-   WebRTCRtpReceiverPrototype |-> 2155,
-   WebOwnRTCRtpReceiver |-> 2156,
-   WebRTCRtpSFrameDecryptor |-> 2157,
-   WebRTCRtpSFrameDecryptorPrototype |-> 2158,
-   WebOwnRTCRtpSFrameDecryptor |-> 2159,
-   WebRTCRtpSFrameEncryptor |-> 2160,
-   WebRTCRtpSFrameEncryptorPrototype |-> 2161,
-   WebOwnRTCRtpSFrameEncryptor |-> 2162,
-   WebRTCRtpScriptTransform |-> 2163,
-   WebRTCRtpScriptTransformPrototype |-> 2164,
-   WebOwnRTCRtpScriptTransform |-> 2165,
-   WebRTCRtpSender |-> 2166,
-   WebRTCRtpSenderPrototype |-> 2167,
-   WebOwnRTCRtpSender |-> 2168,
-   WebRTCRtpTransceiver |-> 2169,
-   WebRTCRtpTransceiverPrototype |-> 2170,
-   WebOwnRTCRtpTransceiver |-> 2171,
-   WebRTCSctpTransport |-> 2172,
-   WebRTCSctpTransportPrototype |-> 2173,
-   WebOwnRTCSctpTransport |-> 2174,
-   WebRTCSessionDescription |-> 2175,
-   WebRTCSessionDescriptionPrototype |-> 2176,
-   WebOwnRTCSessionDescription |-> 2177,
-   WebRTCStatsReport |-> 2178,
-   WebRTCStatsReportPrototype |-> 2179,
-   WebOwnRTCStatsReport |-> 2180,
-   WebRTCTrackEvent |-> 2181,
-   WebRTCTrackEventPrototype |-> 2182,
-   WebOwnRTCTrackEvent |-> 2183,
-   WebRadioNodeList |-> 2184,
-   WebRadioNodeListPrototype |-> 2185,
-   WebOwnRadioNodeList |-> 2186,
-   WebRange |-> 2187,
-   WebRangePrototype |-> 2188,
-   WebOwnRange |-> 2189,
-   WebReadableByteStreamController |-> 2190,
-   WebReadableByteStreamControllerPrototype |-> 2191,
-   WebOwnReadableByteStreamController |-> 2192,
-   WebReadableStream |-> 2193,
-   WebReadableStreamPrototype |-> 2194,
-   WebOwnReadableStream |-> 2195,
-   WebReadableStreamBYOBReader |-> 2196,
-   WebReadableStreamBYOBReaderPrototype |-> 2197,
-   WebOwnReadableStreamBYOBReader |-> 2198,
-   WebReadableStreamBYOBRequest |-> 2199,
-   WebReadableStreamBYOBRequestPrototype |-> 2200,
-   WebOwnReadableStreamBYOBRequest |-> 2201,
-   WebReadableStreamDefaultController |-> 2202,
-   WebReadableStreamDefaultControllerPrototype |-> 2203,
-   WebOwnReadableStreamDefaultController |-> 2204,
-   WebReadableStreamDefaultReader |-> 2205,
-   WebReadableStreamDefaultReaderPrototype |-> 2206,
-   WebOwnReadableStreamDefaultReader |-> 2207,
-   WebRelativeOrientationSensor |-> 2208,
-   WebRelativeOrientationSensorPrototype |-> 2209,
-   WebOwnRelativeOrientationSensor |-> 2210,
-   WebRemotePlayback |-> 2211,
-   WebRemotePlaybackPrototype |-> 2212,
-   WebOwnRemotePlayback |-> 2213,
-   WebReportingObserver |-> 2214,
-   WebReportingObserverPrototype |-> 2215,
-   WebOwnReportingObserver |-> 2216,
-   WebRequest |-> 2217,
-   WebRequestPrototype |-> 2218,
-   WebOwnRequest |-> 2219,
-   WebResizeObserver |-> 2220,
-   WebResizeObserverPrototype |-> 2221,
-   WebOwnResizeObserver |-> 2222,
-   WebResizeObserverEntry |-> 2223,
-   WebResizeObserverEntryPrototype |-> 2224,
-   WebOwnResizeObserverEntry |-> 2225,
-   WebResizeObserverSize |-> 2226,
-   WebResizeObserverSizePrototype |-> 2227,
-   WebOwnResizeObserverSize |-> 2228,
-   WebResponse |-> 2229,
-   WebResponsePrototype |-> 2230,
-   WebOwnResponse |-> 2231,
-   WebRestrictionTarget |-> 2232,
-   WebRestrictionTargetPrototype |-> 2233,
-   WebOwnRestrictionTarget |-> 2234,
-   WebRewriter |-> 2235,
-   WebRewriterPrototype |-> 2236,
-   WebOwnRewriter |-> 2237,
-   WebSFrameDecryptorStream |-> 2238,
-   WebSFrameDecryptorStreamPrototype |-> 2239,
-   WebOwnSFrameDecryptorStream |-> 2240,
-   WebSFrameEncryptorStream |-> 2241,
-   WebSFrameEncryptorStreamPrototype |-> 2242,
-   WebOwnSFrameEncryptorStream |-> 2243,
-   WebSFrameTransformErrorEvent |-> 2244,
-   WebSFrameTransformErrorEventPrototype |-> 2245,
-   WebOwnSFrameTransformErrorEvent |-> 2246,
-   WebSVGElement |-> 2247,
-   WebSVGElementPrototype |-> 2248,
-   WebOwnSVGElement |-> 2249,
-   WebSVGGraphicsElement |-> 2250,
-   WebSVGGraphicsElementPrototype |-> 2251,
-   WebOwnSVGGraphicsElement |-> 2252,
-   WebSVGAElement |-> 2253,
-   WebSVGAElementPrototype |-> 2254,
-   WebOwnSVGAElement |-> 2255,
-   WebSVGAngle |-> 2256,
-   WebSVGAnglePrototype |-> 2257,
-   WebOwnSVGAngle |-> 2258,
-   WebSVGAnimationElement |-> 2259,
-   WebSVGAnimationElementPrototype |-> 2260,
-   WebOwnSVGAnimationElement |-> 2261,
-   WebSVGAnimateElement |-> 2262,
-   WebSVGAnimateElementPrototype |-> 2263,
-   WebOwnSVGAnimateElement |-> 2264,
-   WebSVGAnimateMotionElement |-> 2265,
-   WebSVGAnimateMotionElementPrototype |-> 2266,
-   WebOwnSVGAnimateMotionElement |-> 2267,
-   WebSVGAnimateTransformElement |-> 2268,
-   WebSVGAnimateTransformElementPrototype |-> 2269,
-   WebOwnSVGAnimateTransformElement |-> 2270,
-   WebSVGAnimatedAngle |-> 2271,
-   WebSVGAnimatedAnglePrototype |-> 2272,
-   WebOwnSVGAnimatedAngle |-> 2273,
-   WebSVGAnimatedBoolean |-> 2274,
-   WebSVGAnimatedBooleanPrototype |-> 2275,
-   WebOwnSVGAnimatedBoolean |-> 2276,
-   WebSVGAnimatedEnumeration |-> 2277,
-   WebSVGAnimatedEnumerationPrototype |-> 2278,
-   WebOwnSVGAnimatedEnumeration |-> 2279,
-   WebSVGAnimatedInteger |-> 2280,
-   WebSVGAnimatedIntegerPrototype |-> 2281,
-   WebOwnSVGAnimatedInteger |-> 2282,
-   WebSVGAnimatedLength |-> 2283,
-   WebSVGAnimatedLengthPrototype |-> 2284,
-   WebOwnSVGAnimatedLength |-> 2285,
-   WebSVGAnimatedLengthList |-> 2286,
-   WebSVGAnimatedLengthListPrototype |-> 2287,
-   WebOwnSVGAnimatedLengthList |-> 2288,
-   WebSVGAnimatedNumber |-> 2289,
-   WebSVGAnimatedNumberPrototype |-> 2290,
-   WebOwnSVGAnimatedNumber |-> 2291,
-   WebSVGAnimatedNumberList |-> 2292,
-   WebSVGAnimatedNumberListPrototype |-> 2293,
-   WebOwnSVGAnimatedNumberList |-> 2294,
-   WebSVGAnimatedPreserveAspectRatio |-> 2295,
-   WebSVGAnimatedPreserveAspectRatioPrototype |-> 2296,
-   WebOwnSVGAnimatedPreserveAspectRatio |-> 2297,
-   WebSVGAnimatedRect |-> 2298,
-   WebSVGAnimatedRectPrototype |-> 2299,
-   WebOwnSVGAnimatedRect |-> 2300,
-   WebSVGAnimatedString |-> 2301,
-   WebSVGAnimatedStringPrototype |-> 2302,
-   WebOwnSVGAnimatedString |-> 2303,
-   WebSVGAnimatedTransformList |-> 2304,
-   WebSVGAnimatedTransformListPrototype |-> 2305,
-   WebOwnSVGAnimatedTransformList |-> 2306,
-   WebSVGGeometryElement |-> 2307,
-   WebSVGGeometryElementPrototype |-> 2308,
-   WebOwnSVGGeometryElement |-> 2309,
-   WebSVGCircleElement |-> 2310,
-   WebSVGCircleElementPrototype |-> 2311,
-   WebOwnSVGCircleElement |-> 2312,
-   WebSVGClipPathElement |-> 2313,
-   WebSVGClipPathElementPrototype |-> 2314,
-   WebOwnSVGClipPathElement |-> 2315,
-   WebSVGComponentTransferFunctionElement |-> 2316,
-   WebSVGComponentTransferFunctionElementPrototype |-> 2317,
-   WebOwnSVGComponentTransferFunctionElement |-> 2318,
-   WebSVGDefsElement |-> 2319,
-   WebSVGDefsElementPrototype |-> 2320,
-   WebOwnSVGDefsElement |-> 2321,
-   WebSVGDescElement |-> 2322,
-   WebSVGDescElementPrototype |-> 2323,
-   WebOwnSVGDescElement |-> 2324,
-   WebSVGEllipseElement |-> 2325,
-   WebSVGEllipseElementPrototype |-> 2326,
-   WebOwnSVGEllipseElement |-> 2327,
-   WebSVGFEBlendElement |-> 2328,
-   WebSVGFEBlendElementPrototype |-> 2329,
-   WebOwnSVGFEBlendElement |-> 2330,
-   WebSVGFEColorMatrixElement |-> 2331,
-   WebSVGFEColorMatrixElementPrototype |-> 2332,
-   WebOwnSVGFEColorMatrixElement |-> 2333,
-   WebSVGFEComponentTransferElement |-> 2334,
-   WebSVGFEComponentTransferElementPrototype |-> 2335,
-   WebOwnSVGFEComponentTransferElement |-> 2336,
-   WebSVGFECompositeElement |-> 2337,
-   WebSVGFECompositeElementPrototype |-> 2338,
-   WebOwnSVGFECompositeElement |-> 2339,
-   WebSVGFEConvolveMatrixElement |-> 2340,
-   WebSVGFEConvolveMatrixElementPrototype |-> 2341,
-   WebOwnSVGFEConvolveMatrixElement |-> 2342,
-   WebSVGFEDiffuseLightingElement |-> 2343,
-   WebSVGFEDiffuseLightingElementPrototype |-> 2344,
-   WebOwnSVGFEDiffuseLightingElement |-> 2345,
-   WebSVGFEDisplacementMapElement |-> 2346,
-   WebSVGFEDisplacementMapElementPrototype |-> 2347,
-   WebOwnSVGFEDisplacementMapElement |-> 2348,
-   WebSVGFEDistantLightElement |-> 2349,
-   WebSVGFEDistantLightElementPrototype |-> 2350,
-   WebOwnSVGFEDistantLightElement |-> 2351,
-   WebSVGFEDropShadowElement |-> 2352,
-   WebSVGFEDropShadowElementPrototype |-> 2353,
-   WebOwnSVGFEDropShadowElement |-> 2354,
-   WebSVGFEFloodElement |-> 2355,
-   WebSVGFEFloodElementPrototype |-> 2356,
-   WebOwnSVGFEFloodElement |-> 2357,
-   WebSVGFEFuncAElement |-> 2358,
-   WebSVGFEFuncAElementPrototype |-> 2359,
-   WebOwnSVGFEFuncAElement |-> 2360,
-   WebSVGFEFuncBElement |-> 2361,
-   WebSVGFEFuncBElementPrototype |-> 2362,
-   WebOwnSVGFEFuncBElement |-> 2363,
-   WebSVGFEFuncGElement |-> 2364,
-   WebSVGFEFuncGElementPrototype |-> 2365,
-   WebOwnSVGFEFuncGElement |-> 2366,
-   WebSVGFEFuncRElement |-> 2367,
-   WebSVGFEFuncRElementPrototype |-> 2368,
-   WebOwnSVGFEFuncRElement |-> 2369,
-   WebSVGFEGaussianBlurElement |-> 2370,
-   WebSVGFEGaussianBlurElementPrototype |-> 2371,
-   WebOwnSVGFEGaussianBlurElement |-> 2372,
-   WebSVGFEImageElement |-> 2373,
-   WebSVGFEImageElementPrototype |-> 2374,
-   WebOwnSVGFEImageElement |-> 2375,
-   WebSVGFEMergeElement |-> 2376,
-   WebSVGFEMergeElementPrototype |-> 2377,
-   WebOwnSVGFEMergeElement |-> 2378,
-   WebSVGFEMergeNodeElement |-> 2379,
-   WebSVGFEMergeNodeElementPrototype |-> 2380,
-   WebOwnSVGFEMergeNodeElement |-> 2381,
-   WebSVGFEMorphologyElement |-> 2382,
-   WebSVGFEMorphologyElementPrototype |-> 2383,
-   WebOwnSVGFEMorphologyElement |-> 2384,
-   WebSVGFEOffsetElement |-> 2385,
-   WebSVGFEOffsetElementPrototype |-> 2386,
-   WebOwnSVGFEOffsetElement |-> 2387,
-   WebSVGFEPointLightElement |-> 2388,
-   WebSVGFEPointLightElementPrototype |-> 2389,
-   WebOwnSVGFEPointLightElement |-> 2390,
-   WebSVGFESpecularLightingElement |-> 2391,
-   WebSVGFESpecularLightingElementPrototype |-> 2392,
-   WebOwnSVGFESpecularLightingElement |-> 2393,
-   WebSVGFESpotLightElement |-> 2394,
-   WebSVGFESpotLightElementPrototype |-> 2395,
-   WebOwnSVGFESpotLightElement |-> 2396,
-   WebSVGFETileElement |-> 2397,
-   WebSVGFETileElementPrototype |-> 2398,
-   WebOwnSVGFETileElement |-> 2399,
-   WebSVGFETurbulenceElement |-> 2400,
-   WebSVGFETurbulenceElementPrototype |-> 2401,
-   WebOwnSVGFETurbulenceElement |-> 2402,
-   WebSVGFilterElement |-> 2403,
-   WebSVGFilterElementPrototype |-> 2404,
-   WebOwnSVGFilterElement |-> 2405,
-   WebSVGForeignObjectElement |-> 2406,
-   WebSVGForeignObjectElementPrototype |-> 2407,
-   WebOwnSVGForeignObjectElement |-> 2408,
-   WebSVGGElement |-> 2409,
-   WebSVGGElementPrototype |-> 2410,
-   WebOwnSVGGElement |-> 2411,
-   WebSVGGradientElement |-> 2412,
-   WebSVGGradientElementPrototype |-> 2413,
-   WebOwnSVGGradientElement |-> 2414,
-   WebSVGImageElement |-> 2415,
-   WebSVGImageElementPrototype |-> 2416,
-   WebOwnSVGImageElement |-> 2417,
-   WebSVGLength |-> 2418,
-   WebSVGLengthPrototype |-> 2419,
-   WebOwnSVGLength |-> 2420,
-   WebSVGLengthList |-> 2421,
-   WebSVGLengthListPrototype |-> 2422,
-   WebOwnSVGLengthList |-> 2423,
-   WebSVGLineElement |-> 2424,
-   WebSVGLineElementPrototype |-> 2425,
-   WebOwnSVGLineElement |-> 2426,
-   WebSVGLinearGradientElement |-> 2427,
-   WebSVGLinearGradientElementPrototype |-> 2428,
-   WebOwnSVGLinearGradientElement |-> 2429,
-   WebSVGMPathElement |-> 2430,
-   WebSVGMPathElementPrototype |-> 2431,
-   WebOwnSVGMPathElement |-> 2432,
-   WebSVGMarkerElement |-> 2433,
-   WebSVGMarkerElementPrototype |-> 2434,
-   WebOwnSVGMarkerElement |-> 2435,
-   WebSVGMaskElement |-> 2436,
-   WebSVGMaskElementPrototype |-> 2437,
-   WebOwnSVGMaskElement |-> 2438,
-   WebSVGMetadataElement |-> 2439,
-   WebSVGMetadataElementPrototype |-> 2440,
-   WebOwnSVGMetadataElement |-> 2441,
-   WebSVGNumber |-> 2442,
-   WebSVGNumberPrototype |-> 2443,
-   WebOwnSVGNumber |-> 2444,
-   WebSVGNumberList |-> 2445,
-   WebSVGNumberListPrototype |-> 2446,
-   WebOwnSVGNumberList |-> 2447,
-   WebSVGPathElement |-> 2448,
-   WebSVGPathElementPrototype |-> 2449,
-   WebOwnSVGPathElement |-> 2450,
-   WebSVGPathSegment |-> 2451,
-   WebSVGPathSegmentPrototype |-> 2452,
-   WebOwnSVGPathSegment |-> 2453,
-   WebSVGPatternElement |-> 2454,
-   WebSVGPatternElementPrototype |-> 2455,
-   WebOwnSVGPatternElement |-> 2456,
-   WebSVGPointList |-> 2457,
-   WebSVGPointListPrototype |-> 2458,
-   WebOwnSVGPointList |-> 2459,
-   WebSVGPolygonElement |-> 2460,
-   WebSVGPolygonElementPrototype |-> 2461,
-   WebOwnSVGPolygonElement |-> 2462,
-   WebSVGPolylineElement |-> 2463,
-   WebSVGPolylineElementPrototype |-> 2464,
-   WebOwnSVGPolylineElement |-> 2465,
-   WebSVGPreserveAspectRatio |-> 2466,
-   WebSVGPreserveAspectRatioPrototype |-> 2467,
-   WebOwnSVGPreserveAspectRatio |-> 2468,
-   WebSVGRadialGradientElement |-> 2469,
-   WebSVGRadialGradientElementPrototype |-> 2470,
-   WebOwnSVGRadialGradientElement |-> 2471,
-   WebSVGRectElement |-> 2472,
-   WebSVGRectElementPrototype |-> 2473,
-   WebOwnSVGRectElement |-> 2474,
-   WebSVGSVGElement |-> 2475,
-   WebSVGSVGElementPrototype |-> 2476,
-   WebOwnSVGSVGElement |-> 2477,
-   WebSVGScriptElement |-> 2478,
-   WebSVGScriptElementPrototype |-> 2479,
-   WebOwnSVGScriptElement |-> 2480,
-   WebSVGSetElement |-> 2481,
-   WebSVGSetElementPrototype |-> 2482,
-   WebOwnSVGSetElement |-> 2483,
-   WebSVGStopElement |-> 2484,
-   WebSVGStopElementPrototype |-> 2485,
-   WebOwnSVGStopElement |-> 2486,
-   WebSVGStringList |-> 2487,
-   WebSVGStringListPrototype |-> 2488,
-   WebOwnSVGStringList |-> 2489,
-   WebSVGStyleElement |-> 2490,
-   WebSVGStyleElementPrototype |-> 2491,
-   WebOwnSVGStyleElement |-> 2492,
-   WebSVGSwitchElement |-> 2493,
-   WebSVGSwitchElementPrototype |-> 2494,
-   WebOwnSVGSwitchElement |-> 2495,
-   WebSVGSymbolElement |-> 2496,
-   WebSVGSymbolElementPrototype |-> 2497,
-   WebOwnSVGSymbolElement |-> 2498,
-   WebSVGTextContentElement |-> 2499,
-   WebSVGTextContentElementPrototype |-> 2500,
-   WebOwnSVGTextContentElement |-> 2501,
-   WebSVGTextPositioningElement |-> 2502,
-   WebSVGTextPositioningElementPrototype |-> 2503,
-   WebOwnSVGTextPositioningElement |-> 2504,
-   WebSVGTSpanElement |-> 2505,
-   WebSVGTSpanElementPrototype |-> 2506,
-   WebOwnSVGTSpanElement |-> 2507,
-   WebSVGTextElement |-> 2508,
-   WebSVGTextElementPrototype |-> 2509,
-   WebOwnSVGTextElement |-> 2510,
-   WebSVGTextPathElement |-> 2511,
-   WebSVGTextPathElementPrototype |-> 2512,
-   WebOwnSVGTextPathElement |-> 2513,
-   WebSVGTitleElement |-> 2514,
-   WebSVGTitleElementPrototype |-> 2515,
-   WebOwnSVGTitleElement |-> 2516,
-   WebSVGTransform |-> 2517,
-   WebSVGTransformPrototype |-> 2518,
-   WebOwnSVGTransform |-> 2519,
-   WebSVGTransformList |-> 2520,
-   WebSVGTransformListPrototype |-> 2521,
-   WebOwnSVGTransformList |-> 2522,
-   WebSVGUnitTypes |-> 2523,
-   WebSVGUnitTypesPrototype |-> 2524,
-   WebOwnSVGUnitTypes |-> 2525,
-   WebSVGUseElement |-> 2526,
-   WebSVGUseElementPrototype |-> 2527,
-   WebOwnSVGUseElement |-> 2528,
-   WebSVGViewElement |-> 2529,
-   WebSVGViewElementPrototype |-> 2530,
-   WebOwnSVGViewElement |-> 2531,
-   WebSanitizer |-> 2532,
-   WebSanitizerPrototype |-> 2533,
-   WebOwnSanitizer |-> 2534,
-   WebScheduler |-> 2535,
-   WebSchedulerPrototype |-> 2536,
-   WebOwnScheduler |-> 2537,
-   WebScheduling |-> 2538,
-   WebSchedulingPrototype |-> 2539,
-   WebOwnScheduling |-> 2540,
-   WebScreen |-> 2541,
-   WebScreenPrototype |-> 2542,
-   WebOwnScreen |-> 2543,
-   WebScreenDetailed |-> 2544,
-   WebScreenDetailedPrototype |-> 2545,
-   WebOwnScreenDetailed |-> 2546,
-   WebScreenDetails |-> 2547,
-   WebScreenDetailsPrototype |-> 2548,
-   WebOwnScreenDetails |-> 2549,
-   WebScreenOrientation |-> 2550,
-   WebScreenOrientationPrototype |-> 2551,
-   WebOwnScreenOrientation |-> 2552,
-   WebScriptProcessorNode |-> 2553,
-   WebScriptProcessorNodePrototype |-> 2554,
-   WebOwnScriptProcessorNode |-> 2555,
-   WebScrollTimeline |-> 2556,
-   WebScrollTimelinePrototype |-> 2557,
-   WebOwnScrollTimeline |-> 2558,
-   WebSecurityPolicyViolationEvent |-> 2559,
-   WebSecurityPolicyViolationEventPrototype |-> 2560,
-   WebOwnSecurityPolicyViolationEvent |-> 2561,
-   WebSelection |-> 2562,
-   WebSelectionPrototype |-> 2563,
-   WebOwnSelection |-> 2564,
-   WebSensorErrorEvent |-> 2565,
-   WebSensorErrorEventPrototype |-> 2566,
-   WebOwnSensorErrorEvent |-> 2567,
-   WebSequenceEffect |-> 2568,
-   WebSequenceEffectPrototype |-> 2569,
-   WebOwnSequenceEffect |-> 2570,
-   WebSerial |-> 2571,
-   WebSerialPrototype |-> 2572,
-   WebOwnSerial |-> 2573,
-   WebSerialPort |-> 2574,
-   WebSerialPortPrototype |-> 2575,
-   WebOwnSerialPort |-> 2576,
-   WebShadowAnimation |-> 2577,
-   WebShadowAnimationPrototype |-> 2578,
-   WebOwnShadowAnimation |-> 2579,
-   WebShadowRoot |-> 2580,
-   WebShadowRootPrototype |-> 2581,
-   WebOwnShadowRoot |-> 2582,
-   WebSnapEvent |-> 2583,
-   WebSnapEventPrototype |-> 2584,
-   WebOwnSnapEvent |-> 2585,
-   WebSourceBufferList |-> 2586,
-   WebSourceBufferListPrototype |-> 2587,
-   WebOwnSourceBufferList |-> 2588,
-   WebSpeechGrammar |-> 2589,
-   WebSpeechGrammarPrototype |-> 2590,
-   WebOwnSpeechGrammar |-> 2591,
-   WebSpeechGrammarList |-> 2592,
-   WebSpeechGrammarListPrototype |-> 2593,
-   WebOwnSpeechGrammarList |-> 2594,
-   WebSpeechRecognition |-> 2595,
-   WebSpeechRecognitionPrototype |-> 2596,
-   WebOwnSpeechRecognition |-> 2597,
-   WebSpeechRecognitionAlternative |-> 2598,
-   WebSpeechRecognitionAlternativePrototype |-> 2599,
-   WebOwnSpeechRecognitionAlternative |-> 2600,
-   WebSpeechRecognitionErrorEvent |-> 2601,
-   WebSpeechRecognitionErrorEventPrototype |-> 2602,
-   WebOwnSpeechRecognitionErrorEvent |-> 2603,
-   WebSpeechRecognitionEvent |-> 2604,
-   WebSpeechRecognitionEventPrototype |-> 2605,
-   WebOwnSpeechRecognitionEvent |-> 2606,
-   WebSpeechRecognitionPhrase |-> 2607,
-   WebSpeechRecognitionPhrasePrototype |-> 2608,
-   WebOwnSpeechRecognitionPhrase |-> 2609,
-   WebSpeechRecognitionResult |-> 2610,
-   WebSpeechRecognitionResultPrototype |-> 2611,
-   WebOwnSpeechRecognitionResult |-> 2612,
-   WebSpeechRecognitionResultList |-> 2613,
-   WebSpeechRecognitionResultListPrototype |-> 2614,
-   WebOwnSpeechRecognitionResultList |-> 2615,
-   WebSpeechSynthesis |-> 2616,
-   WebSpeechSynthesisPrototype |-> 2617,
-   WebOwnSpeechSynthesis |-> 2618,
-   WebSpeechSynthesisEvent |-> 2619,
-   WebSpeechSynthesisEventPrototype |-> 2620,
-   WebOwnSpeechSynthesisEvent |-> 2621,
-   WebSpeechSynthesisErrorEvent |-> 2622,
-   WebSpeechSynthesisErrorEventPrototype |-> 2623,
-   WebOwnSpeechSynthesisErrorEvent |-> 2624,
-   WebSpeechSynthesisUtterance |-> 2625,
-   WebSpeechSynthesisUtterancePrototype |-> 2626,
-   WebOwnSpeechSynthesisUtterance |-> 2627,
-   WebSpeechSynthesisVoice |-> 2628,
-   WebSpeechSynthesisVoicePrototype |-> 2629,
-   WebOwnSpeechSynthesisVoice |-> 2630,
-   WebStaticRange |-> 2631,
-   WebStaticRangePrototype |-> 2632,
-   WebOwnStaticRange |-> 2633,
-   WebStereoPannerNode |-> 2634,
-   WebStereoPannerNodePrototype |-> 2635,
-   WebOwnStereoPannerNode |-> 2636,
-   WebStorage |-> 2637,
-   WebStoragePrototype |-> 2638,
-   WebOwnStorage |-> 2639,
-   WebStorageBucket |-> 2640,
-   WebStorageBucketPrototype |-> 2641,
-   WebOwnStorageBucket |-> 2642,
-   WebStorageBucketManager |-> 2643,
-   WebStorageBucketManagerPrototype |-> 2644,
-   WebOwnStorageBucketManager |-> 2645,
-   WebStorageEvent |-> 2646,
-   WebStorageEventPrototype |-> 2647,
-   WebOwnStorageEvent |-> 2648,
-   WebStorageManager |-> 2649,
-   WebStorageManagerPrototype |-> 2650,
-   WebOwnStorageManager |-> 2651,
-   WebStylePropertyMapReadOnly |-> 2652,
-   WebStylePropertyMapReadOnlyPrototype |-> 2653,
-   WebOwnStylePropertyMapReadOnly |-> 2654,
-   WebStylePropertyMap |-> 2655,
-   WebStylePropertyMapPrototype |-> 2656,
-   WebOwnStylePropertyMap |-> 2657,
-   WebStyleSheetList |-> 2658,
-   WebStyleSheetListPrototype |-> 2659,
-   WebOwnStyleSheetList |-> 2660,
-   WebSubmitEvent |-> 2661,
-   WebSubmitEventPrototype |-> 2662,
-   WebOwnSubmitEvent |-> 2663,
-   WebSubscriber |-> 2664,
-   WebSubscriberPrototype |-> 2665,
-   WebOwnSubscriber |-> 2666,
-   WebSubtleCrypto |-> 2667,
-   WebSubtleCryptoPrototype |-> 2668,
-   WebOwnSubtleCrypto |-> 2669,
-   WebSummarizer |-> 2670,
-   WebSummarizerPrototype |-> 2671,
-   WebOwnSummarizer |-> 2672,
-   WebTable |-> 2673,
-   WebTablePrototype |-> 2674,
-   WebOwnTable |-> 2675,
-   WebTag |-> 2676,
-   WebTagPrototype |-> 2677,
-   WebOwnTag |-> 2678,
-   WebTaskAttributionTiming |-> 2679,
-   WebTaskAttributionTimingPrototype |-> 2680,
-   WebOwnTaskAttributionTiming |-> 2681,
-   WebTaskController |-> 2682,
-   WebTaskControllerPrototype |-> 2683,
-   WebOwnTaskController |-> 2684,
-   WebTaskPriorityChangeEvent |-> 2685,
-   WebTaskPriorityChangeEventPrototype |-> 2686,
-   WebOwnTaskPriorityChangeEvent |-> 2687,
-   WebTaskSignal |-> 2688,
-   WebTaskSignalPrototype |-> 2689,
-   WebOwnTaskSignal |-> 2690,
-   WebTextDecoder |-> 2691,
-   WebTextDecoderPrototype |-> 2692,
-   WebOwnTextDecoder |-> 2693,
-   WebTextDecoderStream |-> 2694,
-   WebTextDecoderStreamPrototype |-> 2695,
-   WebOwnTextDecoderStream |-> 2696,
-   WebTextDetector |-> 2697,
-   WebTextDetectorPrototype |-> 2698,
-   WebOwnTextDetector |-> 2699,
-   WebTextEncoder |-> 2700,
-   WebTextEncoderPrototype |-> 2701,
-   WebOwnTextEncoder |-> 2702,
-   WebTextEncoderStream |-> 2703,
-   WebTextEncoderStreamPrototype |-> 2704,
-   WebOwnTextEncoderStream |-> 2705,
-   WebTextEvent |-> 2706,
-   WebTextEventPrototype |-> 2707,
-   WebOwnTextEvent |-> 2708,
-   WebTextFormat |-> 2709,
-   WebTextFormatPrototype |-> 2710,
-   WebOwnTextFormat |-> 2711,
-   WebTextFormatUpdateEvent |-> 2712,
-   WebTextFormatUpdateEventPrototype |-> 2713,
-   WebOwnTextFormatUpdateEvent |-> 2714,
-   WebTextMetrics |-> 2715,
-   WebTextMetricsPrototype |-> 2716,
-   WebOwnTextMetrics |-> 2717,
-   WebTextTrack |-> 2718,
-   WebTextTrackPrototype |-> 2719,
-   WebOwnTextTrack |-> 2720,
-   WebTextTrackCueList |-> 2721,
-   WebTextTrackCueListPrototype |-> 2722,
-   WebOwnTextTrackCueList |-> 2723,
-   WebTextTrackList |-> 2724,
-   WebTextTrackListPrototype |-> 2725,
-   WebOwnTextTrackList |-> 2726,
-   WebTextUpdateEvent |-> 2727,
-   WebTextUpdateEventPrototype |-> 2728,
-   WebOwnTextUpdateEvent |-> 2729,
-   WebTimeEvent |-> 2730,
-   WebTimeEventPrototype |-> 2731,
-   WebOwnTimeEvent |-> 2732,
-   WebTimeRanges |-> 2733,
-   WebTimeRangesPrototype |-> 2734,
-   WebOwnTimeRanges |-> 2735,
-   WebTimelineTriggerRange |-> 2736,
-   WebTimelineTriggerRangePrototype |-> 2737,
-   WebOwnTimelineTriggerRange |-> 2738,
-   WebToggleEvent |-> 2739,
-   WebToggleEventPrototype |-> 2740,
-   WebOwnToggleEvent |-> 2741,
-   WebTool |-> 2742,
-   WebToolPrototype |-> 2743,
-   WebOwnTool |-> 2744,
-   WebToolActivatedEvent |-> 2745,
-   WebToolActivatedEventPrototype |-> 2746,
-   WebOwnToolActivatedEvent |-> 2747,
-   WebToolCancelEvent |-> 2748,
-   WebToolCancelEventPrototype |-> 2749,
-   WebOwnToolCancelEvent |-> 2750,
-   WebToolManager |-> 2751,
-   WebToolManagerPrototype |-> 2752,
-   WebOwnToolManager |-> 2753,
-   WebTouch |-> 2754,
-   WebTouchPrototype |-> 2755,
-   WebOwnTouch |-> 2756,
-   WebTouchEvent |-> 2757,
-   WebTouchEventPrototype |-> 2758,
-   WebOwnTouchEvent |-> 2759,
-   WebTouchList |-> 2760,
-   WebTouchListPrototype |-> 2761,
-   WebOwnTouchList |-> 2762,
-   WebTrackEvent |-> 2763,
-   WebTrackEventPrototype |-> 2764,
-   WebOwnTrackEvent |-> 2765,
-   WebTransformStream |-> 2766,
-   WebTransformStreamPrototype |-> 2767,
-   WebOwnTransformStream |-> 2768,
-   WebTransformStreamDefaultController |-> 2769,
-   WebTransformStreamDefaultControllerPrototype |-> 2770,
-   WebOwnTransformStreamDefaultController |-> 2771,
-   WebTransitionEvent |-> 2772,
-   WebTransitionEventPrototype |-> 2773,
-   WebOwnTransitionEvent |-> 2774,
-   WebTranslator |-> 2775,
-   WebTranslatorPrototype |-> 2776,
-   WebOwnTranslator |-> 2777,
-   WebTreeWalker |-> 2778,
-   WebTreeWalkerPrototype |-> 2779,
-   WebOwnTreeWalker |-> 2780,
-   WebTrustedHTML |-> 2781,
-   WebTrustedHTMLPrototype |-> 2782,
-   WebOwnTrustedHTML |-> 2783,
-   WebTrustedHTMLParserOptions |-> 2784,
-   WebTrustedHTMLParserOptionsPrototype |-> 2785,
-   WebOwnTrustedHTMLParserOptions |-> 2786,
-   WebTrustedScript |-> 2787,
-   WebTrustedScriptPrototype |-> 2788,
-   WebOwnTrustedScript |-> 2789,
-   WebTrustedScriptURL |-> 2790,
-   WebTrustedScriptURLPrototype |-> 2791,
-   WebOwnTrustedScriptURL |-> 2792,
-   WebTrustedTypePolicy |-> 2793,
-   WebTrustedTypePolicyPrototype |-> 2794,
-   WebOwnTrustedTypePolicy |-> 2795,
-   WebTrustedTypePolicyFactory |-> 2796,
-   WebTrustedTypePolicyFactoryPrototype |-> 2797,
-   WebOwnTrustedTypePolicyFactory |-> 2798,
-   WebURL |-> 2799,
-   WebURLPrototype |-> 2800,
-   WebOwnURL |-> 2801,
-   WebURLPattern |-> 2802,
-   WebURLPatternPrototype |-> 2803,
-   WebOwnURLPattern |-> 2804,
-   WebURLSearchParams |-> 2805,
-   WebURLSearchParamsPrototype |-> 2806,
-   WebOwnURLSearchParams |-> 2807,
-   WebUSB |-> 2808,
-   WebUSBPrototype |-> 2809,
-   WebOwnUSB |-> 2810,
-   WebUSBAlternateInterface |-> 2811,
-   WebUSBAlternateInterfacePrototype |-> 2812,
-   WebOwnUSBAlternateInterface |-> 2813,
-   WebUSBConfiguration |-> 2814,
-   WebUSBConfigurationPrototype |-> 2815,
-   WebOwnUSBConfiguration |-> 2816,
-   WebUSBConnectionEvent |-> 2817,
-   WebUSBConnectionEventPrototype |-> 2818,
-   WebOwnUSBConnectionEvent |-> 2819,
-   WebUSBDevice |-> 2820,
-   WebUSBDevicePrototype |-> 2821,
-   WebOwnUSBDevice |-> 2822,
-   WebUSBEndpoint |-> 2823,
-   WebUSBEndpointPrototype |-> 2824,
-   WebOwnUSBEndpoint |-> 2825,
-   WebUSBInTransferResult |-> 2826,
-   WebUSBInTransferResultPrototype |-> 2827,
-   WebOwnUSBInTransferResult |-> 2828,
-   WebUSBInterface |-> 2829,
-   WebUSBInterfacePrototype |-> 2830,
-   WebOwnUSBInterface |-> 2831,
-   WebUSBIsochronousInTransferPacket |-> 2832,
-   WebUSBIsochronousInTransferPacketPrototype |-> 2833,
-   WebOwnUSBIsochronousInTransferPacket |-> 2834,
-   WebUSBIsochronousInTransferResult |-> 2835,
-   WebUSBIsochronousInTransferResultPrototype |-> 2836,
-   WebOwnUSBIsochronousInTransferResult |-> 2837,
-   WebUSBIsochronousOutTransferPacket |-> 2838,
-   WebUSBIsochronousOutTransferPacketPrototype |-> 2839,
-   WebOwnUSBIsochronousOutTransferPacket |-> 2840,
-   WebUSBIsochronousOutTransferResult |-> 2841,
-   WebUSBIsochronousOutTransferResultPrototype |-> 2842,
-   WebOwnUSBIsochronousOutTransferResult |-> 2843,
-   WebUSBOutTransferResult |-> 2844,
-   WebUSBOutTransferResultPrototype |-> 2845,
-   WebOwnUSBOutTransferResult |-> 2846,
-   WebUSBPermissionResult |-> 2847,
-   WebUSBPermissionResultPrototype |-> 2848,
-   WebOwnUSBPermissionResult |-> 2849,
-   WebUncalibratedMagnetometer |-> 2850,
-   WebUncalibratedMagnetometerPrototype |-> 2851,
-   WebOwnUncalibratedMagnetometer |-> 2852,
-   WebUserActivation |-> 2853,
-   WebUserActivationPrototype |-> 2854,
-   WebOwnUserActivation |-> 2855,
-   WebVTTCue |-> 2856,
-   WebVTTCuePrototype |-> 2857,
-   WebOwnVTTCue |-> 2858,
-   WebVTTRegion |-> 2859,
-   WebVTTRegionPrototype |-> 2860,
-   WebOwnVTTRegion |-> 2861,
-   WebValidityState |-> 2862,
-   WebValidityStatePrototype |-> 2863,
-   WebOwnValidityState |-> 2864,
-   WebValueEvent |-> 2865,
-   WebValueEventPrototype |-> 2866,
-   WebOwnValueEvent |-> 2867,
-   WebVideoColorSpace |-> 2868,
-   WebVideoColorSpacePrototype |-> 2869,
-   WebOwnVideoColorSpace |-> 2870,
-   WebVideoDecoder |-> 2871,
-   WebVideoDecoderPrototype |-> 2872,
-   WebOwnVideoDecoder |-> 2873,
-   WebVideoEncoder |-> 2874,
-   WebVideoEncoderPrototype |-> 2875,
-   WebOwnVideoEncoder |-> 2876,
-   WebVideoFrame |-> 2877,
-   WebVideoFramePrototype |-> 2878,
-   WebOwnVideoFrame |-> 2879,
-   WebVideoPlaybackQuality |-> 2880,
-   WebVideoPlaybackQualityPrototype |-> 2881,
-   WebOwnVideoPlaybackQuality |-> 2882,
-   WebVideoTrack |-> 2883,
-   WebVideoTrackPrototype |-> 2884,
-   WebOwnVideoTrack |-> 2885,
-   WebVideoTrackList |-> 2886,
-   WebVideoTrackListPrototype |-> 2887,
-   WebOwnVideoTrackList |-> 2888,
-   WebViewTimeline |-> 2889,
-   WebViewTimelinePrototype |-> 2890,
-   WebOwnViewTimeline |-> 2891,
-   WebViewTransition |-> 2892,
-   WebViewTransitionPrototype |-> 2893,
-   WebOwnViewTransition |-> 2894,
-   WebViewTransitionTypeSet |-> 2895,
-   WebViewTransitionTypeSetPrototype |-> 2896,
-   WebOwnViewTransitionTypeSet |-> 2897,
-   WebViewport |-> 2898,
-   WebViewportPrototype |-> 2899,
-   WebOwnViewport |-> 2900,
-   WebVirtualKeyboard |-> 2901,
-   WebVirtualKeyboardPrototype |-> 2902,
-   WebOwnVirtualKeyboard |-> 2903,
-   WebVisibilityStateEntry |-> 2904,
-   WebVisibilityStateEntryPrototype |-> 2905,
-   WebOwnVisibilityStateEntry |-> 2906,
-   WebVisualViewport |-> 2907,
-   WebVisualViewportPrototype |-> 2908,
-   WebOwnVisualViewport |-> 2909,
-   WebWEBGL_blend_equation_advanced_coherent |-> 2910,
-   WebWEBGL_blend_equation_advanced_coherentPrototype |-> 2911,
-   WebOwnWEBGL_blend_equation_advanced_coherent |-> 2912,
-   WebWEBGL_blend_func_extended |-> 2913,
-   WebWEBGL_blend_func_extendedPrototype |-> 2914,
-   WebOwnWEBGL_blend_func_extended |-> 2915,
-   WebWEBGL_clip_cull_distance |-> 2916,
-   WebWEBGL_clip_cull_distancePrototype |-> 2917,
-   WebOwnWEBGL_clip_cull_distance |-> 2918,
-   WebWEBGL_color_buffer_float |-> 2919,
-   WebWEBGL_color_buffer_floatPrototype |-> 2920,
-   WebOwnWEBGL_color_buffer_float |-> 2921,
-   WebWEBGL_compressed_texture_astc |-> 2922,
-   WebWEBGL_compressed_texture_astcPrototype |-> 2923,
-   WebOwnWEBGL_compressed_texture_astc |-> 2924,
-   WebWEBGL_compressed_texture_etc |-> 2925,
-   WebWEBGL_compressed_texture_etcPrototype |-> 2926,
-   WebOwnWEBGL_compressed_texture_etc |-> 2927,
-   WebWEBGL_compressed_texture_etc1 |-> 2928,
-   WebWEBGL_compressed_texture_etc1Prototype |-> 2929,
-   WebOwnWEBGL_compressed_texture_etc1 |-> 2930,
-   WebWEBGL_compressed_texture_pvrtc |-> 2931,
-   WebWEBGL_compressed_texture_pvrtcPrototype |-> 2932,
-   WebOwnWEBGL_compressed_texture_pvrtc |-> 2933,
-   WebWEBGL_compressed_texture_s3tc |-> 2934,
-   WebWEBGL_compressed_texture_s3tcPrototype |-> 2935,
-   WebOwnWEBGL_compressed_texture_s3tc |-> 2936,
-   WebWEBGL_compressed_texture_s3tc_srgb |-> 2937,
-   WebWEBGL_compressed_texture_s3tc_srgbPrototype |-> 2938,
-   WebOwnWEBGL_compressed_texture_s3tc_srgb |-> 2939,
-   WebWEBGL_debug_renderer_info |-> 2940,
-   WebWEBGL_debug_renderer_infoPrototype |-> 2941,
-   WebOwnWEBGL_debug_renderer_info |-> 2942,
-   WebWEBGL_debug_shaders |-> 2943,
-   WebWEBGL_debug_shadersPrototype |-> 2944,
-   WebOwnWEBGL_debug_shaders |-> 2945,
-   WebWEBGL_depth_texture |-> 2946,
-   WebWEBGL_depth_texturePrototype |-> 2947,
-   WebOwnWEBGL_depth_texture |-> 2948,
-   WebWEBGL_draw_buffers |-> 2949,
-   WebWEBGL_draw_buffersPrototype |-> 2950,
-   WebOwnWEBGL_draw_buffers |-> 2951,
-   WebWEBGL_draw_instanced_base_vertex_base_instance |-> 2952,
-   WebWEBGL_draw_instanced_base_vertex_base_instancePrototype |-> 2953,
-   WebOwnWEBGL_draw_instanced_base_vertex_base_instance |-> 2954,
-   WebWEBGL_lose_context |-> 2955,
-   WebWEBGL_lose_contextPrototype |-> 2956,
-   WebOwnWEBGL_lose_context |-> 2957,
-   WebWEBGL_multi_draw |-> 2958,
-   WebWEBGL_multi_drawPrototype |-> 2959,
-   WebOwnWEBGL_multi_draw |-> 2960,
-   WebWEBGL_multi_draw_instanced_base_vertex_base_instance |-> 2961,
-   WebWEBGL_multi_draw_instanced_base_vertex_base_instancePrototype |-> 2962,
-   WebOwnWEBGL_multi_draw_instanced_base_vertex_base_instance |-> 2963,
-   WebWEBGL_polygon_mode |-> 2964,
-   WebWEBGL_polygon_modePrototype |-> 2965,
-   WebOwnWEBGL_polygon_mode |-> 2966,
-   WebWEBGL_provoking_vertex |-> 2967,
-   WebWEBGL_provoking_vertexPrototype |-> 2968,
-   WebOwnWEBGL_provoking_vertex |-> 2969,
-   WebWEBGL_render_shared_exponent |-> 2970,
-   WebWEBGL_render_shared_exponentPrototype |-> 2971,
-   WebOwnWEBGL_render_shared_exponent |-> 2972,
-   WebWEBGL_shader_pixel_local_storage |-> 2973,
-   WebWEBGL_shader_pixel_local_storagePrototype |-> 2974,
-   WebOwnWEBGL_shader_pixel_local_storage |-> 2975,
-   WebWEBGL_stencil_texturing |-> 2976,
-   WebWEBGL_stencil_texturingPrototype |-> 2977,
-   WebOwnWEBGL_stencil_texturing |-> 2978,
-   WebWGSLLanguageFeatures |-> 2979,
-   WebWGSLLanguageFeaturesPrototype |-> 2980,
-   WebOwnWGSLLanguageFeatures |-> 2981,
-   WebWakeLock |-> 2982,
-   WebWakeLockPrototype |-> 2983,
-   WebOwnWakeLock |-> 2984,
-   WebWakeLockSentinel |-> 2985,
-   WebWakeLockSentinelPrototype |-> 2986,
-   WebOwnWakeLockSentinel |-> 2987,
-   WebWaveShaperNode |-> 2988,
-   WebWaveShaperNodePrototype |-> 2989,
-   WebOwnWaveShaperNode |-> 2990,
-   WebWebAssembly |-> 2991,
-   WebWebAssemblyPrototype |-> 2992,
-   WebOwnWebAssembly |-> 2993,
-   WebWebGL2RenderingContext |-> 2994,
-   WebWebGL2RenderingContextPrototype |-> 2995,
-   WebOwnWebGL2RenderingContext |-> 2996,
-   WebWebGLActiveInfo |-> 2997,
-   WebWebGLActiveInfoPrototype |-> 2998,
-   WebOwnWebGLActiveInfo |-> 2999,
-   WebWebGLObject |-> 3000,
-   WebWebGLObjectPrototype |-> 3001,
-   WebOwnWebGLObject |-> 3002,
-   WebWebGLBuffer |-> 3003,
-   WebWebGLBufferPrototype |-> 3004,
-   WebOwnWebGLBuffer |-> 3005,
-   WebWebGLContextEvent |-> 3006,
-   WebWebGLContextEventPrototype |-> 3007,
-   WebOwnWebGLContextEvent |-> 3008,
-   WebWebGLFramebuffer |-> 3009,
-   WebWebGLFramebufferPrototype |-> 3010,
-   WebOwnWebGLFramebuffer |-> 3011,
-   WebWebGLProgram |-> 3012,
-   WebWebGLProgramPrototype |-> 3013,
-   WebOwnWebGLProgram |-> 3014,
-   WebWebGLQuery |-> 3015,
-   WebWebGLQueryPrototype |-> 3016,
-   WebOwnWebGLQuery |-> 3017,
-   WebWebGLRenderbuffer |-> 3018,
-   WebWebGLRenderbufferPrototype |-> 3019,
-   WebOwnWebGLRenderbuffer |-> 3020,
-   WebWebGLRenderingContext |-> 3021,
-   WebWebGLRenderingContextPrototype |-> 3022,
-   WebOwnWebGLRenderingContext |-> 3023,
-   WebWebGLSampler |-> 3024,
-   WebWebGLSamplerPrototype |-> 3025,
-   WebOwnWebGLSampler |-> 3026,
-   WebWebGLShader |-> 3027,
-   WebWebGLShaderPrototype |-> 3028,
-   WebOwnWebGLShader |-> 3029,
-   WebWebGLShaderPrecisionFormat |-> 3030,
-   WebWebGLShaderPrecisionFormatPrototype |-> 3031,
-   WebOwnWebGLShaderPrecisionFormat |-> 3032,
-   WebWebGLSync |-> 3033,
-   WebWebGLSyncPrototype |-> 3034,
-   WebOwnWebGLSync |-> 3035,
-   WebWebGLTexture |-> 3036,
-   WebWebGLTexturePrototype |-> 3037,
-   WebOwnWebGLTexture |-> 3038,
-   WebWebGLTimerQueryEXT |-> 3039,
-   WebWebGLTimerQueryEXTPrototype |-> 3040,
-   WebOwnWebGLTimerQueryEXT |-> 3041,
-   WebWebGLTransformFeedback |-> 3042,
-   WebWebGLTransformFeedbackPrototype |-> 3043,
-   WebOwnWebGLTransformFeedback |-> 3044,
-   WebWebGLUniformLocation |-> 3045,
-   WebWebGLUniformLocationPrototype |-> 3046,
-   WebOwnWebGLUniformLocation |-> 3047,
-   WebWebGLVertexArrayObject |-> 3048,
-   WebWebGLVertexArrayObjectPrototype |-> 3049,
-   WebOwnWebGLVertexArrayObject |-> 3050,
-   WebWebGLVertexArrayObjectOES |-> 3051,
-   WebWebGLVertexArrayObjectOESPrototype |-> 3052,
-   WebOwnWebGLVertexArrayObjectOES |-> 3053,
-   WebWebSocket |-> 3054,
-   WebWebSocketPrototype |-> 3055,
-   WebOwnWebSocket |-> 3056,
-   WebWebTransport |-> 3057,
-   WebWebTransportPrototype |-> 3058,
-   WebOwnWebTransport |-> 3059,
-   WebWebTransportBidirectionalStream |-> 3060,
-   WebWebTransportBidirectionalStreamPrototype |-> 3061,
-   WebOwnWebTransportBidirectionalStream |-> 3062,
-   WebWebTransportDatagramDuplexStream |-> 3063,
-   WebWebTransportDatagramDuplexStreamPrototype |-> 3064,
-   WebOwnWebTransportDatagramDuplexStream |-> 3065,
-   WebWebTransportDatagramsWritable |-> 3066,
-   WebWebTransportDatagramsWritablePrototype |-> 3067,
-   WebOwnWebTransportDatagramsWritable |-> 3068,
-   WebWebTransportError |-> 3069,
-   WebWebTransportErrorPrototype |-> 3070,
-   WebOwnWebTransportError |-> 3071,
-   WebWebTransportReceiveStream |-> 3072,
-   WebWebTransportReceiveStreamPrototype |-> 3073,
-   WebOwnWebTransportReceiveStream |-> 3074,
-   WebWebTransportSendGroup |-> 3075,
-   WebWebTransportSendGroupPrototype |-> 3076,
-   WebOwnWebTransportSendGroup |-> 3077,
-   WebWebTransportSendStream |-> 3078,
-   WebWebTransportSendStreamPrototype |-> 3079,
-   WebOwnWebTransportSendStream |-> 3080,
-   WebWritableStreamDefaultWriter |-> 3081,
-   WebWritableStreamDefaultWriterPrototype |-> 3082,
-   WebOwnWritableStreamDefaultWriter |-> 3083,
-   WebWebTransportWriter |-> 3084,
-   WebWebTransportWriterPrototype |-> 3085,
-   WebOwnWebTransportWriter |-> 3086,
-   WebWheelEvent |-> 3087,
-   WebWheelEventPrototype |-> 3088,
-   WebOwnWheelEvent |-> 3089,
-   WebWindow |-> 3090,
-   WebWindowPrototype |-> 3091,
-   WebOwnWindow |-> 3092,
-   WebWindowControlsOverlay |-> 3093,
-   WebWindowControlsOverlayPrototype |-> 3094,
-   WebOwnWindowControlsOverlay |-> 3095,
-   WebWindowControlsOverlayGeometryChangeEvent |-> 3096,
-   WebWindowControlsOverlayGeometryChangeEventPrototype |-> 3097,
-   WebOwnWindowControlsOverlayGeometryChangeEvent |-> 3098,
-   WebWorkletAnimation |-> 3099,
-   WebWorkletAnimationPrototype |-> 3100,
-   WebOwnWorkletAnimation |-> 3101,
-   WebWritableStreamDefaultController |-> 3102,
-   WebWritableStreamDefaultControllerPrototype |-> 3103,
-   WebOwnWritableStreamDefaultController |-> 3104,
-   WebWriter |-> 3105,
-   WebWriterPrototype |-> 3106,
-   WebOwnWriter |-> 3107,
-   WebXMLDocument |-> 3108,
-   WebXMLDocumentPrototype |-> 3109,
-   WebOwnXMLDocument |-> 3110,
-   WebXMLHttpRequestEventTarget |-> 3111,
-   WebXMLHttpRequestEventTargetPrototype |-> 3112,
-   WebOwnXMLHttpRequestEventTarget |-> 3113,
-   WebXMLHttpRequest |-> 3114,
-   WebXMLHttpRequestPrototype |-> 3115,
-   WebOwnXMLHttpRequest |-> 3116,
-   WebXMLHttpRequestUpload |-> 3117,
-   WebXMLHttpRequestUploadPrototype |-> 3118,
-   WebOwnXMLHttpRequestUpload |-> 3119,
-   WebXMLSerializer |-> 3120,
-   WebXMLSerializerPrototype |-> 3121,
-   WebOwnXMLSerializer |-> 3122,
-   WebXPathEvaluator |-> 3123,
-   WebXPathEvaluatorPrototype |-> 3124,
-   WebOwnXPathEvaluator |-> 3125,
-   WebXPathExpression |-> 3126,
-   WebXPathExpressionPrototype |-> 3127,
-   WebOwnXPathExpression |-> 3128,
-   WebXPathResult |-> 3129,
-   WebXPathResultPrototype |-> 3130,
-   WebOwnXPathResult |-> 3131,
-   WebXRAnchor |-> 3132,
-   WebXRAnchorPrototype |-> 3133,
-   WebOwnXRAnchor |-> 3134,
-   WebXRAnchorSet |-> 3135,
-   WebXRAnchorSetPrototype |-> 3136,
-   WebOwnXRAnchorSet |-> 3137,
-   WebXRBody |-> 3138,
-   WebXRBodyPrototype |-> 3139,
-   WebOwnXRBody |-> 3140,
-   WebXRSpace |-> 3141,
-   WebXRSpacePrototype |-> 3142,
-   WebOwnXRSpace |-> 3143,
-   WebXRBodySpace |-> 3144,
-   WebXRBodySpacePrototype |-> 3145,
-   WebOwnXRBodySpace |-> 3146,
-   WebXRReferenceSpace |-> 3147,
-   WebXRReferenceSpacePrototype |-> 3148,
-   WebOwnXRReferenceSpace |-> 3149,
-   WebXRBoundedReferenceSpace |-> 3150,
-   WebXRBoundedReferenceSpacePrototype |-> 3151,
-   WebOwnXRBoundedReferenceSpace |-> 3152,
-   WebXRDepthInformation |-> 3153,
-   WebXRDepthInformationPrototype |-> 3154,
-   WebOwnXRDepthInformation |-> 3155,
-   WebXRCPUDepthInformation |-> 3156,
-   WebXRCPUDepthInformationPrototype |-> 3157,
-   WebOwnXRCPUDepthInformation |-> 3158,
-   WebXRCamera |-> 3159,
-   WebXRCameraPrototype |-> 3160,
-   WebOwnXRCamera |-> 3161,
-   WebXRLayer |-> 3162,
-   WebXRLayerPrototype |-> 3163,
-   WebOwnXRLayer |-> 3164,
-   WebXRCompositionLayer |-> 3165,
-   WebXRCompositionLayerPrototype |-> 3166,
-   WebOwnXRCompositionLayer |-> 3167,
-   WebXRCubeLayer |-> 3168,
-   WebXRCubeLayerPrototype |-> 3169,
-   WebOwnXRCubeLayer |-> 3170,
-   WebXRCylinderLayer |-> 3171,
-   WebXRCylinderLayerPrototype |-> 3172,
-   WebOwnXRCylinderLayer |-> 3173,
-   WebXREquirectLayer |-> 3174,
-   WebXREquirectLayerPrototype |-> 3175,
-   WebOwnXREquirectLayer |-> 3176,
-   WebXRFisheyeLayer |-> 3177,
-   WebXRFisheyeLayerPrototype |-> 3178,
-   WebOwnXRFisheyeLayer |-> 3179,
-   WebXRFrame |-> 3180,
-   WebXRFramePrototype |-> 3181,
-   WebOwnXRFrame |-> 3182,
-   WebXRGPUBinding |-> 3183,
-   WebXRGPUBindingPrototype |-> 3184,
-   WebOwnXRGPUBinding |-> 3185,
-   WebXRGPUDepthInformation |-> 3186,
-   WebXRGPUDepthInformationPrototype |-> 3187,
-   WebOwnXRGPUDepthInformation |-> 3188,
-   WebXRSubImage |-> 3189,
-   WebXRSubImagePrototype |-> 3190,
-   WebOwnXRSubImage |-> 3191,
-   WebXRGPUSubImage |-> 3192,
-   WebXRGPUSubImagePrototype |-> 3193,
-   WebOwnXRGPUSubImage |-> 3194,
-   WebXRHand |-> 3195,
-   WebXRHandPrototype |-> 3196,
-   WebOwnXRHand |-> 3197,
-   WebXRHitTestResult |-> 3198,
-   WebXRHitTestResultPrototype |-> 3199,
-   WebOwnXRHitTestResult |-> 3200,
-   WebXRHitTestSource |-> 3201,
-   WebXRHitTestSourcePrototype |-> 3202,
-   WebOwnXRHitTestSource |-> 3203,
-   WebXRInputSource |-> 3204,
-   WebXRInputSourcePrototype |-> 3205,
-   WebOwnXRInputSource |-> 3206,
-   WebXRInputSourceArray |-> 3207,
-   WebXRInputSourceArrayPrototype |-> 3208,
-   WebOwnXRInputSourceArray |-> 3209,
-   WebXRInputSourceEvent |-> 3210,
-   WebXRInputSourceEventPrototype |-> 3211,
-   WebOwnXRInputSourceEvent |-> 3212,
-   WebXRInputSourcesChangeEvent |-> 3213,
-   WebXRInputSourcesChangeEventPrototype |-> 3214,
-   WebOwnXRInputSourcesChangeEvent |-> 3215,
-   WebXRPose |-> 3216,
-   WebXRPosePrototype |-> 3217,
-   WebOwnXRPose |-> 3218,
-   WebXRJointPose |-> 3219,
-   WebXRJointPosePrototype |-> 3220,
-   WebOwnXRJointPose |-> 3221,
-   WebXRJointSpace |-> 3222,
-   WebXRJointSpacePrototype |-> 3223,
-   WebOwnXRJointSpace |-> 3224,
-   WebXRLayerEvent |-> 3225,
-   WebXRLayerEventPrototype |-> 3226,
-   WebOwnXRLayerEvent |-> 3227,
-   WebXRLightEstimate |-> 3228,
-   WebXRLightEstimatePrototype |-> 3229,
-   WebOwnXRLightEstimate |-> 3230,
-   WebXRLightProbe |-> 3231,
-   WebXRLightProbePrototype |-> 3232,
-   WebOwnXRLightProbe |-> 3233,
-   WebXRMediaBinding |-> 3234,
-   WebXRMediaBindingPrototype |-> 3235,
-   WebOwnXRMediaBinding |-> 3236,
-   WebXRMesh |-> 3237,
-   WebXRMeshPrototype |-> 3238,
-   WebOwnXRMesh |-> 3239,
-   WebXRMeshSet |-> 3240,
-   WebXRMeshSetPrototype |-> 3241,
-   WebOwnXRMeshSet |-> 3242,
-   WebXRPermissionStatus |-> 3243,
-   WebXRPermissionStatusPrototype |-> 3244,
-   WebOwnXRPermissionStatus |-> 3245,
-   WebXRPlane |-> 3246,
-   WebXRPlanePrototype |-> 3247,
-   WebOwnXRPlane |-> 3248,
-   WebXRPlaneSet |-> 3249,
-   WebXRPlaneSetPrototype |-> 3250,
-   WebOwnXRPlaneSet |-> 3251,
-   WebXRProjectionLayer |-> 3252,
-   WebXRProjectionLayerPrototype |-> 3253,
-   WebOwnXRProjectionLayer |-> 3254,
-   WebXRQuadLayer |-> 3255,
-   WebXRQuadLayerPrototype |-> 3256,
-   WebOwnXRQuadLayer |-> 3257,
-   WebXRRay |-> 3258,
-   WebXRRayPrototype |-> 3259,
-   WebOwnXRRay |-> 3260,
-   WebXRReferenceSpaceEvent |-> 3261,
-   WebXRReferenceSpaceEventPrototype |-> 3262,
-   WebOwnXRReferenceSpaceEvent |-> 3263,
-   WebXRRenderState |-> 3264,
-   WebXRRenderStatePrototype |-> 3265,
-   WebOwnXRRenderState |-> 3266,
-   WebXRRigidTransform |-> 3267,
-   WebXRRigidTransformPrototype |-> 3268,
-   WebOwnXRRigidTransform |-> 3269,
-   WebXRSession |-> 3270,
-   WebXRSessionPrototype |-> 3271,
-   WebOwnXRSession |-> 3272,
-   WebXRSessionEvent |-> 3273,
-   WebXRSessionEventPrototype |-> 3274,
-   WebOwnXRSessionEvent |-> 3275,
-   WebXRSystem |-> 3276,
-   WebXRSystemPrototype |-> 3277,
-   WebOwnXRSystem |-> 3278,
-   WebXRTransientInputHitTestResult |-> 3279,
-   WebXRTransientInputHitTestResultPrototype |-> 3280,
-   WebOwnXRTransientInputHitTestResult |-> 3281,
-   WebXRTransientInputHitTestSource |-> 3282,
-   WebXRTransientInputHitTestSourcePrototype |-> 3283,
-   WebOwnXRTransientInputHitTestSource |-> 3284,
-   WebXRView |-> 3285,
-   WebXRViewPrototype |-> 3286,
-   WebOwnXRView |-> 3287,
-   WebXRViewerPose |-> 3288,
-   WebXRViewerPosePrototype |-> 3289,
-   WebOwnXRViewerPose |-> 3290,
-   WebXRViewport |-> 3291,
-   WebXRViewportPrototype |-> 3292,
-   WebOwnXRViewport |-> 3293,
-   WebXRVisibilityMaskChangeEvent |-> 3294,
-   WebXRVisibilityMaskChangeEventPrototype |-> 3295,
-   WebOwnXRVisibilityMaskChangeEvent |-> 3296,
-   WebXRWebGLBinding |-> 3297,
-   WebXRWebGLBindingPrototype |-> 3298,
-   WebOwnXRWebGLBinding |-> 3299,
-   WebXRWebGLDepthInformation |-> 3300,
-   WebXRWebGLDepthInformationPrototype |-> 3301,
-   WebOwnXRWebGLDepthInformation |-> 3302,
-   WebXRWebGLLayer |-> 3303,
-   WebXRWebGLLayerPrototype |-> 3304,
-   WebOwnXRWebGLLayer |-> 3305,
-   WebXRWebGLSubImage |-> 3306,
-   WebXRWebGLSubImagePrototype |-> 3307,
-   WebOwnXRWebGLSubImage |-> 3308,
-   WebXSLTProcessor |-> 3309,
-   WebXSLTProcessorPrototype |-> 3310,
-   WebOwnXSLTProcessor |-> 3311,
-   Webconsole |-> 3312,
-   WebconsolePrototype |-> 3313,
-   WebOwnconsole |-> 3314]
+   WebPaymentRequestUpdateEvent |-> 1929,
+   WebPaymentRequestUpdateEventPrototype |-> 1930,
+   WebOwnPaymentRequestUpdateEvent |-> 1931,
+   WebPaymentMethodChangeEvent |-> 1932,
+   WebPaymentMethodChangeEventPrototype |-> 1933,
+   WebOwnPaymentMethodChangeEvent |-> 1934,
+   WebPaymentRequest |-> 1935,
+   WebPaymentRequestPrototype |-> 1936,
+   WebOwnPaymentRequest |-> 1937,
+   WebPaymentResponse |-> 1938,
+   WebPaymentResponsePrototype |-> 1939,
+   WebOwnPaymentResponse |-> 1940,
+   WebPerformance |-> 1941,
+   WebPerformancePrototype |-> 1942,
+   WebOwnPerformance |-> 1943,
+   WebPerformanceContainerTiming |-> 1944,
+   WebPerformanceContainerTimingPrototype |-> 1945,
+   WebOwnPerformanceContainerTiming |-> 1946,
+   WebPerformanceElementTiming |-> 1947,
+   WebPerformanceElementTimingPrototype |-> 1948,
+   WebOwnPerformanceElementTiming |-> 1949,
+   WebPerformanceEventTiming |-> 1950,
+   WebPerformanceEventTimingPrototype |-> 1951,
+   WebOwnPerformanceEventTiming |-> 1952,
+   WebPerformanceLongAnimationFrameTiming |-> 1953,
+   WebPerformanceLongAnimationFrameTimingPrototype |-> 1954,
+   WebOwnPerformanceLongAnimationFrameTiming |-> 1955,
+   WebPerformanceLongTaskTiming |-> 1956,
+   WebPerformanceLongTaskTimingPrototype |-> 1957,
+   WebOwnPerformanceLongTaskTiming |-> 1958,
+   WebPerformanceMark |-> 1959,
+   WebPerformanceMarkPrototype |-> 1960,
+   WebOwnPerformanceMark |-> 1961,
+   WebPerformanceMeasure |-> 1962,
+   WebPerformanceMeasurePrototype |-> 1963,
+   WebOwnPerformanceMeasure |-> 1964,
+   WebPerformanceNavigation |-> 1965,
+   WebPerformanceNavigationPrototype |-> 1966,
+   WebOwnPerformanceNavigation |-> 1967,
+   WebPerformanceResourceTiming |-> 1968,
+   WebPerformanceResourceTimingPrototype |-> 1969,
+   WebOwnPerformanceResourceTiming |-> 1970,
+   WebPerformanceNavigationTiming |-> 1971,
+   WebPerformanceNavigationTimingPrototype |-> 1972,
+   WebOwnPerformanceNavigationTiming |-> 1973,
+   WebPerformanceObserver |-> 1974,
+   WebPerformanceObserverPrototype |-> 1975,
+   WebOwnPerformanceObserver |-> 1976,
+   WebPerformanceObserverEntryList |-> 1977,
+   WebPerformanceObserverEntryListPrototype |-> 1978,
+   WebOwnPerformanceObserverEntryList |-> 1979,
+   WebPerformancePaintTiming |-> 1980,
+   WebPerformancePaintTimingPrototype |-> 1981,
+   WebOwnPerformancePaintTiming |-> 1982,
+   WebPerformanceScriptTiming |-> 1983,
+   WebPerformanceScriptTimingPrototype |-> 1984,
+   WebOwnPerformanceScriptTiming |-> 1985,
+   WebPerformanceServerTiming |-> 1986,
+   WebPerformanceServerTimingPrototype |-> 1987,
+   WebOwnPerformanceServerTiming |-> 1988,
+   WebPerformanceSoftNavigation |-> 1989,
+   WebPerformanceSoftNavigationPrototype |-> 1990,
+   WebOwnPerformanceSoftNavigation |-> 1991,
+   WebPerformanceTiming |-> 1992,
+   WebPerformanceTimingPrototype |-> 1993,
+   WebOwnPerformanceTiming |-> 1994,
+   WebPerformanceTimingConfidence |-> 1995,
+   WebPerformanceTimingConfidencePrototype |-> 1996,
+   WebOwnPerformanceTimingConfidence |-> 1997,
+   WebPeriodicWave |-> 1998,
+   WebPeriodicWavePrototype |-> 1999,
+   WebOwnPeriodicWave |-> 2000,
+   WebPermissions |-> 2001,
+   WebPermissionsPrototype |-> 2002,
+   WebOwnPermissions |-> 2003,
+   WebPermissionsPolicy |-> 2004,
+   WebPermissionsPolicyPrototype |-> 2005,
+   WebOwnPermissionsPolicy |-> 2006,
+   WebPictureInPictureEvent |-> 2007,
+   WebPictureInPictureEventPrototype |-> 2008,
+   WebOwnPictureInPictureEvent |-> 2009,
+   WebPictureInPictureWindow |-> 2010,
+   WebPictureInPictureWindowPrototype |-> 2011,
+   WebOwnPictureInPictureWindow |-> 2012,
+   WebPlugin |-> 2013,
+   WebPluginPrototype |-> 2014,
+   WebOwnPlugin |-> 2015,
+   WebPluginArray |-> 2016,
+   WebPluginArrayPrototype |-> 2017,
+   WebOwnPluginArray |-> 2018,
+   WebPointerEvent |-> 2019,
+   WebPointerEventPrototype |-> 2020,
+   WebOwnPointerEvent |-> 2021,
+   WebPointerTimeline |-> 2022,
+   WebPointerTimelinePrototype |-> 2023,
+   WebOwnPointerTimeline |-> 2024,
+   WebPopStateEvent |-> 2025,
+   WebPopStateEventPrototype |-> 2026,
+   WebOwnPopStateEvent |-> 2027,
+   WebPortalActivateEvent |-> 2028,
+   WebPortalActivateEventPrototype |-> 2029,
+   WebOwnPortalActivateEvent |-> 2030,
+   WebPortalHost |-> 2031,
+   WebPortalHostPrototype |-> 2032,
+   WebOwnPortalHost |-> 2033,
+   WebPreferenceManager |-> 2034,
+   WebPreferenceManagerPrototype |-> 2035,
+   WebOwnPreferenceManager |-> 2036,
+   WebPreferenceObject |-> 2037,
+   WebPreferenceObjectPrototype |-> 2038,
+   WebOwnPreferenceObject |-> 2039,
+   WebPresentation |-> 2040,
+   WebPresentationPrototype |-> 2041,
+   WebOwnPresentation |-> 2042,
+   WebPresentationAvailability |-> 2043,
+   WebPresentationAvailabilityPrototype |-> 2044,
+   WebOwnPresentationAvailability |-> 2045,
+   WebPresentationConnection |-> 2046,
+   WebPresentationConnectionPrototype |-> 2047,
+   WebOwnPresentationConnection |-> 2048,
+   WebPresentationConnectionAvailableEvent |-> 2049,
+   WebPresentationConnectionAvailableEventPrototype |-> 2050,
+   WebOwnPresentationConnectionAvailableEvent |-> 2051,
+   WebPresentationConnectionCloseEvent |-> 2052,
+   WebPresentationConnectionCloseEventPrototype |-> 2053,
+   WebOwnPresentationConnectionCloseEvent |-> 2054,
+   WebPresentationConnectionList |-> 2055,
+   WebPresentationConnectionListPrototype |-> 2056,
+   WebOwnPresentationConnectionList |-> 2057,
+   WebPresentationReceiver |-> 2058,
+   WebPresentationReceiverPrototype |-> 2059,
+   WebOwnPresentationReceiver |-> 2060,
+   WebPresentationRequest |-> 2061,
+   WebPresentationRequestPrototype |-> 2062,
+   WebOwnPresentationRequest |-> 2063,
+   WebPressureObserver |-> 2064,
+   WebPressureObserverPrototype |-> 2065,
+   WebOwnPressureObserver |-> 2066,
+   WebPressureRecord |-> 2067,
+   WebPressureRecordPrototype |-> 2068,
+   WebOwnPressureRecord |-> 2069,
+   WebProcessingInstruction |-> 2070,
+   WebProcessingInstructionPrototype |-> 2071,
+   WebOwnProcessingInstruction |-> 2072,
+   WebProfiler |-> 2073,
+   WebProfilerPrototype |-> 2074,
+   WebOwnProfiler |-> 2075,
+   WebProgressEvent |-> 2076,
+   WebProgressEventPrototype |-> 2077,
+   WebOwnProgressEvent |-> 2078,
+   WebPromiseRejectionEvent |-> 2079,
+   WebPromiseRejectionEventPrototype |-> 2080,
+   WebOwnPromiseRejectionEvent |-> 2081,
+   WebProofreader |-> 2082,
+   WebProofreaderPrototype |-> 2083,
+   WebOwnProofreader |-> 2084,
+   WebProximitySensor |-> 2085,
+   WebProximitySensorPrototype |-> 2086,
+   WebOwnProximitySensor |-> 2087,
+   WebPublicKeyCredential |-> 2088,
+   WebPublicKeyCredentialPrototype |-> 2089,
+   WebOwnPublicKeyCredential |-> 2090,
+   WebPushSubscriptionOptions |-> 2091,
+   WebPushSubscriptionOptionsPrototype |-> 2092,
+   WebOwnPushSubscriptionOptions |-> 2093,
+   WebQuotaExceededError |-> 2094,
+   WebQuotaExceededErrorPrototype |-> 2095,
+   WebOwnQuotaExceededError |-> 2096,
+   WebRTCCertificate |-> 2097,
+   WebRTCCertificatePrototype |-> 2098,
+   WebOwnRTCCertificate |-> 2099,
+   WebRTCDTMFSender |-> 2100,
+   WebRTCDTMFSenderPrototype |-> 2101,
+   WebOwnRTCDTMFSender |-> 2102,
+   WebRTCDTMFToneChangeEvent |-> 2103,
+   WebRTCDTMFToneChangeEventPrototype |-> 2104,
+   WebOwnRTCDTMFToneChangeEvent |-> 2105,
+   WebRTCDataChannel |-> 2106,
+   WebRTCDataChannelPrototype |-> 2107,
+   WebOwnRTCDataChannel |-> 2108,
+   WebRTCDataChannelEvent |-> 2109,
+   WebRTCDataChannelEventPrototype |-> 2110,
+   WebOwnRTCDataChannelEvent |-> 2111,
+   WebRTCDtlsTransport |-> 2112,
+   WebRTCDtlsTransportPrototype |-> 2113,
+   WebOwnRTCDtlsTransport |-> 2114,
+   WebRTCEncodedAudioFrame |-> 2115,
+   WebRTCEncodedAudioFramePrototype |-> 2116,
+   WebOwnRTCEncodedAudioFrame |-> 2117,
+   WebRTCEncodedVideoFrame |-> 2118,
+   WebRTCEncodedVideoFramePrototype |-> 2119,
+   WebOwnRTCEncodedVideoFrame |-> 2120,
+   WebRTCError |-> 2121,
+   WebRTCErrorPrototype |-> 2122,
+   WebOwnRTCError |-> 2123,
+   WebRTCErrorEvent |-> 2124,
+   WebRTCErrorEventPrototype |-> 2125,
+   WebOwnRTCErrorEvent |-> 2126,
+   WebRTCIceCandidate |-> 2127,
+   WebRTCIceCandidatePrototype |-> 2128,
+   WebOwnRTCIceCandidate |-> 2129,
+   WebRTCIceCandidatePair |-> 2130,
+   WebRTCIceCandidatePairPrototype |-> 2131,
+   WebOwnRTCIceCandidatePair |-> 2132,
+   WebRTCIceCandidatePairEvent |-> 2133,
+   WebRTCIceCandidatePairEventPrototype |-> 2134,
+   WebOwnRTCIceCandidatePairEvent |-> 2135,
+   WebRTCIceTransport |-> 2136,
+   WebRTCIceTransportPrototype |-> 2137,
+   WebOwnRTCIceTransport |-> 2138,
+   WebRTCIdentityAssertion |-> 2139,
+   WebRTCIdentityAssertionPrototype |-> 2140,
+   WebOwnRTCIdentityAssertion |-> 2141,
+   WebRTCPeerConnection |-> 2142,
+   WebRTCPeerConnectionPrototype |-> 2143,
+   WebOwnRTCPeerConnection |-> 2144,
+   WebRTCPeerConnectionIceErrorEvent |-> 2145,
+   WebRTCPeerConnectionIceErrorEventPrototype |-> 2146,
+   WebOwnRTCPeerConnectionIceErrorEvent |-> 2147,
+   WebRTCPeerConnectionIceEvent |-> 2148,
+   WebRTCPeerConnectionIceEventPrototype |-> 2149,
+   WebOwnRTCPeerConnectionIceEvent |-> 2150,
+   WebRTCRtpReceiver |-> 2151,
+   WebRTCRtpReceiverPrototype |-> 2152,
+   WebOwnRTCRtpReceiver |-> 2153,
+   WebRTCRtpSFrameDecryptor |-> 2154,
+   WebRTCRtpSFrameDecryptorPrototype |-> 2155,
+   WebOwnRTCRtpSFrameDecryptor |-> 2156,
+   WebRTCRtpSFrameEncryptor |-> 2157,
+   WebRTCRtpSFrameEncryptorPrototype |-> 2158,
+   WebOwnRTCRtpSFrameEncryptor |-> 2159,
+   WebRTCRtpScriptTransform |-> 2160,
+   WebRTCRtpScriptTransformPrototype |-> 2161,
+   WebOwnRTCRtpScriptTransform |-> 2162,
+   WebRTCRtpSender |-> 2163,
+   WebRTCRtpSenderPrototype |-> 2164,
+   WebOwnRTCRtpSender |-> 2165,
+   WebRTCRtpTransceiver |-> 2166,
+   WebRTCRtpTransceiverPrototype |-> 2167,
+   WebOwnRTCRtpTransceiver |-> 2168,
+   WebRTCSctpTransport |-> 2169,
+   WebRTCSctpTransportPrototype |-> 2170,
+   WebOwnRTCSctpTransport |-> 2171,
+   WebRTCSessionDescription |-> 2172,
+   WebRTCSessionDescriptionPrototype |-> 2173,
+   WebOwnRTCSessionDescription |-> 2174,
+   WebRTCStatsReport |-> 2175,
+   WebRTCStatsReportPrototype |-> 2176,
+   WebOwnRTCStatsReport |-> 2177,
+   WebRTCTrackEvent |-> 2178,
+   WebRTCTrackEventPrototype |-> 2179,
+   WebOwnRTCTrackEvent |-> 2180,
+   WebRadioNodeList |-> 2181,
+   WebRadioNodeListPrototype |-> 2182,
+   WebOwnRadioNodeList |-> 2183,
+   WebRange |-> 2184,
+   WebRangePrototype |-> 2185,
+   WebOwnRange |-> 2186,
+   WebReadableByteStreamController |-> 2187,
+   WebReadableByteStreamControllerPrototype |-> 2188,
+   WebOwnReadableByteStreamController |-> 2189,
+   WebReadableStream |-> 2190,
+   WebReadableStreamPrototype |-> 2191,
+   WebOwnReadableStream |-> 2192,
+   WebReadableStreamBYOBReader |-> 2193,
+   WebReadableStreamBYOBReaderPrototype |-> 2194,
+   WebOwnReadableStreamBYOBReader |-> 2195,
+   WebReadableStreamBYOBRequest |-> 2196,
+   WebReadableStreamBYOBRequestPrototype |-> 2197,
+   WebOwnReadableStreamBYOBRequest |-> 2198,
+   WebReadableStreamDefaultController |-> 2199,
+   WebReadableStreamDefaultControllerPrototype |-> 2200,
+   WebOwnReadableStreamDefaultController |-> 2201,
+   WebReadableStreamDefaultReader |-> 2202,
+   WebReadableStreamDefaultReaderPrototype |-> 2203,
+   WebOwnReadableStreamDefaultReader |-> 2204,
+   WebRelativeOrientationSensor |-> 2205,
+   WebRelativeOrientationSensorPrototype |-> 2206,
+   WebOwnRelativeOrientationSensor |-> 2207,
+   WebRemotePlayback |-> 2208,
+   WebRemotePlaybackPrototype |-> 2209,
+   WebOwnRemotePlayback |-> 2210,
+   WebReportingObserver |-> 2211,
+   WebReportingObserverPrototype |-> 2212,
+   WebOwnReportingObserver |-> 2213,
+   WebRequest |-> 2214,
+   WebRequestPrototype |-> 2215,
+   WebOwnRequest |-> 2216,
+   WebResizeObserver |-> 2217,
+   WebResizeObserverPrototype |-> 2218,
+   WebOwnResizeObserver |-> 2219,
+   WebResizeObserverEntry |-> 2220,
+   WebResizeObserverEntryPrototype |-> 2221,
+   WebOwnResizeObserverEntry |-> 2222,
+   WebResizeObserverSize |-> 2223,
+   WebResizeObserverSizePrototype |-> 2224,
+   WebOwnResizeObserverSize |-> 2225,
+   WebResponse |-> 2226,
+   WebResponsePrototype |-> 2227,
+   WebOwnResponse |-> 2228,
+   WebRestrictionTarget |-> 2229,
+   WebRestrictionTargetPrototype |-> 2230,
+   WebOwnRestrictionTarget |-> 2231,
+   WebRewriter |-> 2232,
+   WebRewriterPrototype |-> 2233,
+   WebOwnRewriter |-> 2234,
+   WebSFrameDecryptorStream |-> 2235,
+   WebSFrameDecryptorStreamPrototype |-> 2236,
+   WebOwnSFrameDecryptorStream |-> 2237,
+   WebSFrameEncryptorStream |-> 2238,
+   WebSFrameEncryptorStreamPrototype |-> 2239,
+   WebOwnSFrameEncryptorStream |-> 2240,
+   WebSFrameTransformErrorEvent |-> 2241,
+   WebSFrameTransformErrorEventPrototype |-> 2242,
+   WebOwnSFrameTransformErrorEvent |-> 2243,
+   WebSVGElement |-> 2244,
+   WebSVGElementPrototype |-> 2245,
+   WebOwnSVGElement |-> 2246,
+   WebSVGGraphicsElement |-> 2247,
+   WebSVGGraphicsElementPrototype |-> 2248,
+   WebOwnSVGGraphicsElement |-> 2249,
+   WebSVGAElement |-> 2250,
+   WebSVGAElementPrototype |-> 2251,
+   WebOwnSVGAElement |-> 2252,
+   WebSVGAngle |-> 2253,
+   WebSVGAnglePrototype |-> 2254,
+   WebOwnSVGAngle |-> 2255,
+   WebSVGAnimationElement |-> 2256,
+   WebSVGAnimationElementPrototype |-> 2257,
+   WebOwnSVGAnimationElement |-> 2258,
+   WebSVGAnimateElement |-> 2259,
+   WebSVGAnimateElementPrototype |-> 2260,
+   WebOwnSVGAnimateElement |-> 2261,
+   WebSVGAnimateMotionElement |-> 2262,
+   WebSVGAnimateMotionElementPrototype |-> 2263,
+   WebOwnSVGAnimateMotionElement |-> 2264,
+   WebSVGAnimateTransformElement |-> 2265,
+   WebSVGAnimateTransformElementPrototype |-> 2266,
+   WebOwnSVGAnimateTransformElement |-> 2267,
+   WebSVGAnimatedAngle |-> 2268,
+   WebSVGAnimatedAnglePrototype |-> 2269,
+   WebOwnSVGAnimatedAngle |-> 2270,
+   WebSVGAnimatedBoolean |-> 2271,
+   WebSVGAnimatedBooleanPrototype |-> 2272,
+   WebOwnSVGAnimatedBoolean |-> 2273,
+   WebSVGAnimatedEnumeration |-> 2274,
+   WebSVGAnimatedEnumerationPrototype |-> 2275,
+   WebOwnSVGAnimatedEnumeration |-> 2276,
+   WebSVGAnimatedInteger |-> 2277,
+   WebSVGAnimatedIntegerPrototype |-> 2278,
+   WebOwnSVGAnimatedInteger |-> 2279,
+   WebSVGAnimatedLength |-> 2280,
+   WebSVGAnimatedLengthPrototype |-> 2281,
+   WebOwnSVGAnimatedLength |-> 2282,
+   WebSVGAnimatedLengthList |-> 2283,
+   WebSVGAnimatedLengthListPrototype |-> 2284,
+   WebOwnSVGAnimatedLengthList |-> 2285,
+   WebSVGAnimatedNumber |-> 2286,
+   WebSVGAnimatedNumberPrototype |-> 2287,
+   WebOwnSVGAnimatedNumber |-> 2288,
+   WebSVGAnimatedNumberList |-> 2289,
+   WebSVGAnimatedNumberListPrototype |-> 2290,
+   WebOwnSVGAnimatedNumberList |-> 2291,
+   WebSVGAnimatedPreserveAspectRatio |-> 2292,
+   WebSVGAnimatedPreserveAspectRatioPrototype |-> 2293,
+   WebOwnSVGAnimatedPreserveAspectRatio |-> 2294,
+   WebSVGAnimatedRect |-> 2295,
+   WebSVGAnimatedRectPrototype |-> 2296,
+   WebOwnSVGAnimatedRect |-> 2297,
+   WebSVGAnimatedString |-> 2298,
+   WebSVGAnimatedStringPrototype |-> 2299,
+   WebOwnSVGAnimatedString |-> 2300,
+   WebSVGAnimatedTransformList |-> 2301,
+   WebSVGAnimatedTransformListPrototype |-> 2302,
+   WebOwnSVGAnimatedTransformList |-> 2303,
+   WebSVGGeometryElement |-> 2304,
+   WebSVGGeometryElementPrototype |-> 2305,
+   WebOwnSVGGeometryElement |-> 2306,
+   WebSVGCircleElement |-> 2307,
+   WebSVGCircleElementPrototype |-> 2308,
+   WebOwnSVGCircleElement |-> 2309,
+   WebSVGClipPathElement |-> 2310,
+   WebSVGClipPathElementPrototype |-> 2311,
+   WebOwnSVGClipPathElement |-> 2312,
+   WebSVGComponentTransferFunctionElement |-> 2313,
+   WebSVGComponentTransferFunctionElementPrototype |-> 2314,
+   WebOwnSVGComponentTransferFunctionElement |-> 2315,
+   WebSVGDefsElement |-> 2316,
+   WebSVGDefsElementPrototype |-> 2317,
+   WebOwnSVGDefsElement |-> 2318,
+   WebSVGDescElement |-> 2319,
+   WebSVGDescElementPrototype |-> 2320,
+   WebOwnSVGDescElement |-> 2321,
+   WebSVGEllipseElement |-> 2322,
+   WebSVGEllipseElementPrototype |-> 2323,
+   WebOwnSVGEllipseElement |-> 2324,
+   WebSVGFEBlendElement |-> 2325,
+   WebSVGFEBlendElementPrototype |-> 2326,
+   WebOwnSVGFEBlendElement |-> 2327,
+   WebSVGFEColorMatrixElement |-> 2328,
+   WebSVGFEColorMatrixElementPrototype |-> 2329,
+   WebOwnSVGFEColorMatrixElement |-> 2330,
+   WebSVGFEComponentTransferElement |-> 2331,
+   WebSVGFEComponentTransferElementPrototype |-> 2332,
+   WebOwnSVGFEComponentTransferElement |-> 2333,
+   WebSVGFECompositeElement |-> 2334,
+   WebSVGFECompositeElementPrototype |-> 2335,
+   WebOwnSVGFECompositeElement |-> 2336,
+   WebSVGFEConvolveMatrixElement |-> 2337,
+   WebSVGFEConvolveMatrixElementPrototype |-> 2338,
+   WebOwnSVGFEConvolveMatrixElement |-> 2339,
+   WebSVGFEDiffuseLightingElement |-> 2340,
+   WebSVGFEDiffuseLightingElementPrototype |-> 2341,
+   WebOwnSVGFEDiffuseLightingElement |-> 2342,
+   WebSVGFEDisplacementMapElement |-> 2343,
+   WebSVGFEDisplacementMapElementPrototype |-> 2344,
+   WebOwnSVGFEDisplacementMapElement |-> 2345,
+   WebSVGFEDistantLightElement |-> 2346,
+   WebSVGFEDistantLightElementPrototype |-> 2347,
+   WebOwnSVGFEDistantLightElement |-> 2348,
+   WebSVGFEDropShadowElement |-> 2349,
+   WebSVGFEDropShadowElementPrototype |-> 2350,
+   WebOwnSVGFEDropShadowElement |-> 2351,
+   WebSVGFEFloodElement |-> 2352,
+   WebSVGFEFloodElementPrototype |-> 2353,
+   WebOwnSVGFEFloodElement |-> 2354,
+   WebSVGFEFuncAElement |-> 2355,
+   WebSVGFEFuncAElementPrototype |-> 2356,
+   WebOwnSVGFEFuncAElement |-> 2357,
+   WebSVGFEFuncBElement |-> 2358,
+   WebSVGFEFuncBElementPrototype |-> 2359,
+   WebOwnSVGFEFuncBElement |-> 2360,
+   WebSVGFEFuncGElement |-> 2361,
+   WebSVGFEFuncGElementPrototype |-> 2362,
+   WebOwnSVGFEFuncGElement |-> 2363,
+   WebSVGFEFuncRElement |-> 2364,
+   WebSVGFEFuncRElementPrototype |-> 2365,
+   WebOwnSVGFEFuncRElement |-> 2366,
+   WebSVGFEGaussianBlurElement |-> 2367,
+   WebSVGFEGaussianBlurElementPrototype |-> 2368,
+   WebOwnSVGFEGaussianBlurElement |-> 2369,
+   WebSVGFEImageElement |-> 2370,
+   WebSVGFEImageElementPrototype |-> 2371,
+   WebOwnSVGFEImageElement |-> 2372,
+   WebSVGFEMergeElement |-> 2373,
+   WebSVGFEMergeElementPrototype |-> 2374,
+   WebOwnSVGFEMergeElement |-> 2375,
+   WebSVGFEMergeNodeElement |-> 2376,
+   WebSVGFEMergeNodeElementPrototype |-> 2377,
+   WebOwnSVGFEMergeNodeElement |-> 2378,
+   WebSVGFEMorphologyElement |-> 2379,
+   WebSVGFEMorphologyElementPrototype |-> 2380,
+   WebOwnSVGFEMorphologyElement |-> 2381,
+   WebSVGFEOffsetElement |-> 2382,
+   WebSVGFEOffsetElementPrototype |-> 2383,
+   WebOwnSVGFEOffsetElement |-> 2384,
+   WebSVGFEPointLightElement |-> 2385,
+   WebSVGFEPointLightElementPrototype |-> 2386,
+   WebOwnSVGFEPointLightElement |-> 2387,
+   WebSVGFESpecularLightingElement |-> 2388,
+   WebSVGFESpecularLightingElementPrototype |-> 2389,
+   WebOwnSVGFESpecularLightingElement |-> 2390,
+   WebSVGFESpotLightElement |-> 2391,
+   WebSVGFESpotLightElementPrototype |-> 2392,
+   WebOwnSVGFESpotLightElement |-> 2393,
+   WebSVGFETileElement |-> 2394,
+   WebSVGFETileElementPrototype |-> 2395,
+   WebOwnSVGFETileElement |-> 2396,
+   WebSVGFETurbulenceElement |-> 2397,
+   WebSVGFETurbulenceElementPrototype |-> 2398,
+   WebOwnSVGFETurbulenceElement |-> 2399,
+   WebSVGFilterElement |-> 2400,
+   WebSVGFilterElementPrototype |-> 2401,
+   WebOwnSVGFilterElement |-> 2402,
+   WebSVGForeignObjectElement |-> 2403,
+   WebSVGForeignObjectElementPrototype |-> 2404,
+   WebOwnSVGForeignObjectElement |-> 2405,
+   WebSVGGElement |-> 2406,
+   WebSVGGElementPrototype |-> 2407,
+   WebOwnSVGGElement |-> 2408,
+   WebSVGGradientElement |-> 2409,
+   WebSVGGradientElementPrototype |-> 2410,
+   WebOwnSVGGradientElement |-> 2411,
+   WebSVGImageElement |-> 2412,
+   WebSVGImageElementPrototype |-> 2413,
+   WebOwnSVGImageElement |-> 2414,
+   WebSVGLength |-> 2415,
+   WebSVGLengthPrototype |-> 2416,
+   WebOwnSVGLength |-> 2417,
+   WebSVGLengthList |-> 2418,
+   WebSVGLengthListPrototype |-> 2419,
+   WebOwnSVGLengthList |-> 2420,
+   WebSVGLineElement |-> 2421,
+   WebSVGLineElementPrototype |-> 2422,
+   WebOwnSVGLineElement |-> 2423,
+   WebSVGLinearGradientElement |-> 2424,
+   WebSVGLinearGradientElementPrototype |-> 2425,
+   WebOwnSVGLinearGradientElement |-> 2426,
+   WebSVGMPathElement |-> 2427,
+   WebSVGMPathElementPrototype |-> 2428,
+   WebOwnSVGMPathElement |-> 2429,
+   WebSVGMarkerElement |-> 2430,
+   WebSVGMarkerElementPrototype |-> 2431,
+   WebOwnSVGMarkerElement |-> 2432,
+   WebSVGMaskElement |-> 2433,
+   WebSVGMaskElementPrototype |-> 2434,
+   WebOwnSVGMaskElement |-> 2435,
+   WebSVGMetadataElement |-> 2436,
+   WebSVGMetadataElementPrototype |-> 2437,
+   WebOwnSVGMetadataElement |-> 2438,
+   WebSVGNumber |-> 2439,
+   WebSVGNumberPrototype |-> 2440,
+   WebOwnSVGNumber |-> 2441,
+   WebSVGNumberList |-> 2442,
+   WebSVGNumberListPrototype |-> 2443,
+   WebOwnSVGNumberList |-> 2444,
+   WebSVGPathElement |-> 2445,
+   WebSVGPathElementPrototype |-> 2446,
+   WebOwnSVGPathElement |-> 2447,
+   WebSVGPathSegment |-> 2448,
+   WebSVGPathSegmentPrototype |-> 2449,
+   WebOwnSVGPathSegment |-> 2450,
+   WebSVGPatternElement |-> 2451,
+   WebSVGPatternElementPrototype |-> 2452,
+   WebOwnSVGPatternElement |-> 2453,
+   WebSVGPointList |-> 2454,
+   WebSVGPointListPrototype |-> 2455,
+   WebOwnSVGPointList |-> 2456,
+   WebSVGPolygonElement |-> 2457,
+   WebSVGPolygonElementPrototype |-> 2458,
+   WebOwnSVGPolygonElement |-> 2459,
+   WebSVGPolylineElement |-> 2460,
+   WebSVGPolylineElementPrototype |-> 2461,
+   WebOwnSVGPolylineElement |-> 2462,
+   WebSVGPreserveAspectRatio |-> 2463,
+   WebSVGPreserveAspectRatioPrototype |-> 2464,
+   WebOwnSVGPreserveAspectRatio |-> 2465,
+   WebSVGRadialGradientElement |-> 2466,
+   WebSVGRadialGradientElementPrototype |-> 2467,
+   WebOwnSVGRadialGradientElement |-> 2468,
+   WebSVGRectElement |-> 2469,
+   WebSVGRectElementPrototype |-> 2470,
+   WebOwnSVGRectElement |-> 2471,
+   WebSVGSVGElement |-> 2472,
+   WebSVGSVGElementPrototype |-> 2473,
+   WebOwnSVGSVGElement |-> 2474,
+   WebSVGScriptElement |-> 2475,
+   WebSVGScriptElementPrototype |-> 2476,
+   WebOwnSVGScriptElement |-> 2477,
+   WebSVGSetElement |-> 2478,
+   WebSVGSetElementPrototype |-> 2479,
+   WebOwnSVGSetElement |-> 2480,
+   WebSVGStopElement |-> 2481,
+   WebSVGStopElementPrototype |-> 2482,
+   WebOwnSVGStopElement |-> 2483,
+   WebSVGStringList |-> 2484,
+   WebSVGStringListPrototype |-> 2485,
+   WebOwnSVGStringList |-> 2486,
+   WebSVGStyleElement |-> 2487,
+   WebSVGStyleElementPrototype |-> 2488,
+   WebOwnSVGStyleElement |-> 2489,
+   WebSVGSwitchElement |-> 2490,
+   WebSVGSwitchElementPrototype |-> 2491,
+   WebOwnSVGSwitchElement |-> 2492,
+   WebSVGSymbolElement |-> 2493,
+   WebSVGSymbolElementPrototype |-> 2494,
+   WebOwnSVGSymbolElement |-> 2495,
+   WebSVGTextContentElement |-> 2496,
+   WebSVGTextContentElementPrototype |-> 2497,
+   WebOwnSVGTextContentElement |-> 2498,
+   WebSVGTextPositioningElement |-> 2499,
+   WebSVGTextPositioningElementPrototype |-> 2500,
+   WebOwnSVGTextPositioningElement |-> 2501,
+   WebSVGTSpanElement |-> 2502,
+   WebSVGTSpanElementPrototype |-> 2503,
+   WebOwnSVGTSpanElement |-> 2504,
+   WebSVGTextElement |-> 2505,
+   WebSVGTextElementPrototype |-> 2506,
+   WebOwnSVGTextElement |-> 2507,
+   WebSVGTextPathElement |-> 2508,
+   WebSVGTextPathElementPrototype |-> 2509,
+   WebOwnSVGTextPathElement |-> 2510,
+   WebSVGTitleElement |-> 2511,
+   WebSVGTitleElementPrototype |-> 2512,
+   WebOwnSVGTitleElement |-> 2513,
+   WebSVGTransform |-> 2514,
+   WebSVGTransformPrototype |-> 2515,
+   WebOwnSVGTransform |-> 2516,
+   WebSVGTransformList |-> 2517,
+   WebSVGTransformListPrototype |-> 2518,
+   WebOwnSVGTransformList |-> 2519,
+   WebSVGUnitTypes |-> 2520,
+   WebSVGUnitTypesPrototype |-> 2521,
+   WebOwnSVGUnitTypes |-> 2522,
+   WebSVGUseElement |-> 2523,
+   WebSVGUseElementPrototype |-> 2524,
+   WebOwnSVGUseElement |-> 2525,
+   WebSVGViewElement |-> 2526,
+   WebSVGViewElementPrototype |-> 2527,
+   WebOwnSVGViewElement |-> 2528,
+   WebSanitizer |-> 2529,
+   WebSanitizerPrototype |-> 2530,
+   WebOwnSanitizer |-> 2531,
+   WebScheduler |-> 2532,
+   WebSchedulerPrototype |-> 2533,
+   WebOwnScheduler |-> 2534,
+   WebScheduling |-> 2535,
+   WebSchedulingPrototype |-> 2536,
+   WebOwnScheduling |-> 2537,
+   WebScreen |-> 2538,
+   WebScreenPrototype |-> 2539,
+   WebOwnScreen |-> 2540,
+   WebScreenDetailed |-> 2541,
+   WebScreenDetailedPrototype |-> 2542,
+   WebOwnScreenDetailed |-> 2543,
+   WebScreenDetails |-> 2544,
+   WebScreenDetailsPrototype |-> 2545,
+   WebOwnScreenDetails |-> 2546,
+   WebScreenOrientation |-> 2547,
+   WebScreenOrientationPrototype |-> 2548,
+   WebOwnScreenOrientation |-> 2549,
+   WebScriptProcessorNode |-> 2550,
+   WebScriptProcessorNodePrototype |-> 2551,
+   WebOwnScriptProcessorNode |-> 2552,
+   WebScrollTimeline |-> 2553,
+   WebScrollTimelinePrototype |-> 2554,
+   WebOwnScrollTimeline |-> 2555,
+   WebSecurityPolicyViolationEvent |-> 2556,
+   WebSecurityPolicyViolationEventPrototype |-> 2557,
+   WebOwnSecurityPolicyViolationEvent |-> 2558,
+   WebSelection |-> 2559,
+   WebSelectionPrototype |-> 2560,
+   WebOwnSelection |-> 2561,
+   WebSensorErrorEvent |-> 2562,
+   WebSensorErrorEventPrototype |-> 2563,
+   WebOwnSensorErrorEvent |-> 2564,
+   WebSequenceEffect |-> 2565,
+   WebSequenceEffectPrototype |-> 2566,
+   WebOwnSequenceEffect |-> 2567,
+   WebSerial |-> 2568,
+   WebSerialPrototype |-> 2569,
+   WebOwnSerial |-> 2570,
+   WebSerialPort |-> 2571,
+   WebSerialPortPrototype |-> 2572,
+   WebOwnSerialPort |-> 2573,
+   WebShadowAnimation |-> 2574,
+   WebShadowAnimationPrototype |-> 2575,
+   WebOwnShadowAnimation |-> 2576,
+   WebShadowRoot |-> 2577,
+   WebShadowRootPrototype |-> 2578,
+   WebOwnShadowRoot |-> 2579,
+   WebSnapEvent |-> 2580,
+   WebSnapEventPrototype |-> 2581,
+   WebOwnSnapEvent |-> 2582,
+   WebSourceBufferList |-> 2583,
+   WebSourceBufferListPrototype |-> 2584,
+   WebOwnSourceBufferList |-> 2585,
+   WebSpeechGrammar |-> 2586,
+   WebSpeechGrammarPrototype |-> 2587,
+   WebOwnSpeechGrammar |-> 2588,
+   WebSpeechGrammarList |-> 2589,
+   WebSpeechGrammarListPrototype |-> 2590,
+   WebOwnSpeechGrammarList |-> 2591,
+   WebSpeechRecognition |-> 2592,
+   WebSpeechRecognitionPrototype |-> 2593,
+   WebOwnSpeechRecognition |-> 2594,
+   WebSpeechRecognitionAlternative |-> 2595,
+   WebSpeechRecognitionAlternativePrototype |-> 2596,
+   WebOwnSpeechRecognitionAlternative |-> 2597,
+   WebSpeechRecognitionErrorEvent |-> 2598,
+   WebSpeechRecognitionErrorEventPrototype |-> 2599,
+   WebOwnSpeechRecognitionErrorEvent |-> 2600,
+   WebSpeechRecognitionEvent |-> 2601,
+   WebSpeechRecognitionEventPrototype |-> 2602,
+   WebOwnSpeechRecognitionEvent |-> 2603,
+   WebSpeechRecognitionPhrase |-> 2604,
+   WebSpeechRecognitionPhrasePrototype |-> 2605,
+   WebOwnSpeechRecognitionPhrase |-> 2606,
+   WebSpeechRecognitionResult |-> 2607,
+   WebSpeechRecognitionResultPrototype |-> 2608,
+   WebOwnSpeechRecognitionResult |-> 2609,
+   WebSpeechRecognitionResultList |-> 2610,
+   WebSpeechRecognitionResultListPrototype |-> 2611,
+   WebOwnSpeechRecognitionResultList |-> 2612,
+   WebSpeechSynthesis |-> 2613,
+   WebSpeechSynthesisPrototype |-> 2614,
+   WebOwnSpeechSynthesis |-> 2615,
+   WebSpeechSynthesisEvent |-> 2616,
+   WebSpeechSynthesisEventPrototype |-> 2617,
+   WebOwnSpeechSynthesisEvent |-> 2618,
+   WebSpeechSynthesisErrorEvent |-> 2619,
+   WebSpeechSynthesisErrorEventPrototype |-> 2620,
+   WebOwnSpeechSynthesisErrorEvent |-> 2621,
+   WebSpeechSynthesisUtterance |-> 2622,
+   WebSpeechSynthesisUtterancePrototype |-> 2623,
+   WebOwnSpeechSynthesisUtterance |-> 2624,
+   WebSpeechSynthesisVoice |-> 2625,
+   WebSpeechSynthesisVoicePrototype |-> 2626,
+   WebOwnSpeechSynthesisVoice |-> 2627,
+   WebStaticRange |-> 2628,
+   WebStaticRangePrototype |-> 2629,
+   WebOwnStaticRange |-> 2630,
+   WebStereoPannerNode |-> 2631,
+   WebStereoPannerNodePrototype |-> 2632,
+   WebOwnStereoPannerNode |-> 2633,
+   WebStorage |-> 2634,
+   WebStoragePrototype |-> 2635,
+   WebOwnStorage |-> 2636,
+   WebStorageBucket |-> 2637,
+   WebStorageBucketPrototype |-> 2638,
+   WebOwnStorageBucket |-> 2639,
+   WebStorageBucketManager |-> 2640,
+   WebStorageBucketManagerPrototype |-> 2641,
+   WebOwnStorageBucketManager |-> 2642,
+   WebStorageEvent |-> 2643,
+   WebStorageEventPrototype |-> 2644,
+   WebOwnStorageEvent |-> 2645,
+   WebStorageManager |-> 2646,
+   WebStorageManagerPrototype |-> 2647,
+   WebOwnStorageManager |-> 2648,
+   WebStylePropertyMapReadOnly |-> 2649,
+   WebStylePropertyMapReadOnlyPrototype |-> 2650,
+   WebOwnStylePropertyMapReadOnly |-> 2651,
+   WebStylePropertyMap |-> 2652,
+   WebStylePropertyMapPrototype |-> 2653,
+   WebOwnStylePropertyMap |-> 2654,
+   WebStyleSheetList |-> 2655,
+   WebStyleSheetListPrototype |-> 2656,
+   WebOwnStyleSheetList |-> 2657,
+   WebSubmitEvent |-> 2658,
+   WebSubmitEventPrototype |-> 2659,
+   WebOwnSubmitEvent |-> 2660,
+   WebSubscriber |-> 2661,
+   WebSubscriberPrototype |-> 2662,
+   WebOwnSubscriber |-> 2663,
+   WebSubtleCrypto |-> 2664,
+   WebSubtleCryptoPrototype |-> 2665,
+   WebOwnSubtleCrypto |-> 2666,
+   WebSummarizer |-> 2667,
+   WebSummarizerPrototype |-> 2668,
+   WebOwnSummarizer |-> 2669,
+   WebTable |-> 2670,
+   WebTablePrototype |-> 2671,
+   WebOwnTable |-> 2672,
+   WebTag |-> 2673,
+   WebTagPrototype |-> 2674,
+   WebOwnTag |-> 2675,
+   WebTaskAttributionTiming |-> 2676,
+   WebTaskAttributionTimingPrototype |-> 2677,
+   WebOwnTaskAttributionTiming |-> 2678,
+   WebTaskController |-> 2679,
+   WebTaskControllerPrototype |-> 2680,
+   WebOwnTaskController |-> 2681,
+   WebTaskPriorityChangeEvent |-> 2682,
+   WebTaskPriorityChangeEventPrototype |-> 2683,
+   WebOwnTaskPriorityChangeEvent |-> 2684,
+   WebTaskSignal |-> 2685,
+   WebTaskSignalPrototype |-> 2686,
+   WebOwnTaskSignal |-> 2687,
+   WebTextDecoder |-> 2688,
+   WebTextDecoderPrototype |-> 2689,
+   WebOwnTextDecoder |-> 2690,
+   WebTextDecoderStream |-> 2691,
+   WebTextDecoderStreamPrototype |-> 2692,
+   WebOwnTextDecoderStream |-> 2693,
+   WebTextDetector |-> 2694,
+   WebTextDetectorPrototype |-> 2695,
+   WebOwnTextDetector |-> 2696,
+   WebTextEncoder |-> 2697,
+   WebTextEncoderPrototype |-> 2698,
+   WebOwnTextEncoder |-> 2699,
+   WebTextEncoderStream |-> 2700,
+   WebTextEncoderStreamPrototype |-> 2701,
+   WebOwnTextEncoderStream |-> 2702,
+   WebTextEvent |-> 2703,
+   WebTextEventPrototype |-> 2704,
+   WebOwnTextEvent |-> 2705,
+   WebTextFormat |-> 2706,
+   WebTextFormatPrototype |-> 2707,
+   WebOwnTextFormat |-> 2708,
+   WebTextFormatUpdateEvent |-> 2709,
+   WebTextFormatUpdateEventPrototype |-> 2710,
+   WebOwnTextFormatUpdateEvent |-> 2711,
+   WebTextMetrics |-> 2712,
+   WebTextMetricsPrototype |-> 2713,
+   WebOwnTextMetrics |-> 2714,
+   WebTextTrack |-> 2715,
+   WebTextTrackPrototype |-> 2716,
+   WebOwnTextTrack |-> 2717,
+   WebTextTrackCueList |-> 2718,
+   WebTextTrackCueListPrototype |-> 2719,
+   WebOwnTextTrackCueList |-> 2720,
+   WebTextTrackList |-> 2721,
+   WebTextTrackListPrototype |-> 2722,
+   WebOwnTextTrackList |-> 2723,
+   WebTextUpdateEvent |-> 2724,
+   WebTextUpdateEventPrototype |-> 2725,
+   WebOwnTextUpdateEvent |-> 2726,
+   WebTimeEvent |-> 2727,
+   WebTimeEventPrototype |-> 2728,
+   WebOwnTimeEvent |-> 2729,
+   WebTimeRanges |-> 2730,
+   WebTimeRangesPrototype |-> 2731,
+   WebOwnTimeRanges |-> 2732,
+   WebTimelineTriggerRange |-> 2733,
+   WebTimelineTriggerRangePrototype |-> 2734,
+   WebOwnTimelineTriggerRange |-> 2735,
+   WebToggleEvent |-> 2736,
+   WebToggleEventPrototype |-> 2737,
+   WebOwnToggleEvent |-> 2738,
+   WebTool |-> 2739,
+   WebToolPrototype |-> 2740,
+   WebOwnTool |-> 2741,
+   WebToolActivatedEvent |-> 2742,
+   WebToolActivatedEventPrototype |-> 2743,
+   WebOwnToolActivatedEvent |-> 2744,
+   WebToolCancelEvent |-> 2745,
+   WebToolCancelEventPrototype |-> 2746,
+   WebOwnToolCancelEvent |-> 2747,
+   WebToolManager |-> 2748,
+   WebToolManagerPrototype |-> 2749,
+   WebOwnToolManager |-> 2750,
+   WebTouch |-> 2751,
+   WebTouchPrototype |-> 2752,
+   WebOwnTouch |-> 2753,
+   WebTouchEvent |-> 2754,
+   WebTouchEventPrototype |-> 2755,
+   WebOwnTouchEvent |-> 2756,
+   WebTouchList |-> 2757,
+   WebTouchListPrototype |-> 2758,
+   WebOwnTouchList |-> 2759,
+   WebTrackEvent |-> 2760,
+   WebTrackEventPrototype |-> 2761,
+   WebOwnTrackEvent |-> 2762,
+   WebTransformStream |-> 2763,
+   WebTransformStreamPrototype |-> 2764,
+   WebOwnTransformStream |-> 2765,
+   WebTransformStreamDefaultController |-> 2766,
+   WebTransformStreamDefaultControllerPrototype |-> 2767,
+   WebOwnTransformStreamDefaultController |-> 2768,
+   WebTransitionEvent |-> 2769,
+   WebTransitionEventPrototype |-> 2770,
+   WebOwnTransitionEvent |-> 2771,
+   WebTranslator |-> 2772,
+   WebTranslatorPrototype |-> 2773,
+   WebOwnTranslator |-> 2774,
+   WebTreeWalker |-> 2775,
+   WebTreeWalkerPrototype |-> 2776,
+   WebOwnTreeWalker |-> 2777,
+   WebTrustedHTML |-> 2778,
+   WebTrustedHTMLPrototype |-> 2779,
+   WebOwnTrustedHTML |-> 2780,
+   WebTrustedHTMLParserOptions |-> 2781,
+   WebTrustedHTMLParserOptionsPrototype |-> 2782,
+   WebOwnTrustedHTMLParserOptions |-> 2783,
+   WebTrustedScript |-> 2784,
+   WebTrustedScriptPrototype |-> 2785,
+   WebOwnTrustedScript |-> 2786,
+   WebTrustedScriptURL |-> 2787,
+   WebTrustedScriptURLPrototype |-> 2788,
+   WebOwnTrustedScriptURL |-> 2789,
+   WebTrustedTypePolicy |-> 2790,
+   WebTrustedTypePolicyPrototype |-> 2791,
+   WebOwnTrustedTypePolicy |-> 2792,
+   WebTrustedTypePolicyFactory |-> 2793,
+   WebTrustedTypePolicyFactoryPrototype |-> 2794,
+   WebOwnTrustedTypePolicyFactory |-> 2795,
+   WebURL |-> 2796,
+   WebURLPrototype |-> 2797,
+   WebOwnURL |-> 2798,
+   WebURLPattern |-> 2799,
+   WebURLPatternPrototype |-> 2800,
+   WebOwnURLPattern |-> 2801,
+   WebURLSearchParams |-> 2802,
+   WebURLSearchParamsPrototype |-> 2803,
+   WebOwnURLSearchParams |-> 2804,
+   WebUSB |-> 2805,
+   WebUSBPrototype |-> 2806,
+   WebOwnUSB |-> 2807,
+   WebUSBAlternateInterface |-> 2808,
+   WebUSBAlternateInterfacePrototype |-> 2809,
+   WebOwnUSBAlternateInterface |-> 2810,
+   WebUSBConfiguration |-> 2811,
+   WebUSBConfigurationPrototype |-> 2812,
+   WebOwnUSBConfiguration |-> 2813,
+   WebUSBConnectionEvent |-> 2814,
+   WebUSBConnectionEventPrototype |-> 2815,
+   WebOwnUSBConnectionEvent |-> 2816,
+   WebUSBDevice |-> 2817,
+   WebUSBDevicePrototype |-> 2818,
+   WebOwnUSBDevice |-> 2819,
+   WebUSBEndpoint |-> 2820,
+   WebUSBEndpointPrototype |-> 2821,
+   WebOwnUSBEndpoint |-> 2822,
+   WebUSBInTransferResult |-> 2823,
+   WebUSBInTransferResultPrototype |-> 2824,
+   WebOwnUSBInTransferResult |-> 2825,
+   WebUSBInterface |-> 2826,
+   WebUSBInterfacePrototype |-> 2827,
+   WebOwnUSBInterface |-> 2828,
+   WebUSBIsochronousInTransferPacket |-> 2829,
+   WebUSBIsochronousInTransferPacketPrototype |-> 2830,
+   WebOwnUSBIsochronousInTransferPacket |-> 2831,
+   WebUSBIsochronousInTransferResult |-> 2832,
+   WebUSBIsochronousInTransferResultPrototype |-> 2833,
+   WebOwnUSBIsochronousInTransferResult |-> 2834,
+   WebUSBIsochronousOutTransferPacket |-> 2835,
+   WebUSBIsochronousOutTransferPacketPrototype |-> 2836,
+   WebOwnUSBIsochronousOutTransferPacket |-> 2837,
+   WebUSBIsochronousOutTransferResult |-> 2838,
+   WebUSBIsochronousOutTransferResultPrototype |-> 2839,
+   WebOwnUSBIsochronousOutTransferResult |-> 2840,
+   WebUSBOutTransferResult |-> 2841,
+   WebUSBOutTransferResultPrototype |-> 2842,
+   WebOwnUSBOutTransferResult |-> 2843,
+   WebUSBPermissionResult |-> 2844,
+   WebUSBPermissionResultPrototype |-> 2845,
+   WebOwnUSBPermissionResult |-> 2846,
+   WebUncalibratedMagnetometer |-> 2847,
+   WebUncalibratedMagnetometerPrototype |-> 2848,
+   WebOwnUncalibratedMagnetometer |-> 2849,
+   WebUserActivation |-> 2850,
+   WebUserActivationPrototype |-> 2851,
+   WebOwnUserActivation |-> 2852,
+   WebVTTCue |-> 2853,
+   WebVTTCuePrototype |-> 2854,
+   WebOwnVTTCue |-> 2855,
+   WebVTTRegion |-> 2856,
+   WebVTTRegionPrototype |-> 2857,
+   WebOwnVTTRegion |-> 2858,
+   WebValidityState |-> 2859,
+   WebValidityStatePrototype |-> 2860,
+   WebOwnValidityState |-> 2861,
+   WebValueEvent |-> 2862,
+   WebValueEventPrototype |-> 2863,
+   WebOwnValueEvent |-> 2864,
+   WebVideoColorSpace |-> 2865,
+   WebVideoColorSpacePrototype |-> 2866,
+   WebOwnVideoColorSpace |-> 2867,
+   WebVideoDecoder |-> 2868,
+   WebVideoDecoderPrototype |-> 2869,
+   WebOwnVideoDecoder |-> 2870,
+   WebVideoEncoder |-> 2871,
+   WebVideoEncoderPrototype |-> 2872,
+   WebOwnVideoEncoder |-> 2873,
+   WebVideoFrame |-> 2874,
+   WebVideoFramePrototype |-> 2875,
+   WebOwnVideoFrame |-> 2876,
+   WebVideoPlaybackQuality |-> 2877,
+   WebVideoPlaybackQualityPrototype |-> 2878,
+   WebOwnVideoPlaybackQuality |-> 2879,
+   WebVideoTrack |-> 2880,
+   WebVideoTrackPrototype |-> 2881,
+   WebOwnVideoTrack |-> 2882,
+   WebVideoTrackList |-> 2883,
+   WebVideoTrackListPrototype |-> 2884,
+   WebOwnVideoTrackList |-> 2885,
+   WebViewTimeline |-> 2886,
+   WebViewTimelinePrototype |-> 2887,
+   WebOwnViewTimeline |-> 2888,
+   WebViewTransition |-> 2889,
+   WebViewTransitionPrototype |-> 2890,
+   WebOwnViewTransition |-> 2891,
+   WebViewTransitionTypeSet |-> 2892,
+   WebViewTransitionTypeSetPrototype |-> 2893,
+   WebOwnViewTransitionTypeSet |-> 2894,
+   WebViewport |-> 2895,
+   WebViewportPrototype |-> 2896,
+   WebOwnViewport |-> 2897,
+   WebVirtualKeyboard |-> 2898,
+   WebVirtualKeyboardPrototype |-> 2899,
+   WebOwnVirtualKeyboard |-> 2900,
+   WebVisibilityStateEntry |-> 2901,
+   WebVisibilityStateEntryPrototype |-> 2902,
+   WebOwnVisibilityStateEntry |-> 2903,
+   WebVisualViewport |-> 2904,
+   WebVisualViewportPrototype |-> 2905,
+   WebOwnVisualViewport |-> 2906,
+   WebWEBGL_blend_equation_advanced_coherent |-> 2907,
+   WebWEBGL_blend_equation_advanced_coherentPrototype |-> 2908,
+   WebOwnWEBGL_blend_equation_advanced_coherent |-> 2909,
+   WebWEBGL_blend_func_extended |-> 2910,
+   WebWEBGL_blend_func_extendedPrototype |-> 2911,
+   WebOwnWEBGL_blend_func_extended |-> 2912,
+   WebWEBGL_clip_cull_distance |-> 2913,
+   WebWEBGL_clip_cull_distancePrototype |-> 2914,
+   WebOwnWEBGL_clip_cull_distance |-> 2915,
+   WebWEBGL_color_buffer_float |-> 2916,
+   WebWEBGL_color_buffer_floatPrototype |-> 2917,
+   WebOwnWEBGL_color_buffer_float |-> 2918,
+   WebWEBGL_compressed_texture_astc |-> 2919,
+   WebWEBGL_compressed_texture_astcPrototype |-> 2920,
+   WebOwnWEBGL_compressed_texture_astc |-> 2921,
+   WebWEBGL_compressed_texture_etc |-> 2922,
+   WebWEBGL_compressed_texture_etcPrototype |-> 2923,
+   WebOwnWEBGL_compressed_texture_etc |-> 2924,
+   WebWEBGL_compressed_texture_etc1 |-> 2925,
+   WebWEBGL_compressed_texture_etc1Prototype |-> 2926,
+   WebOwnWEBGL_compressed_texture_etc1 |-> 2927,
+   WebWEBGL_compressed_texture_pvrtc |-> 2928,
+   WebWEBGL_compressed_texture_pvrtcPrototype |-> 2929,
+   WebOwnWEBGL_compressed_texture_pvrtc |-> 2930,
+   WebWEBGL_compressed_texture_s3tc |-> 2931,
+   WebWEBGL_compressed_texture_s3tcPrototype |-> 2932,
+   WebOwnWEBGL_compressed_texture_s3tc |-> 2933,
+   WebWEBGL_compressed_texture_s3tc_srgb |-> 2934,
+   WebWEBGL_compressed_texture_s3tc_srgbPrototype |-> 2935,
+   WebOwnWEBGL_compressed_texture_s3tc_srgb |-> 2936,
+   WebWEBGL_debug_renderer_info |-> 2937,
+   WebWEBGL_debug_renderer_infoPrototype |-> 2938,
+   WebOwnWEBGL_debug_renderer_info |-> 2939,
+   WebWEBGL_debug_shaders |-> 2940,
+   WebWEBGL_debug_shadersPrototype |-> 2941,
+   WebOwnWEBGL_debug_shaders |-> 2942,
+   WebWEBGL_depth_texture |-> 2943,
+   WebWEBGL_depth_texturePrototype |-> 2944,
+   WebOwnWEBGL_depth_texture |-> 2945,
+   WebWEBGL_draw_buffers |-> 2946,
+   WebWEBGL_draw_buffersPrototype |-> 2947,
+   WebOwnWEBGL_draw_buffers |-> 2948,
+   WebWEBGL_draw_instanced_base_vertex_base_instance |-> 2949,
+   WebWEBGL_draw_instanced_base_vertex_base_instancePrototype |-> 2950,
+   WebOwnWEBGL_draw_instanced_base_vertex_base_instance |-> 2951,
+   WebWEBGL_lose_context |-> 2952,
+   WebWEBGL_lose_contextPrototype |-> 2953,
+   WebOwnWEBGL_lose_context |-> 2954,
+   WebWEBGL_multi_draw |-> 2955,
+   WebWEBGL_multi_drawPrototype |-> 2956,
+   WebOwnWEBGL_multi_draw |-> 2957,
+   WebWEBGL_multi_draw_instanced_base_vertex_base_instance |-> 2958,
+   WebWEBGL_multi_draw_instanced_base_vertex_base_instancePrototype |-> 2959,
+   WebOwnWEBGL_multi_draw_instanced_base_vertex_base_instance |-> 2960,
+   WebWEBGL_polygon_mode |-> 2961,
+   WebWEBGL_polygon_modePrototype |-> 2962,
+   WebOwnWEBGL_polygon_mode |-> 2963,
+   WebWEBGL_provoking_vertex |-> 2964,
+   WebWEBGL_provoking_vertexPrototype |-> 2965,
+   WebOwnWEBGL_provoking_vertex |-> 2966,
+   WebWEBGL_render_shared_exponent |-> 2967,
+   WebWEBGL_render_shared_exponentPrototype |-> 2968,
+   WebOwnWEBGL_render_shared_exponent |-> 2969,
+   WebWEBGL_shader_pixel_local_storage |-> 2970,
+   WebWEBGL_shader_pixel_local_storagePrototype |-> 2971,
+   WebOwnWEBGL_shader_pixel_local_storage |-> 2972,
+   WebWEBGL_stencil_texturing |-> 2973,
+   WebWEBGL_stencil_texturingPrototype |-> 2974,
+   WebOwnWEBGL_stencil_texturing |-> 2975,
+   WebWGSLLanguageFeatures |-> 2976,
+   WebWGSLLanguageFeaturesPrototype |-> 2977,
+   WebOwnWGSLLanguageFeatures |-> 2978,
+   WebWakeLock |-> 2979,
+   WebWakeLockPrototype |-> 2980,
+   WebOwnWakeLock |-> 2981,
+   WebWakeLockSentinel |-> 2982,
+   WebWakeLockSentinelPrototype |-> 2983,
+   WebOwnWakeLockSentinel |-> 2984,
+   WebWaveShaperNode |-> 2985,
+   WebWaveShaperNodePrototype |-> 2986,
+   WebOwnWaveShaperNode |-> 2987,
+   WebWebAssembly |-> 2988,
+   WebWebAssemblyPrototype |-> 2989,
+   WebOwnWebAssembly |-> 2990,
+   WebWebGL2RenderingContext |-> 2991,
+   WebWebGL2RenderingContextPrototype |-> 2992,
+   WebOwnWebGL2RenderingContext |-> 2993,
+   WebWebGLActiveInfo |-> 2994,
+   WebWebGLActiveInfoPrototype |-> 2995,
+   WebOwnWebGLActiveInfo |-> 2996,
+   WebWebGLObject |-> 2997,
+   WebWebGLObjectPrototype |-> 2998,
+   WebOwnWebGLObject |-> 2999,
+   WebWebGLBuffer |-> 3000,
+   WebWebGLBufferPrototype |-> 3001,
+   WebOwnWebGLBuffer |-> 3002,
+   WebWebGLContextEvent |-> 3003,
+   WebWebGLContextEventPrototype |-> 3004,
+   WebOwnWebGLContextEvent |-> 3005,
+   WebWebGLFramebuffer |-> 3006,
+   WebWebGLFramebufferPrototype |-> 3007,
+   WebOwnWebGLFramebuffer |-> 3008,
+   WebWebGLProgram |-> 3009,
+   WebWebGLProgramPrototype |-> 3010,
+   WebOwnWebGLProgram |-> 3011,
+   WebWebGLQuery |-> 3012,
+   WebWebGLQueryPrototype |-> 3013,
+   WebOwnWebGLQuery |-> 3014,
+   WebWebGLRenderbuffer |-> 3015,
+   WebWebGLRenderbufferPrototype |-> 3016,
+   WebOwnWebGLRenderbuffer |-> 3017,
+   WebWebGLRenderingContext |-> 3018,
+   WebWebGLRenderingContextPrototype |-> 3019,
+   WebOwnWebGLRenderingContext |-> 3020,
+   WebWebGLSampler |-> 3021,
+   WebWebGLSamplerPrototype |-> 3022,
+   WebOwnWebGLSampler |-> 3023,
+   WebWebGLShader |-> 3024,
+   WebWebGLShaderPrototype |-> 3025,
+   WebOwnWebGLShader |-> 3026,
+   WebWebGLShaderPrecisionFormat |-> 3027,
+   WebWebGLShaderPrecisionFormatPrototype |-> 3028,
+   WebOwnWebGLShaderPrecisionFormat |-> 3029,
+   WebWebGLSync |-> 3030,
+   WebWebGLSyncPrototype |-> 3031,
+   WebOwnWebGLSync |-> 3032,
+   WebWebGLTexture |-> 3033,
+   WebWebGLTexturePrototype |-> 3034,
+   WebOwnWebGLTexture |-> 3035,
+   WebWebGLTimerQueryEXT |-> 3036,
+   WebWebGLTimerQueryEXTPrototype |-> 3037,
+   WebOwnWebGLTimerQueryEXT |-> 3038,
+   WebWebGLTransformFeedback |-> 3039,
+   WebWebGLTransformFeedbackPrototype |-> 3040,
+   WebOwnWebGLTransformFeedback |-> 3041,
+   WebWebGLUniformLocation |-> 3042,
+   WebWebGLUniformLocationPrototype |-> 3043,
+   WebOwnWebGLUniformLocation |-> 3044,
+   WebWebGLVertexArrayObject |-> 3045,
+   WebWebGLVertexArrayObjectPrototype |-> 3046,
+   WebOwnWebGLVertexArrayObject |-> 3047,
+   WebWebGLVertexArrayObjectOES |-> 3048,
+   WebWebGLVertexArrayObjectOESPrototype |-> 3049,
+   WebOwnWebGLVertexArrayObjectOES |-> 3050,
+   WebWebSocket |-> 3051,
+   WebWebSocketPrototype |-> 3052,
+   WebOwnWebSocket |-> 3053,
+   WebWebTransport |-> 3054,
+   WebWebTransportPrototype |-> 3055,
+   WebOwnWebTransport |-> 3056,
+   WebWebTransportBidirectionalStream |-> 3057,
+   WebWebTransportBidirectionalStreamPrototype |-> 3058,
+   WebOwnWebTransportBidirectionalStream |-> 3059,
+   WebWebTransportDatagramDuplexStream |-> 3060,
+   WebWebTransportDatagramDuplexStreamPrototype |-> 3061,
+   WebOwnWebTransportDatagramDuplexStream |-> 3062,
+   WebWebTransportDatagramsWritable |-> 3063,
+   WebWebTransportDatagramsWritablePrototype |-> 3064,
+   WebOwnWebTransportDatagramsWritable |-> 3065,
+   WebWebTransportError |-> 3066,
+   WebWebTransportErrorPrototype |-> 3067,
+   WebOwnWebTransportError |-> 3068,
+   WebWebTransportReceiveStream |-> 3069,
+   WebWebTransportReceiveStreamPrototype |-> 3070,
+   WebOwnWebTransportReceiveStream |-> 3071,
+   WebWebTransportSendGroup |-> 3072,
+   WebWebTransportSendGroupPrototype |-> 3073,
+   WebOwnWebTransportSendGroup |-> 3074,
+   WebWebTransportSendStream |-> 3075,
+   WebWebTransportSendStreamPrototype |-> 3076,
+   WebOwnWebTransportSendStream |-> 3077,
+   WebWritableStreamDefaultWriter |-> 3078,
+   WebWritableStreamDefaultWriterPrototype |-> 3079,
+   WebOwnWritableStreamDefaultWriter |-> 3080,
+   WebWebTransportWriter |-> 3081,
+   WebWebTransportWriterPrototype |-> 3082,
+   WebOwnWebTransportWriter |-> 3083,
+   WebWheelEvent |-> 3084,
+   WebWheelEventPrototype |-> 3085,
+   WebOwnWheelEvent |-> 3086,
+   WebWindow |-> 3087,
+   WebWindowPrototype |-> 3088,
+   WebOwnWindow |-> 3089,
+   WebWindowControlsOverlay |-> 3090,
+   WebWindowControlsOverlayPrototype |-> 3091,
+   WebOwnWindowControlsOverlay |-> 3092,
+   WebWindowControlsOverlayGeometryChangeEvent |-> 3093,
+   WebWindowControlsOverlayGeometryChangeEventPrototype |-> 3094,
+   WebOwnWindowControlsOverlayGeometryChangeEvent |-> 3095,
+   WebWorkletAnimation |-> 3096,
+   WebWorkletAnimationPrototype |-> 3097,
+   WebOwnWorkletAnimation |-> 3098,
+   WebWritableStreamDefaultController |-> 3099,
+   WebWritableStreamDefaultControllerPrototype |-> 3100,
+   WebOwnWritableStreamDefaultController |-> 3101,
+   WebWriter |-> 3102,
+   WebWriterPrototype |-> 3103,
+   WebOwnWriter |-> 3104,
+   WebXMLDocument |-> 3105,
+   WebXMLDocumentPrototype |-> 3106,
+   WebOwnXMLDocument |-> 3107,
+   WebXMLHttpRequestEventTarget |-> 3108,
+   WebXMLHttpRequestEventTargetPrototype |-> 3109,
+   WebOwnXMLHttpRequestEventTarget |-> 3110,
+   WebXMLHttpRequest |-> 3111,
+   WebXMLHttpRequestPrototype |-> 3112,
+   WebOwnXMLHttpRequest |-> 3113,
+   WebXMLHttpRequestUpload |-> 3114,
+   WebXMLHttpRequestUploadPrototype |-> 3115,
+   WebOwnXMLHttpRequestUpload |-> 3116,
+   WebXMLSerializer |-> 3117,
+   WebXMLSerializerPrototype |-> 3118,
+   WebOwnXMLSerializer |-> 3119,
+   WebXPathEvaluator |-> 3120,
+   WebXPathEvaluatorPrototype |-> 3121,
+   WebOwnXPathEvaluator |-> 3122,
+   WebXPathExpression |-> 3123,
+   WebXPathExpressionPrototype |-> 3124,
+   WebOwnXPathExpression |-> 3125,
+   WebXPathResult |-> 3126,
+   WebXPathResultPrototype |-> 3127,
+   WebOwnXPathResult |-> 3128,
+   WebXRAnchor |-> 3129,
+   WebXRAnchorPrototype |-> 3130,
+   WebOwnXRAnchor |-> 3131,
+   WebXRAnchorSet |-> 3132,
+   WebXRAnchorSetPrototype |-> 3133,
+   WebOwnXRAnchorSet |-> 3134,
+   WebXRBody |-> 3135,
+   WebXRBodyPrototype |-> 3136,
+   WebOwnXRBody |-> 3137,
+   WebXRSpace |-> 3138,
+   WebXRSpacePrototype |-> 3139,
+   WebOwnXRSpace |-> 3140,
+   WebXRBodySpace |-> 3141,
+   WebXRBodySpacePrototype |-> 3142,
+   WebOwnXRBodySpace |-> 3143,
+   WebXRReferenceSpace |-> 3144,
+   WebXRReferenceSpacePrototype |-> 3145,
+   WebOwnXRReferenceSpace |-> 3146,
+   WebXRBoundedReferenceSpace |-> 3147,
+   WebXRBoundedReferenceSpacePrototype |-> 3148,
+   WebOwnXRBoundedReferenceSpace |-> 3149,
+   WebXRDepthInformation |-> 3150,
+   WebXRDepthInformationPrototype |-> 3151,
+   WebOwnXRDepthInformation |-> 3152,
+   WebXRCPUDepthInformation |-> 3153,
+   WebXRCPUDepthInformationPrototype |-> 3154,
+   WebOwnXRCPUDepthInformation |-> 3155,
+   WebXRCamera |-> 3156,
+   WebXRCameraPrototype |-> 3157,
+   WebOwnXRCamera |-> 3158,
+   WebXRLayer |-> 3159,
+   WebXRLayerPrototype |-> 3160,
+   WebOwnXRLayer |-> 3161,
+   WebXRCompositionLayer |-> 3162,
+   WebXRCompositionLayerPrototype |-> 3163,
+   WebOwnXRCompositionLayer |-> 3164,
+   WebXRCubeLayer |-> 3165,
+   WebXRCubeLayerPrototype |-> 3166,
+   WebOwnXRCubeLayer |-> 3167,
+   WebXRCylinderLayer |-> 3168,
+   WebXRCylinderLayerPrototype |-> 3169,
+   WebOwnXRCylinderLayer |-> 3170,
+   WebXREquirectLayer |-> 3171,
+   WebXREquirectLayerPrototype |-> 3172,
+   WebOwnXREquirectLayer |-> 3173,
+   WebXRFisheyeLayer |-> 3174,
+   WebXRFisheyeLayerPrototype |-> 3175,
+   WebOwnXRFisheyeLayer |-> 3176,
+   WebXRFrame |-> 3177,
+   WebXRFramePrototype |-> 3178,
+   WebOwnXRFrame |-> 3179,
+   WebXRGPUBinding |-> 3180,
+   WebXRGPUBindingPrototype |-> 3181,
+   WebOwnXRGPUBinding |-> 3182,
+   WebXRGPUDepthInformation |-> 3183,
+   WebXRGPUDepthInformationPrototype |-> 3184,
+   WebOwnXRGPUDepthInformation |-> 3185,
+   WebXRSubImage |-> 3186,
+   WebXRSubImagePrototype |-> 3187,
+   WebOwnXRSubImage |-> 3188,
+   WebXRGPUSubImage |-> 3189,
+   WebXRGPUSubImagePrototype |-> 3190,
+   WebOwnXRGPUSubImage |-> 3191,
+   WebXRHand |-> 3192,
+   WebXRHandPrototype |-> 3193,
+   WebOwnXRHand |-> 3194,
+   WebXRHitTestResult |-> 3195,
+   WebXRHitTestResultPrototype |-> 3196,
+   WebOwnXRHitTestResult |-> 3197,
+   WebXRHitTestSource |-> 3198,
+   WebXRHitTestSourcePrototype |-> 3199,
+   WebOwnXRHitTestSource |-> 3200,
+   WebXRInputSource |-> 3201,
+   WebXRInputSourcePrototype |-> 3202,
+   WebOwnXRInputSource |-> 3203,
+   WebXRInputSourceArray |-> 3204,
+   WebXRInputSourceArrayPrototype |-> 3205,
+   WebOwnXRInputSourceArray |-> 3206,
+   WebXRInputSourceEvent |-> 3207,
+   WebXRInputSourceEventPrototype |-> 3208,
+   WebOwnXRInputSourceEvent |-> 3209,
+   WebXRInputSourcesChangeEvent |-> 3210,
+   WebXRInputSourcesChangeEventPrototype |-> 3211,
+   WebOwnXRInputSourcesChangeEvent |-> 3212,
+   WebXRPose |-> 3213,
+   WebXRPosePrototype |-> 3214,
+   WebOwnXRPose |-> 3215,
+   WebXRJointPose |-> 3216,
+   WebXRJointPosePrototype |-> 3217,
+   WebOwnXRJointPose |-> 3218,
+   WebXRJointSpace |-> 3219,
+   WebXRJointSpacePrototype |-> 3220,
+   WebOwnXRJointSpace |-> 3221,
+   WebXRLayerEvent |-> 3222,
+   WebXRLayerEventPrototype |-> 3223,
+   WebOwnXRLayerEvent |-> 3224,
+   WebXRLightEstimate |-> 3225,
+   WebXRLightEstimatePrototype |-> 3226,
+   WebOwnXRLightEstimate |-> 3227,
+   WebXRLightProbe |-> 3228,
+   WebXRLightProbePrototype |-> 3229,
+   WebOwnXRLightProbe |-> 3230,
+   WebXRMediaBinding |-> 3231,
+   WebXRMediaBindingPrototype |-> 3232,
+   WebOwnXRMediaBinding |-> 3233,
+   WebXRMesh |-> 3234,
+   WebXRMeshPrototype |-> 3235,
+   WebOwnXRMesh |-> 3236,
+   WebXRMeshSet |-> 3237,
+   WebXRMeshSetPrototype |-> 3238,
+   WebOwnXRMeshSet |-> 3239,
+   WebXRPermissionStatus |-> 3240,
+   WebXRPermissionStatusPrototype |-> 3241,
+   WebOwnXRPermissionStatus |-> 3242,
+   WebXRPlane |-> 3243,
+   WebXRPlanePrototype |-> 3244,
+   WebOwnXRPlane |-> 3245,
+   WebXRPlaneSet |-> 3246,
+   WebXRPlaneSetPrototype |-> 3247,
+   WebOwnXRPlaneSet |-> 3248,
+   WebXRProjectionLayer |-> 3249,
+   WebXRProjectionLayerPrototype |-> 3250,
+   WebOwnXRProjectionLayer |-> 3251,
+   WebXRQuadLayer |-> 3252,
+   WebXRQuadLayerPrototype |-> 3253,
+   WebOwnXRQuadLayer |-> 3254,
+   WebXRRay |-> 3255,
+   WebXRRayPrototype |-> 3256,
+   WebOwnXRRay |-> 3257,
+   WebXRReferenceSpaceEvent |-> 3258,
+   WebXRReferenceSpaceEventPrototype |-> 3259,
+   WebOwnXRReferenceSpaceEvent |-> 3260,
+   WebXRRenderState |-> 3261,
+   WebXRRenderStatePrototype |-> 3262,
+   WebOwnXRRenderState |-> 3263,
+   WebXRRigidTransform |-> 3264,
+   WebXRRigidTransformPrototype |-> 3265,
+   WebOwnXRRigidTransform |-> 3266,
+   WebXRSession |-> 3267,
+   WebXRSessionPrototype |-> 3268,
+   WebOwnXRSession |-> 3269,
+   WebXRSessionEvent |-> 3270,
+   WebXRSessionEventPrototype |-> 3271,
+   WebOwnXRSessionEvent |-> 3272,
+   WebXRSystem |-> 3273,
+   WebXRSystemPrototype |-> 3274,
+   WebOwnXRSystem |-> 3275,
+   WebXRTransientInputHitTestResult |-> 3276,
+   WebXRTransientInputHitTestResultPrototype |-> 3277,
+   WebOwnXRTransientInputHitTestResult |-> 3278,
+   WebXRTransientInputHitTestSource |-> 3279,
+   WebXRTransientInputHitTestSourcePrototype |-> 3280,
+   WebOwnXRTransientInputHitTestSource |-> 3281,
+   WebXRView |-> 3282,
+   WebXRViewPrototype |-> 3283,
+   WebOwnXRView |-> 3284,
+   WebXRViewerPose |-> 3285,
+   WebXRViewerPosePrototype |-> 3286,
+   WebOwnXRViewerPose |-> 3287,
+   WebXRViewport |-> 3288,
+   WebXRViewportPrototype |-> 3289,
+   WebOwnXRViewport |-> 3290,
+   WebXRVisibilityMaskChangeEvent |-> 3291,
+   WebXRVisibilityMaskChangeEventPrototype |-> 3292,
+   WebOwnXRVisibilityMaskChangeEvent |-> 3293,
+   WebXRWebGLBinding |-> 3294,
+   WebXRWebGLBindingPrototype |-> 3295,
+   WebOwnXRWebGLBinding |-> 3296,
+   WebXRWebGLDepthInformation |-> 3297,
+   WebXRWebGLDepthInformationPrototype |-> 3298,
+   WebOwnXRWebGLDepthInformation |-> 3299,
+   WebXRWebGLLayer |-> 3300,
+   WebXRWebGLLayerPrototype |-> 3301,
+   WebOwnXRWebGLLayer |-> 3302,
+   WebXRWebGLSubImage |-> 3303,
+   WebXRWebGLSubImagePrototype |-> 3304,
+   WebOwnXRWebGLSubImage |-> 3305,
+   WebXSLTProcessor |-> 3306,
+   WebXSLTProcessorPrototype |-> 3307,
+   WebOwnXSLTProcessor |-> 3308,
+   Webconsole |-> 3309,
+   WebconsolePrototype |-> 3310,
+   WebOwnconsole |-> 3311]
 WebIntrinsicIndex == DomIntrinsicIndex
 DomHiddenNames ==
   << <<"WebFileSystemFileHandlePrototype", {SV("createSyncAccessHandle")}>>,
@@ -34479,7 +34597,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -37077,6 +37195,7 @@ PlaySingle == {N("audio/mpeg"), N("audio/mp3"), N("audio/x-mp3"), N("audio/flac"
 PlaySeveral ==
   {N("video/webm"), N("audio/webm"), N("video/mp4"), N("audio/mp4"), N("video/x-m4v"), N("audio/x-m4a"), N("audio/ogg"), N("video/ogg"), N("application/ogg"), N("application/mp4"), N("video/quicktime"),
    N("video/x-matroska"), N("audio/x-matroska"), N("video/matroska"), N("audio/matroska"), N("video/mp2t"), N("audio/wav"), N("audio/x-wav")}
+TasteNames == <<"colorScheme", "contrast", "reducedMotion", "reducedTransparency", "reducedData">>
 XmlSpace == {9, 10, 13, 32}
 XmlKnownTypes ==
   {N("-//W3C//DTD XHTML 1.0 Transitional//EN"), N("-//W3C//DTD XHTML 1.1//EN"), N("-//W3C//DTD XHTML 1.0 Strict//EN"), N("-//W3C//DTD XHTML 1.0 Frameset//EN"), N("-//W3C//DTD XHTML Basic 1.0//EN"),
@@ -37100,6 +37219,7 @@ XpReversed == {"ancestor", "ancestor-or-self", "preceding", "preceding-sibling"}
 XpIterators == {4, 5}
 ClipKinds == <<N("text/plain"), N("text/html"), N("image/png")>>
 ClipKeys == (<<99>> :> N("copy")) @@ (<<120>> :> N("cut")) @@ (<<118>> :> N("paste"))
+CrashMost == NumFromInt(5242880)
 PerfEventTypes ==
   <<SV("auxclick"), SV("click"), SV("contextmenu"), SV("dblclick"), SV("mousedown"), SV("mouseenter"), SV("mouseleave"), SV("mouseout"), SV("mouseover"), SV("mouseup"), SV("pointerover"),
     SV("pointerenter"), SV("pointerdown"), SV("pointerup"), SV("pointercancel"), SV("pointerout"), SV("pointerleave"), SV("gotpointercapture"), SV("lostpointercapture"), SV("touchstart"),
@@ -37183,6 +37303,7 @@ PatternHexSet == WebAsciiDigits \cup (65..70) \cup (97..102)
 PatternRegexpSet == Range(N(".+*?^${}()[]|/\\"))
 PatternTextSet == Range(N("+*?:{}()\\"))
 AuthnCurve == CurveOf("P-256")
+AuthnUsed == <<<<"authenticatorData", SV("authenticatorData")>>, <<"clientDataJSON", SV("clientDataJSON")>>, <<"signature", SV("signature")>>, <<"userHandle", SV("userHandle")>>>>
 AuthnSignal(s, party, ids, Change(_)) ==
   LET Told(one) == LET changed == [i \in DOMAIN one.credentials |-> IF one.credentials[i].party = party THEN Change(one.credentials[i]) ELSE one.credentials[i]] IN [one EXCEPT !.credentials = SelectSeq(changed, LAMBDA other : other # Absent)]
   IN IF \E i \in DOMAIN ids : AuthnDecoded(ids[i].value) = Absent THEN ThrowTypeError(s) ELSE IF AuthnParty(s, party) = Absent THEN WebThrow(s, "SecurityError")
@@ -37192,6 +37313,8 @@ AuthnKeys ==
     <<"isUserVerified", SV("isUserVerified")>>, <<"extensions", SV("extensions")>>, <<"defaultBackupEligibility", SV("defaultBackupEligibility")>>, <<"defaultBackupState", SV("defaultBackupState")>>,
     <<"credentialId", SV("credentialId")>>, <<"isResidentCredential", SV("isResidentCredential")>>, <<"rpId", SV("rpId")>>, <<"privateKey", SV("privateKey")>>, <<"userHandle", SV("userHandle")>>, <<"signCount", SV("signCount")>>,
     <<"largeBlob", SV("largeBlob")>>, <<"backupEligibility", SV("backupEligibility")>>, <<"backupState", SV("backupState")>>, <<"userName", SV("userName")>>, <<"userDisplayName", SV("userDisplayName")>>>>
+SpcMethod == N("secure-payment-confirmation")
+SpcMost == 1048576
 ObsMemory == [index |-> 0, left |-> 0, queue |-> <<>>, isBusy |-> FALSE, isOver |-> FALSE, inner |-> Null, isDone |-> FALSE, value |-> Undefined, hasValue |-> FALSE]
 AccessFeature == N("storage-access")
 CookieStart == [name |-> <<>>, value |-> <<>>, expires |-> Absent, domain |-> Absent, path |-> <<47>>, site |-> N("strict"), isPartitioned |-> FALSE, maxAge |-> Absent]
@@ -37295,6 +37418,7 @@ IccBetween(count, most, x, Entry(_)) ==
       part == NumSub(place, NumFromInt(low))
       Value(i) == NumDiv(NumFromInt(Entry(i)), NumFromInt(most))
   IN IF low >= count - 1 THEN Value(count - 1) ELSE NumAdd(NumMul(Value(low), NumSub(OneNum, part)), NumMul(Value(low + 1), part))
+MeasureNames == {N("font-style"), N("font-weight"), N("font-size"), N("font-family"), N("font-width"), N("font-variant-caps"), N("letter-spacing"), N("word-spacing"), N("direction"), N("text-align")}
 ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent, at |-> Absent]
 ImageTypes ==
   {N("image/png"), N("image/apng"), N("image/jpeg"), N("image/gif"), N("image/webp"), N("image/avif"), N("image/bmp"), N("image/svg+xml"), N("image/x-icon"), N("image/vnd.microsoft.icon")}
@@ -38604,9 +38728,14 @@ WebBarPropBuiltin(s, f, m, this, args, nt) ==
     [] m = "get visible" -> IF ~WebIs(s, this, "BarProp") THEN ThrowTypeError(s) ELSE BarProp_get_visible(s, this)
     [] OTHER -> WebStop(<<"BarProp", m>>)
 WebBarcodeDetectorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"BarcodeDetector", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "BarcodeDetector", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "BarcodeDetectorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BarcodeDetector_new(r.s, Val(r).this, Val(r).args)
+    [] m = "detect" -> WebPromise(LET r == WebOperation(s, "BarcodeDetector", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BarcodeDetector_detect(r.s, Val(r).this, Val(r).args))
+    [] m = "static getSupportedFormats" -> WebPromise(LET r == WebOperation(s, "BarcodeDetector", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BarcodeDetector_getSupportedFormats(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"BarcodeDetector", m>>)
 WebBaselineBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "Baseline") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).name)
+    [] m = "get value" -> IF ~WebIs(s, this, "Baseline") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).value)
     [] OTHER -> WebStop(<<"Baseline", m>>)
 WebBatteryManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -38894,6 +39023,14 @@ WebCSSBuiltin(s, f, m, this, args, nt) ==
     [] m = "get paintWorklet" -> CSS_get_paintWorklet(s, this)
     [] m = "escape" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_escape(r.s, Val(r).this, Val(r).args)
     [] m = "supports" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_supports(r.s, Val(r).this, Val(r).args)
+    [] m = "parseStylesheet" -> WebPromise(LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "ReadableStream"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CSSParserOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_parseStylesheet(r.s, Val(r).this, Val(r).args))
+    [] m = "parseRuleList" -> WebPromise(LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "ReadableStream"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CSSParserOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_parseRuleList(r.s, Val(r).this, Val(r).args))
+    [] m = "parseRule" -> WebPromise(LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "ReadableStream"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CSSParserOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_parseRule(r.s, Val(r).this, Val(r).args))
+    [] m = "parseDeclarationList" -> WebPromise(LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "ReadableStream"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CSSParserOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_parseDeclarationList(r.s, Val(r).this, Val(r).args))
+    [] m = "parseDeclaration" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CSSParserOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_parseDeclaration(r.s, Val(r).this, Val(r).args)
+    [] m = "parseValue" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_parseValue(r.s, Val(r).this, Val(r).args)
+    [] m = "parseValueList" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_parseValueList(r.s, Val(r).this, Val(r).args)
+    [] m = "parseCommaValueList" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_parseCommaValueList(r.s, Val(r).this, Val(r).args)
     [] m = "registerProperty" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "PropertyDefinition"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_registerProperty(r.s, Val(r).this, Val(r).args)
     [] m = "number" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_number(r.s, Val(r).this, Val(r).args)
     [] m = "percent" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_percent(r.s, Val(r).this, Val(r).args)
@@ -39436,18 +39573,39 @@ WebCSSParserRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSParserRule", m>>)
 WebCSSParserAtRuleBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"CSSParserAtRule", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "CSSParserAtRule", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "CSSStyleValue"], [k |-> "interface", name |-> "CSSParserValue"]>>]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "CSSParserRule"]]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserAtRule_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSParserAtRule") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).name)
+    [] m = "get prelude" -> IF ~WebIs(s, this, "CSSParserAtRule") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).prelude)
+    [] m = "get body" -> IF ~WebIs(s, this, "CSSParserAtRule") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).body)
+    [] m = "toString" -> LET r == WebOperation(s, "CSSParserAtRule", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserAtRule_toString(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"CSSParserAtRule", m>>)
 WebCSSParserValueBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSParserValue", m>>)
 WebCSSParserBlockBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"CSSParserBlock", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "CSSParserBlock", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "CSSParserValue"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserBlock_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSParserBlock") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).name)
+    [] m = "get body" -> IF ~WebIs(s, this, "CSSParserBlock") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).body)
+    [] m = "toString" -> LET r == WebOperation(s, "CSSParserBlock", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserBlock_toString(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"CSSParserBlock", m>>)
 WebCSSParserDeclarationBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"CSSParserDeclaration", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "CSSParserDeclaration", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "CSSParserRule"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserDeclaration_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSParserDeclaration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).name)
+    [] m = "get body" -> IF ~WebIs(s, this, "CSSParserDeclaration") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).body)
+    [] m = "toString" -> LET r == WebOperation(s, "CSSParserDeclaration", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserDeclaration_toString(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"CSSParserDeclaration", m>>)
 WebCSSParserFunctionBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"CSSParserFunction", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "CSSParserFunction", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "CSSParserValue"]]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserFunction_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSParserFunction") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).name)
+    [] m = "get args" -> IF ~WebIs(s, this, "CSSParserFunction") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).args)
+    [] m = "toString" -> LET r == WebOperation(s, "CSSParserFunction", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserFunction_toString(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"CSSParserFunction", m>>)
 WebCSSParserQualifiedRuleBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"CSSParserQualifiedRule", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "CSSParserQualifiedRule", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "CSSStyleValue"], [k |-> "interface", name |-> "CSSParserValue"]>>]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "CSSParserRule"]]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserQualifiedRule_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get prelude" -> IF ~WebIs(s, this, "CSSParserQualifiedRule") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).prelude)
+    [] m = "get body" -> IF ~WebIs(s, this, "CSSParserQualifiedRule") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).body)
+    [] m = "toString" -> LET r == WebOperation(s, "CSSParserQualifiedRule", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSParserQualifiedRule_toString(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"CSSParserQualifiedRule", m>>)
 WebCSSPerspectiveBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CSSPerspective", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "CSSNumericValue"], [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "CSSKeywordValue"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSPerspective_new(r.s, Val(r).this, Val(r).args)
     [] m = "get length" -> IF ~WebIs(s, this, "CSSPerspective") THEN ThrowTypeError(s) ELSE CSSPerspective_get_length(s, this)
@@ -40082,6 +40240,9 @@ WebCountQueuingStrategyBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CountQueuingStrategy", m>>)
 WebCrashReportContextBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "initialize" -> WebPromise(LET r == WebOperation(s, "CrashReportContext", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CrashReportContext_initialize(r.s, Val(r).this, Val(r).args))
+    [] m = "set" -> LET r == WebOperation(s, "CrashReportContext", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CrashReportContext_set(r.s, Val(r).this, Val(r).args)
+    [] m = "delete" -> LET r == WebOperation(s, "CrashReportContext", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CrashReportContext_delete(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CrashReportContext", m>>)
 WebCreateMonitorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -40369,7 +40530,11 @@ WebTextTrackCueBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onexit" -> IF ~WebIs(s, this, "TextTrackCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("exit"), Val(r))
     [] OTHER -> WebStop(<<"TextTrackCue", m>>)
 WebDataCueBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"DataCue", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "DataCue", args, nt, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DataCue_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get value" -> IF ~WebIs(s, this, "DataCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).value)
+    [] m = "set value" -> IF ~WebIs(s, this, "DataCue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "any"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [value |-> Val(r)]), Undefined)
+    [] m = "get type" -> IF ~WebIs(s, this, "DataCue") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).type)
+    [] OTHER -> WebStop(<<"DataCue", m>>)
 WebDataTransferBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DataTransfer", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DataTransfer_new(r.s, Val(r).this, Val(r).args)
     [] m = "get dropEffect" -> IF ~WebIs(s, this, "DataTransfer") THEN ThrowTypeError(s) ELSE DataTransfer_get_dropEffect(s, this)
@@ -40410,6 +40575,8 @@ WebDelayNodeBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DelayNode", m>>)
 WebDelegatedInkTrailPresenterBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get presentationArea" -> IF ~WebIs(s, this, "DelegatedInkTrailPresenter") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).presentationArea)
+    [] m = "updateInkTrailStartPoint" -> LET r == WebOperation(s, "DelegatedInkTrailPresenter", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "PointerEvent"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "InkTrailStyle"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DelegatedInkTrailPresenter_updateInkTrailStartPoint(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"DelegatedInkTrailPresenter", m>>)
 WebDeviceChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DeviceChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeviceChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -40796,6 +40963,8 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "elementFromPoint" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_elementFromPoint(r.s, Val(r).this, Val(r).args)
     [] m = "elementsFromPoint" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_elementsFromPoint(r.s, Val(r).this, Val(r).args)
     [] m = "caretPositionFromPoint" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CaretPositionFromPointOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_caretPositionFromPoint(r.s, Val(r).this, Val(r).args)
+    [] m = "measureElement" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Element"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_measureElement(r.s, Val(r).this, Val(r).args)
+    [] m = "measureText" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "StylePropertyMapReadOnly"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_measureText(r.s, Val(r).this, Val(r).args)
     [] m = "exitFullscreen" -> WebPromise(LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_exitFullscreen(r.s, Val(r).this, Val(r).args))
     [] m = "getElementsByName" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getElementsByName(r.s, Val(r).this, Val(r).args)
     [] m = "open" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Document_open(WebReactions(r.s), Val(r).this, Val(r).args))
@@ -41396,7 +41565,9 @@ WebEyeDropperBuiltin(s, f, m, this, args, nt) ==
     [] m = "open" -> WebPromise(LET r == WebOperation(s, "EyeDropper", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ColorSelectionOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE EyeDropper_open(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"EyeDropper", m>>)
 WebFaceDetectorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"FaceDetector", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "FaceDetector", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "FaceDetectorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FaceDetector_new(r.s, Val(r).this, Val(r).args)
+    [] m = "detect" -> WebPromise(LET r == WebOperation(s, "FaceDetector", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FaceDetector_detect(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"FaceDetector", m>>)
 WebFederatedCredentialBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FederatedCredential", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "FederatedCredentialInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FederatedCredential_new(r.s, Val(r).this, Val(r).args)
     [] m = "get provider" -> IF ~WebIs(s, this, "FederatedCredential") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).provider)
@@ -41514,6 +41685,8 @@ WebFocusEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"FocusEvent", m>>)
 WebFontBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "Font") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).name)
+    [] m = "get glyphsRendered" -> IF ~WebIs(s, this, "Font") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).glyphsRendered)
     [] OTHER -> WebStop(<<"Font", m>>)
 WebFontDataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -41603,6 +41776,20 @@ WebFontFaceVariationsBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"FontFaceVariations", m>>)
 WebFontMetricsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get width" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).width)
+    [] m = "get advances" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).advances)
+    [] m = "get boundingBoxLeft" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).boundingBoxLeft)
+    [] m = "get boundingBoxRight" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).boundingBoxRight)
+    [] m = "get height" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).height)
+    [] m = "get emHeightAscent" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).emHeightAscent)
+    [] m = "get emHeightDescent" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).emHeightDescent)
+    [] m = "get boundingBoxAscent" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).boundingBoxAscent)
+    [] m = "get boundingBoxDescent" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).boundingBoxDescent)
+    [] m = "get fontBoundingBoxAscent" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).fontBoundingBoxAscent)
+    [] m = "get fontBoundingBoxDescent" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).fontBoundingBoxDescent)
+    [] m = "get dominantBaseline" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).dominantBaseline)
+    [] m = "get baselines" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).baselines)
+    [] m = "get fonts" -> IF ~WebIs(s, this, "FontMetrics") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).fonts)
     [] OTHER -> WebStop(<<"FontMetrics", m>>)
 WebFormDataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FormData", args, nt, <<<<[t |-> [k |-> "interface", name |-> "HTMLFormElement"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "HTMLElement"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE FormData_new(r.s, Val(r).this, Val(r).args)
@@ -43588,7 +43775,11 @@ WebHandwritingRecognizerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"HandwritingRecognizer", m>>)
 WebHandwritingStrokeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HandwritingStroke", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "HandwritingStroke", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HandwritingStroke_new(r.s, Val(r).this, Val(r).args)
+    [] m = "addPoint" -> LET r == WebOperation(s, "HandwritingStroke", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "HandwritingPoint"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HandwritingStroke_addPoint(r.s, Val(r).this, Val(r).args)
+    [] m = "getPoints" -> LET r == WebOperation(s, "HandwritingStroke", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HandwritingStroke_getPoints(r.s, Val(r).this, Val(r).args)
+    [] m = "clear" -> LET r == WebOperation(s, "HandwritingStroke", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HandwritingStroke_clear(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"HandwritingStroke", m>>)
 WebHashChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "HashChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "HashChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get oldURL" -> IF ~WebIs(s, this, "HashChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "oldURL", Null)
@@ -43862,6 +44053,7 @@ WebImageTrackListBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"ImageTrackList", m>>)
 WebInkBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "requestPresenter" -> WebPromise(LET r == WebOperation(s, "Ink", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "InkPresenterParam"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Ink_requestPresenter(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Ink", m>>)
 WebInputDeviceCapabilitiesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "InputDeviceCapabilities", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "InputDeviceCapabilitiesInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE InputDeviceCapabilities_new(r.s, Val(r).this, Val(r).args)
@@ -45207,9 +45399,6 @@ WebPath2DBuiltin(s, f, m, this, args, nt) ==
     [] m = "arc" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_arc(r.s, Val(r).this, Val(r).args)
     [] m = "ellipse" -> LET r == WebOperation(s, "Path2D", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE CanvasPath_ellipse(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Path2D", m>>)
-WebPaymentManagerBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> ThrowTypeError(s)
-    [] OTHER -> WebStop(<<"PaymentManager", m>>)
 WebPaymentRequestUpdateEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "PaymentRequestUpdateEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PaymentRequestUpdateEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "updateWith" -> LET r == WebOperation(s, "PaymentRequestUpdateEvent", FALSE, this, args, <<<<[t |-> [k |-> "Promise", t |-> [k |-> "dictionary", name |-> "PaymentDetailsUpdate"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PaymentRequestUpdateEvent_updateWith(r.s, Val(r).this, Val(r).args)
@@ -45234,12 +45423,24 @@ WebPaymentRequestBuiltin(s, f, m, this, args, nt) ==
     [] m = "show" -> WebPromise(LET r == WebOperation(s, "PaymentRequest", FALSE, this, args, <<<<[t |-> [k |-> "Promise", t |-> [k |-> "dictionary", name |-> "PaymentDetailsUpdate"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PaymentRequest_show(r.s, Val(r).this, Val(r).args))
     [] m = "abort" -> WebPromise(LET r == WebOperation(s, "PaymentRequest", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PaymentRequest_abort(r.s, Val(r).this, Val(r).args))
     [] m = "canMakePayment" -> WebPromise(LET r == WebOperation(s, "PaymentRequest", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PaymentRequest_canMakePayment(r.s, Val(r).this, Val(r).args))
+    [] m = "static securePaymentConfirmationAvailability" -> WebPromise(LET r == WebOperation(s, "PaymentRequest", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PaymentRequest_securePaymentConfirmationAvailability(r.s, Val(r).this, Val(r).args))
+    [] m = "static getSecurePaymentConfirmationCapabilities" -> WebPromise(LET r == WebOperation(s, "PaymentRequest", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PaymentRequest_getSecurePaymentConfirmationCapabilities(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"PaymentRequest", m>>)
 WebPaymentResponseBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get requestId" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).requestId)
+    [] m = "get methodName" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).methodName)
+    [] m = "get details" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).details)
+    [] m = "get shippingAddress" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).shippingAddress)
+    [] m = "get shippingOption" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).shippingOption)
+    [] m = "get payerName" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).payerName)
+    [] m = "get payerEmail" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).payerEmail)
+    [] m = "get payerPhone" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).payerPhone)
     [] m = "get onpayerdetailchange" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("payerdetailchange"))
     [] m = "set onpayerdetailchange" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("payerdetailchange"), Val(r))
     [] m = "toJSON" -> IF ~WebIs(s, this, "PaymentResponse") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("requestId"), SV("methodName"), SV("details"), SV("shippingAddress"), SV("shippingOption"), SV("payerName"), SV("payerEmail"), SV("payerPhone")>>)
+    [] m = "complete" -> WebPromise(LET r == WebOperation(s, "PaymentResponse", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "PaymentComplete"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("unknown"))], [t |-> [k |-> "dictionary", name |-> "PaymentCompleteDetails"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PaymentResponse_complete(r.s, Val(r).this, Val(r).args))
+    [] m = "retry" -> WebPromise(LET r == WebOperation(s, "PaymentResponse", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "PaymentValidationErrors"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PaymentResponse_retry(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"PaymentResponse", m>>)
 WebPerformanceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -45558,11 +45759,21 @@ WebPortalHostBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"PortalHost", m>>)
 WebPreferenceManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get colorScheme" -> IF ~WebIs(s, this, "PreferenceManager") THEN ThrowTypeError(s) ELSE PreferenceManager_get_colorScheme(s, this)
+    [] m = "get contrast" -> IF ~WebIs(s, this, "PreferenceManager") THEN ThrowTypeError(s) ELSE PreferenceManager_get_contrast(s, this)
+    [] m = "get reducedMotion" -> IF ~WebIs(s, this, "PreferenceManager") THEN ThrowTypeError(s) ELSE PreferenceManager_get_reducedMotion(s, this)
+    [] m = "get reducedTransparency" -> IF ~WebIs(s, this, "PreferenceManager") THEN ThrowTypeError(s) ELSE PreferenceManager_get_reducedTransparency(s, this)
+    [] m = "get reducedData" -> IF ~WebIs(s, this, "PreferenceManager") THEN ThrowTypeError(s) ELSE PreferenceManager_get_reducedData(s, this)
     [] OTHER -> WebStop(<<"PreferenceManager", m>>)
 WebPreferenceObjectBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get override" -> IF ~WebIs(s, this, "PreferenceObject") THEN ThrowTypeError(s) ELSE PreferenceObject_get_override(s, this)
+    [] m = "get value" -> IF ~WebIs(s, this, "PreferenceObject") THEN ThrowTypeError(s) ELSE PreferenceObject_get_value(s, this)
+    [] m = "get validValues" -> IF ~WebIs(s, this, "PreferenceObject") THEN ThrowTypeError(s) ELSE PreferenceObject_get_validValues(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "PreferenceObject") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "PreferenceObject") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
+    [] m = "clearOverride" -> LET r == WebOperation(s, "PreferenceObject", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PreferenceObject_clearOverride(r.s, Val(r).this, Val(r).args)
+    [] m = "requestOverride" -> WebPromise(LET r == WebOperation(s, "PreferenceObject", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PreferenceObject_requestOverride(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"PreferenceObject", m>>)
 WebPresentationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -47601,7 +47812,11 @@ WebTextDecoderStreamBuiltin(s, f, m, this, args, nt) ==
     [] m = "get writable" -> IF ~WebIs(s, this, "TextDecoderStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_writable(s, this)
     [] OTHER -> WebStop(<<"TextDecoderStream", m>>)
 WebTextDetectorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"TextDetector", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "TextDetector", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDetector_new(r.s, Val(r).this, Val(r).args)
+    [] m = "detect" -> WebPromise(LET r == WebOperation(s, "TextDetector", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLImageElement"], [k |-> "interface", name |-> "SVGImageElement"]>>], [k |-> "interface", name |-> "HTMLVideoElement"], [k |-> "interface", name |-> "HTMLCanvasElement"], [k |-> "interface", name |-> "ImageBitmap"], [k |-> "interface", name |-> "OffscreenCanvas"], [k |-> "interface", name |-> "VideoFrame"]>>], [k |-> "interface", name |-> "Blob"], [k |-> "interface", name |-> "ImageData"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDetector_detect(r.s, Val(r).this, Val(r).args))
+    [] m = "static availability" -> WebPromise(LET r == WebOperation(s, "TextDetector", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "TextDetectorOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDetector_availability(r.s, Val(r).this, Val(r).args))
+    [] m = "static create" -> WebPromise(LET r == WebOperation(s, "TextDetector", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "TextDetectorCreateOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDetector_create(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"TextDetector", m>>)
 WebTextEncoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TextEncoder", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TextEncoder_new(r.s, Val(r).this, Val(r).args)
     [] m = "get encoding" -> IF ~WebIs(s, this, "TextEncoder") THEN ThrowTypeError(s) ELSE TextEncoderCommon_get_encoding(s, this)
@@ -48427,6 +48642,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onorientationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("orientationchange"))
     [] m = "set onorientationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("orientationchange"), Val(r))
     [] m = "get cookieStore" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_cookieStore(s, self)
+    [] m = "get crashReport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crashReport(s, self)
     [] m = "set viewport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("viewport"), args)
     [] m = "get screen" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screen(s, self)
     [] m = "set screen" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("screen"), args)
@@ -49181,9 +49397,10 @@ WebConvert(s, v, t) ==
          IF IsAbrupt(r) THEN r ELSE IF \E i \in DOMAIN Val(r).value : Val(r).value[i] > 255 THEN ThrowTypeError(r.s) ELSE r
     [] t.k = "interface" /\ t.name = "SVGPathSegment" -> IF ~IsObject(v) THEN ThrowTypeError(s) ELSE WebConvertDictionary(s, v, PathSegmentFields, 1, <<>>)
     [] t.k = "interface" -> IF WebIs(s, v, t.name) THEN Ok(s, v) ELSE ThrowTypeError(s)
+    \* TLC can't compare Null with a sequence, so a missing one is Absent.
     [] t.k = "nullable" ->
          IF t.t.k = "callback" /\ t.t.isObjectAllowed THEN Ok(s, IF IsObject(v) THEN v ELSE Null)
-         ELSE IF IsNullish(v) /\ ~(v = Undefined /\ t.t.k = "union" /\ WebUnionHas(t.t, {"undefined"})) THEN Ok(s, Null)
+         ELSE IF IsNullish(v) /\ ~(v = Undefined /\ t.t.k = "union" /\ WebUnionHas(t.t, {"undefined"})) THEN Ok(s, IF t.t.k = "sequence" THEN Absent ELSE Null)
          ELSE WebConvert(s, v, t.t)
     [] t.k = "callback" -> IF IsCallable(s, v) \/ (t.isObjectAllowed /\ IsObject(v)) THEN Ok(s, v) ELSE ThrowTypeError(s)
     [] t.k \in {"callbackInterface", "object"} -> IF IsObject(v) THEN Ok(s, v) ELSE ThrowTypeError(s)
@@ -55304,7 +55521,7 @@ FetchConsume(s, this, as) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : FetchCo
 FetchConsumeIn(s, this, as) ==
   LET body == FetchBody(s, this)
       reader == ReaderAcquire(s, body.stream, "ReadableStreamDefaultReader")
-      all == StreamReadAll(reader.s, Val(reader))
+      all == StreamReadAll(reader.s, Val(reader), FALSE)
       read == StreamThen(all.s, all.v, "bodyRead", "", [this |-> this, as |-> as])
       empty == FetchPackage(s, this, as, <<>>)
   IN IF FetchIsUnusable(s, this) THEN WebPromise(ThrowTypeError(s)) ELSE IF body = Null THEN IF IsAbrupt(empty) THEN WebPromise(empty) ELSE WebResolved(empty.s, Val(empty)) ELSE Ok(read.s, read.v)
@@ -55536,7 +55753,7 @@ Window_fetch(s, this, a) ==
       s1 == WebAddAbort(cell.s, signal, [kind |-> "fetch", cell |-> cell.v])
       body == FetchBody(request.s, Val(request))
       reader == ReaderAcquire(s1, body.stream, "ReadableStreamDefaultReader")
-      all == StreamReadAll(reader.s, Val(reader))
+      all == StreamReadAll(reader.s, Val(reader), FALSE)
       isStream == IF body = Null THEN FALSE ELSE body.source = Absent
       serving == IF FetchIsServed(s) THEN WebState(s).serving.workers[WebPage(s).served.controller].page ELSE 0
       duct == DuctOpen(s1, body.stream, serving, cell.v)
@@ -60774,16 +60991,18 @@ StreamFailed(s, request, e) ==
     [] request.kind = "duct" -> DuctFailed(s, request.duct)
     [] request.kind = "all" -> StreamReject(s, request.promise, e)
     [] request.kind = "still" -> StillTask(s, request.decoder, [step |-> "end", name |-> "NotReadableError"])
-StreamReadAll(s, reader) ==
+StreamReadAll(s, reader, hasText) ==
   LET promise == StreamNewPromise(s)
       cell == StreamCell(promise.s, [bytes |-> <<>>])
-  IN [s |-> ReaderRead(cell.s, reader, [kind |-> "all", promise |-> promise.v, cell |-> cell.v, reader |-> reader]), v |-> promise.v]
+  IN [s |-> ReaderRead(cell.s, reader, [kind |-> "all", promise |-> promise.v, cell |-> cell.v, reader |-> reader, hasText |-> hasText]), v |-> promise.v]
 StreamAllChunk(s, request, chunk) ==
   LET isBytes == IF IsObject(chunk) THEN O(s, chunk).class = "typedArray" /\ O(s, chunk).slots.name = "Uint8Array" ELSE FALSE
       view == StreamViewOf(s, chunk)
       e == StreamTypeError(s)
-      s1 == SetSlots(s, request.cell, [bytes |-> Slots(s, request.cell).bytes \o BufferBytes(s, view.buffer, view.offset, view.length)])
-  IN IF isBytes THEN ReaderRead(s1, request.reader, request) ELSE StreamReject(e.s, request.promise, e.v)
+      isText == request.hasText /\ IsString(chunk)
+      bytes == IF isText THEN WebUtf8Encode(chunk.value) ELSE BufferBytes(s, view.buffer, view.offset, view.length)
+      s1 == SetSlots(s, request.cell, [bytes |-> Slots(s, request.cell).bytes \o bytes])
+  IN IF isBytes \/ isText THEN ReaderRead(s1, request.reader, request) ELSE StreamReject(e.s, request.promise, e.v)
 ControllerCanEnqueue(s, c) == ~Slots(s, c).isCloseRequested /\ Slots(s, Slots(s, c).stream).state = "readable"
 ControllerDesiredSize(s, c) ==
   LET slots == Slots(s, c)
@@ -61082,6 +61301,7 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
        [] m = "capturePressed" -> Finished(CapturePressed(s, data, v))
        [] m = "captureMissed" -> Finished(CaptureMissed(s, data, v))
        [] m = "credDone" -> Finished(CredDone(s, data))
+       [] m = "parserRead" -> ParserParsed(s, data, WebUtf8Decode(v.item))
        [] m = "payUpdated" -> Finished(PayUpdated(s, data, v))
        [] m = "payFailed" -> Finished(PayFailed(s, data))
        [] m = "fontReady" -> Finished(FontNext(s, data))
@@ -63698,12 +63918,13 @@ CssMediaFeature(args, view) ==
       word == IF Len(value) = 1 /\ value[1].t = "ident" THEN WebLower(value[1].v) ELSE <<>>
       Named(text, met) == [text |-> <<40>> \o text \o <<41>>, value |-> met]
       now == CssSizesOf(view)[name][2]
-      others == {view[i] : i \in 3..Len(view)} \cap CssMediaWords[name][1]
+      said == {view[i] : i \in 3..Len(view)}
+      others == {one \in CssMediaWords[name][1] : name \o <<58>> \o one \in said}
       told == IF others # {} THEN others ELSE CssMediaWords[name][2]
   IN CASE ts = <<>> -> Absent
        [] marks # {} -> CssMediaRange(ts, marks, LAMBDA i : OpAt(i), view)
        [] ts[1].t # "ident" -> Absent
-       [] Len(ts) = 1 -> IF name \in DOMAIN CssSizesOf(view) THEN Named(name, ~NumIsZero(now)) ELSE IF name \in DOMAIN CssMediaWords THEN Named(name, CssMediaWords[name][2] \cap {N("none"), N("no-preference")} = {} /\ CssMediaWords[name][2] # {}) ELSE Absent
+       [] Len(ts) = 1 -> IF name \in DOMAIN CssSizesOf(view) THEN Named(name, ~NumIsZero(now)) ELSE IF name \in DOMAIN CssMediaWords THEN Named(name, told \cap {N("none"), N("no-preference")} = {} /\ told # {}) ELSE Absent
        [] ~CssIsChar(ts, 2, 58) -> Absent
        [] base \in DOMAIN CssSizesOf(view) ->
             IF size = Absent THEN Absent ELSE Named(name \o N(": ") \o size.text, CssCompare(IF isMin THEN N(">=") ELSE IF isMax THEN N("<=") ELSE N("="), CssSizesOf(view)[base][2], size.n))
@@ -64330,10 +64551,11 @@ CssReadyFor(s, node, trees) ==
      ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
 CssViewOf(s, doc) ==
   LET size == CssViewSize(s, doc)
-      posture == IF WebState(s).posture = N("continuous") THEN <<>> ELSE <<WebState(s).posture>>
+      posture == IF WebState(s).posture = N("continuous") THEN <<>> ELSE <<N("device-posture:") \o WebState(s).posture>>
       top == WebPageAt(s, WebTopPage(s, WebPageOf(s, doc)))
       isActive == WebIsActive(s, doc)
-  IN size \o posture \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("fullscreen")>> ELSE <<>>)
+  IN size \o posture \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
+     \o (IF isActive THEN TasteWords(s, WebPageOf(s, doc)) ELSE <<>>)
 CssViewSize(s, doc) ==
   LET sides == WebSlotOr(s, doc, "sides", Absent)
       container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
@@ -64812,7 +65034,7 @@ CssTreeCounts(s, target) ==
       list == IF parent = Null THEN <<target.node>> ELSE WebElementChildren(s, parent)
   IN
   (CssChannelKey(N("sibling-index()")) :> NumFromInt(CHOOSE i \in DOMAIN list : list[i] = target.node)) @@ (CssChannelKey(N("sibling-count()")) :> NumFromInt(Len(list)))
-CssSchemeOf(s, cx, target) == LET schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>) IN IF N("dark") \in Range(schemes) /\ N("light") \notin Range(schemes) THEN 2 ELSE 1
+CssSchemeOf(s, cx, target) == LET schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>) IN IF N("dark") \in Range(schemes) /\ (N("light") \notin Range(schemes) \/ N("prefers-color-scheme:dark") \in {cx.view[i] : i \in 3..Len(cx.view)}) THEN 2 ELSE 1
 CssPartsComputed(s, cx, target, name, parts, base) ==
   LET all == CssPartUnits(parts)
       used == all \cap CssRelativeUnits
@@ -66222,13 +66444,13 @@ FontFacesFor(s, cx, target, families) ==
   IN IF \A i \in DOMAIN faces : O(s, faces[i]).slots.status # "loaded" THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE used
 FontFacesOf(s, faces, families, wish) ==
   LET Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))
-      Host(isAhem) == [font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, high |-> Tenths(IF isAhem THEN 8 ELSE 5), ascent |-> Tenths(IF isAhem THEN 8 ELSE 10), descent |-> Tenths(2), gap |-> PosZero]
+      Host(isAhem) == [name |-> IF isAhem THEN N("Ahem") ELSE N("sans-serif"), font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, high |-> Tenths(IF isAhem THEN 8 ELSE 5), ascent |-> Tenths(IF isAhem THEN 8 ELSE 10), descent |-> Tenths(2), gap |-> PosZero]
       Share(text, default) == IF text = N("normal") THEN default ELSE NumDiv(StrToNum(CssTokensOf(text)[1].raw), NumFromInt(100))
       Shown(face) ==
         LET font == O(s, face).slots.font
             isAhem == font.units = 0
             Em(name) == IF isAhem THEN Host(TRUE)[name] ELSE NumDiv(NumFromInt(font[name]), NumFromInt(font.units))
-        IN [font |-> IF isAhem THEN Absent ELSE font, isAhem |-> isAhem, isOwn |-> TRUE, ranges |-> FontRanges(FontValue(s, face, "unicodeRange")), scale |-> Share(FontValue(s, face, "sizeAdjust"), OneNum), high |-> IF isAhem THEN Tenths(8) ELSE IF font.units = 0 THEN Tenths(5) ELSE IF font.high <= 0 THEN Tenths(5) ELSE NumDiv(NumFromInt(font.high), NumFromInt(font.units)), ascent |-> Share(FontValue(s, face, "ascentOverride"), Em("ascent")),
+        IN [name |-> FontName(FontValue(s, face, "family")), font |-> IF isAhem THEN Absent ELSE font, isAhem |-> isAhem, isOwn |-> TRUE, ranges |-> FontRanges(FontValue(s, face, "unicodeRange")), scale |-> Share(FontValue(s, face, "sizeAdjust"), OneNum), high |-> IF isAhem THEN Tenths(8) ELSE IF font.units = 0 THEN Tenths(5) ELSE IF font.high <= 0 THEN Tenths(5) ELSE NumDiv(NumFromInt(font.high), NumFromInt(font.units)), ascent |-> Share(FontValue(s, face, "ascentOverride"), Em("ascent")),
                  descent |-> Share(FontValue(s, face, "descentOverride"), Em("descent")), gap |-> Share(FontValue(s, face, "lineGapOverride"), Em("gap"))]
       Of(family) ==
         LET picked == SelectSeq(FontPicked(s, faces, family.name, wish), LAMBDA face : O(s, face).slots.status = "loaded")
@@ -69267,6 +69489,124 @@ TypedText(s, v) ==
     [] slots.iface = "CSSTransformValue" -> SvgJoin([i \in DOMAIN slots.items |-> TypedComponentText(s, slots.items[i])], <<32>>)
     [] OTHER -> TypedColorText(s, v)
 CSSStyleValue_toString(s, this, a) == Ok(s, Str(TypedText(s, this)))
+ParserIsBlock(ts, i) == IF i > Len(ts) THEN FALSE ELSE IF ts[i].t = "block" THEN ts[i].v = 123 ELSE FALSE
+ParserEnd(ts, i, hasEnd) == IF i > Len(ts) THEN i ELSE IF ParserIsBlock(ts, i) \/ (hasEnd /\ CssIsChar(ts, i, 59)) THEN i ELSE ParserEnd(ts, i + 1, hasEnd)
+ParserStop(ts, i) == IF i > Len(ts) THEN i ELSE IF CssIsChar(ts, i, 59) THEN i ELSE ParserStop(ts, i + 1)
+ParserAt(ts, i) ==
+  LET end == ParserEnd(ts, i + 1, TRUE)
+  IN [i |-> end + 1, rule |-> [k |-> "at", name |-> ts[i].v, prelude |-> CssTrim(SubSeq(ts, i + 1, end - 1)), body |-> IF ParserIsBlock(ts, end) THEN ParserItems(ts[end].args, 1, <<>>) ELSE Absent]]
+ParserQualified(ts, i, isNested) ==
+  LET end == ParserEnd(ts, i, isNested)
+      colon == CssPast(ts, i + 1)
+      isCustom == ts[i].t = "ident" /\ CssIsChar(ts, colon, 58) /\ (IF ts[i].t = "ident" THEN TypedIsVariable(ts[i].v) ELSE FALSE)
+  IN CASE isCustom /\ isNested -> [i |-> ParserStop(ts, i) + 1, rule |-> Absent] [] isCustom \/ ~ParserIsBlock(ts, end) -> [i |-> end + 1, rule |-> Absent]
+       [] OTHER -> [i |-> end + 1, rule |-> [k |-> "qualified", prelude |-> CssTrim(SubSeq(ts, i, end - 1)), body |-> ParserItems(ts[end].args, 1, <<>>)]]
+ParserDeclared(ts) ==
+  LET colon == CssPast(ts, 2)
+      body == CssTrim(SubSeq(ts, colon + 1, Len(ts)))
+      isName == IF ts = <<>> THEN FALSE ELSE ts[1].t = "ident"
+      hasBlock == \E i \in DOMAIN body : ParserIsBlock(body, i)
+  IN IF ~isName \/ ~CssIsChar(ts, colon, 58) THEN Absent ELSE IF hasBlock /\ Len(body) > 1 /\ ~TypedIsVariable(ts[1].v) THEN Absent ELSE [k |-> "declaration", name |-> ts[1].v, body |-> body]
+ParserRules(ts, i, isSheet, acc) ==
+  LET read == IF ts[i].t = "at" THEN ParserAt(ts, i) ELSE ParserQualified(ts, i, FALSE)
+  IN IF i > Len(ts) THEN acc ELSE IF ts[i].t = "space" \/ (isSheet /\ ts[i].t = "comment") THEN ParserRules(ts, i + 1, isSheet, acc)
+     ELSE ParserRules(ts, read.i, isSheet, IF read.rule = Absent THEN acc ELSE Append(acc, read.rule))
+ParserItems(ts, i, acc) ==
+  LET stop == ParserStop(ts, i)
+      declared == ParserDeclared(SubSeq(ts, i, stop - 1))
+      read == IF ts[i].t = "at" THEN ParserAt(ts, i) ELSE IF declared # Absent THEN [i |-> stop + 1, rule |-> declared] ELSE ParserQualified(ts, i, TRUE)
+  IN IF i > Len(ts) THEN acc ELSE IF ts[i].t = "space" \/ CssIsChar(ts, i, 59) THEN ParserItems(ts, i + 1, acc) ELSE ParserItems(ts, read.i, IF read.rule = Absent THEN acc ELSE Append(acc, read.rule))
+ParserFill(s, this, name, lists) ==
+  LET Freeze(t, list) == LET made == WebFrozenArray(t, list) IN [s |-> made.s, v |-> Val(made)]
+      Step(acc, key) ==
+        LET inner == TypedEach(acc, lists[key], Freeze)
+            made == IF key = "args" THEN Freeze(inner.s, inner.v) ELSE Freeze(acc, lists[key])
+        IN IF key \notin DOMAIN lists THEN acc ELSE IF lists[key] = Absent THEN SetSlots(acc, this, (key :> Null)) ELSE SetSlots(made.s, this, (key :> made.v))
+  IN WebFold(Step, SetSlots(s, this, [name |-> Str(name), lists |-> lists]), <<"prelude", "body", "args">>)
+ParserMake(s, iface, name, lists) == LET made == WebAlloc(s, iface, <<>>) IN [s |-> ParserFill(made.s, made.v, name, lists), v |-> made.v]
+ParserTokens(s, ts) == WebFold(LAMBDA acc, token : LET made == ParserToken(acc.s, token) IN [s |-> made.s, v |-> Append(acc.v, made.v)], [s |-> s, v |-> <<>>], ts)
+ParserLists(s, ts) ==
+  WebFold(LAMBDA acc, part : LET made == ParserTokens(acc.s, part) IN [s |-> made.s, v |-> Append(acc.v, made.v)], [s |-> s, v |-> <<>>], IF ts = <<>> THEN <<>> ELSE WebTokenSplit(ts, 44))
+ParserToken(s, token) ==
+  LET inner == ParserTokens(s, token.args)
+      args == ParserLists(s, token.args)
+      unit == CASE token.t = "number" -> N("number") [] token.t = "percentage" -> N("percent") [] OTHER -> WebLower(token.v)
+  IN CASE token.t = "ident" -> TypedWord(s, token.v)
+       [] token.t = "function" -> ParserMake(args.s, "CSSParserFunction", token.v, [args |-> args.v])
+       [] token.t = "block" -> ParserMake(inner.s, "CSSParserBlock", <<token.v, CssClosers[token.v]>>, [body |-> inner.v])
+       [] token.t \in {"number", "percentage", "dimension"} -> IF TypedUnitType(unit) = Absent THEN [s |-> s, v |-> Str(CssTokenText(token))] ELSE WebAlloc(s, "CSSUnitValue", [value |-> StrToNum(token.raw), unit |-> unit, text |-> Absent])
+       [] OTHER -> [s |-> s, v |-> Str(CssTokenText(token))]
+ParserRule(s, rule) ==
+  LET prelude == ParserTokens(s, rule.prelude)
+      body == ParserRuleList(prelude.s, IF rule.body = Absent THEN <<>> ELSE rule.body)
+      tokens == ParserTokens(s, rule.body)
+  IN CASE rule.k = "declaration" -> ParserMake(tokens.s, "CSSParserDeclaration", rule.name, [body |-> tokens.v])
+       [] rule.k = "at" -> ParserMake(body.s, "CSSParserAtRule", rule.name, [prelude |-> prelude.v, body |-> IF rule.body = Absent THEN Absent ELSE body.v])
+       [] OTHER -> ParserMake(body.s, "CSSParserQualifiedRule", <<>>, [prelude |-> prelude.v, body |-> body.v])
+ParserRuleList(s, rules) == WebFold(LAMBDA acc, rule : LET made == ParserRule(acc.s, rule) IN [s |-> made.s, v |-> Append(acc.v, made.v)], [s |-> s, v |-> <<>>], rules)
+ParserGiven(value) == IF value = Absent THEN <<>> ELSE value
+CSSParserAtRule_new(s, this, a) == Ok(ParserFill(s, this, a[1].value, [prelude |-> a[2], body |-> a[3]]), this)
+CSSParserQualifiedRule_new(s, this, a) == Ok(ParserFill(s, this, <<>>, [prelude |-> a[1], body |-> ParserGiven(a[2])]), this)
+CSSParserDeclaration_new(s, this, a) == Ok(ParserFill(s, this, a[1].value, [body |-> ParserGiven(a[2])]), this)
+CSSParserBlock_new(s, this, a) == IF a[1].value \notin {N("[]"), N("{}"), N("()")} THEN ThrowTypeError(s) ELSE Ok(ParserFill(s, this, a[1].value, [body |-> a[2]]), this)
+CSSParserFunction_new(s, this, a) == Ok(ParserFill(s, this, a[1].value, [args |-> a[2]]), this)
+ParserJoined(s, list) ==
+  LET Step(acc, item) ==
+        LET text == ParserText(s, item)
+            before == CssTokensOf(acc)
+            after == CssTokensOf(text)
+            isFused == before # <<>> /\ after # <<>> /\ (IF before # <<>> /\ after # <<>> THEN CssIsFused(before[Len(before)], after[1]) ELSE FALSE)
+        IN acc \o (IF isFused THEN N("/**/") ELSE <<>>) \o text
+  IN WebFold(Step, <<>>, list)
+ParserText(s, v) ==
+  LET slots == O(s, v).slots
+      lists == slots.lists
+      Rules(list) == N("{ ") \o ConcatMap(list, LAMBDA rule : ParserText(s, rule) \o <<32>>) \o <<125>>
+      prelude == ParserJoined(s, lists.prelude)
+  IN IF v.type = "string" THEN v.value ELSE
+     CASE slots.iface = "CSSParserFunction" -> CssIdentText(slots.name.value) \o <<40>> \o JoinUnits([i \in DOMAIN lists.args |-> ParserJoined(s, lists.args[i])] \o <<>>, <<44>>) \o <<41>>
+       [] slots.iface = "CSSParserBlock" -> <<slots.name.value[1]>> \o ParserJoined(s, lists.body) \o <<slots.name.value[2]>>
+       [] slots.iface = "CSSParserDeclaration" -> CssIdentText(slots.name.value) \o N(": ") \o ParserJoined(s, lists.body) \o <<59>>
+       [] slots.iface = "CSSParserQualifiedRule" -> prelude \o (IF prelude = <<>> THEN <<>> ELSE <<32>>) \o Rules(lists.body)
+       [] slots.iface = "CSSParserAtRule" -> <<64>> \o CssIdentText(slots.name.value) \o (IF prelude = <<>> THEN <<>> ELSE <<32>> \o prelude) \o (IF lists.body = Absent THEN <<59>> ELSE <<32>> \o Rules(lists.body))
+       [] OTHER -> TypedText(s, v)
+CSSParserAtRule_toString(s, this, a) == Ok(s, Str(ParserText(s, this)))
+CSSParserQualifiedRule_toString(s, this, a) == Ok(s, Str(ParserText(s, this)))
+CSSParserDeclaration_toString(s, this, a) == Ok(s, Str(ParserText(s, this)))
+CSSParserBlock_toString(s, this, a) == Ok(s, Str(ParserText(s, this)))
+CSSParserFunction_toString(s, this, a) == Ok(s, Str(ParserText(s, this)))
+ParserParsed(s, kind, units) ==
+  LET ts == CssTokensOf(units)
+      rules == CASE kind = "sheet" -> ParserRules(ts, 1, TRUE, <<>>) [] kind = "contents" -> ParserItems(ts, 1, <<>>) [] OTHER -> ParserRules(ts, 1, FALSE, <<>>)
+      whole == CssTrim(ts)
+      \* A single rule takes all of the text (CSS Syntax §5.4.6).
+      one == IF whole = <<>> THEN [i |-> 0, rule |-> Absent] ELSE IF whole[1].t = "at" THEN ParserAt(whole, 1) ELSE ParserQualified(whole, 1, FALSE)
+      isOne == one.rule # Absent /\ one.i > Len(whole)
+      made == IF kind = "rule" THEN ParserRule(s, one.rule) ELSE ParserRuleList(s, rules)
+  IN IF kind = "rule" THEN IF isOne THEN Ok(made.s, made.v) ELSE WebThrow(s, "SyntaxError") ELSE CreateArrayFromList(made.s, made.v)
+ParserFrom(s, source, kind) ==
+  LET reader == ReaderAcquire(s, source, "ReadableStreamDefaultReader")
+      all == StreamReadAll(reader.s, Val(reader), TRUE)
+      read == StreamThen(all.s, all.v, "parserRead", "", kind)
+      parsed == ParserParsed(s, kind, source.value)
+  IN IF source.type # "string" THEN IF IsAbrupt(reader) THEN reader ELSE Ok(read.s, read.v) ELSE IF IsAbrupt(parsed) THEN parsed ELSE WebResolved(parsed.s, Val(parsed))
+CSS_parseStylesheet(s, this, a) == ParserFrom(s, a[1], "sheet")
+CSS_parseRuleList(s, this, a) == ParserFrom(s, a[1], "rules")
+CSS_parseRule(s, this, a) == ParserFrom(s, a[1], "rule")
+CSS_parseDeclarationList(s, this, a) == ParserFrom(s, a[1], "contents")
+CSS_parseDeclaration(s, this, a) ==
+  LET declared == ParserDeclared(CssTrim(CssTokensOf(a[1].value)))
+      made == ParserRule(s, declared)
+  IN IF declared = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(made.s, made.v)
+CSS_parseValue(s, this, a) ==
+  LET ts == CssTrim(CssTokensOf(a[1].value))
+      made == ParserToken(s, ts[1])
+  IN IF Len(ts) # 1 THEN WebThrow(s, "SyntaxError") ELSE Ok(made.s, made.v)
+CSS_parseValueList(s, this, a) == LET made == ParserTokens(s, CssTokensOf(a[1].value)) IN CreateArrayFromList(made.s, made.v)
+CSS_parseCommaValueList(s, this, a) ==
+  LET lists == ParserLists(s, CssTokensOf(a[1].value))
+      arrays == TypedEach(lists.s, lists.v, LAMBDA t, list : LET made == CreateArrayFromList(t, list) IN [s |-> made.s, v |-> Val(made)])
+  IN CreateArrayFromList(arrays.s, arrays.v)
 MapNumbers(units, i, acc) ==
   LET from == WebSkip(units, i, MapBreaks)
       end == WebFirstOf(units, MapBreaks, from)
@@ -73294,6 +73634,7 @@ NetSend(s, q) ==
               \o One(q.referrer # <<>>, N("Referer"), q.referrer)
               \o One(isCors \/ q.method \notin {N("GET"), N("HEAD")}, N("Origin"), IF isCors THEN NetOrigin(q) ELSE origin)
               \o (IF NetIsSafeOrigin(url) THEN NetMetadata(q) ELSE <<>>)
+              \o One(Missing(N("save-data")) /\ TasteAt(s, s.realmId, "reducedData") = N("reduce"), N("Save-Data"), N("on"))
               \o One(Missing(N("user-agent")), N("User-Agent"), Val(NavigatorID_get_userAgent(s, Null)).value)
               \o One(cache = N("no-cache") /\ ~isRefresh /\ Missing(N("cache-control")), N("Cache-Control"), N("max-age=0"))
               \o One(isFresh /\ Missing(N("pragma")), N("Pragma"), N("no-cache")) \o One(isFresh /\ Missing(N("cache-control")), N("Cache-Control"), N("no-cache"))
@@ -75005,6 +75346,7 @@ DeviceList(s, values) == LET list == CreateArrayFromList(s, values) IN DeviceAns
 DeviceRunTask(s, task) ==
   CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
     [] task.step = "wake" -> WebInPage(s, task.page, LAMBDA t : [s |-> WakeGot(t, task)]).s
+    [] task.step = "crashReady" -> CrashReady(s, task)
     [] task.step = "credGet" -> CredGot(s, task)
     [] task.step = "credCreate" -> CredCreated(s, task)
     [] task.step = "credStore" -> CredStored(s, task)
@@ -75016,6 +75358,8 @@ DeviceRunTask(s, task) ==
     [] task.step = "authnGet" -> AuthnGot(s, task)
     [] task.step = "payFail" -> PayClose(s, task.request, task.value)
     [] task.step = "payAbort" -> PayAborted(s, task)
+    [] task.step = "spcReady" -> SpcReady(s, task)
+    [] task.step = "spcGo" -> SpcGo(s, task.request)
     [] task.step = "keys" -> KeyboardGot(s, task)
     [] task.step = "turn" -> TurnGot(s, task)
     [] task.step = "turned" -> TurnTold(s, task)
@@ -75178,7 +75522,7 @@ NetworkInformation_get_effectiveType(s, this) == Ok(s, SV("4g"))
 NetworkInformation_get_downlinkMax(s, this) == Ok(s, Num(PosInf))
 NetworkInformation_get_downlink(s, this) == Ok(s, IntV(10))
 NetworkInformation_get_rtt(s, this) == Ok(s, IntV(0))
-NetworkInformationSaveData_get_saveData(s, this) == Ok(s, False)
+NetworkInformationSaveData_get_saveData(s, this) == Ok(s, Bool(TasteAt(s, WebHomeOf(s, this), "reducedData") = N("reduce")))
 Navigator_getGamepads(s, this, a) ==
   LET id == WebHomeOf(s, this)
       use == PolicyUse(s, id, N("gamepad"))
@@ -75229,6 +75573,16 @@ ScreenDetailed_get_isPrimary(s, this) == Ok(s, True)
 ScreenDetailed_get_isInternal(s, this) == Ok(s, False)
 ScreenDetailed_get_devicePixelRatio(s, this) == Ok(s, IntV(1))
 ScreenDetailed_get_label(s, this) == Ok(s, EmptyStr)
+Navigator_get_ink(s, this) == WebSame(s, this, "ink", "Ink", [realm |-> WebHomeOf(s, this)])
+Ink_requestPresenter(s, this, a) ==
+  LET area == a[1]["presentationArea"]
+      isNear == IF area = Null THEN TRUE ELSE WebIsConnected(s, area) /\ O(s, area).slots.doc = WebPageAt(s, WebHomeOf(s, this)).document
+      made == WebAlloc(s, "DelegatedInkTrailPresenter", [presentationArea |-> area, realm |-> WebHomeOf(s, this)])
+  IN IF ~DeviceIsLive(s, WebHomeOf(s, this)) THEN WebRejectedWith(s, "InvalidStateError") ELSE IF ~isNear THEN WebRejectedWith(s, "NotAllowedError") ELSE DeviceAnswer(made.s, made.v)
+DelegatedInkTrailPresenter_updateInkTrailStartPoint(s, this, a) ==
+  IF ~O(s, a[1]).slots.isTrusted \/ WebHomeOf(s, a[1]) # WebHomeOf(s, this) THEN WebThrow(s, "NotAllowedError")
+  ELSE IF ~NumLess(PosZero, a[2]["diameter"].value) THEN WebThrow(s, "NotSupportedError")
+  ELSE IF CanvasColorOf(s, Null, a[2]["color"].value) = Absent THEN ThrowTypeError(s) ELSE Ok(s, Undefined)
 NfcExternal(units) ==
   LET colon == WebFirstOf(units, {58}, 1)
       domain == WebDomainToAscii(SubSeq(units, 1, colon - 1))
@@ -75598,6 +75952,53 @@ Navigator_requestMIDIAccess(s, this, a) ==
       targets == WebAlloc(sources.s, "MIDIOutputMap", [none |-> TRUE])
       access == WebAlloc(targets.s, "MIDIAccess", DeviceTarget @@ [inputs |-> sources.v, outputs |-> targets.v, sysexEnabled |-> WebFieldOr(a[1], "sysex", False)])
   IN IF ~use.v \/ ~PermissionIsGiven(s, id, N("midi")) THEN DeviceRefused(use.s, "NotAllowedError") ELSE DeviceAnswer(access.s, access.v)
+TasteFeature(name) ==
+  CASE name = "colorScheme" -> N("prefers-color-scheme") [] name = "contrast" -> N("prefers-contrast") [] name = "reducedMotion" -> N("prefers-reduced-motion")
+    [] name = "reducedTransparency" -> N("prefers-reduced-transparency") [] OTHER -> N("prefers-reduced-data")
+TasteOrigin(s, id) == WebUrlOrigin(NavOriginAt(s, id))
+TasteAt(s, id, name) == LET key == <<TasteOrigin(s, id), name>> IN IF key \in DOMAIN WebState(s).tastes THEN WebState(s).tastes[key] ELSE Absent
+TasteWords(s, id) ==
+  LET set == SelectSeq(TasteNames, LAMBDA name : TasteAt(s, id, name) # Absent)
+  IN IF WebState(s).tastes = <<>> THEN <<>> ELSE [i \in DOMAIN set |-> TasteFeature(set[i]) \o <<58>> \o TasteAt(s, id, set[i])] \o <<>>
+TasteOwn(s, this) == TasteAt(s, WebHomeOf(s, this), O(s, this).slots.name)
+TasteValue(s, this) == LET own == TasteOwn(s, this) IN IF own # Absent THEN own ELSE CHOOSE word \in CssMediaWords[TasteFeature(O(s, this).slots.name)][2] : TRUE
+TasteValues(name) ==
+  CASE name = "colorScheme" -> <<N("light"), N("dark")>> [] name = "contrast" -> <<N("more"), N("less"), N("no-preference")>> [] OTHER -> <<N("reduce"), N("no-preference")>>
+Navigator_get_preferences(s, this) == WebSame(s, this, "preferences", "PreferenceManager", [realm |-> WebHomeOf(s, this)])
+TasteObject(s, this, name) == WebSame(s, this, name, "PreferenceObject", DeviceTarget @@ [name |-> name, realm |-> WebHomeOf(s, this)])
+PreferenceManager_get_colorScheme(s, this) == TasteObject(s, this, "colorScheme")
+PreferenceManager_get_contrast(s, this) == TasteObject(s, this, "contrast")
+PreferenceManager_get_reducedMotion(s, this) == TasteObject(s, this, "reducedMotion")
+PreferenceManager_get_reducedTransparency(s, this) == TasteObject(s, this, "reducedTransparency")
+PreferenceManager_get_reducedData(s, this) == TasteObject(s, this, "reducedData")
+PreferenceObject_get_override(s, this) == LET own == TasteOwn(s, this) IN Ok(s, IF own = Absent THEN Null ELSE Str(own))
+PreferenceObject_get_value(s, this) == Ok(s, Str(TasteValue(s, this)))
+PreferenceObject_get_validValues(s, this) == LET words == TasteValues(O(s, this).slots.name) IN WebKeptArray(s, this, "validValues", [i \in DOMAIN words |-> Str(words[i])] \o <<>>)
+TastePut(s, this, tastes, isTold) ==
+  LET name == O(s, this).slots.name
+      origin == TasteOrigin(s, WebHomeOf(s, this))
+      s1 == SetWebState(s, [tastes |-> tastes])
+      Held(t, id) ==
+        LET navigator == IF WebPageAt(t, id).isClosed THEN Absent ELSE IF TasteOrigin(t, id) # origin THEN Absent ELSE WebSlotOr(t, Intrinsic(EnterRealm(t, id), "GlobalObject"), "navigator", Absent)
+            manager == IF navigator = Absent THEN Absent ELSE WebSlotOr(t, navigator, "preferences", Absent)
+        IN IF manager = Absent THEN Absent ELSE WebSlotOr(t, manager, name, Absent)
+      Tell(t, id) == LET object == Held(t, id) IN IF object = Absent THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> DeviceFireLater(u, object, N("change"))]).s
+  IN IF TasteValue(s, this) # TasteValue(s1, this) THEN WebFold(Tell, s1, [i \in 1..Len(s.realms) |-> i] \o <<>>) ELSE IF isTold THEN WebFire(s1, this, N("change")).s ELSE s1
+TasteClear(s, this) ==
+  LET key == <<TasteOrigin(s, WebHomeOf(s, this)), O(s, this).slots.name>>
+      tastes == WebState(s).tastes
+  IN IF TasteOwn(s, this) = Absent THEN s ELSE TastePut(s, this, [kept \in DOMAIN tastes \ {key} |-> tastes[kept]] @@ <<>>, TRUE)
+PreferenceObject_clearOverride(s, this, a) == Ok(TasteClear(s, this), Undefined)
+PreferenceObject_requestOverride(s, this, a) ==
+  LET origin == TasteOrigin(s, WebHomeOf(s, this))
+      name == O(s, this).slots.name
+      own == TasteOwn(s, this)
+      bad == WebException(s, "SyntaxError", N("The value isn't one of the preference's valid values"))
+  IN IF ~DeviceIsLive(s, WebHomeOf(s, this)) \/ origin = <<>> THEN WebRejectedWith(s, "NotAllowedError")
+     ELSE IF a[1] \in {Null, EmptyStr} THEN WebResolved(TasteClear(s, this), Undefined)
+     ELSE IF a[1].value \notin Range(TasteValues(name)) THEN WebRejected(SetSlots(bad.s, bad.v, [name |-> N("TypeError")]), bad.v)
+     ELSE IF a[1].value = own THEN WebResolved(s, Undefined)
+     ELSE WebResolved(TastePut(s, this, (<<origin, name>> :> a[1].value) @@ WebState(s).tastes, own = Absent), Undefined)
 Navigator_get_presentation(s, this) == WebSame(s, this, "presentation", "Presentation", [defaultRequest |-> Null, receiver |-> Null])
 Presentation_set_defaultRequest(s, this, v) == Ok(SetSlots(s, this, [defaultRequest |-> v]), Undefined)
 PresentationRequest_new(s, this, a) ==
@@ -76641,6 +77042,24 @@ ClipAct(s, at, type) ==
                                  ELSE IF ScribeOf(s1, element) # Null THEN ScribeAsk(s1, element, N("insertFromPaste"), Absent, [dataTransfer |-> data.v]).s ELSE IF isHosted THEN WebStopWhere("a paste into an editing host") ELSE s1
      ELSE IF ~isText THEN IF ~isChosen THEN s1 ELSE IF type = N("copy") THEN ClipSelection(s1, selection) ELSE IF isHosted THEN WebStopWhere("a cut from an editing host") ELSE s1
      ELSE IF chosen = <<>> \/ isSecret THEN s1 ELSE IF type = N("cut") /\ WebIsMutable(s1, element) THEN EditInsert(copied, element, N("deleteByCut"), Absent, <<>>) ELSE copied
+Window_get_crashReport(s, this) ==
+  LET id == WebHomeOf(s, this) IN IF ~DeviceIsLive(s, id) THEN Ok(s, Null) ELSE WebSame(s, this, "crashReport", "CrashReportContext", [realm |-> id, size |-> Absent, isReady |-> FALSE, pairs |-> <<>>])
+CrashReportContext_initialize(s, this, a) ==
+  LET promise == StreamNewPromise(SetSlots(s, this, [size |-> a[1].value]))
+  IN IF ~DeviceIsLive(s, WebHomeOf(s, this)) \/ O(s, this).slots.size # Absent THEN WebRejectedWith(s, "InvalidStateError") ELSE IF NumLess(CrashMost, a[1].value) THEN WebRejectedWith(s, "NotAllowedError")
+     ELSE Ok(WebAddTimer(promise.s, PosZero, [kind |-> "device", step |-> "crashReady", report |-> this, promise |-> promise.v]).s, promise.v)
+CrashReady(s, task) == StreamResolve(SetSlots(s, task.report, [isReady |-> TRUE]), task.promise, Undefined)
+CrashIsOpen(s, this) == DeviceIsLive(s, WebHomeOf(s, this)) /\ O(s, this).slots.isReady
+CrashWithout(pairs, key) == SelectSeq(pairs, LAMBDA pair : pair[1] # key)
+CrashText(pairs) == <<123>> \o JoinUnits([i \in DOMAIN pairs |-> QuoteJSONString(pairs[i][1]) \o <<58>> \o QuoteJSONString(pairs[i][2])] \o <<>>, <<44>>) \o <<125>>
+CrashReportContext_set(s, this, a) ==
+  LET slots == O(s, this).slots
+      others == CrashWithout(slots.pairs, a[1].value)
+      pairs == Append(others, <<a[1].value, a[2].value>>)
+      isLarge == NumLess(slots.size, NumFromInt(Len(WebUtf8Encode(CrashText(pairs)))))
+  IN IF ~CrashIsOpen(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF isLarge THEN WebThrow(SetSlots(s, this, [pairs |-> others]), "NotAllowedError") ELSE Ok(SetSlots(s, this, [pairs |-> pairs]), Undefined)
+CrashReportContext_delete(s, this, a) ==
+  IF ~CrashIsOpen(s, this) THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(s, this, [pairs |-> CrashWithout(O(s, this).slots.pairs, a[1].value)]), Undefined)
 WebDispatch(s, event, target, isOverridden) ==
   LET slots == O(s, event).slots
       page == WebHomeOf(s, event)
@@ -78343,6 +78762,39 @@ InteractionContentfulPaint_get_interactionId(s, this) == Ok(s, IntV(TrailSlots(s
 PerformanceSoftNavigation_get_navigationType(s, this) == Ok(s, TrailSlots(s, this).type)
 PerformanceSoftNavigation_get_interactionId(s, this) == Ok(s, IntV(TrailSlots(s, this).id))
 PerformanceSoftNavigation_getLargestInteractionContentfulPaint(s, this, a) == Ok(s, TrailSlots(s, this).largest)
+FaceDetector_new(s, this, a) == Ok(s, this)
+BarcodeDetector_new(s, this, a) ==
+  LET formats == WebFieldOr(a[1], "formats", Absent) IN IF formats = <<>> THEN ThrowTypeError(s) ELSE IF formats = Absent THEN Ok(s, this) ELSE IF SV("unknown") \in Range(formats) THEN ThrowTypeError(s) ELSE Ok(s, this)
+TextDetector_new(s, this, a) == Ok(s, this)
+FaceDetector_detect(s, this, a) == DetectIn(s, a[1])
+BarcodeDetector_detect(s, this, a) == DetectIn(s, a[1])
+TextDetector_detect(s, this, a) == DetectIn(s, a[1])
+BarcodeDetector_getSupportedFormats(s, this, a) == DeviceList(s, <<>>)
+TextDetector_availability(s, this, a) == DeviceAnswer(s, SV("unavailable"))
+TextDetector_create(s, this, a) ==
+  LET signal == WebFieldOr(a[1], "signal", Absent) IN IF signal = Absent THEN DeviceRefused(s, "NotSupportedError") ELSE IF WebIsAborted(s, signal) THEN WebRejected(s, O(s, signal).slots.reason) ELSE DeviceRefused(s, "NotSupportedError")
+DetectIn(s, source) ==
+  LET slots == Slots(s, source)
+      usable == CanvasUsable(s, source, <<OneNum, OneNum>>)
+      natural == ImageNatural(s, source)
+      image == IF slots.iface = "HTMLImageElement" THEN ImageOf(s, source).current ELSE Absent
+      IsNone(width, height) == width = 0 \/ height = 0
+      isEmpty ==
+        CASE slots.iface \in {"HTMLCanvasElement", "OffscreenCanvas"} -> IsNone(CanvasOf(s, source).image.width, CanvasOf(s, source).image.height)
+          [] slots.iface = "HTMLImageElement" -> IF image.state = "broken" \/ image.data = Absent THEN FALSE ELSE NumIsZero(natural.width) \/ NumIsZero(natural.height)
+          [] OTHER -> FALSE
+  IN CASE slots.iface \in {"Blob", "File", "SVGImageElement"} -> DeviceRefused(s, "NotSupportedError")
+       [] slots.iface = "ImageData" -> DeviceRefused(s, IF IsDetachedBuffer(s, StreamViewOf(s, slots.data).buffer) THEN "InvalidStateError" ELSE "NotSupportedError")
+       [] isEmpty -> DeviceList(s, <<>>)
+       [] IsAbrupt(usable) -> usable
+       [] OTHER -> DeviceRefused(usable.s, IF Val(usable) = Absent THEN "InvalidStateError" ELSE IF Val(usable).isClean THEN "NotSupportedError" ELSE "SecurityError")
+Navigator_queryHandwritingRecognizer(s, this, a) == DeviceAnswer(s, Null)
+Navigator_createHandwritingRecognizer(s, this, a) == DeviceRefused(s, "NotSupportedError")
+HandwritingStroke_new(s, this, a) == Ok(SetSlots(s, this, [points |-> <<>>]), this)
+HandwritingStroke_addPoint(s, this, a) == Ok(SetSlots(s, this, [points |-> Append(O(s, this).slots.points, a[1])]), Undefined)
+HandwritingStroke_getPoints(s, this, a) ==
+  LET made == TypedEach(s, O(s, this).slots.points, LAMBDA t, point : WebOfDictionary(t, "HandwritingPoint", point)) IN CreateArrayFromList(made.s, made.v)
+HandwritingStroke_clear(s, this, a) == Ok(SetSlots(s, this, [points |-> <<>>]), Undefined)
 MindLanguages(s, tags) == WebFold(LAMBDA acc, tag : IF IsAbrupt(acc) THEN acc ELSE CanonicalizeLocale(acc.s, tag.value, Val(acc)), Ok(s, <<>>), tags)
 MindTags(s, options, names) ==
   MindLanguages(s, ConcatMap(names, LAMBDA name : IF name \notin DOMAIN options THEN <<>> ELSE IF name \in {"outputLanguage", "sourceLanguage", "targetLanguage", "correctionExplanationLanguage"} THEN <<options[name]>> ELSE options[name]))
@@ -78609,9 +79061,10 @@ PayChoice(details, isShipping) ==
 PaymentRequest_new(s, this, a) ==
   LET methods == [i \in DOMAIN a[1] |-> PayMethodOf(a[1][i]["supportedMethods"].value)] \o <<>>
       Method(acc, i) ==
-        LET isBad == methods[i] = Absent \/ \E k \in 1..(i - 1) : methods[k] = methods[i]
+        LET isBad == methods[i] = Absent \/ (\E k \in 1..(i - 1) : methods[k] \in {methods[i], SpcMethod}) \/ (i > 1 /\ methods[i] = SpcMethod)
+            isAlone == methods[i] = SpcMethod
             data == PayData(acc.s, a[1][i])
-        IN IF IsAbrupt(acc) THEN acc ELSE IF isBad THEN ThrowError(acc.s, "RangeError") ELSE IF IsAbrupt(data) \/ methods[i] \notin PayMethods THEN data ELSE IF Val(data) = Undefined THEN data ELSE PayRead(data.s, Val(data))
+        IN IF IsAbrupt(acc) THEN acc ELSE IF isBad THEN ThrowError(acc.s, "RangeError") ELSE IF isAlone THEN SpcRead(acc.s, a[1][i]) ELSE IF IsAbrupt(data) \/ methods[i] \notin PayMethods THEN data ELSE IF Val(data) = Undefined THEN data ELSE PayRead(data.s, Val(data))
       isShipping == a[3]["requestShipping"] = True
       made == Crypto_randomUUID(s, Null, <<>>)
       named == IF "id" \in DOMAIN a[2] THEN Ok(s, a[2]["id"]) ELSE made
@@ -78619,11 +79072,11 @@ PaymentRequest_new(s, this, a) ==
       checked == PayChecked(read.s, a[2], isShipping, FALSE)
   IN IF ~PolicyAllows(s, s.realmId, N("payment")) THEN WebThrow(s, "SecurityError") ELSE IF methods = <<>> THEN ThrowTypeError(s) ELSE IF IsAbrupt(read) THEN read ELSE IF IsAbrupt(checked) THEN checked
      ELSE Ok(SetSlots(checked.s, this, DeviceTarget @@ [id |-> Val(named), shippingAddress |-> Null, shippingOption |-> PayChoice(a[2], isShipping), shippingType |-> IF isShipping THEN a[3]["shippingType"] ELSE Null,
-                                                        isShipping |-> isShipping, methods |-> methods, phase |-> "created", accept |-> Null]), this)
-PayIsKnown(s, this) == LET methods == O(s, this).slots.methods IN \E i \in DOMAIN methods : methods[i] \in PayMethods
+                                                        isShipping |-> isShipping, methods |-> methods, phase |-> "created", accept |-> Null, response |-> Null, total |-> a[2]["total"]["amount"], isUpdating |-> FALSE, confirm |-> IF methods = <<SpcMethod>> THEN Val(read) ELSE Absent]), this)
+PayIsKnown(s, this) == LET methods == O(s, this).slots.methods IN O(s, this).slots.confirm # Absent \/ \E i \in DOMAIN methods : methods[i] \in PayMethods
 PayIsShown(s, id) ==
   \E i \in 1..Len(s.realms) : LET page == WebPageAt(s, i) IN IF page.isClosed \/ page.worker # Absent \/ page.document = Null THEN FALSE ELSE page.paying # Null /\ WebTopPage(s, i) = WebTopPage(s, id)
-PayLater(s, step, this, more) == WebAddTimer(s, NumFromInt(0), more @@ [kind |-> "device", step |-> step, request |-> this]).s
+PayLater(s, step, this, more) == WebAddTimer(s, NumFromInt(0), [kind |-> "device", step |-> step, request |-> this] @@ more).s
 PaymentRequest_show(s, this, a) ==
   LET home == WebHomeOf(s, this)
       s1 == UserSpend(s, home, N("payment"))
@@ -78633,9 +79086,32 @@ PaymentRequest_show(s, this, a) ==
      ELSE IF DeviceIsHidden(s, home) THEN WebThrow(s1, "AbortError") ELSE IF O(s, this).slots.phase # "created" THEN WebThrow(s1, "InvalidStateError")
      ELSE IF PayIsShown(s, home) THEN WebThrow(SetSlots(s1, this, [phase |-> "closed"]), "AbortError")
      ELSE Ok(IF ~PayIsKnown(s, this) THEN LET e == WebException(shown, "NotSupportedError", N("The host can't pay by any of these methods.")) IN PayLater(e.s, "payFail", this, [value |-> e.v])
-             ELSE IF a[1] = Absent THEN shown ELSE StreamUpon(shown, a[1], "payUpdated", "payFailed", this), promise.v)
+             ELSE IF a[1] = Absent THEN SpcBegin(shown, this) ELSE StreamUpon(SetSlots(SpcBegin(shown, this), this, [isUpdating |-> TRUE]), a[1], "payUpdated", "payFailed", this), promise.v)
 PayClose(s, this, reason) ==
-  IF O(s, this).slots.phase # "interactive" THEN s ELSE StreamReject(NoteWebPageAt(SetSlots(s, this, [phase |-> "closed"]), WebHomeOf(s, this), [paying |-> Null]), O(s, this).slots.accept, reason)
+  LET slots == O(s, this).slots
+      closed == NoteWebPageAt(SetSlots(s, this, [phase |-> "closed"]), WebHomeOf(s, this), [paying |-> Null])
+  IN IF slots.phase # "interactive" THEN s ELSE IF slots.response = Null THEN StreamReject(closed, slots.accept, reason)
+     ELSE StreamReject(SetSlots(closed, slots.response, [isComplete |-> TRUE, retry |-> Null]), O(s, slots.response).slots.retry, reason)
+PayRefused(s, this, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN PayClose(e.s, this, e.v)
+PayAccepted(s, this, method, details) ==
+  LET slots == O(s, this).slots
+      s1 == SetSlots(s, this, [phase |-> "closed"])
+      made == WebAlloc(s1, "PaymentResponse", DeviceTarget @@ [requestId |-> slots.id, methodName |-> Str(method), details |-> details, shippingAddress |-> Null, shippingOption |-> Null, payerName |-> Null, payerEmail |-> Null,
+                                                               payerPhone |-> Null, request |-> this, isComplete |-> FALSE, retry |-> Null])
+  IN IF slots.response = Null THEN StreamResolve(SetSlots(made.s, this, [response |-> made.v]), slots.accept, made.v)
+     ELSE StreamResolve(SetSlots(s1, slots.response, [details |-> details, retry |-> Null]), O(s, slots.response).slots.retry, Undefined)
+PaymentResponse_complete(s, this, a) ==
+  LET slots == O(s, this).slots
+      home == WebHomeOf(s, slots.request)
+      text == JSONStringify(s, a[2]["data"], Undefined, Undefined)
+      done == NoteWebPageAt(SetSlots(text.s, this, [isComplete |-> TRUE]), home, [paying |-> Null])
+  IN IF slots.isComplete \/ slots.retry # Null THEN WebRejectedWith(s, "InvalidStateError") ELSE IF IsAbrupt(text) THEN text ELSE IF ~DeviceIsLive(s, home) THEN WebRejectedWith(SetSlots(text.s, this, [isComplete |-> TRUE]), "AbortError")
+     ELSE DeviceAnswer(done, Undefined)
+PaymentResponse_retry(s, this, a) ==
+  LET slots == O(s, this).slots
+      promise == StreamNewPromise(s)
+  IN IF ~DeviceIsLive(s, WebHomeOf(s, slots.request)) \/ slots.isComplete \/ slots.retry # Null THEN WebRejectedWith(s, "InvalidStateError")
+     ELSE Ok(PayLater(SetSlots(SetSlots(promise.s, this, [retry |-> promise.v]), slots.request, [phase |-> "interactive"]), "spcGo", slots.request, <<>>), promise.v)
 PayAbort(s, this) == LET e == WebException(s, "AbortError", N("The payment request was aborted.")) IN PayClose(e.s, this, e.v)
 PayAborted(s, task) == StreamResolve(PayAbort(s, task.request), task.promise, Undefined)
 PayFailed(s, this) == LET e == WebException(s, "AbortError", N("The payment request's update was rejected.")) IN PayLater(e.s, "payFail", this, [value |-> e.v])
@@ -78644,10 +79120,11 @@ PayUpdated(s, this, v) ==
       isShipping == O(s, this).slots.isShipping
       checked == IF IsAbrupt(details) THEN details ELSE PayChecked(details.s, Val(details), isShipping, TRUE)
   IN IF IsAbrupt(checked) THEN PayLater(checked.s, "payFail", this, [value |-> checked.c.value])
-     ELSE IF isShipping /\ "shippingOptions" \in DOMAIN Val(details) THEN SetSlots(checked.s, this, [shippingOption |-> PayChoice(Val(details), TRUE)]) ELSE checked.s
+     ELSE PayLater(SetSlots(checked.s, this, [isUpdating |-> FALSE, total |-> IF "total" \in DOMAIN Val(details) THEN Val(details)["total"]["amount"] ELSE O(s, this).slots.total,
+                                              shippingOption |-> IF isShipping /\ "shippingOptions" \in DOMAIN Val(details) THEN PayChoice(Val(details), TRUE) ELSE O(s, this).slots.shippingOption]), "spcGo", this, <<>>)
 PayLeave(s, id) == LET paying == WebPageAt(s, id).paying IN IF paying = Null THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> PayAbort(t, paying)]).s
 PaymentRequest_abort(s, this, a) ==
-  LET promise == StreamNewPromise(s) IN IF O(s, this).slots.phase # "interactive" THEN WebThrow(s, "InvalidStateError") ELSE Ok(PayLater(promise.s, "payAbort", this, [promise |-> promise.v]), promise.v)
+  LET promise == StreamNewPromise(s) IN IF O(s, this).slots.phase # "interactive" \/ O(s, this).slots.response # Null THEN WebThrow(s, "InvalidStateError") ELSE Ok(PayLater(promise.s, "payAbort", this, [promise |-> promise.v]), promise.v)
 PaymentRequest_canMakePayment(s, this, a) ==
   LET promise == StreamNewPromise(s)
   IN IF O(s, this).slots.phase # "created" \/ ~DeviceIsLive(s, WebHomeOf(s, this)) THEN WebThrow(s, "InvalidStateError")
@@ -78784,6 +79261,7 @@ HostAct(s, id, key, name, state, data) ==
             IF ~isPress \/ source = Absent \/ state \notin {N("nominal"), N("fair"), N("serious"), N("critical")} THEN ThrowTypeError(s)
             ELSE LET s1 == SetWebState(s, [pressure |-> [source EXCEPT !.state = state]]) IN Ok(WebFold(PressureTake, s1, WebState(s1).pressing), Undefined)
        [] key = N("removePressure") -> IF ~isPress \/ source = Absent THEN ThrowTypeError(s) ELSE Ok(SetWebState(s, [pressure |-> Absent]), Undefined)
+       [] key = N("payment") -> Ok(SetWebState(s, [till |-> [WebState(s).till EXCEPT !.mode = state]]), Undefined)
        [] key = N("access") -> Ok(SetWebState(s, [isGuarded |-> state = N("blocked")]), Undefined)
        [] key = N("provider") -> IdpDrive(s, name, state)
        [] key = N("wallet") -> WalletDrive(s, id, name, state, data)
@@ -79105,6 +79583,7 @@ CredSeen(s) == SetWebState(s, [vault |-> [WebState(s).vault EXCEPT !.seen = WebU
 CredIsOpaque(s) == WebUrlOrigin(WebOriginUrl(s)) = <<>>
 CredIsNear(s) == LET pages == UserPagesAbove(s, s.realmId) IN \A i \in DOMAIN pages : NavSameOrigin(NavOriginAt(s, pages[i]), WebOriginUrl(s))
 CredIsAllowed(s, policy) == policy = Absent \/ (IF policy = Absent THEN TRUE ELSE PolicyAllows(s, s.realmId, policy))
+CredMayCreate(s, key) == CredIsAllowed(s, CredCreatePolicy(key)) \/ (key = "publicKey" /\ CredIsAllowed(s, N("payment")))
 Credential_isConditionalMediationAvailable(s, this, a) == WebResolved(s, False)
 Navigator_get_credentials(s, this) == WebSame(s, this, "credentials", "CredentialsContainer", <<>>)
 CredFill(s, this, type, data, required) ==
@@ -79178,7 +79657,7 @@ CredentialsContainer_create(s, this, a) ==
       keys == CredKeys(options)
       Refuse(name) == WebThrow(s, name)
   IN IF ~WebIsActive(s, WebPage(s).document) THEN Refuse("InvalidStateError") ELSE IF CredIsAborted(s, options) THEN ThrowValue(s, O(s, CredSignal(options)).slots.reason)
-     ELSE IF Len(keys) # 1 THEN Refuse("NotSupportedError") ELSE IF ~CredIsAllowed(s, CredCreatePolicy(keys[1])) THEN Refuse("NotAllowedError")
+     ELSE IF Len(keys) # 1 THEN Refuse("NotSupportedError") ELSE IF ~CredMayCreate(s, keys[1]) THEN Refuse("NotAllowedError")
      ELSE IF CredIsOpaque(s) /\ keys[1] \in CredBound THEN Refuse("SecurityError") ELSE IF keys[1] \in WebPage(s).asking THEN Refuse("NotAllowedError")
      ELSE IF keys = <<"publicKey">> THEN AuthnAskToMake(s, options) ELSE IF keys = <<"digital">> THEN WalletAsk(s, options, WalletIssued) ELSE CredStart(s, "credCreate", keys, options, CredSignal(options))
 CredCreated(s, task) ==
@@ -79561,6 +80040,7 @@ CborText(units) == CborHead(3, Len(units)) \o units
 CborBool(isTrue) == IF isTrue THEN <<245>> ELSE <<244>>
 CborMap(entries) == CborHead(5, Len(entries)) \o FoldLeftSeq(entries)
 AuthnPoint(secret) == CurvePlain(AuthnCurve, CurveTimes(AuthnCurve, secret, AuthnCurve.start))
+AuthnCose(point) == CborMap(<<<<1, 2>>, <<3, 38>>, <<32, 1>>, <<33>> \o CborBytes(BigTo(point.x, 32)), <<34>> \o CborBytes(BigTo(point.y, 32))>>)
 AuthnPlace(one) == IF one.transport = N("internal") THEN SV("platform") ELSE SV("cross-platform")
 AuthnHas(one, extension) == extension \in Range(one.extensions)
 AuthnDecoded(units) == IF Len(units) % 4 = 1 \/ (\E i \in DOMAIN units : units[i] \notin Range(Base64UrlDigits)) THEN Absent ELSE PushBase64(units)
@@ -79589,11 +80069,11 @@ AuthnParty(s, given) ==
   LET host == WebUrlPart(WebOriginUrl(s).host)
   IN IF host = <<>> THEN Absent ELSE IF host[1] = 91 \/ WebEndsInNumber(host) THEN Absent
      ELSE IF given = Absent \/ given = host THEN host ELSE IF given # <<>> /\ WebHostWithin(host, given) /\ 46 \in Range(given) THEN given ELSE Absent
-AuthnClientData(s, type, challenge) ==
+AuthnClientData(s, type, challenge, more) ==
   LET Pair(key, v) == <<34>> \o key \o N("\":\"") \o v \o <<34>>
       isNear == CredIsNear(s)
   IN <<123>> \o Pair(N("type"), type) \o <<44>> \o Pair(N("challenge"), PushText(challenge)) \o <<44>> \o Pair(N("origin"), CredHere(s)) \o N(",\"crossOrigin\":")
-     \o (IF isNear THEN N("false") ELSE N("true,") \o Pair(N("topOrigin"), WebWriteOrigin(NavOriginAt(s, WebTopPage(s, s.realmId))))) \o <<125>>
+     \o (IF isNear THEN N("false") ELSE N("true,") \o Pair(N("topOrigin"), WebWriteOrigin(NavOriginAt(s, WebTopPage(s, s.realmId))))) \o more \o <<125>>
 AuthnIds(s, list) == LET known == SelectSeq(list, LAMBDA one : one["type"] = SV("public-key")) IN [i \in DOMAIN known |-> WebSourceBytes(s, known[i]["id"])] \o <<>>
 AuthnWord(record, name, known, default) == LET word == WebFieldOr(record, name, default) IN IF word \in known THEN word ELSE default
 AuthnVerification(record) == AuthnWord(record, "userVerification", {SV("required"), SV("preferred"), SV("discouraged")}, SV("preferred"))
@@ -79615,22 +80095,24 @@ AuthnAskToMake(s, options) ==
       prf == WebFieldOr(more, "prf", Absent)
       large == WebFieldOr(more, "largeBlob", Absent)
       isBadRandom == IF prf = Absent THEN FALSE ELSE "evalByCredential" \in DOMAIN prf
+      isPayment == WebFieldOr(WebFieldOr(more, "payment", <<>>), "isPayment", False) = True
+      bound == IF isPayment THEN SpcMade(s, more["payment"], pk["pubKeyCredParams"]) ELSE [s |-> s, v |-> Absent]
       isBadLarge == IF large = Absent THEN FALSE ELSE "read" \in DOMAIN large \/ "write" \in DOMAIN large
       error ==
         CASE ~isNear /\ (isConditional \/ ~UserIsActive(s, s.realmId)) -> "NotAllowedError"
           [] Len(handle) \notin 1..64 -> "TypeError" [] CredIsOpaque(s) -> "NotAllowedError" [] party = Absent -> "SecurityError"
-          [] kinds = <<>> /\ pk["pubKeyCredParams"] # <<>> -> "NotSupportedError" [] isBadRandom \/ isBadLarge -> "NotSupportedError"
+          [] kinds = <<>> /\ pk["pubKeyCredParams"] # <<>> -> "NotSupportedError" [] isBadRandom \/ isBadLarge -> "NotSupportedError" [] isPayment /\ ~SpcIsFit(wants) -> "TypeError"
           [] isConditional /\ CredHere(s) \notin Range(WebState(s).vault.seen) -> "NotAllowedError"
           [] OTHER -> ""
       residence == AuthnWord(wants, "residentKey", {SV("required"), SV("preferred"), SV("discouraged")}, IF WebFieldOr(wants, "requireResidentKey", False) = True THEN SV("required") ELSE SV("discouraged"))
       attestation == AuthnWord(pk, "attestation", {SV("none"), SV("indirect"), SV("direct"), SV("enterprise")}, SV("none"))
-      plan == [isMaking |-> TRUE, clientData |-> AuthnClientData(s, N("webauthn.create"), WebSourceBytes(s, pk["challenge"])), party |-> party, handle |-> handle, name |-> pk["user"]["name"].value, shown |-> pk["user"]["displayName"].value,
+      plan == [isMaking |-> TRUE, clientData |-> AuthnClientData(s, N("webauthn.create"), WebSourceBytes(s, pk["challenge"]), IF isPayment THEN SpcPart(SpcKeyPart(bound.v)) ELSE <<>>), payment |-> IF isPayment THEN [secret |-> bound.v] ELSE Absent, party |-> party, handle |-> handle, name |-> pk["user"]["name"].value, shown |-> pk["user"]["displayName"].value,
                isSigned |-> kinds = <<>> \/ (\E i \in DOMAIN kinds : kinds[i]["alg"] = IntV(-7)), excluded |-> AuthnIds(s, pk["excludeCredentials"]), isPresent |-> ~isConditional,
                place |-> AuthnWord(wants, "authenticatorAttachment", {SV("platform"), SV("cross-platform")}, Absent), residence |-> residence, verification |-> AuthnVerification(wants),
                formats |-> IF attestation = SV("none") THEN <<SV("none")>> ELSE pk["attestationFormats"], isProps |-> WebFieldOr(more, "credProps", False) = True, isPin |-> WebFieldOr(more, "minPinLength", False) = True,
                note |-> IF "credBlob" \in DOMAIN more THEN WebSourceBytes(s, more["credBlob"]) ELSE Absent, large |-> IF large = Absent THEN Absent ELSE WebFieldOr(large, "support", SV("preferred")),
                salts |-> IF prf = Absent THEN Absent ELSE IF "eval" \in DOMAIN prf THEN AuthnSalts(s, prf["eval"]) ELSE <<>>]
-  IN IF error # "" THEN AuthnRefuse(s, error) ELSE CredStart(IF isNear THEN s ELSE UserConsume(s, s.realmId), "authnMake", <<"publicKey">>, plan, CredSignal(options))
+  IN IF error # "" THEN AuthnRefuse(s, error) ELSE CredStart(IF isNear THEN bound.s ELSE UserConsume(bound.s, s.realmId), "authnMake", <<"publicKey">>, plan, CredSignal(options))
 AuthnMakeWith(s, plan, one) ==
   LET isKept == plan.residence = SV("required") \/ (plan.residence = SV("preferred") /\ one.hasResidentKey)
       isVerified == plan.verification # SV("discouraged") /\ one.hasUserVerification
@@ -79642,11 +80124,10 @@ AuthnMakeWith(s, plan, one) ==
       secret == CryptoRandomBelow(random.s, AuthnCurve.order.modulus)
       isNoted == plan.note # Absent /\ AuthnHas(one, N("credBlob")) /\ (IF plan.note = Absent THEN FALSE ELSE Len(plan.note) <= 32)
       made == [id |-> SubSeq(random.v, 1, 32), isKept |-> isKept, party |-> plan.party, secret |-> secret.v, handle |-> plan.handle, count |-> PosZero, large |-> Absent, note |-> IF isNoted THEN plan.note ELSE <<>>,
-               seed |-> SubSeq(random.v, 33, 64), isEligible |-> one.isEligible, isBacked |-> one.isBacked, name |-> plan.name, shown |-> plan.shown]
+               seed |-> SubSeq(random.v, 33, 64), isEligible |-> one.isEligible, isBacked |-> one.isBacked, name |-> plan.name, shown |-> plan.shown, isPayment |-> plan.payment # Absent]
       point == AuthnPoint(secret.v)
-      cose == CborMap(<<<<1, 2>>, <<3, 38>>, <<32, 1>>, <<33>> \o CborBytes(BigTo(point.x, 32)), <<34>> \o CborBytes(BigTo(point.y, 32))>>)
       more == (IF plan.note # Absent /\ AuthnHas(one, N("credBlob")) THEN <<CborText(N("credBlob")) \o CborBool(isNoted)>> ELSE <<>>) \o (IF plan.isPin /\ AuthnHas(one, N("minPinLength")) THEN <<CborText(N("minPinLength")) \o <<4>>>> ELSE <<>>)
-      data == AuthnData(plan.party, plan.isPresent, isVerified, made, Repeat(0, 16) \o <<0, 32>> \o made.id \o cose, more)
+      data == AuthnData(plan.party, plan.isPresent, isVerified, made, Repeat(0, 16) \o <<0, 32>> \o made.id \o AuthnCose(point), more)
       known == IF one.protocol = N("ctap1/u2f") THEN <<SV("none")>> ELSE <<SV("packed"), SV("none")>>
       format == LET fit == SelectSeq(plan.formats, LAMBDA name : name \in Range(known)) IN IF fit = <<>> THEN known[1] ELSE fit[1]
       signed == AuthnSign(secret.s, secret.v, data \o DigestOf("SHA-256", plan.clientData))
@@ -79679,7 +80160,16 @@ AuthnObject(s, got, iface, shown) ==
   IN WebAlloc(raw.s, "PublicKeyCredential", [id |-> Str(PushText(got.id)), type |-> SV("public-key"), rawId |-> raw.v, raw |-> got.id, response |-> response.v, authenticatorAttachment |-> got.place, results |-> got.results])
 AuthnEnd(s, promise, got, iface, shown) == LET made == AuthnObject(got.s, got, iface, shown) IN IF got.e # "" THEN LET error == WebException(got.s, got.e, WebExceptionNames[got.e]) IN StreamReject(error.s, promise, error.v) ELSE StreamResolve(made.s, promise, made.v)
 AuthnMade(s, task) ==
-  IF ~StreamIsPending(s, task.promise) THEN s ELSE AuthnEnd(s, task.promise, AuthnTry(s, task.options, 1), "AuthenticatorAttestationResponse", <<<<"attestationObject", SV("attestationObject")>>, <<"clientDataJSON", SV("clientDataJSON")>>>>)
+  IF ~StreamIsPending(s, task.promise) THEN s ELSE AuthnEnd(s, task.promise, SpcSigned(AuthnTry(s, task.options, 1), task.options), "AuthenticatorAttestationResponse", <<<<"attestationObject", SV("attestationObject")>>, <<"clientDataJSON", SV("clientDataJSON")>>>>)
+AuthnPlanToGet(s, pk, party, clientData) ==
+  LET more == WebFieldOr(pk, "extensions", <<>>)
+      prf == WebFieldOr(more, "prf", Absent)
+      by == IF prf = Absent THEN <<>> ELSE WebFieldOr(prf, "evalByCredential", <<>>)
+      large == WebFieldOr(more, "largeBlob", Absent)
+  IN [isMaking |-> FALSE, clientData |-> clientData, party |-> party, isListed |-> pk["allowCredentials"] # <<>>, ids |-> AuthnIds(s, pk["allowCredentials"]), verification |-> AuthnVerification(pk), payment |-> Absent,
+      isConditional |-> FALSE, isSilent |-> FALSE, isNoted |-> WebFieldOr(more, "getCredBlob", False) = True, isRandom |-> prf # Absent,
+      salts |-> [i \in DOMAIN by |-> <<AuthnDecoded(by[i][1].value), AuthnSalts(s, by[i][2])>>] \o <<>>, eval |-> IF prf = Absent THEN <<>> ELSE IF "eval" \in DOMAIN prf THEN AuthnSalts(s, prf["eval"]) ELSE <<>>,
+      isReading |-> IF large = Absent THEN FALSE ELSE WebFieldOr(large, "read", False) = True, written |-> IF large = Absent THEN Absent ELSE IF "write" \in DOMAIN large THEN WebSourceBytes(s, large["write"]) ELSE Absent]
 AuthnAskToGet(s, options) ==
   LET pk == options["publicKey"]
       isConditional == options["mediation"] = SV("conditional")
@@ -79694,13 +80184,10 @@ AuthnAskToGet(s, options) ==
       Named(one) == LET id == AuthnDecoded(one[1].value) IN IF id = Absent THEN FALSE ELSE id \in Range(ids)
       error ==
         CASE isConditional /\ isImmediate -> "NotSupportedError" [] isImmediate /\ (pk["allowCredentials"] # <<>> \/ ~UserIsActive(s, s.realmId)) -> "NotAllowedError"
-          [] CredIsOpaque(s) -> "NotAllowedError" [] party = Absent -> "SecurityError" [] by # <<>> /\ pk["allowCredentials"] = <<>> -> "NotSupportedError"
+          [] CredIsOpaque(s) \/ "payment" \in DOMAIN more -> "NotAllowedError" [] party = Absent -> "SecurityError" [] by # <<>> /\ pk["allowCredentials"] = <<>> -> "NotSupportedError"
           [] \E i \in DOMAIN by : ~Named(by[i]) -> "SyntaxError" [] isBadLarge -> "NotSupportedError"
           [] OTHER -> ""
-      plan == [isMaking |-> FALSE, clientData |-> AuthnClientData(s, N("webauthn.get"), WebSourceBytes(s, pk["challenge"])), party |-> party, isListed |-> pk["allowCredentials"] # <<>>, ids |-> ids, verification |-> AuthnVerification(pk),
-               isConditional |-> isConditional, isSilent |-> options["mediation"] = SV("silent"), isNoted |-> WebFieldOr(more, "getCredBlob", False) = True, isRandom |-> prf # Absent,
-               salts |-> [i \in DOMAIN by |-> <<AuthnDecoded(by[i][1].value), AuthnSalts(s, by[i][2])>>] \o <<>>, eval |-> IF prf = Absent THEN <<>> ELSE IF "eval" \in DOMAIN prf THEN AuthnSalts(s, prf["eval"]) ELSE <<>>,
-               isReading |-> IF large = Absent THEN FALSE ELSE WebFieldOr(large, "read", False) = True, written |-> IF large = Absent THEN Absent ELSE IF "write" \in DOMAIN large THEN WebSourceBytes(s, large["write"]) ELSE Absent]
+      plan == [AuthnPlanToGet(s, pk, party, AuthnClientData(s, N("webauthn.get"), WebSourceBytes(s, pk["challenge"]), <<>>)) EXCEPT !.isConditional = isConditional, !.isSilent = options["mediation"] = SV("silent")]
   IN IF error # "" THEN AuthnRefuse(s, error) ELSE CredStart(s, "authnGet", <<"publicKey">>, plan, CredSignal(options))
 AuthnGetWith(s, plan, one) ==
   LET found == SelectSeq(one.credentials, LAMBDA other : other.party = plan.party /\ (IF plan.isListed THEN other.id \in Range(plan.ids) ELSE other.isKept))
@@ -79724,7 +80211,7 @@ AuthnGetWith(s, plan, one) ==
 AuthnGot(s, task) ==
   LET got == AuthnTry(s, task.options, 1)
   IN CASE ~StreamIsPending(s, task.promise) \/ task.options.isConditional -> s [] task.options.isSilent -> StreamResolve(s, task.promise, Null)
-       [] OTHER -> AuthnEnd(IF got.e = "" THEN CredSeen(got.s) ELSE got.s, task.promise, IF got.e = "" THEN [got EXCEPT !.s = CredSeen(@)] ELSE got, "AuthenticatorAssertionResponse", <<<<"authenticatorData", SV("authenticatorData")>>, <<"clientDataJSON", SV("clientDataJSON")>>, <<"signature", SV("signature")>>, <<"userHandle", SV("userHandle")>>>>)
+       [] OTHER -> AuthnEnd(IF got.e = "" THEN CredSeen(got.s) ELSE got.s, task.promise, IF got.e = "" THEN [got EXCEPT !.s = CredSeen(@)] ELSE got, "AuthenticatorAssertionResponse", AuthnUsed)
 
 \* The members of the results.
 AuthnAnswer(s, part, isJson) == LET shown == AuthnShow(s, part, isJson) IN Ok(shown.s, shown.v)
@@ -79803,7 +80290,7 @@ AuthnDrive(s, key, name, state, data) ==
       isKept == Flag("isResidentCredential", FALSE)
       seed == CryptoRandom(s, 32)
       added == [id |-> Bytes("credentialId"), isKept |-> isKept, party |-> Text("rpId"), secret |-> AuthnSecret(Text("privateKey")), handle |-> Bytes("userHandle"), count |-> Count(Absent), large |-> Bytes("largeBlob"), note |-> <<>>, seed |-> seed.v,
-                isEligible |-> Flag("backupEligibility", one.isEligible), isBacked |-> Flag("backupState", one.isBacked), name |-> Text("userName"), shown |-> Text("userDisplayName")]
+                isEligible |-> Flag("backupEligibility", one.isEligible), isBacked |-> Flag("backupState", one.isBacked), name |-> Text("userName"), shown |-> Text("userDisplayName"), isPayment |-> FALSE]
       isBadCredential == added.id = Absent \/ added.secret = Absent \/ "isResidentCredential" \notin DOMAIN given \/ "signCount" \notin DOMAIN given \/ added.party = <<>> \/ (\E field \in {"userHandle", "largeBlob"} : field \in DOMAIN given /\ Bytes(field) = Absent)
                          \/ (isKept /\ (added.handle = Absent \/ ~one.hasResidentKey))
       id == AuthnDecoded(state)
@@ -79821,6 +80308,105 @@ AuthnDrive(s, key, name, state, data) ==
        [] ~isIn -> ThrowTypeError(s)
        [] key = N("dropCredential") -> Put(s, [credentials |-> SelectSeq(one.credentials, LAMBDA other : other.id # id)])
        [] key = N("changeCredential") -> Put(s, [credentials |-> [i \in DOMAIN one.credentials |-> IF one.credentials[i].id = id THEN Changed(one.credentials[i]) ELSE one.credentials[i]] \o <<>>])
+SpcIsUrl(units) == WebParseUrl(units, Empty).ok
+SpcIsDomain(units) ==
+  LET ascii == WebDomainToAscii(units) IN IF ascii = Absent THEN FALSE ELSE ~WebEndsInNumber(ascii) /\ \A i \in DOMAIN WebSplitOn(ascii, 46) : WebSplitOn(ascii, 46)[i] # <<>>
+SpcLocale(tags, i) ==
+  IF i > Len(tags) THEN "NotSupportedError" ELSE IF HostLocaleAnswer(tags[i].value).found = "invalid" THEN "TypeError" ELSE IF WebLower(tags[i].value) \in {N("en"), N("en-us")} THEN "" ELSE SpcLocale(tags, i + 1)
+SpcRead(s, method) ==
+  LET read == WebConvert(s, method["data"], [k |-> "dictionary", name |-> "SecurePaymentConfirmationRequest"])
+      data == Val(read)
+      Text(record, name) == IF name \in DOMAIN record THEN record[name].value ELSE Absent
+      ids == [i \in DOMAIN data["credentialIds"] |-> WebSourceBytes(read.s, data["credentialIds"][i])] \o <<>>
+      challenge == WebSourceBytes(read.s, data["challenge"])
+      kept == StreamBufferOf(read.s, challenge)
+      tool == data["instrument"]
+      payee == WebParseUrl(Text(data, "payeeOrigin"), Empty)
+      logos == WebFieldOr(data, "paymentEntitiesLogos", <<>>)
+      locale == WebFieldOr(data, "locale", <<>>)
+      fault ==
+        CASE ids = <<>> \/ (\E i \in DOMAIN ids : ids[i] = <<>>) -> "RangeError"
+          [] challenge = <<>> \/ Len(challenge) >= SpcMost \/ (\E i \in DOMAIN ids : Len(ids[i]) >= SpcMost) -> "TypeError"
+          [] tool["displayName"] = EmptyStr \/ ~SpcIsUrl(tool["icon"].value) \/ Text(tool, "details") = <<>> \/ ~SpcIsDomain(data["rpId"].value) -> "TypeError"
+          [] Text(data, "payeeName") = <<>> \/ (Text(data, "payeeName") = Absent /\ Text(data, "payeeOrigin") = Absent) -> "TypeError"
+          [] (IF Text(data, "payeeOrigin") = Absent THEN FALSE ELSE IF payee.ok THEN payee.url.scheme # N("https") ELSE TRUE) -> "TypeError"
+          [] \E i \in DOMAIN logos : ~SpcIsUrl(logos[i]["url"].value) \/ logos[i]["label"] = EmptyStr -> "TypeError"
+          [] DOMAIN WebFieldOr(data, "extensions", <<>>) # {} /\ data["rpId"].value # WebUrlPart(WebOriginUrl(s).host) -> "TypeError"
+          [] OTHER -> IF locale = <<>> THEN "" ELSE SpcLocale(locale, 1)
+      plan == [ids |-> ids, challenge |-> kept.v, party |-> data["rpId"].value, displayName |-> tool["displayName"].value, icon |-> tool["icon"].value, isNeeded |-> tool["iconMustBeShown"], details |-> Text(tool, "details"),
+               payeeName |-> Text(data, "payeeName"), payeeOrigin |-> IF Text(data, "payeeOrigin") = Absent THEN Absent ELSE WebWriteOrigin(payee.url), logos |-> [i \in DOMAIN logos |-> [url |-> logos[i]["url"].value, label |-> logos[i]["label"].value]] \o <<>>,
+               keys |-> WebFieldOr(data, "browserBoundPubKeyCredParams", <<>>), extensions |-> WebFieldOr(data, "extensions", <<>>), isReady |-> FALSE]
+  IN IF "data" \notin DOMAIN method THEN Ok(s, Absent) ELSE IF IsAbrupt(read) THEN read
+     ELSE IF fault = "" THEN Ok(kept.s, plan) ELSE IF fault = "RangeError" THEN ThrowError(read.s, "RangeError") ELSE IF fault = "TypeError" THEN ThrowTypeError(read.s) ELSE WebThrow(read.s, fault)
+SpcIsPicture(s, r) ==
+  LET bytes == r.bytes
+      isKnown == \E start \in {<<137, 80, 78, 71>>, N("GIF8"), <<255, 216, 255>>, N("BM"), N("RIFF")} : FetchStarts(bytes, start)
+  IN IF ImageDecode(s, bytes, r.list) = Absent THEN FALSE ELSE isKnown => PictureDecode(bytes) # Absent
+SpcBegin(s, this) ==
+  LET plan == O(s, this).slots.confirm
+      now == WebState(s).time
+      Load(acc, url) ==
+        LET got == ScriptSend(acc.s, ScriptQuery(acc.s, WebParseUrl(url, Empty).url, [mode |-> N("no-cors"), credentials |-> N("same-origin"), destination |-> N("image"), referrer |-> N("about:client"), policy |-> <<>>, integrity |-> <<>>]), now)
+        IN [s |-> got.s, list |-> Append(acc.list, IF got.r = Absent THEN FALSE ELSE SpcIsPicture(got.s, got.r)), ready |-> IntegerMax(acc.ready, got.ready)]
+      loaded == WebInPage(s, WebHomeOf(s, this), LAMBDA t : WebFold(Load, [s |-> t, list |-> <<>>, ready |-> now], <<plan.icon>> \o [i \in DOMAIN plan.logos |-> plan.logos[i].url]))
+      task == [kind |-> "device", step |-> "spcReady", request |-> this, shown |-> loaded.list]
+  IN IF plan = Absent THEN s ELSE WebInPage(loaded.s, WebHomeOf(s, this), LAMBDA t : [s |-> WebAddTimer(t, NumFromInt(loaded.ready - now), task).s]).s
+SpcHas(s, party, id) ==
+  LET held == WebState(s).wallet.held
+      isOwn == party = WebUrlPart(WebOriginUrl(s).host)
+      Fits(one) == one.id = id /\ one.party = party /\ (isOwn \/ one.isPayment)
+  IN \E i \in DOMAIN held : held[i].transport = N("internal") /\ \E k \in DOMAIN held[i].credentials : Fits(held[i].credentials[k])
+SpcReady(s, task) ==
+  LET plan == O(s, task.request).slots.confirm
+      Shown(i) == IF task.shown[i + 1] THEN plan.logos[i] ELSE [plan.logos[i] EXCEPT !.url = <<>>]
+      ready == [plan EXCEPT !.isReady = TRUE, !.icon = IF task.shown[1] THEN @ ELSE <<>>, !.logos = [i \in DOMAIN @ |-> Shown(i)] \o <<>>, !.ids = SelectSeq(@, LAMBDA id : SpcHas(s, plan.party, id))]
+  IN IF ~task.shown[1] /\ plan.isNeeded = True THEN PayRefused(s, task.request, "NotSupportedError") ELSE SpcGo(SetSlots(s, task.request, [confirm |-> ready]), task.request)
+SpcGo(s, this) ==
+  LET slots == O(s, this).slots
+      mode == WebState(s).till.mode
+      isOpen == slots.phase = "interactive" /\ ~slots.isUpdating /\ ~slots.isShipping /\ (IF slots.confirm = Absent THEN FALSE ELSE slots.confirm.isReady)
+  IN CASE ~isOpen -> s [] mode = N("autoAccept") -> SpcAccept(s, this, slots.confirm.ids) [] mode = N("autoChooseToAuthAnotherWay") -> SpcAccept(s, this, <<>>)
+       [] mode = N("autoReject") -> PayRefused(s, this, "AbortError") [] mode = N("autoOptOut") -> PayRefused(s, this, "OptOutError") [] OTHER -> s
+SpcQuoted(units) == WebUtf8Encode(QuoteJSONString(units))
+SpcObject(pairs) == LET given == SelectSeq(pairs, LAMBDA pair : pair[2] # Absent) IN <<123>> \o JoinUnits([i \in DOMAIN given |-> SpcQuoted(given[i][1]) \o <<58>> \o given[i][2]] \o <<>>, <<44>>) \o <<125>>
+SpcOf(units) == IF units = Absent THEN Absent ELSE SpcQuoted(units)
+SpcPart(pairs) == N(",\"payment\":") \o SpcObject(pairs)
+SpcKeyPart(secret) == <<<<N("browserBoundPublicKey"), IF secret = Absent THEN Absent ELSE SpcQuoted(PushText(AuthnCose(AuthnPoint(secret))))>>>>
+SpcTold(s, plan, total, secret) ==
+  LET Logo(logo) == SpcObject(<<<<N("label"), SpcQuoted(logo.label)>>, <<N("url"), SpcQuoted(logo.url)>>>>)
+      logos == JoinUnits([i \in DOMAIN plan.logos |-> Logo(plan.logos[i])] \o <<>>, <<44>>)
+      tool == SpcObject(<<<<N("details"), SpcOf(plan.details)>>, <<N("displayName"), SpcQuoted(plan.displayName)>>, <<N("icon"), SpcQuoted(plan.icon)>>, <<N("iconMustBeShown"), IF plan.isNeeded = True THEN N("true") ELSE N("false")>>>>)
+  IN SpcPart(SpcKeyPart(secret) \o <<<<N("instrument"), tool>>, <<N("payeeName"), SpcOf(plan.payeeName)>>, <<N("payeeOrigin"), SpcOf(plan.payeeOrigin)>>,
+                                     <<N("paymentEntitiesLogos"), IF plan.logos = <<>> THEN Absent ELSE <<91>> \o logos \o <<93>>>>, <<N("rpId"), SpcQuoted(plan.party)>>,
+                                     <<N("topOrigin"), SpcQuoted(WebWriteOrigin(NavOriginAt(s, WebTopPage(s, s.realmId))))>>,
+                                     <<N("total"), SpcObject(<<<<N("currency"), SpcQuoted(total["currency"].value)>>, <<N("value"), SpcQuoted(total["value"].value)>>>>)>>>>)
+SpcNew(s, keys) ==
+  LET made == CryptoRandomBelow(s, AuthnCurve.order.modulus) IN IF keys = <<>> \/ \E i \in DOMAIN keys : keys[i]["type"] = SV("public-key") /\ keys[i]["alg"] = IntV(-7) THEN [s |-> made.s, v |-> made.v] ELSE [s |-> s, v |-> Absent]
+SpcMade(s, given, keys) == LET own == WebFieldOr(given, "browserBoundPubKeyCredParams", <<>>) IN SpcNew(s, IF own = <<>> THEN keys ELSE own)
+SpcBound(s, id, keys) == LET known == SelectSeq(WebState(s).till.bound, LAMBDA one : one[1] = id) IN IF known = <<>> THEN SpcNew(s, keys) ELSE [s |-> s, v |-> known[1][2]]
+SpcBind(s, id, secret) == LET till == WebState(s).till IN SetWebState(s, [till |-> [till EXCEPT !.bound = Append(SelectSeq(@, LAMBDA one : one[1] # id), <<id, secret>>)]])
+SpcIsFit(wants) ==
+  WebFieldOr(wants, "authenticatorAttachment", Null) = SV("platform") /\ WebFieldOr(wants, "residentKey", Null) \in {SV("required"), SV("preferred")} /\ WebFieldOr(wants, "userVerification", Null) = SV("required")
+SpcSigned(got, plan) ==
+  LET secret == plan.payment.secret
+      signed == AuthnSign(got.s, secret, plan.clientData)
+      output == IF secret = Absent THEN <<>> ELSE <<<<SV("browserBoundSignature"), AuthnFields(<<<<SV("signature"), AuthnBytes(signed.v)>>>>)>>>>
+  IN IF got.e # "" \/ plan.payment = Absent THEN got
+     ELSE [got EXCEPT !.s = IF secret = Absent THEN @ ELSE SpcBind(signed.s, got.id, secret), !.results = AuthnFields(Append(@.list, <<SV("payment"), AuthnFields(output)>>))]
+SpcAccept(s, this, ids) ==
+  LET slots == O(s, this).slots
+      plan == slots.confirm
+      id == StreamBufferOf(s, ids[1])
+      bound == SpcBound(id.s, ids[1], plan.keys)
+      pk == [allowCredentials |-> <<[type |-> SV("public-key"), id |-> id.v]>>, userVerification |-> SV("required"), extensions |-> plan.extensions]
+      clientData == AuthnClientData(s, N("payment.get"), WebSourceBytes(s, plan.challenge), SpcTold(s, plan, slots.total, bound.v))
+      asked == [AuthnPlanToGet(bound.s, pk, plan.party, clientData) EXCEPT !.payment = [secret |-> bound.v]]
+      got == SpcSigned(AuthnTry(bound.s, asked, 1), asked)
+      made == AuthnObject(got.s, got, "AuthenticatorAssertionResponse", AuthnUsed)
+  IN IF ids = <<>> THEN PayRefused(s, this, "NotAllowedError") ELSE IF got.e # "" THEN PayRefused(got.s, this, got.e) ELSE PayAccepted(made.s, this, SpcMethod, made.v)
+PaymentRequest_securePaymentConfirmationAvailability(s, this, a) ==
+  WebResolved(s, IF ~PolicyAllows(s, s.realmId, N("payment")) THEN SV("unavailable-no-permission-policy") ELSE IF AuthnIsBuiltIn(s) THEN SV("available") ELSE SV("unavailable-no-user-verifying-platform-authenticator"))
+PaymentRequest_getSecurePaymentConfirmationCapabilities(s, this, a) == LET made == WebRecord(s, <<<<SV("browserBoundKeyHardware"), False>>>>) IN WebResolved(made.s, made.v)
 ObsMake(s, source) == WebAlloc(s, "Observable", [source |-> source, subscriber |-> Null])
 ObsKeep(s, holder, changed) == SetSlots(s, holder, [memory |-> changed @@ Slots(s, holder).memory])
 ObsCall(s, callback, type, args) == WebLeaveScript(Call(WebEnterCallback(s, callback, type), callback, Undefined, args))
@@ -81741,7 +82327,7 @@ CacheKeep(s, data, bytes) ==
 CacheRead(s, data) ==
   LET body == FetchBody(s, data.response)
       reader == ReaderAcquire(s, body.stream, "ReadableStreamDefaultReader")
-      all == StreamReadAll(reader.s, Val(reader))
+      all == StreamReadAll(reader.s, Val(reader), FALSE)
   IN IF body = Null THEN CacheKeep(s, data, Absent) ELSE StreamUpon(all.s, all.v, "cacheBody", "cacheFailed", data)
 CacheIsVague(s, response) == LET varies == CacheVaries(CacheHeaders(s, response)) IN \E i \in DOMAIN varies : varies[i] = <<42>>
 CacheStep(s, m, data, args) ==
@@ -84736,7 +85322,7 @@ CanvasUnits(s, canvas) ==
       isStyled == CanvasIsStyled(s, element)
       ready == CssReady(s, element)
       target == [node |-> element, pseudo |-> <<>>]
-      size == IF isStyled THEN CssFontSize(ready.s, ready.cx, target) ELSE NumFromInt(10)
+      size == IF isStyled THEN CssFontSize(ready.s, ready.cx, target) ELSE NumFromInt(IF canvas = Null THEN 16 ELSE 10)
       root == IF isStyled THEN CssFontSize(ready.s, ready.cx, [node |-> WebDocumentElement(s, O(s, element).slots.doc), pseudo |-> <<>>]) ELSE NumFromInt(16)
       Of(n) == <<n, N("px")>>
       relative == [unit \in WebLengthUnits \cap CssRelativeUnits |->
@@ -84887,11 +85473,11 @@ CanvasTextLine(s, canvas, pen, given) ==
             em == IF face.font = Absent THEN OneNum ELSE NumFromInt(face.font.units)
             scale == NumDiv(NumMul(IF isLess THEN NumMul(size, CssRatio(7, 10)) ELSE size, face.scale), em)
             wide == IF code \in FontHidden THEN PosZero ELSE IF face.font # Absent THEN NumFromInt(FontWidth(face.font, glyph)) ELSE IF face.isAhem \/ LayoutIsWide(code) \/ code = 12288 THEN OneNum ELSE PathHalf
-        IN [pieces |-> IF face.font = Absent THEN CanvasHostGlyph(code, face.isAhem) ELSE GlyphPieces(face.font, glyph, 0), scale |-> scale,
+        IN [face |-> face.name, pieces |-> IF face.font = Absent THEN CanvasHostGlyph(code, face.isAhem) ELSE GlyphPieces(face.font, glyph, 0), scale |-> scale,
             width |-> NumAdd(NumAdd(NumMul(wide, scale), IF code \in FontHidden THEN PosZero ELSE letter), IF code \in {32, 160} THEN word ELSE PosZero)]
       side == WebStrongSide(text)
       shown == [i \in DOMAIN codes |-> One(codes[IF side = N("rtl") THEN Len(codes) + 1 - i ELSE i])] \o <<>>
-      Place(acc, glyph) == [x |-> NumAdd(acc.x, glyph.width), list |-> Append(acc.list, [pieces |-> glyph.pieces, scale |-> glyph.scale, x |-> acc.x])]
+      Place(acc, glyph) == [x |-> NumAdd(acc.x, glyph.width), list |-> Append(acc.list, [x |-> acc.x] @@ glyph)]
       placed == WebFold(Place, [x |-> PosZero, list |-> <<>>], shown)
       direction == CanvasDirection(s, canvas, pen)
       align == CASE pen.align = N("start") -> IF direction = N("rtl") THEN N("right") ELSE N("left") [] pen.align = N("end") -> IF direction = N("rtl") THEN N("left") ELSE N("right") [] OTHER -> pen.align
@@ -85078,6 +85664,44 @@ VectorServers(g, server, acc) ==
       next == IF href = Absent THEN Null ELSE ShapeReferent(g.s, server, href)
   IN IF server \in Range(acc) THEN acc ELSE IF ShapeLocal(g.s, next) \notin {N("linearGradient"), N("radialGradient")} THEN Append(acc, server) ELSE VectorServers(g, next, Append(acc, server))
 VectorStops(g, server) == SelectSeq(WebChildren(g.s, server), LAMBDA one : SvgIs(g.s, one, {N("stop")}))
+MeasurePen(s, styles) ==
+  LET Or(name, default) == IF styles[name] = Absent THEN default ELSE styles[name]
+      start == CanvasPenStart
+      font == CanvasFontOf(s, Null, Or(N("font-style"), N("normal")) \o <<32>> \o Or(N("font-weight"), N("400")) \o <<32>> \o Or(N("font-size"), N("medium")) \o <<32>> \o Or(N("font-family"), N("sans-serif")))
+      units == [CanvasUnits(s, Null).units EXCEPT ![N("em")] = <<font.size, N("px")>>]
+      Length(name) == LET one == CssEachComputed(CssPartsOfText(name, Or(name, N("normal"))), units, Empty, FALSE)[1] IN IF one.t = "word" THEN start.letter ELSE [n |-> one.n, unit |-> N("px")]
+      align == Or(N("text-align"), N("start"))
+  IN [start EXCEPT !.font = font, !.stretch = Or(N("font-width"), N("normal")), !.caps = Or(N("font-variant-caps"), N("normal")), !.letter = Length(N("letter-spacing")), !.word = Length(N("word-spacing")),
+                   !.direction = Or(N("direction"), N("ltr")), !.align = IF align \in {N("left"), N("right"), N("center"), N("end")} THEN align ELSE N("start")]
+MeasureMake(s, list, fonts, fields) ==
+  LET lines == TypedEach(s, list, LAMBDA t, one : WebAlloc(t, "Baseline", [name |-> Str(one.name), value |-> Num(one.value)]))
+      used == TypedEach(lines.s, fonts, LAMBDA t, one : WebAlloc(t, "Font", [name |-> Str(one.name), glyphsRendered |-> IntV(one.count)]))
+      advances == WebFrozenArray(used.s, fields.advances)
+      baselines == WebFrozenArray(advances.s, lines.v)
+      faces == WebFrozenArray(baselines.s, used.v)
+      made == WebAlloc(faces.s, "FontMetrics", [advances |-> Val(advances), baselines |-> Val(baselines), fonts |-> Val(faces), dominantBaseline |-> lines.v[1]] @@ fields)
+  IN Ok(made.s, made.v)
+MeasureBaseline(name, value) == [name |-> name, value |-> value]
+MeasureNothing(s) == MeasureMake(s, <<MeasureBaseline(N("alphabetic"), PosZero)>>, <<>>, [advances |-> <<>>] @@ [name \in {"width", "boundingBoxLeft", "boundingBoxRight", "height", "emHeightAscent", "emHeightDescent", "boundingBoxAscent", "boundingBoxDescent", "fontBoundingBoxAscent", "fontBoundingBoxDescent"} |-> Num(PosZero)])
+MeasureText(s, text, styles) ==
+  LET line == CanvasTextLine(s, Null, MeasurePen(s, styles), text)
+      box == PathBox(CanvasTextPieces(line, OneNum))
+      Side(i, sign) == Num(IF box = Absent THEN PosZero ELSE IF sign < 0 THEN NumSub(PosZero, box[i]) ELSE box[i])
+      Count(acc, glyph) ==
+        LET known == {i \in DOMAIN acc : acc[i].name = glyph.face} IN IF glyph.pieces = <<>> THEN acc ELSE IF known = {} THEN Append(acc, [name |-> glyph.face, count |-> 1]) ELSE [acc EXCEPT ![CHOOSE i \in known : TRUE].count = @ + 1]
+      baselines == <<MeasureBaseline(N("alphabetic"), PosZero), MeasureBaseline(N("hanging"), NumSub(PosZero, line.hanging)), MeasureBaseline(N("ideographic"), NumSub(PosZero, line.low))>>
+      fields == [width |-> Num(line.width), advances |-> [i \in DOMAIN line.glyphs |-> Num(line.glyphs[i].width)] \o <<>>, boundingBoxLeft |-> Side(1, -1), boundingBoxRight |-> Side(3, 1), boundingBoxAscent |-> Side(2, -1),
+                 boundingBoxDescent |-> Side(4, 1), height |-> Num(NumSub(line.top, line.bottom)), emHeightAscent |-> Num(line.top), emHeightDescent |-> Num(line.bottom), fontBoundingBoxAscent |-> Num(line.ascent),
+                 fontBoundingBoxDescent |-> Num(line.descent)]
+  IN MeasureMake(line.s, baselines, WebFold(Count, <<>>, line.glyphs), fields)
+Document_measureText(s, this, a) == MeasureText(s, a[1].value, [name \in MeasureNames |-> TypedHeld(s, a[2], name).v])
+Document_measureElement(s, this, a) ==
+  LET element == a[1]
+      ready == CssReady(s, element)
+      target == [node |-> element, pseudo |-> <<>>]
+      text == IF WebIs(s, element, "HTMLElement") THEN Val(HTMLElement_get_innerText(ready.s, element)).value ELSE Val(Node_get_textContent(s, element)).value
+  IN IF ~WebIsConnected(s, element) THEN MeasureNothing(s) ELSE IF ~CssHasStyle(s, target) THEN MeasureNothing(s) ELSE IF ~CssIsShown(ready.s, ready.cx, target) THEN MeasureNothing(ready.s)
+     ELSE MeasureText(ready.s, text, [name \in MeasureNames |-> CssComputed(ready.s, ready.cx, target, name)])
 ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent])
 ImageIs(s, node) == WebIsHtml(s, node, {N("img")}) \/ ImageIsSvg(s, node)
 ImageIsSvg(s, node) == WebIs(s, node, "SVGImageElement")
@@ -90281,6 +90905,8 @@ VttIsShare(v) == IsNumber(v) => ~NumLess(v.value, PosZero) /\ ~NumLess(NumFromIn
 VTTCue_set(s, this, name, v) == IF name \in {"position", "size"} /\ ~VttIsShare(v) THEN WebThrow(s, "IndexSizeError") ELSE Ok(SetSlots(s, this, name :> v), Undefined)
 VTTCue_new(s, this, a) ==
   IF ~CueCanEnd(a[2].value) THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [VttCue EXCEPT !.start = a[1].value, !.end = a[2].value, !.text = a[3]]), this)
+DataCue_new(s, this, a) ==
+  IF ~CueCanEnd(a[2].value) THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [value |-> a[3], type |-> IF a[4] = Absent THEN EmptyStr ELSE a[4]] @@ [VttCue EXCEPT !.start = a[1].value, !.end = a[2].value]), this)
 VTTCue_getCueAsHTML(s, this, a) ==
   LET fragment == WebNewNode(s, "DocumentFragment", WebPage(s).document, <<>>)
   IN Ok(VttBuild(fragment.s, O(s, this).slots.text.value, 1, <<[el |-> fragment.v, name |-> <<>>]>>, <<>>), fragment.v)

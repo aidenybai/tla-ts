@@ -123,10 +123,11 @@ CssReadyFor(s, node, trees) ==
 \* The viewport of a document: a frame's is its element's box.
 CssViewOf(s, doc) ==
   LET size == CssViewSize(s, doc)
-      posture == IF WebState(s).posture = N("continuous") THEN <<>> ELSE <<WebState(s).posture>>
+      posture == IF WebState(s).posture = N("continuous") THEN <<>> ELSE <<N("device-posture:") \o WebState(s).posture>>
       top == WebPageAt(s, WebTopPage(s, WebPageOf(s, doc)))
       isActive == WebIsActive(s, doc)
-  IN size \o posture \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("fullscreen")>> ELSE <<>>)
+  IN size \o posture \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
+     \o (IF isActive THEN TasteWords(s, WebPageOf(s, doc)) ELSE <<>>)
 \* A document that an image shows has its size as sides, and its link parameters as params.
 CssViewSize(s, doc) ==
   LET sides == WebSlotOr(s, doc, "sides", Absent)
@@ -673,7 +674,7 @@ CssTreeCounts(s, target) ==
   IN
   (CssChannelKey(N("sibling-index()")) :> NumFromInt(CHOOSE i \in DOMAIN list : list[i] = target.node)) @@ (CssChannelKey(N("sibling-count()")) :> NumFromInt(Len(list)))
 \* Which color of light-dark() an element uses.
-CssSchemeOf(s, cx, target) == LET schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>) IN IF N("dark") \in Range(schemes) /\ N("light") \notin Range(schemes) THEN 2 ELSE 1
+CssSchemeOf(s, cx, target) == LET schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>) IN IF N("dark") \in Range(schemes) /\ (N("light") \notin Range(schemes) \/ N("prefers-color-scheme:dark") \in {cx.view[i] : i \in 3..Len(cx.view)}) THEN 2 ELSE 1
 CssPartsComputed(s, cx, target, name, parts, base) ==
   LET all == CssPartUnits(parts)
       used == all \cap CssRelativeUnits

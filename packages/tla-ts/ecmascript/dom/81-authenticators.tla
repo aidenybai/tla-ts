@@ -12,6 +12,8 @@ CborMap(entries) == CborHead(5, Len(entries)) \o FoldLeftSeq(entries)
 
 AuthnCurve == CurveOf("P-256")
 AuthnPoint(secret) == CurvePlain(AuthnCurve, CurveTimes(AuthnCurve, secret, AuthnCurve.start))
+\* A public key as COSE has it (RFC 9052).
+AuthnCose(point) == CborMap(<<<<1, 2>>, <<3, 38>>, <<32, 1>>, <<33>> \o CborBytes(BigTo(point.x, 32)), <<34>> \o CborBytes(BigTo(point.y, 32))>>)
 AuthnPlace(one) == IF one.transport = N("internal") THEN SV("platform") ELSE SV("cross-platform")
 AuthnHas(one, extension) == extension \in Range(one.extensions)
 AuthnDecoded(units) == IF Len(units) % 4 = 1 \/ (\E i \in DOMAIN units : units[i] \notin Range(Base64UrlDigits)) THEN Absent ELSE PushBase64(units)
@@ -47,12 +49,12 @@ AuthnParty(s, given) ==
   LET host == WebUrlPart(WebOriginUrl(s).host)
   IN IF host = <<>> THEN Absent ELSE IF host[1] = 91 \/ WebEndsInNumber(host) THEN Absent
      ELSE IF given = Absent \/ given = host THEN host ELSE IF given # <<>> /\ WebHostWithin(host, given) /\ 46 \in Range(given) THEN given ELSE Absent
-\* The serialized client data (§5.8.1.1).
-AuthnClientData(s, type, challenge) ==
+\* The serialized client data (§5.8.1.1), with the text of the members that an extension adds.
+AuthnClientData(s, type, challenge, more) ==
   LET Pair(key, v) == <<34>> \o key \o N("\":\"") \o v \o <<34>>
       isNear == CredIsNear(s)
   IN <<123>> \o Pair(N("type"), type) \o <<44>> \o Pair(N("challenge"), PushText(challenge)) \o <<44>> \o Pair(N("origin"), CredHere(s)) \o N(",\"crossOrigin\":")
-     \o (IF isNear THEN N("false") ELSE N("true,") \o Pair(N("topOrigin"), WebWriteOrigin(NavOriginAt(s, WebTopPage(s, s.realmId))))) \o <<125>>
+     \o (IF isNear THEN N("false") ELSE N("true,") \o Pair(N("topOrigin"), WebWriteOrigin(NavOriginAt(s, WebTopPage(s, s.realmId))))) \o more \o <<125>>
 AuthnIds(s, list) == LET known == SelectSeq(list, LAMBDA one : one["type"] = SV("public-key")) IN [i \in DOMAIN known |-> WebSourceBytes(s, known[i]["id"])] \o <<>>
 \* What a member that takes words says, where an unknown word is as good as none.
 AuthnWord(record, name, known, default) == LET word == WebFieldOr(record, name, default) IN IF word \in known THEN word ELSE default
@@ -78,22 +80,24 @@ AuthnAskToMake(s, options) ==
       prf == WebFieldOr(more, "prf", Absent)
       large == WebFieldOr(more, "largeBlob", Absent)
       isBadRandom == IF prf = Absent THEN FALSE ELSE "evalByCredential" \in DOMAIN prf
+      isPayment == WebFieldOr(WebFieldOr(more, "payment", <<>>), "isPayment", False) = True
+      bound == IF isPayment THEN SpcMade(s, more["payment"], pk["pubKeyCredParams"]) ELSE [s |-> s, v |-> Absent]
       isBadLarge == IF large = Absent THEN FALSE ELSE "read" \in DOMAIN large \/ "write" \in DOMAIN large
       error ==
         CASE ~isNear /\ (isConditional \/ ~UserIsActive(s, s.realmId)) -> "NotAllowedError"
           [] Len(handle) \notin 1..64 -> "TypeError" [] CredIsOpaque(s) -> "NotAllowedError" [] party = Absent -> "SecurityError"
-          [] kinds = <<>> /\ pk["pubKeyCredParams"] # <<>> -> "NotSupportedError" [] isBadRandom \/ isBadLarge -> "NotSupportedError"
+          [] kinds = <<>> /\ pk["pubKeyCredParams"] # <<>> -> "NotSupportedError" [] isBadRandom \/ isBadLarge -> "NotSupportedError" [] isPayment /\ ~SpcIsFit(wants) -> "TypeError"
           [] isConditional /\ CredHere(s) \notin Range(WebState(s).vault.seen) -> "NotAllowedError"
           [] OTHER -> ""
       residence == AuthnWord(wants, "residentKey", {SV("required"), SV("preferred"), SV("discouraged")}, IF WebFieldOr(wants, "requireResidentKey", False) = True THEN SV("required") ELSE SV("discouraged"))
       attestation == AuthnWord(pk, "attestation", {SV("none"), SV("indirect"), SV("direct"), SV("enterprise")}, SV("none"))
-      plan == [isMaking |-> TRUE, clientData |-> AuthnClientData(s, N("webauthn.create"), WebSourceBytes(s, pk["challenge"])), party |-> party, handle |-> handle, name |-> pk["user"]["name"].value, shown |-> pk["user"]["displayName"].value,
+      plan == [isMaking |-> TRUE, clientData |-> AuthnClientData(s, N("webauthn.create"), WebSourceBytes(s, pk["challenge"]), IF isPayment THEN SpcPart(SpcKeyPart(bound.v)) ELSE <<>>), payment |-> IF isPayment THEN [secret |-> bound.v] ELSE Absent, party |-> party, handle |-> handle, name |-> pk["user"]["name"].value, shown |-> pk["user"]["displayName"].value,
                isSigned |-> kinds = <<>> \/ (\E i \in DOMAIN kinds : kinds[i]["alg"] = IntV(-7)), excluded |-> AuthnIds(s, pk["excludeCredentials"]), isPresent |-> ~isConditional,
                place |-> AuthnWord(wants, "authenticatorAttachment", {SV("platform"), SV("cross-platform")}, Absent), residence |-> residence, verification |-> AuthnVerification(wants),
                formats |-> IF attestation = SV("none") THEN <<SV("none")>> ELSE pk["attestationFormats"], isProps |-> WebFieldOr(more, "credProps", False) = True, isPin |-> WebFieldOr(more, "minPinLength", False) = True,
                note |-> IF "credBlob" \in DOMAIN more THEN WebSourceBytes(s, more["credBlob"]) ELSE Absent, large |-> IF large = Absent THEN Absent ELSE WebFieldOr(large, "support", SV("preferred")),
                salts |-> IF prf = Absent THEN Absent ELSE IF "eval" \in DOMAIN prf THEN AuthnSalts(s, prf["eval"]) ELSE <<>>]
-  IN IF error # "" THEN AuthnRefuse(s, error) ELSE CredStart(IF isNear THEN s ELSE UserConsume(s, s.realmId), "authnMake", <<"publicKey">>, plan, CredSignal(options))
+  IN IF error # "" THEN AuthnRefuse(s, error) ELSE CredStart(IF isNear THEN bound.s ELSE UserConsume(bound.s, s.realmId), "authnMake", <<"publicKey">>, plan, CredSignal(options))
 \* An authenticator's operation gives [s, e, …], where e names the error that refused it.
 AuthnMakeWith(s, plan, one) ==
   LET isKept == plan.residence = SV("required") \/ (plan.residence = SV("preferred") /\ one.hasResidentKey)
@@ -106,11 +110,10 @@ AuthnMakeWith(s, plan, one) ==
       secret == CryptoRandomBelow(random.s, AuthnCurve.order.modulus)
       isNoted == plan.note # Absent /\ AuthnHas(one, N("credBlob")) /\ (IF plan.note = Absent THEN FALSE ELSE Len(plan.note) <= 32)
       made == [id |-> SubSeq(random.v, 1, 32), isKept |-> isKept, party |-> plan.party, secret |-> secret.v, handle |-> plan.handle, count |-> PosZero, large |-> Absent, note |-> IF isNoted THEN plan.note ELSE <<>>,
-               seed |-> SubSeq(random.v, 33, 64), isEligible |-> one.isEligible, isBacked |-> one.isBacked, name |-> plan.name, shown |-> plan.shown]
+               seed |-> SubSeq(random.v, 33, 64), isEligible |-> one.isEligible, isBacked |-> one.isBacked, name |-> plan.name, shown |-> plan.shown, isPayment |-> plan.payment # Absent]
       point == AuthnPoint(secret.v)
-      cose == CborMap(<<<<1, 2>>, <<3, 38>>, <<32, 1>>, <<33>> \o CborBytes(BigTo(point.x, 32)), <<34>> \o CborBytes(BigTo(point.y, 32))>>)
       more == (IF plan.note # Absent /\ AuthnHas(one, N("credBlob")) THEN <<CborText(N("credBlob")) \o CborBool(isNoted)>> ELSE <<>>) \o (IF plan.isPin /\ AuthnHas(one, N("minPinLength")) THEN <<CborText(N("minPinLength")) \o <<4>>>> ELSE <<>>)
-      data == AuthnData(plan.party, plan.isPresent, isVerified, made, Repeat(0, 16) \o <<0, 32>> \o made.id \o cose, more)
+      data == AuthnData(plan.party, plan.isPresent, isVerified, made, Repeat(0, 16) \o <<0, 32>> \o made.id \o AuthnCose(point), more)
       known == IF one.protocol = N("ctap1/u2f") THEN <<SV("none")>> ELSE <<SV("packed"), SV("none")>>
       format == LET fit == SelectSeq(plan.formats, LAMBDA name : name \in Range(known)) IN IF fit = <<>> THEN known[1] ELSE fit[1]
       signed == AuthnSign(secret.s, secret.v, data \o DigestOf("SHA-256", plan.clientData))
@@ -145,9 +148,18 @@ AuthnObject(s, got, iface, shown) ==
   IN WebAlloc(raw.s, "PublicKeyCredential", [id |-> Str(PushText(got.id)), type |-> SV("public-key"), rawId |-> raw.v, raw |-> got.id, response |-> response.v, authenticatorAttachment |-> got.place, results |-> got.results])
 AuthnEnd(s, promise, got, iface, shown) == LET made == AuthnObject(got.s, got, iface, shown) IN IF got.e # "" THEN LET error == WebException(got.s, got.e, WebExceptionNames[got.e]) IN StreamReject(error.s, promise, error.v) ELSE StreamResolve(made.s, promise, made.v)
 AuthnMade(s, task) ==
-  IF ~StreamIsPending(s, task.promise) THEN s ELSE AuthnEnd(s, task.promise, AuthnTry(s, task.options, 1), "AuthenticatorAttestationResponse", <<<<"attestationObject", SV("attestationObject")>>, <<"clientDataJSON", SV("clientDataJSON")>>>>)
+  IF ~StreamIsPending(s, task.promise) THEN s ELSE AuthnEnd(s, task.promise, SpcSigned(AuthnTry(s, task.options, 1), task.options), "AuthenticatorAttestationResponse", <<<<"attestationObject", SV("attestationObject")>>, <<"clientDataJSON", SV("clientDataJSON")>>>>)
 
 \* Using a credential (§5.1.4).
+AuthnPlanToGet(s, pk, party, clientData) ==
+  LET more == WebFieldOr(pk, "extensions", <<>>)
+      prf == WebFieldOr(more, "prf", Absent)
+      by == IF prf = Absent THEN <<>> ELSE WebFieldOr(prf, "evalByCredential", <<>>)
+      large == WebFieldOr(more, "largeBlob", Absent)
+  IN [isMaking |-> FALSE, clientData |-> clientData, party |-> party, isListed |-> pk["allowCredentials"] # <<>>, ids |-> AuthnIds(s, pk["allowCredentials"]), verification |-> AuthnVerification(pk), payment |-> Absent,
+      isConditional |-> FALSE, isSilent |-> FALSE, isNoted |-> WebFieldOr(more, "getCredBlob", False) = True, isRandom |-> prf # Absent,
+      salts |-> [i \in DOMAIN by |-> <<AuthnDecoded(by[i][1].value), AuthnSalts(s, by[i][2])>>] \o <<>>, eval |-> IF prf = Absent THEN <<>> ELSE IF "eval" \in DOMAIN prf THEN AuthnSalts(s, prf["eval"]) ELSE <<>>,
+      isReading |-> IF large = Absent THEN FALSE ELSE WebFieldOr(large, "read", False) = True, written |-> IF large = Absent THEN Absent ELSE IF "write" \in DOMAIN large THEN WebSourceBytes(s, large["write"]) ELSE Absent]
 AuthnAskToGet(s, options) ==
   LET pk == options["publicKey"]
       isConditional == options["mediation"] = SV("conditional")
@@ -162,13 +174,10 @@ AuthnAskToGet(s, options) ==
       Named(one) == LET id == AuthnDecoded(one[1].value) IN IF id = Absent THEN FALSE ELSE id \in Range(ids)
       error ==
         CASE isConditional /\ isImmediate -> "NotSupportedError" [] isImmediate /\ (pk["allowCredentials"] # <<>> \/ ~UserIsActive(s, s.realmId)) -> "NotAllowedError"
-          [] CredIsOpaque(s) -> "NotAllowedError" [] party = Absent -> "SecurityError" [] by # <<>> /\ pk["allowCredentials"] = <<>> -> "NotSupportedError"
+          [] CredIsOpaque(s) \/ "payment" \in DOMAIN more -> "NotAllowedError" [] party = Absent -> "SecurityError" [] by # <<>> /\ pk["allowCredentials"] = <<>> -> "NotSupportedError"
           [] \E i \in DOMAIN by : ~Named(by[i]) -> "SyntaxError" [] isBadLarge -> "NotSupportedError"
           [] OTHER -> ""
-      plan == [isMaking |-> FALSE, clientData |-> AuthnClientData(s, N("webauthn.get"), WebSourceBytes(s, pk["challenge"])), party |-> party, isListed |-> pk["allowCredentials"] # <<>>, ids |-> ids, verification |-> AuthnVerification(pk),
-               isConditional |-> isConditional, isSilent |-> options["mediation"] = SV("silent"), isNoted |-> WebFieldOr(more, "getCredBlob", False) = True, isRandom |-> prf # Absent,
-               salts |-> [i \in DOMAIN by |-> <<AuthnDecoded(by[i][1].value), AuthnSalts(s, by[i][2])>>] \o <<>>, eval |-> IF prf = Absent THEN <<>> ELSE IF "eval" \in DOMAIN prf THEN AuthnSalts(s, prf["eval"]) ELSE <<>>,
-               isReading |-> IF large = Absent THEN FALSE ELSE WebFieldOr(large, "read", False) = True, written |-> IF large = Absent THEN Absent ELSE IF "write" \in DOMAIN large THEN WebSourceBytes(s, large["write"]) ELSE Absent]
+      plan == [AuthnPlanToGet(s, pk, party, AuthnClientData(s, N("webauthn.get"), WebSourceBytes(s, pk["challenge"]), <<>>)) EXCEPT !.isConditional = isConditional, !.isSilent = options["mediation"] = SV("silent")]
   IN IF error # "" THEN AuthnRefuse(s, error) ELSE CredStart(s, "authnGet", <<"publicKey">>, plan, CredSignal(options))
 AuthnGetWith(s, plan, one) ==
   LET found == SelectSeq(one.credentials, LAMBDA other : other.party = plan.party /\ (IF plan.isListed THEN other.id \in Range(plan.ids) ELSE other.isKept))
@@ -189,10 +198,11 @@ AuthnGetWith(s, plan, one) ==
   IN IF found = <<>> \/ (plan.verification = SV("required") /\ ~isVerified) \/ ~one.isUserConsenting \/ (isVerified /\ ~one.isUserVerified) THEN [s |-> s, e |-> "NotAllowedError"]
      ELSE [s |-> AuthnPut(signed.s, [one EXCEPT !.credentials = [i \in DOMAIN @ |-> IF @[i].id = used.id THEN used ELSE @[i]] \o <<>>]), e |-> "", id |-> used.id, place |-> AuthnPlace(one), results |-> AuthnFields(results),
            response |-> <<<<SV("authenticatorData"), AuthnBytes(data)>>, <<SV("clientDataJSON"), AuthnBytes(plan.clientData)>>, <<SV("signature"), AuthnBytes(signed.v)>>>> \o handle]
+AuthnUsed == <<<<"authenticatorData", SV("authenticatorData")>>, <<"clientDataJSON", SV("clientDataJSON")>>, <<"signature", SV("signature")>>, <<"userHandle", SV("userHandle")>>>>
 AuthnGot(s, task) ==
   LET got == AuthnTry(s, task.options, 1)
   IN CASE ~StreamIsPending(s, task.promise) \/ task.options.isConditional -> s [] task.options.isSilent -> StreamResolve(s, task.promise, Null)
-       [] OTHER -> AuthnEnd(IF got.e = "" THEN CredSeen(got.s) ELSE got.s, task.promise, IF got.e = "" THEN [got EXCEPT !.s = CredSeen(@)] ELSE got, "AuthenticatorAssertionResponse", <<<<"authenticatorData", SV("authenticatorData")>>, <<"clientDataJSON", SV("clientDataJSON")>>, <<"signature", SV("signature")>>, <<"userHandle", SV("userHandle")>>>>)
+       [] OTHER -> AuthnEnd(IF got.e = "" THEN CredSeen(got.s) ELSE got.s, task.promise, IF got.e = "" THEN [got EXCEPT !.s = CredSeen(@)] ELSE got, "AuthenticatorAssertionResponse", AuthnUsed)
 
 \* The members of the results.
 WebSlots_PublicKeyCredential == {"rawId", "response", "authenticatorAttachment"}
@@ -292,7 +302,7 @@ AuthnDrive(s, key, name, state, data) ==
       isKept == Flag("isResidentCredential", FALSE)
       seed == CryptoRandom(s, 32)
       added == [id |-> Bytes("credentialId"), isKept |-> isKept, party |-> Text("rpId"), secret |-> AuthnSecret(Text("privateKey")), handle |-> Bytes("userHandle"), count |-> Count(Absent), large |-> Bytes("largeBlob"), note |-> <<>>, seed |-> seed.v,
-                isEligible |-> Flag("backupEligibility", one.isEligible), isBacked |-> Flag("backupState", one.isBacked), name |-> Text("userName"), shown |-> Text("userDisplayName")]
+                isEligible |-> Flag("backupEligibility", one.isEligible), isBacked |-> Flag("backupState", one.isBacked), name |-> Text("userName"), shown |-> Text("userDisplayName"), isPayment |-> FALSE]
       isBadCredential == added.id = Absent \/ added.secret = Absent \/ "isResidentCredential" \notin DOMAIN given \/ "signCount" \notin DOMAIN given \/ added.party = <<>> \/ (\E field \in {"userHandle", "largeBlob"} : field \in DOMAIN given /\ Bytes(field) = Absent)
                          \/ (isKept /\ (added.handle = Absent \/ ~one.hasResidentKey))
       id == AuthnDecoded(state)

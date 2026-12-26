@@ -173,7 +173,7 @@ FetchConsume(s, this, as) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : FetchCo
 FetchConsumeIn(s, this, as) ==
   LET body == FetchBody(s, this)
       reader == ReaderAcquire(s, body.stream, "ReadableStreamDefaultReader")
-      all == StreamReadAll(reader.s, Val(reader))
+      all == StreamReadAll(reader.s, Val(reader), FALSE)
       read == StreamThen(all.s, all.v, "bodyRead", "", [this |-> this, as |-> as])
       empty == FetchPackage(s, this, as, <<>>)
   IN IF FetchIsUnusable(s, this) THEN WebPromise(ThrowTypeError(s)) ELSE IF body = Null THEN IF IsAbrupt(empty) THEN WebPromise(empty) ELSE WebResolved(empty.s, Val(empty)) ELSE Ok(read.s, read.v)
@@ -421,7 +421,7 @@ Window_fetch(s, this, a) ==
       s1 == WebAddAbort(cell.s, signal, [kind |-> "fetch", cell |-> cell.v])
       body == FetchBody(request.s, Val(request))
       reader == ReaderAcquire(s1, body.stream, "ReadableStreamDefaultReader")
-      all == StreamReadAll(reader.s, Val(reader))
+      all == StreamReadAll(reader.s, Val(reader), FALSE)
       isStream == IF body = Null THEN FALSE ELSE body.source = Absent
       serving == IF FetchIsServed(s) THEN WebState(s).serving.workers[WebPage(s).served.controller].page ELSE 0
       duct == DuctOpen(s1, body.stream, serving, cell.v)

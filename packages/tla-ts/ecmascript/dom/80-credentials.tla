@@ -18,6 +18,9 @@ CredIsOpaque(s) == WebUrlOrigin(WebOriginUrl(s)) = <<>>
 CredIsNear(s) == LET pages == UserPagesAbove(s, s.realmId) IN \A i \in DOMAIN pages : NavSameOrigin(NavOriginAt(s, pages[i]), WebOriginUrl(s))
 CredIsAllowed(s, policy) == policy = Absent \/ (IF policy = Absent THEN TRUE ELSE PolicyAllows(s, s.realmId, policy))
 
+\* Secure Payment Confirmation lets the payment feature stand in for the one that creates passkeys.
+CredMayCreate(s, key) == CredIsAllowed(s, CredCreatePolicy(key)) \/ (key = "publicKey" /\ CredIsAllowed(s, N("payment")))
+
 Credential_isConditionalMediationAvailable(s, this, a) == WebResolved(s, False)
 WebSlots_Credential == {"id", "type"}
 WebSlots_CredentialUserData == {"name", "iconURL"}
@@ -101,7 +104,7 @@ CredentialsContainer_create(s, this, a) ==
       keys == CredKeys(options)
       Refuse(name) == WebThrow(s, name)
   IN IF ~WebIsActive(s, WebPage(s).document) THEN Refuse("InvalidStateError") ELSE IF CredIsAborted(s, options) THEN ThrowValue(s, O(s, CredSignal(options)).slots.reason)
-     ELSE IF Len(keys) # 1 THEN Refuse("NotSupportedError") ELSE IF ~CredIsAllowed(s, CredCreatePolicy(keys[1])) THEN Refuse("NotAllowedError")
+     ELSE IF Len(keys) # 1 THEN Refuse("NotSupportedError") ELSE IF ~CredMayCreate(s, keys[1]) THEN Refuse("NotAllowedError")
      ELSE IF CredIsOpaque(s) /\ keys[1] \in CredBound THEN Refuse("SecurityError") ELSE IF keys[1] \in WebPage(s).asking THEN Refuse("NotAllowedError")
      ELSE IF keys = <<"publicKey">> THEN AuthnAskToMake(s, options) ELSE IF keys = <<"digital">> THEN WalletAsk(s, options, WalletIssued) ELSE CredStart(s, "credCreate", keys, options, CredSignal(options))
 CredCreated(s, task) ==

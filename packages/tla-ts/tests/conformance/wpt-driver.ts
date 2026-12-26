@@ -104,6 +104,7 @@ interface TestDriverInternal {
     isBlocked: boolean,
     context: Window | null,
   ) => Promise<unknown>;
+  set_spc_transaction_mode: (mode: string, context: Window | null) => Promise<unknown>;
   add_virtual_authenticator: (config: object, context: Window | null) => Promise<unknown>;
   remove_virtual_authenticator: (id: string, context: Window | null) => Promise<unknown>;
   add_credential: (id: string, credential: object, context: Window | null) => Promise<unknown>;
@@ -300,6 +301,8 @@ declare const test_driver_internal: TestDriverInternal;
     });
   test_driver_internal.set_storage_access = (origin, _embedder, isBlocked, context) =>
     setHost(context, "access", origin, { state: isBlocked ? "blocked" : "allowed" });
+  test_driver_internal.set_spc_transaction_mode = (mode, context) =>
+    setHost(context, "payment", "mode", { state: mode });
   test_driver_internal.cancel_fedcm_dialog = (context) =>
     setHost(context, "provider", "cancel", {});
   test_driver_internal.click_fedcm_dialog_button = (state, context) =>

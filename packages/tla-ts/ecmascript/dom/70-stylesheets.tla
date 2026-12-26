@@ -399,7 +399,7 @@ CssMediaUnits(view) ==
      @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("vmin"), N("svmin"), N("lvmin"), N("dvmin")} |-> high]
 CssCompare(op, a, b) == CASE op = N("<") -> NumLess(a, b) [] op = N("<=") -> ~NumLess(b, a) [] op = N(">") -> NumLess(b, a) [] op = N(">=") -> ~NumLess(a, b) [] OTHER -> ~NumLess(a, b) /\ ~NumLess(b, a)
 \* A feature in parentheses as [text, value], or Absent where it isn't one.
-\* A view is the width, the height and the words that other features have then, such as the posture of a folded device.
+\* A view is the width, the height and the words that other features have then, such as device-posture:folded.
 CssMediaFeature(args, view) ==
   LET ts == CssNoSpace(args)
       IsMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
@@ -414,12 +414,13 @@ CssMediaFeature(args, view) ==
       word == IF Len(value) = 1 /\ value[1].t = "ident" THEN WebLower(value[1].v) ELSE <<>>
       Named(text, met) == [text |-> <<40>> \o text \o <<41>>, value |-> met]
       now == CssSizesOf(view)[name][2]
-      others == {view[i] : i \in 3..Len(view)} \cap CssMediaWords[name][1]
+      said == {view[i] : i \in 3..Len(view)}
+      others == {one \in CssMediaWords[name][1] : name \o <<58>> \o one \in said}
       told == IF others # {} THEN others ELSE CssMediaWords[name][2]
   IN CASE ts = <<>> -> Absent
        [] marks # {} -> CssMediaRange(ts, marks, LAMBDA i : OpAt(i), view)
        [] ts[1].t # "ident" -> Absent
-       [] Len(ts) = 1 -> IF name \in DOMAIN CssSizesOf(view) THEN Named(name, ~NumIsZero(now)) ELSE IF name \in DOMAIN CssMediaWords THEN Named(name, CssMediaWords[name][2] \cap {N("none"), N("no-preference")} = {} /\ CssMediaWords[name][2] # {}) ELSE Absent
+       [] Len(ts) = 1 -> IF name \in DOMAIN CssSizesOf(view) THEN Named(name, ~NumIsZero(now)) ELSE IF name \in DOMAIN CssMediaWords THEN Named(name, told \cap {N("none"), N("no-preference")} = {} /\ told # {}) ELSE Absent
        [] ~CssIsChar(ts, 2, 58) -> Absent
        [] base \in DOMAIN CssSizesOf(view) ->
             IF size = Absent THEN Absent ELSE Named(name \o N(": ") \o size.text, CssCompare(IF isMin THEN N(">=") ELSE IF isMax THEN N("<=") ELSE N("="), CssSizesOf(view)[base][2], size.n))

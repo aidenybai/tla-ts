@@ -87,9 +87,10 @@ WebConvert(s, v, t) ==
          IF IsAbrupt(r) THEN r ELSE IF \E i \in DOMAIN Val(r).value : Val(r).value[i] > 255 THEN ThrowTypeError(r.s) ELSE r
     [] t.k = "interface" /\ t.name = "SVGPathSegment" -> IF ~IsObject(v) THEN ThrowTypeError(s) ELSE WebConvertDictionary(s, v, PathSegmentFields, 1, <<>>)
     [] t.k = "interface" -> IF WebIs(s, v, t.name) THEN Ok(s, v) ELSE ThrowTypeError(s)
+    \* TLC can't compare Null with a sequence, so a missing one is Absent.
     [] t.k = "nullable" ->
          IF t.t.k = "callback" /\ t.t.isObjectAllowed THEN Ok(s, IF IsObject(v) THEN v ELSE Null)
-         ELSE IF IsNullish(v) /\ ~(v = Undefined /\ t.t.k = "union" /\ WebUnionHas(t.t, {"undefined"})) THEN Ok(s, Null)
+         ELSE IF IsNullish(v) /\ ~(v = Undefined /\ t.t.k = "union" /\ WebUnionHas(t.t, {"undefined"})) THEN Ok(s, IF t.t.k = "sequence" THEN Absent ELSE Null)
          ELSE WebConvert(s, v, t.t)
     [] t.k = "callback" -> IF IsCallable(s, v) \/ (t.isObjectAllowed /\ IsObject(v)) THEN Ok(s, v) ELSE ThrowTypeError(s)
     [] t.k \in {"callbackInterface", "object"} -> IF IsObject(v) THEN Ok(s, v) ELSE ThrowTypeError(s)
