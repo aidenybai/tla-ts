@@ -15,7 +15,10 @@ jobs:
           aot: "true"
       - uses: ./.github/actions/solvers
       - name: tla-ts against the committed recordings
-        run: cd packages/conformance && bun scripts/conformance.ts $TESTS; cat .results/tla-ts.json | grep -o '"verdict": "[^"]*"'
+        run: |
+          cd packages/conformance
+          bun scripts/conformance.ts $TESTS
+          grep -o '"verdict": "[^"]*"' .results/tla-ts.json
       - name: pinned tlapm against the committed recordings
         run: |
           cd packages/conformance
