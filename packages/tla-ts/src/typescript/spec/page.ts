@@ -64,6 +64,11 @@ const MODULE_USE_RE = /\bimport\s*[(.]|["'=]\s*module(?:preload)?\b/i;
 
 const MOST_SHOWN_UNITS = 20_000;
 
+const MODULE_SYNTAX_RE = /^\s*(?:import|export)\b/m;
+
+const isHidden = (script: TextResource) =>
+  script.source.length > MOST_SHOWN_UNITS && !MODULE_SYNTAX_RE.test(script.source);
+
 const getMarkupScripts = (given: string) => {
   const markup = given.replaceAll(/\r\n?/g, "\n");
   return [...markup.matchAll(/<script\b([^>]*)>([^]*?)<\/script/gi)]
@@ -105,7 +110,7 @@ export const getPageScripts = (page: Page): PageScript[] => {
     })),
     ...scripts.map((script) => ({ url: script.url, source: script.source, isModule: false })),
     ...(hasModules ? scripts : [])
-      .filter((script) => script.source.length <= MOST_SHOWN_UNITS)
+      .filter((script) => !isHidden(script))
       .map((script) => ({ url: script.url, source: script.source, isModule: true })),
   ];
 };
@@ -183,8 +188,7 @@ export const getPageDefinitions = (
     const headers = (resource.headers ?? []).map(
       (header) => `<<${header.map(getUnitsOf).join(", ")}>>`,
     );
-    const isShown =
-      isText(resource) && !(isScript(resource) && resource.source.length > MOST_SHOWN_UNITS);
+    const isShown = isText(resource) && !(isScript(resource) && isHidden(resource));
     const fields = [
       `type |-> ${getUnitsOf(resource.type)}`,
       `status |-> ${resource.status ?? 200}`,
