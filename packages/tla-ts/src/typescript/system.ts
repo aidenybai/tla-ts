@@ -66,12 +66,13 @@ interface ParsedProject {
   fileNames: ReadonlySet<string>;
 }
 
-export type LearnedLibrary = "util" | "stream";
+export type LearnedLibrary = "util" | "stream" | "crypto";
 
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
-  readLibraries?: ReadonlySet<LearnedLibrary>;
+  // Node's libraries that the program reads, with the text of crypto.
+  readLibraries?: ReadonlyMap<LearnedLibrary, string>;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
   directoryExists: (path: string) => boolean;

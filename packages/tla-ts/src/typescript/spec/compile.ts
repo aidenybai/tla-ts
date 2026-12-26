@@ -41,7 +41,7 @@ import {
   getHostProcessKeyFromHost,
   patchProgramHostProcess,
 } from "../host-env";
-import { getHostSystem, type ProgramSystem } from "../system";
+import { getHostSystem, type LearnedLibrary, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
@@ -4095,7 +4095,7 @@ return module.exports;
 };
 
 // The module that stands for a built-in module of Node that a program loads, by the module's name.
-const PROXY_TRAPS = [
+export const PROXY_TRAPS = [
   "apply",
   "construct",
   "defineProperty",
@@ -4564,10 +4564,23 @@ const UTIL_STUB = `const stub = (name, target) => {
 };
 `;
 
-const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
+const UTIL_KEYS = `"internal/crypto/keys": { isKeyObject: () => false, isCryptoKey: () => false }`;
+
+const UTIL_CRYPTO_KEYS = `get "internal/crypto/keys"() {
+    const { get } = primordials.ObjectGetOwnPropertyDescriptor(require("node:crypto").KeyObject.prototype, "type");
+    const getType = uncurryThis(get);
+    return {
+      isKeyObject: (value) => { try { return getType(value) === "secret"; } catch { return false; } },
+      isCryptoKey: () => false,
+    };
+  }`;
+
+const getUtilInternals = (
+  keys: string,
+) => `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
   "internal/bootstrap/realm": { BuiltinModule: { exists: leave } },
   "internal/buffer": { hexSlice },
-  "internal/crypto/keys": { isKeyObject: () => false, isCryptoKey: () => false },
+  ${keys},
   "internal/encoding": {
     get TextDecoder() { return stub("TextDecoder", function () {}); },
     get TextEncoder() { return process.getBuiltinModule("tla-ts:util").TextEncoder; },
@@ -4671,7 +4684,7 @@ const utilProcess = {
   cwd: () => process.cwd(),
 };
 const internal = {
-${UTIL_INTERNALS}};
+${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS)}};
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 ${sources
   .map(
@@ -4703,14 +4716,15 @@ const ERRORS_DECLARATIONS = [
 ];
 
 const getDeclaration = (source: string, name: string) =>
-  new RegExp(`^(?:const|let|function|class) ${name}\\b(?:.*;$|[\\s\\S]*?\\n[\\])}].*$)`, "m").exec(
-    source,
-  )?.[0];
+  new RegExp(
+    `^(?:const|let|function|class) ${name}\\b(?:.*;$| = hideStackFrames\\(\\n[\\s\\S]*?\\n(?:  \\})?\\);$|[\\s\\S]*?\\n[\\])}].*(?<!\\{)$)`,
+    "m",
+  ).exec(source)?.[0];
 
 const getErrorEntry = (source: string, code: string) =>
   new RegExp(`^E\\('${code}',[\\s\\S]*?\\);\\n(?=\\n?\\S)`, "m").exec(source)?.[0];
 
-interface NodeParts {
+export interface NodeParts {
   ids: readonly string[];
   errors: readonly string[];
   declarations: Readonly<Record<string, readonly string[]>>;
@@ -4718,7 +4732,7 @@ interface NodeParts {
 }
 
 // Node's own modules, whose errors come from the class factory and the messages of its lib/internal/errors.js.
-const getNodeParts = (options: NodeParts, system: ProgramSystem) => {
+export const getNodeParts = (options: NodeParts, system: ProgramSystem) => {
   const sources = options.ids.map((id) => getNodeSource(id, system) ?? "");
   const errorsSource = getNodeSource("internal/errors", system) ?? "";
   const declared = Object.keys(options.declarations).map((id) => ({
@@ -4771,6 +4785,31 @@ ${code.replaceAll("require('internal/v8/startup_snapshot').namespace.isBuildingS
 `,
   };
 };
+
+export const getNodeModules = (
+  ids: readonly string[],
+  sources: readonly string[],
+) => `const modules = {
+${sources
+  .map(
+    (source, index) => `"${ids[index]}": (module, exports, require, process) => {
+${source}
+},
+`,
+  )
+  .join("")}};
+const requireInternal = (name) => {
+  if (Object.hasOwn(internal, name)) return internal[name];
+  if (!Object.hasOwn(modules, name)) return leave();
+  const module = {
+    get exports() { return internal[name]; },
+    set exports(value) { internal[name] = value; },
+  };
+  internal[name] = {};
+  modules[name](module, internal[name], requireInternal, nodeProcess);
+  return internal[name];
+};
+`;
 
 const FACADE_PRIMORDIALS = ["ErrorCaptureStackTrace", "SafeArrayIterator"];
 
@@ -4968,32 +5007,17 @@ const internal = {
   "internal/validators": { validateAbortSignal, validateBoolean, validateFunction, validateInteger, validateObject },
   get "internal/webstreams/adapters"() { return unmodeled("stream conversion to and from a web stream"); },
 };
-const modules = {
-${parts.sources
-  .map(
-    (source, index) => `"${STREAM_SOURCES[index]}": (module, exports, require, process) => {
-${source
-  .replace(
-    /\b(\w+)\.stack; \/\/ eslint-disable-line no-unused-expressions/g,
-    (_match, name) => `readStack(${name});`,
-  )
-  .replace(/\b(data|chunk)\.(buffer|byteOffset)\b/g, 'libViewGet($1, "$2")')}
-},
-`,
-  )
-  .join("")}};
-const requireInternal = (name) => {
-  if (Object.hasOwn(internal, name)) return internal[name];
-  if (!Object.hasOwn(modules, name)) return leave();
-  const module = {
-    get exports() { return internal[name]; },
-    set exports(value) { internal[name] = value; },
-  };
-  internal[name] = {};
-  modules[name](module, internal[name], requireInternal, nodeProcess);
-  return internal[name];
-};
-module.exports = requireInternal("stream");
+${getNodeModules(
+  STREAM_SOURCES,
+  parts.sources.map((source) =>
+    source
+      .replace(
+        /\b(\w+)\.stack; \/\/ eslint-disable-line no-unused-expressions/g,
+        (_match, name) => `readStack(${name});`,
+      )
+      .replace(/\b(data|chunk)\.(buffer|byteOffset)\b/g, 'libViewGet($1, "$2")'),
+  ),
+)}module.exports = requireInternal("stream");
 `,
   };
 };
@@ -5008,6 +5032,20 @@ const getStreamPromisesFacade = (system: ProgramSystem) =>
       }
     : getHostFacade("stream/promises", "unmodeled")(system);
 
+const getCryptoFacade = (system: ProgramSystem) => {
+  const text = system.readLibraries?.get("crypto");
+  if (text === undefined) return getHostFacade("crypto", "unmodeled")(system);
+  return text === ""
+    ? undefined
+    : {
+        kind: "commonjs" as const,
+        names: Object.keys(process.getBuiltinModule("node:crypto")),
+        isComplete: true,
+        text: `${text}function readStream() { return ${system.readLibraries?.has("stream") ? 'require("node:stream")' : "getUnreadStream()"}; }
+`,
+      };
+};
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
@@ -5015,6 +5053,7 @@ const LIBRARIES = new Map([
   ["node:util", getUtilFacade],
   ["node:diagnostics_channel", getDiagnosticsChannelFacade],
   ["node:string_decoder", getStringDecoderFacade],
+  ["node:crypto", getCryptoFacade],
   ["node:stream", getStreamFacade],
   ["node:stream/promises", getStreamPromisesFacade],
   ...[
@@ -6758,10 +6797,10 @@ export const compileToJsTla = (
   const baseSystem = options.system ?? getHostSystem();
   const system = {
     ...baseSystem,
-    readLibraries: new Set(
+    readLibraries: new Map<LearnedLibrary, string>(
       baseSystem.isHost
-        ? learned.flatMap((learnedSource) =>
-            learnedSource.kind === "library" ? [learnedSource.name] : [],
+        ? learned.flatMap((learnedSource): [LearnedLibrary, string][] =>
+            learnedSource.kind === "library" ? [[learnedSource.name, learnedSource.text]] : [],
           )
         : [],
     ),
