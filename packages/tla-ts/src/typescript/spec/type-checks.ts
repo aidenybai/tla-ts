@@ -53,7 +53,17 @@ export interface ProgramTypeChecks {
   prelude: string[];
 }
 
-export const TYPE_CHECK_STEPS = String.raw`\* ChangedOf, whose step also keeps the ids that r left in promises that existed.
+export const TYPE_CHECK_STEPS = String.raw`\* The record after of an object, with the ids that its record before kept in place of its own.
+Unmarked(before, after) ==
+  IF "typeChecks" \notin DOMAIN after.slots THEN after
+  ELSE IF "typeChecks" \in DOMAIN before.slots THEN [after EXCEPT !.slots.typeChecks = before.slots.typeChecks]
+  ELSE [after EXCEPT !.slots = [k \in DOMAIN after.slots \ {"typeChecks"} |-> after.slots[k]]]
+\* IsChanged of a check's call r, which may leave ids in promises that existed as it started.
+CheckedIsChanged(s, r) ==
+  /\ r.s.written
+  /\ ~(/\ CheckKept(s, [r.s EXCEPT !.objs = s.objs])
+       /\ HeapKept(s.objs, r.s.objs, s.writeMark.objects, LAMBDA o, after : o = after \/ WeakKept(o, Unmarked(o, after), s.writeMark.objects)))
+\* ChangedOf, whose step also keeps the ids that r left in promises that existed.
 CheckedChangedOf(s, r) == IF r.s.written /\ ~CheckKept(s, r.s) THEN {StepEnd(r.s)} ELSE {}`;
 
 export const TYPE_CHECK_REPLACEMENTS = ["FulfillPromise", "RejectPromise"];
@@ -312,16 +322,6 @@ CheckedSettle(s, promise, state, value) ==
      ELSE LET checked == FunctionTypes[CHOOSE id \in wrong : \A other \in wrong : id <= other] IN
           Assert(FALSE, <<ReturnText(s, value, checked, checked.settled[1], " returned a promise that later settled to "),
             [function |-> checked.name, at |-> checked.file \o ":" \o ToString(checked.line)]>>)
-\* The record after of an object, with the ids that its record before kept in place of its own.
-Unmarked(before, after) ==
-  IF "typeChecks" \notin DOMAIN after.slots THEN after
-  ELSE IF "typeChecks" \in DOMAIN before.slots THEN [after EXCEPT !.slots.typeChecks = before.slots.typeChecks]
-  ELSE [after EXCEPT !.slots = [k \in DOMAIN after.slots \ {"typeChecks"} |-> after.slots[k]]]
-\* IsChanged of a check's call r, which may leave ids in promises that existed as it started.
-CheckedIsChanged(s, r) ==
-  /\ r.s.written
-  /\ ~(/\ CheckKept(s, [r.s EXCEPT !.objs = s.objs])
-       /\ HeapKept(s.objs, r.s.objs, s.writeMark.objects, LAMBDA o, after : o = after \/ WeakKept(o, Unmarked(o, after), s.writeMark.objects)))
 CheckedFulfillPromise(s, promise, value) == CheckedSettle(s, promise, "fulfilled", value)
 CheckedRejectPromise(s, promise, reason) == CheckedSettle(s, promise, "rejected", reason)
 \* The value r of the expression that cast id casts, where it holds the type that the cast writes.

@@ -3,7 +3,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
+import { createStepEngineHarness } from "./step-engine-harness";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
+
+const harness = createStepEngineHarness();
 
 const writeModel = (source: string) => {
   const directory = copyFixtures("passing");
@@ -374,6 +377,20 @@ describe("-checkTypes", () => {
     expect(getCounts(plain.stdout)).toContain(", 3 distinct states found");
     expect(getCounts(checked.stdout)).toBe(getCounts(plain.stdout));
   });
+
+  it.each(["default", "differential"] as const)(
+    "compiles to a spec that defines each operator before it uses it, with %s native steps",
+    async (mode) => {
+      const result = await harness.checkModel(
+        "let stored: Promise<any> = new Promise(() => {});\nlet calls = 0;\nconst first = (): Promise<number> => stored;\nexport const add = () => {\n  calls = (calls + 1) % 3;\n};\nexport const isFew = (): boolean => {\n  void first();\n  return calls < 3;\n};\n",
+        mode,
+        "spec.ts",
+        undefined,
+        { isTypeChecked: true },
+      );
+      expect([result.message, result.status, result.distinct]).toEqual([undefined, "success", 3]);
+    },
+  );
 
   it("fails where only a class's check returned a promise that a later step settles", () => {
     const directory = writeModel(
