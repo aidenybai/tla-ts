@@ -253,6 +253,28 @@ it("reports an implied initial predicate that an initial state violates, which T
   ]);
 });
 
+it("counts an incomplete initial state before a later one fails, as TLC's simulator does", () => {
+  const counts: number[][] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 1 \\/ (x = 2 /\\ y = [i \\in {1, 2} |-> i][0])\nNext == UNCHANGED <<x, y>>\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 4n,
+    traceDepth: 5,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    coverage: 1,
+    onSimulation: (output) => {
+      if (output.kind !== "coverage") return;
+      const init = output.coverage.relations[0];
+      counts.push([init.distinct, init.generated]);
+    },
+  });
+  expect(counts).toEqual([[1, 1]]);
+});
+
 it("counts no coverage for an implied initial predicate, which TLC's simulator never checks", () => {
   const reports: string[][][] = [];
   simulate({
