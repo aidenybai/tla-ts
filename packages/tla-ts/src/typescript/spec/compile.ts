@@ -4336,7 +4336,10 @@ const NODE_WRITE = `if (length > (poolSize - poolOffset))
 const BLOCK_WRITE = `const block = createPool(length);
   let b = new FastBuffer(block, 0, length);
   const actual = ops.write(b, string, 0, length);
-  if (actual < length) b = new FastBuffer(block, 0, actual);`;
+  if (actual < length) {
+    b = new FastBuffer(createPool(actual), 0, actual);
+    TypedArrayPrototypeSet(b, new FastBuffer(block, 0, actual), 0);
+  }`;
 
 const NODE_ALIGNMENT = "poolOffset = (poolOffset + alignment - 1) & ~(alignment - 1);\n";
 
@@ -4362,6 +4365,21 @@ const getPoollessSource = (source: string) =>
         .replace(POOL_VIEW, "const b = new FastBuffer(createPool($1), 0, $1);")
         .replace(POOL_ADVANCE, "")
     : source;
+
+const NODE_BOUNDS = "buf[offset] === undefined || buf[offset + byteLength] === undefined";
+
+const NODE_BOUND = "if (buf[offset] === undefined)\n    boundsError(offset, buf.length - 1);";
+
+const getUnreadBounds = (source: string) =>
+  source
+    .replace(
+      NODE_BOUNDS,
+      `isTyped(buf) ? isOutside(buf, offset, offset + byteLength) : ${NODE_BOUNDS}`,
+    )
+    .replace(
+      NODE_BOUND,
+      "if (isTyped(buf) ? isOutside(buf, offset, offset) : buf[offset] === undefined)\n    boundsError(offset, buf.length - 1);",
+    );
 
 const BUFFER_STUB = {
   kind: "commonjs" as const,
@@ -4444,6 +4462,8 @@ const isPlainBufferClass = () => {
   const { FastBuffer } = internal["internal/buffer"] ?? {};
   return FastBuffer === undefined || ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
 };
+const isTyped = (buf) => TypedArrayPrototypeGetSymbolToStringTag(buf) !== undefined;
+const isOutside = (buf, first, last) => !(first >= 0 && last < TypedArrayPrototypeGetLength(buf) && first % 1 === 0);
 ${LIB_VIEW_GET}const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
 ${normalize.join("")}${BUFFER_BINDING}
 binding.createUnsafeArrayBuffer = (size) => process.getBuiltinModule("tla-ts:unsafe", size);
@@ -4466,7 +4486,7 @@ ${BUFFER_INTERNALS}
 };
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 internal["internal/buffer"] = ((require, module, internalBinding) => {
-${getLibraryViewReads(internalSource)}
+${getLibraryViewReads(getUnreadBounds(internalSource))}
 return module.exports;
 })(requireInternal, { exports: {} }, internalBinding);
 module.exports = ((require, module, internalBinding) => {

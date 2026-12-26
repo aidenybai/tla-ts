@@ -1005,6 +1005,35 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    describe("checks on a Node without Intl.DurationFormat, such as Node 22", () => {
+      const run = (expression: string, expected: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "main.mjs"),
+          `const text = String(${expression});\nif (text !== ${JSON.stringify(expected)}) throw new Error(text);\n`,
+        );
+        return spawnSync(
+          process.execPath,
+          ["--import", "data:text/javascript,delete%20Intl.DurationFormat", DIST_CLI, "main.mjs"],
+          { cwd: directory, encoding: "utf8" },
+        );
+      };
+
+      it.each([
+        ['Buffer.from("a").length', "1"],
+        ['Intl.NumberFormat("de").format(1.5)', "1,5"],
+        ['"i".toLocaleUpperCase("tr")', "İ"],
+        ['typeof Intl === "object" || new Intl.DurationFormat("en")', "true"],
+      ])("runs %s", (expression, expected) => {
+        const result = run(expression, expected);
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        expect(run('Intl.NumberFormat("de").format(1.5)', "1.5").status).toBe(1);
+      });
+    });
+
     describe("extends a class of node:stream as inferno-server does", () => {
       const getStream = (check: string) =>
         `import stream, { Readable, Stream } from "stream";\nimport { pipeline } from "node:stream/promises";\nclass RenderQueueStream extends Readable {\n  constructor() {\n    super();\n    this.collector = [Infinity];\n  }\n  _read() {}\n}\nconst facts = [typeof Readable, Object.getPrototypeOf(RenderQueueStream) === Readable, Object.getPrototypeOf(RenderQueueStream.prototype) === Readable.prototype, Stream === stream, stream.promises.pipeline === pipeline, typeof RenderQueueStream.prototype._read].join();\n${check}\n`;
