@@ -14,6 +14,7 @@ import {
   isStackOverflow,
   isVirtualMachineError,
   TlaBoundValueError,
+  TlaCounterProofError,
   TlaError,
   TlaEvaluationError,
   TlaHeadedError,
@@ -42,6 +43,17 @@ import { ExportTables } from "./export-tables";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
 import { isExpressionImpure, type LocalFacts } from "./dependencies";
+import {
+  type Counter,
+  COUNTED_STATES,
+  COUNTED_SUCCESSORS,
+  type CounterFault,
+  type CounterProof,
+  type CounterSearch,
+  findCounter,
+  getCounterName,
+  proveCounter,
+} from "./endless-counter";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -170,9 +182,11 @@ import {
   DEFAULT_SET_BOUND,
   formatInitialState,
   formatValue,
+  getRankedCount,
   getValueHash,
   isEqualLikeTlc,
   isSameValue,
+  truncateStringOrder,
   type Value,
 } from "./values";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
@@ -289,6 +303,13 @@ interface ViolationProgress {
   violation: Violation;
 }
 
+/** A number that goes on for ever, which a proof found that nothing reads. */
+export interface EndlessCounter {
+  kind: "endless-counter";
+  name: string;
+  isCountingUp: boolean;
+}
+
 interface FailureProgress {
   kind: "failure";
   failure: EvaluationFailure;
@@ -325,6 +346,7 @@ export type CheckProgress =
   | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
   | { kind: "one-worker" }
+  | EndlessCounter
   | EvaluationWarning
   | ViolationProgress
   | FailureProgress
@@ -433,6 +455,7 @@ export interface CheckResult {
   failure: EvaluationFailure | undefined;
   generatedStates: number;
   distinctStates: number;
+  /** Above 0 after a success that a proof about an endless counter ended, which counts only the states before it. */
   queuedStates: number;
   depth: number;
   /** Once TLC computed all the initial states without a violation or an error. */
@@ -572,6 +595,7 @@ export const checkSequentially = (
 
 export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
+const COUNTER_TRIES = 100;
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
 const LIVENESS_RATIO = 0.2;
@@ -2382,8 +2406,11 @@ const searchStates = (
   if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
     options.onProgress?.({ kind: "one-worker" });
   }
-  const startWorkers = (index: number) => {
-    isWorkerStartDue = false;
+  const startWorkers = (
+    index: number,
+    startStates: readonly Value[][],
+    startLevels: readonly number[],
+  ) => {
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
     return (
@@ -2396,8 +2423,8 @@ const searchStates = (
           classes: [...loadedClasses],
         },
         values.seeds,
-        states,
-        depths,
+        startStates,
+        startLevels,
         index,
       )
     );
@@ -3021,6 +3048,156 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
+  let counterTries =
+    environment.runtimeModules.size > 0 &&
+    !environment.runtimeModules.has("ESNative") &&
+    !isNextSplit &&
+    !coverage &&
+    !stateWriter &&
+    !liveness &&
+    !search.isConstrained &&
+    !search.isSymmetric &&
+    !search.isViewed &&
+    !hasPostconditions &&
+    !options.isContinued &&
+    config.properties.length === 0 &&
+    (options.runtimeInvariants ?? []).length === 0 &&
+    config.periodic === undefined
+      ? COUNTER_TRIES
+      : 0;
+  const findFirstCounter = (parent: Value[], first: number) => {
+    for (let index = first; index < states.length; index++) {
+      const counter = findCounter(parent, states[index]);
+      if (counter !== undefined) return counter;
+    }
+    return undefined;
+  };
+  const runProof = (
+    counter: Counter,
+    first: number,
+    expand: CounterSearch["expand"],
+  ): CounterProof => {
+    const rankedCount = getRankedCount();
+    const askedCount = options.hostKeys?.length ?? 0;
+    const proved = captureOutput(() => {
+      try {
+        return proveCounter(counter, {
+          roots: states.slice(first).map((state, offset) => ({
+            state,
+            level: depths[first + offset],
+          })),
+          expand,
+          isViolated: (state) => search.findViolatedInvariant(state) !== undefined,
+          isDeadlockChecked: config.checkDeadlock,
+        });
+      } finally {
+        truncateStringOrder(rankedCount);
+        options.hostKeys?.splice(askedCount);
+      }
+    });
+    return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
+  };
+  const runTrial = (counter: Counter, first: number) => {
+    const tried = new Map<Expression, Map<string, Set<Value>>>();
+    const calls = nextActions.filter((action) => {
+      let isUntried = !tried.has(action.expression);
+      const triedValues = tried.get(action.expression) ?? new Map<string, Set<Value>>();
+      tried.set(action.expression, triedValues);
+      for (const [name, value] of action.context) {
+        const values = triedValues.get(name) ?? new Set();
+        isUntried ||= !values.has(value);
+        triedValues.set(name, values.add(value));
+      }
+      return isUntried;
+    });
+    return runProof(counter, first, (unknownStates, _levels, position, _isSeen, onSuccessor) => {
+      let count = 0;
+      for (const call of calls) {
+        count += forEachSuccessor(
+          call.expression,
+          unknownStates[position],
+          environment,
+          (successor) => {
+            onSuccessor(successor);
+            return false;
+          },
+          call.scope,
+        );
+      }
+      return count;
+    });
+  };
+  const proveEndlessCounter = (counter: Counter, first: number): CounterProof => {
+    if (runTrial(counter, first).kind === "unproved") return { kind: "unproved" };
+    const isParallel = isWorkerStartDue || successorWorkers !== undefined;
+    successorWorkers?.stop();
+    successorWorkers = undefined;
+    let proofWorkers: SuccessorWorkers | undefined;
+    try {
+      return runProof(counter, first, (unknownStates, levels, position, isSeen, onSuccessor) => {
+        if (isParallel) proofWorkers ??= startWorkers(position, unknownStates, levels);
+        const visitTaken = proofWorkers?.take(position, isSeen);
+        const visit = (successor: Successor) => {
+          onSuccessor(successor);
+          return false;
+        };
+        return visitTaken
+          ? visitTaken(visit, () => onSuccessor(undefined))
+          : forEachSuccessor(next, unknownStates[position], environment, visit, spec.scope);
+      });
+    } finally {
+      proofWorkers?.stop();
+      isWorkerStartDue = isParallel;
+    }
+  };
+  const expandQueued = (index: number) => {
+    checkStored(kept.count, states.length);
+    current.index = index;
+    current.candidate = undefined;
+    runtime.queueSize = states.length - index - 1;
+    current.isExpanding = true;
+    const liveSuccessors: LiveSuccessor[] = [];
+    const generated = runtime.generatedStates;
+    const visitTaken = successorWorkers?.take(
+      index,
+      isLookupByFingerprint ? isSeenFingerprint : undefined,
+    );
+    try {
+      return expandState(index, liveSuccessors, visitTaken);
+    } catch (error) {
+      const failure = getSplitFailure(error, index);
+      return failure instanceof TlaIncompleteSuccessorError
+        ? reportIncompleteSuccessor(index, failure, liveSuccessors)
+        : reportNextStateFailure(failure, index, liveSuccessors, generated);
+    }
+  };
+  const replayCounterFault = (first: number, fault: CounterFault) => {
+    let index = first + fault.root;
+    for (const step of fault.steps) {
+      const state = states[index];
+      let position = 0;
+      let taken: Successor | undefined;
+      forEachSuccessor(
+        next,
+        state,
+        environment,
+        (successor) => {
+          if (position === step) taken = successor;
+          return position++ === step;
+        },
+        spec.scope,
+      );
+      if (taken === undefined) throw new TlaCounterProofError();
+      const existing = lookUpSuccessor(state, taken).existing;
+      const stopped =
+        existing === -1 ? visitSuccessor(index, taken, [], undefined, undefined) : undefined;
+      if (stopped) return stopped;
+      index = existing === -1 ? states.length - 1 : existing;
+    }
+    const faulted = expandQueued(index);
+    if (faulted === undefined) throw new TlaCounterProofError();
+    return faulted;
+  };
   const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
   const searchQueue = () => {
     for (
@@ -3033,7 +3210,8 @@ const searchStates = (
         states.length - index > 1 &&
         (workersDueAt === undefined || clock.now() >= workersDueAt)
       ) {
-        successorWorkers = startWorkers(index);
+        isWorkerStartDue = false;
+        successorWorkers = startWorkers(index, states, depths);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (
             storedFingerprints === undefined ||
@@ -3048,28 +3226,34 @@ const searchStates = (
           }
         }
       }
-      checkStored(kept.count, states.length);
-      current.index = index;
-      current.candidate = undefined;
-      runtime.queueSize = states.length - index - 1;
-      current.isExpanding = true;
-      const liveSuccessors: LiveSuccessor[] = [];
       const generated = runtime.generatedStates;
-      const visitTaken = successorWorkers?.take(
-        index,
-        isLookupByFingerprint ? isSeenFingerprint : undefined,
-      );
-      try {
-        outcome = expandState(index, liveSuccessors, visitTaken);
-      } catch (error) {
-        const failure = getSplitFailure(error, index);
-        outcome =
-          failure instanceof TlaIncompleteSuccessorError
-            ? reportIncompleteSuccessor(index, failure, liveSuccessors)
-            : reportNextStateFailure(failure, index, liveSuccessors, generated);
-      }
+      outcome = expandQueued(index);
       if (outcome) return outcome;
       outDegrees[getOutDegreeBucket()]++;
+      if (
+        counterTries > 0 &&
+        newStateCount > 0 &&
+        (runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
+          runtime.generatedStates >= COUNTED_STATES)
+      ) {
+        counterTries--;
+        const counter = findFirstCounter(states[index], states.length - newStateCount);
+        if (counter !== undefined) {
+          counterTries = 0;
+          const proof = proveEndlessCounter(counter, index + 1);
+          if (proof.kind === "proved" && proof.fault !== undefined) {
+            return replayCounterFault(index + 1, proof.fault);
+          }
+          if (proof.kind === "proved") {
+            options.onProgress?.({
+              kind: "endless-counter",
+              name: getCounterName(states[index], counter),
+              isCountingUp: counter.step > 0,
+            });
+            return createResult("success");
+          }
+        }
+      }
       newStateCount = 0;
       checkSearchLength(runtime.generatedStates);
       if (hasPeriodicWork && clock.now() >= periodic.at) {

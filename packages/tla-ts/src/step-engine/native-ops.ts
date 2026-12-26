@@ -551,6 +551,12 @@ const isHostValue = (value: NativeValue) =>
   "kind" in value &&
   getField(value, FIELDS.host) !== undefined;
 
+const isCount = (value: NativeValue): value is FunctionValue =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  getField(value, FIELDS.host) === "count";
+
 const checkFetched = (value: Result): Result => {
   if (
     typeof value === "object" &&
@@ -3012,15 +3018,18 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const value = getValue(reference);
       if (value === ABRUPT) return ABRUPT;
+      const delta = isIncrement === true ? 1 : -1;
+      const isCounted = isCount(value);
       const old =
-        typeof value === "number" || isBigInt(value)
+        typeof value === "number" || isBigInt(value) || isCounted
           ? value
           : crossing("ToNumeric", ["state", "n"], [STATE, value]);
       if (old === ABRUPT) return ABRUPT;
-      const delta = isIncrement === true ? 1 : -1;
-      const updated = isBigInt(old)
-        ? bigIntToTla(getBigInt(old) + BigInt(delta))
-        : getNumber(old) + delta;
+      const updated = isCounted
+        ? updateFunction(value, ["by"], 0, (offset) => getNumber(offset) + delta)
+        : isBigInt(old)
+          ? bigIntToTla(getBigInt(old) + BigInt(delta))
+          : getNumber(old) + delta;
       if (putValue(reference, updated) === ABRUPT) return ABRUPT;
       return isPostfix === true ? old : updated;
     },
