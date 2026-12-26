@@ -318,6 +318,70 @@ export const setSecond = () => { const part = view(); part[1] = 1 - part[1]!; };
     });
   });
 
+  describe("counts the states of a model that makes Buffers as Node does", () => {
+    const COMPARED = `let isSame = false;
+let isOdd = false;
+export const compare = () => {
+  isOdd = !isOdd;
+  if (Buffer.from("key").equals(Buffer.from("other"))) isSame = true;
+};
+`;
+    const STORED = `let token = Buffer.from("a");
+export const setSame = () => { token = Buffer.from("a"); };
+export const setOther = () => { token = Buffer.from("b"); };
+export const setLong = () => { token = Buffer.concat([Buffer.from("ab"), Buffer.from([99])]); };
+`;
+    const SHARED = `const whole = Buffer.from([0, 0, 0]);
+const part = whole.subarray(1);
+export const setFirst = () => { whole[1] = 1 - whole[1]!; };
+export const setSecond = () => { part[1] = 1 - part[1]!; };
+`;
+
+    it.each([
+      ["only compares them", COMPARED, ["compare()"], "[isSame, isOdd]", 2, "!isSame"],
+      [
+        "keeps one",
+        STORED,
+        ["setSame()", "setOther()", "setLong()"],
+        "token",
+        3,
+        "token.length < 4",
+      ],
+      [
+        "makes one from a string or from an array",
+        `let token = Buffer.from("");
+export const setText = () => { token = Buffer.from("key"); };
+export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
+`,
+        ["setText()", "setCodes()"],
+        "token",
+        2,
+        "token.length < 4",
+      ],
+      [
+        "writes to one through a view of it",
+        SHARED,
+        ["setFirst()", "setSecond()"],
+        "whole",
+        4,
+        "whole[1] === part[0]",
+      ],
+    ])("that %s", async (_title, source, calls, read, count, invariant) => {
+      expect(countStatesInNode(source, calls, read)).toBe(count);
+      const result = await checkModel(`${source}export const holds = () => ${invariant};\n`);
+      expectCounts(result).toEqual(["success", count, expect.any(Number)]);
+    });
+
+    it.each([
+      ["a wrong comparison", COMPARED, "isSame"],
+      ["a wrong length", STORED, "token.length < 3"],
+      ["a wrong byte", SHARED, "whole[1] === part[1]"],
+    ])("rejects %s", async (_title, source, invariant) => {
+      const result = await checkModel(`${source}export const holds = () => ${invariant};\n`);
+      expect(result.status).toBe("invariant-violation");
+    });
+  });
+
   describe("counts states that differ only in how often eval or Function ran once", () => {
     const getSource = (code: string, limit: number) =>
       `let calls = 0;\nlet total = 1;\nexport const run = (isEvaluated: boolean) => {\n  if (calls === 3) process.exit();\n  calls += 1;\n  if (isEvaluated) total = ${code};\n};\nexport const holds = () => calls + total < ${limit};\n`;
@@ -1723,6 +1787,92 @@ console.log(JSON.stringify([value, seen]));`),
         4,
         4,
       ]);
+    });
+  });
+
+  describe("keeps a generator suspended at a yield in a block of more than 64 statements", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-block-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (count: number, limit: number) => `
+      let seen = 0;
+      function* run(): Generator<number, number, number> {
+        ${"seen = 1;\n".repeat(count)}
+        seen += yield seen;
+        return seen;
+      }
+      let iterator: Generator<number, number, number> | undefined;
+      export const start = () => {
+        if (iterator !== undefined) return;
+        iterator = run();
+        iterator.next();
+      };
+      export const send = () => {
+        if (iterator !== undefined && seen === 1) iterator.next(2);
+      };
+      export const isSmall = () => seen <= ${limit};
+    `;
+
+    const counts = [64, 200];
+
+    it.each(counts)("agrees with Node after %i statements", async (count) => {
+      const path = join(directory, `after${count}.ts`);
+      writeFileSync(path, getSource(count, 3));
+      expect(runStepsInNode(path, ["start", "send", "send"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(getSource(count, 3), "spec.ts", "compared")).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+    });
+
+    it.each(counts)("rejects another result after %i statements", async (count) => {
+      expectCounts(await checkModel(getSource(count, 2), "spec.ts", "compared")).toEqual([
+        "invariant-violation",
+        3,
+        3,
+      ]);
+    });
+  });
+
+  describe("checks a list of objects past the first 512 states, which share equal objects", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-shared-objects-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (most: number) => `
+      const holder = { kept: 0 };
+      const seen = new WeakSet<object>([holder]);
+      let items: { value: number; tail: { value: number } }[] = [];
+      export const add = (value: 0 | 1 | 2) => {
+        if (items.length < 5) items = [...items, { value, tail: { value: value + 1 } }];
+      };
+      export const change = () => {
+        if (items.length === 5) items[0].tail.value = 9;
+      };
+      export const isSmall = () =>
+        seen.has(holder) && items.reduce((sum, item) => sum + item.tail.value, 0) <= ${most};
+    `;
+
+    it.each([
+      [21, true, "success"],
+      [20, false, "invariant-violation"],
+    ])("agrees with Node on a sum of at most %i", async (most, isSmall, status) => {
+      const path = join(directory, `most${most}.ts`);
+      writeFileSync(path, getSource(most));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          "const { add, change, isSmall } = await import(process.argv[1]);\nfor (let count = 0; count < 5; count++) add(2);\nchange();\nconsole.log(isSmall());",
+          pathToFileURL(path).href,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(String(isSmall));
+      const result = await checkModel(getSource(most), "spec.ts", "compared");
+      expect(result.status, result.message).toBe(status);
+      if (isSmall) expect(result.distinct).toBe(1 + 3 + 9 + 27 + 81 + 243 + 243);
     });
   });
 
@@ -3695,8 +3845,12 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
   describe("keeps Node's util in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-util-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const innerCheck = (operator: string, mode?: "compared") => {
-      const source = `const util = require("util");\nlet count = 0;\nfunction tick() {\n  if (count < 2 && util.TextEncoder === TextEncoder) count += 1;\n}\nfunction isSmall() {\n  return count ${operator} 2;\n}\nexports.tick = tick;\nexports.isSmall = isSmall;\n`;
+    const innerCheck = (
+      operator: string,
+      mode?: "compared",
+      read = "util.TextEncoder === TextEncoder",
+    ) => {
+      const source = `const util = require("util");\nlet count = 0;\nfunction tick() {\n  if (count < 2 && ${read}) count += 1;\n}\nfunction isSmall() {\n  return count ${operator} 2;\n}\nexports.tick = tick;\nexports.isSmall = isSmall;\n`;
       const path = join(directory, `${mode ?? "spec"}-${operator === "<" ? "less" : "most"}.cjs`);
       writeFileSync(path, source);
       return checkModel(source, path, mode);
@@ -3712,6 +3866,12 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
 
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await innerCheck("<=", "compared")).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("keeps all of util where the program reads more than TextEncoder", async () => {
+      const read = 'util.format("%d", count) === String(count)';
+      expectCounts(await innerCheck("<=", "compared", read)).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<", undefined, read)).toEqual(["invariant-violation", 3, 3]);
     });
   });
 
@@ -7220,6 +7380,70 @@ export const small = () => count < 2;
     });
   });
 
+  describe("a time that the clock gives, which only the full engine can keep", () => {
+    const getClockModel = (step: string) => `
+      let turn = 0;
+      let last = 0;
+      const next = () => { turn = (turn + 1) % 3; };
+      export const run = () => { ${step} };
+      export const holds = () => turn < 3;`;
+
+    it.each([
+      ["a declaration", "const now = Date.now(); next(); if (now < 0) last = 1;", 6],
+      ["a new Date", "const now = new Date(); next(); if (now.getTime() < 0) last = 1;", 6],
+      ["performance.now", "next(); if (performance.now() < 0) last = 1;", 4],
+      ["a call's argument", "const keep = (_time: number) => next(); keep(Date.now());", 3],
+      ["a loop's list", "for (const time of [Date.now()]) next();", 3],
+      ["a try block", "try { Date.now(); } finally { next(); }", 3],
+      ["a returned value", "next(); return void Date.now();", 3],
+    ])(
+      "starts on the full engine where each step reads it in %s",
+      async (_name, step, distinct) => {
+        const result = await checkModel(getClockModel(step));
+        expect(result.code).not.toContain("LowerModel(s) ==");
+        expect(result.status).toBe("success");
+        expect(result.distinct).toBe(distinct);
+      },
+    );
+
+    it("starts on the full engine where a class's method reads it in each step", async () => {
+      const result = await checkModel(`
+        export class Turns {
+          turn = 0;
+          next() { Date.now(); this.turn = (this.turn + 1) % 3; }
+          isBounded() { return this.turn < 3; }
+        }`);
+      expect(result.code).not.toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+      expect(result.distinct).toBe(3);
+    });
+
+    it.each([
+      ["a branch", "next(); if (turn > 5) last = Date.now();"],
+      ["the right side of &&", "next(); turn > 5 && Date.now();"],
+      ["one side of a conditional", "next(); turn > 5 ? Date.now() : 0;"],
+      ["a statement after a return", "next(); if (turn < 5) return; last = Date.now();"],
+      [
+        "a function that no step calls",
+        "const read = () => Date.now(); next(); if (turn > 5) read();",
+      ],
+      ["a loop that never runs", "next(); while (turn > 5) last = Date.now();"],
+    ])("stays on the fast engine where a step reads it only in %s", async (_name, step) => {
+      const result = await checkModel(getClockModel(step));
+      expect(result.code).toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+      expect(result.distinct).toBe(3);
+    });
+
+    it("stays on the fast engine where a date is made from numbers", async () => {
+      const result = await checkModel(
+        getClockModel("next(); last = new Date(2020, 1, 1).getMonth();"),
+      );
+      expect(result.code).toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+    });
+  });
+
   describe("keeps the constants that a state holds apart from equal copies, as the full engine does", () => {
     const THEMES = `
       interface Theme { name: string; colors: { bg: string; fg: string }; sizes: number[] }
@@ -9201,6 +9425,31 @@ export const small = () => count < 2;
         holder: "[...byId.values()]",
         argument: "[...byId.keys()][0]",
       },
+      {
+        shape: "a Map that it gets a value from",
+        step: "(item: Item) => { if (costs.get(item) !== undefined) item.count = 1; }",
+        holder: "[...costs.keys()]",
+      },
+      {
+        shape: "a Map that it gets an object from",
+        step: "(id: string) => { const item = byId.get(id); if (item !== undefined) item.count = 1; }",
+        holder: "[...byId.values()]",
+        argument: "[...byId.keys()][0]",
+      },
+      {
+        shape: "a Set that it deletes an object from",
+        step: "(item: Item) => { items.delete(item); }",
+        holder: "[{ count: 1 - items.size }]",
+        argument: "[...items][0]",
+        generated: 16,
+      },
+      {
+        shape: "a Map that it deletes an id from",
+        step: "(id: string) => { byId.delete(id); }",
+        holder: "[{ count: 1 - byId.size }]",
+        argument: "[...byId.keys()][0]",
+        generated: 8,
+      },
     ])("agrees with Node on $shape", async (example) => {
       const isBelow = (limit: number) =>
         `${example.holder}.every((entry) => entry.count < ${limit})`;
@@ -9233,7 +9482,7 @@ export const small = () => count < 2;
           undefined,
           false,
         ),
-      ).toEqual(["success", 2, 3]);
+      ).toEqual(["success", 2, example.generated ?? 3]);
     });
 
     it.each([
@@ -10833,6 +11082,17 @@ export const grow = (size: number) => add(size, STEP);
       const text = `${source("exiting.ts")}export const end = () => {\n  if (size === 4) process.exit(0);\n};\n`;
       const result = await checkModel(text, write("exiting-model.ts", text), "native");
       expectCounts(result).toEqual(["success", 5, 6]);
+      expect(result.code).toContain("ModelRawEnv");
+    });
+
+    it("lowers a model that imports a module, which imports Node's util for a call that never runs", async () => {
+      write(
+        "formatting.ts",
+        `import { format } from "node:util";\nexport const grow = (size: number) => size + 1;\nexport const fail = (name: string) => new Error(format("no %s", name));\n`,
+      );
+      const text = source("formatting.ts");
+      const result = await checkModel(text, write("formatting-model.ts", text), "native");
+      expectCounts(result).toEqual(counted);
       expect(result.code).toContain("ModelRawEnv");
     });
 

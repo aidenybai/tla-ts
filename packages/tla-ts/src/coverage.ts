@@ -247,6 +247,8 @@ export const getCoverageEnvironment = (
     const isDrawnMember = isChargedMember(coverage, element, set);
     if (isDrawnMember !== undefined) return isDrawnMember;
     const isSubset = set.kind === "Subset";
+    const sets = setTrace.sets;
+    sets?.push(set);
     const drawn = shareSubsetBase(isSubset ? element : set.base, coverage);
     const visit = (item: Value, inner: Value) => {
       count++;
@@ -258,6 +260,7 @@ export const getCoverageEnvironment = (
       isElement = isSubset
         ? isElementOfWith(drawn, set, visit)
         : isElementOfWith(element, drawn === set.base ? set : { ...set, base: drawn }, visit);
+      sets?.pop();
       return isElement;
     } finally {
       const depth = setTrace.sets?.length ?? 0;
@@ -1940,6 +1943,14 @@ const chargeIsEmpty = (coverage: ChargeTable, set: Value) => {
 
 // TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
 export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
+  const sets = setTrace.sets;
+  sets?.push(set);
+  const isFinite = chargeFiniteCheck(coverage, set);
+  sets?.pop();
+  return isFinite;
+};
+
+const chargeFiniteCheck = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
     case "Union": {

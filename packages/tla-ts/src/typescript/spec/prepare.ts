@@ -48,7 +48,9 @@ import {
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
+import { UTIL_SLOT_DEFINITIONS } from "./util-slots";
 import { getClockDefinitions } from "./clock";
+import { getCounterDefinitions } from "./counter";
 import { getRandomDefinitions } from "./random";
 import {
   getOwnGlobals,
@@ -58,6 +60,8 @@ import {
   type HostRealm,
   hasHostTemporalZonedDateTime,
   isRejectedZone,
+  isReferenceNode,
+  REFERENCE_NODE,
   type RuntimeRealm,
 } from "./realm";
 import {
@@ -165,8 +169,13 @@ const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const base = getBaseOverrides(library, realm);
   const messages = [...base, ...getMessageDefinitions(library, base)];
   const clocked = [...messages, ...getClockDefinitions(library, messages)];
-  const overrides = [...clocked, ...getBufferMemoryDefinitions(library, clocked)];
-  return [...overrides, ...getRandomDefinitions(library, overrides)];
+  const buffered = [
+    ...clocked,
+    ...getBufferMemoryDefinitions(library, clocked),
+    ...UTIL_SLOT_DEFINITIONS,
+  ];
+  const overrides = [...buffered, ...getRandomDefinitions(library, buffered)];
+  return [...overrides, ...getCounterDefinitions(library, overrides)];
 };
 
 const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [
@@ -450,9 +459,6 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
   };
 };
 
-// The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
-const REFERENCE_NODE = "26";
-
 const prepareDirectory = (directory: string, globals: readonly HostGlobal[]) => {
   const innerFiles = readJsTlaFiles(directory);
   const library = createLibrary(innerFiles);
@@ -488,10 +494,9 @@ const getPreparedHost = (
 };
 
 export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
-  const version = globalThis.process?.versions.node ?? "";
-  if (version.split(".")[0] !== REFERENCE_NODE) {
+  if (!isReferenceNode()) {
     throw new TlaError(
-      `tla-ts can't record the host on Node ${version}; it needs Node ${REFERENCE_NODE}`,
+      `tla-ts can't record the host on Node ${globalThis.process?.versions.node ?? ""}; it needs Node ${REFERENCE_NODE}`,
     );
   }
   const prepared = prepareDirectory(directory, getOwnGlobals());
