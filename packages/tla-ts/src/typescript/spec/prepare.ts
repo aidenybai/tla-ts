@@ -57,6 +57,7 @@ import {
   type HostRealm,
   hasHostTemporalZonedDateTime,
   isRejectedZone,
+  isReferenceNode,
   REFERENCE_NODE,
   type RuntimeRealm,
 } from "./realm";
@@ -489,10 +490,9 @@ const getPreparedHost = (
 };
 
 export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
-  const version = globalThis.process?.versions.node ?? "";
-  if (version.split(".")[0] !== REFERENCE_NODE) {
+  if (!isReferenceNode()) {
     throw new TlaError(
-      `tla-ts can't record the host on Node ${version}; it needs Node ${REFERENCE_NODE}`,
+      `tla-ts can't record the host on Node ${globalThis.process?.versions.node ?? ""}; it needs Node ${REFERENCE_NODE}`,
     );
   }
   const prepared = prepareDirectory(directory);

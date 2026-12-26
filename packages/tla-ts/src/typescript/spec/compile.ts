@@ -47,7 +47,7 @@ import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
-import { type HostRealm, isBuiltinModule, REFERENCE_NODE } from "./realm";
+import { type HostRealm, isBuiltinModule } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
@@ -4441,11 +4441,9 @@ const UTIL_ERRORS = [
   "ERR_WEBASSEMBLY_NOT_SUPPORTED",
 ];
 
-const UTIL_STUB = `const stopAtStub = (target) => process.getBuiltinModule("tla-ts:unmodeled:util." + target.stub);
-const stubHandler = { ${PROXY_TRAPS.map((trap) => `${trap}: stopAtStub`).join(", ")} };
-const stub = (name, target = function () {}) => {
-  target.stub = name;
-  return new Proxy(target, stubHandler);
+const UTIL_STUB = `const stub = (name, target) => {
+  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
 };
 `;
 
@@ -4454,7 +4452,7 @@ const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!valu
   "internal/buffer": { hexSlice: () => unmodeled("util.inspect of an ArrayBuffer") },
   "internal/crypto/keys": { isKeyObject: () => false, isCryptoKey: () => false },
   "internal/encoding": {
-    get TextDecoder() { return stub("TextDecoder"); },
+    get TextDecoder() { return stub("TextDecoder", function () {}); },
     get TextEncoder() { return process.getBuiltinModule("tla-ts:util").TextEncoder; },
   },
   "internal/errors": {
@@ -4468,19 +4466,18 @@ const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!valu
   },
   "internal/options": { getOptionValue: leave },
   "internal/source_map/source_map_cache": {},
-  "internal/util/debounce": stub("debounce"),
-  "internal/util/throttle": stub("throttle"),
+  "internal/util/debounce": stub("debounce", function () {}),
+  "internal/util/throttle": stub("throttle", function () {}),
   "internal/url": { isURLInstance: () => false, pathToFileURL: () => unmodeled("url.pathToFileURL") },
   "internal/validators": ObjectAssign(${VALIDATORS}, {
     kValidateObjectAllowArray: 2,
     validateOneOf: leave,
   }),
   buffer: {},
-${UTIL_STUBS.map((entry) => `  "${entry.id}": { ${entry.names.map((name) => `${name}: stub("${name}")`).join(", ")} },\n`).join("")}`;
+${UTIL_STUBS.map((entry) => `  "${entry.id}": { ${entry.names.map((name) => `${name}: stub("${name}", function () {})`).join(", ")} },\n`).join("")}`;
 
 // Node's own lib/util.js and the internal modules under it, on the bindings that util-binding.ts ports.
 const getUtilFacade = (system: ProgramSystem) => {
-  if (!system.isHost || process.versions.node.split(".")[0] !== REFERENCE_NODE) return undefined;
   const sources = UTIL_SOURCES.flatMap((id) => {
     const source = readNodeSource(id, system);
     return source === undefined ? [] : [{ id, source }];
@@ -4587,8 +4584,10 @@ const LIBRARIES = new Map([
   ),
 ]);
 
-const getLibrary = (name: string) =>
-  LIBRARIES.get(name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name);
+const getLibrary = (name: string, system: ProgramSystem) => {
+  const id = name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name;
+  return id === "node:util" && system.isUtilRead !== true ? undefined : LIBRARIES.get(id);
+};
 
 // Node's own stripVTControlCharacters from lib/internal/util/inspect.js, on the primordials it reads.
 const getStripFunction = (system: ProgramSystem) => {
@@ -4636,10 +4635,8 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
       : name === "node:process"
         ? PROCESS_EXPORTS
         : undefined;
-  const library = getLibrary(name)?.(system);
-  if (name === UTIL_STUBS_MODULE || (name === "node:util" && library === undefined)) {
-    return getUtilStubs(system);
-  }
+  const library = getLibrary(name, system)?.(system);
+  if (name === "node:util" && library === undefined) return getUtilStubs(system);
   return names !== undefined
     ? {
         kind: "module" as const,
@@ -4673,51 +4670,10 @@ const getRuntimeImports = (literal: ts.StringLiteralLike) =>
         statement.moduleSpecifier.text === literal.text,
     );
 
-const UTIL_IDS = new Set(["util", "node:util"]);
-const UTIL_STUBS_MODULE = "node:util:stubs";
-const UTIL_STUB_NAMES = new Set(["TextEncoder", "stripVTControlCharacters"]);
-
-const isImportingUtilStubs = (literal: ts.StringLiteralLike) =>
-  getRuntimeImports(literal).every((statement) => {
-    const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
-    const bindings = clause?.namedBindings;
-    return (
-      clause?.name === undefined &&
-      bindings !== undefined &&
-      isNamedImports(bindings) &&
-      bindings.elements.every((element) =>
-        UTIL_STUB_NAMES.has((element.propertyName ?? element.name).text),
-      )
-    );
-  });
-
-const isRequiringTextEncoder = (literal: ts.StringLiteralLike) => {
-  const declaration = literal.parent.parent;
-  if (!ts.isVariableDeclaration(declaration) || !isIdentifier(declaration.name)) return false;
-  const name = declaration.name;
-  const isTextEncoder = (node: ts.Node) =>
-    isPropertyAccessExpression(node.parent) &&
-    node.parent.expression === node &&
-    node.parent.name.text === "TextEncoder";
-  const isOnlyRead = (node: ts.Node): boolean => {
-    if (node === name || node === literal) return true;
-    if (isIdentifier(node) && node.text === name.text) return isTextEncoder(node);
-    if (isStringLiteralLike(node) && node.text === literal.text) return false;
-    return !(forEachChild(node, (child) => !isOnlyRead(child)) ?? false);
-  };
-  return isOnlyRead(literal.getSourceFile());
-};
-
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
   const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const isCall = isCallExpression(literal.parent);
-  if (UTIL_IDS.has(literal.text) && isCall && isRequiringTextEncoder(literal)) return undefined;
-  const isStubbed = UTIL_IDS.has(literal.text) && !isCall && isImportingUtilStubs(literal);
-  const name = isStubbed
-    ? UTIL_STUBS_MODULE
-    : isCall && LIBRARIES.has(named)
-      ? `${named}:commonjs`
-      : named;
+  const name = isCall && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
   if (facade === undefined || (isCall && facade.kind === "module")) return undefined;
   for (const statement of getRuntimeImports(literal)) {
@@ -5286,7 +5242,7 @@ const loadFiles = (
         const spec = entrySpec.text;
         const isRequire = entrySpec.isRequire;
         const literal = getCachedStubLiteral(path, spec, isRequire);
-        if (literal === undefined || UTIL_IDS.has(spec)) {
+        if (literal === undefined) {
           canUseFastPath = false;
           break;
         }
@@ -5385,7 +5341,7 @@ const loadFiles = (
           const builtin = getBuiltinModuleFile(id);
           if (
             isBuiltinModule(realm, id) &&
-            getLibrary(builtin) !== undefined &&
+            getLibrary(builtin, system) !== undefined &&
             !numbers.has(builtin)
           ) {
             numbers.set(builtin, numbers.size + 1);
@@ -5680,7 +5636,7 @@ const loadFiles = (
       const builtin = getBuiltinModuleFile(id);
       if (
         isBuiltinModule(realm, id) &&
-        getLibrary(builtin) !== undefined &&
+        getLibrary(builtin, system) !== undefined &&
         !numbers.has(builtin)
       ) {
         numbers.set(builtin, numbers.size + 1);
@@ -6334,9 +6290,15 @@ export const compileToJsTla = (
 ): JsTlaSpec => {
   const isModule = options.isModule ?? false;
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
-  const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
-  const learnedCode = learned.filter((learnedSource) => learnedSource.kind !== "names");
+  const baseSystem = options.system ?? getHostSystem();
+  const system = {
+    ...baseSystem,
+    isUtilRead: baseSystem.isHost && learned.some((learnedSource) => learnedSource.kind === "util"),
+  };
+  const learnedCode = learned.filter(
+    (learnedSource) => learnedSource.kind !== "names" && learnedSource.kind !== "util",
+  );
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
@@ -6500,7 +6462,7 @@ export const compileToJsTla = (
       getRuntimeAllGlobals(runtime),
       {
         hasFrameLocals: !isRunningAgents,
-        isNamed: learnedCode.length < learned.length,
+        isNamed: learned.some((learnedSource) => learnedSource.kind === "names"),
         getNativePath: system.getNativePath,
       },
     );
