@@ -537,6 +537,51 @@ export const count = (size: 1 | 2): number => {
     expect(native).toMatchObject({ status: "success", distinct });
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
+
+  describe.each(["on", "differential"] as const)(
+    "in a model with state, as a check that must change nothing, in the %s mode",
+    (mode) => {
+      const getSource = (declared: string, body: string) =>
+        `${declared}
+let count = 0;
+export const add = () => {
+  count = (count + 1) % 3;
+};
+export const measure = (text: "a" | "b"): number => {
+  ${body}
+};
+`;
+
+      it("stops where the call changes an older object", async () => {
+        const source = getSource("const words = /a/g;", "words.test(text);\n  return text.length;");
+        const native = await checkModel(source, mode);
+        expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+        expect(native.message).toContain(
+          "tla-ts can't check measure as a function that changes nothing: its call changes the program's state",
+        );
+        expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+      });
+
+      it.each([
+        [
+          "gives a WeakMap an entry for a key that it made",
+          "const cache = new WeakMap<object, number>();",
+          "const key = { text };\n  cache.set(key, text.length);\n  return cache.get(key) ?? 0;",
+        ],
+        [
+          "only makes objects",
+          "",
+          "const parts = [{ text }, { text }];\n  parts.push({ text });\n  return parts.length;",
+        ],
+      ])("passes where the call %s", async (_title, declared, body) => {
+        const source = getSource(declared, body);
+        const native = await checkModel(source, mode);
+        expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+        expect(native).toMatchObject({ status: "success", distinct: 3 });
+        expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+      });
+    },
+  );
 });
 
 describe("shares property buckets across steps", () => {
