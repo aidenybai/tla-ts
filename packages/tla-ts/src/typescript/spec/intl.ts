@@ -1671,6 +1671,7 @@ const getDateEntries = (
         }
         const keyPrefix = `<<"Date", <<<<${requestedUnits}>>, ${read}>>, "${method}", <<`;
         const dateFn = Reflect.get(Date.prototype, method);
+        const hostLocales = getHostLocales(locales, requested.length === 0, agreement);
         for (let ti = 0; ti < times.length; ti++) {
           if (entries.size > MOST_ENTRIES) break;
           const time = times[ti];
@@ -1679,7 +1680,7 @@ const getDateEntries = (
             answer = timeCache.get(time);
           } else {
             answer = getAnswer(() =>
-              getValue(Reflect.apply(dateFn, new Date(time), [locales, bag])),
+              getValue(Reflect.apply(dateFn, new Date(time), [hostLocales, bag])),
             );
             if (timeCache.size < 4096) timeCache.set(time, answer);
           }
@@ -1955,14 +1956,40 @@ const getConfigBags = (name: string, config: readonly Decoded[]) => {
 
 type Constructed = { kind: "object"; object: LocaleInformation } | { kind: "error"; error: string };
 
+const getHostLocales = <Requested>(
+  requested: Requested,
+  isDefault: boolean,
+  agreement: IntlAgreement | undefined,
+) => (isDefault && agreement !== undefined ? [agreement.locale] : requested);
+
+// Bun's default locale is always en-US, so the environment's is named, and resolvedOptions gives a default in full.
+const construct = (
+  Constructor: LocaleConstructor,
+  requested: unknown,
+  isDefault: boolean,
+  bag: Record<string, unknown>,
+  agreement: IntlAgreement | undefined,
+) => {
+  const object = new Constructor(getHostLocales(requested, isDefault, agreement), bag);
+  if (isDefault && agreement !== undefined) {
+    const options = { ...object.resolvedOptions(), locale: agreement.locale };
+    Object.defineProperty(object, "resolvedOptions", { value: () => options });
+  }
+  return object;
+};
+
 const getConstructed = (
   name: string,
   requested: string[],
   bag: Record<string, unknown>,
+  agreement: IntlAgreement | undefined,
 ): Constructed => {
   const Constructor: LocaleConstructor = Reflect.get(Intl, name);
   try {
-    return { kind: "object", object: new Constructor(requested, bag) };
+    return {
+      kind: "object",
+      object: construct(Constructor, requested, requested.length === 0, bag, agreement),
+    };
   } catch (error) {
     return {
       kind: "error",
@@ -2107,7 +2134,7 @@ const getServiceAnswer = (
   const service = SERVICES.find((candidate) => candidate.name === name);
   if (service === undefined) return undefined;
   for (const bag of getConfigBags(name, config)) {
-    const constructed = getConstructed(name, tags, bag);
+    const constructed = getConstructed(name, tags, bag, agreement);
     const read =
       constructed.kind === "object"
         ? RESOLVING.has(name)
@@ -2217,7 +2244,10 @@ const getDecodedAnswer = (
           key: `<<"Date", <<<<${tags.map((tag) => getUnitsOf(tag ?? "")).join(", ")}>>, ${read}>>, "${method}", <<${time.key}>>>>`,
           answer: getAnswer(() =>
             getValue(
-              Reflect.apply(Reflect.get(Date.prototype, method), new Date(time.value), [tags, bag]),
+              Reflect.apply(Reflect.get(Date.prototype, method), new Date(time.value), [
+                getHostLocales(tags, tags.length === 0, agreement),
+                bag,
+              ]),
             ),
           ),
         };
@@ -2904,7 +2934,7 @@ export const getHostIntl = (
           let object: LocaleInformation | undefined;
           let errorName: string | undefined;
           try {
-            object = new Constructor(rawLocales, bag);
+            object = construct(Constructor, rawLocales, requested.length === 0, bag, agreement);
           } catch (error) {
             errorName = error instanceof Error ? error.name : "Error";
           }

@@ -3,8 +3,10 @@ type Plan = [option: string, values: readonly unknown[]][];
 export type AnswerGroup = "text" | "options";
 
 export interface RecordedIntl {
-  /** The hashes of Node's answers, by service and locale. */
+  /** The hashes of Node's answers, by service and locale, or the locale that has the same ones. */
   hashes: Record<string, string>;
+  /** The locale that each service resolves a locale to, where it's another one. */
+  resolved: Record<string, string>;
   /** The hash of each time zone's offsets and names. */
   zones: Record<string, string>;
   /** What Intl.supportedValuesOf gives. */
@@ -12,6 +14,8 @@ export interface RecordedIntl {
 }
 
 export interface IntlAgreement {
+  /** The locale of a service that a program gives none. */
+  locale: string;
   isKnown: (service: string, locales: readonly string[], bag: Bag, group: AnswerGroup) => boolean;
   getSupportedValues: (key: string) => readonly string[] | undefined;
 }
@@ -238,13 +242,23 @@ const getGroupHash = (service: string, locale: string, bag: Bag, group: AnswerGr
   }
   const answers =
     group === "options"
-      ? Object.entries(Object(call(format, "resolvedOptions")))
+      ? Object.entries(Object(call(format, "resolvedOptions"))).filter(
+          (entry) => entry[0] !== "locale",
+        )
       : PROBES[service](format, bag);
   return getHash(
     JSON.stringify(answers, (_key, value: unknown) =>
       typeof value === "number" ? (Object.is(value, -0) ? "-0" : String(value)) : value,
     ),
   );
+};
+
+const getResolvedLocale = (service: string, locale: string) => {
+  const Constructor: unknown = Reflect.get(Intl, service);
+  if (typeof Constructor !== "function") return undefined;
+  const bag = service === "DisplayNames" ? { type: "region" } : {};
+  const options = call(Reflect.construct(Constructor, [locale, bag]), "resolvedOptions");
+  return String(Reflect.get(Object(options), "locale"));
 };
 
 const getSize = (plan: Plan) => plan.reduce((size, entry) => size * entry[1].length, 1);
@@ -283,7 +297,9 @@ const getZoneHash = (zone: string) => {
 /** The answers of the Node that runs it. */
 export const recordIntl = (locales: readonly string[]): RecordedIntl => {
   const hashes: Record<string, string> = {};
+  const resolved: Record<string, string> = {};
   for (const service of Object.keys(PLANS)) {
+    const owners = new Map<string, string>();
     for (const locale of locales) {
       let made = "";
       for (const plan of PLANS[service]) {
@@ -293,7 +309,11 @@ export const recordIntl = (locales: readonly string[]): RecordedIntl => {
           for (const group of GROUPS) made += getGroupHash(service, locale, bag, group);
         }
       }
-      hashes[`${service} ${locale}`] = made;
+      const owner = owners.get(made);
+      hashes[`${service} ${locale}`] = owner ?? made;
+      if (owner === undefined) owners.set(made, locale);
+      const name = getResolvedLocale(service, locale);
+      if (name !== undefined && name !== locale) resolved[`${service} ${locale}`] = name;
     }
   }
   const values: Record<string, readonly string[]> = {};
@@ -301,7 +321,7 @@ export const recordIntl = (locales: readonly string[]): RecordedIntl => {
     values[key] = Intl.supportedValuesOf(key);
   }
   const zones = Object.fromEntries(values.timeZone.map((zone) => [zone, getZoneHash(zone)]));
-  return { hashes, zones, values };
+  return { hashes, resolved, zones, values };
 };
 
 const DEFAULTS: Record<string, Bag> = {
@@ -361,13 +381,19 @@ export const createIntlAgreement = (recorded: RecordedIntl, locale: string): Int
       recorded.zones[zone] === getZoneHash(zone) &&
       (!isNamingZone(bag) || tag === "en-US"));
   return {
+    locale,
     isKnown: (service, locales, bag, group) => {
       if (locales.length > 1 || PLANS[service] === undefined) return false;
       const tag = locales[0] ?? locale;
-      // Bun's default locale is always en-US.
-      if (locales.length === 0 && locale !== "en-US") return false;
-      const hashes = recorded.hashes[`${service} ${tag}`];
-      if (hashes === undefined) return false;
+      const key = `${service} ${tag}`;
+      const own = recorded.hashes[key];
+      if (own === undefined) return false;
+      const hashes = recorded.hashes[`${service} ${own}`] ?? own;
+      if (
+        group === "options" &&
+        getResolvedLocale(service, tag) !== (recorded.resolved[key] ?? tag)
+      )
+        return false;
       const timeZone = bag.timeZone;
       const options = getZonelessBag(service, bag);
       if (timeZone !== undefined && !isZoneAgreed(timeZone, options, tag)) return false;

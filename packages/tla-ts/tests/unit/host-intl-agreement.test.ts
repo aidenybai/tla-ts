@@ -48,9 +48,19 @@ describe("createIntlAgreement", () => {
     expect(agreement.isKnown(service, locales, bag, "text")).toBe(false);
   });
 
-  it("doesn't know the default locale's answers where Node's isn't en-US", () => {
+  it("knows a default locale's answers by its own record", () => {
     const german = createIntlAgreement(INTL_HASHES, "de-DE");
-    expect(german.isKnown("Collator", [], {}, "text")).toBe(false);
+    const estonian = createIntlAgreement(INTL_HASHES, "et-EE");
+    expect(german.locale).toBe("de-DE");
+    expect(german.isKnown("Collator", [], {}, "text")).toBe(true);
     expect(agreement.isKnown("Collator", [], {}, "text")).toBe(true);
+    expect(estonian.isKnown("Collator", [], {}, "text")).toBe(false);
+  });
+
+  it("doesn't know the options where a locale resolves to another than on Node", () => {
+    const resolved = { ...INTL_HASHES.resolved, "Collator de-DE": "de-AT" };
+    const other = createIntlAgreement({ ...INTL_HASHES, resolved }, "en-US");
+    expect(other.isKnown("Collator", ["de-DE"], {}, "options")).toBe(false);
+    expect(other.isKnown("Collator", ["de-DE"], {}, "text")).toBe(true);
   });
 });
