@@ -3485,6 +3485,24 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("counts the sets in a product once when its sort fails as TLC prints it, as SetOfTuplesValue#toString does", async () => {
+    const lines = await getCoverageLines(
+      '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x\' = 0 /\\ 1 \\in ({1} \\X [{1} -> {{4, "u"}}] \\X {1, 2})\n====',
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[1]).toEqual([
+      "line 5, col 9 to line 5, col 14 of module M: 0",
+      "line 5, col 19 to line 5, col 62 of module M: 2",
+      "|line 5, col 26 to line 5, col 61 of module M: 2:16",
+      "||line 5, col 26 to line 5, col 28 of module M: 2:4",
+      "||line 5, col 33 to line 5, col 51 of module M: 2:4",
+      "|||line 5, col 34 to line 5, col 36 of module M: 2",
+      "|||line 5, col 41 to line 5, col 50 of module M: 2:8",
+      "||||line 5, col 42 to line 5, col 49 of module M: 2",
+      "||line 5, col 56 to line 5, col 61 of module M: 2:8",
+    ]);
+  });
+
   it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",
