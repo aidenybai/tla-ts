@@ -6719,7 +6719,9 @@ export const compileToJsTla = (
     ...baseSystem,
     readLibraries: new Set(
       baseSystem.isHost
-        ? learned.flatMap((source) => (source.kind === "library" ? [source.name] : []))
+        ? learned.flatMap((learnedSource) =>
+            learnedSource.kind === "library" ? [learnedSource.name] : [],
+          )
         : [],
     ),
   };
