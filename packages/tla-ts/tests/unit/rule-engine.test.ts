@@ -192,6 +192,8 @@ describe("rule engine", () => {
       "let x = 1; if (state[0].length > 2) x = state[0]; emit([[x === 1 ? 7 : x[1]], state[1]], false);",
     ];
     const labeledSources = [
+      "const t = [1, state[0], true]; const u = H.tail(t); const w = H.subSeq(t, 2, 3); emit([[u[0].length, w[0][0], u.length], state[1]], u[1]);",
+      "const t = [1, true, false]; const u = H.subSeq(t, 2, state[0].length > 2 ? 3 : 2); emit([[u.length], state[1]], u[0] === true);",
       "const found = (() => { const emit = (t) => { return (t[0] ?? H.deopt()) > 2 && t[1] === 1; }; enabled: { { for (let i = 0; i < state[0].length; i++) { const n = state[0][i]; if (emit([n, state[1].length, undefined])) break enabled; } } return false; } return true; })(); emit([[found ? 1 : 0], state[1]], found);",
       "let x = 0; outer: { if (state[0].length > 2) { x = 4; break outer; } x = 9; } emit([[x], state[1]], false);",
       "let x = 0; outer: { for (let i = 0; i < state[0].length; i++) { for (let k = 0; k < 9; k++) { if (k === 2) break; if (state[0][i] === 8) break outer; x += k + 1; } } x = 100; } emit([[x], state[1]], false);",

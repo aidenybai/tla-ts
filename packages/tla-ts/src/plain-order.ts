@@ -42,6 +42,7 @@ export type PlainFunctionResult =
   | "positions"
   | "unknown"
   | "first"
+  | "mixed"
   | "joined"
   | "pair"
   | "flat"
@@ -409,6 +410,12 @@ export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
       }
       return MISSING;
     }),
+  ],
+  [
+    "subSeq",
+    new PlainFunction("first", (items, start, end) =>
+      HELPERS.subSeq(getItems(items), Number(start), Number(end)),
+    ),
   ],
   [
     "pick",

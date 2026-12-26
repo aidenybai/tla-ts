@@ -6,7 +6,7 @@ import {
   type RuleExpression,
   type RuleStatement,
 } from "./rule-syntax";
-import { RecPool, type Plain } from "./typed-tier-runtime";
+import { DEOPT, RecPool, type Plain } from "./typed-tier-runtime";
 
 export const OP_STRIDE = 6;
 
@@ -376,12 +376,10 @@ const getItemOf = (shape: ArrayShape): RuleShape | undefined =>
     ? undefined
     : shape.fields.reduce((joined, field) => joinItems(joined, field, 0)));
 
-const joinLists = (left: ArrayShape, right: ArrayShape): ArrayShape => {
-  const joined = joinShapes(left, right);
-  return joined.fields.length === 0
-    ? joined
-    : { kind: "array", item: getItemOf(joined), fields: [] };
-};
+const getListShape = (shape: ArrayShape): ArrayShape =>
+  shape.fields.length === 0 ? shape : { kind: "array", item: getItemOf(shape), fields: [] };
+
+const joinLists = (left: ArrayShape, right: ArrayShape) => getListShape(joinShapes(left, right));
 
 const getConstantShape = (value: unknown): RuleShape => {
   if (isWord(value)) return { kind: "word" };
@@ -1931,7 +1929,22 @@ class RuleCompiler {
     return item;
   }
 
+  getRecord(object: RuleExpression, index: RuleExpression): Value | undefined {
+    if (object.kind !== "member" || object.property !== "records") return undefined;
+    const pool = this.getValue(object.object);
+    if (pool.kind !== "constant" || !(pool.value instanceof RecPool)) return undefined;
+    const pooled = pool.value;
+    const read = new PlainFunction("mixed", (id) => {
+      const record = pooled.records[Number(id)];
+      if (record === undefined) throw DEOPT;
+      return record;
+    });
+    return this.callCompiled(read, [this.getValue(index)]);
+  }
+
   getItem(expression: RuleExpression & { kind: "index" }): Value {
+    const record = this.getRecord(expression.object, expression.index);
+    if (record !== undefined) return record;
     const object = this.getValue(expression.object);
     const index = this.getValue(expression.index);
     if (object.kind === "tuple") {
@@ -2076,7 +2089,9 @@ class RuleCompiler {
       case "unknown":
         return { kind: "array", item: undefined, fields: [] };
       case "first":
-        return this.getArray(values[0]).shape;
+        return getListShape(this.getArray(values[0]).shape);
+      case "mixed":
+        return MIXED;
       case "joined":
         return joinLists(this.getArray(values[0]).shape, this.getArray(values[1]).shape);
       case "pair":
@@ -2150,7 +2165,7 @@ class RuleCompiler {
     if (method !== "append" && method !== "tail" && method !== "setAt") return undefined;
     const source = this.getArray(values[0]);
     if (method === "tail") {
-      const rest = this.createArray(source.shape);
+      const rest = this.createArray(getListShape(source.shape));
       this.add(Operation.TailArray, rest.register, source.register);
       return rest;
     }
