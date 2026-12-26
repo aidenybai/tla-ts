@@ -4534,8 +4534,11 @@ export const getIntervalElements = (value: IntervalValue): Value[] => {
 
 const isIntervalDomain = (domain: Value[]) => domain instanceof IntervalElements;
 
+// TLC's FcnLambdaValue#toFcnRcd streams the domain it has sized and sorts the keys only once an operation needs them sorted.
 export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
-  const elements = isBounded ? convertArgumentSet(set).elements : getUnboundedElements(set);
+  const elements = isBounded
+    ? convertArgumentSet(set).elements
+    : getUnsortedUnboundedComponent(set);
   return isIntervalDomain(elements) && !(typeof set === "object" && set.kind === "Interval")
     ? [...elements]
     : elements;
@@ -5556,8 +5559,8 @@ const getCollectedComponent = (set: Value) => {
 
 // TLC's toSetEnum lists a product inside a product with elements(), which sorts nothing, and sorts the outer set once.
 const createUnsortedLister =
-  (getElements: (set: Value) => Value[] | LazySubsets) =>
-  (set: Value): Value[] | LazySubsets =>
+  <Elements>(getElements: (set: Value) => Elements) =>
+  (set: Value): Value[] | Elements =>
     typeof set === "object" &&
     isCartesianProduct(set) &&
     !set.enumerated &&
@@ -5699,6 +5702,17 @@ export const toFiniteSet = (value: Value, isSortedRead?: boolean): SetValue => {
   return convertSet(value, lazy, false, isSortedRead);
 };
 
+const sortConvertedSet = (value: Value, elements: Value[]) => {
+  try {
+    return createSortedSet(sortLikeTlc(elements));
+  } catch (error) {
+    if (error instanceof TlaEvaluationError && typeof value === "object") {
+      error.unsortedSet ??= value;
+    }
+    throw error;
+  }
+};
+
 const convertSet = (
   value: Value,
   lazy: ConvertibleSetValue | undefined,
@@ -5732,7 +5746,7 @@ const convertSet = (
     literalSort = outerSort;
   }
   if (!isFramedAsOpened) sets?.pop();
-  const set = createConvertedSet(elements, isSorted);
+  const set = isSorted ? createSortedSet(elements) : sortConvertedSet(value, elements);
   setNormalized(set, isNormalized);
   if (lazy) lazy.enumerated = set;
   return set;
@@ -10480,12 +10494,12 @@ const getExpandedLazySet = (value: LazySetValue, isStrict: boolean) => {
   ) {
     return expandLazySet(value);
   }
-  // TLC's toString tries toSetEnum and size even on a set it can't enumerate, and the failure's message formats the set's parts.
+  // TLC's toString tries toSetEnum and size even on a set it can't enumerate, and the failure's message formats the set's parts. TLC sorts the listed set outside that try, so a failed sort gets through.
   const mark = markTrace();
   try {
     return expandLazySet(value);
   } catch (error) {
-    if (!(error instanceof TlaEvaluationError)) throw error;
+    if (!(error instanceof TlaEvaluationError) || error.unsortedSet === value) throw error;
     dropFingerprint(mark);
     return undefined;
   }
