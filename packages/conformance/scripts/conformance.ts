@@ -3,7 +3,6 @@ import { dirname, join } from "node:path";
 import {
   CRASH_EXIT,
   createProgress,
-  createWorkers,
   getHost,
   getSuiteCommand,
   HOSTS,
@@ -59,10 +58,6 @@ const shard = getOption("--shard");
 const timeLimit = getOption("--time-limit");
 const memoryLimit = getOption("--memory-limit");
 const options = {
-  workers:
-    hasFlag("--reuse-workers") || hasFlag("--reuse-expressions")
-      ? createWorkers(import.meta.dirname)
-      : undefined,
   ...(timeLimit ? { milliseconds: Number(timeLimit) * 1000 } : {}),
   ...(memoryLimit ? { memoryBytes: Number(memoryLimit) * 1024 * 1024 } : {}),
 };
@@ -120,7 +115,6 @@ try {
     if (isProgressDue(results.length)) console.log(`${results.length} runs`);
   });
 } finally {
-  await options.workers?.close();
 }
 results.sort((left, right) => (left.id < right.id ? -1 : 1));
 

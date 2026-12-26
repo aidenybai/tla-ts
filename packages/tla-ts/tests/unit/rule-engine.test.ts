@@ -1,0 +1,398 @@
+import { describe, expect, it } from "vite-plus/test";
+import { createRuleRunner } from "../../src/rule-engine";
+import { compileRule, Operation, OP_STRIDE, RuleLevel } from "../../src/rule-program";
+import { UnsupportedRule } from "../../src/rule-syntax";
+import { HELPERS, type Plain } from "../../src/typed-tier-runtime";
+
+const TABLE = Int32Array.from({ length: 64 }, (_value, index) => (index * 37) % 19);
+
+const createRandom = (seed: number) => {
+  let state = seed;
+  return (limit: number) => {
+    state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9) | 0;
+    return (state >>> 8) % limit;
+  };
+};
+
+const createProgramSource = (random: (limit: number) => number) => {
+  const names = ["a", "b", "c"];
+  const pick = (items: string[]) => items[random(items.length)];
+  const getNumber = (depth: number): string => {
+    if (depth === 0) return random(2) === 0 ? pick(names) : String(random(12));
+    const next = () => getNumber(depth - 1);
+    switch (random(12)) {
+      case 0:
+        return `H.add(${next()} & 1023, ${next()} & 1023)`;
+      case 1:
+        return `((${next()} >>> ${random(28) + 1}) & ${2 ** random(6) - 1})`;
+      case 2:
+        return `((${next()} & ~(15 << ${4 * random(7)})) | (${random(16)} << ${4 * random(7)}))`;
+      case 3:
+        return `(${next()} ${pick(["&", "|", "^"])} ${next()})`;
+      case 4:
+        return `T[${next()} & 63]`;
+      case 5:
+        return `(${getBoolean(depth - 1)} ? ${next()} : ${next()})`;
+      case 6:
+        return `((${next()} & 255) * ${random(9)} + ((${next()} >>> ${random(20)}) & 15))`;
+      case 7:
+        return `H.count(${next()})`;
+      case 8:
+        return `H.modulo((${next()} & 4095) - ${random(3000)}, ${random(40) + 1})`;
+      case 9:
+        return `H.divide((${next()} & 4095) - ${random(3000)}, ${pick(["-1", "-7", "1", "3", "64"])})`;
+      case 10:
+        return `H.int(${next()})`;
+      default:
+        return `(1 << (${next()} & 15))`;
+    }
+  };
+  const getBoolean = (depth: number): string => {
+    const next = () => getNumber(Math.max(depth - 1, 0));
+    if (depth === 0) return `(${next()} ${pick(["===", "!==", "<", "<=", ">", ">="])} ${next()})`;
+    switch (random(7)) {
+      case 0:
+        return `(${getBoolean(depth - 1)} && ${getBoolean(depth - 1)})`;
+      case 1:
+        return `(${getBoolean(depth - 1)} || ${getBoolean(depth - 1)})`;
+      case 2:
+        return `!${getBoolean(depth - 1)}`;
+      case 3:
+        return `((${next()} & T[${random(64)}]) ${pick(["===", "!=="])} 0)`;
+      case 5:
+        return `H.has(${next()}, (${next()} & 63) - ${random(9)})`;
+      case 4:
+        return `(((${random(65536)} >>> ((${next()} >>> 4) & 15)) & 1) !== 0)`;
+      default:
+        return `(${next()} ${pick(["===", "<"])} ${next()})`;
+    }
+  };
+  const getStatement = (depth: number): string => {
+    if (depth === 0) return `emit(${getNumber(2)}, ${getNumber(1)}, c, false);`;
+    const inner = () => getStatement(depth - 1);
+    switch (random(6)) {
+      case 0:
+        return `if (${getBoolean(2)}) { ${inner()} } else { ${inner()} }`;
+      case 1: {
+        const name = `n${names.length}`;
+        const code = `{ const ${name} = ${getNumber(2)}; `;
+        names.push(name);
+        const body = `${inner()} ${inner()} }`;
+        names.pop();
+        return code + body;
+      }
+      case 2:
+        return `for (let i = ${random(3)}; i <= ${random(5)}; i++) { if (((a >>> i) & 1) !== 0) { ${inner()} } }`;
+      case 3:
+        return `{ let x = ${getNumber(1)}; if (${getBoolean(1)}) x = ${getNumber(1)}; emit(x, b, c, false); }`;
+      case 4:
+        return `for (let r = ${getNumber(1)} & 255; r !== 0; r &= r - 1) { emit(r, 31 - Math.clz32(r & -r), c, false); }`;
+      default:
+        return `if (((x) => { if (${getBoolean(1)}) return x < 9; return ${getBoolean(1)}; })(${getNumber(1)})) { ${inner()} }`;
+    }
+  };
+  return `const a = (state[0] | 0), b = (state[1] | 0), c = (state[2] | 0); ${getStatement(3)} ${getStatement(2)}`;
+};
+
+const runRule = (source: string, state: number[]) => {
+  const emitted = new Int32Array(3);
+  const found: number[][] = [];
+  const program = compileRule(source, {
+    constants: { H: HELPERS, T: TABLE, Math },
+    states: ["state"],
+    shapes: [{ kind: "word" }, { kind: "word" }, { kind: "word" }],
+  });
+  const runner = createRuleRunner(program, emitted, () => found.push([...emitted]));
+  runner.registers.set(state);
+  runner.run();
+  return found;
+};
+
+const runCode = (source: string, state: number[]) => {
+  const found: number[][] = [];
+  // eslint-disable-next-line no-new-func
+  const run = new Function("H", "T", "emit", "state", source);
+  run(HELPERS, TABLE, (...words: number[]) => found.push(words.slice(0, 3)), state);
+  return found;
+};
+
+describe("rule engine", () => {
+  it("emits the same states as the generated code", () => {
+    let compared = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const random = createRandom(seed);
+      const source = createProgramSource(random);
+      const state = [random(1 << 24), random(4096), random(16)];
+      let found: number[][];
+      try {
+        found = runRule(source, state);
+      } catch (error) {
+        if (error instanceof UnsupportedRule) continue;
+        throw new Error(source, { cause: error });
+      }
+      expect(found, source).toEqual(runCode(source, state));
+      compared++;
+    }
+    expect(compared).toBeGreaterThan(300);
+  });
+
+  it("keeps a variable that a later operation could overwrite", () => {
+    const source =
+      "const x = state[0] & ~15; const y = x | 3; emit(x, y, x === 16 ? 1 : 2, false);";
+    expect(runRule(source, [21, 0, 0])).toEqual([[16, 19, 1]]);
+  });
+
+  it("leaves the fast path when an index is outside a constant table", () => {
+    const source = "const x = T[state[0]] ?? H.deopt(); emit(x, 0, 0, false);";
+    expect(runRule(source, [1, 0, 0])).toEqual([[TABLE[1], 0, 0]]);
+    expect(() => runRule(source, [TABLE.length, 0, 0])).toThrow();
+    expect(() => runRule(source, [-1, 0, 0])).toThrow();
+  });
+
+  it("packs items, ranks masks and picks subsets as the helpers do", () => {
+    const sources = [
+      "emit(H.packSet(state[0], state[2] & 3, state[1] & 7, 5, 3, 7), H.packSetBool(state[0], state[2], (state[1] & 1) === 1, 31), H.packSetBool(state[1], state[2] & 3, true, 4), false);",
+      "emit(H.rankMask(T, state[1] & 65535), H.subsetMask(H.bits(state[0] & 255), state[1] & ((1 << H.count(state[0] & 255)) - 1)), 0, false);",
+    ];
+    const random = createRandom(7);
+    for (let index = 0; index < 200; index++) {
+      const state = [random(1 << 24), random(4096), random(16)];
+      for (const source of sources) {
+        expect(runRule(source, state), source).toEqual(runCode(source, state));
+      }
+    }
+  });
+
+  it("fails as the helpers do when a packed item doesn't fit", () => {
+    const failures: [string, number[]][] = [
+      ["emit(H.packSet(state[0], state[1], state[2], 5, 3, 7), 0, 0, false);", [0, 5, 1]],
+      ["emit(H.packSet(state[0], state[1], state[2], 5, 3, 7), 0, 0, false);", [0, -1, 1]],
+      ["emit(H.packSet(state[0], state[1], state[2], 5, 3, 7), 0, 0, false);", [0, 4, 8]],
+      ["emit(H.packSet(state[0], state[1], state[2], 5, 3, 7), 0, 0, false);", [0, 4, -1]],
+      ["emit(H.packSetBool(state[0], state[1], true, 4), 0, 0, false);", [0, 4, 0]],
+    ];
+    const getFailure = (run: typeof runCode, source: string, state: number[]) => {
+      try {
+        return run(source, state);
+      } catch (error) {
+        return error;
+      }
+    };
+    for (const failure of failures) {
+      const expected = getFailure(runCode, failure[0], failure[1]);
+      expect(Array.isArray(expected)).toBe(false);
+      expect(getFailure(runRule, failure[0], failure[1])).toBe(expected);
+    }
+  });
+
+  it("reads the items of an array", () => {
+    const word = { kind: "word" as const };
+    const program = compileRule(
+      "const v = state[0]; for (let i = 0; i < v.length; i++) emit(v[i] ?? H.deopt(), false); emit(v[3] ?? H.deopt(), false);",
+      {
+        constants: { H: HELPERS },
+        states: ["state"],
+        shapes: [{ kind: "array", item: word, fields: [] }],
+      },
+    );
+    const found: number[] = [];
+    const emitted = new Int32Array(1);
+    const runner = createRuleRunner(program, emitted, () => found.push(emitted[0]));
+    runner.references[0] = [5, 6, 7, 8];
+    runner.run();
+    expect(found).toEqual([5, 6, 7, 8, 8]);
+    runner.references[0] = [5, 6, 7];
+    expect(() => runner.run()).toThrow();
+  });
+
+  it("computes the same arrays as the generated code", () => {
+    const list = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const lists = { kind: "array" as const, item: list, fields: [] };
+    const sources = [
+      "const v = state[0]; const n = H.setAt(v, 1, 9); emit([n, state[1]], n === v);",
+      "const n = H.append(state[0], 7); emit([H.tail(n), state[1]], false);",
+      "const n = state[0].slice(); n[0] = 4; n.push(3); emit([n, state[1]], false);",
+      "const n = ([[4, state[0][0], 5]]).concat(state[1]); emit([state[0], n], n === state[1]);",
+      "const n = ((r) => { for (let i = 1; i <= r.length; i++) r[i - 1] = i * 2; return r; })(new Array((state[0]).length)); emit([n, state[1]], false);",
+      "for (let a = H.bits(H.range(1, 3)), p = H.odometer(a, 1, 2), q; p !== undefined && ((q = H.pick(a, p)), true); p = H.advance(p, a.length)) emit([q, state[1]], false);",
+      "if (state[1].every((e) => e.length > 1)) emit([state[0], state[1]], true); if (state[1].some((e) => e[0] === 5)) emit([[1], state[1]], false);",
+      "const r = []; for (let i = 0; i < state[1].length; i++) { if (state[1][i][0] > 2) r.push(state[1][i]); } emit([state[0], r], false);",
+      "const n = state[0][0] > 2 ? state[0] : H.tail(state[0]); emit([n, state[1]], H.sameScalars(n, state[0]));",
+      "const S0 = []; const n = H.tail(state[0]); S0[0] = n; S0[1] = state[1]; emit(S0, false);",
+    ];
+    const sameSources = [
+      "emit([[H.same(state[0], state[1]) ? 1 : 0, H.same(state[1], state[1].slice()) ? 1 : 0], state[1]], H.same(state[1], state[1].concat([[1]])));",
+      "const n = state[1].slice(); n[0] = [state[0][0], state[0][1]]; const m = state[1].slice(); m[0] = state[0]; if (!H.same(n, m)) emit([n[0], m], H.same(n[0], state[0]));",
+    ];
+    const helperSources = [
+      "const m = [state[0][0] | 5, state[0].concat([4, 6])]; emit([[H.lookupMask(m, 0), H.lookupMask(m, 2), H.findMaskKey(m[0], 2), H.findMaskKey(m[0], 31), H.findMaskKey(m[0], -1)], state[1]], false);",
+      "const m = [state[0][0] & 1 | 2, state[0]]; emit([[H.lookupMask(m, 1), state[0].includes(8) ? 1 : 0, state[1].includes(state[1][0]) ? 1 : 0], state[1]], false);",
+      "const m = H.combineMasks([state[0][0] | 4, state[0].concat([9, 8, 7])], [5, [state[0][1], 6]]); emit([[m[0], m[1].length].concat(m[1]), state[1]], false);",
+      "const m = H.fromSequenceMask(state[0]); emit([[m[0], m[1][0]], state[1]], m[1] === state[0]);",
+      "const a = state[1]; for (let s = 0; s < (1 << H.selectionCount(a)); s++) emit([state[0], H.subsetOf(a, s)], false);",
+      "const T = [3, 1, 2]; let x = 0; for (let i = 0; i < 3; i++) { const y = T[i]; const n = state[0][0] + i; const f = (v) => { x = x + (v ?? H.deopt()); return x; }; f(n); const z = T[i] ?? H.deopt(); x = x * 2 + z + y; } emit([[x], state[1]], false);",
+    ];
+    const mixedSources = [
+      "let i = 0; const n = []; n.push(H.add(i++, 0)); n.push(H.count(i++)); emit([n, state[1]], i === 2);",
+      "const pick = (x) => { if (x === 1) return 4294967297; return x; }; const n = pick(state[0][0]); emit([[n < 4294967296 ? 1 : 2, n === 4294967297 ? 3 : 4], state[1]], n >= 4294967296);",
+      "const t = [state[0], 5, true]; let c = 0; for (let i = 0; i < 3; i++) if (t[i] === state[0]) c = c + 1; emit([[c, t[0].length], state[1]], false);",
+      "const pick = (x) => { if (x > 2) return state[0]; return x; }; const n = pick(state[0][0]); emit([[n === state[0] ? 1 : 0], state[1]], false);",
+      "let c = 0; for (let i = 0; i < state[0].length; i++) c += (state[0][i] === 8); emit([[c, (state[0][0] > 2) + 1], state[1]], false);",
+      "const pick = (x) => { if (x === 1) return 4294967299; return x; }; let n = pick(state[0][0]); if (n >= 4294967296) { n -= 4294967296; n *= 3; } emit([[n], state[1]], false);",
+      "let c = 0, d = 1; for (let i = 0; i < state[0].length; i === c ? (c++, d = d + i) : (d = d * 2), i++) { d = d + 1; } emit([[c, d], state[1]], false);",
+      "const n = state[0].map((x) => x * 2); emit([n, state[1].map((e) => [e.length, 1])], false);",
+      "const n = state[0].filter((x) => x !== 2); emit([n, state[1].filter((e) => e.length > 1)], false);",
+      "const n = state[0].reduce((sum, x) => sum + x, 5); emit([[n], state[1]], n > 9);",
+      "const t = [1, state[0]]; const u = H.setAt(t, 1, [state[0]]); emit([[u[1].length, u[1][0].length], state[1]], u === t);",
+      "const n = state[1].flat(); emit([n, state[1].slice()], false);",
+      "let x = 1; if (state[0].length > 2) x = state[0]; emit([[x === 1 ? 7 : x[1]], state[1]], false);",
+    ];
+    const labeledSources = [
+      "const r = []; for (let m = state[0][0] * 5 | -2147483648, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (q === 2) continue; if (q > 30) break; r.push(q); } emit([r, state[1]], false);",
+      "const r = []; for (let m = state[0][0] * 5, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) r.push(m + q); emit([r, state[1]], false);",
+      "let x = 0, y = 0; for (let i = 0; i < state[0].length; i++) { y = x; x = state[0][i]; y = x + (x = x * 2) + y; } emit([[x, y], state[1]], false);",
+      "const m = state[1].slice(); const k = [[1, 2], [3]].concat([state[0]]); m[0] = k[0]; const n = m.slice(); n[0] = [k[1][0], 4]; emit([[m[0][0], n[0][1]], n], false);",
+      "const f = (n) => { const s = n > 0 ? f(n - 1) : [[n], state[0]]; const c = s[0].concat([n]); return [c, s[1]]; }; const r = f(3); emit([r[0].concat(r[1]), state[1]], false);",
+      "let f; const ff = () => ((n) => n === 0 ? 1 : n * (f ??= ff())(n - 1)); emit([[(f ??= ff())(state[0].length), (f ??= ff())(5)], state[1]], (f ??= ff())(3) === 6);",
+      "const fib = (n) => { if (n < 2) return n; const a = fib(n - 1); return a + fib(n - 2) + state[0].length; }; emit([[fib(9), fib(state[0].length)], state[1]], false);",
+      "const f = (items, n) => n === 0 ? items : f(items.concat([n * state[0][0]]), n - 1); const r = f([], 4); emit([f(state[0], 3).concat(r), state[1]], false);",
+      "const f = (n) => n === 0 ? 0 : f(n - 1) === 0 ? [n] : f(n - 1); const r = f(3); emit([[r[0], r.length], state[1]], false);",
+      "const gcd = (a, b) => b === 0 ? a : gcd(b, H.modulo(a, b)); const even = (n) => n === 0 ? true : !even(n - 1); emit([[gcd(48, state[0][0] * 6)], state[1]], even(7));",
+      "let total = 0; const walk = (n) => { total += n; for (let i = 0; i < n; i++) walk(i); return total; }; emit([[walk(4), total], state[1]], false);",
+      "let k; const kf = () => state[0].concat([7]); const r = []; for (let i = 0; i < 2; i++) { let l; const lf = () => (k ??= kf()).length + i; if (state[0][0] > 1) { for (let q = 0; q < 2; q++) if ((l ??= lf()) > 2) r.push((l ??= lf()) * q); } r.push((l ??= lf()) - (k ??= kf())[i]); } emit([r, state[1]], false);",
+      "let k; const kf = () => state[0].length > 2; const r = []; for (let i = 0; i < 3; i++) if ((k ??= kf()) && i > 0) r.push(i); emit([r.concat([(k ??= kf()) ? 1 : 0]), state[1]], (k ??= kf()));",
+      "let k; const kf = () => state[0].length > 2 ? state[0] : 4; const r = []; for (let i = 0; i < 3; i++) r.push((k ??= kf()) === 4 ? 1 : (k ??= kf())[i]); emit([r, state[1]], false);",
+      "const t = [1, state[0], true]; const u = H.tail(t); const w = H.subSeq(t, 2, 3); emit([[u[0].length, w[0][0], u.length], state[1]], u[1]);",
+      "const t = [1, true, false]; const u = H.subSeq(t, 2, state[0].length > 2 ? 3 : 2); emit([[u.length], state[1]], u[0] === true);",
+      "const found = (() => { const emit = (t) => { return (t[0] ?? H.deopt()) > 2 && t[1] === 1; }; enabled: { { for (let i = 0; i < state[0].length; i++) { const n = state[0][i]; if (emit([n, state[1].length, undefined])) break enabled; } } return false; } return true; })(); emit([[found ? 1 : 0], state[1]], found);",
+      "let x = 0; outer: { if (state[0].length > 2) { x = 4; break outer; } x = 9; } emit([[x], state[1]], false);",
+      "let x = 0; outer: { for (let i = 0; i < state[0].length; i++) { for (let k = 0; k < 9; k++) { if (k === 2) break; if (state[0][i] === 8) break outer; x += k + 1; } } x = 100; } emit([[x], state[1]], false);",
+    ];
+    const searchSources = [
+      "const f = state[0].concat(state[0]); const find = (s, x) => { for (let m = s, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (f[q + 1] === x) return q; } return 99; }; const s = state[0][0], x = state[0][1]; emit([[find(s | 2, x), find(s, x + 1), find(s | 5, 3), find(s & 4, x), find(s | 6, s)], state[1]], false);",
+      "const f = state[0].concat(state[0]); const find = (s, x) => { for (let m = s, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (f[q] !== x) return q; } return 99; }; const s = state[0][0], x = state[0][1]; emit([[find(s | 2, x), find(s, x + 1), find(s | 5, 3), find(s & 4, x), find(s | 6, s)], state[1]], false);",
+      "const f = state[0].concat(state[0]); const find = (s, x) => { for (let m = s, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (f[q] === x) return q; } return 99; }; const s = state[0][0], x = state[0][1]; emit([[find(s | 2, x), find(s, x + 1), find(s | 5, 3), find(s & 4, x), find(s | 6, s)], state[1]], false);",
+    ];
+    const listSources = [
+      "const r = [], x = state[0][0]; for (let i = 0; i < state[1].length; i++) { const e = state[1][i]; if (e[0] === x) r.push(e); } emit([[r.length], r], false);",
+      "const r = []; for (let i = 0; i < state[1].length; i++) { const e = state[1][i]; if (e[0] !== 5) continue; r.push(e); r.push([i]); } emit([state[0], r], false);",
+      "const all = state[1].concat(state[1]), x = state[0][1]; let c = 0; for (let i = 0; i < all.length; i++) { const e = all[i]; if (e[0] === x) c = c * 4 + i + 1; } emit([[c, all.length], state[1]], false);",
+    ];
+    const movedSources = [
+      "const x = state[0][1]; if (x === 2) emit([[x, x], [[x]]], x === 2); const y = state[1][0][0]; if (y !== 5) { const r = []; r.push(y); r.push(y); emit([r, state[1]], false); } emit([[state[0][1]], state[1]], state[0][1] === 8);",
+      "let c = 0; for (let i = 1; i < state[0].length; i++) { if (state[0][i - 1] === state[0][i]) c = c + 1; if (state[0][i - 1] !== 3) c = c + 4; } emit([[c], state[1]], false);",
+      "let c = 0; for (let i = 0; i < state[0].length; i++) { const x = state[0][i]; if (x === 2) c = c + x; if (3 !== x) c = c * 2; const y = i + 1; c = c + state[0][y - 1] + y; } emit([[c], state[1]], false);",
+      "const f = (n) => { let c = n, d = 0; for (let i = 0; i < n; i++) { const k = c * 2 + i; d = d + f(i); c = k - d; } return c + d; }; emit([[f(5), f(state[0].length)], state[1]], false);",
+      "const f = (n, a) => { let k = [n]; for (let i = 0; i < n; i++) { const e = a.slice(); e.push(i); k = k.concat(f(n - 1, e)); k.push(e.length); } return k.concat(a); }; emit([f(3, state[0]), state[1]], false);",
+      "const f = (n) => { const m = n * 3; const g = (x) => { if (x === 0) return m; return g(x - 1) + f(n - 1) + m + x; }; if (n < 1) return 1; return g(2) + m; }; emit([[f(3)], state[1]], false);",
+      "let odd = 0; const f = (n) => { if (n === 0) return 1; const r = n * 5; return g(n - 1) + r; }; const g = (n) => { if (n === 0) return 2; const s = n * 7; return f(n - 1) * 2 + s; }; emit([[f(6), g(state[0].length)], state[1]], odd === 1);",
+      "let s = 0; for (let j = 0; j < 3; j++) { const f = (n) => { if (n < 1) return j; const a = n + j, b = f(n - 1), c = a * b; return c + f(n - 2) + a; }; s = s * 3 + f(state[0].length); } emit([[s], state[1]], false);",
+      "let a = state[1][0], b = a; for (let i = 0; i < state[1].length; i++) { b = a; a = state[1][i]; } emit([a, [a, b]], a === b);",
+      "const first = (x) => { let y = x; y = state[0]; return [x, y]; }; const p = first(state[1][0]); emit([p[0], [p[1], p[0]]], false);",
+      "let r = []; for (let i = 0; i < state[1].length; i++) { const e = state[1][i]; let f = e; if (e.length > 1) f = state[0]; r.push(f); r.push(e); } emit([state[0], r], false);",
+      "let r = state[0]; for (let i = 0; i < state[1].length; i++) { const e = state[1][i], k = r; r = e.slice(); r.push(k.length); } emit([r, state[1]], false);",
+      "let c = 0; const n = state[0].slice(); for (let i = 0; i < n.length; i++) { if (n[i] === 8 && n.length < 7) { n.push(9); continue; } c = c + i; } emit([[c, n.length], state[1]], false);",
+      "let c = 0; for (let i = 0, k = state[0].length; i < k; i += 2) { if (state[0][i] === 1) continue; c = c * 3 + i; } emit([[c], state[1]], false);",
+      "let c = 0; for (let i = 0; i < state[0].length; i++) for (let j = 0; j < i; j++) { if (state[0][j] === 2) break; c = c * 2 + j + 1; } emit([[c], state[1]], false);",
+      "let i = 0; for (; i < state[1].length; i++) if (state[1][i].length === 1) break; emit([[i, state[1].length], state[1]], false);",
+    ];
+    sources.push(
+      ...sameSources,
+      ...helperSources,
+      ...mixedSources,
+      ...labeledSources,
+      ...movedSources,
+      ...searchSources,
+      ...listSources,
+    );
+    const states: Plain[][] = [
+      [[1, 2, 3], [[5, 6]]],
+      [
+        [3, 2],
+        [[1, 2, 3], [5]],
+      ],
+      [
+        [8, 8, 8, 8],
+        [
+          [3, 4],
+          [2, 1],
+          [9, 9],
+        ],
+      ],
+    ];
+    const steps = sources.map((source) => source.replace(/^const S0 = \[\]; /u, ""));
+    for (const [index, source] of sources.entries()) {
+      for (const state of states) {
+        const found: unknown[] = [];
+        const program = compileRule(steps[index], {
+          constants: { H: HELPERS },
+          states: ["state"],
+          shapes: [list, lists],
+          isStateEmitted: true,
+        });
+        const isSearch = program.code.some(
+          (operation, offset) =>
+            offset % OP_STRIDE === 0 &&
+            (operation === Operation.FindEqualItem ||
+              operation === Operation.FindOtherItem ||
+              operation === Operation.FindRecord),
+        );
+        if (searchSources.includes(source) || listSources.includes(source)) {
+          expect(isSearch, source).toBe(true);
+        }
+        const runner = createRuleRunner(
+          program,
+          new Int32Array(0),
+          () => {},
+          (next, isUnchanged) => found.push(structuredClone([next, isUnchanged])),
+        );
+        for (const [position, value] of state.entries()) {
+          if (Array.isArray(value)) runner.references[position] = value;
+        }
+        runner.run();
+        const expected: unknown[] = [];
+        // eslint-disable-next-line no-new-func
+        const run = new Function("H", "state", "emit", source);
+        run(HELPERS, state, (next: Plain[], isUnchanged: boolean) =>
+          expected.push(structuredClone([next, isUnchanged])),
+        );
+        expect(found, source).toEqual(expected);
+      }
+    }
+  });
+
+  it("refuses code that it can't run", () => {
+    const scope = { constants: {}, states: ["state"], shapes: [{ kind: "word" as const }] };
+    expect(() => compileRule("emit(state[0].slice(), false);", scope)).toThrow(UnsupportedRule);
+    expect(() => compileRule("emit(unknown, false);", scope)).toThrow(UnsupportedRule);
+    expect(() => compileRule("emit((state[0] & 1) ?? 0, false);", scope)).toThrow(UnsupportedRule);
+    const missing =
+      "let x = 0, y = 0; for (let i = 0; i < state[0]; i++) { y = x; x = T[i]; } emit([y ?? H.deopt()], false);";
+    const constants = { H: HELPERS, T: new Int32Array(1) };
+    const steps = { ...scope, constants, isStateEmitted: true };
+    expect(() => compileRule(missing, steps)).toThrow(UnsupportedRule);
+  });
+
+  it("reads the level of each run without calling a function", () => {
+    const level = { value: 1 };
+    const program = compileRule(
+      "return ((state[0] | 0) <= J.value) && ((((state[0] | 0) + 2) > J.value) || (J.value === 9));",
+      {
+        constants: { H: HELPERS, J: new RuleLevel(level) },
+        states: ["state"],
+        shapes: [{ kind: "word" }],
+      },
+    );
+    expect(program.calls).toHaveLength(0);
+    expect(program.readStates).toBe(1);
+    const runner = createRuleRunner(program, new Int32Array(0), () => {});
+    for (let word = 0; word < 12; word++) {
+      for (let depth = 1; depth < 12; depth++) {
+        runner.registers[0] = word;
+        level.value = depth;
+        const isHeld = word <= depth && (word + 2 > depth || depth === 9);
+        expect(runner.run() !== 0).toBe(isHeld);
+      }
+    }
+  });
+});

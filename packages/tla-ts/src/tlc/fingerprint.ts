@@ -1,3 +1,5 @@
+import { FCN_RCD_VALUE, INT_VALUE, SET_ENUM_VALUE } from "./value-tags";
+import { withRule } from "../rule-markers";
 import type { CanonicalPage } from "../values";
 import {
   convertAndCacheSet,
@@ -240,7 +242,7 @@ let cachedIntNumFpShape = 0;
 let cachedDataDescFpShape = 0;
 let cachedBindingFpShape = 0;
 let cachedNoneFpShape = 0;
-const POLYNOMIAL_BYTE = 0x80;
+export const POLYNOMIAL_BYTE = 0x80;
 let high = 0;
 let low = 0;
 let activePolynomialIndex = -1;
@@ -806,10 +808,7 @@ const extendInt = (word: number) => {
 };
 
 const BOOL_VALUE = 0;
-const INT_VALUE = 1;
 const STRING_VALUE = 3;
-const SET_ENUM_VALUE = 5;
-const FCN_RCD_VALUE = 9;
 const MODEL_VALUE = 21;
 
 const extendStringScalar = (value: string) => {
@@ -1149,12 +1148,22 @@ export const combineExtensions = (
 };
 
 const getByteCode = (byte: string) =>
-  `m = (${byte} ^ l) & 255; l = ((l >>> 8) | (h << 24)) ^ L0[m]; h = (h >>> 8) ^ H0[m];`;
+  withRule(
+    `F.byte(${byte});`,
+    `m = (${byte} ^ l) & 255; l = ((l >>> 8) | (h << 24)) ^ S[m]; h = (h >>> 8) ^ S[1024 | m];`,
+  );
 const getWordCode = (word: string) =>
-  `m = l ^ ${word}; l = h ^ L3[m & 255] ^ L2[(m >>> 8) & 255] ^ L1[(m >>> 16) & 255] ^ L0[m >>> 24]; h = H3[m & 255] ^ H2[(m >>> 8) & 255] ^ H1[(m >>> 16) & 255] ^ H0[m >>> 24];`;
+  withRule(
+    `F.word(${word});`,
+    `m = l ^ ${word}; l = h ^ S[768 | (m & 255)] ^ S[512 | ((m >>> 8) & 255)] ^ S[256 | ((m >>> 16) & 255)] ^ S[m >>> 24]; h = S[1792 | (m & 255)] ^ S[1536 | ((m >>> 8) & 255)] ^ S[1280 | ((m >>> 16) & 255)] ^ S[1024 | (m >>> 24)];`,
+  );
 
-const getZeroRunCode = (table: string) =>
-  `m = l; g = h; l = ${table}[m & 255] ^ ${table}[256 | ((m >>> 8) & 255)] ^ ${table}[512 | ((m >>> 16) & 255)] ^ ${table}[768 | (m >>> 24)] ^ ${table}[1024 | (g & 255)] ^ ${table}[1280 | ((g >>> 8) & 255)] ^ ${table}[1536 | ((g >>> 16) & 255)] ^ ${table}[1792 | (g >>> 24)]; h = ${table}[2048 | (m & 255)] ^ ${table}[2304 | ((m >>> 8) & 255)] ^ ${table}[2560 | ((m >>> 16) & 255)] ^ ${table}[2816 | (m >>> 24)] ^ ${table}[3072 | (g & 255)] ^ ${table}[3328 | ((g >>> 8) & 255)] ^ ${table}[3584 | ((g >>> 16) & 255)] ^ ${table}[3840 | (g >>> 24)];`;
+const getZeroRunCode = (read: (index: string) => string) =>
+  `m = l; g = h; l = ${read("0 | (m & 255)")} ^ ${read("256 | ((m >>> 8) & 255)")} ^ ${read("512 | ((m >>> 16) & 255)")} ^ ${read("768 | (m >>> 24)")} ^ ${read("1024 | (g & 255)")} ^ ${read("1280 | ((g >>> 8) & 255)")} ^ ${read("1536 | ((g >>> 16) & 255)")} ^ ${read("1792 | (g >>> 24)")}; h = ${read("2048 | (m & 255)")} ^ ${read("2304 | ((m >>> 8) & 255)")} ^ ${read("2560 | ((m >>> 16) & 255)")} ^ ${read("2816 | (m >>> 24)")} ^ ${read("3072 | (g & 255)")} ^ ${read("3328 | ((g >>> 8) & 255)")} ^ ${read("3584 | ((g >>> 16) & 255)")} ^ ${read("3840 | (g >>> 24)")};`;
+const SHARED_RUN_CODE = withRule(
+  "F.run(z);",
+  getZeroRunCode((index) => `Z[z | ${index}]`),
+);
 const getZeroBytesCode = (length: string) =>
   `{ let r = ${length}; if (r === 5) { ${getFixedZeroBytesCode(5)} } else { for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } } }`;
 
@@ -1166,6 +1175,16 @@ const getFixedZeroBytesCode = (length: number) => {
   return parts.join(" ");
 };
 
+const TABLE_ENTRY = /^(\w+)\[(.+) \+ 1\]$/u;
+
+const withScalarRule = (scalarHigh: string, scalarLow: string, zeros: string) => {
+  const code = `${zeros} h ^= ${scalarHigh}; l ^= ${scalarLow};`;
+  const entry = TABLE_ENTRY.exec(scalarHigh);
+  return entry !== null && scalarLow === `${entry[1]}[${entry[2]} + 2]`
+    ? withRule(`F.scalar(${entry[1]}, ${entry[2]});`, code)
+    : code;
+};
+
 export const FINGERPRINT_CODE = {
   integer: (value: string) => `${getByteCode(String(INT_VALUE))} ${getWordCode(value)}`,
   boolean: (value: string) =>
@@ -1173,17 +1192,27 @@ export const FINGERPRINT_CODE = {
   set: (length: string) => `${getByteCode(String(SET_ENUM_VALUE))} ${getWordCode(length)}`,
   function: (length: string) => `${getByteCode(String(FCN_RCD_VALUE))} ${getWordCode(length)}`,
   scalar: (length: string, scalarHigh: string, scalarLow: string) =>
-    `${getZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    withScalarRule(scalarHigh, scalarLow, getZeroBytesCode(length)),
   scalarFixed: (length: number, scalarHigh: string, scalarLow: string) =>
-    `${getFixedZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
-  scalarRun: (table: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = ${table}; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    withScalarRule(scalarHigh, scalarLow, getFixedZeroBytesCode(length)),
+  scalarRun: (start: string, scalarHigh: string, scalarLow: string) =>
+    withScalarRule(scalarHigh, scalarLow, `{ const z = ${start}; ${SHARED_RUN_CODE} }`),
   scalarLookupRun: (length: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = Z[${length}]; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    withScalarRule(scalarHigh, scalarLow, `{ const z = Q[${length}]; ${SHARED_RUN_CODE} }`),
   scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = Z[${length}]; if (z !== undefined && z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
-  scalarMaybeRun: (table: string, length: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = ${table}; if (z !== undefined) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    withScalarRule(
+      scalarHigh,
+      scalarLow,
+      `{ const z = Q[${length}]; if (z >= 0) { ${SHARED_RUN_CODE} } else ${getZeroBytesCode(length)} }`,
+    ),
+  scalarMaybeRun: (
+    words: string,
+    start: string,
+    length: string,
+    scalarHigh: string,
+    scalarLow: string,
+  ) =>
+    `{ const z = ${start}; if (z >= 0) { ${getZeroRunCode((index) => `${words}[z | ${index}]`)} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
 };
 
 const fillZeroRunTables = (tables: Int32Array[], firstLength: number, lastLength: number) => {
@@ -1208,16 +1237,21 @@ export const getZeroRunTable = (length: number): Int32Array => {
   return table;
 };
 
-export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => {
+const RUN_TABLE_SIZE = 4096;
+
+export const getZeroRunTables = (runs: ReadonlyMap<number, number>, longest: number) => {
   const empty = new Int32Array(0);
   const tables = Array.from({ length: longest + 1 }, () => empty);
+  const zeroRuns = new Int32Array(runs.size * RUN_TABLE_SIZE);
+  const zeroRunStarts = new Int32Array(longest + 1).fill(-1);
   let lastLength = 0;
-  for (const length of runs) {
-    tables[length] = new Int32Array(4096);
+  for (const [length, start] of runs) {
+    tables[length] = zeroRuns.subarray(start, start + RUN_TABLE_SIZE);
+    zeroRunStarts[length] = start;
     if (length > lastLength) lastLength = length;
   }
   if (lastLength > 0) fillZeroRunTables(tables, 0, lastLength);
-  return tables;
+  return { zeroRuns, zeroRunStarts };
 };
 
 export const getZeroRunTableBatch = (lengths: readonly number[]): Map<number, Int32Array> => {
@@ -1257,18 +1291,25 @@ export const getZeroRunTableBatch = (lengths: readonly number[]): Map<number, In
   return result;
 };
 
-export const getFingerprintTables = () => ({
-  H0: SLICE_HIGH_0,
-  H1: SLICE_HIGH_1,
-  H2: SLICE_HIGH_2,
-  H3: SLICE_HIGH_3,
-  L0: SLICE_LOW_0,
-  L1: SLICE_LOW_1,
-  L2: SLICE_LOW_2,
-  L3: SLICE_LOW_3,
-  initialHigh: SLICE_HIGH_0[POLYNOMIAL_BYTE],
-  initialLow: SLICE_LOW_0[POLYNOMIAL_BYTE],
-});
+export const getFingerprintTables = () => {
+  const slices = new Int32Array(2048);
+  const tables = [
+    SLICE_LOW_0,
+    SLICE_LOW_1,
+    SLICE_LOW_2,
+    SLICE_LOW_3,
+    SLICE_HIGH_0,
+    SLICE_HIGH_1,
+    SLICE_HIGH_2,
+    SLICE_HIGH_3,
+  ];
+  for (let index = 0; index < tables.length; index++) slices.set(tables[index], index * 256);
+  return {
+    slices,
+    initialHigh: SLICE_HIGH_0[POLYNOMIAL_BYTE],
+    initialLow: SLICE_LOW_0[POLYNOMIAL_BYTE],
+  };
+};
 
 export const extendFingerprint = (state: Int32Array, value: Value) => {
   syncFingerprintCache();

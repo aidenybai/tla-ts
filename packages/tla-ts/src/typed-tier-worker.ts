@@ -1,3 +1,4 @@
+import { replaceSearch } from "./rule-search";
 import { createChunkExpander } from "./typed-tier-runtime";
 import type { TypedWorkerData, TypedWorkerMessage } from "./typed-tier-workers";
 
@@ -8,7 +9,7 @@ const serve = (data: TypedWorkerData) => {
   let expander: ReturnType<typeof createChunkExpander> | undefined;
   threads.parentPort?.on("message", (message: TypedWorkerMessage) => {
     if (message.kind === "program") {
-      expander = createChunkExpander(message.program);
+      expander = createChunkExpander(message.program, replaceSearch);
       Atomics.store(data.control, data.position + 1, message.generation);
       return;
     }

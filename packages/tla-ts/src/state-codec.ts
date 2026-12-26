@@ -1,0 +1,535 @@
+import {
+  addPage,
+  ATOM_BASE,
+  DEOPT,
+  hashBoolArray,
+  hashBytes,
+  hashIntArray,
+  hashIntMatrix,
+  mixHash,
+  RESERVED_BYTES,
+  writeVarint,
+  type Arena,
+  type Cursor,
+  type Plain,
+} from "./typed-tier-runtime";
+
+export const INTEGER_ESCAPE = 254;
+export const ATOM_ESCAPE = 255;
+
+export const PlanKind = {
+  Scalar: 0,
+  Boolean: 1,
+  Option: 2,
+  Packed: 3,
+  Mixed: 4,
+  List: 5,
+  Fixed: 6,
+  Tagged: 7,
+  Tuple: 8,
+} as const;
+
+export const HashKind = {
+  Word: 0,
+  Fields: 1,
+  Integers: 2,
+  Booleans: 3,
+  Matrix: 4,
+  Bytes: 5,
+} as const;
+
+/** How the bytes of a value are laid out. */
+export interface StatePlan {
+  kind: number;
+  byteCount: number;
+  isRecursive: boolean;
+  items: StatePlan[];
+  shapes: StatePlan[][];
+}
+
+export interface VariablePlan {
+  plan: StatePlan;
+  hashKind: number;
+}
+
+export interface StateCodec {
+  encode: (state: Plain[], arena: Arena) => void;
+  hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
+  decode: (cursor: Cursor) => Plain[];
+}
+
+export interface CodecPlan {
+  /** For states whose variables are all 32-bit words. */
+  areWordsBooleans: boolean[] | undefined;
+  variables: VariablePlan[];
+  isInPlace: boolean;
+}
+
+const getItems = (value: Plain): Plain[] => {
+  if (typeof value !== "object") throw DEOPT;
+  return value;
+};
+
+const isNumbers = (items: Plain[]): items is number[] =>
+  items.length === 0 || typeof items[0] === "number";
+
+const isBooleans = (items: Plain[]): items is boolean[] =>
+  items.length === 0 || typeof items[0] === "boolean";
+
+const isRows = (items: Plain[]): items is number[][] =>
+  items.length === 0 || (typeof items[0] === "object" && isNumbers(items[0]));
+
+const toWord = (value: Plain): number => {
+  if (typeof value === "number") return value;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  throw DEOPT;
+};
+
+const getWord = (plan: StatePlan, value: Plain) =>
+  plan.kind === PlanKind.Option && typeof value === "number" ? value + 2 : toWord(value);
+
+class StateWriter {
+  arena: Arena;
+  data: Uint8Array;
+  offset: number;
+
+  constructor(arena: Arena) {
+    this.arena = arena;
+    this.data = arena.data;
+    this.offset = arena.size;
+  }
+
+  start(arena: Arena) {
+    this.arena = arena;
+    arena.start = arena.size;
+    if (arena.size + RESERVED_BYTES > arena.data.length) addPage(arena);
+    this.data = arena.data;
+    this.offset = arena.size;
+  }
+
+  reserve(length: number) {
+    if (this.offset + length + RESERVED_BYTES <= this.data.length) return;
+    this.arena.size = this.offset;
+    addPage(this.arena);
+    this.data = this.arena.data;
+    this.offset = this.arena.size;
+  }
+
+  writeNumber(value: number) {
+    if (value >= 0 && value < 128) this.data[this.offset++] = value;
+    else this.offset = writeVarint(this.data, this.offset, value);
+  }
+
+  copy(source: Uint8Array, start: number, end: number) {
+    this.reserve(end - start);
+    const data = this.data;
+    let offset = this.offset;
+    for (let index = start; index < end; index++) data[offset++] = source[index];
+    this.offset = offset;
+  }
+
+  write(plan: StatePlan, value: Plain) {
+    switch (plan.kind) {
+      case 0 satisfies typeof PlanKind.Scalar:
+        this.writeNumber(toWord(value));
+        return;
+      case 1 satisfies typeof PlanKind.Boolean:
+        this.data[this.offset++] = toWord(value);
+        return;
+      case 2 satisfies typeof PlanKind.Option:
+        this.writeNumber(getWord(plan, value));
+        return;
+      case 3 satisfies typeof PlanKind.Packed: {
+        const word = toWord(value);
+        const byteCount = plan.byteCount;
+        for (let index = 0; index < byteCount; index++) {
+          this.data[this.offset++] = word >>> (index << 3);
+        }
+        return;
+      }
+      case 4 satisfies typeof PlanKind.Mixed:
+        this.writeMixed(toWord(value));
+        return;
+      case 5 satisfies typeof PlanKind.List: {
+        const items = getItems(value);
+        const item = plan.items[0];
+        const length = items.length;
+        this.writeNumber(length);
+        for (let index = 0; index < length; index++) {
+          this.reserve(0);
+          this.write(item, items[index]);
+        }
+        return;
+      }
+      case 6 satisfies typeof PlanKind.Fixed: {
+        const items = getItems(value);
+        const plans = plan.items;
+        const length = plans.length;
+        for (let index = 0; index < length; index++) this.write(plans[index], items[index]);
+        return;
+      }
+      case 7 satisfies typeof PlanKind.Tagged: {
+        if (plan.isRecursive) this.reserve(0);
+        const items = getItems(value);
+        const tag = toWord(items[0]);
+        const plans = plan.shapes[tag];
+        const length = plans.length;
+        this.data[this.offset++] = tag;
+        for (let index = 0; index < length; index++) this.write(plans[index], items[index + 1]);
+        return;
+      }
+      case 8 satisfies typeof PlanKind.Tuple: {
+        if (typeof value === "number") {
+          this.data[this.offset++] = 0;
+          this.writeNumber(value);
+          return;
+        }
+        const items = getItems(value);
+        const plans = plan.items;
+        const length = items.length;
+        this.writeNumber(length + 1);
+        for (let index = 0; index < length; index++) this.write(plans[index], items[index]);
+        return;
+      }
+    }
+  }
+
+  writeMixed(value: number) {
+    if (value >= 0 && value < 64) {
+      this.data[this.offset++] = value;
+    } else if (value >= ATOM_BASE && value < ATOM_BASE + 64) {
+      this.data[this.offset++] = value - ATOM_BASE + 64;
+    } else if (value >= ATOM_BASE) {
+      this.data[this.offset++] = ATOM_ESCAPE;
+      this.writeNumber(value - ATOM_BASE);
+    } else {
+      this.data[this.offset++] = INTEGER_ESCAPE;
+      this.writeNumber(value);
+    }
+  }
+
+  finish() {
+    while ((this.offset & 3) !== 0) this.data[this.offset++] = 0;
+    this.arena.size = this.offset;
+  }
+}
+
+class StateReader {
+  data: Uint8Array;
+  offset: number;
+
+  constructor() {
+    this.data = new Uint8Array(0);
+    this.offset = 0;
+  }
+
+  readNumber() {
+    const data = this.data;
+    const first = data[this.offset++];
+    if (first < 128) return first;
+    let zigzag = first & 127;
+    let shift = 7;
+    let byte: number;
+    do {
+      byte = data[this.offset++];
+      zigzag |= (byte & 127) << shift;
+      shift += 7;
+    } while (byte >= 128);
+    return (zigzag >>> 1) ^ -(zigzag & 1);
+  }
+
+  readMixed() {
+    const first = this.data[this.offset++];
+    if (first < 64) return first;
+    if (first < 128) return first + ATOM_BASE - 64;
+    return first === ATOM_ESCAPE ? ATOM_BASE + this.readNumber() : this.readNumber();
+  }
+
+  readItems(plans: StatePlan[], length: number): Plain[] {
+    const items: Plain[] = [];
+    for (let index = 0; index < length; index++) items[index] = this.read(plans[index]);
+    return items;
+  }
+
+  read(plan: StatePlan): Plain {
+    switch (plan.kind) {
+      case 0 satisfies typeof PlanKind.Scalar:
+        return this.readNumber();
+      case 1 satisfies typeof PlanKind.Boolean:
+        return this.data[this.offset++] !== 0;
+      case 2 satisfies typeof PlanKind.Option: {
+        const word = this.readNumber();
+        return word < 2 ? word === 1 : word - 2;
+      }
+      case 3 satisfies typeof PlanKind.Packed: {
+        const byteCount = plan.byteCount;
+        let word = 0;
+        for (let index = 0; index < byteCount; index++) {
+          word |= this.data[this.offset++] << (index << 3);
+        }
+        return word;
+      }
+      case 4 satisfies typeof PlanKind.Mixed:
+        return this.readMixed();
+      case 5 satisfies typeof PlanKind.List: {
+        const length = this.readNumber();
+        const item = plan.items[0];
+        const items: Plain[] = [];
+        if (item.kind === PlanKind.Scalar) {
+          for (let index = 0; index < length; index++) items[index] = this.readNumber();
+        } else {
+          for (let index = 0; index < length; index++) items[index] = this.read(item);
+        }
+        return items;
+      }
+      case 6 satisfies typeof PlanKind.Fixed:
+        return this.readItems(plan.items, plan.items.length);
+      case 7 satisfies typeof PlanKind.Tagged: {
+        const tag = this.data[this.offset++];
+        const plans = plan.shapes[tag];
+        const length = plans.length;
+        const items: Plain[] = [];
+        items[0] = tag;
+        for (let index = 0; index < length; index++) items[index + 1] = this.read(plans[index]);
+        return items;
+      }
+      case 8 satisfies typeof PlanKind.Tuple: {
+        const length = this.readNumber();
+        return length === 0 ? this.readNumber() : this.readItems(plan.items, length - 1);
+      }
+    }
+    throw DEOPT;
+  }
+}
+
+const hashFields = (
+  plans: StatePlan[],
+  value: Plain,
+  firstSeed: number,
+  secondSeed: number,
+  hash: Int32Array,
+) => {
+  const items = getItems(value);
+  const length = plans.length;
+  let first = firstSeed;
+  let second = secondSeed;
+  for (let index = 0; index < length; index++) {
+    const word = getWord(plans[index], items[index]) | 0;
+    const firstWord = Math.imul(word, 0xcc9e2d51);
+    first ^= Math.imul((firstWord << 15) | (firstWord >>> 17), 0x1b873593);
+    first = (Math.imul((first << 13) | (first >>> 19), 5) + 0xe6546b64) | 0;
+    const secondWord = Math.imul(word, 0x85ebca77);
+    second ^= Math.imul((secondWord << 13) | (secondWord >>> 19), 0xc2b2ae3d);
+    second = (Math.imul((second << 17) | (second >>> 15), 9) + 0x27d4eb2f) | 0;
+  }
+  hash[0] = mixHash(first);
+  hash[1] = mixHash(second);
+};
+
+/** Writes, hashes and reads states in the format of the generated code. */
+export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean): StateCodec => {
+  const count = variables.length;
+  const firstSeeds = Int32Array.from(variables, (_variable, index) => mixHash(0x811c9dc5 ^ index));
+  const secondSeeds = Int32Array.from(variables, (_variable, index) => mixHash(0x9747b28c ^ index));
+  const starts = new Int32Array(count + 1);
+  const knownHashes = new Int32Array(2 * count);
+  const knownStates = new Int32Array(count);
+  const part = new Int32Array(2);
+  const reader = new StateReader();
+  const isArenaUsed = variables.some((variable) => variable.hashKind === HashKind.Bytes);
+  let writer: StateWriter | undefined;
+  let source: Uint8Array = new Uint8Array(0);
+  let current: Plain[] = variables.map(() => 0);
+  let stateCount = 0;
+  const getWriter = (arena: Arena) => {
+    writer ??= new StateWriter(arena);
+    writer.start(arena);
+    return writer;
+  };
+  const isCurrent = (index: number, value: Plain) =>
+    stateCount !== 0 && typeof value === "object" && value === current[index];
+  const hashVariable = (index: number, value: Plain, output: StateWriter | undefined) => {
+    const variable = variables[index];
+    const first = firstSeeds[index];
+    const second = secondSeeds[index];
+    switch (variable.hashKind) {
+      case 0 satisfies typeof HashKind.Word: {
+        const word = getWord(variable.plan, value);
+        const firstWord = Math.imul(word ^ first, 0x85ebca6b);
+        const firstMixed = Math.imul(firstWord ^ (firstWord >>> 13), 0xc2b2ae35);
+        const secondWord = Math.imul(word ^ second, 0x27d4eb2d);
+        const secondMixed = Math.imul(secondWord ^ (secondWord >>> 15), 0x165667b1);
+        part[0] = firstMixed ^ (firstMixed >>> 16);
+        part[1] = secondMixed ^ (secondMixed >>> 16);
+        return;
+      }
+      case 1 satisfies typeof HashKind.Fields:
+        hashFields(variable.plan.items, value, first, second, part);
+        return;
+      case 2 satisfies typeof HashKind.Integers: {
+        const items = getItems(value);
+        if (!isNumbers(items)) throw DEOPT;
+        hashIntArray(items, first, second, part);
+        return;
+      }
+      case 3 satisfies typeof HashKind.Booleans: {
+        const items = getItems(value);
+        if (!isBooleans(items)) throw DEOPT;
+        hashBoolArray(items, first, second, part);
+        return;
+      }
+      case 4 satisfies typeof HashKind.Matrix: {
+        const items = getItems(value);
+        if (!isRows(items)) throw DEOPT;
+        hashIntMatrix(items, first, second, part);
+        return;
+      }
+      case 5 satisfies typeof HashKind.Bytes: {
+        if (isCurrent(index, value)) {
+          hashBytes(source, starts[index], starts[index + 1], first, second, part);
+          return;
+        }
+        if (output === undefined) throw DEOPT;
+        const start = output.offset - output.arena.start;
+        output.write(variable.plan, value);
+        hashBytes(output.data, output.arena.start + start, output.offset, first, second, part);
+      }
+    }
+  };
+  return {
+    encode: (state, arena) => {
+      const output = getWriter(arena);
+      for (let index = 0; index < count; index++) {
+        const value = state[index];
+        if (isCurrent(index, value)) output.copy(source, starts[index], starts[index + 1]);
+        else output.write(variables[index].plan, value);
+      }
+      output.finish();
+    },
+    hash: (state, arena, hash) => {
+      const output = isArenaUsed ? getWriter(arena) : undefined;
+      let first = 0;
+      let second = 0;
+      for (let index = 0; index < count; index++) {
+        const value = state[index];
+        if (!isCurrent(index, value)) {
+          hashVariable(index, value, output);
+          first = (first + part[0]) | 0;
+          second = (second + part[1]) | 0;
+          continue;
+        }
+        if (knownStates[index] !== stateCount) {
+          hashVariable(index, value, output);
+          knownHashes[2 * index] = part[0];
+          knownHashes[2 * index + 1] = part[1];
+          knownStates[index] = stateCount;
+        }
+        first = (first + knownHashes[2 * index]) | 0;
+        second = (second + knownHashes[2 * index + 1]) | 0;
+      }
+      if (isArenaUsed) arena.size = arena.start;
+      hash[0] = first;
+      hash[1] = second;
+    },
+    decode: (cursor) => {
+      const state: Plain[] = isInPlace ? current : [];
+      stateCount = (stateCount + 1) | 0;
+      if (stateCount === 0) stateCount = 1;
+      source = cursor.data;
+      reader.data = cursor.data;
+      reader.offset = cursor.position;
+      for (let index = 0; index < count; index++) {
+        starts[index] = reader.offset;
+        state[index] = reader.read(variables[index].plan);
+      }
+      starts[count] = reader.offset;
+      cursor.position = (reader.offset + 3) & ~3;
+      current = state;
+      return state;
+    },
+  };
+};
+
+export const hashStateWords = (state: Int32Array, width: number, hash: Int32Array) => {
+  let low = -2128831035;
+  let high = -1756908916;
+  if (width === 1) {
+    const word = state[0] | 0;
+    low = Math.imul(low ^ word, 0x85ebca6b);
+    low ^= low >>> 16;
+    high = Math.imul(high ^ ((word + 0x9e3779b9) | 0), 0x27d4eb2d);
+    high ^= high >>> 15;
+  } else if (width === 2) {
+    low = Math.imul(low ^ state[0], 0x85ebca6b);
+    high = Math.imul(high ^ state[1], 0x27d4eb2d);
+    low ^= low >>> 16;
+    high ^= high >>> 15;
+  } else {
+    for (let index = 0; index < width; index++) {
+      const word = state[index] | 0;
+      const first = Math.imul(word, 0xcc9e2d51);
+      low ^= Math.imul((first << 15) | (first >>> 17), 0x1b873593);
+      low = (Math.imul((low << 13) | (low >>> 19), 5) + 0xe6546b64) | 0;
+      const second = Math.imul(word, 0x85ebca77);
+      high ^= Math.imul((second << 13) | (second >>> 19), 0xc2b2ae3d);
+      high = (Math.imul((high << 17) | (high >>> 15), 9) + 0x27d4eb2f) | 0;
+    }
+    low = Math.imul(low ^ (low >>> 16), 0x85ebca6b);
+    low = Math.imul(low ^ (low >>> 13), 0xc2b2ae35);
+    low ^= low >>> 16;
+    high = Math.imul(high ^ (high >>> 16), 0x85ebca6b);
+    high = Math.imul(high ^ (high >>> 13), 0xc2b2ae35);
+    high ^= high >>> 16;
+    hash[0] = low;
+    hash[1] = high;
+    return;
+  }
+  low = Math.imul(low ^ high, 0xc2b2ae35);
+  low ^= low >>> 16;
+  high = Math.imul(high ^ low, 0x165667b1);
+  high ^= high >>> 15;
+  hash[0] = low;
+  hash[1] = high;
+};
+
+/** Does the same for states whose variables are all 32-bit words. */
+export const createWordCodec = (areWordsBooleans: boolean[], isInPlace: boolean): StateCodec => {
+  const width = areWordsBooleans.length;
+  const kept: Plain[] = areWordsBooleans.map(() => 0);
+  const input = new Int32Array(width);
+  let data: Uint8Array = new Uint8Array(0);
+  let words: Int32Array = new Int32Array(0);
+  return {
+    encode: (state, arena) => {
+      arena.start = arena.size;
+      if (arena.size + width * 4 > arena.data.length) addPage(arena);
+      const start = arena.size >>> 2;
+      const output = arena.words;
+      for (let index = 0; index < width; index++) output[start + index] = toWord(state[index]);
+      arena.size = (start + width) << 2;
+    },
+    hash: (state, _arena, hash) => {
+      for (let index = 0; index < width; index++) input[index] = toWord(state[index]);
+      hashStateWords(input, width, hash);
+    },
+    decode: (cursor) => {
+      if (cursor.data !== data) {
+        data = cursor.data;
+        words = new Int32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
+      }
+      const start = cursor.position >>> 2;
+      const state: Plain[] = isInPlace ? kept : [];
+      for (let index = 0; index < width; index++) {
+        const word = words[start + index] | 0;
+        state[index] = areWordsBooleans[index] ? word !== 0 : word;
+      }
+      cursor.position = (start + width) << 2;
+      return state;
+    },
+  };
+};
+
+export const createCodec = (plan: CodecPlan): StateCodec =>
+  plan.areWordsBooleans === undefined
+    ? createStateCodec(plan.variables, plan.isInPlace)
+    : createWordCodec(plan.areWordsBooleans, plan.isInPlace);

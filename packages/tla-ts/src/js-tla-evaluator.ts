@@ -10,6 +10,7 @@ import {
 } from "./ast";
 import { generateLoop } from "./codegen";
 import { isNonconstantOperator } from "./dependencies";
+import { createGenerated } from "./generated-code";
 import {
   isStackOverflow,
   TlaAssertionError,
@@ -1338,8 +1339,10 @@ const compileOperator = (registry: Registry, operator: NativeOperator) => {
     });
     const source = `"use strict";
 return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
-    // eslint-disable-next-line no-new-func
-    const factory = new Function("H,X,startup,R", source);
+    const factory = createGenerated<unknown[], NativeFunction>({
+      parameters: "H, X, startup, R",
+      source,
+    });
     const native: NativeFunction = factory(
       HELPERS,
       unit.references,

@@ -1117,6 +1117,64 @@ Next ==
     expect(getActualProbability(result.fingerprintDistance ?? 0n)).toBe(6.6e-10);
   });
 
+  it.each([
+    "tag, counts, flags, isOn, last",
+    "counts, flags, isOn, last, tag",
+    "isOn, last, flags, tag, counts",
+    "last, tag, isOn, counts, flags",
+  ])("fingerprints packed functions as the interpreter does, with variables %s", async (names) => {
+    const model = {
+      source: String.raw`---- MODULE PackedFunctions ----
+EXTENDS Naturals
+VARIABLES ${names}
+Init ==
+  /\ tag \in {"a", "longer"}
+  /\ counts = [key \in 1..4 |-> 0]
+  /\ flags = [key \in {"p", "second", "third", "x4", "x5", "x6", "x7", "x8", "x9"} |-> FALSE]
+  /\ isOn = FALSE
+  /\ last = [key \in 1..2 |-> 0]
+Next ==
+  \/ \E key \in 1..4 : counts[key] < 6 /\ counts' = [counts EXCEPT ![key] = @ + 1]
+      /\ last' = [last EXCEPT ![1 + (key % 2)] = (@ + key) % 5] /\ UNCHANGED <<tag, flags, isOn>>
+  \/ \E key \in {"p", "x9"} : flags' = [flags EXCEPT ![key] = ~@] /\ UNCHANGED <<tag, counts, isOn, last>>
+  \/ isOn' = ~isOn /\ UNCHANGED <<tag, counts, flags, last>>
+====`,
+      config: "INIT Init\nNEXT Next",
+    };
+    const [typed, interpreted] = await Promise.all([
+      check(model),
+      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
+    ]);
+    expect(typed.distinctStates).toBeGreaterThan(1000);
+    expect(typed.distinctStates).toBe(interpreted.distinctStates);
+    expect(typed.fingerprintDistance).toBeDefined();
+    expect(typed.fingerprintDistance).toBe(interpreted.fingerprintDistance);
+  });
+
+  it("checks functions that fill a 32-bit word as the interpreter does", async () => {
+    const model = {
+      source: String.raw`---- MODULE FullWords ----
+EXTENDS Naturals, FiniteSets
+VARIABLES bytes, nibbles
+Init == bytes = [key \in 1..4 |-> 0] /\ nibbles = [key \in 1..8 |-> 15]
+Next ==
+  \/ \E key \in 1..4, step \in {85, 170} : bytes[key] + step < 256
+      /\ bytes' = [bytes EXCEPT ![key] = @ + step] /\ UNCHANGED nibbles
+  \/ \E key \in 1..8 : (\A earlier \in 1..key : nibbles[earlier] = 15 <=> earlier = key)
+      /\ nibbles' = [nibbles EXCEPT ![key] = key] /\ UNCHANGED bytes
+Inv == \/ Cardinality({key \in 1..8 : nibbles[key] = 15}) > 0
+       \/ \E key \in 1..4 : bytes[key] # 255
+====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    };
+    const [typed, interpreted] = await Promise.all([
+      check(model),
+      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
+    ]);
+    expect(typed.violation?.trace.length).toBe(17);
+    expect(typed).toEqual(interpreted);
+  });
+
   it("finds the fingerprint distance TLC reports when it compares symmetric sets of records as packed numbers", async () => {
     const result = await checkFixture("PackedImages", false);
     expect([result.generatedStates, result.distinctStates]).toEqual([133645, 22274]);

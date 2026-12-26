@@ -82,29 +82,27 @@ jobs:
           sparse-checkout: |
             /*
             !/packages/conformance/test/
-      - uses: pnpm/action-setup@v4
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-          cache: "pnpm"
       - id: install
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
       - id: build
         uses: ./.github/actions/build
-      - run: pnpm run publint
-      - run: pnpm pack --out "$RUNNER_TEMP/tla.tgz"
+      - run: bun run publint
+      - run: bun pm pack --filename "$RUNNER_TEMP/tla.tgz"
         working-directory: packages/tla-ts
       - uses: actions/upload-artifact@v4
         with:
           name: tla-package
           path: ${{ runner.temp }}/tla.tgz
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pnpm run typecheck
+        run: bun run typecheck
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm run check
+        run: bun run check
       - if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
-        run: git update-ref refs/remotes/origin/main HEAD^1 && pnpm run lint:changed
+        run: git update-ref refs/remotes/origin/main HEAD^1 && bun run lint:changed
       - name: JS.tla matches its parts
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun packages/tla-ts/scripts/build-ecmascript.ts && git diff --exit-code -- packages/tla-ts/ecmascript
@@ -156,13 +154,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-          cache: "pnpm"
-      - run: pnpm install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       - uses: ./.github/actions/solvers
       - id: dist
         if: contains(matrix.command, 'TLA_TS_TEST_BUILD=runtime ')
@@ -201,25 +197,22 @@ jobs:
       - if: &run-conformance steps.report.outputs.path == ''
         uses: actions/checkout@v4
       - if: *run-conformance
-        uses: pnpm/action-setup@v4
-      - if: *run-conformance
         uses: oven-sh/setup-bun@v2
       - if: *run-conformance
         uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-          cache: "pnpm"
       - if: *run-conformance
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
       - if: *run-conformance
         uses: ./.github/actions/solvers
       - if: *run-conformance
         uses: ./.github/actions/build
         with:
-          conformance: "true"
+          aot: "true"
       - if: *run-conformance
         name: ${{ needs.plan.outputs.conformance-filters == '' && 'Run full conformance' || 'Run filtered conformance' }}
-        run: pnpm --filter @tla-ts/conformance conformance --reuse-workers --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
+        run: bun run --cwd packages/conformance conformance --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
         env:
           CONFORMANCE_FILTERS: ${{ needs.plan.outputs.conformance-filters }}
       - if: always()

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   CONFORMANCE_DIRECTORY,
   findModels,
+  getBenchmarkCommand,
   getMedian,
   getTlcArgs,
   getToolPath,
@@ -22,12 +23,12 @@ interface Timing {
   tlaTs: number;
 }
 
-const CLI_PATH = join(import.meta.dirname, "../dist/cli.js");
 const RESULTS_PATH = join(CONFORMANCE_DIRECTORY, ".results.json");
 
 const jarPath = getToolPath("TLA2TOOLS_JAR", "tla2tools.jar");
-if (!existsSync(CLI_PATH) || !existsSync(RESULTS_PATH)) {
-  console.error("Build the package and run pnpm conformance first");
+const tlaTsCommand = getBenchmarkCommand();
+if (!existsSync(RESULTS_PATH)) {
+  console.error("Run bun run conformance first");
   process.exit(1);
 }
 
@@ -58,10 +59,9 @@ for (const model of models) {
   );
   rmSync(metadataDirectory, { recursive: true, force: true });
   const tlaTs = await time(
-    process.execPath,
+    tlaTsCommand[0],
     [
-      "--max-old-space-size=6144",
-      CLI_PATH,
+      ...tlaTsCommand.slice(1),
       "-fp",
       "0",
       "-seed",

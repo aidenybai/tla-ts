@@ -61,7 +61,7 @@ describe("npm CI plans", () => {
       {
         task: "test",
         command:
-          "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-conformance.test.ts && pnpm --filter @tla-ts/conformance test",
+          "TLA_TS_TEST_BUILD=runtime bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-conformance.test.ts && bun run --cwd packages/conformance test",
       },
     ]);
     expect(plan.get("conformance-shards")).toBe("[]");
@@ -117,7 +117,7 @@ describe("npm CI plans", () => {
       {
         task: "test",
         command:
-          "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts tests/unit/npm-conformance.test.ts && pnpm --filter @tla-ts/conformance test",
+          "TLA_TS_TEST_BUILD=runtime bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts tests/unit/npm-conformance.test.ts && bun run --cwd packages/conformance test",
       },
     ]);
     expect(plan.get("conformance-shards")).toBe("[]");
@@ -128,7 +128,7 @@ describe("npm CI plans", () => {
   it("checks the published source locations when only a bug model changes", () => {
     const plan = getPlan(["packages/website/bug-models/cytoscape-circle-layout-ignores-sort.json"]);
     expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
-      { task: "test", command: "pnpm --filter @tla-ts/conformance test tests/bug-models.test.ts" },
+      { task: "test", command: "bun run --cwd packages/conformance test tests/bug-models.test.ts" },
     ]);
   });
 
@@ -151,7 +151,7 @@ describe("npm CI plans", () => {
       {
         task: "test",
         command:
-          "TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts && pnpm --filter @tla-ts/conformance test tests/bug-models.test.ts",
+          "TLA_TS_TEST_BUILD=none bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/website-properties.test.ts && bun run --cwd packages/conformance test tests/bug-models.test.ts",
       },
     ]);
     expect(plan.get("conformance-shards")).toBe("[]");
@@ -173,7 +173,7 @@ describe("npm CI plans", () => {
       {
         task: "test",
         command:
-          "TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts && pnpm --filter @tla-ts/conformance test tests/bug-models.test.ts",
+          "TLA_TS_TEST_BUILD=none bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/website-properties.test.ts && bun run --cwd packages/conformance test tests/bug-models.test.ts",
       },
     ]);
   });
@@ -223,7 +223,7 @@ describe("npm CI plans", () => {
     ["packages/tla-ts/package.json", "true"],
     ["packages/tla-ts/scripts/js-tla-runtime.ts", "true"],
     ["packages/tla-ts/tests/fixtures/typescript/windows/ok.ts", "true"],
-    ["pnpm-lock.yaml", "true"],
+    ["bun.lock", "true"],
     [".github/workflows/ci.yml", "true"],
     ["packages/tla-ts/tests/unit/check.test.ts", "false"],
     ["packages/conformance/npm-studies.ts", "false"],
@@ -240,7 +240,7 @@ describe("npm CI plans", () => {
     expect(jobs).toContainEqual({
       task: "test corpus 1/1",
       command:
-        "JS_TLA_WORKERS=4 CORPUS_SHARD=0/1 TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/typescript-js-tla-corpus.test.ts tests/unit/js-tla-native.test.ts tests/unit/typescript-js-tla-modules.test.ts tests/unit/js-tla-native-bindings.test.ts tests/unit/js-tla-native-errors.test.ts",
+        "JS_TLA_WORKERS=4 CORPUS_SHARD=0/1 TLA_TS_TEST_BUILD=none bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/typescript-js-tla-corpus.test.ts tests/unit/js-tla-native.test.ts tests/unit/typescript-js-tla-modules.test.ts tests/unit/js-tla-native-bindings.test.ts tests/unit/js-tla-native-errors.test.ts",
     });
   });
 
@@ -253,17 +253,17 @@ describe("npm CI plans", () => {
       {
         task: "test cli 1/2",
         command:
-          "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/typescript-cli.test.ts",
+          "TLA_TS_TEST_BUILD=runtime bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/typescript-cli.test.ts",
       },
       {
         task: "test corpus 1/2",
         command:
-          "JS_TLA_WORKERS=4 CORPUS_SHARD=0/2 TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/typescript-js-tla-corpus.test.ts",
+          "JS_TLA_WORKERS=4 CORPUS_SHARD=0/2 TLA_TS_TEST_BUILD=none bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/typescript-js-tla-corpus.test.ts",
       },
       {
         task: "test corpus 2/2",
         command:
-          "JS_TLA_WORKERS=4 CORPUS_SHARD=1/2 TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/typescript-js-tla-corpus.test.ts",
+          "JS_TLA_WORKERS=4 CORPUS_SHARD=1/2 TLA_TS_TEST_BUILD=none bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/typescript-js-tla-corpus.test.ts",
       },
     ]);
   });
@@ -277,7 +277,7 @@ describe("npm CI plans", () => {
       {
         task: "test",
         command:
-          "TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts",
+          "TLA_TS_TEST_BUILD=none bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts",
       },
     ]);
     expect(plan.get("conformance-shards")).toBe("[]");
@@ -291,7 +291,7 @@ describe("npm CI plans", () => {
       {
         task: "test",
         command:
-          "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts tests/unit/npm-measurements-slow-z3.test.ts",
+          "TLA_TS_TEST_BUILD=runtime bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts tests/unit/npm-measurements-slow-z3.test.ts",
       },
     ]);
   });
@@ -305,10 +305,10 @@ describe("npm CI plans", () => {
       getPlan(["packages/tla-ts/src/typescript/spec/frame.ts"]).get("test-jobs"),
     );
     expect(plan.get("test-jobs")).toContain(
-      "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 --shard=1/2",
+      "TLA_TS_TEST_BUILD=runtime bun run --cwd packages/tla-ts vp test run --maxWorkers=4 --shard=1/2",
     );
     expect(plan.get("test-jobs")).toContain(
-      "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 --shard=2/2",
+      "TLA_TS_TEST_BUILD=runtime bun run --cwd packages/tla-ts vp test run --maxWorkers=4 --shard=2/2",
     );
     expectFullConformance(plan);
     expect(plan.get("tlc-shards")).toBe("[]");

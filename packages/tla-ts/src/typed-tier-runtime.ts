@@ -1,3 +1,7 @@
+import { createGenerated, type GeneratedUnit } from "./generated-code";
+import type { RuleShape } from "./rule-program";
+import type { SpecRules } from "./rule-search";
+import type { HashStep } from "./state-fingerprint";
 import { advancePermutation, countOrbitPermutations, getOrbits } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
@@ -16,6 +20,15 @@ export interface Arena {
   size: number;
   start: number;
 }
+
+const RUN_TABLE_SIZE = 4096;
+
+/** The start of the table for each length of a run of zeros. */
+export type ZeroRuns = Map<number, number>;
+
+export const addZeroRunLength = (runs: ZeroRuns, length: number) => {
+  if (!runs.has(length)) runs.set(length, runs.size * RUN_TABLE_SIZE);
+};
 
 export interface RecPoolData {
   records: Plain[][];
@@ -64,25 +77,20 @@ export interface SpecCode {
   inputs: CodeInputs;
 }
 
-export interface FingerprintTables {
-  H0: Int32Array;
-  H1: Int32Array;
-  H2: Int32Array;
-  H3: Int32Array;
-  L0: Int32Array;
-  L1: Int32Array;
-  L2: Int32Array;
-  L3: Int32Array;
-}
-
 export interface FingerprinterCode {
   source: string;
-  tables: FingerprintTables;
+  slices: Int32Array;
   atoms: Int32Array;
   domains: Int32Array[];
-  zeroRuns: Int32Array[];
+  /** The word, shift, mask and table offset of each term, for the rule engine. */
+  terms: Int32Array[];
+  zeroRuns: Int32Array;
+  zeroRunStarts: Int32Array;
   ranks: Int32Array;
   rankOrder: Int32Array;
+  shapes: RuleShape[];
+  /** How to fingerprint a state without the generated code. */
+  steps: HashStep[] | undefined;
 }
 
 export interface StateTable {
@@ -147,10 +155,15 @@ export interface CompiledSpec {
   represent: (state: Plain[]) => Plain[];
   code: SpecCode;
   workerSource?: string;
+  /** What the rule engine runs in place of the generated code. */
+  rules?: SpecRules;
 }
 
 export interface TypedWorkerProgram {
   code: SpecCode;
+  rules: SpecRules | undefined;
+  /** Whether the pools of records follow in a message of their own. */
+  hasRecords: boolean;
   fingerprinter: FingerprinterCode | undefined;
   isEncoded: boolean;
   isImaged: boolean;
@@ -324,17 +337,18 @@ export class RecPool {
   rankTable3: Int32Array;
   rankFpExt: Int32Array;
   rankFpLen: Int32Array;
-  rankRuns: (Int32Array | undefined)[];
+  rankRuns: Int32Array;
   fast2: Int32Array;
   fast3: Int32Array;
   fpChunkMode: number;
   fpDirty: boolean;
+  tablesVersion: number;
   fullLen: Int32Array;
   fullExt: Int32Array;
-  fullRuns: (Int32Array | undefined)[];
+  fullRuns: Int32Array;
   nibLen: Int32Array;
   nibExt: Int32Array;
-  nibRuns: (Int32Array | undefined)[];
+  nibRuns: Int32Array;
   runLengths: number[];
   runTables: Int32Array[];
   count: number;
@@ -355,17 +369,18 @@ export class RecPool {
     this.rankTable3 = new Int32Array(256);
     this.rankFpExt = new Int32Array(MASK_BITS * 2);
     this.rankFpLen = new Int32Array(MASK_BITS);
-    this.rankRuns = Array.from({ length: MASK_BITS }, () => undefined);
+    this.rankRuns = new Int32Array(MASK_BITS).fill(-1);
     this.fast2 = new Int32Array(128);
     this.fast3 = new Int32Array(1024);
     this.fpChunkMode = 0;
     this.fpDirty = false;
+    this.tablesVersion = 0;
     this.fullLen = new Int32Array(0);
     this.fullExt = new Int32Array(0);
-    this.fullRuns = [];
+    this.fullRuns = new Int32Array(0);
     this.nibLen = new Int32Array(0);
     this.nibExt = new Int32Array(0);
-    this.nibRuns = [];
+    this.nibRuns = new Int32Array(0);
     if (data !== undefined) {
       this.records = data.records;
       this.keys = data.keys;
@@ -410,13 +425,9 @@ export class RecPool {
       this.nibLen = data.nibLen;
       this.nibExt = data.nibExt;
       if (this.fpChunkMode === 1) {
-        this.fullRuns = Array.from({ length: this.fullLen.length }, (_v, idx) =>
-          this.fullLen[idx] >= 8 ? this.#getRunTable(this.fullLen[idx], false) : undefined,
-        );
+        this.fullRuns = this.fullLen.map((length) => this.#getRunStart(length, false));
       } else if (this.fpChunkMode === 2) {
-        this.nibRuns = Array.from({ length: this.nibLen.length }, (_v, idx) =>
-          this.nibLen[idx] >= 8 ? this.#getRunTable(this.nibLen[idx], false) : undefined,
-        );
+        this.nibRuns = this.nibLen.map((length) => this.#getRunStart(length, false));
       }
       this.fpDirty = false;
     } else {
@@ -541,7 +552,7 @@ export class RecPool {
         }
         const fullLen = new Int32Array(size);
         const fullExt = new Int32Array(size * 2);
-        const fullRuns: (Int32Array | undefined)[] = Array.from({ length: size }, () => undefined);
+        const fullRuns = new Int32Array(size).fill(-1);
         const rankTable0 = this.rankTable0;
         const rankTable1 = this.rankTable1;
         for (let raw = 0; raw < size; raw++) {
@@ -563,7 +574,7 @@ export class RecPool {
             fullLen[raw] = ext[0];
             fullExt[raw << 1] = ext[1];
             fullExt[(raw << 1) | 1] = ext[2];
-            fullRuns[raw] = this.#getRunTable(ext[0], false);
+            fullRuns[raw] = this.#getRunStart(ext[0], false);
           }
         }
         this.fullLen = fullLen;
@@ -613,29 +624,35 @@ export class RecPool {
       }
     }
     this.#ensureRunTablesBatch([...distinct]);
-    const nibRuns: (Int32Array | undefined)[] = Array.from({ length: totalSlots }, (_v, idx) =>
-      nibLen[idx] >= 8 ? this.#getRunTable(nibLen[idx], false) : undefined,
-    );
+    const nibRuns = nibLen.map((length) => this.#getRunStart(length, false));
     this.nibLen = nibLen;
     this.nibExt = nibExt;
     this.nibRuns = nibRuns;
     this.fpChunkMode = 2;
   }
 
-  #getRunTable(length: number, allowCreate: boolean): Int32Array | undefined {
-    if (length < 8) return undefined;
-    for (let index = 0; index < this.runLengths.length; index++) {
-      if (this.runLengths[index] === length) return this.runTables[index];
+  getRunWords(): Int32Array {
+    const words = new Int32Array(this.runTables.length * RUN_TABLE_SIZE);
+    for (let index = 0; index < this.runTables.length; index++) {
+      words.set(this.runTables[index], index * RUN_TABLE_SIZE);
     }
-    if (!allowCreate || activeGetZeroRunTable === undefined) return undefined;
-    const table = activeGetZeroRunTable(length);
-    if (table === undefined) return undefined;
-    this.runLengths.push(length);
-    this.runTables.push(table);
-    return table;
+    return words;
   }
 
-  #rebuildRanks(allowCreate: boolean) {
+  #getRunStart(length: number, shouldCreate: boolean): number {
+    if (length < 8) return -1;
+    for (let index = 0; index < this.runLengths.length; index++) {
+      if (this.runLengths[index] === length) return index * RUN_TABLE_SIZE;
+    }
+    if (!shouldCreate || activeGetZeroRunTable === undefined) return -1;
+    const table = activeGetZeroRunTable(length);
+    if (table === undefined) return -1;
+    this.runLengths.push(length);
+    this.runTables.push(table);
+    return (this.runTables.length - 1) * RUN_TABLE_SIZE;
+  }
+
+  #rebuildRanks(shouldCreate: boolean) {
     const count = this.count;
     fillRankByteTable(this.rankTable0, this.ranks, count, 0);
     if (count > 8) fillRankByteTable(this.rankTable1, this.ranks, count, 8);
@@ -648,11 +665,11 @@ export class RecPool {
       this.rankFpLen[rank] = byteLen;
       this.rankFpExt[rank << 1] = this.fpExt[base + 1];
       this.rankFpExt[(rank << 1) | 1] = this.fpExt[base + 2];
-      this.rankRuns[rank] = byteLen > 0 ? this.#getRunTable(byteLen, allowCreate) : undefined;
+      this.rankRuns[rank] = this.#getRunStart(byteLen, shouldCreate);
     }
   }
 
-  ensureFingerprints(readValue: (plain: Plain) => unknown, runs: Set<number>) {
+  ensureFingerprints(readValue: (plain: Plain) => unknown, runs: ZeroRuns) {
     this.readValue = readValue;
     let longest = 0;
     for (let id = 0; id < this.count; id++) {
@@ -663,11 +680,12 @@ export class RecPool {
         this.fpExt[id * 3 + 2] = ext[2];
       }
       const byteLen = this.fpExt[id * 3];
-      runs.add(byteLen);
+      addZeroRunLength(runs, byteLen);
       if (byteLen > longest) longest = byteLen;
     }
     this.#rebuildRanks(true);
     this.fpDirty = true;
+    this.tablesVersion++;
     return longest;
   }
 
@@ -720,6 +738,7 @@ export class RecPool {
     }
     this.#rebuildRanks(true);
     this.fpDirty = true;
+    this.tablesVersion++;
     return id;
   }
 
@@ -1118,8 +1137,8 @@ export const hashBytes = (
   secondSeed: number,
   hash: Int32Array,
 ) => {
-  let first = firstSeed;
-  let second = secondSeed;
+  let first = firstSeed | 0;
+  let second = secondSeed | 0;
   let index = start;
   for (; index + 4 <= end; index += 4) {
     const word =
@@ -1147,11 +1166,11 @@ export const hashIntArray = (
   secondSeed: number,
   hash: Int32Array,
 ) => {
-  let first = firstSeed;
-  let second = secondSeed;
+  let first = firstSeed | 0;
+  let second = secondSeed | 0;
   const length = items.length;
   for (let index = 0; index < length; index++) {
-    const word = items[index];
+    const word = items[index] | 0;
     first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
     second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
   }
@@ -1165,8 +1184,8 @@ export const hashBoolArray = (
   secondSeed: number,
   hash: Int32Array,
 ) => {
-  let first = firstSeed;
-  let second = secondSeed;
+  let first = firstSeed | 0;
+  let second = secondSeed | 0;
   const length = items.length;
   for (let index = 0; index < length; index++) {
     const word = items[index] ? 1 : 0;
@@ -1183,8 +1202,8 @@ export const hashIntMatrix = (
   secondSeed: number,
   hash: Int32Array,
 ) => {
-  let first = firstSeed;
-  let second = secondSeed;
+  let first = firstSeed | 0;
+  let second = secondSeed | 0;
   const count = rows.length;
   for (let rowIndex = 0; rowIndex < count; rowIndex++) {
     const row = rows[rowIndex];
@@ -1192,7 +1211,7 @@ export const hashIntMatrix = (
     first = Math.imul(first ^ (first >>> 15) ^ rowLength, 0x9e3779b1);
     second = Math.imul(second ^ (second >>> 13) ^ rowLength, 0x85ebca77);
     for (let index = 0; index < rowLength; index++) {
-      const word = row[index];
+      const word = row[index] | 0;
       first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
       second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
     }
@@ -1669,29 +1688,24 @@ export const HELPERS = {
   varint: writeVarint,
 };
 
+export const getSpecUnit = (code: SpecCode): GeneratedUnit => ({
+  parameters:
+    "K/*: Plain[]*/, S/*: Map<number, Plain[]>[]*/, B/*: Uint8Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP/*: RecPool[]*/, D/*: Int32Array[]*/, L, A/*: Int32Array[]*/, Q/*: Int32Array[]*/, Z/*: Int32Array*/, M, H/*: typeof HELPERS*/, J/*: { value: number }*/, TX",
+  source: code.source,
+});
+
+export const getFingerprinterUnit = (source: string): GeneratedUnit => ({
+  parameters:
+    "slices/*: Int32Array*/, atoms/*: Int32Array*/, D/*: Int32Array[]*/, X, W/*: Int32Array*/, H/*: typeof HELPERS*/, runs/*: Int32Array*/, runStarts/*: Int32Array*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP/*: RecPool[]*/",
+  source,
+});
+
 export const runSource = <Result = CompiledSpec>(
   code: SpecCode,
   level: { value: number },
   recPools: RecPool[],
 ): Result =>
-  new Function(
-    "K",
-    "S",
-    "B",
-    "R",
-    "RI",
-    "RP",
-    "D",
-    "L",
-    "A",
-    "Q",
-    "Z",
-    "M",
-    "H",
-    "J",
-    "TX",
-    code.source,
-  )(
+  createGenerated<unknown[], Result>(getSpecUnit(code))(
     code.inputs.constants,
     code.inputs.constantSets,
     code.inputs.bitmaps,
@@ -1718,40 +1732,15 @@ export const runFingerprinter = (
   words: Int32Array,
   recPools: RecPool[],
 ): ((state: Plain[]) => void) =>
-  new Function(
-    "H0",
-    "H1",
-    "H2",
-    "H3",
-    "L0",
-    "L1",
-    "L2",
-    "L3",
-    "A",
-    "D",
-    "X",
-    "W",
-    "H",
-    "Z",
-    "R",
-    "RI",
-    "RP",
-    code.source,
-  )(
-    code.tables.H0,
-    code.tables.H1,
-    code.tables.H2,
-    code.tables.H3,
-    code.tables.L0,
-    code.tables.L1,
-    code.tables.L2,
-    code.tables.L3,
+  createGenerated<unknown[], (state: Plain[]) => void>(getFingerprinterUnit(code.source))(
+    code.slices,
     code.atoms,
     code.domains,
     fallbacks,
     words,
     HELPERS,
     code.zeroRuns,
+    code.zeroRunStarts,
     code.ranks,
     code.rankOrder,
     recPools,
@@ -1824,14 +1813,47 @@ const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: num
   bytes.data = grown;
 };
 
-export const createChunkExpander = (worker: TypedWorkerProgram) => {
+/** What a worker runs in place of the generated code. */
+export interface WorkerSearch {
+  compiled: CompiledSpec;
+  fingerprint: ((state: Plain[]) => void) | undefined;
+}
+
+export type ReplaceSearch = (
+  worker: TypedWorkerProgram,
+  compiled: CompiledSpec,
+  words: Int32Array,
+  recPools: RecPool[],
+  level: { value: number },
+) => WorkerSearch;
+
+export const createChunkExpander = (worker: TypedWorkerProgram, replace: ReplaceSearch) => {
+  const recPools: RecPool[] = [];
+  const create = () => createExpand(worker, recPools, replace);
+  let expand = worker.hasRecords && worker.rules !== undefined ? undefined : create();
+  return {
+    expand: (chunk: TypedChunk) => {
+      expand ??= create();
+      return expand(chunk);
+    },
+    loadRecords: (pools: RecPoolData[]) => {
+      for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
+    },
+  };
+};
+
+const createExpand = (
+  worker: TypedWorkerProgram,
+  recPools: RecPool[],
+  replace: ReplaceSearch,
+): ((chunk: TypedChunk) => TypedChunkResult) => {
   if (worker.maximumSetSize !== undefined) activeMaximumSetSize = worker.maximumSetSize;
   const level = { value: 1 };
-  const recPools: RecPool[] = [];
-  const compiled: CompiledSpec = runSource(worker.code, level, recPools);
   const words = new Int32Array(2);
-  const fingerprint =
-    worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words, recPools);
+  const code = worker.fingerprinter;
+  const search = replace(worker, runSource(worker.code, level, recPools), words, recPools, level);
+  const compiled = search.compiled;
+  const fingerprint = search.fingerprint ?? (code && runFingerprinter(code, [], words, recPools));
   const scratch = createArena();
   const hash = new Int32Array(2);
   const records = { data: new Int32Array(new SharedArrayBuffer(0)), size: 0 };
@@ -1997,10 +2019,5 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
       inputBytes: chunk.bytes,
     };
   };
-  return {
-    expand,
-    loadRecords: (pools: RecPoolData[]) => {
-      for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
-    },
-  };
+  return expand;
 };

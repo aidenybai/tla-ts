@@ -205,7 +205,7 @@ for (const [name, group] of Map.groupBy(studies, (study) => study.name)) {
         join(directory, "package.json"),
         '{"private":true,"type":"module"}\n',
       );
-      execFileSync("pnpm", ["add", "--ignore-scripts", ...packages], { cwd: directory });
+      execFileSync("bun", ["add", "--ignore-scripts", ...packages], { cwd: directory });
     }
     const source = join(directory, "package");
     const archive = join(directory, "package.tar");

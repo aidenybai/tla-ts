@@ -1291,10 +1291,12 @@ export const decodeGraph = (
     const cacheKey = JSON.stringify(keys);
     let maker = cachedMakers.get(cacheKey);
     if (maker === undefined) {
-      maker = new Function(
-        "read",
-        `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
-      ) as (read: () => unknown) => object;
+      const template = getTemplate(shape);
+      maker = (read) => {
+        const object: Record<string, unknown> = { ...template };
+        for (let index = 0; index < keys.length; index++) object[keys[index]] = read();
+        return object;
+      };
       cachedMakers.set(cacheKey, maker);
     }
     makers[shape] = maker;
@@ -1307,15 +1309,13 @@ export const decodeGraph = (
     const cacheKey = JSON.stringify(keys);
     let maker = cachedSharedMakers.get(cacheKey);
     if (maker === undefined) {
-      const init = keys
-        .map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: undefined`)
-        .join(", ");
-      const assigns = keys.map((key) => `o[${JSON.stringify(key)}] = read();`).join(" ");
-      maker = new Function(
-        "read",
-        "local",
-        `const o = {${init}}; local.push(o); ${assigns} return o;`,
-      ) as (read: () => unknown, local: unknown[]) => object;
+      const template = getTemplate(shape);
+      maker = (read, local) => {
+        const object: Record<string, unknown> = { ...template };
+        local.push(object);
+        for (let index = 0; index < keys.length; index++) object[keys[index]] = read();
+        return object;
+      };
       cachedSharedMakers.set(cacheKey, maker);
     }
     sharedMakers[shape] = maker;

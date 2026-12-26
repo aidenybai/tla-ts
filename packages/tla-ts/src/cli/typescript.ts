@@ -4,7 +4,6 @@ import { getPresent } from "../get-present";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, join, normalize, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { getHeapStatistics } from "node:v8";
 import {
   EXIT_STATUS,
   MODULE_UNCAUGHT_LOCATION,
@@ -59,6 +58,7 @@ import type { ExportCounts } from "../typescript/spec/frame";
 import type { LimitedInstance } from "../typescript/spec/instances";
 import type { ServiceVariables } from "../typescript/spec/linearize";
 import type { LimitedClasses } from "../typescript/spec/model";
+import { getHeapLimitMb } from "../worker";
 
 interface NodeWarning {
   message: string;
@@ -106,7 +106,8 @@ const hasNodeFlags = () =>
   process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument));
 
 const getMissingRequireText = (text: string) => {
-  if (hasNodeFlags()) return undefined;
+  // Bun has none of the frames this reads, and a compiled binary would check the entry as a program.
+  if (hasNodeFlags() || process.versions.bun !== undefined) return undefined;
   const separator = text.indexOf("\n\n");
   const [position, request, ...requireStack] = (
     separator === -1 ? text : text.slice(0, separator)
@@ -1291,7 +1292,7 @@ const PROGRAM_WORKERS = 4;
 
 export const getProgramWorkers = (compiled: CompiledInput) => {
   const code = compiled.preparedModules.find((prepared) => prepared.name === "ProgramCode");
-  const heaps = Math.floor(totalmem() / getHeapStatistics().heap_size_limit) - 1;
+  const heaps = Math.floor(totalmem() / ((getHeapLimitMb() ?? 0) * 2 ** 20)) - 1;
   return (code?.module.definitions.length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
     ? Math.max(1, Math.min(PROGRAM_WORKERS, availableParallelism(), heaps))
     : 1;

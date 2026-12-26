@@ -1,23 +1,23 @@
 name: Build tla-ts
 description: Reuse the production build when its inputs match.
 inputs:
-  conformance:
-    description: Build only the JavaScript modules for conformance on a cache miss.
+  aot:
+    description: Also build the native executable.
     default: "false"
 runs:
   using: composite
   steps:
     - id: dist
       uses: ./.github/actions/restore-build
-    - if: steps.dist.outputs.cache-hit != 'true' && inputs.conformance == 'true'
-      shell: bash
-      run: NODE_ENV=production pnpm --filter tla exec vp pack --no-dts --format esm
     - id: package
-      if: steps.dist.outputs.cache-hit != 'true' && inputs.conformance != 'true'
+      if: steps.dist.outputs.cache-hit != 'true'
       shell: bash
-      run: pnpm run build
+      run: bun run build
     - if: steps.package.outcome == 'success'
       uses: actions/cache/save@v4
       with:
         path: packages/tla-ts/dist
         key: ${{ steps.dist.outputs.key }}
+    - if: inputs.aot == 'true'
+      shell: bash
+      run: bun packages/tla-ts/scripts/build-aot.ts

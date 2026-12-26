@@ -27,6 +27,8 @@ import {
   FN_WIDE,
   getMaximumListedValues,
   hashPlain,
+  getFingerprinterUnit,
+  getSpecUnit,
   hashState,
   HELPERS,
   holdsInvariants,
@@ -48,6 +50,7 @@ import {
   writeVarint,
   type CodeInputs,
   type CompiledSpec,
+  type FastEmitContext,
   type Cursor,
   type FingerprinterCode,
   type KeyPosition,
@@ -55,7 +58,37 @@ import {
   type Plain,
   type StateTable,
   type TypedChunkResult,
+  addZeroRunLength,
+  type ZeroRuns,
 } from "./typed-tier-runtime";
+import { withRule } from "./rule-markers";
+import { UnsupportedRule } from "./rule-syntax";
+import {
+  createPlanFingerprinter,
+  HashPlanKind,
+  type HashPlan,
+  type HashStep,
+} from "./state-fingerprint";
+import { MIXED, RuleLevel, type RuleOperator, type RuleShape } from "./rule-program";
+import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
+import {
+  ATOM_ESCAPE,
+  HashKind,
+  INTEGER_ESCAPE,
+  PlanKind,
+  type CodecPlan,
+  type StatePlan,
+} from "./state-codec";
+import {
+  areAllUnitsRules,
+  areRulesUsed,
+  attempt,
+  createInterpretedFingerprinter,
+  createRuledSpec,
+  createRuleNext,
+  FINGERPRINT_BODY,
+  type SpecRules,
+} from "./rule-search";
 import {
   getDefinitionLevel,
   isConstantLevel,
@@ -104,6 +137,7 @@ import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
 import {
   combineExtensions,
   extendFingerprint,
+  extendZeros,
   FINGERPRINT_CODE,
   getFingerprintTables,
   getExtension,
@@ -117,6 +151,7 @@ import {
   getZeroRunTable,
   getZeroRunTableBatch,
   getZeroRunTables,
+  POLYNOMIAL_BYTE,
 } from "./tlc/fingerprint";
 import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import {
@@ -426,6 +461,10 @@ const MAXIMUM_TABLE = 1024;
 const MAXIMUM_OPENED_TUPLE = 1024;
 const MINIMUM_ZERO_RUN = 8;
 const MAXIMUM_ZERO_RUN = 256;
+const WORD_BITS = 32;
+const FIXED_TERM_BITS = 8;
+const MAXIMUM_JOINT_VALUES = 4096;
+const MAXIMUM_JOINT_KEYS = 6;
 
 const createVar = (): VarType => ({ kind: "Var", target: undefined });
 
@@ -1113,7 +1152,7 @@ const getFnPack = (type: Type, plains: Plains): FnPack | undefined => {
   }
   if (range.kind === "Int" || range.kind === "Str") {
     if (len > 15) return undefined;
-    const bits = Math.min(8, Math.floor(MASK_BITS / len));
+    const bits = Math.min(8, Math.floor(WORD_BITS / len));
     if (bits < 2) return undefined;
     return { len, bits, mask: (1 << bits) - 1, isBool: false };
   }
@@ -1595,23 +1634,630 @@ const getRecordShapes = (resolved: RecType) =>
     };
   });
 
+const isNumberPlain = (type: Type, plains: Plains) => {
+  const resolved = resolveType(type);
+  return (
+    resolved.kind === "Int" ||
+    resolved.kind === "Str" ||
+    (resolved.kind === "Set" && isMask(resolved, plains)) ||
+    getFnPack(resolved, plains) !== undefined
+  );
+};
+
+const getArrayItems = (resolved: Type): Type[] | undefined => {
+  if (resolved.kind === "Fn") return [resolved.range];
+  if (resolved.kind === "Seq" || resolved.kind === "Set") return [resolved.element];
+  if (resolved.kind === "Tup" && !resolved.isNullable) return resolved.elements;
+  return undefined;
+};
+
+const castPlain = (type: Type, plain: string, plains: Plains) => {
+  if (isNumberPlain(type, plains)) return `(${plain} | 0)`;
+  const resolved = resolveType(type);
+  if (resolved.kind === "Rec" || resolved.kind === "Map") return `${plain}/* as Plain[]*/`;
+  const items = getArrayItems(resolved);
+  if (items === undefined) return plain;
+  const isNumbers = items.every((item) => isNumberPlain(item, plains));
+  return `${plain}/* as ${isNumbers ? "number" : "Plain"}[]*/`;
+};
+
+interface FixedTerm {
+  projection: number;
+  item: string;
+  shift: number;
+  mask: number;
+  extensions: (readonly number[])[];
+}
+
+// Bun reads a typed array faster when the compiled code creates it.
+const FINGERPRINT_TABLES_CODE =
+  "const S = new Int32Array(slices), A = new Int32Array(atoms), Z = new Int32Array(runs), Q = new Int32Array(runStarts); ";
+
+const getRecordTablesCode = (pool: number) =>
+  `let RV${pool} = -1, RM${pool} = 0, RW${pool} = new Int32Array(0), RF${pool} = new Int32Array(0), RL${pool} = new Int32Array(0), RE${pool} = new Int32Array(0); const loadRecords${pool} = () => { const pool = RP[${pool}]; if (pool.fpDirty) pool.ensureChunkTables(); const mode = pool.fpChunkMode; RV${pool} = pool.tablesVersion; RM${pool} = mode; RW${pool} = new Int32Array(pool.getRunWords()); RF${pool} = new Int32Array(mode === 1 ? pool.fullRuns : mode === 2 ? pool.nibRuns : pool.rankRuns); RL${pool} = new Int32Array(mode === 1 ? pool.fullLen : mode === 2 ? pool.nibLen : pool.rankFpLen); RE${pool} = new Int32Array(mode === 1 ? pool.fullExt : mode === 2 ? pool.nibExt : pool.rankFpExt); };`;
+
+const getTermsLength = (terms: readonly FixedTerm[]) =>
+  terms.reduce((total, term) => total + term.extensions[0][0], 0);
+
+const getFixedTermTable = (terms: readonly FixedTerm[], start: readonly number[] = [0, 0]) => {
+  const count = terms.reduce((total, term) => total + term.extensions.length, 0);
+  const table = new Int32Array(count * 2);
+  const offsets: number[] = [];
+  let offset = 0;
+  let rest = getTermsLength(terms);
+  for (let index = 0; index < terms.length; index++) {
+    const extensions = terms[index].extensions;
+    const [startHigh, startLow] = index === 0 ? start : [0, 0];
+    offsets.push(offset);
+    rest -= extensions[0][0];
+    for (const extension of extensions) {
+      const [termHigh, termLow] = extendZeros(extension[1], extension[2], rest);
+      table[offset] = termHigh ^ startHigh;
+      table[offset + 1] = termLow ^ startLow;
+      offset += 2;
+    }
+  }
+  return { table, offsets };
+};
+
+const getExtendedAtoms = (
+  atoms: Int32Array,
+  tables: Pick<ReturnType<typeof getFingerprintTables>, "initialHigh" | "initialLow">,
+) => {
+  const table = new Int32Array((atoms.length / 3) * 2);
+  for (let atom = 0; atom < atoms.length / 3; atom++) {
+    const [startHigh, startLow] = extendZeros(
+      tables.initialHigh,
+      tables.initialLow,
+      atoms[atom * 3],
+    );
+    table[atom * 2] = startHigh ^ atoms[atom * 3 + 1];
+    table[atom * 2 + 1] = startLow ^ atoms[atom * 3 + 2];
+  }
+  return table;
+};
+
+const getPlainOrder = (type: Type, plains: Plains, orders: Map<Type, PlainOrder>): PlainOrder => {
+  const resolved = closeType(type);
+  const known = orders.get(resolved);
+  if (known !== undefined) return known;
+  const getOrder = (inner: Type) => getPlainOrder(inner, plains, orders);
+  const create = (): PlainOrder => {
+    if (resolved.kind === "Str") return { kind: "rank" };
+    if (resolved.kind === "Mix") return { kind: "mixed" };
+    if (resolved.kind === "Opt") return { kind: "option" };
+    if (resolved.kind === "Set") {
+      if (isIntMask(resolved, plains)) return { kind: "mask" };
+      if (isStrMask(resolved, plains)) return { kind: "atomMask" };
+      if (isRecMask(resolved, plains)) {
+        return { kind: "recordMask", pool: plains.recPoolList[getRecPoolIndex(resolved, plains)] };
+      }
+    }
+    const pack = getFnPack(resolved, plains);
+    if (resolved.kind === "Fn" && pack !== undefined) {
+      return { kind: "packed", pack, isRanked: closeType(resolved.range).kind === "Str" };
+    }
+    if (resolved.kind === "Seq" || resolved.kind === "Set" || resolved.kind === "Fn") {
+      return {
+        kind: "list",
+        item: getOrder(resolved.kind === "Fn" ? resolved.range : resolved.element),
+        isLengthFirst: resolved.kind !== "Fn",
+      };
+    }
+    if (resolved.kind === "Tup") {
+      return {
+        kind: "tuple",
+        items: resolved.elements.map(getOrder),
+        isNullable: resolved.isNullable,
+      };
+    }
+    if (resolved.kind === "Map") {
+      return {
+        kind: "map",
+        keys: getOrder(resolved.keys),
+        values: getOrder(resolved.values),
+        isMixedKeyed: isMixedKeyed(resolved),
+      };
+    }
+    if (resolved.kind !== "Rec") return { kind: "number" };
+    const offset = resolved.shapes.length === 1 ? 0 : 1;
+    const names = resolved.shapes.map((shape) =>
+      shape.toSorted((left, right) => compareValues(left, right)),
+    );
+    const shapes = resolved.shapes.map((shape, tag) =>
+      names[tag].map((field) => ({
+        position: offset + shape.indexOf(field),
+        order: getOrder(getFieldType(resolved, field)),
+      })),
+    );
+    return offset === 0
+      ? { kind: "fields", fields: shapes[0] }
+      : {
+          kind: "tagged",
+          shapes,
+          shapeOrder: names.flatMap((left) => names.map((right) => compareShapes(left, right))),
+        };
+  };
+  const link: PlainOrderLink = { kind: "link", order: undefined };
+  orders.set(resolved, link);
+  link.order = create();
+  orders.set(resolved, link.order);
+  return link.order;
+};
+
+const getPlainFunctions = (program: Program): PlainFunctionPlan[] => {
+  const functions: PlainFunctionPlan[] = [];
+  const orders = new Map<Type, PlainOrder>();
+  const add = (type: Type, name: string, helper: string) =>
+    functions.push({ name, helper, order: getPlainOrder(type, program.plains, orders) });
+  for (const [type, name] of program.comparers.names) add(type, name, "compare");
+  for (const name of program.comparers.equalities.values()) {
+    functions.push({ name, helper: "same", order: undefined });
+  }
+  for (const [helper, names] of program.comparers.helpers) {
+    for (const [type, name] of names) {
+      add(type, name, helper);
+      if (helper === "union") add(type, `${name}Add`, "unionAdd");
+    }
+  }
+  return functions;
+};
+
+const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
+  const shapes = new Map<Type, RuleShape>();
+  const getShape = (type: Type): RuleShape => {
+    const resolved = resolveType(type);
+    const known = shapes.get(resolved);
+    if (known !== undefined) return known;
+    if (isNumberPlain(resolved, plains)) return { kind: "word" };
+    if (resolved.kind === "Bool") return { kind: "boolean" };
+    const shape: RuleShape = { kind: "array", item: undefined, fields: [] };
+    shapes.set(resolved, shape);
+    if (resolved.kind === "Seq" || resolved.kind === "Set") {
+      shape.item = getShape(resolved.element);
+    } else if (resolved.kind === "Fn") {
+      shape.item = getShape(resolved.range);
+    } else if (resolved.kind === "Map") {
+      shape.fields = [getShape(resolved.keys), getShape(resolved.values)];
+    } else if (resolved.kind === "Tup" && !resolved.isNullable) {
+      shape.fields = resolved.elements.map(getShape);
+    } else if (resolved.kind === "Rec") {
+      const isTagged = resolved.shapes.length > 1;
+      if (isTagged) shape.fields.push({ kind: "word" });
+      for (const names of resolved.shapes) {
+        for (let index = 0; index < names.length; index++) {
+          const field: RuleShape =
+            names[index] === NULL_FIELD
+              ? { kind: "word" }
+              : getShape(getFieldType(resolved, names[index]));
+          const position = index + (isTagged ? 1 : 0);
+          const other = shape.fields[position];
+          const isSameKind =
+            other === undefined ||
+            other === field ||
+            (other.kind === field.kind && field.kind !== "array");
+          shape.fields[position] = isSameKind ? field : MIXED;
+        }
+      }
+    } else {
+      const mixed = MIXED;
+      shapes.set(resolved, mixed);
+      return mixed;
+    }
+    return shape;
+  };
+  return types.map(getShape);
+};
+
+const getProjectionTerms = (
+  types: Type[],
+  projection: Projection,
+  plains: Plains,
+): FixedTerm[] | undefined => {
+  if (typeof projection !== "number") return undefined;
+  const resolved = resolveType(types[projection]);
+  const plain = `q${projection}`;
+  if (resolved.kind === "Bool") {
+    const extensions = [getExtension(false), getExtension(true)];
+    return [{ projection, item: plain, shift: 0, mask: 1, extensions }];
+  }
+  if (resolved.kind !== "Fn") return undefined;
+  const pack = getFnPack(resolved, plains);
+  const rangeKind = resolveType(resolved.range).kind;
+  if (pack === undefined || pack.len === 0) return undefined;
+  if (rangeKind !== "Int" && rangeKind !== "Bool") return undefined;
+  if (pack.bits > FIXED_TERM_BITS) return undefined;
+  const perTerm = Math.floor(FIXED_TERM_BITS / pack.bits);
+  const terms: FixedTerm[] = [];
+  for (let first = 0; first < pack.len; first += perTerm) {
+    const keys = resolved.domain.slice(first, first + perTerm);
+    const mask = 2 ** (keys.length * pack.bits) - 1;
+    const extensions = Array.from({ length: mask + 1 }, (_value, packed) => {
+      let extension: readonly number[] =
+        first === 0 ? getFunctionHeaderExtension(pack.len) : [0, 0, 0];
+      for (let index = 0; index < keys.length; index++) {
+        const item = (packed >>> (index * pack.bits)) & (2 ** pack.bits - 1);
+        const pair = getPairExtension(keys[index], pack.isBool ? item !== 0 : item);
+        extension = combineExtensions(
+          extension[0],
+          extension[1],
+          extension[2],
+          pair[0],
+          pair[1],
+          pair[2],
+        );
+      }
+      return extension;
+    });
+    terms.push({
+      projection,
+      item: `((${plain} >>> ${first * pack.bits}) & ${mask})`,
+      shift: first * pack.bits,
+      mask,
+      extensions,
+    });
+  }
+  return terms;
+};
+
+const NO_WORDS = new Int32Array(0);
+
+type Extension = readonly number[];
+
+const joinExtensions = (first: Extension, second: Extension): Extension =>
+  combineExtensions(first[0], first[1], first[2], second[0], second[1], second[2]);
+
+const joinValues = (start: Extension, pairs: Extension[][]) =>
+  pairs.reduce(
+    (joined, pair) =>
+      joined.flatMap((first) => pair.map((second) => joinExtensions(first, second))),
+    [start],
+  );
+
+const createHashPlanner = (
+  plains: Plains,
+  atoms: Int32Array,
+  ranks: Int32Array,
+  rankOrder: Int32Array,
+  inspect: (table: Int32Array) => void,
+) => {
+  const plans = new Map<Type, HashPlan>();
+  const pools: { pool: RecPool; read: (plain: Plain) => Value }[] = [];
+  const atomCount = plains.values.length;
+  const createPlan = (
+    kind: number,
+    table: Int32Array = NO_WORDS,
+    items: HashPlan[] = [],
+    layout: Int32Array = NO_WORDS,
+    base = 0,
+  ): HashPlan => {
+    if (table.length > 0) inspect(table);
+    return { kind, table, layout, base, items };
+  };
+  const createEntries = (entries: Extension[]) =>
+    createPlan(HashPlanKind.Entry, Int32Array.from(entries.flat()));
+  const createConstant = (entry: Extension) =>
+    createPlan(HashPlanKind.Constant, Int32Array.from(entry));
+  const addPrefix = (prefix: Extension, plan: HashPlan): HashPlan => {
+    const table = new Int32Array(plan.table.length);
+    for (let entry = 0; entry < table.length; entry += 3) {
+      table.set(joinExtensions(prefix, [...plan.table.subarray(entry, entry + 3)]), entry);
+    }
+    return createPlan(plan.kind, table);
+  };
+  const createFields = (prefixes: Extension[], items: HashPlan[], positions: number[]) => {
+    const table = new Int32Array(prefixes.length * 3);
+    const plan = items.map((item, index) => {
+      if (item.kind === HashPlanKind.Entry && prefixes[index][0] > 0) {
+        return addPrefix(prefixes[index], item);
+      }
+      table.set(prefixes[index], index * 3);
+      return item;
+    });
+    return createPlan(HashPlanKind.Fields, table, plan, Int32Array.from(positions));
+  };
+  const createMaskEntries = (first: number, count: number) => {
+    const entries: Extension[] = [[0, 0, 0]];
+    for (let mask = 1; mask < 1 << count; mask++) {
+      const last = 31 - Math.clz32(mask);
+      const atom = getExtension(plains.values[rankOrder[first + last]]);
+      entries.push(joinExtensions(entries[mask ^ (1 << last)], atom));
+    }
+    return entries;
+  };
+  const createAtomMask = () => {
+    const rankTables = new Int32Array(Math.ceil(atomCount / 8) * 256);
+    for (let first = 0; first < atomCount; first += 8) {
+      fillRankByteTable(rankTables.subarray(first * 32, first * 32 + 256), ranks, atomCount, first);
+    }
+    if (atomCount <= 8) {
+      const entries = createMaskEntries(0, atomCount);
+      return createEntries(
+        entries.map((_entry, mask) =>
+          joinExtensions(
+            getSetHeaderExtension(countBits(mask)),
+            entries[atomCount === 0 ? 0 : rankTables[mask]],
+          ),
+        ),
+      );
+    }
+    const entries: Extension[] = [];
+    for (let first = 0; first < atomCount; first += 8) {
+      for (const entry of createMaskEntries(first, Math.min(8, atomCount - first))) {
+        entries.push(entry);
+      }
+    }
+    return createPlan(HashPlanKind.Atoms, Int32Array.from(entries.flat()), [], rankTables);
+  };
+  const createJoined = (domain: Value[], values: Value[], bits: number) => {
+    const base = values.length;
+    let perGroup = 1;
+    while (perGroup < MAXIMUM_JOINT_KEYS && base ** (perGroup + 1) <= MAXIMUM_JOINT_VALUES) {
+      perGroup++;
+    }
+    const entries: Extension[] = [];
+    const layout = [bits];
+    for (let first = 0; first < domain.length; first += perGroup) {
+      const keys = domain.slice(first, first + perGroup);
+      const pairs = keys.map((key) => values.map((value) => getPairExtension(key, value)));
+      const start = first === 0 ? getFunctionHeaderExtension(domain.length) : [0, 0, 0];
+      layout.push(first + keys.length, entries.length);
+      for (const entry of joinValues(start, pairs)) entries.push(entry);
+    }
+    const kind = bits === 0 ? HashPlanKind.Joined : HashPlanKind.JoinedBits;
+    const table = Int32Array.from(entries.flat());
+    return createPlan(kind, table, [], Int32Array.from(layout), base);
+  };
+  const createPacked = (domain: Value[], range: Type, pack: FnPack) => {
+    if (resolveType(range).kind === "Str" && atomCount > 0) {
+      return createJoined(domain, plains.values, pack.bits);
+    }
+    const values = Array.from({ length: pack.mask + 1 }, (_value, item): Value =>
+      pack.isBool ? item !== 0 : item,
+    );
+    const perGroup = Math.max(1, Math.floor(FIXED_TERM_BITS / pack.bits));
+    const entries: Extension[] = [];
+    const layout: number[] = [];
+    for (let first = 0; first < domain.length; first += perGroup) {
+      const keys = domain.slice(first, first + perGroup);
+      const pairs = keys.map((key) => values.map((value) => getPairExtension(key, value)));
+      const width = keys.length * pack.bits;
+      const start = first === 0 ? getFunctionHeaderExtension(domain.length) : [0, 0, 0];
+      const joined = joinValues(start, pairs);
+      layout.push(first * pack.bits, 2 ** width - 1, entries.length);
+      for (let word = 0; word < joined.length; word++) {
+        let position = 0;
+        for (let index = 0; index < keys.length; index++) {
+          position = (position << pack.bits) | ((word >>> (index * pack.bits)) & pack.mask);
+        }
+        entries.push(joined[position]);
+      }
+    }
+    const table = Int32Array.from(entries.flat());
+    return createPlan(HashPlanKind.Packed, table, [], Int32Array.from(layout));
+  };
+  const planFunction = (domain: Value[], range: Type) => {
+    const header = getFunctionHeaderExtension(domain.length);
+    if (domain.length === 0) return createConstant(header);
+    const kind = resolveType(range).kind;
+    const values = kind === "Bool" ? [false, true] : kind === "Str" ? plains.values : [];
+    if (values.length > 0 && domain.length * values.length <= MAXIMUM_JOINT_VALUES) {
+      return createJoined(domain, values, 0);
+    }
+    const keys = domain.map((key, index) =>
+      index === 0 ? joinExtensions(header, getExtension(key)) : getExtension(key),
+    );
+    return createPlan(HashPlanKind.Function, Int32Array.from(keys.flat()), [getPlan(range)]);
+  };
+  const planRecord = (resolved: RecType) => {
+    const offset = resolved.shapes.length > 1 ? 1 : 0;
+    const tagged = createPlan(HashPlanKind.Tagged);
+    if (offset === 1) plans.set(resolved, tagged);
+    const shapes = getRecordShapes(resolved).map((shape) => {
+      if (shape.isNull) {
+        return createFields([[0, 0, 0]], [createPlan(HashPlanKind.Entry, atoms)], [offset]);
+      }
+      if (shape.order.length === 0) return createConstant(getFunctionHeaderExtension(0));
+      return createFields(
+        shape.names.map((name, index) =>
+          index === 0 ? getRecordHeaderExtension(shape.names.length, name) : getExtension(name),
+        ),
+        shape.types.map(getPlan),
+        shape.order.map((position) => position + offset),
+      );
+    });
+    if (offset === 0) return shapes[0];
+    tagged.items.push(...shapes);
+    return tagged;
+  };
+  const planSet = (resolved: Type, element: Type) => {
+    if (isIntMask(resolved, plains)) return createPlan(HashPlanKind.Integers);
+    if (isStrMask(resolved, plains)) return createAtomMask();
+    if (isRecMask(resolved, plains)) {
+      const index = getRecPoolIndex(resolved, plains);
+      const read = createValueReader(element, plains);
+      pools.push({ pool: plains.recPoolList[index], read });
+      return createPlan(HashPlanKind.Records, NO_WORDS, [], NO_WORDS, index);
+    }
+    return createPlan(HashPlanKind.Set, NO_WORDS, [getPlan(element)]);
+  };
+  const planTuple = (elements: Type[]) => {
+    const header = getFunctionHeaderExtension(elements.length);
+    if (elements.length === 0) return createConstant(header);
+    return createFields(
+      elements.map((_element, index) =>
+        index === 0 ? joinExtensions(header, getExtension(1)) : getExtension(index + 1),
+      ),
+      elements.map(getPlan),
+      elements.map((_element, index) => index),
+    );
+  };
+  const create = (resolved: Type): HashPlan => {
+    if (resolved.kind === "Int") return createPlan(HashPlanKind.Integer);
+    if (resolved.kind === "Bool") return createEntries([getExtension(false), getExtension(true)]);
+    if (resolved.kind === "Str") return createPlan(HashPlanKind.Entry, atoms);
+    if (resolved.kind === "Opt") {
+      const booleans = createEntries([getExtension(false), getExtension(true)]);
+      return createPlan(HashPlanKind.Option, atoms, [booleans]);
+    }
+    if (resolved.kind === "Mix") return createPlan(HashPlanKind.Mixed, atoms);
+    if (resolved.kind === "Set") return planSet(resolved, resolved.element);
+    if (resolved.kind === "Seq") {
+      return createPlan(HashPlanKind.Sequence, NO_WORDS, [getPlan(resolved.element)]);
+    }
+    if (resolved.kind === "Map") {
+      const values = getPlan(resolved.values.element);
+      return isMapKeyMask(resolved.keys, plains)
+        ? createPlan(HashPlanKind.MaskedMap, NO_WORDS, [values])
+        : createPlan(HashPlanKind.Map, NO_WORDS, [getPlan(resolved.keys.element), values]);
+    }
+    if (resolved.kind === "Tup") {
+      return isFixedTuple(resolved)
+        ? planTuple(resolved.elements)
+        : createPlan(HashPlanKind.Tuple, atoms, resolved.elements.map(getPlan));
+    }
+    if (resolved.kind === "Fn") {
+      const pack = getFnPack(resolved, plains);
+      return pack === undefined
+        ? planFunction(resolved.domain, resolved.range)
+        : createPacked(resolved.domain, resolved.range, pack);
+    }
+    if (resolved.kind === "Rec") return planRecord(resolved);
+    throw new UnsupportedRule(resolved.kind);
+  };
+  const getPlan = (type: Type): HashPlan => {
+    const resolved = resolveType(type);
+    const known = plans.get(resolved);
+    if (known !== undefined) return known;
+    const plan = create(resolved);
+    plans.set(resolved, plan);
+    return plan;
+  };
+  return { getPlan, pools };
+};
+
+const getHashSteps = (
+  types: Type[],
+  order: Projection[],
+  plains: Plains,
+  planner: ReturnType<typeof createHashPlanner>,
+  inspect: (table: Int32Array) => void,
+): HashStep[] => {
+  const tables = getFingerprintTables();
+  const steps: HashStep[] = [];
+  let prefix: Extension = [0, tables.initialHigh, tables.initialLow];
+  let pending: FixedTerm[] = [];
+  const flush = (variable: number, plan: HashPlan | undefined) => {
+    const fixed = getFixedTermTable(pending);
+    const table = Int32Array.from(joinExtensions(prefix, [getTermsLength(pending), 0, 0]));
+    inspect(table);
+    steps.push({
+      table,
+      isStart: steps.length === 0,
+      terms: Int32Array.from(
+        pending.flatMap((term, index) => [
+          term.projection,
+          term.shift,
+          term.mask,
+          fixed.offsets[index],
+        ]),
+      ),
+      termTable: fixed.table,
+      variable,
+      plan,
+    });
+    prefix = [0, 0, 0];
+    pending = [];
+  };
+  const add = (projection: Projection) => {
+    const terms = getProjectionTerms(types, projection, plains);
+    if (terms !== undefined && getTermsLength(terms) <= MAXIMUM_ZERO_RUN) {
+      if (getTermsLength(pending) + getTermsLength(terms) > MAXIMUM_ZERO_RUN) flush(0, undefined);
+      pending.push(...terms);
+      return;
+    }
+    if (typeof projection === "number") {
+      flush(projection, planner.getPlan(types[projection]));
+      return;
+    }
+    if (pending.length > 0) flush(0, undefined);
+    prefix = joinExtensions(prefix, getFunctionHeaderExtension(projection.length));
+    for (let index = 0; index < projection.length; index++) {
+      if (pending.length > 0) flush(0, undefined);
+      prefix = joinExtensions(prefix, getExtension(index + 1));
+      add(projection[index]);
+    }
+  };
+  for (const projection of order) add(projection);
+  if (pending.length > 0 || prefix[0] > 0 || steps.length === 0) flush(0, undefined);
+  return steps;
+};
+
+const createPlannedFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
+  const ranks = getRanks(plains.values);
+  const rankOrder = getRankOrder(ranks);
+  const atoms = Int32Array.from(plains.values.flatMap(getExtension));
+  const runs: ZeroRuns = new Map();
+  let longest = MAXIMUM_ZERO_RUN;
+  const inspect = (table: Int32Array) => {
+    for (let entry = 0; entry < table.length; entry += 3) {
+      const length = table[entry];
+      if (length > longest) longest = length;
+      if (length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN) addZeroRunLength(runs, length);
+    }
+  };
+  const planner = createHashPlanner(plains, atoms, ranks, rankOrder, inspect);
+  const steps = getHashSteps(types, order, plains, planner, inspect);
+  for (const pool of planner.pools) {
+    longest = Math.max(longest, pool.pool.ensureFingerprints(pool.read, runs));
+  }
+  const words = new Int32Array(2);
+  const code: FingerprinterCode = {
+    source: "",
+    slices: getFingerprintTables().slices,
+    atoms,
+    domains: [],
+    terms: [],
+    ...getZeroRunTables(runs, longest),
+    ranks,
+    rankOrder,
+    shapes: [],
+    steps,
+  };
+  return {
+    fingerprint: createPlanFingerprinter(steps, code, words, plains.recPoolList),
+    words,
+    code,
+  };
+};
+
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
   if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
+  const planned = areAllUnitsRules()
+    ? attempt(() => createPlannedFingerprinter(types, order, plains))
+    : undefined;
+  return planned ?? createGeneratedFingerprinter(types, order, plains);
+};
+
+const createGeneratedFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
   const ranks = getRanks(plains.values);
   const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
   const domains: Int32Array[] = [];
+  const termLayouts: Int32Array[] = [];
+  const recordTables: string[] = [];
   const fallbacks: ((plain: Plain) => void)[] = [];
   const words = new Int32Array(2);
   const functions = new Map<string, string>();
-  const runs = new Set<number>();
+  const runs: ZeroRuns = new Map();
   let longest = MAXIMUM_ZERO_RUN;
   const addZeroRun = (length: number) => {
     if (length > longest) longest = length;
     const isRun = length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
-    if (isRun) runs.add(length);
+    if (isRun) addZeroRunLength(runs, length);
     return isRun;
   };
+  const getRunStart = (length: number) => String(runs.get(length) ?? -1);
   const inspectExtensions = (extensions: Int32Array, start = 0) => {
     let isAllRuns = extensions.length > start;
     let hasRuns = false;
@@ -1637,7 +2283,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     uniformRunTable?: string,
   ) => {
     if (info.isUniformLength && info.hasRuns) {
-      return code.scalarRun(uniformRunTable ?? `Z[${info.firstLength}]`, highCode, lowCode);
+      return code.scalarRun(uniformRunTable ?? getRunStart(info.firstLength), highCode, lowCode);
     }
     if (info.isUniformLength) return code.scalarFixed(info.firstLength, highCode, lowCode);
     if (info.isAllRuns) return code.scalarLookupRun(lengthCode, highCode, lowCode);
@@ -1696,22 +2342,27 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const inlineBody = getCompositeCode(resolved, name);
       if (inlineBody !== undefined) {
         inlinedChars += inlineBody.length;
-        return `{ const ${name} = ${plain}; ${inlineBody} }`;
+        return `{ const ${name} = ${castPlain(resolved, plain, plains)}; ${inlineBody} }`;
       }
     }
     // V8 won't optimize a function as large as a big state's fingerprint, so each type has one.
     const outer = count;
     count = 0;
-    const body = getCompositeCode(resolved, "q");
+    const body = getCompositeCode(resolved, "p");
     count = outer;
     if (body === undefined) {
       const read = createValueReader(type, plains);
       const fallback = fallbacks.push((item) => extendFingerprint(words, read(item))) - 1;
       return `W[0] = l; W[1] = h; X[${fallback}](${plain}); l = W[0]; h = W[1];`;
     }
-    const call = functions.get(body) ?? `f${functions.size}`;
-    functions.set(body, call);
-    return `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`;
+    const parameter = castPlain(resolved, "q", plains);
+    const reader = `const p = ${parameter}; ${body}`;
+    const call = functions.get(reader) ?? `f${functions.size}`;
+    functions.set(reader, call);
+    return withRule(
+      `${call}(${plain});`,
+      `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`,
+    );
   };
   const getCompositeCode = (resolved: Type, name: string): string | undefined => {
     // A mask's bits are its elements, in TLC's order for Int and rank-remapped for Str.
@@ -1794,7 +2445,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             `d${name}[o${name} + 1]`,
             `d${name}[o${name} + 2]`,
           );
-          return `const d${name} = D[${fullDomain}]; const o${name} = 3 * ${name}; ${fullEntry}`;
+          return `const d${name} = D${fullDomain}; const o${name} = 3 * ${name}; ${fullEntry}`;
         }
       }
       const groups = Math.max(1, (atomCount + 7) >> 3);
@@ -1858,7 +2509,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const chunkInfo = inspectExtensions(chunkTable, 3);
         const chunkRun =
           chunkInfo.isUniformLength && chunkInfo.hasRuns
-            ? `const z${name}_${chunkIdx} = Z[${chunkInfo.firstLength}];`
+            ? `const z${name}_${chunkIdx} = ${getRunStart(chunkInfo.firstLength)};`
             : "";
         const chunkEntry = getExtensionCode(
           chunkInfo,
@@ -1874,18 +2525,38 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               ? `(rm${name} >>> ${bitOffset})`
               : `((rm${name} >>> ${bitOffset}) & ${limit - 1})`;
         chunkCodes.push(
-          `{ const c${name}_${chunkIdx} = ${maskExpr}; if (c${name}_${chunkIdx} !== 0) { const dc${name}_${chunkIdx} = D[${chunkDomain}]; ${chunkRun} const oc${name}_${chunkIdx} = 3 * c${name}_${chunkIdx}; ${chunkEntry} } }`,
+          `{ const c${name}_${chunkIdx} = ${maskExpr}; if (c${name}_${chunkIdx} !== 0) { const dc${name}_${chunkIdx} = D${chunkDomain}; ${chunkRun} const oc${name}_${chunkIdx} = 3 * c${name}_${chunkIdx}; ${chunkEntry} } }`,
         );
         bitOffset += width;
       }
-      return `const rt${name} = D[${rankTableDomain}]; ${code.set(`H.count(${name})`)} const rm${name} = ${rankMaskExpr}; ${chunkCodes.join(" ")}`;
+      return `const rt${name} = D${rankTableDomain}; ${code.set(`H.count(${name})`)} const rm${name} = ${rankMaskExpr}; ${chunkCodes.join(" ")}`;
     }
     if (resolved.kind === "Set" && isRecMask(resolved, plains)) {
       const poolIndex = getRecPoolIndex(resolved, plains);
       const pool = plains.recPoolList[poolIndex];
       const readElement = createValueReader(resolved.element, plains);
       longest = Math.max(longest, pool.ensureFingerprints(readElement, runs));
-      return `const rp${name} = RP[${poolIndex}]; if (rp${name}.fpDirty) rp${name}.ensureChunkTables(); if (rp${name}.fpChunkMode === 1) { const fl${name} = rp${name}.fullLen; const fe${name} = rp${name}.fullExt; const fr${name} = rp${name}.fullRuns; ${code.scalarMaybeRun(`fr${name}[${name}]`, `fl${name}[${name}]`, `fe${name}[${name} << 1]`, `fe${name}[(${name} << 1) | 1]`)} } else if (rp${name}.fpChunkMode === 2) { ${code.set(`H.count(${name})`)} const nl${name} = rp${name}.nibLen; const ne${name} = rp${name}.nibExt; const nr${name} = rp${name}.nibRuns; for (let rm${name} = rp${name}.rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${code.scalarMaybeRun(`nr${name}[nk${name}]`, `nl${name}[nk${name}]`, `ne${name}[nk${name} << 1]`, `ne${name}[(nk${name} << 1) | 1]`)} } } } else if (rp${name}.fpChunkMode === 0) { ${code.set("0")} } else { const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `fp${name}[r${name} << 1]`, `fp${name}[(r${name} << 1) | 1]`)} } }`;
+      recordTables[poolIndex] = getRecordTablesCode(poolIndex);
+      const own = (table: string) => `${table}${poolIndex}`;
+      const local = (table: string) => `${table}_${name}`;
+      const addRun = (position: string, starts: string, lengths: string, extensions: string) =>
+        code.scalarMaybeRun(
+          local("RW"),
+          `${local(starts)}[${position}]`,
+          `${local(lengths)}[${position}]`,
+          `${local(extensions)}[${position} << 1]`,
+          `${local(extensions)}[(${position} << 1) | 1]`,
+        );
+      const modes = [
+        `if (${own("RM")} === 1) { ${addRun(name, "RF", "RL", "RE")} }`,
+        `if (${own("RM")} === 2) { ${code.set(`H.count(${name})`)} for (let rm${name} = RP[${poolIndex}].rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${addRun(`nk${name}`, "RF", "RL", "RE")} } } }`,
+        `if (${own("RM")} === 0) { ${code.set("0")} }`,
+        `{ ${code.set(`H.count(${name})`)} for (let rm${name} = RP[${poolIndex}].rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${addRun(`r${name}`, "RF", "RL", "RE")} } }`,
+      ];
+      return withRule(
+        `F.records(RP[${poolIndex}], ${name});`,
+        `if (RP[${poolIndex}].tablesVersion !== ${own("RV")}) ${own("loadRecords")}(); { const ${["RW", "RF", "RL", "RE"].map((table) => `${local(table)} = ${own(table)}`).join(", ")}; ${modes.join(" else ")} }`,
+      );
     }
     if (resolved.kind === "Seq") {
       return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
@@ -1932,149 +2603,55 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           8192
       ) {
         const atomCount = plains.values.length;
-        const tripleCount = Math.floor(resolved.domain.length / 3);
-        const fnHeader = getFunctionHeaderExtension(resolved.domain.length);
-        const pairExts: number[][][] = [];
-        for (let dIndex = 0; dIndex < resolved.domain.length; dIndex++) {
-          const domainKey = resolved.domain[dIndex];
-          const row: number[][] = [];
-          for (let aIndex = 0; aIndex < atomCount; aIndex++) {
-            row.push(getPairExtension(domainKey, plains.values[aIndex]));
-          }
-          pairExts.push(row);
+        let keysPerTable = 1;
+        while (
+          keysPerTable < MAXIMUM_JOINT_KEYS &&
+          atomCount ** (keysPerTable + 1) <= MAXIMUM_JOINT_VALUES
+        ) {
+          keysPerTable++;
         }
-        const parts: string[] = [];
-        const getElemExpr = (dIndex: number) =>
-          pack !== undefined
-            ? dIndex === 0
-              ? `(${name} & ${pack.mask})`
-              : `((${name} >>> ${dIndex * pack.bits}) & ${pack.mask})`
-            : `${name}[${dIndex}]`;
-        for (let tIndex = 0; tIndex < tripleCount; tIndex++) {
-          const baseD = tIndex * 3;
-          const row0 = pairExts[baseD];
-          const row1 = pairExts[baseD + 1];
-          const row2 = pairExts[baseD + 2];
-          const table = new Int32Array(atomCount * atomCount * atomCount * 3);
-          let offset = 0;
-          for (let a0 = 0; a0 < atomCount; a0++) {
-            const p0 =
-              tIndex === 0
-                ? combineExtensions(
-                    fnHeader[0],
-                    fnHeader[1],
-                    fnHeader[2],
-                    row0[a0][0],
-                    row0[a0][1],
-                    row0[a0][2],
-                  )
-                : row0[a0];
-            for (let a1 = 0; a1 < atomCount; a1++) {
-              const p01 = combineExtensions(
-                p0[0],
-                p0[1],
-                p0[2],
-                row1[a1][0],
-                row1[a1][1],
-                row1[a1][2],
-              );
-              for (let a2 = 0; a2 < atomCount; a2++) {
-                const p012 = combineExtensions(
-                  p01[0],
-                  p01[1],
-                  p01[2],
-                  row2[a2][0],
-                  row2[a2][1],
-                  row2[a2][2],
-                );
-                table[offset] = p012[0];
-                table[offset + 1] = p012[1];
-                table[offset + 2] = p012[2];
-                offset += 3;
-              }
-            }
+        const tableCodes: string[] = [];
+        const getItemCode = (index: number) =>
+          pack === undefined
+            ? `${name}[${index}]`
+            : `((${name} >>> ${index * pack.bits}) & ${pack.mask})`;
+        for (let first = 0; first < resolved.domain.length; first += keysPerTable) {
+          const keys = resolved.domain.slice(first, first + keysPerTable);
+          let extensions: (readonly number[])[] = [
+            first === 0 ? getFunctionHeaderExtension(resolved.domain.length) : [0, 0, 0],
+          ];
+          let indexCode = "0";
+          for (let index = 0; index < keys.length; index++) {
+            const pairs = plains.values.map((value) => getPairExtension(keys[index], value));
+            extensions = extensions.flatMap((extension) =>
+              pairs.map((pair) =>
+                combineExtensions(
+                  extension[0],
+                  extension[1],
+                  extension[2],
+                  pair[0],
+                  pair[1],
+                  pair[2],
+                ),
+              ),
+            );
+            const itemCode = getItemCode(first + index);
+            indexCode = index === 0 ? itemCode : `(${indexCode} * ${atomCount} + ${itemCode})`;
           }
-          const domainIdx = domains.push(table) - 1;
+          const table = Int32Array.from(extensions.flat());
+          const tableName = `t${name}_${first}`;
           const info = inspectExtensions(table);
-          const run =
-            info.isUniformLength && info.hasRuns
-              ? `const z${name}_${tIndex} = Z[${info.firstLength}];`
-              : "";
           const entry = getExtensionCode(
             info,
-            `dt${name}_${tIndex}[ot${name}_${tIndex}]`,
-            `dt${name}_${tIndex}[ot${name}_${tIndex} + 1]`,
-            `dt${name}_${tIndex}[ot${name}_${tIndex} + 2]`,
-            `z${name}_${tIndex}`,
+            `${tableName}[o]`,
+            `${tableName}[o + 1]`,
+            `${tableName}[o + 2]`,
           );
-          const e0 = getElemExpr(baseD);
-          const e1 = getElemExpr(baseD + 1);
-          const e2 = getElemExpr(baseD + 2);
-          parts.push(
-            `{ const dt${name}_${tIndex} = D[${domainIdx}]; ${run} const ot${name}_${tIndex} = 3 * ((${e0} * ${atomCount} + ${e1}) * ${atomCount} + ${e2}); ${entry} }`,
+          tableCodes.push(
+            `{ const ${tableName} = D${domains.push(table) - 1}; const o = 3 * ${indexCode}; ${entry} }`,
           );
         }
-        const remStart = tripleCount * 3;
-        const rem = resolved.domain.length - remStart;
-        if (rem === 2) {
-          const row0 = pairExts[remStart];
-          const row1 = pairExts[remStart + 1];
-          const table = new Int32Array(atomCount * atomCount * 3);
-          let offset = 0;
-          for (let a0 = 0; a0 < atomCount; a0++) {
-            for (let a1 = 0; a1 < atomCount; a1++) {
-              const p01 = combineExtensions(
-                row0[a0][0],
-                row0[a0][1],
-                row0[a0][2],
-                row1[a1][0],
-                row1[a1][1],
-                row1[a1][2],
-              );
-              table[offset] = p01[0];
-              table[offset + 1] = p01[1];
-              table[offset + 2] = p01[2];
-              offset += 3;
-            }
-          }
-          const domainIdx = domains.push(table) - 1;
-          const info = inspectExtensions(table);
-          const run =
-            info.isUniformLength && info.hasRuns ? `const zt${name} = Z[${info.firstLength}];` : "";
-          const entry = getExtensionCode(
-            info,
-            `dt${name}[ot${name}]`,
-            `dt${name}[ot${name} + 1]`,
-            `dt${name}[ot${name} + 2]`,
-            `zt${name}`,
-          );
-          parts.push(
-            `{ const dt${name} = D[${domainIdx}]; ${run} const ot${name} = 3 * (${getElemExpr(remStart)} * ${atomCount} + ${getElemExpr(remStart + 1)}); ${entry} }`,
-          );
-        } else if (rem === 1) {
-          const row0 = pairExts[remStart];
-          const table = new Int32Array(atomCount * 3);
-          for (let a0 = 0; a0 < atomCount; a0++) {
-            table[a0 * 3] = row0[a0][0];
-            table[a0 * 3 + 1] = row0[a0][1];
-            table[a0 * 3 + 2] = row0[a0][2];
-          }
-          const domainIdx = domains.push(table) - 1;
-          const info = inspectExtensions(table);
-          const run =
-            info.isUniformLength && info.hasRuns ? `const zt${name} = Z[${info.firstLength}];` : "";
-          const entry = getExtensionCode(
-            info,
-            `dt${name}[ot${name}]`,
-            `dt${name}[ot${name} + 1]`,
-            `dt${name}[ot${name} + 2]`,
-            `zt${name}`,
-          );
-          parts.push(
-            `{ const dt${name} = D[${domainIdx}]; ${run} const ot${name} = 3 * ${getElemExpr(remStart)}; ${entry} }`,
-          );
-        }
-        return parts.join(" ");
+        return tableCodes.join(" ");
       }
       if (
         rangeType.kind === "Str" &&
@@ -2116,7 +2693,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const firstInfo = inspectExtensions(firstPaired);
         const firstRun =
           firstInfo.isUniformLength && firstInfo.hasRuns
-            ? `const z0${name} = Z[${firstInfo.firstLength}];`
+            ? `const z0${name} = ${getRunStart(firstInfo.firstLength)};`
             : "";
         const firstEntry = getExtensionCode(
           firstInfo,
@@ -2129,7 +2706,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           pack !== undefined
             ? `3 * ((${name} & ${pack.mask}) * ${atomCount} + ((${name} >>> ${pack.bits}) & ${pack.mask}))`
             : `3 * (${name}[0] * ${atomCount} + ${name}[1])`;
-        const firstCode = `{ const d0${name} = D[${firstDomain}]; ${firstRun} const o0${name} = ${firstExpr}; ${firstEntry} }`;
+        const firstCode = `{ const d0${name} = D${firstDomain}; ${firstRun} const o0${name} = ${firstExpr}; ${firstEntry} }`;
         let restCode = "";
         if (pairCount > 1) {
           const restCount = pairCount - 1;
@@ -2158,7 +2735,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           const pairInfo = inspectExtensions(paired);
           const pairRun =
             pairInfo.isUniformLength && pairInfo.hasRuns
-              ? `const z${name} = Z[${pairInfo.firstLength}];`
+              ? `const z${name} = ${getRunStart(pairInfo.firstLength)};`
               : "";
           const pairEntry = getExtensionCode(
             pairInfo,
@@ -2177,12 +2754,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
                   `{ const o${name} = ${r * pairStride} + 3 * (((${name} >>> ${shift0}) & ${pack.mask}) * ${atomCount} + ((${name} >>> ${shift1}) & ${pack.mask})); ${pairEntry} }`,
                 );
               }
-              restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} ${steps.join(" ")} }`;
+              restCode = `{ const d${name} = D${pairDomain}; ${pairRun} ${steps.join(" ")} }`;
             } else {
-              restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} let pv${name} = ${name} >>> ${pack.bits * 2}; for (let b${name} = 0; b${name} < ${restCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } }`;
+              restCode = `{ const d${name} = D${pairDomain}; ${pairRun} let pv${name} = ${name} >>> ${pack.bits * 2}; for (let b${name} = 0; b${name} < ${restCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } }`;
             }
           } else {
-            restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} for (let i${name} = 2, b${name} = 0; i${name} < ${pairCount * 2}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } }`;
+            restCode = `{ const d${name} = D${pairDomain}; ${pairRun} for (let i${name} = 2, b${name} = 0; i${name} < ${pairCount * 2}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } }`;
           }
         }
         const pairEnd = pairCount * 2;
@@ -2200,7 +2777,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           const lastInfo = inspectExtensions(lastTable);
           const lastRun =
             lastInfo.isUniformLength && lastInfo.hasRuns
-              ? `const zt${name} = Z[${lastInfo.firstLength}];`
+              ? `const zt${name} = ${getRunStart(lastInfo.firstLength)};`
               : "";
           const lastEntry = getExtensionCode(
             lastInfo,
@@ -2213,7 +2790,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             pack !== undefined
               ? `((${name} >>> ${pairEnd * pack.bits}) & ${pack.mask})`
               : `${name}[${pairEnd}]`;
-          tailCode = `{ const dt${name} = D[${lastDomain}]; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
+          tailCode = `{ const dt${name} = D${lastDomain}; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
         }
         return `${firstCode} ${restCode} ${tailCode}`;
       }
@@ -2238,7 +2815,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const domain = domains.push(combined) - 1;
         const info = inspectExtensions(combined);
         const run =
-          info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+          info.isUniformLength && info.hasRuns
+            ? `const z${name} = ${getRunStart(info.firstLength)};`
+            : "";
         const stride = atomCount * 3;
         const entry = getExtensionCode(
           info,
@@ -2248,9 +2827,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `z${name}`,
         );
         if (pack !== undefined) {
-          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * stride}; b${name} += ${stride}, pv${name} >>>= ${pack.bits}) { const o${name} = b${name} + 3 * (pv${name} & ${pack.mask}); ${entry} }`;
+          return `const d${name} = D${domain}; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * stride}; b${name} += ${stride}, pv${name} >>>= ${pack.bits}) { const o${name} = b${name} + 3 * (pv${name} & ${pack.mask}); ${entry} }`;
         }
-        return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
+        return `const d${name} = D${domain}; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
       }
       if (
         rangeType.kind === "Bool" &&
@@ -2274,7 +2853,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const domain = domains.push(combined) - 1;
         const info = inspectExtensions(combined);
         const run =
-          info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+          info.isUniformLength && info.hasRuns
+            ? `const z${name} = ${getRunStart(info.firstLength)};`
+            : "";
         const entry = getExtensionCode(
           info,
           `d${name}[o${name}]`,
@@ -2283,16 +2864,18 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `z${name}`,
         );
         if (pack !== undefined) {
-          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * 6}; b${name} += 6, pv${name} >>>= 1) { const o${name} = b${name} + ((pv${name} & 1) !== 0 ? 3 : 0); ${entry} }`;
+          return `const d${name} = D${domain}; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * 6}; b${name} += 6, pv${name} >>>= 1) { const o${name} = b${name} + ((pv${name} & 1) !== 0 ? 3 : 0); ${entry} }`;
         }
-        return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += 6) { const o${name} = b${name} + (${name}[i${name}] ? 3 : 0); ${entry} }`;
+        return `const d${name} = D${domain}; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += 6) { const o${name} = b${name} + (${name}[i${name}] ? 3 : 0); ${entry} }`;
       }
       const extensions = Int32Array.from(resolved.domain.flatMap(getExtension));
       const domain = domains.push(extensions) - 1;
       const index = `3 * i${name}`;
       const info = inspectExtensions(extensions);
       const run =
-        info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+        info.isUniformLength && info.hasRuns
+          ? `const z${name} = ${getRunStart(info.firstLength)};`
+          : "";
       const key = getExtensionCode(
         info,
         `d${name}[${index}]`,
@@ -2302,9 +2885,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       );
       if (pack !== undefined) {
         const item = pack.isBool ? `((pv${name} & 1) !== 0)` : `(pv${name} & ${pack.mask})`;
-        return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let i${name} = 0; i${name} < ${pack.len}; i${name}++, pv${name} >>>= ${pack.bits}) { ${key} ${getCode(resolved.range, item)} }`;
+        return `const d${name} = D${domain}; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let i${name} = 0; i${name} < ${pack.len}; i${name}++, pv${name} >>>= ${pack.bits}) { ${key} ${getCode(resolved.range, item)} }`;
       }
-      return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
+      return `const d${name} = D${domain}; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Rec" && !isRecursive(resolved)) {
       const offset = resolved.shapes.length > 1 ? 1 : 0;
@@ -2350,7 +2933,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               `t${name}[o${name} + 1]`,
               `t${name}[o${name} + 2]`,
             );
-            return `{ const t${name} = D[${table}]; const o${name} = 3 * (${firstValueCode} * ${atomCount} + ${secondValueCode}); ${entry} }`;
+            return `{ const t${name} = D${table}; const o${name} = 3 * (${firstValueCode} * ${atomCount} + ${secondValueCode}); ${entry} }`;
           }
           if (
             ((firstType.kind === "Str" && secondType.kind === "Bool") ||
@@ -2388,7 +2971,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             );
             const strCode = isFirstStr ? firstValueCode : secondValueCode;
             const boolCode = isFirstStr ? secondValueCode : firstValueCode;
-            return `{ const t${name} = D[${table}]; const o${name} = 6 * ${strCode} + (${boolCode} ? 3 : 0); ${entry} }`;
+            return `{ const t${name} = D${table}; const o${name} = 6 * ${strCode} + (${boolCode} ? 3 : 0); ${entry} }`;
           }
         }
         const fields = shape.order.map((field, index) => {
@@ -2419,7 +3002,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               `t${name}[o${name} + 1]`,
               `t${name}[o${name} + 2]`,
             );
-            return `{ const t${name} = D[${table}]; const o${name} = 3 * ${valueCode}; ${entry} }`;
+            return `{ const t${name} = D${table}; const o${name} = 3 * ${valueCode}; ${entry} }`;
           }
           if (fieldType.kind === "Bool") {
             const falsePair =
@@ -2435,7 +3018,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             const highCode = `(${valueCode} ? ${truePair[1]} : ${falsePair[1]})`;
             const lowCode = `(${valueCode} ? ${truePair[2]} : ${falsePair[2]})`;
             return isRun
-              ? code.scalarRun(`Z[${length}]`, highCode, lowCode)
+              ? code.scalarRun(getRunStart(length), highCode, lowCode)
               : code.scalarFixed(length, highCode, lowCode);
           }
           const extension =
@@ -2443,7 +3026,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               ? getRecordHeaderExtension(shape.order.length, shape.names[0])
               : getExtension(shape.names[index]);
           const scalar = addZeroRun(extension[0])
-            ? code.scalarRun(`Z[${extension[0]}]`, String(extension[1]), String(extension[2]))
+            ? code.scalarRun(getRunStart(extension[0]), String(extension[1]), String(extension[2]))
             : code.scalarFixed(extension[0], String(extension[1]), String(extension[2]));
           return `${scalar} ${getCode(shape.types[index], valueCode)}`;
         });
@@ -2455,23 +3038,98 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     return undefined;
   };
+  const getFixedTerms = (projection: Projection) => getProjectionTerms(types, projection, plains);
   const getProjectionCode = (projection: Projection): string =>
     typeof projection === "number"
       ? getCode(types[projection], `s[${projection}]`)
       : `${code.function(String(projection.length))} ${projection.map((item, index) => `${code.integer(String(index + 1))} ${getProjectionCode(item)}`).join(" ")}`;
-  const body = order.map(getProjectionCode).join("\n");
   const tables = getFingerprintTables();
+  const parts: string[] = [];
+  let pending: FixedTerm[] = [];
+  let isStateConstant = true;
+  const flushFixedTerms = () => {
+    if (pending.length === 0) return;
+    const total = getTermsLength(pending);
+    const start = isStateConstant
+      ? extendZeros(tables.initialHigh, tables.initialLow, total)
+      : undefined;
+    const fixed = getFixedTermTable(pending, start);
+    const domain = domains.push(fixed.table) - 1;
+    const reads = pending.map((term, index) => ({
+      high: `t[2 * ${term.item} + ${fixed.offsets[index]}]`,
+      low: `t[2 * ${term.item} + ${fixed.offsets[index] + 1}]`,
+    }));
+    const highCode = reads.map((read) => read.high).join(" ^ ");
+    const lowCode = reads.map((read) => read.low).join(" ^ ");
+    const getStep = (high: string, low: string) =>
+      addZeroRun(total)
+        ? code.scalarRun(getRunStart(total), high, low)
+        : code.scalarFixed(total, high, low);
+    const layout = pending.flatMap((term, index) => [
+      term.projection,
+      term.shift,
+      term.mask,
+      fixed.offsets[index],
+    ]);
+    const layoutDomain = termLayouts.push(Int32Array.from(layout)) - 1;
+    const stateReads = [...new Set(pending.map((term) => term.projection))]
+      .map((projection) => `const q${projection} = s[${projection}] | 0;`)
+      .join(" ");
+    parts.push(
+      withRule(
+        `${isStateConstant ? "h = 0; l = 0;" : getStep("0", "0")} F.terms(D${domain}, E${layoutDomain});`,
+        `{ const t = D${domain}; ${stateReads} ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep(highCode, lowCode)} }`,
+      ),
+    );
+    isStateConstant = false;
+    pending = [];
+  };
+  for (const projection of order) {
+    const fixedTerms = getFixedTerms(projection);
+    if (fixedTerms !== undefined && getTermsLength(fixedTerms) <= MAXIMUM_ZERO_RUN) {
+      if (getTermsLength(pending) + getTermsLength(fixedTerms) > MAXIMUM_ZERO_RUN) {
+        flushFixedTerms();
+      }
+      pending.push(...fixedTerms);
+      continue;
+    }
+    flushFixedTerms();
+    if (isStateConstant && typeof projection === "number" && atoms.length > 0) {
+      const isAtom = resolveType(types[projection]).kind === "Str";
+      if (isAtom) {
+        const domain = domains.push(getExtendedAtoms(atoms, tables)) - 1;
+        parts.push(
+          `{ const t = D${domain}; const o = 2 * (s[${projection}] | 0); h = t[o]; l = t[o + 1]; }`,
+        );
+        isStateConstant = false;
+        continue;
+      }
+    }
+    isStateConstant = false;
+    parts.push(getProjectionCode(projection));
+  }
+  flushFixedTerms();
+  const body = parts.join("\n");
+  const source = `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")} ${recordTables.join(" ")}
+${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "let h = W[1], l = W[0], m = 0, g = 0;")} ${entry[0]} ${withRule("", "W[0] = l; W[1] = h;")} };`).join("\n")}${FINGERPRINT_BODY} ${withRule(`h = S[${1024 | POLYNOMIAL_BYTE}]; l = S[${POLYNOMIAL_BYTE}];`, `let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0;`)} ${body} W[0] = l; W[1] = h; };`;
+  const isInterpreted = areRulesUsed(getFingerprinterUnit(source));
   const fingerprinterCode: FingerprinterCode = {
-    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m, g; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
-    tables,
+    source,
+    slices: tables.slices,
     atoms,
     domains,
-    zeroRuns: getZeroRunTables(runs, longest),
+    terms: termLayouts,
+    ...getZeroRunTables(runs, longest),
     ranks,
     rankOrder,
+    shapes: getRuleShapes(types, plains),
+    steps: undefined,
   };
   return {
-    fingerprint: runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
+    fingerprint: isInterpreted
+      ? (createInterpretedFingerprinter(fingerprinterCode, words, plains.recPoolList) ??
+        runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList))
+      : runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
     words,
     code: fallbacks.length === 0 ? fingerprinterCode : undefined,
   };
@@ -2499,6 +3157,7 @@ interface Program {
   inlineCount: number;
   recursions: Map<Definition, Recursion>;
   hoisted: Map<Definition, HoistedRecursion>;
+  operators: RuleOperator[];
   ways: Map<Definition, string>;
   isGuessing: boolean;
   level: { value: number };
@@ -3435,9 +4094,9 @@ const compileRecursion = (
   const declare = () => {
     if (isDeclared) return;
     isDeclared = true;
-    program.comparers.functions.push(
-      `const ${recursion.name} = (${names.join(", ")}) => (${body.emit()});`,
-    );
+    const code = `const ${recursion.name} = (${names.join(", ")}) => (${body.emit()});`;
+    program.comparers.functions.push(code);
+    program.operators.push({ name: recursion.name, code });
   };
   program.hoisted.set(definition, { recursion, declare });
   return {
@@ -5945,7 +6604,10 @@ const compileSetMembership = (program: Program, element: Compiled, set: Compiled
         }
         if (updates.length > 0) {
           program.comparers.functions.push(`const ${scratch} = [${init.join(", ")}];`);
-          return `(${updates.join(", ")}, ${memberFn}(${setCode}, ${scratch}))`;
+          return withRule(
+            `${memberFn}(${setCode}, [${[...parts.prefix, ...parts.items].join(", ")}])`,
+            `(${updates.join(", ")}, ${memberFn}(${setCode}, ${scratch}))`,
+          );
         }
       }
       return `${memberFn}(${setCode}, ${element.emit()})`;
@@ -8352,7 +9014,11 @@ const compileStep = (
     );
     const unchangedExpr = isUnchanged.length === 0 ? "true" : isUnchanged.join(" && ");
     if (program.isScalarEmit) {
-      return `emit(${codes.map((code) => code ?? "undefined").join(", ")}, ${unchangedExpr});`;
+      const values = codes.map((code, index) => {
+        if (code === undefined) return "undefined";
+        return isNumberPlain(program.variableTypes[index], program.plains) ? `(${code}) | 0` : code;
+      });
+      return `emit(${values.join(", ")}, ${unchangedExpr});`;
     }
     const assigns = codes.map((code, index) => `S0[${index}] = ${code ?? "undefined"};`).join(" ");
     return `${assigns} emit(S0, ${unchangedExpr});`;
@@ -9163,8 +9829,6 @@ const pushWord = (words: Words, word: number) => {
 };
 
 const MAXIMUM_WRITTEN_SIZE = 16;
-const INTEGER_ESCAPE = 254;
-const ATOM_ESCAPE = 255;
 const MAXIMUM_SCALAR_BYTES = 6;
 
 const hasVariableSize = (type: Type): boolean => {
@@ -9355,6 +10019,48 @@ const getReader = (codec: Codec, type: Type): string => {
   return `[${getParts(resolved)
     .map((part) => getReader(codec, part))
     .join(", ")}]`;
+};
+
+const getStatePlan = (codec: Codec, type: Type, plans: Map<Type, StatePlan>): StatePlan => {
+  const resolved = resolveType(type);
+  const known = plans.get(resolved);
+  if (known !== undefined) return known;
+  const pack = getFnPack(resolved, codec.plains);
+  const plan: StatePlan = {
+    kind: PlanKind.Fixed,
+    byteCount: pack === undefined ? 0 : (pack.len * pack.bits + 7) >> 3,
+    isRecursive: false,
+    items: [],
+    shapes: [],
+  };
+  plans.set(resolved, plan);
+  const getInner = (inner: Type) => getStatePlan(codec, inner, plans);
+  if (resolved.kind === "Bool") {
+    plan.kind = PlanKind.Boolean;
+  } else if (resolved.kind === "Opt") {
+    plan.kind = PlanKind.Option;
+  } else if (pack !== undefined) {
+    plan.kind = PlanKind.Packed;
+  } else if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved)) {
+    plan.kind = PlanKind.Scalar;
+  } else if (resolved.kind === "Mix") {
+    plan.kind = PlanKind.Mixed;
+  } else if (resolved.kind === "Seq" || resolved.kind === "Set") {
+    plan.kind = PlanKind.List;
+    plan.items = [getInner(resolved.element)];
+  } else if (resolved.kind === "Rec" && resolved.shapes.length > 1) {
+    plan.kind = PlanKind.Tagged;
+    plan.isRecursive = isRecursive(resolved);
+    plan.shapes = resolved.shapes.map((shape) =>
+      shape.map((field) => getInner(getFieldType(resolved, field))),
+    );
+  } else if (resolved.kind === "Tup" && !isFixedTuple(resolved)) {
+    plan.kind = PlanKind.Tuple;
+    plan.items = resolved.elements.map(getInner);
+  } else {
+    plan.items = getParts(resolved).map(getInner);
+  }
+  return plan;
 };
 
 const getMovedPositions = (images: Images[], domain: Value[]) => {
@@ -10377,9 +11083,14 @@ const compileSpec = (
   // V8's interpreter destructures an array through its iterator, so unpack only what a body names.
   const getReads = (body: string, names: string[], source: string) => {
     const used = new Set(body.match(/\b[nv]\d+\b/g));
-    const reads = names.flatMap((name, index) =>
-      used.has(name) ? [`${name} = ${source}[${index}]`] : [],
-    );
+    const reads = names.flatMap((name, index) => {
+      if (!used.has(name)) return [];
+      const read = `${source}[${index}]`;
+      const isAssigned = source === "state";
+      return [
+        `${name} = ${isAssigned ? castPlain(program.variableTypes[index], read, program.plains) : read}`,
+      ];
+    });
     return reads.length === 0 ? "" : `const ${reads.join(", ")};`;
   };
   const unpack = (body: string) => getReads(body, parameters, "state");
@@ -10404,8 +11115,8 @@ const compileSpec = (
       const body = bodies[0];
       const unwrapped = unwrapIife(body);
       return unwrapped !== undefined
-        ? `(state, parent) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
-        : `(state, parent) => { ${guard} ${unpack(body)} return ${body}; }`;
+        ? `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
+        : `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(body)} return ${body}; }`;
     }
     const unpacked = unpack(joined);
     const guard =
@@ -10418,7 +11129,7 @@ const compileSpec = (
         return kept === undefined ? `(${inner})` : `(${kept} || (${inner}))`;
       })
       .join(" && ");
-    return `(state, parent) => { ${unpacked} ${guard} return ${body}; }`;
+    return `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${unpacked} ${guard} return ${body}; }`;
   };
   const codec: Codec = {
     plains: program.plains,
@@ -10515,6 +11226,24 @@ const compileSpec = (
       return "hashIntMatrix";
     }
     return undefined;
+  };
+  const getHashKind = (type: Type) => {
+    if (getInlineScalar(type, "") !== undefined) return HashKind.Word;
+    const resolved = resolveType(type);
+    if (
+      resolved.kind === "Rec" &&
+      resolved.shapes.length === 1 &&
+      resolved.shapes[0].length <= 16 &&
+      resolved.shapes[0].every(
+        (field) => getInlineScalar(getFieldType(resolved, field), "") !== undefined,
+      )
+    ) {
+      return HashKind.Fields;
+    }
+    const helper = getDirectHashHelper(resolved);
+    if (helper === "hashIntArray") return HashKind.Integers;
+    if (helper === "hashBoolArray") return HashKind.Booleans;
+    return helper === "hashIntMatrix" ? HashKind.Matrix : HashKind.Bytes;
   };
   let isHashUsingArena = false;
   const allInlineScalars = program.variableTypes.map((type, index) =>
@@ -10721,6 +11450,11 @@ const compileSpec = (
   const isScalarEmit = isAllScalarWords && program.variableTypes.length <= 8 && !isHashUsingArena;
   program.isScalarEmit = isScalarEmit;
   const scalarParams = program.variableTypes.map((_type, index) => `v${index}`).join(", ");
+  const typedScalarParams = program.variableTypes
+    .map((type, index) =>
+      resolveType(type).kind === "Bool" ? `v${index}/*: boolean*/` : `v${index}/*: int32*/`,
+    )
+    .join(", ");
   const scalarToS0 = program.variableTypes
     .map((_type, index) => `S0[${index}] = v${index};`)
     .join(" ");
@@ -10740,7 +11474,7 @@ const compileSpec = (
   const scalarDecodeExpr = (index: number) =>
     resolveType(program.variableTypes[index]).kind === "Bool"
       ? `(_lw[_i + ${index}] !== 0)`
-      : `_lw[_i + ${index}]`;
+      : `(_lw[_i + ${index}] | 0)`;
   const initCode = init?.();
   const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
@@ -10770,15 +11504,22 @@ const compileSpec = (
     (constraint) =>
       `(state, next) => { ${getStep(`${getDeclarations(getStateFunctionNames(constraint.frame.stateFunctions))} return ${constraint.action.emit()};`)} }`,
   );
-  const getActionPropertyCode = (declarations: string, step: string) =>
-    `(state) => { ${unpack(`${declarations} ${step}`)} ${declarations} return (next) => { ${getReads(step, successor, "next")} ${step} }; }`;
-  const actionPropertyCode =
+  const [propertyDeclarations, propertyStep] =
     actionProperties.length === 0
-      ? "undefined"
-      : getActionPropertyCode(
+      ? ["", ""]
+      : [
           getDeclarations(propertyFunctions[0].names),
           `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
-        );
+        ];
+  const propertySource = `${unpack(`${propertyDeclarations} ${propertyStep}`)} ${propertyDeclarations}`;
+  const propertyCheck = `${getReads(propertyStep, successor, "next")} ${propertyStep}`;
+  const hasActionProperties = actionProperties.length > 0;
+  const actionPropertyCode = hasActionProperties
+    ? `(state) => { ${propertySource} return (next) => { ${propertyCheck} }; }`
+    : "undefined";
+  const actionPropertyRule = hasActionProperties
+    ? `(state, next) => { ${propertySource} ${propertyCheck} }`
+    : undefined;
   const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
   const isDecodeInPlace = check.liveness === undefined;
   const hasWorkers = check.workers > 1 && check.liveness === undefined;
@@ -10805,8 +11546,7 @@ const compileSpec = (
       const _growSent = _ctx.growSent;
       const _growRecords = _ctx.growRecords;
       const _growBytes = _ctx.growBytes;
-      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
+      const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _ctx.successors++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(`${hashWriterCode} ${stateWriterCode}`)}
@@ -10821,8 +11561,8 @@ const compileSpec = (
             const _cm = _ctx.coordMask;
             const _cm2 = (_cm << 1) | 1;
             for (let _cb = (a & _cm) << 1; ; _cb = (_cb + 2) & _cm2) {
-              const _cl = _ch[_cb];
-              const _chv = _ch[_cb + 1];
+              const _cl = _ch[_cb] | 0;
+              const _chv = _ch[_cb + 1] | 0;
               if (_cl === a && _chv === b) return;
               if ((_cl | _chv) === 0) break;
             }
@@ -10831,8 +11571,8 @@ const compileSpec = (
           const _smask = _sent.mask;
           const _smask2 = (_smask << 1) | 1;
           for (let _sb = (a & _smask) << 1; ; _sb = (_sb + 2) & _smask2) {
-            const _sl = _slots[_sb];
-            const _sh = _slots[_sb + 1];
+            const _sl = _slots[_sb] | 0;
+            const _sh = _slots[_sb + 1] | 0;
             if (_sl === a && _sh === b) return;
             if ((_sl | _sh) === 0) {
               _slots[_sb] = a;
@@ -10845,13 +11585,7 @@ const compileSpec = (
         ${
           invariantCodes.length === 0
             ? ""
-            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
-                invariantCodes.length === 1
-                  ? `if (!_inv0(state, _ctx.parent)) H.deopt();`
-                  : invariantCodes.length === 2
-                    ? `if (!_inv0(state, _ctx.parent) || !_inv1(state, _ctx.parent)) H.deopt();`
-                    : `for (let _iv = 0; _iv < _invs.length; _iv++) if (!_invs[_iv](state, _ctx.parent)) H.deopt();`
-              }`
+            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${`if (${invariantCodes.map((_code, index) => `!_inv${index}(state, _ctx.parent)`).join(" || ")}) H.deopt();`}`
         }
         ${
           isAllScalarWords
@@ -10882,11 +11616,11 @@ const compileSpec = (
   const workerEmitCode =
     !hasWorkers || !isFastWorkerEmit
       ? "undefined"
-      : `(_ctx) => {${buildWorkerEmitBody(false)} return _emit; }`;
+      : `(_ctx/*: WorkerEmitContext*/) => {${buildWorkerEmitBody(false)} return _emit; }`;
   const workerNextCode =
     !hasWorkers || !isFastWorkerEmit
       ? "undefined"
-      : `(_ctx) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`;
+      : `(_ctx/*: WorkerEmitContext*/) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { ${unpack(nextCode)} ${nextCode} }; }`;
   const nextMethodCode = isScalarEmit
     ? `(state, _cb) => { ${unpack(nextCode)} const emit = (${scalarParams}, _u) => { ${scalarToS0} _cb(S0, _u); }; ${nextCode} }`
     : `(state, emit) => { ${unpack(nextCode)} ${nextCode} }`;
@@ -10902,8 +11636,7 @@ const compileSpec = (
       let _mask = _table.mask;
       let _mask2 = (_mask << 1) | 1;
       let _capacity = _table.capacity;
-      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _onNew = (${isScalar ? scalarParams : "state"}, _distinct) => {
+      const _onNew = (${isScalar ? typedScalarParams : "state/*: Plain[]*/"}, _distinct/*: number*/) => {
         if (++_stats.distinct > _capacity) {
           _grow(_table);
           _hashes = _table.hashes;
@@ -10929,18 +11662,11 @@ const compileSpec = (
         ${
           invariantCodes.length === 0
             ? ""
-            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
-                invariantCodes.length === 1
-                  ? `if (!_inv0(state, _cur.state)) _stop(state, _distinct);`
-                  : invariantCodes.length === 2
-                    ? `if (!_inv0(state, _cur.state) || !_inv1(state, _cur.state)) _stop(state, _distinct);`
-                    : `for (let _iv = 0; _iv < _invs.length; _iv++) if (!_invs[_iv](state, _cur.state)) _stop(state, _distinct);`
-              }`
+            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${`if (${invariantCodes.map((_code, index) => `!_inv${index}(state, _cur.state)`).join(" || ")}) _stop(state, _distinct);`}`
         }
       };
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
+      const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _exp.successors++;
-        _stats.generated++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(hashWriterCode)}
         ${hashInitCode}
@@ -10952,21 +11678,23 @@ const compileSpec = (
           _onNew(${isScalar ? scalarParams : "state"}, _distinct);
           return;
         }
-        for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
-          const _storedLow = _hashes[_base];
-          const _storedHigh = _hashes[_base + 1];
+        const _slots = _hashes;
+        const _wrap = _mask2;
+        for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _wrap) {
+          const _storedLow = _slots[_base] | 0;
+          const _storedHigh = _slots[_base + 1] | 0;
           if (_storedLow === a && _storedHigh === b) return;
           if ((_storedLow | _storedHigh) === 0) {
             const _distinct = _stats.distinct;
-            _hashes[_base] = a;
-            _hashes[_base + 1] = b;
+            _slots[_base] = a;
+            _slots[_base + 1] = b;
             _onNew(${isScalar ? scalarParams : "state"}, _distinct);
             return;
           }
         }
       };`;
-  const preamble = `let d, n, i, t, W, Y, _ld, _lw, _wld, _wlw, E = new Array(${program.variableTypes.length}), e = 0;
-  const S0 = new Array(${program.variableTypes.length});
+  const preamble = `let d/*: Uint8Array*/, n = 0, i = 0, t, W/*: Arena*/, Y, _ld/*: Uint8Array*/, _lw/*: Int32Array*/, _wld/*: Uint8Array*/, _wlw/*: Int32Array*/, E/*: Plain[]*/ = new Array(${program.variableTypes.length}), e = 0;
+  const S0/*: Plain[]*/ = new Array(${program.variableTypes.length});
   const U = new Int32Array(2);
   const O = new Int32Array(${2 * program.variableTypes.length});
   const N = new Int32Array(${program.variableTypes.length});
@@ -10979,7 +11707,8 @@ const compileSpec = (
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
-  const _invs = [${invariantCodes.join(", ")}];`;
+  ${invariantCodes.map((invariant, index) => `const _inv${index} = ${invariant};`).join("\n  ")}
+  const _invs = [${invariantCodes.map((_code, index) => `_inv${index}`).join(", ")}];`;
   const source = `${preamble}
   const ${liveStep} = ${liveStepCode};
   return {
@@ -10994,7 +11723,7 @@ const compileSpec = (
     composed: G,
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
-    encode: (state, arena) => {
+    encode: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(isAllScalarWords ? scalarParams : stateWriterCode)}
       ${
         isAllScalarWords
@@ -11009,7 +11738,7 @@ const compileSpec = (
       arena.size = n;`
       }
     },
-    hash: (state, arena, hash) => {
+    hash: (state/*: Plain[]*/, arena/*: Arena*/, hash/*: Int32Array*/) => {
       ${unpack(hashWriterCode)}
       ${
         isHashUsingArena
@@ -11022,14 +11751,14 @@ const compileSpec = (
       hash[0] = a;
       hash[1] = b;
     },
-    createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(false)} return _emit; }`},
-    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`},
-    decode: (cursor) => {
+    createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(false)} return _emit; }`},
+    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { ${unpack(nextCode)} ${nextCode} }; }`},
+    decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
       ${decodeBody}
     },
-    writeKey: (state, arena) => {
+    writeKey: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(keyCode)}
       W = arena;
       arena.start = arena.size;
@@ -11067,7 +11796,7 @@ const compileSpec = (
     actionConstraints: [],
     createWorkerEmit: ${workerEmitCode},
     createWorkerNext: ${workerNextCode},
-    decode: (cursor) => {
+    decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
       ${decodeBody}
@@ -11082,7 +11811,7 @@ const compileSpec = (
     composed: G,
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
-    encode: (state, arena) => {
+    encode: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(isAllScalarWords ? scalarParams : stateWriterCode)}
       ${
         isAllScalarWords
@@ -11097,7 +11826,7 @@ const compileSpec = (
       arena.size = n;`
       }
     },
-    hash: (state, arena, hash) => {
+    hash: (state/*: Plain[]*/, arena/*: Arena*/, hash/*: Int32Array*/) => {
       ${unpack(hashWriterCode)}
       ${
         isHashUsingArena
@@ -11112,12 +11841,12 @@ const compileSpec = (
     },
     createWorkerEmit: ${workerEmitCode},
     createWorkerNext: ${workerNextCode},
-    decode: (cursor) => {
+    decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
       ${decodeBody}
     },
-    writeKey: (state, arena) => {
+    writeKey: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(keyCode)}
       W = arena;
       arena.start = arena.size;
@@ -11153,11 +11882,56 @@ const compileSpec = (
     ...atoms.map((table) => moved.map((atom) => table.findIndex((image) => image === atom))),
   ];
   const code = { source, inputs: getCodeInputs(program, atoms, preimages) };
+  const unit = runSource<CompiledSpec>(code, program.level, program.plains.recPoolList);
+  const createFastNext = unit.createFastNext;
+  const isInterpreted = areRulesUsed(getSpecUnit(code));
+  const isRuled = createFastNext !== undefined && isScalarEmit && isAllScalarHash && isInterpreted;
+  const plans = new Map<Type, StatePlan>();
+  const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
+  const isCodecGenerated = isAllScalarHash && !isAllScalarWords;
+  const codecPlan: CodecPlan | undefined = isCodecGenerated
+    ? undefined
+    : {
+        areWordsBooleans: isAllScalarWords ? areWordsBooleans : undefined,
+        variables: isAllScalarWords
+          ? []
+          : program.variableTypes.map((type) => ({
+              plan: getStatePlan(codec, type, plans),
+              hashKind: getHashKind(type),
+            })),
+        isInPlace: isDecodeInPlace,
+      };
+  const level = new RuleLevel(program.level);
+  const rules: SpecRules = {
+    init: initCode,
+    next: `${unpack(nextCode)} ${nextCode}`,
+    invariants: invariantCodes,
+    constraints: constraintCodes,
+    actionConstraints: actionConstraintCodes,
+    actionProperties: actionPropertyRule,
+    liveAtoms: liveAtomCodes,
+    liveStep: liveStepCode,
+    stepPositions,
+    liveChanges: liveChangeCodes,
+    areWordsBooleans,
+    shapes: getRuleShapes(program.variableTypes, program.plains),
+    functions: isInterpreted ? getPlainFunctions(program) : [],
+    operators: program.operators,
+    codec: codecPlan,
+  };
   return {
-    ...runSource(code, program.level, program.plains.recPoolList),
+    ...(isInterpreted
+      ? createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit, level)
+      : unit),
+    ...(isRuled && {
+      createFastNext: (context: FastEmitContext) =>
+        createRuleNext(rules, code.inputs, program.plains.recPoolList, unit, level, context) ??
+        createFastNext(context),
+    }),
     liveBindings,
     code,
     workerSource,
+    rules: isInterpreted ? rules : undefined,
   };
 };
 
@@ -11240,6 +12014,7 @@ const createProgram = (
     inlineCount: 0,
     recursions: new Map(),
     hoisted: new Map(),
+    operators: [],
     ways: new Map(),
     isGuessing: plains.isGuessed,
     level: { value: 1 },
@@ -11434,8 +12209,8 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
-const CHUNK_STATES = 2048;
-const WORKER_HANDOFF_CHUNK = 512;
+const CHUNK_STATES = 512;
+const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
@@ -11654,7 +12429,6 @@ const search = (
     liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
   };
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
-    statistics.generated++;
     if (!isInModel(compiled, state, parent)) return -1;
     if (isUnchanged) return expanding.index;
     hashState(compiled, isEncoded, state, keys, keyHash);
@@ -11783,6 +12557,7 @@ const search = (
         holdsInitialPredicates && state.map((plain, index) => valueReaders[index](plain));
       if (values && !holdsInitialPredicates(values)) throw DEOPT;
       const distinct = statistics.distinct;
+      statistics.generated++;
       const stateIndex = visit(state);
       const isNew = statistics.distinct > distinct;
       if ((isNew || stateIndex === -1) && !holdsInvariants(compiled, state)) throw STOP;
@@ -11861,7 +12636,6 @@ const search = (
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
   const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     expansion.successors++;
-    statistics.generated++;
     if (isUnchanged) return;
     compiled.hash(successor, keys, keyHash);
     const low = keyHash[0];
@@ -12094,9 +12868,9 @@ const search = (
         record += 4;
         let newStates = 0;
         for (let sent = 0; sent < sentStates; sent++) {
-          const length = records[record++];
-          const low = records[record++];
-          const high = records[record++];
+          const length = records[record++] | 0;
+          const low = records[record++] | 0;
+          const high = records[record++] | 0;
           let isNew = false;
           if ((low | high) === 0) {
             if (table.zeroIndex === -1) {
@@ -12111,8 +12885,8 @@ const search = (
             }
           } else {
             for (let slotBase = (low & mask) << 1; ; slotBase = (slotBase + 2) & mask2) {
-              const storedLow = hashes[slotBase];
-              const storedHigh = hashes[slotBase + 1];
+              const storedLow = hashes[slotBase] | 0;
+              const storedHigh = hashes[slotBase + 1] | 0;
               if (storedLow === low && storedHigh === high) break;
               if ((storedLow | storedHigh) === 0) {
                 hashes[slotBase] = low;
@@ -12187,9 +12961,14 @@ const search = (
     if (!isPoolLoaded) {
       active.load({
         code: {
-          source: compiled.workerSource ?? compiled.code.source,
+          source:
+            compiled.rules === undefined
+              ? (compiled.workerSource ?? compiled.code.source)
+              : compiled.code.source,
           inputs: compiled.code.inputs,
         },
+        rules: compiled.rules,
+        hasRecords: program.plains.recPoolList.length > 0,
         fingerprinter: workerFingerprinter,
         isEncoded,
         isImaged,
@@ -12250,6 +13029,7 @@ const search = (
       } catch (error) {
         if (error !== STOP) throw error;
       }
+      statistics.generated += expansion.successors;
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
@@ -12306,6 +13086,7 @@ const search = (
       } catch (error) {
         if (error !== STOP) throw error;
       }
+      statistics.generated += expansion.successors;
       const isPeriodic = check.livenessCheck === "default";
       if (violations.length > 0) {
         if (

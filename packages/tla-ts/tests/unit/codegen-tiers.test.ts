@@ -14,7 +14,7 @@ const getGeneratedBodies = async (source: string) => {
   const bodies: string[] = [];
   globalThis.Function = new Proxy(OriginalFunction, {
     construct: (target, args: string[]) => {
-      if (args[0] === "implication") bodies.push(args[args.length - 1]);
+      if (args[0].startsWith("implication,")) bodies.push(args[args.length - 1]);
       return Reflect.construct(target, args);
     },
   });

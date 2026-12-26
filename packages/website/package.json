@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm font && vp dev",
-    "build": "pnpm font && NODE_OPTIONS=--max-old-space-size=24576 vp build",
+    "dev": "bun run font && vp dev",
+    "build": "bun run font && NODE_OPTIONS=--max-old-space-size=24576 vp build",
     "preview": "vp preview",
     "typecheck": "tsc --noEmit",
     "font": "bun scripts/subset-fonts.ts"

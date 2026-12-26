@@ -1,7 +1,6 @@
 import { join, resolve } from "node:path";
 import { arch, availableParallelism, release, type } from "node:os";
 import { pathToFileURL } from "node:url";
-import { getHeapStatistics } from "node:v8";
 import { version } from "../../package.json";
 import type { Expression } from "../ast";
 import type { CoverageReport } from "../coverage";
@@ -44,6 +43,7 @@ import {
   type MessagePrinter,
 } from "../tlc/messages";
 import { formatErrorState, formatInitialState, formatState, getDiffBase } from "../values";
+import { getHeapLimitMb } from "../worker";
 import type { SeededArguments } from "./tlc-arguments";
 
 const printInitialStatesProgress = (printer: MessagePrinter, count: number) =>
@@ -731,7 +731,7 @@ export const printCommandLineError = (
 
 // TLC prints the JVM's default direct memory limit and its default fingerprint set and state queue.
 export const printStartupBanner = (printer: MessagePrinter, args: SeededArguments) => {
-  const workers = `${args.workers} worker${args.workers === 1 ? "" : "s"} on ${availableParallelism()} cores with ${Math.floor(getHeapStatistics().heap_size_limit / 1024 / 1024)}MB heap and 64MB offheap memory [pid: ${process.pid}] (${type()} ${release()} ${arch()}, Node.js ${process.versions.node} ${process.arch.endsWith("64") ? 64 : 32}bit`;
+  const workers = `${args.workers} worker${args.workers === 1 ? "" : "s"} on ${availableParallelism()} cores with ${getHeapLimitMb()}MB heap and 64MB offheap memory [pid: ${process.pid}] (${type()} ${release()} ${arch()}, Node.js ${process.versions.node} ${process.arch.endsWith("64") ? 64 : 32}bit`;
   if (args.mode === "model-check" && args.dfidDepth !== undefined) {
     printer.print(
       MESSAGE_CODE.depthFirstModelChecking,

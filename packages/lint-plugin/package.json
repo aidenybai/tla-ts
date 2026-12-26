@@ -10,7 +10,7 @@
     "build": "vp pack",
     "prepare": "vp pack",
     "test": "vp test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check --no-script"
   },
   "devDependencies": {
     "@types/node": "^22",

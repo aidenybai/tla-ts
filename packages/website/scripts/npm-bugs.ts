@@ -100,7 +100,7 @@ ${proof}
 Run the comparison and proof from the [TLA-ts repository](https://github.com/aidenybai/tla-ts). The command applies the patch to a temporary copy.
 
 \`\`\`sh
-pnpm --filter @tla-ts/conformance check:${study.kind} ${study.slug}
+bun run --cwd packages/conformance check:${study.kind} ${study.slug}
 \`\`\`
 
 ## The fix
@@ -211,12 +211,12 @@ export const NPM_BUGS = new Map(
           ? `${body}
 ## Replay on newer source
 
-[Get the ${study.project} patch for ${short}](${patch.path}). To check that revision before and after the patch, run these commands from the [TLA-ts repository root](https://github.com/aidenybai/tla-ts#development) with Node 26, Bun and pnpm.
+[Get the ${study.project} patch for ${short}](${patch.path}). To check that revision before and after the patch, run these commands from the [TLA-ts repository root](https://github.com/aidenybai/tla-ts#development) with Node 26 and Bun.
 
 \`\`\`sh
-pnpm install --frozen-lockfile
-pnpm --filter tla build
-pnpm --filter @tla-ts/conformance check:${command} --revision ${slug}
+bun install --frozen-lockfile
+bun run --cwd packages/tla-ts build
+bun run --cwd packages/conformance check:${command} --revision ${slug}
 \`\`\`
 `
           : body,

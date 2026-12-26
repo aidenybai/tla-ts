@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vite-plus/test";
+import { createComparison, createSetFunctions, type PlainOrder } from "../../src/plain-order";
+import type { Plain } from "../../src/typed-tier-runtime";
+
+const RANKS = Int32Array.of(2, 0, 3, 1);
+const NUMBER: PlainOrder = { kind: "number" };
+const RANK: PlainOrder = { kind: "rank" };
+const RECORD: PlainOrder = {
+  kind: "tagged",
+  shapes: [
+    [{ position: 1, order: RANK }],
+    [
+      { position: 2, order: NUMBER },
+      { position: 1, order: RANK },
+    ],
+  ],
+  shapeOrder: [0, -1, 1, 0],
+};
+const RECORDS: Plain[] = [1, 3, 0, 2].map((atom): Plain => [0, atom]);
+for (const count of [-1, 4]) for (const atom of [1, 3, 0, 2]) RECORDS.push([1, atom, count]);
+
+const functions = createSetFunctions(RANKS, RECORD);
+
+const run = (name: string, ...inputs: Plain[]) => functions.get(name)?.run(...inputs);
+
+const getSubset = (mask: number) =>
+  structuredClone(RECORDS.filter((_record, index) => ((mask >>> index) & 1) !== 0));
+
+describe("order of plain values", () => {
+  it("follows a type that contains itself", () => {
+    const link: PlainOrder = { kind: "link", order: undefined };
+    const tree: PlainOrder = { kind: "tuple", items: [NUMBER, link], isNullable: false };
+    link.order = { kind: "list", item: tree, isLengthFirst: true };
+    const compare = createComparison(RANKS, tree);
+    expect(compare([1, [[2, []]]], [1, [[2, []]]])).toBe(0);
+    expect(compare([1, [[2, []]]], [1, [[3, []]]])).toBeLessThan(0);
+    expect(compare([1, [[2, []]]], [1, []])).toBeGreaterThan(0);
+  });
+
+  it("orders atoms by rank and records by shape, then by field", () => {
+    for (const [left, first] of RECORDS.entries()) {
+      for (const [right, second] of RECORDS.entries()) {
+        const comparison = createComparison(RANKS, RECORD)(first, structuredClone(second));
+        expect(Math.sign(comparison)).toBe(Math.sign(left - right));
+      }
+    }
+  });
+
+  it("orders sets by size, and functions by value alone", () => {
+    const set: PlainOrder = { kind: "list", item: NUMBER, isLengthFirst: true };
+    const map: PlainOrder = { kind: "map", keys: set, values: set, isMixedKeyed: true };
+    expect(createComparison(RANKS, set)([9], [1, 2])).toBeLessThan(0);
+    expect(createComparison(RANKS, map)([[1], [5]], [[1], [4]])).toBeGreaterThan(0);
+    expect(() => createComparison(RANKS, map)([[2 ** 32], [5]], [[1], [4]])).toThrow();
+    const tuple: PlainOrder = { kind: "tuple", items: [NUMBER, RANK], isNullable: true };
+    expect(createComparison(RANKS, tuple)(2, [1])).toBeLessThan(0);
+    expect(createComparison(RANKS, tuple)([1], 2)).toBeGreaterThan(0);
+    expect(createComparison(RANKS, tuple)([1, 0], [1, 1])).toBeGreaterThan(0);
+    const pair: PlainOrder = { kind: "tuple", items: [NUMBER, NUMBER], isNullable: false };
+    const pairs: PlainOrder = { kind: "list", item: pair, isLengthFirst: true };
+    const left: Plain[] = [
+      [1, 2],
+      [3, 4],
+    ];
+    expect(
+      createComparison(RANKS, pairs)(left, [
+        [1, 2],
+        [3, 4],
+      ]),
+    ).toBe(0);
+    expect(
+      createComparison(RANKS, pairs)(left, [
+        [1, 2],
+        [3, 5],
+      ]),
+    ).toBeLessThan(0);
+    expect(
+      createComparison(RANKS, pairs)(left, [
+        [0, 9],
+        [3, 5],
+      ]),
+    ).toBeGreaterThan(0);
+  });
+
+  it("combines sets like the operations on their members", () => {
+    for (let round = 0; round < 500; round++) {
+      const left = (Math.imul(round, 0x9e3779b1) >>> 9) & 4095;
+      const right =
+        (Math.imul(round, 0x85ebca6b) >>> 11) & (round % 3 === 0 ? 1 << (round % 12) : 4095);
+      expect(run("union", getSubset(left), getSubset(right))).toEqual(getSubset(left | right));
+      expect(run("intersect", getSubset(left), getSubset(right))).toEqual(getSubset(left & right));
+      expect(run("difference", getSubset(left), getSubset(right))).toEqual(
+        getSubset(left & ~right),
+      );
+      expect(run("subset", getSubset(left), getSubset(right))).toBe((left & ~right) === 0);
+      const index = round % 12;
+      const item = structuredClone(RECORDS[index]);
+      expect(run("member", getSubset(left), item)).toBe(((left >>> index) & 1) === 1);
+      expect(run("exclude", getSubset(left), item)).toEqual(getSubset(left & ~(1 << index)));
+      const mixed = [...getSubset(right).toReversed(), ...getSubset(left)];
+      expect(run("normalize", mixed)).toEqual(getSubset(left | right));
+    }
+  });
+
+  it("sorts more items than it inserts one by one", () => {
+    const items = Array.from({ length: 60 }, (_value, index) => RECORDS[(index * 7) % 12]);
+    expect(run("normalize", items)).toEqual(RECORDS);
+  });
+
+  it("finds the value of a key", () => {
+    const map: Plain = [RECORDS, RECORDS.map((_record, index) => index * 10)];
+    expect(run("lookup", map, structuredClone(RECORDS[5]))).toBe(50);
+    expect(() => run("lookup", [[], []], RECORDS[0])).toThrow();
+  });
+});

@@ -1,0 +1,3435 @@
+import {
+  ADVANCE,
+  ARRAY_FUNCTIONS,
+  CONCAT,
+  FLAT,
+  MISSING,
+  NEW_ARRAY,
+  PICK,
+  PlainFunction,
+  SAME,
+} from "./plain-order";
+import { toRule } from "./rule-markers";
+import {
+  ONE,
+  parseRule,
+  UnsupportedRule,
+  type RuleExpression,
+  type RuleStatement,
+} from "./rule-syntax";
+import { DEOPT, MASK_BITS, RecPool, type Plain } from "./typed-tier-runtime";
+
+export const OP_STRIDE = 6;
+
+export const Operation = {
+  Jump: 0,
+  JumpEqual: 1,
+  JumpNotEqual: 2,
+  JumpLess: 3,
+  JumpAtLeast: 4,
+  JumpBelow: 5,
+  JumpNotBelow: 6,
+  JumpFieldEqual: 7,
+  JumpFieldNotEqual: 8,
+  JumpNoBits: 9,
+  JumpAnyBits: 10,
+  JumpMaskEqual: 11,
+  JumpMaskNotEqual: 12,
+  JumpNoTableBits: 13,
+  JumpAnyTableBits: 14,
+  JumpFieldInMask: 15,
+  JumpFieldNotInMask: 16,
+  JumpSameArray: 17,
+  JumpDifferentArray: 18,
+  JumpMixedLess: 19,
+  JumpMixedAtLeast: 20,
+  Move: 21,
+  BitAnd: 22,
+  BitOr: 23,
+  BitXor: 24,
+  Add: 25,
+  Subtract: 26,
+  Multiply: 27,
+  ShiftLeft: 28,
+  ShiftRight: 29,
+  ShiftRightUnsigned: 30,
+  BitNot: 31,
+  Field: 32,
+  FieldAt: 33,
+  MultiplyAddField: 34,
+  Replace: 35,
+  Load: 36,
+  LoadOrCall: 37,
+  CountLeadingZeros: 38,
+  HashByte: 39,
+  HashWord: 40,
+  HashRun: 41,
+  HashScalar: 42,
+  HashTerms: 43,
+  HashRecords: 44,
+  LoadChecked: 45,
+  LoadItem: 46,
+  LoadArray: 47,
+  Length: 48,
+  MoveArray: 49,
+  CopyArray: 50,
+  SetItem: 51,
+  StoreItem: 52,
+  AppendItem: 53,
+  PushItem: 54,
+  TailArray: 55,
+  NewArray: 56,
+  Store: 57,
+  Call: 58,
+  Emit: 59,
+  EmitState: 60,
+  Return: 61,
+  CallArray: 62,
+  LoadMixed: 63,
+  Box: 64,
+  Unbox: 65,
+  Truth: 66,
+  MixedSubtract: 67,
+  SaveFrame: 68,
+  RestoreFrame: 69,
+  LoadBoolean: 70,
+  NextBit: 71,
+  NextItem: 72,
+  NextWord: 73,
+  LoadItemNear: 74,
+  JumpItemEqual: 75,
+  JumpItemNotEqual: 76,
+  LoadTableItem: 77,
+  HashItem: 78,
+  LoadTagged: 79,
+  FindEqualItem: 80,
+  FindOtherItem: 81,
+  FindTagged: 82,
+  FindRecord: 83,
+  Modulo: 84,
+  Divide: 85,
+  HasBit: 86,
+  CountBits: 87,
+  HashTagged: 88,
+  AdvanceDigits: 89,
+  PickItems: 90,
+  Same: 91,
+  RankMask: 92,
+  SubsetMask: 93,
+  PackSetBool: 94,
+  PackSet: 95,
+} as const;
+
+export interface RuleCall {
+  target: object;
+  method: string;
+  /** Registers are numbers. Other inputs are passed as they are. */
+  inputs: (number | { value: unknown } | { reference: number } | { boolean: number })[];
+}
+
+/** The tables that extend a fingerprint, as `F` in the generated code. */
+export interface HashTables {
+  slices: Int32Array;
+  runs: Int32Array;
+  runStarts: Int32Array;
+}
+
+/** How a value of the state is stored. */
+export type RuleShape = { kind: "word" } | { kind: "boolean" } | ArrayShape;
+
+export interface ArrayShape {
+  kind: "array";
+  item: RuleShape | undefined;
+  fields: RuleShape[];
+  /** Set if the value can be `MISSING`. */
+  isOptional?: boolean;
+  /** Set if the value can also be a number or a boolean. */
+  isMixed?: boolean;
+}
+
+export const MIXED: ArrayShape = { kind: "array", item: undefined, fields: [], isMixed: true };
+
+export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;
+
+export interface RuleProgram {
+  code: number[];
+  registers: number[];
+  references: (Plain | undefined)[];
+  tables: (Int32Array | Uint8Array)[];
+  calls: RuleCall[];
+  emits: number[];
+  stateWidth: number;
+  /** Which states the rule reads, one bit for each. */
+  readStates: number;
+  /** The level, when the rule reads it, and the register that holds it during a run. */
+  level: { value: number } | undefined;
+  levelRegister: number;
+  pools: RecPool[];
+  /** What each recursive call saves: the number of registers and references, then their positions. */
+  frames: number[];
+  hashTables: HashTables | undefined;
+}
+
+/** The level of the state that is explored, which changes between runs of a rule. */
+export class RuleLevel {
+  readonly level: { value: number };
+
+  constructor(level: { value: number }) {
+    this.level = level;
+  }
+}
+
+/** A recursive operator that rules call, declared after the operators that it calls. */
+export interface RuleOperator {
+  name: string;
+  code: string;
+}
+
+export interface RuleScope {
+  operators?: RuleOperator[];
+  /** Objects that the rule reads by name, such as its constants. */
+  constants: Record<string, unknown>;
+  /** Names that hold a state. The words of the first start at register 0. */
+  states: string[];
+  shapes: RuleShape[];
+  hashTables?: HashTables;
+  /** Set if `emit` takes a whole state, and not the words of one. */
+  isStateEmitted?: boolean;
+  /** A name that holds a list of values. Its place comes after the states. */
+  list?: string;
+}
+
+type Value =
+  | { kind: "constant"; value: unknown }
+  | { kind: "register"; register: number; isBoolean: boolean; isVariable: boolean }
+  | { kind: "unsigned"; register: number }
+  | { kind: "field"; register: number; shift: number; mask: number }
+  | { kind: "array"; register: number; shape: ArrayShape; isVariable: boolean }
+  | { kind: "state"; start: number }
+  | { kind: "tuple"; items: Value[] }
+  | { kind: "function"; definition: RuleExpression & { kind: "function" }; scopes: Scope[] };
+
+type Scope = Map<string, Variable>;
+
+interface Variable {
+  node: object;
+  value: Value | undefined;
+  isStale: boolean;
+  /** Set if the variable keeps one register, because its value depends on the path. */
+  register: number;
+  /** The place that keeps an array. */
+  reference: number;
+  shape: ArrayShape | undefined;
+  isBoolean: boolean | undefined;
+  isLazy: boolean;
+  /** The register that tells if `??=` has computed the value, or -1 if only one place needs it. */
+  flag: number;
+}
+
+interface Label {
+  position: number;
+  jumps: number[];
+}
+
+interface Exit {
+  node: object;
+  pass: Label;
+  fail: Label;
+  end: Label;
+  /** -1 if the function is a condition, which jumps instead of returning a value. */
+  register: number;
+  reference: number;
+  shape: ArrayShape | undefined;
+  isBoolean: boolean | undefined;
+  /** A function that the function returns. */
+  returned?: Value;
+}
+
+interface Recursion {
+  parameters: RecursionParameter[];
+  result: RuleShape | undefined;
+}
+
+interface RecursionParameter {
+  name: string;
+  /** What the calls so far gave to the parameter, if that was an array. */
+  shape: ArrayShape | undefined;
+}
+
+interface Subroutine {
+  definition: object;
+  scopes: Scope[];
+  /** The number of inlined calls around it. */
+  depth: number;
+  entry: Label;
+  frame: number;
+  parameters: Variable[];
+  exit: Exit;
+  /** The shape of the result that the calls inside it expect. */
+  expected: RuleShape | undefined;
+}
+
+interface Loop {
+  exit: Label;
+  next: Label;
+}
+
+const MAXIMUM_CODE = 1 << 17;
+const MAXIMUM_WORK = 1 << 19;
+const MAXIMUM_TURNS = 64;
+const MAXIMUM_RESTARTS = 400;
+const MAXIMUM_CALL_DEPTH = 64;
+const MAXIMUM_INLINE_TURNS = 2;
+
+const PURE_HELPERS = new Set([
+  "packPick",
+  "add",
+  "subtract",
+  "multiply",
+  "modulo",
+  "divide",
+  "power",
+  "bit",
+  "range",
+  "has",
+  "count",
+  "int",
+  "intervalSize",
+  "isInInterval",
+  "compareMasks",
+  "invertBits",
+  "shiftRight",
+  "packGet",
+  "packGetBool",
+  "packSet",
+  "packSetBool",
+  "allPackedInMask",
+  "rankMask",
+  "allInMask",
+  "isIn",
+  "selectionCount",
+  "subsetMask",
+  "nextSelection",
+  "position",
+  "index",
+  "getSequenceLength",
+  "isSubsetOfInterval",
+  "compareMixed",
+  "compareOption",
+  "compareStrMasks",
+  "countFunctions",
+  "maximumSetSize",
+]);
+const LIST_ITEMS = new Map<string, RuleShape>([
+  ["strBits", { kind: "word" }],
+  ["bitIds", { kind: "word" }],
+  ["subsetMasks", { kind: "word" }],
+  ["subsetStrMasks", { kind: "word" }],
+  ["elements", MIXED],
+  ["functionsOn", MIXED],
+  ["sequences", MIXED],
+]);
+const ARRAY_HELPERS = new Set(["append", "tail", "setAt"]);
+const RECORD_HELPERS = new Set([
+  "has",
+  "lookup",
+  "bit",
+  "bit2",
+  "bit3",
+  "has2",
+  "has3",
+  "maskOf",
+  "maskOf2",
+  "maskOf3",
+  "rankMask",
+  "getFirstId",
+  "compareMasks",
+]);
+const FIXED_TABLES = new Set(["fast2", "fast3", "EMPTY"]);
+const MAXIMUM_SHAPE_DEPTH = 8;
+const THROWING_HELPERS = new Set(["deopt", "fnWide"]);
+const BOOLEAN_HELPERS = new Set([
+  "has",
+  "has2",
+  "has3",
+  "isInInterval",
+  "packGetBool",
+  "allPackedInMask",
+  "allInMask",
+  "isIn",
+  "isSubsetOfInterval",
+]);
+const ARITHMETIC = new Map([
+  ["+", Operation.Add],
+  ["-", Operation.Subtract],
+  ["*", Operation.Multiply],
+  ["&", Operation.BitAnd],
+  ["|", Operation.BitOr],
+  ["^", Operation.BitXor],
+  ["<<", Operation.ShiftLeft],
+  [">>", Operation.ShiftRight],
+]);
+const CHECKED_HELPERS = new Map([
+  ["add", Operation.Add],
+  ["subtract", Operation.Subtract],
+  ["multiply", Operation.Multiply],
+  ["modulo", Operation.Modulo],
+  ["divide", Operation.Divide],
+]);
+const COMPARISONS = new Set(["===", "!==", "<", "<=", ">", ">="]);
+
+const foldBinary = (operator: string, left: number, right: number): number | boolean => {
+  switch (operator) {
+    case "+":
+      return left + right;
+    case "-":
+      return left - right;
+    case "*":
+      return left * right;
+    case "&":
+      return left & right;
+    case "|":
+      return left | right;
+    case "^":
+      return left ^ right;
+    case "<<":
+      return left << right;
+    case ">>":
+      return left >> right;
+    case ">>>":
+      return left >>> right;
+    case "===":
+      return left === right;
+    case "!==":
+      return left !== right;
+    case "<":
+      return left < right;
+    case "<=":
+      return left <= right;
+    case ">":
+      return left > right;
+    case ">=":
+      return left >= right;
+  }
+  throw new UnsupportedRule(operator);
+};
+
+const isWord = (value: unknown): value is number =>
+  typeof value === "number" && value === (value | 0) && !Object.is(value, -0);
+
+const isScalar = (value: unknown): value is number | boolean =>
+  typeof value === "number" || typeof value === "boolean";
+
+const isUnknownShape = (shape: ArrayShape) =>
+  shape.item === undefined && shape.fields.length === 0 && shape.isMixed !== true;
+
+const isMissing = (value: Value) => value.kind === "constant" && value.value === undefined;
+
+const isSameShape = (
+  left: RuleShape | undefined,
+  right: RuleShape | undefined,
+  depth = 0,
+): boolean => {
+  if (left === right) return true;
+  if (left === undefined || right === undefined || depth > MAXIMUM_SHAPE_DEPTH) return false;
+  if (left.kind !== "array" || right.kind !== "array") return left.kind === right.kind;
+  return (
+    left.isMixed === right.isMixed &&
+    isSameShape(left.item, right.item, depth + 1) &&
+    left.fields.length === right.fields.length &&
+    left.fields.every((field, index) => isSameShape(field, right.fields[index], depth + 1))
+  );
+};
+
+const joinItems = (left: RuleShape, right: RuleShape, depth: number): RuleShape => {
+  if (isSameShape(left, right)) return left;
+  return left.kind === "array" && right.kind === "array" ? joinShapes(left, right, depth) : MIXED;
+};
+
+const joinShapes = (left: ArrayShape | undefined, right: ArrayShape, depth = 0): ArrayShape => {
+  if (left === undefined || isUnknownShape(left)) return right;
+  if (isUnknownShape(right) || isSameShape(left, right)) return left;
+  if (left.isMixed === true || right.isMixed === true || depth > MAXIMUM_SHAPE_DEPTH) return MIXED;
+  const isTuple = left.fields.length === right.fields.length && left.fields.length > 0;
+  if (isTuple) {
+    const fields = left.fields.map((field, index) =>
+      joinItems(field, right.fields[index], depth + 1),
+    );
+    return { kind: "array", item: undefined, fields };
+  }
+  const items = [left, right].flatMap((shape) =>
+    shape.item === undefined ? shape.fields : [shape.item],
+  );
+  const item = items.reduce((joined, next) => joinItems(joined, next, depth + 1));
+  return { kind: "array", item, fields: [] };
+};
+
+const getItemOf = (shape: ArrayShape): RuleShape | undefined =>
+  shape.item ??
+  (shape.fields.length === 0
+    ? undefined
+    : shape.fields.reduce((joined, field) => joinItems(joined, field, 0)));
+
+const getListShape = (shape: ArrayShape): ArrayShape =>
+  shape.fields.length === 0 ? shape : { kind: "array", item: getItemOf(shape), fields: [] };
+
+const joinLists = (left: ArrayShape, right: ArrayShape) => getListShape(joinShapes(left, right));
+
+const getConstantShape = (value: unknown): RuleShape => {
+  if (isWord(value)) return { kind: "word" };
+  if (typeof value === "boolean") return { kind: "boolean" };
+  if (!Array.isArray(value)) return MIXED;
+  const fields = value.map(getConstantShape);
+  const isList = fields.every((field) => isSameShape(field, fields[0]));
+  return isList
+    ? { kind: "array", item: fields[0], fields: [] }
+    : { kind: "array", item: undefined, fields };
+};
+
+const isWide = (value: unknown) => typeof value === "number" && !isWord(value);
+
+const addAssigned = (node: unknown, names: Set<string>) => {
+  if (typeof node !== "object" || node === null) return;
+  if (Array.isArray(node)) {
+    for (const item of node) addAssigned(item, names);
+    return;
+  }
+  const target: unknown = Reflect.get(node, "target");
+  if (
+    typeof target === "object" &&
+    target !== null &&
+    Reflect.get(target, "kind") === "name" &&
+    Reflect.get(node, "operator") !== "??"
+  ) {
+    names.add(String(Reflect.get(target, "name")));
+  }
+  for (const child of Object.values(node)) addAssigned(child, names);
+};
+
+const getAssigned = (...nodes: unknown[]) => {
+  const names = new Set<string>();
+  addAssigned(nodes, names);
+  return names;
+};
+
+const isOnlyIndexed = (node: unknown, name: string): boolean => {
+  if (typeof node !== "object" || node === null) return true;
+  if (Array.isArray(node)) return node.every((item) => isOnlyIndexed(item, name));
+  if (Reflect.get(node, "kind") === "name") return Reflect.get(node, "name") !== name;
+  const object: unknown = Reflect.get(node, "object");
+  const index: unknown = Reflect.get(node, "index");
+  const isRead =
+    typeof object === "object" &&
+    object !== null &&
+    Reflect.get(object, "kind") === "name" &&
+    typeof index === "object" &&
+    index !== null &&
+    Reflect.get(index, "kind") === "constant";
+  return isRead || Object.values(node).every((child) => isOnlyIndexed(child, name));
+};
+
+const hasName = (node: unknown, name: string): boolean => {
+  if (typeof node !== "object" || node === null) return false;
+  if (Reflect.get(node, "kind") === "name" && Reflect.get(node, "name") === name) return true;
+  return Object.values(node).some((child) => hasName(child, name));
+};
+
+const isConstant = (node: RuleExpression | undefined, value: number) =>
+  node?.kind === "constant" && node.value === value;
+
+const getNotZero = (node: RuleExpression | undefined) =>
+  node?.kind === "binary" && node.operator === "!==" && isConstant(node.right, 0)
+    ? node.left
+    : undefined;
+
+const isStep = (node: RuleExpression, name: string, operator: string) =>
+  node.kind === "assign" &&
+  node.target.kind === "name" &&
+  node.target.name === name &&
+  node.operator === operator &&
+  isConstant(node.value, 1);
+
+const getBitLoop = (statement: RuleStatement & { kind: "for" }) => {
+  const tested = getNotZero(statement.test);
+  const step = statement.step;
+  const only = statement.body;
+  const inner = only.kind === "block" && only.body.length === 1 ? only.body[0] : only;
+  if (tested?.kind !== "name" || inner.kind !== "if" || inner.fail !== undefined) return undefined;
+  if (step?.kind !== "binary" || step.operator !== "," || step.right.kind !== "binary") {
+    return undefined;
+  }
+  const bits = tested.name;
+  const count = step.right.left;
+  if (count.kind !== "assign" || count.target.kind !== "name") return undefined;
+  const position = count.target.name;
+  const bit = getNotZero(inner.test);
+  const isTested =
+    bit?.kind === "binary" &&
+    bit.operator === "&" &&
+    bit.left.kind === "name" &&
+    bit.left.name === bits &&
+    isConstant(bit.right, 1);
+  const declarations = statement.start?.kind === "declare" ? statement.start.declarations : [];
+  const isCounted =
+    declarations.some((item) => item.name === bits) &&
+    declarations.some((item) => item.name === position && isConstant(item.value, 0));
+  const isStepped = isStep(step.left, bits, ">>>") && isStep(count, position, "+");
+  const isOwn = !hasName(inner.pass, bits) && !getAssigned(inner.pass).has(position);
+  return isTested && isCounted && isStepped && isOwn
+    ? { bits, position, body: inner.pass }
+    : undefined;
+};
+
+const hasLoopExit = (statement: RuleStatement | undefined): boolean => {
+  switch (statement?.kind) {
+    case "break":
+      return statement.label === undefined;
+    case "continue":
+      return true;
+    case "labeled":
+      return hasLoopExit(statement.body);
+    case "block":
+      return statement.body.some(hasLoopExit);
+    case "if":
+      return hasLoopExit(statement.pass) || hasLoopExit(statement.fail);
+  }
+  return false;
+};
+
+class Restart extends Error {}
+
+const isJump = (operation: number) => operation <= Operation.JumpMixedAtLeast;
+
+const hasTarget = (operation: number) =>
+  isJump(operation) ||
+  operation === Operation.SaveFrame ||
+  operation === Operation.NextBit ||
+  operation === Operation.FindEqualItem ||
+  operation === Operation.FindOtherItem ||
+  operation === Operation.FindTagged ||
+  operation === Operation.FindRecord ||
+  operation === Operation.NextItem ||
+  operation === Operation.NextWord ||
+  operation === Operation.JumpItemEqual ||
+  operation === Operation.JumpItemNotEqual;
+
+const stepLoop = (code: number[], offset: number) => {
+  const step = offset - OP_STRIDE;
+  const start = code[offset + 5];
+  const index = code[step + 1];
+  if (step < 0 || code[step] !== Operation.Add || code[step + 2] !== index) return false;
+  const isItem = code[start] === Operation.Length;
+  const test = isItem ? start + OP_STRIDE : start;
+  if (code[test] !== Operation.JumpAtLeast || code[test + 1] !== index) return false;
+  const limit = code[test + 2];
+  const added = code[step + 3];
+  if (limit === index || added === index || added === limit) return false;
+  if (isItem && code[start + 1] !== limit) return false;
+  code[step] = isItem ? Operation.NextItem : Operation.NextWord;
+  code[step + 2] = limit;
+  code[step + 3] = added;
+  code[step + 4] = isItem ? code[start + 2] : 0;
+  code[step + 5] = test + OP_STRIDE;
+  code[offset + 5] = code[test + 5];
+  return true;
+};
+
+const searchBits = (code: number[], offset: number) => {
+  const test = offset + OP_STRIDE;
+  const operation = code[test];
+  const isItem = operation === Operation.JumpItemNotEqual || operation === Operation.JumpItemEqual;
+  const position = code[offset + 1];
+  if (!isItem || code[test + 2] !== position || code[test + 5] !== offset) return;
+  if (code[test + 4] === position || code[test + 4] === code[offset + 2]) return;
+  const isEqual = operation === Operation.JumpItemNotEqual;
+  code[offset] = isEqual ? Operation.FindEqualItem : Operation.FindOtherItem;
+};
+
+const searchItems = (code: number[], next: number) => {
+  const index = code[next + 1];
+  const length = code[next + 2];
+  const list = code[next + 4];
+  const start = code[next + 5];
+  const test = start + OP_STRIDE;
+  const item = code[start + 1];
+  const isLoaded =
+    code[start] === Operation.LoadArray &&
+    code[start + 2] === list &&
+    code[start + 3] === index &&
+    item !== list;
+  if (!isLoaded) return;
+  if (code[test] === Operation.JumpItemNotEqual) {
+    const registers = [code[test + 2], code[test + 4]];
+    if (code[test + 1] !== item || code[test + 5] !== next) return;
+    if (registers.includes(index) || registers.includes(length)) return;
+    code[start] = Operation.FindRecord;
+    code[start + 5] = next;
+    return;
+  }
+  const jump = test + OP_STRIDE;
+  const value = code[test + 1];
+  const position = code[test + 3];
+  if (code[test] !== Operation.LoadTagged || code[jump] !== Operation.JumpDifferentArray) return;
+  if (code[test + 2] !== item || code[jump + 5] !== next) return;
+  if (position === index || position === length || value === list || value === item) return;
+  if (code[jump + 1] !== value && code[jump + 2] !== value) return;
+  const wanted = code[jump + 1] === value ? code[jump + 2] : code[jump + 1];
+  if (wanted === value || wanted === item) return;
+  code[start] = Operation.FindTagged;
+  code[start + 4] = wanted;
+  code[start + 5] = next;
+};
+
+const testLoopsLast = (code: number[]) => {
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    if (code[offset] === Operation.NextBit) searchBits(code, offset);
+    const start = code[offset + 5];
+    if (code[offset] !== Operation.Jump || stepLoop(code, offset)) continue;
+    const operation = code[start];
+    if (!isJump(operation) || operation === Operation.Jump) continue;
+    if (code[start + 5] !== offset + OP_STRIDE) continue;
+    for (let field = 1; field < 5; field++) code[offset + field] = code[start + field];
+    code[offset] = operation % 2 === 1 ? operation + 1 : operation - 1;
+    code[offset + 5] = start + OP_STRIDE;
+  }
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    if (code[offset] === Operation.NextItem) searchItems(code, offset);
+  }
+  return code;
+};
+
+const WORD_RESULTS = new Uint8Array(128);
+for (const operation of [
+  Operation.BitAnd,
+  Operation.BitOr,
+  Operation.BitXor,
+  Operation.Add,
+  Operation.Subtract,
+  Operation.Multiply,
+  Operation.Modulo,
+  Operation.Divide,
+  Operation.HasBit,
+  Operation.Same,
+  Operation.RankMask,
+  Operation.SubsetMask,
+  Operation.PackSetBool,
+  Operation.PackSet,
+  Operation.CountBits,
+  Operation.ShiftLeft,
+  Operation.ShiftRight,
+  Operation.ShiftRightUnsigned,
+  Operation.BitNot,
+  Operation.Field,
+  Operation.FieldAt,
+  Operation.Load,
+  Operation.LoadChecked,
+  Operation.LoadItem,
+  Operation.LoadBoolean,
+  Operation.Length,
+  Operation.Unbox,
+  Operation.Call,
+]) {
+  WORD_RESULTS[operation] = 1;
+}
+
+const ARRAY_RESULTS = new Uint8Array(128);
+for (const operation of [
+  Operation.LoadArray,
+  Operation.LoadMixed,
+  Operation.CopyArray,
+  Operation.TailArray,
+  Operation.NewArray,
+  Operation.CallArray,
+  Operation.AdvanceDigits,
+  Operation.PickItems,
+  Operation.Box,
+]) {
+  ARRAY_RESULTS[operation] = 1;
+}
+
+const simplifyJumps = (source: number[]) => {
+  let code = source;
+  for (;;) {
+    const length = code.length;
+    const isTarget = new Uint8Array(length + OP_STRIDE);
+    for (let offset = 0; offset < length; offset += OP_STRIDE) {
+      if (!hasTarget(code[offset])) continue;
+      let target = code[offset + 5];
+      for (let step = 0; step < 100 && code[target] === Operation.Jump; step++)
+        target = code[target + 5];
+      code[offset + 5] = target;
+      isTarget[target] = 1;
+    }
+    const isKept = new Uint8Array(length);
+    let isReached = true;
+    for (let offset = 0; offset < length; offset += OP_STRIDE) {
+      isReached ||= isTarget[offset] === 1;
+      if (!isReached) continue;
+      const next = offset + OP_STRIDE;
+      const operation: number = code[offset];
+      if (isJump(operation) && code[offset + 5] === next) continue;
+      isKept[offset] = 1;
+      const isOverJump =
+        isJump(operation) &&
+        operation !== Operation.Jump &&
+        code[next] === Operation.Jump &&
+        code[offset + 5] === next + OP_STRIDE &&
+        isTarget[next] === 0;
+      if (isOverJump) {
+        code[offset] = operation % 2 === 1 ? operation + 1 : operation - 1;
+        code[offset + 5] = code[next + 5];
+        offset = next;
+      }
+      isReached =
+        operation !== Operation.Jump &&
+        operation !== Operation.Return &&
+        operation !== Operation.RestoreFrame;
+    }
+    const positions = new Int32Array(length + OP_STRIDE);
+    let size = 0;
+    for (let offset = 0; offset < length; offset += OP_STRIDE) {
+      positions[offset] = size;
+      if (isKept[offset] === 1) size += OP_STRIDE;
+    }
+    if (size === length) return code;
+    const result: number[] = [];
+    for (let offset = 0; offset < length; offset += OP_STRIDE) {
+      if (isKept[offset] === 0) continue;
+      const target = hasTarget(code[offset]) ? positions[code[offset + 5]] : code[offset + 5];
+      result.push(...code.slice(offset, offset + 5), target);
+    }
+    code = result;
+  }
+};
+
+const ITEM_FIELDS = new Uint8Array(128);
+ITEM_FIELDS[Operation.PushItem] = 2;
+ITEM_FIELDS[Operation.Box] = 2;
+ITEM_FIELDS[Operation.AppendItem] = 3;
+ITEM_FIELDS[Operation.StoreItem] = 3;
+ITEM_FIELDS[Operation.SetItem] = 4;
+
+const OTHER_FIELDS = new Uint8Array(128);
+for (const [operation, fields] of [
+  [Operation.NewArray, 0b10],
+  [Operation.HashTagged, 0b1000],
+  [Operation.PushItem, 0b10],
+  [Operation.StoreItem, 0b10],
+  [Operation.Box, 0b10],
+  [Operation.Store, 0b10],
+  [Operation.Emit, 0b10],
+  [Operation.EmitState, 0b10],
+  [Operation.SaveFrame, 0b10],
+  [Operation.RestoreFrame, 0b10],
+  [Operation.JumpNoTableBits, 0b100],
+  [Operation.JumpAnyTableBits, 0b100],
+  [Operation.Load, 0b100],
+  [Operation.LoadChecked, 0b100],
+  [Operation.LoadItem, 0b100],
+  [Operation.LoadBoolean, 0b100],
+  [Operation.Length, 0b100],
+  [Operation.Unbox, 0b100],
+  [Operation.Truth, 0b100],
+  [Operation.Call, 0b100],
+  [Operation.JumpSameArray, 0b110],
+  [Operation.JumpDifferentArray, 0b110],
+  [Operation.JumpMixedLess, 0b110],
+  [Operation.JumpMixedAtLeast, 0b110],
+  [Operation.MoveArray, 0b110],
+  [Operation.CopyArray, 0b110],
+  [Operation.TailArray, 0b110],
+  [Operation.LoadArray, 0b110],
+  [Operation.LoadMixed, 0b110],
+  [Operation.SetItem, 0b110],
+  [Operation.AppendItem, 0b110],
+  [Operation.CallArray, 0b110],
+  [Operation.AdvanceDigits, 0b110],
+  [Operation.PickItems, 0b1110],
+  [Operation.Same, 0b1100],
+  [Operation.RankMask, 0b100],
+  [Operation.SubsetMask, 0b100],
+  [Operation.HashScalar, 0b1000],
+  [Operation.HashRecords, 0b1000],
+  [Operation.MixedSubtract, 0b1100],
+  [Operation.FieldAt, 0b10000],
+  [Operation.Replace, 0b10000],
+  [Operation.LoadOrCall, 0b10100],
+  [Operation.Field, 0b11000],
+  [Operation.HashTerms, 0b11000],
+  [Operation.JumpFieldEqual, 0b11100],
+  [Operation.JumpFieldNotEqual, 0b11100],
+  [Operation.JumpFieldInMask, 0b11100],
+  [Operation.JumpFieldNotInMask, 0b11100],
+]) {
+  OTHER_FIELDS[operation] = fields;
+}
+
+const getReached = (edges: number[][], mentions: number[][], start: number, size: number) => {
+  const isReached = new Uint8Array(edges.length);
+  const found = new Uint8Array(size);
+  const waiting = [start];
+  isReached[start] = 1;
+  for (let node = waiting.pop(); node !== undefined; node = waiting.pop()) {
+    for (const mentioned of mentions[node]) found[mentioned] = 1;
+    for (const target of edges[node]) {
+      if (isReached[target] === 1) continue;
+      isReached[target] = 1;
+      waiting.push(target);
+    }
+  }
+  return found;
+};
+
+class RuleCompiler {
+  readonly scope: RuleScope;
+  readonly statements: RuleStatement[];
+  readonly dynamic: Set<object>;
+  readonly boxed: Set<object>;
+  code: number[];
+  registers: number[];
+  references: (Plain | undefined)[];
+  words: Map<number, number>;
+  constants: Map<number, number>;
+  tables: (Int32Array | Uint8Array)[];
+  calls: RuleCall[];
+  emits: number[];
+  pools: RecPool[];
+  scopes: Scope[];
+  outputs: (Value | undefined)[];
+  constantReferences: Map<unknown, number>;
+  assigned: Variable[];
+  exits: Exit[];
+  loops: Loop[];
+  frames: number[];
+  subroutines: Subroutine[];
+  calling: (RuleExpression & { kind: "function" })[];
+  recursive: Map<object, Recursion>;
+  labels: { name: string; end: Label }[];
+  unchecked: Set<number>;
+  trusted: Set<number>;
+  moves: Map<number, number[]>;
+  isIncomplete: boolean;
+  isReachable: boolean;
+  placed: number;
+  named: Set<number>;
+  namedReferences: Set<number>;
+  work: number;
+  level: { value: number } | undefined;
+  levelRegister: number;
+
+  constructor(scope: RuleScope, statements: RuleStatement[]) {
+    this.scope = scope;
+    this.statements = statements;
+    this.dynamic = new Set();
+    this.boxed = new Set();
+    this.recursive = new Map();
+    this.code = [];
+    this.registers = [];
+    this.references = [];
+    this.words = new Map();
+    this.constants = new Map();
+    this.tables = [];
+    this.calls = [];
+    this.emits = [];
+    this.pools = [];
+    this.scopes = [];
+    this.outputs = [];
+    this.constantReferences = new Map();
+    this.assigned = [];
+    this.exits = [];
+    this.loops = [];
+    this.frames = [];
+    this.subroutines = [];
+    this.calling = [];
+    this.labels = [];
+    this.unchecked = new Set();
+    this.trusted = new Set();
+    this.moves = new Map();
+    this.isIncomplete = false;
+    this.isReachable = true;
+    this.placed = -1;
+    this.named = new Set();
+    this.namedReferences = new Set();
+    this.work = 0;
+    this.level = undefined;
+    this.levelRegister = -1;
+  }
+
+  compile(): RuleProgram {
+    for (let restart = 0; restart < MAXIMUM_RESTARTS; restart++) {
+      try {
+        this.start();
+        this.compileStatements(this.statements);
+        this.add(Operation.Return, this.getWord(1));
+        if (this.isIncomplete) continue;
+        const code = testLoopsLast(this.fuse(simplifyJumps(this.code)));
+        return {
+          code,
+          registers: this.registers,
+          references: this.references,
+          tables: this.tables,
+          calls: this.calls,
+          emits: this.emits,
+          stateWidth: this.scope.shapes.length,
+          readStates: this.getReadStates(code),
+          level: this.level,
+          levelRegister: this.levelRegister,
+          pools: this.pools,
+          frames: this.saveFrames(code),
+          hashTables: this.scope.hashTables,
+        };
+      } catch (error) {
+        const isRetried = this.isIncomplete && error instanceof UnsupportedRule;
+        if (!(error instanceof Restart) && !isRetried) throw error;
+      }
+    }
+    throw new UnsupportedRule("restarts");
+  }
+
+  start() {
+    const width = this.scope.shapes.length;
+    this.code = [];
+    this.registers = [];
+    this.references = [];
+    for (let word = 0; word < width * this.scope.states.length; word++) {
+      this.registers.push(0);
+      this.references.push(undefined);
+    }
+    this.level = undefined;
+    this.levelRegister = -1;
+    this.words = new Map();
+    this.constants = new Map();
+    this.tables = [];
+    this.calls = [];
+    this.emits = [];
+    this.pools = [];
+    this.outputs = [];
+    this.constantReferences = new Map();
+    this.assigned = [];
+    this.exits = [];
+    this.loops = [];
+    this.frames = [];
+    this.subroutines = [];
+    this.calling = [];
+    this.labels = [];
+    this.unchecked = new Set();
+    this.trusted = new Set();
+    this.moves = new Map();
+    this.isIncomplete = false;
+    this.isReachable = true;
+    this.placed = -1;
+    this.named = new Set();
+    this.namedReferences = new Set();
+    const names: Scope = new Map();
+    for (const [name, value] of Object.entries(this.scope.constants)) {
+      names.set(name, this.createVariable(this.scope, { kind: "constant", value }));
+    }
+    for (const [position, name] of this.scope.states.entries()) {
+      names.set(name, this.createVariable(this.scope, { kind: "state", start: position * width }));
+    }
+    if (this.scope.list !== undefined) {
+      const list = this.createArray({ kind: "array", item: MIXED, fields: [] });
+      names.set(this.scope.list, this.createVariable(this.scope, list));
+    }
+    this.scopes = [names, new Map([["t", this.declare(this.statements)]])];
+  }
+
+  addDynamic(node: object) {
+    if (this.dynamic.has(node) && !this.isIncomplete) throw new UnsupportedRule("path");
+    this.dynamic.add(node);
+    this.isIncomplete = true;
+  }
+
+  makeDynamic(variable: Variable) {
+    this.addDynamic(variable.node);
+    const value = variable.isStale ? undefined : variable.value;
+    variable.register = this.getNamedRegister();
+    variable.reference = this.getNamedReference();
+    variable.value = undefined;
+    variable.isStale = false;
+    if (this.boxed.has(variable.node)) variable.shape = MIXED;
+    if (value !== undefined) this.write(variable, value);
+  }
+
+  restartBoxed(node: object): never {
+    if (this.isIncomplete) throw new Restart();
+    if (this.boxed.has(node)) throw new UnsupportedRule("mixed values");
+    this.boxed.add(node);
+    throw new Restart();
+  }
+
+  createVariable(node: object, value: Value | undefined): Variable {
+    return {
+      node,
+      value,
+      isStale: false,
+      register: -1,
+      reference: -1,
+      shape: undefined,
+      isBoolean: undefined,
+      isLazy: false,
+      flag: -1,
+    };
+  }
+
+  declare(node: object): Variable {
+    const variable = this.createVariable(node, undefined);
+    if (this.dynamic.has(node)) {
+      variable.register = this.getNamedRegister();
+      variable.reference = this.getNamedReference();
+      if (this.boxed.has(node)) variable.shape = MIXED;
+    }
+    return variable;
+  }
+
+  getRegister() {
+    this.registers.push(0);
+    return this.registers.length - 1;
+  }
+
+  getNamedRegister() {
+    const register = this.getRegister();
+    this.named.add(register);
+    return register;
+  }
+
+  getReference() {
+    return this.references.push(undefined) - 1;
+  }
+
+  getNamedReference() {
+    const reference = this.getReference();
+    this.namedReferences.add(reference);
+    return reference;
+  }
+
+  own(value: Value) {
+    if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
+    else if (value.kind === "array") this.namedReferences.add(value.register);
+  }
+
+  getWord(value: number) {
+    const known = this.words.get(value);
+    if (known !== undefined) return known;
+    const register = this.getRegister();
+    this.registers[register] = value;
+    this.words.set(value, register);
+    this.constants.set(register, value);
+    return register;
+  }
+
+  add(operation: number, first = 0, second = 0, third = 0, fourth = 0, fifth = 0) {
+    if (!this.isReachable) return -1;
+    if (this.code.length > MAXIMUM_CODE || ++this.work > MAXIMUM_WORK)
+      throw new UnsupportedRule("size");
+    this.code.push(operation, first, second, third, fourth, fifth);
+    if (operation === Operation.Move) this.addMove(first, second);
+    const isUnchecked =
+      operation === Operation.Load ||
+      operation === Operation.LoadOrCall ||
+      (operation === Operation.Move && this.unchecked.has(second));
+    if (isUnchecked) this.addUnchecked(first);
+    return this.code.length - OP_STRIDE;
+  }
+
+  addJump(label: Label, operation: number, first = 0, second = 0, third = 0, fourth = 0) {
+    const offset = this.add(operation, first, second, third, fourth, label.position);
+    if (offset !== -1 && label.position === -1) label.jumps.push(offset);
+    if (operation === Operation.Jump) this.isReachable = false;
+  }
+
+  createLabel(): Label {
+    return { position: -1, jumps: [] };
+  }
+
+  place(label: Label) {
+    if (label.jumps.length > 0) this.isReachable = true;
+    const last = this.code.length - OP_STRIDE;
+    if (
+      this.placed !== last + OP_STRIDE &&
+      this.code[last] === Operation.Jump &&
+      label.jumps.at(-1) === last
+    ) {
+      label.jumps.pop();
+      this.code.length = last;
+    }
+    label.position = this.code.length;
+    this.placed = label.position;
+    for (const jump of label.jumps) this.code[jump + OP_STRIDE - 1] = label.position;
+  }
+
+  getLast(operation: number, value: Value) {
+    const last = this.code.length - OP_STRIDE;
+    const isLast =
+      this.isReachable &&
+      last >= 0 &&
+      this.placed !== last + OP_STRIDE &&
+      (value.kind === "register" || value.kind === "unsigned") &&
+      !this.named.has(value.register) &&
+      this.code[last] === operation &&
+      this.code[last + 1] === value.register;
+    return isLast ? last : -1;
+  }
+
+  move(target: number, source: number) {
+    const last = this.code.length - OP_STRIDE;
+    const isResult =
+      this.isReachable &&
+      last >= 0 &&
+      this.placed !== last + OP_STRIDE &&
+      WORD_RESULTS[this.code[last]] === 1 &&
+      this.code[last + 1] === source &&
+      !this.named.has(source);
+    if (!isResult) {
+      this.add(Operation.Move, target, source);
+      return;
+    }
+    this.code[last + 1] = target;
+    if (this.unchecked.has(source)) this.addUnchecked(target);
+  }
+
+  moveArray(target: number, source: number) {
+    const last = this.code.length - OP_STRIDE;
+    const isResult =
+      this.isReachable &&
+      last >= 0 &&
+      this.placed !== last + OP_STRIDE &&
+      ARRAY_RESULTS[this.code[last]] === 1 &&
+      this.code[last + 1] === source &&
+      !this.namedReferences.has(source);
+    if (isResult) this.code[last + 1] = target;
+    else this.add(Operation.MoveArray, target, source);
+  }
+
+  addUnchecked(register: number) {
+    if (this.unchecked.has(register)) return;
+    if (this.trusted.has(register)) throw new UnsupportedRule("late missing value");
+    this.unchecked.add(register);
+    for (const target of this.moves.get(register) ?? []) this.addUnchecked(target);
+  }
+
+  addMove(target: number, source: number) {
+    const targets = this.moves.get(source);
+    if (targets === undefined) this.moves.set(source, [target]);
+    else targets.push(target);
+  }
+
+  compute(operation: number, first: number, second = 0, third = 0, fourth = 0): Value {
+    const register = this.getRegister();
+    this.add(operation, register, first, second, third, fourth);
+    return { kind: "register", register, isBoolean: false, isVariable: false };
+  }
+
+  computeBoolean(operation: number, first: number, second: number): Value {
+    const register = this.getRegister();
+    this.add(operation, register, first, second);
+    return { kind: "register", register, isBoolean: true, isVariable: false };
+  }
+
+  getWordValue(value: Value): Value {
+    if (value.kind === "register" && !value.isBoolean) return value;
+    return this.compute(Operation.Move, this.getNumber(value));
+  }
+
+  find(name: string): Variable {
+    for (let index = this.scopes.length - 1; index >= 0; index--) {
+      const variable = this.scopes[index].get(name);
+      if (variable !== undefined) return variable;
+    }
+    throw new UnsupportedRule(name);
+  }
+
+  read(name: string): Value {
+    const variable = this.find(name);
+    if (variable.shape !== undefined) {
+      const shape = variable.shape;
+      return { kind: "array", register: variable.reference, shape, isVariable: true };
+    }
+    if (variable.register !== -1) {
+      return {
+        kind: "register",
+        register: variable.register,
+        isBoolean: variable.isBoolean ?? false,
+        isVariable: true,
+      };
+    }
+    if (variable.isLazy) throw new UnsupportedRule("lazy value");
+    if (variable.isStale) {
+      this.makeDynamic(variable);
+      return this.read(name);
+    }
+    return variable.value ?? { kind: "constant", value: undefined };
+  }
+
+  write(variable: Variable, value: Value) {
+    if (variable.register === -1) {
+      this.own(value);
+      const isCopied = (value.kind === "register" || value.kind === "array") && value.isVariable;
+      variable.value = isCopied ? this.copy(value) : value;
+      variable.isStale = false;
+      this.assigned.push(variable);
+      return;
+    }
+    if (variable.shape?.isMixed === true) {
+      this.moveArray(variable.reference, this.getBoxed(value));
+      return;
+    }
+    if (this.isArray(value)) {
+      if (variable.isBoolean !== undefined) this.restartBoxed(variable.node);
+      const array = this.getArray(value);
+      const shape = joinShapes(variable.shape, array.shape);
+      const isChanged =
+        variable.shape !== undefined &&
+        !isUnknownShape(variable.shape) &&
+        !isSameShape(shape, variable.shape);
+      if (isChanged) this.restartBoxed(variable.node);
+      variable.shape = shape;
+      this.moveArray(variable.reference, array.register);
+      return;
+    }
+    if (variable.shape !== undefined) this.restartBoxed(variable.node);
+    const isBoolean = this.isBoolean(value);
+    if (variable.isBoolean !== undefined && variable.isBoolean !== isBoolean) {
+      this.restartBoxed(variable.node);
+    }
+    variable.isBoolean = isBoolean;
+    this.move(variable.register, this.getInteger(value));
+  }
+
+  isArray(value: Value) {
+    return (
+      value.kind === "array" ||
+      (value.kind === "constant" && (Array.isArray(value.value) || isWide(value.value)))
+    );
+  }
+
+  isMixed(value: Value) {
+    return value.kind === "array" ? value.shape.isMixed === true : this.isWideConstant(value);
+  }
+
+  isWideConstant(value: Value) {
+    return value.kind === "constant" && isWide(value.value);
+  }
+
+  getBoxed(value: Value): number {
+    if (this.isArray(value)) return this.getArray(value).register;
+    if (value.kind === "constant" && isScalar(value.value)) {
+      return this.getConstantReference(value.value);
+    }
+    const reference = this.getReference();
+    this.add(Operation.Box, reference, this.getInteger(value), this.getItemKind(value));
+    return reference;
+  }
+
+  getConstantReference(value: Plain) {
+    const known = this.constantReferences.get(value);
+    if (known !== undefined) return known;
+    const reference = this.references.push(value) - 1;
+    this.constantReferences.set(value, reference);
+    return reference;
+  }
+
+  getArray(value: Value): Value & { kind: "array" } {
+    if (value.kind === "array") return value;
+    if (value.kind !== "constant") throw new UnsupportedRule(`array ${value.kind}`);
+    const constant = value.value;
+    if (!Array.isArray(constant) && typeof constant !== "number") {
+      throw new UnsupportedRule("constant array");
+    }
+    const shape = getConstantShape(constant);
+    if (shape.kind !== "array") throw new UnsupportedRule("constant array");
+    const register = this.getConstantReference(constant);
+    return { kind: "array", register, shape, isVariable: false };
+  }
+
+  getItemKind(value: Value) {
+    if (this.isArray(value)) return ItemKind.Array;
+    return this.isBoolean(value) ? ItemKind.Boolean : ItemKind.Number;
+  }
+
+  getItemRegister(value: Value) {
+    return this.isArray(value) ? this.getArray(value).register : this.getInteger(value);
+  }
+
+  getItemShape(value: Value): RuleShape {
+    if (this.isArray(value)) return this.getArray(value).shape;
+    return { kind: this.isBoolean(value) ? "boolean" : "word" };
+  }
+
+  createArray(shape: ArrayShape): Value & { kind: "array" } {
+    return { kind: "array", register: this.getReference(), shape, isVariable: false };
+  }
+
+  copy(value: Value & { kind: "register" | "array" }): Value {
+    if (value.kind === "array") {
+      const array = this.createArray(value.shape);
+      this.add(Operation.MoveArray, array.register, value.register);
+      return array;
+    }
+    const register = this.getRegister();
+    this.add(Operation.Move, register, value.register);
+    return { kind: "register", register, isBoolean: value.isBoolean, isVariable: false };
+  }
+
+  isBoolean(value: Value) {
+    if (value.kind === "constant") return typeof value.value === "boolean";
+    return value.kind === "register" && value.isBoolean;
+  }
+
+  getInteger(value: Value): number {
+    switch (value.kind) {
+      case "constant":
+        if (typeof value.value === "boolean") return this.getWord(value.value ? 1 : 0);
+        if (isWord(value.value)) return this.getWord(value.value);
+        break;
+      case "register":
+        return value.register;
+      case "array":
+        if (value.shape.isMixed !== true) break;
+        return this.getInteger(this.compute(Operation.Unbox, value.register));
+      case "field":
+        return this.getInteger(
+          this.compute(Operation.Field, value.register, value.shift, value.mask),
+        );
+    }
+    throw new UnsupportedRule(`integer ${value.kind}`);
+  }
+
+  getBits(value: Value): number {
+    if (value.kind === "unsigned") return value.register;
+    if (value.kind === "constant" && typeof value.value === "number") {
+      return this.getWord(value.value | 0);
+    }
+    return this.getInteger(value);
+  }
+
+  getNumber(value: Value): number {
+    if (this.isBoolean(value)) throw new UnsupportedRule("boolean arithmetic");
+    return this.getInteger(value);
+  }
+
+  branch(run: () => void) {
+    const outer = this.assigned;
+    this.assigned = [];
+    this.outputs = [];
+    run();
+    this.outputs = [];
+    for (const variable of this.assigned) {
+      variable.isStale = true;
+      outer.push(variable);
+    }
+    this.assigned = outer;
+  }
+
+  compileStatements(statements: RuleStatement[]) {
+    for (const statement of statements) {
+      if (!this.isReachable) return;
+      this.compileStatement(statement);
+    }
+  }
+
+  compileStatement(statement: RuleStatement) {
+    switch (statement.kind) {
+      case "block":
+        this.scopes.push(new Map());
+        this.compileStatements(statement.body);
+        this.scopes.pop();
+        return;
+      case "declare":
+        for (const declaration of statement.declarations) {
+          const variable = this.declare(declaration);
+          const scope = this.scopes[this.scopes.length - 1];
+          if (declaration.lazy?.isShared === true) {
+            variable.flag = this.getRegister();
+            variable.register = this.getNamedRegister();
+            variable.reference = this.getNamedReference();
+            this.add(Operation.Move, variable.flag, this.getWord(0));
+          }
+          if (declaration.value === undefined) {
+            scope.set(declaration.name, variable);
+            continue;
+          }
+          const value = this.getValue(declaration.value);
+          scope.set(declaration.name, variable);
+          this.write(variable, value);
+        }
+        return;
+      case "evaluate":
+        this.evaluate(statement.expression);
+        return;
+      case "if": {
+        const test = this.getTest(statement.test);
+        const end = this.createLabel();
+        const run = (body: RuleStatement) =>
+          test.isKnown
+            ? this.compileStatement(body)
+            : this.branch(() => this.compileStatement(body));
+        this.place(test.pass);
+        if (this.isReachable) run(statement.pass);
+        if (statement.fail !== undefined) this.addJump(end, Operation.Jump);
+        this.place(test.fail);
+        if (statement.fail !== undefined && this.isReachable) run(statement.fail);
+        this.place(end);
+        return;
+      }
+      case "for":
+        this.compileFor(statement);
+        return;
+      case "return":
+        this.compileReturn(statement.value);
+        return;
+      case "switch":
+        this.compileSwitch(statement);
+        return;
+      case "labeled": {
+        const end = this.createLabel();
+        this.labels.push({ name: statement.label, end });
+        this.branch(() => this.compileStatement(statement.body));
+        this.labels.pop();
+        this.place(end);
+        return;
+      }
+      case "break":
+      case "continue": {
+        if (statement.kind === "break" && statement.label !== undefined) {
+          const name = statement.label;
+          const target = this.labels.findLast((label) => label.name === name);
+          if (target === undefined) throw new UnsupportedRule("label");
+          this.addJump(target.end, Operation.Jump);
+          return;
+        }
+        const loop = this.loops[this.loops.length - 1];
+        this.addJump(statement.kind === "break" ? loop.exit : loop.next, Operation.Jump);
+        return;
+      }
+    }
+  }
+
+  getTest(test: RuleExpression) {
+    const pass = this.createLabel();
+    const fail = this.createLabel();
+    this.addCondition(test, pass, fail);
+    return { pass, fail, isKnown: pass.jumps.length === 0 || fail.jumps.length === 0 };
+  }
+
+  compileFor(statement: RuleStatement & { kind: "for" }) {
+    this.scopes.push(new Map());
+    if (statement.start !== undefined) this.compileStatement(statement.start);
+    if (this.dynamic.has(statement)) this.compileLoop(statement);
+    else if (hasLoopExit(statement.body)) this.branch(() => this.unroll(statement));
+    else this.unroll(statement);
+    this.scopes.pop();
+  }
+
+  unroll(statement: RuleStatement & { kind: "for" }) {
+    const exit = this.createLabel();
+    for (let turn = 0; ; turn++) {
+      if (turn > MAXIMUM_TURNS) {
+        this.addDynamic(statement);
+        this.compileLoop(statement);
+        return;
+      }
+      if (statement.test !== undefined) {
+        const test = this.getTest(statement.test);
+        if (!test.isKnown) {
+          this.addDynamic(statement);
+          this.place(test.pass);
+          this.compileLoop(statement);
+          return;
+        }
+        this.place(test.pass);
+        if (!this.isReachable) {
+          this.place(test.fail);
+          break;
+        }
+      }
+      const next = this.createLabel();
+      this.loops.push({ exit, next });
+      if (hasLoopExit(statement.body)) this.branch(() => this.compileStatement(statement.body));
+      else this.compileStatement(statement.body);
+      this.loops.pop();
+      this.place(next);
+      if (!this.isReachable) break;
+      if (statement.step !== undefined) this.evaluate(statement.step);
+    }
+    this.place(exit);
+  }
+
+  compileBitLoop(bits: Variable, position: Variable, body: RuleStatement) {
+    const exit = this.createLabel();
+    const next = this.createLabel();
+    const start = this.createLabel();
+    const last = this.code.length - OP_STRIDE;
+    const isZeroed =
+      this.placed !== this.code.length &&
+      this.code[last] === Operation.Move &&
+      this.code[last + 1] === position.register;
+    if (isZeroed) this.code.length = last;
+    this.place(start);
+    this.branch(() => {
+      this.addTarget(exit, this.add(Operation.NextBit, position.register, bits.register));
+      this.loops.push({ exit, next });
+      this.compileStatement(body);
+      this.loops.pop();
+      this.place(next);
+      this.addJump(start, Operation.Jump);
+    });
+    this.place(exit);
+  }
+
+  compileLoop(statement: RuleStatement & { kind: "for" }) {
+    for (const name of getAssigned(statement.test, statement.step, statement.body)) {
+      const variable = this.scopes.findLast((scope) => scope.has(name))?.get(name);
+      if (variable !== undefined && variable.register === -1) this.makeDynamic(variable);
+    }
+    const bitLoop = getBitLoop(statement);
+    if (bitLoop !== undefined) {
+      const bits = this.find(bitLoop.bits);
+      const position = this.find(bitLoop.position);
+      if (bits.isBoolean === false && position.isBoolean === false) {
+        this.compileBitLoop(bits, position, bitLoop.body);
+        return;
+      }
+    }
+    const exit = this.createLabel();
+    const next = this.createLabel();
+    const start = this.createLabel();
+    this.place(start);
+    this.branch(() => {
+      if (statement.test !== undefined) {
+        const test = this.getTest(statement.test);
+        this.place(test.pass);
+        exit.jumps.push(...test.fail.jumps);
+      }
+      this.loops.push({ exit, next });
+      this.compileStatement(statement.body);
+      this.loops.pop();
+      this.place(next);
+      if (statement.step !== undefined) this.evaluate(statement.step);
+      this.addJump(start, Operation.Jump);
+    });
+    this.place(exit);
+  }
+
+  returnFrom(label: Label, result: number) {
+    this.place(label);
+    this.add(Operation.Return, this.getWord(result));
+    this.isReachable = false;
+  }
+
+  compileSwitch(statement: RuleStatement & { kind: "switch" }) {
+    const value = this.getValue(statement.value);
+    const exit = this.createLabel();
+    const outer = this.loops.at(-1);
+    this.loops.push({ exit, next: outer === undefined ? this.createLabel() : outer.next });
+    for (const item of statement.cases) {
+      const next = this.createLabel();
+      if (item.value !== undefined) {
+        const body = this.createLabel();
+        this.addWordComparison("===", value, this.getValue(item.value), body, next);
+        this.place(body);
+      }
+      this.scopes.push(new Map());
+      this.branch(() => this.compileStatements(item.body));
+      this.scopes.pop();
+      const last = item.body.at(-1);
+      if (this.isReachable && item !== statement.cases.at(-1)) {
+        throw new UnsupportedRule(`case ends with ${last?.kind}`);
+      }
+      this.addJump(exit, Operation.Jump);
+      this.place(next);
+      if (!this.isReachable) break;
+    }
+    this.loops.pop();
+    this.place(exit);
+  }
+
+  compileReturn(value: RuleExpression | undefined) {
+    const exit = this.exits[this.exits.length - 1];
+    if (value === undefined) throw new UnsupportedRule("empty return");
+    if (exit === undefined) {
+      const test = this.getTest(value);
+      this.returnFrom(test.pass, 1);
+      this.returnFrom(test.fail, 0);
+      return;
+    }
+    if (exit.register === -1) {
+      this.addCondition(value, exit.pass, exit.fail);
+      return;
+    }
+    const result = this.getValue(value);
+    if (!this.isReachable) return;
+    if (result.kind === "function") {
+      const isOther = exit.returned !== undefined || exit.shape !== undefined;
+      if (isOther || exit.isBoolean !== undefined) throw new UnsupportedRule("returned function");
+      exit.returned = result;
+      this.addJump(exit.end, Operation.Jump);
+      return;
+    }
+    if (exit.returned !== undefined) throw new UnsupportedRule("returned function");
+    if (exit.shape?.isMixed === true) {
+      this.moveArray(exit.reference, this.getBoxed(result));
+      this.addJump(exit.end, Operation.Jump);
+      return;
+    }
+    if (this.isArray(result)) {
+      if (exit.isBoolean !== undefined) this.restartBoxed(exit.node);
+      const array = this.getArray(result);
+      exit.shape = joinShapes(exit.shape, array.shape);
+      this.moveArray(exit.reference, array.register);
+      this.addJump(exit.end, Operation.Jump);
+      return;
+    }
+    const isBoolean = this.isBoolean(result);
+    const isOther = exit.isBoolean !== undefined && exit.isBoolean !== isBoolean;
+    if (isOther || exit.shape !== undefined) this.restartBoxed(exit.node);
+    exit.isBoolean = isBoolean;
+    this.move(exit.register, this.getInteger(result));
+    this.addJump(exit.end, Operation.Jump);
+  }
+
+  evaluate(expression: RuleExpression) {
+    if (expression.kind === "binary" && expression.operator === ",") {
+      this.evaluate(expression.left);
+      this.evaluate(expression.right);
+      return;
+    }
+    if (expression.kind === "binary" && expression.right === ONE) {
+      this.evaluate(expression.left);
+      return;
+    }
+    if (expression.kind === "conditional") {
+      const evaluate = (inner: RuleExpression): RuleStatement => ({
+        kind: "evaluate",
+        expression: inner,
+      });
+      this.compileStatement({
+        kind: "if",
+        test: expression.test,
+        pass: evaluate(expression.pass),
+        fail: evaluate(expression.fail),
+      });
+      return;
+    }
+    this.getValue(expression);
+  }
+
+  addRecursive(definition: RuleExpression & { kind: "function" }) {
+    const parameters = definition.parameters.map((name) => ({ name, shape: undefined }));
+    this.recursive.set(definition, { parameters, result: undefined });
+  }
+
+  findRoutine(value: Value & { kind: "function" }) {
+    const routine = this.subroutines.findLast((item) => item.definition === value.definition);
+    if (routine === undefined) return undefined;
+    const isSame =
+      routine.scopes.length === value.scopes.length &&
+      routine.scopes.every((scope, index) => scope === value.scopes[index]);
+    if (isSame) return routine;
+    const inlined = this.calling
+      .slice(routine.depth)
+      .filter((definition) => !this.recursive.has(definition));
+    if (inlined.length === 0) throw new UnsupportedRule("recursive closure");
+    for (const definition of inlined) this.addRecursive(definition);
+    throw new Restart();
+  }
+
+  callFunction(value: Value & { kind: "function" }, inputs: RuleExpression[], exit: Exit) {
+    const definition = value.definition;
+    if (this.calling.filter((caller) => caller === definition).length > MAXIMUM_INLINE_TURNS) {
+      this.addRecursive(definition);
+      throw new Restart();
+    }
+    if (this.exits.length > MAXIMUM_CALL_DEPTH) throw new UnsupportedRule("call depth");
+    const names: Scope = new Map();
+    for (const [position, name] of value.definition.parameters.entries()) {
+      const variable = this.createVariable(value.definition, undefined);
+      if (position < inputs.length) {
+        const input = inputs[position];
+        const isTuple = input.kind === "array" && isOnlyIndexed(value.definition.body, name);
+        this.write(variable, isTuple ? this.getTuple(input.items) : this.getValue(input));
+      }
+      names.set(name, variable);
+    }
+    const scopes = this.scopes;
+    const loops = this.loops;
+    this.scopes = [...value.scopes, names, new Map()];
+    this.loops = [];
+    this.exits.push(exit);
+    this.calling.push(definition);
+    this.branch(() => this.compileStatements(definition.body));
+    this.calling.pop();
+    if (this.isReachable) {
+      if (exit.register !== -1 && (exit.isBoolean !== undefined || exit.shape !== undefined)) {
+        throw new UnsupportedRule("missing return");
+      }
+      this.addJump(exit.end, Operation.Jump);
+    }
+    this.exits.pop();
+    this.scopes = scopes;
+    this.loops = loops;
+  }
+
+  callRecursive(
+    value: Value & { kind: "function" },
+    inputs: RuleExpression[],
+    node: object,
+  ): Value {
+    const definition = value.definition;
+    const values = inputs.map((input) => this.getInput(this.getValue(input)));
+    if (!this.isReachable) return { kind: "constant", value: undefined };
+    if (values.length !== definition.parameters.length) throw new UnsupportedRule("inputs");
+    const known = this.findRoutine(value);
+    if (known !== undefined) {
+      const isBoolean = known.exit.isBoolean;
+      const found: RuleShape | undefined =
+        known.exit.shape ??
+        (isBoolean === undefined ? undefined : { kind: isBoolean ? "boolean" : "word" });
+      known.expected ??= found ?? this.recursive.get(definition)?.result ?? { kind: "word" };
+      const returned = this.enter(known, values);
+      this.addJump(known.entry, Operation.Jump);
+      this.place(returned);
+      return this.copyResult(known, known.expected);
+    }
+    const outside = this.scopes;
+    this.scopes = value.scopes;
+    for (const name of getAssigned(definition.body)) {
+      const variable = this.scopes.findLast((scope) => scope.has(name))?.get(name);
+      if (variable !== undefined && variable.register === -1) this.makeDynamic(variable);
+    }
+    const nodes = this.recursive.get(definition)?.parameters ?? [];
+    const exit: Exit = {
+      node,
+      pass: this.createLabel(),
+      fail: this.createLabel(),
+      end: this.createLabel(),
+      register: this.getRegister(),
+      reference: this.getNamedReference(),
+      shape: this.boxed.has(node) ? MIXED : undefined,
+      isBoolean: undefined,
+    };
+    const frame = this.frames.length;
+    this.frames.push(this.registers.length, 0, this.references.length, 0, nodes.length);
+    const parameters = nodes.map((parameter, index) => {
+      const variable = this.createVariable(parameter, undefined);
+      variable.register = this.getNamedRegister();
+      variable.reference = this.getNamedReference();
+      const given = this.boxed.has(parameter) ? MIXED : this.getItemShape(values[index]);
+      const shape = given.kind === "array" ? joinShapes(parameter.shape, given) : given;
+      if (shape.kind === "array") variable.shape = shape;
+      else variable.isBoolean = shape.kind === "boolean";
+      return variable;
+    });
+    const entry = this.createLabel();
+    const routine: Subroutine = {
+      definition,
+      scopes: value.scopes,
+      depth: this.calling.length,
+      entry,
+      frame,
+      parameters,
+      exit,
+      expected: undefined,
+    };
+    const returned = this.enter(routine, values);
+    this.place(entry);
+    const loops = this.loops;
+    this.scopes = [
+      ...value.scopes,
+      new Map(definition.parameters.map((name, index) => [name, parameters[index]])),
+      new Map(),
+    ];
+    this.loops = [];
+    this.exits.push(exit);
+    this.subroutines.push(routine);
+    this.compileRecursion(routine, definition.body);
+    if (this.isReachable) throw new UnsupportedRule("missing return");
+    this.subroutines.pop();
+    this.exits.pop();
+    this.loops = loops;
+    this.scopes = outside;
+    this.place(exit.end);
+    this.add(Operation.RestoreFrame, frame);
+    this.isReachable = false;
+    this.frames[frame + 1] = this.registers.length;
+    this.frames[frame + 3] = this.references.length;
+    this.place(returned);
+    const result: RuleShape = exit.shape ?? {
+      kind: exit.isBoolean === true ? "boolean" : "word",
+    };
+    if (exit.returned !== undefined) throw new UnsupportedRule("returned function");
+    this.checkResult(routine, result);
+    return this.copyResult(routine, result);
+  }
+
+  getReadStates(code: number[]) {
+    const width = this.scope.shapes.length;
+    const end = width * this.scope.states.length;
+    let states = 0;
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      for (const position of this.getMentions(code, offset)) {
+        if (position >= 0 && position < end) states |= 1 << Math.floor(position / width);
+      }
+    }
+    return states;
+  }
+
+  getMentions(code: number[], offset: number) {
+    const mentioned = code.slice(offset + 1, offset + OP_STRIDE);
+    const operation = code[offset];
+    const first = code[offset + 1];
+    const width = this.scope.shapes.length;
+    if (operation === Operation.Emit) mentioned.push(...this.emits.slice(first, first + width));
+    if (operation === Operation.EmitState) {
+      mentioned.push(...this.emits.slice(first, first + 2 * width));
+    }
+    if (operation === Operation.HashTerms) mentioned.push(...this.tables[code[offset + 4]]);
+    const isCall = operation === Operation.Call || operation === Operation.CallArray;
+    if (isCall || operation === Operation.LoadOrCall) {
+      for (const input of this.calls[code[offset + (isCall ? 2 : 4)]].inputs) {
+        if (typeof input === "number") mentioned.push(input);
+        else if ("reference" in input) mentioned.push(input.reference);
+        else if ("boolean" in input) mentioned.push(input.boolean);
+      }
+    }
+    return mentioned;
+  }
+
+  getUsedRegisters(code: number[], offset: number) {
+    const operation = code[offset];
+    const first = code[offset + 1];
+    const width = this.scope.shapes.length;
+    const used: number[] = [];
+    const itemField = ITEM_FIELDS[operation];
+    for (let field = 1; field < 5; field++) {
+      const isKind = itemField !== 0 && field === itemField + 1;
+      const isArray = field === itemField && code[offset + field + 1] === ItemKind.Array;
+      const isOther = ((OTHER_FIELDS[operation] >>> field) & 1) === 1;
+      if (!isKind && !isArray && !isOther) used.push(code[offset + field]);
+    }
+    if (operation === Operation.Emit) used.push(...this.emits.slice(first, first + width));
+    if (operation === Operation.EmitState) {
+      for (let entry = first; entry < first + 2 * width; entry += 2) {
+        if (this.emits[entry + 1] !== ItemKind.Array) used.push(this.emits[entry]);
+      }
+    }
+    if (operation === Operation.HashTerms) used.push(...this.tables[code[offset + 4]]);
+    const isCall = operation === Operation.Call || operation === Operation.CallArray;
+    if (isCall || operation === Operation.LoadOrCall) {
+      for (const input of this.calls[code[offset + (isCall ? 2 : 4)]].inputs) {
+        if (typeof input === "number") used.push(input);
+        else if ("boolean" in input) used.push(input.boolean);
+      }
+    }
+    return used;
+  }
+
+  countUses(code: number[]) {
+    const uses = new Int32Array(this.registers.length);
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      for (const register of this.getUsedRegisters(code, offset)) uses[register]++;
+    }
+    return uses;
+  }
+
+  fuse(code: number[]) {
+    const uses = this.countUses(code);
+    const isTarget = new Uint8Array(code.length + OP_STRIDE);
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      if (hasTarget(code[offset])) isTarget[code[offset + 5]] = 1;
+    }
+    const result: number[] = [];
+    const positions = new Int32Array(code.length + OP_STRIDE);
+    let barrier = 0;
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      if (isTarget[offset] === 1) barrier = result.length;
+      positions[offset] = result.length;
+      const next = code.slice(offset, offset + OP_STRIDE);
+      if (next[0] === Operation.HashWord) this.joinTag(result, next, barrier);
+      for (;;) {
+        const last = result.length - OP_STRIDE;
+        const passed = result[last + 1];
+        if (last < barrier || uses[passed] !== 2 || this.named.has(passed)) break;
+        const joined = this.join(result.slice(last), next);
+        if (joined === undefined) break;
+        result.length = last;
+        next.splice(0, OP_STRIDE, ...joined);
+      }
+      result.push(...next);
+    }
+    positions[code.length] = result.length;
+    for (let offset = 0; offset < result.length; offset += OP_STRIDE) {
+      if (hasTarget(result[offset])) result[offset + 5] = positions[result[offset + 5]];
+    }
+    return result;
+  }
+
+  joinTag(code: number[], next: number[], barrier: number) {
+    const high = next[1];
+    const low = next[2];
+    let offset = code.length - OP_STRIDE;
+    while (offset >= barrier && WORD_RESULTS[code[offset]] === 1) {
+      for (let field = 1; field < OP_STRIDE; field++) {
+        if (code[offset + field] === high || code[offset + field] === low) return;
+      }
+      offset -= OP_STRIDE;
+    }
+    if (offset < barrier || code[offset] !== Operation.HashByte) return;
+    const tag = this.constants.get(code[offset + 3]);
+    if (tag === undefined || code[offset + 1] !== high || code[offset + 2] !== low) return;
+    code.splice(offset, OP_STRIDE);
+    next.splice(0, OP_STRIDE, Operation.HashTagged, high, low, tag, next[3], 0);
+  }
+
+  join(last: number[], next: number[]): number[] | undefined {
+    const passed = last[1];
+    const operation = last[0];
+    const isItem = operation === Operation.LoadItem || operation === Operation.LoadItemNear;
+    switch (next[0]) {
+      case Operation.LoadItem: {
+        const added = this.constants.get(last[3]);
+        const isAdded = operation === Operation.Add;
+        if (next[3] !== passed || added === undefined || Math.abs(added) > 64) return undefined;
+        if (!isAdded && operation !== Operation.Subtract) return undefined;
+        return [Operation.LoadItemNear, next[1], next[2], last[2], isAdded ? added : -added, 0];
+      }
+      case Operation.JumpEqual:
+      case Operation.JumpNotEqual: {
+        if (!isItem || (next[1] !== passed && next[2] !== passed)) return undefined;
+        const other = next[1] === passed ? next[2] : next[1];
+        const isEqual = next[0] === Operation.JumpEqual;
+        const jump = isEqual ? Operation.JumpItemEqual : Operation.JumpItemNotEqual;
+        return [jump, last[2], last[3], last[4], other, next[5]];
+      }
+      case Operation.HashScalar: {
+        const isTripled = operation === Operation.Multiply && this.constants.get(last[3]) === 3;
+        if (!isTripled || next[4] !== passed) return undefined;
+        return [Operation.HashItem, next[1], next[2], next[3], last[2], 0];
+      }
+      case Operation.Load:
+        if (operation !== Operation.LoadItem || next[3] !== passed) return undefined;
+        return [Operation.LoadTableItem, next[1], last[2], last[3], next[2], 0];
+      case Operation.LoadMixed: {
+        const isSame = operation === Operation.LoadTableItem && next[2] === last[2];
+        if (!isSame || next[3] !== passed) return undefined;
+        return [Operation.LoadTagged, next[1], last[2], last[3], last[4], 0];
+      }
+    }
+    return undefined;
+  }
+
+  getSuccessors(code: number[], offset: number, frame: number) {
+    const next = offset + OP_STRIDE;
+    const operation = code[offset];
+    if (operation === Operation.Return) return [];
+    if (operation === Operation.Jump) return [code[offset + 5]];
+    if (operation === Operation.SaveFrame) {
+      return code[offset + 1] === frame ? [code[offset + 5]] : [next, code[offset + 5]];
+    }
+    if (operation === Operation.RestoreFrame) {
+      const returns: number[] = [];
+      if (code[offset + 1] === frame) return returns;
+      for (let call = 0; call < code.length; call += OP_STRIDE) {
+        const isCall = code[call] === Operation.SaveFrame && code[call + 1] === code[offset + 1];
+        if (isCall) returns.push(code[call + 5]);
+      }
+      return returns;
+    }
+    return hasTarget(operation) ? [next, code[offset + 5]] : [next];
+  }
+
+  saveFrames(code: number[]) {
+    const saved: number[] = [];
+    const calls: number[] = [];
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      if (code[offset] === Operation.SaveFrame) calls.push(offset);
+    }
+    const sites: number[] = [];
+    const size = Math.max(this.registers.length, this.references.length);
+    for (let frame = 0; frame < this.frames.length; frame += 5) {
+      const [firstWord, lastWord, firstReference, lastReference, count] = this.frames.slice(frame);
+      const following: number[][] = [];
+      const leading: number[][] = [];
+      const mentions: number[][] = [];
+      for (let offset = 0; offset < code.length; offset += OP_STRIDE) leading.push([]);
+      for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+        const next = this.getSuccessors(code, offset, frame).map((target) => target / OP_STRIDE);
+        following.push(next);
+        for (const target of next) leading[target].push(offset / OP_STRIDE);
+        const mentioned = this.getMentions(code, offset);
+        if (code[offset] === Operation.SaveFrame && code[offset + 1] === frame) {
+          for (let move = 1; move <= count; move++) {
+            mentioned.push(...this.getMentions(code, offset + move * OP_STRIDE));
+          }
+        }
+        mentions.push(mentioned);
+      }
+      for (const call of calls) {
+        if (code[call + 1] !== frame) continue;
+        const after = getReached(following, mentions, code[call + 5] / OP_STRIDE, size);
+        const before = getReached(leading, mentions, call / OP_STRIDE, size);
+        const isNeeded = (position: number) => (after[position] & before[position]) === 1;
+        const words: number[] = [];
+        for (let word = firstWord; word < lastWord; word++) if (isNeeded(word)) words.push(word);
+        const arrays: number[] = [];
+        for (let array = firstReference; array < lastReference; array++) {
+          if (isNeeded(array)) arrays.push(array);
+        }
+        sites.push(call, saved.length);
+        saved.push(words.length, arrays.length, ...words, ...arrays);
+      }
+    }
+    for (let site = 0; site < sites.length; site += 2) code[sites[site] + 1] = sites[site + 1];
+    return saved;
+  }
+
+  compileRecursion(routine: Subroutine, body: RuleStatement[]) {
+    try {
+      this.branch(() => this.compileStatements(body));
+    } catch (error) {
+      const recursion = this.recursive.get(routine.definition);
+      const isGuessed = routine.expected !== undefined && recursion?.result === undefined;
+      if (!(error instanceof UnsupportedRule) || !isGuessed || recursion === undefined) throw error;
+      recursion.result = { kind: "array", item: undefined, fields: [] };
+      throw new Restart();
+    }
+  }
+
+  checkResult(routine: Subroutine, result: RuleShape) {
+    if (routine.expected === undefined || isSameShape(routine.expected, result)) return;
+    const recursion = this.recursive.get(routine.definition);
+    if (recursion === undefined) throw new UnsupportedRule("recursion");
+    const known = recursion.result;
+    const isGrown = known?.kind === "array" && result.kind === "array";
+    if (known !== undefined && !isGrown) this.restartBoxed(routine.exit.node);
+    recursion.result = isGrown ? joinShapes(known, result) : result;
+    if (known !== undefined && isSameShape(known, recursion.result)) {
+      this.restartBoxed(routine.exit.node);
+    }
+    throw new Restart();
+  }
+
+  getInput(value: Value): Value {
+    if (value.kind === "constant" && value.value !== undefined) return value;
+    if (value.kind === "unsigned") return this.getSigned(value);
+    if (value.kind === "field") {
+      const register = this.getInteger(value);
+      return { kind: "register", register, isBoolean: false, isVariable: false };
+    }
+    if (value.kind !== "register" && value.kind !== "array") throw new UnsupportedRule("input");
+    return value.isVariable ? this.copy(value) : value;
+  }
+
+  enter(routine: Subroutine, values: Value[]) {
+    const returned = this.createLabel();
+    const inputs = values.map((value, index) => {
+      const variable = routine.parameters[index];
+      if (variable.shape?.isMixed === true) return this.getBoxed(value);
+      const shape = this.getItemShape(value);
+      const isExpected =
+        variable.shape === undefined
+          ? shape.kind === (variable.isBoolean === true ? "boolean" : "word")
+          : shape.kind === "array" &&
+            isSameShape(joinShapes(variable.shape, shape), variable.shape);
+      const parameter = this.recursive.get(routine.definition)?.parameters[index];
+      if (!isExpected && variable.shape !== undefined && shape.kind === "array" && parameter) {
+        parameter.shape = joinShapes(variable.shape, shape);
+        throw new Restart();
+      }
+      if (!isExpected) this.restartBoxed(variable.node);
+      return variable.shape === undefined ? this.getInteger(value) : this.getArray(value).register;
+    });
+    this.addTarget(returned, this.add(Operation.SaveFrame, routine.frame));
+    for (const [index, variable] of routine.parameters.entries()) {
+      if (variable.shape === undefined) {
+        this.add(Operation.Move, variable.register, inputs[index]);
+      } else {
+        this.moveArray(variable.reference, inputs[index]);
+      }
+    }
+    return returned;
+  }
+
+  addTarget(label: Label, offset: number) {
+    if (offset !== -1) label.jumps.push(offset);
+  }
+
+  copyResult(routine: Subroutine, shape: RuleShape): Value {
+    const isArray = shape.kind === "array";
+    const register = isArray ? routine.exit.reference : routine.exit.register;
+    const result = this.getShaped(shape, register);
+    return result.kind === "register" || result.kind === "array" ? this.copy(result) : result;
+  }
+
+  getTuple(expressions: RuleExpression[]): Value {
+    const items = expressions.map((expression) => {
+      const value = this.getValue(expression);
+      this.own(value);
+      const isCopied = (value.kind === "register" || value.kind === "array") && value.isVariable;
+      return isCopied ? this.copy(value) : value;
+    });
+    return { kind: "tuple", items };
+  }
+
+  isEmit(expression: RuleExpression) {
+    return (
+      expression.kind === "name" &&
+      expression.name === "emit" &&
+      !this.scopes.some((scope) => scope.has("emit"))
+    );
+  }
+
+  getCallee(expression: RuleExpression) {
+    if (expression.kind !== "call") return undefined;
+    const isLazy = expression.callee.kind === "assign" && expression.callee.operator === "??";
+    if (expression.callee.kind !== "function" && expression.callee.kind !== "name" && !isLazy)
+      return undefined;
+    if (this.isEmit(expression.callee)) return undefined;
+    const callee = this.getValue(expression.callee);
+    return callee.kind === "function" ? callee : undefined;
+  }
+
+  addCondition(expression: RuleExpression, pass: Label, fail: Label) {
+    if (!this.isReachable) return;
+    if (expression.kind === "unary" && expression.operator === "!") {
+      this.addCondition(expression.operand, fail, pass);
+      return;
+    }
+    if (expression.kind === "binary") {
+      const operator = expression.operator;
+      const left = expression.left;
+      const right = expression.right;
+      if (operator === "&&" || operator === "||") {
+        const rest = this.createLabel();
+        if (operator === "&&") this.addCondition(left, rest, fail);
+        else this.addCondition(left, pass, rest);
+        this.place(rest);
+        if (this.isReachable) this.branch(() => this.addCondition(right, pass, fail));
+        return;
+      }
+      if (COMPARISONS.has(operator)) {
+        this.addComparison(operator, left, right, pass, fail);
+        return;
+      }
+    }
+    if (
+      expression.kind === "assign" &&
+      expression.operator === "??" &&
+      expression.target.kind === "name" &&
+      this.find(expression.target.name).flag === -1
+    ) {
+      this.addCondition(expression.value, pass, fail);
+      return;
+    }
+    if (expression.kind === "conditional") {
+      const test = this.getTest(expression.test);
+      this.place(test.pass);
+      if (this.isReachable) this.branch(() => this.addCondition(expression.pass, pass, fail));
+      this.place(test.fail);
+      if (this.isReachable) this.branch(() => this.addCondition(expression.fail, pass, fail));
+      return;
+    }
+    const callee = this.getCallee(expression);
+    const isInlined = callee !== undefined && !this.recursive.has(callee.definition);
+    if (isInlined && expression.kind === "call") {
+      const end = this.createLabel();
+      this.callFunction(callee, expression.inputs, {
+        node: expression,
+        pass,
+        fail,
+        end,
+        register: -1,
+        reference: -1,
+        shape: undefined,
+        isBoolean: undefined,
+      });
+      return;
+    }
+    const value = this.getValue(expression);
+    if (!this.isReachable) return;
+    if (value.kind === "constant") {
+      this.addJump(value.value ? pass : fail, Operation.Jump);
+      return;
+    }
+    if (value.kind === "array" && this.isMixed(value)) {
+      const truth = this.getInteger(this.compute(Operation.Truth, value.register));
+      this.addJump(fail, Operation.JumpEqual, truth, this.getWord(0));
+    } else if (value.kind === "field") {
+      this.addJump(fail, Operation.JumpFieldEqual, value.register, value.shift, value.mask, 0);
+    } else {
+      this.addJump(fail, Operation.JumpEqual, this.getBits(value), this.getWord(0));
+    }
+    this.addJump(pass, Operation.Jump);
+  }
+
+  getMasked(expression: RuleExpression): { left: Value; right: Value } | undefined {
+    if (expression.kind !== "binary" || expression.operator !== "&") return undefined;
+    const left = this.getOperand(expression.left, expression.right);
+    return { left, right: this.getValue(expression.right) };
+  }
+
+  addComparison(
+    operator: string,
+    left: RuleExpression,
+    right: RuleExpression,
+    pass: Label,
+    fail: Label,
+  ) {
+    if (
+      (operator === "===" || operator === "!==") &&
+      right.kind === "constant" &&
+      right.value === 0
+    ) {
+      const masked = this.getMasked(left);
+      if (masked !== undefined) {
+        const second = masked.right;
+        const value = this.combine("&", masked.left, second);
+        const chosen = this.getLast(Operation.FieldAt, value);
+        if (chosen !== -1 && this.code[chosen + 4] === 1) {
+          const field = this.code[chosen + 3];
+          const mask = this.constants.get(this.code[chosen + 2]);
+          const last = chosen - OP_STRIDE;
+          const isField =
+            mask !== undefined &&
+            this.placed !== chosen &&
+            !this.named.has(field) &&
+            this.code[last] === Operation.Field &&
+            this.code[last + 1] === field;
+          if (isField) {
+            const [word, shift, bits] = this.code.slice(last + 2, last + 5);
+            this.code.length = last;
+            const target = operator === "===" ? pass : fail;
+            this.addJump(target, Operation.JumpFieldNotInMask, word, shift, bits, mask);
+            this.addJump(operator === "===" ? fail : pass, Operation.Jump);
+            return;
+          }
+        }
+        if (value.kind === "constant" || value.kind === "field") {
+          this.addWordComparison(operator, value, { kind: "constant", value: 0 }, pass, fail);
+          return;
+        }
+        const last = this.getLast(Operation.BitAnd, value);
+        if (last !== -1) {
+          const [leftWord, rightWord] = [this.code[last + 2], this.code[last + 3]];
+          this.code.length = last;
+          const target = operator === "===" ? pass : fail;
+          const load = this.getLast(Operation.Load, second);
+          if (load === -1) {
+            this.addJump(target, Operation.JumpNoBits, leftWord, rightWord);
+          } else {
+            const [table, index] = [this.code[load + 2], this.code[load + 3]];
+            this.code.length = load;
+            this.addJump(target, Operation.JumpNoTableBits, leftWord, table, index);
+          }
+          this.addJump(operator === "===" ? fail : pass, Operation.Jump);
+          return;
+        }
+        this.addWordComparison(operator, value, { kind: "constant", value: 0 }, pass, fail);
+        return;
+      }
+    }
+    const first = this.getOperand(left, right);
+    this.addWordComparison(operator, first, this.getValue(right), pass, fail);
+  }
+
+  addWordComparison(operator: string, left: Value, right: Value, pass: Label, fail: Label) {
+    if (!this.isReachable) return;
+    if (left.kind === "constant" && right.kind === "constant") {
+      const isEquality = operator === "===" || operator === "!==";
+      const isYes = isEquality
+        ? (left.value === right.value) === (operator === "===")
+        : isScalar(left.value) && isScalar(right.value)
+          ? foldBinary(operator, Number(left.value), Number(right.value)) === true
+          : undefined;
+      if (isYes === undefined) throw new UnsupportedRule("comparison");
+      this.addJump(isYes ? pass : fail, Operation.Jump);
+      return;
+    }
+    if (left.kind === "array" && left.shape.isOptional === true && isMissing(right)) {
+      this.addWordComparison(operator, left, { kind: "constant", value: MISSING }, pass, fail);
+      return;
+    }
+    if (
+      (operator === "===" || operator === "!==") &&
+      (left.kind === "state" ||
+        right.kind === "state" ||
+        (left.kind === "constant" && left.value === undefined) ||
+        (right.kind === "constant" && right.value === undefined))
+    ) {
+      this.addJump(operator === "===" ? fail : pass, Operation.Jump);
+      return;
+    }
+    const areMixed = this.isMixed(left) || this.isMixed(right);
+    if (areMixed || (this.isArray(left) && this.isArray(right))) {
+      const first = this.getBoxed(left);
+      const second = this.getBoxed(right);
+      if (operator !== "===" && operator !== "!==") {
+        if (!areMixed) throw new UnsupportedRule("array order");
+        const isSwapped = operator === ">" || operator === "<=";
+        const isLess = operator === "<" || operator === ">";
+        const [lower, higher] = isSwapped ? [second, first] : [first, second];
+        const operation = isLess ? Operation.JumpMixedAtLeast : Operation.JumpMixedLess;
+        this.addJump(fail, operation, lower, higher);
+        this.addJump(pass, Operation.Jump);
+        return;
+      }
+      const [target, other] = operator === "===" ? [pass, fail] : [fail, pass];
+      this.addJump(other, Operation.JumpDifferentArray, first, second);
+      this.addJump(target, Operation.Jump);
+      return;
+    }
+    const isDifferent =
+      this.isArray(left) !== this.isArray(right) || this.isBoolean(left) !== this.isBoolean(right);
+    if (isDifferent) {
+      if (operator !== "===" && operator !== "!==") throw new UnsupportedRule("mixed types");
+      this.addJump(operator === "===" ? fail : pass, Operation.Jump);
+      return;
+    }
+    if (left.kind === "unsigned" || right.kind === "unsigned") {
+      const other = left.kind === "unsigned" ? right : left;
+      const isBelow = other.kind === "constant" && isWord(other.value) && other.value >= 0;
+      if (!isBelow) throw new UnsupportedRule("unsigned comparison");
+    }
+    const isUnsigned = left.kind === "unsigned" || right.kind === "unsigned";
+    const less = isUnsigned ? Operation.JumpBelow : Operation.JumpLess;
+    const atLeast = isUnsigned ? Operation.JumpNotBelow : Operation.JumpAtLeast;
+    if (operator === "===" || operator === "!==") {
+      const [target, other] = operator === "===" ? [pass, fail] : [fail, pass];
+      const field = left.kind === "field" ? left : right.kind === "field" ? right : undefined;
+      const constant =
+        left.kind === "constant" ? left.value : right.kind === "constant" ? right.value : undefined;
+      if (field !== undefined && isWord(constant)) {
+        this.addJump(
+          other,
+          Operation.JumpFieldNotEqual,
+          field.register,
+          field.shift,
+          field.mask,
+          constant,
+        );
+      } else {
+        const last = this.getLast(Operation.BitAnd, left);
+        const [leftWord, rightWord] = [this.getBits(left), this.getBits(right)];
+        if (last === -1) {
+          this.addJump(other, Operation.JumpNotEqual, leftWord, rightWord);
+        } else {
+          const [value, mask] = [this.code[last + 2], this.code[last + 3]];
+          this.code.length = last;
+          this.addJump(other, Operation.JumpMaskNotEqual, value, mask, rightWord);
+        }
+      }
+      this.addJump(target, Operation.Jump);
+      return;
+    }
+    const leftWord = this.getBits(left);
+    const rightWord = this.getBits(right);
+    if (operator === "<") this.addJump(fail, atLeast, leftWord, rightWord);
+    else if (operator === ">=") this.addJump(fail, less, leftWord, rightWord);
+    else if (operator === ">") this.addJump(fail, atLeast, rightWord, leftWord);
+    else this.addJump(fail, less, rightWord, leftWord);
+    this.addJump(pass, Operation.Jump);
+  }
+
+  getOperand(left: RuleExpression, right: RuleExpression): Value {
+    const value = this.getValue(left);
+    if (value.kind !== "register" || !value.isVariable || getAssigned(right).size === 0) {
+      return value;
+    }
+    return this.copy(value);
+  }
+
+  combine(operator: string, left: Value, right: Value): Value {
+    if (
+      left.kind === "constant" &&
+      right.kind === "constant" &&
+      isScalar(left.value) &&
+      isScalar(right.value)
+    ) {
+      return {
+        kind: "constant",
+        value: foldBinary(operator, Number(left.value), Number(right.value)),
+      };
+    }
+    if (operator === "-" && (this.isMixed(left) || this.isMixed(right))) {
+      return this.compute(Operation.MixedSubtract, this.getBoxed(left), this.getBoxed(right));
+    }
+    if (this.isBoolean(left)) return this.combine(operator, this.getCount(left), right);
+    if (this.isBoolean(right)) return this.combine(operator, left, this.getCount(right));
+    if (operator === ">>>") return this.shiftUnsigned(left, right);
+    if (operator === "&") {
+      const field = this.getField(left, right) ?? this.getField(right, left);
+      if (field !== undefined) return field;
+    }
+    if (operator === "|") {
+      if (right.kind === "constant" && right.value === 0) return this.getSigned(left);
+      const replaced = this.replace(left, right);
+      if (replaced !== undefined) return replaced;
+    }
+    const operation = ARITHMETIC.get(operator);
+    if (operation === undefined) throw new UnsupportedRule(operator);
+    const isChecked =
+      operation === Operation.Add ||
+      operation === Operation.Subtract ||
+      operation === Operation.Multiply;
+    if (isChecked) {
+      if (right.kind === "constant" && right.value === (operation === Operation.Multiply ? 1 : 0))
+        return left;
+      if (operation === Operation.Add && right.kind === "field") {
+        const last = this.getLast(Operation.Multiply, left);
+        const bits = 32 - Math.clz32(right.mask);
+        if (last !== -1 && bits < 32 && right.mask === 2 ** bits - 1) {
+          this.code[last] = Operation.MultiplyAddField;
+          this.code[last + 4] = right.register;
+          this.code[last + 5] = right.shift | (bits << 5);
+          return left;
+        }
+      }
+      return this.compute(operation, this.getNumber(left), this.getNumber(right));
+    }
+    return this.compute(operation, this.getBits(left), this.getBits(right));
+  }
+
+  getCount(value: Value): Value {
+    if (value.kind === "constant") return { kind: "constant", value: Number(value.value) };
+    return value.kind === "register" ? { ...value, isBoolean: false } : value;
+  }
+
+  getSigned(value: Value): Value {
+    if (value.kind === "field") return value;
+    return {
+      kind: "register",
+      register: this.getBits(value),
+      isBoolean: false,
+      isVariable: value.kind === "register" && value.isVariable,
+    };
+  }
+
+  shiftUnsigned(left: Value, right: Value): Value {
+    const shift = right.kind === "constant" ? Number(right.value) & 31 : undefined;
+    if (shift === undefined) {
+      const shifted = this.compute(
+        Operation.ShiftRightUnsigned,
+        this.getBits(left),
+        this.getNumber(right),
+      );
+      return { kind: "unsigned", register: this.getInteger(shifted) };
+    }
+    if (shift === 0) {
+      return left.kind === "field" ? left : { kind: "unsigned", register: this.getBits(left) };
+    }
+    const mask = 0xffff_ffff >>> shift;
+    if (left.kind === "field") {
+      return shift + left.shift < 32
+        ? {
+            kind: "field",
+            register: left.register,
+            shift: left.shift + shift,
+            mask: left.mask >>> shift,
+          }
+        : { kind: "constant", value: 0 };
+    }
+    if (left.kind === "register" && left.isVariable) {
+      return this.compute(Operation.Field, left.register, shift, mask);
+    }
+    return { kind: "field", register: this.getBits(left), shift, mask };
+  }
+
+  getField(value: Value, mask: Value): Value | undefined {
+    if (mask.kind !== "constant" || typeof mask.value !== "number") return undefined;
+    if (value.kind === "field") return { ...value, mask: value.mask & mask.value };
+    if (value.kind === "unsigned") {
+      const last = this.getLast(Operation.ShiftRightUnsigned, value);
+      if (last === -1 || mask.value < 0) return undefined;
+      this.code[last] = Operation.FieldAt;
+      this.code[last + 4] = mask.value;
+      return { kind: "register", register: value.register, isBoolean: false, isVariable: false };
+    }
+    if (value.kind === "register" && !value.isVariable && mask.value >= 0) {
+      return { kind: "field", register: value.register, shift: 0, mask: mask.value };
+    }
+    return undefined;
+  }
+
+  replace(left: Value, right: Value): Value | undefined {
+    if (right.kind !== "constant" || typeof right.value !== "number") return undefined;
+    const last = this.getLast(Operation.BitAnd, left);
+    if (last === -1) return undefined;
+    this.code[last] = Operation.Replace;
+    this.code[last + 4] = right.value | 0;
+    return left;
+  }
+
+  getValue(expression: RuleExpression): Value {
+    switch (expression.kind) {
+      case "constant":
+        return { kind: "constant", value: expression.value };
+      case "name":
+        return this.read(expression.name);
+      case "array":
+        return this.getNewArray(expression.items);
+      case "function":
+        return { kind: "function", definition: expression, scopes: [...this.scopes] };
+      case "unary":
+        return this.getUnary(expression);
+      case "binary":
+        return this.getBinary(expression);
+      case "conditional": {
+        const test = this.getTest(expression.test);
+        if (test.isKnown) {
+          const isYes = test.fail.jumps.length === 0;
+          this.place(isYes ? test.pass : test.fail);
+          return this.getValue(isYes ? expression.pass : expression.fail);
+        }
+        return this.merge([test.pass, expression.pass], [test.fail, expression.fail]);
+      }
+      case "assign":
+        return this.assign(expression);
+      case "member": {
+        const object = this.getValue(expression.object);
+        if (object.kind === "array" && expression.property === "length") {
+          return this.compute(Operation.Length, object.register);
+        }
+        if (object.kind !== "constant") throw new UnsupportedRule(expression.property);
+        if (object.value instanceof RuleLevel && expression.property === "value") {
+          if (this.level === undefined) {
+            this.level = object.value.level;
+            this.levelRegister = this.getRegister();
+          }
+          return {
+            kind: "register",
+            register: this.levelRegister,
+            isBoolean: false,
+            isVariable: false,
+          };
+        }
+        const isFixed = Array.isArray(object.value) || ArrayBuffer.isView(object.value);
+        if (
+          !FIXED_TABLES.has(expression.property) &&
+          !(isFixed && expression.property === "length")
+        ) {
+          throw new UnsupportedRule(expression.property);
+        }
+        const property: unknown = Reflect.get(Object(object.value), expression.property);
+        return { kind: "constant", value: property };
+      }
+      case "index":
+        return this.getItem(expression);
+      case "call":
+        return this.call(expression);
+    }
+  }
+
+  getNewArray(expressions: RuleExpression[]): Value {
+    const values = expressions.map((item) =>
+      this.getOperand(item, { kind: "array", items: expressions }),
+    );
+    const shape: ArrayShape = {
+      kind: "array",
+      item: undefined,
+      fields: values.map((value) => this.getItemShape(value)),
+    };
+    const array = this.createArray(shape);
+    this.add(Operation.NewArray, array.register);
+    for (const value of values) this.push(array, value);
+    return array;
+  }
+
+  push(array: Value & { kind: "array" }, value: Value) {
+    const register = this.getItemRegister(value);
+    this.add(Operation.PushItem, array.register, register, this.getItemKind(value));
+  }
+
+  merge(...paths: [Label, RuleExpression][]): Value {
+    const register = this.getRegister();
+    const end = this.createLabel();
+    const reference = this.getNamedReference();
+    const node = paths[paths.length - 1][1];
+    let shape: ArrayShape | undefined = this.boxed.has(node) ? MIXED : undefined;
+    let isBoolean: boolean | undefined;
+    for (const [label, expression] of paths) {
+      this.place(label);
+      this.branch(() => {
+        if (!this.isReachable) return;
+        const value = this.getValue(expression);
+        if (!this.isReachable) return;
+        if (shape?.isMixed === true) {
+          this.moveArray(reference, this.getBoxed(value));
+          this.addJump(end, Operation.Jump);
+          return;
+        }
+        if (this.isArray(value)) {
+          const array = this.getArray(value);
+          if (isBoolean !== undefined) this.restartBoxed(node);
+          shape = joinShapes(shape, array.shape);
+          this.moveArray(reference, array.register);
+          this.addJump(end, Operation.Jump);
+          return;
+        }
+        const isOther = isBoolean !== undefined && isBoolean !== this.isBoolean(value);
+        if (isOther || shape !== undefined) this.restartBoxed(node);
+        isBoolean = this.isBoolean(value);
+        this.move(register, this.getInteger(value));
+        this.addJump(end, Operation.Jump);
+      });
+    }
+    this.place(end);
+    if (shape !== undefined) {
+      return { kind: "array", register: reference, shape, isVariable: false };
+    }
+    return { kind: "register", register, isBoolean: isBoolean ?? false, isVariable: false };
+  }
+
+  getUnary(expression: RuleExpression & { kind: "unary" }): Value {
+    if (expression.operator === "!") return this.getTruth(expression);
+    const operand = this.getValue(expression.operand);
+    if (operand.kind === "constant" && typeof operand.value === "number") {
+      const value = operand.value;
+      return {
+        kind: "constant",
+        value: expression.operator === "~" ? ~value : expression.operator === "-" ? -value : value,
+      };
+    }
+    if (expression.operator === "~") return this.compute(Operation.BitNot, this.getBits(operand));
+    if (expression.operator === "-") {
+      return this.compute(Operation.Subtract, this.getWord(0), this.getNumber(operand));
+    }
+    throw new UnsupportedRule(expression.operator);
+  }
+
+  getTruth(expression: RuleExpression): Value {
+    const test = this.getTest(expression);
+    if (test.isKnown) {
+      const isYes = test.fail.jumps.length === 0;
+      this.place(isYes ? test.pass : test.fail);
+      return { kind: "constant", value: isYes };
+    }
+    return this.merge(
+      [test.pass, { kind: "constant", value: true }],
+      [test.fail, { kind: "constant", value: false }],
+    );
+  }
+
+  getBinary(expression: RuleExpression & { kind: "binary" }): Value {
+    const operator = expression.operator;
+    const left = expression.left;
+    const right = expression.right;
+    if (COMPARISONS.has(operator)) return this.getTruth(expression);
+    if (operator === ",") {
+      this.evaluate(left);
+      return this.getValue(right);
+    }
+    if (operator === "??") {
+      const first = this.getValue(left);
+      if (first.kind === "constant") {
+        return first.value === undefined ? this.getValue(right) : first;
+      }
+      if (!this.isReachable) return first;
+      const isDeopt =
+        right.kind === "call" &&
+        right.callee.kind === "member" &&
+        right.callee.property === "deopt";
+      if (!isDeopt) throw new UnsupportedRule("default value");
+      const isItem =
+        this.getLast(Operation.LoadItem, first) !== -1 ||
+        this.getLast(Operation.LoadBoolean, first) !== -1;
+      const isPresent = first.kind === "array" || first.kind === "field";
+      if (isPresent || first.kind === "unsigned" || isItem) return first;
+      const load = this.getLast(Operation.Load, first);
+      if (load === -1) {
+        const isChecked = first.kind === "register" && !this.unchecked.has(first.register);
+        if (isChecked) {
+          this.trusted.add(first.register);
+          return first;
+        }
+        throw new UnsupportedRule("checked value");
+      }
+      this.code[load] = Operation.LoadChecked;
+      if (first.kind === "register") this.unchecked.delete(first.register);
+      return first;
+    }
+    if (operator === "&&" || operator === "||") {
+      const first = this.getValue(left);
+      if (first.kind === "constant") {
+        return Boolean(first.value) === (operator === "&&") ? this.getValue(right) : first;
+      }
+      if (this.isArray(first)) throw new UnsupportedRule("array operand");
+      if (operator === "||") {
+        const loaded = this.loadOrCall(first, right);
+        if (loaded !== undefined) return loaded;
+      }
+      const register = this.getRegister();
+      const end = this.createLabel();
+      const isBoolean = this.isBoolean(first);
+      this.add(Operation.Move, register, this.getInteger(first));
+      this.addJump(
+        end,
+        operator === "&&" ? Operation.JumpEqual : Operation.JumpNotEqual,
+        register,
+        this.getWord(0),
+      );
+      this.branch(() => {
+        const second = this.getValue(right);
+        if (!this.isReachable) return;
+        if (this.isBoolean(second) !== isBoolean) throw new UnsupportedRule("mixed operands");
+        this.add(Operation.Move, register, this.getInteger(second));
+      });
+      this.place(end);
+      return { kind: "register", register, isBoolean, isVariable: false };
+    }
+    const first = this.getOperand(left, right);
+    return this.combine(operator, first, this.getValue(right));
+  }
+
+  loadOrCall(first: Value, right: RuleExpression): Value | undefined {
+    const load = this.getLast(Operation.Load, first);
+    if (load === -1 || right.kind !== "call") return undefined;
+    const isSimple = (input: RuleExpression) => input.kind === "constant" || input.kind === "name";
+    if (!right.inputs.every(isSimple)) return undefined;
+    const value = this.getValue(right);
+    const call = load + OP_STRIDE;
+    if (this.code.length !== call + OP_STRIDE || this.code[call] !== Operation.Call) {
+      throw new UnsupportedRule("table");
+    }
+    this.code[load] = Operation.LoadOrCall;
+    this.code[load + 4] = this.code[call + 2];
+    this.code.length = call;
+    return value.kind === "register" ? { ...value, register: this.code[load + 1] } : undefined;
+  }
+
+  getLazy(variable: Variable, expression: RuleExpression): Value {
+    if (variable.value !== undefined && !variable.isStale) return variable.value;
+    const computed = this.createLabel();
+    let kept: Value | undefined;
+    this.addJump(computed, Operation.JumpNotEqual, variable.flag, this.getWord(0));
+    this.branch(() => {
+      const value = this.getValue(expression);
+      if (!this.isReachable) return;
+      kept = this.keep(variable, value);
+      this.add(Operation.Move, variable.flag, this.getWord(1));
+    });
+    this.place(computed);
+    if (kept === undefined) {
+      this.isReachable = false;
+      return { kind: "constant", value: undefined };
+    }
+    variable.value = kept;
+    variable.isLazy = true;
+    if (kept.kind === "register" || kept.kind === "array") {
+      variable.isStale = false;
+      this.assigned.push(variable);
+    }
+    return kept;
+  }
+
+  keep(variable: Variable, value: Value): Value {
+    const isBoxed = this.boxed.has(variable.node);
+    if (value.kind === "function" || (value.kind === "constant" && !isBoxed)) return value;
+    if (isBoxed || this.isArray(value)) {
+      const array = isBoxed ? this.getBoxed(value) : this.getArray(value).register;
+      const stored = isBoxed ? MIXED : this.getArray(value).shape;
+      const shape = joinShapes(variable.shape, stored);
+      const isChanged = variable.shape !== undefined && !isSameShape(shape, variable.shape);
+      if (isChanged || variable.isBoolean !== undefined) this.restartBoxed(variable.node);
+      variable.shape = shape;
+      this.moveArray(variable.reference, array);
+      return { kind: "array", register: variable.reference, shape, isVariable: true };
+    }
+    const word = value.kind === "unsigned" ? this.getSigned(value) : value;
+    const isBoolean = this.isBoolean(word);
+    const isOther = variable.isBoolean !== undefined && variable.isBoolean !== isBoolean;
+    if (isOther || variable.shape !== undefined) this.restartBoxed(variable.node);
+    variable.isBoolean = isBoolean;
+    this.move(variable.register, this.getInteger(word));
+    return { kind: "register", register: variable.register, isBoolean, isVariable: true };
+  }
+
+  assign(expression: RuleExpression & { kind: "assign" }): Value {
+    const target = expression.target;
+    const operator = expression.operator;
+    if (target.kind === "index") {
+      if (target.object.kind === "name" && target.object.name === "S0") {
+        const position = this.getValue(target.index);
+        if (position.kind !== "constant") throw new UnsupportedRule("output");
+        const output = this.getOperand(expression.value, expression);
+        this.outputs[Number(position.value)] = output;
+        return output;
+      }
+      const table = this.getValue(target.object);
+      const index = this.getValue(target.index);
+      if (table.kind === "array") {
+        if (operator !== "") throw new UnsupportedRule("item assignment");
+        return this.storeItem(table, index, this.getValue(expression.value));
+      }
+      if (table.kind !== "constant" || !(table.value instanceof Int32Array)) {
+        throw new UnsupportedRule("store");
+      }
+      const input = this.getValue(expression.value);
+      const value =
+        operator === ""
+          ? input
+          : this.combine(
+              operator,
+              this.compute(Operation.Load, this.getTable(table.value), this.getNumber(index)),
+              input,
+            );
+      this.add(
+        Operation.Store,
+        this.getTable(table.value),
+        this.getNumber(index),
+        this.getNumber(value),
+      );
+      return value;
+    }
+    if (target.kind !== "name") throw new UnsupportedRule("target");
+    const variable = this.find(target.name);
+    if (operator === "??" && variable.flag !== -1) return this.getLazy(variable, expression.value);
+    const value =
+      operator === "" || operator === "??"
+        ? this.getValue(expression.value)
+        : this.combine(operator, this.read(target.name), this.getValue(expression.value));
+    if (operator === "??") {
+      variable.isLazy = true;
+      return value;
+    }
+    this.write(variable, value.kind === "unsigned" ? this.getSigned(value) : value);
+    return this.read(target.name);
+  }
+
+  storeItem(array: Value & { kind: "array" }, index: Value, value: Value) {
+    const field = index.kind === "constant" ? array.shape.fields[Number(index.value)] : undefined;
+    if (isUnknownShape(array.shape)) array.shape.item = this.getItemShape(value);
+    const known = field ?? array.shape.item;
+    const item = known === undefined ? value : this.fit(known, value);
+    this.add(
+      Operation.StoreItem,
+      array.register,
+      this.getNumber(index),
+      this.getItemRegister(item),
+      this.getItemKind(item),
+    );
+    return value;
+  }
+
+  fit(shape: RuleShape | undefined, value: Value): Value {
+    if (shape === undefined) throw new UnsupportedRule("unknown item");
+    if (shape.kind === "array") {
+      if (shape.isMixed === true) return value;
+      if (!this.isArray(value)) throw new UnsupportedRule("stored array");
+      return value;
+    }
+    if (shape.kind === "word" && this.isMixed(value)) {
+      return this.compute(Operation.Unbox, this.getArray(value).register);
+    }
+    if (this.isArray(value) || this.isBoolean(value) !== (shape.kind === "boolean")) {
+      throw new UnsupportedRule("stored item");
+    }
+    return value;
+  }
+
+  getTable(table: Int32Array | Uint8Array) {
+    const known = this.tables.indexOf(table);
+    return known === -1 ? this.tables.push(table) - 1 : known;
+  }
+
+  getShaped(shape: RuleShape, register: number): Value {
+    return shape.kind === "array"
+      ? { kind: "array", register, shape, isVariable: false }
+      : { kind: "register", register, isBoolean: shape.kind === "boolean", isVariable: false };
+  }
+
+  loadItem(object: Value & { kind: "array" }, index: Value, known: RuleShape | undefined): Value {
+    const position = this.getNumber(index);
+    const shape = known ?? MIXED;
+    if (shape.kind !== "array") {
+      const register = this.getRegister();
+      const load = shape.kind === "boolean" ? Operation.LoadBoolean : Operation.LoadItem;
+      this.add(load, register, object.register, position);
+      return this.getShaped(shape, register);
+    }
+    const item = this.createArray(shape);
+    const operation = shape.isMixed === true ? Operation.LoadMixed : Operation.LoadArray;
+    this.add(operation, item.register, object.register, position);
+    return item;
+  }
+
+  getRecord(object: RuleExpression, index: RuleExpression): Value | undefined {
+    if (object.kind !== "member" || object.property !== "records") return undefined;
+    const pool = this.getValue(object.object);
+    if (pool.kind !== "constant" || !(pool.value instanceof RecPool)) return undefined;
+    const pooled = pool.value;
+    const read = new PlainFunction("mixed", (id) => {
+      const record = pooled.records[Number(id)];
+      if (record === undefined) throw DEOPT;
+      return record;
+    });
+    return this.callCompiled(read, [this.getValue(index)]);
+  }
+
+  getItem(expression: RuleExpression & { kind: "index" }): Value {
+    const record = this.getRecord(expression.object, expression.index);
+    if (record !== undefined) return record;
+    const object = this.getValue(expression.object);
+    const index = this.getValue(expression.index);
+    if (object.kind === "tuple") {
+      const item = index.kind === "constant" ? object.items[Number(index.value)] : undefined;
+      return item ?? { kind: "constant", value: undefined };
+    }
+    if (object.kind === "state") {
+      if (index.kind !== "constant" || typeof index.value !== "number") {
+        throw new UnsupportedRule("state index");
+      }
+      const shape = this.scope.shapes[index.value];
+      return this.getShaped(shape, object.start + index.value);
+    }
+    if (object.kind === "array") {
+      const fields = object.shape.fields;
+      const shape =
+        index.kind === "constant" ? (fields[Number(index.value)] ?? object.shape.item) : undefined;
+      return this.loadItem(object, index, shape ?? object.shape.item);
+    }
+    if (object.kind !== "constant") throw new UnsupportedRule("index");
+    if (object.value instanceof Uint8Array) {
+      const bytes = object.value;
+      if (index.kind === "constant") return { kind: "constant", value: bytes[Number(index.value)] };
+      return this.compute(Operation.Load, this.getTable(bytes), this.getNumber(index));
+    }
+    if (object.value instanceof Int32Array) {
+      return this.compute(Operation.Load, this.getTable(object.value), this.getNumber(index));
+    }
+    if (!Array.isArray(object.value)) throw new UnsupportedRule("indexed object");
+    if (index.kind === "constant") {
+      const item: unknown = object.value[Number(index.value)];
+      return { kind: "constant", value: item };
+    }
+    const items: unknown[] = object.value;
+    if (!items.every(isWord)) {
+      const array = this.getArray(object);
+      return this.loadItem(array, index, array.shape.item);
+    }
+    return this.compute(
+      Operation.Load,
+      this.getTable(new Int32Array(items)),
+      this.getNumber(index),
+    );
+  }
+
+  call(expression: RuleExpression & { kind: "call" }): Value {
+    const callee = expression.callee;
+    const inputs = expression.inputs;
+    if (this.isEmit(callee) && this.scope.isStateEmitted === true) {
+      this.emitState(inputs);
+      return { kind: "constant", value: undefined };
+    }
+    if (this.isEmit(callee)) {
+      const registers = inputs
+        .slice(0, this.scope.shapes.length)
+        .map((input) => this.getInteger(this.getValue(input)));
+      this.add(Operation.Emit, this.emits.length);
+      this.emits.push(...registers);
+      return { kind: "constant", value: undefined };
+    }
+    const compiled =
+      callee.kind !== "name"
+        ? undefined
+        : callee.name === "Array"
+          ? NEW_ARRAY
+          : this.scope.constants[callee.name];
+    if (compiled instanceof PlainFunction) {
+      return this.callCompiled(
+        compiled,
+        inputs.map((input) => this.getValue(input)),
+      );
+    }
+    const definition = this.getCallee(expression);
+    if (definition !== undefined && this.recursive.has(definition.definition)) {
+      return this.callRecursive(definition, inputs, expression);
+    }
+    if (definition !== undefined) {
+      const register = this.getRegister();
+      const end = this.createLabel();
+      const reference = this.getNamedReference();
+      const exit: Exit = {
+        node: expression,
+        pass: end,
+        fail: end,
+        end,
+        register,
+        reference,
+        shape: this.boxed.has(expression) ? MIXED : undefined,
+        isBoolean: undefined,
+      };
+      this.callFunction(definition, inputs, exit);
+      this.place(end);
+      if (exit.returned !== undefined) return exit.returned;
+      if (exit.shape !== undefined) {
+        return { kind: "array", register: reference, shape: exit.shape, isVariable: false };
+      }
+      return { kind: "register", register, isBoolean: exit.isBoolean ?? false, isVariable: false };
+    }
+    if (callee.kind !== "member") throw new UnsupportedRule("callee");
+    if (callee.object.kind === "name" && callee.object.name === "F") {
+      return this.extendHash(callee.property, inputs);
+    }
+    const target = this.getValue(callee.object);
+    if (target.kind === "array" || (target.kind === "constant" && Array.isArray(target.value))) {
+      return this.callArray(this.getArray(target), callee.property, inputs);
+    }
+    if (target.kind !== "constant") throw new UnsupportedRule(callee.property);
+    if (target.value === Math) {
+      if (callee.property !== "clz32") throw new UnsupportedRule(callee.property);
+      return this.compute(Operation.CountLeadingZeros, this.getBits(this.getValue(inputs[0])));
+    }
+    return this.callHelper(Object(target.value), callee.property, inputs);
+  }
+
+  callCompiled(compiled: PlainFunction, values: Value[]): Value {
+    const inputs = values.map((value) => {
+      if (this.isArray(value)) return { reference: this.getArray(value).register };
+      const register = this.getInteger(value);
+      return this.isBoolean(value) ? { boolean: register } : register;
+    });
+    const isOptional = values.some(
+      (value) => this.isArray(value) && this.getArray(value).shape.isOptional === true,
+    );
+    if (compiled === CONCAT && isOptional) {
+      throw new UnsupportedRule("missing input");
+    }
+    const shape = this.getResultShape(compiled, values);
+    if (shape.kind === "array" && (compiled === ADVANCE || compiled === PICK)) {
+      const array = this.createArray(shape);
+      const source = this.getArray(values[0]).register;
+      if (compiled === PICK) {
+        const digits = this.getArray(values[1]).register;
+        this.add(Operation.PickItems, array.register, source, digits);
+      } else {
+        this.add(Operation.AdvanceDigits, array.register, source, this.getInteger(values[1]));
+      }
+      return array;
+    }
+    if (compiled === SAME && this.isArray(values[0]) && this.isArray(values[1])) {
+      const left = this.getArray(values[0]).register;
+      return this.computeBoolean(Operation.Same, left, this.getArray(values[1]).register);
+    }
+    const call = this.calls.push({ target: compiled, method: "run", inputs }) - 1;
+    if (shape.kind === "array") {
+      const array = this.createArray(shape);
+      this.add(Operation.CallArray, array.register, call);
+      return array;
+    }
+    const register = this.getRegister();
+    if (compiled.isEmptyPassed === undefined || isOptional) {
+      this.add(Operation.Call, register, call);
+      return this.getShaped(shape, register);
+    }
+    const result = this.getNumber({ kind: "constant", value: compiled.isEmptyPassed ? 1 : 0 });
+    const zero = this.getNumber({ kind: "constant", value: 0 });
+    const length = this.compute(Operation.Length, this.getArray(values[0]).register);
+    const done = this.createLabel();
+    this.add(Operation.Move, register, result);
+    this.addJump(done, Operation.JumpEqual, this.getNumber(length), zero);
+    this.add(Operation.Call, register, call);
+    this.place(done);
+    return this.getShaped(shape, register);
+  }
+
+  getResultShape(compiled: PlainFunction, values: Value[]): RuleShape {
+    switch (compiled.result) {
+      case "boolean":
+        return { kind: "boolean" };
+      case "number":
+        return { kind: "word" };
+      case "words":
+        return { kind: "array", item: { kind: "word" }, fields: [] };
+      case "positions":
+        return { kind: "array", item: { kind: "word" }, fields: [], isOptional: true };
+      case "unknown":
+        return { kind: "array", item: undefined, fields: [] };
+      case "first":
+        return getListShape(this.getArray(values[0]).shape);
+      case "mixed":
+        return MIXED;
+      case "joined":
+        return joinLists(this.getArray(values[0]).shape, this.getArray(values[1]).shape);
+      case "pair":
+        return { kind: "array", item: this.getItemShape(values[0]), fields: [] };
+      case "value": {
+        const items = this.getArray(values[0]).shape.fields[1];
+        return (items?.kind === "array" ? items.item : undefined) ?? MIXED;
+      }
+      case "flat": {
+        const items = getItemOf(this.getArray(values[0]).shape);
+        return items?.kind === "array" ? joinLists(items, items) : MIXED;
+      }
+    }
+  }
+
+  emitState(inputs: RuleExpression[]) {
+    const isWhole = inputs[0].kind === "name" && inputs[0].name === "S0";
+    const outputs = isWhole
+      ? this.outputs
+      : (inputs[0].kind === "array" ? inputs[0].items : inputs.slice(0, -1)).map((input) =>
+          this.getOperand(input, { kind: "array", items: inputs }),
+        );
+    const entries = this.scope.shapes.map((shape, index) => {
+      const value = outputs[index];
+      if (value === undefined) throw new UnsupportedRule("missing output");
+      if (value.kind === "constant" && value.value === undefined) {
+        throw new UnsupportedRule("undefined output");
+      }
+      const kind = this.getItemKind(value);
+      const isExpected =
+        this.isMixed(value) ||
+        (shape.kind === "array"
+          ? kind === ItemKind.Array || shape.isMixed === true
+          : kind === (shape.kind === "boolean" ? ItemKind.Boolean : ItemKind.Number));
+      if (!isExpected) throw new UnsupportedRule("output kind");
+      return [this.getItemRegister(value), kind];
+    });
+    const unchanged =
+      inputs.length === 1
+        ? this.getWord(0)
+        : this.getInteger(this.getTruth(inputs[inputs.length - 1]));
+    this.add(Operation.EmitState, this.emits.length, unchanged);
+    this.emits.push(...entries.flat());
+  }
+
+  callArray(
+    array: Value & { kind: "array" },
+    method: string,
+    expressions: RuleExpression[],
+  ): Value {
+    if (method === "slice" && expressions.length === 0) {
+      const copy = this.createArray(array.shape);
+      this.add(Operation.CopyArray, copy.register, array.register);
+      return copy;
+    }
+    if (method === "push" && expressions.length === 1) {
+      const value = this.getValue(expressions[0]);
+      if (array.shape.fields.length > 0) throw new UnsupportedRule("push to a tuple");
+      if (isUnknownShape(array.shape)) array.shape.item = this.getItemShape(value);
+      this.push(array, array.shape.isMixed === true ? value : this.fit(array.shape.item, value));
+      return { kind: "constant", value: undefined };
+    }
+    if (method === "concat" && expressions.length === 1) {
+      return this.callCompiled(CONCAT, [array, this.getValue(expressions[0])]);
+    }
+    if (method === "flat" && expressions.length === 0) return this.callCompiled(FLAT, [array]);
+    throw new UnsupportedRule(method);
+  }
+
+  callArrayHelper(method: string, values: Value[]): Value | undefined {
+    if (method !== "append" && method !== "tail" && method !== "setAt") return undefined;
+    const source = this.getArray(values[0]);
+    if (method === "tail") {
+      const rest = this.createArray(getListShape(source.shape));
+      this.add(Operation.TailArray, rest.register, source.register);
+      return rest;
+    }
+    const replaced = values[values.length - 1];
+    const index = values[1];
+    const fieldIndex =
+      method === "setAt" && index.kind === "constant"
+        ? Number(index.value)
+        : source.shape.fields.length;
+    const field = source.shape.fields[fieldIndex];
+    const known = field ?? getItemOf(source.shape);
+    const value =
+      known?.kind === "word" && this.isMixed(replaced) ? this.fit(known, replaced) : replaced;
+    const stored = this.getItemShape(value);
+    const joined = known === undefined ? stored : joinItems(known, stored, 0);
+    const shape: ArrayShape =
+      source.shape.isMixed === true
+        ? MIXED
+        : field === undefined
+          ? { kind: "array", item: joined, fields: [] }
+          : {
+              kind: "array",
+              item: undefined,
+              fields: source.shape.fields.with(fieldIndex, joined),
+            };
+    const result = this.createArray(shape);
+    const register = this.getItemRegister(value);
+    const kind = this.getItemKind(value);
+    if (method === "append") {
+      this.add(Operation.AppendItem, result.register, source.register, register, kind);
+    } else {
+      const position = this.getNumber(index);
+      this.add(Operation.SetItem, result.register, source.register, position, register, kind);
+    }
+    return result;
+  }
+
+  getPinned(name: string) {
+    const variable = this.find(name);
+    if (variable.register === -1) this.makeDynamic(variable);
+    return variable.register;
+  }
+
+  extendHash(step: string, inputs: RuleExpression[]): Value {
+    const high = this.getPinned("h");
+    const low = this.getPinned("l");
+    const getTable = (input: RuleExpression) => {
+      const table = this.getValue(input);
+      if (table.kind !== "constant" || !(table.value instanceof Int32Array)) {
+        throw new UnsupportedRule(step);
+      }
+      return this.getTable(table.value);
+    };
+    switch (step) {
+      case "byte":
+        this.add(Operation.HashByte, high, low, this.getBits(this.getValue(inputs[0])));
+        break;
+      case "word":
+        this.add(Operation.HashWord, high, low, this.getBits(this.getValue(inputs[0])));
+        break;
+      case "run":
+        this.add(Operation.HashRun, high, low, this.getNumber(this.getValue(inputs[0])));
+        break;
+      case "scalar": {
+        const table = getTable(inputs[0]);
+        this.add(Operation.HashScalar, high, low, table, this.getNumber(this.getValue(inputs[1])));
+        break;
+      }
+      case "terms":
+        this.add(Operation.HashTerms, high, low, getTable(inputs[0]), getTable(inputs[1]));
+        break;
+      case "records": {
+        const pool = this.getValue(inputs[0]);
+        if (pool.kind !== "constant" || !(pool.value instanceof RecPool))
+          throw new UnsupportedRule(step);
+        const value = this.getNumber(this.getValue(inputs[1]));
+        this.add(Operation.HashRecords, high, low, this.pools.push(pool.value) - 1, value);
+        break;
+      }
+      default:
+        throw new UnsupportedRule(step);
+    }
+    return { kind: "constant", value: undefined };
+  }
+
+  callHelper(target: object, method: string, expressions: RuleExpression[]): Value {
+    const isHelpers = target === this.scope.constants.H;
+    if (isHelpers && THROWING_HELPERS.has(method)) {
+      this.add(Operation.Call, 0, this.calls.length);
+      this.calls.push({ target, method, inputs: [] });
+      this.isReachable = false;
+      return { kind: "constant", value: 0 };
+    }
+    const compiled = isHelpers ? ARRAY_FUNCTIONS.get(method) : undefined;
+    if (compiled !== undefined) {
+      return this.callCompiled(
+        compiled,
+        expressions.map((input) => this.getValue(input)),
+      );
+    }
+    const listed = LIST_ITEMS.get(method);
+    if (
+      listed === undefined &&
+      !(isHelpers ? PURE_HELPERS : RECORD_HELPERS).has(method) &&
+      !(isHelpers && ARRAY_HELPERS.has(method))
+    )
+      throw new UnsupportedRule(method);
+    const values = expressions.map((input) => this.getValue(input));
+    const array = isHelpers ? this.callArrayHelper(method, values) : undefined;
+    if (array !== undefined) return array;
+    if (isHelpers && values.every((value) => value.kind === "constant")) {
+      const known = this.callNow(target, method, values);
+      if (known !== undefined) return known;
+    }
+    const operation = isHelpers ? CHECKED_HELPERS.get(method) : undefined;
+    if (operation !== undefined) {
+      return this.compute(operation, this.getNumber(values[0]), this.getNumber(values[1]));
+    }
+    if (isHelpers && method === "int") return this.getWordValue(values[0]);
+    if (isHelpers && method === "count") {
+      return this.compute(Operation.CountBits, this.getNumber(values[0]));
+    }
+    if (isHelpers && method === "has") {
+      const first = this.getNumber(values[0]);
+      return this.computeBoolean(Operation.HasBit, first, this.getNumber(values[1]));
+    }
+    const word = isHelpers ? this.callWordHelper(method, values) : undefined;
+    if (word !== undefined) return word;
+    const inputs = values.map((value) =>
+      value.kind === "array"
+        ? { reference: value.register }
+        : value.kind === "constant" && (this.isBoolean(value) || !isWord(value.value))
+          ? { value: value.value }
+          : this.getHelperInput(value),
+    );
+    if (listed !== undefined) {
+      const list = this.createArray({ kind: "array", item: listed, fields: [] });
+      this.add(Operation.CallArray, list.register, this.calls.length);
+      this.calls.push({ target, method, inputs });
+      return list;
+    }
+    const register = this.getRegister();
+    this.add(Operation.Call, register, this.calls.length);
+    this.calls.push({ target, method, inputs });
+    return {
+      kind: "register",
+      register,
+      isBoolean: BOOLEAN_HELPERS.has(method),
+      isVariable: false,
+    };
+  }
+
+  callWordHelper(method: string, values: Value[]): Value | undefined {
+    const first = values[0];
+    const second = values[1];
+    if (method === "rankMask") {
+      if (first.kind !== "constant" || !(first.value instanceof Int32Array)) return undefined;
+      return this.compute(Operation.RankMask, this.getTable(first.value), this.getNumber(second));
+    }
+    if (method === "subsetMask") {
+      if (first.kind !== "array") return undefined;
+      return this.compute(Operation.SubsetMask, first.register, this.getNumber(second));
+    }
+    const isBoolean = method === "packSetBool";
+    if (!isBoolean && method !== "packSet") return undefined;
+    const limits = values.slice(3).map((value) => (value.kind === "constant" ? value.value : -1));
+    const length = Number(limits[0]);
+    const bits = isBoolean ? 1 : Number(limits[1]);
+    if (length < 1 || bits < 1 || length * bits > MASK_BITS) return undefined;
+    if (!isBoolean && limits[2] !== (1 << bits) - 1) return undefined;
+    const packed = this.getNumber(first);
+    const index = this.getNumber(second);
+    return isBoolean
+      ? this.compute(Operation.PackSetBool, packed, index, this.getInteger(values[2]), length)
+      : this.compute(
+          Operation.PackSet,
+          packed,
+          index,
+          this.getNumber(values[2]),
+          length | (bits << 8),
+        );
+  }
+
+  getHelperInput(value: Value) {
+    if (this.isBoolean(value)) throw new UnsupportedRule("boolean input");
+    return this.getInteger(value);
+  }
+
+  callNow(target: object, method: string, values: Value[]): Value | undefined {
+    const inputs = values.map((value) => (value.kind === "constant" ? value.value : undefined));
+    try {
+      const helper: (...values: unknown[]) => unknown = Reflect.get(target, method);
+      const value = helper(...inputs);
+      return isScalar(value) ? { kind: "constant", value } : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+}
+
+const addOperators = (source: string, operators: RuleOperator[]) => {
+  let code = source;
+  for (let index = operators.length - 1; index >= 0; index--) {
+    const operator = operators[index];
+    if (code.includes(`${operator.name}(`)) code = `${operator.code} ${code}`;
+  }
+  return code;
+};
+
+export const compileRule = (source: string, scope: RuleScope): RuleProgram =>
+  new RuleCompiler(scope, parseRule(addOperators(toRule(source), scope.operators ?? []))).compile();

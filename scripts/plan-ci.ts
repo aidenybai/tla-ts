@@ -59,7 +59,7 @@ const RECORDED_RUNS_INPUT =
   /^packages\/website\/(package\.json|scripts\/(programs|record-run)\.ts|src\/(lib|examples)\/[^/]+\.tsx?)$/;
 const STUDY_TESTS = [WEBSITE_TEST, "tests/unit/npm-measurements.test.ts"];
 const NPM_CONFORMANCE_TEST = "tests/unit/npm-conformance.test.ts";
-const CONFORMANCE_TEST_COMMAND = "pnpm --filter @tla-ts/conformance test";
+const CONFORMANCE_TEST_COMMAND = "bun run --cwd packages/conformance test";
 const UNRECORDED_PATHS = new Set([
   "packages/conformance/baselines/tla-ts.json",
   "packages/conformance/package.json",
@@ -269,7 +269,7 @@ const affectedTests = testFiles?.every((file) => file !== undefined)
 
 const getVitestCommand = (environment: string, args: string[]) => {
   const build = args.every((argument) => SOURCE_ONLY_TESTS.includes(argument)) ? "none" : "runtime";
-  return `${environment}TLA_TS_TEST_BUILD=${build} pnpm --filter tla exec vp test run --maxWorkers=4 ${args.join(" ")}`;
+  return `${environment}TLA_TS_TEST_BUILD=${build} bun run --cwd packages/tla-ts vp test run --maxWorkers=4 ${args.join(" ")}`;
 };
 
 const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] => {
