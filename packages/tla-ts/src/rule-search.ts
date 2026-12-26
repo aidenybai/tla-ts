@@ -18,9 +18,17 @@ import { UnsupportedRule } from "./rule-syntax";
 import { toRule } from "./rule-markers";
 
 interface StepRules {
+  init: string | undefined;
   next: string;
   invariants: string[];
   constraints: string[];
+  actionConstraints: string[];
+  actionProperties: string | undefined;
+  /** Predicates of a step, and then one for each position that `liveStep` sets. */
+  liveAtoms: string[];
+  liveStep: string;
+  stepPositions: number[];
+  liveChanges: string[];
   shapes: RuleShape[];
   /** The functions that the generator writes for the types of a specification. */
   functions: Record<string, PlainFunction>;
@@ -43,6 +51,7 @@ export const FINGERPRINT_BODY = " return (s/*: Plain[]*/) => {";
 const RULE_BODY = toRule(FINGERPRINT_BODY);
 
 const ignoreEmit = () => {};
+const NO_VALUES: Plain[] = [];
 
 const attempt = <Result>(create: () => Result): Result | undefined => {
   try {
@@ -112,7 +121,7 @@ const getConstants = (
   Math,
 });
 
-type Predicate = (state: Plain[], parent?: Plain[]) => boolean;
+type EmitState = (state: Plain[], isUnchanged: boolean) => void;
 
 const loadState = (runner: RuleRunner, start: number, state: Plain[], shapes: RuleShape[]) => {
   const registers = runner.registers;
@@ -136,45 +145,129 @@ export const createRuleSteps = (
   const constants = getConstants(inputs, recPools, compiled, rules.functions);
   const shapes = rules.shapes;
   const width = shapes.length;
-  const createPredicate = (source: string, original: Predicate): Predicate => {
-    const runner = attempt(() =>
+  const createRunner = (source: string, scope: Partial<RuleScope>, onState?: EmitState) =>
+    attempt(() =>
       createRuleRunner(
-        compileRule(getBody(source), { constants, states: ["state", "parent"], shapes }),
+        compileRule(source, { constants, states: [], shapes, ...scope }),
         new Int32Array(0),
         ignoreEmit,
+        onState,
       ),
     );
-    if (runner === undefined) return original;
-    return (state, parent) => {
-      if (parent === undefined) return original(state);
+  const createStatePredicate = (source: string, original: (typeof compiled.invariants)[number]) => {
+    const step = createRunner(getBody(source), { states: ["state", "parent"] });
+    const initial = createRunner(getBody(source), {
+      states: ["state"],
+      constants: { ...constants, parent: undefined },
+    });
+    return (state: Plain[], parent?: Plain[]) => {
+      const runner = parent === undefined ? initial : step;
+      if (runner === undefined) return original(state, parent);
       loadState(runner, 0, state, shapes);
-      loadState(runner, width, parent, shapes);
+      if (parent !== undefined) loadState(runner, width, parent, shapes);
       return runner.run() !== 0;
     };
   };
-  let onState: (state: Plain[], isUnchanged: boolean) => void = ignoreEmit;
-  const next = attempt(() =>
-    createRuleRunner(
-      compileRule(rules.next, { constants, states: ["state"], shapes, isStateEmitted: true }),
-      new Int32Array(0),
-      ignoreEmit,
-      (state, isUnchanged) => onState(state, isUnchanged),
-    ),
-  );
+  const createStepPredicate = (
+    source: string,
+    original: (state: Plain[], next: Plain[], bound: Plain[]) => boolean,
+  ) => {
+    const runner = createRunner(getBody(source), { states: ["state", "next"], list: "bound" });
+    if (runner === undefined) return original;
+    return (state: Plain[], next: Plain[], bound: Plain[]) => {
+      loadState(runner, 0, state, shapes);
+      loadState(runner, width, next, shapes);
+      runner.references[width * 2] = bound;
+      return runner.run() !== 0;
+    };
+  };
+  const createChangePredicate = (
+    source: string,
+    original: (state: Plain[], next: Plain[]) => boolean,
+  ) => {
+    const predicate = createStepPredicate(source, original);
+    return (state: Plain[], next: Plain[]) => predicate(state, next, NO_VALUES);
+  };
+  const createEmitter = (
+    source: string,
+    states: string[],
+    original: (state: Plain[], emit: EmitState) => void,
+  ) => {
+    let onState: EmitState = ignoreEmit;
+    let isRunning = false;
+    const runner = createRunner(source, { states, isStateEmitted: true }, (state, isUnchanged) =>
+      onState(state, isUnchanged),
+    );
+    if (runner === undefined) return original;
+    return (state: Plain[], emit: EmitState) => {
+      if (isRunning) {
+        original(state, emit);
+        return;
+      }
+      isRunning = true;
+      onState = emit;
+      try {
+        loadState(runner, 0, state, shapes);
+        runner.run();
+      } finally {
+        isRunning = false;
+      }
+    };
+  };
+  const taken = new Int32Array(rules.liveAtoms.length);
+  const step = createRunner(getBody(rules.liveStep), {
+    states: ["state", "next"],
+    constants: { ...constants, results: taken },
+  });
+  const liveStep =
+    step === undefined
+      ? compiled.liveStep
+      : (state: Plain[], next: Plain[], results: Int8Array) => {
+          loadState(step, 0, state, shapes);
+          loadState(step, width, next, shapes);
+          step.run();
+          for (let index = 0; index < rules.stepPositions.length; index++) {
+            const position = rules.stepPositions[index];
+            results[position] = taken[position];
+          }
+        };
+  const firstStep = rules.liveAtoms.length - rules.stepPositions.length;
+  const stepResults = new Int8Array(rules.liveAtoms.length);
+  const init = compiled.init;
+  const emitInitial =
+    init === undefined || rules.init === undefined
+      ? undefined
+      : createEmitter(rules.init, [], (_state, emit) => init((state) => emit(state, false)));
+  const property = compiled.actionProperties;
+  const holdsProperties =
+    property === undefined || rules.actionProperties === undefined
+      ? undefined
+      : createChangePredicate(rules.actionProperties, (state, next) => property(state)(next));
   return {
+    init: emitInitial && ((emit) => emitInitial(NO_VALUES, emit)),
+    next: createEmitter(rules.next, ["state"], compiled.next),
     invariants: compiled.invariants.map((invariant, index) =>
-      createPredicate(rules.invariants[index], invariant),
+      createStatePredicate(rules.invariants[index], invariant),
     ),
     constraints: compiled.constraints.map((constraint, index) =>
-      createPredicate(rules.constraints[index], constraint),
+      createStatePredicate(rules.constraints[index], constraint),
     ),
-    ...(next !== undefined && {
-      next: (state, emit) => {
-        onState = emit;
-        loadState(next, 0, state, shapes);
-        next.run();
-      },
+    actionConstraints: compiled.actionConstraints.map((constraint, index) =>
+      createChangePredicate(rules.actionConstraints[index], constraint),
+    ),
+    actionProperties: holdsProperties && ((state) => (next) => holdsProperties(state, next)),
+    liveAtoms: compiled.liveAtoms.map((atom, index) => {
+      if (index < firstStep) return createStepPredicate(rules.liveAtoms[index], atom);
+      const position = rules.stepPositions[index - firstStep];
+      return (state, next) => {
+        liveStep(state, next, stepResults);
+        return stepResults[position] === 1;
+      };
     }),
+    liveStep,
+    liveChanges: compiled.liveChanges.map((change, index) =>
+      createChangePredicate(rules.liveChanges[index], change),
+    ),
   };
 };
 

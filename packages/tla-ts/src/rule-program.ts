@@ -133,6 +133,8 @@ export interface RuleScope {
   hashTables?: HashTables;
   /** Set if `emit` takes a whole state, and not the words of one. */
   isStateEmitted?: boolean;
+  /** A name that holds a list of values. Its place comes after the states. */
+  list?: string;
 }
 
 type Value =
@@ -142,6 +144,7 @@ type Value =
   | { kind: "field"; register: number; shift: number; mask: number }
   | { kind: "array"; register: number; shape: ArrayShape; isVariable: boolean }
   | { kind: "state"; start: number }
+  | { kind: "tuple"; items: Value[] }
   | { kind: "function"; definition: RuleExpression & { kind: "function" }; scopes: Scope[] };
 
 type Scope = Map<string, Variable>;
@@ -189,6 +192,7 @@ const MAXIMUM_RESTARTS = 400;
 const MAXIMUM_CALL_DEPTH = 12;
 
 const PURE_HELPERS = new Set([
+  "packPick",
   "add",
   "subtract",
   "multiply",
@@ -411,11 +415,30 @@ const getAssigned = (...nodes: unknown[]) => {
   return names;
 };
 
+const isOnlyIndexed = (node: unknown, name: string): boolean => {
+  if (typeof node !== "object" || node === null) return true;
+  if (Array.isArray(node)) return node.every((item) => isOnlyIndexed(item, name));
+  if (Reflect.get(node, "kind") === "name") return Reflect.get(node, "name") !== name;
+  const object: unknown = Reflect.get(node, "object");
+  const index: unknown = Reflect.get(node, "index");
+  const isRead =
+    typeof object === "object" &&
+    object !== null &&
+    Reflect.get(object, "kind") === "name" &&
+    typeof index === "object" &&
+    index !== null &&
+    Reflect.get(index, "kind") === "constant";
+  return isRead || Object.values(node).every((child) => isOnlyIndexed(child, name));
+};
+
 const hasLoopExit = (statement: RuleStatement | undefined): boolean => {
   switch (statement?.kind) {
     case "break":
+      return statement.label === undefined;
     case "continue":
       return true;
+    case "labeled":
+      return hasLoopExit(statement.body);
     case "block":
       return statement.body.some(hasLoopExit);
     case "if":
@@ -500,6 +523,12 @@ class RuleCompiler {
   assigned: Variable[];
   exits: Exit[];
   loops: Loop[];
+  labels: { name: string; end: Label }[];
+  unchecked: Set<number>;
+  reassigned: Set<number>;
+  moved: Set<number>;
+  isTrusting: boolean;
+  isUncertain: boolean;
   isReachable: boolean;
   placed: number;
   named: Set<number>;
@@ -525,6 +554,12 @@ class RuleCompiler {
     this.assigned = [];
     this.exits = [];
     this.loops = [];
+    this.labels = [];
+    this.unchecked = new Set();
+    this.reassigned = new Set();
+    this.moved = new Set();
+    this.isTrusting = false;
+    this.isUncertain = false;
     this.isReachable = true;
     this.placed = -1;
     this.named = new Set();
@@ -575,6 +610,12 @@ class RuleCompiler {
     this.assigned = [];
     this.exits = [];
     this.loops = [];
+    this.labels = [];
+    this.unchecked = new Set();
+    this.reassigned = new Set();
+    this.moved = new Set();
+    this.isTrusting = false;
+    this.isUncertain = false;
     this.isReachable = true;
     this.placed = -1;
     this.named = new Set();
@@ -584,6 +625,10 @@ class RuleCompiler {
     }
     for (const [position, name] of this.scope.states.entries()) {
       names.set(name, this.createVariable(this.scope, { kind: "state", start: position * width }));
+    }
+    if (this.scope.list !== undefined) {
+      const list = this.createArray({ kind: "array", item: MIXED, fields: [] });
+      names.set(this.scope.list, this.createVariable(this.scope, list));
     }
     this.scopes = [names, new Map([["t", this.declare(this.statements)]])];
   }
@@ -617,6 +662,7 @@ class RuleCompiler {
     const variable = this.createVariable(node, undefined);
     if (this.dynamic.has(node)) {
       variable.register = this.getRegister();
+      this.reassigned.add(variable.register);
       variable.reference = this.getReference();
       if (this.boxed.has(node)) variable.shape = MIXED;
     }
@@ -647,6 +693,12 @@ class RuleCompiler {
     if (this.code.length > MAXIMUM_CODE || ++this.work > MAXIMUM_WORK)
       throw new UnsupportedRule("size");
     this.code.push(operation, first, second, third, fourth, fifth);
+    if (operation === Operation.Move) this.moved.add(second);
+    const isUnchecked =
+      operation === Operation.Load ||
+      operation === Operation.LoadOrCall ||
+      (operation === Operation.Move && this.unchecked.has(second));
+    if (isUnchecked) this.addUnchecked(first);
     return this.code.length - OP_STRIDE;
   }
 
@@ -687,6 +739,14 @@ class RuleCompiler {
       this.code[last] === operation &&
       this.code[last + 1] === value.register;
     return isLast ? last : -1;
+  }
+
+  addUnchecked(register: number) {
+    if (this.unchecked.has(register)) return;
+    this.unchecked.add(register);
+    if (!this.reassigned.has(register)) return;
+    if (this.isTrusting) throw new UnsupportedRule("late missing value");
+    if (this.moved.has(register)) this.isUncertain = true;
   }
 
   compute(operation: number, first: number, second = 0, third = 0, fourth = 0): Value {
@@ -936,8 +996,23 @@ class RuleCompiler {
       case "switch":
         this.compileSwitch(statement);
         return;
+      case "labeled": {
+        const end = this.createLabel();
+        this.labels.push({ name: statement.label, end });
+        this.branch(() => this.compileStatement(statement.body));
+        this.labels.pop();
+        this.place(end);
+        return;
+      }
       case "break":
       case "continue": {
+        if (statement.kind === "break" && statement.label !== undefined) {
+          const name = statement.label;
+          const target = this.labels.findLast((label) => label.name === name);
+          if (target === undefined) throw new UnsupportedRule("label");
+          this.addJump(target.end, Operation.Jump);
+          return;
+        }
         const loop = this.loops[this.loops.length - 1];
         this.addJump(statement.kind === "break" ? loop.exit : loop.next, Operation.Jump);
         return;
@@ -1111,7 +1186,11 @@ class RuleCompiler {
     const names: Scope = new Map();
     for (const [position, name] of value.definition.parameters.entries()) {
       const variable = this.createVariable(value.definition, undefined);
-      if (position < inputs.length) this.write(variable, this.getValue(inputs[position]));
+      if (position < inputs.length) {
+        const input = inputs[position];
+        const isTuple = input.kind === "array" && isOnlyIndexed(value.definition.body, name);
+        this.write(variable, isTuple ? this.getTuple(input.items) : this.getValue(input));
+      }
       names.set(name, variable);
     }
     const scopes = this.scopes;
@@ -1131,11 +1210,28 @@ class RuleCompiler {
     this.loops = loops;
   }
 
+  getTuple(expressions: RuleExpression[]): Value {
+    const items = expressions.map((expression) => {
+      const value = this.getValue(expression);
+      const isCopied = (value.kind === "register" || value.kind === "array") && value.isVariable;
+      return isCopied ? this.copy(value) : value;
+    });
+    return { kind: "tuple", items };
+  }
+
+  isEmit(expression: RuleExpression) {
+    return (
+      expression.kind === "name" &&
+      expression.name === "emit" &&
+      !this.scopes.some((scope) => scope.has("emit"))
+    );
+  }
+
   getCallee(expression: RuleExpression) {
     if (expression.kind !== "call") return undefined;
     if (expression.callee.kind !== "function" && expression.callee.kind !== "name")
       return undefined;
-    if (expression.callee.kind === "name" && expression.callee.name === "emit") return undefined;
+    if (this.isEmit(expression.callee)) return undefined;
     const callee = this.getValue(expression.callee);
     return callee.kind === "function" ? callee : undefined;
   }
@@ -1664,8 +1760,16 @@ class RuleCompiler {
       if (!isDeopt) throw new UnsupportedRule("default value");
       if (first.kind === "array" || this.getLast(Operation.LoadItem, first) !== -1) return first;
       const load = this.getLast(Operation.Load, first);
-      if (load === -1) throw new UnsupportedRule("checked value");
+      if (load === -1) {
+        const isChecked = first.kind === "register" && !this.unchecked.has(first.register);
+        if (isChecked && !this.isUncertain) {
+          this.isTrusting = true;
+          return first;
+        }
+        throw new UnsupportedRule("checked value");
+      }
       this.code[load] = Operation.LoadChecked;
+      if (first.kind === "register") this.unchecked.delete(first.register);
       return first;
     }
     if (operator === "&&" || operator === "||") {
@@ -1830,6 +1934,10 @@ class RuleCompiler {
   getItem(expression: RuleExpression & { kind: "index" }): Value {
     const object = this.getValue(expression.object);
     const index = this.getValue(expression.index);
+    if (object.kind === "tuple") {
+      const item = index.kind === "constant" ? object.items[Number(index.value)] : undefined;
+      return item ?? { kind: "constant", value: undefined };
+    }
     if (object.kind === "state") {
       if (index.kind !== "constant" || typeof index.value !== "number") {
         throw new UnsupportedRule("state index");
@@ -1872,11 +1980,11 @@ class RuleCompiler {
   call(expression: RuleExpression & { kind: "call" }): Value {
     const callee = expression.callee;
     const inputs = expression.inputs;
-    if (callee.kind === "name" && callee.name === "emit" && this.scope.isStateEmitted === true) {
+    if (this.isEmit(callee) && this.scope.isStateEmitted === true) {
       this.emitState(inputs);
       return { kind: "constant", value: undefined };
     }
-    if (callee.kind === "name" && callee.name === "emit") {
+    if (this.isEmit(callee)) {
       const registers = inputs
         .slice(0, this.scope.shapes.length)
         .map((input) => this.getInteger(this.getValue(input)));
@@ -2006,7 +2114,10 @@ class RuleCompiler {
       if (!isExpected) throw new UnsupportedRule("output kind");
       return [this.getItemRegister(value), kind];
     });
-    const unchanged = this.getInteger(this.getTruth(inputs[inputs.length - 1]));
+    const unchanged =
+      inputs.length === 1
+        ? this.getWord(0)
+        : this.getInteger(this.getTruth(inputs[inputs.length - 1]));
     this.add(Operation.EmitState, this.emits.length, unchanged);
     this.emits.push(...entries.flat());
   }

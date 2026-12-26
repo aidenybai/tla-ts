@@ -34,7 +34,8 @@ export type RuleStatement =
   | { kind: "block"; body: RuleStatement[] }
   | { kind: "switch"; value: RuleExpression; cases: RuleCase[] }
   | { kind: "return"; value: RuleExpression | undefined }
-  | { kind: "break" }
+  | { kind: "break"; label: string | undefined }
+  | { kind: "labeled"; label: string; body: RuleStatement }
   | { kind: "continue" }
   | { kind: "evaluate"; expression: RuleExpression };
 
@@ -231,10 +232,15 @@ class RuleParser {
       }
       return { kind: "switch", value, cases };
     }
-    if (this.skip("break")) return { kind: "break" };
+    if (this.skip("break")) {
+      const isPlain = this.isNext(";") || this.isNext("}");
+      return { kind: "break", label: isPlain ? undefined : this.getName() };
+    }
     if (this.skip("continue")) return { kind: "continue" };
     const expression = this.getSequence();
-    if (this.isNext(":")) throw new UnsupportedRule("label");
+    if (expression.kind === "name" && this.skip(":")) {
+      return { kind: "labeled", label: expression.name, body: this.getStatement() };
+    }
     return { kind: "evaluate", expression };
   }
 

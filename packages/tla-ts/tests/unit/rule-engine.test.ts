@@ -191,7 +191,12 @@ describe("rule engine", () => {
       "const n = state[1].flat(); emit([n, state[1].slice()], false);",
       "let x = 1; if (state[0].length > 2) x = state[0]; emit([[x === 1 ? 7 : x[1]], state[1]], false);",
     ];
-    sources.push(...mixedSources);
+    const labeledSources = [
+      "const found = (() => { const emit = (t) => { return (t[0] ?? H.deopt()) > 2 && t[1] === 1; }; enabled: { { for (let i = 0; i < state[0].length; i++) { const n = state[0][i]; if (emit([n, state[1].length, undefined])) break enabled; } } return false; } return true; })(); emit([[found ? 1 : 0], state[1]], found);",
+      "let x = 0; outer: { if (state[0].length > 2) { x = 4; break outer; } x = 9; } emit([[x], state[1]], false);",
+      "let x = 0; outer: { for (let i = 0; i < state[0].length; i++) { for (let k = 0; k < 9; k++) { if (k === 2) break; if (state[0][i] === 8) break outer; x += k + 1; } } x = 100; } emit([[x], state[1]], false);",
+    ];
+    sources.push(...mixedSources, ...labeledSources);
     const states: Plain[][] = [
       [[1, 2, 3], [[5, 6]]],
       [
@@ -243,5 +248,10 @@ describe("rule engine", () => {
     expect(() => compileRule("emit(state[0].slice(), false);", scope)).toThrow(UnsupportedRule);
     expect(() => compileRule("emit(unknown, false);", scope)).toThrow(UnsupportedRule);
     expect(() => compileRule("emit((state[0] & 1) ?? 0, false);", scope)).toThrow(UnsupportedRule);
+    const missing =
+      "let x = 0, y = 0; for (let i = 0; i < state[0]; i++) { y = x; x = T[i]; } emit([y ?? H.deopt()], false);";
+    const constants = { H: HELPERS, T: new Int32Array(1) };
+    const steps = { ...scope, constants, isStateEmitted: true };
+    expect(() => compileRule(missing, steps)).toThrow(UnsupportedRule);
   });
 });

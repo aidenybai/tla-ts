@@ -11157,15 +11157,22 @@ const compileSpec = (
     (constraint) =>
       `(state, next) => { ${getStep(`${getDeclarations(getStateFunctionNames(constraint.frame.stateFunctions))} return ${constraint.action.emit()};`)} }`,
   );
-  const getActionPropertyCode = (declarations: string, step: string) =>
-    `(state) => { ${unpack(`${declarations} ${step}`)} ${declarations} return (next) => { ${getReads(step, successor, "next")} ${step} }; }`;
-  const actionPropertyCode =
+  const [propertyDeclarations, propertyStep] =
     actionProperties.length === 0
-      ? "undefined"
-      : getActionPropertyCode(
+      ? ["", ""]
+      : [
           getDeclarations(propertyFunctions[0].names),
           `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
-        );
+        ];
+  const propertySource = `${unpack(`${propertyDeclarations} ${propertyStep}`)} ${propertyDeclarations}`;
+  const propertyCheck = `${getReads(propertyStep, successor, "next")} ${propertyStep}`;
+  const hasActionProperties = actionProperties.length > 0;
+  const actionPropertyCode = hasActionProperties
+    ? `(state) => { ${propertySource} return (next) => { ${propertyCheck} }; }`
+    : "undefined";
+  const actionPropertyRule = hasActionProperties
+    ? `(state, next) => { ${propertySource} ${propertyCheck} }`
+    : undefined;
   const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
   const isDecodeInPlace = check.liveness === undefined;
   const hasWorkers = check.workers > 1 && check.liveness === undefined;
@@ -11546,9 +11553,16 @@ const compileSpec = (
     );
   };
   const rules = {
+    init: initCode,
     next: `${unpack(nextCode)} ${nextCode}`,
     invariants: invariantCodes,
     constraints: constraintCodes,
+    actionConstraints: actionConstraintCodes,
+    actionProperties: actionPropertyRule,
+    liveAtoms: liveAtomCodes,
+    liveStep: liveStepCode,
+    stepPositions,
+    liveChanges: liveChangeCodes,
     areWordsBooleans,
     shapes: getRuleShapes(program.variableTypes, program.plains),
     functions: isInterpreted ? getPlainFunctions(program, code.inputs.ranks) : {},
