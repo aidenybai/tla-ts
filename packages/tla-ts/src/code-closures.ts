@@ -510,6 +510,12 @@ const getMember = (object: unknown, property: string): unknown => {
   return undefined;
 };
 
+interface FieldParts {
+  local: number;
+  slots: number[];
+  select: Callable;
+}
+
 interface EvaluateMany {
   evaluate: (values: unknown[], context?: unknown) => unknown;
 }
@@ -717,6 +723,18 @@ class Linker {
     if (inputs.length !== 2 || compare !== isEqualLikeTlc || !isCallable(compare)) return undefined;
     const right = this.getConstant(inputs[1])?.[0];
     if (typeof right !== "string") return undefined;
+    if (inputs[0].kind === "field" && this.getLocal(inputs[0].record) !== -1) {
+      const parts = this.getFieldParts(inputs[0]);
+      const local = parts.local;
+      const slots = parts.slots;
+      const select = parts.select;
+      return (frame) => {
+        const record = frame[local];
+        const slot = isShaped(record) && record.shape > 0 ? slots[record.shape] : -1;
+        const value = slot >= 0 && isShaped(record) ? record.range[slot] : select(record);
+        return typeof value === "string" ? value === right : isTrue(compare(value, right));
+      };
+    }
     const left = this.getRun(inputs[0]);
     return (frame) => {
       const value = left(frame);
@@ -766,15 +784,41 @@ class Linker {
     throw new UnsupportedRule(code.operator);
   }
 
+  getSequenceRun(code: Code & { kind: "binary" }): Run {
+    const items: Code[] = [code.right];
+    let first = code.left;
+    while (first.kind === "binary" && first.operator === ",") {
+      items.push(first.right);
+      first = first.left;
+    }
+    items.push(first);
+    let rest = this.getRun(items[0]);
+    for (let index = 1; index < items.length; index++) {
+      const item = items[index];
+      const after = rest;
+      if (item.kind === "assign" && item.operator === "" && !item.variable.isCell()) {
+        const slot = item.scope.getSlot(item.variable);
+        const value = this.getRun(item.value);
+        rest = (frame) => {
+          frame[slot] = value(frame);
+          return after(frame);
+        };
+        continue;
+      }
+      const run = this.getRun(item);
+      rest = (frame) => {
+        run(frame);
+        return after(frame);
+      };
+    }
+    return rest;
+  }
+
   getBinaryRun(code: Code & { kind: "binary" }): Run {
+    if (code.operator === ",") return this.getSequenceRun(code);
     const left = this.getRun(code.left);
     const right = this.getRun(code.right);
     switch (code.operator) {
-      case ",":
-        return (frame) => {
-          left(frame);
-          return right(frame);
-        };
       case "&&":
         return (frame) => {
           const value = left(frame);
@@ -855,13 +899,25 @@ class Linker {
     }
   }
 
-  getFieldRun(code: Code & { kind: "field" }): Run {
-    const record = this.getRun(code.record);
+  getLocal(code: Code): number {
+    return code.kind === "variable" && !code.variable.isCell()
+      ? code.scope.getSlot(code.variable)
+      : -1;
+  }
+
+  getFieldParts(code: Code & { kind: "field" }): FieldParts {
     const slots = this.getConstant(code.slots)?.[0];
     const select = this.getConstant(code.select)?.[0];
     if (!isSlots(slots) || !isCallable(select)) throw new UnsupportedRule("a field");
-    if (code.record.kind === "variable" && !code.record.variable.isCell()) {
-      const local = code.record.scope.getSlot(code.record.variable);
+    return { local: this.getLocal(code.record), slots, select };
+  }
+
+  getFieldRun(code: Code & { kind: "field" }): Run {
+    const parts = this.getFieldParts(code);
+    const local = parts.local;
+    const slots = parts.slots;
+    const select = parts.select;
+    if (local !== -1) {
       return (frame) => {
         const value = frame[local];
         if (isShaped(value) && value.shape > 0) {
@@ -871,6 +927,7 @@ class Linker {
         return select(value);
       };
     }
+    const record = this.getRun(code.record);
     return (frame) => {
       const value = record(frame);
       if (isShaped(value) && value.shape > 0) {
@@ -991,6 +1048,57 @@ class Linker {
     }
   }
 
+  getManyRun(holder: EvaluateMany, items: Code[], context: Code): Run | undefined {
+    const owner =
+      context.kind === "member" && context.property === "context"
+        ? this.getConstant(context.object)?.[0]
+        : undefined;
+    if (!isContextHolder(owner) || items.length === 0 || items.length > 3) return undefined;
+    const runs = items.map((item) => this.getRun(item));
+    const locals = items.map((item) => this.getLocal(item));
+    const first = runs[0];
+    const second = runs[1];
+    const third = runs[2];
+    const firstLocal = locals[0];
+    const secondLocal = locals[1];
+    const thirdLocal = locals[2];
+    if (items.length === 1) {
+      return (frame) => {
+        const values = [firstLocal === -1 ? first(frame) : frame[firstLocal]];
+        return holder.evaluate(values, owner.context);
+      };
+    }
+    if (items.length === 2) {
+      return (frame) => {
+        const values = [
+          firstLocal === -1 ? first(frame) : frame[firstLocal],
+          secondLocal === -1 ? second(frame) : frame[secondLocal],
+        ];
+        return holder.evaluate(values, owner.context);
+      };
+    }
+    const constant = this.getConstant(items[0]);
+    if (constant !== undefined) {
+      const value = constant[0];
+      return (frame) => {
+        const values = [
+          value,
+          secondLocal === -1 ? second(frame) : frame[secondLocal],
+          thirdLocal === -1 ? third(frame) : frame[thirdLocal],
+        ];
+        return holder.evaluate(values, owner.context);
+      };
+    }
+    return (frame) => {
+      const values = [
+        firstLocal === -1 ? first(frame) : frame[firstLocal],
+        secondLocal === -1 ? second(frame) : frame[secondLocal],
+        thirdLocal === -1 ? third(frame) : frame[thirdLocal],
+      ];
+      return holder.evaluate(values, owner.context);
+    };
+  }
+
   getMethodRun(callee: Code & { kind: "member" }, inputs: Code[]): Run {
     const holder = this.getConstant(callee.object)?.[0];
     const runs = inputs.map((input) => this.getRun(input));
@@ -1008,8 +1116,10 @@ class Linker {
       return (frame) => holder.evaluateBinary(first(frame), right);
     }
     if (property === "evaluate" && inputs.length === 2 && isEvaluateMany(holder)) {
-      const list = this.getArrayRun(inputs[0].kind === "array" ? inputs[0].items : []);
       if (inputs[0].kind !== "array") throw new UnsupportedRule("evaluate");
+      const many = this.getManyRun(holder, inputs[0].items, inputs[1]);
+      if (many !== undefined) return many;
+      const list = this.getArrayRun(inputs[0].items);
       return (frame) => {
         const values = list(frame);
         return holder.evaluate(isList(values) ? values : [], second(frame));
@@ -1166,8 +1276,21 @@ class Linker {
         continue;
       }
       if (step.kind === "declare" && isDropped(step.variable, step.value)) continue;
+      if (step.kind === "declare" && rest !== undefined && !step.variable.isCell()) {
+        const slot = step.scope.getSlot(step.variable);
+        const value = step.value === undefined ? NOTHING : this.getRun(step.value);
+        const after = rest;
+        rest = (frame) => {
+          frame[slot] = value(frame);
+          return after(frame);
+        };
+        continue;
+      }
       if (step.kind === "declare" || step.kind === "evaluate") {
-        const run = this.getStep(step);
+        const run =
+          step.kind === "evaluate" && rest !== undefined
+            ? this.getRun(step.expression)
+            : this.getStep(step);
         const after = rest;
         rest =
           after === undefined
