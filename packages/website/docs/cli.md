@@ -70,14 +70,15 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 
 ### Options TLA-ts adds
 
-| Option           | Description                                                                                                                                                                       |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-calls <num>`   | Sets the most calls of each function that run at once when TLA-ts checks a directory as a service. The default is 2                                                               |
-| `-checkDeadlock` | Checks the model of a TypeScript file for deadlocks. Without it, a TypeScript check doesn't report one                                                                            |
-| `-frame`         | Prints a short TLA+ module named `Frame` and its configuration before the check. It lists the state variables, actions and invariants of a TypeScript file                        |
-| `-github`        | Prints a GitHub Actions error annotation for each failure                                                                                                                         |
-| `-strictThrows`  | Fails a TypeScript check on every value an action or check throws, with status 14. Without it, only a `TypeError`, `RangeError` or `ReferenceError` from the engine fails the run |
-| `-shared`        | Checks several TypeScript files in grouped child processes. It applies with one worker and without `-inv` or `-postCondition`                                                     |
+| Option           | Description                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-calls <num>`   | Sets the most calls of each function that run at once when TLA-ts checks a directory as a service. The default is 2                                                                                                              |
+| `-checkDeadlock` | Checks the model of a TypeScript file for deadlocks. Without it, a TypeScript check doesn't report one                                                                                                                           |
+| `-checkTypes`    | Checks each value against the parameter type, return type or cast that the TypeScript code writes for it, and fails where a value is outside its type. The status is 14 in an action and 10 in the check of an exported function |
+| `-frame`         | Prints a short TLA+ module named `Frame` and its configuration before the check. It lists the state variables, actions and invariants of a TypeScript file                                                                       |
+| `-github`        | Prints a GitHub Actions error annotation for each failure                                                                                                                                                                        |
+| `-strictThrows`  | Fails a TypeScript check on every value an action or check throws, with status 14. Without it, only a `TypeError`, `RangeError` or `ReferenceError` from the engine fails the run                                                |
+| `-shared`        | Checks several TypeScript files in grouped child processes. It applies with one worker and without `-inv` or `-postCondition`                                                                                                    |
 
 ## Options for `tla tlapm`
 

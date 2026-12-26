@@ -1726,6 +1726,52 @@ console.log(JSON.stringify([value, seen]));`),
     });
   });
 
+  describe("keeps a generator suspended at a yield in a block of more than 64 statements", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-block-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (count: number, limit: number) => `
+      let seen = 0;
+      function* run(): Generator<number, number, number> {
+        ${"seen = 1;\n".repeat(count)}
+        seen += yield seen;
+        return seen;
+      }
+      let iterator: Generator<number, number, number> | undefined;
+      export const start = () => {
+        if (iterator !== undefined) return;
+        iterator = run();
+        iterator.next();
+      };
+      export const send = () => {
+        if (iterator !== undefined && seen === 1) iterator.next(2);
+      };
+      export const isSmall = () => seen <= ${limit};
+    `;
+
+    const counts = [64, 200];
+
+    it.each(counts)("agrees with Node after %i statements", async (count) => {
+      const path = join(directory, `after${count}.ts`);
+      writeFileSync(path, getSource(count, 3));
+      expect(runStepsInNode(path, ["start", "send", "send"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(getSource(count, 3), "spec.ts", "compared")).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+    });
+
+    it.each(counts)("rejects another result after %i statements", async (count) => {
+      expectCounts(await checkModel(getSource(count, 2), "spec.ts", "compared")).toEqual([
+        "invariant-violation",
+        3,
+        3,
+      ]);
+    });
+  });
+
   describe("keeps a generator suspended at a yield among the operands it evaluated first", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-operands-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -9198,6 +9244,17 @@ export const small = () => count < 2;
       {
         shape: "a Map with ids as keys",
         step: "(id: string) => { if (!byId.has(id)) return; write(id); }",
+        holder: "[...byId.values()]",
+        argument: "[...byId.keys()][0]",
+      },
+      {
+        shape: "a Map that it gets a value from",
+        step: "(item: Item) => { if (costs.get(item) !== undefined) item.count = 1; }",
+        holder: "[...costs.keys()]",
+      },
+      {
+        shape: "a Map that it gets an object from",
+        step: "(id: string) => { const item = byId.get(id); if (item !== undefined) item.count = 1; }",
         holder: "[...byId.values()]",
         argument: "[...byId.keys()][0]",
       },

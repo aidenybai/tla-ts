@@ -2110,6 +2110,18 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["{1} \\in S", "Attempted to compare the set {1} with the value:\n1"],
+    ["{{1}} \\in SUBSET S", "Attempted to compare the set {1} with the value:\n1"],
+    ["{1} \\in UNION {S}", "Attempted to compare the set {1} with the value:\n1"],
+  ])("searches a converted filter S by halves for %s, as TLC does", async (expression, reason) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ LET S == {v \\in UNION {q \\in SUBSET (x..1) : q # {7}} : v # 9} IN Cardinality(S) = 2 /\\ ${expression}\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(`${UNEXPECTED_EXCEPTION}${reason}`);
+  });
+
+  it.each([
     ["{}", "TRUE", "Attempted to compare the set {} with the value:\nTRUE"],
     ["1", "TRUE", "Attempted to compare integer 1 with non-integer:\nTRUE"],
     ["TRUE", "1", "Attempted to compare boolean TRUE with non-boolean:\n1"],
