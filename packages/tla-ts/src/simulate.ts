@@ -403,7 +403,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     }
   };
   let evaluatedAction: SpecAction | undefined;
-  runtime.getSuccessorAction = () => evaluatedAction;
+  runtime.getSuccessorAction = (_state, next) => evaluatedAction ?? getNode(next)?.action;
   runtime.getLevel = (state) => getNode(state)?.level ?? 0;
   runtime.getSimulationValue = (key, state) => {
     const node = state && getNode(state);
