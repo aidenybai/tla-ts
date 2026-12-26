@@ -87,26 +87,41 @@ const getTokens = (source: string) => {
 
 export const ONE: RuleExpression = { kind: "constant", value: 1 };
 
-const SEARCHES = new Map([
+const LOOP = "for (let index = 0; index < items.length; index++)";
+const ARRAY_METHODS = new Map([
   [
     "every",
-    "(items, test) => { for (let index = 0; index < items.length; index++) { if (!test(items[index])) return false; } return true; }",
+    `(items, test) => { ${LOOP} { if (!test(items[index], index)) return false; } return true; }`,
   ],
   [
     "some",
-    "(items, test) => { for (let index = 0; index < items.length; index++) { if (test(items[index])) return true; } return false; }",
+    `(items, test) => { ${LOOP} { if (test(items[index], index)) return true; } return false; }`,
+  ],
+  [
+    "map",
+    `(items, get) => { const result = []; ${LOOP} result.push(get(items[index], index)); return result; }`,
+  ],
+  [
+    "filter",
+    `(items, test) => { const result = []; ${LOOP} { const item = items[index]; if (test(item, index)) result.push(item); } return result; }`,
+  ],
+  [
+    "reduce",
+    `(items, next, start) => { let result = start; ${LOOP} result = next(result, items[index], index); return result; }`,
   ],
 ]);
 
 const getCall = (callee: RuleExpression, inputs: RuleExpression[]): RuleExpression => {
-  const search = callee.kind === "member" ? SEARCHES.get(callee.property) : undefined;
-  return search !== undefined && callee.kind === "member" && inputs.length === 1
-    ? {
-        kind: "call",
-        callee: new RuleParser(search).getExpression(),
-        inputs: [callee.object, inputs[0]],
-      }
-    : { kind: "call", callee, inputs };
+  const method = callee.kind === "member" ? ARRAY_METHODS.get(callee.property) : undefined;
+  if (method === undefined || callee.kind !== "member") return { kind: "call", callee, inputs };
+  if (inputs.length !== (callee.property === "reduce" ? 2 : 1)) {
+    throw new UnsupportedRule(callee.property);
+  }
+  return {
+    kind: "call",
+    callee: new RuleParser(method).getExpression(),
+    inputs: [callee.object, ...inputs],
+  };
 };
 
 class RuleParser {

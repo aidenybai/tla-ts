@@ -184,6 +184,10 @@ describe("rule engine", () => {
       "let c = 0; for (let i = 0; i < state[0].length; i++) c += (state[0][i] === 8); emit([[c, (state[0][0] > 2) + 1], state[1]], false);",
       "const pick = (x) => { if (x === 1) return 4294967299; return x; }; let n = pick(state[0][0]); if (n >= 4294967296) { n -= 4294967296; n *= 3; } emit([[n], state[1]], false);",
       "let c = 0, d = 1; for (let i = 0; i < state[0].length; i === c ? (c++, d = d + i) : (d = d * 2), i++) { d = d + 1; } emit([[c, d], state[1]], false);",
+      "const n = state[0].map((x) => x * 2); emit([n, state[1].map((e) => [e.length, 1])], false);",
+      "const n = state[0].filter((x) => x !== 2); emit([n, state[1].filter((e) => e.length > 1)], false);",
+      "const n = state[0].reduce((sum, x) => sum + x, 5); emit([[n], state[1]], n > 9);",
+      "const t = [1, state[0]]; const u = H.setAt(t, 1, [state[0]]); emit([[u[1].length, u[1][0].length], state[1]], u === t);",
       "const n = state[1].flat(); emit([n, state[1].slice()], false);",
       "let x = 1; if (state[0].length > 2) x = state[0]; emit([[x === 1 ? 7 : x[1]], state[1]], false);",
     ];

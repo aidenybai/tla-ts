@@ -2045,19 +2045,26 @@ class RuleCompiler {
     }
     const replaced = values[values.length - 1];
     const index = values[1];
-    const field =
+    const fieldIndex =
       method === "setAt" && index.kind === "constant"
-        ? source.shape.fields[Number(index.value)]
-        : undefined;
-    const isMixed = source.shape.isMixed === true;
-    const isEmpty = method === "append" && isUnknownShape(source.shape);
+        ? Number(index.value)
+        : source.shape.fields.length;
+    const field = source.shape.fields[fieldIndex];
+    const known = field ?? getItemOf(source.shape);
     const value =
-      isEmpty || isMixed ? replaced : this.fit(field ?? getItemOf(source.shape), replaced);
-    const shape: ArrayShape = isEmpty
-      ? { kind: "array", item: this.getItemShape(value), fields: [] }
-      : method === "append"
-        ? joinLists(source.shape, source.shape)
-        : source.shape;
+      known?.kind === "word" && this.isMixed(replaced) ? this.fit(known, replaced) : replaced;
+    const stored = this.getItemShape(value);
+    const joined = known === undefined ? stored : joinItems(known, stored, 0);
+    const shape: ArrayShape =
+      source.shape.isMixed === true
+        ? MIXED
+        : field === undefined
+          ? { kind: "array", item: joined, fields: [] }
+          : {
+              kind: "array",
+              item: undefined,
+              fields: source.shape.fields.with(fieldIndex, joined),
+            };
     const result = this.createArray(shape);
     const register = this.getItemRegister(value);
     const kind = this.getItemKind(value);
