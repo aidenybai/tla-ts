@@ -1,5 +1,22 @@
 # tla-ts
 
+## 0.0.27
+
+### Patch Changes
+
+- 72a144f: Reads the type of a member that a package in the project's `types` adds to a built-in object, such as `Error.stackTraceLimit` from `@types/node`, when an imported function returns it. A check took the type as `any`, skipped each function that took it, and could pass on a file whose invariant fails.
+- b7f8890: Check programs that use the `debug` package. A program can now list the names in `process.env`, copy it with a spread and read a variable's property descriptor. `tty.isatty` answers for the three standard streams. Writing to `process.env` still stops the check.
+- fdcaeb8: Keeps the fields of a record in written order, as TLC does, while a set literal holds a set such as `S \X T` or `SUBSET S` that nothing has read.
+- a31ab6c: Reports the same failing comparison as TLC when a product holds another product, as in `S \X (T \X U)`.
+- a851e90: Runs Node's `stream` and `stream/promises` modules in a check on Node 26: `Readable`, `Writable`, `Duplex`, `Transform`, `pipeline`, `finished`, `compose` and the operators. A program that used them stopped with "tla-ts can't run Node's stream". It still does on Node 22 and 24, and a conversion to or from a web stream still stops.
+- 1066286: Runs `Buffer` in a TypeScript or JavaScript check on every Node 26 release. A check that used `Buffer` stopped with "tla-ts can't run Node's buffer, which it doesn't model yet" on each release except 26.15.1.
+- 4303401: Keeps a function that a module uses only as a default in a destructured parameter or `catch` pattern, such as `make({ isFile = defaultIsFile })`. A TypeScript or JavaScript check of that module reported "defaultIsFile is not defined".
+- 878f585: Prints the fields of a record in TLC's order after a quantifier, set or function reads a set such as `S \X T` or `[g : S]` that holds the record.
+- 7c07bc3: Names the functions whose returned values tla-ts checks against their declared return types only with `-checkTypes`: those that read or write state, and class methods. Before, a wrong value from one of them passed without a word.
+- 358fbe7: Loop over a Map or a Set faster. Each step of a loop, a spread or a destructuring made an object that no program can see. It no longer does.
+- b58dd1a: Reports the same error as TLC with `-coverage` when one side of a `\cup` isn't a set.
+- 719df40: Check programs that call listeners faster. A callback that returns nothing now returns at once instead of searching a table of its arguments. An event emitter whose listeners grow to 1,000 takes a third of the time.
+
 ## 0.0.26
 
 ### Patch Changes
