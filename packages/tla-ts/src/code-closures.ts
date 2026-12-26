@@ -13,7 +13,7 @@ type Run = (frame: Frame) => unknown;
 type Callable = (...inputs: unknown[]) => unknown;
 
 const TOKEN =
-  /\s+|\/\*.*?\*\/|(\d+)|([A-Za-z_$][\w$]*)|("(?:[^"\\]|\\.)*"|\?\.(?=\[)|\?\?=|===|!==|=>|<=|>=|&&|\|\||\?\?|\+\+|[-+*/%!<>=?:;,.()[\]{}])/suy;
+  /\s+|\/\*.*?\*\/|(\d+)|([A-Za-z_$][\w$]*)|("(?:[^"\\]|\\.)*"|\?\.(?=\[)|\?\?=|===|!==|=>|<=|>=|&&|\|\||\?\?|\+\+|--|[-+*/%!<>=?:;,.()[\]{}])/suy;
 
 interface NamedFunction {
   name: string;
@@ -23,15 +23,18 @@ interface NamedFunction {
 class CodeParser extends RuleParser {
   readonly functions: NamedFunction[] = [];
 
-  constructor(source: string) {
+  readonly isNested: boolean;
+
+  constructor(source: string, isNested: boolean) {
     super(source, TOKEN);
+    this.isNested = isNested;
   }
 
   createCall(callee: RuleExpression, inputs: RuleExpression[]): RuleExpression {
     return { kind: "call", callee, inputs };
   }
 
-  getNamedFunction(): RuleExpression {
+  getNamedFunction(): NamedFunction {
     const name = this.getName();
     const parameters: string[] = [];
     this.expect("(");
@@ -41,15 +44,20 @@ class CodeParser extends RuleParser {
     }
     this.expect("{");
     const value: RuleExpression = { kind: "function", parameters, body: this.getStatements("}") };
-    this.functions.push({ name, value });
-    return value;
+    return { name, value };
   }
 
   getStatement(): RuleStatement {
     if (this.skip("function")) {
-      this.getNamedFunction();
+      const named = this.getNamedFunction();
+      if (this.isNested) {
+        const declaration = { name: named.name, value: named.value, lazy: undefined };
+        return { kind: "declare", declarations: [declaration] };
+      }
+      this.functions.push(named);
       return { kind: "block", body: [] };
     }
+    if (this.skip("var")) return this.getDeclarations();
     return super.getStatement();
   }
 
@@ -77,11 +85,27 @@ class CodeParser extends RuleParser {
     };
   }
 
+  getConstruction(): RuleExpression {
+    let operand: RuleExpression = { kind: "name", name: this.getName() };
+    while (this.skip(".")) {
+      operand = { kind: "member", object: operand, property: this.getName() };
+    }
+    this.expect("(");
+    const callee: RuleExpression = { kind: "unary", operator: "new", operand };
+    return { kind: "call", callee, inputs: this.getInputs() };
+  }
+
   getObject(): RuleExpression {
     const names: string[] = [];
     const inputs: RuleExpression[] = [];
     while (!this.skip("}")) {
-      names.push(this.getName());
+      const token = this.tokens[this.position];
+      if (token.startsWith('"')) {
+        this.position++;
+        names.push(String(JSON.parse(token)));
+      } else {
+        names.push(this.getName());
+      }
       this.expect(":");
       inputs.push(this.getExpression());
       this.skip(",");
@@ -95,7 +119,9 @@ class CodeParser extends RuleParser {
   }
 
   getPrimary(): RuleExpression {
-    if (this.skip("function")) return this.getNamedFunction();
+    if (this.skip("function")) return this.getNamedFunction().value;
+    if (this.skip("null")) return { kind: "constant", value: null };
+    if (this.skip("new")) return this.getConstruction();
     if (this.skip("{")) return this.getObject();
     const token = this.tokens[this.position];
     if (token?.startsWith('"')) {
@@ -221,6 +247,8 @@ const getFieldRead = (left: Code, right: Code): Code | undefined => {
   return { kind: "field", record: left.value, slots: found.value.object, select: fail.callee };
 };
 
+const HELPERS = "H";
+
 class Resolver {
   readonly named: Map<string, number>;
 
@@ -330,7 +358,7 @@ class Resolver {
     const parameters = expression.parameters.map((name) => {
       const variable = new Variable(name, scope);
       variable.isDeclared = true;
-      names.set(name, variable);
+      if (name !== HELPERS) names.set(name, variable);
       return variable;
     });
     const body = this.resolveBody(expression.body, [...scopes, names], scope);
@@ -486,6 +514,17 @@ type Methods = Record<string, Callable>;
 const hasMethod = (value: unknown, name: string): value is Methods =>
   isObject(value) && typeof value[name] === "function";
 
+interface Runner {
+  run: Callable;
+}
+
+const isRunner = (value: unknown): value is Runner =>
+  isObject(value) && typeof value.run === "function";
+
+type Class = new (...inputs: unknown[]) => unknown;
+
+const isClass = (value: unknown): value is Class => typeof value === "function";
+
 interface ContextHolder {
   context: unknown;
 }
@@ -590,6 +629,13 @@ class Linker {
       }
       case "index": {
         const object = this.getRun(code.object);
+        const place = this.getConstant(code.index)?.[0];
+        if (typeof place === "number") {
+          return (frame) => {
+            const list = object(frame);
+            return isList(list) ? list[place] : getMember(list, String(place));
+          };
+        }
         const index = this.getRun(code.index);
         return (frame) => {
           const list = object(frame);
@@ -678,6 +724,17 @@ class Linker {
       const right = this.getTest(code.right);
       return (frame) => left(frame) || right(frame);
     }
+    if (isOperator(code, "===") || isOperator(code, "!==")) {
+      const isSame = code.operator === "===";
+      const left = this.getRun(code.left);
+      const constant = this.getConstant(code.right);
+      if (constant === undefined) {
+        const right = this.getRun(code.right);
+        return (frame) => (left(frame) === right(frame)) === isSame;
+      }
+      const expected = constant[0];
+      return isSame ? (frame) => left(frame) === expected : (frame) => left(frame) !== expected;
+    }
     if (code.kind === "call") {
       const checked = this.getCheckedTest(code) ?? this.getEqualityTest(code);
       if (checked !== undefined) return checked;
@@ -753,6 +810,8 @@ class Linker {
         return (frame) => read(frame) ?? write(frame, value(frame));
       case "+":
         return (frame) => write(frame, Number(read(frame)) + Number(value(frame)));
+      case "-":
+        return (frame) => write(frame, Number(read(frame)) - Number(value(frame)));
       default:
         throw new UnsupportedRule(`${code.operator}=`);
     }
@@ -815,23 +874,66 @@ class Linker {
     if (callee.kind === "member" && this.getConstant(callee) === undefined) {
       return this.getMethodRun(callee, inputs);
     }
+    if (callee.kind === "unary") return this.getConstructionRun(callee.operand, inputs);
     if (callee.kind === "named") {
       const functions = this.functions;
       const index = callee.index;
       return this.getDirectRun((...values) => functions[index](...values), inputs);
     }
     const constant = this.getConstant(callee);
-    if (constant === undefined) {
-      const run = this.getRun(callee);
-      const list = this.getArrayRun(inputs);
-      if (inputs.length === 0) return (frame) => getCallable(run(frame))();
-      return (frame) => {
-        const called = getCallable(run(frame));
-        const values = list(frame);
-        return isList(values) ? called(...values) : undefined;
-      };
-    }
+    if (constant === undefined) return this.getDynamicRun(this.getRun(callee), inputs);
     return this.getDirectRun(getCallable(constant[0]), inputs);
+  }
+
+  getConstructionRun(operand: Code, inputs: Code[]): Run {
+    const created = this.getConstant(operand)?.[0];
+    if (!isClass(created)) throw new UnsupportedRule("new");
+    const runs = inputs.map((input) => this.getRun(input));
+    const first = runs[0];
+    const second = runs[1];
+    const third = runs[2];
+    switch (inputs.length) {
+      case 1:
+        return (frame) => new created(first(frame));
+      case 2:
+        return (frame) => new created(first(frame), second(frame));
+      case 3:
+        return (frame) => new created(first(frame), second(frame), third(frame));
+      default:
+        return (frame) => {
+          const values: unknown[] = [];
+          for (let index = 0; index < runs.length; index++) values.push(runs[index](frame));
+          return new created(...values);
+        };
+    }
+  }
+
+  getDynamicRun(run: Run, inputs: Code[]): Run {
+    const runs = inputs.map((input) => this.getRun(input));
+    const first = runs[0];
+    const second = runs[1];
+    const third = runs[2];
+    const fourth = runs[3];
+    switch (inputs.length) {
+      case 0:
+        return (frame) => getCallable(run(frame))();
+      case 1:
+        return (frame) => getCallable(run(frame))(first(frame));
+      case 2:
+        return (frame) => getCallable(run(frame))(first(frame), second(frame));
+      case 3:
+        return (frame) => getCallable(run(frame))(first(frame), second(frame), third(frame));
+      case 4:
+        return (frame) =>
+          getCallable(run(frame))(first(frame), second(frame), third(frame), fourth(frame));
+      default:
+        return (frame) => {
+          const called = getCallable(run(frame));
+          const values: unknown[] = [];
+          for (let index = 0; index < runs.length; index++) values.push(runs[index](frame));
+          return called(...values);
+        };
+    }
   }
 
   getDirectRun(called: Callable, inputs: Code[]): Run {
@@ -914,6 +1016,37 @@ class Linker {
       }
     }
     const object = this.getRun(callee.object);
+    const fifth = runs[4];
+    const sixth = runs[5];
+    if (property === "run" && inputs.length >= 3 && inputs.length <= 6) {
+      return (frame) => {
+        const receiver = object(frame);
+        if (!isRunner(receiver)) throw new TlaError("tla-ts can't run a fragment");
+        switch (inputs.length) {
+          case 3:
+            return receiver.run(first(frame), second(frame), third(frame));
+          case 4:
+            return receiver.run(first(frame), second(frame), third(frame), fourth(frame));
+          case 5:
+            return receiver.run(
+              first(frame),
+              second(frame),
+              third(frame),
+              fourth(frame),
+              fifth(frame),
+            );
+          default:
+            return receiver.run(
+              first(frame),
+              second(frame),
+              third(frame),
+              fourth(frame),
+              fifth(frame),
+              sixth(frame),
+            );
+        }
+      };
+    }
     const list = this.getArrayRun(inputs);
     return (frame) => {
       const receiver = object(frame);
@@ -1137,7 +1270,7 @@ interface ResolvedUnit {
 }
 
 const resolveUnit = (source: string): ResolvedUnit => {
-  const parser = new CodeParser(source);
+  const parser = new CodeParser(source, false);
   const statements = parser.getStatements(undefined);
   const resolver = new Resolver(parser.functions);
   const scope = new Scope(undefined);
@@ -1151,8 +1284,12 @@ const resolveUnit = (source: string): ResolvedUnit => {
 const EVALUATOR_PARAMETERS = "H, X, startup, R";
 const EXPRESSION_PARAMETERS = "implication, H, R";
 
+const RUN_PARAMETERS = "H,R";
+
 export const hasClosures = (unit: GeneratedUnit) =>
-  unit.parameters === EVALUATOR_PARAMETERS || unit.parameters === EXPRESSION_PARAMETERS;
+  unit.parameters.startsWith(RUN_PARAMETERS) ||
+  unit.parameters === EVALUATOR_PARAMETERS ||
+  unit.parameters === EXPRESSION_PARAMETERS;
 
 /** Makes what `new Function` would from the code of an expression, out of functions that are already compiled. */
 export const createClosures = (unit: GeneratedUnit): Callable => {
@@ -1176,3 +1313,14 @@ const isDropped = (variable: Variable, value: Code | undefined) =>
   value === undefined
     ? !variable.isCell() && !variable.isLazy
     : variable.uses + variable.writes === 0 && isIdle(value);
+
+/** Makes the function that `new Function` would from a unit whose first parameter always has the same value. */
+export const createRunClosure = (unit: GeneratedUnit, helpers: unknown): Callable => {
+  const parser = new CodeParser(unit.source, true);
+  const body = parser.getStatements(undefined);
+  const scope = new Scope(undefined);
+  const parameters = unit.parameters.split(",");
+  const code = new Resolver([]).resolveFunction({ kind: "function", parameters, body }, [], scope);
+  const linker = new Linker(new Map([[HELPERS, helpers]]), "");
+  return getCallable(linker.getFunctionRun(code)([]));
+};

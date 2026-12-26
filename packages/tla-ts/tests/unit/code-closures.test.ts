@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createClosures } from "../../src/code-closures";
+import { createClosures, createRunClosure } from "../../src/code-closures";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { createRecord, isEqualLikeTlc } from "../../src/values";
 
@@ -174,5 +174,55 @@ describe("createClosures", () => {
   it("refuses a loop variable that a function captures", () => {
     const source = "for (let n0 = 0; n0 < 2; n0++) { H.note(() => n0); }";
     expect(() => createClosures({ parameters: PARAMETERS, source })).toThrow(UnsupportedRule);
+  });
+});
+
+class Completion {
+  readonly type: string;
+  readonly value: unknown;
+
+  constructor(type: string, value: unknown) {
+    this.type = type;
+    this.value = value;
+  }
+}
+
+const HELPERS = {
+  A: Symbol("abrupt"),
+  Completion,
+  double: (value: number) => value * 2,
+  update: (value: number, change: (old: number) => number) => change(value),
+};
+
+const FRAGMENT_CASES: [name: string, parameters: string, source: string, ...args: unknown[]][] = [
+  ["a local variable", "H,R,l0,l1", '"use strict";var l2,l3;l2=H.double(l1);return (l3=l2,l3)', 4],
+  ["an early return", "H,R,l0,l1", "var l2;if((l2=l1)===H.A)return H.A;return R[0]", 1],
+  ["a construction", "H,R,l0,l1", 'return new H.Completion("normal",H.double(l1))', 3],
+  ["null", "H,R,l0,l1", "return l1===null", null],
+  [
+    "a function that writes a variable around it",
+    "H,R,l0,l1",
+    "var l2;function f0() { let record = l1; record = H.update(record, (old) => { l2 = old; return H.double(l2); }); return record; }return [f0(), l2]",
+    5,
+  ],
+  ["a call of another fragment", "H,R,l0,l1", "return R[1].run(H,R[1].refs,l0,l1)", 6],
+  ["a loop with a limit", "H,R,l0,l1,lB", "for(;;){l1=H.double(l1);if(--lB===0)return l1;}", 1, 5],
+];
+
+describe("createRunClosure", () => {
+  it.each(FRAGMENT_CASES)("runs %s as JavaScript does", (_name, parameters, source, ...args) => {
+    const other = {
+      refs: ["other"],
+      run: (_helpers: unknown, refs: unknown[], _state: unknown, value: unknown) => [refs, value],
+    };
+    const references = [7, other];
+    const expected = new Function(parameters, source)(HELPERS, references, "state", ...args);
+    const actual = createRunClosure({ parameters, source }, HELPERS)(
+      HELPERS,
+      references,
+      "state",
+      ...args,
+    );
+    expect(actual).toEqual(expected);
   });
 });

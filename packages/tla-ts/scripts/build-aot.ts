@@ -20,7 +20,10 @@ const recordLibrary = () => {
       const check = spawnSync(
         process.execPath,
         [join(import.meta.dirname, "../dist/cli.js"), "-workers", "1", basename(file)],
-        { cwd: dirname(file), env: { ...process.env, TLA_TS_RECORD_UNITS: path } },
+        {
+          cwd: dirname(file),
+          env: { ...process.env, TLA_TS_RECORD_UNITS: path, TLA_TS_UNIT_DIR: directory },
+        },
       );
       if (check.status !== 0) {
         throw new TlaError(`${program} exited with ${check.status}: ${check.stderr}`);

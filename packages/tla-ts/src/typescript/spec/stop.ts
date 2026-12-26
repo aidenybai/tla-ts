@@ -70,7 +70,8 @@ const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.patte
 export const getStoppedLibrary = (message: string) => {
   const text = isReferenceNode() ? getAssertText(message) : undefined;
   const stop = text === undefined ? undefined : getLibraryStop(text);
-  return stop !== undefined && Number(getNodeProcess().versions.node?.split(".")[1]) >= stop.firstMinor
+  return stop !== undefined &&
+    Number(getNodeProcess().versions.node?.split(".")[1]) >= stop.firstMinor
     ? stop.library
     : undefined;
 };

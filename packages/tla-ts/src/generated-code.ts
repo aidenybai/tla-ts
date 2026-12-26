@@ -1,4 +1,4 @@
-import { createClosures, hasClosures } from "./code-closures";
+import { createClosures, createRunClosure, hasClosures } from "./code-closures";
 import { compiledUnits, type GeneratedFactory } from "./compiled-units";
 import { UnsupportedRule } from "./rule-syntax";
 import { isCompiledBinary } from "./compiled-binary";
@@ -10,7 +10,7 @@ export interface GeneratedUnit {
 }
 
 const CLOSURES = globalThis.process?.env?.TLA_TS_CLOSURES;
-const areClosuresUsed = CLOSURES === undefined ? isCompiledBinary() : CLOSURES === "1";
+export const areClosuresUsed = CLOSURES === undefined ? isCompiledBinary() : CLOSURES === "1";
 const RECORDING = globalThis.process?.env?.TLA_TS_RECORD_UNITS;
 
 export const getUnitKey = (unit: GeneratedUnit) => `${unit.parameters}\n${unit.source}`;
@@ -57,4 +57,17 @@ export const createGenerated = <Inputs extends unknown[], Result>(
 ): ((...inputs: Inputs) => Result) => {
   const factory = compiledUnits.get(getUnitKey(unit)) ?? evaluateUnit(unit);
   return (...inputs) => factory(...inputs);
+};
+
+/** Makes a function out of a unit whose first parameter is always `helpers`. */
+export const createGeneratedRun = (unit: GeneratedUnit, helpers: unknown): GeneratedFactory => {
+  const compiled = compiledUnits.get(getUnitKey(unit));
+  if (compiled !== undefined) return compiled;
+  if (RECORDING !== undefined) recordUnit(unit, RECORDING);
+  return areClosuresUsed
+    ? attemptClosures(
+        () => createRunClosure(unit, helpers),
+        () => interpretUnit(unit),
+      )
+    : interpretUnit(unit);
 };
