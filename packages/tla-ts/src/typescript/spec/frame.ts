@@ -823,6 +823,10 @@ const isNumericKey = (key: string) => /^(?:0|-?[1-9]\d*)$/.test(key) && isTlcInt
 
 const isFieldName = (key: string) => /^\w*[A-Za-z]\w*$/.test(key) && !KEYWORDS.has(key);
 
+// HACK: TypeScript gives an expression that it can't resolve its own any, which only its name tells from the keyword's.
+const isUnresolvedType = (type: ts.Type) =>
+  "intrinsicName" in type && type.intrinsicName === "error";
+
 const isInfinite = (domain: string | Infinite): domain is Infinite => typeof domain !== "string";
 
 const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "reason" in domain;
@@ -962,6 +966,7 @@ interface FrameOptions {
   // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
   isModule?: boolean;
   isTypeChecked?: boolean;
+  isLoadingTypes?: boolean;
 }
 
 export const frameModel = (source: string, fileName: string, options: FrameOptions = {}) => {
@@ -973,7 +978,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const isService = options.isService ?? false;
   const instances = options.instances ?? [];
   const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
-  const program = createProgram(source, fileName.replaceAll("\\", "/"), options.library, system);
+  const program = createProgram(
+    source,
+    fileName.replaceAll("\\", "/"),
+    options.library,
+    system,
+    options,
+  );
   const sourceFile = program.sourceFile;
   const checker = program.checker;
   const names = createNames(new Set([...MODEL_NAMES, ...(options.reserved ?? [])]));
@@ -1807,10 +1818,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? text
       : `${text.slice(0, MOST_TYPE_CHARACTERS - 3)}...`;
   };
-  const getInfinite = (type: ts.Type, reason: string): Infinite => ({
-    type,
-    reason: `isn't finite: ${reason}`,
-  });
+  let hasUnresolvedType = false;
+  const getInfinite = (type: ts.Type, reason: string): Infinite => {
+    hasUnresolvedType ||= isUnresolvedType(type);
+    return { type, reason: `isn't finite: ${reason}` };
+  };
   const getMessage = (infinite: Infinite) =>
     infinite.type === undefined
       ? infinite.reason
@@ -4962,6 +4974,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
   }
+  if (hasUnresolvedType && options.isLoadingTypes !== true) {
+    return { kind: "unresolved" as const };
+  }
   if (unbuilt.size > unbuiltInstances.size) {
     return {
       kind: "unbuilt" as const,
@@ -5069,6 +5084,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (reason === undefined && isStep && !isPartlyChecked(definition)) steps.push(definition);
     return reason === undefined;
   });
+  if (hasUnresolvedType && options.isLoadingTypes !== true) {
+    return { kind: "unresolved" as const };
+  }
   const called = callable.filter((definition) => !isPartlyChecked(definition));
   if (!hasState && called.some((definition) => components.has(definition))) {
     steps.push(
@@ -5564,6 +5582,29 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const returned = (options.isTypeChecked === true ? [] : called)
     .filter((definition) => !components.has(definition) && !hooks.has(definition))
     .flatMap(getReturnTerm);
+  const returnedNames = new Set(returned.map((entry) => entry[0]));
+  const comparedNames = new Set(sections.get("ASSUME"));
+  const uncompared = called.filter((definition) => {
+    const type = getReturnType(definition);
+    if (
+      type === undefined ||
+      !returnedNames.has(definition.name) ||
+      comparedNames.has(definition.name) ||
+      getTag(definition) !== undefined ||
+      predicates.includes(`${definition.name} == TRUE`)
+    ) {
+      return false;
+    }
+    const settled = checker.getAwaitedType(type) ?? type;
+    return (
+      (settled === type || isAwaited(definition.node)) && (settled.flags & ts.TypeFlags.Void) === 0
+    );
+  });
+  if (uncompared.length > 0) {
+    notes.push(
+      `tla-ts checks the declared return type of these functions only with -checkTypes: ${uncompared.map(getShownName).join(", ")}`,
+    );
+  }
   const calledNodes = new Set<ts.Node>(callable.map((definition) => definition.node));
   const factories = called.flatMap((definition) => {
     const type = getReturnType(definition);

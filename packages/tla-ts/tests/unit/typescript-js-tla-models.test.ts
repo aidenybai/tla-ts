@@ -331,6 +331,11 @@ export const setSame = () => { token = Buffer.from("a"); };
 export const setOther = () => { token = Buffer.from("b"); };
 export const setLong = () => { token = Buffer.concat([Buffer.from("ab"), Buffer.from([99])]); };
 `;
+    const DECODED = `let token = Buffer.from("");
+export const setText = () => { token = Buffer.from("hi"); };
+export const setGap = (gap: "\\n" | "\\n\\n" | "!") => { token = Buffer.from("aG" + gap + "k=", "base64"); };
+export const setHex = () => { token = Buffer.from("6869zz", "hex"); };
+`;
     const SHARED = `const whole = Buffer.from([0, 0, 0]);
 const part = whole.subarray(1);
 export const setFirst = () => { whole[1] = 1 - whole[1]!; };
@@ -359,6 +364,14 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
         "token.length < 4",
       ],
       [
+        "makes one from base64 and hex with characters that Node skips",
+        DECODED,
+        ["setText()", ...["\\n", "\\n\\n", "!"].map((gap) => `setGap("${gap}")`), "setHex()"],
+        "token",
+        2,
+        "token.length < 3",
+      ],
+      [
         "writes to one through a view of it",
         SHARED,
         ["setFirst()", "setSecond()"],
@@ -376,6 +389,7 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
       ["a wrong comparison", COMPARED, "isSame"],
       ["a wrong length", STORED, "token.length < 3"],
       ["a wrong byte", SHARED, "whole[1] === part[1]"],
+      ["a wrong decoded text", DECODED, 'token.length === 0 || token.toString() === "ho"'],
     ])("rejects %s", async (_title, source, invariant) => {
       const result = await checkModel(`${source}export const holds = () => ${invariant};\n`);
       expect(result.status).toBe("invariant-violation");
@@ -3872,6 +3886,98 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       const read = 'util.format("%d", count) === String(count)';
       expectCounts(await innerCheck("<=", "compared", read)).toEqual(["deadlock", 3, 3]);
       expectCounts(await innerCheck("<", undefined, read)).toEqual(["invariant-violation", 3, 3]);
+    });
+  });
+
+  describe("keeps a StringDecoder in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-decoder-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (decode: string, mode?: "compared") => {
+      const source = `import { StringDecoder } from "node:string_decoder";
+const input = Buffer.from("é€");
+const decoder = new StringDecoder("utf8");
+let read = 0;
+let text = "";
+const receive = (count: number) => {
+  if (read + count > input.length) return;
+  const chunk = input.subarray(read, read + count);
+  text += ${decode};
+  read += count;
+};
+export const receiveOne = () => receive(1);
+export const receiveTwo = () => receive(2);
+export const isWhole = () => "é€".startsWith(text);
+`;
+      const path = join(directory, `${mode ?? "spec"}-${decode.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("keeps decoders apart by the leftover bytes that lastChar shows, as Node does", async () => {
+      expectCounts(await innerCheck("decoder.write(chunk)")).toEqual(["deadlock", 8, 14]);
+    });
+
+    it("finds a character that chunks split without a decoder", async () => {
+      expect((await innerCheck("chunk.toString()")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("decoder.write(chunk)", "compared")).toEqual([
+        "deadlock",
+        8,
+        14,
+      ]);
+    });
+  });
+
+  describe("keeps a Writable in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-stream-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (finished: string, mode?: "compared") => {
+      const source = `import { Writable } from "node:stream";
+const LIMIT = 2;
+let written = 0;
+let isFinished = false;
+const pending: (() => void)[] = [];
+const sink = new Writable({
+  highWaterMark: LIMIT,
+  write(chunk: Buffer, _encoding, done) {
+    pending.push(() => {
+      written += chunk.length;
+      done();
+    });
+  },
+});
+sink.on("finish", () => {
+  isFinished = true;
+});
+export const write = () => {
+  if (!sink.writableEnded && written + sink.writableLength < LIMIT) sink.write("x");
+};
+export const flush = () => {
+  pending.shift()?.();
+};
+export const end = () => {
+  if (!sink.writableEnded) sink.end();
+};
+export const isFinishedLast = () => !isFinished || ${finished};
+`;
+      const path = join(directory, `${mode ?? "spec"}-${finished.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+    const isDrained = "(pending.length === 0 && sink.writableLength === 0)";
+
+    it("finds the 15 states that Node's own Writable reaches", async () => {
+      expectCounts(await innerCheck(isDrained)).toEqual(["success", 15, 26]);
+    });
+
+    it("finds a finish that a wrong invariant rules out", async () => {
+      expect((await innerCheck("written < LIMIT")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck(isDrained, "compared")).toEqual(["success", 15, 26]);
     });
   });
 

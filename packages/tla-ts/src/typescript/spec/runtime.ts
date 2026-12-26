@@ -964,7 +964,7 @@ const DEFINITIONS = [
   LET argv == CreateArrayFromList(s, <<Str(HostProcess("execPath")), Str(HostProcess("entry"))>>)
       envTarget == OrdinaryObjectCreate(argv.s, Null)
       env == StoppingProxy(envTarget.s, Val(envTarget), N("process.env"),
-                           <<[trap |-> SV("get"), method |-> "envGet"], [trap |-> SV("has"), method |-> "envHas"]>>)
+                           <<[trap |-> SV("get"), method |-> "envGet"], [trap |-> SV("has"), method |-> "envHas"], [trap |-> SV("ownKeys"), method |-> "envKeys"], [trap |-> SV("getOwnPropertyDescriptor"), method |-> "envDescriptor"], [trap |-> SV("deleteProperty"), method |-> "envDelete"]>>)
       versions == OrdinaryObjectCreate(env.s, Intrinsic(s, "ObjectPrototype"))
       cwd == HostMethod(DefineReadOnly(versions.s, Val(versions), HostProcess("versions")), N("wrappedCwd"), 0, TRUE,
                         N("process.cwd"), "processCwd", Empty)
@@ -2896,14 +2896,14 @@ const HOST_PATCHES = [
            ELSE IF file = -2 THEN Assert(FALSE, "tla-ts can't load a built-in module other than one that a string literal in a call of getBuiltinModule names")
            ELSE RequireFile(list.s, file, 0)
     [] m \\in {"envGet", "envHas"} ->
-         IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
-         LET entry == EnvironmentEntry(Arg(args, 2)) IN
-         IF entry.isSet THEN Ok(s, IF m = "envGet" THEN Str(entry.value) ELSE True) ELSE
-         LET inherited == HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2)) IN
-         IF Val(inherited) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
+         IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE LET entry == EnvironmentEntry(Arg(args, 2)) IN
+         IF entry.isSet THEN Ok(s, IF m = "envGet" THEN Str(entry.value) ELSE True) ELSE IF Val(HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2))) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
+    [] m = "envKeys" -> CreateArrayFromList(s, [i \\in DOMAIN HostProcess("env") |-> Str(HostProcess("env")[i][1])])
+    [] m = "envDelete" -> IF ~IsString(Arg(args, 2)) \\/ EnvironmentEntry(Arg(args, 2)).isSet THEN HostStop(N("process.env")) ELSE Ok(s, True)
+    [] m = "envDescriptor" -> IF IsString(Arg(args, 2)) /\\ EnvironmentEntry(Arg(args, 2)).isSet THEN FromPropertyDescriptor(s, DataDesc(Str(EnvironmentEntry(Arg(args, 2)).value), TRUE, TRUE, TRUE)) ELSE Ok(s, Undefined)
     [] m = "streamGet" ->
          LET stream == CASE data = N("stdin") -> HostProcess("stdin") [] data = N("stdout") -> HostProcess("stdout") [] OTHER -> HostProcess("stderr") IN
-         CASE Arg(args, 2) = SV("isTTY") -> Ok(s, IF stream.isTTY THEN True ELSE Undefined)
+         CASE Arg(args, 2) = SV("isTTY") -> Ok(s, IF stream.isTTY THEN True ELSE Undefined) [] Arg(args, 2) = SV("fd") -> Ok(s, IntV(CASE data = N("stdin") -> 0 [] data = N("stdout") -> 1 [] OTHER -> 2))
            [] Arg(args, 2) \\in {SV("columns"), SV("rows")} /\\ ~stream.isTTY -> Ok(s, Undefined)
            [] Arg(args, 2) = SV("columns") /\\ stream.columns >= 0 -> Ok(s, IntV(stream.columns))
            [] Arg(args, 2) = SV("rows") /\\ stream.rows >= 0 -> Ok(s, IntV(stream.rows))
