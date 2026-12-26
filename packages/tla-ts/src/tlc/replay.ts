@@ -489,12 +489,16 @@ const proceed = (
   return isProduced;
 };
 
+const countInitialState = (replay: Replay, node: number) => {
+  const coverage = replay.coverage;
+  if (!coverage || !replay.isInit) return;
+  countCoverage(coverage, node);
+  countCoverage(coverage, coverage.roots[node]);
+};
+
 const addState = (replay: Replay, state: Value[], node: number) => {
   const coverage = replay.coverage;
-  if (coverage && replay.isInit) {
-    countCoverage(coverage, node);
-    countCoverage(coverage, coverage.roots[node]);
-  }
+  countInitialState(replay, node);
   if (!coverage || coverage.frames.length === 0) {
     replay.onState(state);
     return true;
@@ -516,6 +520,7 @@ const proceedItems = (
 ): boolean => {
   if (items === undefined) {
     if (isComplete(partial)) return addState(replay, partial, node);
+    countInitialState(replay, node);
     return replay.onIncomplete?.(partial) ?? false;
   }
   const coverage = replay.coverage;
