@@ -10080,7 +10080,7 @@ describe("evaluation errors match TLC", () => {
         config: "INIT Init\nNEXT Next",
       });
       expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
-        'Attempted to compare string "s" with non-string:\n2',
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare string "s" with non-string:\n2',
         callStack,
       ]);
     },
