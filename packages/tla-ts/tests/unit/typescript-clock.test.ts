@@ -167,7 +167,8 @@ const createTimeline = (random: () => number, program: Program) => {
     const value = nudge(isDate && random() < 0.3 ? -anchor : anchor);
     times.push(
       isDate
-        ? Math.round(Math.max(-DATE_TOP, Math.min(DATE_TOP, value)))
+        ? // Node's Date.now() never gives -0, as Math.round does from -0.5 to 0.
+          Math.round(Math.max(-DATE_TOP, Math.min(DATE_TOP, value))) + 0
         : Math.min(PERF_TOP, Math.max(0, value)),
     );
   }
@@ -292,7 +293,7 @@ const LOOKUPS = [
   ],
   [
     "indexOf and lastIndexOf",
-    'o += [5, t1, 0, 5].indexOf(t0);\no += [5, t1, 0, 5].lastIndexOf(t0);\no += [t0, t1].indexOf(1000);\no += t0 === t1 ? "1" : "0";',
+    'o += [0, t1, 1000, 0].indexOf(t0);\no += [0, t1, 1000, 0].lastIndexOf(t0);\no += [t0, t1].indexOf(1000);\no += t0 === t1 ? "1" : "0";',
   ],
   [
     "Object.is",

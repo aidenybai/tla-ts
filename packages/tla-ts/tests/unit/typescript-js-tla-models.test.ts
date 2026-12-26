@@ -3509,9 +3509,11 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     it("keeps two times in a Set where they differ", async () => {
       const getSeen = (relation: string) =>
         `const seen = new Set<number>();\nexport const add = () => {\n  if (seen.size < 2) seen.add(Date.now());\n};\nexport const isSmall = () => seen.size ${relation} 2;\n`;
-      const right = await checkModel(getSeen("<="));
+      const right = await checkModel(getSeen("<="), "spec.ts", "compared");
       expect([right.message, right.distinct]).toEqual([undefined, 4]);
-      expect((await checkModel(getSeen("<"))).status).toBe("invariant-violation");
+      expect((await checkModel(getSeen("<"), "spec.ts", "compared")).status).toBe(
+        "invariant-violation",
+      );
     });
   });
 
