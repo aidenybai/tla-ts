@@ -258,6 +258,13 @@ const FRACTIONS: Program[] = [
     source:
       'let o = "";\nconst t0 = performance.now();\nconst t1 = performance.now();\no += (t1 - t0 < 0.5) ? "1" : "0";\no += (0.25 >= t1 - t0) ? "1" : "0";\nthrow o;',
   },
+  {
+    clock: "date",
+    reads: 2,
+    constants: [0.5],
+    source:
+      'let o = "";\nconst t0 = Date.now();\nconst t1 = Date.now();\no += (t0 === 0.5) ? "1" : "0";\no += (t1 - t0 !== 0.5) ? "1" : "0";\no += (t0 < 0.5) ? "1" : "0";\nthrow o;',
+  },
 ];
 
 describe("forks a check where the host's clock's times meet a fraction of a millisecond", () => {
