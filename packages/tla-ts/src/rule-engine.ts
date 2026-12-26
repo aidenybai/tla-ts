@@ -378,6 +378,26 @@ export const createRuleRunner = (
           registers[first] = bits & (bits - 1);
           break;
         }
+        case 72 satisfies typeof Operation.NextItem: {
+          const length = toArray(references[code[offset + 4]]).length;
+          const index = toWord((registers[target] | 0) + (registers[second] | 0));
+          registers[target] = index;
+          registers[first] = length;
+          if (index < length) {
+            offset = code[offset + 5] | 0;
+            continue;
+          }
+          break;
+        }
+        case 73 satisfies typeof Operation.NextWord: {
+          const index = toWord((registers[target] | 0) + (registers[second] | 0));
+          registers[target] = index;
+          if (index < (registers[first] | 0)) {
+            offset = code[offset + 5] | 0;
+            continue;
+          }
+          break;
+        }
         case 70 satisfies typeof Operation.LoadBoolean: {
           const item = toArray(references[first])[registers[second]];
           if (typeof item !== "boolean") throw DEOPT;

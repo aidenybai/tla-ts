@@ -83,6 +83,8 @@ export const Operation = {
   RestoreFrame: 69,
   LoadBoolean: 70,
   NextBit: 71,
+  NextItem: 72,
+  NextWord: 73,
 } as const;
 
 export interface RuleCall {
@@ -540,12 +542,37 @@ class Restart extends Error {}
 const isJump = (operation: number) => operation <= Operation.JumpMixedAtLeast;
 
 const hasTarget = (operation: number) =>
-  isJump(operation) || operation === Operation.SaveFrame || operation === Operation.NextBit;
+  isJump(operation) ||
+  operation === Operation.SaveFrame ||
+  operation === Operation.NextBit ||
+  operation === Operation.NextItem ||
+  operation === Operation.NextWord;
+
+const stepLoop = (code: number[], offset: number) => {
+  const step = offset - OP_STRIDE;
+  const start = code[offset + 5];
+  const index = code[step + 1];
+  if (step < 0 || code[step] !== Operation.Add || code[step + 2] !== index) return false;
+  const isItem = code[start] === Operation.Length;
+  const test = isItem ? start + OP_STRIDE : start;
+  if (code[test] !== Operation.JumpAtLeast || code[test + 1] !== index) return false;
+  const limit = code[test + 2];
+  const added = code[step + 3];
+  if (limit === index || added === index || added === limit) return false;
+  if (isItem && code[start + 1] !== limit) return false;
+  code[step] = isItem ? Operation.NextItem : Operation.NextWord;
+  code[step + 2] = limit;
+  code[step + 3] = added;
+  code[step + 4] = isItem ? code[start + 2] : 0;
+  code[step + 5] = test + OP_STRIDE;
+  code[offset + 5] = code[test + 5];
+  return true;
+};
 
 const testLoopsLast = (code: number[]) => {
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     const start = code[offset + 5];
-    if (code[offset] !== Operation.Jump) continue;
+    if (code[offset] !== Operation.Jump || stepLoop(code, offset)) continue;
     const operation = code[start];
     if (!isJump(operation) || operation === Operation.Jump) continue;
     if (code[start + 5] !== offset + OP_STRIDE) continue;
@@ -578,6 +605,19 @@ for (const operation of [
   Operation.Call,
 ]) {
   WORD_RESULTS[operation] = 1;
+}
+
+const ARRAY_RESULTS = new Uint8Array(80);
+for (const operation of [
+  Operation.LoadArray,
+  Operation.LoadMixed,
+  Operation.CopyArray,
+  Operation.TailArray,
+  Operation.NewArray,
+  Operation.CallArray,
+  Operation.Box,
+]) {
+  ARRAY_RESULTS[operation] = 1;
 }
 
 const simplifyJumps = (source: number[]) => {
@@ -669,6 +709,7 @@ class RuleCompiler {
   isReachable: boolean;
   placed: number;
   named: Set<number>;
+  namedReferences: Set<number>;
   work: number;
 
   constructor(scope: RuleScope, statements: RuleStatement[]) {
@@ -705,6 +746,7 @@ class RuleCompiler {
     this.isReachable = true;
     this.placed = -1;
     this.named = new Set();
+    this.namedReferences = new Set();
     this.work = 0;
   }
 
@@ -768,6 +810,7 @@ class RuleCompiler {
     this.isReachable = true;
     this.placed = -1;
     this.named = new Set();
+    this.namedReferences = new Set();
     const names: Scope = new Map();
     for (const [name, value] of Object.entries(this.scope.constants)) {
       names.set(name, this.createVariable(this.scope, { kind: "constant", value }));
@@ -792,7 +835,7 @@ class RuleCompiler {
     this.addDynamic(variable.node);
     const value = variable.isStale ? undefined : variable.value;
     variable.register = this.getNamedRegister();
-    variable.reference = this.getReference();
+    variable.reference = this.getNamedReference();
     variable.value = undefined;
     variable.isStale = false;
     if (this.boxed.has(variable.node)) variable.shape = MIXED;
@@ -825,7 +868,7 @@ class RuleCompiler {
     if (this.dynamic.has(node)) {
       variable.register = this.getNamedRegister();
       this.reassigned.add(variable.register);
-      variable.reference = this.getReference();
+      variable.reference = this.getNamedReference();
       if (this.boxed.has(node)) variable.shape = MIXED;
     }
     return variable;
@@ -844,6 +887,17 @@ class RuleCompiler {
 
   getReference() {
     return this.references.push(undefined) - 1;
+  }
+
+  getNamedReference() {
+    const reference = this.getReference();
+    this.namedReferences.add(reference);
+    return reference;
+  }
+
+  own(value: Value) {
+    if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
+    else if (value.kind === "array") this.namedReferences.add(value.register);
   }
 
   getWord(value: number) {
@@ -926,6 +980,19 @@ class RuleCompiler {
     if (this.unchecked.has(source)) this.addUnchecked(target);
   }
 
+  moveArray(target: number, source: number) {
+    const last = this.code.length - OP_STRIDE;
+    const isResult =
+      this.isReachable &&
+      last >= 0 &&
+      this.placed !== last + OP_STRIDE &&
+      ARRAY_RESULTS[this.code[last]] === 1 &&
+      this.code[last + 1] === source &&
+      !this.namedReferences.has(source);
+    if (isResult) this.code[last + 1] = target;
+    else this.add(Operation.MoveArray, target, source);
+  }
+
   addUnchecked(register: number) {
     if (this.unchecked.has(register)) return;
     this.unchecked.add(register);
@@ -972,7 +1039,7 @@ class RuleCompiler {
 
   write(variable: Variable, value: Value) {
     if (variable.register === -1) {
-      if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
+      this.own(value);
       const isCopied = (value.kind === "register" || value.kind === "array") && value.isVariable;
       variable.value = isCopied ? this.copy(value) : value;
       variable.isStale = false;
@@ -980,7 +1047,7 @@ class RuleCompiler {
       return;
     }
     if (variable.shape?.isMixed === true) {
-      this.add(Operation.MoveArray, variable.reference, this.getBoxed(value));
+      this.moveArray(variable.reference, this.getBoxed(value));
       return;
     }
     if (this.isArray(value)) {
@@ -993,7 +1060,7 @@ class RuleCompiler {
         !isSameShape(shape, variable.shape);
       if (isChanged) this.restartBoxed(variable.node);
       variable.shape = shape;
-      this.add(Operation.MoveArray, variable.reference, array.register);
+      this.moveArray(variable.reference, array.register);
       return;
     }
     if (variable.shape !== undefined) this.restartBoxed(variable.node);
@@ -1151,7 +1218,7 @@ class RuleCompiler {
           if (declaration.lazy?.isShared === true) {
             variable.flag = this.getRegister();
             variable.register = this.getNamedRegister();
-            variable.reference = this.getReference();
+            variable.reference = this.getNamedReference();
             this.add(Operation.Move, variable.flag, this.getWord(0));
           }
           if (declaration.value === undefined) {
@@ -1371,7 +1438,7 @@ class RuleCompiler {
     }
     if (exit.returned !== undefined) throw new UnsupportedRule("returned function");
     if (exit.shape?.isMixed === true) {
-      this.add(Operation.MoveArray, exit.reference, this.getBoxed(result));
+      this.moveArray(exit.reference, this.getBoxed(result));
       this.addJump(exit.end, Operation.Jump);
       return;
     }
@@ -1379,7 +1446,7 @@ class RuleCompiler {
       if (exit.isBoolean !== undefined) this.restartBoxed(exit.node);
       const array = this.getArray(result);
       exit.shape = joinShapes(exit.shape, array.shape);
-      this.add(Operation.MoveArray, exit.reference, array.register);
+      this.moveArray(exit.reference, array.register);
       this.addJump(exit.end, Operation.Jump);
       return;
     }
@@ -1488,7 +1555,7 @@ class RuleCompiler {
       fail: this.createLabel(),
       end: this.createLabel(),
       register: this.getRegister(),
-      reference: this.getReference(),
+      reference: this.getNamedReference(),
       shape: this.boxed.has(node) ? MIXED : undefined,
       isBoolean: undefined,
     };
@@ -1497,7 +1564,7 @@ class RuleCompiler {
     const parameters = nodes.map((parameter, index) => {
       const variable = this.createVariable(parameter, undefined);
       variable.register = this.getNamedRegister();
-      variable.reference = this.getReference();
+      variable.reference = this.getNamedReference();
       this.reassigned.add(variable.register);
       const given = this.boxed.has(parameter) ? MIXED : this.getItemShape(values[index]);
       const shape = given.kind === "array" ? joinShapes(parameter.shape, given) : given;
@@ -1606,7 +1673,7 @@ class RuleCompiler {
       if (variable.shape === undefined) {
         this.add(Operation.Move, variable.register, inputs[index]);
       } else {
-        this.add(Operation.MoveArray, variable.reference, inputs[index]);
+        this.moveArray(variable.reference, inputs[index]);
       }
     }
     return returned;
@@ -1626,7 +1693,7 @@ class RuleCompiler {
   getTuple(expressions: RuleExpression[]): Value {
     const items = expressions.map((expression) => {
       const value = this.getValue(expression);
-      if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
+      this.own(value);
       const isCopied = (value.kind === "register" || value.kind === "array") && value.isVariable;
       return isCopied ? this.copy(value) : value;
     });
@@ -2092,7 +2159,7 @@ class RuleCompiler {
   merge(...paths: [Label, RuleExpression][]): Value {
     const register = this.getRegister();
     const end = this.createLabel();
-    const reference = this.getReference();
+    const reference = this.getNamedReference();
     const node = paths[paths.length - 1][1];
     let shape: ArrayShape | undefined = this.boxed.has(node) ? MIXED : undefined;
     let isBoolean: boolean | undefined;
@@ -2103,7 +2170,7 @@ class RuleCompiler {
         const value = this.getValue(expression);
         if (!this.isReachable) return;
         if (shape?.isMixed === true) {
-          this.add(Operation.MoveArray, reference, this.getBoxed(value));
+          this.moveArray(reference, this.getBoxed(value));
           this.addJump(end, Operation.Jump);
           return;
         }
@@ -2111,7 +2178,7 @@ class RuleCompiler {
           const array = this.getArray(value);
           if (isBoolean !== undefined) this.restartBoxed(node);
           shape = joinShapes(shape, array.shape);
-          this.add(Operation.MoveArray, reference, array.register);
+          this.moveArray(reference, array.register);
           this.addJump(end, Operation.Jump);
           return;
         }
@@ -2280,7 +2347,7 @@ class RuleCompiler {
       const isChanged = variable.shape !== undefined && !isSameShape(shape, variable.shape);
       if (isChanged || variable.isBoolean !== undefined) this.restartBoxed(variable.node);
       variable.shape = shape;
-      this.add(Operation.MoveArray, variable.reference, array);
+      this.moveArray(variable.reference, array);
       return { kind: "array", register: variable.reference, shape, isVariable: true };
     }
     const word = value.kind === "unsigned" ? this.getSigned(value) : value;
@@ -2496,7 +2563,7 @@ class RuleCompiler {
     if (definition !== undefined) {
       const register = this.getRegister();
       const end = this.createLabel();
-      const reference = this.getReference();
+      const reference = this.getNamedReference();
       const exit: Exit = {
         node: expression,
         pass: end,

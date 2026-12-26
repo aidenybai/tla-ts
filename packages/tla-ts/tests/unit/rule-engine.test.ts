@@ -212,7 +212,17 @@ describe("rule engine", () => {
       "let x = 0; outer: { if (state[0].length > 2) { x = 4; break outer; } x = 9; } emit([[x], state[1]], false);",
       "let x = 0; outer: { for (let i = 0; i < state[0].length; i++) { for (let k = 0; k < 9; k++) { if (k === 2) break; if (state[0][i] === 8) break outer; x += k + 1; } } x = 100; } emit([[x], state[1]], false);",
     ];
-    sources.push(...mixedSources, ...labeledSources);
+    const movedSources = [
+      "let a = state[1][0], b = a; for (let i = 0; i < state[1].length; i++) { b = a; a = state[1][i]; } emit([a, [a, b]], a === b);",
+      "const first = (x) => { let y = x; y = state[0]; return [x, y]; }; const p = first(state[1][0]); emit([p[0], [p[1], p[0]]], false);",
+      "let r = []; for (let i = 0; i < state[1].length; i++) { const e = state[1][i]; let f = e; if (e.length > 1) f = state[0]; r.push(f); r.push(e); } emit([state[0], r], false);",
+      "let r = state[0]; for (let i = 0; i < state[1].length; i++) { const e = state[1][i], k = r; r = e.slice(); r.push(k.length); } emit([r, state[1]], false);",
+      "let c = 0; const n = state[0].slice(); for (let i = 0; i < n.length; i++) { if (n[i] === 8 && n.length < 7) { n.push(9); continue; } c = c + i; } emit([[c, n.length], state[1]], false);",
+      "let c = 0; for (let i = 0, k = state[0].length; i < k; i += 2) { if (state[0][i] === 1) continue; c = c * 3 + i; } emit([[c], state[1]], false);",
+      "let c = 0; for (let i = 0; i < state[0].length; i++) for (let j = 0; j < i; j++) { if (state[0][j] === 2) break; c = c * 2 + j + 1; } emit([[c], state[1]], false);",
+      "let i = 0; for (; i < state[1].length; i++) if (state[1][i].length === 1) break; emit([[i, state[1].length], state[1]], false);",
+    ];
+    sources.push(...mixedSources, ...labeledSources, ...movedSources);
     const states: Plain[][] = [
       [[1, 2, 3], [[5, 6]]],
       [
