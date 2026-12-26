@@ -178,7 +178,7 @@ const getSubstitution = (expression: string, url: URL | undefined, path: string,
       ["pathname", url.pathname],
     ]).get(keys[0]);
   }
-  if (name === "GET") return url?.searchParams.get(keys[0]) ?? "";
+  if (name === "GET") return url?.searchParams.get(keys[0]) ?? undefined;
   if (name === "host") return HOST;
   if (name === "ports") return PORTS.get(keys[0])?.[Number(keys[1])];
   if (name === "domains") return `${domainToASCII(keys[0] ?? "")}.${HOST}`.replace(/^\./, "");
@@ -513,7 +513,11 @@ const getPageCharset = (id: string) =>
 
 const getMarkup = (id: string, query: string) => {
   const file = getTestFile(id);
-  const source = readSource(file, getPageCharset(file), new URL(`${getOrigin(id)}/${file}`));
+  const url = new URL(`${getOrigin(id)}/${file}${query}`);
+  const source = readSource(file, getPageCharset(file), url).replaceAll(
+    /\{\{GET\[[^\]]*\]\}\}/g,
+    "",
+  );
   const globals = `<script>${getGlobalScript(true)}</script>`;
   if (isTreeTest(id)) return getWrapper("", globals, [], `<script>${getTreeScript(id)}</script>`);
   if (extname(file) !== ".js") return source;
