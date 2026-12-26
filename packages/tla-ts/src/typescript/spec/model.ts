@@ -49,6 +49,8 @@ import {
   getDomainKey,
   isLocation,
   hasWriterOfModuleVariable,
+  getCallText,
+  type CalledFunction,
   type ExportCounts,
   type JsTlaScript,
   SKIPPED_EXPORT,
@@ -1555,30 +1557,31 @@ const planModel = (
     if (holdsFunction(domain)) opaque.add(name);
     return converter;
   };
+  const getEnteredPath = (called: CalledFunction) => {
+    const reached = called.module;
+    if (reached !== undefined && !entries.has(reached.binding)) {
+      if (!isModule) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't call ${called.path.join(".")} of ${reached.specifier} from a file that Node runs as no ES module`,
+        );
+      }
+      appended.push(`import * as ${reached.binding} from ${JSON.stringify(reached.specifier)};`);
+    }
+    const path = [...(reached === undefined ? [] : [reached.binding]), ...called.path];
+    for (const part of path) entries.add(part);
+    return path;
+  };
   const getConstructedCall = (domain: Expression, state: string) => {
     const constructed = getConstructed(domain);
     const parts = (constructed?.bounds ?? []).map(
       (bound) => getConverter(renameModelValues(bound.set, FRAME_VALUES)).name,
     );
     const constructor = today.constructors.get(constructed?.name ?? "");
-    const reached = constructor?.module;
-    if (reached !== undefined && !entries.has(reached.binding)) {
-      if (!isModule) {
-        throw new TlaTypeScriptError(
-          `tla-ts can't call ${constructor?.path.join(".")} of ${reached.specifier} from a file that Node runs as no ES module`,
-        );
-      }
-      appended.push(`import * as ${reached.binding} from ${JSON.stringify(reached.specifier)};`);
-    }
-    const path = [
-      ...(reached === undefined ? [] : [reached.binding]),
-      ...(constructor?.path ?? [constructed?.name ?? ""]),
-    ];
-    for (const part of path) entries.add(part);
+    const path = getEnteredPath(constructor ?? { path: [constructed?.name ?? ""] });
     const called = parts.length === 0 ? state : `e${parts.length}.s`;
     const args = `<<${parts.map((_value, index) => `e${index + 1}.v`).join(", ")}>>`;
-    const runner = constructor?.runner;
-    for (const part of runner ?? []) entries.add(part);
+    const runner =
+      constructor?.runner === undefined ? undefined : getEnteredPath(constructor.runner);
     const call =
       path.length === 1 && constructor?.isNew !== true
         ? `ModelCall(${called}, ${getUnitsOf(path[0])}, ${args})`
@@ -1610,11 +1613,10 @@ const planModel = (
         `${name} == TLCEval([x \\in ${printExpression(domain)} |-> ${construct}(${stepStart}, x)])`,
     );
     const constructor = today.constructors.get(getConstructed(domain)?.name ?? "");
-    const call = `${constructor?.isNew === true ? "new " : ""}${constructor?.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor?.path.join(".")}`;
     const table = {
       construct,
       built,
-      call: constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`,
+      call: constructor === undefined ? "" : getCallText(constructor, ""),
     };
     constructedTables.set(key, table);
     return table;
