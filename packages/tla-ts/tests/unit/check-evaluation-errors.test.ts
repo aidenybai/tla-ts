@@ -10086,6 +10086,49 @@ describe("evaluation errors match TLC", () => {
 
   it.each<[string, string[]]>([
     [
+      '\\E e \\in {{2, "s"}} \\X ({{3, "t"}} \\X {1, 2}) : e = e',
+      [
+        "Line 5, column 9 to line 5, column 71 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 71 in M",
+        "Line 5, column 29 to line 5, column 36 in M",
+      ],
+    ],
+    [
+      '\\E e \\in [g : {{2, "s"}}, h : {{3, "t"}} \\X {1, 2}] : e = e',
+      [
+        "Line 5, column 9 to line 5, column 77 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 77 in M",
+        "Line 5, column 34 to line 5, column 41 in M",
+      ],
+    ],
+    [
+      '{0 : e \\in {{2, "s"}} \\X ({{3, "t"}} \\X {1, 2})} = {0}',
+      [
+        "Line 5, column 9 to line 5, column 72 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 72 in M",
+        "Line 5, column 19 to line 5, column 66 in M",
+        "Line 5, column 31 to line 5, column 38 in M",
+      ],
+    ],
+  ])(
+    "compares the first part of the outer elements before a product inside them, as TLC's toSetEnum does: %s",
+    async (next, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare string "s" with non-string:\n2',
+        callStack,
+      ]);
+    },
+  );
+
+  it.each<[string, string[]]>([
+    [
       "({<<1>>} \\cap UNION SUBSET (1..2)) # {}",
       [
         "Line 5, column 9 to line 5, column 57 in M",
