@@ -18,6 +18,7 @@ import {
   getChangedObject,
   getExitCondition,
   getLoweredBindings,
+  isAlwaysReadingClock,
   isMatching,
   LOWERED_DEFINITIONS,
 } from "./lowered";
@@ -2498,6 +2499,16 @@ const planModel = (
           ![...loweredInstance.parameters.values()].includes(binding)))
     );
   });
+  const isStepReadingClock = (name: string) => {
+    const node = exported.get(name)?.node;
+    return (
+      node !== undefined &&
+      "body" in node &&
+      node.body !== undefined &&
+      node.asteriskToken === undefined &&
+      isAlwaysReadingClock(node.body)
+    );
+  };
   const lowerable =
     (isModule && !isLowerableModule) ||
     isCommonJs ||
@@ -2506,7 +2517,8 @@ const planModel = (
     options.isService === true ||
     isRenamed ||
     isDriven ||
-    today.prevConstBindings.length > 0
+    today.prevConstBindings.length > 0 ||
+    actions.some((action) => isStepReadingClock(action[0]))
       ? undefined
       : getLoweredBindings(loweredFile, new Set(choices.map((choice) => choice.name)));
   const lowered =

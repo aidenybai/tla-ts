@@ -5558,9 +5558,10 @@ const enumerateSet = (
   if (typeof value !== "object") throw createAttemptError(describeNonSet, value);
   const product = getPredicatedProduct(value);
   if (product) {
+    // TLC's toSetEnum asks whether the parts are normalized before it draws from them, which sorts a set literal.
+    const isApart = isStreamedApart(product);
     const elements = getPulledElements(getProductStream(product, opened), isBounded);
-    // TLC's toSetEnum collects the stream, which S \cup T and UNION S leave unsorted, and normalizes it.
-    return isStreamedApart(product) ? sortLikeTlc(elements) : elements;
+    return isApart ? sortLikeTlc(elements) : elements;
   }
   switch (value.kind) {
     case "Set":
@@ -6455,8 +6456,11 @@ export const getValueNode = (charges: ChargeTable, value: Value) => {
 };
 
 const hasUnsizedOperation = (value: Value): boolean => {
+  if (!isTlcEnumerable(value)) return true;
   if (typeof value !== "object") return false;
   switch (value.kind) {
+    case "MixedSet":
+      return !isNormalizedSet(value);
     case "SetOperation":
       return (
         !isKeptLikeTlc(value) &&
@@ -6465,16 +6469,7 @@ const hasUnsizedOperation = (value: Value): boolean => {
           hasUnsizedOperation(value.right))
       );
     case "Union":
-      return (
-        !isKeptLikeTlc(value) &&
-        (isEnumeratedSet(value.base)
-          ? value.base.elements.some((set) => !isTlcEnumerable(set) || hasUnsizedOperation(set))
-          : typeof value.base === "object" &&
-            (value.base.kind === "SetOperation" ||
-              value.base.kind === "Interval" ||
-              isCartesianProduct(value.base) ||
-              hasUnsizedOperation(value.base)))
-      );
+      return !isKeptLikeTlc(value);
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet":
@@ -7030,6 +7025,7 @@ export const drainChargedSet = (
           ? getChargedProduct(charges, value)
           : undefined;
   if (drained === undefined) return undefined;
+  const isApart = isCartesianProduct(drained) && isStreamedApart(drained);
   const sets = setTrace.sets;
   sets?.push(value);
   const stream = openChargedPart(charges, drained);
@@ -7037,14 +7033,12 @@ export const drainChargedSet = (
   const elements = drainChargedStream(charges, stream);
   if (node !== undefined) charges.secondary[node] += elements.length;
   if (isCached) normalizeElements(elements);
-  const sorted =
-    isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
   const set =
     drained.kind === "SetOperation" || drained.kind === "Union"
       ? createSortedSet(toFiniteSet(createEnumeratedSet(elements)).elements)
-      : drained.kind === "RecordSet"
-        ? createSet(sorted)
-        : createSortedSet(sorted);
+      : drained.kind === "RecordSet" && !isApart
+        ? createSet(elements)
+        : createConvertedSet(elements, !isApart);
   if (isKept) drained.enumerated = set;
   return set.elements;
 };
@@ -7053,8 +7047,9 @@ export const drainChargedSet = (
 const drainObservedDomain = (charges: ChargeTable, domain: Value) => {
   const product = getChargedProduct(charges, domain);
   if (product === undefined) return undefined;
+  const isApart = isStreamedApart(product);
   const elements = drainChargedStream(charges, openChargedPart(charges, product));
-  return isStreamedApart(product) ? sortLikeTlc(elements) : elements;
+  return isApart ? sortLikeTlc(elements) : elements;
 };
 
 const getProductStream = (value: CartesianProduct, opened: OpenedStream | undefined) =>
@@ -7313,7 +7308,8 @@ const isProductStreamedApart = (value: CartesianProduct): boolean =>
 const isStreamedApart = (value: Value): boolean => {
   if (typeof value !== "object" || isCachedSet(value)) return false;
   if (value.kind === "Union") return true;
-  if (value.kind === "FilteredSet") return isStreamedApart(value.base);
+  if (value.kind === "MixedSet") return !isNormalizedSet(value);
+  if (value.kind === "FilteredSet" || isPowerSet(value)) return isStreamedApart(value.base);
   if (value.kind === "SetOperation") {
     return (
       value.operator === "\\cup" || isStreamedApart(value.left) || isStreamedApart(value.right)
