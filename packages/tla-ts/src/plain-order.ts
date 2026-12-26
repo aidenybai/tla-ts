@@ -55,10 +55,16 @@ const MAXIMUM_SCANNED_KEYS = 16;
 export class PlainFunction {
   readonly result: PlainFunctionResult;
   readonly run: (...inputs: Plain[]) => Plain;
+  readonly isEmptyPassed: boolean | undefined;
 
-  constructor(result: PlainFunctionResult, run: (...inputs: Plain[]) => Plain) {
+  constructor(
+    result: PlainFunctionResult,
+    run: (...inputs: Plain[]) => Plain,
+    isEmptyPassed?: boolean,
+  ) {
     this.result = result;
     this.run = run;
+    this.isEmptyPassed = isEmptyPassed;
   }
 }
 
@@ -217,18 +223,21 @@ const comparePacked = (flat: FlatOrder, node: number, left: number, right: numbe
   return 0;
 };
 
-const compareNumbers = (left: Plain[], right: Plain[]) => {
-  const length = left.length;
-  if (length !== right.length) return length - right.length;
+const compareItems = (left: Plain[], right: Plain[], length: number) => {
   for (let index = 0; index < length; index++) {
     const first = left[index];
     const second = right[index];
     if (first === second) continue;
-    if (typeof first === "object" || typeof second === "object") throw DEOPT;
-    return Number(first) - Number(second);
+    if (typeof first !== "number" || typeof second !== "number") throw DEOPT;
+    return first - second;
   }
   return 0;
 };
+
+const compareNumbers = (left: Plain[], right: Plain[]) =>
+  left.length === right.length
+    ? compareItems(left, right, left.length)
+    : left.length - right.length;
 
 const compareWords = (flat: FlatOrder, node: number, left: number, right: number) => {
   const ranks = flat.ranks;
@@ -256,6 +265,7 @@ const compareLists = (flat: FlatOrder, node: number, left: Plain[], right: Plain
   const length = left.length;
   if (nodes[node + 1] === 1 && length !== right.length) return length - right.length;
   const item = nodes[node + 2] | 0;
+  if (nodes[item] === OrderCode.Number) return compareItems(left, right, length);
   for (let index = 0; index < length; index++) {
     const comparison = compareAt(flat, item, left[index], right[index]);
     if (comparison !== 0) return comparison;
@@ -320,6 +330,20 @@ const compareAt = (flat: FlatOrder, node: number, left: Plain, right: Plain): nu
 
 export const createComparison = (ranks: Int32Array, order: PlainOrder) => {
   const flat = flattenOrder(ranks, order);
+  const kind = flat.nodes[0];
+  if (kind === OrderCode.Rank) {
+    return (left: Plain, right: Plain) => {
+      if (typeof left !== "number" || typeof right !== "number") throw DEOPT;
+      return ranks[left] - ranks[right];
+    };
+  }
+  if (kind === OrderCode.List) {
+    return (left: Plain, right: Plain) => {
+      if (left === right) return 0;
+      if (typeof left !== "object" || typeof right !== "object") throw DEOPT;
+      return compareLists(flat, 0, left, right);
+    };
+  }
   return (left: Plain, right: Plain) => compareAt(flat, 0, left, right);
 };
 
@@ -469,10 +493,17 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
   };
   return new Map<string, PlainFunction>([
     ["compare", new PlainFunction("number", compare)],
-    ["member", new PlainFunction("boolean", (items, item) => find(getItems(items), item) !== -1)],
+    [
+      "member",
+      new PlainFunction("boolean", (items, item) => find(getItems(items), item) !== -1, false),
+    ],
     [
       "subset",
-      new PlainFunction("boolean", (left, right) => isSubset(getItems(left), getItems(right))),
+      new PlainFunction(
+        "boolean",
+        (left, right) => isSubset(getItems(left), getItems(right)),
+        true,
+      ),
     ],
     ["unionAdd", new PlainFunction("first", (items, item) => add(getItems(items), item))],
     ["union", new PlainFunction("joined", (left, right) => unite(getItems(left), getItems(right)))],
@@ -539,6 +570,39 @@ export const FLAT = new PlainFunction("flat", (items) => getItems(items).flatMap
 
 const getWords = (value: Plain) => getItems(value).map(Number);
 
+/** Moves to the next combination of digits, in place, or returns `MISSING` after the last. */
+export const advanceDigits = (digits: Plain[], base: number) => {
+  for (let index = digits.length - 1; index >= 0; index--) {
+    const digit = digits[index];
+    if (typeof digit !== "number") throw DEOPT;
+    if (digit + 1 < base) {
+      digits[index] = digit + 1;
+      return digits;
+    }
+    digits[index] = 0;
+  }
+  return MISSING;
+};
+
+export const pickItems = (source: Plain[], digits: Plain[]) => {
+  const picked: Plain[] = [];
+  const length = digits.length;
+  for (let index = 0; index < length; index++) {
+    const digit = digits[index];
+    if (typeof digit !== "number") throw DEOPT;
+    picked.push(source[digit]);
+  }
+  return picked;
+};
+
+export const ADVANCE = new PlainFunction("positions", (positions, base) =>
+  advanceDigits(getItems(positions), Number(base)),
+);
+
+export const PICK = new PlainFunction("first", (items, positions) =>
+  pickItems(getItems(items), getItems(positions)),
+);
+
 /** The helpers that take or return arrays. */
 export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
   ["same", SAME],
@@ -569,33 +633,12 @@ export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
       return positions === undefined ? MISSING : [...positions];
     }),
   ],
-  [
-    "advance",
-    new PlainFunction("positions", (positions, base) => {
-      const digits = getItems(positions);
-      for (let index = digits.length - 1; index >= 0; index--) {
-        const digit = Number(digits[index]) + 1;
-        digits[index] = digit < Number(base) ? digit : 0;
-        if (digit < Number(base)) return digits;
-      }
-      return MISSING;
-    }),
-  ],
+  ["advance", ADVANCE],
   [
     "subSeq",
     new PlainFunction("first", (items, start, end) =>
       HELPERS.subSeq(getItems(items), Number(start), Number(end)),
     ),
   ],
-  [
-    "pick",
-    new PlainFunction("first", (items, positions) => {
-      const source = getItems(items);
-      const digits = getItems(positions);
-      const picked: Plain[] = [];
-      for (let index = 0; index < digits.length; index++)
-        picked.push(source[Number(digits[index])]);
-      return picked;
-    }),
-  ],
+  ["pick", PICK],
 ]);

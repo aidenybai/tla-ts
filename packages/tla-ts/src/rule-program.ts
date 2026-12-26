@@ -1,4 +1,13 @@
-import { ARRAY_FUNCTIONS, CONCAT, FLAT, MISSING, NEW_ARRAY, PlainFunction } from "./plain-order";
+import {
+  ADVANCE,
+  ARRAY_FUNCTIONS,
+  CONCAT,
+  FLAT,
+  MISSING,
+  NEW_ARRAY,
+  PICK,
+  PlainFunction,
+} from "./plain-order";
 import {
   ONE,
   parseRule,
@@ -100,6 +109,8 @@ export const Operation = {
   HasBit: 86,
   CountBits: 87,
   HashTagged: 88,
+  AdvanceDigits: 89,
+  PickItems: 90,
 } as const;
 
 export interface RuleCall {
@@ -696,6 +707,8 @@ for (const operation of [
   Operation.TailArray,
   Operation.NewArray,
   Operation.CallArray,
+  Operation.AdvanceDigits,
+  Operation.PickItems,
   Operation.Box,
 ]) {
   ARRAY_RESULTS[operation] = 1;
@@ -797,6 +810,8 @@ for (const [operation, fields] of [
   [Operation.SetItem, 0b110],
   [Operation.AppendItem, 0b110],
   [Operation.CallArray, 0b110],
+  [Operation.AdvanceDigits, 0b110],
+  [Operation.PickItems, 0b1110],
   [Operation.HashScalar, 0b1000],
   [Operation.HashRecords, 0b1000],
   [Operation.MixedSubtract, 0b1100],
@@ -3014,6 +3029,17 @@ class RuleCompiler {
       throw new UnsupportedRule("missing input");
     }
     const shape = this.getResultShape(compiled, values);
+    if (shape.kind === "array" && (compiled === ADVANCE || compiled === PICK)) {
+      const array = this.createArray(shape);
+      const source = this.getArray(values[0]).register;
+      if (compiled === PICK) {
+        const digits = this.getArray(values[1]).register;
+        this.add(Operation.PickItems, array.register, source, digits);
+      } else {
+        this.add(Operation.AdvanceDigits, array.register, source, this.getInteger(values[1]));
+      }
+      return array;
+    }
     const call = this.calls.push({ target: compiled, method: "run", inputs }) - 1;
     if (shape.kind === "array") {
       const array = this.createArray(shape);
@@ -3021,7 +3047,18 @@ class RuleCompiler {
       return array;
     }
     const register = this.getRegister();
+    if (compiled.isEmptyPassed === undefined || isOptional) {
+      this.add(Operation.Call, register, call);
+      return this.getShaped(shape, register);
+    }
+    const result = this.getNumber({ kind: "constant", value: compiled.isEmptyPassed ? 1 : 0 });
+    const zero = this.getNumber({ kind: "constant", value: 0 });
+    const length = this.compute(Operation.Length, this.getArray(values[0]).register);
+    const done = this.createLabel();
+    this.add(Operation.Move, register, result);
+    this.addJump(done, Operation.JumpEqual, this.getNumber(length), zero);
     this.add(Operation.Call, register, call);
+    this.place(done);
     return this.getShaped(shape, register);
   }
 

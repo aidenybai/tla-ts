@@ -1900,8 +1900,6 @@ const getProjectionTerms = (
   return terms;
 };
 
-const MAXIMUM_JOINED_ENTRIES = 256;
-const MAXIMUM_JOINED_TABLE = 16384;
 const NO_WORDS = new Int32Array(0);
 
 type Extension = readonly number[];
@@ -1919,15 +1917,13 @@ const joinValues = (start: Extension, pairs: Extension[][]) =>
 const createHashPlanner = (
   plains: Plains,
   atoms: Int32Array,
+  ranks: Int32Array,
   rankOrder: Int32Array,
   inspect: (table: Int32Array) => void,
 ) => {
   const plans = new Map<Type, HashPlan>();
   const pools: { pool: RecPool; read: (plain: Plain) => Value }[] = [];
   const atomCount = plains.values.length;
-  const rankedAtoms = Int32Array.from(
-    plains.values.flatMap((_value, rank) => getExtension(plains.values[rankOrder[rank]])),
-  );
   const createPlan = (
     kind: number,
     table: Int32Array = NO_WORDS,
@@ -1960,36 +1956,71 @@ const createHashPlanner = (
     });
     return createPlan(HashPlanKind.Fields, table, plan, Int32Array.from(positions));
   };
-  const createAtomMask = () => {
-    if (atomCount === 0) return createConstant(getSetHeaderExtension(0));
-    if (atomCount > 8) {
-      const order = rankOrder.slice(0, atomCount);
-      return createPlan(HashPlanKind.Atoms, rankedAtoms, [], order);
+  const createMaskEntries = (first: number, count: number) => {
+    const entries: Extension[] = [[0, 0, 0]];
+    for (let mask = 1; mask < 1 << count; mask++) {
+      const last = 31 - Math.clz32(mask);
+      const atom = getExtension(plains.values[rankOrder[first + last]]);
+      entries.push(joinExtensions(entries[mask ^ (1 << last)], atom));
     }
-    return createEntries(
-      Array.from({ length: 1 << atomCount }, (_value, mask) => {
-        let entry: Extension = getSetHeaderExtension(countBits(mask));
-        for (let rank = 0; rank < atomCount; rank++) {
-          if (((mask >>> rankOrder[rank]) & 1) === 0) continue;
-          entry = joinExtensions(entry, getExtension(plains.values[rankOrder[rank]]));
-        }
-        return entry;
-      }),
-    );
+    return entries;
+  };
+  const createAtomMask = () => {
+    const rankTables = new Int32Array(Math.ceil(atomCount / 8) * 256);
+    for (let first = 0; first < atomCount; first += 8) {
+      fillRankByteTable(rankTables.subarray(first * 32, first * 32 + 256), ranks, atomCount, first);
+    }
+    if (atomCount <= 8) {
+      const entries = createMaskEntries(0, atomCount);
+      return createEntries(
+        entries.map((_entry, mask) =>
+          joinExtensions(
+            getSetHeaderExtension(countBits(mask)),
+            entries[atomCount === 0 ? 0 : rankTables[mask]],
+          ),
+        ),
+      );
+    }
+    const entries: Extension[] = [];
+    for (let first = 0; first < atomCount; first += 8) {
+      for (const entry of createMaskEntries(first, Math.min(8, atomCount - first))) {
+        entries.push(entry);
+      }
+    }
+    return createPlan(HashPlanKind.Atoms, Int32Array.from(entries.flat()), [], rankTables);
+  };
+  const createJoined = (domain: Value[], values: Value[], bits: number) => {
+    const base = values.length;
+    let perGroup = 1;
+    while (perGroup < MAXIMUM_JOINT_KEYS && base ** (perGroup + 1) <= MAXIMUM_JOINT_VALUES) {
+      perGroup++;
+    }
+    const entries: Extension[] = [];
+    const layout = [bits];
+    for (let first = 0; first < domain.length; first += perGroup) {
+      const keys = domain.slice(first, first + perGroup);
+      const pairs = keys.map((key) => values.map((value) => getPairExtension(key, value)));
+      const start = first === 0 ? getFunctionHeaderExtension(domain.length) : [0, 0, 0];
+      layout.push(first + keys.length, entries.length);
+      for (const entry of joinValues(start, pairs)) entries.push(entry);
+    }
+    const kind = bits === 0 ? HashPlanKind.Joined : HashPlanKind.JoinedBits;
+    const table = Int32Array.from(entries.flat());
+    return createPlan(kind, table, [], Int32Array.from(layout), base);
   };
   const createPacked = (domain: Value[], range: Type, pack: FnPack) => {
-    const isAtom = resolveType(range).kind === "Str";
-    const values = Array.from({ length: pack.mask + 1 }, (_value, item): Value | undefined =>
-      pack.isBool ? item !== 0 : isAtom ? plains.values[item] : item,
+    if (resolveType(range).kind === "Str" && atomCount > 0) {
+      return createJoined(domain, plains.values, pack.bits);
+    }
+    const values = Array.from({ length: pack.mask + 1 }, (_value, item): Value =>
+      pack.isBool ? item !== 0 : item,
     );
     const perGroup = Math.max(1, Math.floor(FIXED_TERM_BITS / pack.bits));
     const entries: Extension[] = [];
     const layout: number[] = [];
     for (let first = 0; first < domain.length; first += perGroup) {
       const keys = domain.slice(first, first + perGroup);
-      const pairs = keys.map((key) =>
-        values.map((value) => (value === undefined ? [0, 0, 0] : getPairExtension(key, value))),
-      );
+      const pairs = keys.map((key) => values.map((value) => getPairExtension(key, value)));
       const width = keys.length * pack.bits;
       const start = first === 0 ? getFunctionHeaderExtension(domain.length) : [0, 0, 0];
       const joined = joinValues(start, pairs);
@@ -2010,26 +2041,13 @@ const createHashPlanner = (
     if (domain.length === 0) return createConstant(header);
     const kind = resolveType(range).kind;
     const values = kind === "Bool" ? [false, true] : kind === "Str" ? plains.values : [];
-    const base = values.length;
-    let perGroup = 1;
-    while (base > 1 && base ** (perGroup + 1) <= MAXIMUM_JOINED_ENTRIES) perGroup++;
-    const size = Math.ceil(domain.length / perGroup) * base ** perGroup;
-    if (base === 0 || size > MAXIMUM_JOINED_TABLE) {
-      const keys = domain.map((key, index) =>
-        index === 0 ? joinExtensions(header, getExtension(key)) : getExtension(key),
-      );
-      return createPlan(HashPlanKind.Function, Int32Array.from(keys.flat()), [getPlan(range)]);
+    if (values.length > 0 && domain.length * values.length <= MAXIMUM_JOINT_VALUES) {
+      return createJoined(domain, values, 0);
     }
-    const entries: Extension[] = [];
-    const layout: number[] = [];
-    for (let first = 0; first < domain.length; first += perGroup) {
-      const keys = domain.slice(first, first + perGroup);
-      const pairs = keys.map((key) => values.map((value) => getPairExtension(key, value)));
-      layout.push(first + keys.length, entries.length);
-      for (const entry of joinValues(first === 0 ? header : [0, 0, 0], pairs)) entries.push(entry);
-    }
-    const table = Int32Array.from(entries.flat());
-    return createPlan(HashPlanKind.Joined, table, [], Int32Array.from(layout), base);
+    const keys = domain.map((key, index) =>
+      index === 0 ? joinExtensions(header, getExtension(key)) : getExtension(key),
+    );
+    return createPlan(HashPlanKind.Function, Int32Array.from(keys.flat()), [getPlan(range)]);
   };
   const planRecord = (resolved: RecType) => {
     if (isRecursive(resolved)) throw new UnsupportedRule("recursive record");
@@ -2185,7 +2203,7 @@ const createPlannedFingerprinter = (types: Type[], order: Projection[], plains: 
       if (length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN) addZeroRunLength(runs, length);
     }
   };
-  const planner = createHashPlanner(plains, atoms, rankOrder, inspect);
+  const planner = createHashPlanner(plains, atoms, ranks, rankOrder, inspect);
   const steps = getHashSteps(types, order, plains, planner, inspect);
   for (const pool of planner.pools) {
     longest = Math.max(longest, pool.pool.ensureFingerprints(pool.read, runs));

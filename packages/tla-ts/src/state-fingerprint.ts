@@ -21,6 +21,7 @@ export const HashPlanKind = {
   Joined: 15,
   Packed: 16,
   Constant: 17,
+  JoinedBits: 18,
 } as const;
 
 /** How TLC's fingerprint reads a value. Table entries are a length, a high word and a low word. */
@@ -116,10 +117,14 @@ class StateHasher {
       }
       return;
     }
-    const order = plan.layout;
-    const length = order.length;
-    for (let rank = 0; rank < length; rank++) {
-      if (((mask >>> order[rank]) & 1) !== 0) this.addEntry(plan.table, rank);
+    const rankTables = plan.layout;
+    const length = rankTables.length;
+    let ranked = 0;
+    for (let first = 0, rest = mask; first < length; first += 256, rest >>>= 8) {
+      ranked |= rankTables[first | (rest & 255)];
+    }
+    for (let first = 0, rest = ranked; rest !== 0; first += 256, rest >>>= 8) {
+      if ((rest & 255) !== 0) this.addEntry(plan.table, first | (rest & 255));
     }
   }
 
@@ -139,10 +144,31 @@ class StateHasher {
     const base = plan.base;
     const length = groups.length;
     let position = 0;
-    for (let group = 0; group < length; group += 2) {
+    for (let group = 1; group < length; group += 2) {
       const end = groups[group];
       let entry = 0;
-      for (; position < end; position++) entry = entry * base + toWord(items[position]);
+      for (; position < end; position++) {
+        entry = Math.imul(entry, base) + toWord(items[position]);
+      }
+      this.addEntry(plan.table, groups[group + 1] + entry);
+    }
+  }
+
+  addJoinedBits(plan: HashPlan, word: number) {
+    const groups = plan.layout;
+    const base = plan.base;
+    const bits = groups[0];
+    const mask = (1 << bits) - 1;
+    const length = groups.length;
+    let position = 0;
+    let rest = word;
+    for (let group = 1; group < length; group += 2) {
+      const end = groups[group];
+      let entry = 0;
+      for (; position < end; position++) {
+        entry = Math.imul(entry, base) + (rest & mask);
+        rest >>>= bits;
+      }
       this.addEntry(plan.table, groups[group + 1] + entry);
     }
   }
@@ -264,6 +290,9 @@ class StateHasher {
         return;
       case 17 satisfies typeof HashPlanKind.Constant:
         this.addEntry(plan.table, 0);
+        return;
+      case 18 satisfies typeof HashPlanKind.JoinedBits:
+        this.addJoinedBits(plan, toWord(value));
         return;
     }
     throw DEOPT;

@@ -77,9 +77,37 @@ const JOINED = createPlan(
     ...[false, true].map((value) => getPairExtension(3, value)),
   ],
   [],
-  [2, 0, 3, 4],
+  [0, 2, 0, 3, 4],
   2,
 );
+const JOINED_BITS = createPlan(
+  HashPlanKind.JoinedBits,
+  ATOMS.flatMap((first) =>
+    ATOMS.map((second) =>
+      join(
+        join(getFunctionHeaderExtension(2), getPairExtension(1, first)),
+        getPairExtension(2, second),
+      ),
+    ),
+  ),
+  [],
+  [3, 2, 0],
+  ATOMS.length,
+);
+const RANK_TABLES = [0, 1].flatMap((group) =>
+  Array.from({ length: 256 }, (_value, mask) =>
+    group === 0 ? ((mask & 1) << 1) | ((mask >>> 1) & 1) : (mask & 1) << 8,
+  ),
+);
+const MASK_ENTRIES = [
+  [0, 0, 0],
+  getExtension("a"),
+  getExtension("b"),
+  getPairExtension("a", "b"),
+  ...Array.from({ length: 252 }, () => [0, 0, 0]),
+  [0, 0, 0],
+  getExtension("c"),
+];
 const PACKED = createPlan(
   HashPlanKind.Packed,
   [0, 1, 2, 3].map((value) => join(getFunctionHeaderExtension(1), getPairExtension(1, value))),
@@ -97,10 +125,16 @@ const CASES: { plan: HashPlan; plain: Plain; value: Value }[] = [
   { plan: MIXED, plain: ATOM_BASE + 1, value: ATOMS[1] },
   { plan: createPlan(HashPlanKind.Integers), plain: 0b10110, value: createSet([1, 2, 4]) },
   {
-    plan: createPlan(HashPlanKind.Atoms, [getExtension("a"), getExtension("b")], [], [2, 0]),
-    plain: 0b101,
-    value: createSet(["a", "b"]),
+    plan: createPlan(HashPlanKind.Atoms, MASK_ENTRIES, [], RANK_TABLES),
+    plain: 0b1_0000_0011,
+    value: createSet(["a", "b", "c"]),
   },
+  {
+    plan: createPlan(HashPlanKind.Atoms, MASK_ENTRIES, [], RANK_TABLES),
+    plain: 0b1,
+    value: createSet(["b"]),
+  },
+  { plan: JOINED_BITS, plain: 0b010_001, value: createTuple([ATOMS[1], ATOMS[2]]) },
   {
     plan: createPlan(HashPlanKind.Sequence, [], [MIXED]),
     plain: [5, ATOM_BASE, -1],
