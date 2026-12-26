@@ -7907,14 +7907,15 @@ export const findSortedIndex = (sortedValues: Value[], target: Value, compare = 
       return findStringIndex(sortedValues, target, targetRank);
     }
   }
+  // TLC's ValueVec#search probes the upper middle element, and -coverage counts what it compares.
   let low = 0;
-  let high = sortedValues.length - 1;
-  while (low <= high) {
+  let high = sortedValues.length;
+  while (low < high) {
     const middle = (low + high) >> 1;
     const comparison = compare(sortedValues[middle], target);
     if (comparison === 0) return middle;
     if (comparison < 0) low = middle + 1;
-    else high = middle - 1;
+    else high = middle;
   }
   return -1;
 };
