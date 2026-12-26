@@ -8941,7 +8941,12 @@ export const createNativePorts = (program: Program): NativePorts => {
 
   // UnsafeArrayBuffer of buffer-memory.ts.
   const allocateUnwritten = (size: NativeValue) => {
-    if (typeof size !== "number" || !Number.isInteger(size) || size < 0 || size > 65536) {
+    if (
+      typeof size !== "number" ||
+      !Number.isInteger(size) ||
+      size < 0 ||
+      size > MOST_ZEROED_BYTES
+    ) {
       return NONE;
     }
     const pages = Array.from({ length: Math.ceil(size / DATA_BLOCK_PAGE_SIZE) }, (_, index) =>
