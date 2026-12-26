@@ -3377,11 +3377,6 @@ export const hasReplayedStartupValue = (environment: Environment) =>
     return startup !== undefined && hasLazyPart(startup);
   });
 
-export const hasRepeatedEffects = (environment: Environment) =>
-  [...environment.facts.ids.keys()].some((definition) =>
-    isImpureDefinition(definition, environment, "repeated"),
-  );
-
 interface RebindableFilteredSet extends FilteredSetValue {
   rebind: (environment: Environment, input: Value) => Value;
 }

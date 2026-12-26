@@ -7,7 +7,6 @@ import {
 import { isExpressionImpure, isImpureDefinition } from "./dependencies";
 import {
   getValueSources,
-  hasRepeatedEffects,
   isFingerprintedError,
   type CallStack,
   type Environment,
@@ -501,30 +500,25 @@ const getCheckedAtoms = (formula: LiveExpression) => {
   return [...formulaAtoms].flatMap(getAtomExpressions);
 };
 
-const isSharingResults = (formula: LiveExpression, environment: Environment) => {
-  if (environment.coverage) return false;
-  const checked = getCheckedAtoms(formula);
-  return checked.every((item) => item.scope === undefined)
-    ? !isExpressionImpure(
-        checked.map((item) => item.expression),
-        environment,
-        "repeated",
-      )
-    : !hasRepeatedEffects(environment);
-};
-
-const isReadingLevel = (formula: LiveExpression, environment: Environment) => {
+const hasCheckedEffect = (
+  formula: LiveExpression,
+  environment: Environment,
+  effect: "leveled" | "repeated" | "varying",
+) => {
   const checked = getCheckedAtoms(formula);
   return checked.every((item) => item.scope === undefined)
     ? isExpressionImpure(
         checked.map((item) => item.expression),
         environment,
-        "leveled",
+        effect,
       )
     : [...environment.facts.ids.keys()].some((definition) =>
-        isImpureDefinition(definition, environment, "leveled"),
+        isImpureDefinition(definition, environment, effect),
       );
 };
+
+const isSharingResults = (formula: LiveExpression, environment: Environment) =>
+  !environment.coverage && !hasCheckedEffect(formula, environment, "repeated");
 
 // TLC translates each property again, which evaluates its constant parts again.
 const getViolatedProperties = (
@@ -565,6 +559,10 @@ export const createLivenessChecks = (
   const solutions = getSolutions(formula);
   const atoms = getInterpretedAtoms(environment);
   const isShared = isSharingResults(formula, environment);
+  // TLC's OrderOfSolution evaluates its checks again for each solution, which draws another RandomSubset.
+  const sharedAtoms =
+    isShared && !hasCheckedEffect(formula, environment, "varying") ? getLiveAtoms(solutions) : [];
+  const atomIds = new Map(sharedAtoms.map((atom, id) => [atom, id]));
   return {
     solutions,
     findTraceViolation: (trace, getFingerprint, fingerprintView) => {
@@ -573,6 +571,7 @@ export const createLivenessChecks = (
         getFingerprint,
         solutions,
         atoms,
+        atomIds,
         isShared,
         fingerprintView,
       );
@@ -691,7 +690,7 @@ export const createLivenessChecker = (
           : tracing.atoms.holdsState(atom, state);
       },
       isShared,
-      isLevelRead: isReadingLevel(formula, environment),
+      isLevelRead: hasCheckedEffect(formula, environment, "leveled"),
       isSame: isSameState,
       setSource: (source) => environment.runtime.setLivenessSource(source),
     },

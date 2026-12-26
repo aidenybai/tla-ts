@@ -39,6 +39,9 @@ export interface TraceLasso {
   backPosition: number | undefined;
 }
 
+const UNKNOWN = 0;
+const FAILS = 1;
+const HOLDS = 2;
 const MAX_FIRST = 2 ** 50;
 const MAX_SECOND = 2 ** 51;
 
@@ -485,24 +488,51 @@ const findLasso = (solution: Solution, initial: GraphNode[]): TraceLasso | undef
   return undefined;
 };
 
+const createTraceAtoms = (
+  trace: Value[][],
+  atoms: LiveAtoms<Value[]>,
+  atomIds: ReadonlyMap<LiveExpression, number>,
+): LiveAtoms<number> => {
+  const states = new Int8Array(trace.length * atomIds.size);
+  const steps = new Int8Array(trace.length * atomIds.size);
+  const stutters = new Int8Array(trace.length * atomIds.size);
+  return {
+    holdsState: (atom, position) => {
+      const id = atomIds.get(atom);
+      if (id === undefined) return atoms.holdsState(atom, trace[position]);
+      const cell = position * atomIds.size + id;
+      if (states[cell] === UNKNOWN) {
+        states[cell] = atoms.holdsState(atom, trace[position]) ? HOLDS : FAILS;
+      }
+      return states[cell] === HOLDS;
+    },
+    holdsAction: (atom, position, next) => {
+      const id = atomIds.get(atom);
+      if (id === undefined) return atoms.holdsAction(atom, trace[position], trace[next]);
+      const results = position === next ? stutters : steps;
+      const cell = next * atomIds.size + id;
+      if (results[cell] === UNKNOWN) {
+        results[cell] = atoms.holdsAction(atom, trace[position], trace[next]) ? HOLDS : FAILS;
+      }
+      return results[cell] === HOLDS;
+    },
+  };
+};
+
 export const findTraceLasso = (
   trace: Value[][],
   getStateFingerprint: (state: Value[]) => bigint,
   solutions: Solution[],
   atoms: LiveAtoms<Value[]>,
+  atomIds: ReadonlyMap<LiveExpression, number>,
   isShared: boolean,
   fingerprintView: ((state: Value[]) => void) | undefined,
 ): TraceLasso | undefined => {
+  const traceAtoms = createTraceAtoms(trace, atoms, atomIds);
   const stateCache = new Map<LiveExpression, boolean>();
   const holds = (check: LiveExpression, position: number, next: number | undefined) => {
     stateCache.clear();
-    return evaluateLive(
-      check,
-      trace[position],
-      next === undefined ? undefined : trace[next],
-      atoms,
-      stateCache,
-    );
+    return evaluateLive(check, position, next, traceAtoms, stateCache);
   };
   const statePositions = trace.map((_state, position) => position);
   const stepPositions = trace.map((_state, position) => position);

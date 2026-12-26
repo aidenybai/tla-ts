@@ -1,3 +1,4 @@
+import { Session } from "node:inspector/promises";
 import { describe, expect, it } from "vite-plus/test";
 import { formatValue } from "../../src";
 import type { Clock, OutputLine } from "../../src/check";
@@ -308,6 +309,97 @@ it("checks a behavior against one solution after another up to the first it viol
   expect([status, printed]).toEqual([
     13,
     ['<<"a", 0>>', '<<"a", 1>>', '<<"a", 0>>', '<<"a", 0>>', '<<"a", 0>>', '<<"a", 1>>'],
+  ]);
+});
+
+it("evaluates a state or step predicate once for all the solutions it checks a behavior against", async () => {
+  const session = new Session();
+  session.connect();
+  await session.post("Profiler.enable");
+  await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+  const branches: number[] = [];
+  const status = simulate({
+    source:
+      "---- MODULE Ring ----\nEXTENDS Naturals\nVARIABLES token, tick\nvars == <<token, tick>>\nPass(node) == token = node /\\ token' = (node % 5) + 1 /\\ UNCHANGED tick\nTick == tick < 9 /\\ tick' = tick + 1 /\\ UNCHANGED token\nNext == Tick \\/ \\E node \\in 1..5 : Pass(node)\nSpec == token = 1 /\\ tick = 0 /\\ [][Next]_vars /\\ \\A node \\in 1..5 : SF_vars(Pass(node))\nLive == \\A node \\in 1..5 : [](token = node => <>(tick = 9))\n====",
+    config: "SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE",
+    seed: 4n,
+    traceDepth: 10,
+    traceCount: 3n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onProgress: (progress) => {
+      if (progress.kind === "liveness-prepared") branches.push(progress.branches);
+    },
+  });
+  const coverage = await session.post("Profiler.takePreciseCoverage");
+  session.disconnect();
+  const countCalls = (name: string) =>
+    coverage.result
+      .filter((script) => script.url.endsWith("/src/liveness.ts"))
+      .flatMap((script) => script.functions)
+      .filter((block) => block.functionName === name)
+      .reduce((count, block) => count + block.ranges[0].count, 0);
+  const [behaviors, states, nodes] = [3, 11, 5];
+  expect([status, branches]).toEqual([0, [nodes]]);
+  expect(countCalls("holdsAction")).toBe(behaviors * (states + (states - 1)) * nodes);
+  expect(countCalls("holdsState")).toBeGreaterThan(0);
+  expect(countCalls("holdsState")).toBeLessThanOrEqual(behaviors * states * (nodes * 3));
+});
+
+const getSimulatedLassos = (
+  source: string,
+  config: string,
+  seed: bigint,
+  traceDepth: number,
+  traceCount: bigint,
+) => {
+  const lassos: [unknown[], number | undefined][] = [];
+  let traces: number | undefined;
+  simulate({
+    source,
+    config: `SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\n${config}`,
+    seed,
+    traceDepth,
+    traceCount,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) => {
+      if (output.kind === "summary") traces = output.statistics.traces;
+    },
+    onProgress: (progress) => {
+      if (progress.kind !== "violation") return;
+      lassos.push([
+        progress.violation.trace.map((step) => step.state.x),
+        progress.violation.loopStart,
+      ]);
+    },
+  });
+  return [traces, lassos];
+};
+
+it("evaluates the predicates of a behavior afresh after behaviors that satisfy the properties", () => {
+  const source =
+    "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 6 /\\ x' \\in {x + 1, x + 2}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp0 == [](x = 1 => <>(x = 3))\nProp1 == <>(x \\in {3, 4})\n====";
+  expect(getSimulatedLassos(source, "PROPERTY Prop0 Prop1", 4n, 8, 20n)).toEqual([
+    13,
+    [[[0, 1, 2, 4, 6], 4]],
+  ]);
+});
+
+it("draws another RandomSubset for each solution it checks a behavior against, as TLC's OrderOfSolution does", () => {
+  const source =
+    "---- MODULE M ----\nEXTENDS Integers, Randomization\nVARIABLE x\nInit == x = 0\nNext == x < 6 /\\ x' = x + 1\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nQ == 1 \\in RandomSubset(1, 1..(2 + x))\nProp == ([](x = 1 => <>(Q /\\ x > 1))) /\\ ([](x = 2 => <>(Q /\\ x > 2))) /\\ <>[](x > 1 \\/ Q)\n====";
+  const lassos = [[[0, 1, 2, 3, 4, 5, 6], 6]];
+  expect(
+    [1n, 2n, 6n, 9n].map((seed) => getSimulatedLassos(source, "PROPERTY Prop", seed, 8, 20n)),
+  ).toEqual([
+    [1, lassos],
+    [1, lassos],
+    [1, lassos],
+    [2, lassos],
   ]);
 });
 
