@@ -954,6 +954,10 @@ export const add = () => ${value.replace("TEXT", text)};
     it.each([
       ["a function", "export const makeId = () => TEXT;"],
       ["a static method", "export class Ids {\n  static make() {\n    return TEXT;\n  }\n}"],
+      [
+        "a function that returns another's call",
+        "const getId = () => TEXT;\nexport const makeId = () => getId();",
+      ],
     ])("finds the fault of an argument that the model builds with %s", async (_title, factory) => {
       const source = `declare const brand: unique symbol;
 type Id = string & { readonly [brand]: true };
@@ -970,6 +974,46 @@ export const use = (id: Id) => {
       expect(getCounts(result)).toEqual(getCounts(expected));
       expect(result.trace).toEqual(expected.trace);
     });
+
+    it.each([
+      ["a class", "", "third"],
+      [
+        "a derived class",
+        " extends Base",
+        "Derived constructors may only return object or undefined",
+      ],
+    ])(
+      "finds the fault beside %s whose constructor returns it",
+      async (_title, heritage, fault) => {
+        const source = `${STORE}class Base {}
+let isOn = false;
+export const turnOn = () => {
+  isOn = true;
+};
+export class Named${heritage} {
+  #isNamed = true;
+  constructor() {
+    ${heritage === "" ? "" : "super();\n    "}return (isOn ? \`#\${store.count++}\` : undefined) as unknown as Named;
+  }
+  static isNamed(value: object) {
+    return #isNamed in value;
+  }
+}
+let turns = 0;
+export const use = (named: Named) => {
+  store.count++;
+  if (isOn && Named.isNamed(named)) turns++;
+  if (turns === 3) throw new Error("third");
+};
+`;
+        const expected = await checkLate(source);
+        expect(expected.message).toContain(fault);
+        const result = await checkEarly(source, mode);
+        expect(result.message).toBe(expected.message);
+        expect(getCounts(result)).toEqual(getCounts(expected));
+        expect(result.trace).toEqual(expected.trace);
+      },
+    );
 
     it("stops where a function that the model gives takes it", async () => {
       const source = `${STORE}export const add = (use: (text: string) => boolean) => use(${TEXT});\n`;
