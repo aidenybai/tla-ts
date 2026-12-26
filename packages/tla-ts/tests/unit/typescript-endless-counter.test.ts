@@ -303,6 +303,29 @@ export const watch = () => {
 };
 `,
     ],
+    [
+      "two equal copies of the counter",
+      `${STORE}let first = -1;
+let second = -2;
+let isMarking = false;
+export const add = () => {
+  store.count++;
+  first = -1;
+  second = -2;
+};
+export const start = () => {
+  isMarking = true;
+};
+export const mark = () => {
+  if (!isMarking) return;
+  first = store.count;
+  second = store.count;
+};
+export const check = () => {
+  if (first === second) throw new Error("equal");
+};
+`,
+    ],
   ])("on %s", async (_title, source) => {
     const expected = await checkLate(source);
     expect(expected.status).not.toBe("success");
@@ -489,29 +512,6 @@ export const add = () => {
 export const turn = () => {
   if (mode === 0) mode = 1;
   if (mode === 2) throw new Error("turned");
-};
-`,
-    ],
-    [
-      "where two copies of the counter are equal",
-      `${STORE}let first = -1;
-let second = -2;
-let isMarking = false;
-export const add = () => {
-  store.count++;
-  first = -1;
-  second = -2;
-};
-export const start = () => {
-  isMarking = true;
-};
-export const mark = () => {
-  if (!isMarking) return;
-  first = store.count;
-  second = store.count;
-};
-export const check = () => {
-  if (first === second) throw new Error("equal");
 };
 `,
     ],
@@ -764,7 +764,113 @@ export const drop = () => {
   },
 );
 
+const COMPARISONS = [
+  "copy === store.count",
+  "!(copy !== store.count)",
+  "copy == store.count",
+  "!(copy != store.count)",
+  "copy <= store.count",
+  "copy >= store.count",
+  "!(copy < store.count)",
+  "!(copy > store.count)",
+  "copy - store.count === 0",
+  "Object.is(copy, store.count)",
+  "((value: number) => { switch (value) { case store.count: return true; default: return false; } })(copy)",
+  "[copy].includes(store.count)",
+  "[copy].indexOf(store.count) === 0",
+  "[copy].lastIndexOf(store.count) === 0",
+  "new Set([copy]).has(store.count)",
+  "new Set([copy, store.count]).size === 1",
+  "new Map([[copy, true]]).get(store.count) === true",
+  "Map.groupBy([copy, store.count], (value) => value).size === 1",
+  "store.count in { [copy]: true }",
+  "Reflect.defineProperty(Object.freeze({ id: copy }), 'id', { value: store.count })",
+  "Reflect.set(new Proxy(Object.freeze({ id: copy }), { set: () => true }), 'id', store.count)",
+];
+const getComparer = (comparison: string) => `${STORE}${ADD}export const check = () => {
+  const copy = store.count + 1 - 1;
+  if (!(${comparison})) throw new Error("different");
+};
+`;
+
+describe.each(["on", "off"] as const)(
+  "stops a proof that compares two equal copies of the counter, with native steps %s",
+  (mode) => {
+    it("but not for a copy that nothing compares", async () => {
+      const result = await checkEarly(getComparer("copy !== undefined"), mode);
+      expect(result).toMatchObject({ status: "success", counter: { name: "store.count" } });
+    });
+
+    it.each(COMPARISONS)("%s", async (comparison) => {
+      expect(await checkEarly(getComparer(comparison), mode)).toMatchObject(OVER_LIMIT);
+    });
+  },
+);
+
+const getRounded = (start: string, step: string) => `class Store {
+  count = ${start};
+}
+const store = new Store();
+export const add = () => {
+  store.count += ${step};
+};
+export const isExact = () => store.count + 1 - 1 === store.count;
+`;
+
+describe.each(["on", "off"] as const)(
+  "takes only an integer below 2^30 as the counter, with native steps %s",
+  (mode) => {
+    it.each(["0.5", "-0", "NaN", "Infinity", "-Infinity", "2 ** 30"])(
+      "and not %s, before or after the change",
+      async (value) => {
+        const getSwitch = (start: string, end: string) => `class Store {
+  count = ${start};
+}
+const store = new Store();
+export const set = () => {
+  store.count = ${end};
+};
+`;
+        const ended = { status: "success", distinct: 2, queued: 0, counter: undefined };
+        expect(await checkEarly(getSwitch(value, "1"), mode)).toMatchObject(ended);
+        expect(await checkEarly(getSwitch("1", value), mode)).toMatchObject(ended);
+      },
+    );
+
+    it.each([
+      ["from", "0.5", "1"],
+      ["to", "1", "0.5"],
+    ])("and proves the counter beside a number that changes %s 0.5", async (_title, start, end) => {
+      const source = `${STORE}let ratio = ${start};
+export const set = () => {
+  ratio = ${end};
+};
+${ADD}`;
+      expect(await checkEarly(source, mode)).toMatchObject({
+        status: "success",
+        counter: { name: "store.count" },
+      });
+    });
+  },
+);
+
 describe("doesn't start or finish a proof", () => {
+  it.each([
+    ["a fraction that passes 4096", "4056.1", "1", 40],
+    ["a number that passes 2^53 by 1", "2 ** 53 - 40", "1", 41],
+    ["a number that passes 2^53 by 2^30", "2 ** 53 - 2 ** 34", "2 ** 30", 17],
+  ])("where adding rounds %s", async (_title, start, step, length) => {
+    const source = getRounded(start, step);
+    const expected = await checkLate(source);
+    expect(expected).toMatchObject({ status: "invariant-violation" });
+    expect(expected.trace).toHaveLength(length);
+    expect(getCounts(await checkEarly(source))).toEqual(getCounts(expected));
+  });
+
+  it("where a number that starts at 0 will pass 2^53", async () => {
+    expect(await checkEarly(getRounded("0", "2 ** 29"))).toMatchObject(OVER_LIMIT);
+  });
+
   it.each([
     ["store.count.toString()", "string"],
     ["`#${store.count}`", "string"],
