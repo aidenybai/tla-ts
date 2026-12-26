@@ -9284,6 +9284,30 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]);
   });
 
+  it.each<[string, string[]]>([
+    ["[1..134217729 -> {}] \\subseteq {}", ["line 5, col 9 to line 5, col 51 of module M: 1"]],
+    [
+      "{q \\in [1..134217729 -> {}] : TRUE} = {}",
+      ["line 5, col 9 to line 5, col 58 of module M: 1"],
+    ],
+    [
+      "[[1..134217729 -> {}] -> {1}] \\subseteq {<<>>}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 64 of module M: 1",
+        "|line 5, col 19 to line 5, col 47 of module M: 1:1",
+        "||line 5, col 20 to line 5, col 39 of module M: 1",
+        "||line 5, col 44 to line 5, col 46 of module M: 1",
+        "|line 5, col 59 to line 5, col 64 of module M: 1",
+      ],
+    ],
+  ])(
+    "lists no domain of a function set without functions under coverage: %s",
+    async (next, lines) => {
+      expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
+    },
+  );
+
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x\nInit == x = 2\nNext == x' = 0 /\\ [i \\in {x} |-> <<i>>[4]][x] = 0\n====",
