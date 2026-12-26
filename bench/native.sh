@@ -15,8 +15,10 @@ build() {
 }
 NAMES=""
 for commit in "$@"; do
-  git checkout -q "$commit" -- packages/tla-ts/src packages/tla-ts/scripts
+  rm -rf packages/tla-ts/src packages/tla-ts/scripts packages/tla-ts/ecmascript packages/tla-ts/.scripts packages/tla-ts/dist
+  git checkout -q "$commit" -- packages/tla-ts
   build "${commit:0:7}"
+  test -x "$AOT/${commit:0:7}/tla" || { grep -h -m3 -iE "error" "$OUT/dist-${commit:0:7}.txt" "$OUT/build-${commit:0:7}.txt"; exit 1; }
   NAMES="$NAMES ${commit:0:7}"
 done
 LAST="${NAMES##* }"
