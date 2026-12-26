@@ -1639,6 +1639,9 @@ interface FixedTerm {
 const FINGERPRINT_TABLES_CODE =
   "const S = new Int32Array(slices), A = new Int32Array(atoms), Z = new Int32Array(runs), Q = new Int32Array(runStarts); ";
 
+const getRecordTablesCode = (pool: number) =>
+  `let RV${pool} = -1, RM${pool} = 0, RW${pool} = new Int32Array(0), RF${pool} = new Int32Array(0), RL${pool} = new Int32Array(0), RE${pool} = new Int32Array(0); const loadRecords${pool} = () => { const pool = RP[${pool}]; if (pool.fpDirty) pool.ensureChunkTables(); const mode = pool.fpChunkMode; RV${pool} = pool.tablesVersion; RM${pool} = mode; RW${pool} = new Int32Array(pool.getRunWords()); RF${pool} = new Int32Array(mode === 1 ? pool.fullRuns : mode === 2 ? pool.nibRuns : pool.rankRuns); RL${pool} = new Int32Array(mode === 1 ? pool.fullLen : mode === 2 ? pool.nibLen : pool.rankFpLen); RE${pool} = new Int32Array(mode === 1 ? pool.fullExt : mode === 2 ? pool.nibExt : pool.rankFpExt); };`;
+
 const getTermsLength = (terms: readonly FixedTerm[]) =>
   terms.reduce((total, term) => total + term.extensions[0][0], 0);
 
@@ -1686,6 +1689,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
   const domains: Int32Array[] = [];
+  const recordTables: string[] = [];
   const fallbacks: ((plain: Plain) => void)[] = [];
   const words = new Int32Array(2);
   const functions = new Map<string, string>();
@@ -1973,7 +1977,23 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const pool = plains.recPoolList[poolIndex];
       const readElement = createValueReader(resolved.element, plains);
       longest = Math.max(longest, pool.ensureFingerprints(readElement, runs));
-      return `const rp${name} = RP[${poolIndex}]; if (rp${name}.fpDirty) rp${name}.ensureChunkTables(); if (rp${name}.fpChunkMode === 1) { const fl${name} = rp${name}.fullLen; const fe${name} = rp${name}.fullExt; const fr${name} = rp${name}.fullRuns; ${code.scalarMaybeRun(`fr${name}[${name}]`, `fl${name}[${name}]`, `(fe${name}[${name} << 1] | 0)`, `(fe${name}[(${name} << 1) | 1] | 0)`)} } else if (rp${name}.fpChunkMode === 2) { ${code.set(`H.count(${name})`)} const nl${name} = rp${name}.nibLen; const ne${name} = rp${name}.nibExt; const nr${name} = rp${name}.nibRuns; for (let rm${name} = rp${name}.rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${code.scalarMaybeRun(`nr${name}[nk${name}]`, `nl${name}[nk${name}]`, `(ne${name}[nk${name} << 1] | 0)`, `(ne${name}[(nk${name} << 1) | 1] | 0)`)} } } } else if (rp${name}.fpChunkMode === 0) { ${code.set("0")} } else { const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `(fp${name}[r${name} << 1] | 0)`, `(fp${name}[(r${name} << 1) | 1] | 0)`)} } }`;
+      recordTables[poolIndex] = getRecordTablesCode(poolIndex);
+      const own = (table: string) => `${table}${poolIndex}`;
+      const addRun = (position: string, starts: string, lengths: string, extensions: string) =>
+        code.scalarMaybeRun(
+          own("RW"),
+          `${own(starts)}[${position}]`,
+          `${own(lengths)}[${position}]`,
+          `${own(extensions)}[${position} << 1]`,
+          `${own(extensions)}[(${position} << 1) | 1]`,
+        );
+      const modes = [
+        `if (${own("RM")} === 1) { ${addRun(name, "RF", "RL", "RE")} }`,
+        `if (${own("RM")} === 2) { ${code.set(`H.count(${name})`)} for (let rm${name} = RP[${poolIndex}].rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${addRun(`nk${name}`, "RF", "RL", "RE")} } } }`,
+        `if (${own("RM")} === 0) { ${code.set("0")} }`,
+        `{ ${code.set(`H.count(${name})`)} for (let rm${name} = RP[${poolIndex}].rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${addRun(`r${name}`, "RF", "RL", "RE")} } }`,
+      ];
+      return `if (RP[${poolIndex}].tablesVersion !== ${own("RV")}) ${own("loadRecords")}(); ${modes.join(" else ")}`;
     }
     if (resolved.kind === "Seq") {
       return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
@@ -2559,7 +2579,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   flushFixedTerms();
   const body = parts.join("\n");
   const fingerprinterCode: FingerprinterCode = {
-    source: `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")}
+    source: `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")} ${recordTables.join(" ")}
 ${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
     slices: tables.slices,
     atoms,
