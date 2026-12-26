@@ -261,12 +261,23 @@ interface ReachedModule {
 
 const getBindingName = (node: BindingNode) => (isIdentifier(node) ? node.text : "*default*");
 
-interface CalledPath {
+export interface CalledFunction {
   path: readonly string[];
   module?: ReachedModule;
-  isNew: boolean;
-  runner: readonly string[] | undefined;
 }
+
+interface CalledPath extends CalledFunction {
+  isNew: boolean;
+  runner: CalledFunction | undefined;
+}
+
+const getFunctionText = (called: CalledFunction) =>
+  `${called.module === undefined ? "" : `import(${JSON.stringify(called.module.specifier)}).`}${called.path.join(".")}`;
+
+export const getCallText = (called: CalledPath, args: string) => {
+  const call = `${called.isNew ? "new " : ""}${getFunctionText(called)}${args}`;
+  return called.runner === undefined ? call : `${getFunctionText(called.runner)}(${call})`;
+};
 
 interface ConstructorParameter {
   name: string;
@@ -2087,6 +2098,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             .flatMap((property) => getCandidates([...path, property.name], property))),
     ];
   };
+  const reachedModules = new Map<ts.SourceFile, ReachedModule>();
+  const getReachedModule = (file: ts.SourceFile) => {
+    const known = reachedModules.get(file);
+    if (known !== undefined) return known;
+    const module = {
+      binding: `$tlaTsModule${reachedModules.size}`,
+      specifier: getSpecifier(file),
+    };
+    reachedModules.set(file, module);
+    return module;
+  };
   const getConstructorGroups = () => {
     const own = [
       ...exported.flatMap((definition): Constructor[] => {
@@ -2104,7 +2126,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
                 isOptional: checker.isOptionalParameter(parameter.node),
               })),
             ).map((parameters) => ({
-              path: [getBindingName(definition.identifier)],
+              ...(definition.imported === undefined
+                ? { path: [getBindingName(definition.identifier)] }
+                : {
+                    path: [definition.imported.name],
+                    module: getReachedModule(definition.imported.file),
+                  }),
               isNew: false,
               parameters,
               returned,
@@ -2213,7 +2240,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const importable = reached.filter((file, index) => index < loaded || !loaders.has(file));
     const modules = importable.map((file, index) => {
-      const module = { binding: `$tlaTsModule${index}`, specifier: getSpecifier(file) };
+      const module = getReachedModule(file);
       const symbol = checker.getSymbolAtLocation(file);
       return (symbol === undefined ? [] : checker.getExportsOfModule(symbol))
         .filter(
@@ -2256,7 +2283,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
       return runner === undefined || given.length === 0
         ? []
-        : [{ ...constructor, returned: given[0], runner: runner.path }];
+        : [{ ...constructor, returned: given[0], runner }];
     };
     return groups.map((group) => [...group, ...group.flatMap(getRun)]);
   };
@@ -2424,7 +2451,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const constructors = new Map<string, Constructor>();
   const keyedFields = new Map<string, Map<string, string[]>>();
   const getFieldBase = (constructor: Constructor) =>
-    `${constructor.isNew ? "new_" : ""}${[...(constructor.runner ?? []), ...constructor.path].join("_")}`;
+    `${constructor.isNew ? "new_" : ""}${[...(constructor.runner?.path ?? []), ...constructor.path].join("_")}`;
   const isSameConstructor = (
     known: Constructor | undefined,
     constructor: Constructor,
@@ -2437,7 +2464,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     known.isNew === constructor.isNew &&
     known.module?.binding === constructor.module?.binding &&
     known.path.join(".") === constructor.path.join(".") &&
-    known.runner?.join(".") === constructor.runner?.join(".");
+    known.runner?.module?.binding === constructor.runner?.module?.binding &&
+    known.runner?.path.join(".") === constructor.runner?.path.join(".");
   const getField = (constructor: Constructor, domains: readonly Domain[]) => {
     const base = getFieldBase(constructor);
     const domainKey = hideBoundNames(domains.map((domain) => domain.text).join("\n"));
@@ -2624,10 +2652,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const unwrapped = unwrappedMask === 0 ? undefined : getGroupParts(false, unwrappedMask);
     const runMask = getRungMask(unwrappedMask, (index) => unwrapped?.[index].length === 0);
     const run = runMask === 0 ? undefined : getGroupParts(true, runMask);
-    const getLabel = (constructor: Constructor) => {
-      const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
-      return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
-    };
+    const getLabel = (constructor: Constructor) =>
+      getCallText(
+        constructor,
+        `(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`,
+      );
     return mapRungs(mask, [direct, unwrapped, run], (index, group) => {
       const parts =
         [direct, unwrapped, run]
