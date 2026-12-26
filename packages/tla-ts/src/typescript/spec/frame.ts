@@ -1690,6 +1690,71 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? signatures[0]
       : undefined;
   };
+  const createNestingCounter = () => {
+    const nestings = new Map<ts.Type, number>();
+    const getInnerTypes = (type: ts.Type): readonly ts.Type[] => {
+      if (type.isUnionOrIntersection()) return type.types;
+      const typeArguments = getTypeArguments(type);
+      const symbol = getTarget(type);
+      if (typeArguments.length > 0 || symbol === undefined) return typeArguments;
+      if ((symbol.flags & ts.SymbolFlags.TypeLiteral) === 0) return [];
+      return [
+        ...type.getProperties().map((property) => checker.getTypeOfSymbol(property)),
+        ...type
+          .getCallSignatures()
+          .flatMap((signature) => [
+            signature.getReturnType(),
+            ...signature.getParameters().map((parameter) => checker.getTypeOfSymbol(parameter)),
+          ]),
+      ];
+    };
+    const countNesting = (type: ts.Type): number => {
+      const known = nestings.get(type);
+      if (known !== undefined) return known;
+      nestings.set(type, 0);
+      const nesting = getInnerTypes(type).reduce(
+        (most, inner) => Math.max(most, countNesting(inner) + 1),
+        0,
+      );
+      nestings.set(type, nesting);
+      return nesting;
+    };
+    return countNesting;
+  };
+  const getHeldTypes = (type: ts.Type): readonly ts.Type[] => {
+    const substituted = getSubstitution(type);
+    if (substituted !== undefined && substituted !== type) return [substituted];
+    if (type.flags & ts.TypeFlags.TypeParameter) {
+      const constraint = getConstraint(type);
+      return constraint === undefined ? [] : [constraint];
+    }
+    if (type.isUnion()) return type.types;
+    if ((type.flags & ts.TypeFlags.Object) === 0 || getCallback(type) !== undefined) return [];
+    if (
+      isSetType(checker, type) ||
+      isMapType(checker, type) ||
+      checker.isArrayType(type) ||
+      checker.isTupleType(type) ||
+      isGlobalType(checker, type, ["Iterable"])
+    ) {
+      return getTypeArguments(type);
+    }
+    return getKeyedValue(type) === undefined
+      ? type.getProperties().map((property) => checker.getTypeOfSymbol(property))
+      : [];
+  };
+  const isEndless = (types: readonly ts.Type[]) => {
+    const countNesting = createNestingCounter();
+    const visited = new Set<ts.Type>();
+    const pending = [...types];
+    for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
+      if (visited.has(type)) continue;
+      visited.add(type);
+      if (countNesting(type) > MOST_NESTED_TYPES) return true;
+      pending.push(...getHeldTypes(type));
+    }
+    return false;
+  };
   const printer: NodePrinter = ts.createPrinter({ removeComments: true });
   const printNode = (node: ts.Node) =>
     // HACK: printNode's type asks for a source file, but typeToString prints with none.
@@ -3265,6 +3330,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             reason: "mixes values that TLC can't compare, such as a string and a number",
             isIncomparable: true,
           };
+        }
+        if (
+          isEndless(
+            otherTypes.flatMap((inner, position) =>
+              others[position].isTagged === true ? [] : [inner.member],
+            ),
+          )
+        ) {
+          return { type, reason: "holds types that grow without end" };
         }
         if (hasSharedValue && !isMarking) {
           addAssumed(group, `${ONE_OF_PAIR}${printType(type)} that TLA+ writes the same way`);
