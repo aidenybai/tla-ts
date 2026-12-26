@@ -3252,6 +3252,40 @@ describe("encodes a binary string in base64 with node:buffer's Buffer, as @lit-l
   });
 });
 
+describe("searches a Buffer from an offset and up to an end that aren't integers, as Node does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const bytes = Buffer.from("abcabc");
+const log = [bytes.indexOf("b", 1.7), bytes.lastIndexOf("b", 4.5), bytes.indexOf(98, 1.7), bytes.includes("b", 4.5)];
+log.push(bytes.indexOf(Buffer.from("b"), 1.7), Object.is(bytes.indexOf("", -0.5), 0), bytes.indexOf("c", 0, 2.9), bytes.indexOf("c", 0, NaN));`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles("1,4,1,true,1,true,-1,-1"), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("fails a program that expects no match", async () => {
+    const result = await checkEntry(getFiles("-1,4,1,true,1,true,-1,-1"), "main.js");
+    expect(result.node).toBe(1);
+    expect(result.message).toBeDefined();
+  });
+
+  it("stops at an end of Infinity, whose cast to int64_t depends on the processor", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `Buffer.from("abcabc").indexOf("c", 0, Infinity);\n`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect(result.message).toContain(
+      "tla-ts can't run Node's Buffer search up to 2 ** 63 or more, which it doesn't model yet",
+    );
+  });
+});
+
 describe("runs Node's buffer module on a port of its C++ binding", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',

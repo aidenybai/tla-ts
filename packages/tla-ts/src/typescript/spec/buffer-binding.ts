@@ -76,7 +76,7 @@ const parseArrayIndex = (value, defaultValue) => {
 };
 const toIntegerValue = (value) => {
   const number = +value;
-  return NumberIsNaN(number) ? 0 : MathTrunc(number);
+  return NumberIsNaN(number) ? 0 : MathTrunc(number) + 0;
 };
 
 const fromCodeUnits = (units, count) => {
@@ -387,11 +387,17 @@ const getIndexOfOffset = (length, offset, needleLength, isForward) =>
     ? offset + length >= 0 ? length + offset : isForward || needleLength === 0 ? 0 : -1
     : offset + needleLength <= length ? offset : needleLength === 0 ? length : isForward ? -1 : length - 1;
 
+// C++ casts the end to int64_t, which gives another number on x64 than on Arm from 2 ** 63.
+const getSearchEnd = (end, length) => {
+  if (end >= 2 ** 63) unmodeled("Buffer search up to 2 ** 63 or more");
+  return MathMin(MathMax(toIntegerValue(end), 0), length);
+};
+
 // GetIndexOfSearchRange: the start and end of the search, or the answer without one.
 const getSearchRange = (haystackLength, needleLength, offset, end, isForward, encoding, isUcs2Aligned) => {
-  let searchEnd = MathMin(MathMax(end, 0), haystackLength);
+  let searchEnd = getSearchEnd(end, haystackLength);
   if (encoding === encodings.utf16le) searchEnd -= searchEnd % 2;
-  const start = getIndexOfOffset(haystackLength, offset, needleLength, isForward);
+  const start = getIndexOfOffset(haystackLength, toIntegerValue(offset), needleLength, isForward);
   if (needleLength === 0) return { answer: MathMin(start, searchEnd) };
   if (haystackLength === 0 || start <= -1) return { answer: -1 };
   let first = start;
@@ -476,9 +482,9 @@ function indexOfBuffer(view, needleView, offset, encoding, isForward, end) {
 function indexOfNumber(view, needle, offset, isForward, end) {
   const bytes = getViewBytes(view);
   const length = getLength(bytes);
-  const start = getIndexOfOffset(length, offset, 1, isForward);
+  const start = getIndexOfOffset(length, toIntegerValue(offset), 1, isForward);
   if (start <= -1 || length === 0) return -1;
-  const searchEnd = MathMin(MathMax(end, 0), length);
+  const searchEnd = getSearchEnd(end, length);
   const value = needle & 0xff;
   if (isForward) {
     if (start >= searchEnd) return -1;
