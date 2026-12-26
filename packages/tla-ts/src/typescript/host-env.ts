@@ -1,4 +1,5 @@
 import { listProcessKeys } from "../worker";
+import { HOST_BUILTINS, isOwnThread } from "./spec/host-builtins";
 import { foldNames } from "./spec/library";
 import { getUnitsOf } from "./spec/units";
 
@@ -68,16 +69,38 @@ export const getLiveHostProcess = (): HostProcess => ({
   keys: getProcessKeys(),
 });
 
-// Bun's navigator has no language.
-const HOST_LANGUAGE =
-  globalThis.navigator?.language ?? new Intl.DateTimeFormat().resolvedOptions().locale;
+const NAVIGATOR_SYSTEMS = new Map([
+  ["linux", { name: "Linux", ia32: "i686", x64: "x86_64" }],
+  ["freebsd", { name: "FreeBSD", ia32: "i386", x64: "amd64" }],
+  ["openbsd", { name: "OpenBSD", ia32: "i386", x64: "amd64" }],
+  ["sunos", { name: "SunOS", ia32: "i86pc", x64: "x64" }],
+]);
 
-export const getLiveHostNavigator = (): HostNavigator => ({
-  // Bun's navigator names Bun as the user agent.
-  userAgent: `Node.js/${process.versions.node.split(".")[0]}`,
-  platform: navigator.platform,
-  language: HOST_LANGUAGE,
-});
+const getNavigatorPlatform = (arch: string, platform: string) => {
+  if (platform === "darwin") return "MacIntel";
+  if (platform === "win32") return "Win32";
+  if (platform === "aix") return "AIX";
+  const system = NAVIGATOR_SYSTEMS.get(platform);
+  if (system === undefined) return `${platform[0].toUpperCase()}${platform.slice(1)} ${arch}`;
+  return `${system.name} ${arch === "ia32" || arch === "x64" ? system[arch] : arch}`;
+};
+
+const HOST_LANGUAGE =
+  (isOwnThread() ? globalThis.navigator?.language : undefined) ??
+  new HOST_BUILTINS.Intl.Collator().resolvedOptions().locale;
+
+export const getLiveHostNavigator = (): HostNavigator =>
+  isOwnThread()
+    ? {
+        userAgent: navigator.userAgent,
+        platform: navigator.platform,
+        language: HOST_LANGUAGE,
+      }
+    : {
+        userAgent: `Node.js/${process.versions.node.split(".")[0]}`,
+        platform: getNavigatorPlatform(process.arch, process.platform),
+        language: HOST_LANGUAGE,
+      };
 
 export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: string): string => {
   if (host === undefined) return "none";

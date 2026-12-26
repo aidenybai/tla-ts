@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { HOST_BUILTINS } from "./host-builtins";
 import { getUnitsOf, joinInHalves } from "./units";
 import {
   decodeCodeUnits,
@@ -114,8 +115,11 @@ const SHARED_LENGTH = 40;
 
 const getNumberKey = (value: number) => (Object.is(value, -0) ? "-0" : String(value));
 
+// V8 throws an error of the built-in's own context, which instanceof doesn't match in another.
+const getErrorName = (error: unknown) => String(Reflect.get(Object(error), "name"));
+
 const isHostRejection = (error: unknown) =>
-  error instanceof RangeError || error instanceof TypeError || error instanceof SyntaxError;
+  ["RangeError", "TypeError", "SyntaxError"].includes(getErrorName(error));
 
 const attempt = <Result>(run: () => Result) => {
   try {
@@ -207,7 +211,7 @@ const getCalleeName = (node: ts.NewExpression | ts.CallExpression) =>
       : "";
 
 const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
-  const temporal: unknown = Reflect.get(globalThis, "Temporal");
+  const temporal: unknown = Reflect.get(HOST_BUILTINS, "Temporal");
   if (typeof temporal !== "object" || temporal === null) return undefined;
   const evaluate = (inner: ts.Expression): { value: unknown } | undefined => {
     const literal = getLiteralValue(inner);
@@ -320,7 +324,7 @@ const hasDurationField = (obj: object): boolean => {
 };
 
 const getDurationKey = (value: unknown) => {
-  const temporal: unknown = Reflect.get(globalThis, "Temporal");
+  const temporal: unknown = Reflect.get(HOST_BUILTINS, "Temporal");
   if (typeof temporal !== "object" || temporal === null) return undefined;
   if (typeof value !== "string" && (typeof value !== "object" || value === null)) return undefined;
   if (typeof value === "string") {
@@ -562,8 +566,8 @@ const extractFileLiterals = (sourceFile: ts.SourceFile): FileLiterals => {
           const dateArgs = values.map((value) => value?.value);
           const time = attempt((): number =>
             kind === ts.SyntaxKind.NewExpression
-              ? Reflect.construct(Date, dateArgs).getTime()
-              : Reflect.apply(Date.UTC, Date, dateArgs),
+              ? Reflect.construct(HOST_BUILTINS.Date, dateArgs).getTime()
+              : Reflect.apply(HOST_BUILTINS.Date.UTC, undefined, dateArgs),
           );
           if (time !== undefined) times.add(time);
         }
@@ -867,9 +871,11 @@ const getLiteralsFromInputs = (inputs: readonly IntlSourceInput[]) => {
       "unit",
     ]) {
       if (!literals.strings.has(key)) continue;
-      const supported: string[] = Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [
-        key,
-      ]);
+      const supported: string[] = Reflect.apply(
+        Reflect.get(HOST_BUILTINS.Intl, "supportedValuesOf"),
+        undefined,
+        [key],
+      );
       for (const value of supported) {
         literals.values.add(value);
       }
@@ -1005,7 +1011,7 @@ const getCanonical = (locales: string | string[] | undefined) => {
     if (canonicalLocaleCache.has(locales)) return canonicalLocaleCache.get(locales);
     let result: string[] | undefined;
     try {
-      result = Intl.getCanonicalLocales(locales);
+      result = HOST_BUILTINS.Intl.getCanonicalLocales(locales);
     } catch (error) {
       if (!isHostRejection(error)) throw error;
       result = undefined;
@@ -1019,7 +1025,7 @@ const getCanonical = (locales: string | string[] | undefined) => {
   if (canonicalLocaleListCache.has(listKey)) return canonicalLocaleListCache.get(listKey);
   let result: string[] | undefined;
   try {
-    result = Intl.getCanonicalLocales(locales);
+    result = HOST_BUILTINS.Intl.getCanonicalLocales(locales);
   } catch (error) {
     if (!isHostRejection(error)) throw error;
     result = undefined;
@@ -1090,7 +1096,7 @@ const getAnswer = (answer: () => string | undefined) => {
   try {
     return answer();
   } catch (error) {
-    return `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`;
+    return `[found |-> "error", error |-> "${getErrorName(error)}"]`;
   }
 };
 
@@ -1386,7 +1392,7 @@ const SERVICES: Service[] = [
     encoders: {
       timeZone: (value) => {
         if (String(value).toUpperCase() === "UTC") return getUnitsOf("UTC");
-        const temporal: unknown = Reflect.get(globalThis, "Temporal");
+        const temporal: unknown = Reflect.get(HOST_BUILTINS, "Temporal");
         if (typeof temporal !== "object" || temporal === null) return undefined;
         try {
           const zoned: object = Reflect.construct(Reflect.get(temporal, "ZonedDateTime"), [
@@ -1637,7 +1643,7 @@ const getDateEntries = (literals: Literals, words: ReadonlySet<string>, hostTime
           dateFormatConfigCache.set(cfgKey, timeCache);
         }
         const keyPrefix = `<<"Date", <<<<${requestedUnits}>>, ${read}>>, "${method}", <<`;
-        const dateFn = Reflect.get(Date.prototype, method);
+        const dateFn = Reflect.get(HOST_BUILTINS.Date.prototype, method);
         for (let ti = 0; ti < times.length; ti++) {
           if (entries.size > MOST_ENTRIES) break;
           const time = times[ti];
@@ -1646,7 +1652,7 @@ const getDateEntries = (literals: Literals, words: ReadonlySet<string>, hostTime
             answer = timeCache.get(time);
           } else {
             answer = getAnswer(() =>
-              getValue(Reflect.apply(dateFn, new Date(time), [locales, bag])),
+              getValue(Reflect.apply(dateFn, new HOST_BUILTINS.Date(time), [locales, bag])),
             );
             if (timeCache.size < 4096) timeCache.set(time, answer);
           }
@@ -1711,11 +1717,11 @@ type LocaleConstruct = { kind: "locale"; locale: Intl.Locale } | { kind: "error"
 
 const getLocaleConstruct = (tag: string, bag: Record<string, unknown>): LocaleConstruct => {
   try {
-    return { kind: "locale", locale: new Intl.Locale(tag, bag) };
+    return { kind: "locale", locale: new HOST_BUILTINS.Intl.Locale(tag, bag) };
   } catch (error) {
     return {
       kind: "error",
-      error: `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`,
+      error: `[found |-> "error", error |-> "${getErrorName(error)}"]`,
     };
   }
 };
@@ -1913,13 +1919,13 @@ const getConstructed = (
   requested: string[],
   bag: Record<string, unknown>,
 ): Constructed => {
-  const Constructor: LocaleConstructor = Reflect.get(Intl, name);
+  const Constructor: LocaleConstructor = Reflect.get(HOST_BUILTINS.Intl, name);
   try {
     return { kind: "object", object: new Constructor(requested, bag) };
   } catch (error) {
     return {
       kind: "error",
-      error: `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`,
+      error: `[found |-> "error", error |-> "${getErrorName(error)}"]`,
     };
   }
 };
@@ -2024,7 +2030,7 @@ const getServiceMethod = (
         }
       : undefined;
   }
-  if (object instanceof Intl.DisplayNames && method === "of" && args.length === 1) {
+  if (object instanceof HOST_BUILTINS.Intl.DisplayNames && method === "of" && args.length === 1) {
     const code = getText(args[0]);
     return code === undefined
       ? undefined
@@ -2036,7 +2042,7 @@ const getServiceMethod = (
       ? undefined
       : { args: `<<${duration.key}>>`, answer: getPartsAnswer(object, method, [duration.value]) };
   }
-  if (object instanceof Intl.Segmenter && method === "segment" && args.length === 1) {
+  if (object instanceof HOST_BUILTINS.Intl.Segmenter && method === "segment" && args.length === 1) {
     const text = getText(args[0]);
     if (text === undefined) return undefined;
     return { args: `<<${getUnitsOf(text)}>>`, answer: getSegments(object, text) };
@@ -2110,7 +2116,7 @@ const getDecodedAnswer = (
       ? undefined
       : {
           key: `<<"currencyDigits", ${getUnitsOf(code)}>>`,
-          answer: `[found |-> "digits", digits |-> ${new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits}]`,
+          answer: `[found |-> "digits", digits |-> ${new HOST_BUILTINS.Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits}]`,
         };
   }
   const config = getList(key[1]);
@@ -2142,7 +2148,11 @@ const getDecodedAnswer = (
           key: `<<"Date", <<<<${tags.map((tag) => getUnitsOf(tag ?? "")).join(", ")}>>, ${read}>>, "${method}", <<${time.key}>>>>`,
           answer: getAnswer(() =>
             getValue(
-              Reflect.apply(Reflect.get(Date.prototype, method), new Date(time.value), [tags, bag]),
+              Reflect.apply(
+                Reflect.get(HOST_BUILTINS.Date.prototype, method),
+                new HOST_BUILTINS.Date(time.value),
+                [tags, bag],
+              ),
             ),
           ),
         };
@@ -2154,7 +2164,11 @@ const getDecodedAnswer = (
       : {
           key: `<<"Intl", <<>>, "supportedValuesOf", <<${getUnitsOf(asked)}>>>>`,
           answer: getAnswer(() =>
-            getArray(Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [asked])),
+            getArray(
+              Reflect.apply(Reflect.get(HOST_BUILTINS.Intl, "supportedValuesOf"), undefined, [
+                asked,
+              ]),
+            ),
           ),
         };
   }
@@ -2179,8 +2193,10 @@ const getCurrencyDigits = (code: string): number => {
   const cached = currencyDigitsCache.get(upper);
   if (cached !== undefined) return cached;
   const digits =
-    new Intl.NumberFormat("en", { style: "currency", currency: upper }).resolvedOptions()
-      .maximumFractionDigits ?? 2;
+    new HOST_BUILTINS.Intl.NumberFormat("en", {
+      style: "currency",
+      currency: upper,
+    }).resolvedOptions().maximumFractionDigits ?? 2;
   if (currencyDigitsCache.size < MAX_CURRENCY_DIGITS_CACHE) {
     currencyDigitsCache.set(upper, digits);
   }
@@ -2695,7 +2711,7 @@ export const getHostIntl = (
           ? getLiteralsFromInputs(sourceFiles as readonly IntlSourceInput[])
           : getLiterals(sourceFiles as readonly ts.SourceFile[]);
   const defaultLocales = new Map<string, Set<string>>();
-  const hostTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const hostTimeZone = new HOST_BUILTINS.Intl.DateTimeFormat().resolvedOptions().timeZone;
   const hostIntlCacheKey =
     learned.length === 0
       ? computeHostIntlCacheKey(
@@ -2724,7 +2740,7 @@ export const getHostIntl = (
     }
   }
   for (const service of services) {
-    const Constructor: LocaleConstructor = Reflect.get(Intl, service.name);
+    const Constructor: LocaleConstructor = Reflect.get(HOST_BUILTINS.Intl, service.name);
     const bags = getBags(service, literals);
     const isResolving = RESOLVING.has(service.name);
     const bagKeys = bags.map(getBagCacheKey);
@@ -2817,7 +2833,7 @@ export const getHostIntl = (
           try {
             object = new Constructor(rawLocales, bag);
           } catch (error) {
-            errorName = error instanceof Error ? error.name : "Error";
+            errorName = getErrorName(error);
           }
           if (object === undefined) {
             cachedConstruct = { kind: "error", errorName };
@@ -2959,7 +2975,9 @@ export const getHostIntl = (
       "timeZone",
       "unit",
     ]) {
-      const answer = getArray(Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [key]));
+      const answer = getArray(
+        Reflect.apply(Reflect.get(HOST_BUILTINS.Intl, "supportedValuesOf"), undefined, [key]),
+      );
       if (answer !== undefined) {
         entries.set(`<<"Intl", <<>>, "supportedValuesOf", <<${getUnitsOf(key)}>>>>`, answer);
       }
