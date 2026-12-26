@@ -1,0 +1,41 @@
+name: rules
+on:
+  push:
+    branches: [bun-rules, 'bun-rules-*']
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/conformance/test/
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - run: |
+          bun run --cwd packages/tla-ts build > dist.txt 2>&1 || { tail -20 dist.txt; exit 1; }
+          bun packages/tla-ts/scripts/build-aot.ts --outfile "$PWD/packages/tla-ts/tla-native" > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
+      - run: |
+          mkdir models && cd models
+          git clone -q --depth 1 https://github.com/tlaplus/Examples examples &
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/tlaplus/tlaplus tlc && git -C tlc sparse-checkout set tlatools/org.lamport.tlatools/test-model
+          wait
+      - run: bun bench/rules.ts
+        env:
+          MODELS: queue/Queue philosophers/Philosophers commit/Commit @examples/specifications/ewd426/TokenRing:TokenRing @tlc/tlatools/org.lamport.tlatools/test-model/suite/test19:test19 @tlc/tlatools/org.lamport.tlatools/test-model/examples/SpecifyingSystems/Liveness/MCLiveWriteThroughCache:MCLiveWriteThroughCache @tlc/tlatools/org.lamport.tlatools/test-model/EWD840/MC06:MC06 @examples/specifications/Disruptor/MCDisruptor_MPMC:MCDisruptor_MPMC @examples/specifications/SlidingPuzzles/SlidingPuzzles:SlidingPuzzles @tlc/tlatools/org.lamport.tlatools/test-model/pcal/MacroQuicksort:MacroQuicksort @examples/specifications/SlushProtocol/Slush:SlushSmall
+          WORKERS: "1"
+          ROUNDS: "5"
