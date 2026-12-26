@@ -1,0 +1,26 @@
+name: runtime perf
+on:
+  push:
+    branches: [bun-perf]
+jobs:
+  perf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.15.1
+      - run: bun install --frozen-lockfile
+      - run: echo "BUN_CANARY=$(which bun)" >> "$GITHUB_ENV"
+      - run: git fetch -q --depth 1 origin 8a5a520ec62b0e5642a74a8aca06a598458b65b9
+      - run: bash bench/perf.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: perf
+          path: |
+            out
+            packages/tla-ts/dist-aot/tla
