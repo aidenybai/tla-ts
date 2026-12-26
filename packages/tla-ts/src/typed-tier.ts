@@ -11750,7 +11750,7 @@ const search = (
         holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
         isShared: true,
         isLevelRead: false,
-        isSame: isImaged ? isSame : () => true,
+        isSame: isEncoded ? () => true : isSame,
         setSource: () => {},
       },
       {
@@ -12359,7 +12359,7 @@ const search = (
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
   }
-  if (isImaged) throw DEOPT;
+  if (!isEncoded) throw DEOPT;
   const parents = new Int32Array(statistics.distinct);
   let expanded = 0;
   let child = initialStates.distinct;
