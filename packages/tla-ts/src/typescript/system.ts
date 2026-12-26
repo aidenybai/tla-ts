@@ -66,7 +66,6 @@ interface ParsedProject {
   fileNames: ReadonlySet<string>;
 }
 
-// A built-in module that a check compiles in full only after the program reads it.
 export type LearnedLibrary = "util" | "stream";
 
 export interface ProgramSystem {

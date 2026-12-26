@@ -4674,7 +4674,6 @@ const getErrorEntry = (source: string, code: string) =>
 interface NodeParts {
   ids: readonly string[];
   errors: readonly string[];
-  // The top-level declarations to take from other modules.
   declarations: Readonly<Record<string, readonly string[]>>;
   primordials: readonly string[];
 }
