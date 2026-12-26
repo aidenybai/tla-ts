@@ -123,7 +123,7 @@ Wall time on 8 workers, also including startup. Each time is the median of 3 run
 
 ## Development
 
-The toolchain needs Bun 1.4.5 and Node 26. Bun installs packages and runs scripts. Node runs the tests and records the Node globals that tla-ts models. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
+The toolchain needs Bun 1.5.0 and Node 26. Bun installs packages and runs scripts. Node runs the tests and records the Node globals that tla-ts models. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
 
 ```shell
 bun install
