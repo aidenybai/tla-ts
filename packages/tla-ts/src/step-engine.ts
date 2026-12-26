@@ -61,6 +61,7 @@ import { BudgetedNativeHeap, NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
 import {
   fromTla,
+  isEmptyModel,
   NObj,
   NRecord,
   Raw,
@@ -152,22 +153,37 @@ const runNative = (
   }
 };
 
-const isReturnHeld = (engine: EngineProgram, result: Slot, returns: Value) => {
+const getOutsideText = (engine: EngineProgram, value: Slot, term: Value) => {
+  const ports = engine.natives?.ports;
+  if (ports?.get("IsOfType")?.run(STATE, value, term) === true) return "";
+  addCount(counts.entries, "ReturnedOf");
+  if (!isEmptyModel(registers.nativeHeap.getField(FIELDS.exitCode))) return "";
+  return (
+    getString(ports?.get("ReturnedText")?.run(STATE, value)) +
+    getString(ports?.get("StrayText")?.run(STATE, value, term, ""))
+  );
+};
+
+const getReturned = (engine: EngineProgram, result: Slot, returns: Value) => {
   const kind = applyFunction(returns, "kind");
-  if (kind === "any") return true;
-  if (result === ABRUPT) return false;
-  const isOfType = engine.natives?.ports.get("IsOfType");
-  if (kind !== "awaited") return isOfType?.run(STATE, result, returns) === true;
+  if (kind === "any") return "";
+  if (result === ABRUPT) {
+    addCount(counts.entries, "ReturnedOf");
+    return callTla(engine.program, "ReturnedOf@ProgramCode", [
+      toResultTla(registers.nativeHeap.materialize(), result),
+      returns,
+    ]);
+  }
+  if (kind !== "awaited") return getOutsideText(engine, result, returns);
   if (!(result instanceof NObj)) throw new TlaStepEngineFallback("an async call of no promise");
   const slots = registers.nativeHeap.getSlots(result.id);
-  return (
-    getFieldOf(slots, FIELDS.state) !== "fulfilled" ||
-    isOfType?.run(
-      STATE,
-      fromTla(getFieldOf(slots, FIELDS.result)),
-      applyFunction(returns, "type"),
-    ) === true
-  );
+  return getFieldOf(slots, FIELDS.state) === "fulfilled"
+    ? getOutsideText(
+        engine,
+        fromTla(getFieldOf(slots, FIELDS.result)),
+        applyFunction(returns, "type"),
+      )
+    : "";
 };
 
 const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value => {
@@ -181,19 +197,9 @@ const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value =
   }
   const isKept = heap.isWritten ? isCheckKept(args[0], heap.materializeWrites()) : true;
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
-  const isHeld = isReturnHeld(engine, result, args[3]);
-  if (!isHeld) addCount(counts.entries, "ReturnedOf");
   return createRecord([
     ["changed", !isKept],
-    [
-      "returned",
-      isHeld
-        ? ""
-        : callTla(engine.program, "ReturnedOf@ProgramCode", [
-            toResultTla(heap.materialize(), result),
-            args[3],
-          ]),
-    ],
+    ["returned", getReturned(engine, result, args[3])],
     ["thrown", createTuple([])],
   ]);
 };

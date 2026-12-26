@@ -1,0 +1,294 @@
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vite-plus/test";
+import { DIST_CLI } from "./cli-harness";
+import { copyFixtures } from "./typescript-cli-harness";
+
+const AS = "const as = <Type>(value: unknown): Type => value as Type;\n";
+
+const check = (source: string, args: string[] = [], engine?: "off") => {
+  const directory = copyFixtures("passing");
+  writeFileSync(join(directory, "model.ts"), AS + source);
+  return spawnSync(process.execPath, [DIST_CLI, ...args, "model.ts"], {
+    cwd: directory,
+    encoding: "utf8",
+    env: { ...process.env, ...(engine === undefined ? {} : { TLA_TS_STEP_ENGINE: engine }) },
+  });
+};
+
+const getReturned = (source: string, engine?: "off") => {
+  const result = check(source, [], engine);
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+  return result.stdout.split("\n").flatMap((line) => {
+    const match = /^"(\w+) returns (.*), outside its declared return type .*"$/.exec(line);
+    return match === null ? [] : [`${match[1]}: ${match[2].replaceAll('\\"', '"')}`];
+  });
+};
+
+const LIST = "export interface List { value: number; next: List | null }\n";
+
+const CASES = [
+  {
+    name: "a linked list",
+    source: `${LIST}export const good = (): List =>
+  ({ value: 1, next: { value: 2, next: { value: 3, next: { value: 4, next: null } } } });
+export const level1 = (): List => as({ value: "1", next: null });
+export const level2 = (): List => as({ value: 1, next: { value: "2", next: null } });
+export const level3 = (): List => as({ value: 1, next: { value: 2, next: { value: "3", next: null } } });
+export const level4 = (): List =>
+  as({ value: 1, next: { value: 2, next: { value: 3, next: { value: "4", next: null } } } });
+export const cut = (): List => as({ value: 1, next: { value: 2, next: {} } });
+export const notObject = (): List => as({ value: 1, next: 5 });
+`,
+    returned: [
+      'level1: an object whose value is "1"',
+      'level2: an object whose next.value is "2"',
+      'level3: an object whose next.next.value is "3"',
+      'level4: an object whose next.next.next.value is "4"',
+      "cut: an object whose next.next.value is undefined",
+      "notObject: an object whose next is 5",
+    ],
+  },
+  {
+    name: "a value that holds itself",
+    source: `${LIST}const getRing = (values: unknown[]): List => {
+  const items = values.map((value) => ({ value, next: null as unknown }));
+  items.forEach((item, index) => { item.next = items[(index + 1) % items.length]; });
+  return as(items[0]);
+};
+export const ring = (): List => getRing([1]);
+export const pairRing = (): List => getRing([1, 2]);
+export const wrongRing = (): List => getRing(["1"]);
+export const wrongPairRing = (): List => getRing([1, "2"]);
+`,
+    returned: [
+      'wrongRing: an object whose value is "1"',
+      'wrongPairRing: an object whose next.value is "2"',
+    ],
+  },
+  {
+    name: "two types that refer to each other",
+    source: `export interface Folder { name: string; files: File[] }
+export interface File { size: number; parent: Folder | null }
+export const good = (): Folder =>
+  ({ name: "a", files: [{ size: 1, parent: { name: "b", files: [{ size: 2, parent: null }] } }] });
+export const looped = (): Folder => {
+  const folder: Folder = { name: "a", files: [] };
+  folder.files.push({ size: 1, parent: folder });
+  return folder;
+};
+export const wrongFile = (): Folder => as({ name: "a", files: [{ size: "1", parent: null }] });
+export const wrongParent = (): Folder =>
+  as({ name: "a", files: [{ size: 1, parent: { name: 2, files: [] } }] });
+export const wrongInnerFile = (): Folder =>
+  as({ name: "a", files: [{ size: 1, parent: { name: "b", files: [{ size: "2", parent: null }] } }] });
+export const fromFile = (): File =>
+  as({ size: 1, parent: { name: "a", files: [{ size: "2", parent: null }] } });
+`,
+    returned: [
+      'wrongFile: an object whose files[0].size is "1"',
+      "wrongParent: an object whose files[0].parent.name is 2",
+      'wrongInnerFile: an object whose files[0].parent.files[0].size is "2"',
+      'fromFile: an object whose parent.files[0].size is "2"',
+    ],
+  },
+  {
+    name: "a type that refers to itself before its other field",
+    source: `export interface Link { next: Link | null; value: number }
+export const wrongRing = (): Link => {
+  const first: { next: unknown; value: unknown } = { next: null, value: "1" };
+  first.next = first;
+  return as(first);
+};
+export const wrongPairRing = (): Link => {
+  const first: { next: unknown; value: unknown } = { next: null, value: 1 };
+  first.next = { next: first, value: "2" };
+  return as(first);
+};
+export const besideGood = (): Link => ({ next: { next: null, value: 1 }, value: 2 });
+export const besideWrong = (): Link => as({ next: { next: null, value: 1 }, value: "2" });
+`,
+    returned: [
+      'wrongRing: an object whose value is "1"',
+      'wrongPairRing: an object whose next.value is "2"',
+      'besideWrong: an object whose value is "2"',
+    ],
+  },
+  {
+    name: "one object that is reached as two types",
+    source: `${LIST}export interface Tree { name: string; left: Tree | null }
+export interface Both { list: List; tree: Tree }
+export interface Swapped { tree: Tree; list: List }
+const getRing = (value: unknown, name: unknown) => {
+  const shared = { value, name, next: null as unknown, left: null as unknown };
+  shared.next = shared;
+  shared.left = shared;
+  return shared;
+};
+const getHeldRing = (value: unknown, name: unknown) => {
+  const inner = getRing(value, name);
+  return { value: 1, name: "a", next: inner, left: inner };
+};
+export const good = (): Both => { const shared = getRing(1, "a"); return as({ list: shared, tree: shared }); };
+export const wrongTree = (): Both => { const shared = getRing(1, 5); return as({ list: shared, tree: shared }); };
+export const wrongInnerTree = (): Both => { const shared = getHeldRing(1, 5); return as({ list: shared, tree: shared }); };
+export const wrongInnerList = (): Swapped => { const shared = getHeldRing("1", "a"); return as({ tree: shared, list: shared }); };
+`,
+    returned: [
+      "wrongTree: an object whose tree.name is 5",
+      "wrongInnerTree: an object whose tree.left.name is 5",
+      'wrongInnerList: an object whose list.next.value is "1"',
+    ],
+  },
+  {
+    name: "a union that holds itself through an array and a tuple",
+    source: `export type Json = string | number | Json[] | { nested: Json };
+export type Chain = [number, Chain | null];
+export const good = (): Json => ["a", [1, { nested: [] }]];
+export const wrong = (): Json => as(["a", [1, [true]]]);
+export const chain = (): Chain => [1, [2, null]];
+export const wrongChain = (): Chain => as([1, [2, ["3", null]]]);
+export const shortChain = (): Chain => as([1, [2]]);
+`,
+    returned: [
+      "wrong: an array",
+      'wrongChain: an array whose [1][1][0] is "3"',
+      "shortChain: an array whose [1] is an array",
+    ],
+  },
+  {
+    name: "a generic type inside itself whose arguments get no larger",
+    source: `export type Option<Item> = { tag: "None" } | { tag: "Some"; value: Item };
+export interface Pair<First, Second> { first: First; second: Second; swapped: Pair<Second, First> | null }
+export const good = (): Option<Option<number>> => ({ tag: "Some", value: { tag: "Some", value: 1 } });
+export const wrong = (): Option<Option<number>> => as({ tag: "Some", value: { tag: "Some", value: "1" } });
+export const swapped = (): Pair<number, string> => ({ first: 1, second: "a", swapped: { first: "b", second: 2, swapped: null } });
+export const wrongSwapped = (): Pair<number, string> => as({ first: 1, second: "a", swapped: { first: 2, second: "b", swapped: null } });
+`,
+    returned: [
+      'wrong: an object whose value.value is "1"',
+      "wrongSwapped: an object whose swapped.first is 2",
+    ],
+  },
+  {
+    name: "a generic type inside itself whose arguments grow only down to there",
+    source: `export interface Nest<Item> { value: Item; next: Nest<Item[]> | null }
+export interface Boxed<Item> { value: Item; next: Boxed<{ inner: Item }> | null }
+export const good = (): Nest<number> => ({ value: 1, next: { value: [2], next: { value: [[3]], next: null } } });
+export const level1 = (): Nest<number> => as({ value: "1", next: null });
+export const level2 = (): Nest<number> => as({ value: 1, next: { value: 2, next: null } });
+export const boxed = (): Boxed<number> => as({ value: "1", next: null });
+`,
+    returned: ['level1: an object whose value is "1"', 'boxed: an object whose value is "1"'],
+  },
+  {
+    name: "a type of its own that another type stops at",
+    source: `export interface Nest<Item> { value: Item; next: Nest<Item[]> | null }
+export interface Outer<Item> { other: Other<Item> | null }
+export interface Other<Item> { value: Item; back: Outer<Item[]> | null }
+export const nest = (): Nest<number> => ({ value: 1, next: null });
+export const innerNest = (): Nest<number[]> => as({ value: 2, next: null });
+export const outer = (): Outer<number> => as({ other: { value: "1", back: null } });
+export const other = (): Other<number> => as({ value: 1, back: 5 });
+`,
+    returned: [
+      "innerNest: an object whose value is 2",
+      'outer: an object whose other.value is "1"',
+      "other: an object whose back is 5",
+    ],
+  },
+];
+
+describe("checks a declared return type past where it refers to itself", () => {
+  it.each(CASES)("in $name", (entry) => {
+    expect(getReturned(entry.source)).toEqual(entry.returned);
+  });
+
+  it.each(CASES)("as the TLA+ does, in $name", (entry) => {
+    expect(getReturned(entry.source, "off")).toEqual(entry.returned);
+  });
+
+  const MEMBERS = [
+    '{ kind: "a"; value: number; next: Item | null }',
+    '{ kind: "b"; value: string; next: Item | null }',
+    "{ size: number; next: Item | null }",
+    "{ name: string; next: Item | null }",
+  ];
+  const ORDERS = [0, 1, 2, 3].map((start) => MEMBERS.map((_member, index) => (start + index) % 4));
+  const getUnionSource = (order: readonly number[]) =>
+    `export type Item = ${order.map((index) => MEMBERS[index]).join(" | ")};
+export const good = (): Item => ({ kind: "a", value: 1, next: { size: 2, next: { name: "c", next: { kind: "b", value: "d", next: null } } } });
+export const wrong = (): Item => as({ kind: "a", value: 1, next: { size: 2, next: { kind: "b", value: 3, next: null } } });
+export const wrongRing = (): Item => {
+  const first: { kind: string; value: number; next: unknown } = { kind: "a", value: 1, next: null };
+  first.next = { size: "2", next: first };
+  return as(first);
+};
+`;
+
+  describe.each([...ORDERS, ...ORDERS.map((order) => order.toReversed())])(
+    "with a union's members in the order %i, %i, %i, %i",
+    (...order) => {
+      const returned = ["wrong: an object", "wrongRing: an object"];
+
+      it("gives the same text", () => {
+        expect(getReturned(getUnionSource(order))).toEqual(returned);
+      });
+
+      it("gives the same text as the TLA+ does", () => {
+        expect(getReturned(getUnionSource(order), "off")).toEqual(returned);
+      });
+    },
+  );
+
+  const getListSource = (length: number, last: string) => `${LIST}export const read = (): List => {
+  let list = as<List>({ value: ${last}, next: null });
+  for (let count = 1; count < ${length}; count++) list = { value: count, next: list };
+  return list;
+};
+`;
+
+  it("in a list of 20,000 items", () => {
+    expect(getReturned(getListSource(20_000, "0"))).toEqual([]);
+  });
+
+  it("in a list of 2,000 items whose last is wrong", () => {
+    expect(getReturned(getListSource(2000, '"0"'))).toEqual([
+      `read: an object whose ${"next.".repeat(1999)}value is "0"`,
+    ]);
+  });
+});
+
+describe("-checkTypes", () => {
+  const getParsedSource = (value: string) =>
+    `${LIST}const parse = (text: string): List => JSON.parse(text);\nexport const read = () => parse('{"value":1,"next":{"value":${value},"next":null}}').value;\n`;
+
+  it("passes where each value inside another of the same type is right", () => {
+    expect(check(getParsedSource("2"), ["-checkTypes"]).status).toBe(0);
+  });
+
+  it("fails where a value inside another of the same type is wrong", () => {
+    const result = check(getParsedSource('"2"'), ["-checkTypes"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain('whose next.value is \\"2\\", outside its return type List');
+  });
+
+  const NEST = `export interface Nest<Item> { value: Item; next: Nest<Item[]> | null }
+const parse = (text: string): Nest<number> => JSON.parse(text);
+export const read = () => parse('{"value":1,"next":{"value":2,"next":null}}').value;
+`;
+
+  it("says where it stops checking a type that grows", () => {
+    const result = check(NEST, ["-checkTypes"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "tla-ts checks a value of type Nest<number> only down to its next, as the type there, Nest<number[]>, grows at each level",
+    );
+  });
+
+  it("prints no such note without the flag", () => {
+    expect(check(NEST).stdout).not.toContain("only down to its");
+  });
+});

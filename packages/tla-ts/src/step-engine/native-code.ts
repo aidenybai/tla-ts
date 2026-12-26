@@ -3654,6 +3654,8 @@ const MODEL_PORTS = new Set([
   "ModelCall@ProgramCode",
   "PathCall@ProgramCode",
   "Completed@ProgramCode",
+  "IsOfType@ProgramCode",
+  "StrayText@ProgramCode",
 ]);
 
 interface LazyFragmentSlot {
