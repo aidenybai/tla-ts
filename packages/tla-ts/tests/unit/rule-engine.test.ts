@@ -192,6 +192,13 @@ describe("rule engine", () => {
       "let x = 1; if (state[0].length > 2) x = state[0]; emit([[x === 1 ? 7 : x[1]], state[1]], false);",
     ];
     const labeledSources = [
+      "const f = (n) => { const s = n > 0 ? f(n - 1) : [[n], state[0]]; const c = s[0].concat([n]); return [c, s[1]]; }; const r = f(3); emit([r[0].concat(r[1]), state[1]], false);",
+      "let f; const ff = () => ((n) => n === 0 ? 1 : n * (f ??= ff())(n - 1)); emit([[(f ??= ff())(state[0].length), (f ??= ff())(5)], state[1]], (f ??= ff())(3) === 6);",
+      "const fib = (n) => { if (n < 2) return n; const a = fib(n - 1); return a + fib(n - 2) + state[0].length; }; emit([[fib(9), fib(state[0].length)], state[1]], false);",
+      "const f = (items, n) => n === 0 ? items : f(items.concat([n * state[0][0]]), n - 1); const r = f([], 4); emit([f(state[0], 3).concat(r), state[1]], false);",
+      "const f = (n) => n === 0 ? 0 : f(n - 1) === 0 ? [n] : f(n - 1); const r = f(3); emit([[r[0], r.length], state[1]], false);",
+      "const gcd = (a, b) => b === 0 ? a : gcd(b, H.modulo(a, b)); const even = (n) => n === 0 ? true : !even(n - 1); emit([[gcd(48, state[0][0] * 6)], state[1]], even(7));",
+      "let total = 0; const walk = (n) => { total += n; for (let i = 0; i < n; i++) walk(i); return total; }; emit([[walk(4), total], state[1]], false);",
       "let k; const kf = () => state[0].concat([7]); const r = []; for (let i = 0; i < 2; i++) { let l; const lf = () => (k ??= kf()).length + i; if (state[0][0] > 1) { for (let q = 0; q < 2; q++) if ((l ??= lf()) > 2) r.push((l ??= lf()) * q); } r.push((l ??= lf()) - (k ??= kf())[i]); } emit([r, state[1]], false);",
       "let k; const kf = () => state[0].length > 2; const r = []; for (let i = 0; i < 3; i++) if ((k ??= kf()) && i > 0) r.push(i); emit([r.concat([(k ??= kf()) ? 1 : 0]), state[1]], (k ??= kf()));",
       "let k; const kf = () => state[0].length > 2 ? state[0] : 4; const r = []; for (let i = 0; i < 3; i++) r.push((k ??= kf()) === 4 ? 1 : (k ??= kf())[i]); emit([r, state[1]], false);",

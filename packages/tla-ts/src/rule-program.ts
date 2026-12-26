@@ -79,6 +79,8 @@ export const Operation = {
   Unbox: 65,
   Truth: 66,
   MixedSubtract: 67,
+  SaveFrame: 68,
+  RestoreFrame: 69,
 } as const;
 
 export interface RuleCall {
@@ -121,6 +123,8 @@ export interface RuleProgram {
   emits: number[];
   stateWidth: number;
   pools: RecPool[];
+  /** The first and last register and reference that each recursive function uses. */
+  frames: number[];
   hashTables: HashTables | undefined;
 }
 
@@ -179,6 +183,29 @@ interface Exit {
   reference: number;
   shape: ArrayShape | undefined;
   isBoolean: boolean | undefined;
+  /** A function that the function returns. */
+  returned?: Value;
+}
+
+interface Recursion {
+  parameters: RecursionParameter[];
+  result: RuleShape | undefined;
+}
+
+interface RecursionParameter {
+  name: string;
+  /** What the calls so far gave to the parameter, if that was an array. */
+  shape: ArrayShape | undefined;
+}
+
+interface Subroutine {
+  definition: object;
+  entry: Label;
+  frame: number;
+  parameters: Variable[];
+  exit: Exit;
+  /** The shape of the result that the calls inside it expect. */
+  expected: RuleShape | undefined;
 }
 
 interface Loop {
@@ -190,7 +217,8 @@ const MAXIMUM_CODE = 1 << 17;
 const MAXIMUM_WORK = 1 << 19;
 const MAXIMUM_TURNS = 64;
 const MAXIMUM_RESTARTS = 400;
-const MAXIMUM_CALL_DEPTH = 12;
+const MAXIMUM_CALL_DEPTH = 64;
+const MAXIMUM_INLINE_TURNS = 2;
 
 const PURE_HELPERS = new Set([
   "packPick",
@@ -455,13 +483,15 @@ class Restart extends Error {}
 
 const isJump = (operation: number) => operation <= Operation.JumpMixedAtLeast;
 
+const hasTarget = (operation: number) => isJump(operation) || operation === Operation.SaveFrame;
+
 const simplifyJumps = (source: number[]) => {
   let code = source;
   for (;;) {
     const length = code.length;
     const isTarget = new Uint8Array(length + OP_STRIDE);
     for (let offset = 0; offset < length; offset += OP_STRIDE) {
-      if (!isJump(code[offset])) continue;
+      if (!hasTarget(code[offset])) continue;
       let target = code[offset + 5];
       for (let step = 0; step < 100 && code[target] === Operation.Jump; step++)
         target = code[target + 5];
@@ -488,7 +518,10 @@ const simplifyJumps = (source: number[]) => {
         code[offset + 5] = code[next + 5];
         offset = next;
       }
-      isReached = operation !== Operation.Jump && operation !== Operation.Return;
+      isReached =
+        operation !== Operation.Jump &&
+        operation !== Operation.Return &&
+        operation !== Operation.RestoreFrame;
     }
     const positions = new Int32Array(length + OP_STRIDE);
     let size = 0;
@@ -500,7 +533,7 @@ const simplifyJumps = (source: number[]) => {
     const result: number[] = [];
     for (let offset = 0; offset < length; offset += OP_STRIDE) {
       if (isKept[offset] === 0) continue;
-      const target = isJump(code[offset]) ? positions[code[offset + 5]] : code[offset + 5];
+      const target = hasTarget(code[offset]) ? positions[code[offset + 5]] : code[offset + 5];
       result.push(...code.slice(offset, offset + 5), target);
     }
     code = result;
@@ -527,6 +560,10 @@ class RuleCompiler {
   assigned: Variable[];
   exits: Exit[];
   loops: Loop[];
+  frames: number[];
+  subroutines: Subroutine[];
+  calling: object[];
+  recursive: Map<object, Recursion>;
   labels: { name: string; end: Label }[];
   unchecked: Set<number>;
   reassigned: Set<number>;
@@ -543,6 +580,7 @@ class RuleCompiler {
     this.statements = statements;
     this.dynamic = new Set();
     this.boxed = new Set();
+    this.recursive = new Map();
     this.code = [];
     this.registers = [];
     this.references = [];
@@ -558,6 +596,9 @@ class RuleCompiler {
     this.assigned = [];
     this.exits = [];
     this.loops = [];
+    this.frames = [];
+    this.subroutines = [];
+    this.calling = [];
     this.labels = [];
     this.unchecked = new Set();
     this.reassigned = new Set();
@@ -585,6 +626,7 @@ class RuleCompiler {
           emits: this.emits,
           stateWidth: this.scope.shapes.length,
           pools: this.pools,
+          frames: this.frames,
           hashTables: this.scope.hashTables,
         };
       } catch (error) {
@@ -614,6 +656,9 @@ class RuleCompiler {
     this.assigned = [];
     this.exits = [];
     this.loops = [];
+    this.frames = [];
+    this.subroutines = [];
+    this.calling = [];
     this.labels = [];
     this.unchecked = new Set();
     this.reassigned = new Set();
@@ -967,6 +1012,8 @@ class RuleCompiler {
           const scope = this.scopes[this.scopes.length - 1];
           if (declaration.lazy?.isShared === true) {
             variable.flag = this.getRegister();
+            variable.register = this.getRegister();
+            variable.reference = this.getReference();
             this.add(Operation.Move, variable.flag, this.getWord(0));
           }
           if (declaration.value === undefined) {
@@ -1143,6 +1190,14 @@ class RuleCompiler {
     }
     const result = this.getValue(value);
     if (!this.isReachable) return;
+    if (result.kind === "function") {
+      const isOther = exit.returned !== undefined || exit.shape !== undefined;
+      if (isOther || exit.isBoolean !== undefined) throw new UnsupportedRule("returned function");
+      exit.returned = result;
+      this.addJump(exit.end, Operation.Jump);
+      return;
+    }
+    if (exit.returned !== undefined) throw new UnsupportedRule("returned function");
     if (exit.shape?.isMixed === true) {
       this.add(Operation.MoveArray, exit.reference, this.getBoxed(result));
       this.addJump(exit.end, Operation.Jump);
@@ -1191,6 +1246,12 @@ class RuleCompiler {
   }
 
   callFunction(value: Value & { kind: "function" }, inputs: RuleExpression[], exit: Exit) {
+    const definition = value.definition;
+    if (this.calling.filter((caller) => caller === definition).length > MAXIMUM_INLINE_TURNS) {
+      const parameters = definition.parameters.map((name) => ({ name, shape: undefined }));
+      this.recursive.set(definition, { parameters, result: undefined });
+      throw new Restart();
+    }
     if (this.exits.length > MAXIMUM_CALL_DEPTH) throw new UnsupportedRule("call depth");
     const names: Scope = new Map();
     for (const [position, name] of value.definition.parameters.entries()) {
@@ -1207,7 +1268,9 @@ class RuleCompiler {
     this.scopes = [...value.scopes, names, new Map()];
     this.loops = [];
     this.exits.push(exit);
-    this.branch(() => this.compileStatements(value.definition.body));
+    this.calling.push(definition);
+    this.branch(() => this.compileStatements(definition.body));
+    this.calling.pop();
     if (this.isReachable) {
       if (exit.register !== -1 && (exit.isBoolean !== undefined || exit.shape !== undefined)) {
         throw new UnsupportedRule("missing return");
@@ -1217,6 +1280,175 @@ class RuleCompiler {
     this.exits.pop();
     this.scopes = scopes;
     this.loops = loops;
+  }
+
+  callRecursive(
+    value: Value & { kind: "function" },
+    inputs: RuleExpression[],
+    node: object,
+  ): Value {
+    const definition = value.definition;
+    const values = inputs.map((input) => this.getInput(this.getValue(input)));
+    if (!this.isReachable) return { kind: "constant", value: undefined };
+    if (values.length !== definition.parameters.length) throw new UnsupportedRule("inputs");
+    const known = this.subroutines.findLast((routine) => routine.definition === definition);
+    if (known !== undefined) {
+      const isBoolean = known.exit.isBoolean;
+      const found: RuleShape | undefined =
+        known.exit.shape ??
+        (isBoolean === undefined ? undefined : { kind: isBoolean ? "boolean" : "word" });
+      known.expected ??= found ?? this.recursive.get(definition)?.result ?? { kind: "word" };
+      const returned = this.enter(known, values);
+      this.addJump(known.entry, Operation.Jump);
+      this.place(returned);
+      return this.copyResult(known, known.expected);
+    }
+    const outside = this.scopes;
+    this.scopes = value.scopes;
+    for (const name of getAssigned(definition.body)) {
+      const variable = this.scopes.findLast((scope) => scope.has(name))?.get(name);
+      if (variable !== undefined && variable.register === -1) this.restartWith(variable.node);
+    }
+    const nodes = this.recursive.get(definition)?.parameters ?? [];
+    const exit: Exit = {
+      node,
+      pass: this.createLabel(),
+      fail: this.createLabel(),
+      end: this.createLabel(),
+      register: this.getRegister(),
+      reference: this.getReference(),
+      shape: this.boxed.has(node) ? MIXED : undefined,
+      isBoolean: undefined,
+    };
+    this.reassigned.add(exit.register);
+    const frame = this.frames.push(this.registers.length, 0, this.references.length, 0) - 4;
+    const parameters = nodes.map((parameter, index) => {
+      const variable = this.createVariable(parameter, undefined);
+      variable.register = this.getRegister();
+      variable.reference = this.getReference();
+      this.reassigned.add(variable.register);
+      const given = this.boxed.has(parameter) ? MIXED : this.getItemShape(values[index]);
+      const shape = given.kind === "array" ? joinShapes(parameter.shape, given) : given;
+      if (shape.kind === "array") variable.shape = shape;
+      else variable.isBoolean = shape.kind === "boolean";
+      return variable;
+    });
+    const entry = this.createLabel();
+    const routine: Subroutine = {
+      definition,
+      entry,
+      frame,
+      parameters,
+      exit,
+      expected: undefined,
+    };
+    const returned = this.enter(routine, values);
+    this.place(entry);
+    const loops = this.loops;
+    this.scopes = [
+      ...value.scopes,
+      new Map(definition.parameters.map((name, index) => [name, parameters[index]])),
+      new Map(),
+    ];
+    this.loops = [];
+    this.exits.push(exit);
+    this.subroutines.push(routine);
+    this.compileRecursion(routine, definition.body);
+    if (this.isReachable) throw new UnsupportedRule("missing return");
+    this.subroutines.pop();
+    this.exits.pop();
+    this.loops = loops;
+    this.scopes = outside;
+    this.place(exit.end);
+    this.add(Operation.RestoreFrame, frame);
+    this.isReachable = false;
+    this.frames[frame + 1] = this.registers.length;
+    this.frames[frame + 3] = this.references.length;
+    this.place(returned);
+    const result: RuleShape = exit.shape ?? {
+      kind: exit.isBoolean === true ? "boolean" : "word",
+    };
+    if (exit.returned !== undefined) throw new UnsupportedRule("returned function");
+    this.checkResult(routine, result);
+    return this.copyResult(routine, result);
+  }
+
+  compileRecursion(routine: Subroutine, body: RuleStatement[]) {
+    try {
+      this.branch(() => this.compileStatements(body));
+    } catch (error) {
+      const recursion = this.recursive.get(routine.definition);
+      const isGuessed = routine.expected !== undefined && recursion?.result === undefined;
+      if (!(error instanceof UnsupportedRule) || !isGuessed || recursion === undefined) throw error;
+      recursion.result = { kind: "array", item: undefined, fields: [] };
+      throw new Restart();
+    }
+  }
+
+  checkResult(routine: Subroutine, result: RuleShape) {
+    if (routine.expected === undefined || isSameShape(routine.expected, result)) return;
+    const recursion = this.recursive.get(routine.definition);
+    if (recursion === undefined) throw new UnsupportedRule("recursion");
+    const known = recursion.result;
+    const isGrown = known?.kind === "array" && result.kind === "array";
+    if (known !== undefined && !isGrown) this.restartBoxed(routine.exit.node);
+    recursion.result = isGrown ? joinShapes(known, result) : result;
+    if (known !== undefined && isSameShape(known, recursion.result)) {
+      this.restartBoxed(routine.exit.node);
+    }
+    throw new Restart();
+  }
+
+  getInput(value: Value): Value {
+    if (value.kind === "constant" && value.value !== undefined) return value;
+    if (value.kind === "unsigned") return this.getSigned(value);
+    if (value.kind === "field") {
+      const register = this.getInteger(value);
+      return { kind: "register", register, isBoolean: false, isVariable: false };
+    }
+    if (value.kind !== "register" && value.kind !== "array") throw new UnsupportedRule("input");
+    return value.isVariable ? this.copy(value) : value;
+  }
+
+  enter(routine: Subroutine, values: Value[]) {
+    const returned = this.createLabel();
+    const inputs = values.map((value, index) => {
+      const variable = routine.parameters[index];
+      if (variable.shape?.isMixed === true) return this.getBoxed(value);
+      const shape = this.getItemShape(value);
+      const isExpected =
+        variable.shape === undefined
+          ? shape.kind === (variable.isBoolean === true ? "boolean" : "word")
+          : shape.kind === "array" &&
+            isSameShape(joinShapes(variable.shape, shape), variable.shape);
+      const parameter = this.recursive.get(routine.definition)?.parameters[index];
+      if (!isExpected && variable.shape !== undefined && shape.kind === "array" && parameter) {
+        parameter.shape = joinShapes(variable.shape, shape);
+        throw new Restart();
+      }
+      if (!isExpected) this.restartBoxed(variable.node);
+      return variable.shape === undefined ? this.getInteger(value) : this.getArray(value).register;
+    });
+    this.addTarget(returned, this.add(Operation.SaveFrame, routine.frame));
+    for (const [index, variable] of routine.parameters.entries()) {
+      if (variable.shape === undefined) {
+        this.add(Operation.Move, variable.register, inputs[index]);
+      } else {
+        this.add(Operation.MoveArray, variable.reference, inputs[index]);
+      }
+    }
+    return returned;
+  }
+
+  addTarget(label: Label, offset: number) {
+    if (offset !== -1) label.jumps.push(offset);
+  }
+
+  copyResult(routine: Subroutine, shape: RuleShape): Value {
+    const isArray = shape.kind === "array";
+    const register = isArray ? routine.exit.reference : routine.exit.register;
+    const result = this.getShaped(shape, register);
+    return result.kind === "register" || result.kind === "array" ? this.copy(result) : result;
   }
 
   getTuple(expressions: RuleExpression[]): Value {
@@ -1238,7 +1470,8 @@ class RuleCompiler {
 
   getCallee(expression: RuleExpression) {
     if (expression.kind !== "call") return undefined;
-    if (expression.callee.kind !== "function" && expression.callee.kind !== "name")
+    const isLazy = expression.callee.kind === "assign" && expression.callee.operator === "??";
+    if (expression.callee.kind !== "function" && expression.callee.kind !== "name" && !isLazy)
       return undefined;
     if (this.isEmit(expression.callee)) return undefined;
     const callee = this.getValue(expression.callee);
@@ -1286,7 +1519,8 @@ class RuleCompiler {
       return;
     }
     const callee = this.getCallee(expression);
-    if (callee !== undefined && expression.kind === "call") {
+    const isInlined = callee !== undefined && !this.recursive.has(callee.definition);
+    if (isInlined && expression.kind === "call") {
       const end = this.createLabel();
       this.callFunction(callee, expression.inputs, {
         node: expression,
@@ -1870,7 +2104,6 @@ class RuleCompiler {
       const isChanged = variable.shape !== undefined && !isSameShape(shape, variable.shape);
       if (isChanged || variable.isBoolean !== undefined) this.restartBoxed(variable.node);
       variable.shape = shape;
-      if (variable.reference === -1) variable.reference = this.getReference();
       this.add(Operation.MoveArray, variable.reference, array);
       return { kind: "array", register: variable.reference, shape, isVariable: true };
     }
@@ -1879,7 +2112,6 @@ class RuleCompiler {
     const isOther = variable.isBoolean !== undefined && variable.isBoolean !== isBoolean;
     if (isOther || variable.shape !== undefined) this.restartBoxed(variable.node);
     variable.isBoolean = isBoolean;
-    if (variable.register === -1) variable.register = this.getRegister();
     this.add(Operation.Move, variable.register, this.getInteger(word));
     return { kind: "register", register: variable.register, isBoolean, isVariable: true };
   }
@@ -2084,6 +2316,9 @@ class RuleCompiler {
       );
     }
     const definition = this.getCallee(expression);
+    if (definition !== undefined && this.recursive.has(definition.definition)) {
+      return this.callRecursive(definition, inputs, expression);
+    }
     if (definition !== undefined) {
       const register = this.getRegister();
       const end = this.createLabel();
@@ -2100,6 +2335,7 @@ class RuleCompiler {
       };
       this.callFunction(definition, inputs, exit);
       this.place(end);
+      if (exit.returned !== undefined) return exit.returned;
       if (exit.shape !== undefined) {
         return { kind: "array", register: reference, shape: exit.shape, isVariable: false };
       }
@@ -2127,8 +2363,11 @@ class RuleCompiler {
       const register = this.getInteger(value);
       return this.isBoolean(value) ? { boolean: register } : register;
     });
-    if (compiled === CONCAT && values.some((value) => this.isMixed(value))) {
-      throw new UnsupportedRule("concat");
+    const isOptional = values.some(
+      (value) => this.isArray(value) && this.getArray(value).shape.isOptional === true,
+    );
+    if (compiled === CONCAT && isOptional) {
+      throw new UnsupportedRule("missing input");
     }
     const shape = this.getResultShape(compiled, values);
     const call = this.calls.push({ target: compiled, method: "run", inputs }) - 1;
