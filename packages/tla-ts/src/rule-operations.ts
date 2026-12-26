@@ -103,6 +103,7 @@ export const Operation = {
   WithoutItem: 99,
   WithItem: 100,
   Fail: 101,
+  FindTaggedPair: 102,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;
@@ -116,6 +117,7 @@ export const hasTarget = (operation: number) =>
   operation === Operation.FindEqualItem ||
   operation === Operation.FindOtherItem ||
   operation === Operation.FindTagged ||
+  operation === Operation.FindTaggedPair ||
   operation === Operation.FindRecord ||
   operation === Operation.NextItem ||
   operation === Operation.NextWord ||

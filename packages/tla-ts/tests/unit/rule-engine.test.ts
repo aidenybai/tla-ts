@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { createSetFunctions, type PlainOrder } from "../../src/plain-order";
 import { createRuleRunner } from "../../src/rule-engine";
 import { Operation, OP_STRIDE } from "../../src/rule-operations";
-import { compileRule, RuleLevel } from "../../src/rule-program";
+import { compileRule, MIXED, RuleLevel } from "../../src/rule-program";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { HELPERS, type Plain } from "../../src/typed-tier-runtime";
 
@@ -455,6 +455,70 @@ describe("rule engine", () => {
         }
       }
     }
+  });
+
+  it("searches records by two fields as the generated code does", () => {
+    const source = `const r = []; for (let i = 0, a = state[0], q; i < a.length && ((q = a[i]), true); i++) {
+      if (q[D[0][q[0]]] === 20 && (D[1][q[0]] >= 0 ? q[D[1][q[0]]] : H.deopt()) === 7) r.push(q); }
+      emit([r], false);`;
+    const constants = { H: HELPERS, D: [Int32Array.of(1, 1, 2), Int32Array.of(2, 3, -1)] };
+    const record = { kind: "array" as const, item: MIXED, fields: [{ kind: "word" as const }] };
+    const program = compileRule(source, {
+      constants,
+      states: ["state"],
+      shapes: [{ kind: "array", item: record, fields: [] }],
+      isStateEmitted: true,
+    });
+    const faster = program.getFasterCode();
+    const isPair = (operation: number, offset: number) =>
+      offset % OP_STRIDE === 0 && operation === Operation.FindTaggedPair;
+    expect(faster.some(isPair)).toBe(true);
+    // eslint-disable-next-line no-new-func
+    const generated = new Function("H", "D", "state", "emit", source);
+    const getResult = (run: (found: Plain[]) => void) => {
+      const found: Plain[] = [];
+      try {
+        run(found);
+      } catch (error) {
+        return error;
+      }
+      return found;
+    };
+    const records: Plain[] = [
+      [0, 20, 7],
+      [0, 20, 8],
+      [0, 21, 7],
+      [1, 20, 3, 7],
+      [1, 20, 7, 3],
+      [1, 19, 7, 7],
+      [2, 20, 19],
+      [2, 7, 20],
+    ];
+    const random = createRandom(5);
+    let failed = 0;
+    for (let round = 0; round < 500; round++) {
+      const kinds = round % 4 === 0 ? records.length : records.length - 1;
+      const items = Array.from({ length: random(9) }, () => records[random(kinds)]);
+      const expected = getResult((found) =>
+        generated(HELPERS, constants.D, [items], (next: Plain[]) => found.push(next)),
+      );
+      if (!Array.isArray(expected)) failed++;
+      for (const code of [program.code, faster]) {
+        const result = getResult((found) => {
+          const runner = createRuleRunner(
+            { ...program, code },
+            new Int32Array(0),
+            () => {},
+            (next) => found.push(structuredClone(next)),
+          );
+          runner.references[0] = items;
+          runner.run();
+        });
+        expect(result).toEqual(expected);
+      }
+    }
+    expect(failed).toBeGreaterThan(50);
+    expect(failed).toBeLessThan(400);
   });
 
   it("drops the tests that a path has already decided", () => {

@@ -543,6 +543,32 @@ const searchBits = (code: number[], offset: number) => {
   code[offset] = isEqual ? Operation.FindEqualItem : Operation.FindOtherItem;
 };
 
+const hasSecondTest = (code: number[], start: number, next: number, firstValue: number) => {
+  const less = start + OP_STRIDE;
+  const load = less + OP_STRIDE;
+  const jump = load + OP_STRIDE;
+  const isRead =
+    code[start] === Operation.LoadTableItem &&
+    code[less] === Operation.JumpLess &&
+    code[load] === Operation.LoadTagged &&
+    code[jump] === Operation.JumpDifferentArray;
+  if (!isRead || code[jump + 5] !== next) return false;
+  const index = code[next + 1];
+  const length = code[next + 2];
+  const list = code[next + 4];
+  const item = code[start + 2];
+  const place = code[start + 1];
+  const value = code[load + 1];
+  if (item !== code[code[next + 5] + 1] || item !== code[load + 2]) return false;
+  if (code[less + 1] !== place || [value, list, item].includes(firstValue)) return false;
+  for (const register of [code[start + 3], code[less + 2], code[load + 3]]) {
+    if (register === index || register === length || register === place) return false;
+  }
+  if (code[jump + 1] !== value && code[jump + 2] !== value) return false;
+  const wanted = code[jump + 1] === value ? code[jump + 2] : code[jump + 1];
+  return ![value, item, firstValue].includes(wanted) && value !== list && value !== item;
+};
+
 const searchItems = (code: number[], next: number) => {
   const index = code[next + 1];
   const length = code[next + 2];
@@ -573,7 +599,8 @@ const searchItems = (code: number[], next: number) => {
   if (code[jump + 1] !== value && code[jump + 2] !== value) return;
   const wanted = code[jump + 1] === value ? code[jump + 2] : code[jump + 1];
   if (wanted === value || wanted === item) return;
-  code[start] = Operation.FindTagged;
+  const isPair = hasSecondTest(code, jump + OP_STRIDE, next, value);
+  code[start] = isPair ? Operation.FindTaggedPair : Operation.FindTagged;
   code[start + 4] = wanted;
   code[start + 5] = next;
 };

@@ -412,6 +412,67 @@ export const runWords = (
         offset = (isFound ? offset + 3 * OP_STRIDE : next + OP_STRIDE) | 0;
         continue;
       }
+      case 102 satisfies typeof Operation.FindTaggedPair: {
+        const list = references[first];
+        if (typeof list !== "object") return offset;
+        const length = list.length;
+        const next = code[offset + 5] | 0;
+        const step = registers[code[next + 3]] | 0;
+        const position = registers[code[offset + 9]] | 0;
+        const table = tables[code[offset + 10]];
+        const wanted = references[code[offset + 4]];
+        const placePosition = registers[code[offset + 21]] | 0;
+        const placeTable = tables[code[offset + 22]];
+        const limit = registers[code[offset + 26]] | 0;
+        const otherPosition = registers[code[offset + 33]] | 0;
+        const otherTable = tables[code[offset + 34]];
+        const other = code[offset + 31] | 0;
+        const isFirst = (code[offset + 37] | 0) === other;
+        const otherWanted = references[code[offset + (isFirst ? 38 : 37)]];
+        let index = registers[second] | 0;
+        let found = 0;
+        while (found === 0) {
+          const item = list[index];
+          if (typeof item !== "object") return offset;
+          const tag = item[position];
+          if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
+          const value = item[table[tag] | 0];
+          if (value === undefined) return offset;
+          if (value === wanted) {
+            const placeTag = item[placePosition];
+            const otherTag = item[otherPosition];
+            found = 3;
+            if (
+              typeof placeTag === "number" &&
+              typeof otherTag === "number" &&
+              placeTag === (placeTag | 0) &&
+              otherTag === (otherTag | 0)
+            ) {
+              const place = placeTable[placeTag] | 0;
+              const otherValue = item[otherTable[otherTag] | 0];
+              if (place >= limit && otherValue !== undefined) {
+                found = otherValue === otherWanted ? 7 : 0;
+                if (found === 7) {
+                  registers[code[offset + 19]] = place;
+                  references[other] = otherValue;
+                }
+              }
+            }
+          }
+          if (found !== 0) {
+            references[target] = item;
+            references[code[offset + 7]] = value;
+          } else {
+            index += step;
+            if (index !== (index | 0)) return offset;
+            if (index >= length) break;
+          }
+        }
+        registers[second] = index;
+        registers[code[next + 2]] = length;
+        offset = (found === 0 ? next + OP_STRIDE : offset + found * OP_STRIDE) | 0;
+        continue;
+      }
       case 83 satisfies typeof Operation.FindRecord: {
         const list = references[first];
         if (typeof list !== "object") return offset;
