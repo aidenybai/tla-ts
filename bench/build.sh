@@ -5,6 +5,7 @@ for commit in "$@"; do
   rm -rf packages/tla-ts/src packages/tla-ts/scripts packages/tla-ts/dist
   git checkout -q "$commit" -- packages/tla-ts
   bun run --cwd packages/tla-ts build > dist.txt 2>&1 || { tail -20 dist.txt; exit 1; }
+  cp -R packages/tla-ts/dist "packages/tla-ts/dist-$name"
   rm -f "$PWD/units.jsonl"
   bun bench/matrix.ts record "$PWD/units.jsonl"
   mkdir -p "native/$name"
