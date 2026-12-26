@@ -463,10 +463,10 @@ const PATCHES: DefinitionPatch[] = [
     ["CanonicalizeKeyedCollectionKey", "<<key>>"],
     ["SameValue", "<<x, y>>"],
     ["SameValueZero", "<<x, y>>"],
-  ].map(([name, read]) => ({
-    name,
-    from: `THEN HostValueStop(${read}) ELSE`,
-    to: `THEN IF ClockIn(${read}) THEN ${CLOCK_EQUALITY_ASSERT} ELSE HostValueStop(${read}) ELSE`,
+  ].map((reader) => ({
+    name: reader[0],
+    from: `THEN HostValueStop(${reader[1]}) ELSE`,
+    to: `THEN IF ClockIn(${reader[1]}) THEN ${CLOCK_EQUALITY_ASSERT} ELSE HostValueStop(${reader[1]}) ELSE`,
   })),
 ];
 
