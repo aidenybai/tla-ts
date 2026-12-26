@@ -74,7 +74,7 @@ export const hashRun = (
     runs[high3 | 2048];
 };
 
-/** Adds low0 table entry for each item of the state. A term is low0 word, shift, mask and table offset. */
+/** Adds a table entry for each item of the state. A term is a word, shift, mask and table offset. */
 export const hashTerms = (
   registers: Int32Array,
   high: number,
@@ -109,7 +109,7 @@ const hashZeros = (
 
 const SET_VALUE = 5;
 
-/** Adds the length, high word and low word that start at an entry of low0 table. */
+/** Adds the length, high word and low word that start at an entry of a table. */
 export const hashScalar = (
   registers: Int32Array,
   high: number,
@@ -128,7 +128,7 @@ export const hashScalar = (
   registers[low] ^= table[entry + 2];
 };
 
-/** Hashes low0 set of records, whose mask has one bit for each record of the pool. */
+/** Hashes a set of records, whose mask has one bit for each record of the pool. */
 export const createRecordHash = (pool: RecPool, slices: Int32Array) => {
   let version = -1;
   let mode = 0;

@@ -62,7 +62,7 @@ export interface RuleCall {
   inputs: (number | { value: unknown })[];
 }
 
-/** The tables that extend leftWord fingerprint, as `F` in the generated code. */
+/** The tables that extend a fingerprint, as `F` in the generated code. */
 export interface HashTables {
   slices: Int32Array;
   runs: Int32Array;
@@ -90,7 +90,7 @@ export interface RuleProgram {
 export interface RuleScope {
   /** Objects that the rule reads by name, such as its constants. */
   constants: Record<string, unknown>;
-  /** Names that hold leftWord state. The words of the first start offset register 0. */
+  /** Names that hold a state. The words of the first start at register 0. */
   states: string[];
   shapes: RuleShape[];
   hashTables?: HashTables;
@@ -127,7 +127,7 @@ interface Exit {
   pass: Label;
   fail: Label;
   end: Label;
-  /** -1 if the function is leftWord condition, which jumps instead of returning leftWord value. */
+  /** -1 if the function is a condition, which jumps instead of returning a value. */
   register: number;
   isBoolean: boolean | undefined;
 }
