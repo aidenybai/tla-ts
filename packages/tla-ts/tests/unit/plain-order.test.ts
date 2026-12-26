@@ -46,6 +46,32 @@ describe("order of plain values", () => {
     }
   });
 
+  it("finds small sets in large ones", () => {
+    const pair: PlainOrder = { kind: "tuple", items: [NUMBER, RANK], isNullable: false };
+    const compare = createComparison(RANKS, pair);
+    const subset = createSetFunctions(RANKS, pair).get("subset");
+    const large = Array.from({ length: 60 }, (_value, index): Plain => [index >> 1, index % 2]);
+    large.sort(compare);
+    const missing: Plain[] = [
+      [-1, 0],
+      [7, 2],
+      [30, 1],
+    ];
+    expect(subset?.run([], large)).toBe(true);
+    for (let first = 0; first < large.length; first++) {
+      for (let second = first + 1; second < large.length; second++) {
+        const found = structuredClone([large[first], large[second]]);
+        expect(subset?.run(found, large)).toBe(true);
+        expect(subset?.run(found, large.toSpliced(second, 1))).toBe(false);
+        expect(subset?.run(found, large.toSpliced(first, 1))).toBe(false);
+      }
+      for (const absent of missing) {
+        const mixed = [large[first], absent].sort(compare);
+        expect(subset?.run(mixed, large)).toBe(false);
+      }
+    }
+  });
+
   it("orders sets by size, and functions by value alone", () => {
     const set: PlainOrder = { kind: "list", item: NUMBER, isLengthFirst: true };
     const map: PlainOrder = { kind: "map", keys: set, values: set, isMixedKeyed: true };

@@ -55,6 +55,7 @@ export type PlainFunctionResult =
   | "flat"
   | "value";
 
+const SEARCHED_RATIO = 6;
 const MAXIMUM_INSERTION_SORT = 32;
 const MAXIMUM_SCANNED_KEYS = 16;
 
@@ -436,7 +437,23 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
     }
     return result;
   };
+  const isSubsetSearched = (left: Plain[], right: Plain[]) => {
+    let low = 0;
+    for (let index = 0; index < left.length; index++) {
+      const item = left[index];
+      let comparison = -1;
+      for (let high = right.length - 1; low <= high && comparison !== 0;) {
+        const middle = (low + high) >>> 1;
+        comparison = compare(right[middle], item);
+        if (comparison <= 0) low = middle + 1;
+        else high = middle - 1;
+      }
+      if (comparison !== 0) return false;
+    }
+    return true;
+  };
   const isSubset = (left: Plain[], right: Plain[]) => {
+    if (left.length * SEARCHED_RATIO < right.length) return isSubsetSearched(left, right);
     let position = 0;
     for (let index = 0; index < left.length; index++) {
       const item = left[index];
