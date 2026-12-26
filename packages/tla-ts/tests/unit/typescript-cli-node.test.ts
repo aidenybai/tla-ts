@@ -1115,6 +1115,52 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
+    describe("runs zlib as the Node that runs the check does", () => {
+      const run = (setup: string, program: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "packed.cjs"),
+          `const zlib = require("zlib");\n${program}\nexports.isPacked = () => packed === "789c4b4c4a0600024d0127";\n`,
+        );
+        return spawnSync(
+          process.execPath,
+          ["--import", `data:text/javascript,${encodeURIComponent(setup)}`, DIST_CLI, "packed.cjs"],
+          { cwd: directory, encoding: "utf8" },
+        );
+      };
+      const setVersion = (version: string) =>
+        `Object.defineProperty(process, "versions", { value: { ...process.versions, node: "${version}" } })`;
+      const deflate = `const packed = zlib.deflateSync("abc").toString("hex");`;
+      const reset = `zlib.createUnzip().reset();\n${deflate}`;
+
+      it.each([
+        ["26.0.0", deflate],
+        ["26.14.0", reset],
+      ])("runs on %s", (version, program) => {
+        const result = run(setVersion(version), program);
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+      });
+
+      it("stops at reset on 26.13.1 and says which release to use", () => {
+        const result = run(setVersion("26.13.1"), reset);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't run Node's zlib reset, which it doesn't model yet (use Node 26.14 or later)",
+        );
+      });
+
+      it("stops by name on a Node built on the system's zlib", () => {
+        const result = run(
+          `Object.defineProperty(process, "config", { value: { variables: { ...process.config.variables, node_shared_zlib: true } } })`,
+          deflate,
+        );
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't run Node's zlib.deflateSync, which it doesn't model yet",
+        );
+      });
+    });
+
     describe("loads the ports of crypto and zlib only for a program that uses them", () => {
       const run = (digest: string) => {
         const directory = copyFixtures("passing");

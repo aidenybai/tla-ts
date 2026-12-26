@@ -62,6 +62,10 @@ export const getZlibText = () => {
   const parts = getNodeParts(ZLIB_PARTS, getHostSystem());
   if (parts === undefined) return "";
   const host = process.getBuiltinModule("node:zlib");
+  const resetStop =
+    Number(process.versions.node.split(".")[1]) < 14
+      ? `Zlib.prototype.reset = () => unmodeled("zlib reset");\n`
+      : "";
   return `${parts.prelude}const {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
   ERR_OUT_OF_RANGE: { HideStackFramesError: ERR_OUT_OF_RANGE },
@@ -72,7 +76,7 @@ const isType = (value, type) => process.getBuiltinModule("tla-ts:object", value,
 const getFrame = () => ReflectGet(process, "nextTick", "tla-ts:frame");
 const queueWork = (run, frame) => ReflectGet(process, "nextTick", "tla-ts:work")(run, frame);
 const OS_CODE = ${GZIP_OS_CODES[process.platform] ?? 3};
-${THROW_NODE_ERROR}${ZLIB_BINDING}const zlibConstants = { __proto__: null };
+${THROW_NODE_ERROR}${ZLIB_BINDING}${resetStop}const zlibConstants = { __proto__: null };
 const constants = { ${Object.entries(host.constants)
     .map((entry) => `${entry[0]}: ${entry[1]}`)
     .join(", ")} };

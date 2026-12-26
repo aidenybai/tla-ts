@@ -64,23 +64,32 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
     firstMinor: 0,
     pattern: /^tla-ts can't run Node's zlib(?:\.\w+)?, which it doesn't model yet$/,
   },
+  {
+    library: undefined,
+    firstMinor: 14,
+    pattern: /^tla-ts can't run Node's zlib reset, which it doesn't model yet$/,
+  },
 ];
 
-const UNPORTED_UTIL =
-  /^tla-ts can't run Node's util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)/;
+const UNPORTED_EXPORT =
+  /^tla-ts can't run Node's (?:util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)|zlib\.\w*(?:[bB]rotli|[zZ]std))/;
 
 const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.pattern.test(text));
 
 export const getStoppedLibrary = (message: string) => {
   const text = isReferenceNode() ? getAssertText(message) : undefined;
   const stop = text === undefined ? undefined : getLibraryStop(text);
-  return stop !== undefined && Number(process.versions.node.split(".")[1]) >= stop.firstMinor
-    ? stop.library
-    : undefined;
+  if (stop === undefined || Number(process.versions.node.split(".")[1]) < stop.firstMinor) {
+    return undefined;
+  }
+  // A Node built on the system's zlib compresses to other bytes than Node's own zlib, which the port follows.
+  return stop.library === "zlib" && process.config.variables.node_shared_zlib !== false
+    ? undefined
+    : stop.library;
 };
 
 const getNeededRelease = (text: string) => {
-  const stop = UNPORTED_UTIL.test(text) ? undefined : getLibraryStop(text);
+  const stop = UNPORTED_EXPORT.test(text) ? undefined : getLibraryStop(text);
   const version = globalThis.process?.versions?.node;
   if (stop === undefined || version === undefined) return undefined;
   const [major, minor] = version.split(".").map(Number);
