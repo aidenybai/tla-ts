@@ -10818,5 +10818,531 @@
     "test": "payment-method-basic-card/payment-request-canmakepayment-method.https.html",
     "subtest": "Must return true when basic-card is amongst unsupported PMIs.",
     "reason": "The test repeats a payment method identifier, which the constructor refuses with a RangeError (https://w3c.github.io/payment-request/#constructor)."
-  }
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: block",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: inline-block",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: flex",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: inline-flex",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: block flow",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: block flow-root",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: inline flow-root",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: block flex",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: inline",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: inline flow",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: contents",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: inline-table",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: list-item",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: inline list-item",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: flow-root list-item",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: inline flow-root list-item",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: block list-item",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: block flow-root list-item",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: ruby",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: block ruby",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: inline ruby",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: ruby-text",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: table",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: table-caption",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: table-cell",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: table-column",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: table-column-group",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: table-footer-group",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: table-header-group",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: table-row",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/display-values.tentative.html",
+    "subtest": "Geolocation element display style validation: table-row-group",
+    "reason": "The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/bounded-sizes.tentative.html",
+    "subtest": "Properties with out-of-bounds values should be corrected",
+    "reason": "The style bounds put padding-top at 1em or more, and min-height has a lower bound only (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/bounded-sizes.tentative.html",
+    "subtest": "Properties with values in bounds should not be modified",
+    "reason": "The style bounds put padding-top at 1em or more, and min-height has a lower bound only (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/bounded-sizes.tentative.html",
+    "subtest": "'Min' properties should not be allowed to go over the maximum allowed values for 'max' properties",
+    "reason": "The style bounds put padding-top at 1em or more, and min-height has a lower bound only (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: block should be valid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: inline-block should be valid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: flex should be valid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: inline-flex should be valid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: block flow should be valid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: block flow-root should be valid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: inline flow-root should be valid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: block flex should be valid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: inline should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: inline flow should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: contents should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: inline-table should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: list-item should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: inline list-item should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: flow-root list-item should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: inline flow-root list-item should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: block list-item should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: block flow-root list-item should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: ruby should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: block ruby should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: inline ruby should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: ruby-text should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: table should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: table-caption should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: table-cell should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: table-column should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: table-column-group should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: table-footer-group should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: table-header-group should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: table-row should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/display-values.tentative.html",
+    "subtest": "Install element display: table-row-group should be invalid",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The first reason that the insertion steps give is recently_attached, and the style bounds turn every other display into inline-block (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/bounded-sizes.tentative.html",
+    "subtest": "Properties with out-of-bounds values should be corrected",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The style bounds put padding-top at 1em or more, and min-height has a lower bound only (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/bounded-sizes.tentative.html",
+    "subtest": "Properties with values in bounds should not be modified",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The style bounds put padding-top at 1em or more, and min-height has a lower bound only (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/bounded-sizes.tentative.html",
+    "subtest": "'Min' properties should not be allowed to go over the maximum allowed values for 'max' properties",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The style bounds put padding-top at 1em or more, and min-height has a lower bound only (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/bounded-css-properties.tentative.html",
+    "subtest": "Properties with values in bounds should not be modified",
+    "reason": "The style bounds list the properties that an author can set, and box-shadow isn't among them (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/invalid-css-properties.tentative.html",
+    "subtest": "None of the listed properties should be applied",
+    "reason": "The style bounds let an author set the padding where the width isn't auto, and most of the properties that the test lists (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/parent-mask.tentative.html",
+    "subtest": "Geolocation element is invalid if it has a parent with a mask.",
+    "reason": "The conditions that deactivate the element don't name masks, and the first reason that its insertion steps give is recently_attached (https://wicg.github.io/PEPC/geolocation-element.html#style-blockers)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/parent-image-mask.tentative.html",
+    "subtest": "Geolocation element is invalid if it has a parent with mask-image.",
+    "reason": "The conditions that deactivate the element don't name masks, and the first reason that its insertion steps give is recently_attached (https://wicg.github.io/PEPC/geolocation-element.html#style-blockers)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/bounded-css-properties.tentative.html",
+    "subtest": "Properties with values in bounds should not be modified",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The style bounds list the properties that an author can set, and box-shadow isn't among them (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/invalid-css-properties.tentative.html",
+    "subtest": "None of the listed properties should be applied",
+    "reason": "The user agent controls the appearance (https://wicg.github.io/install-element/), and keeps the style bounds of the geolocation element. The style bounds let an author set the padding where the width isn't auto, and most of the properties that the test lists (https://wicg.github.io/PEPC/geolocation-element.html#style-style-bounds)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/parent-mask.tentative.html",
+    "subtest": "Install element is invalid if it has a parent with a mask.",
+    "reason": "The conditions that deactivate the element don't name masks, and the first reason that its insertion steps give is recently_attached (https://wicg.github.io/PEPC/geolocation-element.html#style-blockers)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/parent-image-mask.tentative.html",
+    "subtest": "Install element is invalid if it has a parent with mask-image.",
+    "reason": "The conditions that deactivate the element don't name masks, and the first reason that its insertion steps give is recently_attached (https://wicg.github.io/PEPC/geolocation-element.html#style-blockers)."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/granted-selector.html",
+    "subtest": "Geolocation element should not have the granted selector when the       permission is not granted.",
+    "reason": "No draft defines the :granted pseudo-class."
+  },
+  {
+    "test": "html/semantics/permission-element/granted-selector.https.html",
+    "subtest": "Geolocation element should not have the granted selector when the       permission is not granted.",
+    "reason": "No draft defines the :granted pseudo-class."
+  },
+  {
+    "test": "html/semantics/permission-element/geolocation-element/icon-color-defaults-to-text-color.html",
+    "subtest": "Permission element icon's color should be same as the text color unless explicitly changed.",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/bounded-sizes-and-icon-css.html",
+    "subtest": "<geolocation displayhint=\"icon-only\"> enforces [1x, 3x] fit-content width bounds and [1em, 3em] height bounds",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/bounded-sizes-and-icon-css.html",
+    "subtest": "<geolocation displayhint=\"icon-only\"> clamps excessive padding and enforces symmetric padding to keep the icon centered",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/bounded-sizes-and-icon-css.html",
+    "subtest": "<camera displayhint=\"icon-only\"> enforces [1x, 3x] fit-content width bounds and [1em, 3em] height bounds",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/bounded-sizes-and-icon-css.html",
+    "subtest": "<camera displayhint=\"icon-only\"> clamps excessive padding and enforces symmetric padding to keep the icon centered",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/bounded-sizes-and-icon-css.html",
+    "subtest": "<microphone displayhint=\"icon-only\"> enforces [1x, 3x] fit-content width bounds and [1em, 3em] height bounds",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/bounded-sizes-and-icon-css.html",
+    "subtest": "<microphone displayhint=\"icon-only\"> clamps excessive padding and enforces symmetric padding to keep the icon centered",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/displayhint-unsupported-elements.html",
+    "subtest": "<usermedia> ignores displayhint='icon-only' to prevent ambiguous single-icon spoofing",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/displayhint-unsupported-elements.html",
+    "subtest": "<install> ignores displayhint='icon-only'",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/security-validation-gates.html",
+    "subtest": "Icon-only element is invalidated (style_invalid) by font-size too large (attempting to oversize the 1.3em icon)",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/security-validation-gates.html",
+    "subtest": "Icon-only element is invalidated (style_invalid) by invalid display property (display: inline)",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/security-validation-gates.html",
+    "subtest": "Icon-only element is invalidated (style_invalid) by invalid display property (display: contents)",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/security-validation-gates.html",
+    "subtest": "Ancestor CSS mask invalidates icon-only element (preventing partial icon masking attacks)",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/icon-only/security-validation-gates.html",
+    "subtest": "Icon-only element blocks script-initiated focus without user activation",
+    "reason": "The draft defines no displayhint attribute and no icon pseudo-element (https://wicg.github.io/PEPC/geolocation-element.html)."
+  },
+  {
+    "test": "html/semantics/permission-element/install/no-focus.tentative.html",
+    "subtest": "Install element is not focusable by script without user activation",
+    "reason": "A script may focus any focusable element (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus), and the draft of the element adds no rule."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/no-focus.html",
+    "subtest": "UserMedia element is not focusable by script and does not autofocus in dialog without user activation",
+    "reason": "A script may focus any focusable element (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus), and the element shows its fallback content on an http: page (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/no-focus.html",
+    "subtest": "UserMedia element and dialog autofocus are allowed with user activation",
+    "reason": "A script may focus any focusable element (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus), and the element shows its fallback content on an http: page (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/no-children-rendered.html",
+    "subtest": "The usermedia element should have no end tag or contents",
+    "reason": "The element shows its fallback content on an http: page, which isn't a secure context (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/usermedia-cancel-prompt.https.html",
+    "subtest": "Denying PEPC prompt triggers oncancel event and sets NotAllowedError",
+    "reason": "Only a failure that isn't the user's choice sets the error attribute (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/usermedia-iframe.https.html",
+    "subtest": "A usermedia element in an iframe without permissions policy delegation should be blocked",
+    "reason": "The default allowlist of camera and microphone is self, so a frame of the same origin may use them (https://w3c.github.io/mediacapture-main/#permissions-policy-integration)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/usermedia-set-constraints-sanitization.https.html",
+    "subtest": "HTMLUserMediaElement setConstraints sanitization handles video and audio constraint dictionaries correctly",
+    "reason": "The constraint filter removes required constraints, and ideal isn't one (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/usermedia-untrusted-click.https.html",
+    "subtest": "Untrusted click on usermedia element should fail with InvalidStateError",
+    "reason": "The activation behavior returns without transient activation before it looks at whether the event is trusted (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/legacy-mode/legacy-mode.https.html",
+    "subtest": "isTypeSupported existence and behavior",
+    "reason": "The test runs only where a browser enables its legacy mode of the element, and the draft has none (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/legacy-mode/legacy-mode.https.html",
+    "subtest": "Legacy attributes existence and validation",
+    "reason": "The test runs only where a browser enables its legacy mode of the element, and the draft has none (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/legacy-mode/legacy-mode.https.html",
+    "subtest": "Invalid type causes fallback/invalid state in legacy mode",
+    "reason": "The test runs only where a browser enables its legacy mode of the element, and the draft has none (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "html/semantics/permission-element/usermedia/legacy-mode/legacy-mode.https.html",
+    "subtest": "Standard events and stream attribute are not active in legacy mode",
+    "reason": "The test runs only where a browser enables its legacy mode of the element, and the draft has none (https://w3c.github.io/mediacapture-extensions/#media-capture-html-elements)."
+  },
+  {
+    "test": "js-self-profiling/max-buffer-size.window.js",
+    "subtest": "max buffer size is not exceeded",
+    "reason": "A sample that fills the buffer stops the profiler, and stop() of a stopped one rejects with an InvalidStateError (https://wicg.github.io/js-self-profiling/#dom-profiler-stop)."
+  },
+  { "test": undefined, "subtest": "Test with image target with src only", "reason": undefined }
 ]
