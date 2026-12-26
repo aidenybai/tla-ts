@@ -16,6 +16,7 @@ const recordUnit = (unit: GeneratedUnit, path: string) => {
 };
 
 const evaluateUnit = (unit: GeneratedUnit): GeneratedFactory => {
+  if (globalThis.process?.env?.TLA_TS_NO_CODEGEN !== undefined) throw new EvalError("not compiled");
   if (RECORDING !== undefined) recordUnit(unit, RECORDING);
   // eslint-disable-next-line no-new-func
   return new Function(unit.parameters, unit.source);

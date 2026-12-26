@@ -7,6 +7,14 @@ run() {
   local result=$(cd "$dir" && /usr/bin/time -f '%e s %M KB' timeout 200 "$@" 2>&1 | grep -aE 'distinct states found|KB$|rror' | grep -v '^Progress' | tail -2 | tr '\n' ' ')
   echo "RESULT $label $result"
 }
+for mode in on off; do
+  rm -f "$P/ran.jsonl"
+  if [ $mode = off ]; then export TLA_TS_NO_CODEGEN=1; fi
+  for spec in "$B/commit Commit.tla" "$P pair.ts"; do set -- $spec
+    (cd "$1" && TLA_TS_RECORD_UNITS="$P/ran.jsonl" timeout 300 "$NATIVE" -workers 1 "$2" > /dev/null 2>&1; echo "RESULT aa-units codegen=$mode $2 exit $? units $(cat "$P/ran.jsonl" 2>/dev/null | wc -l)")
+  done
+  unset TLA_TS_NO_CODEGEN
+done
 for round in 1 2 3; do
   while read -r name dir args; do
     run "$name node" "$dir" node "$CLI" $args

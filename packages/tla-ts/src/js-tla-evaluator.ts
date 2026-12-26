@@ -1351,7 +1351,7 @@ return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { fo
     );
     return native;
   } catch (error) {
-    if (error instanceof Unsupported) {
+    if (error instanceof Unsupported || error instanceof EvalError) {
       return undefined;
     }
     throw error;
