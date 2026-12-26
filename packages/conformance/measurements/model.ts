@@ -54,6 +54,9 @@ NEXT ${study.action}
 INVARIANT ${study.kind === "performance" ? "CountsMatch WithinBudget" : "ResultMatches"}
 CHECK_DEADLOCK FALSE`;
 
+const STEP_LIMIT = String.raw`\* Limits Z3 by its own steps, so a slow machine doesn't change the result.
+StepLimit == TRUE (*{ by (prover:"smt3"; timeout:"r1") }*)`;
+
 export const getStudyModel = (study: MeasuredStudy): string => {
   if (study.samples.length !== INPUTS[study.kind].length)
     throw new TlaConfigError(`Incomplete measurements for ${study.slug}`);
@@ -69,9 +72,11 @@ Original == <<${study.samples.map((sample) => sample[0]).join(", ")}>>
 Proposed == <<${study.samples.map((sample) => sample[1]).join(", ")}>>
 Expected(n) == ${study.expected}
 
+${STEP_LIMIT}
+
 THEOREM Correct ==
     \A n \in 1..${study.samples.length} : Proposed[n] = Expected(n)
-    BY DEF Proposed, Expected
+    BY StepLimit DEF Proposed, Expected
 
 Init ==
     /\ input = 0
@@ -104,9 +109,11 @@ VARIABLES size, item, original, proposed
 Original(n) == ${study.original}
 Proposed(n) == ${study.proposed}
 
+${STEP_LIMIT}
+
 THEOREM LessWork ==
     \A n \in Nat : n >= ${study.minimum} => Proposed(n) < Original(n)
-    BY DEF Original, Proposed
+    BY StepLimit DEF Original, Proposed
 
 \* Each row gives the input size, original count and proposed count.
 Readings == {
