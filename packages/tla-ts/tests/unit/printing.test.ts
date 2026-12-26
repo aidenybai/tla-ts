@@ -4,11 +4,12 @@ import { check, formatValue } from "../../src";
 import { prettyPrint } from "../../src/pretty-print";
 import type { TlcVersion } from "../../src/tlc/version";
 
-const checkPrinting = async (body: string, config = "") => {
+const checkPrinting = async (body: string, config = "", coverage?: number) => {
   const printed: string[] = [];
   const result = await check({
     source: `---- MODULE M ----\nEXTENDS Integers, TLC\n${body}\n====`,
     config,
+    coverage,
     onPrint: (text) => printed.push(text),
   });
   return { result, printed };
@@ -1092,6 +1093,29 @@ describe("printing matches TLC", () => {
         `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) W == {r} \\X {1, 2} IN PrintT(${expression}) /\\ PrintT(ToString(W))`,
       );
       expect(output.printed[1]).toBe(`"{<<${record}, 1>>, <<${record}, 2>>}"`);
+    },
+  );
+
+  it.each([
+    ["{r} \\X {1, 2}", "{x \\in W : TRUE}"],
+    ["{r} \\X {1, 2}", "W \\ {}"],
+    ["{r} \\X {1, 2}", "{x \\in W \\ {} : TRUE}"],
+    ["[g : {r}, h : {1, 2}]", "{x \\in W : TRUE}"],
+    ["[{r} -> {1, 2}]", "{x \\in W : TRUE}"],
+  ])(
+    "keeps the records in W == %s in written order in %s once Cardinality(W) has sorted W's parts, as TLC's toSetEnum does",
+    async (set, expression) => {
+      const values = `LET r == Pair(2, 1) W == ${set} IN`;
+      const body = [
+        "Card == INSTANCE FiniteSets",
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        `ASSUME ${values} PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
+        `ASSUME ${values} Card!Cardinality(W) = 2 /\\ PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
+      ].join("\n");
+      for (const coverage of [undefined, 1]) {
+        const printed = (await checkPrinting(body, "", coverage)).printed;
+        expect([printed[1], printed[3]]).toEqual(['"[b |-> 2, a |-> 1]"', '"[a |-> 1, b |-> 2]"']);
+      }
     },
   );
 

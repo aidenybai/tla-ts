@@ -1,5 +1,22 @@
 # tla-ts
 
+## 0.0.28
+
+### Patch Changes
+
+- fe01e36: Shows a time from `Date.now()` or `performance.now()` in a trace as the times it can be, such as "a time from Date.now() of 101 or more". A state with two times names each by its read, such as "Date.now() read 2". Before, the trace printed the whole heap instead of the variables.
+- ac54e8e: Checking a class with many starting objects is faster. A model with about 2,600 of them takes about a quarter of the time.
+- a652bf0: Accepts a filter over a large `SUBSET`, such as `{s \in SUBSET (1..40) : TRUE}`, with `-coverage` where TLC does. The check reported an overflow before.
+- 16cf035: List the domain of a function over a product faster by checking once whether it is sorted.
+- 646de44: Stops at `maxHeapObjects` where `eval` runs a loop itself, and runs that loop faster.
+- 475a2b6: Prints a record in TLC's field order after `Cardinality(S)` and a filter or `\` read the same set `S`.
+- 083828e: Never takes a time from `Date.now()` to equal a fraction of a millisecond, such as in `Date.now() === 0.5`.
+- 69afdc0: Reports the error that TLC reports when it can't sort the keys of a function such as `[e \in ({{2, "s"}} \X {1, 2}) |-> 1]`. The check passed before. A record that two of the keys share now prints its fields in TLC's order too.
+- b57cee1: Runs Node's hashes, HMACs, secret keys and `timingSafeEqual` from `crypto`, so `jsonwebtoken` can sign and verify with HS256, HS384 and HS512. The digests are MD5, SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512. Other digests, ciphers, signatures and PEM keys still stop. This needs Node 26.11.0 or a later release of Node 26. On another Node, `crypto` stops as before.
+- df5e9e5: A slow check of a file with several classes prints each of its notes once. It used to repeat them each time it left out one more class and started again.
+- f114118: `-checkTypes` now checks what a returned promise settles to in functions that aren't `async`. Such a function could promise a `number` and settle to a string, and the check passed. A run without the flag names these functions in its note.
+- c4f6790: Evaluates a function's body before it sorts a domain such as `S \X ([{1} -> {1}] \X T)`, so an error in the body is reported as in TLC.
+
 ## 0.0.27
 
 ### Patch Changes

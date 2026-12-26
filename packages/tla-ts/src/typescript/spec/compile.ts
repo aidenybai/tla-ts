@@ -52,12 +52,13 @@ import {
   getGlobalNames,
   getLibrarySource,
   getNodeExports,
+  getNodeProcess,
   type NodeExport,
   type NodeModuleId,
   type NodeSourceId,
   STREAM_SOURCE_IDS,
 } from "./node-library";
-import { type HostRealm, isBuiltinModule } from "./realm";
+import { type HostRealm, isBuiltinModule, isReferenceNode } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
@@ -4422,6 +4423,7 @@ const getBufferFacade = (system: ProgramSystem) => {
   const requires = (text: string) =>
     [...text.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
   if (
+    !isReferenceNode() ||
     source === undefined ||
     internalSource === undefined ||
     normalize.some((part) => part === undefined) ||
@@ -4481,7 +4483,8 @@ const isPlainBufferClass = () => {
 const isTyped = (buf) => TypedArrayPrototypeGetSymbolToStringTag(buf) !== undefined;
 const isOutside = (buf, first, last) => !(first >= 0 && last < TypedArrayPrototypeGetLength(buf) && first % 1 === 0);
 ${LIB_VIEW_GET}const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
-${normalize.join("")}${BUFFER_BINDING}
+${normalize.join("")}const NODE_MINOR = ${getNodeProcess().versions.node?.split(".")[1]};
+${BUFFER_BINDING}
 binding.createUnsafeArrayBuffer = (size) => process.getBuiltinModule("tla-ts:unsafe", size);
 binding.arrayBufferAlignedOffset = (buffer, alignment) => process.getBuiltinModule("tla-ts:align", buffer, alignment);
 binding.setDetachKey = () => {};
@@ -4680,6 +4683,10 @@ const bindings = {
   string_decoder: { encodings: [] },
   config: { hasIntl: true },
   icu: { getStringWidth: () => unmodeled("util.inspect of a long array with text outside ASCII") },
+  uv: {
+    getErrorMap: () => unmodeled("util.getSystemErrorMap"),
+    getErrorMessage: () => unmodeled("util.getSystemErrorMessage"),
+  },
 };
 const internalBinding = (name) => bindings[name];
 const utilProcess = {
