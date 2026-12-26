@@ -491,6 +491,18 @@ const RELATIONAL_OPERATORS = new Map([
 
 const SCHEDULER_PATH = /\/node_modules\/scheduler\/(?!.*\/node_modules\/)/;
 
+const CLOCK_READ = /\b(?:Date|performance)\.now\b|\bnew Date\b/;
+
+const TIMELESS_KINDS = new Set([
+  SK.StringLiteral,
+  SK.NoSubstitutionTemplateLiteral,
+  SK.TemplateExpression,
+  SK.BigIntLiteral,
+  SK.TrueKeyword,
+  SK.FalseKeyword,
+  SK.NullKeyword,
+]);
+
 const EQUALITY_OPERATORS = new Map([
   [SK.EqualsEqualsEqualsToken, "==="],
   [SK.ExclamationEqualsEqualsToken, "!=="],
@@ -2426,6 +2438,7 @@ export const specialize = (
   const definitions: CodeNode[] = [];
   const definitionFiles: number[] = [];
   let currentFile = 0;
+  let isClockFile = false;
   let currentSourceFile: ts.SourceFile | undefined;
   let currentSourceFileNumber = 0;
   let currentFilePositions: FileNodePositions | undefined;
@@ -2442,6 +2455,7 @@ export const specialize = (
       currentCommonJsWrapperOffset = 0;
       return;
     }
+    isClockFile = CLOCK_READ.test(sourceFile.text);
     const fileNumber = fileNumbers.get(sourceFile) ?? 0;
     currentSourceFileNumber = fileNumber;
     currentFilePositions = filePositions.get(sourceFile);
@@ -6716,11 +6730,15 @@ export const specialize = (
       if (!isCaseClause(clause)) continue;
       const selector = value(clause.expression, scope);
       const rest = define("CaseSearch", ["s", "ctx", "input"], search);
+      const selected = selector("s", "ctx");
+      const isTimed = isClockFile && !TIMELESS_KINDS.has(clause.expression.kind);
       search = checked(
         "r",
-        selector("s", "ctx"),
+        isTimed ? apply("EqualityRightThen", ["input", string("==="), selected]) : selected,
         ifThen(
-          apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
+          isTimed
+            ? apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")])
+            : apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
           apply(runs[index], ["r.s", "ctx", "Undefined"]),
           apply(rest, ["r.s", "ctx", "input"]),
         ),

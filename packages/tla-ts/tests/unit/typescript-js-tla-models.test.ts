@@ -3480,6 +3480,41 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("takes each way where a step looks up a time from the host's clock", () => {
+    const EQUALS = 'last = at === 0 || at === 1000 ? "known" : "other";';
+    const getSource = (step: string, invariant: string) =>
+      `let at = 1;\nlet last = "none";\nexport const visit = () => {\n  at = Date.now();\n  ${step}\n};\nexport const isRight = () => last !== "${invariant}";\n`;
+
+    it.each([
+      [
+        "a switch",
+        'switch (at) {\n    case 0:\n    case 1000:\n      last = "known";\n      break;\n    default:\n      last = "other";\n  }',
+      ],
+      ["includes", 'last = [0, 1000].includes(at) ? "known" : "other";'],
+      ["indexOf", 'last = [0, 1000].indexOf(at) === -1 ? "other" : "known";'],
+      ["Object.is", 'last = Object.is(at, 0) || Object.is(at, 1000) ? "known" : "other";'],
+      ["a Map", 'last = new Map([[0, "known"], [1000, "known"]]).get(at) ?? "other";'],
+      ["a Set", 'last = new Set([0, 1000]).has(at) ? "known" : "other";'],
+    ])("as === does (%s)", async (_form, step) => {
+      const expected = await checkModel(getSource(EQUALS, "never"));
+      expect(expected.distinct).toBe(6);
+      expectCounts(await checkModel(getSource(step, "never"))).toEqual(getCounts(expected));
+      for (const outcome of ["known", "other"]) {
+        expectCounts(await checkModel(getSource(step, outcome))).toEqual(
+          getCounts(await checkModel(getSource(EQUALS, outcome))),
+        );
+      }
+    });
+
+    it("keeps two times in a Set where they differ", async () => {
+      const getSeen = (relation: string) =>
+        `const seen = new Set<number>();\nexport const add = () => {\n  if (seen.size < 2) seen.add(Date.now());\n};\nexport const isSmall = () => seen.size ${relation} 2;\n`;
+      const right = await checkModel(getSeen("<="));
+      expect([right.message, right.distinct]).toEqual([undefined, 4]);
+      expect((await checkModel(getSeen("<"))).status).toBe("invariant-violation");
+    });
+  });
+
   describe("runs the step after a job outside the job, as Node does", () => {
     const getSource = (operator: string) =>
       `let count = 0;\nexport const once = () => {\n  if (count === 0) Promise.resolve().then(() => {\n    count = 1;\n  });\n};\nexport const twice = () => {\n  if (count === 0) {\n    Promise.resolve();\n    Promise.resolve().then(() => {\n      count = 1;\n    });\n  }\n};\nexport const isSmall = () => count ${operator} 1;\n`;

@@ -385,10 +385,11 @@ CaseSearch(s, ctx, switch, clauses, v) ==
   ELSE IF ~switch.inB THEN CaseSearch(s, ctx, [switch EXCEPT !.inB = TRUE], List(switch.block.CaseClauses_b), v)
   ELSE CaseRun(s, ctx, <<switch.block.DefaultClause>> \o List(switch.block.CaseClauses_b), v)
 CaseSelectorThen(ctx, switch, clauses, v, r) ==
-  IF IsAbrupt(r) THEN r
-  ELSE IF ~IsStrictlyEqual(switch.input, Val(r)) THEN CaseSearch(r.s, ctx, switch, Tail(clauses), v)
-  ELSE IF switch.inB \/ ~Has(switch.block.DefaultClause) THEN CaseRun(r.s, ctx, clauses, v)
-  ELSE CaseRun(r.s, ctx, clauses \o <<switch.block.DefaultClause>> \o List(switch.block.CaseClauses_b), v)
+  LET e == EqualityRightThen(switch.input, "===", r) IN
+  IF IsAbrupt(e) THEN e
+  ELSE IF Val(e) = False THEN CaseSearch(e.s, ctx, switch, Tail(clauses), v)
+  ELSE IF switch.inB \/ ~Has(switch.block.DefaultClause) THEN CaseRun(e.s, ctx, clauses, v)
+  ELSE CaseRun(e.s, ctx, clauses \o <<switch.block.DefaultClause>> \o List(switch.block.CaseClauses_b), v)
 CaseRun(s, ctx, clauses, v) ==
   IF clauses = <<>> THEN Ok(s, v)
   ELSE CaseClauseThen(ctx, Tail(clauses), v, EvaluateStatementList(s, ctx, Head(clauses).StatementList))

@@ -148,6 +148,7 @@ ClockNumberOf(v) ==
     [] "host" \in DOMAIN v -> RandomReadStop(<<v>>)
     [] v.type = "bigint" -> ClockStop
     [] OTHER -> PrimitiveToNumber(v)
+ClockIsNegZero(v) == v.type = "number" /\ "host" \notin DOMAIN v /\ v.value = NegZero
 ClockIsNaN(v) == ~IsClock(v) /\ "host" \notin DOMAIN v /\ v.type # "bigint" /\ NumIsNaN(PrimitiveToNumber(v).value)
 ClockOutcomes(t, u, v, c, m) ==
   {o \in ClockOrders :
@@ -259,6 +260,12 @@ ClockLessResult(s, x, y) ==
 ClockStrictResult(s, x, op, y) ==
   IF x.type # y.type THEN Ok(s, Bool(op = "!=="))
   ELSE ClockResult(ClockCompare(s, x, y, [o \in ClockOrders |-> (o = "eq") = (op = "===")], op = "!=="))
+ClockSameResult(s, x, y) == IF ClockIsNegZero(x) \/ ClockIsNegZero(y) THEN Ok(s, False) ELSE ClockStrictResult(s, x, "===", y)
+ClockKeyIndex(s, list, v, i) ==
+  IF i > Len(list) THEN Ok(s, 0)
+  ELSE IF list[i] = Empty THEN ClockKeyIndex(s, list, v, i + 1)
+  ELSE LET r == IF ClockIn(<<list[i], v>>) THEN ClockStrictResult(s, list[i], "===", v) ELSE Ok(s, Bool(SameValueZero(list[i], v)))
+       IN IF IsAbrupt(r) THEN r ELSE IF Val(r) = True THEN Ok(r.s, i) ELSE ClockKeyIndex(r.s, list, v, i + 1)
 ClockLooseEqual(s, x, y) ==
   LET other == IF IsClock(x) THEN y ELSE x IN
   CASE IsObject(other) ->
@@ -290,7 +297,7 @@ ClockArith(s, x, op, y) ==
       delta == IF op = "+" THEN ClockCombine(<<ta.p, tb.p>>, <<ta.n, tb.n>>, BigIntAdd(ta.c, tb.c))
                ELSE ClockCombine(<<ta.p, tb.n>>, <<ta.n, tb.p>>, BigIntSub(ta.c, tb.c))
   IN CASE x.type = "bigint" \/ y.type = "bigint" -> ThrowTypeError(s)
-       [] op \notin {"+", "-"} -> ClockStop
+       [] op \notin {"+", "-"} \/ (op = "-" /\ ClockIsNegZero(a)) -> ClockStop
        [] ClockIsNaN(a) \/ ClockIsNaN(b) -> Ok(s, Num(NaN))
        [] ~IsClock(a) /\ a.value \in {PosInf, NegInf} -> Ok(s, a)
        [] ~IsClock(b) /\ b.value \in {PosInf, NegInf} -> Ok(s, IF op = "+" THEN b ELSE Num(NumNeg(b.value)))
@@ -453,6 +460,49 @@ const PATCHES: DefinitionPatch[] = [
     name: "DateBuiltin",
     from: '[] m \\in {"getTime", "valueOf"} -> ThisTimeValue(s, this)',
     to: '[] m \\in {"getTime", "valueOf"} -> ClockThisTime(s, this)',
+  },
+  {
+    name: "IncludesFrom",
+    from: "  ELSE IF SameValueZero(target, Val(v)) THEN Ok(v.s, True)\n  ELSE IncludesFrom(v.s,",
+    to: `  ELSE LET same == IF ClockIn(<<target, Val(v)>>) THEN ClockStrictResult(v.s, target, "===", Val(v)) ELSE Ok(v.s, Bool(SameValueZero(target, Val(v)))) IN
+  IF IsAbrupt(same) \\/ Val(same) = True THEN same
+  ELSE IncludesFrom(same.s,`,
+  },
+  {
+    name: "ArrayVisitStep",
+    from: '[] m = "indexOf" -> Ok(s,',
+    to: `[] m = "indexOf" /\\ ClockIn(<<st.target, value>>) ->
+         LET same == ClockStrictResult(s, st.target, "===", value) IN
+         IF IsAbrupt(same) THEN same ELSE Ok(same.s, [stop |-> Val(same) = True, st |-> [st EXCEPT !.found = Num(k)]])
+    [] m = "indexOf" -> Ok(s,`,
+  },
+  {
+    name: "ObjectBuiltin",
+    from: '[] m = "is" ->',
+    to: '[] m = "is" /\\ ClockIn(<<a1, a2>>) -> ClockSameResult(s, a1, a2)\n    [] m = "is" ->',
+  },
+  {
+    name: "CanonicalizeKeyedCollectionKey",
+    from: "CanonicalizeKeyedCollectionKey(key) ==\n",
+    to: "CanonicalizeKeyedCollectionKey(key) ==\n  IF ClockIn(<<key>>) THEN key ELSE\n",
+  },
+  {
+    name: "MapBuiltin",
+    from: "LET entries == MapData(s, this) IN MapKeyed",
+    to: `LET entries == MapData(s, this) IN
+         IF m \\in {"delete", "get", "has", "set", "getOrInsert"} /\\ ClockIn(<<key>> \\o MapKeys(entries))
+         THEN LET found == ClockKeyIndex(s, MapKeys(entries), key, 1) IN
+              IF IsAbrupt(found) THEN found ELSE MapKeyed(found.s, m, this, args, entries, Val(found))
+         ELSE MapKeyed`,
+  },
+  {
+    name: "SetBuiltin",
+    from: "LET list == SetData(s, this) IN SetKeyed",
+    to: `LET list == SetData(s, this) IN
+         IF m \\in {"add", "delete", "has"} /\\ ClockIn(<<value>> \\o list)
+         THEN LET found == ClockKeyIndex(s, list, value, 1) IN
+              IF IsAbrupt(found) THEN found ELSE SetKeyed(found.s, m, this, args, list, Val(found))
+         ELSE SetKeyed`,
   },
 ];
 
