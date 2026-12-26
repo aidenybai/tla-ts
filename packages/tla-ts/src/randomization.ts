@@ -14,6 +14,7 @@ import { getTlcFingerprint } from "./tlc/fingerprint";
 import { getEnumeratedFactors, getRandomSubset, type JavaRandom } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import {
+  addCost,
   type ChargeTable,
   createEnumeratedSet,
   createSet,
@@ -181,7 +182,7 @@ export const drawRandomSubset = (
   if (charges && node !== undefined) {
     // TLC's SetOfFcnsOrRcdsValue#getRandomSubset charges every draw, also one that repeats an element.
     if (elements.length > 0 && typeof set === "object" && isCartesianProduct(set) && !factors) {
-      charges.secondary[node] += count;
+      addCost(charges.costs, node, count);
     }
     charges.values.set(subset, node);
   }

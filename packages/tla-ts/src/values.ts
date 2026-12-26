@@ -169,8 +169,13 @@ export interface LazyFunctionSource {
   body: string;
 }
 
-export interface ValueCostModel {
+interface CostTable {
   secondary: number[];
+  counted: number;
+}
+
+export interface ValueCostModel {
+  costs: CostTable;
   node: number;
 }
 
@@ -3027,7 +3032,7 @@ export const toFunctionRecord = (value: FunctionValue | LazyFunctionValue) => {
     value.functionClass !== undefined
   ) {
     stopFirstAttempt();
-    value.costModel.secondary[value.costModel.node] += value.range.length;
+    addCost(value.costModel.costs, value.costModel.node, value.range.length);
   }
   // TLC's RecordValue#toFcnRcd normalizes the record in place.
   if (value.kind === "Function" && value.functionClass === "record") value.writtenKeys = undefined;
@@ -3046,7 +3051,7 @@ const chargeConversionFromFunction = (value: FunctionValue | LazyFunctionValue) 
   const costModel = getConvertedCostModel(value);
   if (costModel === undefined) return;
   stopFirstAttempt();
-  costModel.secondary[costModel.node] += value.range.length;
+  addCost(costModel.costs, costModel.node, value.range.length);
 };
 
 export const getTupleCostModel = (value: Value | undefined) => {
@@ -6360,7 +6365,7 @@ const somePulledElement = (stream: ElementStream, visit: (element: Value) => boo
 
 export interface ChargeTable {
   values: WeakMap<object, number>;
-  secondary: number[];
+  costs: CostTable;
   costModels: ValueCostModel[];
   isMember: typeof isElementOf;
   convertCharged: (
@@ -6373,6 +6378,11 @@ export interface ChargeTable {
   isFinite: (set: Value) => boolean;
   hasHashedSet: boolean;
 }
+
+export const addCost = (costs: CostTable, node: number, cost: number) => {
+  costs.secondary[node] += cost;
+  costs.counted += cost;
+};
 
 interface PlainStream {
   kind: "Plain";
@@ -6804,13 +6814,13 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
     case "Plain":
       return getNextElement(stream.part);
     case "ChargedLeaf":
-      charges.secondary[stream.node]++;
+      addCost(charges.costs, stream.node, 1);
       return getNextElement(stream.part);
     case "ChargedProduct": {
       if (stream.isDone) return undefined;
       const elements = [...stream.current];
       if (stream.node !== undefined) {
-        charges.secondary[stream.node] += Math.max(stream.parts.length, 1);
+        addCost(charges.costs, stream.node, Math.max(stream.parts.length, 1));
       }
       stream.isDone = stream.parts.length === 0;
       for (let index = stream.parts.length - 1; index >= 0 && !stream.isDone; index--) {
@@ -6833,7 +6843,7 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
       );
     }
     case "ChargedUnion":
-      if (stream.node !== undefined) charges.secondary[stream.node]++;
+      if (stream.node !== undefined) addCost(charges.costs, stream.node, 1);
       return (
         getNextChargedElement(charges, stream.left) ?? getNextChargedElement(charges, stream.right)
       );
@@ -6864,7 +6874,7 @@ const getNextFilteredElement = (charges: ChargeTable, stream: ChargedFilterStrea
     element !== undefined;
     element = getNextChargedElement(charges, stream.base)
   ) {
-    charges.secondary[stream.node]++;
+    addCost(charges.costs, stream.node, 1);
     if (stream.set.test(element, false)) return element;
   }
   return undefined;
@@ -6884,7 +6894,7 @@ const getNextUnionedElement = (
     }
     if (stream.part !== undefined) frames++;
   }
-  if (stream.node !== undefined) charges.secondary[stream.node] += frames;
+  if (stream.node !== undefined) addCost(charges.costs, stream.node, frames);
   return element;
 };
 
@@ -6920,7 +6930,7 @@ const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKep
     base: openChargedPart(charges, value.base),
   });
   sets?.pop();
-  charges.secondary[node] += elements.length;
+  addCost(charges.costs, node, elements.length);
   const set = createSortedSet(toFiniteSet(createEnumeratedSet(elements)).elements);
   if (isKept) value.enumerated = set;
   return set.elements;
@@ -7035,7 +7045,7 @@ export const drainChargedSet = (
   const stream = openChargedPart(charges, drained);
   sets?.pop();
   const elements = drainChargedStream(charges, stream);
-  if (node !== undefined) charges.secondary[node] += elements.length;
+  if (node !== undefined) addCost(charges.costs, node, elements.length);
   if (isCached) normalizeElements(elements);
   const sorted =
     isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
@@ -7827,7 +7837,7 @@ const getAppliedSequenceElements = (value: LazyFunctionValue) => {
     elements.push(applyFunctionWith(value, keys[index], undefined, isMember, undefined));
   }
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
-    value.costModel.charges.secondary[value.costModel.node] += keys.length;
+    addCost(value.costModel.charges.costs, value.costModel.node, keys.length);
   }
   return elements;
 };
@@ -7883,7 +7893,7 @@ export const getSequenceElements = (value: Value): Value[] | undefined => {
   const functionValue = toFiniteFunction(value);
   if (!isSortedSequenceDomain(functionValue.domain)) return undefined;
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
-    value.costModel.charges.secondary[value.costModel.node] += functionValue.range.length;
+    addCost(value.costModel.charges.costs, value.costModel.node, functionValue.range.length);
   }
   return functionValue.range;
 };
@@ -8521,7 +8531,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (!drained) {
       model?.chargeConstruction(model.charges, model.node, domains ?? [source], domain.length);
     } else if (model && model.node >= 0) {
-      model.charges.secondary[model.node] += domain.length;
+      addCost(model.charges.costs, model.node, domain.length);
     }
     setCostModel(value.enumerated, model?.charges.costModels[model.node]);
     return value.enumerated;
