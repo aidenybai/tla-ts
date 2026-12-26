@@ -206,4 +206,15 @@ TLA-ts also compares what a function returns with its declared return type. A mi
 "stale returns undefined, outside its declared return type string"
 ```
 
+A run without `-checkTypes` makes this comparison only for a function that uses no state and isn't a class method. A note names the others:
+
+```text
+tla-ts checks the declared return type of these functions only with -checkTypes: add, Store.read
+```
+
+The note leaves out:
+
+- a function that returns `void` or `Promise<void>`, though it can still return a wrong value through `any`. `-checkTypes` checks it.
+- a function that isn't `async` but returns a promise. `-checkTypes` prints a note of its own that names it, since it doesn't check the value that the promise settles to.
+
 Next, read [Limits](/docs/limits) to see what the bounds mean for a passing run.
