@@ -4,7 +4,7 @@ import { check, formatValue } from "../../src";
 import { prettyPrint } from "../../src/pretty-print";
 import type { TlcVersion } from "../../src/tlc/version";
 
-const checkPrinting = async (body: string, config = "", coverage = 0) => {
+const checkPrinting = async (body: string, config = "", coverage?: number) => {
   const printed: string[] = [];
   const result = await check({
     source: `---- MODULE M ----\nEXTENDS Integers, TLC\n${body}\n====`,
@@ -1112,7 +1112,7 @@ describe("printing matches TLC", () => {
         `ASSUME ${values} PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
         `ASSUME ${values} Card!Cardinality(W) = 2 /\\ PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
       ].join("\n");
-      for (const coverage of [0, 1]) {
+      for (const coverage of [undefined, 1]) {
         const printed = (await checkPrinting(body, "", coverage)).printed;
         expect([printed[1], printed[3]]).toEqual(['"[b |-> 2, a |-> 1]"', '"[a |-> 1, b |-> 2]"']);
       }
