@@ -3373,7 +3373,14 @@ const compareSharedPrefix = (left: Value[], right: Value[]) => {
       compareSharedParts(part, right[index]);
       return;
     }
-    if (typeof part === "object") compareWithItself(part, false);
+    if (
+      typeof part !== "object" ||
+      ((part.kind === "Function" || part.kind === "Set") &&
+        (part.flags & VALUE_SELF_COMPARED) !== 0)
+    ) {
+      continue;
+    }
+    compareWithItself(part, false);
   }
 };
 
@@ -3384,8 +3391,7 @@ const createDrawnFunction = (keys: Value[], range: Value[]) => {
   return createSortedFunction(keys, range);
 };
 
-const sortDrawnFunction = (keys: Value[], range: Value[]) =>
-  sortLikeFcnRcdValue([...keys], range);
+const sortDrawnFunction = (keys: Value[], range: Value[]) => sortLikeFcnRcdValue([...keys], range);
 
 // TLC's FcnLambdaValue#toFcnRcd sorts the keys even when they are drawn in order, which compares each part that two keys share with itself.
 export const createConstructedFunction = (domain: Value, keys: Value[], range: Value[]) => {
@@ -5381,12 +5387,14 @@ const findSortedPart = (value: Value, isAnyLazy: boolean, isUnsortedFound: boole
     switch (inner.kind) {
       case "Set":
         if (isUnsortedFound && inner.elements.length > 1 && !isNormalizedSet(inner)) return true;
+        if (isAnyLazy && (inner.flags & VALUE_SELF_COMPARED) !== 0) break;
         for (let index = 0; index < inner.elements.length; index++) {
           pending.push(inner.elements[index]);
         }
         break;
       case "Function":
         if (isUnsortedFound && inner.writtenKeys !== undefined) return true;
+        if (isAnyLazy && (inner.flags & VALUE_SELF_COMPARED) !== 0) break;
         for (let index = 0; index < inner.domain.length; index++) {
           pending.push(inner.domain[index], inner.range[index]);
         }
