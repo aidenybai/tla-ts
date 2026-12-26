@@ -9201,6 +9201,17 @@ export const small = () => count < 2;
         holder: "[...byId.values()]",
         argument: "[...byId.keys()][0]",
       },
+      {
+        shape: "a Map that it gets a value from",
+        step: "(item: Item) => { if (costs.get(item) !== undefined) item.count = 1; }",
+        holder: "[...costs.keys()]",
+      },
+      {
+        shape: "a Map that it gets an object from",
+        step: "(id: string) => { const item = byId.get(id); if (item !== undefined) item.count = 1; }",
+        holder: "[...byId.values()]",
+        argument: "[...byId.keys()][0]",
+      },
     ])("agrees with Node on $shape", async (example) => {
       const isBelow = (limit: number) =>
         `${example.holder}.every((entry) => entry.count < ${limit})`;
