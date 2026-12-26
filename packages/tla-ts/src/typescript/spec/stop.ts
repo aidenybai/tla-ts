@@ -1,5 +1,8 @@
 import { CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
-import { isReferenceNode } from "./realm";
+import type { CheckResult } from "../../check";
+import type { LearnedLibrary } from "../system";
+import { isReferenceNode, REFERENCE_NODE } from "./realm";
+import { createRecord } from "../../values";
 
 export const TLA_ESCAPES = new Map([
   ['"', '\\"'],
@@ -26,11 +29,91 @@ export const UNNAMED_STOP = "tla-ts can't call a function that its script names 
 
 export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
 
-export const isUtilStop = (message: string) =>
-  isReferenceNode() &&
-  /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/.test(
-    getAssertText(message) ?? "",
-  );
+interface LibraryStop {
+  library: LearnedLibrary | undefined;
+  firstMinor: number;
+  pattern: RegExp;
+}
+
+const LIBRARY_STOPS: readonly LibraryStop[] = [
+  {
+    library: undefined,
+    firstMinor: 1,
+    pattern: /^tla-ts can't run Node's (?:buffer|Buffer search), which it doesn't model yet$/,
+  },
+  {
+    library: "util",
+    firstMinor: 0,
+    pattern:
+      /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/,
+  },
+  {
+    library: "stream",
+    firstMinor: 0,
+    pattern:
+      /^tla-ts can't run Node's stream(?:\/promises)?(?:\.\w+)?, which it doesn't model yet$/,
+  },
+  {
+    library: "crypto",
+    firstMinor: 11,
+    pattern:
+      /^tla-ts can't run Node's crypto(?:\.(?:createHash|createHmac|createPrivateKey|createPublicKey|createSecretKey|getHashes|hash|timingSafeEqual|constants|Hash|Hmac|KeyObject))?, which it doesn't model yet$/,
+  },
+];
+
+const UNPORTED_UTIL =
+  /^tla-ts can't run Node's util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)/;
+
+const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.pattern.test(text));
+
+export const getStoppedLibrary = (message: string) => {
+  const text = isReferenceNode() ? getAssertText(message) : undefined;
+  const stop = text === undefined ? undefined : getLibraryStop(text);
+  return stop !== undefined && Number(process.versions.node.split(".")[1]) >= stop.firstMinor
+    ? stop.library
+    : undefined;
+};
+
+const getNeededRelease = (text: string) => {
+  const stop = UNPORTED_UTIL.test(text) ? undefined : getLibraryStop(text);
+  const version = globalThis.process?.versions?.node;
+  if (stop === undefined || version === undefined) return undefined;
+  const [major, minor] = version.split(".").map(Number);
+  const isOlder = major < Number(REFERENCE_NODE) || (isReferenceNode() && minor < stop.firstMinor);
+  if (!isOlder) return undefined;
+  return stop.firstMinor === 0 ? REFERENCE_NODE : `${REFERENCE_NODE}.${stop.firstMinor}`;
+};
+
+export const nameNeededRelease = (
+  result: CheckResult,
+  stopMessage: string,
+): CheckResult | undefined => {
+  const text = getAssertText(stopMessage);
+  const release = text === undefined ? undefined : getNeededRelease(text);
+  if (text === undefined || release === undefined) return undefined;
+  const addRelease = (message: string) =>
+    message.replace(text, `${text} (use Node ${release} or later)`);
+  const failure = result.failure;
+  const violation = result.violation;
+  return {
+    ...result,
+    failure: failure && {
+      ...failure,
+      message: addRelease(failure.message),
+      toolMessage: addRelease(failure.toolMessage),
+    },
+    violation:
+      violation?.message === undefined
+        ? violation
+        : { ...violation, message: addRelease(violation.message) },
+  };
+};
+
+export const getLibraryKey = async (library: LearnedLibrary) =>
+  createRecord([
+    ["goal", library],
+    ["text", library === "crypto" ? (await import("./crypto")).getCryptoText() : ""],
+  ]);
 
 export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);

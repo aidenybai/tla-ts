@@ -17,6 +17,7 @@ import {
   setRecordFields,
   stringToUnits,
   TextUnits,
+  toFiniteFunction,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
@@ -2267,9 +2268,13 @@ export class NativeHeap {
   }
 
   private syncIntrinsics() {
-    const realm = this.getField(FIELDS.realm);
-    if (realm !== this.intrinsicRealm) {
-      this.intrinsicRealm = realm;
+    const field = this.getField(FIELDS.realm);
+    if (field !== this.intrinsicRealm) {
+      this.intrinsicRealm = field;
+      const realm =
+        typeof field === "object" && field.kind === "LazyFunction" && !field.isApplicationObserved
+          ? toFiniteFunction(field)
+          : field;
       if (typeof realm === "object" && realm.kind === "Function") {
         const map = new Map<string, number>();
         for (let index = 0; index < realm.domain.length; index++) {

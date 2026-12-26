@@ -35,7 +35,6 @@ interface PipedHeldOutput {
   kind: "piped";
   isHolding: boolean;
   length: number;
-  kept: number;
 }
 
 export type HeldOutput = SharedHeldOutput | PipedHeldOutput;
@@ -56,7 +55,6 @@ export const createPipedOutput = (): PipedHeldOutput => ({
   kind: "piped",
   isHolding: true,
   length: 0,
-  kept: 0,
 });
 
 const isHeldOutput = (value: unknown): value is HeldOutput => {
@@ -204,7 +202,7 @@ export const holdWrite = (held: HeldOutput, descriptor: number, bytes: Uint8Arra
 export const clearHeldOutput = (held: HeldOutput) => {
   if (held.kind === "piped") {
     if (!held.isHolding) return false;
-    held.length = held.kept;
+    held.length = 0;
     writeRecord(PIPED_RECORD.clear, 0);
     return true;
   }
@@ -213,12 +211,7 @@ export const clearHeldOutput = (held: HeldOutput) => {
   return true;
 };
 
-export const keepHeldOutput = (held: HeldOutput) => {
-  if (held.kind === "piped") {
-    held.kept = held.length;
-    writeRecord(PIPED_RECORD.keep, 0);
-    return;
-  }
+export const keepHeldOutput = (held: SharedHeldOutput) => {
   Atomics.store(held.control, KEPT, Atomics.load(held.control, LENGTH));
 };
 
@@ -230,12 +223,11 @@ export const holdNextFile = (held: HeldOutput) => {
   if (held.kind === "piped") {
     held.isHolding = true;
     held.length = 0;
-    held.kept = 0;
+    writeRecord(PIPED_RECORD.keep, 0);
     return;
   }
   releaseHeldOutput(held);
   Atomics.store(held.control, LENGTH, 0);
-  Atomics.store(held.control, KEPT, 0);
   Atomics.compareExchange(held.control, STATE, RELEASED, HOLDING);
 };
 
