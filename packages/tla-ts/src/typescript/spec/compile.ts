@@ -4720,10 +4720,7 @@ const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 function stop() { process.getBuiltinModule("tla-ts:stop"); }
 const primordials = { ${safe.primordials.join(", ")} };
 const { ${[...new Set([...safe.used, ...names])].filter((name) => !name.startsWith("Safe") && !Reflect.has(globalThis, name)).join(", ")} } = primordials;
-${safe.code}const SafeArrayIterator = createSafeIterator(uncurryThis(Array.prototype[Symbol.iterator]), uncurryThis(ObjectGetPrototypeOf([][Symbol.iterator]()).next));
-const ErrorCaptureStackTrace = Error.captureStackTrace;
-ObjectAssign(primordials, { SafeArrayIterator, ErrorCaptureStackTrace });
-const { ${names.filter((name) => name.startsWith("Safe")).join(", ")} } = primordials;
+${safe.code}const { ${names.filter((name) => name.startsWith("Safe")).join(", ")} } = primordials;
 const { Buffer } = require("node:buffer");
 const FastBuffer = Buffer[Symbol.species];
 const isPlainBufferClass = () => ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
@@ -4869,6 +4866,9 @@ const getStreamFacade = (system: ProgramSystem) => {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
   ERR_OUT_OF_RANGE: { HideStackFramesError: ERR_OUT_OF_RANGE },
 } = codes;
+const SafeArrayIterator = createSafeIterator(uncurryThis(Array.prototype[Symbol.iterator]), uncurryThis(ObjectGetPrototypeOf([][Symbol.iterator]()).next));
+const ErrorCaptureStackTrace = Error.captureStackTrace;
+ObjectAssign(primordials, { SafeArrayIterator, ErrorCaptureStackTrace });
 function leave() { process.getBuiltinModule("tla-ts:leave"); }
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
 const nodeProcess = {

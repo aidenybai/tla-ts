@@ -125,6 +125,9 @@ const result = log.join();
 if (result !== "${expected}") throw new Error(result);
 `;
 
+const STREAM_KEYS =
+  "isDestroyed,isDisturbed,isErrored,isReadable,isWritable,Readable,Writable,Duplex,Transform,PassThrough,duplexPair,pipeline,addAbortSignal,finished,destroy,compose,setDefaultHighWaterMark,getDefaultHighWaterMark,promises,Stream,_isArrayBufferView,_isUint8Array,_uint8ArrayToBuffer";
+
 const checkImportCases = async (imports: string, cases: string, count: number) => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
@@ -4533,7 +4536,7 @@ describe("compiles CommonJS modules as Node loads them", () => {
     },
   );
 
-  describe("requires Node's crypto and stream, which stop where the code uses them", () => {
+  describe("requires Node's crypto, which stops where the code uses it, and stream", () => {
     const main = `const crypto = require("crypto");
       const stream = require("stream");
       log.push(typeof crypto, typeof stream, crypto === require("node:crypto"), stream === require("node:stream"));`;
@@ -4550,30 +4553,48 @@ describe("compiles CommonJS modules as Node loads them", () => {
       );
     });
 
-    it.each(
-      ["crypto", "stream"].flatMap((name) =>
-        [
-          `${name}.createHash`,
-          `"Readable" in ${name}`,
-          `Object.keys(${name})`,
-          `Reflect.ownKeys(${name})`,
-          `Object.getPrototypeOf(${name})`,
-          `Object.defineProperty(${name}, "x", { value: 1 })`,
-          `${name}.x = 1`,
-          `delete ${name}.Readable`,
-          `({ ...${name} })`,
-          `JSON.stringify(${name})`,
-          ...(name === "stream" ? ["stream()", "new stream()"] : []),
-        ].map((use) => [name, use]),
-      ),
-    )("stops at a use of %s: %s", async (name, use) => {
+    it.each([
+      "crypto.createHash",
+      '"Readable" in crypto',
+      "Object.keys(crypto)",
+      "Reflect.ownKeys(crypto)",
+      "Object.getPrototypeOf(crypto)",
+      'Object.defineProperty(crypto, "x", { value: 1 })',
+      "crypto.x = 1",
+      "delete crypto.Readable",
+      "({ ...crypto })",
+      "JSON.stringify(crypto)",
+    ])("stops at a use of crypto: %s", async (use) => {
       expect(
-        (await checkModules(getFiles(`const ${name} = require("${name}"); ${use};`, ""))).message,
-      ).toContain(
-        name === "stream"
-          ? "tla-ts can't run Node's stream, which it doesn't model yet"
-          : `tla-ts can't run the host's ${name}`,
+        (await checkModules(getFiles(`const crypto = require("crypto"); ${use};`, ""))).message,
+      ).toContain("tla-ts can't run the host's crypto");
+    });
+
+    it.each([
+      ["stream.createHash", "undefined"],
+      ['"Readable" in stream', "true"],
+      ["Object.keys(stream)", STREAM_KEYS],
+      ["Reflect.ownKeys(stream)", `length,name,prototype,${STREAM_KEYS}`],
+      ['Object.getPrototypeOf(stream) === require("events")', "true"],
+      ['Object.defineProperty(stream, "x", { value: 1 }).x', "1"],
+      ["(stream.x = 1, stream.x)", "1"],
+      ['[delete stream.Readable, "Readable" in stream]', "true,false"],
+      ["Object.keys({ ...stream }).length", "23"],
+      ["JSON.stringify(stream)", "undefined"],
+      ["stream()", "Cannot read properties of undefined (reading '_events')"],
+      ['new stream() instanceof require("events")', "true"],
+    ])("agrees with Node at a use of stream: %s", async (use, expected) => {
+      const files = getFiles(
+        `const stream = require("stream");
+      try {
+        log.push(String(${use}));
+      } catch (error) {
+        log.push(error.message);
+      }`,
+        expected,
       );
+      const result = await checkEntry(files, "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
     });
   });
 

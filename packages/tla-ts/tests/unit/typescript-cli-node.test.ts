@@ -1024,6 +1024,18 @@ describe("the CLI with TypeScript files", () => {
         expect(result.status).toBe(1);
       });
 
+      it("agrees with Node where a program makes one and reads its methods", () => {
+        const getMade = (check: string) =>
+          `import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nconst stream = new RenderStream();\nconst facts = [stream instanceof Readable, stream.readable, stream.push === RenderStream.prototype.push, typeof RenderStream.prototype.push].join();\n${check}\n`;
+        const directory = writeFacts("stream.mjs", getMade, false);
+        expect(runNode(directory, "stream.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["stream.mjs"]))).toEqual([0, ""]);
+        const wrong = writeFacts("stream.mjs", getMade, true);
+        const result = runCli(wrong, ["stream.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(wrong, "stream.mjs")));
+        expect(result.status).toBe(1);
+      });
+
       it("agrees with Node where a CommonJS module requires it", () => {
         const directory = writeFacts("stream.cjs", getRequired, false);
         expect(runNode(directory, "stream.cjs").status).toBe(0);
@@ -1036,14 +1048,6 @@ describe("the CLI with TypeScript files", () => {
     });
 
     it.each([
-      [
-        'import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nnew RenderStream();\n',
-        "tla-ts can't run Node's stream.Readable, which it doesn't model yet",
-      ],
-      [
-        'import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nRenderStream.prototype.push;\n',
-        "tla-ts can't run Node's stream.Readable, which it doesn't model yet",
-      ],
       [
         'import { getHeapStatistics } from "node:v8";\ngetHeapStatistics();\n',
         "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",
