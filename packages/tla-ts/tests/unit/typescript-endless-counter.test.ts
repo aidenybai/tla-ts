@@ -1039,14 +1039,28 @@ export const use = (named: Named) => {
       ["a built-in's callback", `[1].map(() => ${TEXT});`],
       ["a getter", `void { get name() { return ${TEXT}; } }.name;`],
       ["an async function", `void (async () => ${TEXT})();`],
+      ["an async function after an await", `void (async () => { await null; return ${TEXT}; })();`],
       ["a generator", `(function* () { return ${TEXT}; })().next();`],
+      [
+        "a generator that another yields with yield*",
+        `void [...(function* () { yield yield* (function* () { return ${TEXT}; })(); })()];`,
+      ],
+      ["an async generator", `void (async function* () { return ${TEXT}; })().next();`],
+      [
+        "a function whose text a for-await loop awaits",
+        `void (async () => { for await (const text of [(() => ${TEXT})()]) void text; })();`,
+      ],
     ])("stops where %s returns it", async (_title, step) => {
       const source = `${STORE}export const add = () => {\n  ${step}\n};\n`;
       expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
     });
 
-    it("stops where the model calls an async function that returns it", async () => {
-      const source = `${STORE}export const add = async () => ${TEXT};\n`;
+    it.each([
+      ["at once", `return ${TEXT};`],
+      ["after an await", `await null;\n  return ${TEXT};`],
+      ["in a for-await loop", `for await (const _turn of [1]) return ${TEXT};`],
+    ])("stops where the model calls an async function that returns it %s", async (_title, body) => {
+      const source = `${STORE}export const add = async () => {\n  ${body}\n};\n`;
       expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
     });
   });
