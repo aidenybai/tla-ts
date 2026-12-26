@@ -3875,6 +3875,47 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("keeps a StringDecoder in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-decoder-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (decode: string, mode?: "compared") => {
+      const source = `import { StringDecoder } from "node:string_decoder";
+const input = Buffer.from("é€");
+const decoder = new StringDecoder("utf8");
+let read = 0;
+let text = "";
+const receive = (count: number) => {
+  if (read + count > input.length) return;
+  const chunk = input.subarray(read, read + count);
+  text += ${decode};
+  read += count;
+};
+export const receiveOne = () => receive(1);
+export const receiveTwo = () => receive(2);
+export const isWhole = () => "é€".startsWith(text);
+`;
+      const path = join(directory, `${mode ?? "spec"}-${decode.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("keeps decoders apart by the leftover bytes that lastChar shows, as Node does", async () => {
+      expectCounts(await innerCheck("decoder.write(chunk)")).toEqual(["deadlock", 8, 14]);
+    });
+
+    it("finds a character that chunks split without a decoder", async () => {
+      expect((await innerCheck("chunk.toString()")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("decoder.write(chunk)", "compared")).toEqual([
+        "deadlock",
+        8,
+        14,
+      ]);
+    });
+  });
+
   it("describes a reference the canonical walk dropped", async () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-dropped-"));
     const source = `let count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nexports.tick = tick;\n`;
