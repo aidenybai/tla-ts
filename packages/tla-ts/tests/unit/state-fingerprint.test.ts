@@ -1,0 +1,228 @@
+import { expect, it } from "vite-plus/test";
+import {
+  createPlanFingerprinter,
+  HashPlanKind,
+  type HashPlan,
+  type HashStep,
+} from "../../src/state-fingerprint";
+import {
+  combineExtensions,
+  extendFingerprint,
+  getExtension,
+  getFingerprintTables,
+  getFunctionHeaderExtension,
+  getPairExtension,
+  getSetHeaderExtension,
+  getZeroRunTables,
+} from "../../src/tlc/fingerprint";
+import { ATOM_BASE, type Plain } from "../../src/typed-tier-runtime";
+import { createFunction, createRecord, createSet, createTuple, type Value } from "../../src/values";
+
+type Extension = readonly number[];
+
+const NO_WORDS = new Int32Array(0);
+const ATOMS = ["a", "a much longer string", "b"];
+const LONGEST = 256;
+
+const join = (first: Extension, second: Extension) =>
+  combineExtensions(first[0], first[1], first[2], second[0], second[1], second[2]);
+
+const createPlan = (
+  kind: number,
+  entries: Extension[] = [],
+  items: HashPlan[] = [],
+  layout: number[] = [],
+  base = 0,
+): HashPlan => ({
+  kind,
+  table: Int32Array.from(entries.flat()),
+  layout: Int32Array.from(layout),
+  base,
+  items,
+});
+
+const INTEGER = createPlan(HashPlanKind.Integer);
+const ATOM = createPlan(HashPlanKind.Entry, ATOMS.map(getExtension));
+const BOOLEAN = createPlan(HashPlanKind.Entry, [getExtension(false), getExtension(true)]);
+const OPTION = createPlan(HashPlanKind.Option, ATOMS.map(getExtension), [BOOLEAN]);
+const MIXED = createPlan(HashPlanKind.Mixed, ATOMS.map(getExtension));
+const RECORD_HEADER = join(getFunctionHeaderExtension(2), getExtension("left"));
+const RECORD = createPlan(
+  HashPlanKind.Fields,
+  [RECORD_HEADER, getExtension("right")],
+  [INTEGER, OPTION],
+  [2, 1],
+);
+const TAGGED = createPlan(
+  HashPlanKind.Tagged,
+  [],
+  [RECORD, createPlan(HashPlanKind.Constant, [getFunctionHeaderExtension(0)])],
+);
+const JOINED = createPlan(
+  HashPlanKind.Joined,
+  [
+    ...[false, true].flatMap((first) =>
+      [false, true].map((second) =>
+        join(
+          join(getFunctionHeaderExtension(3), getPairExtension(1, first)),
+          getPairExtension(2, second),
+        ),
+      ),
+    ),
+    ...[false, true].map((value) => getPairExtension(3, value)),
+  ],
+  [],
+  [2, 0, 3, 4],
+  2,
+);
+const PACKED = createPlan(
+  HashPlanKind.Packed,
+  [0, 1, 2, 3].map((value) => join(getFunctionHeaderExtension(1), getPairExtension(1, value))),
+  [],
+  [2, 3, 0],
+);
+
+const CASES: { plan: HashPlan; plain: Plain; value: Value }[] = [
+  { plan: INTEGER, plain: -7, value: -7 },
+  { plan: ATOM, plain: 1, value: ATOMS[1] },
+  { plan: BOOLEAN, plain: true, value: true },
+  { plan: OPTION, plain: false, value: false },
+  { plan: OPTION, plain: 2, value: "b" },
+  { plan: MIXED, plain: 300, value: 300 },
+  { plan: MIXED, plain: ATOM_BASE + 1, value: ATOMS[1] },
+  { plan: createPlan(HashPlanKind.Integers), plain: 0b10110, value: createSet([1, 2, 4]) },
+  {
+    plan: createPlan(HashPlanKind.Atoms, [getExtension("a"), getExtension("b")], [], [2, 0]),
+    plain: 0b101,
+    value: createSet(["a", "b"]),
+  },
+  {
+    plan: createPlan(HashPlanKind.Sequence, [], [MIXED]),
+    plain: [5, ATOM_BASE, -1],
+    value: createTuple([5, "a", -1]),
+  },
+  {
+    plan: createPlan(HashPlanKind.Set, [], [INTEGER]),
+    plain: [-3, 0, 2_147_483_647],
+    value: createSet([-3, 0, 2_147_483_647]),
+  },
+  {
+    plan: createPlan(HashPlanKind.MaskedMap, [], [ATOM]),
+    plain: [0b1010, [0, 1]],
+    value: createFunction([
+      [1, "a"],
+      [3, ATOMS[1]],
+    ]),
+  },
+  {
+    plan: createPlan(HashPlanKind.Map, [], [INTEGER, BOOLEAN]),
+    plain: [
+      [-4, 9],
+      [true, false],
+    ],
+    value: createFunction([
+      [-4, true],
+      [9, false],
+    ]),
+  },
+  {
+    plan: TAGGED,
+    plain: [0, 2, 8],
+    value: createRecord([
+      ["left", 8],
+      ["right", "b"],
+    ]),
+  },
+  { plan: TAGGED, plain: [1], value: createFunction([]) },
+  {
+    plan: createPlan(HashPlanKind.Tuple, ATOMS.map(getExtension), [INTEGER, BOOLEAN]),
+    plain: [6],
+    value: createTuple([6]),
+  },
+  {
+    plan: createPlan(HashPlanKind.Tuple, ATOMS.map(getExtension), [INTEGER, BOOLEAN]),
+    plain: 0,
+    value: "a",
+  },
+  {
+    plan: createPlan(
+      HashPlanKind.Function,
+      [join(getFunctionHeaderExtension(2), getExtension("a")), getExtension("b")],
+      [INTEGER],
+    ),
+    plain: [1, -1],
+    value: createFunction([
+      ["a", 1],
+      ["b", -1],
+    ]),
+  },
+  { plan: JOINED, plain: [true, false, true], value: createTuple([true, false, true]) },
+  { plan: PACKED, plain: 0b1101, value: createTuple([3]) },
+  {
+    plan: createPlan(HashPlanKind.Constant, [getSetHeaderExtension(0)]),
+    plain: 0,
+    value: createSet([]),
+  },
+];
+
+const getTables = (plans: HashPlan[]) => {
+  const runs = new Set<number>();
+  const visit = (plan: HashPlan) => {
+    for (let entry = 0; entry < plan.table.length; entry += 3) {
+      if (plan.table[entry] >= 8) runs.add(plan.table[entry]);
+    }
+    for (const item of plan.items) visit(item);
+  };
+  for (const plan of plans) visit(plan);
+  return { ...getFingerprintTables(), ...getZeroRunTables(runs, LONGEST) };
+};
+
+const createStep = (table: Extension, isStart: boolean, plan?: HashPlan): HashStep => ({
+  table: Int32Array.from(table),
+  isStart,
+  terms: NO_WORDS,
+  termTable: NO_WORDS,
+  variable: 0,
+  plan,
+});
+
+it.each(CASES)("fingerprints a value as TLC does: $plain", (entry) => {
+  const tables = getTables([entry.plan]);
+  const words = new Int32Array(2);
+  const start = [0, tables.initialHigh, tables.initialLow];
+  createPlanFingerprinter([createStep(start, true, entry.plan)], tables, words, [])([entry.plain]);
+  const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+  extendFingerprint(expected, entry.value);
+  expect([...words]).toEqual([...expected]);
+});
+
+it("adds the bits of several variables at once", () => {
+  const tables = getTables([]);
+  const words = new Int32Array(2);
+  const flags = [getExtension(false), getExtension(true)];
+  const zeros = [flags[0][0], 0, 0];
+  const step = {
+    ...createStep(join([0, tables.initialHigh, tables.initialLow], join(zeros, zeros)), true),
+    terms: Int32Array.of(0, 0, 1, 0, 1, 0, 1, 4),
+    termTable: Int32Array.from([
+      ...flags.flatMap((flag) => join(flag, zeros).slice(1)),
+      ...flags.flatMap((flag) => flag.slice(1)),
+    ]),
+  };
+  const fingerprint = createPlanFingerprinter(
+    [step, createStep(getExtension("next"), false, INTEGER)],
+    tables,
+    words,
+    [],
+  );
+  for (const state of [
+    [false, true],
+    [true, false],
+  ]) {
+    fingerprint([...state]);
+    const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+    for (const value of [...state, "next"]) extendFingerprint(expected, value);
+    extendFingerprint(expected, Number(state[0]));
+    expect([...words]).toEqual([...expected]);
+  }
+});

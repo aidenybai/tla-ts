@@ -1725,9 +1725,7 @@ export const runFingerprinter = (
   words: Int32Array,
   recPools: RecPool[],
 ): ((state: Plain[]) => void) =>
-  createGenerated<unknown[], (state: Plain[]) => void>(
-    getFingerprinterUnit(code.source),
-  )(
+  createGenerated<unknown[], (state: Plain[]) => void>(getFingerprinterUnit(code.source))(
     code.slices,
     code.atoms,
     code.domains,
