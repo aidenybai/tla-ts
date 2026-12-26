@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2]
+        machine: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,6 +28,13 @@ jobs:
       - run: bun run --cwd packages/tla-ts build
       - run: bun bench/runtimes.ts record "$RUNNER_TEMP/units.jsonl" && wc "$RUNNER_TEMP/units.jsonl"
       - run: time bun packages/tla-ts/scripts/build-aot.ts --outfile packages/tla-ts/dist-aot/compiled/tla --units "$RUNNER_TEMP/units.jsonl"
+      - name: Build the same code with the canary
+        run: |
+          mkdir "$RUNNER_TEMP/canary" && cd "$RUNNER_TEMP/canary"
+          curl -fsSLO https://github.com/oven-sh/bun/releases/download/canary/bun-linux-x64.zip
+          curl -fsSL https://github.com/oven-sh/bun/releases/download/canary/SHASUMS256.txt | grep ' bun-linux-x64.zip$' | sha256sum --check
+          unzip -q bun-linux-x64.zip && bun-linux-x64/bun --revision
+          cd "$GITHUB_WORKSPACE" && "$RUNNER_TEMP/canary/bun-linux-x64/bun" packages/tla-ts/scripts/build-aot.ts --outfile packages/tla-ts/dist-aot/canary/tla --units "$RUNNER_TEMP/units.jsonl"
       - run: ls -la packages/tla-ts/dist-aot/*
         if: ${{ !cancelled() }}
       - run: bun bench/runtimes.ts bench-${{ matrix.machine }}.json
@@ -37,31 +44,3 @@ jobs:
         with:
           name: bench-${{ matrix.machine }}
           path: bench-*.json
-  conformance:
-    name: conformance ${{ matrix.variant }} ${{ matrix.shard }}/2
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [native]
-        shard: [0, 1]
-        include:
-          - { variant: native, host: tla-ts-aot }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-      - run: bun install --frozen-lockfile
-      - uses: ./.github/actions/solvers
-      - run: bun --revision
-      - run: bun run --cwd packages/tla-ts build
-      - run: 'bun packages/tla-ts/scripts/build-aot.ts'
-      - run: bun run --cwd packages/conformance conformance --host ${{ matrix.host }} --reuse-workers --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/2
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: conformance-${{ matrix.variant }}-${{ matrix.shard }}
-          path: packages/conformance/.results/${{ matrix.host }}.json

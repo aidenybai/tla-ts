@@ -11,7 +11,7 @@ const NATIVE = join(PACKAGE, "dist-aot/native/tla");
 const COMPILED = join(PACKAGE, "dist-aot/compiled/tla");
 const RUNTIMES: [string, string[]][] = [
   ["node", ["node", "--max-old-space-size=6144", CLI]],
-  ["bun", ["bun", CLI]],
+  ["canary", [join(PACKAGE, "dist-aot/canary/tla")]],
   ["compiled", [COMPILED]],
 ];
 const programs = join(ROOT, "bench/programs");
