@@ -33,6 +33,7 @@ import {
   getFunctionClass,
   getSequenceElements,
   hashUniqueString,
+  hasLazyPart,
   isCanonicalPage,
   isElementOf,
   stringToUnits,
@@ -10660,6 +10661,13 @@ const getPrefixFragmentMap = (prefixKey: string): Map<string, MemCachedFragment 
   return map;
 };
 
+const isPlainValue = (value: object): value is FunctionValue | SetValue =>
+  "kind" in value &&
+  (value.kind === "Function" || value.kind === "Set") &&
+  !("body" in value) &&
+  !("expression" in value) &&
+  !("scope" in value);
+
 const isSafeMemConst = (val: unknown): boolean => {
   if (val === null || (typeof val !== "object" && typeof val !== "function")) return true;
   if (typeof val === "function") return false;
@@ -10692,13 +10700,7 @@ const isSafeMemConst = (val: unknown): boolean => {
   if (typeof obj.name === "string" && Array.isArray(obj.slots)) return true;
   const kind = obj.kind;
   if (kind === "ModelValue" || kind === "Interval") return true;
-  if (kind === "Function" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
-    return true;
-  }
-  if (kind === "Set" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
-    return true;
-  }
-  return false;
+  return isPlainValue(val) && !hasLazyPart(val);
 };
 
 const encodeMemRefs = (

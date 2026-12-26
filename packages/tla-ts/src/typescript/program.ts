@@ -2016,6 +2016,14 @@ const areImportsResolvedWithoutTypes = (program: ts.Program, rootFile: ts.Source
   return true;
 };
 
+// Node reads the names of ES2015 and later, whatever the project's target.
+const getNodeOptions = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => {
+  const options = typeof given === "object" ? given : { languageVersion: given };
+  return options.languageVersion < ts.ScriptTarget.ES2015
+    ? { ...options, languageVersion: ts.ScriptTarget.ES2015 }
+    : options;
+};
+
 const parseAllJsDoc = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => ({
   ...(typeof given === "object" ? given : { languageVersion: given }),
   jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
@@ -2128,14 +2136,16 @@ const createRootsProgram = (
     text: string,
     languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
   ) => {
-    if (reusedOldProgram === undefined || isJavaScriptFile(fileName)) return undefined;
-    const oldFile = reusedOldProgram.getSourceFile(fileName);
+    if (isJavaScriptFile(fileName)) return undefined;
+    const oldFile = system.parsedFiles.get(fileName) ?? reusedOldProgram?.getSourceFile(fileName);
     if (oldFile === undefined || oldFile.text !== text) return undefined;
     const targetVersion =
       typeof languageVersion === "object" ? languageVersion.languageVersion : languageVersion;
     const expectedJsDocMode = getExpectedJsDocMode(languageVersion);
     if (
       oldFile.languageVersion !== targetVersion ||
+      (typeof languageVersion === "object" &&
+        oldFile.impliedNodeFormat !== languageVersion.impliedNodeFormat) ||
       sourceFileJsDocModes.get(oldFile) !== expectedJsDocMode
     ) {
       return undefined;
@@ -2211,7 +2221,8 @@ const createRootsProgram = (
     jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
     useSourceOfProjectReferenceRedirect: () => true,
     getSourceFile: (fileName, given) => {
-      const languageVersion = roots.includes(fileName) ? parseAllJsDoc(given) : given;
+      const nodeOptions = getNodeOptions(given);
+      const languageVersion = roots.includes(fileName) ? parseAllJsDoc(nodeOptions) : nodeOptions;
       if (runFiles !== undefined) {
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
         const shared = runFiles.get(key);
@@ -2225,7 +2236,9 @@ const createRootsProgram = (
         if (file !== undefined) runFiles.set(key, file);
         return file;
       }
-      return getSourceFile(fileName, languageVersion);
+      const file = getSourceFile(fileName, languageVersion);
+      if (file !== undefined && !isJavaScriptFile(fileName)) system.parsedFiles.set(fileName, file);
+      return file;
     },
     getModuleResolutionCache: system.isHost ? () => resolutionCache : undefined,
     fileExists: (fileName) => fileName === source?.path || host.fileExists(fileName),
