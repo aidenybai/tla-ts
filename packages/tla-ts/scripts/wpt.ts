@@ -532,6 +532,12 @@ const isDocument = (id: string) => /\.(?:html?|svg|xhtml|xml)$/.test(id);
 const getPageCharset = (id: string) =>
   isDocument(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8";
 
+const NAVIGATION_HEADERS = new Map([
+  ["sec-fetch-dest", "document"],
+  ["sec-fetch-mode", "navigate"],
+  ["sec-fetch-site", "none"],
+]);
+
 const getMarkup = (id: string, query: string) => {
   const file = getTestFile(id);
   const url = new URL(`${getOrigin(id)}/${file}${query}`);
@@ -541,7 +547,12 @@ const getMarkup = (id: string, query: string) => {
     getPageCharset(file),
     url,
     length === undefined ? undefined : Number(length[1]),
-  ).replaceAll(/\{\{GET\[[^\]]*\]\}\}/g, "");
+  )
+    .replaceAll(/\{\{GET\[[^\]]*\]\}\}/g, "")
+    .replaceAll(
+      /\{\{headers\[([\w-]+)\]\}\}/g,
+      (whole, name: string) => NAVIGATION_HEADERS.get(name) ?? whole,
+    );
   const globals = `<script>${getGlobalScript(true)}</script>`;
   if (isTreeTest(id)) return getWrapper("", globals, [], `<script>${getTreeScript(id)}</script>`);
   if (extname(file) !== ".js") return source;

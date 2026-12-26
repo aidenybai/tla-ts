@@ -217,7 +217,8 @@ NetHttp(s, q, isPreflighted) ==
      ELSE IF r.kind = "error" THEN kept ELSE IF isBad \/ checked.isBlocked THEN NetFail(checked.s) ELSE NetTurned(got, q)
 \* What becomes of a response that may be a redirect.
 NetTurned(got, q) ==
-  IF got.r.status \notin {301, 302, 303, 307, 308} THEN IF "hops" \in DOMAIN q THEN [got EXCEPT !.r = [hops |-> q.hops] @@ @] ELSE got
+  IF AccessIsRetried(q, got.r) THEN IF q.count = 20 THEN NetFail(got.s) ELSE NetMain(got.s, [openedAt |-> Len(q.urls) + 1] @@ [q EXCEPT !.urls = Append(@, NetUrl(q)), !.count = @ + 1])
+  ELSE IF got.r.status \notin {301, 302, 303, 307, 308} THEN IF "hops" \in DOMAIN q THEN [got EXCEPT !.r = [hops |-> q.hops] @@ @] ELSE got
   ELSE CASE q.redirect = N("error") -> NetFail(got.s)
          [] q.redirect = N("manual") -> [got EXCEPT !.r.kind = "opaqueredirect"]
          [] OTHER -> NetRedirect(got.s, q, got)
@@ -352,10 +353,11 @@ NetSend(s, q) ==
                   [] q.policy = N("same-origin") -> IF isSame THEN NetOrigin(q) ELSE N("null")
                   [] OTHER -> NetOrigin(q)
       cookies == WebCookiesSent(s, url, NetSiteMode(s, q))
+      access == IF NetIsSafeOrigin(url) THEN AccessStatus(s, q) ELSE Absent
       login == IF isIncluded /\ ~FetchHas(q.list, N("authorization")) /\ ~(q.isPassword /\ WebHasCredentials(url)) THEN NetLogin(s, url) ELSE Absent
       Missing(name) == ~FetchHas(q.list, name)
       conditions == {N("if-modified-since"), N("if-none-match"), N("if-unmodified-since"), N("if-match"), N("if-range")}
-      cache == IF q.cache = N("default") /\ (\E i \in DOMAIN q.list : WebLower(q.list[i][1]) \in conditions) THEN N("no-store") ELSE q.cache
+      cache == IF WebFieldOr(q, "openedAt", 0) = Len(q.urls) THEN N("reload") ELSE IF q.cache = N("default") /\ (\E i \in DOMAIN q.list : WebLower(q.list[i][1]) \in conditions) THEN N("no-store") ELSE q.cache
       isFresh == cache \in {N("no-store"), N("reload")}
       found == IF isFresh \/ q.method # N("GET") THEN Absent ELSE NetStored(s, q)
       reuse == IF found = Absent \/ cache = N("no-cache") THEN "ask" ELSE IF cache \in {N("force-cache"), N("only-if-cached")} THEN "use" ELSE NetReuse(s, q.list, found)
@@ -368,8 +370,8 @@ NetSend(s, q) ==
       list == One(NetIsHttp(url), N("Host"), WebWriteHost(url)) \o One(NetIsHttp(url), N("Connection"), N("keep-alive")) \o q.list
               \o One(q.body # Absent \/ q.method \in {N("POST"), N("PUT")}, N("Content-Length"), IntUnits(IF q.body = Absent THEN 0 ELSE Len(q.body)))
               \o One(q.referrer # <<>>, N("Referer"), q.referrer)
-              \o One(isCors \/ q.method \notin {N("GET"), N("HEAD")}, N("Origin"), IF isCors THEN NetOrigin(q) ELSE origin)
-              \o (IF NetIsSafeOrigin(url) THEN NetMetadata(q) ELSE <<>>)
+              \o One(isCors \/ q.method \notin {N("GET"), N("HEAD")} \/ access = N("inactive"), N("Origin"), IF isCors THEN NetOrigin(q) ELSE origin)
+              \o (IF NetIsSafeOrigin(url) THEN NetMetadata(q) ELSE <<>>) \o One(access # Absent, N("Sec-Fetch-Storage-Access"), access)
               \o One(Missing(N("save-data")) /\ TasteAt(s, s.realmId, "reducedData") = N("reduce"), N("Save-Data"), N("on"))
               \o One(Missing(N("user-agent")), N("User-Agent"), Val(NavigatorID_get_userAgent(s, Null)).value)
               \o One(cache = N("no-cache") /\ ~isRefresh /\ Missing(N("cache-control")), N("Cache-Control"), N("max-age=0"))
@@ -394,7 +396,7 @@ NetSend(s, q) ==
       cookied == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") /\ NetSiteMode(s, q) # "barred" THEN WebPutCookie(acc, url, x[2], TRUE, NetSiteMode(s, q) # "none") ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
       told == IF answer.response = Absent THEN cookied ELSE IdpNoted(cookied, q, url, answer.response.list)
       From(state, sentBack) == LET r == NetDecoded(NetCut(q, sentBack))
-                                   given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r = [rest |-> r.rest, isCredentialed |-> isIncluded] @@ @ @@ (IF "coded" \in DOMAIN r THEN [coded |-> r.coded] ELSE <<>>) @@ (IF "script" \in DOMAIN r THEN [script |-> r.script] ELSE <<>>) @@ (IF "cache" \in DOMAIN r THEN [cache |-> r.cache] ELSE <<>>) @@ (IF "interim" \in DOMAIN r THEN [interim |-> r.interim] ELSE <<>>)]
+                                   given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r = [rest |-> r.rest, isCredentialed |-> isIncluded, access |-> access] @@ @ @@ (IF "coded" \in DOMAIN r THEN [coded |-> r.coded] ELSE <<>>) @@ (IF "script" \in DOMAIN r THEN [script |-> r.script] ELSE <<>>) @@ (IF "cache" \in DOMAIN r THEN [cache |-> r.cache] ELSE <<>>) @@ (IF "interim" \in DOMAIN r THEN [interim |-> r.interim] ELSE <<>>)]
       isValidated == stored # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 304)
       freshened == NetFreshened(stored.response, answer.response.list)
       refreshed == IF reuse # "refresh" THEN s ELSE SetWebState(NetSend(s, [isRefresh |-> TRUE] @@ [q EXCEPT !.cache = N("no-cache")]).s, [netDelay |-> WebState(s).netDelay, isHeld |-> WebState(s).isHeld])
@@ -444,6 +446,7 @@ NetMetadata(q) ==
       isNear == \A i \in away : WebSameSite(q.origin, urls[i])
   IN <<<<N("Sec-Fetch-Dest"), IF q.destination = <<>> THEN N("empty") ELSE IF q.destination = N("portal") THEN N("iframe") ELSE q.destination>>, <<N("Sec-Fetch-Mode"), q.mode>>,
        <<N("Sec-Fetch-Site"), IF away = {} THEN N("same-origin") ELSE IF isNear THEN N("same-site") ELSE N("cross-site")>>>>
+     \o (IF q.mode = N("navigate") /\ WebFieldOr(q, "isActed", FALSE) THEN <<<<N("Sec-Fetch-User"), N("?1")>>>> ELSE <<>>)
 FetchStatusText(status) ==
   CASE status = 200 -> N("OK") [] status = 201 -> N("Created") [] status = 202 -> N("Accepted") [] status = 204 -> N("No Content") [] status = 206 -> N("Partial Content")
     [] status = 301 -> N("Moved Permanently") [] status = 302 -> N("Found") [] status = 303 -> N("See Other") [] status = 304 -> N("Not Modified")

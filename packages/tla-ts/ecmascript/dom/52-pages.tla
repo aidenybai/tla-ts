@@ -170,7 +170,7 @@ WebLoadStyleIn(s, element) ==
       resource == IF given = Absent THEN Absent ELSE IF NetHasDirective(given.list, N("max-age")) \/ SealMinds(s, given) THEN Absent ELSE given
       isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE N("prefetch") \in rels
       Loaded == IF isSheet /\ (resource.status # 200 \/ resource.type # N("text/css")) THEN N("error") ELSE N("load")
-  IN CASE WebPageOfNode(s, element) = 0 ->
+  IN CASE WebPageOfNode(s, element) = 0 /\ ~WebFlag(s, element, "isSent") ->
             IF WebIsHtml(s, element, {N("style")}) /\ type \in {<<>>, N("text/css")} THEN SheetAwait(s, element, TRUE, N("load"), 0) ELSE s
        [] ~WebIsHtml(s, element, {N("link")}) ->
             LET checked == CspInline(s, "style", element, WebChildText(s, element))
@@ -179,6 +179,7 @@ WebLoadStyleIn(s, element) ==
        [] PrimeIsAsked(s, element) -> PrimeElement(s, element)
        [] href = <<>> \/ rels = {} -> s
        [] N("modulepreload") \in rels -> IF url.ok THEN ScriptPreload(s, element, url.url) ELSE WebQueueFire(s, element, N("error"))
+       [] N("icon") \in rels /\ ~isSheet -> IF url.ok THEN SheetIcon(s, element, url.url) ELSE s
        [] ~isWanted -> IF url.ok THEN ReachHint(s, rels, url.url) ELSE s
        [] ~url.ok -> IF isSheet THEN WebQueueFire(s, element, N("error")) ELSE s
        [] resource = Absent -> SheetLoad(s, element, url.url, isSheet)

@@ -626,6 +626,13 @@ SheetLoad(s, element, url, isSheet) ==
       got == SheetGet(s, url, [mode |-> mode, isBlocking |-> WebFlag(s, element, "isBlocking"), isPrefetch |-> ~isSheet] @@ asked, WebSlotOr(s, doc, "charset", "UTF-8"), isLoose)
       kept == IF isSheet THEN SetSlots(got.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready, isClean |-> got.isClean, base |-> got.base, sent |-> got.sent]]) ELSE got.s
   IN SheetAwait(kept, element, isSheet, IF (isSheet /\ got.text = Absent) \/ got.isLost THEN N("error") ELSE N("load"), got.ready - WebState(s).time)
+\* Loads a page's icon, which this host doesn't show, for the server to see. A page without a server has nothing to ask.
+SheetIcon(s, element, url) ==
+  LET isShared == WebHasAttr(s, element, N("crossorigin"))
+      options == ScriptElementOptions(s, element)
+      now == WebState(s).time
+      asked == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ [options EXCEPT !.credentials = IF isShared THEN @ ELSE N("include"), !.destination = N("image")]
+  IN IF WebServed.origin = <<>> THEN s ELSE ScriptTimed(ScriptGet(s, url, asked, now), url, N("link"), now, FALSE).s
 \* Tells an element after some time that its sheet is there or failed. A sheet delays its page's load event. A script needn't wait
 \* for a style element that has nothing to load.
 SheetAwait(s, element, isSheet, type, delay) ==
@@ -643,7 +650,7 @@ SheetAwait(s, element, isSheet, type, delay) ==
 \* belong to its load.
 SheetArrived(s, task) ==
   LET isLink == WebIsHtml(s, task.element, {N("link")})
-      isLive == ~task.isSheet \/ (~isLink /\ ~SheetIsInstruction(s, task.element)) \/ (WebIsConnected(s, task.element) /\ N("stylesheet") \in SheetRels(s, task.element) /\ O(s, task.element).slots.awaited = task.wait.id)
+      isLive == ~task.isSheet \/ (~isLink /\ ~SheetIsInstruction(s, task.element)) \/ (SheetIsIn(s, task.element) /\ N("stylesheet") \in SheetRels(s, task.element) /\ O(s, task.element).slots.awaited = task.wait.id)
       made == CssSheetOf(s, task.element)
       settled == IF made.v = Null THEN [isLost |-> FALSE, ready |-> 0] ELSE CssImportsSettled(made.s, made.v)
       left == settled.ready - WebState(s).time
@@ -705,7 +712,7 @@ CssSource(s, element) ==
       isDisabled == ~isInstruction /\ WebHasAttr(s, element, N("disabled"))
       isNear == NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme \in {N("data"), N("blob")}
       Text(text, base, link) == [nodes |-> WebChildren(s, element), notes |-> ConcatMap(WebChildren(s, element), LAMBDA child : IF WebIs(s, child, "Text") THEN <<>> ELSE <<WebSlotOr(s, child, "data", <<>>)>>), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE, sent |-> Absent]
-  IN CASE ~WebIsConnected(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
+  IN CASE ~SheetIsIn(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
        [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
        [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, sent.base, Str(sent.url)) EXCEPT !.isClean = sent.isClean, !.sent = sent.sent]
@@ -717,13 +724,15 @@ CssSheetOf(from, element) ==
       old == WebSlotOr(s, element, "sheetSource", Absent)
       title == SheetAttr(s, element, N("title"), <<>>)
       isEnabled == title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) \/ WebFlag(s, element, "isEnabled") \/ WebSlotOr(s, O(s, element).slots.doc, "preferred", <<>>) = title
-      made == CssNewSheet(s, source.text, [isQuirky |-> WebMode(s, O(s, element).slots.doc) = "quirks", isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, sent |-> source.sent, queries |-> CssMediaQueries(CssTokensOf(source.media))])
+      made == CssNewSheet(s, source.text, [isQuirky |-> WebMode(s, O(s, element).slots.doc) = "quirks", isDisabled |-> ~isEnabled, owner |-> IF WebFlag(s, element, "isSent") THEN Null ELSE element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, sent |-> source.sent, queries |-> CssMediaQueries(CssTokensOf(source.media))])
       dropped == IF old = Absent THEN s ELSE SetSlots(s, O(s, element).slots.sheet, [owner |-> Null])
   IN IF WebIs(s, element, "ProcessingInstruction") /\ source = Absent /\ old = Absent THEN [s |-> s, v |-> Null]
      ELSE IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
      ELSE IF old = source THEN [s |-> s, v |-> O(s, element).slots.sheet]
      ELSE [s |-> SetSlots(IF old = Absent THEN made.s ELSE SetSlots(made.s, O(s, element).slots.sheet, [owner |-> Null]), element, [sheet |-> made.v, sheetSource |-> source]), v |-> made.v]
-CssOwners(s, root) == SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement", "ProcessingInstruction"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIs(s, node, "ProcessingInstruction") \/ WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
+\* Whether an element's sheet belongs to its document, as one does that a header names.
+SheetIsIn(s, element) == WebIsConnected(s, element) \/ WebFlag(s, element, "isSent")
+CssOwners(s, root) == WebSlotOr(s, root, "sentSheets", <<>>) \o SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement", "ProcessingInstruction"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIs(s, node, "ProcessingInstruction") \/ WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
 CssSheetsFrom(s, owners, acc) ==
   IF owners = <<>> THEN [s |-> s, v |-> acc] ELSE LET one == CssSheetOf(s, Head(owners)) IN CssSheetsFrom(one.s, Tail(owners), IF one.v = Null THEN acc ELSE Append(acc, one.v))
 CssSheets(s, root) == CssSheetsFrom(s, CssOwners(s, root), <<>>)

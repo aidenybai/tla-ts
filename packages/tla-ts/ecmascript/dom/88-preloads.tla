@@ -94,7 +94,17 @@ PrimeSent(s, list) ==
       IsLate(link) == \E i \in DOMAIN link.list : link.list[i][1] \in {N("srcset"), N("imagesrcset"), N("media")}
       Run(acc, link) == IF acc.isOver THEN acc ELSE PrimeHeader(acc.s, link)
       early == WebFold(Run, [s |-> s, isOver |-> FALSE], SelectSeq(links, LAMBDA link : ~IsLate(link)))
-  IN IF header = Absent THEN s ELSE WebFold(Run, [s |-> early.s, isOver |-> FALSE], SelectSeq(links, IsLate)).s
+  IN IF header = Absent THEN s ELSE WebFold(PrimeSheet, WebFold(Run, [s |-> early.s, isOver |-> FALSE], SelectSeq(links, IsLate)).s, links)
+\* A style sheet that a header names (CSSOM §6.3.5). Its owner is a link outside of the document, which no script sees.
+PrimeSheet(s, link) ==
+  LET Of(name) == SelectSeq(link.list, LAMBDA one : one[1] = name)
+      rels == IF Of(N("rel")) = <<>> THEN {} ELSE Range(WebSplit(WebLower(Of(N("rel"))[1][2]), 1, 1, <<>>))
+      doc == WebPage(s).document
+      made == WebNewHtml(s, doc, N("link"))
+      Attr(name) == IF Of(name) = <<>> THEN <<>> ELSE <<[ns |-> Null, prefix |-> Null, local |-> name, value |-> Of(name)[1][2]]>>
+      attrs == Attr(N("rel")) \o <<[ns |-> Null, prefix |-> Null, local |-> N("href"), value |-> link.target]>> \o Attr(N("title")) \o Attr(N("media")) \o Attr(N("crossorigin"))
+      s1 == SetSlots(made.s, made.v, [attrs |-> attrs, isSent |-> TRUE, madeBy |-> doc])
+  IN IF N("stylesheet") \notin rels THEN s ELSE WebLoadStyleIn(WebPrefer(SetSlots(s1, doc, [sentSheets |-> Append(WebSlotOr(s, doc, "sentSheets", <<>>), made.v)]), made.v), made.v)
 \* One link, which ends the others when it preloads no destination.
 PrimeHeader(s, link) ==
   LET Of(name) == LET found == SelectSeq(link.list, LAMBDA one : one[1] = name) IN IF found = <<>> THEN Absent ELSE found[1][2]

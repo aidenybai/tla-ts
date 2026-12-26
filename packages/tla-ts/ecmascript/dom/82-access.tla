@@ -10,7 +10,32 @@ AccessIsOpen(s, q) ==
       id == IF outside # 0 THEN outside ELSE IF asker # 0 THEN asker ELSE WebFieldOr(q, "client", s.realmId)
       origin == IF asker # 0 THEN NavOriginAt(s, id) ELSE q.origin
       urls == NetPastUrls(q)
-  IN IF id = 0 THEN FALSE ELSE WebPageAt(s, id).hasAccess /\ (\A i \in DOMAIN urls : NavSameOrigin(origin, urls[i])) /\ PolicyAllows(s, id, AccessFeature)
+      at == WebFieldOr(q, "openedAt", 0)
+  IN IF id = 0 THEN FALSE ELSE IF at # 0 /\ (\A i \in at..Len(q.urls) : NavSameOrigin(q.urls[at], q.urls[i])) THEN TRUE ELSE WebPageAt(s, id).hasAccess /\ (\A i \in DOMAIN urls : NavSameOrigin(origin, urls[i])) /\ PolicyAllows(s, id, AccessFeature)
+\* The Storage Access Headers (https://privacycg.github.io/storage-access-headers/). What a request tells of its access, or Absent.
+AccessStatus(s, q) ==
+  LET asker == WebFieldOr(q, "asker", 0)
+      outside == WebPage(s).outside
+      id == IF outside # 0 THEN outside ELSE IF asker # 0 THEN asker ELSE WebFieldOr(q, "client", s.realmId)
+      top == StorageSite(NavOriginAt(s, WebTopPage(s, id)))
+      site == StorageSite(NetUrl(q))
+      isGiven == site = top \/ \E i \in DOMAIN WebState(s).grants : WebState(s).grants[i] = <<top \o <<32>> \o site, AccessFeature, N("granted")>>
+      isOpen == AccessIsOpen(s, q)
+  IN CASE q.credentials # N("include") \/ WebFieldOr(q, "isAgents", FALSE) \/ id = 0 -> Absent
+       [] NetSiteMode(s, q) \in {"strict", "lax", "top"} -> Absent
+       [] isOpen \/ ~PolicyAllows(s, id, AccessFeature) -> IF isOpen /\ isGiven THEN N("active") ELSE N("none")
+       [] OTHER -> IF isGiven THEN N("inactive") ELSE N("none")
+\* What a response asks for as [word, member], if the request's access is one of the given ones, or Absent.
+AccessAsked(r, states) ==
+  LET sent == FetchGet(r.list, N("activate-storage-access"))
+      members == IF sent = Absent THEN Absent ELSE FieldList(sent)
+  IN IF WebFieldOr(r, "access", Absent) \notin states \/ sent = Absent \/ members = Absent THEN Absent
+     ELSE IF Len(members) # 1 THEN Absent ELSE IF members[1].kind # "token" THEN Absent ELSE members[1]
+AccessIsRetried(q, r) ==
+  LET asked == AccessAsked(r, {N("inactive")})
+      allowed == IF asked = Absent THEN Absent ELSE FieldParameter(asked, N("allowed-origin"))
+  IN IF allowed = Absent THEN FALSE ELSE asked.v = N("retry") /\ <<allowed.kind, allowed.v>> \in {<<"token", <<42>>>>, <<"string", NetOrigin(q)>>}
+AccessIsLoaded(r) == LET asked == AccessAsked(r, {N("inactive"), N("active")}) IN IF asked = Absent THEN FALSE ELSE asked.v = N("load")
 \* Whether the page that a navigation shows keeps the access of the one that it replaces, which ends across an origin boundary (§3.3 and §5).
 AccessIsKept(s, task, there, urls) ==
   /\ s.realmId = (IF task.how.asker # 0 THEN task.how.asker ELSE WebFieldOr(task.how.from, "client", 0)) /\ WebPage(s).hasAccess

@@ -130,7 +130,25 @@ ServerAccessPages(request, store, q, name) ==
       Site(word) == <<N("Set-Cookie"), N("samesite_") \o WebLower(word) \o N("=test; path=/; SameSite=") \o word \o N("; Secure")>>
       Seen(word) == IF ServerCookie(request, N("samesite_") \o WebLower(word)) = Absent THEN <<>> ELSE word
       Fetched(word) == N("if (cookies.hasOwnProperty(\"samesite_") \o WebLower(word) \o N("\")) message += \"") \o word \o N("\";\n")
-  IN CASE name = N("echo-cookie-header.py") -> ServerReply(store, 200, IF ServerHeader(request, N("origin"), Absent) = Absent THEN ServerHtml ELSE ServerPlain \o ServerOpen(request), sent)
+      Given(key) == ServerFirst(q, key, Absent)
+      isActive == ServerHeader(request, N("sec-fetch-storage-access"), <<>>) = N("active")
+      Stash(isRetry) == <<"access", Given(N("key")) \o (IF isRetry /\ isActive THEN N("active") ELSE <<>>) \o (IF Given(N("redirected")) # Absent THEN N("redirected") ELSE <<>>)>>
+      allowed == Given(N("retry-allowed-origin"))
+      retry == CASE allowed = Absent -> <<>> [] allowed = <<42>> -> <<<<N("Activate-Storage-Access"), N("retry; allowed-origin=*")>>>> [] allowed = <<>> -> <<<<N("Activate-Storage-Access"), N("retry")>>>>
+                 [] OTHER -> <<<<N("Activate-Storage-Access"), N("retry; allowed-origin=\"") \o allowed \o <<34>>>>>>
+      location == Given(IF isActive THEN N("once-active-redirect-location") ELSE N("redirect-location"))
+      framed == IF Given(N("script")) = Absent THEN <<>>
+                ELSE N("\n    <!DOCTYPE html>\n  <meta charset=\"utf-8\">\n  <title>Subframe with script</title>\n  <script src=\"/resources/testharness.js\"></script>\n  <script src=\"/resources/testdriver.js\"></script>\n  <script src=\"/resources/testdriver-vendor.js\"></script>\n  <script>\n    var should_ack_load = false;\n  </script>\n\n  <body>\n  <script src=\"")
+                     \o Given(N("script")) \o N("\"></script>\n  </body>\n\n  ")
+      Noted(isRetry) == Append(store, <<Stash(isRetry), ServerHeaderLists(request)>>)
+  IN CASE name = N("nested-handle-storage-access-headers.py") -> ServerReply(store, 200, ServerHtml, framed)
+       [] name \in {N("handle-headers-retry.py"), N("handle-headers-non-retry.py"), N("retrieve-storage-access-headers.py")} /\ Given(N("key")) = Absent -> ServerReply(store, 400, <<>>, <<>>)
+       [] name = N("handle-headers-retry.py") ->
+            ServerReply(Noted(TRUE), IF location = Absent THEN 200 ELSE 302, ServerHtml \o retry \o (IF location = Absent THEN <<>> ELSE <<<<N("Location"), location>>>>), framed)
+       [] name = N("handle-headers-non-retry.py") -> ServerReply(Noted(FALSE), 200, ServerHtml \o ServerIf(Given(N("load")) # Absent, N("Activate-Storage-Access"), N("load")), framed)
+       [] name = N("retrieve-storage-access-headers.py") ->
+            LET kept == ServerFirst(store, Stash(FALSE), Absent) IN IF kept = Absent THEN ServerReply(store, 204, <<>>, <<>>) ELSE ServerReply(ServerDrop(store, Stash(FALSE)), 200, <<>>, kept)
+       [] name = N("echo-cookie-header.py") -> ServerReply(store, 200, IF ServerHeader(request, N("origin"), Absent) = Absent THEN ServerHtml ELSE ServerPlain \o ServerOpen(request), sent)
        [] name = N("set-cookie-header.py") -> ServerReply(store, 200, <<<<N("Set-Cookie"), WebPercentDecode(IF request.url.query = Empty THEN <<>> ELSE request.url.query)>>>>, <<>>)
        [] name = N("get_cookies.py") -> ServerReply(store, 200, Json(N("application/json")), ServerCookiesJson(request))
        [] name = N("set_cookies.py") -> ServerReply(store, 200, Json(N("text/html; charset=utf-8")) \o <<Site(N("Strict")), Site(N("Lax")), Site(N("None"))>>, N("<!DOCTYPE html>"))

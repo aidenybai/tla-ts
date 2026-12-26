@@ -147,7 +147,7 @@ NavAsk(s, task, destination) ==
             cache |-> IF how.isReload THEN N("no-cache") ELSE N("default"), redirect |-> N("follow"), referrer |-> WebFieldOr(from, "source", <<>>),
             policy |-> from.policy, destination |-> destination, integrity |-> <<>>, keepalive |-> FALSE, origin |-> from.origin,
             taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0,
-            csp |-> from.csp, client |-> from.client, asker |-> how.asker, isForm |-> how.isForm, isReload |-> how.isReload, isTraversal |-> how.at # 0, reserved |-> <<task.navigation>>, flags |-> task.aim.flags, waited |-> WebFieldOr(task.plan, "waited", 0), mayHold |-> TRUE]
+            csp |-> from.csp, client |-> from.client, asker |-> how.asker, isForm |-> how.isForm, isReload |-> how.isReload, isActed |-> WebFieldOr(from, "isActed", FALSE), isTraversal |-> how.at # 0, reserved |-> <<task.navigation>>, flags |-> task.aim.flags, waited |-> WebFieldOr(task.plan, "waited", 0), mayHold |-> TRUE]
       \* The request has the storage of the page that comes.
       got == NetFetch(IF task.aim.nonce = WebPage(s).nonce THEN s ELSE NoteWebPage(s, [nonce |-> task.aim.nonce]), q)
       gone == IF task.aim.nonce = WebPage(s).nonce THEN got.s ELSE NoteWebPage(got.s, [nonce |-> WebPage(s).nonce])
@@ -321,7 +321,7 @@ NavShow(state, task, url, source) ==
       \* A document's entries keep the name that its page had.
       past == WebHistoryOf(keyed.s)
       titled == WebWhole([i \in DOMAIN past |-> IF past[i].doc = NavEntry(keyed.s).doc THEN [name |-> WebPage(keyed.s).name] @@ past[i] ELSE past[i]])
-      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, isRevealed |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), ceiling |-> TroveCeiling(WebFieldOr(task.r, "list", <<>>)), payer |-> IF WebFieldOr(how.from, "isActed", TRUE) THEN StorageSite(origin) ELSE WebFieldOr(how.from, "payer", Absent), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
+      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, isRevealed |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls) \/ (IF "list" \in DOMAIN task.r THEN AccessIsLoaded(task.r) ELSE FALSE), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), ceiling |-> TroveCeiling(WebFieldOr(task.r, "list", <<>>)), payer |-> IF WebFieldOr(how.from, "isActed", TRUE) THEN StorageSite(origin) ELSE WebFieldOr(how.from, "payer", Absent), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
                             created |-> IF isAbout THEN Absent ELSE units, ancestors |-> WebAncestorsOf(s, page.container, task.aim.policy, origin), arrived |-> WebFieldOr(task.r, "timing", Absent), served |-> NavServedBy(s, task, isReused, isAbout \/ url.scheme = N("blob"), origin.scheme = N("opaque"))] 
                             @@ [entries |-> titled, name |-> CASE how.at # 0 -> WebFieldOr(titled[how.at], "name", EmptyStr) [] isAway -> EmptyStr [] OTHER -> WebPage(keyed.s).name])
       settled == [entry EXCEPT !.doc = doc.v, !.how = [how EXCEPT !.demand = demand, !.tracker = 0, !.isFar = @ \/ isFar]]
@@ -662,10 +662,16 @@ NavFollow(s, element, url, target, how) ==
       added == WebAddTimer(EnterRealm(chosen.s, chosen.v), NumFromInt(0), task)
       gone == IF ~WebIsHtml(s, element, {N("form")}) THEN NavGo(chosen.s, chosen.v, url, going) ELSE SetSlots(EnterRealm(added.s, s.realmId), element, [planned |-> added.v])
   IN IF chosen.v = 0 THEN s ELSE IF chosen.isNew THEN UserConsume(gone, WebPageOfNode(s, element)) ELSE gone
+\* Downloads what a hyperlink names (§4.6.5), which this host has no folder to put in. A page without a server has nothing to ask.
+NavDownload(s, link, url) ==
+  LET options == [ScriptElementOptions(s, link) EXCEPT !.credentials = N("include"), !.integrity = <<>>, !.destination = <<>>]
+  IN IF WebServed.origin = <<>> \/ ~NetIsHttp(url) THEN s ELSE ScriptGet(s, url, [mode |-> N("no-cors")] @@ options, WebState(s).time).s
 WebFollow(s, link, isByUser) ==
   LET url == WebLinkUrl(s, link)
       told == IF url.ok THEN BeaconPing(s, link, url.url) ELSE s
-  IN IF ~url.ok THEN s ELSE IF WebHasAttr(s, link, N("download")) THEN NaviFire(told, "push", url.url, FALSE, [NaviRequest EXCEPT !.element = link, !.isByUser = isByUser, !.file = Str(WebAttrOf(s, link, N("download")))]).s ELSE NavFollow(told, link, url.url, NavTargetOf(s, link, Absent), [NavPlain EXCEPT !.isByUser = isByUser])
+      name == WebAttrOr(s, link, N("download"), <<>>)
+      asked == NaviFire(told, "push", url.url, FALSE, [NaviRequest EXCEPT !.element = link, !.isByUser = isByUser, !.file = Str(name)])
+  IN IF ~url.ok THEN s ELSE IF WebHasAttr(s, link, N("download")) THEN IF "downloads" \in WebPage(s).flags THEN told ELSE IF asked.v THEN NavDownload(asked.s, link, url.url) ELSE asked.s ELSE NavFollow(told, link, url.url, NavTargetOf(s, link, Absent), [NavPlain EXCEPT !.isByUser = isByUser])
 NavRunFollow(s, task, order) ==
   IF WebSlotOr(s, task.form, "planned", 0) # order THEN s ELSE WebInPage(s, task.client, LAMBDA t : [s |-> NavGo(t, task.target, task.url, task.how)]).s
 \* Submits a form whose submit event let it, or that a script submitted.

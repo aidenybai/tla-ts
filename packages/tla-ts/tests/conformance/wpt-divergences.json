@@ -13748,5 +13748,435 @@
     "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
     "subtest": "A -> about:blank, that set iframe referrer policy=no-referrer -> B1 -> B2",
     "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Not sent to non-trustworthy same-origin destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Not sent to non-trustworthy same-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Not sent to non-trustworthy cross-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-mode rel=icon - Not sent to non-trustworthy same-origin destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-mode rel=icon - Not sent to non-trustworthy same-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-mode rel=icon - Not sent to non-trustworthy cross-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-dest rel=icon - Not sent to non-trustworthy same-origin destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-dest rel=icon - Not sent to non-trustworthy same-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-dest rel=icon - Not sent to non-trustworthy cross-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-user rel=icon - Not sent to non-trustworthy same-origin destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-user rel=icon - Not sent to non-trustworthy same-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-user rel=icon - Not sent to non-trustworthy cross-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-storage-access rel=icon - Not sent to non-trustworthy same-origin destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-storage-access rel=icon - Not sent to non-trustworthy same-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-storage-access rel=icon - Not sent to non-trustworthy cross-site destination",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-site rel=icon - HTTPS downgrade (header not sent)",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-site rel=icon - HTTPS upgrade",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.sub.html",
+    "subtest": "sec-fetch-site rel=icon - HTTPS downgrade-upgrade",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same origin",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Cross-site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same-Origin -> Cross-Site -> Same-Origin redirect",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same-Origin -> Same-Site -> Same-Origin redirect",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Cross-Site -> Same Origin",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Cross-Site -> Same-Site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Cross-Site -> Cross-Site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same-Origin -> Same Origin",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same-Origin -> Same-Site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same-Origin -> Cross-Site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same-Site -> Same Origin",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same-Site -> Same-Site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-site rel=icon - Same-Site -> Cross-Site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-mode rel=icon",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-dest rel=icon",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-user rel=icon",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-storage-access rel=icon - Cross-site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/header-link.https.sub.html",
+    "subtest": "sec-fetch-storage-access rel=icon - Same site",
+    "reason": "HTML's steps for a Link header do nothing for rel=icon (https://html.spec.whatwg.org/multipage/links.html#process-a-link-header)"
+  },
+  {
+    "test": "fetch/metadata/generated/element-link-icon.https.sub.html",
+    "subtest": "sec-fetch-dest no attributes",
+    "reason": "HTML gives an icon's request the destination \"image\" (https://html.spec.whatwg.org/multipage/links.html#rel-icon)"
+  },
+  {
+    "test": "fetch/metadata/generated/svg-image.https.sub.html",
+    "subtest": "sec-fetch-dest no attributes",
+    "reason": "Fetch lists SVG's image element under the destination \"image\" (https://fetch.spec.whatwg.org/#concept-request-destination)"
+  },
+  {
+    "test": "fetch/metadata/generated/element-embed.https.sub.html",
+    "subtest": "sec-fetch-mode",
+    "reason": "HTML gives an embed element's request the mode \"navigate\" (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-embed-element)"
+  },
+  {
+    "test": "fetch/metadata/generated/window-location.https.sub.html",
+    "subtest": "sec-fetch-user - location with user activation",
+    "reason": "The user activates the popup's page, and HTML reads the activation of the page that sets the location (https://html.spec.whatwg.org/multipage/browsing-the-web.html#snapshotting-source-snapshot-params)"
+  },
+  {
+    "test": "fetch/metadata/generated/window-location.https.sub.html",
+    "subtest": "sec-fetch-user - location.href with user activation",
+    "reason": "The user activates the popup's page, and HTML reads the activation of the page that sets the location (https://html.spec.whatwg.org/multipage/browsing-the-web.html#snapshotting-source-snapshot-params)"
+  },
+  {
+    "test": "fetch/metadata/generated/window-location.https.sub.html",
+    "subtest": "sec-fetch-user - location.assign with user activation",
+    "reason": "The user activates the popup's page, and HTML reads the activation of the page that sets the location (https://html.spec.whatwg.org/multipage/browsing-the-web.html#snapshotting-source-snapshot-params)"
+  },
+  {
+    "test": "fetch/metadata/generated/window-location.https.sub.html",
+    "subtest": "sec-fetch-user - location.replace with user activation",
+    "reason": "The user activates the popup's page, and HTML reads the activation of the page that sets the location (https://html.spec.whatwg.org/multipage/browsing-the-web.html#snapshotting-source-snapshot-params)"
+  },
+  {
+    "test": "fetch/metadata/generated/element-img.https.sub.html",
+    "subtest": "sec-fetch-site - src - HTTPS downgrade-upgrade, no attributes",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "fetch/metadata/generated/element-input-image.https.sub.html",
+    "subtest": "sec-fetch-site - HTTPS downgrade-upgrade, no attributes",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "fetch/metadata/generated/element-video-poster.https.sub.html",
+    "subtest": "sec-fetch-site - HTTPS downgrade-upgrade",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "fetch/metadata/generated/svg-image.https.sub.html",
+    "subtest": "sec-fetch-site - HTTPS downgrade-upgrade no attributes",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - HTTPS downgrade-upgrade",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "border-image sec-fetch-site - HTTPS downgrade-upgrade",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "content sec-fetch-site - HTTPS downgrade-upgrade",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "cursor sec-fetch-site - HTTPS downgrade-upgrade",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "list-style-image sec-fetch-site - HTTPS downgrade-upgrade",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same origin",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Cross-site",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same site",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same-Origin -> Cross-Site -> Same-Origin redirect",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same-Origin -> Same-Site -> Same-Origin redirect",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Cross-Site -> Same Origin",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Cross-Site -> Same-Site",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Cross-Site -> Cross-Site",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same-Origin -> Same Origin",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same-Origin -> Same-Site",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same-Origin -> Cross-Site",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same-Site -> Same Origin",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same-Site -> Same-Site",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - Same-Site -> Cross-Site",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-mode",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-dest",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.https.sub.tentative.html",
+    "subtest": "background-image sec-fetch-storage-access - Cross-site",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - HTTPS upgrade",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/metadata/generated/css-images.sub.tentative.html",
+    "subtest": "background-image sec-fetch-site - HTTPS downgrade-upgrade",
+    "reason": "The test compares a list of values with a string"
+  },
+  {
+    "test": "fetch/cross-origin-resource-policy/scheme-restriction.https.window.js",
+    "subtest": "Cross-Origin-Resource-Policy does not block Mixed Content <img>",
+    "reason": "Mixed Content upgrades the http URL to https on port 8000, which speaks no TLS (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-single-activation-behavior.html",
+    "subtest": "When clicking child <FORM><INPUT type=submit></INPUT></FORM> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.",
+    "reason": "HTML fires submit and reset as events that bubble, so the outer form's handler runs too (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-single-activation-behavior.html",
+    "subtest": "When clicking child <FORM><INPUT type=submit></INPUT></FORM> of parent <FORM><BUTTON type=submit></BUTTON></FORM>, only child should be activated.",
+    "reason": "HTML fires submit and reset as events that bubble, so the outer form's handler runs too (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-single-activation-behavior.html",
+    "subtest": "When clicking child <FORM><INPUT type=image></INPUT></FORM> of parent <FORM><INPUT type=submit></INPUT></FORM>, only child should be activated.",
+    "reason": "HTML fires submit and reset as events that bubble, so the outer form's handler runs too (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-single-activation-behavior.html",
+    "subtest": "When clicking child <FORM><INPUT type=image></INPUT></FORM> of parent <FORM><BUTTON type=submit></BUTTON></FORM>, only child should be activated.",
+    "reason": "HTML fires submit and reset as events that bubble, so the outer form's handler runs too (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-single-activation-behavior.html",
+    "subtest": "When clicking child <FORM><INPUT type=reset></INPUT></FORM> of parent <FORM><BUTTON type=reset></BUTTON></FORM>, only child should be activated.",
+    "reason": "HTML fires submit and reset as events that bubble, so the outer form's handler runs too (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-single-activation-behavior.html",
+    "subtest": "When clicking child <FORM><BUTTON type=submit></BUTTON></FORM> of parent <FORM><INPUT type=submit></INPUT></FORM>, only child should be activated.",
+    "reason": "HTML fires submit and reset as events that bubble, so the outer form's handler runs too (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-single-activation-behavior.html",
+    "subtest": "When clicking child <FORM><BUTTON type=submit></BUTTON></FORM> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.",
+    "reason": "HTML fires submit and reset as events that bubble, so the outer form's handler runs too (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-single-activation-behavior.html",
+    "subtest": "When clicking child <FORM><BUTTON type=reset></BUTTON></FORM> of parent <FORM><INPUT type=reset></INPUT></FORM>, only child should be activated.",
+    "reason": "HTML fires submit and reset as events that bubble, so the outer form's handler runs too (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm)"
+  },
+  {
+    "test": "dom/events/relatedTarget.window.js",
+    "subtest": "Retarget a shadow-tree relatedTarget",
+    "reason": "DOM ends the dispatch before it sets a target where the retargeted relatedTarget is the target (https://dom.spec.whatwg.org/#concept-event-dispatch)"
+  },
+  {
+    "test": "dom/events/relatedTarget.window.js",
+    "subtest": "Reset targets on early return",
+    "reason": "DOM ends the dispatch without clearing relatedTarget where the retargeted relatedTarget is the target (https://dom.spec.whatwg.org/#concept-event-dispatch)"
+  },
+  {
+    "test": "dom/events/relatedTarget.window.js",
+    "subtest": "Reset targets before activation behavior",
+    "reason": "DOM clears the targets only where the retargeted ones are in a shadow tree (https://dom.spec.whatwg.org/#concept-event-dispatch)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-click.tentative.html",
+    "subtest": "checkbox morphed into another type should not mutate checked state",
+    "reason": "HTML's legacy-canceled-activation behavior does nothing for an input that is no checkbox or radio button (https://html.spec.whatwg.org/multipage/input.html#the-input-element)"
+  },
+  {
+    "test": "dom/events/Event-dispatch-click.tentative.html",
+    "subtest": "radio morphed into another type should not steal the existing checked state",
+    "reason": "HTML's legacy-canceled-activation behavior does nothing for an input that is no checkbox or radio button (https://html.spec.whatwg.org/multipage/input.html#the-input-element)"
   }
 ]

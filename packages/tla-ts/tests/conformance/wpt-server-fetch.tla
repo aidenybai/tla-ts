@@ -52,6 +52,11 @@ ServerRecorded(key) ==
        [] Starts(N("worker")) -> <<script, N("self.postMessage('loaded');")>>
        [] Starts(N("script")) -> <<script, N("void 0;")>>
        [] OTHER -> <<N("text/html"), <<>>>>
+\* A request's headers as JSON, each with a list of its values.
+ServerHeaderLists(request) ==
+  LET names == SetToSeqFrom({WebLower(request.list[i][1]) : i \in DOMAIN request.list}, <<>>)
+      Values(header) == SelectSeq(request.list, LAMBDA x : WebLower(x[1]) = header)
+  IN ServerJsonOf([i \in DOMAIN names |-> <<names[i], <<91>> \o JoinUnits([j \in DOMAIN Values(names[i]) |-> ServerQuote(Values(names[i])[j][2])], <<44>>) \o <<93>>>>])
 ServerMetadataPages(request, store, q, name) ==
   LET Given(key, default) == ServerFirst(q, key, default)
       form == WebParseForm(request.body)
@@ -61,9 +66,7 @@ ServerMetadataPages(request, store, q, name) ==
       kept == ServerFirst(store, key, Absent)
       Kept(value) == Append(ServerDrop(store, key), <<key, value>>)
       recorded == ServerRecorded(key[2])
-      names == SetToSeqFrom({WebLower(request.list[i][1]) : i \in DOMAIN request.list}, <<>>)
-      Values(header) == SelectSeq(request.list, LAMBDA x : WebLower(x[1]) = header)
-      all == ServerJsonOf([i \in DOMAIN names |-> <<names[i], <<91>> \o JoinUnits([j \in DOMAIN Values(names[i]) |-> ServerQuote(Values(names[i])[j][2])], <<44>>) \o <<93>>>>])
+      all == ServerHeaderLists(request)
       stash == <<"metadata", "redirects">>
       asked == ServerFirst(q, N("location"), ServerFirst(form, N("location"), Absent))
       places == IF asked = Absent THEN ServerFirst(store, stash, <<>>) ELSE LET items == ParseJSON(asked).items IN [i \in DOMAIN items |-> items[i].value.value]

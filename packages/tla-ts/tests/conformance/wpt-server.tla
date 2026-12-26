@@ -2,6 +2,7 @@
 \* handler's token to what it keeps, as a list of <<token, value>>.
 ServerSubdomains == {N("www."), N("www1."), N("www2."), N("xn--n8j6ds53lwwkrqhv28a."), N("xn--lve-6lad.")}
 ServerNames == {name \o host : name \in {<<>>} \cup ServerSubdomains \cup {one \o other : one \in ServerSubdomains, other \in ServerSubdomains}, host \in {N("web-platform.test"), N("not-web-platform.test")}}
+ServerNamed(host) == IF host # <<>> /\ host[Len(host)] = 46 THEN SubSeq(host, 1, Len(host) - 1) ELSE host
 ServerFirst(pairs, name, default) == LET found == SelectSeq(pairs, LAMBDA x : x[1] = name) IN IF found = <<>> THEN default ELSE found[1][2]
 \* A query's pairs, whose values are octets.
 ServerQuery(request) ==
@@ -384,7 +385,7 @@ ServerAnswer(request, store) ==
       fetched == ServerFetches(request, store, q, path)
       \* The ports 8000 to 8003 speak no TLS, and 8443 to 8446 nothing else.
       isDeaf == request.url.port \in (IF request.url.scheme \in {N("https"), N("wss")} THEN {N("8000"), N("8001"), N("8002"), N("8003")} ELSE {N("8443"), N("8444"), N("8445"), N("8446")})
-  IN CASE WebUrlPart(request.url.host) \notin ServerNames \/ isDeaf -> ServerReply(store, 0, <<>>, <<>>)
+  IN CASE ServerNamed(WebUrlPart(request.url.host)) \notin ServerNames \/ isDeaf -> ServerReply(store, 0, <<>>, <<>>)
        [] "frame" \in DOMAIN request -> ServerFrame(request, store, q)
        [] request.url.port \in {N("8666"), N("8667"), N("8668")} \/ (request.url.port = N("9000") /\ request.url.scheme = N("wss")) -> ServerSocket(request, store, q)
        [] FetchStarts(path, N("/eventsource/resources/")) /\ (Is(N(".py")) \/ Is(N(".event_stream"))) -> ServerSource(request, store, q, WebFrom(path, 24))

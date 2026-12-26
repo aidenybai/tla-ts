@@ -4864,6 +4864,7 @@ RECURSIVE CssOrdered(_)
 RECURSIVE CssNewSheet(_, _, _)
 RECURSIVE SheetGet(_, _, _, _, _)
 RECURSIVE SheetLoad(_, _, _, _)
+RECURSIVE SheetIcon(_, _, _)
 RECURSIVE SheetAwait(_, _, _, _, _)
 RECURSIVE SheetArrived(_, _)
 RECURSIVE SheetTold(_, _, _)
@@ -4880,6 +4881,7 @@ RECURSIVE SheetLeads(_, _)
 RECURSIVE SheetInstruct(_, _)
 RECURSIVE CssSource(_, _)
 RECURSIVE CssSheetOf(_, _)
+RECURSIVE SheetIsIn(_, _)
 RECURSIVE CssOwners(_, _)
 RECURSIVE CssSheetsFrom(_, _, _)
 RECURSIVE CssSheets(_, _)
@@ -8910,6 +8912,10 @@ RECURSIVE Observable_some(_, _, _)
 RECURSIVE Observable_reduce(_, _, _)
 RECURSIVE AccessIsShut(_)
 RECURSIVE AccessIsOpen(_, _)
+RECURSIVE AccessStatus(_, _)
+RECURSIVE AccessAsked(_, _)
+RECURSIVE AccessIsRetried(_, _)
+RECURSIVE AccessIsLoaded(_)
 RECURSIVE AccessIsKept(_, _, _, _)
 RECURSIVE AccessKey(_, _)
 RECURSIVE AccessIsOpaque(_, _)
@@ -9241,6 +9247,7 @@ RECURSIVE NavStop(_, _)
 RECURSIVE NavCancel(_)
 RECURSIVE NavTargetOf(_, _, _)
 RECURSIVE NavFollow(_, _, _, _, _)
+RECURSIVE NavDownload(_, _, _)
 RECURSIVE WebFollow(_, _, _)
 RECURSIVE NavRunFollow(_, _, _)
 RECURSIVE NavSubmit(_, _, _, _)
@@ -9571,6 +9578,7 @@ RECURSIVE PrimeLinks(_, _, _)
 RECURSIVE PrimeParameters(_, _, _)
 RECURSIVE PrimeQuoted(_, _, _)
 RECURSIVE PrimeSent(_, _)
+RECURSIVE PrimeSheet(_, _)
 RECURSIVE PrimeHeader(_, _)
 RECURSIVE InsertionStart(_, _, _, _, _)
 RECURSIVE InsertionStop(_, _)
@@ -59277,7 +59285,7 @@ WebLoadStyleIn(s, element) ==
       resource == IF given = Absent THEN Absent ELSE IF NetHasDirective(given.list, N("max-age")) \/ SealMinds(s, given) THEN Absent ELSE given
       isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE N("prefetch") \in rels
       Loaded == IF isSheet /\ (resource.status # 200 \/ resource.type # N("text/css")) THEN N("error") ELSE N("load")
-  IN CASE WebPageOfNode(s, element) = 0 ->
+  IN CASE WebPageOfNode(s, element) = 0 /\ ~WebFlag(s, element, "isSent") ->
             IF WebIsHtml(s, element, {N("style")}) /\ type \in {<<>>, N("text/css")} THEN SheetAwait(s, element, TRUE, N("load"), 0) ELSE s
        [] ~WebIsHtml(s, element, {N("link")}) ->
             LET checked == CspInline(s, "style", element, WebChildText(s, element))
@@ -59286,6 +59294,7 @@ WebLoadStyleIn(s, element) ==
        [] PrimeIsAsked(s, element) -> PrimeElement(s, element)
        [] href = <<>> \/ rels = {} -> s
        [] N("modulepreload") \in rels -> IF url.ok THEN ScriptPreload(s, element, url.url) ELSE WebQueueFire(s, element, N("error"))
+       [] N("icon") \in rels /\ ~isSheet -> IF url.ok THEN SheetIcon(s, element, url.url) ELSE s
        [] ~isWanted -> IF url.ok THEN ReachHint(s, rels, url.url) ELSE s
        [] ~url.ok -> IF isSheet THEN WebQueueFire(s, element, N("error")) ELSE s
        [] resource = Absent -> SheetLoad(s, element, url.url, isSheet)
@@ -65040,6 +65049,12 @@ SheetLoad(s, element, url, isSheet) ==
       got == SheetGet(s, url, [mode |-> mode, isBlocking |-> WebFlag(s, element, "isBlocking"), isPrefetch |-> ~isSheet] @@ asked, WebSlotOr(s, doc, "charset", "UTF-8"), isLoose)
       kept == IF isSheet THEN SetSlots(got.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready, isClean |-> got.isClean, base |-> got.base, sent |-> got.sent]]) ELSE got.s
   IN SheetAwait(kept, element, isSheet, IF (isSheet /\ got.text = Absent) \/ got.isLost THEN N("error") ELSE N("load"), got.ready - WebState(s).time)
+SheetIcon(s, element, url) ==
+  LET isShared == WebHasAttr(s, element, N("crossorigin"))
+      options == ScriptElementOptions(s, element)
+      now == WebState(s).time
+      asked == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ [options EXCEPT !.credentials = IF isShared THEN @ ELSE N("include"), !.destination = N("image")]
+  IN IF WebServed.origin = <<>> THEN s ELSE ScriptTimed(ScriptGet(s, url, asked, now), url, N("link"), now, FALSE).s
 SheetAwait(s, element, isSheet, type, delay) ==
   LET next == WebNextId(s)
       wait == [type |-> "sheet", id |-> next.v]
@@ -65053,7 +65068,7 @@ SheetAwait(s, element, isSheet, type, delay) ==
   IN WebAddTimer(s1, NumFromInt(delay), [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> type, isSettled |-> ~isSheet \/ type = N("error")]).s
 SheetArrived(s, task) ==
   LET isLink == WebIsHtml(s, task.element, {N("link")})
-      isLive == ~task.isSheet \/ (~isLink /\ ~SheetIsInstruction(s, task.element)) \/ (WebIsConnected(s, task.element) /\ N("stylesheet") \in SheetRels(s, task.element) /\ O(s, task.element).slots.awaited = task.wait.id)
+      isLive == ~task.isSheet \/ (~isLink /\ ~SheetIsInstruction(s, task.element)) \/ (SheetIsIn(s, task.element) /\ N("stylesheet") \in SheetRels(s, task.element) /\ O(s, task.element).slots.awaited = task.wait.id)
       made == CssSheetOf(s, task.element)
       settled == IF made.v = Null THEN [isLost |-> FALSE, ready |-> 0] ELSE CssImportsSettled(made.s, made.v)
       left == settled.ready - WebState(s).time
@@ -65110,7 +65125,7 @@ CssSource(s, element) ==
       isDisabled == ~isInstruction /\ WebHasAttr(s, element, N("disabled"))
       isNear == NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme \in {N("data"), N("blob")}
       Text(text, base, link) == [nodes |-> WebChildren(s, element), notes |-> ConcatMap(WebChildren(s, element), LAMBDA child : IF WebIs(s, child, "Text") THEN <<>> ELSE <<WebSlotOr(s, child, "data", <<>>)>>), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE, sent |-> Absent]
-  IN CASE ~WebIsConnected(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
+  IN CASE ~SheetIsIn(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
        [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
        [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, sent.base, Str(sent.url)) EXCEPT !.isClean = sent.isClean, !.sent = sent.sent]
@@ -65122,13 +65137,14 @@ CssSheetOf(from, element) ==
       old == WebSlotOr(s, element, "sheetSource", Absent)
       title == SheetAttr(s, element, N("title"), <<>>)
       isEnabled == title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) \/ WebFlag(s, element, "isEnabled") \/ WebSlotOr(s, O(s, element).slots.doc, "preferred", <<>>) = title
-      made == CssNewSheet(s, source.text, [isQuirky |-> WebMode(s, O(s, element).slots.doc) = "quirks", isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, sent |-> source.sent, queries |-> CssMediaQueries(CssTokensOf(source.media))])
+      made == CssNewSheet(s, source.text, [isQuirky |-> WebMode(s, O(s, element).slots.doc) = "quirks", isDisabled |-> ~isEnabled, owner |-> IF WebFlag(s, element, "isSent") THEN Null ELSE element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, sent |-> source.sent, queries |-> CssMediaQueries(CssTokensOf(source.media))])
       dropped == IF old = Absent THEN s ELSE SetSlots(s, O(s, element).slots.sheet, [owner |-> Null])
   IN IF WebIs(s, element, "ProcessingInstruction") /\ source = Absent /\ old = Absent THEN [s |-> s, v |-> Null]
      ELSE IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
      ELSE IF old = source THEN [s |-> s, v |-> O(s, element).slots.sheet]
      ELSE [s |-> SetSlots(IF old = Absent THEN made.s ELSE SetSlots(made.s, O(s, element).slots.sheet, [owner |-> Null]), element, [sheet |-> made.v, sheetSource |-> source]), v |-> made.v]
-CssOwners(s, root) == SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement", "ProcessingInstruction"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIs(s, node, "ProcessingInstruction") \/ WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
+SheetIsIn(s, element) == WebIsConnected(s, element) \/ WebFlag(s, element, "isSent")
+CssOwners(s, root) == WebSlotOr(s, root, "sentSheets", <<>>) \o SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement", "ProcessingInstruction"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIs(s, node, "ProcessingInstruction") \/ WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
 CssSheetsFrom(s, owners, acc) ==
   IF owners = <<>> THEN [s |-> s, v |-> acc] ELSE LET one == CssSheetOf(s, Head(owners)) IN CssSheetsFrom(one.s, Tail(owners), IF one.v = Null THEN acc ELSE Append(acc, one.v))
 CssSheets(s, root) == CssSheetsFrom(s, CssOwners(s, root), <<>>)
@@ -75061,7 +75077,8 @@ NetHttp(s, q, isPreflighted) ==
      ELSE IF kept.r = Absent THEN NetWire(kept.s, IF isManual \/ q.redirect # N("follow") THEN q ELSE [isUnserved |-> TRUE] @@ q, isPreflighted)
      ELSE IF r.kind = "error" THEN kept ELSE IF isBad \/ checked.isBlocked THEN NetFail(checked.s) ELSE NetTurned(got, q)
 NetTurned(got, q) ==
-  IF got.r.status \notin {301, 302, 303, 307, 308} THEN IF "hops" \in DOMAIN q THEN [got EXCEPT !.r = [hops |-> q.hops] @@ @] ELSE got
+  IF AccessIsRetried(q, got.r) THEN IF q.count = 20 THEN NetFail(got.s) ELSE NetMain(got.s, [openedAt |-> Len(q.urls) + 1] @@ [q EXCEPT !.urls = Append(@, NetUrl(q)), !.count = @ + 1])
+  ELSE IF got.r.status \notin {301, 302, 303, 307, 308} THEN IF "hops" \in DOMAIN q THEN [got EXCEPT !.r = [hops |-> q.hops] @@ @] ELSE got
   ELSE CASE q.redirect = N("error") -> NetFail(got.s)
          [] q.redirect = N("manual") -> [got EXCEPT !.r.kind = "opaqueredirect"]
          [] OTHER -> NetRedirect(got.s, q, got)
@@ -75185,10 +75202,11 @@ NetSend(s, q) ==
                   [] q.policy = N("same-origin") -> IF isSame THEN NetOrigin(q) ELSE N("null")
                   [] OTHER -> NetOrigin(q)
       cookies == WebCookiesSent(s, url, NetSiteMode(s, q))
+      access == IF NetIsSafeOrigin(url) THEN AccessStatus(s, q) ELSE Absent
       login == IF isIncluded /\ ~FetchHas(q.list, N("authorization")) /\ ~(q.isPassword /\ WebHasCredentials(url)) THEN NetLogin(s, url) ELSE Absent
       Missing(name) == ~FetchHas(q.list, name)
       conditions == {N("if-modified-since"), N("if-none-match"), N("if-unmodified-since"), N("if-match"), N("if-range")}
-      cache == IF q.cache = N("default") /\ (\E i \in DOMAIN q.list : WebLower(q.list[i][1]) \in conditions) THEN N("no-store") ELSE q.cache
+      cache == IF WebFieldOr(q, "openedAt", 0) = Len(q.urls) THEN N("reload") ELSE IF q.cache = N("default") /\ (\E i \in DOMAIN q.list : WebLower(q.list[i][1]) \in conditions) THEN N("no-store") ELSE q.cache
       isFresh == cache \in {N("no-store"), N("reload")}
       found == IF isFresh \/ q.method # N("GET") THEN Absent ELSE NetStored(s, q)
       reuse == IF found = Absent \/ cache = N("no-cache") THEN "ask" ELSE IF cache \in {N("force-cache"), N("only-if-cached")} THEN "use" ELSE NetReuse(s, q.list, found)
@@ -75201,8 +75219,8 @@ NetSend(s, q) ==
       list == One(NetIsHttp(url), N("Host"), WebWriteHost(url)) \o One(NetIsHttp(url), N("Connection"), N("keep-alive")) \o q.list
               \o One(q.body # Absent \/ q.method \in {N("POST"), N("PUT")}, N("Content-Length"), IntUnits(IF q.body = Absent THEN 0 ELSE Len(q.body)))
               \o One(q.referrer # <<>>, N("Referer"), q.referrer)
-              \o One(isCors \/ q.method \notin {N("GET"), N("HEAD")}, N("Origin"), IF isCors THEN NetOrigin(q) ELSE origin)
-              \o (IF NetIsSafeOrigin(url) THEN NetMetadata(q) ELSE <<>>)
+              \o One(isCors \/ q.method \notin {N("GET"), N("HEAD")} \/ access = N("inactive"), N("Origin"), IF isCors THEN NetOrigin(q) ELSE origin)
+              \o (IF NetIsSafeOrigin(url) THEN NetMetadata(q) ELSE <<>>) \o One(access # Absent, N("Sec-Fetch-Storage-Access"), access)
               \o One(Missing(N("save-data")) /\ TasteAt(s, s.realmId, "reducedData") = N("reduce"), N("Save-Data"), N("on"))
               \o One(Missing(N("user-agent")), N("User-Agent"), Val(NavigatorID_get_userAgent(s, Null)).value)
               \o One(cache = N("no-cache") /\ ~isRefresh /\ Missing(N("cache-control")), N("Cache-Control"), N("max-age=0"))
@@ -75227,7 +75245,7 @@ NetSend(s, q) ==
       cookied == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") /\ NetSiteMode(s, q) # "barred" THEN WebPutCookie(acc, url, x[2], TRUE, NetSiteMode(s, q) # "none") ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
       told == IF answer.response = Absent THEN cookied ELSE IdpNoted(cookied, q, url, answer.response.list)
       From(state, sentBack) == LET r == NetDecoded(NetCut(q, sentBack))
-                                   given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r = [rest |-> r.rest, isCredentialed |-> isIncluded] @@ @ @@ (IF "coded" \in DOMAIN r THEN [coded |-> r.coded] ELSE <<>>) @@ (IF "script" \in DOMAIN r THEN [script |-> r.script] ELSE <<>>) @@ (IF "cache" \in DOMAIN r THEN [cache |-> r.cache] ELSE <<>>) @@ (IF "interim" \in DOMAIN r THEN [interim |-> r.interim] ELSE <<>>)]
+                                   given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r = [rest |-> r.rest, isCredentialed |-> isIncluded, access |-> access] @@ @ @@ (IF "coded" \in DOMAIN r THEN [coded |-> r.coded] ELSE <<>>) @@ (IF "script" \in DOMAIN r THEN [script |-> r.script] ELSE <<>>) @@ (IF "cache" \in DOMAIN r THEN [cache |-> r.cache] ELSE <<>>) @@ (IF "interim" \in DOMAIN r THEN [interim |-> r.interim] ELSE <<>>)]
       isValidated == stored # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 304)
       freshened == NetFreshened(stored.response, answer.response.list)
       refreshed == IF reuse # "refresh" THEN s ELSE SetWebState(NetSend(s, [isRefresh |-> TRUE] @@ [q EXCEPT !.cache = N("no-cache")]).s, [netDelay |-> WebState(s).netDelay, isHeld |-> WebState(s).isHeld])
@@ -75272,6 +75290,7 @@ NetMetadata(q) ==
       isNear == \A i \in away : WebSameSite(q.origin, urls[i])
   IN <<<<N("Sec-Fetch-Dest"), IF q.destination = <<>> THEN N("empty") ELSE IF q.destination = N("portal") THEN N("iframe") ELSE q.destination>>, <<N("Sec-Fetch-Mode"), q.mode>>,
        <<N("Sec-Fetch-Site"), IF away = {} THEN N("same-origin") ELSE IF isNear THEN N("same-site") ELSE N("cross-site")>>>>
+     \o (IF q.mode = N("navigate") /\ WebFieldOr(q, "isActed", FALSE) THEN <<<<N("Sec-Fetch-User"), N("?1")>>>> ELSE <<>>)
 FetchStatusText(status) ==
   CASE status = 200 -> N("OK") [] status = 201 -> N("Created") [] status = 202 -> N("Accepted") [] status = 204 -> N("No Content") [] status = 206 -> N("Partial Content")
     [] status = 301 -> N("Moved Permanently") [] status = 302 -> N("Found") [] status = 303 -> N("See Other") [] status = 304 -> N("Not Modified")
@@ -82898,7 +82917,30 @@ AccessIsOpen(s, q) ==
       id == IF outside # 0 THEN outside ELSE IF asker # 0 THEN asker ELSE WebFieldOr(q, "client", s.realmId)
       origin == IF asker # 0 THEN NavOriginAt(s, id) ELSE q.origin
       urls == NetPastUrls(q)
-  IN IF id = 0 THEN FALSE ELSE WebPageAt(s, id).hasAccess /\ (\A i \in DOMAIN urls : NavSameOrigin(origin, urls[i])) /\ PolicyAllows(s, id, AccessFeature)
+      at == WebFieldOr(q, "openedAt", 0)
+  IN IF id = 0 THEN FALSE ELSE IF at # 0 /\ (\A i \in at..Len(q.urls) : NavSameOrigin(q.urls[at], q.urls[i])) THEN TRUE ELSE WebPageAt(s, id).hasAccess /\ (\A i \in DOMAIN urls : NavSameOrigin(origin, urls[i])) /\ PolicyAllows(s, id, AccessFeature)
+AccessStatus(s, q) ==
+  LET asker == WebFieldOr(q, "asker", 0)
+      outside == WebPage(s).outside
+      id == IF outside # 0 THEN outside ELSE IF asker # 0 THEN asker ELSE WebFieldOr(q, "client", s.realmId)
+      top == StorageSite(NavOriginAt(s, WebTopPage(s, id)))
+      site == StorageSite(NetUrl(q))
+      isGiven == site = top \/ \E i \in DOMAIN WebState(s).grants : WebState(s).grants[i] = <<top \o <<32>> \o site, AccessFeature, N("granted")>>
+      isOpen == AccessIsOpen(s, q)
+  IN CASE q.credentials # N("include") \/ WebFieldOr(q, "isAgents", FALSE) \/ id = 0 -> Absent
+       [] NetSiteMode(s, q) \in {"strict", "lax", "top"} -> Absent
+       [] isOpen \/ ~PolicyAllows(s, id, AccessFeature) -> IF isOpen /\ isGiven THEN N("active") ELSE N("none")
+       [] OTHER -> IF isGiven THEN N("inactive") ELSE N("none")
+AccessAsked(r, states) ==
+  LET sent == FetchGet(r.list, N("activate-storage-access"))
+      members == IF sent = Absent THEN Absent ELSE FieldList(sent)
+  IN IF WebFieldOr(r, "access", Absent) \notin states \/ sent = Absent \/ members = Absent THEN Absent
+     ELSE IF Len(members) # 1 THEN Absent ELSE IF members[1].kind # "token" THEN Absent ELSE members[1]
+AccessIsRetried(q, r) ==
+  LET asked == AccessAsked(r, {N("inactive")})
+      allowed == IF asked = Absent THEN Absent ELSE FieldParameter(asked, N("allowed-origin"))
+  IN IF allowed = Absent THEN FALSE ELSE asked.v = N("retry") /\ <<allowed.kind, allowed.v>> \in {<<"token", <<42>>>>, <<"string", NetOrigin(q)>>}
+AccessIsLoaded(r) == LET asked == AccessAsked(r, {N("inactive"), N("active")}) IN IF asked = Absent THEN FALSE ELSE asked.v = N("load")
 AccessIsKept(s, task, there, urls) ==
   /\ s.realmId = (IF task.how.asker # 0 THEN task.how.asker ELSE WebFieldOr(task.how.from, "client", 0)) /\ WebPage(s).hasAccess
   /\ NavSameOrigin(task.url, there) /\ NavSameOrigin(WebOriginUrl(s), there)
@@ -83934,7 +83976,7 @@ NavAsk(s, task, destination) ==
             cache |-> IF how.isReload THEN N("no-cache") ELSE N("default"), redirect |-> N("follow"), referrer |-> WebFieldOr(from, "source", <<>>),
             policy |-> from.policy, destination |-> destination, integrity |-> <<>>, keepalive |-> FALSE, origin |-> from.origin,
             taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0,
-            csp |-> from.csp, client |-> from.client, asker |-> how.asker, isForm |-> how.isForm, isReload |-> how.isReload, isTraversal |-> how.at # 0, reserved |-> <<task.navigation>>, flags |-> task.aim.flags, waited |-> WebFieldOr(task.plan, "waited", 0), mayHold |-> TRUE]
+            csp |-> from.csp, client |-> from.client, asker |-> how.asker, isForm |-> how.isForm, isReload |-> how.isReload, isActed |-> WebFieldOr(from, "isActed", FALSE), isTraversal |-> how.at # 0, reserved |-> <<task.navigation>>, flags |-> task.aim.flags, waited |-> WebFieldOr(task.plan, "waited", 0), mayHold |-> TRUE]
       \* The request has the storage of the page that comes.
       got == NetFetch(IF task.aim.nonce = WebPage(s).nonce THEN s ELSE NoteWebPage(s, [nonce |-> task.aim.nonce]), q)
       gone == IF task.aim.nonce = WebPage(s).nonce THEN got.s ELSE NoteWebPage(got.s, [nonce |-> WebPage(s).nonce])
@@ -84095,7 +84137,7 @@ NavShow(state, task, url, source) ==
       \* A document's entries keep the name that its page had.
       past == WebHistoryOf(keyed.s)
       titled == WebWhole([i \in DOMAIN past |-> IF past[i].doc = NavEntry(keyed.s).doc THEN [name |-> WebPage(keyed.s).name] @@ past[i] ELSE past[i]])
-      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, isRevealed |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), ceiling |-> TroveCeiling(WebFieldOr(task.r, "list", <<>>)), payer |-> IF WebFieldOr(how.from, "isActed", TRUE) THEN StorageSite(origin) ELSE WebFieldOr(how.from, "payer", Absent), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
+      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, isRevealed |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls) \/ (IF "list" \in DOMAIN task.r THEN AccessIsLoaded(task.r) ELSE FALSE), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), ceiling |-> TroveCeiling(WebFieldOr(task.r, "list", <<>>)), payer |-> IF WebFieldOr(how.from, "isActed", TRUE) THEN StorageSite(origin) ELSE WebFieldOr(how.from, "payer", Absent), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
                             created |-> IF isAbout THEN Absent ELSE units, ancestors |-> WebAncestorsOf(s, page.container, task.aim.policy, origin), arrived |-> WebFieldOr(task.r, "timing", Absent), served |-> NavServedBy(s, task, isReused, isAbout \/ url.scheme = N("blob"), origin.scheme = N("opaque"))] 
                             @@ [entries |-> titled, name |-> CASE how.at # 0 -> WebFieldOr(titled[how.at], "name", EmptyStr) [] isAway -> EmptyStr [] OTHER -> WebPage(keyed.s).name])
       settled == [entry EXCEPT !.doc = doc.v, !.how = [how EXCEPT !.demand = demand, !.tracker = 0, !.isFar = @ \/ isFar]]
@@ -84401,10 +84443,15 @@ NavFollow(s, element, url, target, how) ==
       added == WebAddTimer(EnterRealm(chosen.s, chosen.v), NumFromInt(0), task)
       gone == IF ~WebIsHtml(s, element, {N("form")}) THEN NavGo(chosen.s, chosen.v, url, going) ELSE SetSlots(EnterRealm(added.s, s.realmId), element, [planned |-> added.v])
   IN IF chosen.v = 0 THEN s ELSE IF chosen.isNew THEN UserConsume(gone, WebPageOfNode(s, element)) ELSE gone
+NavDownload(s, link, url) ==
+  LET options == [ScriptElementOptions(s, link) EXCEPT !.credentials = N("include"), !.integrity = <<>>, !.destination = <<>>]
+  IN IF WebServed.origin = <<>> \/ ~NetIsHttp(url) THEN s ELSE ScriptGet(s, url, [mode |-> N("no-cors")] @@ options, WebState(s).time).s
 WebFollow(s, link, isByUser) ==
   LET url == WebLinkUrl(s, link)
       told == IF url.ok THEN BeaconPing(s, link, url.url) ELSE s
-  IN IF ~url.ok THEN s ELSE IF WebHasAttr(s, link, N("download")) THEN NaviFire(told, "push", url.url, FALSE, [NaviRequest EXCEPT !.element = link, !.isByUser = isByUser, !.file = Str(WebAttrOf(s, link, N("download")))]).s ELSE NavFollow(told, link, url.url, NavTargetOf(s, link, Absent), [NavPlain EXCEPT !.isByUser = isByUser])
+      name == WebAttrOr(s, link, N("download"), <<>>)
+      asked == NaviFire(told, "push", url.url, FALSE, [NaviRequest EXCEPT !.element = link, !.isByUser = isByUser, !.file = Str(name)])
+  IN IF ~url.ok THEN s ELSE IF WebHasAttr(s, link, N("download")) THEN IF "downloads" \in WebPage(s).flags THEN told ELSE IF asked.v THEN NavDownload(asked.s, link, url.url) ELSE asked.s ELSE NavFollow(told, link, url.url, NavTargetOf(s, link, Absent), [NavPlain EXCEPT !.isByUser = isByUser])
 NavRunFollow(s, task, order) ==
   IF WebSlotOr(s, task.form, "planned", 0) # order THEN s ELSE WebInPage(s, task.client, LAMBDA t : [s |-> NavGo(t, task.target, task.url, task.how)]).s
 NavSubmit(s, form, submitter, isByUser) ==
@@ -85875,7 +85922,16 @@ PrimeSent(s, list) ==
       IsLate(link) == \E i \in DOMAIN link.list : link.list[i][1] \in {N("srcset"), N("imagesrcset"), N("media")}
       Run(acc, link) == IF acc.isOver THEN acc ELSE PrimeHeader(acc.s, link)
       early == WebFold(Run, [s |-> s, isOver |-> FALSE], SelectSeq(links, LAMBDA link : ~IsLate(link)))
-  IN IF header = Absent THEN s ELSE WebFold(Run, [s |-> early.s, isOver |-> FALSE], SelectSeq(links, IsLate)).s
+  IN IF header = Absent THEN s ELSE WebFold(PrimeSheet, WebFold(Run, [s |-> early.s, isOver |-> FALSE], SelectSeq(links, IsLate)).s, links)
+PrimeSheet(s, link) ==
+  LET Of(name) == SelectSeq(link.list, LAMBDA one : one[1] = name)
+      rels == IF Of(N("rel")) = <<>> THEN {} ELSE Range(WebSplit(WebLower(Of(N("rel"))[1][2]), 1, 1, <<>>))
+      doc == WebPage(s).document
+      made == WebNewHtml(s, doc, N("link"))
+      Attr(name) == IF Of(name) = <<>> THEN <<>> ELSE <<[ns |-> Null, prefix |-> Null, local |-> name, value |-> Of(name)[1][2]]>>
+      attrs == Attr(N("rel")) \o <<[ns |-> Null, prefix |-> Null, local |-> N("href"), value |-> link.target]>> \o Attr(N("title")) \o Attr(N("media")) \o Attr(N("crossorigin"))
+      s1 == SetSlots(made.s, made.v, [attrs |-> attrs, isSent |-> TRUE, madeBy |-> doc])
+  IN IF N("stylesheet") \notin rels THEN s ELSE WebLoadStyleIn(WebPrefer(SetSlots(s1, doc, [sentSheets |-> Append(WebSlotOr(s, doc, "sentSheets", <<>>), made.v)]), made.v), made.v)
 PrimeHeader(s, link) ==
   LET Of(name) == LET found == SelectSeq(link.list, LAMBDA one : one[1] = name) IN IF found = <<>> THEN Absent ELSE found[1][2]
       Text(name) == LET value == Of(name) IN IF value = Absent THEN <<>> ELSE value
