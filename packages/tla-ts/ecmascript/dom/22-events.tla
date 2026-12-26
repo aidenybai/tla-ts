@@ -117,7 +117,7 @@ WebAddListener(s, target, listener) ==
       isKnown == \E i \in DOMAIN known : known[i].type = listener.type /\ known[i].callback = listener.callback
                                          /\ known[i].capture = listener.capture
       s1 == IF isKnown THEN id.s ELSE SetSlots(id.s, target, [listeners |-> Append(known, added)])
-      s2 == IF listener.type = N("resize") THEN ViewWatch(s1) ELSE IF listener.type \in OrientNames THEN OrientSoon(s1, WebHomeOf(s1, target), listener.type) ELSE s1
+      s2 == IF listener.type = N("resize") THEN ViewWatch(s1) ELSE IF listener.type = N("pagereveal") THEN SwapAwait(s1) ELSE IF listener.type \in OrientNames THEN OrientSoon(s1, WebHomeOf(s1, target), listener.type) ELSE s1
   IN [s |-> IF listener.signal = Null THEN s2 ELSE WebAddAbort(s2, listener.signal, [kind |-> "listener", target |-> target, id |-> id.v]),
       v |-> id.v]
 WebRemoveListener(s, target, id) ==
@@ -352,7 +352,8 @@ WebErrorFields(s, v) ==
       start == IF at # <<>> THEN <<at[3], at[4]>> ELSE IF WebState(s).depth > 0 \/ IsObject(v) THEN WebInlineStart(s, script) ELSE <<0, 0>>
       line == IntV(start[1])
       column == IntV(start[2])
-      own == IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url
+      isOfScript == at # <<>> \/ WebState(s).depth > 0
+      own == IF script.url # Absent THEN script.url ELSE IF WebPage(s).created = Absent \/ ~isOfScript THEN WebWriteUrl(WebPageUrl(s)) ELSE WebPage(s).created
       place == <<s.realmId, IF at = <<>> THEN 0 ELSE PositionFile(at)>>
       thrower == IF place \in DOMAIN WebState(s).scripts THEN WebState(s).scripts[place] ELSE Null
       address == IF thrower = Null THEN Absent ELSE thrower.url

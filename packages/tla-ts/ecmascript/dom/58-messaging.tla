@@ -2,6 +2,8 @@
 \* state by its number, [peer, object, page, queue, isEnabled], where peer is 0 for a port without
 \* one, object the MessagePort that stands for it and queue the messages it hasn't had. The agent's
 \* channels holds the open BroadcastChannels in the order that they were made.
+\* What a message's event has of the origin that sent it: its text, and for Origin.from() the origin itself.
+WebSentFrom(url) == [origin |-> Str(WebWriteOrigin(url)), sender |-> url]
 WebFrozenArray(s, values) == LET array == CreateArrayFromList(s, values) IN Ok(SetIntegrityLevel(array.s, Val(array), "frozen").s, Val(array))
 WebFireMessage(s, target, message, fields) ==
   LET r == WebDeserializeWith(s, message)
@@ -25,16 +27,15 @@ WebPostTo(s, a, thrower) ==
       from == WebCallingPage(s)
       caller == EnterRealm(s, from)
       parsed == WebParseUrl(options.origin, Empty)
-      origin == WebWriteOrigin(WebOriginUrl(caller))
       delegate == options.delegate
       isKnown == IF delegate = Null THEN TRUE ELSE delegate.value \in UserDelegates
       mayDelegate == IF delegate = Null THEN TRUE ELSE PolicyAllows(s, s.realmId, delegate.value) /\ options.origin # N("*") /\ UserIsActive(s, from)
       spent == IF delegate = Null THEN s ELSE UserConsume(s, from)
       message == WebInPage(spent, thrower, LAMBDA t : WebSerializeWith(t, a[1], options.transfer))
-      wanted == IF options.origin = N("/") THEN origin ELSE WebWriteOrigin(parsed.url)
+      wanted == WebWriteOrigin(parsed.url)
       isWanted == options.origin = N("*") \/ (IF options.origin = N("/") THEN NavSameOrigin(WebOriginUrl(caller), WebOriginUrl(s)) ELSE wanted = WebWriteOrigin(WebOriginUrl(s)) /\ wanted # N("null"))
       task == [kind |-> "message", target |-> Intrinsic(s, "GlobalObject"), message |-> Val(message), isWanted |-> isWanted, delegate |-> options.delegate,
-               fields |-> [origin |-> Str(origin), source |-> WebProxy(s, from)]]
+               fields |-> [source |-> WebProxy(s, from)] @@ WebSentFrom(WebOriginUrl(caller))]
       \* Browsers fire load in the task that ends a document, before what the document has posted gets there.
       delay == IF WebPageAt(s, from).worker = Absent /\ WebPageAt(s, from).document # Null /\ ~WebPageAt(s, from).isLoaded /\ from # s.realmId THEN 1 ELSE 0
       sent == WebAddTimer(message.s, NumFromInt(delay), task)
@@ -124,7 +125,7 @@ BroadcastChannel_postMessage(s, this, a) ==
   LET slots == O(s, this).slots
       message == WebSerializeWith(s, a[1], <<>>)
       others == SelectSeq(WebState(s).channels, LAMBDA one : LET other == Slots(s, one) IN one # this /\ other.name = slots.name /\ other.partition = slots.partition /\ NavSameOrigin(other.origin, slots.origin))
-      task == [kind |-> "broadcast", target |-> this, message |-> Val(message), fields |-> [origin |-> Str(WebWriteOrigin(WebOriginUrl(s)))]]
+      task == [kind |-> "broadcast", target |-> this, message |-> Val(message), fields |-> WebSentFrom(WebOriginUrl(s))]
   IN IF slots.isClosed THEN WebThrow(s, "InvalidStateError") ELSE IF WebPage(s).isClosed THEN Ok(s, Undefined)
      ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebBroadcast(message.s, others, task), Undefined)
 BroadcastChannel_close(s, this, a) ==

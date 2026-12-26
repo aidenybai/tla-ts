@@ -13093,5 +13093,555 @@
     "test": "content-dpr/image-with-dpr-header.html",
     "subtest": "Test the image dimensions of different DPR sizes",
     "reason": "Neither HTML nor Fetch knows a Content-DPR header. HTML takes an image's density from its source and its own metadata."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/006.html",
+    "subtest": "Link with onclick form submit and href navigation ",
+    "reason": "HTML: the navigation that the form's task starts later cancels the link's."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/012.html",
+    "subtest": "Link with onclick navigation to javascript url with delayed document.write and href navigation ",
+    "reason": "HTML runs a script that document.write() adds at once, so its message comes before the frame's."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/top-level-data-url.window.js",
+    "subtest": "Navigating a popup using window.open(\"data:text/html,...\", \"\", \"undefined\")",
+    "reason": "HTML lets a page open a data: URL in a top-level page."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/top-level-data-url.window.js",
+    "subtest": "Navigating a popup using window.open(\"data:text/html,...\", \"\", \"opener\")",
+    "reason": "HTML lets a page open a data: URL in a top-level page."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/top-level-data-url.window.js",
+    "subtest": "Navigating a popup using window.open(\"resources/redirect.py?location=data%3Atext%2Fhtml%2C...\", \"\", \"undefined\")",
+    "reason": "HTML lets a page open a data: URL in a top-level page."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/top-level-data-url.window.js",
+    "subtest": "Navigating a popup using window.open(\"resources/redirect.py?location=data%3Atext%2Fhtml%2C...\", \"\", \"opener\")",
+    "reason": "HTML lets a page open a data: URL in a top-level page."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/cross-origin-top-navigation-without-user-activation.window.js",
+    "subtest": "Cross-origin top navigation is blocked without user activation",
+    "reason": "HTML stops a page from navigating its parent or top page only by sandboxing flags."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/grandparent_location_aboutsrcdoc.sub.window.js",
+    "subtest": "same-origin grandparent sets location to about:srcdoc",
+    "reason": "HTML: about:srcdoc has a document only through an iframe's srcdoc, so any other navigation to it is a network error."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/grandparent_location_aboutsrcdoc.sub.window.js",
+    "subtest": "same-origin grandparent sets location in same-doc navigation",
+    "reason": "HTML: about:srcdoc has a document only through an iframe's srcdoc, so any other navigation to it is a network error."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/grandparent_location_aboutsrcdoc.sub.window.js",
+    "subtest": "same-origin grandparent with sandboxed srcdoc grandchild that self navigates",
+    "reason": "HTML: about:srcdoc has a document only through an iframe's srcdoc, so any other navigation to it is a network error."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/grandparent_location_aboutsrcdoc.sub.window.js",
+    "subtest": "cross-origin grandparent with sandboxed srcdoc grandchild that self navigate",
+    "reason": "HTML: about:srcdoc has a document only through an iframe's srcdoc, so any other navigation to it is a network error."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin_2.html",
+    "subtest": "Restoring window.name on cross-origin history traversal: SecurityError",
+    "reason": "HTML: the test reads the Location of a page of another origin, which throws."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin_3.html",
+    "subtest": "Restoring window.name on cross-origin history traversal: SecurityError",
+    "reason": "HTML: the test reads the Location of a page of another origin, which throws."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/history-traversal/window-name-after-cross-origin-main-frame-navigation.sub.html",
+    "subtest": "window.name should equal \"\" after a cross-origin main frame navigation",
+    "reason": "The test never ends, since nothing calls done()."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/unloading-documents/001.html",
+    "subtest": "document.open in unload",
+    "reason": "HTML unloads the documents of frames before the one that has them."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/unloading-documents/003.html",
+    "subtest": "document.open in beforeunload with link",
+    "reason": "HTML unloads the documents of frames before the one that has them."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/unloading-documents/005.html",
+    "subtest": "document.open in pagehide in iframe: Cannot read properties of null (reading 'document')",
+    "reason": "HTML unloads the documents of frames before the one that has them."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/unloading-documents/002.html",
+    "subtest": "document.open in unload",
+    "reason": "HTML: document.open() destroys the documents of frames, which fires no events."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/unloading-documents/004.html",
+    "subtest": "document.open in beforeunload with button",
+    "reason": "HTML: document.open() doesn't unload its document."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/unloading-documents/beforeunload-synchronous.html",
+    "subtest": "beforeunload event is emitted synchronously",
+    "reason": "HTML fires beforeunload in a task of its own."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/unloading-documents/prompt/001.html",
+    "subtest": "beforeunload event order",
+    "reason": "HTML fires beforeunload in a task of its own."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/overlapping-navigations-and-traversals/cross-document-traversal-cross-document-traversal.html",
+    "subtest": "cross-document traversals in opposite directions: the result is going nowhere",
+    "reason": "HTML: traversals run one after another, so none is dropped and each loads its document."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/overlapping-navigations-and-traversals/cross-document-traversal-cross-document-traversal.html",
+    "subtest": "cross-document traversals in opposite directions, second traversal invalid at queuing time but valid at the time it is run: the result is going nowhere",
+    "reason": "HTML: traversals run one after another, so none is dropped and each loads its document."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/overlapping-navigations-and-traversals/same-document-traversal-cross-document-nav.html",
+    "subtest": "same-document traversals are not canceled by cross-document navigations",
+    "reason": "The test waits until the URL has #1 and then expects #2."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/overlapping-navigations-and-traversals/nav-cancelation-1.html",
+    "subtest": "parent cancels a pending navigation in a same-origin child",
+    "reason": "HTML: the new navigation of the frame delays its parent's load too."
+  },
+  {
+    "test": "html/browsers/history/the-history-interface/traverse-during-beforeunload.html",
+    "subtest": "Traversing the history during beforeunload",
+    "reason": "HTML: a traversal that beforeunload asks for cancels the navigation."
+  },
+  {
+    "test": "html/browsers/history/the-history-interface/traverse_the_history_1.html",
+    "subtest": "Multiple history traversals from the same task",
+    "reason": "The test never ends, since no page calls start_test_wait()."
+  },
+  {
+    "test": "html/browsers/history/the-history-interface/traverse_the_history_write_after_load_1.html",
+    "subtest": "Traverse the history after document.write after the load event",
+    "reason": "The test never ends, since no page calls start_test_wait()."
+  },
+  {
+    "test": "html/browsers/history/the-history-interface/traverse_the_history_3.html",
+    "subtest": "Multiple history traversals, last would be aborted",
+    "reason": "HTML: traversals run one after another, so none is dropped and each loads its document."
+  },
+  {
+    "test": "html/browsers/history/the-history-interface/traverse_the_history_5.html",
+    "subtest": "Multiple history traversals, last would be aborted",
+    "reason": "HTML: traversals run one after another, so none is dropped and each loads its document."
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/reload_document_write_onload.html",
+    "subtest": "Reload document with document.written content written in load event",
+    "reason": "HTML: a reload fetches the document again."
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location_replace_session_history.html",
+    "subtest": "location.replace replaces the active session history entry",
+    "reason": "HTML: setting location before the load is complete replaces the entry, so the frame has no history to go back in."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": ",noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": ",noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": ",popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": ",noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "resizable=yes,scrollbars=yes,status=yes (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "resizable=yes,scrollbars=yes,status=yes,noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "resizable=yes,scrollbars=yes,status=yes,noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "resizable=yes,scrollbars=yes,status=yes,popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "resizable=yes,scrollbars=yes,status=yes,noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "menubar=yes,resizable=yes,scrollbars=yes (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "menubar=yes,resizable=yes,scrollbars=yes,noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "menubar=yes,resizable=yes,scrollbars=yes,noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "menubar=yes,resizable=yes,scrollbars=yes,popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "menubar=yes,resizable=yes,scrollbars=yes,noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,resizable=yes,status=yes (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,resizable=yes,status=yes,noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,resizable=yes,status=yes,noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,resizable=yes,status=yes,popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,resizable=yes,status=yes,noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,menubar=yes,resizable=yes (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,menubar=yes,resizable=yes,noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,menubar=yes,resizable=yes,noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,menubar=yes,resizable=yes,popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "toolbar=yes,menubar=yes,resizable=yes,noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,scrollbars=yes,status=yes (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,scrollbars=yes,status=yes,noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,scrollbars=yes,status=yes,noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,scrollbars=yes,status=yes,popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,scrollbars=yes,status=yes,noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,menubar=yes,scrollbars=yes (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,menubar=yes,scrollbars=yes,noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,menubar=yes,scrollbars=yes,noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,menubar=yes,scrollbars=yes,popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,menubar=yes,scrollbars=yes,noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,status=yes (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,status=yes,noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,status=yes,noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,status=yes,popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,status=yes,noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes,noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes,noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes,popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes,noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes,resizable=yes,scrollbars=yes,status=yes (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes,resizable=yes,scrollbars=yes,status=yes,noopener (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes,resizable=yes,scrollbars=yes,status=yes,noreferrer (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes,resizable=yes,scrollbars=yes,status=yes,popup (expect popup)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/the-window-object/window-open-popup-behavior.html",
+    "subtest": "location=yes,toolbar=yes,menubar=yes,resizable=yes,scrollbars=yes,status=yes,noopener,noreferrer,popup (expect tab)",
+    "reason": "HTML clears the name of a page without an opener that navigates to another origin."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-svg-document.tentative.html",
+    "subtest": "Scrolling to the fragment of an SVG document in an <iframe> does not scroll the SVG document",
+    "reason": "HTML scrolls to the fragment in a document of any type."
+  },
+  {
+    "test": "html/browsers/history/the-history-interface/joint_session_history/002.html",
+    "subtest": "Navigating second iframe",
+    "reason": "HTML: document.open() fires no pageshow and replaces the entry's URL."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/history-traversal/browsing_context_name.html",
+    "subtest": "Retaining window.name on history traversal",
+    "reason": "HTML keeps the name of a page with each document of its history, whatever their origins are."
+  },
+  {
+    "test": "navigation-api/navigation-methods/return-value/back-beforeunload.html",
+    "subtest": "back() inside onbeforeunload",
+    "reason": "HTML fires beforeunload in a task, not while the script that navigates runs"
+  },
+  {
+    "test": "navigation-api/navigation-methods/return-value/forward-beforeunload.html",
+    "subtest": "forward() inside onbeforeunload",
+    "reason": "HTML fires beforeunload in a task, not while the script that navigates runs"
+  },
+  {
+    "test": "navigation-api/navigation-methods/return-value/navigate-beforeunload.html",
+    "subtest": "navigate() inside onbeforeunload",
+    "reason": "HTML fires beforeunload in a task, not while the script that navigates runs"
+  },
+  {
+    "test": "navigation-api/navigation-methods/return-value/reload-beforeunload.html",
+    "subtest": "reload() inside onbeforeunload",
+    "reason": "HTML fires beforeunload in a task, not while the script that navigates runs"
+  },
+  {
+    "test": "navigation-api/navigation-methods/return-value/traverseTo-beforeunload.html",
+    "subtest": "traverseTo() inside onbeforeunload",
+    "reason": "HTML fires beforeunload in a task, not while the script that navigates runs"
+  },
+  {
+    "test": "navigation-api/navigation-methods/return-value/navigate-rejection-order-beforeunload-unserializablestate.html",
+    "subtest": "navigate() with an unserializable state inside onbeforeunload \"DataCloneError\", not \"InvalidStateError\"",
+    "reason": "HTML fires beforeunload in a task, not while the script that navigates runs"
+  },
+  {
+    "test": "navigation-api/navigation-methods/return-value/navigate-rejection-order-invalidurl-beforeunload.html",
+    "subtest": "navigate() with an invalid URL inside onbeforeunload throws \"SyntaxError\", not \"InvalidStateError\"",
+    "reason": "HTML fires beforeunload in a task, not while the script that navigates runs"
+  },
+  {
+    "test": "navigation-api/navigation-methods/return-value/reload-rejection-order-beforeunload-unserializablestate.html",
+    "subtest": "reload() with an unserializable state inside onbeforeunload throws \"DataCloneError\", not \"InvalidStateError\"",
+    "reason": "HTML fires beforeunload in a task, not while the script that navigates runs"
+  },
+  {
+    "test": "navigation-api/navigation-methods/back-main-frame-nearest-after-subframe-navigation.html",
+    "subtest": "navigation.back() in the main frame lands on the nearest joint entry when a subframe navigated after it",
+    "reason": "HTML applies the step of the entry with the key, which also moves the other frames"
+  },
+  {
+    "test": "navigation-api/navigation-methods/disambigaute-back.html",
+    "subtest": "navigation.back() goes to the nearest back entry",
+    "reason": "HTML applies the step of the entry with the key, which also moves the other frames"
+  },
+  {
+    "test": "navigation-api/navigation-methods/disambigaute-forward.html",
+    "subtest": "navigation.forward() goes to the nearest forward entry",
+    "reason": "HTML applies the step of the entry with the key, which also moves the other frames"
+  },
+  {
+    "test": "navigation-api/navigation-methods/disambigaute-traverseTo-back-multiple.html",
+    "subtest": "navigation.traverseTo() goes to the nearest entry when going back",
+    "reason": "HTML applies the step of the entry with the key, which also moves the other frames"
+  },
+  {
+    "test": "navigation-api/navigation-methods/disambigaute-traverseTo-forward-multiple.html",
+    "subtest": "navigation.traverseTo() goes to the nearest entry when going forward",
+    "reason": "HTML applies the step of the entry with the key, which also moves the other frames"
+  },
+  {
+    "test": "navigation-api/navigation-methods/forward-to-pruned-entry.html",
+    "subtest": "If forward pruning clobbers the target of a traverse, abort",
+    "reason": "HTML rejects with an InvalidStateError where the entry is gone"
+  },
+  {
+    "test": "navigation-api/navigation-methods/navigate-intercept-history-state.html",
+    "subtest": "history.story should be nulled by navigate() handled by intercept()",
+    "reason": "HTML keeps the classic history state where a script intercepts navigate()"
+  },
+  {
+    "test": "navigation-api/navigation-methods/reload-service-worker-fetch-event.html",
+    "subtest": "reload() appears as a reload to service worker fetch event handlers",
+    "reason": "The page is no secure context, so it has no navigator.serviceWorker"
+  },
+  {
+    "test": "navigation-api/navigation-history-entry/key-id-state-reload-cross-origin.html",
+    "subtest": "location.reload() with cross-origin server redirect does not leak key, id, or state",
+    "reason": "HTML gives an entry a new key where another one replaces it, not where it is reloaded"
+  },
+  {
+    "test": "navigation-api/navigation-history-entry/key-id-state-reload-cross-origin.html",
+    "subtest": "navigation.reload() with cross-origin server redirect does not leak key, id, or state",
+    "reason": "HTML gives an entry a new key where another one replaces it, not where it is reloaded"
+  },
+  {
+    "test": "navigation-api/navigation-history-entry/no-referrer-url-censored.html",
+    "subtest": "The url of a document with no-referrer referrer policy is censored in NavigationHistoryEntry",
+    "reason": "HTML hides an entry's URL by the referrer policy of its document's request, not by the document's own"
+  },
+  {
+    "test": "navigation-api/navigation-history-entry/no-referrer-dynamic-url-censored.html",
+    "subtest": "The url of a document is censored by a no-referrer policy dynamically",
+    "reason": "HTML hides an entry's URL by the referrer policy of its document's request, not by the document's own"
+  },
+  {
+    "test": "navigation-api/navigation-history-entry/no-referrer-from-meta-url-censored.html",
+    "subtest": "The url of a document with no-referrer referrer meta tag is censored in NavigationHistoryEntry",
+    "reason": "HTML hides an entry's URL by the referrer policy of its document's request, not by the document's own"
+  },
+  {
+    "test": "navigation-api/navigate-event/navigate-form-userInitiated.html",
+    "subtest": "<form> submission fires navigate event",
+    "reason": "HTML replaces the entry where the URL is the document's own"
+  },
+  {
+    "test": "navigation-api/navigate-event/intercept-cross-origin-focus-without-user-activation.html",
+    "subtest": "Navigation API intercept() focus reset shouldn't bypass focus-without-user-activation permissions policy",
+    "reason": "HTML's focus reset doesn't ask the permissions policy"
+  },
+  {
+    "test": "navigation-api/navigate-event/replaceState-inside-back-handler-infinite.optional.html",
+    "subtest": "infinite replaceState inside a navigate event for navigation.back()",
+    "reason": "A limit on nested navigate events is optional"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/relevant-mutations.html",
+    "subtest": "parent is picture, following sibling source inserted",
+    "reason": "HTML counts a source that comes or goes for each img child of the picture, also for an earlier one"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/relevant-mutations.html",
+    "subtest": "parent is picture, following sibling source removed",
+    "reason": "HTML counts a source that comes or goes for each img child of the picture, also for an earlier one"
   }
 ]

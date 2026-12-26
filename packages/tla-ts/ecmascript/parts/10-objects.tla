@@ -175,7 +175,7 @@ IsExtensible(s, v) ==
 PreventExtensions(s, v) ==
   LET o == O(s, v) IN
   IF o.class = "proxy" THEN ProxyPreventExtensions(s, v)
-  ELSE IF o.class = "exotic" \/ (o.class = "typedArray" /\ ~IsFixedLengthTypedArray(s, v)) THEN Ok(s, False)
+  ELSE IF o.class = "exotic" \/ (o.class = "typedArray" /\ ~IsFixedLengthTypedArray(s, v)) \/ (IF o.class = "immutableProto" /\ "iface" \in DOMAIN o.slots THEN o.slots.iface \in {"Window", "Location"} ELSE FALSE) THEN Ok(s, False)
   ELSE Ok(SetO(s, v, [o EXCEPT !.ext = FALSE]), True)
 
 GetOwnProperty(s, v, k) ==

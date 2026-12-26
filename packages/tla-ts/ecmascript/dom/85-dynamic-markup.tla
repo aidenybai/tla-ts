@@ -146,4 +146,6 @@ MarkupAbort(s, doc) ==
   LET p == MarkupParser(s, doc)
       Ready(t) == [s |-> WebSetReadiness(WebSetReadiness(t, doc, "interactive"), doc, "complete")]
       stopped == SetSlots(s, doc, [isAborted |-> TRUE, parser |-> [p EXCEPT !.h.isDone = TRUE, !.written = <<>>, !.blocking = Absent]])
-  IN IF p = Absent THEN s ELSE IF p.h.isDone THEN s ELSE WebInPage(stopped, WebPageOf(s, doc), Ready).s
+      isLoading == IF WebPageOf(s, doc) = 0 THEN FALSE ELSE ~WebPageAt(s, WebPageOf(s, doc)).isLoaded /\ O(s, doc).slots.readiness = "interactive"
+  IN IF p # Absent /\ (IF p = Absent THEN FALSE ELSE ~p.h.isDone) THEN WebInPage(stopped, WebPageOf(s, doc), Ready).s
+     ELSE IF isLoading THEN WebInPage(s, WebPageOf(s, doc), LAMBDA u : [s |-> WebSetReadiness(SetWebPage(u, [run |-> 0]), doc, "complete")]).s ELSE s

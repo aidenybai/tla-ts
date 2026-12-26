@@ -91,7 +91,7 @@ PortalSay(s, id, from, a, isToHost) ==
   IF IsAbrupt(message) THEN message ELSE Ok(PortalTask(message.s, id, [step |-> "portalSay", message |-> Val(message), origin |-> NavOriginAt(s, from), isToHost |-> isToHost]), Undefined)
 PortalHeard(s, task) ==
   LET host == PortalHostOf(s, s.realmId)
-      Tell(t, target) == WebFireMessage(t, target, task.message, [origin |-> Str(WebWriteOrigin(task.origin)), source |-> target])
+      Tell(t, target) == WebFireMessage(t, target, task.message, [source |-> target] @@ WebSentFrom(task.origin))
   IN IF ~NavSameOrigin(task.origin, WebOriginUrl(s)) THEN s ELSE IF task.isToHost = Null THEN Tell(host.s, Val(host)) ELSE IF WebPageOfNode(s, task.isToHost) # s.realmId THEN s ELSE Tell(s, task.isToHost)
 HTMLPortalElement_postMessage(s, this, a) ==
   LET guest == PortalOf(s, this) IN IF guest = 0 THEN WebThrow(s, "InvalidStateError") ELSE PortalSay(s, guest, WebHomeOf(s, this), a, Null)

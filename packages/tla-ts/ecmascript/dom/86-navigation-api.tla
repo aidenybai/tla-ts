@@ -22,21 +22,26 @@ NaviPrevious(s, near, objects) ==
   LET left == WebPage(s).activated
       same == {i \in DOMAIN near.list : near.list[i].id = left.from.id}
       made == NaviEntryObject(s, left.from)
-  IN IF left.from = Absent THEN [s |-> s, v |-> Null]
+  IN IF (IF left = Absent THEN TRUE ELSE left.from = Absent) THEN [s |-> s, v |-> Null]
      ELSE IF same # {} THEN [s |-> s, v |-> objects[CHOOSE i \in same : TRUE]]
      ELSE IF left.type = "replace" /\ NavSameOrigin(left.from.origin, WebOriginUrl(s)) THEN made ELSE [s |-> s, v |-> Null]
-Window_get_navigation(s, this) ==
+Window_get_navigation(s, this) == IF NaviOf(s) # Null THEN Ok(s, NaviOf(s)) ELSE NaviMake(s)
+\* A window that keeps its Navigation for its next document gives it that one's entries.
+NaviRenew(s) ==
+  LET fresh == NaviMake(s)
+      slots == O(fresh.s, Val(fresh)).slots
+  IN IF NaviOf(s) = Null THEN s ELSE SetSlots(NaviSet(fresh.s, NaviOf(s), [list |-> slots.list, at |-> slots.at, activation |-> slots.activation]), Intrinsic(s, "GlobalObject"), [navigation |-> NaviOf(s)])
+NaviMake(s) ==
   LET near == NaviNear(s)
       Step(acc, entry) == LET one == NaviEntryObject(acc.s, entry) IN [s |-> one.s, v |-> Append(acc.v, one.v)]
       made == IF NaviIsOff(s) THEN [s |-> s, v |-> <<>>] ELSE WebFold(Step, [s |-> s, v |-> <<>>], near.list)
       from == IF NaviIsOff(s) THEN [s |-> made.s, v |-> Null] ELSE NaviPrevious(made.s, near, made.v)
-      hasActivation == ~NaviIsOff(s) /\ WebPage(s).activated # Absent
+      hasActivation == ~NaviIsOff(s)
       previous == IF hasActivation THEN from ELSE [s |-> made.s, v |-> Null]
-      activation == IF hasActivation THEN WebAlloc(previous.s, "NavigationActivation", [from |-> previous.v, entry |-> made.v[near.at], type |-> WebPage(s).activated.type]) ELSE previous
+      activation == IF hasActivation THEN WebAlloc(previous.s, "NavigationActivation", [from |-> previous.v, entry |-> made.v[near.at], type |-> IF WebPage(s).activated = Absent THEN "push" ELSE WebPage(s).activated.type]) ELSE previous
       nav == WebAlloc(activation.s, "Navigation", [list |-> made.v, at |-> near.at, ongoing |-> Null, tracker |-> 0, upcoming |-> <<>>, trackers |-> <<>>, transition |-> Null,
                                                    activation |-> activation.v, listeners |-> <<>>, handlers |-> <<>>, page |-> s.realmId])
-      known == NaviOf(s)
-  IN IF known # Null THEN Ok(s, known) ELSE Ok(SetSlots(nav.s, Intrinsic(s, "GlobalObject"), [navigation |-> nav.v]), nav.v)
+  IN Ok(SetSlots(nav.s, Intrinsic(s, "GlobalObject"), [navigation |-> nav.v]), nav.v)
 NaviType(type) == CASE type = "push" -> SV("push") [] type = "replace" -> SV("replace") [] type = "reload" -> SV("reload") [] OTHER -> SV("traverse")
 NavigationActivation_get_from(s, this) == Ok(s, O(s, this).slots.from)
 NavigationActivation_get_entry(s, this) == Ok(s, O(s, this).slots.entry)
@@ -114,13 +119,10 @@ NaviDerived(s, nav, id) ==
 
 \* Aborting (§7.2.6.6).
 NaviAbortEvent(s, nav, event, reason) ==
-  LET s1 == WebSignalAbort(NaviSet(s, nav, [ongoing |-> Null]), O(s, event).slots.init["signal"], reason)
-      tracker == NaviGet(s1, nav, "tracker")
+  LET s1 == WebSignalAbort(NaviSet(s, nav, [ongoing |-> Null, tracker |-> 0]), O(s, event).slots.init["signal"], reason)
+      tracker == NaviGet(s, nav, "tracker")
       s2 == IF tracker = 0 THEN s1 ELSE NaviRefused(s1, nav, tracker, reason)
-      isError == IF IsObject(reason) THEN "hostMessage" \in DOMAIN O(s, reason).slots ELSE FALSE
-      fields == [message |-> Str(IF isError THEN N("Uncaught ") \o ThrownNameUnits(ThrownName(s, reason)) ELSE N("Uncaught ") \o DescribeThrown(s, reason).message),
-                 filename |-> Str(WebWriteUrl(WebPageUrl(s))), lineno |-> IntV(1), colno |-> IntV(1), error |-> reason]
-      s3 == WebFireWith(s2, nav, "ErrorEvent", N("navigateerror"), fields).s
+      s3 == WebFireWith(s2, nav, "ErrorEvent", N("navigateerror"), WebErrorFields(s, reason)).s
       transition == NaviGet(s3, nav, "transition")
       slots == O(s3, transition).slots
   IN IF transition = Null THEN s3 ELSE NaviSet(StreamReject(StreamReject(s3, slots.committed, reason), slots.finished, reason), nav, [transition |-> Null])
@@ -142,7 +144,7 @@ SortNumbers(set) == IF set = {} THEN <<>> ELSE LET least == CHOOSE x \in set : \
 
 \* Firing the navigate event (§7.2.6.10.4), whose result v is FALSE where the navigation doesn't go on. A request is [element, data,
 \* saved, classic, tracker, entry, file], where entry is the history entry that a traversal goes to, and Absent for the others.
-NaviRequest == [element |-> Null, data |-> Absent, saved |-> Absent, classic |-> <<>>, tracker |-> 0, entry |-> Absent, file |-> Null]
+NaviRequest == [element |-> Null, data |-> Absent, saved |-> Absent, classic |-> <<>>, tracker |-> 0, entry |-> Absent, file |-> Null, isByUser |-> FALSE]
 NaviFire(s, type, url, isSame, request) ==
   LET nav == NaviOf(s)
       s1 == IF type = "traverse" THEN s ELSE NaviAbortAll(s)
@@ -167,9 +169,9 @@ NaviFireAt(s, nav, type, dest, isSame, object, request) ==
       data == IF request.data = Absent THEN [s |-> signal.s, v |-> Null] ELSE WebAlloc(signal.s, "FormData", [entries |-> request.data])
       isHash == request.classic = <<>> /\ isSame /\ WebWriteUrlWithout(url) = WebWriteUrlWithout(old) /\ url.fragment # old.fragment
       isNear == request.element # Null /\ (IF request.element = Null THEN FALSE ELSE WebPageOfNode(s, request.element) # 0 /\ NavIsNear(s, s.realmId, WebPageOfNode(s, request.element)))
-      fields == [navigationType |-> NaviType(type), destination |-> dest, canIntercept |-> Bool(WebCanRewrite(old, url) /\ (isSame \/ type # "traverse")), userInitiated |-> False,
+      fields == [navigationType |-> NaviType(type), destination |-> dest, canIntercept |-> Bool(WebCanRewrite(old, url) /\ (isSame \/ type # "traverse")), userInitiated |-> Bool(request.isByUser),
                  hashChange |-> Bool(isHash), signal |-> signal.v, formData |-> data.v, downloadRequest |-> request.file, info |-> IF id = 0 THEN Undefined ELSE NaviTracker(s, nav, id).info,
-                 hasUAVisualTransition |-> False, sourceElement |-> IF isNear THEN request.element ELSE Null, bubbles |-> False, composed |-> False, cancelable |-> Bool(type # "traverse" \/ (isTop /\ isSame))]
+                 hasUAVisualTransition |-> False, sourceElement |-> IF isNear THEN WebRetarget(s, request.element, WebPage(s).document) ELSE Null, bubbles |-> False, composed |-> False, cancelable |-> Bool(type # "traverse" \/ (isTop /\ isSame))]
       event == WebCreateEvent(data.s, "NavigateEvent", N("navigate"), fields)
       s3 == SetSlots(event.s, event.v, [place |-> WebSlotOr(s, WebPage(s).document, "scroll", <<0, 0>>), phaseName |-> "none", early |-> <<>>, late |-> <<>>, focusReset |-> Null, scroll |-> Null, classic |-> request.classic, nav |-> nav, type2 |-> type])
       sent == WebDispatch(NaviSet(s3, nav, [ongoing |-> event.v, isFocusMoved |-> FALSE]), event.v, nav, FALSE)
@@ -337,7 +339,7 @@ NaviIsBusy(s) == WebPage(s).isClosed \/ WebPage(s).isUnloading
 Navigation_navigate(s, this, a) ==
   LET options == a[2]
       doc == WebPage(s).document
-      url == WebEncodingParse(s, doc, a[1].value)
+      url == WebParseUrl(a[1].value, WebBaseUrl(s, doc))
       history == options["history"]
       isPush == history = SV("push") /\ (url.url.scheme = N("javascript") \/ WebPage(s).isInitial)
       message == IF "state" \in DOMAIN options THEN WebSerializeStored(s, options["state"]) ELSE Ok(s, Absent)
@@ -375,7 +377,13 @@ NaviRunTraverse(s, task) ==
   IN IF WebPageAt(s, task.page).isClosed THEN s
      ELSE IF found \subseteq {at} THEN WebInPage(s, task.page, LAMBDA t : Refuse(t, "InvalidStateError")).s
      ELSE LET step == entries[CHOOSE i \in found : TRUE].step IN
-          IF NavMayReach(s, task.page, step) THEN NavTraverseTo(s, step, task.page, TRUE) ELSE WebInPage(s, task.page, LAMBDA t : Refuse(t, "SecurityError")).s
+          IF NavMayReach(s, task.page, step) THEN NaviTurned(NavTraverseTo(s, step, task.page, TRUE), task) ELSE WebInPage(s, task.page, LAMBDA t : Refuse(t, "SecurityError")).s
+\* Refuses the traversal of a frame whose top page canceled it.
+NaviTurned(s, task) ==
+  LET above == O(s, WebWindowAt(s, s.realmId)).slots
+      isOngoing == IF "navigation" \in DOMAIN above THEN NaviGet(s, above.navigation, "ongoing") # Null ELSE FALSE
+      Refuse(t) == LET e == WebException(t, "AbortError", N("Navigation was aborted")) IN [s |-> NaviRefused(e.s, task.nav, task.tracker, e.v)]
+  IN IF WebPageAt(s, task.page).isClosed \/ isOngoing \/ task.key \notin DOMAIN NaviGet(s, task.nav, "upcoming") THEN s ELSE WebInPage(s, task.page, Refuse).s
 NaviSide(s, this, delta, options) ==
   LET at == NaviGet(s, this, "at") + delta
       list == NaviGet(s, this, "list")

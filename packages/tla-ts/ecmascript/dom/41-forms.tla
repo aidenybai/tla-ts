@@ -616,7 +616,7 @@ WebActivate(s, target, event) ==
       isActive == WebPageOfNode(s, target) # 0
       changed == WebFireWith(s, target, "Event", N("input"), [bubbles |-> True, composed |-> True]).s
   IN CASE WebIsLink(s, target) ->
-            IF WebLinkHref(s, target) = Absent \/ ~(WebIsHtml(s, target, {N("a")}) \/ WebIsConnected(s, target)) \/ ~isActive \/ WebIsMutableHost(s, target) THEN s ELSE WebFollow(s, target)
+            IF WebLinkHref(s, target) = Absent \/ ~(WebIsHtml(s, target, {N("a")}) \/ WebIsConnected(s, target)) \/ ~isActive \/ WebIsMutableHost(s, target) THEN s ELSE WebFollow(s, target, O(s, event).slots.isTrusted)
        [] WebIsHtml(s, target, {N("label")}) -> WebActivateLabel(s, target, event)
        [] WebIsHtml(s, target, {N("summary")}) -> WebActivateSummary(s, target)
        [] WebIsHtml(s, target, {N("portal")}) -> PortalPress(s, target)
@@ -625,7 +625,7 @@ WebActivate(s, target, event) ==
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
             IF WebIsConnected(s, target) THEN WebFireWith(changed, target, "Event", N("change"), [bubbles |-> True]).s ELSE s
        [] WebIsDisabled(s, target) \/ ~isActive -> s
-       [] form # Null /\ type \in {N("submit"), N("image")} -> WebSubmit(IF type = N("image") THEN WebPointed(s, target, event) ELSE s, form, target)
+       [] form # Null /\ type \in {N("submit"), N("image")} -> WebSubmit(IF type = N("image") THEN WebPointed(s, target, event) ELSE s, form, target, O(s, event).slots.isTrusted)
        [] form # Null /\ type = N("reset") -> HTMLFormElement_reset(s, form, <<>>).s
        [] form # Null /\ ~isInput /\ WebLower(WebAttrOf(s, target, N("type"))) # N("button") -> s
        [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebActivateTarget(s, target, O(s, event).slots.target)
@@ -648,7 +648,7 @@ WebActivateSummary(s, summary) ==
   ELSE WebToggleDetails(s, details)
 WebToggleDetails(s, details) == IF WebHasAttr(s, details, N("open")) THEN WebDropAttr(s, details, N("open")).s ELSE WebSetText(s, details, N("open"), <<>>).s
 \* Submission (§4.10.22), up to the navigation that it plans.
-WebSubmit(s, form, submitter) ==
+WebSubmit(s, form, submitter, isByUser) ==
   LET isUnchecked == WebHasAttr(s, form, N("novalidate")) \/ (submitter # form /\ WebHasAttr(s, submitter, N("formnovalidate")))
       judged == WebFold(LAMBDA acc, x : SetSlots(acc, x, [isJudged |-> TRUE]), s, WebControls(s, form, WebListed))
       checked == IF isUnchecked THEN Ok(judged, True) ELSE WebCheckForm(judged, form)
@@ -657,15 +657,15 @@ WebSubmit(s, form, submitter) ==
   IN CASE ~WebIsConnected(s, form) \/ WebFlag(s, form, "isSubmitting") -> s
        [] Val(checked) = False -> checked.s
        [] Val(fired) = False -> fired.s
-       [] OTHER -> NavSubmit(fired.s, form, submitter)
+       [] OTHER -> NavSubmit(fired.s, form, submitter, isByUser)
 HTMLFormElement_requestSubmit(s, this, a) ==
   LET submitter == a[1]
       isButton == \/ WebIsHtml(s, submitter, {N("button")}) /\ WebButtonType(s, submitter) = N("submit")
                   \/ WebIsHtml(s, submitter, {N("input")}) /\ WebInputType(s, submitter) \in {N("submit"), N("image")}
-  IN CASE submitter = Null -> Ok(WebSubmit(s, this, this), Undefined)
+  IN CASE submitter = Null -> Ok(WebSubmit(s, this, this, FALSE), Undefined)
        [] ~isButton -> ThrowTypeError(s)
        [] WebFormOwner(s, submitter) # this -> WebThrow(s, "NotFoundError")
-       [] OTHER -> Ok(WebSubmit(s, this, submitter), Undefined)
+       [] OTHER -> Ok(WebSubmit(s, this, submitter, FALSE), Undefined)
 
 \* Clicks (§6.2 and UI Events).
 WebClick(s, element, isTrusted) == WebClickAsked(s, element, isTrusted).s

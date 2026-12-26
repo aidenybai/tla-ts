@@ -148,7 +148,7 @@ KeySubmits(s, element) ==
       Blocks(x) == WebInputType(s, x) \in {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password"), N("date"), N("month"), N("week"), N("time"), N("datetime-local"), N("number")}
       blocking == SelectSeq(WebControls(s, form, {N("input")}), Blocks)
   IN IF form = Null THEN settled ELSE IF buttons # <<>> THEN IF WebIsDisabled(settled, buttons[1]) THEN settled ELSE WebClick(settled, buttons[1], TRUE)
-     ELSE IF Len(blocking) > 1 THEN settled ELSE WebSubmit(settled, form, form)
+     ELSE IF Len(blocking) > 1 THEN settled ELSE WebSubmit(settled, form, form, TRUE)
 KeyPicksRadio(s, element, isNext) ==
   LET group == SelectSeq(WebInclusiveDescendants(s, WebRoot(s, element)), LAMBDA x : x = element \/ (x \in Range(WebRadioGroup(s, element)) /\ WebFocusArea(s, x) # Null))
       at == WebIndexIn(group, element)

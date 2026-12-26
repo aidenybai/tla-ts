@@ -2515,25 +2515,25 @@ ServiceWorker_postMessage(s, this, a) ==
       it == ServeWorker(s, at)
       from == WebCallingPage(s)
       message == WebSerializeWith(s, a[1], ServeTransfer(a[2]))
-      task == [step |-> "message", worker |-> at, message |-> Val(message), from |-> from, origin |-> Str(WebWriteOrigin(NavOriginAt(s, from)))]
+      task == [step |-> "message", worker |-> at, message |-> Val(message), from |-> from, origin |-> NavOriginAt(s, from)]
   IN IF IsAbrupt(message) THEN message
      ELSE Ok(IF it.state = "redundant" \/ N("message") \notin it.types THEN message.s ELSE ServeLater(message.s, it.page, task), Undefined)
 Client_postMessage(s, this, a) ==
   LET id == Slots(s, this).client
       message == WebSerializeWith(s, a[1], ServeTransfer(a[2]))
       served == WebPageAt(s, id).served
-      task == [step |-> "told", message |-> Val(message), worker |-> WebPageAt(s, WebHomeOf(s, this)).worker.served, origin |-> Str(WebWriteOrigin(WebOriginUrl(s)))]
+      task == [step |-> "told", message |-> Val(message), worker |-> WebPageAt(s, WebHomeOf(s, this)).worker.served, origin |-> WebOriginUrl(s)]
   IN IF IsAbrupt(message) THEN message ELSE IF WebPageAt(s, id).isClosed THEN Ok(message.s, Undefined)
      ELSE Ok(IF served.isOpen THEN ServeLater(message.s, id, task) ELSE SetServed(message.s, id, [queue |-> Append(served.queue, task)]), Undefined)
 ServeTold(s, task) ==
   LET home == WebPage(s).served.hub
       source == ServeObject(s, task.worker)
-  IN IF home = Null THEN s ELSE WebFireMessage(source.s, home, task.message, [origin |-> task.origin, source |-> source.v])
+  IN IF home = Null THEN s ELSE WebFireMessage(source.s, home, task.message, [source |-> source.v] @@ WebSentFrom(task.origin))
 ServeHeard(s, task) ==
   LET source == IF ServeIsServer(s, task.from) THEN ServeObject(s, WebPageAt(s, task.from).worker.served) ELSE ServeClient(s, task.from)
       r == WebDeserializeWith(source.s, task.message)
       ports == SelectSeq(Val(r).transferred, LAMBDA v : WebIs(r.s, v, "MessagePort"))
-      fields == [origin |-> task.origin, source |-> source.v]
+      fields == [source |-> source.v] @@ WebSentFrom(task.origin)
       after == [kind |-> "message"]
   IN IF IsAbrupt(r) THEN ServeFire(r.s, "ExtendableMessageEvent", N("messageerror"), fields, after).s ELSE ServeFire(r.s, "ExtendableMessageEvent", N("message"), [data |-> Val(r).value, ports |-> ports] @@ fields, after).s
 ServePad(units, width) == IF Len(units) >= width THEN units ELSE ServePad(<<48>> \o units, width)

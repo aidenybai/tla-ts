@@ -241,7 +241,7 @@ DOMStringList_contains(s, this, a) == Ok(s, Bool(a[1] \in Range(O(s, this).slots
 WebAncestorOrigins(s, id) == LET list == WebPageAt(s, id).ancestors IN WebWhole([i \in DOMAIN list |-> Str(WebWriteOrigin(list[i]))])
 Location_get_ancestorOrigins(s, this) ==
   LET home == WebHomeOf(s, this)
-  IN IF ~LocationMay(s, this) THEN WebThrow(s, "SecurityError") ELSE IF DeviceIsLive(s, home) THEN WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, home)]) ELSE WebSame(s, this, "lostOrigins", "DOMStringList", [names |-> <<>>])
+  IN IF ~LocationMay(s, this) THEN WebThrow(s, "SecurityError") ELSE IF DeviceIsLive(s, home) THEN WebSame(s, WebPageAt(s, home).document, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, home)]) ELSE WebSame(s, this, "lostOrigins", "DOMStringList", [names |-> <<>>])
 
 WebStateValue(s, message) == IF message = Absent THEN [s |-> s, v |-> Null] ELSE LET r == WebDeserializeWith(s, message) IN [s |-> r.s, v |-> Val(r).value]
 WebShowState(s, message) == LET r == WebStateValue(s, message) IN SetWebPage(r.s, [shownState |-> r.v])
@@ -327,20 +327,25 @@ DataTransferItem_getAsString(s, this, a) ==
       isText == found # <<>> /\ (IF found = <<>> THEN FALSE ELSE found[1].kind = "string")
   IN Ok(IF a[1] = Null \/ ~isText THEN s ELSE WebAddTimer(s, NumFromInt(0), [kind |-> "timer", handler |-> a[1], args |-> <<Str(found[1].data)>>, handle |-> 0, isRepeating |-> FALSE]).s, Undefined)
 
-\* Origins as objects (§7.1.1.1): the slot origin is a URL, or Absent for an opaque one.
-WebOriginObject(s, url) == LET made == WebAlloc(s, "Origin", [origin |-> IF WebWriteOrigin(url) = N("null") THEN Absent ELSE url]) IN Ok(made.s, made.v)
-Origin_new(s, this, a) == Ok(SetSlots(s, this, [origin |-> Absent]), this)
-Origin_get_opaque(s, this) == Ok(s, Bool(O(s, this).slots.origin = Absent))
+\* Origins as objects (§7.1.1.1): the slot origin is a URL that has the origin, or NavOpaque's of an opaque one.
+WebOriginObject(s, url) ==
+  LET unique == WebNextId(s)
+      isNew == WebWriteOrigin(url) = N("null") /\ url.scheme # N("opaque")
+      made == IF isNew THEN WebAlloc(unique.s, "Origin", [origin |-> NavOpaque(unique.v)]) ELSE WebAlloc(s, "Origin", [origin |-> url])
+  IN Ok(made.s, made.v)
+Origin_new(s, this, a) == LET unique == WebNextId(s) IN Ok(SetSlots(unique.s, this, [origin |-> NavOpaque(unique.v)]), this)
+Origin_get_opaque(s, this) == Ok(s, Bool(O(s, this).slots.origin.scheme = N("opaque")))
 Origin_from(s, this, a) ==
   LET v == a[1]
       parsed == IF IsObject(v) THEN [ok |-> FALSE] ELSE IF v.type = "string" THEN WebParseUrl(WebScalar(v.value), Empty) ELSE [ok |-> FALSE]
-      made == WebAlloc(s, "Origin", [origin |-> O(s, v).slots.origin])
+      page == IF WebIs(s, v, "Window") THEN WebHomeOfWindow(s, v) ELSE s.realmId
+      sender == WebFieldOr(O(s, v).slots.init, "sender", Absent)
   IN IF IsObject(v)
-     THEN CASE WebIs(s, v, "Origin") -> Ok(made.s, made.v)
-            [] WebIs(s, v, "Window") -> WebOriginObject(s, WebOriginUrl(EnterRealm(s, WebPageOf(s, v))))
+     THEN CASE WebIs(s, v, "Origin") -> WebOriginObject(s, O(s, v).slots.origin)
+            [] WebIs(s, v, "Window") \/ WebIs(s, v, "WorkerGlobalScope") -> IF NavIsNear(s, page, WebEntryPage(s)) THEN WebOriginObject(s, NavOriginAt(s, page)) ELSE ThrowTypeError(s)
             [] WebIs(s, v, "URL") -> WebOriginObject(s, O(s, v).slots.url)
-            [] WebIsNode(s, v) /\ WebIsHtml(s, v, {N("a"), N("area")}) ->
-                 LET link == WebEncodingParse(s, O(s, v).slots.doc, WebAttrOf(s, v, N("href"))) IN IF WebHasAttr(s, v, N("href")) /\ link.ok THEN WebOriginObject(s, link.url) ELSE ThrowTypeError(s)
+            [] WebIs(s, v, "MessageEvent") -> IF sender = Absent THEN ThrowTypeError(s) ELSE WebOriginObject(s, sender)
+            [] WebIsNode(s, v) /\ WebIsLink(s, v) -> LET link == WebLinkUrl(s, v) IN IF link.ok THEN WebOriginObject(s, link.url) ELSE ThrowTypeError(s)
             [] OTHER -> ThrowTypeError(s)
      ELSE IF parsed.ok THEN WebOriginObject(s, parsed.url) ELSE ThrowTypeError(s)
 WebSameSite(first, second) ==
@@ -349,14 +354,11 @@ WebSameSite(first, second) ==
       Ends(labels) == SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels))
   IN IF first.scheme # second.scheme THEN FALSE ELSE IF first.host = second.host THEN TRUE ELSE IF Ends(one) # Ends(two) \/ Len(one) = 1 \/ Len(two) = 1 THEN FALSE
      ELSE IF Len(one[Len(one)]) > 2 THEN TRUE ELSE WebStopWhere("whether two hosts share a registrable domain")
-Origin_isSameOrigin(s, this, a) ==
-  LET first == O(s, this).slots.origin
-      second == O(s, a[1]).slots.origin
-  IN Ok(s, Bool(IF this = a[1] THEN TRUE ELSE IF first = Absent \/ second = Absent THEN FALSE ELSE WebWriteOrigin(first) = WebWriteOrigin(second)))
+Origin_isSameOrigin(s, this, a) == Ok(s, Bool(NavSameOrigin(O(s, this).slots.origin, O(s, a[1]).slots.origin)))
 Origin_isSameSite(s, this, a) ==
   LET first == O(s, this).slots.origin
       second == O(s, a[1]).slots.origin
-  IN Ok(s, Bool(IF this = a[1] THEN TRUE ELSE IF first = Absent \/ second = Absent THEN FALSE ELSE WebSameSite(first, second)))
+  IN Ok(s, Bool(IF N("opaque") \in {first.scheme, second.scheme} THEN first = second ELSE WebSameSite(first, second)))
 
 \* Autocapitalization and autocorrection (§6.8.6 and §6.8.7), nonces and scripts.
 WebTypists == {N("button"), N("fieldset"), N("input"), N("output"), N("select"), N("textarea")}

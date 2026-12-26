@@ -98,4 +98,4 @@ SourceDispatch(s, this) ==
       s1 == SetSlots(s, this, [lastId |-> stream.id, stream |-> [stream EXCEPT !.data = <<>>, !.type = <<>>]])
       type == IF stream.type = <<>> THEN N("message") ELSE stream.type
   IN IF stream.data = <<>> THEN s1
-     ELSE WebFireWith(s1, this, "MessageEvent", type, [data |-> Str(SubSeq(stream.data, 1, Len(stream.data) - 1)), origin |-> Str(stream.origin), lastEventId |-> Str(stream.id)]).s
+     ELSE WebFireWith(s1, this, "MessageEvent", type, [data |-> Str(SubSeq(stream.data, 1, Len(stream.data) - 1)), lastEventId |-> Str(stream.id)] @@ WebSentFrom(WebParseUrl(stream.origin, Empty).url)).s

@@ -95,7 +95,7 @@ SocketRun(s, task) ==
        [] frame.kind = "bad" -> Fail(s)
        [] slots.readyState # 1 -> s
        [] isText /\ ~SocketIsText(frame.bytes) -> Fail(s)
-       [] OTHER -> WebFireWith(data.s, this, "MessageEvent", N("message"), [data |-> data.v, origin |-> Str(WebWriteOrigin(slots.url))]).s
+       [] OTHER -> WebFireWith(data.s, this, "MessageEvent", N("message"), [data |-> data.v] @@ WebSentFrom(slots.url)).s
 \* Whether some bytes are UTF-8.
 SocketIsText(bytes) == WebUtf8Encode(WebUtf8Decode(bytes)) = bytes \/ FetchStarts(bytes, <<239, 187, 191>>)
 
