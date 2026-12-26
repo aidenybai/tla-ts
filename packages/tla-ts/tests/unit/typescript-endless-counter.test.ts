@@ -817,6 +817,43 @@ export const add = () => {
 export const isExact = () => store.count + 1 - 1 === store.count;
 `;
 
+describe.each(["on", "off"] as const)(
+  "takes only an integer below 2^30 as the counter, with native steps %s",
+  (mode) => {
+    it.each(["0.5", "-0", "NaN", "Infinity", "-Infinity", "2 ** 30"])(
+      "and not %s, before or after the change",
+      async (value) => {
+        const getSwitch = (start: string, end: string) => `class Store {
+  count = ${start};
+}
+const store = new Store();
+export const set = () => {
+  store.count = ${end};
+};
+`;
+        const ended = { status: "success", distinct: 2, queued: 0, counter: undefined };
+        expect(await checkEarly(getSwitch(value, "1"), mode)).toMatchObject(ended);
+        expect(await checkEarly(getSwitch("1", value), mode)).toMatchObject(ended);
+      },
+    );
+
+    it.each([
+      ["from", "0.5", "1"],
+      ["to", "1", "0.5"],
+    ])("and proves the counter beside a number that changes %s 0.5", async (_title, start, end) => {
+      const source = `${STORE}let ratio = ${start};
+export const set = () => {
+  ratio = ${end};
+};
+${ADD}`;
+      expect(await checkEarly(source, mode)).toMatchObject({
+        status: "success",
+        counter: { name: "store.count" },
+      });
+    });
+  },
+);
+
 describe("doesn't start or finish a proof", () => {
   it.each([
     ["a fraction that passes 4096", "4056.1", "1", 40],
@@ -833,23 +870,6 @@ describe("doesn't start or finish a proof", () => {
   it("where a number that starts at 0 will pass 2^53", async () => {
     expect(await checkEarly(getRounded("0", "2 ** 29"))).toMatchObject(OVER_LIMIT);
   });
-
-  it.each(["0.5", "-0", "NaN", "Infinity", "-Infinity", "2 ** 30"])(
-    "where the number becomes 1 from %s, or the other way",
-    async (value) => {
-      const getSwitch = (start: string, end: string) => `class Store {
-  count = ${start};
-}
-const store = new Store();
-export const set = () => {
-  store.count = ${end};
-};
-`;
-      const ended = { status: "success", distinct: 2, queued: 0, counter: undefined };
-      expect(await checkEarly(getSwitch(value, "1"))).toMatchObject(ended);
-      expect(await checkEarly(getSwitch("1", value))).toMatchObject(ended);
-    },
-  );
 
   it.each([
     ["store.count.toString()", "string"],
