@@ -1120,6 +1120,24 @@ describe("printing matches TLC", () => {
   );
 
   it.each([
+    ["{r} \\X {1, 2}", "[b |-> 2, a |-> 1]"],
+    ["{1, 2} \\X {r}", "[a |-> 1, b |-> 2]"],
+    ["{1, 2} \\X {r} \\X {3, 4}", "[b |-> 2, a |-> 1]"],
+    ["{1} \\X ({r} \\X {1, 2})", "[b |-> 2, a |-> 1]"],
+    ["[a : {1, 2}, b : {r}]", "[b |-> 2, a |-> 1]"],
+    ["[{r} -> {1, 2}]", "[b |-> 2, a |-> 1]"],
+    ["[{1, 2} -> {r}]", "[a |-> 1, b |-> 2]"],
+  ])(
+    "sorts a record that two keys of [e \\in %s |-> 1] compare with itself, as TLC's FcnLambdaValue#toFcnRcd does",
+    async (domain, record) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) f == [e \\in ${domain} |-> 1] IN f # <<>> /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed).toEqual([`"${record}"`]);
+    },
+  );
+
+  it.each([
     ["S \\X T", "{r} \\X {1, 2}", "{<<W>>, <<W>>}"],
     ["a record set", "[g : {r}, h : {1, 2}]", "{<<W>>, <<W>>}"],
     ["a function set", "[{1, 2} -> {r}]", "{<<W>>, <<W>>}"],
