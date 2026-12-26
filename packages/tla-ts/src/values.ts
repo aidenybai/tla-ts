@@ -5492,7 +5492,12 @@ const collectUnboundedSet = (
   literalSort = "none";
   let elements: Value[];
   try {
-    elements = enumerateSet(value, false, undefined, opened);
+    elements = enumerateSet(
+      value,
+      false,
+      isSorted ? undefined : getUnsortedUnboundedComponent,
+      opened,
+    );
   } finally {
     literalSort = outerSort;
   }
@@ -5548,6 +5553,21 @@ const getCollectedComponent = (set: Value) => {
   const shared = shareSubsetBase(set);
   return getLazySubsets(shared, getMaximumSetSize()) ?? getUnboundedElements(shared);
 };
+
+// TLC's toSetEnum lists a product inside a product with elements(), which sorts nothing, and sorts the outer set once.
+const createUnsortedLister =
+  (getElements: (set: Value) => Value[] | LazySubsets) =>
+  (set: Value): Value[] | LazySubsets =>
+    typeof set === "object" &&
+    isCartesianProduct(set) &&
+    !set.enumerated &&
+    !isConvertedSortedLikeTlc(set)
+      ? getStreamedElements(set)
+      : getElements(set);
+
+const getUnsortedComponent = createUnsortedLister(getCollectedComponent);
+
+const getUnsortedUnboundedComponent = createUnsortedLister((set) => getUnboundedElements(set));
 
 const describeNonSet = (value: Value) => `Expected a set but found ${formatValue(value)}`;
 
@@ -5700,13 +5720,14 @@ const convertSet = (
   if (!isFramedAsOpened) sets?.push(value);
   const isSorted = isSortedRead ?? isConvertedSortedLikeTlc(value);
   const isNormalized = isConvertedNormalizedLikeTlc(value);
+  const getElements = isSorted ? undefined : getUnsortedComponent;
   const outerSort = literalSort;
   literalSort = lazy?.kind === "MixedSet" ? outerSort : "none";
   let elements: Value[];
   try {
     elements = isFramedAsOpened
-      ? enumerateSet(value, true, undefined, openOperandStream(value, false))
-      : enumerateSet(value);
+      ? enumerateSet(value, true, getElements, openOperandStream(value, false))
+      : enumerateSet(value, true, getElements);
   } finally {
     literalSort = outerSort;
   }
@@ -7258,7 +7279,7 @@ export const getNormalizedSetElements = (value: Value, isBounded: boolean) => {
   const elements = enumerateSet(
     value,
     true,
-    undefined,
+    isSorted ? undefined : getUnsortedComponent,
     setTrace.sets ? openOperandStream(value, false) : undefined,
   );
   const set = createConvertedSet(elements, isSorted);
