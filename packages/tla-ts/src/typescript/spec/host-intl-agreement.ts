@@ -317,11 +317,12 @@ const DEFAULTS: Record<string, Bag> = {
   Collator: { localeMatcher: "best fit" },
 };
 
-const getGivenBag = (service: string, bag: Bag) => {
+const getZonelessBag = (service: string, bag: Bag) => {
   const defaults = DEFAULTS[service] ?? { localeMatcher: "best fit" };
   return Object.fromEntries(
     Object.entries(bag).filter(
-      (entry) => entry[1] !== undefined && entry[1] !== defaults[entry[0]],
+      (entry) =>
+        entry[0] !== "timeZone" && entry[1] !== undefined && entry[1] !== defaults[entry[0]],
     ),
   );
 };
@@ -367,9 +368,8 @@ export const createIntlAgreement = (recorded: RecordedIntl, locale: string): Int
       if (locales.length === 0 && locale !== "en-US") return false;
       const hashes = recorded.hashes[`${service} ${tag}`];
       if (hashes === undefined) return false;
-      const options = getGivenBag(service, bag);
-      const timeZone = options.timeZone;
-      delete options.timeZone;
+      const timeZone = bag.timeZone;
+      const options = getZonelessBag(service, bag);
       if (timeZone !== undefined && !isZoneAgreed(timeZone, options, tag)) return false;
       const position = getPosition(service, options);
       if (position === undefined) return false;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createClosures, createRunClosure } from "../../src/code-closures";
+import { getReturn } from "../../src/generated-code";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { createRecord, isEqualLikeTlc } from "../../src/values";
 
@@ -156,6 +157,11 @@ const CASES: [name: string, source: string, ...args: unknown[]][] = [
     "return function F(n0) { return X[7].map((n1) => { let l2; l2 = n1 + n0; return l2; }); };",
     1,
   ],
+  [
+    "a stored result",
+    "return function F(n0) { { const result = H.note(n0); return result; } };",
+    4,
+  ],
   ["many arguments", "return function F(n0) { return H.note(n0, 1, 2, 3, 4, 5, 6); };", 0],
 ];
 
@@ -169,6 +175,15 @@ describe("createClosures", () => {
     expect(call(actual.seen)).toEqual(call(expected.seen));
     expect(actual.result).toEqual(expected.result);
     expect(actual.error).toEqual(expected.error);
+  });
+
+  it.each([
+    ["JavaScript", (source: string) => new Function("R", source)],
+    ["closures", (source: string) => createClosures({ parameters: "R", source })],
+  ])("overflows the stack in strict %s for an endless recursion", (_name, compile) => {
+    const body = getReturn("self(self, count + 1)");
+    const endless = compile(`"use strict";\nreturn (self, count) => ${body};`)([]);
+    expect(() => endless(endless, 0)).toThrow(RangeError);
   });
 
   it("refuses a loop variable that a function captures", () => {

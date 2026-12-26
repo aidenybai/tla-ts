@@ -10,7 +10,7 @@ import {
   type Expression,
 } from "./ast";
 import { isDefinitionTlcEval, isPureStateOperator, isTlcEvalReached } from "./dependencies";
-import { createGenerated } from "./generated-code";
+import { createGenerated, getReturn } from "./generated-code";
 import { getKeyName } from "./resolve";
 import {
   bindValue,
@@ -907,9 +907,9 @@ const generateLambda = (
   const call = generateHelper(
     generator,
     lambdaFrame,
-    (bodyFrame) => `return ${generateExpression(generator, lambda.body, bodyFrame)};`,
+    (bodyFrame) => getReturn(generateExpression(generator, lambda.body, bodyFrame)),
   );
-  return `{ kind: "Operator", name: "LAMBDA", arity: ${lambda.params.length}, call: (${values}) => { ${declarations.join(" ")} return ${call}; } }`;
+  return `{ kind: "Operator", name: "LAMBDA", arity: ${lambda.params.length}, call: (${values}) => { ${declarations.join(" ")} ${getReturn(call)} } }`;
 };
 
 const isGeneratedValue = (argument: Expression, frame: Frame, environment: Environment) =>
@@ -1322,7 +1322,7 @@ const generateEvaluator = (
       }
     }
   }
-  return createGeneratedFunction(generator, `return ${body};`);
+  return createGeneratedFunction(generator, getReturn(body));
 };
 
 const isEagerCodegen = globalThis.process?.env.TLA_TS_EAGER_CODEGEN !== undefined;
@@ -1470,7 +1470,7 @@ const generateTailStatement = (
   loop: TailLoop,
 ): string => {
   if (!hasTailCall(expression, loop, generator.environment)) {
-    return `return ${generateExpression(generator, expression, frame)};`;
+    return getReturn(generateExpression(generator, expression, frame));
   }
   if (expression.kind === "If") {
     return `if (H.condition(${generateExpression(generator, expression.condition, frame)}, ${addReference(generator, expression)})) { ${generateTailStatement(generator, expression.consequent, frame, loop)} } else { ${generateTailStatement(generator, expression.alternative, frame, loop)} }`;
@@ -1561,7 +1561,7 @@ export const generateOperator = (
     .join(" ");
   const body = isLooped
     ? `${loopStart} for (let turn = 0; ; ) { ${parameters.map((parameter, index) => `const ${parameter} = ${loop.parameters[index]};`).join(" ")} ${generateTailStatement(generator, closure.body, frame, loop)} }`
-    : `return ${generateExpression(generator, closure.body, frame)};`;
+    : getReturn(generateExpression(generator, closure.body, frame));
   const signature = [
     ...values,
     ...lazyIndexes.map((index) => (isLooped ? loop.parameters : parameters)[index]),

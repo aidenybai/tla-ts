@@ -13,6 +13,9 @@ const CLOSURES = globalThis.process?.env?.TLA_TS_CLOSURES;
 export const areClosuresUsed = CLOSURES === undefined ? isCompiledBinary() : CLOSURES === "1";
 const RECORDING = globalThis.process?.env?.TLA_TS_RECORD_UNITS;
 
+// Bun's JavaScriptCore makes a tail call of strict code without a frame, so an endless recursion wouldn't overflow the stack.
+export const getReturn = (code: string) => `{ const result = ${code}; return result; }`;
+
 export const getUnitKey = (unit: GeneratedUnit) => `${unit.parameters}\n${unit.source}`;
 
 const recordUnit = (unit: GeneratedUnit, path: string) => {

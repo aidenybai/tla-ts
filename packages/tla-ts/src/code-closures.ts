@@ -20,6 +20,19 @@ interface NamedFunction {
   value: RuleExpression;
 }
 
+const getReturned = (statement: RuleStatement) => {
+  if (statement.kind !== "block" || statement.body.length !== 2) return undefined;
+  const [first, last] = statement.body;
+  if (first.kind !== "declare" || first.declarations.length !== 1) return undefined;
+  const declaration = first.declarations[0];
+  const isReturned =
+    last.kind === "return" &&
+    last.value?.kind === "name" &&
+    last.value.name === declaration.name &&
+    declaration.lazy === undefined;
+  return isReturned ? declaration.value : undefined;
+};
+
 class CodeParser extends RuleParser {
   readonly functions: NamedFunction[] = [];
 
@@ -58,7 +71,9 @@ class CodeParser extends RuleParser {
       return { kind: "block", body: [] };
     }
     if (this.skip("var")) return this.getDeclarations();
-    return super.getStatement();
+    const statement = super.getStatement();
+    const value = getReturned(statement);
+    return value === undefined ? statement : { kind: "return", value };
   }
 
   getUnary(): RuleExpression {

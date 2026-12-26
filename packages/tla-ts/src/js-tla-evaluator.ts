@@ -10,7 +10,7 @@ import {
 } from "./ast";
 import { generateLoop } from "./codegen";
 import { isNonconstantOperator } from "./dependencies";
-import { createGenerated } from "./generated-code";
+import { createGenerated, getReturn } from "./generated-code";
 import {
   isStackOverflow,
   TlaAssertionError,
@@ -579,7 +579,7 @@ const compileOperatorArgument = (
     }
     const block: Block = { locals: [] };
     const body = compileExpression(unit, block, inner, argument.body);
-    return `((${params.join(", ")}) => {${declare(block)} return ${body}; })`;
+    return `((${params.join(", ")}) => {${declare(block)} ${getReturn(body)} })`;
   }
   const name = getOperatorArgumentName(argument);
   const local = isLocallyResolved(argument) ? scope.get(name) : undefined;
@@ -887,7 +887,7 @@ const compileLocalOperator = (
   }
   const block: Block = { locals: [] };
   const body = compileExpression(unit, block, inner, definition.body);
-  return `((${params.join(", ")}) => {${declare(block)} return ${body}; })`;
+  return `((${params.join(", ")}) => {${declare(block)} ${getReturn(body)} })`;
 };
 
 const MAX_NESTED_ARMS = 16;
@@ -1165,7 +1165,7 @@ const compileTail = (
   const tail = (node: Expression, inner: Scope = scope) =>
     compileTail(unit, block, inner, node, self);
   if (environment.bodyValues.has(expression)) {
-    return `return ${compileExpression(unit, block, scope, expression)};`;
+    return getReturn(compileExpression(unit, block, scope, expression));
   }
   switch (expression.kind) {
     case "If":
@@ -1215,7 +1215,7 @@ const compileTail = (
     default:
       break;
   }
-  return `return ${compileExpression(unit, block, scope, expression)};`;
+  return getReturn(compileExpression(unit, block, scope, expression));
 };
 
 const lazy = (evaluate: Thunk): Thunk => {
