@@ -102,6 +102,7 @@ export const Operation = {
   HasItems: 98,
   WithoutItem: 99,
   WithItem: 100,
+  Fail: 101,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;

@@ -56,6 +56,9 @@ export type PlainFunctionResult =
   | "value";
 
 const SEARCHED_RATIO = 6;
+const MAXIMUM_PACKED_NUMBERS = 3;
+const PACKED_LIMIT = 1024;
+const PACKED_OFFSET = 512;
 const MAXIMUM_INSERTION_SORT = 32;
 const MAXIMUM_SCANNED_KEYS = 16;
 
@@ -390,6 +393,16 @@ const isExactOrder = (order: PlainOrder): boolean => {
 
 /** Returns the position of an item in a short set, or -1. */
 export const findSame = (items: Plain[], item: Plain) => {
+  if (typeof item === "object" && item.length > 0) {
+    const first = item[0];
+    const isNested = typeof first === "object";
+    for (let index = 0; index < items.length; index++) {
+      const other = items[index];
+      if (typeof other !== "object" || (!isNested && other[0] !== first)) continue;
+      if (isSame(other, item)) return index;
+    }
+    return -1;
+  }
   for (let index = 0; index < items.length; index++) {
     if (isSame(items[index], item)) return index;
   }
@@ -417,7 +430,57 @@ export const withoutItem = (items: Plain[], item: Plain) => {
   return result;
 };
 
+const isNumber = (order: PlainOrder) => order.kind === "number";
+
+const isNumberList = (order: PlainOrder) =>
+  (order.kind === "list" && order.item.kind === "number" && order.isLengthFirst) ||
+  (order.kind === "tuple" && !order.isNullable && order.items.every(isNumber));
+
+const itemKeys = new Int32Array(MAXIMUM_INSERTION_SORT);
+
+const packItems = (items: Plain[]) => {
+  const first = items[0];
+  if (typeof first !== "object") return false;
+  const width = first.length;
+  if (width === 0 || width > MAXIMUM_PACKED_NUMBERS) return false;
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    if (typeof item !== "object" || item.length !== width) return false;
+    let key = 0;
+    for (let position = 0; position < width; position++) {
+      const number = item[position];
+      if (typeof number !== "number") return false;
+      const value = number + PACKED_OFFSET;
+      if (value < 0 || value >= PACKED_LIMIT) return false;
+      key = key * PACKED_LIMIT + value;
+    }
+    itemKeys[index] = key;
+  }
+  return true;
+};
+
+const sortPacked = (items: Plain[]) => {
+  let size = 0;
+  for (let index = 0; index < items.length; index++) {
+    const key = itemKeys[index] | 0;
+    const item = items[index];
+    let position = size;
+    while (position > 0 && itemKeys[position - 1] > key) position--;
+    if (position > 0 && itemKeys[position - 1] === key) continue;
+    for (let moved = size; moved > position; moved--) {
+      items[moved] = items[moved - 1];
+      itemKeys[moved] = itemKeys[moved - 1];
+    }
+    items[position] = item;
+    itemKeys[position] = key;
+    size++;
+  }
+  items.length = size;
+  return items;
+};
+
 export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
+  const isPackable = isNumberList(order);
   const isExact = isExactOrder(order);
   const compare = createComparison(ranks, order);
   const search = (items: Plain[], item: Plain) => {
@@ -540,6 +603,7 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
   const normalize = (items: Plain[]) => {
     if (items.length > HELPERS.maximumSetSize()) throw DEOPT;
     if (items.length > MAXIMUM_INSERTION_SORT) return normalizeMany(items);
+    if (isPackable && items.length > 2 && packItems(items)) return sortPacked(items);
     let size = 0;
     for (let index = 0; index < items.length; index++) {
       const item = items[index];

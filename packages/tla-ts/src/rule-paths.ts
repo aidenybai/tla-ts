@@ -77,7 +77,6 @@ const getWritten = (code: number[], offset: number) => {
   return code.slice(offset + 1, offset + 5);
 };
 
-/** What a path has shown: the values of some registers, and the results of some tests. */
 class Facts {
   readonly values: Map<number, number>;
   readonly tests: Map<number, boolean>;
@@ -115,7 +114,6 @@ const getSuccessors = (code: number[], offset: number) => {
   return hasTarget(operation) ? [next, code[offset + 5] / OP_STRIDE] : [next];
 };
 
-/** What an operation reads and changes. */
 interface Effect {
   used: number[];
   changed: number[];
@@ -123,16 +121,17 @@ interface Effect {
   isPure: boolean;
 }
 
-/** For each operation, one bit for each tracked thing that is read later, before it changes. */
 class Liveness {
   readonly words: Int32Array;
   readonly width: number;
   readonly bits: Int32Array;
 
-  constructor(code: number[], size: number, tracked: Iterable<number>, effects: Effect[]) {
-    const bits = new Int32Array(size).fill(-1);
+  constructor(code: number[], tracked: Uint8Array, effects: Effect[]) {
+    const bits = new Int32Array(tracked.length).fill(-1);
     let bitCount = 0;
-    for (const item of tracked) if (bits[item] === -1) bits[item] = bitCount++;
+    for (let item = 0; item < tracked.length; item++) {
+      if (tracked[item] === 1) bits[item] = bitCount++;
+    }
     const count = effects.length;
     const width = (bitCount + 31) >>> 5;
     const words = new Int32Array(width * count);
@@ -155,8 +154,9 @@ class Liveness {
         for (let word = 0; word < width; word++) {
           current[word] = words[next + word] | (target >= 0 ? words[target + word] : 0);
         }
-        const { used, changed, isPure } = effects[index];
-        let isNeeded = !isPure;
+        const used = effects[index].used;
+        const changed = effects[index].changed;
+        let isNeeded = !effects[index].isPure;
         for (let position = 0; position < changed.length; position++) {
           const bit = bits[changed[position]];
           if (bit === -1) continue;
@@ -189,7 +189,6 @@ const isTest = (operation: number) =>
 const isFieldTest = (operation: number) =>
   operation === Operation.JumpFieldEqual || operation === Operation.JumpFieldNotEqual;
 
-/** A test that a rule makes, for a jump and for its opposite. */
 interface RuleTest {
   /** The jump that is taken if the test holds, and its registers and numbers. */
   code: number[];
@@ -198,7 +197,7 @@ interface RuleTest {
 }
 
 class PathCompiler {
-  readonly areFieldsTracked: boolean;
+  readonly isFieldTracked: boolean;
   readonly code: number[];
   readonly size: number;
   readonly constants: Map<number, number>;
@@ -215,9 +214,9 @@ class PathCompiler {
     code: number[],
     size: number,
     constants: Map<number, number>,
-    areFieldsTracked: boolean,
+    isFieldTracked: boolean,
   ) {
-    this.areFieldsTracked = areFieldsTracked;
+    this.isFieldTracked = isFieldTracked;
     this.code = code;
     this.size = size;
     this.constants = constants;
@@ -263,12 +262,12 @@ class PathCompiler {
 
   getLiveFacts() {
     const effects: Effect[] = [];
-    const tracked = new Set<number>();
+    const tracked = new Uint8Array(this.size + this.tests.length);
     for (let offset = 0; offset < this.code.length; offset += OP_STRIDE) {
       const test = this.testAt[offset / OP_STRIDE];
       const used = this.getDecidingRegisters(offset).filter((item) => !this.constants.has(item));
       if (test !== -1) used.push(this.size + test);
-      for (const item of used) tracked.add(item);
+      for (const item of used) tracked[item] = 1;
       const changed: number[] = [];
       for (const register of getWritten(this.code, offset)) {
         if (register < 0 || register >= this.size) continue;
@@ -279,10 +278,9 @@ class PathCompiler {
       }
       effects.push({ used, changed, isPure: false });
     }
-    return new Liveness(this.code, this.size + this.tests.length, tracked, effects);
+    return new Liveness(this.code, tracked, effects);
   }
 
-  /** Returns the registers whose values can decide a jump, or the result of an operation. */
   getDecidingRegisters(offset: number) {
     const operation = this.code[offset];
     const isOne = isFieldTest(operation) || operation === Operation.Field;
@@ -326,7 +324,8 @@ class PathCompiler {
       useful.values.set(register, value);
     }
     for (const [test, isHeld] of facts.tests) {
-      const { code, siblings } = this.tests[test];
+      const code = this.tests[test].code;
+      const siblings = this.tests[test].siblings;
       const isUsed = isHeld
         ? siblings.some((sibling) => this.live.has(index, this.size + sibling))
         : this.live.has(index, this.size + test);
@@ -337,7 +336,6 @@ class PathCompiler {
     return useful;
   }
 
-  /** Returns whether a jump is taken, if the facts decide it. */
   getDecision(facts: Facts, offset: number): boolean | undefined {
     const operation = this.code[offset];
     if (operation === Operation.Jump) return true;
@@ -348,7 +346,8 @@ class PathCompiler {
   }
 
   getTestResult(facts: Facts, test: number): boolean | undefined {
-    const { code, siblings } = this.tests[test];
+    const code = this.tests[test].code;
+    const siblings = this.tests[test].siblings;
     const known = facts.tests.get(test);
     if (known !== undefined) return known;
     if (siblings.some((sibling) => facts.tests.get(sibling) === true)) return false;
@@ -370,7 +369,6 @@ class PathCompiler {
     return undefined;
   }
 
-  /** Drops the facts that split paths the most: tests of fields, then of words, then values. */
   reduceFacts(facts: Facts) {
     const equalities = new Map<number, boolean>();
     for (const [test, isHeld] of facts.tests) {
@@ -383,12 +381,13 @@ class PathCompiler {
   getNode(start: number, startFacts: Facts): number {
     let offset = start;
     let facts = this.getUseful(startFacts, offset);
-    for (let step = 0; step < MAXIMUM_STEPS; step++) {
+    for (let step = 0; step < MAXIMUM_STEPS && offset < this.code.length; step++) {
       const isTaken = this.getDecision(facts, offset);
       if (isTaken === undefined) break;
       offset = isTaken ? this.code[offset + 5] : offset + OP_STRIDE;
       facts = this.getUseful(facts, offset);
     }
+    if (offset >= this.code.length) return -1;
     const versions = this.versions.get(offset) ?? new Map<string, number>();
     this.versions.set(offset, versions);
     const isLarge = this.nodes.length * OP_STRIDE > GROWTH * this.code.length + ADDED_CODE;
@@ -421,8 +420,9 @@ class PathCompiler {
   }
 
   addTest(facts: Facts, test: number, isHeld: boolean) {
-    const { code, siblings } = this.tests[test];
-    if (!this.areFieldsTracked && code[0] !== Operation.JumpEqual) return;
+    const code = this.tests[test].code;
+    const siblings = this.tests[test].siblings;
+    if (!this.isFieldTracked && code[0] !== Operation.JumpEqual) return;
     if (!isHeld || code[0] !== Operation.JumpEqual) {
       if (isHeld) for (const sibling of siblings) facts.tests.delete(sibling);
       facts.tests.set(test, isHeld);
@@ -482,6 +482,8 @@ class PathCompiler {
         }
         result.push(...node.code);
         current = node.next;
+        const isEnd = current === -1 && node.code[0] !== Operation.Return;
+        if (isEnd) result.push(Operation.Fail, 0, 0, 0, 0, 0);
         if (current === -1 || positions[current] === -1) continue;
         jumps.push(result.length, current);
         result.push(Operation.Jump, 0, 0, 0, 0, 0);
@@ -501,17 +503,17 @@ const removeUnused = (
   getUsed: (code: number[], offset: number) => number[],
 ) => {
   const effects: Effect[] = [];
-  const tracked = new Set<number>();
+  const tracked = new Uint8Array(size);
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     const used = getUsed(code, offset).filter((item) => item >= 0 && item < size);
     const target = code[offset + 1];
     const isResult = TARGET_ONLY[code[offset]] === 1;
     const isPure = IS_PURE[code[offset]] === 1;
     if (isResult) used.splice(used.indexOf(target), 1);
-    if (isPure) tracked.add(target);
+    if (isPure) tracked[target] = 1;
     effects.push({ used, changed: isResult ? [target] : [], isPure });
   }
-  const live = new Liveness(code, size, tracked, effects);
+  const live = new Liveness(code, tracked, effects);
   const isKept = (offset: number) =>
     IS_PURE[code[offset]] === 0 || live.has(offset / OP_STRIDE + 1, code[offset + 1]);
   const positions = new Int32Array(code.length + OP_STRIDE);
@@ -543,7 +545,6 @@ const getTakenShare = (operation: number) => {
   return isEquality ? EQUAL_SHARE : isDifference ? 1 - EQUAL_SHARE : 0.5;
 };
 
-/** Estimates how many operations a run takes, if two values are rarely equal. */
 const getExpectedLength = (code: number[]) => {
   const count = code.length / OP_STRIDE;
   let length = 0;
@@ -575,7 +576,7 @@ const getExpectedLength = (code: number[]) => {
   return length;
 };
 
-/** Removes, from a rule without recursion, the tests that earlier tests on the same path decide, and the words that nothing reads. */
+/** Removes the tests that earlier tests decide, and the words that nothing reads. */
 export const specializePaths = (
   code: number[],
   size: number,
@@ -583,8 +584,8 @@ export const specializePaths = (
   getUsed: (code: number[], offset: number) => number[],
 ) => {
   if (code.length > MAXIMUM_SPECIALIZED_CODE) return code;
-  const compile = (areFieldsTracked: boolean) => {
-    const paths = new PathCompiler(code, size, constants, areFieldsTracked).compile();
+  const compile = (isFieldTracked: boolean) => {
+    const paths = new PathCompiler(code, size, constants, isFieldTracked).compile();
     return removeUnused(simplifyJumps(paths), size, getUsed);
   };
   const plain = compile(false);

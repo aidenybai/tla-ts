@@ -46,6 +46,31 @@ describe("order of plain values", () => {
     }
   });
 
+  it("sorts lists of small and large numbers in the same order", () => {
+    const list: PlainOrder = { kind: "list", item: NUMBER, isLengthFirst: true };
+    const pair: PlainOrder = { kind: "tuple", items: [NUMBER, NUMBER], isNullable: false };
+    const wide: PlainOrder = { kind: "tuple", items: Array(4).fill(NUMBER), isNullable: false };
+    let seed = 1;
+    const pick = (limit: number) => {
+      seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+      return (seed >>> 8) % limit;
+    };
+    for (let round = 0; round < 600; round++) {
+      const range = [4, 600, 5000, 2 ** 31][round % 4];
+      const order = [list, pair, wide][round % 3];
+      const items = Array.from({ length: pick(34) }, (): Plain => {
+        const width = order === list ? pick(4) : order === pair ? 2 : 4;
+        return Array.from({ length: width }, () => pick(range) - (range >> 1));
+      });
+      const compare = createComparison(RANKS, order);
+      const sorted = items.toSorted(compare);
+      const expected = sorted.filter(
+        (item, index) => index === 0 || compare(sorted[index - 1], item) !== 0,
+      );
+      expect(createSetFunctions(RANKS, order).get("normalize")?.run(items)).toEqual(expected);
+    }
+  });
+
   it("finds small sets in large ones", () => {
     const pair: PlainOrder = { kind: "tuple", items: [NUMBER, RANK], isNullable: false };
     const compare = createComparison(RANKS, pair);

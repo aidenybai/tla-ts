@@ -472,6 +472,21 @@ describe("rule engine", () => {
     }
   });
 
+  it("compiles a rule that ends in a failure again", () => {
+    const program = compileRule("if (state[0] === 1) return true; H.deopt();", {
+      constants: { H: HELPERS },
+      states: ["state"],
+      shapes: [{ kind: "word" }],
+    });
+    for (const code of [program.code, program.getFasterCode()]) {
+      const runner = createRuleRunner({ ...program, code }, new Int32Array(0), () => {});
+      runner.registers[0] = 1;
+      expect(runner.run()).toBe(1);
+      runner.registers[0] = 2;
+      expect(() => runner.run()).toThrow();
+    }
+  });
+
   it("gives the same results after it compiles a rule again", () => {
     const emitted = new Int32Array(1);
     const found: number[] = [];
