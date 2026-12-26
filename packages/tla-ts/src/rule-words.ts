@@ -1,4 +1,4 @@
-import { hashByte, hashRun, hashScalar, hashTerms, hashWord } from "./rule-hash";
+import { hashByte, hashRun, hashScalar, hashTagged, hashTerms, hashWord } from "./rule-hash";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-program";
 import { countBits, MASK_BITS, type Plain } from "./typed-tier-runtime";
 
@@ -430,6 +430,9 @@ export const runWords = (
         break;
       case 40 satisfies typeof Operation.HashWord:
         hashWord(registers, target, first, slices, registers[second] | 0);
+        break;
+      case 88 satisfies typeof Operation.HashTagged:
+        hashTagged(registers, target, first, slices, second, registers[code[offset + 4]] | 0);
         break;
       case 41 satisfies typeof Operation.HashRun:
         hashRun(registers, target, first, runs, registers[second] | 0);

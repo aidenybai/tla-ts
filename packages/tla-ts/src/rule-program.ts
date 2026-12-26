@@ -99,6 +99,7 @@ export const Operation = {
   Divide: 85,
   HasBit: 86,
   CountBits: 87,
+  HashTagged: 88,
 } as const;
 
 export interface RuleCall {
@@ -681,6 +682,7 @@ for (const operation of [
   Operation.LoadItem,
   Operation.LoadBoolean,
   Operation.Length,
+  Operation.Unbox,
   Operation.Call,
 ]) {
   WORD_RESULTS[operation] = 1;
@@ -764,6 +766,7 @@ ITEM_FIELDS[Operation.SetItem] = 4;
 const OTHER_FIELDS = new Uint8Array(96);
 for (const [operation, fields] of [
   [Operation.NewArray, 0b10],
+  [Operation.HashTagged, 0b1000],
   [Operation.PushItem, 0b10],
   [Operation.StoreItem, 0b10],
   [Operation.Box, 0b10],
@@ -1874,6 +1877,7 @@ class RuleCompiler {
       if (isTarget[offset] === 1) barrier = result.length;
       positions[offset] = result.length;
       const next = code.slice(offset, offset + OP_STRIDE);
+      if (next[0] === Operation.HashWord) this.joinTag(result, next, barrier);
       for (;;) {
         const last = result.length - OP_STRIDE;
         const passed = result[last + 1];
@@ -1890,6 +1894,23 @@ class RuleCompiler {
       if (hasTarget(result[offset])) result[offset + 5] = positions[result[offset + 5]];
     }
     return result;
+  }
+
+  joinTag(code: number[], next: number[], barrier: number) {
+    const high = next[1];
+    const low = next[2];
+    let offset = code.length - OP_STRIDE;
+    while (offset >= barrier && WORD_RESULTS[code[offset]] === 1) {
+      for (let field = 1; field < OP_STRIDE; field++) {
+        if (code[offset + field] === high || code[offset + field] === low) return;
+      }
+      offset -= OP_STRIDE;
+    }
+    if (offset < barrier || code[offset] !== Operation.HashByte) return;
+    const tag = this.constants.get(code[offset + 3]);
+    if (tag === undefined || code[offset + 1] !== high || code[offset + 2] !== low) return;
+    code.splice(offset, OP_STRIDE);
+    next.splice(0, OP_STRIDE, Operation.HashTagged, high, low, tag, next[3], 0);
   }
 
   join(last: number[], next: number[]): number[] | undefined {

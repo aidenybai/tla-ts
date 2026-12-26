@@ -37,6 +37,33 @@ export const hashWord = (
     slices[1024 | (lowBits >>> 24)];
 };
 
+/** Does what `hashByte` and then `hashWord` do. */
+export const hashTagged = (
+  registers: Int32Array,
+  high: number,
+  low: number,
+  slices: Int32Array,
+  tag: number,
+  word: number,
+) => {
+  const highWord = registers[high] | 0;
+  const lowWord = registers[low] | 0;
+  const index = (tag ^ lowWord) & 255;
+  const lowBits = ((lowWord >>> 8) | (highWord << 24)) ^ slices[index] ^ word;
+  registers[low] =
+    (highWord >>> 8) ^
+    slices[1024 | index] ^
+    slices[768 | (lowBits & 255)] ^
+    slices[512 | ((lowBits >>> 8) & 255)] ^
+    slices[256 | ((lowBits >>> 16) & 255)] ^
+    slices[lowBits >>> 24];
+  registers[high] =
+    slices[1792 | (lowBits & 255)] ^
+    slices[1536 | ((lowBits >>> 8) & 255)] ^
+    slices[1280 | ((lowBits >>> 16) & 255)] ^
+    slices[1024 | (lowBits >>> 24)];
+};
+
 export const hashRun = (
   registers: Int32Array,
   high: number,
