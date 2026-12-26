@@ -260,6 +260,23 @@ const STOPS = [
   },
 ];
 
+const PROJECTS = [
+  { name: "strictNullChecks off", options: { strictNullChecks: false }, isChecked: false },
+  {
+    name: "strict on and strictNullChecks off",
+    options: { strict: true, strictNullChecks: false },
+    isChecked: false,
+  },
+  { name: "strict off", options: { strict: false }, isChecked: false },
+  {
+    name: "strict off and strictNullChecks on",
+    options: { strict: false, strictNullChecks: true },
+    isChecked: true,
+  },
+  { name: "neither strict nor strictNullChecks", options: {}, isChecked: true },
+  { name: "no tsconfig.json", options: undefined, isChecked: true },
+];
+
 const getCounts = (output: string) => output.match(/^\d+ states generated.*$/m)?.[0];
 
 describe("-checkTypes", () => {
@@ -442,6 +459,41 @@ describe("-checkTypes", () => {
 
     it("passes without the flag", () => {
       expect(runCli(writeModel(source), ["model.ts"]).status).toBe(0);
+    });
+  });
+
+  describe.each(PROJECTS)("a project with $name", (project) => {
+    const writeProject = () => {
+      const directory = writeModel("export const find = (): number => null;\n");
+      if (project.options !== undefined) {
+        writeFileSync(
+          join(directory, "tsconfig.json"),
+          JSON.stringify({ compilerOptions: project.options, files: ["model.ts"] }),
+        );
+      }
+      return directory;
+    };
+
+    it("follows its null checks with the flag", () => {
+      const result = checkTypes(writeProject());
+      expect(result.stdout.includes("find returns null, outside its return type number")).toBe(
+        project.isChecked,
+      );
+      expect(
+        result.stdout.includes(
+          "tla-ts checks no type of this program, whose TypeScript project turns strictNullChecks off\n",
+        ),
+      ).toBe(!project.isChecked);
+      expect(result.status).toBe(project.isChecked ? 10 : 0);
+    });
+
+    it("follows its null checks without the flag", () => {
+      const result = runCli(writeProject(), ["model.ts"]);
+      expect(
+        result.stdout.includes("find returns null, outside its declared return type number"),
+      ).toBe(project.isChecked);
+      expect(result.stdout).not.toContain("tla-ts checks no type of this program");
+      expect(result.status).toBe(0);
     });
   });
 
