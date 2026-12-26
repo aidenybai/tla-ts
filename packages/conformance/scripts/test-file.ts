@@ -7,13 +7,12 @@ import { SuiteFileError } from "./errors";
 export const SUITE_DIRECTORY = join(import.meta.dirname, "../test");
 export const GENERATED_DIRECTORY = join(SUITE_DIRECTORY, "tlc/generated/");
 
-// V8 enumerates two of these billion-element ranges faster in a fresh process.
 const LONG_RANGES = new Map([
-  ["random_02309", { shouldStartFreshNode: true, shouldOptimizeJava: false }],
-  ["random_04193", { shouldStartFreshNode: false, shouldOptimizeJava: true }],
-  ["random_06973", { shouldStartFreshNode: true, shouldOptimizeJava: true }],
-  ["random_07533", { shouldStartFreshNode: false, shouldOptimizeJava: true }],
-  ["random_08023", { shouldStartFreshNode: false, shouldOptimizeJava: true }],
+  ["random_02309", { shouldOptimizeJava: false }],
+  ["random_04193", { shouldOptimizeJava: true }],
+  ["random_06973", { shouldOptimizeJava: true }],
+  ["random_07533", { shouldOptimizeJava: true }],
+  ["random_08023", { shouldOptimizeJava: true }],
 ]);
 
 export const OUTCOME_EXITS = {

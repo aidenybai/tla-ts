@@ -1,5 +1,5 @@
 import { createGenerated } from "./generated-code";
-import { advancePermutation } from "./permutation";
+import { advancePermutation, countOrbitPermutations, getOrbits } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
 
@@ -207,7 +207,7 @@ export const ATOM_BASE = 2 ** 32;
 export const MAXIMUM_SUBSET_BASE = 20;
 export const MAXIMUM_SELECTION_BITS = 30;
 export const MAXIMUM_MOVES_PER_ELEMENT = 8;
-export const MAXIMUM_SEQUENCES = 1 << 20;
+const MAXIMUM_LISTED_VALUES = 1 << 20;
 export const MASK_BITS = 31;
 export const MAXIMUM_INTEGER = 2147483647;
 export const MINIMUM_INTEGER = -2147483648;
@@ -266,6 +266,9 @@ export const configureTypedTierRuntime = (hooks: {
   activeCombineExtensions = hooks.combineExtensions;
   activeGetSetHeaderExtension = hooks.getSetHeaderExtension;
 };
+
+export const getMaximumListedValues = () =>
+  Math.min(MAXIMUM_LISTED_VALUES, activeGetMaximumSetSize());
 
 const invertBits = (value: number) => ~value & (0x7fffffff >> (Math.clz32(value) - 1));
 const shiftRight = (value: number, shift: number) => (value >>> shift) | 0;
@@ -1219,27 +1222,14 @@ const permuteTies = (sums: Int32Array, order: Int32Array, starts: Int32Array) =>
 export const getFullOrbits = (preimages: Int32Array[]): Orbits | undefined => {
   if (preimages.length < MINIMUM_SORTED_IMAGES) return undefined;
   const moved = preimages[0];
-  const roots = Int32Array.from({ length: Math.max(0, ...moved) + 1 }, (_value, atom) => atom);
-  const findRoot = (atom: number): number =>
-    roots[atom] === atom ? atom : (roots[atom] = findRoot(roots[atom]));
-  for (const preimage of preimages) {
-    for (let position = 0; position < preimage.length; position++) {
-      const atom = preimage[position];
-      roots[findRoot(atom)] = findRoot(moved[position]);
-    }
-  }
-  const orbits = [...Map.groupBy(moved.keys(), (position) => findRoot(moved[position])).values()];
+  const orbits = getOrbits(moved, preimages);
   const positions = orbits.flat();
   const starts = new Int32Array(orbits.length + 1);
   for (let index = 0; index < orbits.length; index++) {
     const orbit = orbits[index];
     starts[index + 1] = starts[index] + orbit.length;
   }
-  const count = orbits.reduce(
-    (product, orbit) =>
-      orbit.reduce((factorial, _value, index) => factorial * (index + 1), product),
-    1,
-  );
+  const count = countOrbitPermutations(orbits);
   if (count !== preimages.length) return undefined;
   const images = new Int32Array(count).fill(-1);
   for (let image = 0; image < preimages.length; image++) {
@@ -1485,8 +1475,7 @@ export const HELPERS = {
   odometer: (elements: Plain[], low: number, high: number) => {
     const length = Math.max(0, high - low + 1);
     if ((length > 0 && low !== 1) || length > MAXIMUM_ARRAY_LENGTH) throw DEOPT;
-    if (elements.length ** length > Math.min(MAXIMUM_SEQUENCES, activeGetMaximumSetSize()))
-      throw DEOPT;
+    if (elements.length ** length > getMaximumListedValues()) throw DEOPT;
     return length > 0 && elements.length === 0 ? undefined : new Int32Array(length);
   },
   pick: (elements: Plain[], positions: Int32Array) => {
@@ -1568,7 +1557,7 @@ export const HELPERS = {
   isSubsetOfInterval: (elements: number[], low: number, high: number) =>
     elements.length === 0 || (elements[0] >= low && elements[elements.length - 1] <= high),
   interval: (low: number, high: number) => {
-    if (high - low + 1 > activeGetMaximumSetSize()) throw DEOPT;
+    if (high - low + 1 > getMaximumListedValues()) throw DEOPT;
     return Array.from({ length: Math.max(0, high - low + 1) }, (_value, index) => low + index);
   },
   index: (index: Int32Array, offset: number) =>

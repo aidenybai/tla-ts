@@ -209,10 +209,10 @@ jobs:
       - if: *run-conformance
         uses: ./.github/actions/build
         with:
-          conformance: "true"
+          aot: "true"
       - if: *run-conformance
         name: ${{ needs.plan.outputs.conformance-filters == '' && 'Run full conformance' || 'Run filtered conformance' }}
-        run: bun run --cwd packages/conformance conformance --reuse-workers --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
+        run: bun run --cwd packages/conformance conformance --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
         env:
           CONFORMANCE_FILTERS: ${{ needs.plan.outputs.conformance-filters }}
       - if: always()

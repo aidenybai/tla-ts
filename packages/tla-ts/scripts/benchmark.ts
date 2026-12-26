@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatSeconds, getBenchmarkCommand, getTlcArgs, getToolPath, runProcess } from "./corpora";
+import { compileSpec, formatSeconds, getTlcArgs, getToolPath, runProcess } from "./corpora";
 
 interface Measurement {
   milliseconds: number;
@@ -13,7 +13,6 @@ const BENCHMARKS_DIRECTORY = join(import.meta.dirname, "../benchmarks");
 const RUNS = Number(process.env.BENCHMARK_RUNS ?? 3);
 
 const jarPath = getToolPath("TLA2TOOLS_JAR", "tla2tools.jar");
-const tlaTsCommand = getBenchmarkCommand();
 
 const parseStatistics = (output: string) => {
   const statistics = [
@@ -47,12 +46,8 @@ const runTlc = async (directory: string, specFile: string) => {
   return measurement;
 };
 
-const runTlaTs = (directory: string, specFile: string) =>
-  measure(
-    tlaTsCommand[0],
-    [...tlaTsCommand.slice(1), "-fp", "0", "-seed", "0", specFile],
-    directory,
-  );
+const runTlaTs = (executable: string, directory: string, specFile: string) =>
+  measure(executable, ["-fp", "0", "-seed", "0", specFile], directory);
 
 const getMedianRun = async (run: () => Promise<Measurement>) => {
   const measurements: Measurement[] = [];
@@ -62,13 +57,16 @@ const getMedianRun = async (run: () => Promise<Measurement>) => {
   ];
 };
 
+const executables = mkdtempSync(join(tmpdir(), "tla-ts-bench-"));
 const rows = [];
 for (const name of readdirSync(BENCHMARKS_DIRECTORY).sort()) {
   const directory = join(BENCHMARKS_DIRECTORY, name);
   const specFile = readdirSync(directory).find((file) => file.endsWith(".tla"));
   if (!specFile) continue;
+  const executable = join(executables, name);
+  await compileSpec(directory, specFile, executable);
   const tlc = await getMedianRun(() => runTlc(directory, specFile));
-  const tlaTs = await getMedianRun(() => runTlaTs(directory, specFile));
+  const tlaTs = await getMedianRun(() => runTlaTs(executable, directory, specFile));
   const isMatching =
     tlc.generatedStates === tlaTs.generatedStates && tlc.distinctStates === tlaTs.distinctStates;
   rows.push({
@@ -82,6 +80,8 @@ for (const name of readdirSync(BENCHMARKS_DIRECTORY).sort()) {
       : `tlc ${tlc.generatedStates}/${tlc.distinctStates}, tla-ts ${tlaTs.generatedStates}/${tlaTs.distinctStates}`,
   });
 }
+
+rmSync(executables, { recursive: true, force: true });
 
 console.log(`Median of ${RUNS} runs, single worker, wall time including process startup`);
 console.table(rows);

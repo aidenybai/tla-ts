@@ -34,6 +34,36 @@ describe("the CLI with TypeScript files", () => {
   );
 
   it.each([
+    ["-invlevel", "3", 12, /Error: Invariant __DebuggerExpr__\d+ is violated\./, 3],
+    ["-inv", 'TLCGet("level") < 5', 0, "No error has been found.", 4],
+    ["-inv", "Init", 12, "Error: Invariant Init is violated.", 2],
+    ["-inv", "isSmall", 0, "No error has been found.", 4],
+  ])("checks %s %s on a TypeScript file", (flag, value, status, message, states) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "count.ts"),
+      `let count = 0;
+export const add = () => {
+  if (count < 3) count++;
+};
+export const isSmall = () => count < 9;
+`,
+    );
+    const result = runCli(directory, [flag, value, "count.ts"]);
+    expect(result.stdout).toMatch(message);
+    expect(result.stdout).toContain(`${states} distinct states found`);
+    expect(result.status).toBe(status);
+  });
+
+  it("reports an -inv that doesn't parse on a TypeScript file as TLC does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "count.ts"), "export const add = () => 1;\n");
+    const result = runCli(directory, ["-inv", "x <", "count.ts"]);
+    expect(result.stdout).toContain('Syntax error while parsing breakpoint expression "x <"');
+    expect(result.status).toBe(150);
+  });
+
+  it.each([
     [
       "an instance that a fault stops",
       14,
@@ -579,6 +609,36 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     expect(result.stdout).toContain(
       'the second argument was:\n"A loop never ends: its iterations repeat a state"',
     );
+  });
+
+  describe("a loop that only adds to an array, which fills Node's heap", () => {
+    const note =
+      "tla-ts calls no fill: the loop on line 3 of lib.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory";
+    const runHead = (items: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const repeat = (value: unknown) => {\n  const out: unknown[] = [];\n  while (true) out.push(value);\n};\n",
+      );
+      writeFileSync(
+        join(directory, "endless.ts"),
+        `import { repeat } from "./lib.ts";\n\nexport const fill = () => repeat({});\n\nexport const head = (isEmpty: boolean) => (isEmpty ? ${items} : [1])[0].toFixed();\n`,
+      );
+      return runCli(directory, ["endless.ts"]);
+    };
+
+    it("skips the export that runs it and passes the other", () => {
+      const result = runHead("[2]");
+      expect(result.stdout + result.stderr).toContain(note);
+      expect(result.status).toBe(0);
+    });
+
+    it("skips the export that runs it and rejects the other", () => {
+      const result = runHead("[]");
+      expect(result.stdout + result.stderr).toContain(note);
+      expect(result.stdout).toContain("Cannot read properties of undefined (reading 'toFixed')");
+      expect(result.status).toBe(10);
+    });
   });
 
   it("checks a hash mix as a function that leaves the program's state as it was", () => {

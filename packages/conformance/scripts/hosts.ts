@@ -1,5 +1,4 @@
-import { type ChildProcess, fork, spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
+import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -12,7 +11,7 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
-import { GENERATED_DIRECTORY, getLongRange, type SuiteTest, type TestContext } from "./test-file";
+import { getLongRange, type SuiteTest, type TestContext } from "./test-file";
 import { getEncodings, getTlapmArguments, normalizeTlapmTranscript, TLAPM_BINARY } from "./tlapm";
 import { normalizeFile, normalizeTranscript } from "./transcript";
 import { getValueFileText } from "./value-file";
@@ -63,13 +62,7 @@ export const TLC_RUN_OPTIONS = [
 
 const TLC = ["java", ...TLC_RUN_OPTIONS, "tlc2.TLC"];
 
-const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
 const TLA_TS_BINARY = join(PACKAGE_DIRECTORY, "../tla-ts/dist-aot/tla");
-
-const TLA_TS_RUNTIMES = {
-  "tla-ts": ["bun"],
-  "tla-ts-node": ["node", "--stack-size=8000", "--max-old-space-size=2048"],
-};
 
 // tla-ts looks for its provers next to the tlapm on the PATH.
 const ENVIRONMENT = {
@@ -80,7 +73,6 @@ const ENVIRONMENT = {
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "bun run --cwd packages/conformance fetch-tlc"],
   [TLAPM_BINARY, "bun run --cwd packages/conformance fetch-tlapm"],
-  [TLA_TS_CLI, "bun run --cwd packages/tla-ts build"],
   [TLA_TS_BINARY, "bun run --cwd packages/tla-ts build:aot"],
 ]);
 
@@ -99,11 +91,7 @@ interface Host {
 export const HOSTS = new Map<string, Host>([
   ["tlc", { tlc: TLC }],
   ["tlapm", { tlapm: [TLAPM_BINARY] }],
-  ...Object.entries(TLA_TS_RUNTIMES).map((entry): [string, Host] => [
-    entry[0],
-    { tlc: [...entry[1], TLA_TS_CLI], tlapm: [...entry[1], TLA_TS_CLI, "tlapm"] },
-  ]),
-  ["tla-ts-aot", { tlc: [TLA_TS_BINARY], tlapm: [TLA_TS_BINARY, "tlapm"] }],
+  ["tla-ts", { tlc: [TLA_TS_BINARY], tlapm: [TLA_TS_BINARY, "tlapm"] }],
 ]);
 
 export class UnknownHostError extends Error {
@@ -160,21 +148,10 @@ const copyIncludes = (test: SuiteTest, directory: string) => {
   }
 };
 
-interface WorkerPool {
-  take: () => ChildProcess;
-  release: (child: ChildProcess) => void;
-  close: () => Promise<void>;
-}
-
-interface RunOptions extends Limits {
-  workers?: ReturnType<typeof createWorkers>;
-}
-
 interface Run {
   command: string[];
   directory: string;
   limits: Limits;
-  workers?: WorkerPool;
 }
 
 const killGroup = (groupId: number | undefined) => {
@@ -194,67 +171,15 @@ const getGroupMemoryBytes = (groupId: number) =>
     .filter((fields) => fields[0] === groupId)
     .reduce((total, fields) => total + fields[1] * 1024, 0);
 
-const createPool = (script: string, runtime: string[]): WorkerPool => {
-  const children = new Set<ChildProcess>();
-  const idle = new Set<ChildProcess>();
-  const start = () => {
-    const child = fork(script, {
-      execPath: runtime[0],
-      execArgv: runtime.slice(1),
-      stdio: ["ignore", "inherit", "inherit", "ipc"],
-      detached: true,
-      env: ENVIRONMENT,
-    });
-    children.add(child);
-    child.once("exit", () => {
-      children.delete(child);
-      idle.delete(child);
-      killGroup(child.pid);
-    });
-    return child;
-  };
-  return {
-    take: () => {
-      const child = idle.values().next().value ?? start();
-      idle.delete(child);
-      return child;
-    },
-    release: (child) => {
-      idle.add(child);
-    },
-    close: async () => {
-      await Promise.all(
-        [...children].map(async (child) => {
-          const exited = once(child, "exit");
-          if (idle.has(child)) child.disconnect();
-          else killGroup(child.pid);
-          await exited;
-        }),
-      );
-    },
-  };
-};
-
-export const createWorkers = (
-  directory: string,
-  runtimeName: keyof typeof TLA_TS_RUNTIMES = "tla-ts",
-) => {
-  const cli = createPool(join(directory, "cli-worker.js"), TLA_TS_RUNTIMES[runtimeName]);
-  return { cli, close: cli.close };
-};
-
 const spawnRun = (run: Run) =>
   new Promise<{ exit: number; stdout: string; stderr: string; exceeded?: "time" | "memory" }>(
     (resolve) => {
-      const workers = run.workers;
-      const child =
-        workers?.take() ??
-        spawn(run.command[0], run.command.slice(1), {
-          cwd: run.directory,
-          stdio: ["ignore", "pipe", "pipe"],
-          detached: true,
-          env: ENVIRONMENT,
-        });
+      const child = spawn(run.command[0], run.command.slice(1), {
+        cwd: run.directory,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
+        env: ENVIRONMENT,
+      });
       const groupId = child.pid;
       let exceeded: "time" | "memory" | undefined;
       const stop = (reason: "time" | "memory") => {
@@ -275,17 +200,6 @@ const spawnRun = (run: Run) =>
         clearInterval(poll);
         resolve({ exit, stdout, stderr, exceeded });
       };
-      if (workers) {
-        const onExit = () => finish(CRASH_EXIT, "", "");
-        child.once("exit", onExit);
-        child.once("message", (result: { exit: number; stdout: string; stderr: string }) => {
-          child.off("exit", onExit);
-          if (!exceeded) workers.release(child);
-          finish(result.exit, result.stdout, result.stderr);
-        });
-        child.send({ directory: run.directory, command: run.command });
-        return;
-      }
       const stdout: Buffer[] = [];
       const stderr: Buffer[] = [];
       child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
@@ -314,7 +228,7 @@ const runTlc = async (
   test: SuiteTest,
   context: TestContext,
   directory: string,
-  options: RunOptions,
+  options: Limits,
 ) => {
   const isExitOnly = test.metadata.flags?.includes("exit-only") ?? false;
   const configFile = `${test.moduleName}.cfg`;
@@ -325,10 +239,6 @@ const runTlc = async (
   const isJava = basename(command[0]) === "java";
   if (isJava) mkdirSync(javaDirectory);
   const range = getLongRange(test);
-  const shouldReuseWorker = test.path.startsWith(GENERATED_DIRECTORY)
-    ? !range?.shouldStartFreshNode
-    : test.metadata.contexts === undefined &&
-      (context.name !== "model" || (test.metadata.stack === undefined && !isExitOnly));
   const result = await spawnRun({
     command: [
       command[0],
@@ -350,7 +260,6 @@ const runTlc = async (
     ],
     directory,
     limits: options,
-    workers: command.includes(TLA_TS_CLI) && shouldReuseWorker ? options.workers?.cli : undefined,
   });
   const files = test.metadata.files;
   return {
@@ -370,12 +279,7 @@ const runTlc = async (
   };
 };
 
-const runTlapm = async (
-  command: string[],
-  test: SuiteTest,
-  directory: string,
-  options: RunOptions,
-) => {
+const runTlapm = async (command: string[], test: SuiteTest, directory: string, options: Limits) => {
   const cacheDirectory = join(directory, ".tlacache");
   const mode = test.metadata.mode ?? "proof";
   writeFileSync(join(directory, test.fileName), test.source);
@@ -388,7 +292,6 @@ const runTlapm = async (
     ],
     directory,
     limits: options,
-    workers: command.includes(TLA_TS_CLI) ? options.workers?.cli : undefined,
   });
   const transcript = normalizeTlapmTranscript(`${result.stdout}\n${result.stderr}`, directory);
   const encodings =
@@ -406,7 +309,7 @@ export const runTest = async (
   host: Host,
   test: SuiteTest,
   context: TestContext,
-  options: RunOptions = {},
+  options: Limits = {},
 ): Promise<HostResult> => {
   const command = getSuiteCommand(host, test);
   if (!command) throw new MissingCommandError(`The host has no command for ${test.id}`);

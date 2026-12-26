@@ -21,6 +21,7 @@ export const BUFFER_BINDING_PRIMORDIALS = [
   "TypedArrayPrototypeGetByteLength",
   "TypedArrayPrototypeGetByteOffset",
   "TypedArrayPrototypeGetLength",
+  "TypedArrayPrototypeGetSymbolToStringTag",
   "TypedArrayPrototypeSet",
   "TypedArrayPrototypeSubarray",
   "Uint8Array",
@@ -52,19 +53,11 @@ const throwNodeError = (constructor, code, message) => {
 const throwOutOfBounds = () => throwNodeError(RangeError, "ERR_OUT_OF_RANGE", "Index out of range");
 const throwNotString = () => throwNodeError(TypeError, "ERR_INVALID_ARG_TYPE", "argument must be a string");
 const throwNotBuffer = () => throwNodeError(TypeError, "ERR_INVALID_ARG_TYPE", "argument must be a buffer");
-const isDataView = (value) => {
-  try {
-    DataViewPrototypeGetBuffer(value);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 // The bytes of an ArrayBufferView, an ArrayBuffer or a SharedArrayBuffer, as ArrayBufferViewContents reads them.
 const getBytes = (value) => {
   if (ArrayBufferIsView(value)) {
-    return isDataView(value)
+    return TypedArrayPrototypeGetSymbolToStringTag(value) === undefined
       ? ReflectConstruct(Uint8Array, [DataViewPrototypeGetBuffer(value), DataViewPrototypeGetByteOffset(value), DataViewPrototypeGetByteLength(value)])
       : ReflectConstruct(Uint8Array, [TypedArrayPrototypeGetBuffer(value), TypedArrayPrototypeGetByteOffset(value), TypedArrayPrototypeGetByteLength(value)]);
   }
