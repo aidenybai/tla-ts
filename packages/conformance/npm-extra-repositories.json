@@ -4928,5 +4928,10 @@
     "name": "superjson-release",
     "repository": "https://github.com/flightcontrolhq/superjson.git",
     "commit": "7b64de69e68e0e8049a3fdd1bb810bb05921262e"
+  },
+  {
+    "name": "pathe",
+    "repository": "https://github.com/unjs/pathe.git",
+    "commit": "bc7477a01f0bd60ada017add8142c9f9d69ccdc5"
   }
 ]
