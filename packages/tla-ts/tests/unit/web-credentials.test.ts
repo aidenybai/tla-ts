@@ -1,0 +1,67 @@
+import { expect, it } from "vite-plus/test";
+import { getPageScripts } from "../../src/typescript/spec/page";
+import { print } from "./web-harness";
+
+// https://www.rfc-editor.org/rfc/rfc8949#appendix-A
+it("writes CBOR in the shortest form", async () => {
+  const cases = [
+    ["CborHead(0, 23)", "<<23>>"],
+    ["CborHead(0, 24)", "<<24, 24>>"],
+    ["CborHead(0, 1000)", "<<25, 3, 232>>"],
+    ["CborBytes(<<1, 2, 3, 4>>)", "<<68, 1, 2, 3, 4>>"],
+    ['CborText(N("IETF"))', "<<100, 73, 69, 84, 70>>"],
+    ["CborMap(<<CborHead(0, 1) \\o CborHead(0, 2)>>)", "<<161, 1, 2>>"],
+    ["CborBool(FALSE)", "<<244>>"],
+  ];
+  expect(
+    await print(
+      cases.map((entry) => entry[0]),
+      true,
+    ),
+  ).toEqual(cases.map((entry) => entry[1]));
+});
+
+it("reads base64url without padding only", async () => {
+  expect(
+    await print(
+      ["AQID", "-_8", "+/8", "A", "AQ=="].map((text) => `AuthnDecoded(N("${text}"))`),
+      true,
+    ),
+  ).toEqual(["<<1, 2, 3>>", "<<251, 255>>", "Absent", "Absent", "Absent"]);
+});
+
+// https://www.w3.org/TR/payment-request/#dfn-valid-decimal-monetary-value
+it("knows a valid monetary value", async () => {
+  expect(
+    await print(
+      ["1", "-10.50", ".5", "1.", "1,5", "", "-"].map((text) => `PayIsDecimal(N("${text}"))`),
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE", "FALSE", "FALSE"]);
+});
+
+it("resolves an address of a provider's file within the provider's origin", async () => {
+  const base = 'WebParseUrl(N("https://provider.example/fedcm/config.json"), Empty).url';
+  expect(
+    await print(
+      ["/token", "https://provider.example/a", "https://other.example/token"].map(
+        (text) => `IdpManifest(${base}, N("${text}")) # Absent`,
+      ),
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE"]);
+});
+
+it("compiles a long file with module syntax as a module", () => {
+  const filler = `// ${"x".repeat(30_000)}\n`;
+  const getKinds = (source: string) =>
+    getPageScripts({
+      url: "https://example.com/",
+      source: '<script type="module" src="/long.js"></script>',
+      resources: [{ url: "https://example.com/long.js", type: "text/javascript", source }],
+    })
+      .filter((script) => script.url === "https://example.com/long.js")
+      .map((script) => script.isModule);
+  expect(getKinds(`${filler}export const value = 1;`)).toEqual([false, true]);
+  expect(getKinds(`${filler}const value = 1;`)).toEqual([false]);
+});

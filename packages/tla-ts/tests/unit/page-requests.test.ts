@@ -62,12 +62,12 @@ it("sends the part of a referrer that a policy allows", async () => {
 it("keeps tasks that are due at the same time in the order they came", async () => {
   const start =
     "[realmId |-> 1, realms |-> <<[intrinsics |-> [WebAgent |-> 1]]>>, objs |-> HeapOf(<<[slots |-> [sequence |-> 0, time |-> 5, tenths |-> 0, nesting |-> 0, tasks |-> <<>>]]>>)]";
-  const first = `WebAddTimer(${start}, NumFromInt(1), "first").s`;
-  const second = `WebAddTimerAt(${first}, 6, "second").s`;
-  const third = `WebAddTimer(${second}, NumFromInt(0), "third").s`;
+  const first = `WebAddTimer(${start}, NumFromInt(1), [kind |-> "first"]).s`;
+  const second = `WebAddTimerAt(${first}, 6, [kind |-> "second"]).s`;
+  const third = `WebAddTimer(${second}, NumFromInt(0), [kind |-> "third"]).s`;
   await printAll([
     [
-      `[i \\in 1..3 |-> <<WebState(${third}).tasks[i].at, WebState(${third}).tasks[i].task>>]`,
+      `[i \\in 1..3 |-> <<WebState(${third}).tasks[i].at, WebState(${third}).tasks[i].task.kind>>]`,
       '<<<<5, "third">>, <<6, "first">>, <<6, "second">>>>',
     ],
   ]);

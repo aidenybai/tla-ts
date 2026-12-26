@@ -10143,5 +10143,605 @@
     "test": "mediacapture-record/MediaRecorder-error.html",
     "subtest": "MediaRecorder throws NotSupportedError when given both videoKeyFrameIntervalDuration and videoKeyFrameIntervalCount",
     "reason": "MediaStream Recording throws for both key frame options in start(), not in the constructor"
+  },
+  {
+    "test": "layout-instability/add-remove-position-fixed.html",
+    "subtest": "No shift for adding/removing position:fixed.",
+    "reason": "Layout Instability has no exception for a change of position, so a node that moves both in the viewport and in the initial containing block has shifted."
+  },
+  {
+    "test": "layout-instability/child-shift-with-parent.html",
+    "subtest": "Parent/child movement.",
+    "reason": "Layout Instability takes the visual representation of an element from its own boxes, without the overflow of its children."
+  },
+  {
+    "test": "layout-instability/child-shift-with-parent-overflow-x-clip.html",
+    "subtest": "Parent/child movement with overflow-x: clip.",
+    "reason": "Layout Instability takes the visual representation of an element from its own boxes, without the overflow of its children."
+  },
+  {
+    "test": "layout-instability/content-visibility-auto-offscreen.html",
+    "subtest": "off-screen content-visibility:auto",
+    "reason": "Layout Instability compares with the starting point in the previous frame, also when the node was outside of the viewport there."
+  },
+  {
+    "test": "layout-instability/ignore-fixed-and-sticky.html",
+    "subtest": "Ignore fixed and sticky.",
+    "reason": "Layout Instability has no exception for sticky positioning, which moves the box in the viewport and in the initial containing block."
+  },
+  {
+    "test": "layout-instability/shift-invisible.html",
+    "subtest": "Shift of invisible element not counted.",
+    "reason": "Layout Instability counts every element that generates a box, also one that paints nothing."
+  },
+  {
+    "test": "layout-instability/shift-while-scrolled.html",
+    "subtest": "Layout shift with non-zero scroll offset.",
+    "reason": "Layout Instability measures the move in the viewport, which includes the scroll in the same frame."
+  },
+  {
+    "test": "event-timing/target-selector.tentative.html",
+    "subtest": "Test with image target with src only",
+    "reason": "Event Timing writes the src attribute into the selector without quotes, so it is no valid selector for an address."
+  },
+  {
+    "test": "largest-contentful-paint/expanded-image.html",
+    "subtest": "Largest Contentful Paint: |size| attribute is bounded by intrinsic size.",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/video-play-after-poster.html",
+    "subtest": "Video with poster should not emit a second LCP entry after playing.",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling.html",
+    "subtest": "An upscaled image (width/height) should report the natural size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling.html",
+    "subtest": "An upscaled image (using scale) should report the natural size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling.html",
+    "subtest": "An upscaled image (using object-size) should report the natural size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling.html",
+    "subtest": "Intersecting element with partial-intersecting image to report image intersection",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling.html",
+    "subtest": "A background image larger than the container should report the container size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling.html",
+    "subtest": "A background image smaller than the container should report the natural size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling.html",
+    "subtest": "A scaled-down background image should report the background size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling-empty-url.html",
+    "subtest": "An upscaled image (width/height) should report the natural size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling-empty-url.html",
+    "subtest": "An upscaled image (using scale) should report the natural size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling-empty-url.html",
+    "subtest": "An upscaled image (using object-size) should report the natural size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling-empty-url.html",
+    "subtest": "Intersecting element with partial-intersecting image to report image intersection",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling-empty-url.html",
+    "subtest": "A background image larger than the container should report the container size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling-empty-url.html",
+    "subtest": "A background image smaller than the container should report the natural size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/image-upscaling-empty-url.html",
+    "subtest": "A scaled-down background image should report the background size",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "largest-contentful-paint/video-data-uri.html",
+    "subtest": "Video of data URI src should trigger an LCP entry to be emitted.",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "soft-navigation-heuristics/lcp/tentative/expanded-image.html",
+    "subtest": "Largest Contentful Paint after soft navigation: |size| attribute is bounded by intrinsic size.",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "soft-navigation-heuristics/text-lcp-followed-by-anim-image-softnav-lcp.tentative.html",
+    "subtest": "Test that a text LCP followup by an animaged image  properly queues a soft navigation entry",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "soft-navigation-heuristics/smoke/tentative/image-src-change.html",
+    "subtest": "Soft Navigation Detection supports a setting HTMLImageElment.src to a data URI",
+    "reason": "Largest Contentful Paint skips an image with fewer than 0.004 bytes for each pixel that it covers, and the test's picture has fewer."
+  },
+  {
+    "test": "element-timing/image-carousel.html",
+    "subtest": "Entries for elements within an image carousel are dispatched when the elements are redrawn.",
+    "reason": "Element Timing makes one entry for each load of an image, and none when a hidden image shows again."
+  },
+  {
+    "test": "largest-contentful-paint/initially-invisible-images.html",
+    "subtest": "Image visibility: out-of-viewport images are observable by LargestContentfulPaint once they become visible.",
+    "reason": "A trusted scroll event ends the candidates of Largest Contentful Paint, also after a scroll by a script."
+  },
+  {
+    "test": "largest-contentful-paint/image-TAO.sub.html",
+    "subtest": "Cross-origin elements with valid TAO have correct renderTime, with invalid TAO have renderTime set to 0.",
+    "reason": "Largest Contentful Paint drops a candidate whose size is within 3 pixels of the current one."
+  },
+  {
+    "test": "largest-contentful-paint/web-font-styled-text-resize-swap.html",
+    "subtest": "LCP should be updated if the web font styled text resizes to be larger during the swap period",
+    "reason": "Paint Timing reports the text of an element once, so a swapped font gives no second entry."
+  },
+  {
+    "test": "largest-contentful-paint/web-font-styled-text-resize-swap-subnode.html",
+    "subtest": "LCP should be updated if the web font styled text resizes to be larger during the swap period",
+    "reason": "Paint Timing reports the text of an element once, so a swapped font gives no second entry."
+  },
+  {
+    "test": "paint-timing/fcp-only/mask-image.html",
+    "subtest": "Mask image triggers First Contentful Paint.",
+    "reason": "Paint Timing names no mask image among the contentful paints."
+  },
+  {
+    "test": "event-timing/gap-pointerdown-pointerup.html",
+    "subtest": "pointerdown duration shouldn't wait for pointerup.",
+    "reason": "Event Timing holds later entries back while the interaction id of a pointerdown is unknown (w3c/event-timing issue 169)."
+  },
+  {
+    "test": "event-timing/dblclick.html",
+    "subtest": "Event Timing dblclick.",
+    "reason": "The second action of the test starts with the button still pressed, so no second click follows."
+  },
+  {
+    "test": "element-timing/idlharness.window.js",
+    "subtest": "idl_test setup",
+    "reason": "The test leaves out the interface file that defines PaintTimingMixin."
+  },
+  {
+    "test": "long-animation-frame/loaf-first-ui-event.html",
+    "subtest": "firstUIEventTimestamp doesn't have to come from a long script",
+    "reason": "The test clicks once and waits for a second click."
+  },
+  {
+    "test": "long-animation-frame/loaf-first-ui-event.html",
+    "subtest": "LoAF should expose firstUIEventTimestamp for keydown events",
+    "reason": "The test clicks once and waits for a second click."
+  },
+  {
+    "test": "long-animation-frame/loaf-first-ui-event.html",
+    "subtest": "Non-UIEvent events do not set firstUIEventTimestamp",
+    "reason": "The test clicks once and waits for a second click."
+  },
+  {
+    "test": "long-animation-frame/loaf-first-ui-event-cross-origin.html",
+    "subtest": "Same-origin iframe UI events continue to populate firstUIEventTimestamp",
+    "reason": "The page clicks from an animation frame callback, and Long Animation Frames records no script that runs inside another."
+  },
+  {
+    "test": "long-animation-frame/loaf-forced-layout-duration.html",
+    "subtest": "forcedLayoutDuration and forcedStyleAndLayoutDuration are strictly positive after heavy forced layout work",
+    "reason": "Style and layout take no time on the virtual clock of the tests."
+  },
+  {
+    "test": "long-animation-frame/loaf-forced-style-duration.html",
+    "subtest": "forcedStyleDuration and forcedStyleAndLayoutDuration are strictly positive after heavy forced style work",
+    "reason": "Style and layout take no time on the virtual clock of the tests."
+  },
+  {
+    "test": "long-animation-frame/loaf-layout-duration.html",
+    "subtest": "Heavy render-phase layout produces strictly positive layoutDuration",
+    "reason": "Style and layout take no time on the virtual clock of the tests."
+  },
+  {
+    "test": "long-animation-frame/loaf-style-duration.html",
+    "subtest": "Heavy render-phase style recalculation produces strictly positive styleDuration",
+    "reason": "Style and layout take no time on the virtual clock of the tests."
+  },
+  {
+    "test": "long-animation-frame/loaf-paint-mixin.html",
+    "subtest": "A LoAF that generates a frame should have paintTime/presentationTime",
+    "reason": "The presentation time is optional in Paint Timing, and tla-ts has no screen to take it from."
+  },
+  {
+    "test": "long-animation-frame/loaf-pause-duration.html",
+    "subtest": "Synchronous XHR should be counted as pauseDuration",
+    "reason": "The virtual clock is exact, so a pause of 180 ms is no longer than 180 ms."
+  },
+  {
+    "test": "long-animation-frame/loaf-source-location-sourceurl.html",
+    "subtest": "CORS-ok classic script promise attribution may expose //# sourceURL",
+    "reason": "Long Animation Frames gives the address of the script, not that of a sourceURL comment."
+  },
+  {
+    "test": "long-animation-frame/loaf-source-location-sourceurl.html",
+    "subtest": "CORS-ok classic script callback attribution may expose //# sourceURL",
+    "reason": "Long Animation Frames gives the address of the script, not that of a sourceURL comment."
+  },
+  {
+    "test": "longtask-timing/containerTypes.html",
+    "subtest": "Performance longtask entries in iframe are observable in parent.",
+    "reason": "Performance Timeline throws a TypeError when observe() gets entryTypes together with another member."
+  },
+  {
+    "test": "longtask-timing/containerTypes.html",
+    "subtest": "Performance longtask entries in frame are observable in parent.",
+    "reason": "Performance Timeline throws a TypeError when observe() gets entryTypes together with another member."
+  },
+  {
+    "test": "longtask-timing/containerTypes.html",
+    "subtest": "Performance longtask entries in object are observable in parent.",
+    "reason": "Performance Timeline throws a TypeError when observe() gets entryTypes together with another member."
+  },
+  {
+    "test": "longtask-timing/containerTypes.html",
+    "subtest": "Performance longtask entries in embed are observable in parent.",
+    "reason": "Performance Timeline throws a TypeError when observe() gets entryTypes together with another member."
+  },
+  {
+    "test": "credential-management/credentialscontainer-create-basics.https.html",
+    "subtest": "navigator.credentials.create() with valid PasswordCredentialData",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "credential-management/credentialscontainer-create-basics.https.html",
+    "subtest": "navigator.credentials.create() with valid FederatedCredentialData",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "credential-management/credentialscontainer-create-basics.https.html",
+    "subtest": "navigator.credentials.create() with both PasswordCredentialData and FederatedCredentialData",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "credential-management/credentialscontainer-create-basics.https.html",
+    "subtest": "navigator.credentials.create() rejects when aborted after the promise creation",
+    "reason": "Credential Management rejects a request that names no credential type with a NotSupportedError before the signal can abort."
+  },
+  {
+    "test": "credential-management/credentialscontainer-get-basics.https.html",
+    "subtest": "navigator.credentials.get() rejects when aborted after the promise creation",
+    "reason": "Credential Management rejects a request that names no credential type with a NotSupportedError before the signal can abort."
+  },
+  {
+    "test": "credential-management/credentialscontainer-get-basics.https.html",
+    "subtest": "Calling navigator.credentials.get() with valid combination (password + federated).",
+    "reason": "Credential Management allows a request for both types, and gives null when no credential matches."
+  },
+  {
+    "test": "credential-management/origin-bound-opaque-origin-top-level.https.html",
+    "subtest": "create() with a PasswordCredential from a top-level opaque origin rejects with SecurityError",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "credential-management/origin-bound-opaque-origin-top-level.https.html",
+    "subtest": "store() with a PasswordCredential from a top-level opaque origin rejects with SecurityError",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "credential-management/origin-bound-opaque-origin.https.html",
+    "subtest": "create() with a PasswordCredential from an opaque origin (sandboxed iframe) rejects with SecurityError",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "credential-management/origin-bound-opaque-origin.https.html",
+    "subtest": "store() with a PasswordCredential from an opaque origin (sandboxed iframe) rejects with SecurityError",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "credential-management/origin-bound-opaque-origin.https.html",
+    "subtest": "create() with a PasswordCredential from an opaque origin (iframe whose document has a Content-Security-Policy: sandbox header) rejects with SecurityError",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "credential-management/origin-bound-opaque-origin.https.html",
+    "subtest": "store() with a PasswordCredential from an opaque origin (iframe whose document has a Content-Security-Policy: sandbox header) rejects with SecurityError",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "credential-management/origin-bound-opaque-origin.https.html",
+    "subtest": "store() with a PasswordCredential from a non-opaque origin (sandboxed iframe with allow-same-origin) is not rejected as opaque",
+    "reason": "CredentialData's origin is a required member that the test leaves out, so the conversion throws a TypeError first."
+  },
+  {
+    "test": "webauthn/getcredential-extensions.https.html",
+    "subtest": "credProps is only supported at registration",
+    "reason": "Web Authentication skips an extension that is not meant for authentication."
+  },
+  {
+    "test": "webauthn/createcredential-nested-frame.https.html",
+    "subtest": "navigator.credentials.create({publicKey}) in a javascript url should should succeed.",
+    "reason": "Web Authentication throws a TypeError for a user id that is not 1 to 64 bytes long, and the test gives an empty one."
+  },
+  {
+    "test": "webauthn/createcredential-nested-frame.https.html",
+    "subtest": "navigator.credentials.create({publicKey}) in srcdoc should succeed.",
+    "reason": "Web Authentication throws a TypeError for a user id that is not 1 to 64 bytes long, and the test gives an empty one."
+  },
+  {
+    "test": "webauthn/createcredential-nested-frame.https.html",
+    "subtest": "navigator.credentials.create({publicKey}) in about:blank embedded in a secure context should succeed.",
+    "reason": "Web Authentication throws a TypeError for a user id that is not 1 to 64 bytes long, and the test gives an empty one."
+  },
+  {
+    "test": "webauthn/createcredential-nested-frame.https.html",
+    "subtest": "navigator.credentials.create({publicKey}) in a same-origin frame should succeed without requiring user activation.",
+    "reason": "Web Authentication throws a TypeError for a user id that is not 1 to 64 bytes long, and the test gives an empty one."
+  },
+  {
+    "test": "digital-credentials/create.https.html",
+    "subtest": "navigator.credentials.create() with respond mode should resolve with the specified data.",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create.https.html",
+    "subtest": "navigator.credentials.create() with complex data response should resolve with structured data.",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create.https.html",
+    "subtest": "navigator.credentials.create() with decline mode should reject with NotAllowedError.",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create.https.html",
+    "subtest": "navigator.credentials.create() with wait mode should remain pending until aborted.",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create.tentative.https.html",
+    "subtest": "navigator.credentials.create() promise is rejected if abort controller is aborted after call to create().",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create.tentative.https.html",
+    "subtest": "navigator.credentials.create() promise is rejected if abort controller is aborted after call to create() in cross-origin iframe.",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create.tentative.https.html",
+    "subtest": "navigator.credentials.create() with one unknown protocol with malformed data and one known protocol with proper data should skip the unknown one and not fail.",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create.tentative.https.html",
+    "subtest": "Valid 'openid4vci' protocol passes through filtering.",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create.tentative.https.html",
+    "subtest": "Mix of valid and invalid protocols - valid survives filtering.",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create-non-fully-active.https.html",
+    "subtest": "Promise rejects with DOMException when the document becomes non-fully active",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "digital-credentials/create-non-fully-active.https.html",
+    "subtest": "Aborted Digital Credentials create() requests do not leave a subsequent request stuck in an invalid state",
+    "reason": "The test names the protocol openid4vci, which the registry of Digital Credentials calls openid4vci-v1."
+  },
+  {
+    "test": "fedcm/fedcm-abort-silent-mediation-not-permitted.https.html",
+    "subtest": "Test the abort signal when request fails due to silent mediation being disallowed",
+    "reason": "An abort rejects the promise at once, before the NetworkError."
+  },
+  {
+    "test": "fedcm/fedcm-reject-invalid-responses.https.html",
+    "subtest": "Reject when provider list is empty",
+    "reason": "FedCM names a NetworkError or an IdentityCredentialError for these faults."
+  },
+  {
+    "test": "fedcm/fedcm-reject-invalid-responses.https.html",
+    "subtest": "Reject when configURL is invalid",
+    "reason": "FedCM names a NetworkError or an IdentityCredentialError for these faults."
+  },
+  {
+    "test": "fedcm/fedcm-reject-invalid-responses.https.html",
+    "subtest": "Reject when clientId is empty",
+    "reason": "FedCM names a NetworkError or an IdentityCredentialError for these faults."
+  },
+  {
+    "test": "fedcm/fedcm-multi-idp/fedcm-too-many-idps.https.html",
+    "subtest": "Multi IDP FedCM call fails when too many IDPs are requested.",
+    "reason": "FedCM sets no limit on the number of providers."
+  },
+  {
+    "test": "fedcm/fedcm-disconnect.sub.https.html",
+    "subtest": "Disconnect passing an incorrect ID can still succeed",
+    "reason": "FedCM rejects disconnect() for an account that is not connected."
+  },
+  {
+    "test": "fedcm/fedcm-disconnect.sub.https.html",
+    "subtest": "Disconnect is bound to each IDP",
+    "reason": "FedCM rejects disconnect() for an account that is not connected."
+  },
+  {
+    "test": "fedcm/fedcm-auto-selected-flag.https.html",
+    "subtest": "Test that the is_auto_selected bit is properly sent.",
+    "reason": "The host keeps third-party cookies, so FedCM counts each account with the client among its approved_clients as connected."
+  },
+  {
+    "test": "fedcm/fedcm-returning-account-auto-reauthn.https.html",
+    "subtest": "Test that the returning account from the two accounts will be auto re-authenticated.",
+    "reason": "The host keeps third-party cookies, so FedCM counts each account with the client among its approved_clients as connected."
+  },
+  {
+    "test": "fedcm/fedcm-multi-idp/fedcm-multi-idp-mediation-optional.https.html",
+    "subtest": "Mediation optional automatically succeeds when there is one returning account.",
+    "reason": "The host keeps third-party cookies, so FedCM counts each account with the client among its approved_clients as connected."
+  },
+  {
+    "test": "fedcm/fedcm-multi-idp/fedcm-multi-idp-mediation-silent.https.html",
+    "subtest": "Mediation silent succeeds when there is one returning account.",
+    "reason": "The host keeps third-party cookies, so FedCM counts each account with the client among its approved_clients as connected."
+  },
+  {
+    "test": "fedcm/fedcm-multi-idp/fedcm-multi-idp-mediation-silent.https.html",
+    "subtest": "Mediation silent fails when there is more than one returning account.",
+    "reason": "The host keeps third-party cookies, so FedCM counts each account with the client among its approved_clients as connected."
+  },
+  {
+    "test": "fedcm/fedcm-authz/fedcm-continue-on.https.html",
+    "subtest": "continue_on and IdentityProvider.resolve work correctly.",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-authz/fedcm-continue-on-with-account.https.html",
+    "subtest": "continue_on and IdentityProvider.resolve work correctly.",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-authz/fedcm-userinfo-after-resolve.https.html",
+    "subtest": "Test getUserInfo() after resolve() to verify that resolve stores the RP/IDP connection",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-authz/resolve-after-preventsilentaccess.https.html",
+    "subtest": "Test that resolve clears the preventSilentAccess state.",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-flexible-token/resolve-flexible-tokens.https.html",
+    "subtest": "IdentityProvider.resolve() with string token",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-flexible-token/resolve-flexible-tokens.https.html",
+    "subtest": "IdentityProvider.resolve() with positive number token",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-flexible-token/resolve-flexible-tokens.https.html",
+    "subtest": "IdentityProvider.resolve() with boolean(true) token",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-flexible-token/resolve-flexible-tokens.https.html",
+    "subtest": "IdentityProvider.resolve() with null token",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-flexible-token/resolve-flexible-tokens.https.html",
+    "subtest": "IdentityProvider.resolve() with object token",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-flexible-token/resolve-flexible-tokens.https.html",
+    "subtest": "IdentityProvider.resolve() with array token",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "fedcm/fedcm-login-status/confirm-idp-login.https.html",
+    "subtest": "Tests the IDP login dialog and subsequent account chooser.",
+    "reason": "FedCM sends only cookies with SameSite=None, and the sign-in page of the test sets one without that attribute."
+  },
+  {
+    "test": "document-picture-in-picture/focus-opener.https.html",
+    "subtest": "Test that a document picture-in-picture window can use Window's focus()\n  API to focus its opener window",
+    "reason": "The click before focus() gives the focus back to the opener, so its window gets no second focus event."
+  },
+  {
+    "test": "webauthn/createcredential-extensions.https.html",
+    "subtest": "empty appid in create request",
+    "reason": "Web Authentication skips an extension that is not meant for registration."
+  },
+  {
+    "test": "webauthn/createcredential-extensions.https.html",
+    "subtest": "null appid in create request",
+    "reason": "Web Authentication skips an extension that is not meant for registration."
+  },
+  {
+    "test": "webauthn/createcredential-extensions.https.html",
+    "subtest": "appid in create request",
+    "reason": "Web Authentication skips an extension that is not meant for registration."
+  },
+  {
+    "test": "storage-access-api/requestStorageAccess-web-socket.sub.https.window.js",
+    "subtest": "WebSocket inherits storage access",
+    "reason": "Storage Access's initial eligibility needs a request of the same origin, and the socket's port makes its URL another origin"
+  },
+  {
+    "test": "storage-access-api/requestStorageAccess-service-worker.sub.https.tentative.window.js",
+    "subtest": "ServiceWorker WebSocket doesn't inherit storage access",
+    "reason": "Storage Access's initial eligibility needs a request of the same origin, and the socket's port makes its URL another origin"
+  },
+  {
+    "test": "storage-access-api/requestStorageAccess-shared-worker.sub.https.tentative.window.js",
+    "subtest": "SharedWorker WebSocket doesn't inherit storage access",
+    "reason": "Storage Access's initial eligibility needs a request of the same origin, and the socket's port makes its URL another origin"
+  },
+  {
+    "test": "storage-access-api/requestStorageAccess-cross-origin-iframe-navigation-relax.sub.https.window.js",
+    "subtest": "Same-site-initiated same-origin navigations preserve storage access",
+    "reason": "Storage Access keeps a page's access only when the page itself starts the navigation, and here its parent does"
+  },
+  {
+    "test": "fedcm/fedcm-login-status/logged-out.https.html",
+    "subtest": "User info request should fail because we are marked as not logged in",
+    "reason": "FedCM's getUserInfo() steps don't read the login status of the provider"
+  },
+  {
+    "test": "fedcm/fedcm-well-known-validation/well-known-client-metadata-validation.https.html",
+    "subtest": "FedCM should fail with missing well-known endpoints and client_metadata",
+    "reason": "FedCM has no client metadata endpoint, and it skips the well-known file when page and provider are of one site"
+  },
+  {
+    "test": "fedcm/fedcm-well-known-validation/well-known-client-metadata-validation.https.html",
+    "subtest": "FedCM should fail with partial accounts endpoint and client_metadata",
+    "reason": "FedCM has no client metadata endpoint, and it skips the well-known file when page and provider are of one site"
+  },
+  {
+    "test": "fedcm/fedcm-well-known-validation/well-known-client-metadata-validation.https.html",
+    "subtest": "FedCM should fail with partial login endpoint and client_metadata",
+    "reason": "FedCM has no client metadata endpoint, and it skips the well-known file when page and provider are of one site"
+  },
+  {
+    "test": "fedcm/fedcm-well-known-validation/well-known-client-metadata-validation.https.html",
+    "subtest": "FedCM should fail with provider_urls format and client_metadata (validation enforced)",
+    "reason": "FedCM has no client metadata endpoint, and it skips the well-known file when page and provider are of one site"
+  },
+  {
+    "test": "css/css-pseudo/CSSPseudoElement-geometry-edge-cases.tentative.html",
+    "subtest": "convertPointFromNode preserves z and w coordinates",
+    "reason": "CSSOM View flattens the converted point to 2D and ignores its z and w"
+  },
+  {
+    "test": "navigation-api/navigation-methods/back-forward-multiple-frames.html",
+    "subtest": "navigation.back() and navigation.forward() can navigate multiple frames",
+    "reason": "HTML applies the step of the frame's entry, which also moves the page above it"
   }
 ]
