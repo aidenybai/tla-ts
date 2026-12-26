@@ -222,6 +222,41 @@ const isStrictlyEqual = (left: Value, right: Value) => {
   return leftInt === undefined || rightInt === undefined ? undefined : leftInt === rightInt;
 };
 
+const getPrimitiveUnits = (value: Value) => {
+  const type = getType(value);
+  const inner = getField(value, FIELDS.value);
+  if (type === "string") return isFunctionValue(inner) ? inner : undefined;
+  if (type === "undefined" || type === "null") return stringToUnits(type);
+  if (type === "boolean") return stringToUnits(inner === true ? "true" : "false");
+  const int = getInt(value);
+  return int === undefined ? undefined : stringToUnits(String(int));
+};
+
+const concatUnits = (left: FunctionValue, right: FunctionValue) => {
+  if (left instanceof TextUnits && right instanceof TextUnits) {
+    return stringToUnits(left.text + right.text);
+  }
+  const leftUnits = getList(left);
+  const rightUnits = getList(right);
+  if (leftUnits === undefined || rightUnits === undefined) return undefined;
+  if (leftUnits.length === 0) return right;
+  return rightUnits.length === 0 ? left : createTuple(leftUnits.concat(rightUnits));
+};
+
+const compareUnits = (left: Value | undefined, right: Value | undefined) => {
+  const leftUnits = getList(left);
+  const rightUnits = getList(right);
+  if (leftUnits === undefined || rightUnits === undefined) return undefined;
+  const length = Math.min(leftUnits.length, rightUnits.length);
+  for (let index = 0; index < length; index++) {
+    const leftUnit = leftUnits[index];
+    const rightUnit = rightUnits[index];
+    if (typeof leftUnit !== "number" || typeof rightUnit !== "number") return undefined;
+    if (leftUnit !== rightUnit) return leftUnit - rightUnit;
+  }
+  return leftUnits.length - rightUnits.length;
+};
+
 const NOT_FOUND = -1;
 const UNKNOWN_POSITION = -2;
 
@@ -1137,10 +1172,14 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
       if (type === "lobject") return getProperty(nc, args[0], args[1]);
-      if (type === "string") return undefined;
       const key = args[1];
       let length = -1;
-      if (type === "larray") {
+      if (type === "string") {
+        if (key === lengthUnits || valuesEqual(key, lengthUnits)) {
+          const units = getField(args[0], FIELDS.value);
+          length = units instanceof TextUnits ? units.length : (getList(units)?.length ?? -2);
+        }
+      } else if (type === "larray") {
         if (
           key === lengthUnits ||
           (key instanceof TextUnits ? key.text === "length" : valuesEqual(key, lengthUnits))
@@ -1200,11 +1239,20 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         const key = getField(args[1], FIELDS.value);
         return key !== undefined && isFunctionValue(values) ? getEntry(values, key) : undefined;
       }
+      const int = getInt(args[1]);
+      if (int === undefined) return undefined;
+      if (type === "string") {
+        const units = getList(getField(args[0], FIELDS.value));
+        if (units === undefined) return undefined;
+        return int >= 0 && int < units.length
+          ? shapes.value(["string", createTuple([units[int]])])
+          : nc.bailVal;
+      }
       if (type !== "larray") return undefined;
       const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
-      const int = getInt(args[1]);
-      return int === undefined ? undefined : elements[int];
+      if (int >= 0 && int < elements.length) return elements[int];
+      return isElementOf(stringToUnits(String(int)), args[2]) ? nc.bailVal : undefinedValue;
     }),
     defineValues("LArith", 3, (args) => {
       const left = getInt(args[1]);
@@ -1219,12 +1267,18 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
       if (leftType === "number" && rightType === "number") return undefined;
-      return args[0] === "+" &&
-        (leftType === "string" || rightType === "string") &&
-        isPrimitiveType(leftType) &&
-        isPrimitiveType(rightType)
-        ? undefined
-        : nc.bailVal;
+      if (
+        args[0] !== "+" ||
+        (leftType !== "string" && rightType !== "string") ||
+        !isPrimitiveType(leftType) ||
+        !isPrimitiveType(rightType)
+      ) {
+        return nc.bailVal;
+      }
+      const leftUnits = getPrimitiveUnits(args[1]);
+      const rightUnits = getPrimitiveUnits(args[2]);
+      const units = leftUnits && rightUnits && concatUnits(leftUnits, rightUnits);
+      return units && shapes.value(["string", units]);
     }),
     defineValues("LRelation", 3, (args) => {
       const left = getInt(args[1]);
@@ -1236,9 +1290,34 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
-      return leftType === rightType && (leftType === "number" || leftType === "string")
-        ? undefined
-        : nc.bailVal;
+      if (leftType === "string" && rightType === "string") {
+        const order = compareUnits(
+          getField(args[1], FIELDS.value),
+          getField(args[2], FIELDS.value),
+        );
+        const relation = order === undefined ? undefined : getRelation(args[0], order, 0);
+        return relation === undefined ? undefined : relation ? nc.trueVal : nc.falseVal;
+      }
+      return leftType === "number" && rightType === "number" ? undefined : nc.bailVal;
+    }),
+    defineValues("LTemplate", 1, (args) => {
+      const parts = getList(args[0]);
+      if (parts === undefined) return undefined;
+      let made = stringToUnits("");
+      let isBail = false;
+      for (let index = 0; index < parts.length; index++) {
+        const type = getType(parts[index]);
+        if (type === undefined || type === "bigint") return undefined;
+        if (isBail || !isPrimitiveType(type)) {
+          isBail = true;
+          continue;
+        }
+        const units = getPrimitiveUnits(parts[index]);
+        const joined = units && concatUnits(made, units);
+        if (joined === undefined) return undefined;
+        made = joined;
+      }
+      return isBail ? nc.bailVal : shapes.value(["string", made]);
     }),
     defineValues("LStrict", 2, (args) => {
       const leftType = getType(args[0]);

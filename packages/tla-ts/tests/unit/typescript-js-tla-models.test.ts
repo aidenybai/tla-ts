@@ -10342,6 +10342,15 @@ PoolArgumentLists == {<<>>} \cup {<<a>> : a \in PoolArguments} \cup {<<a, b>> : 
   \cup {<<a, PoolInt(1), b>> : a \in PoolArguments, b \in PoolArguments} \cup {<<PoolInt(1), PoolInt(0), PoolObject, PoolInt(4)>>}
 PoolMethods == {"push", "unshift", "pop", "shift", "reverse", "includes", "indexOf", "at", "splice", "clear", "add",
   "addOwned", "has", "delete", "get", "set", "setOwned", "other"}
+PoolTexts == {[type |-> "string", value |-> u] : u \in {<<>>, <<97>>, <<97, 98>>, <<98>>, <<55296>>}} \cup PoolPrimitives
+PoolTextNames == {<<49>>, <<45, 49>>, <<108, 101, 110, 103, 116, 104>>}
+ASSUME \A a \in PoolTexts, b \in PoolTexts :
+  /\ LArith("+", a, b) = PlainLArith("+", a, b)
+  /\ \A op \in PoolRelations : LRelation(op, a, b) = PlainLRelation(op, a, b)
+  /\ LTemplate(<<a, b>>) = PlainLTemplate(<<a, b>>)
+  /\ LTemplate(<<a, PoolBail, b>>) = PlainLTemplate(<<a, PoolBail, b>>)
+ASSUME \A i \in PoolIndices \cup PoolInts, c \in PoolTexts \cup PoolReceivers : LRead(c, i, PoolTextNames) = PlainLRead(c, i, PoolTextNames)
+ASSUME LTemplate(<<>>) = PlainLTemplate(<<>>) /\ \A v \in Pool : LTemplate(<<v>>) = PlainLTemplate(<<v>>)
 ASSUME \A c \in PoolReceivers, m \in PoolMethods, args \in PoolArgumentLists : LMethod(c, m, args) = PlainLMethod(c, m, args)
 ASSUME \A r \in PoolResults : LValue(r) = PlainLValue(r)
 ASSUME \A list \in PoolLists : LArray(list) = PlainLArray(list)
