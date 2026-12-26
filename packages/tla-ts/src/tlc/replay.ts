@@ -1568,18 +1568,38 @@ export const getReplayedSuccessors = (
   state: Value[],
   environment: Environment,
   onFull: (successors: Value[][]) => void,
-): Value[][] => {
+) => {
   const successors: Value[][] = [];
+  let listedCount = 0;
   let count = 0;
-  const node = action.node ?? -1;
-  walkSuccessors(action, node, state, environment, (next) => {
-    if (successors.length === getSetBound()) onFull(successors);
-    successors.push(next);
+  let isIncomplete = false;
+  const countSuccessor = () => {
+    if (listedCount === getSetBound()) {
+      onFull(successors);
+      listedCount = 0;
+    }
+    listedCount++;
     count++;
-  });
+  };
+  const node = action.node ?? -1;
+  walkSuccessors(
+    action,
+    node,
+    state,
+    environment,
+    (next) => {
+      countSuccessor();
+      if (!isIncomplete) successors.push(next);
+    },
+    () => {
+      countSuccessor();
+      isIncomplete = true;
+      return true;
+    },
+  );
   const coverage = environment.coverage;
   if (coverage && node !== -1) coverage.primary[node] += count;
-  return successors;
+  return { successors, count, isIncomplete };
 };
 
 export const walkSuccessors = (
