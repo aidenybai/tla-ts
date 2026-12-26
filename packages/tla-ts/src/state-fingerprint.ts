@@ -23,10 +23,7 @@ export const HashPlanKind = {
   Constant: 17,
 } as const;
 
-/**
- * How TLC's fingerprint reads a value. A table holds the length, high word and low word that
- * each of its entries adds.
- */
+/** How TLC's fingerprint reads a value. Table entries are a length, a high word and a low word. */
 export interface HashPlan {
   kind: number;
   table: Int32Array;
