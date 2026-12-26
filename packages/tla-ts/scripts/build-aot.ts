@@ -34,14 +34,15 @@ const readUnits = (path: string) => {
   return new Map(units.map((unit) => [getUnitKey(unit), unit]));
 };
 
-const uncommentTypes = (code: string) => code.replace(/\/\*(\??: [^*]+)\*\//g, "$1");
+const uncommentTypes = (code: string) => code.replace(/\/\*((?:\??:| as) [^*]+)\*\//g, "$1");
 
 const getUnitsModule = (units: ReadonlyMap<string, GeneratedUnit>) => {
   const entries = [...units.values()].map(
     (unit) =>
       `  [${JSON.stringify(getUnitKey(unit))}, (${uncommentTypes(unit.parameters)}) => {\n${uncommentTypes(unit.source)}\n}],`,
   );
-  return `import type { Arena, Cursor, FastEmitContext, HELPERS, Plain } from "./typed-tier-runtime";
+  return `import type { int32 } from "bun";
+import type { Arena, Cursor, FastEmitContext, HELPERS, Plain, RecPool, WorkerEmitContext } from "./typed-tier-runtime";
 export type GeneratedFactory = InstanceType<FunctionConstructor>;
 export const compiledUnits: ReadonlyMap<string, GeneratedFactory> = new Map<string, GeneratedFactory>([
 ${entries.join("\n")}

@@ -1600,6 +1600,33 @@ const getRecordShapes = (resolved: RecType) =>
     };
   });
 
+const isNumberPlain = (type: Type, plains: Plains) => {
+  const resolved = resolveType(type);
+  return (
+    resolved.kind === "Int" ||
+    resolved.kind === "Str" ||
+    (resolved.kind === "Set" && isMask(resolved, plains)) ||
+    getFnPack(resolved, plains) !== undefined
+  );
+};
+
+const getArrayItems = (resolved: Type): Type[] | undefined => {
+  if (resolved.kind === "Fn") return [resolved.range];
+  if (resolved.kind === "Seq" || resolved.kind === "Set") return [resolved.element];
+  if (resolved.kind === "Tup" && !resolved.isNullable) return resolved.elements;
+  return undefined;
+};
+
+const castPlain = (type: Type, plain: string, plains: Plains) => {
+  if (isNumberPlain(type, plains)) return `(${plain} | 0)`;
+  const resolved = resolveType(type);
+  if (resolved.kind === "Rec" || resolved.kind === "Map") return `${plain}/* as Plain[]*/`;
+  const items = getArrayItems(resolved);
+  if (items === undefined) return plain;
+  const isNumbers = items.every((item) => isNumberPlain(item, plains));
+  return `${plain}/* as ${isNumbers ? "number" : "Plain"}[]*/`;
+};
+
 interface FixedTerm {
   projection: number;
   item: string;
@@ -1748,21 +1775,23 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const inlineBody = getCompositeCode(resolved, name);
       if (inlineBody !== undefined) {
         inlinedChars += inlineBody.length;
-        return `{ const ${name} = ${plain}; ${inlineBody} }`;
+        return `{ const ${name} = ${castPlain(resolved, plain, plains)}; ${inlineBody} }`;
       }
     }
     // V8 won't optimize a function as large as a big state's fingerprint, so each type has one.
     const outer = count;
     count = 0;
-    const body = getCompositeCode(resolved, "q");
+    const body = getCompositeCode(resolved, "p");
     count = outer;
     if (body === undefined) {
       const read = createValueReader(type, plains);
       const fallback = fallbacks.push((item) => extendFingerprint(words, read(item))) - 1;
       return `W[0] = l; W[1] = h; X[${fallback}](${plain}); l = W[0]; h = W[1];`;
     }
-    const call = functions.get(body) ?? `f${functions.size}`;
-    functions.set(body, call);
+    const parameter = castPlain(resolved, "q", plains);
+    const reader = `const p = ${parameter}; ${body}`;
+    const call = functions.get(reader) ?? `f${functions.size}`;
+    functions.set(reader, call);
     return `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`;
   };
   const getCompositeCode = (resolved: Type, name: string): string | undefined => {
@@ -2517,7 +2546,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   flushFixedTerms();
   const body = parts.join("\n");
   const fingerprinterCode: FingerprinterCode = {
-    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h/*: number*/ = W[1], l/*: number*/ = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h/*: number*/ = H0[${POLYNOMIAL_BYTE}], l/*: number*/ = L0[${POLYNOMIAL_BYTE}], m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
+    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h = H0[${POLYNOMIAL_BYTE}], l = L0[${POLYNOMIAL_BYTE}], m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
     tables,
     atoms,
     domains,
@@ -8407,7 +8436,11 @@ const compileStep = (
     );
     const unchangedExpr = isUnchanged.length === 0 ? "true" : isUnchanged.join(" && ");
     if (program.isScalarEmit) {
-      return `emit(${codes.map((code) => code ?? "undefined").join(", ")}, ${unchangedExpr});`;
+      const values = codes.map((code, index) => {
+        if (code === undefined) return "undefined";
+        return isNumberPlain(program.variableTypes[index], program.plains) ? `(${code}) | 0` : code;
+      });
+      return `emit(${values.join(", ")}, ${unchangedExpr});`;
     }
     const assigns = codes.map((code, index) => `S0[${index}] = ${code ?? "undefined"};`).join(" ");
     return `${assigns} emit(S0, ${unchangedExpr});`;
@@ -10434,8 +10467,11 @@ const compileSpec = (
     const used = new Set(body.match(/\b[nv]\d+\b/g));
     const reads = names.flatMap((name, index) => {
       if (!used.has(name)) return [];
-      const isAssignedInt = source === "state" && isIntLikeType(program.variableTypes[index]);
-      return [`${name} = ${isAssignedInt ? "+" : ""}${source}[${index}]`];
+      const read = `${source}[${index}]`;
+      const isAssigned = source === "state";
+      return [
+        `${name} = ${isAssigned ? castPlain(program.variableTypes[index], read, program.plains) : read}`,
+      ];
     });
     return reads.length === 0 ? "" : `const ${reads.join(", ")};`;
   };
@@ -10780,7 +10816,7 @@ const compileSpec = (
   const scalarParams = program.variableTypes.map((_type, index) => `v${index}`).join(", ");
   const typedScalarParams = program.variableTypes
     .map((type, index) =>
-      resolveType(type).kind === "Bool" ? `v${index}/*: boolean*/` : `v${index}/*: number*/`,
+      resolveType(type).kind === "Bool" ? `v${index}/*: boolean*/` : `v${index}/*: int32*/`,
     )
     .join(", ");
   const scalarToS0 = program.variableTypes
@@ -10867,7 +10903,6 @@ const compileSpec = (
       const _growSent = _ctx.growSent;
       const _growRecords = _ctx.growRecords;
       const _growBytes = _ctx.growBytes;
-      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
       const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _ctx.successors++;
         if (isUnchanged) return;
@@ -10907,13 +10942,7 @@ const compileSpec = (
         ${
           invariantCodes.length === 0
             ? ""
-            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
-                invariantCodes.length === 1
-                  ? `if (!_inv0(state, _ctx.parent)) H.deopt();`
-                  : invariantCodes.length === 2
-                    ? `if (!_inv0(state, _ctx.parent) || !_inv1(state, _ctx.parent)) H.deopt();`
-                    : `for (let _iv = 0; _iv < _invs.length; _iv++) if (!_invs[_iv](state, _ctx.parent)) H.deopt();`
-              }`
+            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${`if (${invariantCodes.map((_code, index) => `!_inv${index}(state, _ctx.parent)`).join(" || ")}) H.deopt();`}`
         }
         ${
           isAllScalarWords
@@ -10944,11 +10973,11 @@ const compileSpec = (
   const workerEmitCode =
     !hasWorkers || !isFastWorkerEmit
       ? "undefined"
-      : `(_ctx) => {${buildWorkerEmitBody(false)} return _emit; }`;
+      : `(_ctx/*: WorkerEmitContext*/) => {${buildWorkerEmitBody(false)} return _emit; }`;
   const workerNextCode =
     !hasWorkers || !isFastWorkerEmit
       ? "undefined"
-      : `(_ctx) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { ${unpack(nextCode)} ${nextCode} }; }`;
+      : `(_ctx/*: WorkerEmitContext*/) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { ${unpack(nextCode)} ${nextCode} }; }`;
   const nextMethodCode = isScalarEmit
     ? `(state, _cb) => { ${unpack(nextCode)} const emit = (${scalarParams}, _u) => { ${scalarToS0} _cb(S0, _u); }; ${nextCode} }`
     : `(state, emit) => { ${unpack(nextCode)} ${nextCode} }`;
@@ -10964,7 +10993,6 @@ const compileSpec = (
       let _mask = _table.mask;
       let _mask2 = (_mask << 1) | 1;
       let _capacity = _table.capacity;
-      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
       const _onNew = (${isScalar ? typedScalarParams : "state/*: Plain[]*/"}, _distinct/*: number*/) => {
         if (++_stats.distinct > _capacity) {
           _grow(_table);
@@ -10991,13 +11019,7 @@ const compileSpec = (
         ${
           invariantCodes.length === 0
             ? ""
-            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
-                invariantCodes.length === 1
-                  ? `if (!_inv0(state, _cur.state)) _stop(state, _distinct);`
-                  : invariantCodes.length === 2
-                    ? `if (!_inv0(state, _cur.state) || !_inv1(state, _cur.state)) _stop(state, _distinct);`
-                    : `for (let _iv = 0; _iv < _invs.length; _iv++) if (!_invs[_iv](state, _cur.state)) _stop(state, _distinct);`
-              }`
+            : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${`if (${invariantCodes.map((_code, index) => `!_inv${index}(state, _cur.state)`).join(" || ")}) _stop(state, _distinct);`}`
         }
       };
       const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
@@ -11014,21 +11036,23 @@ const compileSpec = (
           _onNew(${isScalar ? scalarParams : "state"}, _distinct);
           return;
         }
-        for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
-          const _storedLow = _hashes[_base];
-          const _storedHigh = _hashes[_base + 1];
+        const _slots = _hashes;
+        const _wrap = _mask2;
+        for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _wrap) {
+          const _storedLow = _slots[_base];
+          const _storedHigh = _slots[_base + 1];
           if (_storedLow === a && _storedHigh === b) return;
           if ((_storedLow | _storedHigh) === 0) {
             const _distinct = _stats.distinct;
-            _hashes[_base] = a;
-            _hashes[_base + 1] = b;
+            _slots[_base] = a;
+            _slots[_base + 1] = b;
             _onNew(${isScalar ? scalarParams : "state"}, _distinct);
             return;
           }
         }
       };`;
   const preamble = `let d/*: Uint8Array*/, n = 0, i = 0, t, W/*: Arena*/, Y, _ld/*: Uint8Array*/, _lw/*: Int32Array*/, _wld/*: Uint8Array*/, _wlw/*: Int32Array*/, E/*: Plain[]*/ = new Array(${program.variableTypes.length}), e = 0;
-  const S0 = new Array(${program.variableTypes.length});
+  const S0/*: Plain[]*/ = new Array(${program.variableTypes.length});
   const U = new Int32Array(2);
   const O = new Int32Array(${2 * program.variableTypes.length});
   const N = new Int32Array(${program.variableTypes.length});
@@ -11041,7 +11065,8 @@ const compileSpec = (
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
-  const _invs = [${invariantCodes.join(", ")}];`;
+  ${invariantCodes.map((invariant, index) => `const _inv${index} = ${invariant};`).join("\n  ")}
+  const _invs = [${invariantCodes.map((_code, index) => `_inv${index}`).join(", ")}];`;
   const source = `${preamble}
   const ${liveStep} = ${liveStepCode};
   return {
