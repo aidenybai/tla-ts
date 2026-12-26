@@ -4357,6 +4357,16 @@ const getPoollessSource = (source: string) =>
         .replace(POOL_ADVANCE, "")
     : source;
 
+const NODE_BOUNDS = "buf[offset] === undefined || buf[offset + byteLength] === undefined";
+
+const NODE_BOUND = "if (buf[offset] === undefined)\n    boundsError(offset, buf.length - 1);";
+
+// Node reads these bytes only to compare them with undefined, so a write to memory that holds no known bytes reads none.
+const getUnreadBounds = (source: string) =>
+  source
+    .replace(NODE_BOUNDS, "isMissing(buf, offset) || isMissing(buf, offset + byteLength)")
+    .replace(NODE_BOUND, "if (isMissing(buf, offset))\n    boundsError(offset, buf.length - 1);");
+
 const BUFFER_STUB = {
   kind: "commonjs" as const,
   names: ["Buffer"],
@@ -4435,6 +4445,7 @@ const isPlainBufferClass = () => {
   const { FastBuffer } = internal["internal/buffer"] ?? {};
   return FastBuffer === undefined || ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
 };
+const isMissing = (buf, index) => (TypedArrayPrototypeGetSymbolToStringTag(buf) === undefined ? buf[index] === undefined : !(index in buf));
 const libViewGet = (value, key) => (ArrayBufferIsView(value) && isPlainBufferClass() ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
 const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
 ${normalize.join("")}${BUFFER_BINDING}
@@ -4458,7 +4469,7 @@ ${BUFFER_INTERNALS}
 };
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 internal["internal/buffer"] = ((require, module, internalBinding) => {
-${getLibraryViewReads(internalSource)}
+${getLibraryViewReads(getUnreadBounds(internalSource))}
 return module.exports;
 })(requireInternal, { exports: {} }, internalBinding);
 module.exports = ((require, module, internalBinding) => {
