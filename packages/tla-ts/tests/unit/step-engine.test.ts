@@ -5020,6 +5020,25 @@ describe("captures record fields in a type predicate's converter", () => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 
+  it("builds the guard's answers without the interpreter", async () => {
+    const native = await checkModel(source, "differential");
+    expect(getNativeFallbacks(native)).toEqual([]);
+  });
+
+  it("stops where Node and JS.tla stop on a guard that throws", async () => {
+    const throwing = source.replace("!isOne(1) || isOne(2)", "isOne(1) && !isOne(2)");
+    const node = spawnSync(
+      process.execPath,
+      ["--input-type=module-typescript", "-e", `${throwing}check((value) => value === 1);`],
+      { encoding: "utf8" },
+    );
+    expect(node.stderr).toContain("wrong predicate");
+    const native = await checkModel(throwing, "differential");
+    expect(native.message).toContain("wrong predicate");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(throwing, "off")));
+  });
+
   it("falls back when the guard reads an older state", async () => {
     const change: [string, string] = [
       String.raw`va == NewArray(ka.s, [i \in DOMAIN keyOrder |-> Bool(IsOfType`,
