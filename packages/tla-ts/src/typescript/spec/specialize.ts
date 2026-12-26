@@ -14,6 +14,7 @@ import {
   type Locals,
 } from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
+import { getGlobalKeyWord, isGlobalObject, readGlobalObject } from "./global-object";
 import { HOOKS } from "./library";
 import { UNNAMED_STOP } from "./stop";
 import {
@@ -2802,8 +2803,22 @@ export const specialize = (
     ]);
   };
 
+  const recordGlobalRead = (node: ts.Expression) => {
+    const key = readGlobalObject(node, (name) => globals.has(name));
+    if (key === true) return;
+    const target = key === false ? undefined : files[currentFile - 1]?.targets.get(key.specifier);
+    words.add(
+      getGlobalKeyWord(
+        key === false || target === undefined || target === 0
+          ? undefined
+          : { module: moduleKeys[target - 1], name: key.name },
+      ),
+    );
+  };
+
   const reference = (node: ts.Expression, scope: Scope): Code => {
     if (isIdentifier(node)) {
+      if (isGlobalObject(node)) recordGlobalRead(node);
       words.add(node.text);
       if (!moduleNames.has(node.text)) identifiers.add(node.text);
       return nameReference(node, scope);
@@ -3842,6 +3857,10 @@ export const specialize = (
         );
       }
       case SK.ThisKeyword:
+        if (!scope.isStrict) {
+          identifiers.add("globalThis");
+          recordGlobalRead(node);
+        }
         return (state, context) => apply("ResolveThisBinding", [state, context]);
       case SK.TypeOfExpression: {
         const operand = reference((node as ts.TypeOfExpression).expression, scope);
