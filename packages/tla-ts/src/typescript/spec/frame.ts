@@ -4024,9 +4024,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         "WeakSet",
         "WeakMap",
       ]);
+      const isKeyed = isSetType(checker, type) || isMap || isWeak;
       const isTested = {
+        delete: isKeyed,
         get: isMap,
-        has: isSetType(checker, type) || isMap || isWeak,
+        has: isKeyed,
         includes: isArray,
       }[test.method];
       if (!isTested) return [];
