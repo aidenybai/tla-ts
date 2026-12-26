@@ -62,6 +62,14 @@ import {
 import { withRule } from "./rule-markers";
 import type { RuleShape } from "./rule-program";
 import {
+  ATOM_ESCAPE,
+  createStateCodec,
+  HashKind,
+  INTEGER_ESCAPE,
+  PlanKind,
+  type StatePlan,
+} from "./state-codec";
+import {
   areRulesUsed,
   createRuleFingerprinter,
   createRuleNext,
@@ -9376,8 +9384,6 @@ const pushWord = (words: Words, word: number) => {
 };
 
 const MAXIMUM_WRITTEN_SIZE = 16;
-const INTEGER_ESCAPE = 254;
-const ATOM_ESCAPE = 255;
 const MAXIMUM_SCALAR_BYTES = 6;
 
 const hasVariableSize = (type: Type): boolean => {
@@ -9568,6 +9574,48 @@ const getReader = (codec: Codec, type: Type): string => {
   return `[${getParts(resolved)
     .map((part) => getReader(codec, part))
     .join(", ")}]`;
+};
+
+const getStatePlan = (codec: Codec, type: Type, plans: Map<Type, StatePlan>): StatePlan => {
+  const resolved = resolveType(type);
+  const known = plans.get(resolved);
+  if (known !== undefined) return known;
+  const pack = getFnPack(resolved, codec.plains);
+  const plan: StatePlan = {
+    kind: PlanKind.Fixed,
+    byteCount: pack === undefined ? 0 : (pack.len * pack.bits + 7) >> 3,
+    isRecursive: false,
+    items: [],
+    shapes: [],
+  };
+  plans.set(resolved, plan);
+  const getInner = (inner: Type) => getStatePlan(codec, inner, plans);
+  if (resolved.kind === "Bool") {
+    plan.kind = PlanKind.Boolean;
+  } else if (resolved.kind === "Opt") {
+    plan.kind = PlanKind.Option;
+  } else if (pack !== undefined) {
+    plan.kind = PlanKind.Packed;
+  } else if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved)) {
+    plan.kind = PlanKind.Scalar;
+  } else if (resolved.kind === "Mix") {
+    plan.kind = PlanKind.Mixed;
+  } else if (resolved.kind === "Seq" || resolved.kind === "Set") {
+    plan.kind = PlanKind.List;
+    plan.items = [getInner(resolved.element)];
+  } else if (resolved.kind === "Rec" && resolved.shapes.length > 1) {
+    plan.kind = PlanKind.Tagged;
+    plan.isRecursive = isRecursive(resolved);
+    plan.shapes = resolved.shapes.map((shape) =>
+      shape.map((field) => getInner(getFieldType(resolved, field))),
+    );
+  } else if (resolved.kind === "Tup" && !isFixedTuple(resolved)) {
+    plan.kind = PlanKind.Tuple;
+    plan.items = resolved.elements.map(getInner);
+  } else {
+    plan.items = getParts(resolved).map(getInner);
+  }
+  return plan;
 };
 
 const getMovedPositions = (images: Images[], domain: Value[]) => {
@@ -10734,6 +10782,24 @@ const compileSpec = (
     }
     return undefined;
   };
+  const getHashKind = (type: Type) => {
+    if (getInlineScalar(type, "") !== undefined) return HashKind.Word;
+    const resolved = resolveType(type);
+    if (
+      resolved.kind === "Rec" &&
+      resolved.shapes.length === 1 &&
+      resolved.shapes[0].length <= 16 &&
+      resolved.shapes[0].every(
+        (field) => getInlineScalar(getFieldType(resolved, field), "") !== undefined,
+      )
+    ) {
+      return HashKind.Fields;
+    }
+    const helper = getDirectHashHelper(resolved);
+    if (helper === "hashIntArray") return HashKind.Integers;
+    if (helper === "hashBoolArray") return HashKind.Booleans;
+    return helper === "hashIntMatrix" ? HashKind.Matrix : HashKind.Bytes;
+  };
   let isHashUsingArena = false;
   const allInlineScalars = program.variableTypes.map((type, index) =>
     getInlineScalar(type, `v${index}`),
@@ -11366,11 +11432,19 @@ const compileSpec = (
   const code = { source, inputs: getCodeInputs(program, atoms, preimages) };
   const unit = runSource<CompiledSpec>(code, program.level, program.plains.recPoolList);
   const createFastNext = unit.createFastNext;
-  const isRuled =
-    createFastNext !== undefined &&
-    isScalarEmit &&
-    isAllScalarHash &&
-    areRulesUsed(getSpecUnit(code));
+  const isInterpreted = areRulesUsed(getSpecUnit(code));
+  const isRuled = createFastNext !== undefined && isScalarEmit && isAllScalarHash && isInterpreted;
+  const plans = new Map<Type, StatePlan>();
+  const stateCodec =
+    isInterpreted && !isAllScalarHash
+      ? createStateCodec(
+          program.variableTypes.map((type) => ({
+            plan: getStatePlan(codec, type, plans),
+            hashKind: getHashKind(type),
+          })),
+          isDecodeInPlace,
+        )
+      : undefined;
   const rules = {
     next: `${unpack(nextCode)} ${nextCode}`,
     invariants: invariantCodes,
@@ -11378,6 +11452,11 @@ const compileSpec = (
   };
   return {
     ...unit,
+    ...(stateCodec !== undefined && {
+      ...stateCodec,
+      createFastEmit: undefined,
+      createFastNext: undefined,
+    }),
     ...(isRuled && {
       createFastNext: (context: FastEmitContext) =>
         createRuleNext(rules, code.inputs, program.plains.recPoolList, unit, context) ??
