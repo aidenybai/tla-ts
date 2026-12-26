@@ -4,11 +4,12 @@ import { check, formatValue } from "../../src";
 import { prettyPrint } from "../../src/pretty-print";
 import type { TlcVersion } from "../../src/tlc/version";
 
-const checkPrinting = async (body: string, config = "") => {
+const checkPrinting = async (body: string, config = "", coverage = 0) => {
   const printed: string[] = [];
   const result = await check({
     source: `---- MODULE M ----\nEXTENDS Integers, TLC\n${body}\n====`,
     config,
+    coverage,
     onPrint: (text) => printed.push(text),
   });
   return { result, printed };
@@ -1098,6 +1099,7 @@ describe("printing matches TLC", () => {
   it.each([
     ["{r} \\X {1, 2}", "{x \\in W : TRUE}"],
     ["{r} \\X {1, 2}", "W \\ {}"],
+    ["{r} \\X {1, 2}", "{x \\in W \\ {} : TRUE}"],
     ["[g : {r}, h : {1, 2}]", "{x \\in W : TRUE}"],
     ["[{r} -> {1, 2}]", "{x \\in W : TRUE}"],
   ])(
@@ -1110,8 +1112,10 @@ describe("printing matches TLC", () => {
         `ASSUME ${values} PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
         `ASSUME ${values} Card!Cardinality(W) = 2 /\\ PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
       ].join("\n");
-      const printed = (await checkPrinting(body)).printed;
-      expect([printed[1], printed[3]]).toEqual(['"[b |-> 2, a |-> 1]"', '"[a |-> 1, b |-> 2]"']);
+      for (const coverage of [0, 1]) {
+        const printed = (await checkPrinting(body, "", coverage)).printed;
+        expect([printed[1], printed[3]]).toEqual(['"[b |-> 2, a |-> 1]"', '"[a |-> 1, b |-> 2]"']);
+      }
     },
   );
 

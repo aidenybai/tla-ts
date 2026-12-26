@@ -5321,6 +5321,12 @@ const isNormalizedLikeTlc = (value: Value): boolean => {
       return true;
     case "FilteredSet":
       return isNormalizedLikeTlc(value.base);
+    case "SetOperation":
+      return (
+        value.operator !== "\\cup" &&
+        isNormalizedLikeTlc(value.left) &&
+        (value.operator === "\\" || isNormalizedLikeTlc(value.right))
+      );
     case "FunctionSet":
       return isNormalizedLikeTlc(value.domain) && isNormalizedLikeTlc(value.range);
     case "RecordSet":
@@ -5426,12 +5432,8 @@ const isConvertedSortedLikeTlc = (value: Value) => {
     case "RecordSet":
       return isSortedLikeTlc(value, true);
     case "FilteredSet":
-      isNormalizedLikeTlc(value);
-      return true;
     case "SetOperation":
-      if (value.operator !== "\\cup" && isNormalizedLikeTlc(value.left)) {
-        if (value.operator === "\\cap") isNormalizedLikeTlc(value.right);
-      }
+      isNormalizedLikeTlc(value);
       return true;
     case "MixedSet":
     case "Union":
@@ -5448,11 +5450,6 @@ const isConvertedNormalizedLikeTlc = (value: Value) => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "SetOperation":
-      return (
-        value.operator !== "\\cup" &&
-        isNormalizedLikeTlc(value.left) &&
-        (value.operator === "\\" || isNormalizedLikeTlc(value.right))
-      );
     case "FilteredSet":
     case "FunctionSet":
     case "RecordSet":
@@ -6947,6 +6944,7 @@ const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKep
   sets?.pop();
   charges.secondary[node] += elements.length;
   const set = createSortedSet(sortUnlessNormalized(elements, isNormalized));
+  setNormalized(set, isNormalized);
   if (isKept) value.enumerated = set;
   return set.elements;
 };
@@ -7070,6 +7068,7 @@ export const drainChargedSet = (
       : drained.kind === "RecordSet" && !isApart
         ? createSet(elements)
         : createConvertedSet(elements, !isApart);
+  setNormalized(set, isNormalized);
   if (isKept) drained.enumerated = set;
   return set.elements;
 };
