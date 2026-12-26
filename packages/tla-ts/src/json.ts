@@ -87,13 +87,20 @@ const toJsonString = (text: string) =>
 
 const toArrayJson = (elements: Value[]) => `[${elements.map(toJson).join(",")}]`;
 
-const toObjectJson = (functionValue: FunctionValue) =>
-  `{${getPrintedPairs(functionValue)
-    .map(
-      (pair) =>
-        `${toJsonString(typeof pair[0] === "string" ? pair[0] : formatValue(pair[0]))}:${toJson(pair[1])}`,
-    )
+const toObjectJson = (functionValue: FunctionValue) => {
+  const pairs = getPrintedPairs(functionValue);
+  const names = pairs.map((pair) => (typeof pair[0] === "string" ? pair[0] : formatValue(pair[0])));
+  // Deviation from TLC: Null and "Null" would overwrite each other as JSON object keys.
+  const shouldQuoteStrings =
+    pairs.some((pair) => typeof pair[0] !== "string") && new Set(names).size !== names.length;
+  return `{${pairs
+    .map((pair, index) => {
+      const name =
+        shouldQuoteStrings && typeof pair[0] === "string" ? formatValue(pair[0]) : names[index];
+      return `${toJsonString(name)}:${toJson(pair[1])}`;
+    })
     .join(",")}}`;
+};
 
 const toFunctionJson = (value: Value) => {
   const functionValue = toFiniteFunction(value);

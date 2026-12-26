@@ -2238,6 +2238,18 @@ export const check = (signal: AbortSignal) => {
   // Node exits with 0 once the jobs run out, though a promise is still pending.
   describe("writes every entry of a Map to -dumpTrace json", () => {
     it.each([
+      ["null and its text", '[[null, 1], ["Null", 2]]', { Null: 1, '"Null"': 2 }],
+      [
+        "undefined after its text",
+        '[["Undefined", 2], [undefined, 1]]',
+        { Undefined: 1, '"Undefined"': 2 },
+      ],
+      [
+        "a collision and a string with quotes",
+        `[[null, 1], ["Null", 2], ['"Null"', 3], ["a", 4]]`,
+        { Null: 1, '"Null"': 2, '"\\"Null\\""': 3, '"a"': 4 },
+      ],
+      ["null and another string", '[[null, 1], ["a", 2]]', { Null: 1, a: 2 }],
       ["NaN alone", "[[NaN, 1]]", { NaN: 1 }],
       ["NaN and another string", '[[NaN, 1], ["a", 2]]', { NaN: 1, a: 2 }],
       ["NaN and its text", '[[NaN, 1], ["NaN", 2]]', "Map(2) { NaN => 1, 'NaN' => 2 }"],
