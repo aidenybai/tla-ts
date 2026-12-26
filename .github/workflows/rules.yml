@@ -1,0 +1,41 @@
+name: rules
+on:
+  push:
+    branches: [bun-rules, 'bun-rules-*']
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/conformance/test/
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - run: |
+          bun run --cwd packages/tla-ts build > dist.txt 2>&1 || { tail -20 dist.txt; exit 1; }
+          bun packages/tla-ts/scripts/build-aot.ts --outfile "$PWD/packages/tla-ts/tla-native" > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
+      - run: |
+          mkdir models && cd models
+          git clone -q --depth 1 https://github.com/tlaplus/Examples examples &
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/tlaplus/tlaplus tlc && git -C tlc sparse-checkout set tlatools/org.lamport.tlatools/test-model
+          wait
+      - run: bun bench/rules.ts
+        env:
+          MODELS: commit/Commit @examples/specifications/SlushProtocol/Slush:SlushSmall @examples/specifications/Disruptor/MCDisruptor_MPMC:MCDisruptor_MPMC @tlc/tlatools/org.lamport.tlatools/test-model/pcal/MacroQuicksort:MacroQuicksort
+          WORKERS: "1 4"
+          ROUNDS: "3"
