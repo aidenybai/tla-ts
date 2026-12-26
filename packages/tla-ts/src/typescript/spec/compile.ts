@@ -4126,12 +4126,19 @@ const isClass = (value: unknown) =>
   typeof Reflect.get(value, "prototype") === "object" &&
   Object.getOwnPropertyNames(Reflect.get(value, "prototype")).length > 1;
 
+const IS_TTY = `isatty: function isatty(fd) {
+  if (!(Number.isInteger(fd) && fd >= 0 && fd <= 2147483647)) return false;
+  if (fd > 2) process.getBuiltinModule("tla-ts:host:tty.isatty");
+  return (fd === 0 ? process.stdin : fd === 1 ? process.stdout : process.stderr).isTTY === true;
+}`;
+
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
       return { key, text: undefined };
+    if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
     return {
