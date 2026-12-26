@@ -3,12 +3,20 @@ import { advancePermutation, countOrbitPermutations, getOrbits } from "./permuta
 
 export type Plain = number | boolean | Plain[];
 
-export interface Cursor {
+// Bun compiles field accesses faster on classes than on object literals.
+export class Cursor {
   data: Uint8Array;
   position: number;
+  page: number;
+
+  constructor(data: Uint8Array, position: number) {
+    this.data = data;
+    this.position = position;
+    this.page = 0;
+  }
 }
 
-export interface Arena {
+export class Arena {
   pages: Uint8Array[];
   ends: number[];
   spares: Uint8Array[];
@@ -16,6 +24,16 @@ export interface Arena {
   words: Int32Array;
   size: number;
   start: number;
+
+  constructor(page: Uint8Array) {
+    this.pages = [page];
+    this.ends = [];
+    this.spares = [];
+    this.data = page;
+    this.words = new Int32Array(page.buffer);
+    this.size = 0;
+    this.start = 0;
+  }
 }
 
 const RUN_TABLE_SIZE = 4096;
@@ -78,38 +96,129 @@ export interface FingerprinterCode {
   rankOrder: Int32Array;
 }
 
-export interface StateTable {
+export class StateTable {
   hashes: Int32Array;
-  sharedHashes?: Int32Array<SharedArrayBuffer>;
+  sharedHashes: Int32Array<SharedArrayBuffer> | undefined;
   indices: Int32Array | undefined;
   mask: number;
   capacity: number;
   zeroIndex: number;
+
+  constructor(
+    hashes: Int32Array,
+    sharedHashes: Int32Array<SharedArrayBuffer> | undefined,
+    indices: Int32Array | undefined,
+    mask: number,
+    capacity: number,
+  ) {
+    this.hashes = hashes;
+    this.sharedHashes = sharedHashes;
+    this.indices = indices;
+    this.mask = mask;
+    this.capacity = capacity;
+    this.zeroIndex = -1;
+  }
+}
+
+export class SearchCounts {
+  generated: number;
+  distinct: number;
+  depth: number;
+
+  constructor() {
+    this.generated = 0;
+    this.distinct = 0;
+    this.depth = 0;
+  }
+}
+
+export class Expansion {
+  successors: number;
+  newStates: number;
+
+  constructor() {
+    this.successors = 0;
+    this.newStates = 0;
+  }
+}
+
+export class SearchLevel {
+  depth: number;
+  end: number;
+
+  constructor(end: number) {
+    this.depth = 1;
+    this.end = end;
+  }
+}
+
+export class ExpandingState {
+  state: Plain[];
+  index: number;
+
+  constructor() {
+    this.state = [];
+    this.index = -1;
+  }
+}
+
+export class SharedWords {
+  data: Int32Array<SharedArrayBuffer>;
+  size: number;
+
+  constructor() {
+    this.data = new Int32Array(new SharedArrayBuffer(0));
+    this.size = 0;
+  }
+}
+
+export class SharedBytes {
+  data: Uint8Array<SharedArrayBuffer>;
+  size: number;
+
+  constructor() {
+    this.data = new Uint8Array(new SharedArrayBuffer(0));
+    this.size = 0;
+  }
 }
 
 export interface FastEmitContext {
   table: StateTable;
   keys: Arena;
-  statistics: { generated: number; distinct: number; depth: number };
-  expansion: { successors: number; newStates: number };
-  level: { depth: number; end: number };
-  expanding: { state: Plain[]; index: number };
+  statistics: SearchCounts;
+  expansion: Expansion;
+  level: SearchLevel;
+  expanding: ExpandingState;
   stopOnViolation: (state: Plain[], distinct: number) => never;
   growTable: (table: StateTable) => void;
 }
 
-export interface WorkerEmitContext {
+export class WorkerEmitContext {
   sent: HashSetTable;
   sentCount: number;
   coordHashes: Int32Array<SharedArrayBuffer> | undefined;
   coordMask: number;
-  records: { data: Int32Array<SharedArrayBuffer>; size: number };
-  bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
+  records: SharedWords;
+  bytes: SharedBytes;
   parent: Plain[];
   successors: number;
   growSent: (table: HashSetTable) => void;
-  growRecords: (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => void;
-  growBytes: (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => void;
+  growRecords: (words: SharedWords) => void;
+  growBytes: (bytes: SharedBytes) => void;
+
+  constructor(sent: HashSetTable, records: SharedWords, bytes: SharedBytes) {
+    this.sent = sent;
+    this.sentCount = 0;
+    this.coordHashes = undefined;
+    this.coordMask = 0;
+    this.records = records;
+    this.bytes = bytes;
+    this.parent = [];
+    this.successors = 0;
+    this.growSent = growHashSetTable;
+    this.growRecords = growSharedWords;
+    this.growBytes = growSharedBytes;
+  }
 }
 
 export interface CompiledSpec {
@@ -179,10 +288,16 @@ export interface Orbits {
   first: number;
 }
 
-export interface HashSetTable {
+export class HashSetTable {
   slots: Int32Array;
   mask: number;
   hasZero: boolean;
+
+  constructor(size: number) {
+    this.slots = new Int32Array(size * 2);
+    this.mask = size - 1;
+    this.hasZero = false;
+  }
 }
 
 export const UNSUPPORTED = { reason: "unsupported" };
@@ -990,18 +1105,7 @@ export const getSubSeqLength = (target: Plain[], start: number, end: number) => 
 export const checkInteger = (value: number) =>
   value > MAXIMUM_INTEGER || value < MINIMUM_INTEGER ? HELPERS.deopt() : value;
 
-export const createArena = (): Arena => {
-  const page = new Uint8Array(PAGE_SIZE);
-  return {
-    pages: [page],
-    ends: [],
-    spares: [],
-    data: page,
-    words: new Int32Array(page.buffer),
-    size: 0,
-    start: 0,
-  };
-};
+export const createArena = (): Arena => new Arena(new Uint8Array(PAGE_SIZE));
 
 export const addPage = (arena: Arena) => {
   const length = arena.size - arena.start;
@@ -1777,13 +1881,13 @@ export const growHashSetTable = (table: HashSetTable) => {
   }
 };
 
-const growSharedWords = (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => {
+const growSharedWords = (words: SharedWords) => {
   const grown = new Int32Array(new SharedArrayBuffer(words.data.byteLength * 2));
   grown.set(words.data);
   words.data = grown;
 };
 
-const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => {
+const growSharedBytes = (bytes: SharedBytes) => {
   const grown = new Uint8Array(new SharedArrayBuffer(bytes.data.byteLength * 2));
   grown.set(bytes.data);
   bytes.data = grown;
@@ -1799,31 +1903,15 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words, recPools);
   const scratch = createArena();
   const hash = new Int32Array(2);
-  const records = { data: new Int32Array(new SharedArrayBuffer(0)), size: 0 };
-  const bytes = { data: new Uint8Array(new SharedArrayBuffer(0)), size: 0 };
-  const sent: HashSetTable = {
-    slots: new Int32Array(2 << 14),
-    mask: (1 << 14) - 1,
-    hasZero: false,
-  };
+  const records = new SharedWords();
+  const bytes = new SharedBytes();
+  const sent = new HashSetTable(1 << 14);
   const hasModelConstraints =
     compiled.constraints.length > 0 || compiled.actionConstraints.length > 0;
   const hasActionProperties = compiled.actionProperties !== undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
-  const workerCtx: WorkerEmitContext = {
-    sent,
-    sentCount: 0,
-    coordHashes: undefined,
-    coordMask: 0,
-    records,
-    bytes,
-    parent: [],
-    successors: 0,
-    growSent: growHashSetTable,
-    growRecords: growSharedWords,
-    growBytes: growSharedBytes,
-  };
+  const workerCtx = new WorkerEmitContext(sent, records, bytes);
   const createWorkerNext = compiled.createWorkerNext;
   const fastWorkerNext =
     worker.isEncoded &&
@@ -1928,7 +2016,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     workerCtx.coordHashes = chunk.coordHashes;
     workerCtx.coordMask = chunk.coordMask ?? 0;
     let isFailed = false;
-    const cursor = { data: chunk.bytes, position: 0 };
+    const cursor = new Cursor(chunk.bytes, 0);
     try {
       for (let offset = 0; offset < chunk.count; offset++) {
         const state = compiled.decode(cursor);

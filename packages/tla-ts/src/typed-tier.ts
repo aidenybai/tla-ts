@@ -22,6 +22,10 @@ import {
   configureTypedTierRuntime,
   countBits,
   createArena,
+  ExpandingState,
+  Expansion,
+  SearchCounts,
+  SearchLevel,
   DEOPT,
   fillRankByteTable,
   FN_WIDE,
@@ -48,12 +52,12 @@ import {
   writeVarint,
   type CodeInputs,
   type CompiledSpec,
-  type Cursor,
+  Cursor,
   type FingerprinterCode,
   type KeyPosition,
   type LiveBinding,
   type Plain,
-  type StateTable,
+  StateTable,
   type TypedChunkResult,
 } from "./typed-tier-runtime";
 import {
@@ -942,14 +946,6 @@ const createFnType = (domain: Value[], range: Type, plains: Plains): FnType => {
     target: undefined,
   };
 };
-
-interface SearchCounts {
-  generated: number;
-  distinct: number;
-  depth: number;
-}
-
-const createSearchCounts = (): SearchCounts => ({ generated: 0, distinct: 0, depth: 0 });
 
 interface Plains {
   joined: string[];
@@ -11421,7 +11417,7 @@ const runPasses = <Result>(
           recPools: new Map(),
           recPoolList: [],
           isInitCompiled: false,
-          statistics: createSearchCounts(),
+          statistics: new SearchCounts(),
           ...flags,
         });
       if (error === INIT) return retry({});
@@ -11450,7 +11446,7 @@ const runPasses = <Result>(
     return run({
       joined: [],
       discardedStates: 0,
-      statistics: createSearchCounts(),
+      statistics: new SearchCounts(),
       ids: new Map(),
       values: [],
       isMaskUsed: true,
@@ -11670,28 +11666,27 @@ const search = (
   };
   const forEachInitial = (emit: (state: Plain[]) => void) => {
     if (compiled.init) return compiled.init((state) => emit(copyAsRead(state)));
-    const cursor: Cursor = { data: initialBytes.data, position: 0 };
+    const cursor = new Cursor(initialBytes.data, 0);
     for (let initial = 0; initial < initialStarts.size; initial++) emit(readInitialState(cursor));
   };
   const keys = createArena();
-  const reader = { page: 0, data: keys.data, position: 0 };
+  const reader = new Cursor(keys.data, 0);
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
   const fingerprints = { pages: new Array<Int32Array>(), current: new Int32Array(0), size: 0 };
-  const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
+  const expanding = new ExpandingState();
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
   const isSharedHashes = workers !== undefined && typeof SharedArrayBuffer === "function";
   const initialSharedHashes = isSharedHashes
     ? new Int32Array(new SharedArrayBuffer((INITIAL_TABLE_MASK + 1) * 8))
     : undefined;
-  const table: StateTable = {
-    hashes: initialSharedHashes ?? new Int32Array((INITIAL_TABLE_MASK + 1) * 2),
-    sharedHashes: initialSharedHashes,
-    indices: check.liveness && new Int32Array(INITIAL_TABLE_MASK + 1),
-    mask: INITIAL_TABLE_MASK,
-    capacity: getTableCapacity(INITIAL_TABLE_MASK),
-    zeroIndex: -1,
-  };
+  const table = new StateTable(
+    initialSharedHashes ?? new Int32Array((INITIAL_TABLE_MASK + 1) * 2),
+    initialSharedHashes,
+    check.liveness && new Int32Array(INITIAL_TABLE_MASK + 1),
+    INITIAL_TABLE_MASK,
+    getTableCapacity(INITIAL_TABLE_MASK),
+  );
   const keyHash = new Int32Array(2);
   const statistics = plains.statistics;
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
@@ -11930,7 +11925,7 @@ const search = (
       },
     },
   );
-  const level = { depth: 1, end: statistics.distinct };
+  const level = new SearchLevel(statistics.distinct);
   const depthEnds: Words = { data: new Int32Array(1 << 10), size: 0 };
   const getDepth = (index: number) => {
     let low = 0;
@@ -11942,7 +11937,7 @@ const search = (
     }
     return low + 1;
   };
-  const expansion = { successors: 0, newStates: 0 };
+  const expansion = new Expansion();
   const liveSuccessors: LiveSuccessor<Plain[]>[] = [];
   let isSuccessorSeen = false;
   const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
@@ -12104,7 +12099,7 @@ const search = (
     }
     const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
     const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
-    const cursor = { data: reader.data, position: reader.position };
+    const cursor = new Cursor(reader.data, reader.position);
     for (let page = reader.page; starts.size < statistics.distinct - first;) {
       if (cursor.position === keys.ends[page]) {
         page++;
