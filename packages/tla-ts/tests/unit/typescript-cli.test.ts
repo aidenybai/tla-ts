@@ -157,7 +157,7 @@ ${method}}
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "tick.js"),
-      'const log = [];\nprocess.nextTick(() => log.push("t"));\nPromise.resolve().then(() => log.push("m"));\nsetTimeout(() => {\n  if (log.join() !== "t,m") throw new Error("order");\n}, 0);\nexport {};\n',
+      'const log = [];\nprocess.nextTick(() => log.push("t"));\nPromise.resolve().then(() => log.push("m"));\nsetTimeout(() => {\n  if (log.join() !== "t,m") process.exit(4);\n}, 0);\nexport {};\n',
     );
     const runs = ["{}", '{ "type": "module" }', "{}"].map((manifest) => {
       writeFileSync(join(directory, "package.json"), manifest);
@@ -176,9 +176,9 @@ ${method}}
     });
     expect(existsSync(join(directory, "units"))).toBe(true);
     expect(runs).toEqual([
-      [1, 1],
+      [4, 4],
       [0, 0],
-      [1, 1],
+      [4, 4],
     ]);
   });
 

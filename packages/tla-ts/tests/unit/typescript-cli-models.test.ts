@@ -3278,17 +3278,17 @@ ${trace}
     });
 
     it("finds the lost update where each call awaits a tick, with the states of a call that awaits a promise job", () => {
-      const check = (queue: string, last: string) => {
+      const check = (queue: string, counted: string) => {
         const directory = copyFixtures("service");
         mkdirSync(join(directory, "counter"));
         writeFileSync(
           join(directory, "counter", "api.ts"),
           `import { request } from "tla-ts:io";
 let stored = 0;
-export const add = async (amount: 1 | 2) => {
+export const add = async () => {
   const read = await request("read", () => stored);
   await new Promise<void>((resolve) => { ${queue}(resolve); });
-  await request("write", () => { stored = ${last}; });
+  await request("write", () => { stored = (${counted} + 1) % 3; });
 };
 `,
         );
@@ -3301,10 +3301,10 @@ export const add = async (amount: 1 | 2) => {
           ),
         ];
       };
-      const lost = check("process.nextTick", "read + amount");
-      expect(lost).toEqual(check("queueMicrotask", "read + amount"));
+      const lost = check("process.nextTick", "read");
+      expect(lost).toEqual(check("queueMicrotask", "read"));
       expect(lost).toEqual([12, expect.stringContaining("Invariant Linearizable is violated")]);
-      expect(check("process.nextTick", "stored + amount")[0]).toBe(0);
+      expect(check("process.nextTick", "stored")[0]).toBe(0);
     });
 
     describe("limits how many calls of each function run at once", () => {
