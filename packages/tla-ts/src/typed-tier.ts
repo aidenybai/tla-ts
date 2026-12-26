@@ -10928,13 +10928,14 @@ const compileSpec = (
         : `const out = [${readers.join(", ")}]; cursor.position = (i + 3) & ~3; return out;`;
   const buildWorkerEmitBody = (isScalar: boolean) => `
       const _sent = _ctx.sent;
+      const _counts = new Float64Array(_ctx.counts.buffer);
       const _records = _ctx.records;
       const _bytes = _ctx.bytes;
       const _growSent = _ctx.growSent;
       const _growRecords = _ctx.growRecords;
       const _growBytes = _ctx.growBytes;
       const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
-        _ctx.successors++;
+        _counts[0]++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(`${hashWriterCode} ${stateWriterCode}`)}
         ${hashInitCode}
@@ -10964,7 +10965,7 @@ const compileSpec = (
             if ((_sl | _sh) === 0) {
               _slots[_sb] = a;
               _slots[_sb + 1] = b;
-              if (++_ctx.sentCount * 2 > _smask + 1) _growSent(_sent);
+              if (++_counts[1] * 2 > _smask + 1) _growSent(_sent);
               break;
             }
           }
@@ -11014,9 +11015,9 @@ const compileSpec = (
   const buildFastEmitBody = (isScalar: boolean) => `
       const _table = _ctx.table;
       const _arena = _ctx.keys;
-      const _stats = _ctx.statistics;
-      const _exp = _ctx.expansion;
-      const _lvl = _ctx.level;
+      const _stats = new Float64Array(_ctx.statistics.counts.buffer);
+      const _exp = new Float64Array(_ctx.expansion.counts.buffer);
+      const _lvl = new Float64Array(_ctx.level.counts.buffer);
       ${invariantCodes.length > 0 ? "const _cur = _ctx.expanding; const _stop = _ctx.stopOnViolation;" : ""}
       const _grow = _ctx.growTable;
       let _hashes = _table.hashes;
@@ -11024,15 +11025,15 @@ const compileSpec = (
       let _mask2 = (_mask << 1) | 1;
       let _capacity = _table.capacity;
       const _onNew = (${isScalar ? typedScalarParams : "state/*: Plain[]*/"}, _distinct/*: number*/) => {
-        if (++_stats.distinct > _capacity) {
+        if (++_stats[1] > _capacity) {
           _grow(_table);
           _hashes = _table.hashes;
           _mask = _table.mask;
           _mask2 = (_mask << 1) | 1;
           _capacity = _table.capacity;
         }
-        _exp.newStates++;
-        if (_lvl.depth >= _stats.depth) _stats.depth = _lvl.depth + 1;
+        _exp[1]++;
+        if (_lvl[0] >= _stats[2]) _stats[2] = _lvl[0] + 1;
         ${
           isAllScalarWords
             ? `${isScalar ? "" : unpack(scalarParams)} _arena.start = _arena.size; ${scalarArenaWrite("_arena")}`
@@ -11053,14 +11054,14 @@ const compileSpec = (
         }
       };
       const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
-        _exp.successors++;
+        _exp[0]++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(hashWriterCode)}
         ${hashInitCode}
         ${hashWriterCode}
         if ((a | b) === 0) {
           if (_table.zeroIndex !== -1) return;
-          const _distinct = _stats.distinct;
+          const _distinct = _stats[1];
           _table.zeroIndex = _distinct;
           _onNew(${isScalar ? scalarParams : "state"}, _distinct);
           return;
@@ -11072,7 +11073,7 @@ const compileSpec = (
           const _storedHigh = _slots[_base + 1] | 0;
           if (_storedLow === a && _storedHigh === b) return;
           if ((_storedLow | _storedHigh) === 0) {
-            const _distinct = _stats.distinct;
+            const _distinct = _stats[1];
             _slots[_base] = a;
             _slots[_base + 1] = b;
             _onNew(${isScalar ? scalarParams : "state"}, _distinct);

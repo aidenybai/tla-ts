@@ -120,35 +120,86 @@ export class StateTable {
   }
 }
 
+// Compiled code opens its own view of the counts, which Bun reads faster than fields.
 export class SearchCounts {
-  generated: number;
-  distinct: number;
-  depth: number;
+  readonly counts: Float64Array;
 
   constructor() {
-    this.generated = 0;
-    this.distinct = 0;
-    this.depth = 0;
+    this.counts = new Float64Array(3);
+  }
+
+  get generated(): number {
+    return this.counts[0];
+  }
+
+  set generated(value: number) {
+    this.counts[0] = value;
+  }
+
+  get distinct(): number {
+    return this.counts[1];
+  }
+
+  set distinct(value: number) {
+    this.counts[1] = value;
+  }
+
+  get depth(): number {
+    return this.counts[2];
+  }
+
+  set depth(value: number) {
+    this.counts[2] = value;
   }
 }
 
 export class Expansion {
-  successors: number;
-  newStates: number;
+  readonly counts: Float64Array;
 
   constructor() {
-    this.successors = 0;
-    this.newStates = 0;
+    this.counts = new Float64Array(2);
+  }
+
+  get successors(): number {
+    return this.counts[0];
+  }
+
+  set successors(value: number) {
+    this.counts[0] = value;
+  }
+
+  get newStates(): number {
+    return this.counts[1];
+  }
+
+  set newStates(value: number) {
+    this.counts[1] = value;
   }
 }
 
 export class SearchLevel {
-  depth: number;
-  end: number;
+  readonly counts: Float64Array;
 
   constructor(end: number) {
+    this.counts = new Float64Array(2);
     this.depth = 1;
     this.end = end;
+  }
+
+  get depth(): number {
+    return this.counts[0];
+  }
+
+  set depth(value: number) {
+    this.counts[0] = value;
+  }
+
+  get end(): number {
+    return this.counts[1];
+  }
+
+  set end(value: number) {
+    this.counts[1] = value;
   }
 }
 
@@ -194,30 +245,44 @@ export interface FastEmitContext {
 }
 
 export class WorkerEmitContext {
+  readonly counts: Float64Array;
   sent: HashSetTable;
-  sentCount: number;
   coordHashes: Int32Array<SharedArrayBuffer> | undefined;
   coordMask: number;
   records: SharedWords;
   bytes: SharedBytes;
   parent: Plain[];
-  successors: number;
   growSent: (table: HashSetTable) => void;
   growRecords: (words: SharedWords) => void;
   growBytes: (bytes: SharedBytes) => void;
 
   constructor(sent: HashSetTable, records: SharedWords, bytes: SharedBytes) {
+    this.counts = new Float64Array(2);
     this.sent = sent;
-    this.sentCount = 0;
     this.coordHashes = undefined;
     this.coordMask = 0;
     this.records = records;
     this.bytes = bytes;
     this.parent = [];
-    this.successors = 0;
     this.growSent = growHashSetTable;
     this.growRecords = growSharedWords;
     this.growBytes = growSharedBytes;
+  }
+
+  get successors(): number {
+    return this.counts[0];
+  }
+
+  set successors(value: number) {
+    this.counts[0] = value;
+  }
+
+  get sentCount(): number {
+    return this.counts[1];
+  }
+
+  set sentCount(value: number) {
+    this.counts[1] = value;
   }
 }
 
