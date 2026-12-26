@@ -1772,6 +1772,46 @@ console.log(JSON.stringify([value, seen]));`),
     });
   });
 
+  describe("checks a list of objects past the first 512 states, which share equal objects", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-shared-objects-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (most: number) => `
+      const holder = { kept: 0 };
+      const seen = new WeakSet<object>([holder]);
+      let items: { value: number; tail: { value: number } }[] = [];
+      export const add = (value: 0 | 1 | 2) => {
+        if (items.length < 5) items = [...items, { value, tail: { value: value + 1 } }];
+      };
+      export const change = () => {
+        if (items.length === 5) items[0].tail.value = 9;
+      };
+      export const isSmall = () =>
+        seen.has(holder) && items.reduce((sum, item) => sum + item.tail.value, 0) <= ${most};
+    `;
+
+    it.each([
+      [21, true, "success"],
+      [20, false, "invariant-violation"],
+    ])("agrees with Node on a sum of at most %i", async (most, isSmall, status) => {
+      const path = join(directory, `most${most}.ts`);
+      writeFileSync(path, getSource(most));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          "const { add, change, isSmall } = await import(process.argv[1]);\nfor (let count = 0; count < 5; count++) add(2);\nchange();\nconsole.log(isSmall());",
+          pathToFileURL(path).href,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(String(isSmall));
+      const result = await checkModel(getSource(most), "spec.ts", "compared");
+      expect(result.status, result.message).toBe(status);
+      if (isSmall) expect(result.distinct).toBe(1 + 3 + 9 + 27 + 81 + 243 + 243);
+    });
+  });
+
   describe("keeps a generator suspended at a yield among the operands it evaluated first", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-operands-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));

@@ -43,6 +43,7 @@ import { ExportTables } from "./export-tables";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
 import { isExpressionImpure, type LocalFacts } from "./dependencies";
+import { canonicalizeWithWalkLog } from "./js-tla-canonical";
 import {
   type Counter,
   COUNTED_STATES,
@@ -186,6 +187,7 @@ import {
   getValueHash,
   isEqualLikeTlc,
   isSameValue,
+  KeptValues,
   truncateStringOrder,
   type Value,
 } from "./values";
@@ -1341,19 +1343,28 @@ const searchStates = (
     return -2 - position;
   };
   // TLC's states keep their own values, and coverage charges the cost model each value carries.
-  const kept = { count: 0 };
+  const kept = new KeptValues();
   const shouldDeferCanonicalize =
     !coverage && options.maxStoredValues === undefined && !search.isViewed && !isCanonicalizedFirst;
+  const createStateCanonicalizer = () => {
+    const canonicalize = createCanonicalizer(search.isViewed, kept);
+    return environment.runtimeModules.size === 0
+      ? canonicalize
+      : (state: Value[]) => canonicalizeWithWalkLog(state, canonicalize);
+  };
   let deferredCanonicalizer: ((state: Value[]) => Value[]) | undefined;
   const canonicalizeState = coverage
     ? (state: Value[]) => state
     : shouldDeferCanonicalize
       ? (state: Value[]) => {
           if (states.length < 512) return state;
-          deferredCanonicalizer ??= createCanonicalizer(search.isViewed, kept);
+          if (deferredCanonicalizer === undefined) {
+            deferredCanonicalizer = createStateCanonicalizer();
+            for (const earlier of states) deferredCanonicalizer(earlier);
+          }
           return deferredCanonicalizer(state);
         }
-      : createCanonicalizer(search.isViewed, kept);
+      : createStateCanonicalizer();
   const checkStored = (count: number, distinctStates: number) => {
     if (options.maxStoredValues !== undefined && count > options.maxStoredValues) {
       throw new TlaStoreLimitError(options.maxStoredValues, distinctStates);
@@ -3289,6 +3300,7 @@ const searchStates = (
       return searchQueue();
     } finally {
       successorWorkers?.stop();
+      kept.release();
     }
   })();
   if (searched) return searched;
