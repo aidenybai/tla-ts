@@ -174,11 +174,16 @@ class StateHasher {
   }
 
   addPacked(plan: HashPlan, word: number) {
+    const words = this.words;
+    const slices = this.slices;
+    const runs = this.runs;
+    const runStarts = this.runStarts;
+    const table = plan.table;
     const groups = plan.layout;
     const length = groups.length;
     for (let group = 0; group < length; group += 3) {
-      const entry = groups[group + 2] + ((word >>> groups[group]) & groups[group + 1]);
-      this.addEntry(plan.table, entry);
+      const entry = (groups[group + 2] + ((word >>> groups[group]) & groups[group + 1])) | 0;
+      hashScalar(words, HIGH, LOW, slices, runs, runStarts, table, Math.imul(entry, 3));
     }
   }
 
@@ -309,12 +314,17 @@ class StateHasher {
     const terms = step.terms;
     const table = step.termTable;
     const length = terms.length;
+    let high = words[HIGH] | 0;
+    let low = words[LOW] | 0;
     for (let term = 0; term < length; term += 4) {
-      const item = (toWord(state[terms[term]]) >>> terms[term + 1]) & terms[term + 2];
-      const entry = 2 * item + terms[term + 3];
-      words[HIGH] ^= table[entry];
-      words[LOW] ^= table[entry + 1];
+      const value = state[terms[term]];
+      const word = typeof value === "number" ? value | 0 : toWord(value);
+      const entry = (((word >>> terms[term + 1]) & terms[term + 2]) << 1) + terms[term + 3];
+      high ^= table[entry];
+      low ^= table[entry + 1];
     }
+    words[HIGH] = high;
+    words[LOW] = low;
     if (step.plan !== undefined) this.add(step.plan, state[step.variable]);
   }
 }

@@ -149,6 +149,42 @@ describe("rule engine", () => {
     expect(() => runRule(source, [-1, 0, 0])).toThrow();
   });
 
+  it("packs items, ranks masks and picks subsets as the helpers do", () => {
+    const sources = [
+      "emit(H.packSet(state[0], state[2] & 3, state[1] & 7, 5, 3, 7), H.packSetBool(state[0], state[2], (state[1] & 1) === 1, 31), H.packSetBool(state[1], state[2] & 3, true, 4), false);",
+      "emit(H.rankMask(T, state[1] & 65535), H.subsetMask(H.bits(state[0] & 255), state[1] & ((1 << H.count(state[0] & 255)) - 1)), 0, false);",
+    ];
+    const random = createRandom(7);
+    for (let index = 0; index < 200; index++) {
+      const state = [random(1 << 24), random(4096), random(16)];
+      for (const source of sources) {
+        expect(runRule(source, state), source).toEqual(runCode(source, state));
+      }
+    }
+  });
+
+  it("fails as the helpers do when a packed item doesn't fit", () => {
+    const failures: [string, number[]][] = [
+      ["emit(H.packSet(state[0], state[1], state[2], 5, 3, 7), 0, 0, false);", [0, 5, 1]],
+      ["emit(H.packSet(state[0], state[1], state[2], 5, 3, 7), 0, 0, false);", [0, -1, 1]],
+      ["emit(H.packSet(state[0], state[1], state[2], 5, 3, 7), 0, 0, false);", [0, 4, 8]],
+      ["emit(H.packSet(state[0], state[1], state[2], 5, 3, 7), 0, 0, false);", [0, 4, -1]],
+      ["emit(H.packSetBool(state[0], state[1], true, 4), 0, 0, false);", [0, 4, 0]],
+    ];
+    const getFailure = (run: typeof runCode, source: string, state: number[]) => {
+      try {
+        return run(source, state);
+      } catch (error) {
+        return error;
+      }
+    };
+    for (const failure of failures) {
+      const expected = getFailure(runCode, failure[0], failure[1]);
+      expect(Array.isArray(expected)).toBe(false);
+      expect(getFailure(runRule, failure[0], failure[1])).toBe(expected);
+    }
+  });
+
   it("reads the items of an array", () => {
     const word = { kind: "word" as const };
     const program = compileRule(
@@ -183,6 +219,10 @@ describe("rule engine", () => {
       "const r = []; for (let i = 0; i < state[1].length; i++) { if (state[1][i][0] > 2) r.push(state[1][i]); } emit([state[0], r], false);",
       "const n = state[0][0] > 2 ? state[0] : H.tail(state[0]); emit([n, state[1]], H.sameScalars(n, state[0]));",
       "const S0 = []; const n = H.tail(state[0]); S0[0] = n; S0[1] = state[1]; emit(S0, false);",
+    ];
+    const sameSources = [
+      "emit([[H.same(state[0], state[1]) ? 1 : 0, H.same(state[1], state[1].slice()) ? 1 : 0], state[1]], H.same(state[1], state[1].concat([[1]])));",
+      "const n = state[1].slice(); n[0] = [state[0][0], state[0][1]]; const m = state[1].slice(); m[0] = state[0]; if (!H.same(n, m)) emit([n[0], m], H.same(n[0], state[0]));",
     ];
     const mixedSources = [
       "let i = 0; const n = []; n.push(H.add(i++, 0)); n.push(H.count(i++)); emit([n, state[1]], i === 2);",
@@ -249,6 +289,7 @@ describe("rule engine", () => {
       "let i = 0; for (; i < state[1].length; i++) if (state[1][i].length === 1) break; emit([[i, state[1].length], state[1]], false);",
     ];
     sources.push(
+      ...sameSources,
       ...mixedSources,
       ...labeledSources,
       ...movedSources,

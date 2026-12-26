@@ -2050,8 +2050,9 @@ const createHashPlanner = (
     return createPlan(HashPlanKind.Function, Int32Array.from(keys.flat()), [getPlan(range)]);
   };
   const planRecord = (resolved: RecType) => {
-    if (isRecursive(resolved)) throw new UnsupportedRule("recursive record");
     const offset = resolved.shapes.length > 1 ? 1 : 0;
+    const tagged = createPlan(HashPlanKind.Tagged);
+    if (offset === 1) plans.set(resolved, tagged);
     const shapes = getRecordShapes(resolved).map((shape) => {
       if (shape.isNull) {
         return createFields([[0, 0, 0]], [createPlan(HashPlanKind.Entry, atoms)], [offset]);
@@ -2065,7 +2066,9 @@ const createHashPlanner = (
         shape.order.map((position) => position + offset),
       );
     });
-    return offset === 0 ? shapes[0] : createPlan(HashPlanKind.Tagged, NO_WORDS, shapes);
+    if (offset === 0) return shapes[0];
+    tagged.items.push(...shapes);
+    return tagged;
   };
   const planSet = (resolved: Type, element: Type) => {
     if (isIntMask(resolved, plains)) return createPlan(HashPlanKind.Integers);

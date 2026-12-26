@@ -7,6 +7,7 @@ import {
   NEW_ARRAY,
   PICK,
   PlainFunction,
+  SAME,
 } from "./plain-order";
 import {
   ONE,
@@ -15,7 +16,7 @@ import {
   type RuleExpression,
   type RuleStatement,
 } from "./rule-syntax";
-import { DEOPT, RecPool, type Plain } from "./typed-tier-runtime";
+import { DEOPT, MASK_BITS, RecPool, type Plain } from "./typed-tier-runtime";
 
 export const OP_STRIDE = 6;
 
@@ -111,6 +112,11 @@ export const Operation = {
   HashTagged: 88,
   AdvanceDigits: 89,
   PickItems: 90,
+  Same: 91,
+  RankMask: 92,
+  SubsetMask: 93,
+  PackSetBool: 94,
+  PackSet: 95,
 } as const;
 
 export interface RuleCall {
@@ -670,7 +676,7 @@ const testLoopsLast = (code: number[]) => {
   return code;
 };
 
-const WORD_RESULTS = new Uint8Array(96);
+const WORD_RESULTS = new Uint8Array(128);
 for (const operation of [
   Operation.BitAnd,
   Operation.BitOr,
@@ -681,6 +687,11 @@ for (const operation of [
   Operation.Modulo,
   Operation.Divide,
   Operation.HasBit,
+  Operation.Same,
+  Operation.RankMask,
+  Operation.SubsetMask,
+  Operation.PackSetBool,
+  Operation.PackSet,
   Operation.CountBits,
   Operation.ShiftLeft,
   Operation.ShiftRight,
@@ -699,7 +710,7 @@ for (const operation of [
   WORD_RESULTS[operation] = 1;
 }
 
-const ARRAY_RESULTS = new Uint8Array(96);
+const ARRAY_RESULTS = new Uint8Array(128);
 for (const operation of [
   Operation.LoadArray,
   Operation.LoadMixed,
@@ -769,14 +780,14 @@ const simplifyJumps = (source: number[]) => {
   }
 };
 
-const ITEM_FIELDS = new Uint8Array(96);
+const ITEM_FIELDS = new Uint8Array(128);
 ITEM_FIELDS[Operation.PushItem] = 2;
 ITEM_FIELDS[Operation.Box] = 2;
 ITEM_FIELDS[Operation.AppendItem] = 3;
 ITEM_FIELDS[Operation.StoreItem] = 3;
 ITEM_FIELDS[Operation.SetItem] = 4;
 
-const OTHER_FIELDS = new Uint8Array(96);
+const OTHER_FIELDS = new Uint8Array(128);
 for (const [operation, fields] of [
   [Operation.NewArray, 0b10],
   [Operation.HashTagged, 0b1000],
@@ -812,6 +823,9 @@ for (const [operation, fields] of [
   [Operation.CallArray, 0b110],
   [Operation.AdvanceDigits, 0b110],
   [Operation.PickItems, 0b1110],
+  [Operation.Same, 0b1100],
+  [Operation.RankMask, 0b100],
+  [Operation.SubsetMask, 0b100],
   [Operation.HashScalar, 0b1000],
   [Operation.HashRecords, 0b1000],
   [Operation.MixedSubtract, 0b1100],
@@ -3040,6 +3054,10 @@ class RuleCompiler {
       }
       return array;
     }
+    if (compiled === SAME && this.isArray(values[0]) && this.isArray(values[1])) {
+      const left = this.getArray(values[0]).register;
+      return this.computeBoolean(Operation.Same, left, this.getArray(values[1]).register);
+    }
     const call = this.calls.push({ target: compiled, method: "run", inputs }) - 1;
     if (shape.kind === "array") {
       const array = this.createArray(shape);
@@ -3278,6 +3296,8 @@ class RuleCompiler {
       const first = this.getNumber(values[0]);
       return this.computeBoolean(Operation.HasBit, first, this.getNumber(values[1]));
     }
+    const word = isHelpers ? this.callWordHelper(method, values) : undefined;
+    if (word !== undefined) return word;
     const inputs = values.map((value) =>
       value.kind === "array"
         ? { reference: value.register }
@@ -3300,6 +3320,37 @@ class RuleCompiler {
       isBoolean: BOOLEAN_HELPERS.has(method),
       isVariable: false,
     };
+  }
+
+  callWordHelper(method: string, values: Value[]): Value | undefined {
+    const first = values[0];
+    const second = values[1];
+    if (method === "rankMask") {
+      if (first.kind !== "constant" || !(first.value instanceof Int32Array)) return undefined;
+      return this.compute(Operation.RankMask, this.getTable(first.value), this.getNumber(second));
+    }
+    if (method === "subsetMask") {
+      if (first.kind !== "array") return undefined;
+      return this.compute(Operation.SubsetMask, first.register, this.getNumber(second));
+    }
+    const isBoolean = method === "packSetBool";
+    if (!isBoolean && method !== "packSet") return undefined;
+    const limits = values.slice(3).map((value) => (value.kind === "constant" ? value.value : -1));
+    const length = Number(limits[0]);
+    const bits = isBoolean ? 1 : Number(limits[1]);
+    if (length < 1 || bits < 1 || length * bits > MASK_BITS) return undefined;
+    if (!isBoolean && limits[2] !== (1 << bits) - 1) return undefined;
+    const packed = this.getNumber(first);
+    const index = this.getNumber(second);
+    return isBoolean
+      ? this.compute(Operation.PackSetBool, packed, index, this.getInteger(values[2]), length)
+      : this.compute(
+          Operation.PackSet,
+          packed,
+          index,
+          this.getNumber(values[2]),
+          length | (bits << 8),
+        );
   }
 
   getHelperInput(value: Value) {

@@ -245,6 +245,20 @@ export const createRuleRunner = (
           }
           continue;
         }
+        case 95 satisfies typeof Operation.PackSet: {
+          const layout = code[offset + 5] | 0;
+          const bits = layout >>> 8;
+          const value = registers[code[offset + 4]];
+          registers[target] = HELPERS.packSet(
+            registers[first],
+            registers[second],
+            value,
+            layout & 255,
+            bits,
+            (1 << bits) - 1,
+          );
+          break;
+        }
         default:
           throw DEOPT;
       }

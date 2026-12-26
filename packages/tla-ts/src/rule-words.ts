@@ -1,7 +1,7 @@
 import { hashByte, hashRun, hashScalar, hashTagged, hashTerms, hashWord } from "./rule-hash";
 import { advanceDigits, pickItems } from "./plain-order";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-program";
-import { countBits, MASK_BITS, type Plain } from "./typed-tier-runtime";
+import { countBits, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
 
 /** Runs operations until one that calls other code or fails, and returns its offset. */
 export const runWords = (
@@ -511,6 +511,50 @@ export const runWords = (
         const digits = references[second];
         if (typeof items !== "object" || typeof digits !== "object") return offset;
         references[target] = pickItems(items, digits);
+        break;
+      }
+      case 91 satisfies typeof Operation.Same:
+        registers[target] = isSame(references[first], references[second]) ? 1 : 0;
+        break;
+      case 92 satisfies typeof Operation.RankMask: {
+        const ranks = tables[first];
+        let ranked = 0;
+        for (let rest = registers[second] | 0; rest !== 0; rest &= rest - 1) {
+          ranked |= 1 << ranks[31 - Math.clz32(rest & -rest)];
+        }
+        registers[target] = ranked;
+        break;
+      }
+      case 93 satisfies typeof Operation.SubsetMask: {
+        const bits = references[first];
+        if (typeof bits !== "object") return offset;
+        const last = bits.length - 1;
+        let subset = 0;
+        for (let rest = registers[second] | 0; rest !== 0; rest &= rest - 1) {
+          const bit = bits[last - 31 + Math.clz32(rest & -rest)];
+          if (typeof bit !== "number") return offset;
+          subset |= 1 << bit;
+        }
+        registers[target] = subset;
+        break;
+      }
+      case 94 satisfies typeof Operation.PackSetBool: {
+        const index = registers[second] | 0;
+        if (index < 0 || index >= (code[offset + 5] | 0)) return offset;
+        const bit = 1 << index;
+        const isSet = (registers[code[offset + 4]] | 0) !== 0;
+        registers[target] = isSet ? registers[first] | bit : registers[first] & ~bit;
+        break;
+      }
+      case 95 satisfies typeof Operation.PackSet: {
+        const layout = code[offset + 5] | 0;
+        const bits = layout >>> 8;
+        const mask = (1 << bits) - 1;
+        const index = registers[second] | 0;
+        const value = registers[code[offset + 4]] | 0;
+        if (index < 0 || index >= (layout & 255) || value < 0 || value > mask) return offset;
+        const shift = index * bits;
+        registers[target] = (registers[first] & ~(mask << shift)) | (value << shift);
         break;
       }
       case 84 satisfies typeof Operation.Modulo: {
