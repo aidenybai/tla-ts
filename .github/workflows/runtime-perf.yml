@@ -16,7 +16,7 @@ jobs:
           node-version: 26.15.1
       - run: bun install --frozen-lockfile
       - run: echo "BUN_CANARY=$(which bun)" >> "$GITHUB_ENV"
-      - run: git fetch -q --depth 1 origin 8a5a520ec62b0e5642a74a8aca06a598458b65b9
+      - run: git fetch -q --depth 1 origin 4f342379191cf038550cc7e968b621742df52bc6
       - run: bash bench/perf.sh
       - uses: actions/upload-artifact@v4
         with:
