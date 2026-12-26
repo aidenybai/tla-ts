@@ -2583,13 +2583,34 @@ export const getCanonicalOutNumbers = (out: CanonicalOut) =>
     out.log.environmentCount,
   );
 
+const getWalkLog = (value: Value) => {
+  if (!isRecordValue(value)) return undefined;
+  const index = getFieldIndex(value, FIELDS.out);
+  const out = index === -1 ? undefined : value.range[index];
+  return out instanceof CanonicalOut ? out.log : undefined;
+};
+
 export const attachWalkLogs = (state: Value[]) => {
   for (const value of state) {
-    if (!isRecordValue(value)) continue;
-    const index = getFieldIndex(value, FIELDS.out);
-    const out = index === -1 ? undefined : value.range[index];
-    if (out instanceof CanonicalOut && out.log.state === undefined) out.log.state = value;
+    const log = getWalkLog(value);
+    if (log !== undefined && log.state === undefined) log.state = value;
   }
+};
+
+export const canonicalizeWithWalkLog = (
+  state: Value[],
+  canonicalize: (state: Value[]) => Value[],
+) => {
+  const stepped = state.find((value) => getWalkLog(value) !== undefined);
+  const walked = stepped === undefined ? undefined : getWalkLog(stepped)?.state;
+  if (stepped === undefined || walked === undefined) return canonicalize(state);
+  if (!isRecordValue(stepped) || !isRecordValue(walked)) return canonicalize(state);
+  const before = stepped.range.slice();
+  const shared = canonicalize(state);
+  for (let index = 0; index < before.length; index++) {
+    if (walked.range[index] === before[index]) walked.range[index] = stepped.range[index];
+  }
+  return shared;
 };
 
 const STEP_FIELDS = new Set(["objs", "envs", "envsHeld", "written", "writeMark", "out"]);

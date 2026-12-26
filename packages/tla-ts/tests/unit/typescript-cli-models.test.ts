@@ -2691,6 +2691,43 @@ export const measure = (box: Box) => {
       expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:2\n");
     });
 
+    it("parses a TypeScript file beside a broken package.json that only mentions the export", () => {
+      const directory = writePackage({
+        "test/shout.js": 'import { shout as loud } from "../lib.js";\nloud("hi", 2);\n',
+      });
+      mkdirSync(join(directory, "test/broken"));
+      writeFileSync(join(directory, "test/broken/package.json"), "{\n");
+      writeFileSync(
+        join(directory, "test/broken/list.ts"),
+        'import { shout } from "../../lib.js";\nexport const shouts = [shout];\n',
+      );
+      expect(getExit(runCli(directory, ["lib.js"]))).toEqual([0, ""]);
+    });
+
+    it("reads the JSDoc types of a JavaScript caller", () => {
+      const directory = writePackage({
+        "test/shout.js":
+          '/** @type {{ lib: typeof import("../lib.js") }} */\nconst context = Object(await import("./context.js"));\ncontext.lib.shout("hi", 2);\n',
+        "test/context.js": 'export * as lib from "../lib.js";\n',
+      });
+      expect(runNode(directory, "test/shout.js").status).toBe(0);
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:3\n");
+    });
+
+    it("keeps the names of two callers without import statements apart", () => {
+      const directory = writePackage({
+        "test/local.ts":
+          "// lib.js\nconst lib = { shout: (text: number) => text };\nlib.shout(5);\n",
+        "test/shout.ts": 'const lib = await import("../lib.js");\nlib.shout("hi", 2);\n',
+      });
+      expect(runNode(directory, "test/shout.ts").status).toBe(0);
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("as an untyped parameter is: test/shout.ts:2\n");
+    });
+
     it("keeps the stop where no call passes only literals", () => {
       const directory = writePackage({
         "test/shout.js": 'import { shout } from "../lib.js";\nshout(process.argv[2] ?? "hi", 2);\n',

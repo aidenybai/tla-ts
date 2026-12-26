@@ -250,7 +250,6 @@ export const getCoverageEnvironment = (
     const sets = setTrace.sets;
     sets?.push(set);
     const drawn = shareSubsetBase(isSubset ? element : set.base, coverage);
-    sets?.pop();
     const visit = (item: Value, inner: Value) => {
       count++;
       return isMember(item, inner);
@@ -261,6 +260,7 @@ export const getCoverageEnvironment = (
       isElement = isSubset
         ? isElementOfWith(drawn, set, visit)
         : isElementOfWith(element, drawn === set.base ? set : { ...set, base: drawn }, visit);
+      sets?.pop();
       return isElement;
     } finally {
       const depth = setTrace.sets?.length ?? 0;

@@ -10,6 +10,7 @@ import {
   formatValue,
   getPageRecord,
   getValueFingerprint,
+  KeptValues,
   LazyRangeFunction,
   markNormalized,
   normalizeDeeply,
@@ -21,6 +22,11 @@ import {
   type FunctionValue,
   type Value,
 } from "../../src/values";
+import {
+  attachWalkLogs,
+  canonicalizeWithWalkLog,
+  createCanonicalOut,
+} from "../../src/js-tla-canonical";
 
 const buildRecord = () =>
   createRecord([
@@ -238,5 +244,81 @@ describe("normalizes a page whose records it builds on demand", () => {
     expect(formatValue(lazy.page.range[0])).toBe(formatValue(eagerRange[0]));
     expect(formatValue(eagerRange[1])).not.toBe(formatValue(buildRecord()));
     expect(lazy.getBuilds()).toBe(2);
+  });
+});
+
+describe("shares a record that a stored page builds later", () => {
+  const createPage = (value: number) =>
+    new CanonicalPage(
+      new Int32Array(0),
+      [],
+      [],
+      [],
+      [undefined],
+      Int32Array.from([value]),
+      new Int32Array(1),
+      0,
+      () => createRecord([["count", value]]),
+      undefined,
+    );
+
+  it("gives the page the copy that the check already keeps", () => {
+    const canonicalize = createCanonicalizer();
+    const stored = createRecord([["count", 1]]);
+    const page = createPage(1);
+    canonicalize([stored]);
+    canonicalize([page]);
+    expect(getPageRecord(page, 0)).toBe(stored);
+  });
+
+  it("keeps a record that differs from every stored one", () => {
+    const canonicalize = createCanonicalizer();
+    const page = createPage(2);
+    canonicalize([createRecord([["count", 1]])]);
+    canonicalize([page]);
+    expect(formatValue(getPageRecord(page, 0))).toBe("[count |-> 2]");
+  });
+
+  it("builds its own record where the page is normalized, which changes how a record prints", () => {
+    const canonicalize = createCanonicalizer();
+    const stored = createRecord([["count", 1]]);
+    const page = createPage(1);
+    canonicalize([stored]);
+    canonicalize([page]);
+    normalizeDeeply(createTuple([page]));
+    expect(getPageRecord(page, 0)).not.toBe(stored);
+  });
+
+  it("gives the state that a walk log holds the same copies as the stored state", () => {
+    const canonicalize = createCanonicalizer();
+    const stored = createRecord([["count", 1]]);
+    const objs = createRecord([["count", 1]]);
+    const out = createCanonicalOut(new Int32Array(4), new Int32Array(0), new Int32Array(0));
+    const createState = (time: number) =>
+      createRecord([
+        ["time", time],
+        ["objs", objs],
+        ["out", out],
+      ]);
+    const walked = createState(5);
+    const stepped = createState(0);
+    attachWalkLogs([walked]);
+    canonicalize([stored]);
+    canonicalizeWithWalkLog([stepped], canonicalize);
+    expect(stepped.range).toContain(stored);
+    expect(walked.range).toContain(stored);
+    expect(walked.range).toContain(5);
+  });
+
+  it("holds no stored value once the check ends", () => {
+    const kept = new KeptValues();
+    const canonicalize = createCanonicalizer(false, kept);
+    const stored = createRecord([["count", 1]]);
+    const page = createPage(1);
+    canonicalize([stored]);
+    canonicalize([page]);
+    kept.release();
+    expect(getPageRecord(page, 0)).not.toBe(stored);
+    expect(formatValue(getPageRecord(page, 0))).toBe(formatValue(stored));
   });
 });

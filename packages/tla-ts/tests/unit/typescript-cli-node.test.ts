@@ -897,14 +897,14 @@ describe("the CLI with TypeScript files", () => {
     it("stops where a program uses a name that it doesn't model", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
-        join(directory, "types.mjs"),
-        'import { types } from "node:util";\nconsole.log(types.isDate(1));\n',
+        join(directory, "parse.mjs"),
+        'import { parseArgs } from "node:util";\nconsole.log(parseArgs({ args: [] }));\n',
       );
-      expect(runNode(directory, "types.mjs").status).toBe(0);
-      const result = runCli(directory, ["types.mjs"]);
+      expect(runNode(directory, "parse.mjs").status).toBe(0);
+      const result = runCli(directory, ["parse.mjs"]);
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout + result.stderr).toContain(
-        "tla-ts can't run Node's util.types, which it doesn't model yet",
+        "tla-ts can't run Node's util.parseArgs, which it doesn't model yet",
       );
     });
   });

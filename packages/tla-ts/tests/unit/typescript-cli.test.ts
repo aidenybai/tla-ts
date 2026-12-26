@@ -3097,6 +3097,75 @@ export const double = (value: 1 | 2): number => value * 2;
     expect(result.stdout).toContain("State 2: <add(2) line ");
   });
 
+  describe("skips a check in every state whose parameter takes no value, and checks the others", () => {
+    const NOTE = `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`;
+    const FAULT = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    const writeFiles = (use: string, pick: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "limit.ts"),
+        'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+      );
+      writeFileSync(join(directory, "seen.ts"), "export const seen = new Map<string, number>();\n");
+      writeFileSync(
+        join(directory, "use.ts"),
+        `import { Limit } from "./limit.ts";\nimport { seen } from "./seen.ts";\nlet total = 0;\nexport const use = (limit: Limit) => limit.most.toFixed(-1) + ${use};\nexport const add = () => {\n  if (total < 2) total += 1;\n};\nexport const pick = (count: 0 | 1) => ${pick};\n`,
+      );
+      return directory;
+    };
+    const callInNode = (directory: string, calls: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { Limit } = await import("./limit.ts"); const { add, pick } = await import("./use.ts"); for (const most of [1, 2]) try { new Limit(most); } catch (error) { console.log(error.message); } try { ${calls} console.log("passes"); } catch (error) { console.log(String(error)); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it.each([
+      ["a variable of the file", "total"],
+      ["a variable that it imports", "seen.size"],
+    ])("where the check reads %s", (_name, use) => {
+      const directory = writeFiles(use, "count + total");
+      expect(callInNode(directory, "pick(1);")).toBe("most is below 3\nmost is below 3\npasses\n");
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout.split(NOTE)).toHaveLength(2);
+      expect(result.stdout).not.toContain("tla-ts can't build a value with new Limit");
+      expect(result.stdout).toContain("3 distinct states found, 0 states left on queue");
+      expect(result.stdout).toContain(
+        "tla-ts checks 2 of the 3 functions that use.ts exports: the lines above say why it calls none of the others\n",
+      );
+      expect(result.status).toBe(0);
+    });
+
+    it("and still finds a check that throws in a later state", () => {
+      const directory = writeFiles("seen.size", "[1, 2][total + count].toFixed()");
+      expect(callInNode(directory, "pick(1);")).toBe("most is below 3\nmost is below 3\npasses\n");
+      expect(callInNode(directory, "add(); pick(1);")).toBe(
+        `most is below 3\nmost is below 3\n${FAULT}\n`,
+      );
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout.split(NOTE)).toHaveLength(2);
+      expect(result.stdout).toContain(FAULT);
+      expect(result.stdout).toContain("State 2: <add line ");
+      expect(result.status).toBe(14);
+    });
+
+    it("and still finds a check that throws in the start state", () => {
+      const directory = writeFiles("seen.size", "[1][total + count].toFixed()");
+      expect(callInNode(directory, "pick(1);")).toBe(
+        `most is below 3\nmost is below 3\n${FAULT}\n`,
+      );
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout.split(NOTE)).toHaveLength(2);
+      expect(result.stdout).toContain(FAULT);
+      expect(result.stdout).not.toContain("State 2:");
+      expect(result.status).toBe(14);
+    });
+  });
+
   describe("names the action that throws, its arguments and its line", () => {
     const source =
       'let users: { name: string }[] = [{ name: "a" }];\nexport const remove = () => {\n  if (users.length > 0) users.pop();\n};\nexport const rename = (to: "b" | "c") => {\n  users[0].name = to;\n};\nexport const relabel = (to: "b" | "c") => {\n  if (users.length > 0) users[0].name = to;\n};\n';

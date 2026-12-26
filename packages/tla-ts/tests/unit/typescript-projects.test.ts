@@ -1,12 +1,17 @@
 import { join } from "node:path";
+import ts from "@typescript/typescript6";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
 import { compile } from "../../src/compile";
+import { TlaTypeScriptError } from "../../src/errors";
 import { fileSystem } from "../../src/file-system";
 import {
+  createCallerProgram,
   createProgram,
+  findCallerProgram,
   getRunProgram,
   getRunSourceFile,
+  getTypeScriptFunction,
   shareParsedFiles,
 } from "../../src/typescript/program";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
@@ -132,6 +137,94 @@ describe("a check of a program in a tsconfig.json project", () => {
       expect(grouped).toEqual(await compile(late));
     },
   );
+
+  describe("a program of the files that call an export", () => {
+    const createCallers = (changedText?: string) => {
+      const entry = writeModel(3);
+      const write = (name: string, text: string) => {
+        const path = join(entry.directory, name);
+        fileSystem.writeFileSync(path, text);
+        return { path, text };
+      };
+      const caller = write(
+        "caller.ts",
+        '/** @throws {TypeError} */\nimport { isTotal } from "./main.ts";\nisTotal();\n',
+      );
+      const script = write("script.cts", "const isTotal = 1;\n");
+      const parsed = new Map<string, ts.SourceFile>();
+      const program = findCallerProgram({
+        entry: { path: entry.path, text: entry.source },
+        candidates: [caller, script].map((candidate) => ({
+          path: candidate.path,
+          text: changedText ?? candidate.text,
+        })),
+        checkedFiles: [],
+        isCaller: (file) => {
+          parsed.set(file.fileName, file);
+          return true;
+        },
+        system: getHostSystem(),
+      });
+      const files = [caller, script].map((candidate) => ({
+        ...candidate,
+        parsed: parsed.get(candidate.path),
+        used: program?.getSourceFile(candidate.path),
+      }));
+      return { entry, program, files };
+    };
+
+    it("uses the parses that found the callers", () => {
+      const created = createCallers();
+      for (const file of created.files) expect(file.used).toBe(file.parsed);
+      expect(created.program?.getSyntacticDiagnostics()).toEqual([]);
+    });
+
+    it("parses a caller as its program does", () => {
+      const created = createCallers();
+      const own = createCallerProgram(
+        created.entry.source,
+        created.entry.path,
+        created.files.map((file) => file.path),
+      );
+      const describeFile = (file: ts.SourceFile | undefined) => {
+        const nodes: unknown[] = [];
+        const visit = (node: ts.Node) => {
+          nodes.push([
+            node.kind,
+            node.pos,
+            node.end,
+            node.flags,
+            ts.getJSDocCommentsAndTags(node).length,
+          ]);
+          ts.forEachChild(node, visit);
+        };
+        if (file !== undefined) visit(file);
+        return {
+          nodes,
+          languageVersion: file?.languageVersion,
+          languageVariant: file?.languageVariant,
+          impliedNodeFormat: file?.impliedNodeFormat,
+          isModule: file !== undefined && ts.isExternalModule(file),
+        };
+      };
+      for (const file of created.files) {
+        const ownFile = own.getSourceFile(file.path);
+        expect(ownFile).not.toBe(file.parsed);
+        expect(describeFile(file.parsed)).toEqual(describeFile(ownFile));
+      }
+    });
+
+    it("names a function that TypeScript lacks", () => {
+      expect(() => getTypeScriptFunction("getMissing")).toThrow(TlaTypeScriptError);
+    });
+
+    it("parses a file again whose text on disk isn't the text that was searched", () => {
+      for (const file of createCallers("export const isOld = true;\n").files) {
+        expect(file.used).not.toBe(file.parsed);
+        expect(file.used?.text).toBe(file.text);
+      }
+    });
+  });
 
   it.each([3, 4])("checks the imported total against %i as Node does", (expected) => {
     const entry = writeModel(expected);
