@@ -135,11 +135,13 @@ export const createRuleRunner = (
   };
   const frames = new Int32Array(program.frames);
   let savedWords = EMPTY;
+  let wordTop = 0;
+  let referenceTop = 0;
   const savedReferences: Plain[] = [];
   const run = (): number => {
     let offset = 0;
-    let wordTop = 0;
-    let referenceTop = 0;
+    wordTop = 0;
+    referenceTop = 0;
     for (;;) {
       const target = code[offset + 1] | 0;
       const first = code[offset + 2] | 0;
