@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import zlib from "node:zlib";
 import { describe, expect, it } from "vite-plus/test";
 import { ZLIB_BINDING } from "../../src/typescript/spec/zlib-binding";
@@ -22,6 +23,7 @@ interface NativeZlib {
     outputStart: number,
     outputLength: number,
   ) => void;
+  params: (level: number, strategy: number) => void;
 }
 
 interface Binding {
@@ -89,12 +91,7 @@ const FAR_INPUT = Buffer.concat([
 
 const DEFAULTS = { level: 6, memLevel: 8, strategy: 0, windowBits: 15 };
 
-const run = (
-  mode: number,
-  input: Uint8Array,
-  options: typeof DEFAULTS,
-  size: number,
-) => {
+const run = (mode: number, input: Uint8Array, options: typeof DEFAULTS, size: number) => {
   const handle = new binding.Zlib(mode);
   const result = new Uint32Array(2);
   handle.init(
@@ -139,6 +136,44 @@ it.each(LEVELS)("deflates more than a window as Node does at level %i", (level) 
   const packed = run(DEFLATE, FAR_INPUT, options, 16_384);
   expect(packed.equals(zlib.deflateSync(FAR_INPUT, options))).toBe(true);
   expect(run(INFLATE, packed, options, 70_000).equals(FAR_INPUT)).toBe(true);
+});
+
+it("deflates as Node does after a level of 0 that lasts more than a window", async () => {
+  const chunkSize = 1 << 20;
+  const options = { ...DEFAULTS, windowBits: 11, memLevel: 9, chunkSize };
+  let seed = 1;
+  const parts = Array.from({ length: 100 }, () =>
+    Buffer.from(
+      Array.from({ length: 3400 }, () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed >>> 29;
+      }),
+    ),
+  );
+  const stream = zlib.createDeflate(options);
+  const wanted: Buffer[] = [];
+  stream.on("data", (chunk: Buffer) => wanted.push(chunk));
+  const handle = new binding.Zlib(DEFLATE);
+  const result = new Uint32Array(2);
+  handle.init(11, options.level, 9, 0, result, () => {}, undefined, false);
+  const found: Uint8Array[] = [];
+  const write = (input: Uint8Array, flush: number) => {
+    const output = new Uint8Array(chunkSize);
+    handle.writeSync(flush, input, 0, input.length, output, 0, chunkSize);
+    found.push(output.subarray(0, chunkSize - result[0]));
+  };
+  for (const [index, part] of parts.entries()) {
+    const level = index % 2 === 0 ? 0 : options.level;
+    await new Promise((resolve) => stream.write(part, resolve));
+    await new Promise((resolve) => stream.params(level, 0, () => resolve(undefined)));
+    write(part, zlib.constants.Z_NO_FLUSH);
+    write(new Uint8Array(), zlib.constants.Z_SYNC_FLUSH);
+    handle.params(level, 0);
+  }
+  stream.end();
+  await once(stream, "end");
+  write(new Uint8Array(), zlib.constants.Z_FINISH);
+  expect(Buffer.concat(found).equals(Buffer.concat(wanted))).toBe(true);
 });
 
 it("agrees with Node's checksums from every start value", () => {
