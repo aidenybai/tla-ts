@@ -1,0 +1,51 @@
+import { expect, it } from "vite-plus/test";
+import { print } from "./web-harness";
+
+const getKinds = (rules: string) =>
+  `LET rules == ${rules} IN [i \\in DOMAIN rules |-> rules[i].k] \\o <<>>`;
+
+// https://drafts.csswg.org/css-syntax-3/#consume-block-contents
+it("tells declarations from rules in a block", async () => {
+  const cases = [
+    ["a: b; c { d: e }", '<<"declaration", "qualified">>'],
+    ["a:hover { b: c }", '<<"qualified">>'],
+    ["--a: { b: c }", '<<"declaration">>'],
+    ["@media x { a: b } @y;", '<<"at", "at">>'],
+    ["bad; a: b", '<<"declaration">>'],
+    ["--a:hover { b: c } d: e", '<<"declaration">>'],
+  ];
+  expect(
+    await print(
+      cases.map((entry) => getKinds(`ParserItems(CssTokensOf(N("${entry[0]}")), 1, <<>>)`)),
+      true,
+    ),
+  ).toEqual(cases.map((entry) => entry[1]));
+});
+
+it("reads the rules of a style sheet and of a list of rules", async () => {
+  const text = 'CssTokensOf(N("<!-- a {} --> --b:c {} d"))';
+  expect(
+    await print(
+      [`Len(ParserRules(${text}, 1, TRUE, <<>>))`, `Len(ParserRules(${text}, 1, FALSE, <<>>))`],
+      true,
+    ),
+  ).toEqual(["1", "2"]);
+});
+
+it("tells a feature's word in a view from the same word of another feature", async () => {
+  const getValue = (feature: string, words: string) =>
+    `CssMediaFeature(CssTokensOf(N("${feature}")), CssViewport \\o ${words}).value`;
+  const reduced = '<<N("prefers-reduced-motion:reduce")>>';
+  expect(
+    await print(
+      [
+        getValue("prefers-reduced-motion: reduce", reduced),
+        getValue("prefers-reduced-motion", reduced),
+        getValue("prefers-reduced-data: reduce", reduced),
+        getValue("prefers-reduced-motion: reduce", "<<>>"),
+        getValue("prefers-color-scheme: light", '<<N("prefers-color-scheme:dark")>>'),
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
+});

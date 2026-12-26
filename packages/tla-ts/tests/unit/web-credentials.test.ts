@@ -65,3 +65,21 @@ it("compiles a long file with module syntax as a module", () => {
   expect(getKinds(`${filler}export const value = 1;`)).toEqual([false, true]);
   expect(getKinds(`${filler}const value = 1;`)).toEqual([false]);
 });
+
+// https://www.w3.org/TR/secure-payment-confirmation/#sctn-steps-to-validate-payment-method-data
+it("tells a domain from other relying party identifiers", async () => {
+  expect(
+    await print(
+      ["example.com", "localhost", "127.0.0.1", "a..b", "domain with spaces.com"].map(
+        (text) => `SpcIsDomain(N("${text}"))`,
+      ),
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
+});
+
+it("writes the payment member of client data without the members it lacks", async () => {
+  const pairs = '<<<<N("rpId"), SpcQuoted(<<97, 34>>)>>, <<N("payeeName"), SpcOf(Absent)>>>>';
+  const text = JSON.stringify(',"payment":{"rpId":"a\\""}');
+  expect(await print([`SpcPart(${pairs}) = N(${text})`], true)).toEqual(["TRUE"]);
+});
