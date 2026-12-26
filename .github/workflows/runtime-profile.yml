@@ -7,7 +7,7 @@ permissions:
 jobs:
   native:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,18 +16,15 @@ jobs:
             /*
             !/packages/conformance/test/
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
       - run: bun install --frozen-lockfile
-      - run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSLO https://github.com/oven-sh/bun/releases/download/canary/bun-linux-x64.zip
-          curl -fsSL https://github.com/oven-sh/bun/releases/download/canary/SHASUMS256.txt | grep ' bun-linux-x64.zip$' | sha256sum --check
-          unzip -q bun-linux-x64.zip
-          echo "BUN_CANARY=$RUNNER_TEMP/bun-linux-x64/bun" >> "$GITHUB_ENV"
-      - run: git fetch -q --depth 1 origin b93e57a48c684c56578f4fdb96eaf1b7614df561 8a5a520ec62b0e5642a74a8aca06a598458b65b9
-      - run: bash bench/native.sh b93e57a48c684c56578f4fdb96eaf1b7614df561 8a5a520ec62b0e5642a74a8aca06a598458b65b9
+      - run: echo "BUN_CANARY=$(which bun)" >> "$GITHUB_ENV"
+      - run: git fetch -q --depth 1 origin ae0dd76435064ea55f2dbb6f890f6bbc412b21ce b93e57a48c684c56578f4fdb96eaf1b7614df561 4f342379191cf038550cc7e968b621742df52bc6
+      - run: bash bench/native.sh ae0dd76435064ea55f2dbb6f890f6bbc412b21ce b93e57a48c684c56578f4fdb96eaf1b7614df561 4f342379191cf038550cc7e968b621742df52bc6
       - uses: actions/upload-artifact@v4
         if: always()
         with:
