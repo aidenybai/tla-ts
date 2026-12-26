@@ -4130,6 +4130,27 @@ export const isCurrent = () => packed === undefined || gunzipSync(packed).toStri
     });
   });
 
+  it("leaves the input of a gzip as it was after its callback", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-input-"));
+    const source = `import { gzip } from "node:zlib";
+const input = new Uint8Array([97]);
+let size = 0;
+export const pack = () => {
+  gzip(input, (_error, packed) => {
+    size = packed.length;
+  });
+};
+export const clear = () => {
+  size = 0;
+};
+`;
+    const path = join(directory, "spec.ts");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path);
+    rmSync(directory, { recursive: true, force: true });
+    expectCounts(result).toEqual(["success", 2, 5]);
+  });
+
   describe("keeps a live Gzip in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-stream-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));

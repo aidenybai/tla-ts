@@ -117,7 +117,7 @@ import {
   STRING_DECODER_BINDING_PRIMORDIALS,
 } from "./string-decoder-binding";
 import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
-import { ZLIB_BUILTINS, ZLIB_DEFINITIONS } from "./zlib";
+import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
 import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
@@ -8301,6 +8301,7 @@ export const compileToJsTla = (
       .filter((name) => view.module.definitions.some((definition) => definition.name === name))
       .map((name) => `CONSTANT ${name} <- Checked${name}`),
     ...(isTicking ? [TICK_CONFIG] : []),
+    ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []

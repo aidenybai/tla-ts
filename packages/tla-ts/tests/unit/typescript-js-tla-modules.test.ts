@@ -4510,6 +4510,76 @@ log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
     expect(result.message).toContain(`tla-ts can't run ${name}`);
   });
 
+  it.each([
+    ["an element", "input[1] = 0;\ninput[1] = 98;"],
+    ["fill", "input.fill(0);\ninput.set([97, 98, 99, 100]);"],
+    ["set", "input.set([0], 1);\ninput.set([98], 1);"],
+    ["copyWithin", "input.copyWithin(0, 1);\ninput.set([97, 98, 99, 100]);"],
+    ["sort", "input.sort((left, right) => right - left);\ninput.sort();"],
+    ["reverse", "input.reverse();\ninput.reverse();"],
+    ["a Buffer's write", 'input.write("z", 1);\ninput.write("b", 1);'],
+    ["a Buffer's writeUInt16LE", "input.writeUInt16LE(0, 1);\ninput.writeUInt16LE(0x6362, 1);"],
+    ["a Buffer's swap16", "input.swap16();\ninput.swap16();"],
+    ["a Buffer's copy", 'Buffer.from("z").copy(input, 1);\nBuffer.from("b").copy(input, 1);'],
+    ["Atomics", "Atomics.store(input, 1, 0);\nAtomics.store(input, 1, 98);"],
+    ["an already resolved promise", "await 0;\ninput[1] = 0;\nawait 0;\ninput[1] = 98;"],
+  ])("stops at input that %s changes and changes back before the callback", async (_name, text) => {
+    const result = await checkModules({
+      "main.js": `import { gzip } from "node:zlib";\nconst input = Buffer.from("abcd");\ngzip(input, () => {});\n${text}`,
+    });
+    expect(result.message).toContain(
+      "tla-ts can't run Node's zlib input that changes before its callback, which it doesn't model yet",
+    );
+  });
+
+  it.each([
+    ["shrinks and grows", "buffer.resize(1);\nbuffer.resize(4);"],
+    ["moves", "buffer.transfer();"],
+    [
+      "changes and changes back through a DataView",
+      "const view = new DataView(buffer);\nview.setUint8(1, 1);\nview.setUint8(1, 0);",
+    ],
+    [
+      "changes and changes back through a second view",
+      "const view = new Uint8Array(buffer, 1, 1);\nview[0] = 1;\nview[0] = 0;",
+    ],
+  ])("stops at input whose ArrayBuffer %s before the callback", async (_name, text) => {
+    const result = await checkModules({
+      "main.js": `import { gzip } from "node:zlib";\nconst buffer = new ArrayBuffer(4, { maxByteLength: 8 });\ngzip(new Uint8Array(buffer, 0, 4), () => {});\n${text}`,
+    });
+    expect(result.message).toContain("Node's zlib input that changes before its callback");
+  });
+
+  it("runs writes that leave the input of a pending call as it is", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { gzip, gunzipSync } from "node:zlib";
+const log = [];
+const { promise, resolve } = Promise.withResolvers();
+const buffer = new ArrayBuffer(8);
+const view = new Uint8Array(buffer);
+view.set([97, 98, 99]);
+gzip(view.subarray(0, 3), (error, packed) => {
+  view[1] = 122;
+  log.push(gunzipSync(packed).toString(), view[1]);
+  resolve();
+});
+view[1] = 98;
+view[3] = 100;
+view.fill(101, 4);
+new DataView(buffer).setUint8(7, 102);
+log.push(view.join("."), buffer.immutable);
+await promise;
+view[0] = 1;
+log.push(view[0], buffer.transfer().byteLength);`,
+        "97.98.99.100.101.101.101.102,,abc,122,1,8",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
   it("leaves zlib out of a program that imports it and doesn't use it", async () => {
     const result = await checkModules(
       { "main.js": 'import { gzip } from "node:zlib";\nexport const isUnused = () => gzip;' },

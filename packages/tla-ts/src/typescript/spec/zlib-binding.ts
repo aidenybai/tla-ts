@@ -1966,12 +1966,14 @@ class Zlib {
   }
   write(flush, input, inputStart, inputLength, output, outputStart, outputLength) {
     this.#start(flush, input, inputStart, inputLength, output, outputStart, outputLength);
-    const source = this.#context.stream.input, sent = TypedArrayPrototypeSlice(source);
-    queueWork(() => this.#finishWrite(source, sent), this.#frame);
+    const source = this.#context.stream.input;
+    queueWork(() => {
+      releaseInput(source);
+      if (TypedArrayPrototypeGetLength(source) !== inputLength) unmodeled("zlib input that changes before its callback");
+      this.#finishWrite();
+    }, this.#frame, source);
   }
-  #finishWrite(source, sent) {
-    for (let index = 0; index < sent.length; index++)
-      if (source[index] !== sent[index]) unmodeled("zlib input that changes before its callback");
+  #finishWrite() {
     this.#isWriting = false;
     if (!this.#run()) return;
     ReflectApply(this.#callback, this, []);
