@@ -1425,7 +1425,9 @@ const EMPTY_RANGE_SIZES: readonly number[] = [0];
 
 const getComponentSizes = (set: CartesianProduct, size: number | undefined) => {
   // TLC's function set enumerator stops at the first empty range, whatever the domain size.
-  if (set.kind === "FunctionSet" && size === 0) return EMPTY_RANGE_SIZES;
+  if (set.kind === "FunctionSet" && (size === 0 || getStreamedSize(set) === 0)) {
+    return EMPTY_RANGE_SIZES;
+  }
   const width =
     set.kind === "FunctionSet"
       ? getEnumeratedDomainSize(set)
@@ -1552,8 +1554,8 @@ const getKnownSize = (set: Value): number | undefined => {
       // TLC's SetOfFcnsValue#size and its enumerators never read the range when the domain is empty.
       if (domainSize === 0) return 1;
       const draws = domainSize === undefined ? undefined : getComponentDrawCount(set.range);
-      return draws === undefined
-        ? undefined
+      return draws === undefined || draws === 0
+        ? draws
         : draws ** convertArgumentSet(set.domain).elements.length;
     }
     case "RecordSet":
