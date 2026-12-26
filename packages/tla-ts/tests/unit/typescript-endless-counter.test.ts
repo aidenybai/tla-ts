@@ -1027,6 +1027,33 @@ export const use = (named: Named) => {
       },
     );
 
+    it.each([
+      [
+        "that it makes",
+        `const getName = () => \`#\${store.count}\`;
+const getCopy = () => \`#\${store.count + 1 - 1}\`;
+export const check = () => {
+  if (getName() !== getCopy()) throw new Error("different");
+};
+`,
+      ],
+      [
+        "that the model builds",
+        `declare const name: unique symbol;
+declare const copy: unique symbol;
+type Name = string & { readonly [name]: true };
+type Copy = string & { readonly [copy]: true };
+export const makeName = () => \`#\${store.count}\` as Name;
+export const makeCopy = () => \`#\${store.count + 1 - 1}\` as Copy;
+export const check = (first: Name, second: Copy) => {
+  if ((first as string) !== second) throw new Error("different");
+};
+`,
+      ],
+    ])("stops where a call compares two equal texts %s", async (_title, members) => {
+      expect(await checkEarly(`${STORE}${ADD}${members}`, mode)).toMatchObject(OVER_LIMIT);
+    });
+
     it("stops where a function that the model gives takes it", async () => {
       const source = `${STORE}export const add = (use: (text: string) => boolean) => use(${TEXT});\n`;
       expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
