@@ -11437,8 +11437,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     return runFragment(rethrow, []);
   };
   const settleModel = (result: Slot): Slot => {
-    if (result instanceof NObj && heap().getClass(result.id) === "promise") {
-      throw new TlaStepEngineFallback("a model call that returns a promise");
+    const promise =
+      result instanceof NObj && heap().getClass(result.id) === "promise" ? result : undefined;
+    if (promise !== undefined) {
+      const slots = heap().getSlots(promise.id);
+      if (getFieldOf(slots, FIELDS.isHandled) !== true) {
+        heap().setSlots(
+          promise.id,
+          updateFunction(slots, ["isHandled"], 0, () => true),
+        );
+      }
     }
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
@@ -11447,7 +11455,18 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!isEmptyModel(heap().getField(FIELDS.exitCode))) {
       throw new TlaStepEngineFallback("a checked call that exits");
     }
-    return rethrown === ABRUPT ? ABRUPT : result;
+    if (rethrown === ABRUPT) return ABRUPT;
+    if (promise === undefined) return result;
+    const slots = heap().getSlots(promise.id);
+    return getFieldOf(slots, FIELDS.state) === "rejected"
+      ? abrupt(
+          new NCompletion(
+            "throw",
+            fromTla(getFieldOf(slots, FIELDS.result)),
+            registers.constants.empty,
+          ),
+        )
+      : result;
   };
   define("SettleModel", ["result"], "result", settleModel);
   define(
