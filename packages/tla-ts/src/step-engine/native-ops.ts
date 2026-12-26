@@ -1237,6 +1237,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     bodyKeys: [],
     declarations: new Map(),
     declarationKeys: new Map(),
+    suspending: new Map(),
     instantiations: [],
     instantiationKeys: [],
     iterations: [],
