@@ -3712,6 +3712,301 @@ const log = [old === StringDecoder, decoders.StringDecoder === old, Object.keys(
   });
 });
 
+describe("runs Node's stream module", () => {
+  const PROGRAMS = [
+    {
+      name: "a Readable that flows",
+      imports: 'import { Readable } from "node:stream";',
+      cases: `const stream = new Readable({
+  read() {
+    log.push("read");
+    this.push(log.length === 1 ? "a" : null);
+  },
+});
+stream.on("data", (chunk) => log.push("data:" + chunk));
+stream.on("end", () => log.push("end"));
+await new Promise((resolve) => stream.on("close", resolve));`,
+      expected: "read,read,data:a,end",
+    },
+    {
+      name: "a Writable that drains",
+      imports: 'import { Writable } from "node:stream";',
+      cases: `const sink = new Writable({
+  highWaterMark: 3,
+  write(chunk, encoding, done) {
+    log.push(chunk + ":" + encoding);
+    setTimeout(done, 0);
+  },
+});
+log.push(sink.write("ab"), sink.write("cd"));
+sink.on("drain", () => {
+  log.push("drain");
+  sink.end("z", () => log.push("ended"));
+});
+sink.on("finish", () => log.push("finish"));
+await new Promise((resolve) => sink.on("close", resolve));`,
+      expected: "ab:buffer,true,false,cd:buffer,drain,z:buffer,ended,finish",
+    },
+    {
+      name: "writev as test-stream-writev does",
+      imports: 'import { Writable } from "node:stream";',
+      cases: `const sink = new Writable({ decodeStrings: false });
+sink._writev = (chunks, done) => {
+  log.push(...chunks.map((entry) => entry.encoding + ":" + entry.chunk));
+  done();
+};
+sink.cork();
+sink.write("asdf", "ascii");
+sink.write("616263", "hex");
+sink.cork();
+sink.write(Buffer.from("x"));
+sink.uncork();
+log.push(sink.writableCorked);
+sink.end("4oCi", "base64");
+await new Promise((resolve) => sink.on("finish", resolve));`,
+      expected: "1,ascii:asdf,hex:616263,buffer:x,base64:4oCi",
+    },
+    {
+      name: "pipelines of a Transform and generators",
+      imports: `import { Transform, pipeline } from "node:stream";
+import { pipeline as wait } from "node:stream/promises";`,
+      cases: `const getUpper = () =>
+  new Transform({
+    transform(chunk, encoding, done) {
+      done(null, chunk.toString().toUpperCase());
+    },
+    flush(done) {
+      this.push("!");
+      done();
+    },
+  });
+await wait(["a", "b"], getUpper(), async (source) => {
+  for await (const part of source) log.push(String(part));
+});
+await new Promise((resolve) =>
+  pipeline(
+    ["c"],
+    getUpper(),
+    async function* (source) {
+      for await (const part of source) throw new Error("stop:" + part);
+    },
+    (error) => resolve(log.push(error.message)),
+  ),
+);`,
+      expected: "A,B,!,stop:C",
+    },
+    {
+      name: "async iteration, setEncoding and the operators",
+      imports: 'import { Readable } from "node:stream";',
+      cases: `const getSource = () => Readable.from([1, 2, 3, 4]);
+for await (const value of getSource().map(async (value) => value * 2)) log.push(value);
+log.push(await getSource().flatMap((value) => [value, -value]).filter((value) => value > 2).toArray());
+log.push(await getSource().drop(1).take(2).reduce((sum, value) => sum + value, 0));
+const text = new Readable({ read() {} });
+text.setEncoding("utf8");
+for (const byte of Buffer.from("é€")) text.push(Buffer.from([byte]));
+text.push(null);
+for await (const part of text) log.push(part);`,
+      expected: "2,4,6,8,3,4,5,é€",
+    },
+    {
+      name: "Duplex.from, compose and duplexPair",
+      imports: 'import { Duplex, PassThrough, compose, duplexPair } from "node:stream";',
+      cases: `const read = async (stream) => {
+  let text = "";
+  for await (const part of stream) text += part;
+  return text;
+};
+log.push(await read(Duplex.from(["a", "b"])), await read(Duplex.from(Promise.resolve("c"))));
+const upper = Duplex.from(async function* (source) {
+  for await (const part of source) yield String(part).toUpperCase();
+});
+upper.end("up");
+log.push(await read(upper));
+const both = compose(new PassThrough(), async function* (source) {
+  for await (const part of source) yield part + "2";
+});
+both.end("x");
+log.push(await read(both));
+const [one, two] = duplexPair();
+one.write("ping");
+two.once("data", (chunk) => two.end(chunk + "pong"));
+log.push(await read(one));`,
+      expected: "ab,c,UP,x2,pingpong",
+    },
+    {
+      name: "the errors a program catches",
+      imports: 'import { Readable, Writable, finished } from "node:stream";',
+      cases: `const sink = new Writable({
+  write(chunk, encoding, done) {
+    done();
+  },
+});
+for (const value of [1, null]) {
+  try {
+    sink.write(value);
+  } catch (error) {
+    log.push([error.name, error.code, error.message].join("|"));
+  }
+}
+sink.on("error", (error) => log.push(error.code));
+sink.end();
+sink.write("late");
+const cut = new Readable({ read() {} });
+const closing = new Promise((resolve) => finished(cut, (error) => resolve(log.push(error.code))));
+cut.destroy();
+await closing;`,
+      expected:
+        'TypeError|ERR_INVALID_ARG_TYPE|The \\"chunk\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1),TypeError|ERR_STREAM_NULL_VALUES|May not write null values to stream,ERR_STREAM_WRITE_AFTER_END,ERR_STREAM_PREMATURE_CLOSE',
+    },
+    {
+      name: "a signal that aborts a stream, finished() and a pipeline",
+      imports: `import { addAbortSignal, finished, PassThrough, Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";`,
+      cases: `const show = (error) => [error.name, error.code, error.cause].join("|");
+const first = new AbortController();
+const source = addAbortSignal(first.signal, new Readable({ read() {} }));
+const failing = new Promise((resolve) => source.on("error", (error) => resolve(log.push(show(error)))));
+first.abort("one");
+await failing;
+const second = new AbortController();
+const stream = new PassThrough();
+const ending = new Promise((resolve) => finished(stream, { signal: second.signal }, resolve));
+second.abort("two");
+log.push(show(await ending), stream.destroyed);
+const third = new AbortController();
+const running = pipeline(new PassThrough(), new PassThrough(), { signal: third.signal });
+third.abort("three");
+await running.catch((error) => log.push(show(error)));`,
+      expected:
+        "AbortError|ABORT_ERR|one,AbortError|ABORT_ERR|two,false,AbortError|ABORT_ERR|three",
+    },
+    {
+      name: "a callback in the AsyncLocalStorage store it was given in",
+      imports: `import { AsyncLocalStorage } from "node:async_hooks";
+import { finished, PassThrough } from "node:stream";`,
+      cases: `const storage = new AsyncLocalStorage();
+const stream = new PassThrough();
+const inside = new Promise((resolve) => {
+  storage.run("a", () => finished(stream, () => resolve(log.push(storage.getStore()))));
+});
+const outside = new Promise((resolve) => {
+  finished(stream, () => resolve(log.push(storage.getStore() === undefined)));
+});
+storage.run("b", () => stream.resume().end());
+await Promise.all([inside, outside]);`,
+      expected: "a,true",
+    },
+    {
+      name: "each read of an error's stack that a program can see",
+      imports: 'import { Readable } from "node:stream";',
+      cases: `const destroyWith = (error) =>
+  new Promise((resolve) => {
+    const stream = new Readable({ read() {} });
+    stream.on("error", (value) => resolve(log.push(value === error)));
+    stream.destroy(error);
+  });
+const own = new Error();
+Object.defineProperty(own, "stack", { get: () => log.push("own") });
+await destroyWith(own);
+class Watched extends Error {
+  constructor() {
+    super();
+    delete this.stack;
+  }
+  get stack() {
+    return log.push("inherited");
+  }
+}
+await destroyWith(new Watched());
+await destroyWith(
+  new Proxy(new Error(), {
+    get: (target, key) => (key === "stack" ? log.push("proxy") : target[key]),
+    getOwnPropertyDescriptor: () => log.push("descriptor"),
+  }),
+);
+await destroyWith(new Error());`,
+      expected: "own,own,true,inherited,inherited,true,proxy,proxy,true,true",
+    },
+    {
+      name: "the old Stream class that util.inherits extends, as jws does",
+      imports: `import Stream from "node:stream";
+import util from "node:util";`,
+      cases: `function DataStream(source) {
+  this.buffer = Buffer.alloc(0);
+  this.writable = true;
+  Stream.call(this);
+  source.pipe(this);
+}
+util.inherits(DataStream, Stream);
+DataStream.prototype.write = function (data) {
+  this.buffer = Buffer.concat([this.buffer, Buffer.from(data)]);
+  this.emit("data", data);
+};
+DataStream.prototype.end = function () {
+  this.emit("end");
+};
+const source = new Stream.PassThrough();
+const stream = new DataStream(source);
+stream.on("data", (data) => log.push(String(data)));
+source.write("ab");
+source.end("cd");
+await new Promise((resolve) => stream.on("end", resolve));
+log.push(String(stream.buffer), stream instanceof Stream);`,
+      expected: "ab,cd,abcd,true",
+    },
+  ];
+  const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(`${program.imports}\nconst log = [];\n${program.cases}`, expected),
+  });
+
+  it.each(PROGRAMS)("runs $name", async (program) => {
+    const result = await checkEntry(getFiles(program), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(PROGRAMS[0], "read,data:a,read,end"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    [
+      "a conversion to a web stream",
+      "Readable.toWeb(Readable.from([1]));",
+      "tla-ts can't run Node's stream conversion to and from a web stream, which it doesn't model yet",
+    ],
+    [
+      "an error's stack that Error.prepareStackTrace makes",
+      `Error.prepareStackTrace = () => "mine";
+const stream = new Readable({ read() {} });
+stream.on("error", () => {});
+stream.destroy(new Error("cut"));`,
+      "tla-ts can't run a program's Error.prepareStackTrace",
+    ],
+  ])("stops at %s", async (_name, code, message) => {
+    const result = await checkModules({
+      "main.js": `import { Readable } from "node:stream";\n${code}\nawait new Promise(setImmediate);`,
+    });
+    expect(result.message).toContain(message);
+  });
+
+  it("leaves stream out of a program that imports it and doesn't use it", async () => {
+    const result = await checkModules(
+      {
+        "main.js":
+          'import { Readable } from "node:stream";\nexport const isUnused = () => Readable;',
+      },
+      true,
+      true,
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.code).toContain("ProgramCallBuiltin");
+    expect(result.code).not.toMatch(/StreamStack|TickRunJobs/);
+  });
+});
+
 describe("runs Node's util module on a port of its C++ bindings", () => {
   const checkCases = (cases: string, count: number) =>
     checkImportCases('import util from "node:util";', cases, count);
