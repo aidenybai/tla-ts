@@ -6462,12 +6462,6 @@ const hasUnsizedOperation = (value: Value): boolean => {
     case "MixedSet":
       return !isNormalizedSet(value);
     case "SetOperation":
-      return (
-        !isKeptLikeTlc(value) &&
-        (value.operator !== "\\cup" ||
-          hasUnsizedOperation(value.left) ||
-          hasUnsizedOperation(value.right))
-      );
     case "Union":
       return !isKeptLikeTlc(value);
     case "FunctionSet":
