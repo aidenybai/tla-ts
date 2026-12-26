@@ -1336,6 +1336,7 @@ describe("run a program on the files that a host passes, as Node runs it on them
     const getBudgeted = (source: string) =>
       getBrowserOutcome(source, "loop.ts", true, true, undefined, false, {
         maxHeapObjects: 20_000,
+        heldExports: [],
       });
 
     it.each(LOOPS)("stops an endless loop in %s", async (_name, call) => {
