@@ -9020,6 +9020,8 @@ const growBytes = (bytes: Bytes) => {
 const FINGERPRINT_PAGE_SIZE = 1 << 18;
 const FINGERPRINT_RUNS = 256;
 const TABLE_LOAD = 7 / 8;
+const SMALL_TABLE_LOAD = 1 / 2;
+const SMALL_TABLE_SLOTS = 1 << 22;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
 const EMPTY_PAGE = new Uint8Array(0);
 
@@ -11303,7 +11305,8 @@ const getCodeInputs = (
   };
 };
 
-const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
+const getTableCapacity = (mask: number) =>
+  (mask + 1) * (mask < SMALL_TABLE_SLOTS ? SMALL_TABLE_LOAD : TABLE_LOAD);
 
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
