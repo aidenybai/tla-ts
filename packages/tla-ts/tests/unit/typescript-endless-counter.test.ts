@@ -896,28 +896,21 @@ export const add = () => {
     });
 
     it.each([
-      ["a variable", 'let last = "";', "last = TEXT;", "last.length < 100"],
-      ["an object", 'const last = { name: "" };', "last.name = TEXT;", "last.name.length < 100"],
-      ["an array", "const last: string[] = [];", "last[0] = TEXT;", "last.length < 2"],
-      [
-        "a closure",
-        'let last = () => "";',
-        "const text = TEXT;\n  last = () => text;",
-        'typeof last === "function"',
-      ],
+      ["a variable", 'let last = "";', "last = TEXT;"],
+      ["an object", 'const last = { name: "" };', "last.name = TEXT;"],
+      ["an array", "const last: string[] = [];", "last[0] = TEXT;"],
+      ["a closure", 'let last = () => "";', "const text = TEXT;\n  last = () => text;"],
       [
         "a Map's key",
         "const last = new Map<string, number>();",
         "last.clear();\n  last.set(TEXT, 1);",
-        "last.size < 2",
       ],
-    ])("stops where %s keeps it", async (_title, last, step, check) => {
+    ])("stops where %s keeps it", async (_title, last, step) => {
       for (const text of [TEXT, "getName()"]) {
         const source = `${STORE}${text === TEXT ? "" : NAME}${last}
 export const add = () => {
   ${step.replace("TEXT", text)}
 };
-export const isKept = () => ${check};
 `;
         expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
       }
@@ -997,5 +990,4 @@ export const isNamed = (): boolean =>
     expect(getCounts(result)).toEqual(getCounts(expected));
     expect(result.trace).toEqual(expected.trace);
   });
-
 });

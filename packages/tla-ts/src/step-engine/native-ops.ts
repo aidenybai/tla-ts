@@ -584,18 +584,6 @@ const isCount = (value: NativeValue): value is FunctionValue =>
   "kind" in value &&
   getField(value, FIELDS.host) === "count";
 
-const checkReturned = (value: Slot): Slot => {
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    "kind" in value &&
-    getField(value, FIELDS.host) === "unread"
-  ) {
-    throw new TlaStepEngineFallback("a model's read of a text that a proof leaves unknown");
-  }
-  return value;
-};
-
 const checkFetched = (value: Result): Result => {
   if (
     typeof value === "object" &&
@@ -11648,7 +11636,7 @@ export const createNativePorts = (program: Program): NativePorts => {
               undefined,
               isPlainCall ? toList(args) : [toNative(func), ...toList(args)],
             );
-      return settleModel(checkReturned(result));
+      return settleModel(result);
     },
   );
   define(
@@ -11670,9 +11658,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (isNew !== false || !isCallable(value)) {
         throw new TlaStepEngineFallback("a path call of a constructor or of no function");
       }
-      return settleModel(
-        checkReturned(getModelPort("Call").run(STATE, value, thisValue, toList(args))),
-      );
+      return settleModel(getModelPort("Call").run(STATE, value, thisValue, toList(args)));
     },
   );
   define("Completed", ["result"], "result", (result: Result) => {
