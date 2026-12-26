@@ -1,5 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
+import { createClockCover } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -1324,6 +1325,19 @@ const searchStates = (
   const depths: number[] = [];
   let hasExcludedState = false;
   const seenStates = createStateTable(fingerprintStates);
+  // Deviation from TLC: TLC keeps a state whose times a stored state allows too, so the states of a throttle never end.
+  const clockCover =
+    options.natives !== undefined &&
+    options.isContinued !== true &&
+    config.properties.length === 0 &&
+    config.actionConstraints.length === 0 &&
+    !config.checkDeadlock &&
+    !search.isSymmetric &&
+    !search.isViewed &&
+    stateWriter === undefined &&
+    coverage === undefined
+      ? createClockCover(states)
+      : undefined;
   const exploredStates: Value[][] = [];
   const exploredFingerprintStates: Value[][] = [];
   let exploredTable: StateTable | undefined;
@@ -1613,6 +1627,7 @@ const searchStates = (
   ) => {
     const depth = parent === -1 ? 1 : depths[parent] + 1;
     kept.count += state.length + 1;
+    clockCover?.add(state, states.length);
     states.push(state);
     fingerprintStates.push(
       fingerprintState === state ? state : canonicalizeState(fingerprintState),
@@ -1881,7 +1896,10 @@ const searchStates = (
       hash,
       isInModel,
       existing,
-      isSeen: existing !== -1 || (isInModel && isExplored(hash, fingerprintState)),
+      isSeen:
+        existing !== -1 ||
+        (isInModel &&
+          (isExplored(hash, fingerprintState) || clockCover?.isCovered(successor.state) === true)),
     };
   };
   // Deviation from TLC: under -continue, TLC reports failing to rebuild the violating step as a failure of the invariant.
