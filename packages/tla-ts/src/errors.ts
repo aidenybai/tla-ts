@@ -3,6 +3,7 @@ import type { SourceRange } from "./ast";
 import type { Locus } from "./obligations/expression";
 import { EXIT_STATUS, getExitCode, setExitCode } from "./exit-codes";
 import type { PcalNode } from "./pcal/ast";
+import { isError, isErrorNamed } from "./realm-checks";
 import type { Value } from "./values";
 
 const getUnexpectedThrowable = (throwableClass: string) =>
@@ -25,13 +26,13 @@ const ENGINE_OVERFLOW = "Maximum call stack size exceeded";
 
 // V8 words a stack overflow without the period that Bun's JavaScriptCore ends it with, and fails with a SyntaxError where it compiles a regular expression.
 export const isStackOverflow = (error: unknown) =>
-  (error instanceof RangeError &&
+  (isErrorNamed(error, "RangeError") &&
     (error.message === ENGINE_OVERFLOW || error.message === `${ENGINE_OVERFLOW}.`)) ||
-  (error instanceof SyntaxError &&
+  (isErrorNamed(error, "SyntaxError") &&
     (error.message.endsWith(": Stack overflow") || error.message.endsWith(`: ${ENGINE_OVERFLOW}`)));
 
 export const getErrorCode = (error: unknown) =>
-  error instanceof Error && "code" in error ? String(error.code) : undefined;
+  isError(error) && "code" in error ? String(error.code) : undefined;
 
 export class TlaError extends Error {
   constructor(message: string, cause?: unknown) {

@@ -69,6 +69,7 @@ import { resolveSynonym } from "./tlc/jar-data";
 import { isEvalException, MESSAGE_CODE } from "./tlc/messages";
 import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } from "./levels";
 import { drawRandomSubset, getRandomSetOfSubsets } from "./randomization";
+import { isError } from "./realm-checks";
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
@@ -3536,8 +3537,8 @@ const traceEvaluator =
       }
       return value;
     } catch (error) {
-      const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
-      if (error instanceof Error) callStack.failures.set(error, expression);
+      const failed = isError(error) ? callStack.failures.get(error) : undefined;
+      if (isError(error)) callStack.failures.set(error, expression);
       const receiver =
         error instanceof TlaWarningAsError
           ? undefined

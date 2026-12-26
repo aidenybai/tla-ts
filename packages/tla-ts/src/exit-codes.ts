@@ -1,4 +1,5 @@
 import type { LivenessChecker, LivenessChecks } from "./liveness-checker";
+import { isError } from "./realm-checks";
 
 export const EXIT_STATUS = {
   success: 0,
@@ -70,7 +71,7 @@ export const getMessageExitStatus = (code: number) =>
 const exitCodes = new WeakMap<Error, number>();
 
 export const setExitCode = <Thrown>(error: Thrown, code: number) => {
-  if (error instanceof Error && !exitCodes.has(error)) exitCodes.set(error, code);
+  if (isError(error) && !exitCodes.has(error)) exitCodes.set(error, code);
   return error;
 };
 
