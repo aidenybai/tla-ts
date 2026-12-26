@@ -32,6 +32,7 @@ import {
   SANY_OPERATOR_SYNONYMS,
   TLC_STARTUP_STRINGS,
 } from "./jar-data";
+import type { PushingLoop } from "../evaluate";
 import type { Value, ValueOrder } from "../values";
 import type { LetOwners, PreparedFacts } from "../dependencies";
 
@@ -116,6 +117,8 @@ export interface PreparedModule {
     shipped: ShippedLayout;
     cacheKey?: string;
   };
+  /** @internal The loops that only add to an array, by the id that ProgramCode gives each. */
+  pushingLoops?: ReadonlyMap<number, PushingLoop>;
   /** @internal The main thread's plain check of ProgramCode, which a check's worker replays. */
   plain?: PlainRecord;
 }
