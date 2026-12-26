@@ -8566,7 +8566,8 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       drawn++;
       return copy && copies ? getCopiedValue(copy, copies, key) : value.apply(key);
     };
-    const range: Value[] = [];
+    // eslint-disable-next-line unicorn/no-new-array
+    const range = new Array<Value>(domain.length);
     try {
       if (domains) {
         forEachParameterKey(domains, (key) => {
@@ -8574,7 +8575,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
           range.push(applyAt(key));
         });
       } else {
-        for (let index = 0; index < domain.length; index++) range.push(applyAt(domain[index]));
+        for (let index = 0; index < domain.length; index++) range[index] = applyAt(domain[index]);
       }
     } catch (error) {
       // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
