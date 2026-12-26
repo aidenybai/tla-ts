@@ -331,6 +331,11 @@ export const setSame = () => { token = Buffer.from("a"); };
 export const setOther = () => { token = Buffer.from("b"); };
 export const setLong = () => { token = Buffer.concat([Buffer.from("ab"), Buffer.from([99])]); };
 `;
+    const DECODED = `let token = Buffer.from("");
+export const setText = () => { token = Buffer.from("hi"); };
+export const setGap = (gap: "\\n" | "\\n\\n" | "!") => { token = Buffer.from("aG" + gap + "k=", "base64"); };
+export const setHex = () => { token = Buffer.from("6869zz", "hex"); };
+`;
     const SHARED = `const whole = Buffer.from([0, 0, 0]);
 const part = whole.subarray(1);
 export const setFirst = () => { whole[1] = 1 - whole[1]!; };
@@ -359,6 +364,14 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
         "token.length < 4",
       ],
       [
+        "makes one from base64 and hex with characters that Node skips",
+        DECODED,
+        ["setText()", ...["\\n", "\\n\\n", "!"].map((gap) => `setGap("${gap}")`), "setHex()"],
+        "token",
+        2,
+        "token.length < 3",
+      ],
+      [
         "writes to one through a view of it",
         SHARED,
         ["setFirst()", "setSecond()"],
@@ -376,6 +389,7 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
       ["a wrong comparison", COMPARED, "isSame"],
       ["a wrong length", STORED, "token.length < 3"],
       ["a wrong byte", SHARED, "whole[1] === part[1]"],
+      ["a wrong decoded text", DECODED, 'token.length === 0 || token.toString() === "ho"'],
     ])("rejects %s", async (_title, source, invariant) => {
       const result = await checkModel(`${source}export const holds = () => ${invariant};\n`);
       expect(result.status).toBe("invariant-violation");
@@ -3872,6 +3886,98 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       const read = 'util.format("%d", count) === String(count)';
       expectCounts(await innerCheck("<=", "compared", read)).toEqual(["deadlock", 3, 3]);
       expectCounts(await innerCheck("<", undefined, read)).toEqual(["invariant-violation", 3, 3]);
+    });
+  });
+
+  describe("keeps a StringDecoder in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-decoder-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (decode: string, mode?: "compared") => {
+      const source = `import { StringDecoder } from "node:string_decoder";
+const input = Buffer.from("é€");
+const decoder = new StringDecoder("utf8");
+let read = 0;
+let text = "";
+const receive = (count: number) => {
+  if (read + count > input.length) return;
+  const chunk = input.subarray(read, read + count);
+  text += ${decode};
+  read += count;
+};
+export const receiveOne = () => receive(1);
+export const receiveTwo = () => receive(2);
+export const isWhole = () => "é€".startsWith(text);
+`;
+      const path = join(directory, `${mode ?? "spec"}-${decode.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("keeps decoders apart by the leftover bytes that lastChar shows, as Node does", async () => {
+      expectCounts(await innerCheck("decoder.write(chunk)")).toEqual(["deadlock", 8, 14]);
+    });
+
+    it("finds a character that chunks split without a decoder", async () => {
+      expect((await innerCheck("chunk.toString()")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("decoder.write(chunk)", "compared")).toEqual([
+        "deadlock",
+        8,
+        14,
+      ]);
+    });
+  });
+
+  describe("keeps a Writable in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-stream-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (finished: string, mode?: "compared") => {
+      const source = `import { Writable } from "node:stream";
+const LIMIT = 2;
+let written = 0;
+let isFinished = false;
+const pending: (() => void)[] = [];
+const sink = new Writable({
+  highWaterMark: LIMIT,
+  write(chunk: Buffer, _encoding, done) {
+    pending.push(() => {
+      written += chunk.length;
+      done();
+    });
+  },
+});
+sink.on("finish", () => {
+  isFinished = true;
+});
+export const write = () => {
+  if (!sink.writableEnded && written + sink.writableLength < LIMIT) sink.write("x");
+};
+export const flush = () => {
+  pending.shift()?.();
+};
+export const end = () => {
+  if (!sink.writableEnded) sink.end();
+};
+export const isFinishedLast = () => !isFinished || ${finished};
+`;
+      const path = join(directory, `${mode ?? "spec"}-${finished.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+    const isDrained = "(pending.length === 0 && sink.writableLength === 0)";
+
+    it("finds the 15 states that Node's own Writable reaches", async () => {
+      expectCounts(await innerCheck(isDrained)).toEqual(["success", 15, 26]);
+    });
+
+    it("finds a finish that a wrong invariant rules out", async () => {
+      expect((await innerCheck("written < LIMIT")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck(isDrained, "compared")).toEqual(["success", 15, 26]);
     });
   });
 
@@ -7376,6 +7482,70 @@ export const small = () => count < 2;
         `${table}\nlet turn = 0;\nexport const run = () => { ${step} turn = (turn + 1) % 2; };\nexport const holds = () => turn < 2;`,
       );
       expect(result.code).not.toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+    });
+  });
+
+  describe("a time that the clock gives, which only the full engine can keep", () => {
+    const getClockModel = (step: string) => `
+      let turn = 0;
+      let last = 0;
+      const next = () => { turn = (turn + 1) % 3; };
+      export const run = () => { ${step} };
+      export const holds = () => turn < 3;`;
+
+    it.each([
+      ["a declaration", "const now = Date.now(); next(); if (now < 0) last = 1;", 6],
+      ["a new Date", "const now = new Date(); next(); if (now.getTime() < 0) last = 1;", 6],
+      ["performance.now", "next(); if (performance.now() < 0) last = 1;", 4],
+      ["a call's argument", "const keep = (_time: number) => next(); keep(Date.now());", 3],
+      ["a loop's list", "for (const time of [Date.now()]) next();", 3],
+      ["a try block", "try { Date.now(); } finally { next(); }", 3],
+      ["a returned value", "next(); return void Date.now();", 3],
+    ])(
+      "starts on the full engine where each step reads it in %s",
+      async (_name, step, distinct) => {
+        const result = await checkModel(getClockModel(step));
+        expect(result.code).not.toContain("LowerModel(s) ==");
+        expect(result.status).toBe("success");
+        expect(result.distinct).toBe(distinct);
+      },
+    );
+
+    it("starts on the full engine where a class's method reads it in each step", async () => {
+      const result = await checkModel(`
+        export class Turns {
+          turn = 0;
+          next() { Date.now(); this.turn = (this.turn + 1) % 3; }
+          isBounded() { return this.turn < 3; }
+        }`);
+      expect(result.code).not.toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+      expect(result.distinct).toBe(3);
+    });
+
+    it.each([
+      ["a branch", "next(); if (turn > 5) last = Date.now();"],
+      ["the right side of &&", "next(); turn > 5 && Date.now();"],
+      ["one side of a conditional", "next(); turn > 5 ? Date.now() : 0;"],
+      ["a statement after a return", "next(); if (turn < 5) return; last = Date.now();"],
+      [
+        "a function that no step calls",
+        "const read = () => Date.now(); next(); if (turn > 5) read();",
+      ],
+      ["a loop that never runs", "next(); while (turn > 5) last = Date.now();"],
+    ])("stays on the fast engine where a step reads it only in %s", async (_name, step) => {
+      const result = await checkModel(getClockModel(step));
+      expect(result.code).toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+      expect(result.distinct).toBe(3);
+    });
+
+    it("stays on the fast engine where a date is made from numbers", async () => {
+      const result = await checkModel(
+        getClockModel("next(); last = new Date(2020, 1, 1).getMonth();"),
+      );
+      expect(result.code).toContain("LowerModel(s) ==");
       expect(result.status).toBe("success");
     });
   });

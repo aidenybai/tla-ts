@@ -1005,6 +1005,35 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    describe("checks on a Node without Intl.DurationFormat, such as Node 22", () => {
+      const run = (expression: string, expected: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "main.mjs"),
+          `const text = String(${expression});\nif (text !== ${JSON.stringify(expected)}) throw new Error(text);\n`,
+        );
+        return spawnSync(
+          process.execPath,
+          ["--import", "data:text/javascript,delete%20Intl.DurationFormat", DIST_CLI, "main.mjs"],
+          { cwd: directory, encoding: "utf8" },
+        );
+      };
+
+      it.each([
+        ['Buffer.from("a").length', "1"],
+        ['Intl.NumberFormat("de").format(1.5)', "1,5"],
+        ['"i".toLocaleUpperCase("tr")', "İ"],
+        ['typeof Intl === "object" || new Intl.DurationFormat("en")', "true"],
+      ])("runs %s", (expression, expected) => {
+        const result = run(expression, expected);
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        expect(run('Intl.NumberFormat("de").format(1.5)', "1.5").status).toBe(1);
+      });
+    });
+
     describe("extends a class of node:stream as inferno-server does", () => {
       const getStream = (check: string) =>
         `import stream, { Readable, Stream } from "stream";\nimport { pipeline } from "node:stream/promises";\nclass RenderQueueStream extends Readable {\n  constructor() {\n    super();\n    this.collector = [Infinity];\n  }\n  _read() {}\n}\nconst facts = [typeof Readable, Object.getPrototypeOf(RenderQueueStream) === Readable, Object.getPrototypeOf(RenderQueueStream.prototype) === Readable.prototype, Stream === stream, stream.promises.pipeline === pipeline, typeof RenderQueueStream.prototype._read].join();\n${check}\n`;
@@ -1024,6 +1053,18 @@ describe("the CLI with TypeScript files", () => {
         expect(result.status).toBe(1);
       });
 
+      it("agrees with Node where a program makes one and reads its methods", () => {
+        const getMade = (check: string) =>
+          `import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nconst stream = new RenderStream();\nconst facts = [stream instanceof Readable, stream.readable, stream.push === RenderStream.prototype.push, typeof RenderStream.prototype.push].join();\n${check}\n`;
+        const directory = writeFacts("stream.mjs", getMade, false);
+        expect(runNode(directory, "stream.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["stream.mjs"]))).toEqual([0, ""]);
+        const wrong = writeFacts("stream.mjs", getMade, true);
+        const result = runCli(wrong, ["stream.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(wrong, "stream.mjs")));
+        expect(result.status).toBe(1);
+      });
+
       it("agrees with Node where a CommonJS module requires it", () => {
         const directory = writeFacts("stream.cjs", getRequired, false);
         expect(runNode(directory, "stream.cjs").status).toBe(0);
@@ -1036,14 +1077,6 @@ describe("the CLI with TypeScript files", () => {
     });
 
     it.each([
-      [
-        'import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nnew RenderStream();\n',
-        "tla-ts can't run Node's stream.Readable, which it doesn't model yet",
-      ],
-      [
-        'import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nRenderStream.prototype.push;\n',
-        "tla-ts can't run Node's stream.Readable, which it doesn't model yet",
-      ],
       [
         'import { getHeapStatistics } from "node:v8";\ngetHeapStatistics();\n',
         "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",

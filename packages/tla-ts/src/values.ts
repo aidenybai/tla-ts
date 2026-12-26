@@ -5325,18 +5325,20 @@ const isNormalizedLikeTlc = (value: Value): boolean => {
   }
 };
 
-const findLazyPart = (value: Value, isAnyLazy: boolean) => {
+const findSortedPart = (value: Value, isAnyLazy: boolean, isUnsortedFound: boolean) => {
   if (typeof value !== "object" || value.kind === "ModelValue") return false;
   const pending: Value[] = [value];
   for (let inner = pending.pop(); inner !== undefined; inner = pending.pop()) {
     if (typeof inner !== "object") continue;
     switch (inner.kind) {
       case "Set":
+        if (isUnsortedFound && inner.elements.length > 1 && !isNormalizedSet(inner)) return true;
         for (let index = 0; index < inner.elements.length; index++) {
           pending.push(inner.elements[index]);
         }
         break;
       case "Function":
+        if (isUnsortedFound && inner.writtenKeys !== undefined) return true;
         for (let index = 0; index < inner.domain.length; index++) {
           pending.push(inner.domain[index], inner.range[index]);
         }
@@ -5354,44 +5356,42 @@ const findLazyPart = (value: Value, isAnyLazy: boolean) => {
   return false;
 };
 
-export const hasLazyPart = (value: Value) => findLazyPart(value, false);
+export const hasLazyPart = (value: Value) => findSortedPart(value, false, false);
 
-const hasLazyValue = (values: Value[]) => {
+const hasSortedPart = (values: Value[], isConverted: boolean) => {
   for (let index = 0; index < values.length; index++) {
-    if (findLazyPart(values[index], true)) return true;
+    if (findSortedPart(values[index], true, isConverted)) return true;
   }
   return false;
 };
 
-const hasLazyComponent = (sets: Value[], isConverted: boolean) => {
+const showsComponentSort = (sets: Value[], isConverted: boolean) => {
   for (let index = 0; index < sets.length; index++) {
-    if (hasLazyElements(sets[index], isConverted)) return true;
+    if (showsSort(sets[index], isConverted)) return true;
   }
   return false;
 };
 
-const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
+const showsSort = (value: Value, isConverted: boolean): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Set":
-      return hasLazyValue(value.elements);
+      return hasSortedPart(value.elements, isConverted);
     case "MixedSet":
       return true;
     case "FilteredSet":
     case "Subset":
     case "KSubset":
     case "Union":
-      return hasLazyElements(value.base, isConverted);
+      return showsSort(value.base, isConverted);
     case "SetOperation":
-      return hasLazyElements(value.left, isConverted) || hasLazyElements(value.right, isConverted);
+      return showsSort(value.left, isConverted) || showsSort(value.right, isConverted);
     case "FunctionSet":
-      return (
-        hasLazyElements(value.domain, isConverted) || hasLazyElements(value.range, isConverted)
-      );
+      return showsSort(value.domain, isConverted) || showsSort(value.range, isConverted);
     case "RecordSet":
-      return hasLazyComponent(value.sets, isConverted);
+      return showsComponentSort(value.sets, isConverted);
     case "ProductSet":
-      return hasLazyComponent(value.factors, isConverted);
+      return showsComponentSort(value.factors, isConverted);
     case "Operator":
       // TLC's toSetEnum reads OpLambdaValue#isNormalized, which throws, where its elements() doesn't.
       return isConverted;
@@ -5400,9 +5400,9 @@ const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
   }
 };
 
-// TLC sorts the sets it enumerates unless their parts were normalized, and a typed model value makes that sort throw.
+// TLC sorts the sets it enumerates unless their parts were normalized, which sorts the records inside in place, and a typed model value makes that sort throw.
 const isSortedLikeTlc = (value: Value, isConverted: boolean) =>
-  !(isTypedModelValueCreated || hasLazyElements(value, isConverted)) || isNormalizedLikeTlc(value);
+  !(isTypedModelValueCreated || showsSort(value, isConverted)) || isNormalizedLikeTlc(value);
 
 // TLC's toSetEnum reads whether the sets it combines are normalized before it enumerates them.
 const isConvertedSortedLikeTlc = (value: Value) => {
@@ -5558,9 +5558,10 @@ const enumerateSet = (
   if (typeof value !== "object") throw createAttemptError(describeNonSet, value);
   const product = getPredicatedProduct(value);
   if (product) {
+    // TLC's toSetEnum asks whether the parts are normalized before it draws from them, which sorts a set literal.
+    const isApart = isStreamedApart(product);
     const elements = getPulledElements(getProductStream(product, opened), isBounded);
-    // TLC's toSetEnum collects the stream, which S \cup T and UNION S leave unsorted, and normalizes it.
-    return isStreamedApart(product) ? sortLikeTlc(elements) : elements;
+    return isApart ? sortLikeTlc(elements) : elements;
   }
   switch (value.kind) {
     case "Set":
@@ -6455,26 +6456,14 @@ export const getValueNode = (charges: ChargeTable, value: Value) => {
 };
 
 const hasUnsizedOperation = (value: Value): boolean => {
+  if (!isTlcEnumerable(value)) return true;
   if (typeof value !== "object") return false;
   switch (value.kind) {
+    case "MixedSet":
+      return !isNormalizedSet(value);
     case "SetOperation":
-      return (
-        !isKeptLikeTlc(value) &&
-        (value.operator !== "\\cup" ||
-          hasUnsizedOperation(value.left) ||
-          hasUnsizedOperation(value.right))
-      );
     case "Union":
-      return (
-        !isKeptLikeTlc(value) &&
-        (isEnumeratedSet(value.base)
-          ? value.base.elements.some((set) => !isTlcEnumerable(set) || hasUnsizedOperation(set))
-          : typeof value.base === "object" &&
-            (value.base.kind === "SetOperation" ||
-              value.base.kind === "Interval" ||
-              isCartesianProduct(value.base) ||
-              hasUnsizedOperation(value.base)))
-      );
+      return !isKeptLikeTlc(value);
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet":
@@ -7030,6 +7019,7 @@ export const drainChargedSet = (
           ? getChargedProduct(charges, value)
           : undefined;
   if (drained === undefined) return undefined;
+  const isApart = isCartesianProduct(drained) && isStreamedApart(drained);
   const sets = setTrace.sets;
   sets?.push(value);
   const stream = openChargedPart(charges, drained);
@@ -7037,14 +7027,12 @@ export const drainChargedSet = (
   const elements = drainChargedStream(charges, stream);
   if (node !== undefined) charges.secondary[node] += elements.length;
   if (isCached) normalizeElements(elements);
-  const sorted =
-    isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
   const set =
     drained.kind === "SetOperation" || drained.kind === "Union"
       ? createSortedSet(toFiniteSet(createEnumeratedSet(elements)).elements)
-      : drained.kind === "RecordSet"
-        ? createSet(sorted)
-        : createSortedSet(sorted);
+      : drained.kind === "RecordSet" && !isApart
+        ? createSet(elements)
+        : createConvertedSet(elements, !isApart);
   if (isKept) drained.enumerated = set;
   return set.elements;
 };
@@ -7053,8 +7041,9 @@ export const drainChargedSet = (
 const drainObservedDomain = (charges: ChargeTable, domain: Value) => {
   const product = getChargedProduct(charges, domain);
   if (product === undefined) return undefined;
+  const isApart = isStreamedApart(product);
   const elements = drainChargedStream(charges, openChargedPart(charges, product));
-  return isStreamedApart(product) ? sortLikeTlc(elements) : elements;
+  return isApart ? sortLikeTlc(elements) : elements;
 };
 
 const getProductStream = (value: CartesianProduct, opened: OpenedStream | undefined) =>
@@ -7313,7 +7302,8 @@ const isProductStreamedApart = (value: CartesianProduct): boolean =>
 const isStreamedApart = (value: Value): boolean => {
   if (typeof value !== "object" || isCachedSet(value)) return false;
   if (value.kind === "Union") return true;
-  if (value.kind === "FilteredSet") return isStreamedApart(value.base);
+  if (value.kind === "MixedSet") return !isNormalizedSet(value);
+  if (value.kind === "FilteredSet" || isPowerSet(value)) return isStreamedApart(value.base);
   if (value.kind === "SetOperation") {
     return (
       value.operator === "\\cup" || isStreamedApart(value.left) || isStreamedApart(value.right)
