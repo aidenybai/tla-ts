@@ -5,7 +5,6 @@ export const STRING_DECODER_BINDING_PRIMORDIALS = [
   "ObjectGetPrototypeOf",
 ];
 
-// src/string_decoder.cc, whose encodings the enum of src/node.h numbers.
 export const STRING_DECODER_BINDING = `const encodings = ["ascii", "utf8", "base64", "utf16le", "latin1", "hex", "buffer", "base64url"];
 const kIncompleteCharactersStart = 0;
 const kIncompleteCharactersEnd = 4;
