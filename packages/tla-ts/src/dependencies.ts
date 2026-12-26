@@ -28,6 +28,7 @@ import {
   type LazyBodies,
   type LazyDefinitionList,
   type LazyStoredCode,
+  type StoredCodeView,
 } from "./lazy-body";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getBoundNames } from "./resolve";
@@ -891,6 +892,15 @@ export const isWideDefinition = (
   isWideExpression(definition.body, checked, resolveName) ||
   (definition.kind === "Function" &&
     definition.bounds.some((bound) => isWideExpression(bound.set, checked, resolveName)));
+
+export const isNarrowCode = (code: StoredCodeView) => {
+  for (let node = 0; node < code.size; node++) {
+    const kind = code.kinds[node];
+    if (kind === CODE_KINDS.String && isWideString(code.texts[code.names[node]])) return false;
+    if (kind === CODE_KINDS.Apply && isDeserializer(code.texts[code.names[node]])) return false;
+  }
+  return true;
+};
 
 const OVERRIDDEN_EDGE = 1;
 const LEVEL_EDGE = 2;

@@ -41,6 +41,7 @@ interface InfixOperator extends Precedence {
 }
 
 interface TlapmOperator extends Precedence {
+  name: string;
   start: number;
   end: number;
   fixity: "Prefix" | "Infix" | "Postfix";
@@ -1762,14 +1763,14 @@ export const parse = (
     precedence: Precedence | InfixOperator,
     apply: TlapmOperator["apply"],
   ): TlapmOperator => ({
+    name: fixity === "Prefix" && tokens[start].text === "-" ? "-." : tokens[start].text,
     low: precedence.low,
     high: precedence.high,
     start,
     end: cursor - 1,
     fixity,
     isLeft:
-      "isAssociative" in precedence &&
-      (precedence.isAssociative || precedence.text === "%" || precedence.text === "\\X"),
+      "isAssociative" in precedence && (precedence.isAssociative || precedence.text === "\\X"),
     apply,
   });
 
@@ -1969,18 +1970,24 @@ export const parse = (
             continue;
           }
           while (isBelow(item, getPreviousOperator(stack))) reduceTlapmItems(stack);
+          const previous = getPreviousOperator(stack);
+          const isLeftChain =
+            previous?.fixity === "Infix" &&
+            item.fixity === "Infix" &&
+            item.isLeft &&
+            previous.name === item.name;
+          // Deviation from tlapm: b91fb6c groups `x % 2 + 1` without an error, which 96391e1 fixed.
+          if (isLeftChain) reduceTlapmItems(stack);
+          else if (previous !== undefined && !isBelow(previous, item)) {
+            throw createError(
+              `ambiguous expression: operators ${previous.name} and ${item.name} have conflicting precedence; use parentheses`,
+            );
+          }
           const operand = stack[stack.length - 1];
           if (item.fixity === "Postfix" && isTlapmOperand(operand)) {
             stack.splice(-1, 1, applyTlapmOperator(item, [operand]));
             continue;
           }
-          const previous = getPreviousOperator(stack);
-          const isLeftChain =
-            previous?.fixity === "Infix" &&
-            previous.isLeft &&
-            item.isLeft &&
-            !isBelow(previous, item);
-          if (isLeftChain) reduceTlapmItems(stack);
           stack.push(item);
         }
         while (stack.length > 1) reduceTlapmItems(stack);

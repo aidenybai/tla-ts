@@ -39,6 +39,7 @@ import {
   formatRange,
   formatSanyWarnings,
   TlaEvaluationError,
+  TlaEndlessLoopError,
   TlaHeapBudgetError,
   TlaSyntaxError,
   TlaTypeScriptError,
@@ -55,6 +56,7 @@ import {
   type Builtin,
   type Context,
   type Environment,
+  type PreparedValues,
   type SymbolicEvaluation,
   type Scope,
   type StartupDefinition,
@@ -178,7 +180,7 @@ import {
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
 import { createTlcOrder, type PreparedModule, type TlcOrder } from "./tlc/order";
-import { isTlcInteger, type Value } from "./values";
+import { createValueSorter, isValueOrderKept, isTlcInteger, type Value } from "./values";
 import type { TlcVersion } from "./tlc/version";
 
 interface EnvironmentOptions {
@@ -1546,7 +1548,7 @@ export const createEnvironment = (
     return undefined;
   };
   const preparedTextModules: PreparedModule[] = [];
-  const preparedValues: ReadonlyMap<Definition, Value>[] = [];
+  const preparedTables: PreparedModule[] = [];
   const preparedFactPacks: PackedPreparedFacts[] = [];
   const preparedFactEntries = new Map<Definition, number>();
   const preparedFacts: PreparedFactsTable = {
@@ -1651,7 +1653,9 @@ export const createEnvironment = (
       try {
         return evaluateAtStartup(runStartup, name);
       } catch (error) {
-        if (error instanceof TlaHeapBudgetError) error.exportIndex ??= index;
+        if (error instanceof TlaHeapBudgetError || error instanceof TlaEndlessLoopError) {
+          error.exportIndex ??= index;
+        }
         throw error;
       } finally {
         checked = outer;
@@ -3616,7 +3620,7 @@ export const createEnvironment = (
     const accepted = isAccepted ? order.getPreparedModule(parsed.name) : undefined;
     const acceptedLevels = accepted?.levels ?? plainLevels;
     if (accepted) preparedTextModules.push(accepted);
-    if (accepted?.values) preparedValues.push(accepted.values);
+    if (accepted?.values) preparedTables.push(accepted);
     if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
     const acceptedFacts = getPackedPreparedFacts(accepted?.facts);
     if (acceptedFacts !== undefined) {
@@ -4509,12 +4513,11 @@ export const createEnvironment = (
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
+    pushingLoops: order.getPreparedModule("ProgramCode")?.pushingLoops,
     // eslint-disable-next-line unicorn/no-new-array
     startupValues: new Array<Value | undefined>(facts.ids.size).fill(undefined),
     // eslint-disable-next-line unicorn/no-new-array
-    preparedStartup: new Array<ReadonlyMap<Definition, Value> | undefined>(facts.ids.size).fill(
-      undefined,
-    ),
+    preparedStartup: new Array<PreparedValues | undefined>(facts.ids.size).fill(undefined),
     deferredStartup: new DeferredStartupTable(facts.ids),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
@@ -4560,11 +4563,30 @@ export const createEnvironment = (
   if (exportChecks?.tables instanceof ExportTables) {
     environment.releaseExportInput = exportChecks.tables.createRelease(environment);
   }
-  for (const values of preparedValues) {
+  const getRuntimeConstant = (name: string) => constants.get(`${name}@ESRuntime`);
+  const sortTable = preparedTables.every(
+    (prepared) =>
+      prepared.valueOrder !== undefined &&
+      isValueOrderKept(prepared.valueOrder, getRuntimeConstant),
+  )
+    ? undefined
+    : createValueSorter(getRuntimeConstant);
+  for (const prepared of preparedTables) {
+    const values = prepared.values;
+    if (values === undefined) continue;
+    const table =
+      sortTable === undefined
+        ? values
+        : {
+            get: (definition: Definition) => {
+              const value = values.get(definition);
+              return value === undefined ? undefined : sortTable(value);
+            },
+          };
     for (const definition of values.keys()) {
       const id = facts.ids.get(definition);
       if (id === undefined) continue;
-      environment.preparedStartup[id] = values;
+      environment.preparedStartup[id] = table;
     }
   }
   const getSubstitute = (key: string) => {

@@ -230,6 +230,18 @@ export class TlaHeapBudgetError extends TlaError {
   }
 }
 
+export class TlaEndlessLoopError extends TlaError {
+  exportIndex: number | undefined = undefined;
+  readonly reason: string;
+
+  constructor(place: string) {
+    const reason = `the loop on ${place} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
+    super(`tla-ts can't finish a call: ${reason}`);
+    this.name = "TlaEndlessLoopError";
+    this.reason = reason;
+  }
+}
+
 export class TlaSequenceLimitError extends TlaError {
   constructor(length: number, most: number) {
     super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
@@ -340,6 +352,13 @@ export class TlaStepEngineFallback extends TlaError {
   constructor(message: string) {
     super(message);
     this.name = "TlaStepEngineFallback";
+  }
+}
+
+export class TlaStepEngineSuspensionError extends TlaError {
+  constructor(operator: string) {
+    super(`The step engine would run ${operator}, which can suspend, as if it can't`);
+    this.name = "TlaStepEngineSuspensionError";
   }
 }
 
@@ -556,6 +575,24 @@ export class TlaTypeScriptError extends TlaError {
         : `${sourceFile.fileName}:${position.line + 1}:${position.character + 1} ${message}`,
     );
     this.name = "TlaTypeScriptError";
+  }
+}
+
+export class TlaTakenNameError extends TlaTypeScriptError {
+  taken: string;
+
+  constructor(taken: string, reason: string) {
+    super(`tla-ts can't name ${taken} in TLA+, which ${reason}`);
+    this.name = "TlaTypeScriptError";
+    this.taken = taken;
+  }
+}
+
+export class TlaComparisonError extends TlaTypeScriptError {
+  constructor(message: string, node?: ts.Node) {
+    super(message, node);
+    this.name = "TlaComparisonError";
+    setExitCode(this, EXIT_STATUS.specEvaluationFailure);
   }
 }
 

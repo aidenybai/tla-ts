@@ -3,6 +3,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { hasModifier } from "../context";
 import { foldNames } from "./library";
 import { isReference } from "./locals";
+import { type HeldInstance, isPlainMember, isWritten } from "./lowered-instance";
 
 const SK = ts.SyntaxKind;
 const NF = ts.NodeFlags;
@@ -66,7 +67,7 @@ DataOf(o, k) == o.props[PropBucket(k)][k].value
 \* Whether a value is a symmetric value's string.
 IsSymmetric(v) == v.type = "string" /\ SymmetricOf(v.value) # Empty
 LowerValue(s, v, depth) ==
-  IF IsRandomValue(v) THEN LowerStop("a value made from Math.random")
+  IF IsRandomValue(v) THEN LowerStop(IF StackIn(<<v>>) THEN "an error's stack" ELSE "a value made from Math.random")
   ELSE IF IsClock(v) THEN LowerStop("a time the host's clock gives")
   ELSE IF IsSymmetric(v) THEN [v |-> [type |-> "lsymmetric", value |-> SymmetricOf(v.value)], ids |-> <<>>]
   ELSE IF v.type # "object" THEN [v |-> v, ids |-> <<>>]
@@ -189,9 +190,36 @@ const HEAP_OBJECT_CALLS = new Set([
   "setPrototypeOf",
 ]);
 
+const TESTING_METHODS = new Set(["exec", "test"]);
+
+const MATCHING_METHODS = new Set(["match", "matchAll", "replace", "replaceAll", "search", "split"]);
+
 const HOST_NAMES = new Set(["atob", "btoa", "console", "process", "structuredClone"]);
 
 const ELEMENT_METHODS = new Set(["at", "find", "findLast", "get", "pop", "shift"]);
+
+const LIST_CHANGES = new Set([
+  "copyWithin",
+  "fill",
+  "pop",
+  "push",
+  "reverse",
+  "shift",
+  "sort",
+  "splice",
+  "unshift",
+]);
+
+const TAKING_METHODS = new Set([
+  ...ELEMENT_METHODS,
+  "concat",
+  "filter",
+  "slice",
+  "toReversed",
+  "toSorted",
+  "toSpliced",
+  "with",
+]);
 
 const PASSING_OPERATORS = new Set([
   SK.EqualsToken,
@@ -224,9 +252,163 @@ const getImportedNames = (statement: ts.ImportDeclaration) => {
   ];
 };
 
+const isMatched = (node: ts.Node) =>
+  ts.isPropertyAccessExpression(node.parent)
+    ? node.parent.expression === node &&
+      TESTING_METHODS.has(node.parent.name.text) &&
+      ts.isCallExpression(node.parent.parent) &&
+      node.parent.parent.expression === node.parent
+    : ts.isCallExpression(node.parent) &&
+      node.parent.arguments[0] === node &&
+      ts.isPropertyAccessExpression(node.parent.expression) &&
+      MATCHING_METHODS.has(node.parent.expression.name.text);
+
+const isPattern = (declaration: ts.VariableDeclaration) =>
+  declaration.initializer !== undefined &&
+  ts.isRegularExpressionLiteral(declaration.initializer) &&
+  !/[gy][a-z]*$/.test(declaration.initializer.text);
+
+export const isMatching = (node: ts.Node): boolean =>
+  ts.isRegularExpressionLiteral(node) ||
+  (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly !== true) ||
+  (ts.isPropertyAccessExpression(node) &&
+    ["match", "matchAll", "search"].includes(node.name.text)) ||
+  (forEachChild(node, isMatching) ?? false);
+
+const isAccess = (node: ts.Node) =>
+  ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node);
+
+const isCalled = (node: ts.Node) =>
+  ts.isCallExpression(node.parent) && node.parent.expression === node;
+
+const isChanged = (node: ts.Node): boolean =>
+  isAccess(node.parent)
+    ? node.parent.expression === node &&
+      (isWritten(node.parent) ||
+        (isCalled(node.parent) &&
+          ts.isPropertyAccessExpression(node.parent) &&
+          LIST_CHANGES.has(node.parent.name.text)) ||
+        isChanged(node.parent))
+    : (ts.isParenthesizedExpression(node.parent) ||
+        ts.isAsExpression(node.parent) ||
+        ts.isNonNullExpression(node.parent)) &&
+      isChanged(node.parent);
+
+export const isFreezing = (node: ts.Node): node is ts.CallExpression =>
+  ts.isCallExpression(node) &&
+  ts.isPropertyAccessExpression(node.expression) &&
+  ts.isIdentifier(node.expression.expression) &&
+  node.expression.expression.text === "Object" &&
+  node.expression.name.text === "freeze";
+
+const isChangingThis = (node: ts.Node): boolean =>
+  (node.kind === SK.ThisKeyword && isChanged(node)) ||
+  (forEachChild(node, isChangingThis) ?? false);
+
+const getPlainLiteral = (node: ts.Expression): ts.Expression =>
+  ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
+    ? getPlainLiteral(node.expression)
+    : node;
+
+const getLiteral = (node: ts.Expression): ts.Expression => {
+  const literal = getPlainLiteral(node);
+  return isFreezing(literal) ? getLiteral(literal.arguments[0]) : literal;
+};
+
+export const getChangedObject = (file: ts.SourceFile): HeldInstance | undefined => {
+  const objects = file.statements.flatMap((statement) => {
+    if (
+      !ts.isVariableStatement(statement) ||
+      statement.declarationList.declarations.length !== 1 ||
+      (statement.declarationList.flags & NF.BlockScoped) !== NF.Const
+    ) {
+      return [];
+    }
+    const declaration = statement.declarationList.declarations[0];
+    const name = declaration.name;
+    const object = declaration.initializer && getPlainLiteral(declaration.initializer);
+    if (!ts.isIdentifier(name) || object === undefined || !ts.isObjectLiteralExpression(object)) {
+      return [];
+    }
+    const isHoldingFunction = object.properties.some((property) =>
+      ts.isFunctionLike(
+        ts.isPropertyAssignment(property) ? getPlainLiteral(property.initializer) : property,
+      ),
+    );
+    const isChanging = (node: ts.Node): boolean =>
+      (ts.isIdentifier(node) && node.text === name.text && isReference(node) && isChanged(node)) ||
+      (forEachChild(node, isChanging) ?? false);
+    return isHoldingFunction && (isChangingThis(object) || isChanging(file))
+      ? [{ kind: "object" as const, object, instance: name.text, parameters: [] }]
+      : [];
+  });
+  return objects.length === 1 ? objects[0] : undefined;
+};
+
+const getMembers = (node: ts.Expression, name: string | undefined): ts.Expression[] => {
+  const members = getLiteral(node);
+  return ts.isArrayLiteralExpression(members)
+    ? [...members.elements]
+    : ts.isObjectLiteralExpression(members)
+      ? members.properties.flatMap((property) =>
+          ts.isPropertyAssignment(property) &&
+          (name === undefined ||
+            ts.isComputedPropertyName(property.name) ||
+            property.name.text === name)
+            ? [property.initializer]
+            : [],
+        )
+      : [];
+};
+
+const COPYING_METHODS = new Set([
+  "concat",
+  "filter",
+  "flatMap",
+  "from",
+  "map",
+  "slice",
+  "split",
+  "toReversed",
+  "toSorted",
+  "toSpliced",
+  "with",
+]);
+
+const isNew = (node: ts.Expression): boolean => {
+  const literal = getLiteral(node);
+  return ts.isConditionalExpression(literal)
+    ? isNew(literal.whenTrue) && isNew(literal.whenFalse)
+    : ts.isArrayLiteralExpression(literal) ||
+        ts.isObjectLiteralExpression(literal) ||
+        ts.isNewExpression(literal) ||
+        (ts.isCallExpression(literal) &&
+          ts.isPropertyAccessExpression(literal.expression) &&
+          COPYING_METHODS.has(literal.expression.name.text));
+};
+
+const getRootName = (node: ts.Expression): string | undefined =>
+  ts.isIdentifier(node)
+    ? node.text
+    : ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)
+      ? getRootName(node.expression)
+      : undefined;
+
+const isWrapper = (node: ts.Node) =>
+  ts.isParenthesizedExpression(node) ||
+  ts.isAsExpression(node) ||
+  ts.isSatisfiesExpression(node) ||
+  ts.isNonNullExpression(node);
+
+const isExtended = (node: ts.Node) =>
+  ts.isExpressionWithTypeArguments(node.parent) && ts.isHeritageClause(node.parent.parent);
+
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
   const imported = new Set<string>();
   const functions = new Set<string>();
+  const patterns = new Set<string>();
+  const kept = new Map<string, ts.Expression>();
+  const classes = new Set<string>();
   const bindings: { name: string; initializer: ts.Expression | undefined }[] = [];
   const isFunction = (node: ts.Expression | undefined) =>
     node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
@@ -240,6 +422,7 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
         : [],
     ),
   );
+  const topNames = new Set(undeclared);
   const bodies = new Map<string, ts.Node>();
   for (const statement of file.statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
@@ -253,6 +436,161 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       }
     }
   }
+  const isKeptValue = (node: ts.Expression): boolean =>
+    ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
+      ? isKeptValue(node.expression)
+      : ts.isObjectLiteralExpression(node)
+        ? node.properties.every(
+            (property) =>
+              (ts.isMethodDeclaration(property) && !ts.isComputedPropertyName(property.name)) ||
+              (ts.isPropertyAssignment(property) &&
+                !ts.isComputedPropertyName(property.name) &&
+                isKeptValue(property.initializer)) ||
+              (ts.isShorthandPropertyAssignment(property) && bodies.has(property.name.text)),
+          )
+        : ts.isArrayLiteralExpression(node)
+          ? node.elements.every(isKeptValue)
+          : isFreezing(node)
+            ? node.arguments.every(isKeptValue)
+            : isFunction(node) ||
+              ts.isLiteralExpression(node) ||
+              ts.isPrefixUnaryExpression(node) ||
+              node.kind === SK.TrueKeyword ||
+              node.kind === SK.FalseKeyword ||
+              node.kind === SK.NullKeyword ||
+              (ts.isIdentifier(node) && bodies.has(node.text));
+  const isObject = (node: ts.Expression) => {
+    const literal = getLiteral(node);
+    return (
+      ts.isArrayLiteralExpression(literal) ||
+      ts.isObjectLiteralExpression(literal) ||
+      isFunction(literal) ||
+      (ts.isIdentifier(literal) && bodies.has(literal.text))
+    );
+  };
+  const getReferences = (area: ts.Node, name: string) => {
+    const references: ts.Identifier[] = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isIdentifier(node) && node.text === name && isReference(node)) references.push(node);
+      forEachChild(node, visit);
+    };
+    visit(area);
+    return references;
+  };
+  const getHolders = (node: ts.Node, values: ts.Expression[], visited: Set<ts.Node>): string[] => {
+    const parent = node.parent;
+    if (!values.some(isObject)) return [];
+    if (
+      isWrapper(parent) ||
+      (ts.isConditionalExpression(parent) && parent.condition !== node) ||
+      (ts.isBinaryExpression(parent) &&
+        parent.operatorToken.kind !== SK.EqualsToken &&
+        PASSING_OPERATORS.has(parent.operatorToken.kind))
+    ) {
+      return getHolders(parent, values, visited);
+    }
+    if (ts.isBinaryExpression(parent)) {
+      return parent.operatorToken.kind === SK.EqualsToken && parent.right === node
+        ? [getRootName(parent.left) ?? ""]
+        : [];
+    }
+    if (isAccess(parent)) {
+      if (parent.expression !== node) return [];
+      const name = ts.isPropertyAccessExpression(parent) ? parent.name.text : undefined;
+      return !isCalled(parent)
+        ? getHolders(
+            parent,
+            values.flatMap((value) => getMembers(value, name)),
+            visited,
+          )
+        : TAKING_METHODS.has(name ?? "")
+          ? getHolders(
+              parent.parent,
+              values.flatMap((value) => getMembers(value, undefined)),
+              visited,
+            )
+          : [];
+    }
+    if (ts.isVariableDeclaration(parent)) {
+      const list = parent.parent;
+      if (!ts.isIdentifier(parent.name) || visited.has(parent)) return [];
+      visited.add(parent);
+      return ts.isSourceFile(list.parent.parent)
+        ? [parent.name.text]
+        : getReferences(list.parent.parent, parent.name.text).flatMap((reference) =>
+            getHolders(reference, values, visited),
+          );
+    }
+    return (
+      ts.isSpreadElement(parent) || ts.isSpreadAssignment(parent)
+        ? values.some((value) => getMembers(value, undefined).some(isObject))
+        : ts.isReturnStatement(parent) ||
+          ts.isArrayLiteralExpression(parent) ||
+          ts.isPropertyAssignment(parent) ||
+          ts.isShorthandPropertyAssignment(parent) ||
+          (ts.isParameter(parent) && parent.initializer === node) ||
+          (ts.isArrowFunction(parent) && parent.body === node)
+    )
+      ? [""]
+      : [];
+  };
+  const getChanged = (node: ts.Node): ts.Expression[] => {
+    const changed: ts.Expression[] = [];
+    const visit = (inner: ts.Node) => {
+      if (
+        (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)) &&
+        (isWritten(inner) ||
+          (isCalled(inner) &&
+            ts.isPropertyAccessExpression(inner) &&
+            LIST_CHANGES.has(inner.name.text)))
+      ) {
+        changed.push(inner.expression);
+      }
+      forEachChild(inner, visit);
+    };
+    visit(node);
+    return changed;
+  };
+  const isNewValue = (name: string) => {
+    const isOther = (node: ts.Node): boolean =>
+      ((ts.isParameter(node) || ts.isBindingElement(node) || ts.isVariableDeclaration(node)) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === name &&
+        (!ts.isVariableDeclaration(node) ||
+          ts.isForOfStatement(node.parent.parent) ||
+          (node.initializer !== undefined && !isNew(node.initializer)))) ||
+      (ts.isBinaryExpression(node) &&
+        ts.isIdentifier(node.left) &&
+        node.left.text === name &&
+        isWritten(node.left) &&
+        !isNew(node.right)) ||
+      (forEachChild(node, isOther) ?? false);
+    return !isOther(file);
+  };
+  const isChangingAlias = () =>
+    getChanged(file).some((changed) => {
+      const base = getLiteral(changed);
+      const root = getRootName(base);
+      return base.kind === SK.ThisKeyword
+        ? false
+        : root === undefined || !(topNames.has(root) || ts.isIdentifier(base)) || !isNewValue(root);
+    });
+  const isMutated = (name: string) => getReferences(file, name).some(isChanged);
+  const isHeld = (name: string, initializer: ts.Expression) => {
+    const holders = getReferences(file, name).flatMap((reference) =>
+      getHolders(reference, [initializer], new Set()),
+    );
+    return holders.length > 0 && ![name, ...holders].some(isMutated) && !isChangingAlias();
+  };
+  const isHoldingFunction = (node: ts.Node): boolean =>
+    ts.isFunctionLike(node) ||
+    isFreezing(node) ||
+    (ts.isIdentifier(node) && isReference(node) && bodies.has(node.text)) ||
+    (forEachChild(node, isHoldingFunction) ?? false);
+  const isThrownClass = (statement: ts.Statement): statement is ts.ClassDeclaration =>
+    ts.isClassDeclaration(statement) &&
+    (statement.modifiers ?? []).every((modifier) => modifier.kind === SK.ExportKeyword) &&
+    statement.members.every(isPlainMember);
   let isGuarded = false;
   const visited = new Set<ts.Node>();
   const isReadingUndeclared = (node: ts.Node): boolean => {
@@ -270,9 +608,21 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       continue;
     }
     if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue;
+    if (
+      (ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined) ||
+      (ts.isExportAssignment(statement) &&
+        statement.isExportEquals !== true &&
+        isKeptValue(statement.expression))
+    ) {
+      continue;
+    }
     if (ts.isImportDeclaration(statement)) {
       if (statement.importClause?.isTypeOnly === true) continue;
       for (const name of getImportedNames(statement)) imported.add(name);
+      continue;
+    }
+    if (isThrownClass(statement) && statement.name !== undefined) {
+      classes.add(statement.name.text);
       continue;
     }
     const condition = isExiting ? getExitCondition(statement) : undefined;
@@ -295,12 +645,27 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       if (isFunction(declaration.initializer)) {
         if (!isConst) return undefined;
         functions.add(name);
+      } else if (isConst && isPattern(declaration)) {
+        patterns.add(name);
+      } else if (
+        isConst &&
+        declaration.initializer !== undefined &&
+        isKeptValue(declaration.initializer) &&
+        isObject(declaration.initializer) &&
+        !isChangingThis(declaration.initializer) &&
+        (isHoldingFunction(declaration.initializer) || isHeld(name, declaration.initializer))
+      ) {
+        kept.set(name, declaration.initializer);
       } else {
         if (isGuarded) return undefined;
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || TLA_WORDS.has(name)) return undefined;
         bindings.push({ name, initializer: declaration.initializer });
       }
     }
+  }
+  const held = new Set<string>();
+  for (const [name, initializer] of kept) {
+    if (isHeld(name, initializer)) held.add(name);
   }
   const isThrown = (node: ts.Identifier) =>
     (ts.isNewExpression(node.parent) || ts.isCallExpression(node.parent)) &&
@@ -310,8 +675,6 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     ts.isBinaryExpression(node.parent) &&
     node.parent.operatorToken.kind === SK.InstanceOfKeyword &&
     node.parent.right === node;
-  const isCalled = (node: ts.Node) =>
-    ts.isCallExpression(node.parent) && node.parent.expression === node;
   const isHeldHost = (node: ts.Identifier) =>
     HOST_NAMES.has(node.text) &&
     isReference(node) &&
@@ -330,15 +693,44 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
   if (bindings.some((binding) => binding.initializer && isDrawn(binding.initializer))) {
     return undefined;
   }
+  const getKeptValues = (node: ts.Expression): ts.Expression[] => {
+    if (ts.isIdentifier(node)) {
+      return held.has(node.text) ? [] : [kept.get(node.text) ?? []].flat();
+    }
+    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) {
+      return getKeptValues(node.expression);
+    }
+    if (!ts.isPropertyAccessExpression(node) && !ts.isElementAccessExpression(node)) return [];
+    const name = ts.isPropertyAccessExpression(node) ? node.name.text : undefined;
+    return getKeptValues(node.expression).flatMap((value) => getMembers(value, name));
+  };
+  const isKeepingConstant = (node: ts.Node) =>
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === SK.EqualsToken &&
+    bindings.some((binding) => binding.name === getRootName(node.left)) &&
+    getKeptValues(node.right).some((value) => {
+      const literal = getLiteral(value);
+      return ts.isObjectLiteralExpression(literal) || ts.isArrayLiteralExpression(literal);
+    });
   const isUsingHeap = (node: ts.Node): boolean =>
     !ts.isTypeNode(node) &&
     (node.kind === SK.AsyncKeyword ||
-      ts.isRegularExpressionLiteral(node) ||
+      (ts.isRegularExpressionLiteral(node) &&
+        !isMatched(node) &&
+        !(
+          ts.isVariableDeclaration(node.parent) &&
+          ts.isIdentifier(node.parent.name) &&
+          patterns.has(node.parent.name.text)
+        )) ||
+      (ts.isIdentifier(node) && patterns.has(node.text) && isReference(node) && !isMatched(node)) ||
       (ts.isIdentifier(node) && isHeldHost(node)) ||
       (ts.isIdentifier(node) &&
-        HEAP_NAMES.has(node.text) &&
+        (HEAP_NAMES.has(node.text) || (classes.has(node.text) && isReference(node))) &&
         !isThrown(node) &&
-        !isTestedClass(node)) ||
+        !isTestedClass(node) &&
+        !isExtended(node)) ||
+      (ts.isIdentifier(node) && kept.has(node.text) && isChanged(node)) ||
+      isKeepingConstant(node) ||
       (ts.isNewExpression(node) &&
         ts.isIdentifier(node.expression) &&
         imported.has(node.expression.text) &&
@@ -350,7 +742,8 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     ((ts.isIdentifier(node) &&
       isReference(node) &&
       (chosen.has(node.text) ||
-        ((functions.has(node.text) || imported.has(node.text)) && !isCalled(node)))) ||
+        ((functions.has(node.text) || imported.has(node.text)) && !isCalled(node)) ||
+        (kept.has(node.text) && !held.has(node.text)))) ||
       ts.isClassLike(node) ||
       (forEachChild(node, isReading) ?? false));
   const names = new Set(bindings.map((binding) => binding.name));
@@ -517,5 +910,5 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
         isMakingFunctions(binding.initializer)),
   ) || bindings.length === 0
     ? undefined
-    : bindings.map((binding) => binding.name);
+    : { names: bindings.map((binding) => binding.name), kept: [...kept.keys()], held };
 };
