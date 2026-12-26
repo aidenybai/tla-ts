@@ -136,7 +136,7 @@ export const markVmAcceptedScript = (sourceFile: ts.SourceFile) => {
   VM_ACCEPTED_SCRIPTS.add(sourceFile);
 };
 
-// Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
+// Bun's vm parses with JavaScriptCore, so under Bun the port of V8's parser does, and a Node on the path only where a file nests too deep for it.
 const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceFile)) => {
   const host = globalThis.process;
   const vm = host?.getBuiltinModule?.("node:vm");
@@ -151,6 +151,13 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
       if (!(error instanceof SyntaxError)) throw error;
       const line = /:(\d+)$/.exec(error.stack?.split("\n")[0] ?? "")?.[1];
       return { error: { message: error.message, line: Number(line ?? 1), arrow: undefined } };
+    }
+  }
+  if (isBun) {
+    try {
+      return { error: getV8SyntaxError(sourceFile.text, !isScript) };
+    } catch (error) {
+      if (!isStackOverflow(error)) throw error;
     }
   }
   const run = host
@@ -253,6 +260,7 @@ export const getNodeParses = (
   parser: ReturnType<typeof createModulesParser>,
 ) => {
   const host = globalThis.process;
+  const isBun = host?.versions.bun !== undefined;
   const modules: ts.SourceFile[] = [];
   const portedAccepted = new Set<ts.SourceFile>();
   for (let index = 0; index < sourceFiles.length; index++) {
@@ -261,7 +269,7 @@ export const getNodeParses = (
     const text = sourceFile.text;
     if (acceptedModuleTextCache.has(text)) {
       portedAccepted.add(sourceFile);
-    } else if (text.length <= PORTED_PARSE_MAX_LENGTH && !hasPortedEarlyError(text)) {
+    } else if ((isBun || text.length <= PORTED_PARSE_MAX_LENGTH) && !hasPortedEarlyError(text)) {
       rememberAcceptedModuleText(text);
       portedAccepted.add(sourceFile);
     } else {
@@ -270,7 +278,10 @@ export const getNodeParses = (
   }
   const texts = modules.map((module) => module.text);
   const run =
-    parser !== undefined || host?.getBuiltinModule?.("node:vm") === undefined || texts.length === 0
+    parser !== undefined ||
+    isBun ||
+    host?.getBuiltinModule?.("node:vm") === undefined ||
+    texts.length === 0
       ? undefined
       : host
           .getBuiltinModule("node:child_process")

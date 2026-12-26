@@ -1,13 +1,15 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
-import { isNodeModule } from "../common-js";
+import { isNodeModule, loadAsDirectory, loadRequired } from "../common-js";
 import {
   getNativePath,
   getParentDirectory,
   getPathRoot,
   getSlashPath,
   isRootDirectory,
+  joinPath,
+  pathToFileURL,
 } from "../../paths";
 import {
   getProject,
@@ -17,6 +19,7 @@ import {
   hasCheckedImport,
 } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
+import { getThrowSites, type ThrowSites } from "./node-library";
 import { stripTypes } from "./strip-types";
 
 // The options that a program's modules resolve by where no project holds its entry: Node's.
@@ -254,7 +257,7 @@ const parseNodeOptionsEnvVar = (nodeOptions: string) => {
 };
 
 // Node runs the entry through its async loader once a flag preloads a module or loader, and reports the first throw there.
-const getLinkedSyncSource = (error: Error) => {
+const isThrowReported = () => {
   const args = [...process.execArgv, ...parseNodeOptionsEnvVar(process.env.NODE_OPTIONS ?? "")];
   if (
     args.some((argument) =>
@@ -265,9 +268,7 @@ const getLinkedSyncSource = (error: Error) => {
   ) {
     return undefined;
   }
-  return args.some((argument) => /^--(?:import|experimental-loader|loader)(?:=|$)/.test(argument))
-    ? getThrowSource(error)
-    : getRethrowSource();
+  return args.some((argument) => /^--(?:import|experimental-loader|loader)(?:=|$)/.test(argument));
 };
 
 const isNodeErrorShape = (error: Error) => {
@@ -287,7 +288,9 @@ const isNodeErrorShape = (error: Error) => {
 
 const getFailure = (error: Error, code: string, isLinkedSync: boolean): ResolutionFailure => {
   const util = process.getBuiltinModule("node:util");
-  const source = isLinkedSync ? getLinkedSyncSource(error) : getThrowSource(error);
+  const isThrown = isLinkedSync ? isThrowReported() : true;
+  const source =
+    isThrown === undefined ? undefined : isThrown ? getThrowSource(error) : getRethrowSource();
   const inspected = util.inspect(error, {
     colors: false,
     customInspect: false,
@@ -304,6 +307,35 @@ const getFailure = (error: Error, code: string, isLinkedSync: boolean): Resoluti
         ? undefined
         : `${source}\n\n${`${inspected}\n`.replace(/(?:\n {4}at [^\n]*?)+( \{)?(?=\n)/g, "$1").slice(0, -1)}`,
   };
+};
+
+// Where Node throws each error of its resolution, which the build records for Bun.
+export const recordThrowSites = (): ThrowSites => {
+  const module = process.getBuiltinModule("node:module");
+  const fileSystem = process.getBuiltinModule("node:fs");
+  const nodePath = process.getBuiltinModule("node:path");
+  const directory = fileSystem.mkdtempSync(
+    nodePath.join(process.getBuiltinModule("node:os").tmpdir(), "tla-ts-resolve-"),
+  );
+  const getSite = (specifier: string) => {
+    try {
+      resolveImport(module, specifier, nodePath.join(directory, "entry.mjs"));
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? getThrowSource(error) : undefined;
+    }
+  };
+  try {
+    return {
+      package: getSite("tla-ts-absent-package"),
+      module: getSite("./absent.mjs"),
+      directory: getSite("./"),
+      hint: getThrowSource(new Error("\nDid you mean to import it?")),
+      rethrow: getRethrowSource(),
+    };
+  } finally {
+    fileSystem.rmSync(directory, { recursive: true, force: true });
+  }
 };
 
 const resolveWithNode = (
@@ -425,6 +457,13 @@ const parseJson = (text: string): unknown => {
 
 type Failure = "invalid-target" | "failure";
 
+interface ImportedPackage {
+  target: string;
+  specifier: string;
+}
+
+type Target = URL | ImportedPackage | Failure | null | undefined;
+
 // Node rejects a . or .. or node_modules segment, but only warns of an empty one.
 const INVALID_SEGMENT =
   /(^|\\|\/)((\.|%2e)(\.|%2e)?|(n|%6e|%4e)(o|%6f|%4f)(d|%64|%44)(e|%65|%45)(_|%5f)(m|%6d|%4d)(o|%6f|%4f)(d|%64|%44)(u|%75|%55)(l|%6c|%4c)(e|%65|%45)(s|%73|%53))(\\|\/|$)/i;
@@ -436,7 +475,7 @@ const resolveTarget = (
   conditions: ReadonlySet<string>,
   isImports: boolean,
   getStop: (reason: string) => TlaTypeScriptError,
-): URL | Failure | null | undefined => {
+): Target => {
   if (typeof target === "string") {
     if (!target.startsWith("./")) {
       if (
@@ -445,7 +484,7 @@ const resolveTarget = (
         !target.startsWith("../") &&
         !URL.canParse(target)
       ) {
-        throw getStop(`imports ${JSON.stringify(target)}, another package`);
+        return { target, specifier: target.replaceAll("*", () => subpath) };
       }
       return "invalid-target";
     }
@@ -459,10 +498,7 @@ const resolveTarget = (
     return replaced;
   }
   if (Array.isArray(target)) {
-    const resolveFirst = (
-      index: number,
-      last: Failure | null | undefined,
-    ): URL | Failure | null | undefined => {
+    const resolveFirst = (index: number, last: Failure | null | undefined): Target => {
       if (index === target.length) return last;
       const found = resolveTarget(
         packageUrl,
@@ -566,9 +602,9 @@ const resolvePackageMap = (
   literal: ts.StringLiteralLike,
 ) => {
   const getStop = (reason: string) => getPackageStop(literal, directory, reason);
-  const packageUrl = new URL(`file://${directory}/package.json`);
-  if (packageUrl.pathname !== `${directory}/package.json`)
-    throw getStop("is at a path that a URL encodes");
+  const packageUrl = new URL(
+    `file://${encodeURI(`${directory.startsWith("/") ? "" : "/"}${directory}/package.json`).replace(/[?#]/g, encodeURIComponent)}`,
+  );
   const exports = config.exports;
   const keys =
     typeof exports === "object" && exports !== null && !Array.isArray(exports)
@@ -584,23 +620,32 @@ const resolvePackageMap = (
     isFailed || typeof map !== "object" || map === null || Array.isArray(map)
       ? undefined
       : resolveMap(packageUrl, map, request, conditions, isImports, getStop);
-  if (!(found instanceof URL)) return undefined;
+  if (typeof found !== "object" || found === null) return undefined;
+  if (!(found instanceof URL)) return found;
   if (found.search !== "" || found.hash !== "")
     throw getStop(`maps ${request} to a URL with a query or a fragment`);
-  const path = found.pathname;
-  if (/%2F|%5C/i.test(path)) return undefined;
-  if (path.includes("%") || path.endsWith("/"))
-    throw getStop(`maps ${request} to the path ${path}`);
+  if (/%2F|%5C/i.test(found.pathname)) return undefined;
+  const path = decodeURIComponent(found.pathname).slice(directory.startsWith("/") ? 0 : 1);
   return system.fileExists(path) ? system.realpath(path) : undefined;
 };
+
+interface PackageResolution {
+  file: string | undefined;
+  isMissing: boolean;
+  // Whether no directory that Node looks in holds the package.
+  isAbsent?: boolean;
+  // The path of the file that Node looks for and doesn't find.
+  missingPath?: string;
+}
 
 const resolvePackage = (
   system: ProgramSystem,
   literal: ts.StringLiteralLike,
   containingFile: string,
   isRequire: boolean,
-) => {
-  const specifier = literal.text;
+  imported?: string,
+): PackageResolution => {
+  const specifier = imported ?? literal.text;
   if (isNodeModule(specifier)) return { file: undefined, isMissing: false };
   const conditions = isRequire ? REQUIRE_CONDITIONS : IMPORT_CONDITIONS;
   const segments = system.resolvePath(containingFile).split("/").slice(0, -1);
@@ -616,15 +661,28 @@ const resolvePackage = (
         (!isRequire || directory !== "") && system.fileExists(`${directory}/package.json`),
     );
   const own = scope === undefined ? undefined : readPackage(system, scope, literal);
-  if (specifier.startsWith("#") && (!isRequire || own?.imports !== undefined)) {
+  if (
+    imported === undefined &&
+    specifier.startsWith("#") &&
+    (!isRequire || own?.imports !== undefined)
+  ) {
     const file =
       scope === undefined || own === undefined
         ? undefined
         : resolvePackageMap(system, scope, specifier, own, conditions, true, literal);
-    return { file, isMissing: file === undefined };
+    if (typeof file !== "object") return { file, isMissing: file === undefined };
+    if (!system.isHost) {
+      throw getPackageStop(
+        literal,
+        scope ?? "",
+        `imports ${JSON.stringify(file.target)}, another package`,
+      );
+    }
+    return resolvePackage(system, literal, `${scope}/package.json`, isRequire, file.specifier);
   }
   const parts = PACKAGE_SPECIFIER.exec(specifier);
   if (parts === null) {
+    if (system.isHost) return { file: undefined, isMissing: !URL.canParse(specifier) };
     throw new TlaTypeScriptError(`tla-ts can't resolve ${specifier} without Node`, literal);
   }
   const name = parts[1];
@@ -637,7 +695,9 @@ const resolvePackage = (
       );
     }
     const file = resolvePackageMap(system, directory, subpath, config, conditions, false, literal);
-    return { file, isMissing: file === undefined };
+    return typeof file === "object"
+      ? { file: undefined, isMissing: true }
+      : { file, isMissing: file === undefined };
   };
   if (
     scope !== undefined &&
@@ -657,6 +717,20 @@ const resolvePackage = (
     if (isRequire && directory.endsWith("/node_modules")) continue;
     const modules = `${directory}/node_modules`;
     const found = `${modules}/${name}`;
+    const config = system.directoryExists(found) ? readPackage(system, found, literal) : undefined;
+    if (system.isHost && config?.exports === undefined) {
+      const path = `${modules}/${specifier}`;
+      const file = isRequire
+        ? loadRequired(system, path)
+        : subpath === "."
+          ? loadAsDirectory(system, found)
+          : [path].find(system.fileExists);
+      if (file !== undefined) return { file: system.realpath(file), isMissing: false };
+      if (isRequire || !system.directoryExists(found)) continue;
+      return subpath === "."
+        ? { file: undefined, isMissing: true }
+        : { file: undefined, isMissing: true, missingPath: path };
+    }
     // Node's import takes the first package's directory, and its require the first with exports.
     if (
       system.directoryExists(found) ||
@@ -665,13 +739,170 @@ const resolvePackage = (
           system.fileExists(`${modules}/${specifier}${extension}`),
         ))
     ) {
-      return resolveIn(
-        found,
-        system.directoryExists(found) ? readPackage(system, found, literal) : undefined,
-      );
+      return resolveIn(found, config);
     }
   }
-  return { file: undefined, isMissing: !isRequire };
+  return { file: undefined, isMissing: !isRequire || system.isHost, isAbsent: true };
+};
+
+// Node's require also looks in NODE_PATH and in these directories of the home directory.
+const hasGlobalModules = (system: ProgramSystem) =>
+  Boolean(system.getEnvironmentVariable("NODE_PATH")) ||
+  [".node_modules", ".node_libraries"].some((name) =>
+    system.directoryExists(`${system.getEnvironmentVariable("HOME") ?? ""}/${name}`),
+  );
+
+const PATH_SPECIFIER = /^(?:\.\.?(?:\/|$)|\/|file:)/;
+
+const resolvePath = (
+  system: ProgramSystem,
+  specifier: string,
+  containingFile: string,
+  isRequire: boolean,
+): PackageResolution => {
+  if (isRequire) {
+    const path = joinPath(getParentDirectory(containingFile), specifier);
+    const required = specifier.startsWith("file:")
+      ? undefined
+      : loadRequired(system, /(?:^|\/)\.{0,2}$/.test(specifier) ? `${path}/` : path);
+    return required === undefined
+      ? { file: undefined, isMissing: true, isAbsent: true }
+      : { file: system.realpath(required), isMissing: false };
+  }
+  const url = new URL(specifier, pathToFileURL(containingFile));
+  if (/%2F|%5C/i.test(url.pathname)) return { file: undefined, isMissing: true };
+  const path = decodeURIComponent(url.pathname).slice(getPathRoot(containingFile) === "/" ? 0 : 1);
+  return system.fileExists(path)
+    ? { file: system.realpath(path), isMissing: false }
+    : { file: undefined, isMissing: true, missingPath: path };
+};
+
+// Node's resolveAsCommonJS: the specifier that a failed import should have had, by what a require finds.
+const getImportHint = (
+  system: ProgramSystem,
+  literal: ts.StringLiteralLike,
+  containingFile: string,
+) => {
+  const specifier = literal.text;
+  const isPath = PATH_SPECIFIER.test(specifier);
+  const found = isPath
+    ? resolvePath(system, specifier, containingFile, true).file
+    : resolvePackage(system, literal, containingFile, true).file;
+  if (found === undefined) return "";
+  const url = pathToFileURL(found);
+  const name = specifier.split("/")[0];
+  const inside = found.lastIndexOf(`/node_modules/${name}/`);
+  const relative = process
+    .getBuiltinModule("node:path")
+    .posix.relative(getParentDirectory(pathToFileURL(containingFile).pathname), url.pathname);
+  const hint = /^\.\.?(?:\/|$)/.test(specifier)
+    ? relative.startsWith("../")
+      ? relative
+      : `./${relative}`
+    : isPath
+      ? found
+      : inside === -1
+        ? url.href
+        : [
+            name,
+            ...found
+              .slice(inside + `/node_modules/${name}/`.length)
+              .split("/")
+              .map(encodeURIComponent),
+          ].join("/");
+  return hint === specifier ? "" : `\nDid you mean to import ${JSON.stringify(hint)}?`;
+};
+
+const getImportFailure = (
+  system: ProgramSystem,
+  literal: ts.StringLiteralLike,
+  containingFile: string,
+  resolved: PackageResolution,
+  isLinkedSync: boolean,
+): ResolutionFailure | undefined => {
+  const specifier = literal.text;
+  const path = resolved.missingPath;
+  const name = PACKAGE_SPECIFIER.exec(specifier)?.[1];
+  if (path === undefined && (resolved.isAbsent !== true || name === undefined)) return undefined;
+  if (path === undefined && hasGlobalModules(system)) return undefined;
+  const base = getNativePath(containingFile);
+  const isDirectory = path !== undefined && system.directoryExists(path);
+  const url =
+    path === undefined
+      ? undefined
+      : PATH_SPECIFIER.test(specifier)
+        ? new URL(specifier, pathToFileURL(containingFile)).href
+        : pathToFileURL(path).href;
+  if (isCaseDependentFailure(specifier, base, url)) return undefined;
+  const sites = getThrowSites(system);
+  const isThrown = isLinkedSync ? isThrowReported() : true;
+  const hint = getImportHint(system, literal, containingFile);
+  const site =
+    isThrown === undefined
+      ? undefined
+      : !isThrown
+        ? sites?.rethrow
+        : hint !== ""
+          ? sites?.hint
+          : isDirectory
+            ? sites?.directory
+            : path === undefined
+              ? sites?.package
+              : sites?.module;
+  const code = isDirectory ? "ERR_UNSUPPORTED_DIR_IMPORT" : "ERR_MODULE_NOT_FOUND";
+  const text = isDirectory
+    ? `Directory import '${path}' is not supported resolving ES modules imported from ${base}`
+    : path === undefined
+      ? `Cannot find package '${name}' imported from ${base}`
+      : `Cannot find module '${path}' imported from ${base}`;
+  const message = `${text}${hint}`;
+  const inspect = process.getBuiltinModule("node:util").inspect;
+  return {
+    name: "Error",
+    code,
+    message,
+    url,
+    stderr:
+      site === undefined
+        ? undefined
+        : `${site}\n\nError [${code}]: ${message} {\n  code: '${code}'${url === undefined ? "" : `,\n  url: ${inspect(url)}`}\n}`,
+  };
+};
+
+// Bun lacks Node's module.registerHooks, so its files resolve by the port of Node's algorithm above.
+const resolveWithBun = (
+  system: ProgramSystem,
+  literal: ts.StringLiteralLike,
+  containingFile: string,
+  isRequire: boolean,
+  isLinkedSync: boolean,
+) => {
+  const specifier = literal.text;
+  const isPath = PATH_SPECIFIER.test(specifier);
+  const resolved = isPath
+    ? resolvePath(system, specifier, containingFile, isRequire)
+    : resolvePackage(system, literal, containingFile, isRequire);
+  const isRequireAbsent = () =>
+    resolved.isAbsent === true &&
+    !specifier.startsWith("#") &&
+    (isPath
+      ? !isRequireCaseDependent(joinPath(getParentDirectory(containingFile), specifier))
+      : !hasGlobalModules(system) && !isCaseDependentFailure(specifier, containingFile, undefined));
+  return {
+    file: resolved.file,
+    isMissing: resolved.isMissing,
+    failure: !isRequire
+      ? getImportFailure(system, literal, containingFile, resolved, isLinkedSync)
+      : isRequireAbsent()
+        ? {
+            name: "Error",
+            code: "MODULE_NOT_FOUND",
+            message: `Cannot find module '${specifier}'`,
+            url: undefined,
+            stderr: undefined,
+          }
+        : undefined,
+  };
 };
 
 interface ModuleResolution {
@@ -768,9 +999,11 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       return { file: typeScriptFile, isMissing: false, failure: undefined, isCheckedFile: false };
     }
     const withNode =
-      module === undefined
-        ? undefined
-        : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
+      module !== undefined
+        ? resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync)
+        : system.isHost
+          ? resolveWithBun(system, literal, containingFile, isRequire, isLinkedSync)
+          : undefined;
     if (
       isRequire &&
       named !== undefined &&

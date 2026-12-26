@@ -133,11 +133,14 @@ void import("./cli/shared").then(async (shared) => {
   process.stdout.write = getWrite(1, held);
   process.stderr.write = getWrite(2, held);
   // Bun's console writes to the descriptors itself, past the functions above.
-  if (process.versions.bun !== undefined)
+  if (process.versions.bun !== undefined) {
     globalThis.console = new (process.getBuiltinModule("node:console").Console)(
       process.stdout,
       process.stderr,
     );
+    // A warning of the program names the command that Node would run it with.
+    process.argv0 = "node";
+  }
   // V8's Sparkplug compiles warm functions to baseline code that a short TLA+ check's cold front end never repays.
   if (!isProgram && process.argv[2] !== "prove") setFlagsFromString("--no-sparkplug");
   // V8 caches only functions compiled with their script, so the CLI's modules and a program's natives compile whole.

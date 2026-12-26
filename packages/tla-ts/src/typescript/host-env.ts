@@ -1,5 +1,5 @@
-import { listProcessKeys } from "../worker";
 import { foldNames } from "./spec/library";
+import { getNodeProcess } from "./spec/node-library";
 import { getUnitsOf } from "./spec/units";
 
 export interface HostStream {
@@ -38,35 +38,39 @@ const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStre
 };
 
 // A Node worker's process lacks some of the main thread's methods, such as _debugProcess.
-const getProcessKeys = () => {
+const getProcessKeys = (keys: string[]) => {
+  if (process.versions.bun !== undefined) return keys;
   const mainKeys: unknown = Reflect.get(
     Object(process.getBuiltinModule("node:worker_threads").workerData),
     "mainProcessKeys",
   );
-  return Array.isArray(mainKeys) ? mainKeys : listProcessKeys();
+  return Array.isArray(mainKeys) ? mainKeys : keys;
 };
 
-export const getLiveHostProcess = (): HostProcess => ({
-  execPath: process.execPath,
-  platform: process.platform,
-  arch: process.arch,
-  version: process.version,
-  cwd: process.cwd(),
-  env: Object.entries(process.env).flatMap((entry): [string, string][] =>
-    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-  ),
-  versions: Object.entries(process.versions).flatMap((entry): [string, string][] =>
-    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-  ),
-  stdin: {
-    isTTY: process.getBuiltinModule("node:tty").isatty(0),
-    columns: undefined,
-    rows: undefined,
-  },
-  stdout: getHostStream(1, process.stdout),
-  stderr: getHostStream(2, process.stderr),
-  keys: getProcessKeys(),
-});
+export const getLiveHostProcess = (): HostProcess => {
+  const node = getNodeProcess();
+  return {
+    execPath: process.execPath,
+    platform: process.platform,
+    arch: process.arch,
+    version: node.version,
+    cwd: process.cwd(),
+    env: Object.entries(process.env).flatMap((entry): [string, string][] =>
+      entry[1] === undefined ? [] : [[entry[0], entry[1]]],
+    ),
+    versions: Object.entries(node.versions).flatMap((entry): [string, string][] =>
+      entry[1] === undefined ? [] : [[entry[0], entry[1]]],
+    ),
+    stdin: {
+      isTTY: process.getBuiltinModule("node:tty").isatty(0),
+      columns: undefined,
+      rows: undefined,
+    },
+    stdout: getHostStream(1, process.stdout),
+    stderr: getHostStream(2, process.stderr),
+    keys: getProcessKeys(node.keys),
+  };
+};
 
 // Bun's navigator has no language.
 const HOST_LANGUAGE =

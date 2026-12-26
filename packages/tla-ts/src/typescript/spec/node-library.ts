@@ -1,0 +1,294 @@
+import { TlaError } from "../../errors";
+import { splitNodeLines } from "../../paths";
+import { listProcessKeys } from "../../worker";
+import type { ProgramSystem } from "../system";
+
+export const LIBRARY_FILE = "js-tla-library.json";
+export const PROCESS_FILE = "js-tla-process.json";
+
+// The files of Node's own library that a program's built-in modules run.
+const SOURCE_IDS = [
+  "path",
+  "events",
+  "internal/event_target",
+  "internal/per_context/primordials",
+  "diagnostics_channel",
+  "buffer",
+  "internal/buffer",
+  "internal/util",
+  "internal/util/types",
+  "internal/util/inspect",
+  "util",
+] as const;
+
+const EXPORTING_IDS = [
+  "path",
+  "events",
+  "diagnostics_channel",
+  "buffer",
+  "util",
+  "fs",
+  "fs/promises",
+  "os",
+  "perf_hooks",
+  "worker_threads",
+  "child_process",
+  "net",
+  "dns",
+  "dns/promises",
+  "http",
+  "https",
+  "module",
+  "tty",
+  "v8",
+  "url",
+  "zlib",
+  "stream",
+  "stream/promises",
+] as const;
+
+export type NodeSourceId = (typeof SOURCE_IDS)[number];
+export type NodeModuleId = (typeof EXPORTING_IDS)[number];
+
+export interface NodeExport {
+  key: string;
+  kind:
+    | "global"
+    | "self"
+    | "submodule"
+    | "class"
+    | "function"
+    | "array"
+    | "object"
+    | "value"
+    | "other";
+  isFunction: boolean;
+  value: string;
+}
+
+export interface NodeLibrary {
+  throwSites: ThrowSites;
+  sources: Partial<Record<NodeSourceId, string>>;
+  exports: Record<NodeModuleId, NodeExport[]>;
+  globals: string;
+}
+
+const isClass = (value: unknown) =>
+  typeof value === "function" &&
+  typeof Reflect.get(value, "prototype") === "object" &&
+  Object.getOwnPropertyNames(Reflect.get(value, "prototype")).length > 1;
+
+const getValueCode = (value: unknown) =>
+  typeof value === "string"
+    ? JSON.stringify(value)
+    : value === undefined || typeof value === "number" || typeof value === "boolean"
+      ? Object.is(value, -0)
+        ? "-0"
+        : String(value)
+      : undefined;
+
+const readExports = (id: NodeModuleId): NodeExport[] => {
+  const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  return Object.keys(host).map((key) => {
+    const value: unknown = Reflect.get(host, key);
+    const code = getValueCode(value);
+    return {
+      key,
+      kind:
+        value !== undefined && Reflect.get(globalThis, key) === value
+          ? "global"
+          : value === host
+            ? "self"
+            : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
+              ? "submodule"
+              : isClass(value)
+                ? "class"
+                : typeof value === "function"
+                  ? "function"
+                  : typeof value === "object" && value !== null
+                    ? Array.isArray(value)
+                      ? "array"
+                      : "object"
+                    : code === undefined
+                      ? "other"
+                      : "value",
+      isFunction: typeof value === "function",
+      value: code ?? "undefined",
+    };
+  });
+};
+
+const readSource = (id: NodeSourceId) => {
+  const binding: unknown = Reflect.get(process, "binding");
+  const source: unknown =
+    typeof binding === "function"
+      ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), id)
+      : undefined;
+  return typeof source === "string" ? source : undefined;
+};
+
+const readGlobals = (): string =>
+  process
+    .getBuiltinModule("node:vm")
+    .runInNewContext("Object.getOwnPropertyNames(globalThis).join()");
+
+export interface ThrowSites {
+  package: string | undefined;
+  module: string | undefined;
+  directory: string | undefined;
+  hint: string | undefined;
+  rethrow: string | undefined;
+}
+
+export interface NodeProcess {
+  version: string;
+  versions: Record<string, string | undefined>;
+  keys: string[];
+}
+
+interface MissingRequire {
+  source: string;
+  frames: string[];
+  compileFrame: string;
+}
+
+// What Node prints around the error of a require that finds no module.
+const readMissingRequire = (): MissingRequire | undefined => {
+  if (process.versions.bun !== undefined) return undefined;
+  const fileSystem = process.getBuiltinModule("node:fs");
+  const path = process.getBuiltinModule("node:path");
+  const temporary = fileSystem.realpathSync(process.getBuiltinModule("node:os").tmpdir());
+  const directory = fileSystem.mkdtempSync(path.join(temporary, "tla-ts-require-"));
+  const entry = path.join(directory, "entry.cjs");
+  try {
+    fileSystem.writeFileSync(entry, 'require("./missing.cjs");\n', { flag: "wx" });
+    const run = process
+      .getBuiltinModule("node:child_process")
+      .spawnSync(process.execPath, [entry], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, FORCE_COLOR: "0" },
+      });
+    if (run.status !== 1) return undefined;
+    const lines = splitNodeLines(run.stderr);
+    const frames = lines.filter((line) => line.startsWith("    at "));
+    const wrapper = frames.at(-2);
+    const compile = frames.at(-1);
+    return !/^node:internal\/modules\/cjs\/loader:\d+$/.test(lines[0]) ||
+      frames.length !== 10 ||
+      wrapper !== `    at Object.<anonymous> (${entry}:1:1)` ||
+      !compile?.startsWith("    at Module._compile (node:internal/modules/cjs/loader:")
+      ? undefined
+      : {
+          source: lines.slice(0, 3).join("\n"),
+          frames: frames.slice(0, -2),
+          compileFrame: compile.replace(/ \{$/, ""),
+        };
+  } finally {
+    fileSystem.rmSync(directory, { recursive: true, force: true });
+  }
+};
+
+const readProcess = (): NodeProcess => ({
+  version: process.version,
+  versions: process.versions,
+  keys: listProcessKeys(),
+});
+
+const NODE_LICENSE = `Node.js is licensed for use as follows:
+
+Copyright Node.js contributors. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
+`;
+
+const readLibrary = (throwSites: ThrowSites) => ({
+  license: NODE_LICENSE,
+  throwSites,
+  sources: Object.fromEntries(SOURCE_IDS.map((id) => [id, readSource(id)])),
+  exports: Object.fromEntries(EXPORTING_IDS.map((id) => [id, readExports(id)])),
+  globals: readGlobals(),
+});
+
+// Bun has none of the files of Node's library, and its modules export other names, so the build records Node's.
+export const recordNodeLibrary = (throwSites: ThrowSites) => {
+  const bun = process.versions.bun;
+  if (bun !== undefined) throw new TlaError(`tla-ts can't record Node's library on Bun ${bun}`);
+  const missingRequire = readMissingRequire();
+  const site = Object.entries(throwSites).find((entry) => entry[1] === undefined);
+  if (missingRequire === undefined || site !== undefined) {
+    throw new TlaError(
+      `tla-ts can't read how Node ${process.version} reports a missing ${site?.[0] ?? "require"}`,
+    );
+  }
+  return {
+    process: { ...readProcess(), missingRequire },
+    library: readLibrary(throwSites),
+  };
+};
+
+// What the build recorded on Node, or undefined on Node and where Bun runs the source.
+const readRecord = (file: string): string | undefined => {
+  if (process.versions.bun === undefined) return undefined;
+  const fileSystem = process.getBuiltinModule("node:fs");
+  const path = process.getBuiltinModule("node:path").join(import.meta.dirname, file);
+  return fileSystem.existsSync(path) ? fileSystem.readFileSync(path, "utf8") : undefined;
+};
+
+// Bun's process names Bun's own versions and keys, on which a program that Node runs could branch.
+export const getNodeProcess = (): NodeProcess => {
+  const text = readRecord(PROCESS_FILE);
+  return text === undefined ? readProcess() : JSON.parse(text);
+};
+
+export const getMissingRequire = (): MissingRequire | undefined => {
+  const text = readRecord(PROCESS_FILE);
+  return text === undefined ? readMissingRequire() : JSON.parse(text).missingRequire;
+};
+
+const getRecorded = (system: ProgramSystem): NodeLibrary | undefined => {
+  if (system.nodeLibrary === undefined) {
+    const text = readRecord(LIBRARY_FILE);
+    system.nodeLibrary = text === undefined ? undefined : JSON.parse(text);
+  }
+  return system.nodeLibrary;
+};
+
+export const getLibrarySource = (id: NodeSourceId, system: ProgramSystem) => {
+  const library = getRecorded(system);
+  return library === undefined ? readSource(id) : library.sources[id];
+};
+
+export const getNodeExports = (id: NodeModuleId, system: ProgramSystem): readonly NodeExport[] => {
+  const library = getRecorded(system);
+  if (library === undefined) return readExports(id);
+  const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  return library.exports[id].map((entry) => {
+    const code = entry.kind === "value" ? getValueCode(Reflect.get(host, entry.key)) : undefined;
+    return code === undefined || code === "undefined" ? entry : { ...entry, value: code };
+  });
+};
+
+export const getExportNames = (id: NodeModuleId, system: ProgramSystem) =>
+  getNodeExports(id, system).map((entry) => entry.key);
+
+export const getThrowSites = (system: ProgramSystem) => getRecorded(system)?.throwSites;
+
+export const getGlobalNames = (system: ProgramSystem) =>
+  getRecorded(system)?.globals ?? readGlobals();

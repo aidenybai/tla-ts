@@ -25,6 +25,7 @@ const getNodeError = (source: string, isModule: boolean) => {
   return {
     message: message?.slice("SyntaxError: ".length),
     line: Number(line ?? 1),
+    arrow: lines.slice(1, 3).join("\n"),
   };
 };
 

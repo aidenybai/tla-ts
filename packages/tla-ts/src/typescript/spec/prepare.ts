@@ -71,6 +71,8 @@ import {
   INTERPRETER,
   RUNTIME_DEFINITIONS,
 } from "./runtime";
+import { recordThrowSites } from "./resolve";
+import { LIBRARY_FILE, PROCESS_FILE, recordNodeLibrary } from "./node-library";
 import { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 import { registerHostIntlData } from "./host-intl-loader";
 import {
@@ -641,6 +643,9 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
   );
   fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
   fileSystem.writeFileSync(path.join(directory, REALM_FILE), JSON.stringify(host.realm));
+  const node = recordNodeLibrary(recordThrowSites());
+  fileSystem.writeFileSync(path.join(directory, LIBRARY_FILE), JSON.stringify(node.library));
+  fileSystem.writeFileSync(path.join(directory, PROCESS_FILE), JSON.stringify(node.process));
 };
 
 export const prepareRuntime = (directory: string, built = readBuiltRuntime(directory)) => {

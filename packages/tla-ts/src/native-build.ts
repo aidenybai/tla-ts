@@ -18,7 +18,13 @@ const ENTRIES = [
   "sany/standard-data",
   "typescript/spec/host-intl-data",
 ];
-const HOST_FILES = ["js-tla-realm.json", "js-tla-runtime.json", "js-tla-runtime.streams"];
+const HOST_FILES = [
+  "js-tla-library.json",
+  "js-tla-process.json",
+  "js-tla-realm.json",
+  "js-tla-runtime.json",
+  "js-tla-runtime.streams",
+];
 const HOST_DIRECTORY = "typescript/spec";
 const LIBRARY_DIRECTORY = "typescript-lib";
 

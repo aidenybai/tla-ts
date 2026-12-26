@@ -302,6 +302,21 @@ const getLine = (source: string, position: number) => {
   return line;
 };
 
+// The source line of a location and the carets under it, as Node prints them above a module's SyntaxError.
+const getArrow = (source: string, location: Location) => {
+  if (location.start < 0) return undefined;
+  let start = Math.min(location.start, source.length);
+  while (start > 0 && !isLineTerminator(source.charCodeAt(start - 1))) start -= 1;
+  let end = start;
+  while (end < source.length && !isLineTerminator(source.charCodeAt(end))) end += 1;
+  const pointer =
+    location.end > end
+      ? ""
+      : source.slice(start, location.start).replace(/[^\t]/g, " ") +
+        "^".repeat(location.end - location.start);
+  return `${source.slice(start, end)}\n${pointer}`;
+};
+
 export const getV8SyntaxError = (source: string, isModule: boolean) => {
   const scanner = createScanner(source, isModule);
   let pendingError: { location: Location; message: string } | undefined;
@@ -4024,5 +4039,9 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
   parseProgram();
   return pendingError === undefined
     ? undefined
-    : { message: pendingError.message, line: getLine(source, pendingError.location.start) };
+    : {
+        message: pendingError.message,
+        line: getLine(source, pendingError.location.start),
+        arrow: isModule ? getArrow(source, pendingError.location) : undefined,
+      };
 };
