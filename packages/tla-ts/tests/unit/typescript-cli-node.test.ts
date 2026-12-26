@@ -1232,8 +1232,8 @@ registerHooks({
         "tla-ts can't run Node's url.fileURLToPath, which it doesn't model yet",
       ],
       [
-        'import { gzipSync } from "node:zlib";\ngzipSync("a");\n',
-        "tla-ts can't run Node's zlib.gzipSync, which it doesn't model yet",
+        'import { brotliCompressSync } from "node:zlib";\nbrotliCompressSync("a");\n',
+        "tla-ts can't run Node's zlib.BrotliCompress, which it doesn't model yet",
       ],
     ])("stops where a program runs %s", (source, stop) => {
       const directory = copyFixtures("passing");

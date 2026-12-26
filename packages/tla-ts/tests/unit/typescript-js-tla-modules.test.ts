@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { fileSystem } from "../../src/file-system";
 
@@ -4361,6 +4362,162 @@ log.push(mac.read().toString("hex"));`,
     );
     expect(result.message).toBeUndefined();
     expect(result.code).not.toContain("KeyObjectHandle");
+  });
+});
+
+describe("runs Node's zlib module on a port of zlib", () => {
+  const SHOW = `const show = (run) => {
+  try {
+    log.push(String(run()));
+  } catch (error) {
+    log.push([error.name, error.code, error.errno, error.message.replaceAll('"', "'")].join(":"));
+  }
+};
+`;
+  const PROGRAMS = [
+    {
+      name: "gzip and gunzip",
+      imports: `import { gunzipSync, gzipSync } from "node:zlib";`,
+      cases: `const packed = gzipSync("hello hello hello");
+log.push(gunzipSync(packed).toString(), packed.toString("hex"));`,
+      expected: `hello hello hello,${gzipSync("hello hello hello").toString("hex")}`,
+    },
+    {
+      name: "every level and strategy",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `const text = "a rose is a rose is a rose. ".repeat(3);
+for (const level of [0, 1, 3, 6, 9]) log.push(zlib.deflateSync(text, { level }).toString("base64"));
+for (const strategy of [1, 2, 3, 4])
+  log.push(zlib.deflateRawSync(text, { strategy, memLevel: 1, windowBits: 9 }).toString("base64"));
+log.push(zlib.inflateSync(zlib.deflateSync(text)).toString() === text);
+log.push(zlib.inflateRawSync(zlib.deflateRawSync(text)).toString() === text);
+log.push(zlib.unzipSync(zlib.deflateSync(text)).toString() === text);`,
+      expected:
+        "eAEBVACr/2Egcm9zZSBpcyBhIHJvc2UgaXMgYSByb3NlLiBhIHJvc2UgaXMgYSByb3NlIGlzIGEgcm9zZS4gYSByb3NlIGlzIGEgcm9zZSBpcyBhIHJvc2UuIKAQG50=,eAFLVCjKL05VyCxWSERj6WGIIFThlwMAoBAbnQ==,eF5LVCjKL05VyCxWSERj6WGIIFThlwMAoBAbnQ==,eJxLVCjKL05VyCxWSERj6WGIECsHAKAQG50=,eNpLVCjKL05VyCxWSERj6WGIECsHAKAQG50=,S1Qoyi9OVcgsVkhEY+lhiBArBwA=,BcGxDQAwEAKxVW6C7ERB8RUS7C/FFs3MDdHM3BDN/BDNzA3RzNwQzfwQzcwN0czcEM38+A==,BcGxDQAwEAKxVW6C7ERB8RUS7C/FFs3MDdHM3BDN/BDNzA3RzNwQzfwQzcwN0czcEM38+A==,S1Qoyi9OVcgsVkhEY+lhiBArBwA=,true,true,true",
+    },
+    {
+      name: "checksums and constants",
+      imports: `import { codes, constants, crc32, crc32c } from "node:zlib";`,
+      cases: `log.push(crc32("hello"), crc32(Buffer.from("lo"), crc32("hel")), crc32c("hello"), crc32(new Uint16Array([1, 2])));
+log.push(constants.Z_MAX_CHUNK, Object.keys(constants).length, codes.Z_DATA_ERROR, codes["-3"], Object.isFrozen(codes));`,
+      expected: "907060870,907060870,2591144780,2882460411,Infinity,172,-3,Z_DATA_ERROR,true",
+    },
+    {
+      name: "the errors of a call",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `${SHOW}const dictionary = Buffer.from("ab");
+show(() => zlib.inflateSync("not packed"));
+show(() => zlib.gunzipSync(zlib.gzipSync("hello").subarray(0, 12)));
+show(() => zlib.gzipSync(5));
+show(() => zlib.gzipSync("a", { level: 12 }));
+show(() => zlib.inflateSync(zlib.deflateSync("abc", { dictionary })));
+show(() => zlib.inflateSync(zlib.deflateSync("abc", { dictionary }), { dictionary }));
+show(() => zlib.gunzipSync(zlib.gzipSync("a".repeat(100)), { maxOutputLength: 10 }));
+show(() => zlib.crc32(5));`,
+      expected:
+        "Error:Z_DATA_ERROR:-3:incorrect header check,Error:Z_BUF_ERROR:-5:unexpected end of file,TypeError:ERR_INVALID_ARG_TYPE::The 'buffer' argument must be of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer. Received type number (5),RangeError:ERR_OUT_OF_RANGE::The value of 'options.level' is out of range. It must be >= -1 and <= 9. Received 12,Error:Z_NEED_DICT:2:Missing dictionary,abc,RangeError:ERR_BUFFER_TOO_LARGE::Cannot create a Buffer larger than 10 bytes,TypeError:ERR_INVALID_ARG_TYPE::The 'data' argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5)",
+    },
+    {
+      name: "callbacks after the script and its ticks",
+      imports: `import { deflate, inflate } from "node:zlib";`,
+      cases: `const { promise, resolve } = Promise.withResolvers();
+deflate("abc", (error, packed) => {
+  log.push(error, packed.toString("hex"));
+  inflate(packed, (failure, text) => {
+    log.push(failure, text.toString());
+    resolve();
+  });
+});
+log.push("script");
+process.nextTick(() => log.push("tick"));
+await promise;`,
+      expected: "script,tick,,789c4b4c4a0600024d0127,,abc",
+    },
+    {
+      name: "promises of the callbacks",
+      imports: `import { deflate, inflate } from "node:zlib";
+import { promisify } from "node:util";`,
+      cases: `const packed = await promisify(deflate)("abc".repeat(20));
+log.push(packed.toString("hex"), (await promisify(inflate)(packed)).toString());
+log.push(await promisify(inflate)("nope").catch((error) => error.code + ":" + error.message));`,
+      expected:
+        "789c4b4c4a4e24170100bcbe16f9,abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc,Z_DATA_ERROR:incorrect header check",
+    },
+    {
+      name: "a stream with a flush and new parameters",
+      imports: `import { constants, createDeflate, inflateSync } from "node:zlib";`,
+      cases: `const stream = createDeflate({ level: 9 });
+const chunks = [];
+stream.on("data", (chunk) => chunks.push(chunk));
+stream.write("one one one");
+await new Promise((resolve) => stream.flush(resolve));
+const flushed = Buffer.concat(chunks);
+log.push(inflateSync(flushed, { finishFlush: constants.Z_SYNC_FLUSH }).toString());
+await new Promise((resolve) => stream.params(0, constants.Z_DEFAULT_STRATEGY, resolve));
+await new Promise((resolve) => stream.on("end", resolve).end("two"));
+log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
+      expected: "one one one,78dacacf4b55c8876000000000ffff010300fcff74776f271b0561,14",
+    },
+  ];
+  const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(`${program.imports}\nconst log = [];\n${program.cases}`, expected),
+  });
+
+  it.each(PROGRAMS)("runs $name", async (program) => {
+    const result = await checkEntry(getFiles(program), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(PROGRAMS[4], "tick,script,,abc"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["two callbacks", 'zlib.gzip("a", () => {});\nzlib.gzip("b", () => {});'],
+    ["two streams", 'zlib.createGzip().end("a");\nzlib.createGzip().end("b");'],
+    ["an immediate", 'zlib.gzip("a", () => {});\nsetImmediate(() => {});'],
+    ["a timer", 'setTimeout(() => {}, 0);\nzlib.gzip("a", () => {});'],
+    ["a timer that fires later", 'setTimeout(() => {}, 1000);\nzlib.gzip("a", () => {});'],
+    [
+      "a task that a callback adds",
+      'zlib.gzip("a", () => {\n  zlib.gzip("b", () => {});\n  setImmediate(() => {});\n});',
+    ],
+    [
+      "a message",
+      'const { port1, port2 } = new MessageChannel();\nport1.onmessage = () => port1.close();\nport2.postMessage(1);\nzlib.gzip("a", () => {});',
+    ],
+  ])("stops where Node could finish zlib's work before or after %s", async (_name, text) => {
+    const result = await checkModules({ "main.js": `import * as zlib from "node:zlib";\n${text}` });
+    expect(result.message).toContain(
+      "tla-ts can't tell when Node finishes zlib's work among other tasks",
+    );
+  });
+
+  it.each([
+    ['brotliCompressSync("a")', "Node's zlib.BrotliCompress, which it doesn't model yet"],
+    ['zstdCompressSync("a")', "Node's zlib.ZstdCompress, which it doesn't model yet"],
+    ['ZipEntry.createSync("a", input)', "Node's zlib ZIP archives, which it doesn't model yet"],
+    [
+      "gzip(input, () => {});\ninput[1] = 0",
+      "Node's zlib input that changes before its callback, which it doesn't model yet",
+    ],
+  ])("stops at %s", async (use, name) => {
+    const result = await checkModules({
+      "main.js": `import * as zlib from "node:zlib";\nconst input = Buffer.from("abc");\nzlib.${use};`,
+    });
+    expect(result.message).toContain(`tla-ts can't run ${name}`);
+  });
+
+  it("leaves zlib out of a program that imports it and doesn't use it", async () => {
+    const result = await checkModules(
+      { "main.js": 'import { gzip } from "node:zlib";\nexport const isUnused = () => gzip;' },
+      true,
+      true,
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.code).not.toContain("adler32");
   });
 });
 

@@ -4090,6 +4090,96 @@ export const isKeyShort = () => key.symmetricKeySize === 1;
     });
   });
 
+  describe("keeps gzipped bytes in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (reset: string, mode?: "compared") => {
+      const source = `import { gunzipSync, gzip } from "node:zlib";
+let text = "";
+let packed: Buffer | undefined;
+export const add = () => {
+  if (text.length === 2) return;
+  text += "a";
+${reset}};
+export const pack = () => {
+  gzip(text, (_error, result) => {
+    packed = result;
+  });
+};
+export const isCurrent = () => packed === undefined || gunzipSync(packed).toString() === text;
+`;
+      const path = join(directory, `${mode ?? "spec"}-${reset.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("finds each text with and without its bytes", async () => {
+      expectCounts(await innerCheck("  packed = undefined;\n")).toEqual(["success", 6, 11]);
+    });
+
+    it("finds bytes that a change of the text leaves behind", async () => {
+      expect((await innerCheck("")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("  packed = undefined;\n", "compared")).toEqual([
+        "success",
+        6,
+        11,
+      ]);
+    });
+  });
+
+  describe("keeps a live Gzip in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-stream-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (write: string, mode?: "compared") => {
+      const source = `import { createGzip, gunzipSync, type Gzip } from "node:zlib";
+let stream: Gzip;
+let text: string;
+let chunks: Buffer[];
+let isDone: boolean;
+export const restart = () => {
+  stream = createGzip();
+  text = "";
+  chunks = [];
+  isDone = false;
+  stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+  stream.on("end", () => {
+    isDone = true;
+  });
+};
+restart();
+export const add = () => {
+  if (stream.writableEnded || text.length === 2) return;
+  text += "a";
+  ${write}
+};
+export const finish = () => {
+  if (!stream.writableEnded) stream.end();
+};
+export const isWhole = () => !isDone || gunzipSync(Buffer.concat(chunks)).toString() === text;
+`;
+      const path = join(directory, `${mode ?? "spec"}-${write.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("finds each text, written and finished", async () => {
+      expectCounts(await innerCheck('stream.write("a");')).toEqual(["success", 6, 12]);
+    });
+
+    it("finds a write that the model drops", async () => {
+      expect((await innerCheck('if (text.length === 1) stream.write("a");')).status).toBe(
+        "invariant-violation",
+      );
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck('stream.write("a");', "compared")).toEqual(["success", 6, 12]);
+    });
+  });
+
   it("describes a reference the canonical walk dropped", async () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-dropped-"));
     const source = `let count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nexports.tick = tick;\n`;
