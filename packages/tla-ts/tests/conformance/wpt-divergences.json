@@ -11403,5 +11403,1265 @@
     "test": "mathml/relations/html5-tree/a-rel-getter-setter.html",
     "subtest": "MathMLAnchorElement rel and relList should reflect each other and support standard tokens",
     "reason": "https://w3c.github.io/mathml-core/#dom-and-javascript gives MathMLAnchorElement no rel or relList"
+  },
+  {
+    "test": "navigation-api/scroll-behavior/manual-scroll-clears-target-when-fragment-does-not-exist.html",
+    "subtest": "scroll: scroll() should clear the CSS :target element when the fragment does not exist",
+    "reason": "HTML process scroll behavior: a null indicated part only scrolls to the beginning, so the target element stays."
+  },
+  {
+    "test": "connection-allowlist/tentative/link_header_modulepreload_allow.sub.window.js",
+    "subtest": "Link header modulepreload to an allow-listed url succeeds.",
+    "reason": "HTML: the process a link header steps of modulepreload do nothing."
+  },
+  {
+    "test": "connection-allowlist/tentative/link_header_prefetch_allow.sub.window.js",
+    "subtest": "Link header prefetch to an allow-listed url succeeds.",
+    "reason": "HTML: the process a link header steps of prefetch do nothing."
+  },
+  {
+    "test": "connection-allowlist/tentative/link_header_prefetch_as_document_allow.sub.window.js",
+    "subtest": "Link header prefetch (as=document) to an allow-listed url succeeds.",
+    "reason": "HTML: the process a link header steps of prefetch do nothing."
+  },
+  {
+    "test": "connection-allowlist/tentative/iframe-contentwindow-injection.sub.window.js",
+    "subtest": "Injecting <link rel=\"prefetch\"> into about: iframe contentWindow must be blocked by inherited Connection-Allowlist.",
+    "reason": "Fetch gives a network error for about: URLs other than about:blank, so the frame shows an opaque error page."
+  },
+  {
+    "test": "connection-allowlist/tentative/iframe-contentwindow-injection.sub.window.js",
+    "subtest": "Injecting <link rel=\"prefetch\"> into \" about:\" (space-prefixed) iframe contentWindow must be blocked by inherited Connection-Allowlist.",
+    "reason": "Fetch gives a network error for about: URLs other than about:blank, so the frame shows an opaque error page."
+  },
+  {
+    "test": "connection-allowlist/tentative/iframe-contentwindow-injection.sub.window.js",
+    "subtest": "Injecting <link rel=\"prefetch\"> via createElement into about:blank iframe contentWindow must be blocked by inherited Connection-Allowlist.",
+    "reason": "Fetch gives a network error for about: URLs other than about:blank, so the frame shows an opaque error page."
+  },
+  {
+    "test": "connection-allowlist/tentative/service-worker-navigation-preload.https.window.js",
+    "subtest": "Navigation preload is blocked by empty () Connection-Allowlist.",
+    "reason": "Service Workers Handle Fetch: the preload request is a clone of the navigation's request and keeps its policy container."
+  },
+  {
+    "test": "connection-allowlist/tentative/service-worker-navigation-preload.https.window.js",
+    "subtest": "Navigation preload is blocked for a non-allowlisted same-origin URL.",
+    "reason": "Service Workers Handle Fetch: the preload request is a clone of the navigation's request and keeps its policy container."
+  },
+  {
+    "test": "connection-allowlist/tentative/service-worker.sub.https.window.js",
+    "subtest": "Service worker main script fetch is blocked by creator's empty allowlist.",
+    "reason": "Service Workers Update: a network error has no JavaScript MIME type, so the job rejects with SecurityError."
+  },
+  {
+    "test": "connection-allowlist/tentative/service-worker.sub.https.window.js",
+    "subtest": "Same-origin service worker main script fetch is blocked by creator's non-matching allowlist.",
+    "reason": "Service Workers Update: a network error has no JavaScript MIME type, so the job rejects with SecurityError."
+  },
+  {
+    "test": "connection-allowlist/tentative/service-worker-shared-worker.https.sub.window.js",
+    "subtest": "Fetch is blocked by Shared Worker's CA and does not reach Service Worker.",
+    "reason": "HTML report an exception tells only a dedicated worker's owner, so the shared worker's onerror never fires."
+  },
+  {
+    "test": "connection-allowlist/tentative/service-worker-shared-worker.https.sub.window.js",
+    "subtest": "Fetch is intercepted by Service Worker but blocked by Service Worker's CA.",
+    "reason": "HTML report an exception tells only a dedicated worker's owner, so the shared worker's onerror never fires."
+  },
+  {
+    "test": "connection-allowlist/tentative/web_auth_remote_validation.https.sub.window.js",
+    "subtest": "WebAuth remote validation blocked by Connection Allowlist",
+    "reason": "WebAuthn related origins: a failed fetch gives SecurityError."
+  },
+  {
+    "test": "connection-allowlist/tentative/fedcm-reporting.https.sub.html",
+    "subtest": "Connection-Allowlist-Report-Only does not report FedCM continue_on popup URL.",
+    "reason": "FedCM parses continue_on without a base, and the server of the test gives a relative address."
+  },
+  {
+    "test": "preload/onerror-event.html",
+    "subtest": "Makes sure that preloaded resources trigger the onerror event",
+    "reason": "HTML: video and audio are no preload destinations."
+  },
+  {
+    "test": "preload/onload-event.html",
+    "subtest": "Makes sure that preloaded resources trigger the onload event",
+    "reason": "HTML: video and audio are no preload destinations."
+  },
+  {
+    "test": "preload/reflected-as-value.html",
+    "subtest": "Link preload \"as\" value for \"video\" should be \"video\".",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations."
+  },
+  {
+    "test": "preload/reflected-as-value.html",
+    "subtest": "Link preload \"as\" value for \"audio\" should be \"audio\".",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"audio\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"document\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"embed\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"frame\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"iframe\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"manifest\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"object\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"report\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"video\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"webidentity\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload-as.html",
+    "subtest": "Modulepreload should fire onerror with as=\"xslt\"",
+    "reason": "HTML: the as attribute has a state only for preload and module preload destinations, and no state means script."
+  },
+  {
+    "test": "preload/modulepreload.html",
+    "subtest": "link rel=modulepreload with script and non-matching media",
+    "reason": "HTML: fetching a modulepreload link does not look at its media attribute."
+  },
+  {
+    "test": "preload/modulepreload.html",
+    "subtest": "link rel=modulepreload with style and non-matching media",
+    "reason": "HTML: fetching a modulepreload link does not look at its media attribute."
+  },
+  {
+    "test": "preload/modulepreload.html",
+    "subtest": "link rel=modulepreload with json and non-matching media",
+    "reason": "HTML: fetching a modulepreload link does not look at its media attribute."
+  },
+  {
+    "test": "preload/modulepreload.html",
+    "subtest": "link rel=modulepreload with text and non-matching media",
+    "reason": "HTML: fetching a modulepreload link does not look at its media attribute."
+  },
+  {
+    "test": "preload/modulepreload.html",
+    "subtest": "link rel=modulepreload with invalid integrity",
+    "reason": "SRI parse metadata drops only unknown algorithms, so a malformed digest matches nothing."
+  },
+  {
+    "test": "preload/link-header-modulepreload.html",
+    "subtest": "test that a header-preloaded module is loaded and consumed",
+    "reason": "HTML: the process a link header steps of modulepreload do nothing."
+  },
+  {
+    "test": "preload/preload-strict-dynamic.sub.html",
+    "subtest": "static-no-nonce",
+    "reason": "HTML gives a link's request no parser metadata, so 'strict-dynamic' lets it through (CSP3 script directives pre-request check)."
+  },
+  {
+    "test": "preload/prefetch-time-to-fetch.https.html",
+    "subtest": "Changing a prefetch crossorigin attribute does not trigger a fetch",
+    "reason": "HTML: setting the crossorigin attribute of a prefetch link is an appropriate time to fetch it."
+  },
+  {
+    "test": "preload/prefetch-document.html",
+    "subtest": "same-site different-origin document prefetch without 'as' should not be consumed",
+    "reason": "Fetch determines the network partition key from the top-level site, which both origins share."
+  },
+  {
+    "test": "preload/link-url-encoding.html",
+    "subtest": "windows-1252 favicon href",
+    "reason": "HTML: a user agent may fetch a linked resource only when it needs it, and this host shows no icons."
+  },
+  {
+    "test": "trust-tokens/trust-token-parameter-validation-xhr.tentative.https.html",
+    "subtest": "Private Token signing operations require at least one issuer URL.",
+    "reason": "Private State Tokens validates the parameters in send()."
+  },
+  {
+    "test": "trust-tokens/trust-token-parameter-validation-xhr.tentative.https.html",
+    "subtest": "Private Token operations require string issuer URLs, if provided.",
+    "reason": "Private State Tokens validates the parameters in send()."
+  },
+  {
+    "test": "trust-tokens/trust-token-parameter-validation-xhr.tentative.https.html",
+    "subtest": "Private Token operations require valid issuer URLs, if provided.",
+    "reason": "Private State Tokens validates the parameters in send()."
+  },
+  {
+    "test": "trust-tokens/trust-token-parameter-validation-xhr.tentative.https.html",
+    "subtest": "Private Token operations require secure issuer URLs, if provided.",
+    "reason": "Private State Tokens validates the parameters in send()."
+  },
+  {
+    "test": "css/css-sizing/responsive-iframe/responsive-iframe-icb.html",
+    "subtest": "IFRAME content should use the initial ICB to measure the natural size",
+    "reason": "CSS Sizing 4 iframe-frame-sizing keeps the whole size of the initial containing block."
+  },
+  {
+    "test": "css/css-sizing/responsive-iframe/responsive-iframe-allow-origins.html?origin=same,allow=missing,expect=150",
+    "subtest": "Allow origins check: container=parent, origin=same, allow=missing",
+    "reason": "CSS Sizing 4 opts in with a meta element without content."
+  },
+  {
+    "test": "css/css-sizing/responsive-iframe/responsive-iframe-navigation.html?origin=same",
+    "subtest": "Responsive iframe preserves size during navigation",
+    "reason": "CSS Sizing 4 keeps the internal layout size through a navigation while the flag is unset."
+  },
+  {
+    "test": "css/css-sizing/responsive-iframe/responsive-iframe-navigation.html?origin=cross",
+    "subtest": "Responsive iframe preserves size during navigation",
+    "reason": "CSS Sizing 4 keeps the internal layout size through a navigation while the flag is unset."
+  },
+  {
+    "test": "content-security-policy/frame-src/frame-src-blocked-path-matching.sub.html",
+    "subtest": "Cross-origin frame with other path is blocked",
+    "reason": "CSP3 strip a URL for use in reports keeps the path."
+  },
+  {
+    "test": "content-security-policy/frame-src/frame-src-blocked-path-matching.sub.html",
+    "subtest": "Cross-origin frame with other path is blocked even after replacing the already loaded URL",
+    "reason": "CSP3 strip a URL for use in reports keeps the path."
+  },
+  {
+    "test": "content-security-policy/inheritance/inheritance-from-initiator.sub.html?scheme=blob",
+    "subtest": "blob: Changing contentWindow.location inherits from who changed it (apart from javascript:, which keeps target policies, and blob:, which always inherits from creator).",
+    "reason": "HTML determine navigation params policy container: a local response URL takes the initiator's container."
+  },
+  {
+    "test": "content-security-policy/inheritance/inheritance-from-initiator.sub.html?scheme=blob",
+    "subtest": "blob: window.open() inherits from caller (apart from javascript:, which keeps target policies, and blob:, which always inherits from creator).",
+    "reason": "HTML determine navigation params policy container: a local response URL takes the initiator's container."
+  },
+  {
+    "test": "content-security-policy/inheritance/inheritance-from-initiator.sub.html?scheme=blob",
+    "subtest": "blob: Click on anchor inherits from owner of the anchor (apart from javascript:, which keeps target policies, and blob:, which always inherits from creator).",
+    "reason": "HTML determine navigation params policy container: a local response URL takes the initiator's container."
+  },
+  {
+    "test": "html-media-capture/capture_reflect.html",
+    "subtest": "input.capture is \"\" when the capture attribute is invalid value default",
+    "reason": "HTML Media Capture gives the attribute an invalid value default."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/block-local-documents-inheriting-none.https.html",
+    "subtest": "Prevent local scheme documents from loading within a COEP: require-corp iframe if they inherit COEP: none",
+    "reason": "HTML: a frame with the URL of an ancestor's document is not loaded."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/navigate-to-aboutblank.https.html",
+    "subtest": "Navigate to about:blank from iframe with opener.top COOP: |header(Cross-Origin-Opener-Policy,same-origin), iframe origin: https://web-platform.test:8443, openee COOP: |header(Cross-Origin-Opener-Policy,same-origin), openee origin: https://web-platform.test:8443.",
+    "reason": "HTML: only the initial about:blank inherits an opener policy."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/navigate-to-aboutblank.https.html",
+    "subtest": "Navigate to about:blank from iframe with opener.top COOP: |header(Cross-Origin-Opener-Policy,same-origin)|header(Cross-Origin-Embedder-Policy,require-corp), iframe origin: https://web-platform.test:8443, openee COOP: |header(Cross-Origin-Opener-Policy,same-origin)|header(Cross-Origin-Embedder-Policy,require-corp), openee origin: https://web-platform.test:8443.",
+    "reason": "HTML: only the initial about:blank inherits an opener policy."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/navigate-to-aboutblank.https.html",
+    "subtest": "Navigate to about:blank from iframe with opener.top COOP: |header(Cross-Origin-Opener-Policy,same-origin-allow-popups), iframe origin: https://web-platform.test:8443, openee COOP: |header(Cross-Origin-Opener-Policy,same-origin-allow-popups), openee origin: https://web-platform.test:8443.",
+    "reason": "HTML: only the initial about:blank inherits an opener policy."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/navigate-to-aboutblank.https.html",
+    "subtest": "Navigate to about:blank from iframe with opener.top COOP: |header(Cross-Origin-Opener-Policy,same-origin-allow-popups), iframe origin: https://web-platform.test:8443, openee COOP: |header(Cross-Origin-Opener-Policy,unsafe-none), openee origin: https://www1.web-platform.test:8443.",
+    "reason": "HTML: only the initial about:blank inherits an opener policy."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reflection-credentialless.tentative.https.any.js",
+    "subtest": "reflection-credentialless",
+    "reason": "No interface has crossOriginEmbedderPolicy."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reflection-require-corp.tentative.https.any.js",
+    "subtest": "reflection-require-corp",
+    "reason": "No interface has crossOriginEmbedderPolicy."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reflection-unsafe-none.tentative.https.any.js",
+    "subtest": "reflection-unsafe-none",
+    "reason": "No interface has crossOriginEmbedderPolicy."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/coop-sandbox-cuts-opener.https.html",
+    "subtest": "<iframe sandbox=\"allow-popups allow-scripts allow-same-origin\"> Sandboxed Cross-Origin-Opener-Policy popup should cut the opener if necessary",
+    "reason": "HTML: sandbox flags with an opener policy other than unsafe-none give a network error, whose document needs no group switch."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/coop-sandbox-cuts-opener.https.html",
+    "subtest": "<iframe sandbox=\"allow-popups allow-scripts\"> Sandboxed Cross-Origin-Opener-Policy popup should cut the opener if necessary",
+    "reason": "HTML: sandbox flags with an opener policy other than unsafe-none give a network error, whose document needs no group switch."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/coop-sandbox-redirects-cuts-opener.https.html",
+    "subtest": "<iframe sandbox=\"allow-popups allow-scripts allow-same-origin\"> Sandboxed Cross-Origin-Opener-Policy popup should cut the opener if necessary including during redirects.",
+    "reason": "HTML: sandbox flags with an opener policy other than unsafe-none give a network error, whose document needs no group switch."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/coop-sandbox-redirects-cuts-opener.https.html",
+    "subtest": "<iframe sandbox=\"allow-popups allow-scripts\"> Sandboxed Cross-Origin-Opener-Policy popup should cut the opener if necessary including during redirects.",
+    "reason": "HTML: sandbox flags with an opener policy other than unsafe-none give a network error, whose document needs no group switch."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/coop-navigate-same-origin-csp-sandbox.html",
+    "subtest": "coop-navigate-same-origin-csp-sandbox",
+    "reason": "HTML: sandbox flags with an opener policy other than unsafe-none give a network error, whose document needs no group switch."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-to-endpoint.https.html",
+    "subtest": "subresource CORP",
+    "reason": "Reporting: endpoints belong to the document whose response had Reporting-Endpoints."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-to-endpoint.https.html",
+    "subtest": "navigation CORP",
+    "reason": "Reporting: endpoints belong to the document whose response had Reporting-Endpoints."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-to-endpoint.https.html",
+    "subtest": "COEP violation on nested frame navigation",
+    "reason": "Reporting: endpoints belong to the document whose response had Reporting-Endpoints."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-to-endpoint.https.html",
+    "subtest": "Two COEP headers, split inside report-to value",
+    "reason": "Reporting: endpoints belong to the document whose response had Reporting-Endpoints."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-to-endpoint.https.html",
+    "subtest": "Shared worker fetch",
+    "reason": "Reporting: endpoints belong to the document whose response had Reporting-Endpoints."
+  },
+  {
+    "test": "measure-memory/idlharness.window.js",
+    "subtest": "Performance interface: operation measureUserAgentSpecificMemory()",
+    "reason": "Web IDL: a CrossOriginIsolated member is not exposed to a page that is not isolated."
+  },
+  {
+    "test": "measure-memory/detached.https.window.js",
+    "subtest": "performance.measureUserAgentSpecificMemory URLs within a cross-site iframe.",
+    "reason": "HTML: a document cross-origin with a top document under a same-origin opener policy opens windows with noopener."
+  },
+  {
+    "test": "measure-memory/window-open.mix.https.window.js",
+    "subtest": "performance.measureUserAgentSpecificMemory does not leak URLs in cross-origin iframes and windows.",
+    "reason": "HTML: a document cross-origin with a top document under a same-origin opener policy opens windows with noopener."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/shared-workers.https.html",
+    "subtest": "default policy (derived from owner set due to use of local scheme - filesystem URL)",
+    "reason": "No standard has filesystem: URLs."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/shared-workers.https.html",
+    "subtest": "require-corp (derived from filesystem URL creator)",
+    "reason": "No standard has filesystem: URLs."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/shared-workers.https.html",
+    "subtest": "\"require-corp\" (derived from owner set due to use of local scheme - filesystem URL)",
+    "reason": "No standard has filesystem: URLs."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/shared-workers.https.html",
+    "subtest": "\"require-corp\" (derived from owner set due to use of local scheme - blob URL)",
+    "reason": "HTML: a blob URL's policy container comes from its entry's environment."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/shared-workers.https.html",
+    "subtest": "\"require-corp\" (derived from owner set due to use of local scheme - data URL)",
+    "reason": "HTML: a worker of a local URL takes the policy container of its first owner."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-navigation.https.html",
+    "subtest": "parent: |header(cross-origin-embedder-policy,require-corp), target: |header(cross-origin-embedder-policy,require-corp), with empty frame: true",
+    "reason": "Reporting strip a URL for use in reports leaves only the scheme of about:blank."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-navigation.https.html",
+    "subtest": "parent: |header(cross-origin-embedder-policy,require-corp), target: (none), with empty frame: true",
+    "reason": "Reporting strip a URL for use in reports leaves only the scheme of about:blank."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-navigation.https.html",
+    "subtest": "parent: |header(cross-origin-embedder-policy,require-corp), target: |header(cross-origin-resource-policy,cross-origin), with empty frame: true",
+    "reason": "Reporting strip a URL for use in reports leaves only the scheme of about:blank."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-navigation.https.html",
+    "subtest": "parent: |header(cross-origin-embedder-policy-report-only,require-corp), target: |header(cross-origin-embedder-policy,require-corp), with empty frame: true",
+    "reason": "Reporting strip a URL for use in reports leaves only the scheme of about:blank."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-navigation.https.html",
+    "subtest": "parent: |header(cross-origin-embedder-policy-report-only,require-corp), target: (none), with empty frame: true",
+    "reason": "Reporting strip a URL for use in reports leaves only the scheme of about:blank."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-navigation.https.html",
+    "subtest": "parent: |header(cross-origin-embedder-policy-report-only,require-corp), target: |header(cross-origin-resource-policy,cross-origin), with empty frame: true",
+    "reason": "Reporting strip a URL for use in reports leaves only the scheme of about:blank."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-navigation.https.html",
+    "subtest": "parent: |header(cross-origin-embedder-policy,require-corp), target: |header(cross-origin-embedder-policy-report-only,require-corp)|header(cross-origin-resource-policy,cross-origin), with empty frame: true",
+    "reason": "Reporting strip a URL for use in reports leaves only the scheme of about:blank."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/reporting-navigation.https.html",
+    "subtest": "parent: |header(cross-origin-embedder-policy,require-corp), target: |header(cross-origin-resource-policy,cross-origin)|header(x-frame-options,deny), with empty frame: true",
+    "reason": "Reporting strip a URL for use in reports leaves only the scheme of about:blank."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/blob-popup.https.html",
+    "subtest": "Cross-Origin-Opener-Policy and a blob URL popup",
+    "reason": "HTML obtain an opener policy reads only response headers, and a blob response has none."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/coep-blob-popup.https.html",
+    "subtest": "COOP+COEP blob URL popup: window.open()",
+    "reason": "HTML obtain an opener policy reads only response headers, and a blob response has none."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/coep-blob-popup.https.html",
+    "subtest": "COOP+COEP blob URL popup: <a>",
+    "reason": "HTML obtain an opener policy reads only response headers, and a blob response has none."
+  },
+  {
+    "test": "html/cross-origin-embedder-policy/header-parsing.https.html",
+    "subtest": "navigation allowed for [\"\\rrequire-corp\\r\"]",
+    "reason": "RFC 9110 5.5: a field value with a CR is invalid."
+  },
+  {
+    "test": "html/anonymous-iframe/require-corp-embed-anonymous-iframe.tentative.https.window.js",
+    "subtest": "Loading a credentialless iframe with COEP: require-corp is allowed.",
+    "reason": "HTML: a frame with the URL of an ancestor's document is not loaded."
+  },
+  {
+    "test": "mathml/relations/html5-tree/a-referrerpolicy-getter-setter.html",
+    "subtest": "MathMLAnchorElement referrerPolicy should reflect referrerpolicy attribute",
+    "reason": "MathML Core gives MathMLAnchorElement only href, target and HyperlinkElementUtils."
+  },
+  {
+    "test": "css/css-contain/content-visibility/content-visibility-auto-text-fragment.html",
+    "subtest": "Fragment navigation with content-visibility; range across blocks",
+    "reason": "CSSOM View determine the scroll-into-view position centers the range's bounding box."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/navigate-top-to-aboutblank.https.html",
+    "subtest": "Navigate top to about:blank from iframe with opener COOP: |header(Cross-Origin-Opener-Policy,same-origin), iframe origin: https://web-platform.test:8443",
+    "reason": "HTML: only the initial about:blank inherits an opener policy."
+  },
+  {
+    "test": "html/infrastructure/safe-passing-of-structured-data/shared-array-buffers/window-serviceworker-failure.https.html",
+    "subtest": "SharedArrayBuffer cannot cross agent clusters, service worker edition",
+    "reason": "A message's source is the incumbent client, not the window that owns the ServiceWorker object: https://w3c.github.io/ServiceWorker/#service-worker-postmessage-options"
+  },
+  {
+    "test": "html/browsers/windows/browsing-context-names/choose-_parent-003.html",
+    "subtest": "_parent should reuse window.parent context",
+    "reason": "HTML window open steps make the frame the opener of its parent, and the frame is gone once the parent navigates."
+  },
+  {
+    "test": "html/semantics/document-metadata/the-style-element/style-load-after-mutate.html",
+    "subtest": "The 'load' event on the style element should still fire after mutation",
+    "reason": "HTML: a critical subresource that fails gives error, and the imported file doesn't exist."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/008.html",
+    "subtest": "Link with onclick form submit to javascript url and href navigation ",
+    "reason": "HTML: the navigation that the form's task starts later cancels the link's."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro.https.html",
+    "subtest": "access-from-coop-page-to-openee, same-origin",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro.https.html",
+    "subtest": "access-from-coop-page-to-openee, same-origin + redirect",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro_cross-origin.https.html",
+    "subtest": "access-from-coop-page-to-openee, cross-origin",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro_cross-origin.https.html",
+    "subtest": "access-from-coop-page-to-openee, cross-origin + redirect",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro.https.html",
+    "subtest": "access-from-coop-page-to-opener, same-origin",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro.https.html",
+    "subtest": "access-from-coop-page-to-opener, same-origin + redirect",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro_cross-origin.https.html",
+    "subtest": "access-from-coop-page-to-opener, cross-origin",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro_cross-origin.https.html",
+    "subtest": "access-from-coop-page-to-opener, cross-origin + redirect",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro.https.html",
+    "subtest": "access-from-coop-page-to-other (COOP-RO)",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro_cross-origin.https.html",
+    "subtest": "access-from-coop-page-to-other (COOP-RO)",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro.https.html",
+    "subtest": "access-to-coop-page-from-openee, same-origin",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro.https.html",
+    "subtest": "access-to-coop-page-from-openee, same-origin + redirect",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro_cross-origin.https.html",
+    "subtest": "access-to-coop-page-from-openee, cross-origin",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro_cross-origin.https.html",
+    "subtest": "access-to-coop-page-from-openee, cross-origin + redirect)",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro.https.html",
+    "subtest": "access-to-coop-page-from-opener, same-origin",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro.https.html",
+    "subtest": "access-to-coop-page-from-opener, same-origin + redirect",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro_cross-origin.https.html",
+    "subtest": "access-to-coop-page-from-opener, cross-origin",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro_cross-origin.https.html",
+    "subtest": "access-to-coop-page-from-opener, cross-origin + redirect",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro.https.html",
+    "subtest": "access-to-coop-page-from-other (COOP-RO)",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro_cross-origin.https.html",
+    "subtest": "access-to-coop-page-from-other (COOP-RO)",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-blur.https.html",
+    "subtest": "same-origin > w => w.blur()",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-blur.https.html",
+    "subtest": "cross-origin > w => w.blur()",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-close.https.html",
+    "subtest": "same-origin > w => w.close()",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-close.https.html",
+    "subtest": "cross-origin > w => w.close()",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-closed.https.html",
+    "subtest": "same-origin > w => w.closed",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-closed.https.html",
+    "subtest": "cross-origin > w => w.closed",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-focus.https.html",
+    "subtest": "same-origin > w => w.focus()",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-focus.https.html",
+    "subtest": "cross-origin > w => w.focus()",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-frames.https.html",
+    "subtest": "same-origin > w => w.frames",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-frames.https.html",
+    "subtest": "cross-origin > w => w.frames",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-indexed-getter.https.html",
+    "subtest": "cross-origin > w => w[0]",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-indexed-getter.https.html",
+    "subtest": "same-site > w => w[0]",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-length.https.html",
+    "subtest": "same-origin > w => w.length",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-length.https.html",
+    "subtest": "cross-origin > w => w.length",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-location-get.https.html",
+    "subtest": "same-origin > w => w.location",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-location-get.https.html",
+    "subtest": "cross-origin > w => w.location",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-location-set.https.html",
+    "subtest": "same-origin > w => w.location = \"#\"",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-location-set.https.html",
+    "subtest": "cross-origin > w => w.location = \"#\"",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-named-getter.https.html",
+    "subtest": "same-site > w => w[\"iframeName\"]",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-named-getter.https.html",
+    "subtest": "cross-origin > w => w[\"iframeName\"]",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-named-getter.https.html",
+    "subtest": "same-site > w => w[\"divID\"]",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-opener-get.https.html",
+    "subtest": "same-origin > w => w.opener",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-opener-get.https.html",
+    "subtest": "cross-origin > w => w.opener",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-1.https.html",
+    "subtest": "same-origin > w => w.postMessage(\"\", \"\")",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-1.https.html",
+    "subtest": "cross-origin > w => w.postMessage(\"\", \"\")",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-2.https.html",
+    "subtest": "same-origin > w => w.postMessage(\"\")",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-2.https.html",
+    "subtest": "cross-origin > w => w.postMessage(\"\")",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-self.https.html",
+    "subtest": "same-origin > w => w.self",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-self.https.html",
+    "subtest": "cross-origin > w => w.self",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-top.https.html",
+    "subtest": "same-origin > w => w.top",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-top.https.html",
+    "subtest": "cross-origin > w => w.top",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-window.https.html",
+    "subtest": "same-origin > w => w.window",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/property-window.https.html",
+    "subtest": "cross-origin > w => w.window",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/report-to-both_coop-ro.https.html",
+    "subtest": "Access from opener",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/report-to-both_coop-ro.https.html",
+    "subtest": "Access from openee",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer-no-endpoint.tentative.html",
+    "subtest": "ReportingObserver is notified without a reporting endpoint",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer-no-endpoint.tentative.html",
+    "subtest": "Openee COOP-Report-Only with enforced COOP opener and reporting endpoint",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer.html",
+    "subtest": "Opener COOP",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer.html",
+    "subtest": "Openee COOP",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer.html",
+    "subtest": "Access from same-origin iframe",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer.html",
+    "subtest": "Access from cross-site iframe",
+    "reason": "HTML: a coop report isn't visible to ReportingObservers, and no report has the type coop-access-violation."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/document-reporting/report-to-both_coop-ro.https.html",
+    "subtest": "Access from opener",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/document-reporting/report-to-both_coop-ro.https.html",
+    "subtest": "Access from openee",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html",
+    "subtest": "access-to-coop-page-from-opener, noopener-allow-popups",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html",
+    "subtest": "access-to-coop-page-from-opener, noopener-allow-popups + redirect",
+    "reason": "HTML gives every report of an access the body type access-to-opener, and Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/document-reporting/report-only-four-reports.https.html",
+    "subtest": "coop document reporting test A test with both COOP and COOP report only setup using Reporting-Endpoints header to CROSS_ORIGIN with same-origin-allow-popups; report-to=\"coop-popup-report-endpoint\", require-corp, same-origin; report-to=\"coop-popup-report-only-endpoint\", require-corp",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-four-reports.https.html",
+    "subtest": "coop reporting test A test with both COOP and COOP report only setup to CROSS_ORIGIN with same-origin-allow-popups; report-to=\"coop-popup-report-endpoint\", require-corp, same-origin; report-to=\"coop-popup-report-only-endpoint\", require-corp",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-four-reports.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-from-unsafe-none.https.html",
+    "subtest": "coop reporting test Report only tests for an opener without any COOP/COOP report only set to SAME_ORIGIN with , , same-origin; report-to=\"coop-popup-report-only-endpoint\", ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-from-unsafe-none.https.html",
+    "subtest": "coop reporting test Report only tests for an opener without any COOP/COOP report only set to CROSS_ORIGIN with , , same-origin; report-to=\"coop-popup-report-only-endpoint\", ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-from-unsafe-none.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to CROSS_ORIGIN with , , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to CROSS_ORIGIN with , , same-origin; report-to=\"coop-popup-report-only-endpoint\", ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-report-to.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with , require-corp, same-origin; report-to=\"coop-popup-report-only-endpoint\", ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with , , same-origin; report-to=\"coop-popup-report-only-endpoint\", require-corp",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html",
+    "subtest": "coop reporting test reporting with a report-to parameter that is not a string to CROSS_ORIGIN with same-origin; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html",
+    "subtest": "coop reporting test reporting with a report-to parameter that is not a string to CROSS_ORIGIN with same-origin; report-to=coop-popup-report-endpoint, , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html",
+    "subtest": "coop reporting test reporting with a report-to parameter that is not a string to CROSS_ORIGIN with same-origin; report-to=:Y29vcC1wb3B1cC1yZXBvcnQtZW5kcG9pbnQ=:, , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html",
+    "subtest": "coop reporting test reporting with a report-to parameter that is not a string to CROSS_ORIGIN with , , same-origin; report-to=\"coop-popup-report-only-endpoint\", ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html",
+    "subtest": "coop reporting test reporting with a report-to parameter that is not a string to CROSS_ORIGIN with , , same-origin; report-to=coop-popup-report-only-endpoint, ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with same-origin; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to CROSS_ORIGIN with same-origin-allow-popups; report-to=\"coop-popup-report-endpoint\", require-corp, , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to CROSS_ORIGIN with same-origin, require-corp, , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with same-origin; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to CROSS_ORIGIN with same-origin; report-to=\"coop-popup-report-endpoint\", require-corp, , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with , , same-origin; report-to=\"coop-popup-report-only-endpoint\", require-corp",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to CROSS_ORIGIN with , , same-origin; report-to=\"coop-popup-report-only-endpoint\", require-corp",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to CROSS_ORIGIN with same-origin; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with unsafe-none; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with same-origin; report-to=\"coop-popup-report-endpoint\", require-corp, , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to CROSS_ORIGIN with unsafe-none; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with unsafe-none, , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin.https.html",
+    "subtest": "coop reporting test reporting same origin to CROSS_ORIGIN with same-origin; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin.https.html",
+    "subtest": "coop reporting test reporting same origin to SAME_ORIGIN with unsafe-none; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin.https.html",
+    "subtest": "coop reporting test reporting same origin to CROSS_ORIGIN with unsafe-none; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with same-origin; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to SAME_ORIGIN with same-origin, , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html",
+    "subtest": "coop reporting test reporting same origin with report-to to CROSS_ORIGIN with same-origin; report-to=\"coop-popup-report-endpoint\", , , ",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html",
+    "subtest": "verify remaining reports",
+    "reason": "HTML: a popup's first document is about:blank, so a report has its URL, and the URL of another origin is null. Reporting has no Report-To header."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"scaleX(7)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"scaleX(720%)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"scaleY(-8)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"scaleY(-85%)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"scaleZ(4)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"scaleZ(25%)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"skewX(0)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"skewX(90deg)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"skewY(0)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "css/css-transforms/parsing/transform-valid.html",
+    "subtest": "e.style['transform'] = \"skewY(-90deg)\" should set the property value",
+    "reason": "CSS Values 4 serialize a functional notation leaves the case of a function's name open, and other tests expect translateX."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/decode/image-decode-not-fully-active.html",
+    "subtest": "decode() of a loaded image in an iframe whose parent document was navigated away rejects",
+    "reason": "HTML: a frame with the URL of an ancestor's document is not loaded."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/decode/image-decode-iframe.html",
+    "subtest": "HTMLImageElement.prototype.decode(), iframe tests. Decode from removed iframe fails (img not loaded)",
+    "reason": "HTML: decode() rejects with an exception of the image's realm, which is the frame's."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/decode/image-decode-iframe.html",
+    "subtest": "HTMLImageElement.prototype.decode(), iframe tests. Decode from iframe, later removed, fails (img not loaded)",
+    "reason": "HTML: decode() rejects with an exception of the image's realm, which is the frame's."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/empty-src-no-current-request.html",
+    "subtest": "Without srcset",
+    "reason": "HTML update the image data fires error for an empty source before it looks at lazy loading."
+  },
+  {
+    "test": "html/syntax/parsing/processing-instruction-parsing.html",
+    "subtest": "tokenizer states",
+    "reason": "HTML's processing instruction data state appends U+0000 as it is."
+  },
+  {
+    "test": "html/syntax/parsing/DOMContentLoaded-defer-task-order.tentative.html",
+    "subtest": "DOMContentLoaded fires before a task queued from a defer script",
+    "reason": "HTML doesn't order a timer and DOMContentLoaded, and DOMContentLoaded-defer.html expects the opposite."
+  },
+  {
+    "test": "html/webappapis/dynamic-markup-insertion/document-write/write-active-document.html",
+    "subtest": "document.write only writes to active documents",
+    "reason": "HTML: the document open steps don't look at whether the document is active."
+  },
+  {
+    "test": "html/browsers/windows/auxiliary-browsing-contexts/named-lookup-noopener.html",
+    "subtest": "Two noopener window.open() calls create separate windows",
+    "reason": "HTML clears a navigable's name when the new document's origin differs, and a noopener popup's about:blank has an opaque origin."
+  },
+  {
+    "test": "html/browsers/windows/auxiliary-browsing-contexts/named-lookup-noopener.html",
+    "subtest": "Two rel=noopener <a href> clicks create separate windows",
+    "reason": "HTML clears a navigable's name when the new document's origin differs, and a noopener popup's about:blank has an opaque origin."
+  },
+  {
+    "test": "html/browsers/windows/clear-window-name.https.html",
+    "subtest": "Window.name is not reset at the first navigation away from initial about:blank with noopener",
+    "reason": "HTML clears a navigable's name when the new document's origin differs, and a noopener popup's about:blank has an opaque origin."
+  },
+  {
+    "test": "html/browsers/windows/clear-window-name.https.html",
+    "subtest": "window.name is not reset after navigating to an about:blank page from a non-about:blank page",
+    "reason": "HTML clears a navigable's name when the new document's origin differs, and a noopener popup's about:blank has an opaque origin."
+  },
+  {
+    "test": "content-security-policy/generic/only-valid-whitespaces-are-allowed.html",
+    "subtest": "U+000B VT    should not be parsed inside directive value - meta tag",
+    "reason": "CSP splits a directive on ASCII whitespace, and U+000B is none."
+  },
+  {
+    "test": "content-security-policy/generic/only-valid-whitespaces-are-allowed.html",
+    "subtest": "U+000B VT    should not be parsed inside directive value - HTTP header",
+    "reason": "CSP splits a directive on ASCII whitespace, and U+000B is none."
+  },
+  {
+    "test": "content-security-policy/sandbox/autoplay-disabled-by-csp.html",
+    "subtest": "csp-derived sandboxing flags prevent autoplay.",
+    "reason": "HTML: a sandbox without allow-same-origin gives the frame an opaque origin, so its document can't be read."
+  },
+  {
+    "test": "content-security-policy/style-src/style-src-inline-style-nonce-blocked-error-event.html",
+    "subtest": "Test that paragraph remains unmodified and error events received.",
+    "reason": "HTML update a style block returns without an event where CSP blocks it."
+  },
+  {
+    "test": "html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-script-error.html",
+    "subtest": "import() must reject with the same error object for each import when there is a bad module specifier in a dependency",
+    "reason": "HTML HostLoadImportedModule makes a new error for each load."
+  },
+  {
+    "test": "html/semantics/scripting-1/the-script-element/css-module/redirect-relative-urls.html",
+    "subtest": "A relative URL in a statically imported CSS module resolves against the URL the request was redirected to",
+    "reason": "HTML makes a CSS module's sheet with an empty dictionary, so its base URL is the document's."
+  },
+  {
+    "test": "html/semantics/scripting-1/the-script-element/css-module/redirect-relative-urls.html",
+    "subtest": "A relative URL in a dynamically imported CSS module resolves against the URL the request was redirected to",
+    "reason": "HTML makes a CSS module's sheet with an empty dictionary, so its base URL is the document's."
+  },
+  {
+    "test": "html/semantics/scripting-1/the-script-element/css-module/relative-urls.html",
+    "subtest": "A relative URL in a CSS module should be resolved relative to the CSS file's URL, not the importing document's URL",
+    "reason": "HTML makes a CSS module's sheet with an empty dictionary, so its base URL is the document's."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-standards-mode.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?e38 50w, /images/green-16x16.png?e38 51w\" sizes=\"(min-width:calc(0)) 1px\"> ref sizes=\"1px\" (standards mode)",
+    "reason": "CSS Values 4: calc(0) is a number and not a length, NaN becomes zero, and an infinity is clamped to the allowed range."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-standards-mode.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?f51 50w, /images/green-16x16.png?f51 51w\" sizes=\"calc(0px / 0)\"> ref sizes=\"100vw\" (standards mode)",
+    "reason": "CSS Values 4: calc(0) is a number and not a length, NaN becomes zero, and an infinity is clamped to the allowed range."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-standards-mode.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?f52 50w, /images/green-16x16.png?f52 51w\" sizes=\"calc(-1px / 0)\"> ref sizes=\"100vw\" (standards mode)",
+    "reason": "CSS Values 4: calc(0) is a number and not a length, NaN becomes zero, and an infinity is clamped to the allowed range."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-quirks-mode.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?e38 50w, /images/green-16x16.png?e38 51w\" sizes=\"(min-width:calc(0)) 1px\"> ref sizes=\"1px\" (quirks mode)",
+    "reason": "CSS Values 4: calc(0) is a number and not a length, NaN becomes zero, and an infinity is clamped to the allowed range."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-quirks-mode.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?f51 50w, /images/green-16x16.png?f51 51w\" sizes=\"calc(0px / 0)\"> ref sizes=\"100vw\" (quirks mode)",
+    "reason": "CSS Values 4: calc(0) is a number and not a length, NaN becomes zero, and an infinity is clamped to the allowed range."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-quirks-mode.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?f52 50w, /images/green-16x16.png?f52 51w\" sizes=\"calc(-1px / 0)\"> ref sizes=\"100vw\" (quirks mode)",
+    "reason": "CSS Values 4: calc(0) is a number and not a length, NaN becomes zero, and an infinity is clamped to the allowed range."
+  },
+  {
+    "test": "html/syntax/charset/with-inheritance.html",
+    "subtest": "Check http://web-platform.test:8000/html/syntax/charset/in-script.html",
+    "reason": "HTML's prescan finds a meta tag in the text of a script, a style, a title and a CDATA section."
+  },
+  {
+    "test": "html/syntax/charset/with-inheritance.html",
+    "subtest": "Check http://web-platform.test:8000/html/syntax/charset/in-style.html",
+    "reason": "HTML's prescan finds a meta tag in the text of a script, a style, a title and a CDATA section."
+  },
+  {
+    "test": "html/syntax/charset/with-inheritance.html",
+    "subtest": "Check http://web-platform.test:8000/html/syntax/charset/in-svg-in-cdata.html",
+    "reason": "HTML's prescan finds a meta tag in the text of a script, a style, a title and a CDATA section."
+  },
+  {
+    "test": "html/syntax/charset/with-inheritance.html",
+    "subtest": "Check http://web-platform.test:8000/html/syntax/charset/in-title.html",
+    "reason": "HTML's prescan finds a meta tag in the text of a script, a style, a title and a CDATA section."
+  },
+  {
+    "test": "html/syntax/charset/xhr.html",
+    "subtest": "Check after-1kb.html",
+    "reason": "XMLHttpRequest prescans 1,024 octets, finds a meta tag in raw text and doesn't decode references."
+  },
+  {
+    "test": "html/syntax/charset/xhr.html",
+    "subtest": "Check after-head-in-1kb-crlf.html",
+    "reason": "XMLHttpRequest prescans 1,024 octets, finds a meta tag in raw text and doesn't decode references."
+  },
+  {
+    "test": "html/syntax/charset/xhr.html",
+    "subtest": "Check after-head-in-1kb.html",
+    "reason": "XMLHttpRequest prescans 1,024 octets, finds a meta tag in raw text and doesn't decode references."
+  },
+  {
+    "test": "html/syntax/charset/xhr.html",
+    "subtest": "Check in-script.html",
+    "reason": "XMLHttpRequest prescans 1,024 octets, finds a meta tag in raw text and doesn't decode references."
+  },
+  {
+    "test": "html/syntax/charset/xhr.html",
+    "subtest": "Check in-style.html",
+    "reason": "XMLHttpRequest prescans 1,024 octets, finds a meta tag in raw text and doesn't decode references."
+  },
+  {
+    "test": "html/syntax/charset/xhr.html",
+    "subtest": "Check in-title.html",
+    "reason": "XMLHttpRequest prescans 1,024 octets, finds a meta tag in raw text and doesn't decode references."
+  },
+  {
+    "test": "html/syntax/charset/xhr.html",
+    "subtest": "Check ncr.html",
+    "reason": "XMLHttpRequest prescans 1,024 octets, finds a meta tag in raw text and doesn't decode references."
   }
 ]
