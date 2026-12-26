@@ -3702,6 +3702,7 @@ const normalizeChildrenWithin = (
       return normalizeDeeplyWithin(value.domain, depth + 1, pending, walked);
     }
     case "FilteredSet":
+      return normalizeDeeplyWithin(getFilterInput(value), depth + 1, pending, walked);
     case "Subset":
     case "KSubset":
     case "Union":
@@ -5580,12 +5581,7 @@ const collectUnboundedSet = (
   literalSort = "none";
   let elements: Value[];
   try {
-    elements = enumerateSet(
-      value,
-      false,
-      isSorted ? undefined : getUnsortedUnboundedComponent,
-      opened,
-    );
+    elements = enumerateSet(value, false, getUnsortedUnboundedComponent, opened);
   } finally {
     literalSort = outerSort;
   }
@@ -10963,9 +10959,11 @@ const copyValue = (
       case "Subset":
       case "KSubset":
       case "Union":
-      case "FilteredSet":
       case "SequenceSet":
         copyInner(copier, value.base, isWrittenOrderKept, false);
+        break;
+      case "FilteredSet":
+        copyInner(copier, getFilterInput(value), isWrittenOrderKept, false);
         break;
     }
   }

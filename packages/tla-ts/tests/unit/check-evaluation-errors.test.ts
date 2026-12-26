@@ -4792,6 +4792,19 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it("ends the replay of an invariant that fails at an incomplete successor, as TLC's ModelChecker#doNext does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 0..5 /\\ (IF x' = 2 THEN TRUE ELSE y' = 0)\nInv == x # 1 \\/ 1 \\div 0 = 1\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([
+      formatCallStackLines(result),
+      [result.generatedStates, result.distinctStates],
+      result.failure?.exitCode,
+    ]).toEqual([undefined, [3, 2], 76]);
+  });
+
   it("evaluates ENABLED in the initial predicate on the variables it has assigned, as TLC does", async () => {
     const result = await check({
       source:

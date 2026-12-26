@@ -1623,6 +1623,29 @@ it.each([false, true])(
   },
 );
 
+it("counts the successor that exceeds -maxSetSize, as TLC's SimulationWorker does before it adds the state", () => {
+  const counts: number[][] = [];
+  const status = simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 1..5 /\\ y' = 0\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 5n,
+    traceDepth: 3,
+    traceCount: 2n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    maxSetSize: 3,
+    coverage: 1,
+    onSimulation: (output) => {
+      if (output.kind !== "coverage") return;
+      const next = output.coverage.relations[1];
+      counts.push([next.distinct, next.generated]);
+    },
+  });
+  expect([status, counts]).toEqual([255, [[4, 4]]]);
+});
+
 it("keeps the incomplete step of a successor error under -difftrace, where TLC's TLCStateMut#fingerPrint crashes", () => {
   const definitions =
     "Next == \\/ y < 2 /\\ y' = y + 1 /\\ z' = z\n        \\/ y = 2 /\\ y' = y + 1\nInv == TRUE\nView == y \\div 2";
