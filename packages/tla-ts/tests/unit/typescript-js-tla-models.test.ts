@@ -10275,6 +10275,7 @@ ASSUME \A a \in PoolIntegers, b \in PoolIntegers :
   /\ PlainShiftLeft(a, b) = PlainPlainShiftLeft(a, b)
   /\ PlainShiftRight(a, b) = PlainPlainShiftRight(a, b)
   /\ PlainShiftRightZero(a, b) = PlainPlainShiftRightZero(a, b)
+ASSUME \A n \in PoolIntegers \ {-IntLimit} : IntV(n) = PoolInt(n) /\ IntV(n).value = NumIntNum(n)
 PoolIntegerLists == {<<>>, <<1>>, <<3, -IntLimit, 0>>}
 PoolElements == {<<>>, <<IntV(4), Str(<<97>>), Undefined, IntV(-2), Num([k |-> "nan", neg |-> FALSE, i |-> 0, m |-> <<>>, e |-> 0])>>}
 ASSUME \A b \in PoolIntegers :

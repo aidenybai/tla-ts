@@ -585,6 +585,10 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
         ),
       ),
       ...[...operands, ...VALUES].map((value) => `NumToString(${encodeNumber(value)})`),
+      ...["0", "1", "-1", "128", "129", "-17", "1073741823", "-1073741823", "1073741824"].flatMap(
+        (value) => [`NumFromInt(${value})`, `NumIntNum(${value})`],
+      ),
+      "NumFromInt(-2147483647 - 1)",
     ];
     const expected = await getPrintedResults("ESNumberPlain", results);
     expect(expected[0]).toBe("success");

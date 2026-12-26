@@ -1811,7 +1811,15 @@ const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
         ? undefined
         : fromInteger(compute(left, right));
     });
+  const constants = createNativeConstants(shapes);
+  const fromLimitedInteger = (args: Value[]) => {
+    const integer = args[0];
+    const value = typeof integer === "number" ? getFastInt(constants, integer) : undefined;
+    return value && getField(value, FIELDS.value);
+  };
   return [
+    define("NumFromInt", 1, fromLimitedInteger),
+    define("NumIntNum", 1, fromLimitedInteger),
     define("NumBitwise", 3, (args) => {
       const operator = BITWISE.get(args[0]);
       const left = getNumber(getValue(args[1]));
@@ -3025,6 +3033,7 @@ const getExportedNamesNative = (
 const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
+  const constants = createNativeConstants(shapes);
   const heapGet: KeptEvaluation = {
     accepts: (heap) => getField(heap, FIELDS.pages) !== undefined || isLazyFunction(heap),
     evaluate: (heap, index, context) =>
@@ -3050,6 +3059,9 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
       evaluateUnary: undefined,
       evaluateBinary: undefined,
     },
+    define("IntV", 1, (args) =>
+      typeof args[0] === "number" ? getFastInt(constants, args[0]) : undefined,
+    ),
     define("IsArrayIndex", 1, (args) => {
       const units = getIndexUnits(getValue(args[0]));
       return units === undefined ? undefined : units.length > 0;
