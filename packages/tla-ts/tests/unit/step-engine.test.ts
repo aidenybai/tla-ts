@@ -5257,6 +5257,64 @@ describe("closes an iterator without a return method natively", () => {
   });
 });
 
+describe("loops over a Map's and a Set's iterators natively", () => {
+  const getSource = (expected: string) =>
+    `const map = new Map([["a", 1], ["b", 2], ["c", 3]]);
+const set = new Set(["x", "y"]);
+const seen = [];
+for (const [key, value] of map) {
+  seen.push(key + value);
+  if (key === "a") map.delete("b");
+  if (key === "c" && value === 3) map.set("d", 4);
+}
+for (const key of map.keys()) seen.push(key);
+for (const value of map.values()) seen.push(value);
+for (const [key, value] of set.entries()) seen.push(key + value);
+const values = set.values();
+for (const value of values) {
+  seen.push(value);
+  break;
+}
+seen.push(...values);
+set.add("z");
+seen.push([...values].length, values.next().done);
+const mapNext = map[Symbol.iterator]().next;
+const borrowed = { [Symbol.iterator]: () => ({ __proto__: set.values(), next: mapNext }) };
+try {
+  for (const value of borrowed) seen.push(value);
+} catch (error) {
+  seen.push(error instanceof TypeError);
+}
+const prototype = Object.getPrototypeOf(set.values());
+const next = prototype.next;
+prototype.next = function () {
+  const result = next.call(this);
+  return { value: result.value + "!", done: result.done };
+};
+seen.push(...set);
+prototype.next = next;
+const text = seen.join(" ");
+if (text !== "${expected}") throw new Error(text);
+`;
+  const EXPECTED = "a1 c3 d4 a c d 1 3 4 xx yy x y 0 true true x! y! z!";
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(spawnSync(process.execPath, ["-e", getSource(EXPECTED)]).status).toBe(0);
+    const native = await checkTest262Script(getSource(EXPECTED), "differential");
+    expect(native.status).toBe("success");
+    const off = await checkTest262Script(getSource(EXPECTED), "off");
+    expect(getCounts(native)).toEqual(getCounts(off));
+  });
+
+  it("throws where Node throws on another result", async () => {
+    const wrong = getSource(EXPECTED.replace("y 0", "y 1 z"));
+    const node = spawnSync(process.execPath, ["-e", wrong], { encoding: "utf8" });
+    expect(node.stderr).toContain(`Error: ${EXPECTED}`);
+    const native = await checkTest262Script(wrong, "differential");
+    expect(native.message).toContain("the script threw an exception");
+  });
+});
+
 describe("destructures an array natively", () => {
   const getSource = (expected: number) =>
     `const pairs: [string, number][] = [["a", 1], ["bb", 2], ["ccc", 3]];

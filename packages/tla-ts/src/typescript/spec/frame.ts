@@ -5150,6 +5150,29 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const returned = (options.isTypeChecked === true ? [] : called)
     .filter((definition) => !components.has(definition) && !hooks.has(definition))
     .flatMap(getReturnTerm);
+  const returnedNames = new Set(returned.map((entry) => entry[0]));
+  const comparedNames = new Set(sections.get("ASSUME"));
+  const uncompared = called.filter((definition) => {
+    const type = getReturnType(definition);
+    if (
+      type === undefined ||
+      !returnedNames.has(definition.name) ||
+      comparedNames.has(definition.name) ||
+      getTag(definition) !== undefined ||
+      predicates.includes(`${definition.name} == TRUE`)
+    ) {
+      return false;
+    }
+    const settled = checker.getAwaitedType(type) ?? type;
+    return (
+      (settled === type || isAwaited(definition.node)) && (settled.flags & ts.TypeFlags.Void) === 0
+    );
+  });
+  if (uncompared.length > 0) {
+    notes.push(
+      `tla-ts checks the declared return type of these functions only with -checkTypes: ${uncompared.map(getShownName).join(", ")}`,
+    );
+  }
   const calledNodes = new Set<ts.Node>(callable.map((definition) => definition.node));
   const factories = called.flatMap((definition) => {
     const type = getReturnType(definition);

@@ -1036,6 +1036,7 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
         fnDepth++;
         for (let p = 0; p < node.parameters.length; p++) {
           const param = node.parameters[p];
+          visit(param.name, param);
           if (param.initializer !== undefined) visit(param.initializer, param);
         }
         if (node.body !== undefined) visit(node.body, node);
@@ -1053,6 +1054,7 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
           for (let k = 0; k < names.length; k++) scope.add(names[k]);
         }
         shadowStack.push(scope);
+        if (cc.variableDeclaration !== undefined) visit(cc.variableDeclaration, cc);
         visit(cc.block, cc);
         shadowStack.pop();
         return;

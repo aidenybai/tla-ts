@@ -134,6 +134,54 @@ ${method}}
     expect(result.status).toBe(3);
   });
 
+  it.each([
+    [
+      "throws, which leaves the later ticks, jobs and timers unrun",
+      1,
+      'process.nextTick(() => {\n  throw new Error("first");\n});\nprocess.nextTick(() => {\n  throw new Error("second");\n});\nqueueMicrotask(() => {\n  throw new Error("job");\n});\nsetTimeout(() => {\n  throw new Error("timer");\n}, 0);\n',
+    ],
+    [
+      "calls process.exit",
+      3,
+      'process.nextTick(() => {\n  process.exit(3);\n});\nprocess.nextTick(() => {\n  throw new Error("second");\n});\n',
+    ],
+  ])("exits with Node's code and stderr where a tick %s", (_value, status, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "tick.cjs"), source);
+    const result = runCli(directory, ["tick.cjs"]);
+    expect(getExit(result)).toEqual(getExit(runNode(directory, "tick.cjs")));
+    expect(result.status).toBe(status);
+  });
+
+  it("runs ticks in Node's order from a module unit that another module type wrote", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "tick.js"),
+      'const log = [];\nprocess.nextTick(() => log.push("t"));\nPromise.resolve().then(() => log.push("m"));\nsetTimeout(() => {\n  if (log.join() !== "t,m") process.exit(4);\n}, 0);\nexport {};\n',
+    );
+    const runs = ["{}", '{ "type": "module" }', "{}"].map((manifest) => {
+      writeFileSync(join(directory, "package.json"), manifest);
+      return [
+        runNode(directory, "tick.js").status,
+        spawnSync(process.execPath, [DIST_CLI, "tick.js"], {
+          cwd: directory,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            TLA_TS_MODULE_UNITS: "1",
+            TLA_TS_UNIT_DIR: join(directory, "units"),
+          },
+        }).status,
+      ];
+    });
+    expect(existsSync(join(directory, "units"))).toBe(true);
+    expect(runs).toEqual([
+      [4, 4],
+      [0, 0],
+      [4, 4],
+    ]);
+  });
+
   it("passes a script that calls process.exit(0) in a job before a timer throws, as Node does", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -771,6 +819,46 @@ export const getMix = (a: number, b: number, c: number) => {
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain('"count throws: count 3"');
+    });
+  });
+
+  describe("calls an export with a callback that returns nothing", () => {
+    const getModel = (expected: string) =>
+      `type Listener = (value: 0 | 1) => void;\nexport const notify = (value: 0 | 1, first: Listener, second: Listener): number => {\n  const listeners = new Set([first, second]);\n  let shown = String(listeners.size);\n  for (const listener of listeners) shown += " " + String(listener(value)) + " " + listener.length;\n  if (shown !== "${expected}") throw new Error(shown);\n  return value;\n};\n`;
+    const NOTE = "tla-ts calls notify with callbacks as tables of their first argument";
+    const getThrown = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { notify } from "./notify.ts";
+          const thrown = new Set();
+          for (const value of [0, 1]) {
+            try { notify(value, (key) => {}, (key) => {}); } catch (error) { thrown.add(error.message); }
+          }
+          console.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "notify.ts"), getModel("2 undefined 1 undefined 1"));
+      expect(getThrown(directory)).toBe("[]");
+      const result = runCli(directory, ["-strictThrows", "notify.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(`${NOTE}\n`);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "notify.ts"), getModel("1 undefined 1"));
+      expect(getThrown(directory)).toBe('["2 undefined 1 undefined 1"]');
+      const result = runCli(directory, ["-strictThrows", "notify.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain('"notify throws: 2 undefined 1 undefined 1"');
     });
   });
 

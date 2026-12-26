@@ -85,6 +85,54 @@ describe("pruneModuleGraph", () => {
     expect(libText).not.toContain("./dead.js");
   });
 
+  it.each([
+    ["an object pattern", "export const used = ({ pick = other }) => pick();"],
+    ["an array pattern", "export function used([pick = other]) { return pick(); }"],
+    ["a nested pattern", "export const used = ({ a: { pick = other } = {} }) => pick();"],
+    ["a computed key", "export const used = ({ [other()]: pick }) => pick;"],
+    ["a method's pattern", "export const used = { run({ pick = other }) { return pick(); } };"],
+    [
+      "a catch clause",
+      "export const used = (value) => { try { throw value; } catch ({ pick = other }) { return pick(); } };",
+    ],
+  ])("keeps a function that only %s reads", (_name, code) => {
+    const pruned = pruneModuleGraph(
+      makeGraph([
+        {
+          path: "entry.js",
+          code: `import { used } from "./lib.js";\nexport const result = used;\n`,
+          targets: { "./lib.js": 2 },
+        },
+        {
+          path: "lib.js",
+          code: `export function other() { return 7; }\nexport function dead() { return 8; }\n${code}\n`,
+        },
+      ]),
+    );
+    expect(keptText(pruned[1])).toContain("function other");
+    expect(keptText(pruned[1])).not.toContain("function dead");
+  });
+
+  it("keeps a namespace import that only a parameter's pattern reads", () => {
+    const pruned = pruneModuleGraph(
+      makeGraph([
+        {
+          path: "entry.js",
+          code: `import { used } from "./lib.js";\nexport const result = used;\n`,
+          targets: { "./lib.js": 2 },
+        },
+        {
+          path: "lib.js",
+          code: `import * as Names from "./names.js";\nexport const used = ({ all = Names }) => all.first;\n`,
+          targets: { "./names.js": 3 },
+        },
+        { path: "names.js", code: `export const first = 1;\n` },
+      ]),
+    );
+    expect(keptText(pruned[1])).toContain("import * as Names");
+    expect(keptText(pruned[2])).toContain("export const first");
+  });
+
   it("preserves top-level side effects in exact module evaluation order", () => {
     const graph = makeGraph([
       {
