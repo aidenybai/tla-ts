@@ -1096,6 +1096,22 @@ describe("printing matches TLC", () => {
   );
 
   it.each([
+    "{x \\in ({r} \\X {1, 2}) \\X {1} : FALSE} = {}",
+    "{x \\in {1} \\X ({r} \\X {1, 2}) : FALSE} = {}",
+    "{x \\in ({r} \\X {1, 2}) \\X {1} : x[1][2] = 1} # {}",
+    "{x \\in [a : {r} \\X {1, 2}] : FALSE} = {}",
+    "{x \\in [{1} -> {r} \\X {1, 2}] : FALSE} = {}",
+  ])(
+    "keeps the record in %s in written order, as TLC's SetPredValue#elements sorts no product inside a product",
+    async (expression) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) IN ${expression} /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed).toEqual(['"[a |-> 1, b |-> 2]"']);
+    },
+  );
+
+  it.each([
     ["{r} \\X {1, 2}", "[b |-> 2, a |-> 1]"],
     ["{1, 2} \\X {r}", "[a |-> 1, b |-> 2]"],
     ["{1, 2} \\X {r} \\X {3, 4}", "[b |-> 2, a |-> 1]"],
