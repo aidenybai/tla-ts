@@ -1642,6 +1642,7 @@ const createUnionEnumerator = (
   size: number | undefined,
 ): ChargedEnumerator | undefined => {
   if (set.cost?.isConverted !== false) return undefined;
+  if (!isTlcEnumerable(set.left) || !isTlcEnumerable(set.right)) return undefined;
   const node = set.cost.node;
   const knownLeft = getComponentDrawCount(set.left);
   const knownRight = getComponentDrawCount(set.right);
