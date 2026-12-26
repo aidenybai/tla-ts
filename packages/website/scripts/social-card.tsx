@@ -38,7 +38,7 @@ const loadFont = async (
 ): Promise<Font> => ({
   name,
   data: await subsetFont(readFileSync(new URL(`../${source}`, import.meta.url)), CARD_TEXT, {
-    targetFormat: "truetype",
+    targetFormat: "sfnt",
     variationAxes,
   }),
 });
