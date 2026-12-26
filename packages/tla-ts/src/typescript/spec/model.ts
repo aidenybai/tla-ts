@@ -995,6 +995,8 @@ const LOCAL_NAMES = new Set(
 
 const TABLE = "$tlaTsTable";
 
+const NOTHING = "$tlaTsNothing";
+
 const CONSTANT = "$tlaTsConstant";
 
 const PROMISED = "$tlaTsPromised";
@@ -1036,6 +1038,12 @@ const holdsFunction = (node: unknown): boolean =>
       isTagged(node, "promised") ||
       getConstructed(node) !== undefined)) ||
     Object.values(node).some(holdsFunction));
+
+const isUndefinedOnly = (set: Expression) =>
+  set.kind === "SetEnumeration" &&
+  set.elements.length === 1 &&
+  set.elements[0].kind === "Identifier" &&
+  set.elements[0].name === "Undefined";
 
 const INITIAL = "$tlaTsInitial";
 
@@ -1867,6 +1875,20 @@ const planModel = (
     if (isGuard || isTagged(domain, "callback")) {
       const table = domain.kind === "SetMap" ? domain.bounds[0].set : domain;
       if (table.kind !== "FunctionSet") return unsupported(domain, type);
+      if (!isGuard && isUndefinedOnly(table.range)) {
+        if (!entries.has(NOTHING)) {
+          appended.push(`const ${NOTHING} = () => (key) => undefined;`);
+          entries.add(NOTHING);
+        }
+        return lowerAs(
+          define(
+            "Convert",
+            (name) =>
+              `${name}(s, x) ==\n  LET r == Completed(ModelCall(s, ${getUnitsOf(NOTHING)}, <<>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
+          ),
+          undefined,
+        );
+      }
       const keys = getConverter(table.domain);
       const values = isGuard ? undefined : getConverter(table.range);
       if (!entries.has(TABLE)) {
