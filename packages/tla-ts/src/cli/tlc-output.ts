@@ -12,6 +12,7 @@ import type {
   Postcondition,
   CheckResult,
   CheckStatus,
+  EndlessCounter,
   EvaluationFailure,
   InitialStates,
   SearchStatistics,
@@ -636,8 +637,28 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
   printCallStack();
 };
 
-export const printResult = (result: CheckResult, printer: MessagePrinter, timing: Timing) => {
+const printEndlessCounter = (printer: MessagePrinter, counter: EndlessCounter) => {
+  printer.print(
+    MESSAGE_CODE.success,
+    MESSAGE_LEVEL.none,
+    "Model checking completed. No error has been found.",
+  );
+  printer.print(
+    MESSAGE_CODE.stats,
+    MESSAGE_LEVEL.none,
+    `tla-ts stopped because ${counter.name} counts ${counter.isCountingUp ? "up" : "down"} for ever and nothing reads it. It checked every state that differs in more than that number, so the result holds for every value of ${counter.name}.`,
+  );
+};
+
+export const printResult = (
+  result: CheckResult,
+  printer: MessagePrinter,
+  timing: Timing,
+  endlessCounter?: EndlessCounter,
+) => {
   const print = printer.print;
+  if (endlessCounter !== undefined && result.status === "success")
+    return printEndlessCounter(printer, endlessCounter);
   if (result.failure) {
     // TLC's DoInitFunctor prints each initial state that runs out of memory as it finds it, which the check reports as progress.
     if (

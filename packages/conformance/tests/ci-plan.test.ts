@@ -285,6 +285,17 @@ describe("npm CI plans", () => {
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
 
+  it("builds the CLI for the slow Z3 test when the study model changes", () => {
+    const plan = getPlan(["packages/conformance/measurements/model.ts"]);
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      {
+        task: "test",
+        command:
+          "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts tests/unit/npm-measurements-slow-z3.test.ts",
+      },
+    ]);
+  });
+
   it("keeps all tests and checker conformance when a study accompanies an engine change", () => {
     const plan = getPlan([
       "packages/conformance/npm-studies.ts",

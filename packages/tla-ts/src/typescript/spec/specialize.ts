@@ -87,6 +87,7 @@ import {
   tuple,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
+import { getCastKey, getFunctionPosition, type ProgramTypeChecks } from "./type-checks";
 import { getPushedArrays } from "./pushed-arrays";
 import { getSourceUnits } from "./units";
 import { getOriginalText } from "./javascript-syntax";
@@ -1507,6 +1508,8 @@ interface SpecializeOptions {
   hasFrameLocals: boolean;
   isNamed: boolean;
   getNativePath: (path: string) => string;
+  typeChecks: ProgramTypeChecks | undefined;
+  scriptOffset: number;
 }
 
 interface SpecializePrefixSnapshot {
@@ -1843,7 +1846,8 @@ export const specialize = (
   const sourceRanks = fileIds
     .map((_id, index) => index)
     .toSorted((left, right) => fileIds[left] - fileIds[right]);
-  const unitsEnabled = areModuleUnitsEnabled() && !options.isNamed;
+  const unitsEnabled =
+    options.typeChecks === undefined && areModuleUnitsEnabled() && !options.isNamed;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -2553,6 +2557,21 @@ export const specialize = (
     bodyCounts[currentFile] += 1;
     bodyOrigins.push({ id: bodies.length, file: currentFile, number: bodyCounts[currentFile] });
     return bodyOrigins[bodyOrigins.length - 1];
+  };
+
+  const getFileTypeChecks = (node: ts.Node) => {
+    if (options.typeChecks === undefined) return undefined;
+    const sourceFile = currentSourceFile ?? node.getSourceFile();
+    const file = files.at((fileNumbers.get(sourceFile) ?? 0) - 1);
+    if (file === undefined || !fileNumbers.has(sourceFile)) return undefined;
+    const checks = options.typeChecks.files.get(file.path);
+    const offset =
+      file.kind === "commonjs"
+        ? sourceFile.text.indexOf("{ ") + 2
+        : file.kind === "script"
+          ? options.scriptOffset
+          : 0;
+    return checks === undefined ? undefined : { checks, sourceFile, offset };
   };
 
   const getSite = (node: ts.Node) => {
@@ -3702,6 +3721,27 @@ export const specialize = (
   };
 
   const value = (node: ts.Expression, scope: Scope): Code => {
+    if (options.typeChecks === undefined) return uncheckedValue(node, scope);
+    const file = getFileTypeChecks(node);
+    const cast =
+      file === undefined
+        ? undefined
+        : file.checks.casts.get(
+            getCastKey(node.getStart(file.sourceFile) - file.offset, node.end - file.offset),
+          );
+    return cast === undefined
+      ? uncheckedValue(node, scope)
+      : defineCode(
+          "Cast",
+          checked(
+            "v",
+            uncheckedValue(node, scope)("s", "ctx"),
+            apply("CastChecked", ["v", numeral(cast)]),
+          ),
+        );
+  };
+
+  const uncheckedValue = (node: ts.Expression, scope: Scope): Code => {
     switch (node.kind) {
       case SK.Identifier: {
         const idNode = node as ts.Identifier;
@@ -5284,74 +5324,105 @@ export const specialize = (
     if (flavor === "async" && !isUnnamed) {
       addDefinition(defineOperator(`AsyncBody${suffix}`, parameterList, onLine(run, 2)));
     }
+    const typeChecks = isUnnamed ? undefined : getFileTypeChecks(node);
+    const position =
+      typeChecks === undefined ? undefined : getFunctionPosition(node, typeChecks.sourceFile);
+    const typeCheck =
+      typeChecks === undefined || position === undefined
+        ? undefined
+        : typeChecks.checks.functions.get(position - typeChecks.offset);
+    const definition = defineOperator(
+      typeCheck === undefined ? `Code${suffix}` : `Checked${suffix}`,
+      parameterList,
+      onLine(
+        flavor === "async" && !isUnnamed
+          ? chain(
+              [
+                letStep([
+                  "cap",
+                  apply("NewPromiseCapability", [
+                    "s",
+                    apply("Intrinsic", ["s", string("Promise")]),
+                  ]),
+                ]),
+                letStep([
+                  "started",
+                  apply("AsyncFunctionStep", [
+                    recordOf([
+                      ["kind", string("async")],
+                      ["capability", applyStatic1(TEXT_VAL, "cap")],
+                      ["f", "f"],
+                      ["this", apply("CallerThis", ["cap.s"])],
+                    ]),
+                    apply(`AsyncBody${suffix}`, ["cap.s", "f", "ctx", "args"]),
+                  ]),
+                ]),
+              ],
+              apply("Abrupt", [
+                "started.s",
+                getCompletion("return", dot(applyStatic1(TEXT_VAL, "cap"), "promise"), "Empty"),
+              ]),
+            )
+          : slotCount > 0 && !isUnnamed
+            ? letIn(
+                [
+                  defineOperator(
+                    "r",
+                    [],
+                    apply(`Body${suffix}`, [
+                      except("s", [[[pathTo("frame")], getFrame()]]),
+                      "f",
+                      "ctx",
+                      "args",
+                    ]),
+                  ),
+                ],
+                except("r", [[[pathTo("s"), pathTo("frame")], "s.frame"]]),
+              )
+            : run,
+        2,
+      ),
+    );
+    const getCheckedDefinition = (number: number) => {
+      addDefinition(definition);
+      const result = apply(`Checked${suffix}`, [
+        apply("ArgumentsChecked", ["s", "args", numeral(number)]),
+        "f",
+        "ctx",
+        "args",
+      ]);
+      return defineOperator(
+        `Code${suffix}`,
+        parameterList,
+        onLine(
+          apply(flavor === "async" ? "SettledChecked" : "ReturnChecked", [
+            result,
+            "args",
+            numeral(number),
+          ]),
+          2,
+        ),
+      );
+    };
     codes[id - 1] = {
       id,
       file: codes[id - 1].file,
       number: codes[id - 1].number,
       suffix,
-      definition: defineOperator(
-        `Code${suffix}`,
-        parameterList,
-        onLine(
-          flavor === "async" && !isUnnamed
-            ? chain(
-                [
-                  letStep([
-                    "cap",
-                    apply("NewPromiseCapability", [
-                      "s",
-                      apply("Intrinsic", ["s", string("Promise")]),
-                    ]),
-                  ]),
-                  letStep([
-                    "started",
-                    apply("AsyncFunctionStep", [
-                      recordOf([
-                        ["kind", string("async")],
-                        ["capability", applyStatic1(TEXT_VAL, "cap")],
-                        ["f", "f"],
-                        ["this", apply("CallerThis", ["cap.s"])],
-                      ]),
-                      apply(`AsyncBody${suffix}`, ["cap.s", "f", "ctx", "args"]),
-                    ]),
-                  ]),
-                ],
-                apply("Abrupt", [
-                  "started.s",
-                  getCompletion("return", dot(applyStatic1(TEXT_VAL, "cap"), "promise"), "Empty"),
-                ]),
-              )
-            : slotCount > 0 && !isUnnamed
-              ? letIn(
-                  [
-                    defineOperator(
-                      "r",
-                      [],
-                      apply(`Body${suffix}`, [
-                        except("s", [[[pathTo("frame")], getFrame()]]),
-                        "f",
-                        "ctx",
-                        "args",
-                      ]),
-                    ),
-                  ],
-                  except("r", [[[pathTo("s"), pathTo("frame")], "s.frame"]]),
-                )
-              : run,
-          2,
-        ),
-      ),
+      definition: typeCheck === undefined ? definition : getCheckedDefinition(typeCheck),
     };
     const length = parameters.findIndex(
       (parameter) => parameter.initializer !== undefined || parameter.dotDotDotToken !== undefined,
     );
     const isBare =
+      typeCheck === undefined &&
       isFramed &&
       !isUnnamed &&
       body !== undefined &&
       !hasClosure(body, filePositions, currentFilePositions) &&
       (functionNode.kind === "arrow" || !readsThis(body, filePositions, currentFilePositions));
     if (
+      typeCheck === undefined &&
       (functionNode.kind === "normal" || functionNode.kind === "arrow") &&
       flavor === "normal" &&
       parameters.length === 0 &&
@@ -5891,6 +5962,24 @@ export const specialize = (
       );
     }
     if (isReturnStatement(node)) {
+      const file = getFileTypeChecks(node);
+      const line = file?.checks.returnLines.get(node.getStart(file.sourceFile) - file.offset);
+      if (line !== undefined && !scope.isAsyncGenerator) {
+        const lined = tuple([numeral(line)]);
+        return node.expression === undefined
+          ? (state) => apply("Abrupt", [state, getCompletion("return", "Undefined", lined)])
+          : defineCode(
+              "Return",
+              checked(
+                "v",
+                value(node.expression, scope)("s", "ctx"),
+                apply("Abrupt", [
+                  "v.s",
+                  getCompletion("return", applyStatic1(TEXT_VAL, "v"), lined),
+                ]),
+              ),
+            );
+      }
       if (node.expression === undefined)
         return (state) => apply("Abrupt", [state, getCompletion("return", "Undefined", "Empty")]);
       const result = value(node.expression, scope);

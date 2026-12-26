@@ -647,6 +647,7 @@ const getTypelessWarnings = async (
 interface EntryOptions {
   setBound?: number;
   isStrict?: boolean;
+  isTypeChecked?: boolean;
   calls?: number;
   heldExports?: ReadonlyMap<number, string>;
   isLowerable?: boolean;
@@ -680,6 +681,7 @@ const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): stri
       process.env.LANG ?? "",
       String(options.setBound ?? ""),
       options.isStrict === true ? "1" : "0",
+      options.isTypeChecked === true ? "1" : "0",
       options.isLowerable === false ? "0" : "1",
     ].join("\0"),
   );
