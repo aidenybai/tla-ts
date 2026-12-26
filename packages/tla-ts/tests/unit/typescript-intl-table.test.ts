@@ -4,7 +4,7 @@ import { getHostIntl } from "../../src/typescript/spec/intl";
 
 const getIntlText = (source: string, words: string[]) => {
   const sourceFile = ts.createSourceFile("spec.ts", source, ts.ScriptTarget.Latest, true);
-  return getHostIntl([sourceFile], new Set(words), [], "UTC")
+  return getHostIntl([sourceFile], new Set(words), [], "UTC", undefined)
     .definitions.map((definition) => definition.text)
     .join("\n");
 };
