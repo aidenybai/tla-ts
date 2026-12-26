@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-The CLI now also runs as one executable that `bun build --compile` makes. It finds its library files inside the executable, and checks several programs without passing itself a script path.
+The CLI can now be built as one native executable with `bun build --compile --aot`. It finds its library files inside the executable, and the build can compile the code that a model generates.

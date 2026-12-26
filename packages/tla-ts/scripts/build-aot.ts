@@ -115,6 +115,10 @@ const compile = () => {
   return status ?? 1;
 };
 
+if (Bun.semver.order(Bun.version, "1.5.1") < 0) {
+  console.error(`The native build needs Bun 1.5.1 or its canary, not ${Bun.version}`);
+  process.exit(1);
+}
 rmSync(STAGE_DIRECTORY, { recursive: true, force: true });
 try {
   writeStage();
