@@ -4,6 +4,7 @@ import { createUnexpectedError, TlaConfigError, TlaEvaluationError } from "./err
 import { MESSAGE_CODE, withProcessException } from "./tlc/messages";
 import { evaluate, getBuiltin, getConfigNameDefinition, type Environment } from "./evaluate";
 import { parenthesizedRanges } from "./parser";
+import { countOrbitPermutations, getOrbits } from "./permutation";
 import { getKeyName } from "./resolve";
 import { EMPTY_STATE } from "./runtime";
 import {
@@ -38,28 +39,6 @@ import {
 
 export type Images = Map<string, ModelValue>;
 
-const getPermutationKey = (permutation: Images) =>
-  [...permutation]
-    .map((entry) => `${entry[0]}>${entry[1].name}`)
-    .sort()
-    .join(",");
-
-const composePermutations = (first: Images, second: Images) => {
-  const composed: Images = new Map();
-  const names = new Set([...first.keys(), ...second.keys()]);
-  for (const name of names) {
-    const image = first.get(name);
-    const mapped = image && second.get(image.name);
-    if (mapped) {
-      if (!isEqualLikeTlc(createModelValue(name), mapped)) composed.set(name, mapped);
-      continue;
-    }
-    const result = image ?? second.get(name);
-    if (result) composed.set(name, result);
-  }
-  return composed;
-};
-
 const toImages = (value: Value) => {
   const functionValue = toFiniteFunction(value);
   const permutation: Images = new Map();
@@ -71,6 +50,69 @@ const toImages = (value: Value) => {
     if (!isEqualLikeTlc(key, image)) permutation.set(key.name, image);
   }
   return permutation;
+};
+
+const getPermutationKey = (permutation: number[]) => String.fromCharCode(...permutation);
+
+// TLC permutes a state in the order MVPerms#permutationSubgroup finds the group, which decides the permutation that fails first.
+const closePermutations = (permutations: Images[]): Images[] => {
+  const values = [
+    ...new Set(
+      permutations.flatMap((images) =>
+        [...images].flatMap((entry) => [createModelValue(entry[0]), entry[1]]),
+      ),
+    ),
+  ];
+  const identity = [...values.keys()];
+  const keys = new Set([getPermutationKey(identity)]);
+  const group: number[][] = [];
+  const addPermutation = (permutation: number[]) => {
+    const key = getPermutationKey(permutation);
+    if (keys.has(key)) return false;
+    keys.add(key);
+    group.push(permutation);
+    return true;
+  };
+  const generators = permutations.filter((images) =>
+    addPermutation(values.map((value) => values.indexOf(images.get(value.name) ?? value))),
+  );
+  const generatorMoves = generators.map((images) =>
+    [...images].map((entry) => ({
+      from: values.indexOf(createModelValue(entry[0])),
+      to: values.indexOf(entry[1]),
+    })),
+  );
+  const maximumSize = generators.every(isPermutation)
+    ? countOrbitPermutations(getOrbits(identity, group)) - 1
+    : Infinity;
+  let frontierStart = 0;
+  while (frontierStart < group.length) {
+    const end = group.length;
+    for (const moves of generatorMoves) {
+      for (let position = frontierStart; position < end && group.length < maximumSize; position++) {
+        const member = group[position];
+        const composed = member.slice();
+        for (const move of moves) {
+          const image = member[move.to];
+          composed[move.from] = image;
+          // TLC's MVPerm#compose compares the two, which throws for model values of two types.
+          if (values[move.from].type !== values[image].type) {
+            isEqualLikeTlc(values[move.from], values[image]);
+          }
+        }
+        addPermutation(composed);
+      }
+    }
+    frontierStart = end;
+  }
+  const composedImages = group.slice(generators.length).map((permutation) => {
+    const images: Images = new Map();
+    for (let index = 0; index < permutation.length; index++) {
+      if (permutation[index] !== index) images.set(values[index].name, values[permutation[index]]);
+    }
+    return images;
+  });
+  return [...generators, ...composedImages];
 };
 
 const getBoundImage = (pattern: BoundPattern, set: Expression | undefined) => {
@@ -181,28 +223,9 @@ export const getSymmetryGroup = (
     warnSmallSets(permutedSets);
     return undefined;
   }
-  const group = new Map<string, Images>();
-  withProcessException(() => {
-    for (const permutation of elements.map(toImages)) {
-      if (permutation.size > 0) group.set(getPermutationKey(permutation), permutation);
-    }
-    const generators = [...group.values()];
-    let frontierStart = 0;
-    while (frontierStart < group.size) {
-      const members = [...group.values()];
-      const end = members.length;
-      for (const generator of generators) {
-        for (const member of members.slice(frontierStart, end)) {
-          const composed = composePermutations(generator, member);
-          const innerKey = getPermutationKey(composed);
-          if (composed.size > 0 && !group.has(innerKey)) group.set(innerKey, composed);
-        }
-      }
-      frontierStart = end;
-    }
-  });
+  const group = withProcessException(() => closePermutations(elements.map(toImages)));
   const movedNames = new Set(
-    [...group.values()].flatMap((images) => [...images.values()].map((image) => image.name)),
+    group.flatMap((images) => [...images.values()].map((image) => image.name)),
   );
   const substitutedNames = new Set(substitutions.map((substitution) => substitution.name));
   warnSmallSets(
@@ -220,8 +243,7 @@ export const getSymmetryGroup = (
       );
     }),
   );
-  if (group.size === 0) return undefined;
-  return [...group.values()];
+  return group.length === 0 ? undefined : group;
 };
 
 const permuteElements = (elements: Value[], images: Images, depth: number) => {

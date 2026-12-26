@@ -39,6 +39,7 @@ import {
   formatRange,
   formatSanyWarnings,
   TlaEvaluationError,
+  TlaEndlessLoopError,
   TlaHeapBudgetError,
   TlaSyntaxError,
   TlaTypeScriptError,
@@ -1651,7 +1652,9 @@ export const createEnvironment = (
       try {
         return evaluateAtStartup(runStartup, name);
       } catch (error) {
-        if (error instanceof TlaHeapBudgetError) error.exportIndex ??= index;
+        if (error instanceof TlaHeapBudgetError || error instanceof TlaEndlessLoopError) {
+          error.exportIndex ??= index;
+        }
         throw error;
       } finally {
         checked = outer;
@@ -4512,6 +4515,7 @@ export const createEnvironment = (
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
+    pushingLoops: order.getPreparedModule("ProgramCode")?.pushingLoops,
     // eslint-disable-next-line unicorn/no-new-array
     startupValues: new Array<Value | undefined>(facts.ids.size).fill(undefined),
     // eslint-disable-next-line unicorn/no-new-array

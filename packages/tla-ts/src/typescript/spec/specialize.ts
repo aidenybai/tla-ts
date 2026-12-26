@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { hasModifier, hasTopLevelAwait } from "../context";
 import { TlaTypeScriptError } from "../../errors";
+import type { PushingLoop } from "../../evaluate";
 import { isProcessDeclared } from "../common-js";
 import { getParentDirectory } from "../../paths";
 import {
@@ -86,6 +87,7 @@ import {
   tuple,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
+import { getPushedArrays } from "./pushed-arrays";
 import { getSourceUnits } from "./units";
 import { getOriginalText } from "./javascript-syntax";
 import { getInferredNames, getLiteralKey, type UnitFunction } from "./inferred-names";
@@ -374,6 +376,7 @@ interface SpecializedProgram {
   agents: AgentEntry[];
   regions: ProgramRegion[];
   loopNames: string[];
+  pushingLoops: ReadonlyMap<number, PushingLoop>;
   bases: string[];
   words: Set<string>;
   identifiers: Set<string>;
@@ -2479,7 +2482,14 @@ export const specialize = (
   const bodies: Code[] = [];
   const bodyOrigins: { id: number; file: number; number: number }[] = [];
   let isAsync = false;
-  const loops: { id: number; file: number; number: number; suffix: string; body?: CodeNode }[] = [];
+  const loops: {
+    id: number;
+    file: number;
+    number: number;
+    suffix: string;
+    body?: CodeNode;
+    pushing?: PushingLoop;
+  }[] = [];
   const counts = new Int32Array(files.length + 1);
   const codeCounts = new Int32Array(files.length + 1);
   const loopCounts = new Int32Array(files.length + 1);
@@ -6156,6 +6166,17 @@ export const specialize = (
     return (current, context) => apply(operator, [current, context]);
   };
 
+  const getPushingLoop = (node: ts.IterationStatement, scope: Scope): PushingLoop | undefined => {
+    const arrays = getPushedArrays(node, evals.ancestors, (receiver) =>
+      scope.locals?.slots.get(receiver),
+    );
+    if (arrays.length === 0) return undefined;
+    const sourceFile = currentSourceFile ?? node.getSourceFile();
+    const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+    const path = files[(fileNumbers.get(sourceFile) ?? 1) - 1]?.path ?? sourceFile.fileName;
+    return { place: `line ${line} of ${path.slice(path.lastIndexOf("/") + 1)}`, arrays };
+  };
+
   const loop = (
     node: ts.WhileStatement | ts.DoStatement | ts.ForStatement,
     scope: Scope,
@@ -6168,6 +6189,7 @@ export const specialize = (
       file: currentFile,
       number: loopCounts[currentFile],
       suffix: getSuffix(currentFile, loopCounts[currentFile]),
+      pushing: getPushingLoop(node, scope),
     });
     const loopId = defineBasedId("Loop", currentFile, id, loopCounts[currentFile]);
     const getLabels = () => setOf(labels.map(codeUnits));
@@ -7381,21 +7403,6 @@ export const specialize = (
   };
 
   const entry = files[0];
-  if (entry.kind === "script" && files.length > 1) {
-    addDefinition(
-      defineOperator(
-        `ModuleNode${moduleKeys[0]}`,
-        [],
-        recordOf([
-          ["file", numeral(fileIds[0])],
-          ["kind", string("script")],
-          ["targets", getTargets(entry)],
-          ["names", getNames(entry)],
-          ["failures", getFailures(entry)],
-        ]),
-      ),
-    );
-  }
   // A JSON file's node: its text without a byte order mark, which Node strips, where it's valid.
   const jsonCode = (file: ProgramFile, number: number) => {
     addDefinition(
@@ -8085,6 +8092,22 @@ export const specialize = (
       }
     }
   }
+  if (entry.kind === "script" && files.length > 1) {
+    addDefinition(
+      defineOperator(
+        `ModuleNode${moduleKeys[0]}`,
+        [],
+        recordOf([
+          ["file", numeral(fileIds[0])],
+          ["kind", string("script")],
+          ["targets", getTargets(entry)],
+          ["names", getNames(entry)],
+          ["failures", getFailures(entry)],
+        ]),
+      ),
+      0,
+    );
+  }
   for (let pos = startOrderPos; pos < blitOrder.length; pos++) {
     const idx = blitOrder[pos];
     moduleDeclarations[idx] = compileOneFile(idx);
@@ -8321,6 +8344,11 @@ export const specialize = (
     agents: agentEntries,
     regions,
     loopNames: loops.map((innerLoop) => `Loop${innerLoop.suffix}`),
+    pushingLoops: new Map(
+      loops.flatMap((innerLoop) =>
+        innerLoop.pushing === undefined ? [] : [[innerLoop.id, innerLoop.pushing] as const],
+      ),
+    ),
     bases: [
       ...getBaseLines("Code", codes),
       ...getBaseLines("Loop", loops),
