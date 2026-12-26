@@ -960,7 +960,7 @@ export const add = () => ${value.replace("TEXT", text)};
     ])("where the model builds an argument with %s", (_title, factory) => {
       const getModel = (use: string) => `declare const brand: unique symbol;
 type Id = string & { readonly [brand]: true };
-${STORE}${ADD}${factory.replace("TEXT", "\`#\${store.count}\` as Id")}
+${STORE}${ADD}${factory.replace("TEXT", "`#${store.count}` as Id")}
 let isOn = false;
 export const turnOn = () => {
   isOn = true;
