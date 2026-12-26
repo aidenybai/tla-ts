@@ -271,6 +271,7 @@ const shapeFpPlans: (ShapeFpPlan | undefined)[] = [];
 const MIN_CACHED_BYTES = 80;
 const MIN_CACHED_RECORD_BYTES = 24;
 const MAX_CACHED_VALUES = 1 << 20;
+const CACHE_SLOT_MASK = MAX_CACHED_VALUES - 1;
 const PAGE_HASH_SIZE = 4096;
 const PAGE_HASH_MASK = PAGE_HASH_SIZE - 1;
 const SLOT_HASH_SIZE = 65536;
@@ -297,7 +298,6 @@ const invalidateAllFingerprintCache = () => {
     polyEpoch = 1;
     modelEpoch = 1;
   }
-  cacheCount = 1;
   pageHashVals.fill(undefined);
   slotHashVals.fill(undefined);
   seenModelValueRanks.clear();
@@ -333,18 +333,19 @@ const syncFingerprintCache = () => {
   if (precomputedRecordFpPoly !== activePolynomialIndex) ensurePrecomputedRecordFps();
 };
 
+const getCacheOffset = (id: number) =>
+  id < cacheCount - MAX_CACHED_VALUES ? 0 : ((id & CACHE_SLOT_MASK) + 1) * 4;
+
 const allocCacheSlot = (
   byteLen: number,
   subHigh: number,
   subLow: number,
   isModelDependent: boolean,
 ): number => {
-  if (cacheCount >= MAX_CACHED_VALUES) {
-    invalidateAllFingerprintCache();
-  }
-  const offset = cacheCount * 4;
+  const id = cacheCount++;
+  const offset = getCacheOffset(id);
   if (offset + 4 > cacheSlab.length) {
-    const grown = new Int32Array(cacheSlab.length * 2);
+    const grown = new Int32Array(Math.min(cacheSlab.length * 2, (MAX_CACHED_VALUES + 1) * 4));
     grown.set(cacheSlab);
     cacheSlab = grown;
   }
@@ -352,8 +353,7 @@ const allocCacheSlot = (
   cacheSlab[offset + 1] = byteLen;
   cacheSlab[offset + 2] = subHigh;
   cacheSlab[offset + 3] = subLow;
-  cacheCount++;
-  return offset;
+  return id;
 };
 
 const storeCachedExtension = (
@@ -1373,7 +1373,7 @@ const getNormalizedByteLen = (value: Value): number => {
       return 5 + value.text.length * 10;
     }
     if (isCanonicalPage(value)) return -1;
-    const cached = value.fpCache;
+    const cached = getCacheOffset(value.fpCache);
     if (cached > 0) {
       const ep = cacheSlab[cached];
       if (ep === -polyEpoch || ep === modelEpoch) return cacheSlab[cached + 1];
@@ -1394,7 +1394,7 @@ const getNormalizedByteLen = (value: Value): number => {
     return 5 + getIntervalSize(value.low, value.high) * 5;
   }
   if (value.kind === "Set") {
-    const cached = value.fpCache;
+    const cached = getCacheOffset(value.fpCache);
     if (cached > 0) {
       const ep = cacheSlab[cached];
       if (ep === -polyEpoch || ep === modelEpoch) return cacheSlab[cached + 1];
@@ -1649,7 +1649,7 @@ const getShapeFpPlan = (shape: number, domain: Value[]): ShapeFpPlan => {
 };
 
 const extendFunctionAlwaysCached = (functionValue: FunctionValue): number => {
-  const cached = functionValue.fpCache;
+  const cached = getCacheOffset(functionValue.fpCache);
   if (cached > 0) {
     const ep = cacheSlab[cached];
     if (ep === -polyEpoch || ep === modelEpoch) {
@@ -1733,7 +1733,7 @@ const extendTextUnits = (functionValue: TextUnits): number => {
     return 5;
   }
   if (count >= 4) {
-    const cached = functionValue.fpCache;
+    const cached = getCacheOffset(functionValue.fpCache);
     if (cached > 0 && cacheSlab[cached] === -polyEpoch) {
       const byteLen = cacheSlab[cached + 1];
       shiftHighLowByBytes(byteLen);
@@ -1859,7 +1859,7 @@ const extendTextUnits = (functionValue: TextUnits): number => {
 };
 
 const extendCanonicalPage = (functionValue: CanonicalPage): number => {
-  const cached = functionValue.fpCache;
+  const cached = getCacheOffset(functionValue.fpCache);
   if (cached > 0) {
     const ep = cacheSlab[cached];
     if (ep === -polyEpoch || ep === modelEpoch) {
@@ -1877,7 +1877,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
     if (pageHashKeys[pIdx] === pageHash) {
       const prevPage = pageHashVals[pIdx];
       if (prevPage !== undefined) {
-        const prevOff = prevPage.fpCache;
+        const prevOff = getCacheOffset(prevPage.fpCache);
         if (prevOff > 0) {
           const ep = cacheSlab[prevOff];
           if (
@@ -1885,7 +1885,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
             isSameFingerprintValue(functionValue, prevPage)
           ) {
             if (ep > 0) hasModelValue = true;
-            functionValue.fpCache = prevOff;
+            functionValue.fpCache = prevPage.fpCache;
             const byteLen = cacheSlab[prevOff + 1];
             shiftHighLowByBytes(byteLen);
             high ^= cacheSlab[prevOff + 2];
@@ -1942,7 +1942,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
           (src.flags & VALUE_UNSORTED) === 0
         ) {
           if (src.writtenKeys !== undefined) src.writtenKeys = undefined;
-          const srcOff = src.fpCache;
+          const srcOff = getCacheOffset(src.fpCache);
           if (srcOff > 0) {
             const ep = cacheSlab[srcOff];
             if (ep === -polyEpoch || ep === modelEpoch) {
@@ -1961,7 +1961,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
             if (slotHashKeys[sIdx] === slotHash) {
               const prevSlot = slotHashVals[sIdx];
               if (prevSlot !== undefined) {
-                const prevOff = prevSlot.fpCache;
+                const prevOff = getCacheOffset(prevSlot.fpCache);
                 if (prevOff > 0) {
                   const ep = cacheSlab[prevOff];
                   if (
@@ -1969,7 +1969,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
                     isSameFingerprintValue(src, prevSlot)
                   ) {
                     if (ep > 0) hasModelValue = true;
-                    src.fpCache = prevOff;
+                    src.fpCache = prevSlot.fpCache;
                     const sLen = cacheSlab[prevOff + 1];
                     shiftHighLowByBytes(sLen);
                     high ^= cacheSlab[prevOff + 2];
@@ -1998,7 +1998,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
           existingRec.kind === "Function" &&
           (existingRec.flags & VALUE_UNSORTED) === 0
         ) {
-          const cachedSlot = existingRec.fpCache;
+          const cachedSlot = getCacheOffset(existingRec.fpCache);
           if (cachedSlot > 0) {
             const ep = cacheSlab[cachedSlot];
             if (ep === -polyEpoch || ep === modelEpoch) {
@@ -2021,7 +2021,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
           !(src instanceof TextUnits)
         ) {
           if (src.writtenKeys !== undefined) src.writtenKeys = undefined;
-          let srcOff = src.fpCache;
+          let srcOff = getCacheOffset(src.fpCache);
           let srcEp = srcOff > 0 ? cacheSlab[srcOff] : 0;
           if (srcEp !== -polyEpoch && srcEp !== modelEpoch) {
             const savedH = high;
@@ -2034,7 +2034,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
             high = savedH;
             low = savedL;
             hasModelValue = savedM;
-            srcOff = src.fpCache;
+            srcOff = getCacheOffset(src.fpCache);
             srcEp = srcOff > 0 ? cacheSlab[srcOff] : 0;
           }
           if (srcEp === -polyEpoch || srcEp === modelEpoch) {
@@ -2261,7 +2261,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
       (record.flags & VALUE_UNSORTED) === 0
     ) {
       if (record.writtenKeys !== undefined) record.writtenKeys = undefined;
-      const cachedSlot = record.fpCache;
+      const cachedSlot = getCacheOffset(record.fpCache);
       if (cachedSlot > 0) {
         const ep = cacheSlab[cachedSlot];
         if (ep === -polyEpoch || ep === modelEpoch) {
@@ -2280,7 +2280,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
         if (slotHashKeys[sIdx] === slotHash) {
           const prevSlot = slotHashVals[sIdx];
           if (prevSlot !== undefined) {
-            const prevOff = prevSlot.fpCache;
+            const prevOff = getCacheOffset(prevSlot.fpCache);
             if (prevOff > 0) {
               const ep = cacheSlab[prevOff];
               if (
@@ -2288,7 +2288,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
                 isSameFingerprintValue(record, prevSlot)
               ) {
                 if (ep > 0) hasModelValue = true;
-                record.fpCache = prevOff;
+                record.fpCache = prevSlot.fpCache;
                 const sLen = cacheSlab[prevOff + 1];
                 shiftHighLowByBytes(sLen);
                 high ^= cacheSlab[prevOff + 2];
@@ -2343,7 +2343,7 @@ const extendValue = (value: Value): number => {
       if ((flags & VALUE_PAGE) !== 0) {
         return extendCanonicalPage(functionValue as CanonicalPage);
       }
-      const cached = functionValue.fpCache;
+      const cached = getCacheOffset(functionValue.fpCache);
       if (cached > 0) {
         const ep = cacheSlab[cached];
         if (ep === -polyEpoch || ep === modelEpoch) {
@@ -2904,7 +2904,7 @@ const extendValue = (value: Value): number => {
     extendSet(0);
     return 5;
   }
-  const cached = set.fpCache;
+  const cached = getCacheOffset(set.fpCache);
   if (cached > 0) {
     const ep = cacheSlab[cached];
     if (ep === -polyEpoch || ep === modelEpoch) {

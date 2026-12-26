@@ -1,5 +1,8 @@
 import { CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
+import type { LearnedLibrary } from "../system";
+import { getNodeProcess } from "./node-library";
 import { isReferenceNode } from "./realm";
+import { createRecord } from "../../values";
 
 export const TLA_ESCAPES = new Map([
   ['"', '\\"'],
@@ -26,11 +29,45 @@ export const UNNAMED_STOP = "tla-ts can't call a function that its script names 
 
 export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
 
-export const isUtilStop = (message: string) =>
-  isReferenceNode() &&
-  /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/.test(
-    getAssertText(message) ?? "",
-  );
+interface LibraryStop {
+  library: LearnedLibrary;
+  firstMinor: number;
+  pattern: RegExp;
+}
+
+const LIBRARY_STOPS: readonly LibraryStop[] = [
+  {
+    library: "util",
+    firstMinor: 0,
+    pattern:
+      /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/,
+  },
+  {
+    library: "stream",
+    firstMinor: 0,
+    pattern:
+      /^tla-ts can't run Node's stream(?:\/promises)?(?:\.\w+)?, which it doesn't model yet$/,
+  },
+  {
+    library: "crypto",
+    firstMinor: 11,
+    pattern:
+      /^tla-ts can't run Node's crypto(?:\.(?:createHash|createHmac|createPrivateKey|createPublicKey|createSecretKey|getHashes|hash|timingSafeEqual|constants|Hash|Hmac|KeyObject))?, which it doesn't model yet$/,
+  },
+];
+
+export const getStoppedLibrary = (message: string) => {
+  const text = isReferenceNode() ? getAssertText(message) : undefined;
+  if (text === undefined) return undefined;
+  const minor = Number(getNodeProcess().versions.node?.split(".")[1]);
+  return LIBRARY_STOPS.find((stop) => minor >= stop.firstMinor && stop.pattern.test(text))?.library;
+};
+
+export const getLibraryKey = async (library: LearnedLibrary) =>
+  createRecord([
+    ["goal", library],
+    ["text", library === "crypto" ? (await import("./crypto")).getCryptoText() : ""],
+  ]);
 
 export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);

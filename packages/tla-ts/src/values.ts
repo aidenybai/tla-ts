@@ -754,6 +754,17 @@ const compareWrittenLikeTlc = (
   return compareOrEqualLikeTlc(left, right, isEquality);
 };
 
+const hasUnequalPage = (left: Value[], right: Value[]) => {
+  for (let index = 0; index < left.length; index++) {
+    const leftPage = left[index];
+    const rightPage = right[index];
+    if (!isCanonicalPage(leftPage) || !isCanonicalPage(rightPage)) return false;
+    if (!isPageHashReady(leftPage) || !isPageHashReady(rightPage)) return false;
+    if (leftPage.hash !== rightPage.hash) return true;
+  }
+  return false;
+};
+
 // Deviation from TLC 1.7.4: compare domains before ranges to avoid false type errors on unequal domains (tlaplus/tlaplus#652).
 const compareFunctions = (
   left: FunctionValue,
@@ -1023,6 +1034,14 @@ const compareFunctions = (
           (leftValue as ObjectValue).kind === "Function" &&
           (rightValue as ObjectValue).kind === "Function"
         ) {
+          if (
+            isEquality &&
+            isCanonicalPage(leftValue) &&
+            isCanonicalPage(rightValue) &&
+            hasUnequalPage(leftRange, rightRange)
+          ) {
+            return 1;
+          }
           const cmp = compareFunctions(
             leftValue as FunctionValue,
             rightValue as FunctionValue,
@@ -1929,7 +1948,17 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
   return isSettled;
 };
 
+const stopSortOfLazySet = (value: Value) => {
+  if (
+    (typeof value === "object" && value.kind === "FilteredSet" && showsSort(value, true)) ||
+    isDeeplyNormalizedSet(value)
+  ) {
+    throw new TlaEvaluationError("The set literal holds a lazy set");
+  }
+};
+
 const compareLazySetWithItself = (value: ObjectValue, isEquality: boolean): boolean => {
+  if (literalSort === "building") stopSortOfLazySet(value);
   switch (value.kind) {
     case "Subset":
       return compareWithItself(value.base, isEquality);
@@ -2034,6 +2063,10 @@ export const compareValues = (left: Value, right: Value): number => {
     if (leftKind === "SequenceSet" && rightKind === "SequenceSet") {
       return compareReceiver(left.base, right.base);
     }
+    if (literalSort === "building") {
+      stopSortOfLazySet(left);
+      stopSortOfLazySet(right);
+    }
     if (isPowerSet(left) && isPowerSet(right)) {
       const difference = comparePowerSets(left, right);
       if (difference !== undefined) return difference;
@@ -2056,12 +2089,6 @@ export const compareValues = (left: Value, right: Value): number => {
       if (difference !== 0) return difference;
     }
     if (isLeftSet) {
-      if (
-        literalSort === "building" &&
-        (isDeeplyNormalizedSet(left) || isDeeplyNormalizedSet(right))
-      ) {
-        throw new TlaEvaluationError("The set literal holds a lazy set");
-      }
       const leftSize = getComparableSize(left);
       const rightSize = leftSize === undefined ? undefined : getComparableSize(right);
       if (leftSize !== undefined && rightSize !== undefined && leftSize !== rightSize) {
@@ -3346,11 +3373,54 @@ export const hasLazyKeys = (domain: Value) =>
   isMixedSet(domain) ||
   (typeof domain === "object" && domain.kind === "ProductSet" && domain.factors.some(isMixedSet));
 
-export const createConstructedFunction = (domain: Value, keys: Value[], range: Value[]) =>
-  isMixedSet(domain) ||
-  (hasTypedModelValues() && (typeof domain !== "object" || domain.kind !== "Interval"))
-    ? sortLikeFcnRcdValue([...keys], range)
-    : createSortedFunction(keys, range);
+const compareSharedParts = (left: Value, right: Value) => {
+  if (typeof left !== "object" || typeof right !== "object") return;
+  if (left.kind === "Function" && right.kind === "Function") {
+    if ((left.flags & right.flags & VALUE_SELF_COMPARED) !== 0) return;
+    if (left.functionClass === undefined) compareSharedPrefix(left.domain, right.domain);
+    compareSharedPrefix(left.range, right.range);
+  } else if (left.kind === "Set" && right.kind === "Set") {
+    compareSharedPrefix(left.elements, right.elements);
+  }
+};
+
+const compareSharedPrefix = (left: Value[], right: Value[]) => {
+  if (left.length !== right.length) return;
+  for (let index = 0; index < left.length; index++) {
+    const part = left[index];
+    if (part !== right[index]) {
+      compareSharedParts(part, right[index]);
+      return;
+    }
+    if (
+      typeof part !== "object" ||
+      ((part.kind === "Function" || part.kind === "Set") &&
+        (part.flags & VALUE_SELF_COMPARED) !== 0)
+    ) {
+      continue;
+    }
+    compareWithItself(part, false);
+  }
+};
+
+const createDrawnFunction = (keys: Value[], range: Value[]) => {
+  for (let index = 1; index < keys.length; index++) {
+    compareSharedParts(keys[index - 1], keys[index]);
+  }
+  return createSortedFunction(keys, range);
+};
+
+const sortDrawnFunction = (keys: Value[], range: Value[]) => sortLikeFcnRcdValue([...keys], range);
+
+// TLC's FcnLambdaValue#toFcnRcd sorts the keys even when they are drawn in order, which compares each part that two keys share with itself.
+export const createConstructedFunction = (domain: Value, keys: Value[], range: Value[]) => {
+  const kind = typeof domain === "object" ? domain.kind : undefined;
+  if (kind === "MixedSet" || (kind !== "Interval" && hasTypedModelValues())) {
+    return sortDrawnFunction(keys, range);
+  }
+  if (kind === "Interval" || kind === "Set") return createSortedFunction(keys, range);
+  return computeLikeTlcOnFailure(createDrawnFunction, sortDrawnFunction, keys, range);
+};
 
 const searchLikeTlc = (element: Value, sorted: Value[]) => {
   let low = 0;
@@ -4526,8 +4596,11 @@ export const getIntervalElements = (value: IntervalValue): Value[] => {
 
 const isIntervalDomain = (domain: Value[]) => domain instanceof IntervalElements;
 
+// TLC's FcnLambdaValue#toFcnRcd streams the domain it has sized and sorts the keys only once an operation needs them sorted.
 export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
-  const elements = isBounded ? convertArgumentSet(set).elements : getUnboundedElements(set);
+  const elements = isBounded
+    ? convertArgumentSet(set).elements
+    : getUnsortedUnboundedComponent(set);
   return isIntervalDomain(elements) && !(typeof set === "object" && set.kind === "Interval")
     ? [...elements]
     : elements;
@@ -5325,18 +5398,22 @@ const isNormalizedLikeTlc = (value: Value): boolean => {
   }
 };
 
-const findLazyPart = (value: Value, isAnyLazy: boolean) => {
+const findSortedPart = (value: Value, isAnyLazy: boolean, isUnsortedFound: boolean) => {
   if (typeof value !== "object" || value.kind === "ModelValue") return false;
   const pending: Value[] = [value];
   for (let inner = pending.pop(); inner !== undefined; inner = pending.pop()) {
     if (typeof inner !== "object") continue;
     switch (inner.kind) {
       case "Set":
+        if (isUnsortedFound && inner.elements.length > 1 && !isNormalizedSet(inner)) return true;
+        if (isAnyLazy && (inner.flags & VALUE_SELF_COMPARED) !== 0) break;
         for (let index = 0; index < inner.elements.length; index++) {
           pending.push(inner.elements[index]);
         }
         break;
       case "Function":
+        if (isUnsortedFound && inner.writtenKeys !== undefined) return true;
+        if (isAnyLazy && (inner.flags & VALUE_SELF_COMPARED) !== 0) break;
         for (let index = 0; index < inner.domain.length; index++) {
           pending.push(inner.domain[index], inner.range[index]);
         }
@@ -5354,44 +5431,42 @@ const findLazyPart = (value: Value, isAnyLazy: boolean) => {
   return false;
 };
 
-export const hasLazyPart = (value: Value) => findLazyPart(value, false);
+export const hasLazyPart = (value: Value) => findSortedPart(value, false, false);
 
-const hasLazyValue = (values: Value[]) => {
+const hasSortedPart = (values: Value[], isConverted: boolean) => {
   for (let index = 0; index < values.length; index++) {
-    if (findLazyPart(values[index], true)) return true;
+    if (findSortedPart(values[index], true, isConverted)) return true;
   }
   return false;
 };
 
-const hasLazyComponent = (sets: Value[], isConverted: boolean) => {
+const showsComponentSort = (sets: Value[], isConverted: boolean) => {
   for (let index = 0; index < sets.length; index++) {
-    if (hasLazyElements(sets[index], isConverted)) return true;
+    if (showsSort(sets[index], isConverted)) return true;
   }
   return false;
 };
 
-const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
+const showsSort = (value: Value, isConverted: boolean): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Set":
-      return hasLazyValue(value.elements);
+      return hasSortedPart(value.elements, isConverted);
     case "MixedSet":
       return true;
     case "FilteredSet":
     case "Subset":
     case "KSubset":
     case "Union":
-      return hasLazyElements(value.base, isConverted);
+      return showsSort(value.base, isConverted);
     case "SetOperation":
-      return hasLazyElements(value.left, isConverted) || hasLazyElements(value.right, isConverted);
+      return showsSort(value.left, isConverted) || showsSort(value.right, isConverted);
     case "FunctionSet":
-      return (
-        hasLazyElements(value.domain, isConverted) || hasLazyElements(value.range, isConverted)
-      );
+      return showsSort(value.domain, isConverted) || showsSort(value.range, isConverted);
     case "RecordSet":
-      return hasLazyComponent(value.sets, isConverted);
+      return showsComponentSort(value.sets, isConverted);
     case "ProductSet":
-      return hasLazyComponent(value.factors, isConverted);
+      return showsComponentSort(value.factors, isConverted);
     case "Operator":
       // TLC's toSetEnum reads OpLambdaValue#isNormalized, which throws, where its elements() doesn't.
       return isConverted;
@@ -5400,9 +5475,9 @@ const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
   }
 };
 
-// TLC sorts the sets it enumerates unless their parts were normalized, and a typed model value makes that sort throw.
+// TLC sorts the sets it enumerates unless their parts were normalized, which sorts the records inside in place, and a typed model value makes that sort throw.
 const isSortedLikeTlc = (value: Value, isConverted: boolean) =>
-  !(isTypedModelValueCreated || hasLazyElements(value, isConverted)) || isNormalizedLikeTlc(value);
+  !(isTypedModelValueCreated || showsSort(value, isConverted)) || isNormalizedLikeTlc(value);
 
 // TLC's toSetEnum reads whether the sets it combines are normalized before it enumerates them.
 const isConvertedSortedLikeTlc = (value: Value) => {
@@ -5455,7 +5530,7 @@ const isConvertedNormalizedLikeTlc = (value: Value) => {
 };
 
 // TLC's elements() streams [S -> T], [l : S], S \X T and set filters past -maxSetSize, which bounds only toSetEnum.
-const getUnboundedElements = (value: Value): Value[] => {
+const listUnboundedSet = (value: Value, isStreamed: boolean): Value[] => {
   if (
     typeof value !== "object" ||
     (value.kind !== "FunctionSet" &&
@@ -5467,6 +5542,7 @@ const getUnboundedElements = (value: Value): Value[] => {
     return convertArgumentSet(value).elements;
   }
   const isSorted = isConvertedSortedLikeTlc(value);
+  if (isStreamed && !isSorted && isCartesianProduct(value)) return getStreamedElements(value);
   const isNormalized = isConvertedNormalizedLikeTlc(value);
   // TLC's toSetEnum frames the set only as its elements() opens it.
   const opened = setTrace.sets ? openOperandStream(value, false) : undefined;
@@ -5474,6 +5550,11 @@ const getUnboundedElements = (value: Value): Value[] => {
   setNormalized(set, isNormalized);
   return set.elements;
 };
+
+const getUnboundedElements = (value: Value) => listUnboundedSet(value, false);
+
+// TLC's toSetEnum lists a product inside a product with elements(), which sorts nothing, and sorts the outer set once.
+const getUnsortedUnboundedComponent = (value: Value) => listUnboundedSet(value, true);
 
 const collectUnboundedSet = (
   value: CartesianProduct | FilteredSetValue,
@@ -5484,7 +5565,12 @@ const collectUnboundedSet = (
   literalSort = "none";
   let elements: Value[];
   try {
-    elements = enumerateSet(value, false, undefined, opened);
+    elements = enumerateSet(
+      value,
+      false,
+      isSorted ? undefined : getUnsortedUnboundedComponent,
+      opened,
+    );
   } finally {
     literalSort = outerSort;
   }
@@ -5541,6 +5627,11 @@ const getCollectedComponent = (set: Value) => {
   return getLazySubsets(shared, getMaximumSetSize()) ?? getUnboundedElements(shared);
 };
 
+const getUnsortedComponent = (set: Value) =>
+  typeof set === "object" && isCartesianProduct(set)
+    ? getUnsortedUnboundedComponent(set)
+    : getCollectedComponent(set);
+
 const describeNonSet = (value: Value) => `Expected a set but found ${formatValue(value)}`;
 
 const describeUnenumerableFilterBase = (value: FilteredSetValue) =>
@@ -5558,9 +5649,10 @@ const enumerateSet = (
   if (typeof value !== "object") throw createAttemptError(describeNonSet, value);
   const product = getPredicatedProduct(value);
   if (product) {
+    // TLC's toSetEnum asks whether the parts are normalized before it draws from them, which sorts a set literal.
+    const isApart = isStreamedApart(product);
     const elements = getPulledElements(getProductStream(product, opened), isBounded);
-    // TLC's toSetEnum collects the stream, which S \cup T and UNION S leave unsorted, and normalizes it.
-    return isStreamedApart(product) ? sortLikeTlc(elements) : elements;
+    return isApart ? sortLikeTlc(elements) : elements;
   }
   switch (value.kind) {
     case "Set":
@@ -5670,6 +5762,17 @@ export const toFiniteSet = (value: Value, isSortedRead?: boolean): SetValue => {
   return convertSet(value, lazy, false, isSortedRead);
 };
 
+const sortConvertedSet = (value: Value, elements: Value[]) => {
+  try {
+    return createSortedSet(sortLikeTlc(elements));
+  } catch (error) {
+    if (error instanceof TlaEvaluationError && typeof value === "object") {
+      error.unsortedSet ??= value;
+    }
+    throw error;
+  }
+};
+
 const convertSet = (
   value: Value,
   lazy: ConvertibleSetValue | undefined,
@@ -5691,18 +5794,19 @@ const convertSet = (
   if (!isFramedAsOpened) sets?.push(value);
   const isSorted = isSortedRead ?? isConvertedSortedLikeTlc(value);
   const isNormalized = isConvertedNormalizedLikeTlc(value);
+  const getElements = isSorted ? undefined : getUnsortedComponent;
   const outerSort = literalSort;
   literalSort = lazy?.kind === "MixedSet" ? outerSort : "none";
   let elements: Value[];
   try {
     elements = isFramedAsOpened
-      ? enumerateSet(value, true, undefined, openOperandStream(value, false))
-      : enumerateSet(value);
+      ? enumerateSet(value, true, getElements, openOperandStream(value, false))
+      : enumerateSet(value, true, getElements);
   } finally {
     literalSort = outerSort;
   }
   if (!isFramedAsOpened) sets?.pop();
-  const set = createConvertedSet(elements, isSorted);
+  const set = isSorted ? createSortedSet(elements) : sortConvertedSet(value, elements);
   setNormalized(set, isNormalized);
   if (lazy) lazy.enumerated = set;
   return set;
@@ -6455,26 +6559,14 @@ export const getValueNode = (charges: ChargeTable, value: Value) => {
 };
 
 const hasUnsizedOperation = (value: Value): boolean => {
+  if (!isTlcEnumerable(value)) return true;
   if (typeof value !== "object") return false;
   switch (value.kind) {
+    case "MixedSet":
+      return !isNormalizedSet(value);
     case "SetOperation":
-      return (
-        !isKeptLikeTlc(value) &&
-        (value.operator !== "\\cup" ||
-          hasUnsizedOperation(value.left) ||
-          hasUnsizedOperation(value.right))
-      );
     case "Union":
-      return (
-        !isKeptLikeTlc(value) &&
-        (isEnumeratedSet(value.base)
-          ? value.base.elements.some((set) => !isTlcEnumerable(set) || hasUnsizedOperation(set))
-          : typeof value.base === "object" &&
-            (value.base.kind === "SetOperation" ||
-              value.base.kind === "Interval" ||
-              isCartesianProduct(value.base) ||
-              hasUnsizedOperation(value.base)))
-      );
+      return !isKeptLikeTlc(value);
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet":
@@ -6685,7 +6777,7 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
   ) {
     return { kind: "ChargedLeaf", node: value.cost.node, part: openPart(value) };
   }
-  const part = openPart(isSubset && value.cost ? convertSubsetBase(value, charges) : value);
+  const part = openPart(isSubset && value.cost ? convertTracedSubsetBase(value, charges) : value);
   return node === undefined ? { kind: "Plain", part } : { kind: "ChargedLeaf", node, part };
 };
 
@@ -7030,6 +7122,7 @@ export const drainChargedSet = (
           ? getChargedProduct(charges, value)
           : undefined;
   if (drained === undefined) return undefined;
+  const isApart = isCartesianProduct(drained) && isStreamedApart(drained);
   const sets = setTrace.sets;
   sets?.push(value);
   const stream = openChargedPart(charges, drained);
@@ -7037,14 +7130,12 @@ export const drainChargedSet = (
   const elements = drainChargedStream(charges, stream);
   if (node !== undefined) charges.secondary[node] += elements.length;
   if (isCached) normalizeElements(elements);
-  const sorted =
-    isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
   const set =
     drained.kind === "SetOperation" || drained.kind === "Union"
       ? createSortedSet(toFiniteSet(createEnumeratedSet(elements)).elements)
-      : drained.kind === "RecordSet"
-        ? createSet(sorted)
-        : createSortedSet(sorted);
+      : drained.kind === "RecordSet" && !isApart
+        ? createSet(elements)
+        : createConvertedSet(elements, !isApart);
   if (isKept) drained.enumerated = set;
   return set.elements;
 };
@@ -7052,9 +7143,7 @@ export const drainChargedSet = (
 // TLC's FcnLambdaValue#toFcnRcd streams its domain once, so a filter inside runs only once more.
 const drainObservedDomain = (charges: ChargeTable, domain: Value) => {
   const product = getChargedProduct(charges, domain);
-  if (product === undefined) return undefined;
-  const elements = drainChargedStream(charges, openChargedPart(charges, product));
-  return isStreamedApart(product) ? sortLikeTlc(elements) : elements;
+  return product && drainChargedStream(charges, openChargedPart(charges, product));
 };
 
 const getProductStream = (value: CartesianProduct, opened: OpenedStream | undefined) =>
@@ -7255,7 +7344,7 @@ export const getNormalizedSetElements = (value: Value, isBounded: boolean) => {
   const elements = enumerateSet(
     value,
     true,
-    undefined,
+    isSorted ? undefined : getUnsortedComponent,
     setTrace.sets ? openOperandStream(value, false) : undefined,
   );
   const set = createConvertedSet(elements, isSorted);
@@ -7305,6 +7394,28 @@ export const isSettledValue = (value: Value): boolean => {
   }
 };
 
+const canMixElements = (value: Value): boolean => {
+  if (typeof value !== "object") return false;
+  switch (value.kind) {
+    case "MixedSet":
+    case "SetOperation":
+    case "Union":
+      return true;
+    case "FilteredSet":
+    case "Subset":
+    case "KSubset":
+      return canMixElements(value.base);
+    case "FunctionSet":
+      return canMixElements(value.domain) || canMixElements(value.range);
+    case "RecordSet":
+      return value.sets.some(canMixElements);
+    case "ProductSet":
+      return value.factors.some(canMixElements);
+    default:
+      return false;
+  }
+};
+
 const isProductStreamedApart = (value: CartesianProduct): boolean =>
   value.kind === "FunctionSet"
     ? isStreamedApart(value.range)
@@ -7313,7 +7424,8 @@ const isProductStreamedApart = (value: CartesianProduct): boolean =>
 const isStreamedApart = (value: Value): boolean => {
   if (typeof value !== "object" || isCachedSet(value)) return false;
   if (value.kind === "Union") return true;
-  if (value.kind === "FilteredSet") return isStreamedApart(value.base);
+  if (value.kind === "MixedSet") return !isNormalizedSet(value);
+  if (value.kind === "FilteredSet" || isPowerSet(value)) return isStreamedApart(value.base);
   if (value.kind === "SetOperation") {
     return (
       value.operator === "\\cup" || isStreamedApart(value.left) || isStreamedApart(value.right)
@@ -8487,7 +8599,14 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       model && !domains ? drainObservedDomain(model.charges, value.domain) : undefined;
     const source =
       domains || drained ? value.domain : shareSubsetBase(value.domain, model?.charges);
-    const domain = drained ?? (domains ? [] : getFunctionDomain(source, false));
+    const isMixed = model !== undefined && canMixElements(source);
+    const domain =
+      drained ??
+      (domains
+        ? []
+        : isMixed && typeof source === "object" && isCartesianProduct(source)
+          ? getStreamedElements(source)
+          : getFunctionDomain(source, false));
     const copy = isLazyFunctionCopy(value) ? value : undefined;
     const copies = copy && getLazyFunctionCopies(copy);
     let drawn = 0;
@@ -8495,16 +8614,15 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       drawn++;
       return copy && copies ? getCopiedValue(copy, copies, key) : value.apply(key);
     };
+    const range: Value[] = [];
     try {
       if (domains) {
-        const range: Value[] = [];
         forEachParameterKey(domains, (key) => {
           domain.push(key);
           range.push(applyAt(key));
         });
-        value.enumerated = sortLikeFcnRcdValue([...domain], range);
       } else {
-        value.enumerated = createConstructedFunction(source, domain, domain.map(applyAt));
+        for (let index = 0; index < domain.length; index++) range.push(applyAt(domain[index]));
       }
     } catch (error) {
       // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
@@ -8523,6 +8641,11 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     } else if (model && model.node >= 0) {
       model.charges.secondary[model.node] += domain.length;
     }
+    // TLC's FcnRcdValue#normalize compares the keys even when they are drawn in order, which charges tuples and functions.
+    value.enumerated =
+      domains || (isMixed && typeof domain[0] === "object")
+        ? sortLikeFcnRcdValue([...domain], range)
+        : createConstructedFunction(source, domain, range.slice());
     setCostModel(value.enumerated, model?.charges.costModels[model.node]);
     return value.enumerated;
   }
@@ -10431,12 +10554,12 @@ const getExpandedLazySet = (value: LazySetValue, isStrict: boolean) => {
   ) {
     return expandLazySet(value);
   }
-  // TLC's toString tries toSetEnum and size even on a set it can't enumerate, and the failure's message formats the set's parts.
+  // TLC's toString tries toSetEnum and size even on a set it can't enumerate, and the failure's message formats the set's parts. TLC sorts the listed set outside that try, so a failed sort gets through.
   const mark = markTrace();
   try {
     return expandLazySet(value);
   } catch (error) {
-    if (!(error instanceof TlaEvaluationError)) throw error;
+    if (!(error instanceof TlaEvaluationError) || error.unsortedSet === value) throw error;
     dropFingerprint(mark);
     return undefined;
   }

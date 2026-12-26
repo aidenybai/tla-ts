@@ -613,6 +613,36 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it.each([
+    ["(\\E e \\in {r} \\X {1, 2} : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\A e \\in {r} \\X (1 .. 2) : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in [g : {r}, h : {1, 2}] : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in {1} \\X {r} \\X {1, 2} : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in ({r} \\X {1, 2}) \\cup {} : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["{e[2] : e \\in {r} \\X {1, 2}} # {}", "[b |-> 2, a |-> 1]"],
+    ["DOMAIN [e \\in {r} \\X {1, 2} |-> 1] # {}", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in {r} \\X {1} : TRUE)", "[a |-> 1, b |-> 2]"],
+    ["(\\E e \\in {1, 2} \\X {r} : TRUE)", "[a |-> 1, b |-> 2]"],
+    ["(CHOOSE e \\in {r} \\X {1, 2} : TRUE)[2] = 1", "[a |-> 1, b |-> 2]"],
+    [
+      "LET S == {r} T == {1, 2} IN (\\E e \\in S, f \\in T : TRUE) /\\ (\\E e \\in S \\X T : TRUE)",
+      "[a |-> 1, b |-> 2]",
+    ],
+    [
+      "LET S == {r} T == {1, 2} IN (\\E f \\in T : TRUE) /\\ (\\E e \\in S \\X T : TRUE)",
+      "[b |-> 2, a |-> 1]",
+    ],
+  ])(
+    "prints a record as %s, as TLC's toSetEnum sorts a set of tuples or records only where a part is unsorted",
+    async (condition, record) => {
+      const body = [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        `ASSUME LET r == Pair(2, 1) IN (${condition}) /\\ PrintT(ToString(r))`,
+      ].join("\n");
+      expect((await checkPrinting(body)).printed).toEqual([`"${record}"`]);
+    },
+  );
+
   it("leaves a record in written order when \\ or \\cap keeps the tuple holding it, as TLC's SetEnumValue#diff and #cap ask only the right operand", async () => {
     const body = [
       "yy == 0",
@@ -1062,6 +1092,50 @@ describe("printing matches TLC", () => {
         `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) W == {r} \\X {1, 2} IN PrintT(${expression}) /\\ PrintT(ToString(W))`,
       );
       expect(output.printed[1]).toBe(`"{<<${record}, 1>>, <<${record}, 2>>}"`);
+    },
+  );
+
+  it.each([
+    ["{r} \\X {1, 2}", "[b |-> 2, a |-> 1]"],
+    ["{1, 2} \\X {r}", "[a |-> 1, b |-> 2]"],
+    ["{1, 2} \\X {r} \\X {3, 4}", "[b |-> 2, a |-> 1]"],
+    ["{1} \\X ({r} \\X {1, 2})", "[b |-> 2, a |-> 1]"],
+    ["[a : {1, 2}, b : {r}]", "[b |-> 2, a |-> 1]"],
+    ["[{r} -> {1, 2}]", "[b |-> 2, a |-> 1]"],
+    ["[{1, 2} -> {r}]", "[a |-> 1, b |-> 2]"],
+  ])(
+    "sorts a record that two keys of [e \\in %s |-> 1] compare with itself, as TLC's FcnLambdaValue#toFcnRcd does",
+    async (domain, record) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) f == [e \\in ${domain} |-> 1] IN f # <<>> /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed).toEqual([`"${record}"`]);
+    },
+  );
+
+  it.each([
+    ["S \\X T", "{r} \\X {1, 2}", "{<<W>>, <<W>>}"],
+    ["a record set", "[g : {r}, h : {1, 2}]", "{<<W>>, <<W>>}"],
+    ["a function set", "[{1, 2} -> {r}]", "{<<W>>, <<W>>}"],
+    ["a filter", "{e \\in {r} \\X {1, 2} : TRUE}", "{<<W>>, <<W>>}"],
+    ["a filter next to a set", "{e \\in {r} \\X {1, 2} : TRUE}", "{W, {}}"],
+    ["SUBSET", "SUBSET ({r} \\X {1, 2})", "{<<W>>, <<W>>}"],
+    ["two equal SUBSETs", "SUBSET {r}", "{<<W>>, <<SUBSET {r}>>}"],
+    ["UNION", "UNION {{r} \\X {1, 2}}", "{<<W>>, <<W>>}"],
+    ["\\cup", "({r} \\X {1, 2}) \\cup ({s} \\X {1, 2})", "{<<W>>, <<W>>}"],
+  ])(
+    "sorts a set literal that holds %s only once an operation reads the literal, as TLC's SetEnumValue normalizes late",
+    async (_kind, lazySet, literal) => {
+      const values = `LET r == Pair(2, 1) s == Pair(4, 3) W == ${lazySet} IN`;
+      const body = [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        `ASSUME ${values} DOMAIN <<${literal}>> # {} /\\ PrintT(ToString(r))`,
+        `ASSUME ${values} (\\E e \\in ${literal} : TRUE) /\\ PrintT(ToString(r))`,
+      ].join("\n");
+      expect((await checkPrinting(body)).printed).toEqual([
+        '"[a |-> 1, b |-> 2]"',
+        '"[b |-> 2, a |-> 1]"',
+      ]);
     },
   );
 

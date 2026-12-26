@@ -6,6 +6,40 @@ import type { ProgramSystem } from "../system";
 export const LIBRARY_FILE = "js-tla-library.json";
 export const PROCESS_FILE = "js-tla-process.json";
 
+// Node's stream module and the files under it, in the order in which each needs the ones before it.
+export const STREAM_SOURCE_IDS = [
+  "internal/fixed_queue",
+  "internal/events/abort_listener",
+  "internal/streams/utils",
+  "internal/streams/state",
+  "internal/streams/destroy",
+  "internal/streams/end-of-stream",
+  "internal/streams/add-abort-signal",
+  "internal/streams/legacy",
+  "internal/streams/from",
+  "internal/streams/writable",
+  "internal/streams/readable",
+  "internal/streams/duplex",
+  "internal/streams/duplexify",
+  "internal/streams/transform",
+  "internal/streams/passthrough",
+  "internal/streams/pipeline",
+  "internal/streams/compose",
+  "internal/streams/duplexpair",
+  "internal/streams/operators",
+  "stream/promises",
+  "stream",
+] as const;
+
+export const CRYPTO_SOURCE_IDS = [
+  "internal/streams/lazy_transform",
+  "internal/crypto/hashnames",
+  "internal/crypto/util",
+  "internal/crypto/keys",
+  "internal/crypto/hash",
+  "crypto",
+] as const;
+
 // The files of Node's own library that a program's built-in modules run.
 const SOURCE_IDS = [
   "path",
@@ -19,6 +53,11 @@ const SOURCE_IDS = [
   "internal/util/types",
   "internal/util/inspect",
   "util",
+  "string_decoder",
+  "internal/errors",
+  "internal/validators",
+  ...STREAM_SOURCE_IDS,
+  ...CRYPTO_SOURCE_IDS,
 ] as const;
 
 const EXPORTING_IDS = [
@@ -45,6 +84,7 @@ const EXPORTING_IDS = [
   "zlib",
   "stream",
   "stream/promises",
+  "crypto",
 ] as const;
 
 export type NodeSourceId = (typeof SOURCE_IDS)[number];
@@ -66,11 +106,17 @@ export interface NodeExport {
   value: string;
 }
 
+export interface NodeCrypto {
+  hashes: string[];
+  constants: Record<string, string | number>;
+}
+
 export interface NodeLibrary {
   throwSites: ThrowSites;
   sources: Partial<Record<NodeSourceId, string>>;
   exports: Record<NodeModuleId, NodeExport[]>;
   globals: string;
+  crypto: NodeCrypto;
 }
 
 const isClass = (value: unknown) =>
@@ -125,6 +171,11 @@ const readSource = (id: NodeSourceId) => {
       ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), id)
       : undefined;
   return typeof source === "string" ? source : undefined;
+};
+
+const readCrypto = (): NodeCrypto => {
+  const host = process.getBuiltinModule("node:crypto");
+  return { hashes: host.getHashes(), constants: { ...host.constants } };
 };
 
 const readGlobals = (): string =>
@@ -224,6 +275,7 @@ const readLibrary = (throwSites: ThrowSites) => ({
   sources: Object.fromEntries(SOURCE_IDS.map((id) => [id, readSource(id)])),
   exports: Object.fromEntries(EXPORTING_IDS.map((id) => [id, readExports(id)])),
   globals: readGlobals(),
+  crypto: readCrypto(),
 });
 
 // Bun has none of the files of Node's library, and its modules export other names, so the build records Node's.
@@ -287,6 +339,9 @@ export const getNodeExports = (id: NodeModuleId, system: ProgramSystem): readonl
 
 export const getExportNames = (id: NodeModuleId, system: ProgramSystem) =>
   getNodeExports(id, system).map((entry) => entry.key);
+
+// Bun hashes with BoringSSL, which has fewer hashes than the OpenSSL of Node and other constants.
+export const getNodeCrypto = (system: ProgramSystem) => getRecorded(system)?.crypto ?? readCrypto();
 
 export const getThrowSites = (system: ProgramSystem) => getRecorded(system)?.throwSites;
 

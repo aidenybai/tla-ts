@@ -3277,6 +3277,36 @@ ${trace}
 184 states generated, 118 distinct states found, 72 states left on queue.`);
     });
 
+    it("finds the lost update where each call awaits a tick, with the states of a call that awaits a promise job", () => {
+      const check = (queue: string, counted: string) => {
+        const directory = copyFixtures("service");
+        mkdirSync(join(directory, "counter"));
+        writeFileSync(
+          join(directory, "counter", "api.ts"),
+          `import { request } from "tla-ts:io";
+let stored = 0;
+export const add = async () => {
+  const read = await request("read", () => stored);
+  await new Promise<void>((resolve) => { ${queue}(resolve); });
+  await request("write", () => { stored = (${counted} + 1) % 3; });
+};
+`,
+        );
+        const result = runCli(directory, ["counter"]);
+        return [
+          result.status,
+          getTraceOutput(result.stdout.slice(result.stdout.indexOf("Error:"))).replace(
+            /\nFinished .*/,
+            "",
+          ),
+        ];
+      };
+      const lost = check("process.nextTick", "read");
+      expect(lost).toEqual(check("queueMicrotask", "read"));
+      expect(lost).toEqual([12, expect.stringContaining("Invariant Linearizable is violated")]);
+      expect(check("process.nextTick", "stored")[0]).toBe(0);
+    });
+
     describe("limits how many calls of each function run at once", () => {
       const writePool = () => {
         const directory = copyFixtures("service");

@@ -47,6 +47,7 @@ const startWorker = (argv: string[], workerData: object) => {
   const threads = process.getBuiltinModule("node:worker_threads");
   return new threads.Worker(new URL(import.meta.url), {
     argv,
+    env: threads.SHARE_ENV,
     workerData: {
       mainGlobals: Object.getOwnPropertyNames(globalThis),
       mainProcessKeys: listProcessKeys(),
