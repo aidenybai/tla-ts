@@ -243,6 +243,11 @@ const GIVEN_STYLES = new Map([
 
 const GIVEN_TYPES: readonly [string, string][] = [
   ["cursor-image", "[ <url> | <url-set> | <light-dark-image> ] <number>{2}?"],
+  ["timeline-range-center-subject", "source | target"],
+  [
+    "single-animation-timeline",
+    "auto | none | <dashed-ident> | <scroll()> | <view()> | <pointer()>",
+  ],
   ["url-set", "image-set( [ [ <url> | <string> ] [ <resolution> || type(<string>) ]? ]# )"],
   [
     "image",

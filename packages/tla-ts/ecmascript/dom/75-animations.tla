@@ -148,7 +148,7 @@ MotionState(s, anim) ==
        [] time # Absent /\ (IF time = Absent THEN FALSE ELSE isDone) -> "finished"
        [] OTHER -> "running"
 MotionPlaceOf(s, anim, isInclusive) ==
-  LET slots == O(s, anim).slots IN MotionPlace(MotionTimingOf(s, anim), MotionTime(s, anim), NumLess(slots.rate, PosZero), isInclusive \/ TimelineIsAtEdge(s, anim))
+  LET slots == O(s, anim).slots IN MotionPlace(MotionTimingOf(s, anim), TimelineBent(slots, MotionTime(s, anim)), NumLess(slots.rate, PosZero), isInclusive \/ TimelineIsAtEdge(s, anim))
 \* Whether an animation's effect is current, and whether it's in effect (§4.5.5).
 MotionIsCurrent(s, anim) ==
   LET slots == O(s, anim).slots
@@ -165,7 +165,7 @@ MotionIsRelevant(s, anim) == LET slots == O(s, anim).slots IN slots.effect # Nul
 MotionPromise(s, anim) == WebInPage(s, WebHomeOf(s, anim), StreamNewPromise)
 MotionStart == [effect |-> Null, timeline |-> Null, start |-> Absent, hold |-> Absent, previous |-> Absent, rate |-> OneNum, nextRate |-> Absent, pending |-> "none", due |-> Absent, replace |-> "active",
                 id |-> <<>>, isNotifying |-> FALSE, class |-> "script", owner |-> Absent, name |-> <<>>, place |-> 0, seen |-> MotionUnseen,
-                fixed |-> {}, isMoving |-> FALSE, on |-> Null, told |-> Null, made |-> Null, easing |-> <<>>, mode |-> <<>>, to |-> Absent, first |-> Absent, factor |-> OneNum, isAuto |-> FALSE, span |-> TimelineWhole, rangeStart |-> N("normal"), rangeEnd |-> N("normal"), course |-> N("auto")]
+                fixed |-> {}, isMoving |-> FALSE, on |-> Null, told |-> Null, made |-> Null, easing |-> <<>>, mode |-> <<>>, to |-> Absent, first |-> Absent, factor |-> OneNum, isAuto |-> FALSE, span |-> TimelineWhole, rangeStart |-> N("normal"), rangeEnd |-> N("normal"), rangeCenter |-> N("normal"), bend |-> Absent, course |-> N("auto")]
 MotionMade(s, anim) ==
   LET order == WebNextId(s)
       s1 == SetSlots(order.s, anim, MotionStart @@ [order |-> order.v])

@@ -17,6 +17,9 @@ WebAttrNamed(s, element, name) ==
 WebAttr(ns, prefix, local, value) ==
   [ns |-> ns, prefix |-> prefix, local |-> local, name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local,
    value |-> value, node |-> Null]
+\* The names of the events that only some elements have handlers for.
+WebOwnHandlers(s, element) ==
+  CASE WebIsHtml(s, element, {N("usermedia")}) -> {N("stream")} [] WebIsHtml(s, element, CaptureButtons) -> {N("track")} [] WebIsHtml(s, element, {N("portal")}) -> {N("message"), N("messageerror")} [] OTHER -> {}
 \* Handles an attribute's change, whose new value is Null where it was removed. An event handler
 \* content attribute sets the handler that its name gives (HTML §8.1.8.1).
 WebAttrChanged(given, element, attr, old, value) ==
@@ -32,7 +35,7 @@ WebAttrChanged(given, element, attr, old, value) ==
       fresh == IF attr.ns = Null /\ attr.local = N("nonce") THEN DropSlot(shown, element, "nonce") ELSE shown
       timed == IF attr.ns = Null /\ attr.local = N("containertiming") THEN RegionChanged(fresh, element) ELSE IF attr.ns = Null /\ attr.local \in TrailAttrs THEN TrailMarked(fresh, element) ELSE fresh
       s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(timed, element, attr.local) ELSE timed IN
-  IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames /\ O(s, element).slots.ns = WebHtmlNamespace
+  IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames \cup WebOwnHandlers(s, element) /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN LET checked == IF value = Null THEN [s |-> s1, isBlocked |-> FALSE] ELSE CspInline(s1, "script attribute", element, value.value) IN
        IF checked.isBlocked THEN checked.s ELSE WebHandlerSet(checked.s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
   ELSE IF attr.ns = Null /\ attr.local = N("href") /\ WebIsHtml(s, element, {N("base")}) /\ WebIsConnected(s, element) THEN CspBaseSeen(s1, element)
@@ -44,6 +47,7 @@ WebAttrChanged(given, element, attr, old, value) ==
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("img"), N("source")}) /\ (ImageIs(s, element) \/ ImageInPicture(s, element)) THEN ImageAttrChanged(s1, element, attr.local, old, value)
   ELSE IF attr.ns = Null /\ attr.local \in {N("width"), N("height")} /\ WebIsHtml(s, element, {N("canvas")}) THEN CanvasAttrChanged(s1, element)
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("video"), N("audio"), N("track")}) THEN MediaAttrChanged(s1, element, attr.local, value)
+  ELSE IF attr.ns = Null /\ attr.local = N("src") /\ WebIsHtml(s, element, {N("portal")}) THEN PortalSource(s1, element)
   ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)
   ELSE IF WebIsHtml(s, element, WebLoaders) /\ attr.ns = Null THEN EmbedChanged(s1, element, attr.local)
   ELSE IF WebIsHtml(s, element, {N("script")}) /\ attr.ns = Null /\ attr.local = N("src") /\ value # Null /\ WebPageOfNode(s, element) # 0 /\ WebIsConnected(s, element) THEN WebConnectScript(s1, element)

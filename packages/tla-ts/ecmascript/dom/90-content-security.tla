@@ -95,7 +95,7 @@ CspMatches(url, values, self, count) == \E i \in DOMAIN values : CspMatchesOne(u
 
 \* Fetch directives (§6.8). A navigation of a page of its own has none.
 CspDirectiveOf(destination) ==
-  CASE destination = N("manifest") -> N("manifest-src") [] destination \in {N("object"), N("embed")} -> N("object-src")
+  CASE destination = N("manifest") -> N("manifest-src") [] destination = N("portal") -> N("portal-src") [] destination \in {N("object"), N("embed")} -> N("object-src")
     [] destination \in {N("frame"), N("iframe")} -> N("frame-src") [] destination \in {N("audio"), N("track"), N("video")} -> N("media-src")
     [] destination = N("font") -> N("font-src") [] destination = N("image") -> N("img-src") [] destination = N("style") -> N("style-src-elem")
     [] destination \in {N("script"), N("xslt"), N("animationworklet"), N("audioworklet"), N("layoutworklet"), N("paintworklet")} -> N("script-src-elem")
@@ -105,6 +105,7 @@ CspFallbacks(name) ==
   CASE name \in {N("script-src-elem"), N("script-src-attr")} -> <<name, N("script-src"), N("default-src")>>
     [] name \in {N("style-src-elem"), N("style-src-attr")} -> <<name, N("style-src"), N("default-src")>>
     [] name = N("worker-src") -> <<name, N("child-src"), N("script-src"), N("default-src")>>
+    [] name = N("portal-src") -> <<name, N("prefetch-src"), N("default-src")>>
     [] name = N("frame-src") -> <<name, N("child-src"), N("default-src")>>
     [] OTHER -> <<name, N("default-src")>>
 \* The directive that decides for another, as <<name, values>>, or Absent.

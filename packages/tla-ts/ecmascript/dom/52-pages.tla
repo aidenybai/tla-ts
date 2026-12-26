@@ -211,7 +211,7 @@ WebLoad(s) ==
       shown == IF WebPage(loaded).isShowing THEN loaded ELSE NavPageEvent(SetWebPage(loaded, [isShowing |-> TRUE]), N("pageshow"))
       done == RefreshLoaded(SetWebPage(shown, [isLoaded |-> TRUE]))
       container == WebPage(done).container
-  IN IF WebPage(loaded).isClosed THEN loaded ELSE IF container = Null THEN done ELSE WebFrameLoaded(done, container)
+  IN IF WebPage(loaded).isClosed THEN loaded ELSE IF container = Null THEN PortalLoaded(done) ELSE WebFrameLoaded(done, container)
 \* Parses a page from a source of its type, charset and text.
 WebParsePage(s, doc, source) ==
   LET kind == IF "kind" \in DOMAIN source THEN source.kind ELSE IF source.type = N("text/html") THEN "html" ELSE "xml"
@@ -234,7 +234,7 @@ WebRunPage(s, url, markup) ==
       csp == CspSent(list, address)
       flags == CspFlags(csp)
       keyed == NavKeyed(s, 0, IF "origin" \in flags THEN NavOpaque(0) ELSE address, NetIsSafeOrigin(address) /\ NavAsksKeyed(list))
-      s1 == SetWebPage(SetSlots(IF WebIsTimed THEN SightsTimed(keyed.s) ELSE keyed.s, doc, [url |-> url]), [markup |-> markup.text, isKeyed |-> keyed.isKeyed, csp |-> csp, referring |-> NetListPolicy(list, NetPolicyStart), endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
+      s1 == SetWebPage(SetSlots(IF WebIsTimed THEN SightsTimed(keyed.s) ELSE keyed.s, doc, [url |-> url]), [markup |-> markup.text, isKeyed |-> keyed.isKeyed, csp |-> csp, referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list), endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
       cookied == WebFold(LAMBDA t, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(t, address, x[2], TRUE, TRUE) ELSE t, s1, list)
       begun == LoafTaskBegun(UserGiven(SetWebState(RefreshSent(IF WebIsSecure(s1) THEN cookied ELSE WebHideSecure(cookied), doc, list), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), timer)
       s2 == WebRunTasks(PerfWatch(LoafTaskEnded(WebCheckpoint(WebParsePage(begun, doc, markup)), timer), WebState(begun).time))

@@ -44,13 +44,13 @@ CssLaid(st, rule, ctx) ==
        [] rule.k = "property" /\ ctx.names # <<>> -> [next EXCEPT !.facts = Append(@, [rule EXCEPT !.names = [i \in DOMAIN @ |-> CssNamedIn(ctx.names, @[i])]] @@ [within |-> ctx.layer, base |-> ctx.base])]
        [] rule.k = "nested" -> IF outer # Absent THEN added ELSE IF ~ctx.isScoped THEN st ELSE [next EXCEPT !.entries = Append(@, CssEntry(<<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>>, rule.block, ctx, order))]
        [] rule.k = "media" -> IF CssMediaMetIn(rule.queries, ctx.view) THEN CssLaidEach(next, rule.rules, ctx) ELSE next
-       [] rule.k = "supports" -> IF rule.isMet THEN CssLaidEach(next, rule.rules, ctx) ELSE next
+       [] rule.k = "supports" -> IF CssIsMet(rule, ctx.view) THEN CssLaidEach(next, rule.rules, ctx) ELSE next
        [] rule.k = "container" -> CssLaidEach(next, rule.rules, [ctx EXCEPT !.queries = Append(@, rule)])
        [] rule.k = "starting" -> CssLaidEach(next, rule.rules, [ctx EXCEPT !.isStarting = TRUE])
        [] rule.k = "layer" -> CssLaidEach([next EXCEPT !.layers = named], rule.rules, [ctx EXCEPT !.layer = path])
        [] rule.k = "layers" -> [next EXCEPT !.layers = WebFold(LAMBDA acc, name : CssRegister(acc, ctx.layer \o name), @, rule.names)]
        [] rule.k = "scope" -> CssLaidEach(next, rule.rules, Under(rule, ctx))
-       [] rule.k = "import" -> IF ~rule.isMet \/ ~CssMediaMetIn(rule.queries, ctx.view) THEN next
+       [] rule.k = "import" -> IF ~CssIsMet(rule, ctx.view) \/ ~CssMediaMetIn(rule.queries, ctx.view) THEN next
             ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, LET inner == [ctx EXCEPT !.layer = under, !.base = rule.base] IN IF rule.scope = Absent THEN inner ELSE Under(rule.scope, inner))
        [] rule.k \in {"property", "keyframes", "font-face", "counter-style", "position-try"} -> Fact
        [] rule.k \in {"function", "mixin"} -> [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base, at |-> order])]
@@ -121,7 +121,8 @@ CssReadyFor(s, node, trees) ==
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
      ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
 \* The viewport of a document: a frame's is its element's box.
-CssViewOf(s, doc) ==
+CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
+CssOwnView(s, doc) ==
   LET size == CssViewSize(s, doc)
       posture == IF WebState(s).posture = N("continuous") THEN <<>> ELSE <<N("device-posture:") \o WebState(s).posture>>
       top == WebPageAt(s, WebTopPage(s, WebPageOf(s, doc)))
@@ -131,7 +132,8 @@ CssViewOf(s, doc) ==
 \* A document that an image shows has its size as sides, and its link parameters as params.
 CssViewSize(s, doc) ==
   LET sides == WebSlotOr(s, doc, "sides", Absent)
-      container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
+      page == WebPageAt(s, WebPageOf(s, doc))
+      container == IF WebIsActive(s, doc) THEN IF page.container = Null THEN page.porter ELSE page.container ELSE Null
       Side(name, default) ==
         LET text == WebStyleFind(CssInlineOf(s, container), name)
             given == IF text = Absent THEN Absent ELSE CssPixels(text.value)
@@ -610,7 +612,9 @@ CssComputed(s, cx, target, given) ==
       steady == CssValued(s, cx, target, name, CssSettled(s, cx, target, candidates))
       known == CssKnown(cx, target).values
       moves == MotionOn(cx, target, name)
-  IN IF cx.env # Absent THEN CssComputed(s, CssOutside(cx), target, given) ELSE IF name \in DOMAIN known THEN known[name] ELSE IF moves = <<>> THEN steady ELSE MotionComputed(s, cx, target, name, candidates, moves, steady)
+  IN IF cx.env # Absent THEN CssComputed(s, CssOutside(cx), target, given) ELSE IF name \in DOMAIN known THEN known[name]
+     ELSE IF GateIsStyled(s, target) THEN GateStyle(s, cx, target, name, candidates)
+     ELSE IF moves = <<>> THEN steady ELSE MotionComputed(s, cx, target, name, candidates, moves, steady)
 \* The computed value for the declaration that won.
 CssValued(s, cx, target, name, won) ==
   LET parent == CssParentOf(s, target)

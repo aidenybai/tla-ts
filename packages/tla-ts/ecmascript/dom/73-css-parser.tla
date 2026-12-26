@@ -27,11 +27,12 @@ ParserRules(ts, i, isSheet, acc) ==
   IN IF i > Len(ts) THEN acc ELSE IF ts[i].t = "space" \/ (isSheet /\ ts[i].t = "comment") THEN ParserRules(ts, i + 1, isSheet, acc)
      ELSE ParserRules(ts, read.i, isSheet, IF read.rule = Absent THEN acc ELSE Append(acc, read.rule))
 \* What a block contains, from i on.
-ParserItems(ts, i, acc) ==
+ParserItem(ts, i) ==
   LET stop == ParserStop(ts, i)
       declared == ParserDeclared(SubSeq(ts, i, stop - 1))
-      read == IF ts[i].t = "at" THEN ParserAt(ts, i) ELSE IF declared # Absent THEN [i |-> stop + 1, rule |-> declared] ELSE ParserQualified(ts, i, TRUE)
-  IN IF i > Len(ts) THEN acc ELSE IF ts[i].t = "space" \/ CssIsChar(ts, i, 59) THEN ParserItems(ts, i + 1, acc) ELSE ParserItems(ts, read.i, IF read.rule = Absent THEN acc ELSE Append(acc, read.rule))
+  IN IF ts[i].t = "at" THEN ParserAt(ts, i) ELSE IF declared # Absent THEN [i |-> stop + 1, rule |-> declared] ELSE ParserQualified(ts, i, TRUE)
+ParserItems(ts, i, acc) ==
+  LET read == ParserItem(ts, i) IN IF i > Len(ts) THEN acc ELSE IF ts[i].t = "space" \/ CssIsChar(ts, i, 59) THEN ParserItems(ts, i + 1, acc) ELSE ParserItems(ts, read.i, IF read.rule = Absent THEN acc ELSE Append(acc, read.rule))
 
 \* Fills an object with a name and lists, whose arrays are the slots prelude, body and args. The slot lists has them for its text.
 ParserFill(s, this, name, lists) ==

@@ -166,7 +166,7 @@ export const getInlineEntries = (page: Page, entries: readonly AgentEntry[]) => 
 };
 
 const isTiming = (source: PageResource["source"]) =>
-  typeof source === "string" && /PerformanceObserver|getEntries/.test(source);
+  typeof source === "string" && /PerformanceObserver|getEntries|\bProfiler\b/.test(source);
 
 export const isPageTimed = (page: Page) =>
   [page, ...page.resources].some((resource) => isTiming(resource.source));

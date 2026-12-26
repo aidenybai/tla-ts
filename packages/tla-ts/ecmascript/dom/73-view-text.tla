@@ -17,7 +17,7 @@ TextCased(units, case) ==
 TextIsBlock(display) == display \in {N("block"), N("flow-root"), N("list-item"), N("flex"), N("grid"), N("table"), N("table-caption")}
 TextIsTabled(display) == display = N("table") \/ display = N("inline-table") \/ display \in TableParts \ {N("table-cell"), N("table-caption")}
 TextIsReplaced(s, node) ==
-  WebIsHtml(s, node, {N("img"), N("input"), N("textarea"), N("iframe"), N("video"), N("audio"), N("canvas"), N("object"), N("embed"), N("meter"), N("progress")}) /\ ~EmbedIsPlain(s, node)
+  WebIsHtml(s, node, {N("img"), N("input"), N("textarea"), N("iframe"), N("portal"), N("video"), N("audio"), N("canvas"), N("object"), N("embed"), N("meter"), N("progress")} \cup GateNames \cup CaptureButtons) /\ ~EmbedIsPlain(s, node)
 \* Whether a later box of a display follows a node, in the element that holds all of them.
 TextHasNext(s, cx, node, display, holder) ==
   LET nodes == WebDescendants(s, holder)

@@ -3,7 +3,7 @@
 PermissionNames ==
   {N("accelerometer"), N("ambient-light-sensor"), N("background-fetch"), N("background-sync"), N("bluetooth"), N("bluetooth-le-scan"), N("camera"), N("captured-surface-control"), N("clipboard-read"), N("clipboard-write"), N("display-capture"),
    N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
-   N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("usb"), N("window-management"), N("xr-spatial-tracking")}
+   N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("usb"), N("web-app-installation"), N("window-management"), N("xr-spatial-tracking")}
 PermissionKey(s, id, name) == IF name = N("storage-access") THEN AccessKey(s, id) ELSE WebWriteOrigin(NavOriginAt(s, WebTopPage(s, id)))
 \* The state of a page's permission for a feature (§4.1), as units.
 \* The host gives every page its motion sensors and background sync, as Chrome does. A page that may

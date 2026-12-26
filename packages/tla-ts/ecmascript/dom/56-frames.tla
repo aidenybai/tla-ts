@@ -47,7 +47,7 @@ WebOpenPage(s, container, opener, name) ==
       cell == WebPageCell(s1, id)
       flags == IF container # Null THEN NavContainerFlags(s, container) ELSE IF "escape" \in WebPage(s).flags THEN WebPage(s).flags ELSE {}
       origin == IF "origin" \in flags THEN NavOpaque(id) ELSE WebOriginUrl(s)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [referring |-> WebPage(s).referring, ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [referring |-> WebPage(s).referring, isProfiled |-> WebPage(s).isProfiled, ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
                                                     group |-> IF container = Null /\ opener = Null THEN id ELSE WebPage(s).group, isKeyed |-> IF "origin" \in flags THEN TRUE ELSE WebPage(s).isKeyed,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
                                                     origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, tuple |-> IF "origin" \in flags THEN 0 - id ELSE WebPage(s).tuple,
@@ -122,7 +122,7 @@ WebFrameLoaded(s, element) ==
   IN IF WebSlotOr(s, doc, "isMuted", FALSE) THEN SetSlots(s1, doc, [isMuted |-> FALSE]) ELSE SetSlots(fired, doc, [isLoadRunning |-> FALSE])
 \* Closes the pages of the frames among some nodes, and those inside them.
 WebCloseFrames(s, nodes) ==
-  IF nodes = <<>> THEN s ELSE
+  IF nodes = <<>> THEN s ELSE IF WebSlotOr(s, Head(nodes), "guest", 0) # 0 THEN WebCloseFrames(PortalDiscard(s, Head(nodes)), Tail(nodes)) ELSE
   LET element == Head(nodes)
       id == IF WebIs(s, element, "Element") THEN WebFrameOf(s, element) ELSE 0
       parent == WebPageOfNode(s, element)

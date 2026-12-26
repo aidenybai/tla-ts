@@ -49,6 +49,8 @@ MediaStreamTrackAudioStats_resetVoiceIsolationEffort(s, this, a) == Ok(CaptureIs
 
 \* The camera, microphone and usermedia elements (§14). A click of the user asks for the devices.
 CaptureButtons == {N("camera"), N("microphone"), N("usermedia")}
+\* Such an element is a button in a secure context, and shows its fallback content in others.
+CaptureIsButton(s, element) == WebIsSecure(s) /\ WebIsHtml(s, element, CaptureButtons)
 CaptureLoosen(constraints) ==
   LET IsLoose(v) == IF "type" \in DOMAIN v THEN TRUE ELSE DOMAIN v \cap {"exact", "min", "max"} = {}
   IN [name \in {x \in DOMAIN constraints : x # "advanced" /\ IsLoose(constraints[x])} |-> constraints[name]] @@ <<>>

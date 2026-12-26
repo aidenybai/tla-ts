@@ -23,7 +23,7 @@ PreferenceManager_get_reducedData(s, this) == TasteObject(s, this, "reducedData"
 PreferenceObject_get_override(s, this) == LET own == TasteOwn(s, this) IN Ok(s, IF own = Absent THEN Null ELSE Str(own))
 PreferenceObject_get_value(s, this) == Ok(s, Str(TasteValue(s, this)))
 PreferenceObject_get_validValues(s, this) == LET words == TasteValues(O(s, this).slots.name) IN WebKeptArray(s, this, "validValues", [i \in DOMAIN words |-> Str(words[i])] \o <<>>)
-\* Changes an override and tells the objects whose value it changes. A page also hears of its own override that changes no value.
+\* Changes an override and tells the objects whose value it changes, the one that asked for it at once and even where its value stays.
 TastePut(s, this, tastes, isTold) ==
   LET name == O(s, this).slots.name
       origin == TasteOrigin(s, WebHomeOf(s, this))
@@ -32,8 +32,10 @@ TastePut(s, this, tastes, isTold) ==
         LET navigator == IF WebPageAt(t, id).isClosed THEN Absent ELSE IF TasteOrigin(t, id) # origin THEN Absent ELSE WebSlotOr(t, Intrinsic(EnterRealm(t, id), "GlobalObject"), "navigator", Absent)
             manager == IF navigator = Absent THEN Absent ELSE WebSlotOr(t, navigator, "preferences", Absent)
         IN IF manager = Absent THEN Absent ELSE WebSlotOr(t, manager, name, Absent)
-      Tell(t, id) == LET object == Held(t, id) IN IF object = Absent THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> DeviceFireLater(u, object, N("change"))]).s
-  IN IF TasteValue(s, this) # TasteValue(s1, this) THEN WebFold(Tell, s1, [i \in 1..Len(s.realms) |-> i] \o <<>>) ELSE IF isTold THEN WebFire(s1, this, N("change")).s ELSE s1
+      Tell(t, id) == LET object == Held(t, id) IN IF object \in {Absent, this} THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> DeviceFireLater(u, object, N("change"))]).s
+        isChanged == TasteValue(s, this) # TasteValue(s1, this)
+      told == IF isChanged THEN WebFold(Tell, s1, [i \in 1..Len(s.realms) |-> i] \o <<>>) ELSE s1
+  IN IF isChanged \/ isTold THEN WebFire(told, this, N("change")).s ELSE told
 TasteClear(s, this) ==
   LET key == <<TasteOrigin(s, WebHomeOf(s, this)), O(s, this).slots.name>>
       tastes == WebState(s).tastes

@@ -422,7 +422,7 @@ NetMetadata(q) ==
   LET urls == NetPastUrls(q)
       away == {i \in DOMAIN urls : ~NetIsSame(q.origin, urls[i])}
       isNear == \A i \in away : WebSameSite(q.origin, urls[i])
-  IN <<<<N("Sec-Fetch-Dest"), IF q.destination = <<>> THEN N("empty") ELSE q.destination>>, <<N("Sec-Fetch-Mode"), q.mode>>,
+  IN <<<<N("Sec-Fetch-Dest"), IF q.destination = <<>> THEN N("empty") ELSE IF q.destination = N("portal") THEN N("iframe") ELSE q.destination>>, <<N("Sec-Fetch-Mode"), q.mode>>,
        <<N("Sec-Fetch-Site"), IF away = {} THEN N("same-origin") ELSE IF isNear THEN N("same-site") ELSE N("cross-site")>>>>
 FetchStatusText(status) ==
   CASE status = 200 -> N("OK") [] status = 201 -> N("Created") [] status = 202 -> N("Accepted") [] status = 204 -> N("No Content") [] status = 206 -> N("Partial Content")

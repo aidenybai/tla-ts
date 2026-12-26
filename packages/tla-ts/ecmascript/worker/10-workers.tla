@@ -22,7 +22,7 @@ WorkerOpen(s, worker) ==
       id == Len(s1.realms)
       owner == WebPage(s)
       url == O(s, owner.document).slots.url
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s), !.lent = IF worker.kind = "DedicatedWorker" THEN owner.lent ELSE <<>>])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isProfiled = owner.isProfiled, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s), !.lent = IF worker.kind = "DedicatedWorker" THEN owner.lent ELSE <<>>])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> url, readiness |-> "complete"])
       s4 == IF owner.isSecure THEN s3 ELSE WebHideSecure(s3)
@@ -103,7 +103,7 @@ WorkerStart(s, task) ==
       reg == IF url.scheme \in {N("data"), N("about")} THEN 0 ELSE NavServed(s1)[1]
       controller == IF url.scheme = N("blob") THEN WebPage(s).served.controller ELSE IF reg = 0 THEN 0 ELSE ServeReg(s1, reg).active
       s2 == SetSlots(s1, WebPage(s1).document, [url |-> address])
-      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE LET list == IF isModule THEN module.list ELSE got.r.list IN [csp |-> CspSent(list, url), referring |-> NetListPolicy(list, NetPolicyStart)]) @@ [outside |-> 0, served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
+      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE LET list == IF isModule THEN module.list ELSE got.r.list IN [csp |-> CspSent(list, url), referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list)]) @@ [outside |-> 0, served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
       s4 == WebAddTimer(s3, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
       \* The script counts as a resource of the page that made the worker.
       reply == WebFieldOr(IF isModule THEN module ELSE got, "r", Absent)

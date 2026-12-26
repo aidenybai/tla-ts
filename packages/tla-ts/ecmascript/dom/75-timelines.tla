@@ -2,10 +2,10 @@
 \* keeps a shot of its scroll container from the last frame that looked, or Absent while it's inactive: its time,
 \* whether it's at either end of the scroll range, and offsets in pixels: low and high for 0% and 100%, reach for the
 \* end of the scroll range, and a view timeline's inner and crossing.
-TimelineIsFinite(s, timeline) == IF timeline = Null THEN FALSE ELSE O(s, timeline).slots.iface \in {"ScrollTimeline", "ViewTimeline"}
+TimelineIsFinite(s, timeline) == IF timeline = Null THEN FALSE ELSE O(s, timeline).slots.iface \in {"ScrollTimeline", "ViewTimeline", "PointerTimeline"}
 TimelineHundred == NumFromInt(100)
 TimelineWhole == <<PosZero, NumFromInt(100)>>
-TimelineNames == {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-crossing"), N("exit-crossing"), N("scroll")}
+TimelineNames == {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-crossing"), N("exit-crossing"), N("scroll"), N("fill"), N("fit")}
 TimelineUnit(s, n, unit) == WebAlloc(s, "CSSUnitValue", [value |-> n, unit |-> unit, text |-> Absent])
 \* A time of a timeline as script sees it.
 TimelineNumber(s, timeline, time) == IF time = Absent THEN [s |-> s, v |-> Null] ELSE IF TimelineIsFinite(s, timeline) THEN TimelineUnit(s, time, N("percent")) ELSE [s |-> s, v |-> Num(time)]
@@ -129,6 +129,51 @@ TimelineRange(shot, name) ==
     [] name = N("exit") -> <<shot.inner[2], shot.high>>
     [] name = N("entry-crossing") -> <<shot.low, shot.crossing[2]>>
     [] OTHER -> <<shot.crossing[1], shot.high>>
+\* The same for a pointer progress timeline (Pointer-driven Animations 1 §2.1), whose ranges but fill have the point of half the progress at their middle.
+TimelinePointedRange(shot, name, middle) ==
+  LET before == NumAbs(NumSub(middle, shot.low))
+      after == NumAbs(NumSub(shot.high, middle))
+      reach == CASE name = N("fit") -> NumDiv(NumSub(shot.high, shot.low), NumFromInt(2)) [] name = N("cover") -> MathMax2(before, after) [] OTHER -> MathMin2(before, after)
+  IN IF name \in TimelineCentered THEN <<NumSub(middle, reach), NumAdd(middle, reach)>> ELSE <<shot.low, shot.high>>
+TimelineCentered == {N("fit"), N("cover"), N("contain")}
+\* The offset where an animation is to have made half of its progress, by its value of animation-range-center.
+TimelineMiddle(got, anim, shot, range) ==
+  LET name == N("animation-range-center")
+      slots == O(got.s, anim).slots
+      effect == O(got.s, slots.effect).slots
+      target == [node |-> effect.target, pseudo |-> effect.pseudo]
+      ts == CssNoSpace(CssTokensOf(CssComputedText(got.s, got.cx, target, name, slots.rangeCenter, Absent)))
+      isPlaced == ts[1].t = "ident"
+      rest == IF isPlaced THEN Tail(ts) ELSE ts
+      at == IF rest = <<>> THEN N("50%") ELSE CssRawText(rest)
+      place == shot.place
+      own == TimelineFrags(got, TimelineBox(target))
+      box == ViewPlain(own)
+      head == IF place.axis = 1 THEN own[1].border[4] ELSE own[1].border[1]
+      tail == IF place.axis = 1 THEN own[1].border[2] ELSE own[1].border[3]
+      from == (IF place.axis = 1 THEN box.x ELSE box.y) + head
+      length == (IF place.axis = 1 THEN box.w ELSE box.h) - head - tail
+      start == IF place.isBack THEN place.from + place.length - from - length ELSE from - place.from
+      half == NumDiv(NumAdd(range[1], range[2]), NumFromInt(2))
+  IN IF slots.rangeCenter = N("normal") \/ slots.effect = Null THEN half ELSE IF effect.target = Null THEN half ELSE IF O(got.s, effect.target).slots.doc # got.doc THEN half
+     ELSE IF ~isPlaced THEN NumAdd(range[1], TimelineLength(name, at, LayoutUnits(NumSub(range[2], range[1]))))
+     ELSE IF O(got.s, slots.timeline).slots.iface # "PointerTimeline" THEN half
+     ELSE IF ts[1].v = N("source") THEN NumAdd(shot.low, TimelineLength(name, at, place.length)) ELSE IF own = <<>> THEN half ELSE NumAdd(LayoutNum(start), TimelineLength(name, at, length))
+\* The range of an animation, and its bend: how far into the range half of the progress is, or Absent where that's its middle.
+TimelineReached(got, anim) ==
+  LET slots == O(got.s, anim).slots
+      shot == O(got.s, slots.timeline).slots.shot
+      span == TimelineSpan(got, anim)
+      Offset(at) == NumAdd(shot.low, NumDiv(NumMul(at, NumSub(shot.high, shot.low)), TimelineHundred))
+      isCentered == O(got.s, slots.timeline).slots.iface = "PointerTimeline" /\ (TimelineEdge(slots.rangeStart, TRUE).name \in TimelineCentered \/ TimelineEdge(slots.rangeEnd, FALSE).name \in TimelineCentered)
+      middle == TimelineAt(shot, TimelineMiddle(got, anim, shot, <<Offset(span[1]), Offset(span[2])>>))
+  IN [span |-> span, bend |-> IF slots.rangeCenter = N("normal") \/ shot = Absent \/ isCentered THEN Absent ELSE NumSub(middle, span[1])]
+\* A time in an animation's range as its effect has it, which is half of the range's length at the bend.
+TimelineBent(slots, time) ==
+  LET length == NumSub(slots.span[2], slots.span[1])
+      half == NumDiv(length, NumFromInt(2))
+  IN IF slots.bend = Absent \/ time = Absent THEN time ELSE IF NumLess(time, PosZero) \/ ~NumLess(time, length) THEN time
+     ELSE IF NumLess(time, slots.bend) THEN NumDiv(NumMul(time, half), slots.bend) ELSE NumAdd(half, NumDiv(NumMul(NumSub(time, slots.bend), half), NumSub(length, slots.bend)))
 TimelineAt(shot, offset) == NumDiv(NumMul(NumSub(offset, shot.low), TimelineHundred), NumSub(shot.high, shot.low))
 \* A range edge's name, which may be empty, and its offset's text, from a value of animation-range-start or -end.
 TimelineEdge(text, isStart) ==
@@ -141,21 +186,26 @@ TimelineSpan(got, anim) ==
       shot == O(got.s, slots.timeline).slots.shot
       effect == O(got.s, slots.effect).slots
       isNear == IF slots.effect = Null THEN FALSE ELSE IF effect.target = Null THEN FALSE ELSE O(got.s, effect.target).slots.doc = got.doc
+      isPointed == O(got.s, slots.timeline).slots.iface = "PointerTimeline"
+      middle == TimelineMiddle(got, anim, shot, <<shot.low, shot.high>>)
       Place(text, name, isStart) ==
         LET computed == IF text = N("normal") \/ ~isNear THEN text ELSE CssComputedText(got.s, got.cx, [node |-> effect.target, pseudo |-> effect.pseudo], name, text, Absent)
             edge == TimelineEdge(computed, isStart)
             named == TimelineRange(shot, edge.name)
             range == IF named = Absent THEN <<shot.low, shot.high>> ELSE named
             base == LayoutUnits(NumSub(range[2], range[1]))
-        IN TimelineAt(shot, NumAdd(range[1], TimelineLength(name, edge.at, base)))
+            pointed == TimelinePointedRange(shot, edge.name, middle)
+            chosen == IF isPointed THEN pointed ELSE range
+        IN TimelineAt(shot, NumAdd(chosen[1], TimelineLength(name, edge.at, IF isPointed THEN LayoutUnits(NumSub(chosen[2], chosen[1])) ELSE base)))
   IN IF shot = Absent THEN TimelineWhole ELSE IF slots.rangeStart = N("normal") /\ slots.rangeEnd = N("normal") THEN TimelineWhole
      ELSE <<Place(slots.rangeStart, N("animation-range-start"), TRUE), Place(slots.rangeEnd, N("animation-range-end"), FALSE)>>
 
 \* Aligns an animation with its range, unless script has set its times (Web Animations 2, auto-aligning the start time).
 TimelineAligned(got, anim) ==
   LET slots == O(got.s, anim).slots
-      span == TimelineSpan(got, anim)
-      s1 == MotionKept(got.s, anim, [span |-> span])
+      reached == TimelineReached(got, anim)
+      span == reached.span
+      s1 == MotionKept(got.s, anim, reached)
       state == MotionState(s1, anim)
       start == IF NumLess(MotionRate(slots), PosZero) THEN span[2] ELSE span[1]
       isHeld == state = "paused" /\ slots.hold # Absent
@@ -169,7 +219,7 @@ TimelineSampled(given, isLate) ==
       Look(acc, one) ==
         LET slots == O(acc.s, one).slots
             got == IF slots.doc \in DOMAIN acc.gots THEN acc.gots[slots.doc] ELSE ViewOf(acc.s, slots.doc)
-            shot == TimelineLook(got, slots)
+            shot == IF slots.iface = "PointerTimeline" THEN TimelinePointed(got, slots) ELSE TimelineLook(got, slots)
             Places(of) == IF of = Absent THEN Absent ELSE [of EXCEPT !.time = Absent, !.isAtEdge = Absent]
             isDue == ~isLate \/ slots.isFresh \/ Places(shot) # Places(slots.shot)
             s1 == IF slots.doc \in DOMAIN acc.gots THEN acc.s ELSE got.s
@@ -189,7 +239,8 @@ TimelineStart == [origin |-> PosZero, shot |-> Absent, isFresh |-> TRUE, kind |-
 TimelineMade(s, this, slots) ==
   LET s1 == SetWebState(SetSlots(s, this, slots @@ TimelineStart), [timelines |-> Append(WebState(s).timelines, this)])
       got == ViewOf(s1, slots.doc)
-  IN WebFrameLater(SetSlots(got.s, this, [shot |-> TimelineLook(got, O(got.s, this).slots)]))
+      made == O(got.s, this).slots
+  IN WebFrameLater(SetSlots(got.s, this, [shot |-> IF made.iface = "PointerTimeline" THEN TimelinePointed(got, made) ELSE TimelineLook(got, made)]))
 ScrollTimeline_new(s, this, a) ==
   LET view == Document_get_scrollingElement(s, WebPage(s).document)
       source == WebFieldOr(a[1], "source", Val(view))
@@ -213,6 +264,42 @@ ViewTimeline_new(s, this, a) ==
   LET subject == a[1]["subject"]
       inset == TimelineInsets(s, a[1]["inset"])
   IN IF inset = Empty THEN ThrowTypeError(s) ELSE Ok(TimelineMade(s, this, [doc |-> O(s, subject).slots.doc, from |-> [node |-> subject, pseudo |-> <<>>], axis |-> a[1]["axis"].value, inset |-> inset]), this)
+\* Pointer-driven Animations 1, whose timelines tell where the page's primary pointer is over an element's padding box. Transforms don't count.
+TimelinePointed(got, slots) ==
+  LET s == got.s
+      start == TimelineBox(slots.from)
+      root == WebDocumentElement(s, got.doc)
+      Boxes(node) == IF node = Null \/ got.cx = Absent THEN <<>> ELSE TimelineFrags(got, node)
+      ups == SelectSeq(Tail(LayoutUps(s, start)), LAMBDA node : Boxes(node) # <<>>)
+      node == CASE slots.kind = "given" -> slots.given [] slots.kind = "root" -> root [] slots.kind = "self" -> start [] OTHER -> IF ups = <<>> THEN Null ELSE ups[1]
+      own == Boxes(node)
+      v == LayoutValues(got, node)
+      sides == CssSides(v[N("writing-mode")], v[N("direction")])
+      i == TimelineAxis(v, slots.axis)
+      ends == IF (i = 1) = sides.isTall THEN sides.block ELSE sides.inline
+      box == ViewPlain(own)
+      head == IF i = 1 THEN own[1].border[4] ELSE own[1].border[1]
+      tail == IF i = 1 THEN own[1].border[2] ELSE own[1].border[3]
+      from == (IF i = 1 THEN box.x ELSE box.y) + head
+      length == (IF i = 1 THEN box.w ELSE box.h) - head - tail
+      id == WebPageOf(s, got.doc)
+      over == SelectSeq(UserOf(s).pointers, LAMBDA one : one.isThere /\ one.isPrimary /\ one.top = WebTopPage(s, id))
+      place == UserPlace(s, id, over[1].x, over[1].y)
+      at == NumSub(IF i = 1 THEN place.x ELSE place.y, LayoutNum(from))
+      offset == IF ends[1] \in {N("right"), N("bottom")} THEN NumSub(LayoutNum(length), at) ELSE at
+  IN IF own = <<>> \/ over = <<>> THEN Absent ELSE IF length <= 0 THEN Absent
+     ELSE [time |-> NumDiv(NumMul(offset, TimelineHundred), LayoutNum(length)), isAtEdge |-> offset \in {PosZero, LayoutNum(length)}, low |-> PosZero, high |-> LayoutNum(length), reach |-> LayoutNum(length), inner |-> Absent, crossing |-> Absent, place |-> [axis |-> i, from |-> from, length |-> length, isBack |-> ends[1] \in {N("right"), N("bottom")}]]
+PointerTimeline_new(s, this, a) ==
+  LET root == WebDocumentElement(s, WebPage(s).document)
+      source == WebFieldOr(a[1], "source", root)
+  IN Ok(TimelineMade(s, this, [doc |-> IF source = Null THEN WebPage(s).document ELSE O(s, source).slots.doc, kind |-> "given", given |-> source, axis |-> a[1]["axis"].value]), this)
+PointerTimeline_get_source(s, this) ==
+  LET slots == O(s, this).slots
+      got == ViewOf(s, slots.doc)
+      ups == SelectSeq(Tail(LayoutUps(s, slots.from.node)), LAMBDA node : TimelineFrags(got, node) # <<>>)
+  IN CASE slots.kind = "given" -> Ok(s, slots.given) [] slots.kind = "self" -> Ok(s, slots.from.node) [] slots.kind = "root" -> Ok(s, WebDocumentElement(s, slots.doc))
+       [] OTHER -> Ok(got.s, IF ups = <<>> THEN Null ELSE ups[1])
+PointerTimeline_get_axis(s, this) == Ok(s, Str(O(s, this).slots.axis))
 ViewTimeline_get_subject(s, this) == Ok(s, O(s, this).slots.from.node)
 TimelineOffset(s, this, key) ==
   LET shot == O(s, this).slots.shot
@@ -248,7 +335,7 @@ TimelineRangeShown(s, text, isStart) ==
 TimelineRanged(s, anim, fields) ==
   LET s1 == MotionKept(s, anim, fields)
       line == O(s, anim).slots.timeline
-  IN IF ~TimelineIsFinite(s, line) THEN s1 ELSE LET got == ViewOf(s1, O(s, line).slots.doc) IN WebFrameLater(MotionKept(got.s, anim, [span |-> TimelineSpan(got, anim)]))
+  IN IF ~TimelineIsFinite(s, line) THEN s1 ELSE LET got == ViewOf(s1, O(s, line).slots.doc) IN WebFrameLater(MotionKept(got.s, anim, TimelineReached(got, anim)))
 Animation_get_rangeStart(s, this) == LET t == MotionFlushed(s, this) IN TimelineRangeShown(t, O(t, this).slots.rangeStart, TRUE)
 Animation_get_rangeEnd(s, this) == LET t == MotionFlushed(s, this) IN TimelineRangeShown(t, O(t, this).slots.rangeEnd, FALSE)
 Animation_set_rangeStart(s, this, v) ==
@@ -290,7 +377,7 @@ TimelineSpot(s, anim, spot) ==
       range == TimelineRange(shot, spot.name)
       at == TimelineAt(shot, NumAdd(range[1], NumMul(spot.at, NumSub(range[2], range[1]))))
   IN IF anim = Null THEN Absent ELSE IF ~TimelineIsFinite(s, slots.timeline) THEN Absent ELSE IF shot = Absent THEN Absent ELSE IF range = Absent \/ slots.span[1] = slots.span[2] THEN Absent
-     ELSE NumDiv(NumSub(at, slots.span[1]), NumSub(slots.span[2], slots.span[1]))
+     ELSE NumDiv(TimelineBent(slots, NumSub(at, slots.span[1])), NumSub(slots.span[2], slots.span[1]))
 TimelineShownKey(s, offset) ==
   LET unit == TimelineUnit(s, NumMul(offset.at, TimelineHundred), N("percent"))
       made == WebRecord(unit.s, <<<<SV("rangeName"), Str(offset.name)>>, <<SV("offset"), unit.v>>>>)
@@ -317,11 +404,12 @@ TimelineCoursed(s, target, item) ==
       words == [i \in DOMAIN part.args |-> CssText(<<part.args[i]>>)] \o <<>>
       axes == SelectSeq(words, LAMBDA word : word \in TimelineAxes)
       others == SelectSeq(words, LAMBDA word : word \notin TimelineAxes)
-      axis == IF axes = <<>> THEN N("block") ELSE axes[1]
-      kind == IF others = <<>> THEN "nearest" ELSE IF others[1] = N("root") THEN "root" ELSE IF others[1] = N("self") THEN "self" ELSE "nearest"
+      isPointer == part.v = N("pointer")
+      axis == IF axes # <<>> THEN axes[1] ELSE IF isPointer THEN N("inline") ELSE N("block")
+      kind == IF others = <<>> THEN IF isPointer THEN "self" ELSE "nearest" ELSE IF others[1] = N("root") THEN "root" ELSE IF others[1] = N("self") THEN "self" ELSE "nearest"
       inset == IF others = <<>> THEN <<N("auto"), N("auto")>> ELSE <<others[1], others[Len(others)]>>
   IN IF part = CssWord(N("none")) THEN [s |-> s, v |-> Null] ELSE IF part.t # "function" THEN TimelineDeferred(s, doc)
-     ELSE IF part.v = N("scroll") THEN TimelineKept(s, "ScrollTimeline", [doc |-> doc, from |-> target, axis |-> axis, kind |-> kind]) ELSE TimelineKept(s, "ViewTimeline", [doc |-> doc, from |-> target, axis |-> axis, inset |-> inset])
+     ELSE IF part.v \in {N("scroll"), N("pointer")} THEN TimelineKept(s, IF isPointer THEN "PointerTimeline" ELSE "ScrollTimeline", [doc |-> doc, from |-> target, axis |-> axis, kind |-> kind]) ELSE TimelineKept(s, "ViewTimeline", [doc |-> doc, from |-> target, axis |-> axis, inset |-> inset])
 \* Brings a CSS animation's timeline and range up to its style, but for what script has set.
 TimelineRestyled(s, anim, target, item, ranges) ==
   LET slots == O(s, anim).slots
@@ -332,7 +420,7 @@ TimelineRestyled(s, anim, target, item, ranges) ==
   IN MotionKept(s1, anim, [name \in DOMAIN ranges \ slots.fixed |-> ranges[name]])
 
 \* The timelines that a target defines, each [name, iface, axis, inset], of which the first of a name counts.
-TimelineIsNamed(block) == \E i \in DOMAIN block : LET name == block[i].name IN FetchStarts(name, N("scroll-timeline")) \/ FetchStarts(name, N("view-timeline")) \/ name = N("timeline-scope")
+TimelineIsNamed(block) == \E i \in DOMAIN block : LET name == block[i].name IN FetchStarts(name, N("scroll-timeline")) \/ FetchStarts(name, N("view-timeline")) \/ FetchStarts(name, N("pointer-timeline")) \/ name = N("timeline-scope")
 \* The tree whose styles give a target a property, which scopes the names in it (CSS Scoping 1 §3.5).
 TimelineTree(s, cx, target, name) ==
   LET candidates == CssCandidates(CssMatchesOf(s, cx, target), {name})
@@ -352,7 +440,7 @@ TimelineDefined(s, cx, target) ==
               IF names[i] = <<CssWord(N("none"))>> THEN <<>>
               ELSE <<[name |-> names[i][1].v, tree |-> tree, iface |-> iface, axis |-> CssText(MotionItem(axes, i)), inset |-> <<CssText(<<inset[1]>>), CssText(<<inset[Len(inset)]>>)>>]>>
         IN Reverse(ConcatMap([i \in DOMAIN names |-> i], One))
-  IN Named(N("scroll-timeline"), "ScrollTimeline") \o Named(N("view-timeline"), "ViewTimeline")
+  IN Named(N("scroll-timeline"), "ScrollTimeline") \o Named(N("view-timeline"), "ViewTimeline") \o Named(N("pointer-timeline"), "PointerTimeline")
 \* What each target of a document that has such styles defines and scopes, in tree order.
 TimelineTargets(s, cx, root) ==
   LET named == MotionNarrowed(cx, TimelineIsNamed)
@@ -390,10 +478,10 @@ TimelineUps(s, target) == LET up == CssParentOf(s, target) IN <<target>> \o (IF 
 TimelineHeld(s, found) ==
   LET target == found.target
       line == found.line
-      key == <<target.pseudo, line.iface = "ScrollTimeline", line.name>>
+      key == <<target.pseudo, line.iface, line.name>>
       held == WebSlotOr(s, target.node, "lines", <<>>)
       kept == held[key]
-      slots == [doc |-> O(s, target.node).slots.doc, from |-> target, kind |-> IF line.iface = "ScrollTimeline" THEN "self" ELSE "nearest", axis |-> line.axis, inset |-> line.inset]
+      slots == [doc |-> O(s, target.node).slots.doc, from |-> target, kind |-> IF line.iface = "ViewTimeline" THEN "nearest" ELSE "self", axis |-> line.axis, inset |-> line.inset]
       made == TimelineKept(s, line.iface, slots)
   IN IF key \notin DOMAIN held THEN [s |-> WebRemember(made.s, target.node, [lines |-> (key :> made.v) @@ held]), v |-> made.v]
      ELSE TimelineListed(MotionKept(s, kept, slots), kept)

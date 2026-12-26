@@ -24,7 +24,7 @@ WebIsFocusable(s, element) ==
       isIndexed == text # Absent /\ LET n == WebParseInteger(text) IN n # Absent /\ n.k = "int"
       isNative == CASE WebIsLink(s, element) -> WebLinkHref(s, element) # Absent
                     [] WebIsHtml(s, element, {N("input")}) -> WebLower(WebAttrOr(s, element, N("type"), N("text"))) # N("hidden")
-                    [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe"), N("dialog")}) -> TRUE
+                    [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe"), N("dialog")} \cup GateNames) \/ CaptureIsButton(s, element) -> TRUE
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
   IN (isIndexed \/ isNative) /\ ~WebIsBlocked(s, element) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebIsRendered(s, element)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
@@ -105,7 +105,7 @@ FocusFront(s, top) ==
 FocusBehind(s, gone) ==
   LET opener == WebPageAt(s, gone).opener
       from == IF opener = Null THEN 0 ELSE WebPageOf(s, opener)
-      opens == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, LAMBDA id : LET page == WebPageAt(s, id) IN ~page.isClosed /\ page.worker = Absent /\ page.container = Null)
+      opens == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, LAMBDA id : LET page == WebPageAt(s, id) IN ~page.isClosed /\ page.worker = Absent /\ page.container = Null /\ page.portalled = "none")
       next == IF from # 0 /\ (IF from = 0 THEN FALSE ELSE ~WebPageAt(s, from).isClosed) THEN WebTopPage(s, from) ELSE IF opens = <<>> THEN 0 ELSE opens[Len(opens)]
   IN IF WebState(s).front # gone THEN s ELSE IF next = 0 THEN SetWebState(s, [front |-> 0]) ELSE FocusSoon(s, next)
 FocusSoon(s, top) == WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "front", top |-> top])).s

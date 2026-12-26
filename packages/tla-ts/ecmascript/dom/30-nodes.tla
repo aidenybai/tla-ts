@@ -148,7 +148,8 @@ WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
       noted == IF WebState(s).hasMotion THEN SetWebState(s, [uprooted |-> WebState(s).uprooted \cup {node}]) ELSE s
       s0 == IF WebState(s).hasFrames THEN WebCloseFrames(noted, WebIncludingDescendants(s, node)) ELSE noted
-      lost == IF MediaIs(s, parent) THEN MediaLosing(s0, parent, node) ELSE s0
+      left == IF WebState(s0).hasGates THEN GateClose(s0, WebIncludingDescendants(s0, node)) ELSE s0
+      lost == IF MediaIs(s, parent) THEN MediaLosing(left, parent, node) ELSE left
       s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(lost, node), node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
@@ -213,6 +214,8 @@ WebConnect(s, nodes) ==
   ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnect(CspBaseSeen(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), WebLoaders) THEN WebConnect(EmbedQueue(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("portal")}) THEN WebConnect(PortalConnect(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), GateNames) THEN WebConnect(GateOpen(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
   ELSE IF ImageIs(s, Head(nodes)) THEN WebConnect(ImageConnected(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIs(s, Head(nodes), "SVGUseElement") THEN WebConnect(OuterChanged(s, Head(nodes)), Tail(nodes))

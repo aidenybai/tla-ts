@@ -74,7 +74,7 @@ LayoutFont(v) ==
 LayoutBare == (N("-calcs") :> <<>>) @@ WebFold(LAMBDA acc, name : (name :> CssInitialOf(name)) @@ acc, <<>>, SetToSeqFrom({name \in LayoutNames : ~WebStyles[name].isInherited}, <<>>))
 \* Boxes. A box is [k, node, v, kids], whose kind is block, inline, atom, text or break. An anonymous block has no node.
 \* A block's flow tells whether it's in the flow, floats or is positioned.
-LayoutEmbedded == {N("img"), N("iframe"), N("frame"), N("frameset"), N("canvas"), N("video"), N("embed"), N("object"), N("input"), N("textarea"), N("select"), N("meter"), N("progress"), N("audio")}
+LayoutEmbedded == {N("img"), N("iframe"), N("frame"), N("frameset"), N("canvas"), N("video"), N("embed"), N("object"), N("input"), N("textarea"), N("select"), N("meter"), N("progress"), N("audio"), N("portal")} \cup GateNames \cup CaptureButtons
 LayoutValues(g, node) == g.cx.known[LayoutTarget(node)].used
 \* How a box aligns in its line: its shift, or its baseline where it has none.
 LayoutAlign(v) == IF v[N("baseline-shift")] \in {N("0"), N("0px"), N("0%")} THEN v[N("alignment-baseline")] ELSE v[N("baseline-shift")]
@@ -135,7 +135,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       isTable == display \in {N("table"), N("inline-table")}
       isImage == isElement /\ (IF isElement THEN ShapeIsOuter(g.s, node) ELSE FALSE)
       isEmbedded == isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) /\ ~EmbedIsPlain(g.s, node) ELSE FALSE))
-      isControl == isEmbedded /\ ~isImage /\ (IF isElement THEN WebIsHtml(g.s, node, {N("input"), N("textarea"), N("select"), N("meter"), N("progress")}) ELSE FALSE)
+      isControl == isEmbedded /\ ~isImage /\ (IF isElement THEN WebIsHtml(g.s, node, {N("input"), N("textarea"), N("select"), N("meter"), N("progress")} \cup GateNames \cup CaptureButtons) ELSE FALSE)
       mode == IF isEmbedded /\ ~isControl THEN N("horizontal-tb") ELSE given[N("writing-mode")]
       way == ModeWay(mode, space)
       v == LET turned == ModeValues(ModeWay(N("horizontal-tb"), mode), given) IN IF mode = given[N("writing-mode")] THEN turned ELSE [turned EXCEPT ![N("writing-mode")] = mode]
@@ -563,9 +563,10 @@ LayoutNatural(g, kid) ==
             IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
        [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), TRUE)
-       [] WebIsHtml(g.s, node, {N("iframe")}) -> Zoomed(64 * 300, 64 * 150, FALSE)
+       [] WebIsHtml(g.s, node, {N("iframe"), N("portal")}) -> Zoomed(64 * 300, 64 * 150, FALSE)
        [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized(Side(N("cols"), 20) * (font.advance \div 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
        [] WebIsHtml(g.s, node, {N("meter")}) -> Sized(5 * font.size, font.size, FALSE)
+       [] WebIsHtml(g.s, node, GateNames \cup CaptureButtons) -> Sized(LayoutMax(12 * font.advance, 64), font.line, FALSE)
        [] WebIsHtml(g.s, node, {N("progress")}) -> Sized(10 * font.size, font.size, FALSE)
        [] WebIsHtml(g.s, node, {N("audio")}) -> Zoomed(64 * 300, 64 * 54, FALSE)
        [] type = N("image") /\ image # Absent -> Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
@@ -913,11 +914,10 @@ LayoutRound(s, doc, sizes) ==
             words == Range(WebSplit(v[N("container-type")], 1, 1, <<>>))
             isTall == v[N("writing-mode")] # N("horizontal-tb")
             Of(units) == NumDiv(LayoutNum(LayoutMax(units, 0)), v[N("-zoom")])
-            isNone == v[N("display")] \in TableParts \cup {N("table"), N("inline-table"), N("contents"), N("inline")}
             w == Of(one.w - LayoutInset(one, 2) - LayoutInset(one, 4))
             h == Of(one.h - LayoutInset(one, 1) - LayoutInset(one, 3))
             isWhole == N("size") \in words
-        IN IF isNone THEN <<Absent, Absent>> ELSE <<IF isWhole \/ ~isTall THEN w ELSE Absent, IF isWhole \/ isTall THEN h ELSE Absent>>
+        IN IF ~LayoutCanContain(laid.s, one.node, v[N("display")]) THEN <<Absent, Absent>> ELSE <<IF isWhole \/ ~isTall THEN w ELSE Absent, IF isWhole \/ isTall THEN h ELSE Absent>>
       found == WebFold(LAMBDA acc, one : (one.node :> Content(one)) @@ acc, [node \in open |-> <<Absent, Absent>>], frags)
   IN IF open = {} THEN laid @@ [sizes |-> sizes] ELSE LayoutRound(laid.s, doc, IF sizes = <<>> THEN found ELSE found @@ sizes)
 LayoutSized(s, doc, sizes) ==

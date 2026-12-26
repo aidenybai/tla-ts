@@ -289,6 +289,7 @@ MotionAnimated(s, cx, target, t) ==
       lines == Of(N("animation-timeline"))
       starts == Of(N("animation-range-start"))
       ends == Of(N("animation-range-end"))
+      centers == Of(N("animation-range-center"))
       rules == [i \in DOMAIN names |-> IF names[i] = <<CssWord(N("none"))>> THEN Absent ELSE MotionRuleOf(s, cx, target, names[i][1].v)] \o <<>>
       Timing(i) ==
         LET duration == MotionItem(durations, i)[1]
@@ -306,7 +307,7 @@ MotionAnimated(s, cx, target, t) ==
             mode == CssText(MotionItem(states, i))
             fields == [easing |-> easing, mode |-> mode, place |-> i, basis |-> CssText(MotionItem(modes, i)), line |-> CssText(MotionItem(lines, i))]
             frames == MotionRuleFrames(s, cx, target, rules[i], easing)
-            ranges == [rangeStart |-> CssText(MotionItem(starts, i)), rangeEnd |-> CssText(MotionItem(ends, i))]
+            ranges == [rangeStart |-> CssText(MotionItem(starts, i)), rangeEnd |-> CssText(MotionItem(ends, i)), rangeCenter |-> CssText(MotionItem(centers, i))]
             own == TimelineCoursed(u, target, MotionItem(lines, i))
             isTimed == fields.line = N("auto")
             given == [timing |-> Timing(i), frames |-> frames, composite |-> fields.basis]
@@ -359,7 +360,7 @@ MotionFilledFrames(s, effect) ==
 MotionSeenNow(s, anim) ==
   LET slots == O(s, anim).slots
       time == MotionTime(s, anim)
-      place == MotionPlace([MotionTimingOf(s, anim) EXCEPT !.fill = N("both")], time, NumLess(slots.rate, PosZero), TimelineIsAtEdge(s, anim))
+      place == MotionPlace([MotionTimingOf(s, anim) EXCEPT !.fill = N("both")], TimelineBent(slots, time), NumLess(slots.rate, PosZero), TimelineIsAtEdge(s, anim))
   IN IF slots.effect = Null THEN [phase |-> IF time = Absent THEN "idle" ELSE IF NumLess(time, PosZero) THEN "before" ELSE "after", index |-> PosZero, active |-> PosZero]
      ELSE [phase |-> place.phase, index |-> place.index, active |-> IF place.active = Absent THEN PosZero ELSE place.active]
 MotionTell(s, anim, kind, elapsed, at) ==

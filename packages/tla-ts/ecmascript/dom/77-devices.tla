@@ -20,6 +20,11 @@ DeviceTarget == [listeners |-> <<>>, handlers |-> <<>>]
 DeviceRunTask(s, task) ==
   CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
     [] task.step = "wake" -> WebInPage(s, task.page, LAMBDA t : [s |-> WakeGot(t, task)]).s
+    [] task.step = "portalGo" -> PortalActivated(s, task)
+    [] task.step = "portalBound" -> PortalBound(s)
+    [] task.step = "portalSay" -> PortalHeard(s, task)
+    [] task.step = "gate" -> GateTell(s, task.element)
+    [] task.step = "gateDone" -> GateDone(s, task)
     [] task.step = "crashReady" -> CrashReady(s, task)
     [] task.step = "credGet" -> CredGot(s, task)
     [] task.step = "credCreate" -> CredCreated(s, task)

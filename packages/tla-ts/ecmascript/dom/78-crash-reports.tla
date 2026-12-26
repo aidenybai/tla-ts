@@ -1,7 +1,7 @@
 \* Crash reports (https://wicg.github.io/crash-reporting/#crash-report-storage). No page crashes, so nothing reads what a page stores for its report.
 CrashMost == NumFromInt(5242880)
 Window_get_crashReport(s, this) ==
-  LET id == WebHomeOf(s, this) IN IF ~DeviceIsLive(s, id) THEN Ok(s, Null) ELSE WebSame(s, this, "crashReport", "CrashReportContext", [realm |-> id, size |-> Absent, isReady |-> FALSE, pairs |-> <<>>])
+  LET id == s.realmId IN IF ~DeviceIsLive(s, id) THEN Ok(s, Null) ELSE WebSame(s, this, "crashReport", "CrashReportContext", [realm |-> id, size |-> Absent, isReady |-> FALSE, pairs |-> <<>>])
 CrashReportContext_initialize(s, this, a) ==
   LET promise == StreamNewPromise(SetSlots(s, this, [size |-> a[1].value]))
   IN IF ~DeviceIsLive(s, WebHomeOf(s, this)) \/ O(s, this).slots.size # Absent THEN WebRejectedWith(s, "InvalidStateError") ELSE IF NumLess(CrashMost, a[1].value) THEN WebRejectedWith(s, "NotAllowedError")

@@ -212,7 +212,7 @@ ServeOpen(s, job, reg, task) ==
       at == WebFirstOf(it.key, {32}, 1)
       worker == [kind |-> "ServiceWorker", object |-> Null, owners |-> {}, port |-> 0, name |-> EmptyStr, type |-> job.workerType, isExtended |-> FALSE, partition |-> WebFrom(it.key, at),
                  served |-> Len(Serving(s).workers) + 1, cache |-> IF it.via = N("all") THEN N("default") ELSE N("no-cache")]
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.referring = NetListPolicy(task.r.list, NetPolicyStart), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.referring = NetListPolicy(task.r.list, NetPolicyStart), !.isProfiled = ProfIsAllowed(task.r.list), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> WebWriteUrl(job.url), readiness |-> "complete"])
       new == [reg |-> reg, url |-> job.url, type |-> job.workerType, state |-> "parsed", page |-> id, at |-> task.code.at, text |-> task.code.text, stored |-> SelectSeq(task.stored, LAMBDA item : item.got # Absent), used |-> {},

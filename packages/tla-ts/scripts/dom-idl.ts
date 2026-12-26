@@ -162,6 +162,11 @@ export const readWebIdl = (directory: string) => {
           "requestStorageAccess()",
           "requestStorageAccess(optional StorageAccessTypes? types)",
         )
+        // https://wicg.github.io/portals/#dom-htmlportalelement-src reflects this in prose only.
+        .replace(
+          /(interface HTMLPortalElement[\s\S]*?\[CEReactions)(?=\] attribute USVString src;)/,
+          "$1, ReflectURL",
+        )
         // Deviation from CSS Font Loading: its IDL lacks this attribute, whose getter and setter its prose defines.
         .replace(
           /(interface FontFace \{[\s\S]*?attribute CSSOMString width;)/,

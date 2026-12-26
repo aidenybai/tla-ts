@@ -264,7 +264,7 @@ HTMLOrSVGOrMathMLElement_get_tabIndex(s, this) ==
       parent == WebLink(s, this, "parent")
       isSummary == /\ WebIsHtml(s, this, {N("summary")}) /\ parent # Null /\ WebIsHtml(s, parent, {N("details")})
                    /\ WebHtmlFrom(s, WebLink(s, parent, "first"), {N("summary")}) = this
-      isFocusable == isSummary \/ WebIsHtml(s, this, {N("a"), N("area"), N("button"), N("frame"), N("iframe"), N("input"), N("object"), N("select"), N("textarea")})
+      isFocusable == isSummary \/ WebIsHtml(s, this, {N("a"), N("area"), N("button"), N("frame"), N("iframe"), N("input"), N("object"), N("select"), N("textarea")} \cup GateNames \cup CaptureButtons)
                      \/ O(s, this).slots.ns = SV("http://www.w3.org/1998/Math/MathML")
                      \/ (O(s, this).slots.ns = SV("http://www.w3.org/2000/svg") /\ O(s, this).slots.local = N("a"))
   IN Ok(s, IF n # Absent /\ n.k = "int" THEN Num(n) ELSE IntV(IF isFocusable THEN 0 ELSE -1))

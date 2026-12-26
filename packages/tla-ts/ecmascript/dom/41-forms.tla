@@ -578,7 +578,7 @@ WebDetailsChanged(s, node, old, value) ==
 WebDetailsYield(s, node) == IF WebHasAttr(s, node, N("open")) /\ WebDetailsOther(s, node) # Null THEN WebDropAttr(s, node, N("open")).s ELSE s
 
 \* Activation behavior (DOM §2.7), which HTML gives these elements.
-WebActivated == {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary")} \cup CaptureButtons
+WebActivated == {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary"), N("portal")} \cup CaptureButtons \cup GateNames
 WebHasActivation(s, target) == IF WebIsHtml(s, target, {N("label")}) THEN WebLabeled(s, target) # Null ELSE WebIsHtml(s, target, WebActivated) \/ WebIsLink(s, target)
 WebPreActivate(s, target) ==
   LET type == IF WebIsHtml(s, target, {N("input")}) THEN WebInputType(s, target) ELSE <<>>
@@ -619,7 +619,9 @@ WebActivate(s, target, event) ==
             IF WebLinkHref(s, target) = Absent \/ ~(WebIsHtml(s, target, {N("a")}) \/ WebIsConnected(s, target)) \/ ~isActive THEN s ELSE WebFollow(s, target)
        [] WebIsHtml(s, target, {N("label")}) -> WebActivateLabel(s, target, event)
        [] WebIsHtml(s, target, {N("summary")}) -> WebActivateSummary(s, target)
+       [] WebIsHtml(s, target, {N("portal")}) -> PortalPress(s, target)
        [] WebIsHtml(s, target, CaptureButtons) -> CapturePress(s, target, event)
+       [] WebIsHtml(s, target, GateNames) -> IF isActive THEN GatePress(s, target, event) ELSE s
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
             IF WebIsConnected(s, target) THEN WebFireWith(changed, target, "Event", N("change"), [bubbles |-> True]).s ELSE s
        [] WebIsDisabled(s, target) \/ ~isActive -> s
@@ -631,7 +633,7 @@ WebActivate(s, target, event) ==
 \* Whether an event's target is in an interactive element inside a label, which then does nothing.
 WebIsInteractive(s, node, label) ==
   node # Null /\ node # label /\
-  (WebIsHtml(s, node, {N("button"), N("details"), N("embed"), N("iframe"), N("label"), N("select"), N("textarea")} \cup CaptureButtons)
+  (WebIsHtml(s, node, {N("button"), N("details"), N("embed"), N("iframe"), N("label"), N("select"), N("textarea")} \cup CaptureButtons \cup GateNames)
    \/ (WebIsHtml(s, node, {N("audio"), N("video")}) /\ WebHasAttr(s, node, N("controls"))) \/ (WebIsHtml(s, node, {N("img")}) /\ WebHasAttr(s, node, N("usemap")))
    \/ ((ShapeLocal(s, node) = N("a") \/ WebIsHtml(s, node, {N("a")})) /\ WebLinkHref(s, node) # Absent) \/ (WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden"))
    \/ WebIsInteractive(s, O(s, node).slots.parent, label))

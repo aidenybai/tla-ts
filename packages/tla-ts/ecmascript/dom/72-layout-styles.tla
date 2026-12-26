@@ -21,7 +21,8 @@ LayoutKnown(s, cx, target) ==
       groups == {WebStyles[name].group : name \in declared \cap CssLogicalNames}
       parent == CssParentOf(s, target)
       above == IF parent = Absent THEN Absent ELSE CssKnown(cx, parent)
-      IsOpen(name) == name \in declared \/ (name \in {N("position"), N("display"), N("float")} /\ CssIsTop(s, target)) \/ name \in LayoutTangled \/ (WebStyles[name].group # <<>> /\ WebStyles[name].group \in groups) \/ (IF name \in DOMAIN LayoutPairs THEN LayoutPairs[name] \in declared ELSE FALSE)
+      isGate == GateIsStyled(s, target)
+      IsOpen(name) == isGate \/ name \in declared \/ (name \in {N("position"), N("display"), N("float")} /\ CssIsTop(s, target)) \/ name \in LayoutTangled \/ (WebStyles[name].group # <<>> /\ WebStyles[name].group \in groups) \/ (IF name \in DOMAIN LayoutPairs THEN LayoutPairs[name] \in declared ELSE FALSE)
       Value(name) == IF IsOpen(name) THEN CssComputed(s, matched, target, name) ELSE IF WebStyles[name].isInherited /\ above # Absent THEN above.values[name] ELSE cx.initial[name]
       values == WebFold(LAMBDA acc, name : (name :> Value(name)) @@ acc, <<>>, cx.names)
       zoom == LET own == LayoutZoomOf(values[N("zoom")]) IN IF above = Absent THEN own ELSE NumMul(own, above.used[N("-zoom")])
@@ -67,6 +68,8 @@ LayoutShadows(s, node, acc) ==
       outer == IF WebIs(s, node, "SVGUseElement") THEN OuterOf(s, node).document ELSE Null
       kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
   IN WebFold(LAMBDA found, kid : LayoutShadows(s, kid, found), (IF shadow = Null THEN acc ELSE acc \cup {shadow}) \cup (IF outer = Null THEN {} ELSE {outer}), kids)
+\* Whether an element's box can have size containment (CSS Containment 3 §3.1), which only its display and its place in an SVG image tell.
+LayoutCanContain(s, node, display) == display \notin TableParts \cup {N("table"), N("inline-table"), N("contents"), N("inline")} /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
 \* The style of every element, from the root down, so that each inherits what is already known.
 LayoutStyles(s, cx, node) ==
   LET target == [node |-> node, pseudo |-> <<>>]
@@ -80,7 +83,7 @@ LayoutStyles(s, cx, node) ==
       begun == Marked(backed, N("::before"))
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), begun, kids)
       \* What is in a container waits for its size.
-      isOpen == node \notin DOMAIN cx.sizes /\ Range(WebSplit(own.known[target].values[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size")} # {}
+      isOpen == node \notin DOMAIN cx.sizes /\ LayoutCanContain(s, node, own.known[target].values[N("display")]) /\ Range(WebSplit(own.known[target].values[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size")} # {}
   IN IF ~isShown THEN own ELSE IF isOpen THEN [backed EXCEPT !.open = @ \cup {node}] ELSE Marked(done, N("::after"))
 \* What a layout of a page needs to know of its styles, whose known has every target.
 LayoutReady(s, root, sizes) ==

@@ -1,7 +1,10 @@
 \* The screen and the viewport (CSSOM View §4). The host's screen is as large as the window.
 Window_matchMedia(s, this, a) ==
-  LET queries == CssMediaQueries(CssTokensOf(a[1].value)) 
-      made == WebAlloc(s, "MediaQueryList", [queries |-> queries, doc |-> WebPage(s).document, wasMet |-> CssMediaMetIn(queries, CssViewOf(s, WebPage(s).document))])
+  LET tokens == CssTokensOf(a[1].value)
+      queries == CssMediaQueries(tokens)
+      doc == WebPage(s).document
+      ready == IF AliasNames(tokens) = {} THEN s ELSE CssSheets(s, doc).s
+      made == WebAlloc(ready, "MediaQueryList", [queries |-> queries, doc |-> doc, wasMet |-> CssMediaMetIn(queries, CssViewOf(ready, doc))])
   IN Ok(ViewWatch(SetWebState(made.s, [medias |-> Append(WebState(made.s).medias, made.v)])), made.v)
 MediaQueryList_get_media(s, this) == Ok(s, Str(CssMediaText(O(s, this).slots.queries)))
 MediaQueryList_get_matches(s, this) == Ok(s, Bool(CssMediaMetIn(O(s, this).slots.queries, CssViewOf(s, O(s, this).slots.doc))))

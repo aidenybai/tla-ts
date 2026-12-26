@@ -691,24 +691,14 @@
   },
   "css-color-5": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "CSSColorProfileRule.name",
-      "CSSColorProfileRule.src",
-      "CSSColorProfileRule.renderingIntent",
-      "CSSColorProfileRule.components"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "css-conditional-5": {
     "members": 7,
-    "implemented": 3,
-    "missing": [
-      "Element.matchContainer",
-      "ContainerQueryList.query",
-      "ContainerQueryList.matches",
-      "CSSSupportsConditionRule.name"
-    ],
+    "implemented": 7,
+    "missing": [],
     "unreachable": []
   },
   "css-conditional": {
@@ -814,13 +804,8 @@
   },
   "css-nav": {
     "members": 7,
-    "implemented": 3,
-    "missing": [
-      "Window.navigate",
-      "Element.getSpatialNavigationContainer",
-      "Element.focusableAreas",
-      "Element.spatialNavigationSearch"
-    ],
+    "implemented": 7,
+    "missing": [],
     "unreachable": []
   },
   "css-nesting": {
@@ -913,7 +898,7 @@
   },
   "css-view-transitions": {
     "members": 14,
-    "implemented": 1,
+    "implemented": 3,
     "missing": [
       "Document.startViewTransition",
       "Document.activeViewTransition",
@@ -925,9 +910,7 @@
       "ViewTransition.skipTransition",
       "ViewTransition.types",
       "ViewTransition.transitionRoot",
-      "ViewTransition.waitUntil",
-      "CSSViewTransitionRule.navigation",
-      "CSSViewTransitionRule.types"
+      "ViewTransition.waitUntil"
     ],
     "unreachable": []
   },
@@ -1188,15 +1171,8 @@
   },
   "geolocation-element": {
     "members": 13,
-    "implemented": 7,
-    "missing": [
-      "HTMLGeolocationElement.position",
-      "HTMLGeolocationElement.error",
-      "ActivationBlockersMixin.isValid",
-      "ActivationBlockersMixin.invalidReason",
-      "PowerfulFeatureObserver.initialPermissionStatus",
-      "PowerfulFeatureObserver.permissionStatus"
-    ],
+    "implemented": 13,
+    "missing": [],
     "unreachable": []
   },
   "geolocation": {
@@ -1344,12 +1320,8 @@
   },
   "install-element": {
     "members": 11,
-    "implemented": 7,
-    "missing": [
-      "Navigator.install",
-      "HTMLInstallElement.isValid",
-      "HTMLInstallElement.invalidReason"
-    ],
+    "implemented": 11,
+    "missing": [],
     "unreachable": []
   },
   "intersection-observer": {
@@ -1366,13 +1338,8 @@
   },
   "js-self-profiling": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "Profiler.sampleInterval",
-      "Profiler.stopped",
-      "Profiler.constructor",
-      "Profiler.stop"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "keyboard-lock": {
@@ -1561,8 +1528,8 @@
   },
   "mediaqueries-5": {
     "members": 14,
-    "implemented": 12,
-    "missing": ["CSSCustomMediaRule.name", "CSSCustomMediaRule.query"],
+    "implemented": 14,
+    "missing": [],
     "unreachable": []
   },
   "mediasession": {
@@ -1702,8 +1669,8 @@
   },
   "pointer-animations": {
     "members": 3,
-    "implemented": 0,
-    "missing": ["PointerTimeline.constructor", "PointerTimeline.source", "PointerTimeline.axis"],
+    "implemented": 3,
+    "missing": [],
     "unreachable": []
   },
   "pointerevents": {
@@ -1720,16 +1687,8 @@
   },
   "portals": {
     "members": 15,
-    "implemented": 8,
-    "missing": [
-      "HTMLPortalElement.src",
-      "HTMLPortalElement.referrerPolicy",
-      "HTMLPortalElement.activate",
-      "HTMLPortalElement.postMessage",
-      "Window.portalHost",
-      "PortalHost.postMessage",
-      "PortalActivateEvent.adoptPredecessor"
-    ],
+    "implemented": 15,
+    "missing": [],
     "unreachable": []
   },
   "prerendering-revamped": {

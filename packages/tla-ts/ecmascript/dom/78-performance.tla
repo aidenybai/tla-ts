@@ -2,7 +2,7 @@
 \* Navigation Timing). The Performance object keeps buffer, all the entries of the timeline; second, the resource entries
 \* that found no room; and observers, each [observer, options]. The page keeps when the steps of its load happened, and the
 \* resources that came before a script asked for the timeline.
-WebClockTick(s) == LET state == WebState(s) IN SetWebState(s, IF state.tenths = 9 THEN [time |-> state.time + 1, tenths |-> 0] ELSE [tenths |-> state.tenths + 1])
+WebClockTick(s) == LET state == WebState(s) IN ProfTold(SetWebState(s, IF state.tenths = 9 THEN [time |-> state.time + 1, tenths |-> 0] ELSE [tenths |-> state.tenths + 1]))
 WebClockNumber(s) == LET state == WebState(s) IN IF state.tenths = 0 THEN NumFromInt(state.time) ELSE NumDivide(NumFromInt(state.time * 10 + state.tenths), NumFromInt(10))
 \* The time since the current page's own time origin.
 WebNowNumber(s) == WebClockSince(s, WebPage(s).born)

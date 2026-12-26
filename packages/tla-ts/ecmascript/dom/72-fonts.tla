@@ -276,12 +276,12 @@ FontRulesOf(s, sheet, view) ==
 FontRulesIn(s, rule, view) ==
   LET slots == O(s, rule).slots
       inner == ConcatMap(slots.rules, LAMBDA one : FontRulesIn(s, one, view))
-  IN CASE slots.k = "font-face" -> <<rule>> [] slots.k = "media" -> IF CssMediaMetIn(slots.queries, view) THEN inner ELSE <<>> [] slots.k = "supports" -> IF slots.isMet THEN inner ELSE <<>>
-       [] slots.k \in {"layer", "starting"} -> inner [] slots.k = "import" -> IF slots.imported = Null THEN <<>> ELSE FontRulesOf(s, slots.imported, view) [] OTHER -> <<>>
+  IN CASE slots.k = "font-face" -> <<rule>> [] slots.k = "media" -> IF CssMediaMetIn(slots.queries, view) THEN inner ELSE <<>> [] slots.k = "supports" -> IF CssIsMet(slots, view) THEN inner ELSE <<>>
+       [] slots.k \in {"layer", "starting", "container"} -> inner [] slots.k = "import" -> IF slots.imported = Null THEN <<>> ELSE FontRulesOf(s, slots.imported, view) [] OTHER -> <<>>
 FontRules(s, doc) ==
   LET sheets == CssSheets(s, doc)
       all == sheets.v \o CssAdopted(sheets.s, doc)
-      isBare == \A i \in DOMAIN all : \A k \in DOMAIN O(sheets.s, all[i]).slots.rules : O(sheets.s, O(sheets.s, all[i]).slots.rules[k]).slots.k \notin {"font-face", "media", "supports", "layer", "starting", "import"}
+      isBare == \A i \in DOMAIN all : \A k \in DOMAIN O(sheets.s, all[i]).slots.rules : O(sheets.s, O(sheets.s, all[i]).slots.rules[k]).slots.k \notin {"font-face", "media", "supports", "layer", "starting", "container", "import"}
   IN [s |-> sheets.s, v |-> IF isBare THEN <<>> ELSE LET view == CssViewOf(sheets.s, doc) IN SelectSeq(ConcatMap(all, LAMBDA sheet : FontRulesOf(sheets.s, sheet, view)), LAMBDA rule : FontIsWhole(O(sheets.s, rule).slots.block))]
 FontIsWhole(block) == WebStyleFind(block, N("font-family")) # Absent /\ WebStyleFind(block, N("src")) # Absent
 \* The face of a rule, which is a new one after the rule's src changes.

@@ -122,7 +122,7 @@ CssMatchType(g, ts, i) ==
             IN IF token.t = "block" /\ token.v = 91 THEN IF isNamed THEN CssOnly([t |-> "block", v |-> 91, args |-> [k \in DOMAIN names |-> [t |-> "name", v |-> names[k].v]]], i) ELSE <<>> ELSE <<>>
        [] name \in {"dashed-ident", "custom-property-name"} -> IF isDashed THEN Identifier ELSE <<>>
        [] name = "timeline-range-name" ->
-            IF token.t = "ident" /\ WebLower(token.v) \in {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-crossing"), N("exit-crossing"), N("scroll")} THEN CssOnly(CssWord(WebLower(token.v)), i) ELSE <<>>
+            IF token.t = "ident" /\ WebLower(token.v) \in TimelineNames THEN CssOnly(CssWord(WebLower(token.v)), i) ELSE <<>>
        [] name \in {"top", "right", "bottom", "left"} -> CssMatchNumber([g EXCEPT !.name = "length"], ts, i) \o (IF CssIsWord(ts, i, N("auto")) THEN CssOnly(CssWord(N("auto")), i) ELSE <<>>)
        [] name = "try-tactic" -> CssMatchTactics(ts, i, {})
        [] name = "unicode-range-token" -> CssMatchRange(ts, i)

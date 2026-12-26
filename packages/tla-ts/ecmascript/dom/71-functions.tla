@@ -65,7 +65,7 @@ CssFunctionOf(s, cx, target, name) ==
 \* The value of each name that a body declares where its conditions hold.
 CssBodyOf(s, cx, target, rules, acc) ==
   LET node == IF target.pseudo = <<>> THEN WebFlatParent(s, target.node) ELSE target.node
-      Holds(rule) == CASE rule.k = "media" -> CssMediaMetIn(rule.queries, cx.view) [] rule.k = "supports" -> rule.isMet [] OTHER -> CssContained(s, cx, <<rule>>, node)
+      Holds(rule) == CASE rule.k = "media" -> CssMediaMetIn(rule.queries, cx.view) [] rule.k = "supports" -> CssIsMet(rule, cx.view) [] OTHER -> CssContained(s, cx, <<rule>>, node)
       Step(done, rule) == IF rule.k = "locals" THEN WebFold(LAMBDA into, d : (d.name :> d.value) @@ into, done, rule.block) ELSE IF Holds(rule) THEN CssBodyOf(s, cx, target, rule.rules, done) ELSE done
   IN WebFold(Step, acc, rules)
 \* What cx.env holds of a call: its function, and the values of names in the first phase, where they're the parameters'
