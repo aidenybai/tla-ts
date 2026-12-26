@@ -881,12 +881,8 @@ const checkSpec = async (
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
-      if (
-        innerError instanceof TlaEndlessLoopError &&
-        innerError.exportIndex !== undefined &&
-        held !== undefined &&
-        clearHeldOutput(held)
-      ) {
+      if (innerError instanceof TlaEndlessLoopError && innerError.exportIndex !== undefined) {
+        if (held !== undefined) clearHeldOutput(held);
         return { endlessExport: innerError.exportIndex, reason: innerError.reason };
       }
       if (!isSanyPrinted) return checkParsedSpec(undefined);
@@ -1109,8 +1105,7 @@ export const checkSpecs = async (
             limitedInstances?: ReadonlyMap<string, LimitedInstance>,
             endlessExports: ReadonlyMap<number, string> = new Map(),
           ): Promise<number> => {
-            const isRestarted = !isLowerable || limitedInstances !== undefined;
-            const isWelcomeShown = isRestarted && held !== undefined && !isHolding(held);
+            const isWelcomeShown = held !== undefined && !isHolding(held);
             const compiled = isTypeScript
               ? await (
                   await import("./typescript")
@@ -1134,7 +1129,7 @@ export const checkSpecs = async (
               held !== undefined &&
               !isHeldToProgress(compiled) &&
               compiled?.limitedClasses === undefined &&
-              (groupPaths.length > 1 || (compiled?.exportTables?.size ?? 0) === 0)
+              (compiled?.exportTables?.size ?? 0) === 0
             ) {
               releaseHeldOutput(held);
             }
