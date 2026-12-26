@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { TLAPM_BACKENDS, TLAPM_BINARY, TLAPM_DIRECTORY } from "./tlapm";
 
-const REVISION = "b91fb6c46c39895841cc29eafedc3661ef09628b";
+const REVISION = "d7d7247b484356adbe7ba88b674b14bd18a40ccb";
 // The release bundles an x86_64 Z3 4.8.9, but the recordings come from Z3 5.3.2.
 const Z3_VERSION = "Z3 version 5.3.2";
 

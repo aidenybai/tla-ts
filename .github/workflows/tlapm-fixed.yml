@@ -1,0 +1,25 @@
+name: tlapm fixed
+on:
+  push:
+    branches: [bun-tlapm-fixed]
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/solvers
+      - run: |
+          cd packages/conformance
+          .oracles/tlapm/bin/tlapm --version
+          bun scripts/record.ts test/tlapm/imported/soundness_tests/new_bound_time_stest.tla test/tlapm/obligations/time/new_bound_state_now.tla || bun scripts/record.ts tlapm/imported/soundness_tests/new_bound_time_stest tlapm/obligations/time/new_bound_state_now
+          git diff -- test > "$RUNNER_TEMP/recorded.diff"; cat "$RUNNER_TEMP/recorded.diff"
+          mkdir -p "$RUNNER_TEMP/recorded"; cp test/tlapm/imported/soundness_tests/new_bound_time_stest.tla test/tlapm/obligations/time/new_bound_state_now.tla "$RUNNER_TEMP/recorded"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recorded
+          path: ${{ runner.temp }}/recorded
