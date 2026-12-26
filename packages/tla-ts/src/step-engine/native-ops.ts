@@ -8921,7 +8921,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return values;
   };
-  // LibViewGet of buffer-memory.ts, for a view that is in bounds.
+
   const readView = (view: NativeValue, key: NativeValue, kind: NativeValue) => {
     if (!(view instanceof NObj)) return NONE;
     const viewClass = heap().getClass(view.id);
@@ -8939,7 +8939,6 @@ export const createNativePorts = (program: Program): NativePorts => {
     return offset + length > size ? NONE : offset;
   };
 
-  // UnsafeArrayBuffer of buffer-memory.ts.
   const allocateUnwritten = (size: NativeValue) => {
     if (
       typeof size !== "number" ||
@@ -8949,14 +8948,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       return NONE;
     }
-    const pages = Array.from({ length: Math.ceil(size / DATA_BLOCK_PAGE_SIZE) }, (_, index) =>
-      createTuple(
-        Array.from(
-          { length: Math.min(DATA_BLOCK_PAGE_SIZE, size - index * DATA_BLOCK_PAGE_SIZE) },
-          () => -1,
-        ),
-      ),
-    );
+    const pages: Value[] = [];
+    for (let left = size; left > 0; left -= DATA_BLOCK_PAGE_SIZE) {
+      pages.push(createTuple([...new Int32Array(Math.min(DATA_BLOCK_PAGE_SIZE, left)).fill(-1)]));
+    }
     const constants = registers.constants;
     return heap().getRef(
       heap().allocObject(
@@ -8973,7 +8968,6 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
   };
 
-  // AlignedOffset of buffer-memory.ts.
   const alignBuffer = (buffer: NativeValue, alignment: NativeValue) => {
     if (!(buffer instanceof NObj) || typeof alignment !== "number") return NONE;
     if (alignment > 8) {

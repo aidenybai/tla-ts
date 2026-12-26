@@ -1051,7 +1051,6 @@ describe("runs the hooks of Node's Buffer module natively", () => {
     expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
     expect(getCounts(native)).toEqual(["success", 3, 7, undefined]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
-    // The one hook that JS.tla runs makes the pool, which is larger than the engine allocates.
     expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([["ModuleBuiltin@ESRuntime", 1]]);
   });
 
