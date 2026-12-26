@@ -4928,5 +4928,10 @@
     "name": "superjson-release",
     "repository": "https://github.com/flightcontrolhq/superjson.git",
     "commit": "7b64de69e68e0e8049a3fdd1bb810bb05921262e"
+  },
+  {
+    "name": "vite-plus",
+    "repository": "https://github.com/voidzero-dev/vite-plus.git",
+    "commit": "c3de17cd01ba4b3762c2ac46b1a6e259007c5793"
   }
 ]

@@ -334553,4 +334553,333 @@ index ebb0749a6..ae26e3cb0 100644
  
 `,
   },
+  {
+    name: "vite-plus",
+    version: "1.12.0",
+    slug: "vite-plus-vpx-at-sign-path",
+    file: "packages/cli/src/vpx-script.ts",
+    line: 405,
+    project: "Vite+",
+    finder: "ranjith7022",
+    title: "Vite+ read an @ in a file path as a package version",
+    summary:
+      "`vpx ./@acme/deploy.sh` went to `vp dlx` instead of running the executable file at that path.",
+    example:
+      "A project keeps an executable at `./@acme/deploy.sh`. `vpx ./@acme/deploy.sh prod` passes the path to the package manager, which looks for a package there. On Windows with npm, the same command on a `.cmd` file exits with `ENOENT` for `deploy.cmd\\package.json`. The same file under `./tools` runs.",
+    cause:
+      "`packageInvocation` calls `hasVersionSpec` before it checks for an explicit path, and `hasVersionSpec` accepts any `@` in the text. The [design document](https://github.com/voidzero-dev/vite-plus/blob/c3de17cd01ba4b3762c2ac46b1a6e259007c5793/rfcs/vpx-script-execution.md) says that an explicit path to an existing executable file runs directly.\n\nThe patch returns early for explicit paths in `hasVersionSpec` and `commandName`. It makes the same change to the global CLI, which is written in Rust and which this report doesn't check. The global CLI also looked up explicit paths in `node_modules/.bin` first, and the patch stops that. A tarball such as `./@acme/pkg-1.0.0.tgz` reached `vp dlx` only through this bug. With the patch, `vpx` treats it like a tarball in any other directory and doesn't run it as a package. The fix is [merged upstream](https://github.com/voidzero-dev/vite-plus/pull/4154).",
+    action: 'runFile("./@acme/deploy.sh")',
+    observation: "command",
+    actual: "dlx",
+    expected: "run",
+    invariant: "executablePathsRunDirectly",
+    property:
+      "Node calls `packageInvocation` on real files and records the command it chooses. `runFile` reads the result for an executable file in a plain directory and in two directories whose names contain `@`. `runInstalled` reads it for a binary in `node_modules/.bin`, and `runPackage` for two versioned packages and a package directory. `executablePathsRunDirectly` requires `run` for the files and the installed binary, and `dlx` for the packages.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ kind = "none"
+/\ command = ""
+
+State 2: <runFile("./@acme/deploy.sh")>
+/\ kind = "file"
+/\ command = "dlx"`,
+    states: 4,
+    model: `import { outputs } from "./outputs.ts";
+
+let kind: "none" | "file" | "installed" | "dlx" = "none";
+let command = "";
+
+export const runFile = (path: "./tools/deploy.sh" | "./@acme/deploy.sh" | "./app@2/deploy.sh") => {
+  kind = "file";
+  command = outputs[path];
+};
+
+export const runInstalled = () => {
+  kind = "installed";
+  command = outputs.eslint;
+};
+
+export const runPackage = (spec: "eslint@9" | "@vue/cli@5" | "./pkg@2") => {
+  kind = "dlx";
+  command = outputs[spec];
+};
+
+export const executablePathsRunDirectly = () =>
+  kind === "none" || command === (kind === "dlx" ? "dlx" : "run");`,
+    record: `import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { packageInvocation, parseVpxArgs } from "./package/packages/cli/src/vpx-script.ts";
+
+const cwd = realpathSync(mkdtempSync(join(tmpdir(), "vpx-path-")));
+
+const writeExecutable = (...segments: string[]) => {
+  const file = join(cwd, ...segments);
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, "#!/bin/sh\\n");
+  chmodSync(file, 0o755);
+};
+
+const readCommand = (spec: string) => {
+  const { flags, positional } = parseVpxArgs([spec, "prod"]);
+  const result = packageInvocation(flags, [positional[0], ...positional.slice(1)], cwd);
+  return "command" in result ? result.command : "error";
+};
+
+for (const directory of ["tools", "@acme", "app@2"]) writeExecutable(directory, "deploy.sh");
+writeExecutable("node_modules", ".bin", process.platform === "win32" ? "eslint.cmd" : "eslint");
+mkdirSync(join(cwd, "pkg@2"));
+writeFileSync(join(cwd, "pkg@2", "package.json"), "{}");
+
+const outputs = Object.fromEntries(
+  [
+    "./tools/deploy.sh",
+    "./@acme/deploy.sh",
+    "./app@2/deploy.sh",
+    "./pkg@2",
+    "eslint",
+    "eslint@9",
+    "@vue/cli@5",
+  ].map((spec) => [spec, readCommand(spec)]),
+);
+console.log(JSON.stringify(outputs));
+rmSync(cwd, { recursive: true, force: true });
+`,
+    patch: `diff --git a/crates/vp_global_cli/src/commands/vpx.rs b/crates/vp_global_cli/src/commands/vpx.rs
+index ae31aac..afa5ce5 100644
+--- a/crates/vp_global_cli/src/commands/vpx.rs
++++ b/crates/vp_global_cli/src/commands/vpx.rs
+@@ -7,6 +7,9 @@
+ //! 3. System PATH (excluding vite-plus bin directory)
+ //! 4. Remote download via \`vp dlx\`
+ //!
++//! An explicit path (\`vpx ./tools/deploy.sh\`) names its own program, so it skips the
++//! lookups by name: a file runs, and a package directory goes to \`vp dlx\`.
++//!
+ //! A script file (\`vpx ./seed.ts\`) or leading Node.js options run Node.js with
+ //! the script loader instead; see [\`super::vpx_script\`].
+ 
+@@ -150,8 +153,12 @@ pub async fn execute_vpx(args: &[String], cwd: &AbsolutePath) -> i32 {
+             return 1;
+         }
+ 
++        // A path joined to \`node_modules/.bin\` can reach another program, so steps 1 and
++        // 2 are only for names.
++        let is_path = vpx_script::is_explicit_path(cmd_spec);
++
+         // 1. Try local node_modules/.bin
+-        if let Some(local_bin) = find_local_binary(cwd, &cmd_name) {
++        if !is_path && let Some(local_bin) = find_local_binary(cwd, &cmd_name) {
+             tracing::debug!("vpx: found local binary at {}", local_bin.as_path().display());
+             let child_env = match tool_env(cwd) {
+                 Ok(env) => env,
+@@ -165,7 +172,7 @@ pub async fn execute_vpx(args: &[String], cwd: &AbsolutePath) -> i32 {
+         }
+ 
+         // 2. Try global vp packages
+-        if let Some(global_bin) = find_global_binary(&cmd_name).await {
++        if !is_path && let Some(global_bin) = find_global_binary(&cmd_name).await {
+             tracing::debug!("vpx: found global binary at {}", global_bin.path.as_path().display());
+             return execute_global_binary(global_bin, &positional[1..], cwd).await;
+         }
+@@ -181,6 +188,7 @@ pub async fn execute_vpx(args: &[String], cwd: &AbsolutePath) -> i32 {
+                 output::error(&format!("vpx: {e}"));
+                 return 1;
+             }
++            None if is_path => find_explicit_program(cmd_spec, cwd),
+             None => find_on_path(&cmd_name),
+         };
+         if let Some(path_bin) = &path_bin
+@@ -296,6 +304,18 @@ async fn execute_global_binary(bin: GlobalBinary, args: &[String], cwd: &Absolut
+     }
+ }
+ 
++/// Find the program that an explicit path names, relative to \`cwd\`.
++///
++/// A package directory names no program: \`vp dlx\` runs it. It is checked first because
++/// on Windows the \`PATHEXT\` lookup, which finds \`tool.cmd\` for \`./tool\`, would also find
++/// a \`tool.cmd\` next to a \`tool\` directory.
++fn find_explicit_program(path: &str, cwd: &AbsolutePath) -> Option<AbsolutePathBuf> {
++    if cwd.join(path).as_path().is_dir() {
++        return None;
++    }
++    vp_command::resolve_bin(path, None, cwd).ok()
++}
++
+ /// Find a command on system PATH, excluding the vite-plus bin directory.
+ ///
+ /// This prevents vpx from finding itself (or other vite-plus shims) on PATH.
+@@ -403,8 +423,12 @@ pub fn find_local_binary(cwd: &AbsolutePath, cmd: &str) -> Option<AbsolutePathBu
+ /// Check if a package spec includes a version (e.g., \`eslint@9\`).
+ ///
+ /// Scoped packages like \`@vue/cli\` are not version specs, but
+-/// \`@vue/cli@5.0.0\` is.
++/// \`@vue/cli@5.0.0\` is. An \`@\` in an explicit path, as in \`./@scope/deploy.sh\`, is part
++/// of the path.
+ pub fn has_version_spec(spec: &str) -> bool {
++    if vpx_script::is_explicit_path(spec) {
++        return false;
++    }
+     if spec.starts_with('@') {
+         // Scoped package: @scope/pkg@version
+         if let Some(slash_pos) = spec.find('/') {
+@@ -423,7 +447,11 @@ pub fn has_version_spec(spec: &str) -> bool {
+ /// - \`eslint@9\` → \`eslint\`
+ /// - \`@vue/cli\` → \`cli\`
+ /// - \`@vue/cli@5.0.0\` → \`cli\`
++/// - \`./@scope/deploy.sh\` → \`./@scope/deploy.sh\`
+ fn extract_command_name(spec: &str) -> String {
++    if vpx_script::is_explicit_path(spec) {
++        return spec.to_string();
++    }
+     if spec.starts_with('@') {
+         // Scoped package: @scope/pkg or @scope/pkg@version
+         if let Some(slash_pos) = spec.find('/') {
+@@ -845,6 +873,57 @@ mod tests {
+         assert!(result.is_none());
+     }
+ 
++    // =========================================================================
++    // find_explicit_program tests
++    // =========================================================================
++
++    /// Write a program at \`path\`; on Windows, the \`.cmd\` that \`PATHEXT\` finds for it.
++    fn write_program(path: &AbsolutePath) -> AbsolutePathBuf {
++        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
++        #[cfg(windows)]
++        let path = AbsolutePathBuf::new(path.as_path().with_extension("cmd")).unwrap();
++        std::fs::write(path.as_path(), "#!/bin/sh\\n").unwrap();
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            std::fs::set_permissions(path.as_path(), std::fs::Permissions::from_mode(0o755))
++                .unwrap();
++        }
++        path.to_absolute_path_buf()
++    }
++
++    #[test]
++    fn test_find_explicit_program_runs_the_named_version() {
++        let temp_dir = tempfile::tempdir().unwrap();
++        let root = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
++        let app = root.join("apps").join("web");
++        let root_tool = write_program(&root.join("node_modules/@acme/tool/bin/tool"));
++        let app_tool = write_program(&app.join("node_modules/@acme/tool/bin/tool"));
++
++        let find = |path: &str| {
++            let found = find_explicit_program(path, &app).unwrap();
++            std::fs::canonicalize(found.as_path()).unwrap()
++        };
++        let canonical = |path: &AbsolutePath| std::fs::canonicalize(path.as_path()).unwrap();
++        assert_eq!(find("../../node_modules/@acme/tool/bin/tool"), canonical(&root_tool));
++        assert_eq!(find("./node_modules/@acme/tool/bin/tool"), canonical(&app_tool));
++    }
++
++    #[test]
++    fn test_find_explicit_program_ignores_package_directory() {
++        let temp_dir = tempfile::tempdir().unwrap();
++        let root = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
++        let package_dir = root.join("tool");
++        std::fs::create_dir_all(&package_dir).unwrap();
++        std::fs::write(package_dir.join("package.json"), "{}").unwrap();
++        // The sibling that the \`PATHEXT\` lookup finds for \`./tool\`.
++        #[cfg(windows)]
++        write_program(&package_dir);
++
++        assert!(find_explicit_program("./tool", &root).is_none());
++        assert!(find_explicit_program(package_dir.as_path().to_str().unwrap(), &root).is_none());
++    }
++
+     // =========================================================================
+     // find_global_binary tests
+     // =========================================================================
+diff --git a/crates/vp_global_cli/src/commands/vpx_script.rs b/crates/vp_global_cli/src/commands/vpx_script.rs
+index 81bb822..5a7fe89 100644
+--- a/crates/vp_global_cli/src/commands/vpx_script.rs
++++ b/crates/vp_global_cli/src/commands/vpx_script.rs
+@@ -349,7 +349,7 @@ fn is_script(token: &str, cwd: &AbsolutePath) -> Result<bool, ScriptError> {
+     Ok(path.as_path().is_file() && has_vpx_shebang(&path))
+ }
+ 
+-fn is_explicit_path(token: &str) -> bool {
++pub fn is_explicit_path(token: &str) -> bool {
+     if token.starts_with("./") || token.starts_with("../") || token.starts_with('/') {
+         return true;
+     }
+diff --git a/crates/vp_global_cli/src/commands/vpx_script_cases.json b/crates/vp_global_cli/src/commands/vpx_script_cases.json
+index 09bcb21..cd2b06a 100644
+--- a/crates/vp_global_cli/src/commands/vpx_script_cases.json
++++ b/crates/vp_global_cli/src/commands/vpx_script_cases.json
+@@ -100,7 +100,11 @@
+     { "spec": "create-vue@latest", "versioned": true, "command": "create-vue" },
+     { "spec": "@vue/cli", "versioned": false, "command": "cli" },
+     { "spec": "@vue/cli@5.0.0", "versioned": true, "command": "cli" },
+-    { "spec": "@scope", "versioned": false, "command": "@scope" }
++    { "spec": "@scope", "versioned": false, "command": "@scope" },
++    { "spec": "./deploy.sh", "versioned": false, "command": "./deploy.sh" },
++    { "spec": "./@scope/deploy.sh", "versioned": false, "command": "./@scope/deploy.sh" },
++    { "spec": "../app@2/deploy.sh", "versioned": false, "command": "../app@2/deploy.sh" },
++    { "spec": "/opt/@scope/deploy", "versioned": false, "command": "/opt/@scope/deploy" }
+   ],
+   "explicitPrograms": [
+     {
+diff --git a/packages/cli/src/__tests__/vpx-script.spec.ts b/packages/cli/src/__tests__/vpx-script.spec.ts
+index 662bbfc..9447b4d 100644
+--- a/packages/cli/src/__tests__/vpx-script.spec.ts
++++ b/packages/cli/src/__tests__/vpx-script.spec.ts
+@@ -289,6 +289,17 @@ describe('packageInvocation', () => {
+     });
+     expect(runPackage(['./tools'], dir)).toEqual({ command: 'dlx', args: ['./tools'] });
+   });
++
++  it('does not take an \`@\` in an explicit path for a version', () => {
++    const dir = project({ '@scope/deploy.sh': '', 'tools@2/package.json': '{}' });
++    chmodSync(path.join(dir, '@scope/deploy.sh'), 0o755);
++    expect(runPackage(['./@scope/deploy.sh', 'x'], dir)).toEqual({
++      command: 'run',
++      file: path.join(dir, '@scope/deploy.sh'),
++      args: ['x'],
++    });
++    expect(runPackage(['./tools@2'], dir)).toEqual({ command: 'dlx', args: ['./tools@2'] });
++  });
+ });
+ 
+ describe('script hooks', () => {
+diff --git a/packages/cli/src/vpx-script.ts b/packages/cli/src/vpx-script.ts
+index 37fc3ee..57d55de 100644
+--- a/packages/cli/src/vpx-script.ts
++++ b/packages/cli/src/vpx-script.ts
+@@ -396,8 +396,14 @@ export function canExecDirectly(file: string): boolean {
+   return path.isAbsolute(interpreter) && isNativeExecutable(interpreter);
+ }
+ 
+-/** Whether a package spec names a version, as in \`eslint@9\` or \`@vue/cli@5\`. */
++/**
++ * Whether a package spec names a version, as in \`eslint@9\` or \`@vue/cli@5\`. An \`@\` in an
++ * explicit path, as in \`./@scope/deploy.sh\`, is part of the path.
++ */
+ export function hasVersionSpec(spec: string): boolean {
++  if (isExplicitPath(spec)) {
++    return false;
++  }
+   if (spec.startsWith('@')) {
+     const slash = spec.indexOf('/');
+     return slash !== -1 && spec.slice(slash + 1).includes('@');
+@@ -405,8 +411,14 @@ export function hasVersionSpec(spec: string): boolean {
+   return spec.includes('@');
+ }
+ 
+-/** The binary name a package spec runs: \`eslint@9\` → \`eslint\`, \`@vue/cli@5\` → \`cli\`. */
++/**
++ * The binary name a package spec runs: \`eslint@9\` → \`eslint\`, \`@vue/cli@5\` → \`cli\`. An
++ * explicit path is its own name.
++ */
+ export function commandName(spec: string): string {
++  if (isExplicitPath(spec)) {
++    return spec;
++  }
+   if (spec.startsWith('@')) {
+     const slash = spec.indexOf('/');
+     return slash === -1 ? spec : spec.slice(slash + 1).split('@')[0];
+`,
+  },
 ];
