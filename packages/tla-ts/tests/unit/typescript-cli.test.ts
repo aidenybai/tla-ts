@@ -1982,12 +1982,22 @@ export const isShort = (): boolean => list.length < 5;
   }
 }
 `;
+      const CLASSES = `${GROWS}export class Cart {
+  private items: string[] = [];
+  add(item: string): void {
+    if (item === "") throw new Error("empty");
+    this.items.push(item);
+  }
+}
+export const keep = <Item>(item: Item): Item => item;
+`;
       const LEAPING_CLOCK =
         "data:text/javascript,let now = Date.now(); Date.now = () => (now += 5000);";
       const writeModels = () => {
         const directory = copyFixtures("passing");
         writeFileSync(join(directory, "holes.ts"), HOLES);
         writeFileSync(join(directory, "log.ts"), GROWS);
+        writeFileSync(join(directory, "classes.ts"), CLASSES);
         return directory;
       };
       const runLeaping = (file: string) =>
@@ -2032,6 +2042,17 @@ export const isShort = (): boolean => list.length < 5;
         expect(getOutline(result.stdout)).toEqual([
           `TLC2 Version ${version}`,
           "tla-ts stopped the",
+        ]);
+      });
+
+      it("prints each note once where two classes reach their limits after its progress", () => {
+        const result = runLeaping("classes.ts");
+        expect([result.status, result.stderr]).toEqual([75, ""]);
+        expect(result.stdout.match(/^Progress\(/gm)?.length).toBeGreaterThan(1);
+        expect(result.stdout.match(/^tla-ts (?:calls|stopped) .*?(?= :=| at )/gm)).toEqual([
+          "tla-ts calls keep with Item",
+          "tla-ts stopped the check of Log",
+          "tla-ts stopped a check with Cart",
         ]);
       });
     });

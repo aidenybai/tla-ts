@@ -4137,6 +4137,199 @@ stream.destroy(new Error("cut"));`,
   });
 });
 
+describe("runs Node's crypto module", () => {
+  const SHOW = `const show = (run) => {
+  try {
+    log.push(String(run()));
+  } catch (error) {
+    log.push(error.name + ":" + error.code + ":" + error.message.replaceAll('"', "'"));
+  }
+};
+`;
+  const PROGRAMS = [
+    {
+      name: "hashes in parts, from a copy and in every encoding",
+      imports: `import { createHash } from "node:crypto";`,
+      cases: `for (const name of ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"])
+  log.push(createHash(name).update("abc").digest("hex"));
+const hash = createHash("sha256").update("one");
+const copy = hash.copy().update(Buffer.from("two"));
+log.push(copy.digest("base64"), hash.digest("base64url"));
+for (const encoding of ["latin1", "utf8", "hex", "nope"])
+  log.push(createHash("md5").update("c3a9", encoding).digest().toString("hex"));
+const bytes = createHash("sha1").digest();
+log.push(Buffer.isBuffer(bytes), bytes.byteOffset, bytes.buffer.byteLength);`,
+      expected:
+        "900150983cd24fb0d6963f7d28e17f72,a9993e364706816aba3e25717850c26c9cd0d89d,23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7,ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad,cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7,ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f,JbZ0bVFy7WNSlmoBPZOshG4RENWiXo8YO1kx9GiIQqE=,dpLDrTVAu4A8Ags67mbNiIcSMjTqDG5xQ8Ct1z_0Me0,641b49a80a01dcdb4b7fbb9d6e42b95c,641b49a80a01dcdb4b7fbb9d6e42b95c,66ddcd97cfdeabb2f6fb8a999b4bc76f,641b49a80a01dcdb4b7fbb9d6e42b95c,true,0,20",
+    },
+    {
+      name: "the names of digests as OpenSSL reads them",
+      imports: `import { createHash, createHmac, getHashes, hash } from "node:crypto";`,
+      cases: `${SHOW}for (const name of ["RSA-SHA256", "SHA-256", "SHA2-512", "ssl3-md5", "dss1", "2.16.840.1.101.3.4.2.1"])
+  log.push(createHash(name).update("x").digest("hex").slice(0, 8));
+show(() => createHash("nope"));
+show(() => createHmac("nope", "k"));
+show(() => hash("nope", "x"));
+log.push(getHashes().length, hash("md5", getHashes().join()), getHashes() !== getHashes());`,
+      expected:
+        "2d711642,2d711642,a4abd444,9dd4e461,11f6ad8e,2d711642,Error:undefined:Digest method not supported,TypeError:ERR_CRYPTO_INVALID_DIGEST:Invalid digest: nope,Error:undefined:Digest method nope is not supported,81,1eab79759db34c4069d902d58b375b57,true",
+    },
+    {
+      name: "HMACs with short, long and secret keys",
+      imports: `import { createHmac, createSecretKey } from "node:crypto";`,
+      cases: `${SHOW}for (const length of [0, 63, 64, 65])
+  log.push(createHmac("sha256", Buffer.alloc(length, 7)).update("abc").digest("hex"));
+log.push(createHmac("sha512", "k".repeat(200)).update("abc").digest("base64"));
+const mac = createHmac("sha1", createSecretKey(Buffer.from("k"))).update("a").update("b");
+log.push(mac.digest("hex"), mac.digest("hex") === "");
+show(() => mac.update("c"));
+show(() => createHmac("sha256"));`,
+      expected:
+        "fd7adb152c05ef80dccf50a1fa4c05d5a3ec6da95575fc312ae7c5d091836351,51da3be36e907bc751533ff90e80a6ed353e4863bbfd822a26ef6c2aa0a2c60e,f0f16fdf195bbe8ba92cb681bfaa4d26235017c99ade4dd1a0d86a79913afa6d,0aecd66046066e80b986b23da3b72a6f14db4a3a9d0f919be4b198571e0e7441,YABX5supzj4HjArjLwujp4YALR2khTlFyJmqdnj5MvA8dyAAROZorArokCmgjK5Zue1/k//tOzk3Hk1PCMPDdg==,8b1ed7cf3e08549a8e262d59f7d2aa364a8577f7,true,Error:ERR_CRYPTO_HASH_FINALIZED:Digest already called,TypeError:ERR_INVALID_ARG_TYPE:The 'key' argument must be of type string or an instance of ArrayBuffer, Buffer, TypedArray, DataView, KeyObject, or CryptoKey. Received undefined",
+    },
+    {
+      name: "a hash in one call",
+      imports: `import { hash } from "node:crypto";`,
+      cases: `${SHOW}log.push(hash("sha1", "abc"), hash("sha1", Buffer.from("abc"), "base64"));
+log.push(hash("sha1", "abc", { outputEncoding: "buffer", outputLength: 20 }).length);
+show(() => hash("sha1", "abc", { outputLength: 10 }));
+show(() => hash("sha1", "abc", "nope"));
+show(() => hash("sha1", 5));`,
+      expected:
+        "a9993e364706816aba3e25717850c26c9cd0d89d,qZk+NkcGgWq6PiVxeFDCbJzQ2J0=,20,Error:undefined:Output length 10 is invalid for sha1, which does not support XOF,TypeError:ERR_INVALID_ARG_VALUE:The argument 'outputEncoding' is invalid. Received 'nope',TypeError:ERR_INVALID_ARG_TYPE:The 'input' argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5)",
+    },
+    {
+      name: "the errors of a hash",
+      imports: `import { createHash } from "node:crypto";`,
+      cases: `${SHOW}const hash = createHash("sha256");
+hash.digest();
+show(() => hash.update("a"));
+show(() => hash.digest());
+show(() => hash.copy());
+show(() => createHash("sha256", { outputLength: 16 }));
+show(() => createHash("sha256", { outputLength: -1 }));
+show(() => createHash("sha256").update(5));
+show(() => createHash("sha256").update("616", "hex"));
+log.push(createHash("sha256", { outputLength: 32 }).digest().length);`,
+      expected:
+        "Error:ERR_CRYPTO_HASH_FINALIZED:Digest already called,Error:ERR_CRYPTO_HASH_FINALIZED:Digest already called,Error:ERR_CRYPTO_HASH_FINALIZED:Digest already called,Error:ERR_OSSL_EVP_NOT_XOF_OR_INVALID_LENGTH:error:030000B2:digital envelope routines::not XOF or invalid length,RangeError:ERR_OUT_OF_RANGE:The value of 'options.outputLength' is out of range. It must be >= 0 && <= 4294967295. Received -1,TypeError:ERR_INVALID_ARG_TYPE:The 'data' argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5),TypeError:ERR_INVALID_ARG_VALUE:The argument 'encoding' is invalid for data of length 3. Received 'hex',32",
+    },
+    {
+      name: "secret keys",
+      imports: `import { createSecretKey, KeyObject } from "node:crypto";
+import { inspect, types } from "node:util";`,
+      cases: `${SHOW}const bytes = Buffer.from("abc");
+const key = createSecretKey(bytes);
+bytes[0] = 0;
+key.export()[1] = 0;
+log.push(key.type, key.symmetricKeySize, key.export(), key.export({ format: "jwk" }).k);
+log.push(key.equals(createSecretKey("616263", "hex")), key.equals(createSecretKey("abd")));
+log.push(key instanceof KeyObject, types.isKeyObject(key), types.isKeyObject({}), inspect(key), String(key));
+log.push(Reflect.ownKeys(key).length, JSON.stringify(key));
+show(() => key.export({ format: "pem" }));
+show(() => new KeyObject("secret", {}));`,
+      expected:
+        "secret,3,abc,YWJj,true,false,true,true,false,SecretKeyObject [KeyObject] {},[object KeyObject],0,{},TypeError:ERR_INVALID_ARG_VALUE:The property 'options.format' must be one of: undefined, 'buffer', 'jwk'. Received 'pem',TypeError:ERR_INVALID_ARG_TYPE:The 'handle' argument must be of type object. Received an instance of Object",
+    },
+    {
+      name: "a private key that isn't PEM",
+      imports: `import { createPrivateKey, createPublicKey } from "node:crypto";`,
+      cases: `${SHOW}for (const create of [createPrivateKey, createPublicKey])
+  for (const key of ["secret", Buffer.from([48, 130, 1]), { key: "secret", format: "pem" }]) {
+    try {
+      create(key);
+    } catch (error) {
+      log.push(error.message, error.code, error.library, error.reason, error.opensslErrorStack.length, Object.keys(error));
+    }
+  }
+show(() => createPrivateKey({ key: "secret", format: "nope" }));
+show(() => createPrivateKey());`,
+      expected:
+        "error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,TypeError:ERR_INVALID_ARG_VALUE:The property 'key.format' is invalid. Received 'nope',TypeError:ERR_INVALID_ARG_TYPE:The 'key' argument must be of type string or an instance of ArrayBuffer, Buffer, TypedArray, DataView, or URL. Received undefined",
+    },
+    {
+      name: "timingSafeEqual",
+      imports: `import { timingSafeEqual } from "node:crypto";`,
+      cases: `${SHOW}log.push(timingSafeEqual(Buffer.from("ab"), Buffer.from("ab")), timingSafeEqual(Buffer.from("ab"), Buffer.from("ac")));
+log.push(timingSafeEqual(new Float32Array([0]), new Float32Array([-0])));
+log.push(timingSafeEqual(new ArrayBuffer(2), new DataView(new ArrayBuffer(3), 1)));
+show(() => timingSafeEqual(Buffer.from("a"), Buffer.from("ab")));
+show(() => timingSafeEqual("ab", Buffer.from("ab")));`,
+      expected:
+        "true,false,false,true,RangeError:ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH:Input buffers must have the same byte length,TypeError:ERR_INVALID_ARG_TYPE:The 'buf1' argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView.",
+    },
+    {
+      name: "a hash and an HMAC as streams",
+      imports: `import { createHash, createHmac } from "node:crypto";
+import { Readable } from "node:stream";
+import { finished, pipeline } from "node:stream/promises";`,
+      cases: `const hash = createHash("sha256").setEncoding("hex");
+hash.on("data", (text) => log.push(text));
+hash.write("ab");
+hash.end(Buffer.from("c"));
+await finished(hash);
+const mac = createHmac("sha256", "k");
+await pipeline(Readable.from(["a", "b"]), mac);
+log.push(mac.read().toString("hex"));`,
+      expected:
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad,7475bb119fe9b74cc0af5014a49d80ab23bd1ac82987e7696cdc242288654436",
+    },
+  ];
+  const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(`${program.imports}\nconst log = [];\n${program.cases}`, expected),
+  });
+
+  it.each(PROGRAMS)("runs $name", async (program) => {
+    const result = await checkEntry(getFiles(program), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(PROGRAMS[7], "true,true"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ['createHash("sha3-256")', "Node's crypto digest sha3-256, which it doesn't model yet"],
+    ['Hash("md5")', "the host's process"],
+    ['createPrivateKey("-----BEGIN PRIVATE KEY-----")', "Node's crypto PEM key"],
+    [
+      'createPublicKey({ key: Buffer.from("a"), format: "der", type: "spki" })',
+      "Node's crypto key that isn't PEM",
+    ],
+    ['createSign("sha256")', "Node's crypto.createSign, which it doesn't model yet"],
+    ["randomBytes(4)", "Node's crypto.randomBytes"],
+    ["subtle.digest", "Node's crypto.subtle"],
+    ['createHash("md5").end("a").update("b")', "Node's crypto update of a finished hash"],
+  ])("stops at %s", async (use, name) => {
+    const result = await checkModules({
+      "main.js": `import * as crypto from "node:crypto";\ncrypto.${use};`,
+    });
+    expect(result.message).toContain(`tla-ts can't run ${name}`);
+  });
+
+  it("stops at a clone of a key", async () => {
+    const result = await checkModules({
+      "main.js": `import { createSecretKey } from "node:crypto";\nstructuredClone(createSecretKey(Buffer.from("a")));`,
+    });
+    expect(result.message).toContain("tla-ts can't run the host's structuredClone");
+  });
+
+  it("leaves crypto out of a program that imports it and doesn't use it", async () => {
+    const result = await checkModules(
+      {
+        "main.js":
+          'import { createHash } from "node:crypto";\nexport const isUnused = () => createHash;',
+      },
+      true,
+      true,
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.code).not.toContain("KeyObjectHandle");
+  });
+});
+
 describe("runs Node's util module on a port of its C++ bindings", () => {
   const checkCases = (cases: string, count: number) =>
     checkImportCases('import util from "node:util";', cases, count);
@@ -4663,7 +4856,7 @@ describe("compiles CommonJS modules as Node loads them", () => {
     },
   );
 
-  describe("requires Node's crypto, which stops where the code uses it, and stream", () => {
+  describe("requires Node's crypto and stream", () => {
     const main = `const crypto = require("crypto");
       const stream = require("stream");
       log.push(typeof crypto, typeof stream, crypto === require("node:crypto"), stream === require("node:stream"));`;
@@ -4681,20 +4874,30 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
 
     it.each([
-      "crypto.createHash",
-      '"Readable" in crypto',
-      "Object.keys(crypto)",
-      "Reflect.ownKeys(crypto)",
-      "Object.getPrototypeOf(crypto)",
-      'Object.defineProperty(crypto, "x", { value: 1 })',
-      "crypto.x = 1",
-      "delete crypto.Readable",
-      "({ ...crypto })",
-      "JSON.stringify(crypto)",
-    ])("stops at a use of crypto: %s", async (use) => {
-      expect(
-        (await checkModules(getFiles(`const crypto = require("crypto"); ${use};`, ""))).message,
-      ).toContain("tla-ts can't run the host's crypto");
+      ["typeof crypto.createHash", "function"],
+      ['"Readable" in crypto', "false"],
+      ["Object.keys(crypto).length", "73"],
+      ["Reflect.ownKeys(crypto).length", "77"],
+      ["Object.getPrototypeOf(crypto) === Object.prototype", "true"],
+      ['Object.defineProperty(crypto, "x", { value: 1 }).x', "1"],
+      ["(crypto.x = 1, crypto.x)", "1"],
+      ['[delete crypto.createHash, "createHash" in crypto]', "true,false"],
+      ["Object.keys({ ...crypto }).length", "73"],
+      ["crypto.constants.RSA_PKCS1_PADDING", "1"],
+    ])("agrees with Node at a use of crypto: %s", async (use, expected) => {
+      const files = getFiles(
+        `const crypto = require("crypto");\n      log.push(String(${use}));`,
+        expected,
+      );
+      const result = await checkEntry(files, "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("stops at a crypto that no file names", async () => {
+      const source = 'const crypto = require(["cry", "pto"].join("")); crypto.createHash;';
+      expect((await checkModules(getFiles(source, ""))).message).toContain(
+        "tla-ts can't run the host's crypto",
+      );
     });
 
     it.each([
