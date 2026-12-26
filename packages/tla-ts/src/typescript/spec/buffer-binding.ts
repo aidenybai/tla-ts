@@ -1,3 +1,10 @@
+export const THROW_NODE_ERROR = `const throwNodeError = (constructor, code, message) => {
+  const error = ReflectConstruct(constructor, [message]);
+  ObjectDefineProperty(error, "code", { __proto__: null, value: code, writable: true, configurable: true, enumerable: true });
+  throw error;
+};
+`;
+
 export const BUFFER_BINDING_PRIMORDIALS = [
   "ArrayBufferIsView",
   "ArrayPrototypePush",
@@ -45,12 +52,7 @@ const HEX = "0123456789abcdef";
 const CHUNK = 8192;
 
 // THROW_ERR_* from src/node_errors.h: the error, with code as an own data property.
-const throwNodeError = (constructor, code, message) => {
-  const error = ReflectConstruct(constructor, [message]);
-  ObjectDefineProperty(error, "code", { __proto__: null, value: code, writable: true, configurable: true, enumerable: true });
-  throw error;
-};
-const throwOutOfBounds = () => throwNodeError(RangeError, "ERR_OUT_OF_RANGE", "Index out of range");
+${THROW_NODE_ERROR}const throwOutOfBounds = () => throwNodeError(RangeError, "ERR_OUT_OF_RANGE", "Index out of range");
 const throwNotString = () => throwNodeError(TypeError, "ERR_INVALID_ARG_TYPE", "argument must be a string");
 const throwNotBuffer = () => throwNodeError(TypeError, "ERR_INVALID_ARG_TYPE", "argument must be a buffer");
 
