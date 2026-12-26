@@ -1,30 +1,29 @@
-import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { DIST_CLI } from "./cli-harness";
-import { copyFixtures } from "./typescript-cli-harness";
+import { createStepEngineHarness } from "./step-engine-harness";
+import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 const AS = "const as = <Type>(value: unknown): Type => value as Type;\n";
 
-const check = (source: string, args: string[] = [], engine?: "off") => {
+const check = (source: string, args: string[] = []) => {
   const directory = copyFixtures("passing");
   writeFileSync(join(directory, "model.ts"), AS + source);
-  return spawnSync(process.execPath, [DIST_CLI, ...args, "model.ts"], {
-    cwd: directory,
-    encoding: "utf8",
-    env: { ...process.env, ...(engine === undefined ? {} : { TLA_TS_STEP_ENGINE: engine }) },
-  });
+  return runCli(directory, [...args, "model.ts"]);
 };
 
-const getReturned = (source: string, engine?: "off") => {
-  const result = check(source, [], engine);
-  expect(result.stderr).toBe("");
-  expect(result.status).toBe(0);
-  return result.stdout.split("\n").flatMap((line) => {
+const getReturned = (prints: string[]) =>
+  prints.flatMap((line) => {
     const match = /^"(\w+) returns (.*), outside its declared return type .*"$/.exec(line);
     return match === null ? [] : [`${match[1]}: ${match[2].replaceAll('\\"', '"')}`];
   });
+
+const harness = createStepEngineHarness();
+
+const getComparedReturned = async (source: string) => {
+  const result = await harness.checkModel(AS + source, "differential");
+  expect([result.message, result.status]).toEqual([undefined, "success"]);
+  return getReturned(result.prints);
 };
 
 const LIST = "export interface List { value: number; next: List | null }\n";
@@ -202,12 +201,8 @@ export const other = (): Other<number> => as({ value: 1, back: 5 });
 ];
 
 describe("checks a declared return type past where it refers to itself", () => {
-  it.each(CASES)("in $name", (entry) => {
-    expect(getReturned(entry.source)).toEqual(entry.returned);
-  });
-
-  it.each(CASES)("as the TLA+ does, in $name", (entry) => {
-    expect(getReturned(entry.source, "off")).toEqual(entry.returned);
+  it.each(CASES)("in $name", async (entry) => {
+    expect(await getComparedReturned(entry.source)).toEqual(entry.returned);
   });
 
   const MEMBERS = [
@@ -217,8 +212,11 @@ describe("checks a declared return type past where it refers to itself", () => {
     "{ name: string; next: Item | null }",
   ];
   const ORDERS = [0, 1, 2, 3].map((start) => MEMBERS.map((_member, index) => (start + index) % 4));
-  const getUnionSource = (order: readonly number[]) =>
-    `export type Item = ${order.map((index) => MEMBERS[index]).join(" | ")};
+
+  it.each([...ORDERS, ...ORDERS.map((order) => order.toReversed())])(
+    "with the same text for a union's members in the order %i, %i, %i, %i",
+    async (...order) => {
+      const source = `export type Item = ${order.map((index) => MEMBERS[index]).join(" | ")};
 export const good = (): Item => ({ kind: "a", value: 1, next: { size: 2, next: { name: "c", next: { kind: "b", value: "d", next: null } } } });
 export const wrong = (): Item => as({ kind: "a", value: 1, next: { size: 2, next: { kind: "b", value: 3, next: null } } });
 export const wrongRing = (): Item => {
@@ -227,35 +225,30 @@ export const wrongRing = (): Item => {
   return as(first);
 };
 `;
-
-  describe.each([...ORDERS, ...ORDERS.map((order) => order.toReversed())])(
-    "with a union's members in the order %i, %i, %i, %i",
-    (...order) => {
-      const returned = ["wrong: an object", "wrongRing: an object"];
-
-      it("gives the same text", () => {
-        expect(getReturned(getUnionSource(order))).toEqual(returned);
-      });
-
-      it("gives the same text as the TLA+ does", () => {
-        expect(getReturned(getUnionSource(order), "off")).toEqual(returned);
-      });
+      expect(await getComparedReturned(source)).toEqual([
+        "wrong: an object",
+        "wrongRing: an object",
+      ]);
     },
   );
 
-  const getListSource = (length: number, last: string) => `${LIST}export const read = (): List => {
+  const getListReturned = (length: number, last: string) => {
+    const result = check(`${LIST}export const read = (): List => {
   let list = as<List>({ value: ${last}, next: null });
   for (let count = 1; count < ${length}; count++) list = { value: count, next: list };
   return list;
 };
-`;
+`);
+    expect(result.status).toBe(0);
+    return getReturned(result.stdout.split("\n"));
+  };
 
   it("in a list of 20,000 items", () => {
-    expect(getReturned(getListSource(20_000, "0"))).toEqual([]);
+    expect(getListReturned(20_000, "0")).toEqual([]);
   });
 
   it("in a list of 2,000 items whose last is wrong", () => {
-    expect(getReturned(getListSource(2000, '"0"'))).toEqual([
+    expect(getListReturned(2000, '"0"')).toEqual([
       `read: an object whose ${"next.".repeat(1999)}value is "0"`,
     ]);
   });

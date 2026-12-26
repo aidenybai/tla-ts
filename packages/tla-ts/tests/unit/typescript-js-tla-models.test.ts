@@ -2567,6 +2567,68 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       ]);
     });
 
+    it("shows a time from the host's clock as the times it can be, beside the model's other variables", async () => {
+      const result = await checkModel(
+        'let last = 0;\nlet seen = {};\nlet calls = 0;\nexport const run = () => {\n  const now = Date.now();\n  if (now - last > 100) {\n    last = now;\n    seen = { at: now, name: "run" };\n    calls += 1;\n  }\n};\nexport const isSmall = () => calls < 2;\n',
+      );
+      expect(result.trace).toEqual([
+        { last: "0", seen: "<<>>", calls: "0" },
+        {
+          last: '"a time from Date.now() of 101 or more"',
+          seen: "\"{ at: a time from Date.now() of 101 or more, name: 'run' }\"",
+          calls: "1",
+        },
+        {
+          last: '"a time from Date.now() of 202 or more"',
+          seen: "\"{ at: a time from Date.now() of 202 or more, name: 'run' }\"",
+          calls: "2",
+        },
+      ]);
+    });
+
+    it("shows two times from the host's clock by the read that gave them", async () => {
+      const result = await checkModel(
+        "let first = 0;\nlet second = 0;\nlet copy = 0;\nlet expires = 0;\nlet between = 0;\nlet calls = 0;\nexport const run = () => {\n  first = Date.now();\n  second = Date.now();\n  copy = second;\n  expires = first + 1000;\n  between = second - first;\n  calls += 1;\n};\nexport const isUnset = () => calls === 0;\n",
+      );
+      expect(result.trace?.at(-1)).toMatchObject({
+        first: '"Date.now() read 1"',
+        second: '"Date.now() read 2"',
+        copy: '"Date.now() read 2"',
+        expires: '"Date.now() read 1 + 1000"',
+        between: '"Date.now() read 2 - Date.now() read 1"',
+      });
+    });
+
+    it.each([
+      [
+        "beside the read it starts from",
+        "let start = 0;\nlet spent = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  spent = performance.now() - start;\n  isSlow = spent > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+        {
+          start: '"performance.now() read 1"',
+          spent: '"(performance.now() read 2 - performance.now() read 1), above 5"',
+          isSlow: "TRUE",
+        },
+      ],
+      [
+        "alone",
+        "let spent = 0;\nlet isSlow = false;\nexport const run = () => {\n  const start = performance.now();\n  spent = performance.now() - start;\n  isSlow = spent > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+        { spent: '"number 1 computed from performance.now(), above 5"', isSlow: "TRUE" },
+      ],
+    ])("shows how long a step took, %s", async (_title, source, shown) => {
+      const result = await checkModel(source);
+      expect(result.trace?.at(-1)).toEqual(shown);
+    });
+
+    it("shows both limits of a time from the host's clock", async () => {
+      const result = await checkModel(
+        "let last = 0;\nlet isInside = false;\nexport const run = () => {\n  last = Date.now();\n  isInside = last > 100 && last < 200;\n};\nexport const isOutside = () => !isInside;\n",
+      );
+      expect(result.trace?.at(-1)).toEqual({
+        last: '"a time from Date.now() of 101 or more and 199 or less"',
+        isInside: "TRUE",
+      });
+    });
+
     it("shows no instance of a class that the host or a library declares", async () => {
       const result = await checkModel(
         "const start = new Date(0);\nlet count = 0;\nexport const add = () => {\n  count += 1;\n};\nexport const isSmall = () => count < 1 && start.getTime() === 0;\n",
@@ -3978,6 +4040,53 @@ export const isFinishedLast = () => !isFinished || ${finished};
 
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await innerCheck(isDrained, "compared")).toEqual(["success", 15, 26]);
+    });
+  });
+
+  describe("keeps a hash and a secret key in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-crypto-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (hashed: string, mode?: "compared") => {
+      const source = `import { createHash, createSecretKey, type Hash, type KeyObject } from "node:crypto";
+let hash: Hash = createHash("sha256");
+let text = "";
+let digest = "";
+let key: KeyObject = createSecretKey(Buffer.from("a"));
+export const add = () => {
+  if (digest !== "" || text.length === 2) return;
+  hash.update("x");
+  text += "x";
+};
+export const finish = () => {
+  if (digest === "") digest = hash.digest("hex");
+};
+export const restart = () => {
+  hash = createHash("sha256");
+  text = "";
+  digest = "";
+};
+export const rotate = () => {
+  key = createSecretKey(Buffer.from(key.export().toString() === "a" ? "b" : "a"));
+};
+export const isTextHashed = () =>
+  digest === "" || digest === createHash("sha256").update(${hashed}).digest("hex");
+export const isKeyShort = () => key.symmetricKeySize === 1;
+`;
+      const path = join(directory, `${mode ?? "spec"}-${hashed.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("finds one state for each text, digest and key", async () => {
+      expectCounts(await innerCheck("text")).toEqual(["success", 12, 35]);
+    });
+
+    it("finds a text that a wrong invariant rules out", async () => {
+      expect((await innerCheck('"x"')).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("text", "compared")).toEqual(["success", 12, 35]);
     });
   });
 

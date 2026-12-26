@@ -198,7 +198,16 @@ const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value =
   const isKept = heap.isWritten ? isCheckKept(args[0], heap.materializeWrites()) : true;
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
   return createRecord([
-    ["changed", !isKept],
+    [
+      "changed",
+      !isKept &&
+        callTla(
+          engine.program,
+          engine.program.context.environment.substitutions.get("IsChanged@ProgramCode") ??
+            "IsChanged@ProgramCode",
+          [args[0], toResultTla(heap.materialize(), result)],
+        ),
+    ],
     ["returned", getReturned(engine, result, args[3])],
     ["thrown", createTuple([])],
   ]);

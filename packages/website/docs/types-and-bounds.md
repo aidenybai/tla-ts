@@ -208,15 +208,21 @@ TLA-ts also compares what a function returns with its declared return type. A mi
 
 The comparison covers every level of a type that refers to itself, such as a linked list. It stops where a generic type refers to itself with a larger argument, as `Nest<Item[]>` inside `Nest<Item>` does. `-checkTypes` prints a note that names each such type.
 
-A run without `-checkTypes` makes this comparison only for a function that uses no state and isn't a class method. A note names the others:
+A run without `-checkTypes` makes this comparison only for a function that uses no state and isn't a class method. It checks what a promise settles to only where the function is `async`. A note names the functions that it doesn't compare in full:
 
 ```text
 tla-ts checks the declared return type of these functions only with -checkTypes: add, Store.read
 ```
 
-The note leaves out:
+The note leaves out a function that returns `void` or `Promise<void>`, though it can still return a wrong value through `any`. `-checkTypes` checks it.
 
-- a function that returns `void` or `Promise<void>`, though it can still return a wrong value through `any`. `-checkTypes` checks it.
-- a function that isn't `async` but returns a promise. `-checkTypes` prints a note of its own that names it, since it doesn't check the value that the promise settles to.
+For a function that returns a promise, `-checkTypes` checks the value that the promise settles to, whether or not the function is `async`. It doesn't check what a promise settles to in these places:
+
+- inside another value that a function returns, such as `{ value: Promise<number> }`
+- in a thenable that may not be a `Promise`, such as a `PromiseLike<number>`
+- in an argument
+- in a cast through `any` or `unknown`
+
+A note names the functions in the first two cases.
 
 Next, read [Limits](/docs/limits) to see what the bounds mean for a passing run.

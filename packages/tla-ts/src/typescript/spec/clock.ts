@@ -316,7 +316,7 @@ ClockNodeText(t, i) ==
   IF node.kind = "read"
   THEN (IF node.clock = "perf" THEN "performance.now() read " ELSE "Date.now() read ")
        \o ToString(Cardinality({j \in DOMAIN t.nodes : j <= i /\ t.nodes[j].kind = "read" /\ t.nodes[j].clock = node.clock}))
-  ELSE IF node.kind = "value" THEN "a time of an earlier step"
+  ELSE IF node.kind = "value" THEN "number " \o ToString(Cardinality({j \in DOMAIN t.nodes : j <= i /\ t.nodes[j].kind = "value"})) \o " computed from performance.now()"
   ELSE IF node.kind = "sum" THEN "(" \o ClockJoin([k \in DOMAIN node.terms |-> (IF k = 1 THEN "" ELSE " + ")
                                                       \o ClockTermText(t, node.terms[k].p, node.terms[k].n, node.terms[k].c)]) \o ")"
   ELSE "(" \o ClockTermText(t, node.p, node.n, node.c) \o ")"
@@ -334,7 +334,21 @@ ClockFactText(t, fact) ==
 ClockTrace(s) ==
   IF s.time.taken = <<>> THEN TRUE
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
-              \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))`;
+              \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))
+ClockShownText(t, v) ==
+  LET f == [p |-> v.p, n |-> v.n, c |-> v.c]
+      isAlone == Len(t.nodes) = 1 /\ t.nodes[1].kind = "read" /\ v.n = 0 /\ v.c = BigIntZero
+      low == ClockLow(t, f)
+      high == ClockHigh(t, f)
+      isNear(b) == ~ClockIsInf(b) /\ BNCompare(b.c.mag, BNPow2(53)) < 0
+      hasLow == isNear(low) /\ ~(v.clock = "perf" /\ low = ClockZero)
+      above == IF low.ns THEN ClockIntText(BigIntNeg(low.c)) \o " or more" ELSE "above " \o ClockIntText(BigIntNeg(low.c))
+      below == IF high.ns THEN ClockIntText(high.c) \o " or less" ELSE "below " \o ClockIntText(high.c)
+      limits == IF hasLow /\ isNear(high) THEN above \o " and " \o below ELSE IF hasLow THEN above ELSE IF isNear(high) THEN below ELSE ""
+      isFirstIncluded == IF hasLow THEN low.ns ELSE isNear(high) /\ high.ns
+  IN (IF ~isAlone THEN ClockTermText(t, v.p, v.n, v.c)
+      ELSE IF v.clock = "perf" THEN "a time from performance.now()" ELSE "a time from Date.now()")
+     \o (IF limits = "" THEN "" ELSE IF ~isAlone THEN ", " ELSE IF isFirstIncluded THEN " of " ELSE " ") \o limits`;
 
 export const CLOCK_CANONICAL = String.raw`IsLoadFound(ends, end) == \E i \in DOMAIN ends : ends[i] = end
 ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE]
