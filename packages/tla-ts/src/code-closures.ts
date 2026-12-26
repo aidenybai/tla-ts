@@ -1217,6 +1217,7 @@ class Linker {
 
   getFunctionRun(code: Code & { kind: "function" }): Run {
     const scope = code.scope;
+    shareCopies(code.body);
     const parameters = code.parameters;
     const inner = scope.captures.map((variable) => scope.getSlot(variable));
     const parent = scope.parent;
@@ -1319,6 +1320,15 @@ class Linker {
         continue;
       }
       if (step.kind === "declare" && isDropped(step.variable, step.value)) continue;
+      if (step.kind === "declare" && isCopy(step)) continue;
+      if (
+        step.kind === "declare" &&
+        step.value !== undefined &&
+        isReturned(step, steps[index + 1])
+      ) {
+        rest = this.getRun(step.value);
+        continue;
+      }
       if (step.kind === "declare" && rest !== undefined && !step.variable.isCell()) {
         const slot = step.scope.getSlot(step.variable);
         const value = step.value === undefined ? NOTHING : this.getRun(step.value);
@@ -1413,6 +1423,9 @@ class Linker {
         };
       }
       case "for": {
+        if (step.start.length === 0 && step.test === undefined && isReturning(step.body)) {
+          return this.getStep(step.body);
+        }
         const start = this.getBody(step.start);
         const test = step.test === undefined ? undefined : this.getTest(step.test);
         const advance = step.step === undefined ? undefined : this.getRun(step.step);
@@ -1437,6 +1450,63 @@ const isEnding = (step: Step): boolean => {
     return step.fail !== undefined && isEnding(step.pass) && isEnding(step.fail);
   }
   return step.kind === "block" && step.body.length > 0 && isEnding(step.body[step.body.length - 1]);
+};
+
+const isReturning = (step: Step): boolean => {
+  switch (step.kind) {
+    case "return":
+      return true;
+    case "if":
+      return step.fail !== undefined && isReturning(step.pass) && isReturning(step.fail);
+    case "block": {
+      const last = step.body.length - 1;
+      return (
+        last >= 0 &&
+        isReturning(step.body[last]) &&
+        step.body.every((inner, index) => index === last || !hasJump(inner))
+      );
+    }
+    default:
+      return false;
+  }
+};
+
+const hasJump = (step: Step): boolean => {
+  switch (step.kind) {
+    case "break":
+    case "continue":
+      return true;
+    case "if":
+      return hasJump(step.pass) || (step.fail !== undefined && hasJump(step.fail));
+    case "block":
+      return step.body.some(hasJump);
+    default:
+      return false;
+  }
+};
+
+type Declaration = Extract<Step, { kind: "declare" }>;
+
+const isReturned = (step: Declaration, next: Step | undefined) =>
+  next?.kind === "return" &&
+  isCode(next.value, "variable") &&
+  next.value.variable === step.variable &&
+  step.variable.uses === 1 &&
+  step.variable.writes === 0 &&
+  !step.variable.isCaptured;
+
+const isCopy = (step: Declaration) =>
+  isCode(step.value, "variable") &&
+  step.scope.slots.get(step.variable) === step.scope.getSlot(step.value.variable);
+
+const shareCopies = (steps: Step[]) => {
+  for (const step of steps) {
+    if (step.kind === "block") shareCopies(step.body);
+    if (step.kind === "for") shareCopies([step.body]);
+    if (step.kind !== "declare" || !isCode(step.value, "variable")) continue;
+    if (step.variable.writes > 0 || step.value.variable.writes > 0) continue;
+    step.scope.slots.set(step.variable, step.scope.getSlot(step.value.variable));
+  }
 };
 
 const isIdle = (code: Code): boolean =>

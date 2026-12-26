@@ -75,6 +75,31 @@ const CASES: [name: string, source: string, ...args: unknown[]][] = [
     0,
   ],
   [
+    "a copy whose source changes afterwards",
+    "return function F(n0) { const n1 = n0; n0 = n0 + 1; return H.note(n1, n0); };",
+    5,
+  ],
+  [
+    "a copy that changes after its source is read",
+    "return function F(n0) { let n1 = n0; n1 = n1 + 1; return H.note(n1, n0); };",
+    5,
+  ],
+  [
+    "a copy that a function captures",
+    "return function F(n0) { for (;;) { const n1 = n0; const n2 = (n3) => { return n1 + n3; }; return n2(n0); } };",
+    5,
+  ],
+  [
+    "a loop that only returns, around a returned result",
+    "return function F(n0) { for (;;) { const n1 = n0; if (n1 === 5) { { const n2 = n1 + 1; return n2; } } else { return n1; } } };",
+    5,
+  ],
+  [
+    "a loop that breaks before its return",
+    "return function F(n0) { for (;;) { if (n0 === 5) { break; } return 1; } return 2; };",
+    5,
+  ],
+  [
     "a field of a record",
     `return function F(n0) { let l1, l2; return ${FIELD("n0")}; };`,
     createInputs().inputs[1],
