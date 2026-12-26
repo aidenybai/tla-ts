@@ -1373,6 +1373,23 @@ const getEnvironmentParts = (row: EnvironmentRow): SharedParts => {
   return { keys: [], items };
 };
 
+const getWritableLength = (length: NDesc | undefined) =>
+  length?.writable === true && typeof length.value === "number" ? length.value : undefined;
+
+export const getPushedLength = (record: Value) => {
+  const isRow = record instanceof ObjectRow;
+  if ((isRow ? record.objectClass : getField(record, FIELDS.class)) !== "array") return undefined;
+  if (isRow && record.namedBucket !== undefined) {
+    return record.ext && record.namedBucket.size === 1
+      ? getWritableLength(record.namedBucket.get("length"))
+      : undefined;
+  }
+  const named = lookup(getFieldOf(record, FIELDS.props), NAMED);
+  return getField(record, FIELDS.ext) === true && isFunctionValue(named) && named.range.length === 1
+    ? getWritableLength(descriptorFromTla(named.range[0]))
+    : undefined;
+};
+
 class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
@@ -3883,6 +3900,27 @@ export class NativeHeap {
     this.sharedBindings[id] = row.bindings;
     this.isEnvironmentShared[id] = true;
     return row;
+  }
+
+  materializeWrites(): FunctionValue {
+    return this.getStateWith(
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.objs),
+        this.objectPages,
+        this.baseObjectSize,
+        Math.min(this.baseObjectSize, this.objectSize),
+        this.dirtyObjects,
+        true,
+      ),
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.envs),
+        this.environmentPages,
+        this.baseEnvironmentSize,
+        Math.min(this.baseEnvironmentSize, this.environmentSize),
+        this.dirtyEnvironments,
+        false,
+      ),
+    );
   }
 
   materialize(): FunctionValue {

@@ -1834,6 +1834,47 @@ registerHooks({
     });
   });
 
+  describe("loads files that only export * as tsc's emit of the project does", () => {
+    const writeStars = (expected: number, options: string) =>
+      writeBundlerProject({
+        "tsconfig.json": `{ "compilerOptions": { "strict": true, "rootDir": ".", "outDir": "out", ${options} } }\n`,
+        "node_modules/shapes/package.json":
+          '{ "name": "shapes", "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } } }\n',
+        "node_modules/shapes/index.d.ts": "export type Shape = string;\n",
+        "node_modules/shapes/index.js": "export {};\n",
+        "sizes.ts":
+          'import type { Size } from "./index.ts";\nexport type Kind = "small" | "large";\nexport const getSize = (): Size => 2;\n',
+        "types.ts": "export type Size = number;\n",
+        "index.ts":
+          '// The model\'s names.\nexport * from "./sizes.ts";\nexport * from "./types.ts";\nexport * from "shapes";\nexport * as sizes from "./sizes.ts";\nexport type * as kinds from "./sizes.ts";\nexport type { Shape as Outline } from "shapes";\n',
+        "main.ts": `import * as all from "./index.ts";\nconst total = all.getSize() + all.sizes.getSize() + Object.keys(all).length;\nif (total !== ${expected}) {\n    throw new Error("total " + total);\n}\n`,
+      });
+
+    describe.each([
+      [
+        "rewrites its specifiers",
+        '"module": "nodenext", "target": "esnext", "rewriteRelativeImportExtensions": true',
+      ],
+      [
+        "writes ES2015 modules",
+        '"module": "es2015", "target": "es2015", "moduleResolution": "bundler", "rewriteRelativeImportExtensions": true',
+      ],
+    ])("where the project %s", (_name, options) => {
+      it("agrees with Node running tsc's output", () => {
+        const [node, cli] = runTscOutput(writeStars(6, options));
+        expect(node).toEqual([0, ""]);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = runTscOutput(writeStars(7, options));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: total 6");
+        expect(cli).toEqual(node);
+      });
+    });
+  });
+
   describe.each([
     ["isolated declarations", { declaration: true, isolatedDeclarations: true }],
     ["Node10 resolution", { moduleResolution: "node" }],
