@@ -904,10 +904,8 @@ const generateLambda = (
     lambdaFrame.locals.set(param, local);
     return `const ${local} = ${values}[${index}];`;
   });
-  const call = generateHelper(
-    generator,
-    lambdaFrame,
-    (bodyFrame) => getReturn(generateExpression(generator, lambda.body, bodyFrame)),
+  const call = generateHelper(generator, lambdaFrame, (bodyFrame) =>
+    getReturn(generateExpression(generator, lambda.body, bodyFrame)),
   );
   return `{ kind: "Operator", name: "LAMBDA", arity: ${lambda.params.length}, call: (${values}) => { ${declarations.join(" ")} ${getReturn(call)} } }`;
 };
