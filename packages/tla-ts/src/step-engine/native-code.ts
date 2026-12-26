@@ -11,6 +11,7 @@ import {
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback, TlaStepEngineSuspensionError } from "../errors";
+import { EndlessPushWatch } from "./endless-push";
 import {
   CODE_KINDS,
   findStoredTreeByName,
@@ -32,6 +33,7 @@ import {
   getFunctionClass,
   getSequenceElements,
   hashUniqueString,
+  hasLazyPart,
   isCanonicalPage,
   isElementOf,
   stringToUnits,
@@ -10659,6 +10661,13 @@ const getPrefixFragmentMap = (prefixKey: string): Map<string, MemCachedFragment 
   return map;
 };
 
+const isPlainValue = (value: object): value is FunctionValue | SetValue =>
+  "kind" in value &&
+  (value.kind === "Function" || value.kind === "Set") &&
+  !("body" in value) &&
+  !("expression" in value) &&
+  !("scope" in value);
+
 const isSafeMemConst = (val: unknown): boolean => {
   if (val === null || (typeof val !== "object" && typeof val !== "function")) return true;
   if (typeof val === "function") return false;
@@ -10691,13 +10700,7 @@ const isSafeMemConst = (val: unknown): boolean => {
   if (typeof obj.name === "string" && Array.isArray(obj.slots)) return true;
   const kind = obj.kind;
   if (kind === "ModelValue" || kind === "Interval") return true;
-  if (kind === "Function" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
-    return true;
-  }
-  if (kind === "Set" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
-    return true;
-  }
-  return false;
+  return isPlainValue(val) && !hasLazyPart(val);
 };
 
 const encodeMemRefs = (
@@ -11879,6 +11882,23 @@ export const toResultTla = (state: Value, result: Slot): Value =>
 
 let cachedPlainLoopShape = 0;
 
+const watchPushes = (
+  natives: NativePorts,
+  loopId: number,
+  watch: EndlessPushWatch | undefined,
+  before: Value | undefined,
+  after: Value,
+  loop: Value,
+) => {
+  const [state, context] = getList(after);
+  if (before === undefined) {
+    const pushing = natives.program.context.environment.pushingLoops?.get(loopId);
+    return pushing === undefined ? undefined : new EndlessPushWatch(pushing, state);
+  }
+  watch?.checkHead({ state, context }, loop);
+  return watch;
+};
+
 export const runLoop = (
   natives: NativePorts,
   initialContext: NativeValue,
@@ -11921,6 +11941,7 @@ export const runLoop = (
   let mark = FIRST_REPEAT_MARK - 1;
   let remaining = (1 << FIRST_REPEAT_MARK) - 1;
   let before: Value | undefined;
+  let watch: EndlessPushWatch | undefined;
   if (fragment !== null && fragment.isLoop === true) {
     const fragRun = fragment.run;
     const fragRefs = fragment.refs;
@@ -11942,6 +11963,7 @@ export const runLoop = (
           [STATE, context, loop, value, mark],
         );
       }
+      watch = watchPushes(natives, loopId, watch, before, after, loop);
       before = after;
       mark++;
       remaining = 2 ** mark;
@@ -11972,6 +11994,7 @@ export const runLoop = (
           [STATE, context, loop, value, mark],
         );
       }
+      watch = watchPushes(natives, loopId, watch, before, after, loop);
       before = after;
       mark++;
       remaining = 2 ** mark;
@@ -12011,6 +12034,7 @@ export const runLoop = (
         [STATE, context, loop, value, mark],
       );
     }
+    watch = watchPushes(natives, loopId, watch, before, after, loop);
     before = after;
     mark++;
     remaining = 2 ** mark;

@@ -15,6 +15,9 @@ export const OVERRIDDEN_MODULES = [
 const loadSequenceModule = getModuleLoader("sequence-overrides");
 const loadCommunityModule = getModuleLoader("community-overrides");
 
+export const loadOverriddenModule = (name: string) =>
+  loadSequenceModule(name) ?? loadCommunityModule(name);
+
 export const createJavaError = (signature: string, message: string) =>
   `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.${signature},\nbut it produced the following error:\n${message}`;
 
@@ -29,7 +32,7 @@ export const checkOverridden = async (
   const result = await check({
     source: `---- MODULE M ----\nEXTENDS ${modules}\nIsB(e) == e = 2\nNotBool(e) == e\n${definitions}\n====`,
     config,
-    loadModule: (name) => loadSequenceModule(name) ?? loadCommunityModule(name),
+    loadModule: loadOverriddenModule,
     overriddenModules: new Set(overriddenModules),
     onPrint: (text) => prints.push(text),
     coverage,
