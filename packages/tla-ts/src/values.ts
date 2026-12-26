@@ -5458,11 +5458,24 @@ const showsComponentSort = (sets: Value[], isConverted: boolean) => {
   return false;
 };
 
+const mixesTuplesAndFunctions = (elements: Value[]) => {
+  let hasTuple = false;
+  let hasFunction = false;
+  for (let index = 0; index < elements.length; index++) {
+    const element = elements[index];
+    if (typeof element !== "object" || element.kind !== "Function") return false;
+    if (element.functionClass === "tuple") hasTuple = true;
+    else hasFunction = true;
+    if (hasTuple && hasFunction) return true;
+  }
+  return false;
+};
+
 const showsSort = (value: Value, isConverted: boolean): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Set":
-      return hasSortedPart(value.elements, isConverted);
+      return mixesTuplesAndFunctions(value.elements) || hasSortedPart(value.elements, isConverted);
     case "MixedSet":
       return true;
     case "FilteredSet":
@@ -7396,9 +7409,11 @@ export const isSettledValue = (value: Value): boolean => {
   }
 };
 
-const canMixElements = (value: Value): boolean => {
+export const canMixElements = (value: Value): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
+    case "Set":
+      return mixesTuplesAndFunctions(value.elements);
     case "MixedSet":
     case "SetOperation":
     case "Union":
@@ -8601,7 +8616,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       model && !domains ? drainObservedDomain(model.charges, value.domain) : undefined;
     const source =
       domains || drained ? value.domain : shareSubsetBase(value.domain, model?.charges);
-    const isMixed = model !== undefined && canMixElements(source);
+    const isMixed = model !== undefined && canMixElements(value.domain);
     const domain =
       drained ??
       (domains
