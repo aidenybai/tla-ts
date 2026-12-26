@@ -4024,9 +4024,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         "WeakSet",
         "WeakMap",
       ]);
-      if (test.method === "includes" ? !isArray : !isSetType(checker, type) && !isMap && !isWeak) {
-        return [];
-      }
+      const isTested = {
+        get: isMap,
+        has: isSetType(checker, type) || isMap || isWeak,
+        includes: isArray,
+      }[test.method];
+      if (!isTested) return [];
       const key = `${parameter.name} ${test.collection.getText()}`;
       if (seen.has(key)) return [];
       seen.add(key);
