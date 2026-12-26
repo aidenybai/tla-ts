@@ -81,6 +81,7 @@ export const Operation = {
   MixedSubtract: 67,
   SaveFrame: 68,
   RestoreFrame: 69,
+  LoadBoolean: 70,
 } as const;
 
 export interface RuleCall {
@@ -270,6 +271,8 @@ const LIST_ITEMS = new Map<string, RuleShape>([
 ]);
 const ARRAY_HELPERS = new Set(["append", "tail", "setAt"]);
 const RECORD_HELPERS = new Set([
+  "has",
+  "lookup",
   "bit",
   "bit2",
   "bit3",
@@ -2006,7 +2009,10 @@ class RuleCompiler {
         right.callee.kind === "member" &&
         right.callee.property === "deopt";
       if (!isDeopt) throw new UnsupportedRule("default value");
-      if (first.kind === "array" || this.getLast(Operation.LoadItem, first) !== -1) return first;
+      const isItem =
+        this.getLast(Operation.LoadItem, first) !== -1 ||
+        this.getLast(Operation.LoadBoolean, first) !== -1;
+      if (first.kind === "array" || isItem) return first;
       const load = this.getLast(Operation.Load, first);
       if (load === -1) {
         const isChecked = first.kind === "register" && !this.unchecked.has(first.register);
@@ -2171,7 +2177,8 @@ class RuleCompiler {
   storeItem(array: Value & { kind: "array" }, index: Value, value: Value) {
     const field = index.kind === "constant" ? array.shape.fields[Number(index.value)] : undefined;
     if (isUnknownShape(array.shape)) array.shape.item = this.getItemShape(value);
-    const item = this.fit(field ?? array.shape.item, value);
+    const known = field ?? array.shape.item;
+    const item = known === undefined ? value : this.fit(known, value);
     this.add(
       Operation.StoreItem,
       array.register,
@@ -2186,11 +2193,7 @@ class RuleCompiler {
     if (shape === undefined) throw new UnsupportedRule("unknown item");
     if (shape.kind === "array") {
       if (shape.isMixed === true) return value;
-      const stored = this.getItemShape(value);
-      const isKnown =
-        stored.kind === "array" &&
-        (stored.isMixed === true || isSameShape(joinShapes(shape, stored), shape));
-      if (!isKnown) throw new UnsupportedRule("stored array");
+      if (!this.isArray(value)) throw new UnsupportedRule("stored array");
       return value;
     }
     if (shape.kind === "word" && this.isMixed(value)) {
@@ -2218,7 +2221,8 @@ class RuleCompiler {
     const shape = known ?? MIXED;
     if (shape.kind !== "array") {
       const register = this.getRegister();
-      this.add(Operation.LoadItem, register, object.register, position);
+      const load = shape.kind === "boolean" ? Operation.LoadBoolean : Operation.LoadItem;
+      this.add(load, register, object.register, position);
       return this.getShaped(shape, register);
     }
     const item = this.createArray(shape);

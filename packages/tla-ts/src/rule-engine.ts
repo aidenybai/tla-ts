@@ -343,9 +343,14 @@ export const createRuleRunner = (
         }
         case 46 satisfies typeof Operation.LoadItem: {
           const item = toArray(references[first])[registers[second]];
-          if (typeof item === "number") registers[target] = toWord(item);
-          else if (typeof item === "boolean") registers[target] = item ? 1 : 0;
-          else throw DEOPT;
+          if (typeof item !== "number") throw DEOPT;
+          registers[target] = toWord(item);
+          break;
+        }
+        case 70 satisfies typeof Operation.LoadBoolean: {
+          const item = toArray(references[first])[registers[second]];
+          if (typeof item !== "boolean") throw DEOPT;
+          registers[target] = item ? 1 : 0;
           break;
         }
         case 47 satisfies typeof Operation.LoadArray: {
