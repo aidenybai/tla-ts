@@ -82,6 +82,7 @@ export const Operation = {
   SaveFrame: 68,
   RestoreFrame: 69,
   LoadBoolean: 70,
+  NextBit: 71,
 } as const;
 
 export interface RuleCall {
@@ -466,6 +467,58 @@ const isOnlyIndexed = (node: unknown, name: string): boolean => {
   return isRead || Object.values(node).every((child) => isOnlyIndexed(child, name));
 };
 
+const hasName = (node: unknown, name: string): boolean => {
+  if (typeof node !== "object" || node === null) return false;
+  if (Reflect.get(node, "kind") === "name" && Reflect.get(node, "name") === name) return true;
+  return Object.values(node).some((child) => hasName(child, name));
+};
+
+const isConstant = (node: RuleExpression | undefined, value: number) =>
+  node?.kind === "constant" && node.value === value;
+
+const getNotZero = (node: RuleExpression | undefined) =>
+  node?.kind === "binary" && node.operator === "!==" && isConstant(node.right, 0)
+    ? node.left
+    : undefined;
+
+const isStep = (node: RuleExpression, name: string, operator: string) =>
+  node.kind === "assign" &&
+  node.target.kind === "name" &&
+  node.target.name === name &&
+  node.operator === operator &&
+  isConstant(node.value, 1);
+
+const getBitLoop = (statement: RuleStatement & { kind: "for" }) => {
+  const tested = getNotZero(statement.test);
+  const step = statement.step;
+  const only = statement.body;
+  const inner = only.kind === "block" && only.body.length === 1 ? only.body[0] : only;
+  if (tested?.kind !== "name" || inner.kind !== "if" || inner.fail !== undefined) return undefined;
+  if (step?.kind !== "binary" || step.operator !== "," || step.right.kind !== "binary") {
+    return undefined;
+  }
+  const bits = tested.name;
+  const count = step.right.left;
+  if (count.kind !== "assign" || count.target.kind !== "name") return undefined;
+  const position = count.target.name;
+  const bit = getNotZero(inner.test);
+  const isTested =
+    bit?.kind === "binary" &&
+    bit.operator === "&" &&
+    bit.left.kind === "name" &&
+    bit.left.name === bits &&
+    isConstant(bit.right, 1);
+  const declarations = statement.start?.kind === "declare" ? statement.start.declarations : [];
+  const isCounted =
+    declarations.some((item) => item.name === bits) &&
+    declarations.some((item) => item.name === position && isConstant(item.value, 0));
+  const isStepped = isStep(step.left, bits, ">>>") && isStep(count, position, "+");
+  const isOwn = !hasName(inner.pass, bits) && !getAssigned(inner.pass).has(position);
+  return isTested && isCounted && isStepped && isOwn
+    ? { bits, position, body: inner.pass }
+    : undefined;
+};
+
 const hasLoopExit = (statement: RuleStatement | undefined): boolean => {
   switch (statement?.kind) {
     case "break":
@@ -486,7 +539,46 @@ class Restart extends Error {}
 
 const isJump = (operation: number) => operation <= Operation.JumpMixedAtLeast;
 
-const hasTarget = (operation: number) => isJump(operation) || operation === Operation.SaveFrame;
+const hasTarget = (operation: number) =>
+  isJump(operation) || operation === Operation.SaveFrame || operation === Operation.NextBit;
+
+const testLoopsLast = (code: number[]) => {
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    const start = code[offset + 5];
+    if (code[offset] !== Operation.Jump) continue;
+    const operation = code[start];
+    if (!isJump(operation) || operation === Operation.Jump) continue;
+    if (code[start + 5] !== offset + OP_STRIDE) continue;
+    for (let field = 1; field < 5; field++) code[offset + field] = code[start + field];
+    code[offset] = operation % 2 === 1 ? operation + 1 : operation - 1;
+    code[offset + 5] = start + OP_STRIDE;
+  }
+  return code;
+};
+
+const WORD_RESULTS = new Uint8Array(80);
+for (const operation of [
+  Operation.BitAnd,
+  Operation.BitOr,
+  Operation.BitXor,
+  Operation.Add,
+  Operation.Subtract,
+  Operation.Multiply,
+  Operation.ShiftLeft,
+  Operation.ShiftRight,
+  Operation.ShiftRightUnsigned,
+  Operation.BitNot,
+  Operation.Field,
+  Operation.FieldAt,
+  Operation.Load,
+  Operation.LoadChecked,
+  Operation.LoadItem,
+  Operation.LoadBoolean,
+  Operation.Length,
+  Operation.Call,
+]) {
+  WORD_RESULTS[operation] = 1;
+}
 
 const simplifyJumps = (source: number[]) => {
   let code = source;
@@ -532,7 +624,7 @@ const simplifyJumps = (source: number[]) => {
       positions[offset] = size;
       if (isKept[offset] === 1) size += OP_STRIDE;
     }
-    if (size === length) return code;
+    if (size === length) return testLoopsLast(code);
     const result: number[] = [];
     for (let offset = 0; offset < length; offset += OP_STRIDE) {
       if (isKept[offset] === 0) continue;
@@ -714,7 +806,7 @@ class RuleCompiler {
   declare(node: object): Variable {
     const variable = this.createVariable(node, undefined);
     if (this.dynamic.has(node)) {
-      variable.register = this.getRegister();
+      variable.register = this.getNamedRegister();
       this.reassigned.add(variable.register);
       variable.reference = this.getReference();
       if (this.boxed.has(node)) variable.shape = MIXED;
@@ -725,6 +817,12 @@ class RuleCompiler {
   getRegister() {
     this.registers.push(0);
     return this.registers.length - 1;
+  }
+
+  getNamedRegister() {
+    const register = this.getRegister();
+    this.named.add(register);
+    return register;
   }
 
   getReference() {
@@ -794,6 +892,23 @@ class RuleCompiler {
     return isLast ? last : -1;
   }
 
+  move(target: number, source: number) {
+    const last = this.code.length - OP_STRIDE;
+    const isResult =
+      this.isReachable &&
+      last >= 0 &&
+      this.placed !== last + OP_STRIDE &&
+      WORD_RESULTS[this.code[last]] === 1 &&
+      this.code[last + 1] === source &&
+      !this.named.has(source);
+    if (!isResult) {
+      this.add(Operation.Move, target, source);
+      return;
+    }
+    this.code[last + 1] = target;
+    if (this.unchecked.has(source)) this.addUnchecked(target);
+  }
+
   addUnchecked(register: number) {
     if (this.unchecked.has(register)) return;
     this.unchecked.add(register);
@@ -836,8 +951,8 @@ class RuleCompiler {
   }
 
   write(variable: Variable, value: Value) {
-    if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
     if (variable.register === -1) {
+      if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
       const isCopied = (value.kind === "register" || value.kind === "array") && value.isVariable;
       variable.value = isCopied ? this.copy(value) : value;
       variable.isStale = false;
@@ -867,7 +982,7 @@ class RuleCompiler {
       this.restartBoxed(variable.node);
     }
     variable.isBoolean = isBoolean;
-    this.add(Operation.Move, variable.register, this.getInteger(value));
+    this.move(variable.register, this.getInteger(value));
   }
 
   isArray(value: Value) {
@@ -1015,7 +1130,7 @@ class RuleCompiler {
           const scope = this.scopes[this.scopes.length - 1];
           if (declaration.lazy?.isShared === true) {
             variable.flag = this.getRegister();
-            variable.register = this.getRegister();
+            variable.register = this.getNamedRegister();
             variable.reference = this.getReference();
             this.add(Operation.Move, variable.flag, this.getWord(0));
           }
@@ -1120,10 +1235,35 @@ class RuleCompiler {
     this.place(exit);
   }
 
+  compileBitLoop(bits: Variable, position: Variable, body: RuleStatement) {
+    const exit = this.createLabel();
+    const next = this.createLabel();
+    const start = this.createLabel();
+    this.place(start);
+    this.branch(() => {
+      this.addTarget(exit, this.add(Operation.NextBit, position.register, bits.register));
+      this.loops.push({ exit, next });
+      this.compileStatement(body);
+      this.loops.pop();
+      this.place(next);
+      this.addJump(start, Operation.Jump);
+    });
+    this.place(exit);
+  }
+
   compileLoop(statement: RuleStatement & { kind: "for" }) {
     for (const name of getAssigned(statement.test, statement.step, statement.body)) {
       const variable = this.scopes.findLast((scope) => scope.has(name))?.get(name);
       if (variable !== undefined && variable.register === -1) this.restartWith(variable.node);
+    }
+    const bitLoop = getBitLoop(statement);
+    if (bitLoop !== undefined) {
+      const bits = this.find(bitLoop.bits);
+      const position = this.find(bitLoop.position);
+      if (bits.isBoolean === false && position.isBoolean === false) {
+        this.compileBitLoop(bits, position, bitLoop.body);
+        return;
+      }
     }
     const exit = this.createLabel();
     const next = this.createLabel();
@@ -1218,7 +1358,7 @@ class RuleCompiler {
     const isOther = exit.isBoolean !== undefined && exit.isBoolean !== isBoolean;
     if (isOther || exit.shape !== undefined) this.restartBoxed(exit.node);
     exit.isBoolean = isBoolean;
-    this.add(Operation.Move, exit.register, this.getInteger(result));
+    this.move(exit.register, this.getInteger(result));
     this.addJump(exit.end, Operation.Jump);
   }
 
@@ -1327,7 +1467,7 @@ class RuleCompiler {
     const frame = this.frames.push(this.registers.length, 0, this.references.length, 0) - 4;
     const parameters = nodes.map((parameter, index) => {
       const variable = this.createVariable(parameter, undefined);
-      variable.register = this.getRegister();
+      variable.register = this.getNamedRegister();
       variable.reference = this.getReference();
       this.reassigned.add(variable.register);
       const given = this.boxed.has(parameter) ? MIXED : this.getItemShape(values[index]);
@@ -1457,6 +1597,7 @@ class RuleCompiler {
   getTuple(expressions: RuleExpression[]): Value {
     const items = expressions.map((expression) => {
       const value = this.getValue(expression);
+      if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
       const isCopied = (value.kind === "register" || value.kind === "array") && value.isVariable;
       return isCopied ? this.copy(value) : value;
     });
@@ -1948,7 +2089,7 @@ class RuleCompiler {
         const isOther = isBoolean !== undefined && isBoolean !== this.isBoolean(value);
         if (isOther || shape !== undefined) this.restartBoxed(node);
         isBoolean = this.isBoolean(value);
-        this.add(Operation.Move, register, this.getInteger(value));
+        this.move(register, this.getInteger(value));
         this.addJump(end, Operation.Jump);
       });
     }
@@ -2118,7 +2259,7 @@ class RuleCompiler {
     const isOther = variable.isBoolean !== undefined && variable.isBoolean !== isBoolean;
     if (isOther || variable.shape !== undefined) this.restartBoxed(variable.node);
     variable.isBoolean = isBoolean;
-    this.add(Operation.Move, variable.register, this.getInteger(word));
+    this.move(variable.register, this.getInteger(word));
     return { kind: "register", register: variable.register, isBoolean, isVariable: true };
   }
 

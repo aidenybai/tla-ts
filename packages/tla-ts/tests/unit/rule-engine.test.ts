@@ -192,6 +192,9 @@ describe("rule engine", () => {
       "let x = 1; if (state[0].length > 2) x = state[0]; emit([[x === 1 ? 7 : x[1]], state[1]], false);",
     ];
     const labeledSources = [
+      "const r = []; for (let m = state[0][0] * 5 | -2147483648, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (q === 2) continue; if (q > 30) break; r.push(q); } emit([r, state[1]], false);",
+      "const r = []; for (let m = state[0][0] * 5, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) r.push(m + q); emit([r, state[1]], false);",
+      "let x = 0, y = 0; for (let i = 0; i < state[0].length; i++) { y = x; x = state[0][i]; y = x + (x = x * 2) + y; } emit([[x, y], state[1]], false);",
       "const m = state[1].slice(); const k = [[1, 2], [3]].concat([state[0]]); m[0] = k[0]; const n = m.slice(); n[0] = [k[1][0], 4]; emit([[m[0][0], n[0][1]], n], false);",
       "const f = (n) => { const s = n > 0 ? f(n - 1) : [[n], state[0]]; const c = s[0].concat([n]); return [c, s[1]]; }; const r = f(3); emit([r[0].concat(r[1]), state[1]], false);",
       "let f; const ff = () => ((n) => n === 0 ? 1 : n * (f ??= ff())(n - 1)); emit([[(f ??= ff())(state[0].length), (f ??= ff())(5)], state[1]], (f ??= ff())(3) === 6);",

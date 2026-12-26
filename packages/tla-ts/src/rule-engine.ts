@@ -347,6 +347,16 @@ export const createRuleRunner = (
           registers[target] = toWord(item);
           break;
         }
+        case 71 satisfies typeof Operation.NextBit: {
+          const bits = registers[first] | 0;
+          if (bits === 0) {
+            offset = code[offset + 5] | 0;
+            continue;
+          }
+          registers[target] = 31 - Math.clz32(bits & -bits);
+          registers[first] = bits & (bits - 1);
+          break;
+        }
         case 70 satisfies typeof Operation.LoadBoolean: {
           const item = toArray(references[first])[registers[second]];
           if (typeof item !== "boolean") throw DEOPT;
