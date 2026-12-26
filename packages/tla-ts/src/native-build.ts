@@ -8,7 +8,7 @@ import { fileSystem } from "./file-system";
 import { type GeneratedUnit, getUnitKey } from "./generated-code";
 
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
-const MINIMUM_BUN = [1, 5, 1];
+const MINIMUM_BUN = [1, 5, 0];
 const ENTRIES = [
   "cli",
   "parallel-worker",
@@ -105,11 +105,11 @@ export const requireNativeBuild = (bun: string): void => {
   if (isCompiledBinary()) {
     throw new TlaTypeScriptError("A native tla can't build another: use tla from the npm package");
   }
-  const needed = `needs Bun ${MINIMUM_BUN.join(".")} or its canary`;
+  const needed = `needs Bun ${MINIMUM_BUN.join(".")} or later`;
   const result = spawnSync(bun, ["--version"], { encoding: "utf8" });
   if (result.status !== 0) {
     throw new TlaTypeScriptError(
-      `The native build ${needed}, and ${bun} doesn't run: install it with bun upgrade --canary`,
+      `The native build ${needed}, and ${bun} doesn't run: install it with bun upgrade`,
     );
   }
   const version = result.stdout.trim();
