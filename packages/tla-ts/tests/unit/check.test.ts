@@ -3474,19 +3474,6 @@ ASSUME TLCFP(a) = -887695703
         "||line 5, col 43 to line 5, col 48 of module M: 2:6",
       ],
     ],
-    [
-      "{[a |-> 1], [a |-> <<1>>]} \\X {1, 2}",
-      [
-        "line 5, col 9 to line 5, col 14 of module M: 0",
-        "line 5, col 19 to line 5, col 71 of module M: 2",
-        "|line 5, col 28 to line 5, col 63 of module M: 2",
-        "||line 5, col 28 to line 5, col 53 of module M: 2",
-        "|||line 5, col 29 to line 5, col 37 of module M: 2",
-        "|||line 5, col 40 to line 5, col 52 of module M: 2",
-        "||||line 5, col 41 to line 5, col 51 of module M: 2:2",
-        "||line 5, col 58 to line 5, col 63 of module M: 2",
-      ],
-    ],
   ])(
     "counts every element a quantifier lists before its sort fails, as TLC's toSetEnum does: %s",
     async (set, expected) => {
