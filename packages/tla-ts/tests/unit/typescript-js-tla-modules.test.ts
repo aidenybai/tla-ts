@@ -3332,6 +3332,8 @@ try { Buffer.from(items); } catch {}
       "Buffer pool for a Buffer that is made while another one is filled",
     ],
     ['Buffer.poolSize = -1; Buffer.from("a");', "Buffer pool with this Buffer.poolSize"],
+    ['Buffer.poolSize = "64"; Buffer.from("a");', "Buffer pool with this Buffer.poolSize"],
+    ['Buffer.poolSize = 2 ** 31; Buffer.from("a");', "Buffer pool with this Buffer.poolSize"],
     [
       'Object.defineProperty(Buffer, "poolSize", { get: () => 64 }); Buffer.from("a");',
       "Buffer pool with this Buffer.poolSize",
