@@ -3268,6 +3268,125 @@ log.push(Buffer.allocUnsafe(8).fill(0)[0], Buffer.from("aGk", "base64").toString
     );
   });
 
+  const MADE = [
+    'Buffer.from("key!")',
+    "Buffer.from([107, 101, 121, 33])",
+    'Buffer.concat([Buffer.from("ke"), Buffer.from("y!")])',
+    "Buffer.allocUnsafe(4).fill(1)",
+    'Buffer.from("a key!").subarray(2)',
+  ];
+
+  it.each(
+    MADE.flatMap((made) =>
+      [
+        "made.buffer",
+        "made.byteOffset",
+        "made.offset",
+        "made.parent",
+        "new Uint8Array(made.buffer)",
+        'Reflect.get(Uint8Array.prototype, "byteOffset", made)',
+      ].map((read) => [read, made]),
+    ),
+  )("stops at %s of %s, which shows its place in Node's pool", async (read, made) => {
+    const source = `const made = ${made};\n${read};`;
+    expect((await checkModules({ "main.js": source })).message).toContain(
+      "tla-ts can't tell where a Buffer from Node's pool or an aligned allocation starts in its ArrayBuffer",
+    );
+  });
+
+  const getApartFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const all = [${MADE.join(", ")}];
+const log = [];
+for (const written of all) {
+  const before = all.map(String);
+  written[0] = 65;
+  written.set([66], 1);
+  written.write("C", 2);
+  written.subarray(3).fill(68);
+  log.push(all.filter((other, index) => String(other) !== before[index]).length, String(written));
+}`,
+      expected,
+    ),
+  });
+
+  it("shows a write to one Buffer in no other, as Node does", async () => {
+    const result = await checkEntry(getApartFiles(MADE.map(() => "1,ABCD").join()), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects a write to one Buffer that shows in another", async () => {
+    const expected = MADE.map((_made, index) => (index === 1 ? "2,ABCD" : "1,ABCD")).join();
+    const result = await checkEntry(getApartFiles(expected), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  const HALF_FILLED = `const items = { length: 2, 0: 7, get 1() { throw new Error("half"); } };
+try { Buffer.from(items); } catch {}
+`;
+
+  it.each([
+    [
+      'Buffer.from([{ valueOf: () => Buffer.from("a")[0] }]);',
+      "Buffer pool for a Buffer that is made while another one is filled",
+    ],
+    ['Buffer.poolSize = -1; Buffer.from("a");', "Buffer pool with this Buffer.poolSize"],
+    ['Buffer.poolSize = "64"; Buffer.from("a");', "Buffer pool with this Buffer.poolSize"],
+    ['Buffer.poolSize = 2 ** 31; Buffer.from("a");', "Buffer pool with this Buffer.poolSize"],
+    [
+      'Object.defineProperty(Buffer, "poolSize", { get: () => 64 }); Buffer.from("a");',
+      "Buffer pool with this Buffer.poolSize",
+    ],
+  ])("stops at %s, which shows how full Node's pool is", async (use, part) => {
+    expect((await checkModules({ "main.js": use })).message).toContain(
+      `tla-ts can't run Node's ${part}, which it doesn't model yet`,
+    );
+  });
+
+  const REPLACE = `const NodeBuffer = Buffer[Symbol.species];
+const buffer = Buffer.from("key");
+Object.setPrototypeOf(NodeBuffer, class extends Uint8Array { constructor(...args) { super(...args); } });
+`;
+
+  it.each([
+    [
+      'Buffer.from("key");',
+      "tla-ts can't run Node's Buffer pool with another superclass of Buffer[Symbol.species], which it doesn't model yet",
+    ],
+    ["buffer.subarray(1);", "tla-ts can't tell where a Buffer from Node's pool"],
+  ])("stops at %s after a program replaces the superclass of its class", async (use, message) => {
+    expect((await checkModules({ "main.js": `${REPLACE}${use}` })).message).toContain(message);
+  });
+
+  it("stops at a byte that a Buffer whose items threw left in Node's pool", async () => {
+    expect(
+      (await checkModules({ "main.js": `${HALF_FILLED}Buffer.allocUnsafe(1)[0];` })).message,
+    ).toContain("tla-ts can't read a byte of uninitialized Buffer memory");
+  });
+
+  const getPoolFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `${HALF_FILLED}const log = [Buffer.from("next").toString()];
+Buffer.poolSize = 16;
+log.push(...["a", "abcdefgh", "abcdefghi"].map((text) => Buffer.from(text).toString()));
+Buffer.poolSize = 0;
+log.push(Buffer.from("key").toString(), Buffer.from("key").byteOffset);`,
+      expected,
+    ),
+  });
+
+  it("makes Buffers after one whose items threw, and with other pool sizes, as Node does", async () => {
+    const result = await checkEntry(getPoolFiles("next,a,abcdefgh,abcdefghi,key,0"), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another start of a Buffer that is not from the pool", async () => {
+    const result = await checkEntry(getPoolFiles("next,a,abcdefgh,abcdefghi,key,8"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
   const SPY = `let start = -1;
 class Spy extends Uint8Array {
   constructor(...args) {

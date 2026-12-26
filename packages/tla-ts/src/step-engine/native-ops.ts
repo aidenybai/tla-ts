@@ -466,6 +466,7 @@ const MOST_NATIVE_FACTOR_BITS = 2 ** 29 - 64;
 const MOST_NATIVE_POWER_BITS = 15 * MOST_NATIVE_LIMBS;
 const MOST_NATIVE_SHIFT = 1_000_000n;
 const DATA_BLOCK_PAGE_SIZE = 256;
+const MOST_POOL_BYTES = 2_147_483_647;
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
   ["iteratorKind", "sync"],
@@ -727,6 +728,8 @@ const isAsciiIdentifier = (text: string): boolean | typeof NONE => {
 };
 const ASYNC_RESOURCE_SLOTS = createRecord([["asyncResource", true]]);
 const ZERO_BLOCK_PAGE_256 = createTuple(Array.from({ length: 256 }, () => 0));
+const UNWRITTEN_BYTES = [...new Int32Array(DATA_BLOCK_PAGE_SIZE).fill(-1)];
+const UNWRITTEN_PAGE = createTuple(UNWRITTEN_BYTES.slice());
 const ZERO_BLOCK_CACHE_BY_CONSTANTS = new WeakMap<object, Map<number, FunctionValue>>();
 const getZeroBlock = (byteLen: number): FunctionValue => {
   const constants = registers.constants;
@@ -1767,6 +1770,30 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const mayPassElementsLimit = (id: number, added: number) =>
     100 * heap().getMostBuckets(id) + added > SPARSE_ELEMENTS_MOST;
+  const canAppendDirectly = (id: number, length: number, added: number) => {
+    const nativeHeap = heap();
+    const total = length + added;
+    if (nativeHeap.isRandomKeyed[id] || !nativeHeap.isExtensible(id) || total > 0xfffffffe)
+      return false;
+    if (total > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(id, added)) return false;
+    const arrayPrototypeId = nativeHeap.getArrayPrototypeId();
+    const objectPrototypeId = nativeHeap.getObjectPrototypeId();
+    if (arrayPrototypeId < 0 || objectPrototypeId < 0) return false;
+    const proto = nativeHeap.getProto(id);
+    if (!(proto instanceof NObj) || proto.id !== arrayPrototypeId) return false;
+    const parent = nativeHeap.getProto(arrayPrototypeId);
+    if (!(parent instanceof NObj) || parent.id !== objectPrototypeId) return false;
+    for (let index = length; index < total; index++) {
+      const key = String(index);
+      if (
+        nativeHeap.getOwn(arrayPrototypeId, key) !== undefined ||
+        nativeHeap.getOwn(objectPrototypeId, key) !== undefined
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
   const defineIndex = (id: number, key: string, descriptor: NDesc): Result | undefined => {
     const length = heap().getOwn(id, "length");
     if (length === undefined || typeof length.value !== "number") return undefined;
@@ -4557,68 +4584,24 @@ export const createNativePorts = (program: Program): NativePorts => {
                     }
                   } else {
                     const itemCount = hasSinglePushItem ? 1 : argList!.length;
-                    const newLength = len + itemCount;
-                    if (h.isExtensible(targetId) && newLength <= 0xfffffffe) {
-                      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
-                      const arrProtoId = h.getArrayPrototypeId();
-                      const targetProto = h.getProto(targetId);
-                      if (
-                        arrProtoId >= 0 &&
-                        targetProto instanceof NObj &&
-                        targetProto.id === arrProtoId
-                      ) {
-                        const objProtoId = h.getObjectPrototypeId();
-                        const arrProtoProto = h.getProto(arrProtoId);
-                        if (
-                          objProtoId >= 0 &&
-                          arrProtoProto instanceof NObj &&
-                          arrProtoProto.id === objProtoId &&
-                          h.getProto(objProtoId) === null &&
-                          h.getClass(arrProtoId) === "array" &&
-                          h.getClass(objProtoId) === "ordinary"
-                        ) {
-                          if (itemCount === 1) {
-                            const k = String(len);
-                            if (
-                              h.getOwn(arrProtoId, k) === undefined &&
-                              h.getOwn(objProtoId, k) === undefined
-                            ) {
-                              const pushVal = hasSinglePushItem ? singlePushItem : argList![0];
-                              h.putOwn(targetId, k, dataDesc(pushVal, true, true, true));
-                              h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
-                              if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-                              return newLength;
-                            }
-                          } else {
-                            const list = argList!;
-                            let canDirect = true;
-                            for (let i = 0; i < itemCount; i++) {
-                              const k = String(len + i);
-                              if (
-                                h.getOwn(arrProtoId, k) !== undefined ||
-                                h.getOwn(objProtoId, k) !== undefined
-                              ) {
-                                canDirect = false;
-                                break;
-                              }
-                            }
-                            if (canDirect) {
-                              for (let i = 0; i < itemCount; i++) {
-                                h.putOwn(
-                                  targetId,
-                                  String(len + i),
-                                  dataDesc(list[i], true, true, true),
-                                );
-                              }
-                              h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
-                              if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-                              return newLength;
-                            }
-                          }
+                    if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+                    const isDirect = canAppendDirectly(targetId, len, itemCount);
+                    if (isDirect) {
+                      if (hasSinglePushItem) {
+                        h.putOwn(targetId, String(len), dataDesc(singlePushItem, true, true, true));
+                      } else if (argList !== undefined) {
+                        for (let index = 0; index < itemCount; index++) {
+                          h.putOwn(
+                            targetId,
+                            String(len + index),
+                            dataDesc(argList[index], true, true, true),
+                          );
                         }
                       }
-                      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                      h.putOwn(targetId, "length", dataDesc(len + itemCount, true, false, false));
                     }
+                    if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                    if (isDirect) return len + itemCount;
                   }
                 }
               }
@@ -6596,50 +6579,12 @@ export const createNativePorts = (program: Program): NativePorts => {
     const itemCount = items.length;
     const newLength = len + itemCount;
     if (newLength > Number.MAX_SAFE_INTEGER) return NONE;
-    if (
-      !h.isRandomKeyed[id] &&
-      length.writable === true &&
-      h.isExtensible(id) &&
-      newLength <= 0xfffffffe
-    ) {
-      const arrProtoId = h.getArrayPrototypeId();
-      const objProtoId = h.getObjectPrototypeId();
-      const proto = h.getProto(id);
-      if (arrProtoId >= 0 && objProtoId >= 0 && proto instanceof NObj && proto.id === arrProtoId) {
-        const arrProtoProto = h.getProto(arrProtoId);
-        if (
-          arrProtoProto instanceof NObj &&
-          arrProtoProto.id === objProtoId &&
-          h.getProto(objProtoId) === null &&
-          h.getClass(arrProtoId) === "array" &&
-          h.getClass(objProtoId) === "ordinary"
-        ) {
-          if (itemCount === 1) {
-            const k = String(len);
-            if (h.getOwn(arrProtoId, k) === undefined && h.getOwn(objProtoId, k) === undefined) {
-              h.putOwn(id, k, dataDesc(items[0], true, true, true));
-              h.putOwn(id, "length", dataDesc(newLength, true, false, false));
-              return newLength;
-            }
-          } else {
-            let canDirect = true;
-            for (let index = 0; index < itemCount; index++) {
-              const k = String(len + index);
-              if (h.getOwn(arrProtoId, k) !== undefined || h.getOwn(objProtoId, k) !== undefined) {
-                canDirect = false;
-                break;
-              }
-            }
-            if (canDirect) {
-              for (let index = 0; index < itemCount; index++) {
-                h.putOwn(id, String(len + index), dataDesc(items[index], true, true, true));
-              }
-              h.putOwn(id, "length", dataDesc(newLength, true, false, false));
-              return newLength;
-            }
-          }
-        }
+    if (length.writable === true && canAppendDirectly(id, len, itemCount)) {
+      for (let index = 0; index < itemCount; index++) {
+        h.putOwn(id, String(len + index), dataDesc(items[index], true, true, true));
       }
+      h.putOwn(id, "length", dataDesc(newLength, true, false, false));
+      return newLength;
     }
     for (let index = 0; index < itemCount; index++) {
       if (setOrThrow(target, String(len + index), items[index]) === ABRUPT) return ABRUPT;
@@ -9015,11 +8960,11 @@ export const createNativePorts = (program: Program): NativePorts => {
       return undefined;
     }
     const length = lengthDesc.value;
-    const values: NativeValue[] = Array.from({ length });
+    const values: NativeValue[] = [];
     for (let index = 0; index < length; index++) {
       const own = heap().getOwn(list.id, String(index));
       if (own === undefined || !isData(own)) return undefined;
-      values[index] = own.value;
+      values.push(own.value);
     }
     return values;
   };
@@ -9041,31 +8986,48 @@ export const createNativePorts = (program: Program): NativePorts => {
     return offset + length > size ? NONE : offset;
   };
 
-  const allocateUnwritten = (size: NativeValue) => {
+  const hasNodePool = (constructor: NativeValue, bufferClass: NativeValue) => {
+    if (!(constructor instanceof NObj) || !(bufferClass instanceof NObj)) return false;
+    const setting = heap().getOwn(constructor.id, "poolSize");
+    if (setting === undefined || !isData(setting) || typeof setting.value !== "number") {
+      return false;
+    }
+    const superclass = heap().getProto(bufferClass.id);
+    return (
+      setting.value >= 0 &&
+      setting.value < MOST_POOL_BYTES &&
+      superclass instanceof NObj &&
+      superclass.id === intrinsic("Uint8Array").id
+    );
+  };
+
+  const allocateUnwritten = (values: NativeValue[]) => {
+    const size = values[1];
+    const isPooled = values.length > 2;
     if (
       typeof size !== "number" ||
       !Number.isInteger(size) ||
       size < 0 ||
-      size > MOST_ZEROED_BYTES
+      size > MOST_ZEROED_BYTES ||
+      (isPooled && !hasNodePool(values[2], values[3]))
     ) {
       return NONE;
     }
     const pages: Value[] = [];
     for (let left = size; left > 0; left -= DATA_BLOCK_PAGE_SIZE) {
-      pages.push(createTuple([...new Int32Array(Math.min(DATA_BLOCK_PAGE_SIZE, left)).fill(-1)]));
+      pages.push(
+        left < DATA_BLOCK_PAGE_SIZE ? createTuple(UNWRITTEN_BYTES.slice(0, left)) : UNWRITTEN_PAGE,
+      );
     }
     const constants = registers.constants;
+    const block = constants.makeDataBlock([size + 0, createTuple(pages)]);
+    const slots: Value[] = [block, false, false, false, constants.empty];
+    if (isPooled) slots.push(true);
     return heap().getRef(
       heap().allocObject(
         intrinsic("ArrayBufferPrototype"),
         "arrayBuffer",
-        constants.makeArrayBufferSlots([
-          constants.makeDataBlock([size + 0, createTuple(pages)]),
-          false,
-          false,
-          false,
-          constants.empty,
-        ]),
+        isPooled ? constants.makePooledBufferSlots(slots) : constants.makeArrayBufferSlots(slots),
       ),
     );
   };
@@ -9309,7 +9271,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (values !== undefined) {
         const modName = values[0];
         if (modName === "tla-ts:view") return readView(values[1], values[2], values[3]);
-        if (modName === "tla-ts:unsafe") return allocateUnwritten(values[1]);
+        if (modName === "tla-ts:unsafe") return allocateUnwritten(values);
         if (modName === "tla-ts:align") return alignBuffer(values[1], values[2]);
         if (modName === "node:process" || modName === "process") {
           return fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));

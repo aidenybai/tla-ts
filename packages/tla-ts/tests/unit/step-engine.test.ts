@@ -708,6 +708,46 @@ describe("stops where V8 may throw RangeError for an array longer than 2^27", ()
   });
 });
 
+describe("pushes past what an array inherits", () => {
+  const getSource = (expected: string) => `
+    let log = "";
+    const plain = [0];
+    log += plain.push(1) + "," + plain.push(2, 3) + "," + plain.push() + ":" + plain.join();
+    Object.defineProperty(Object.prototype, "1", {
+      configurable: true,
+      set(value) { log += ";object " + value; },
+    });
+    const one = [0];
+    const two = [0];
+    const lengths = one.push("a") + "," + two.push("b", "c");
+    log += ";" + lengths + Object.hasOwn(one, "1") + Object.hasOwn(two, "1") + two[2];
+    delete Object.prototype[1];
+    Object.defineProperty(Array.prototype, "1", { configurable: true, value: 0, writable: false });
+    for (const target of [[0], Object.freeze([]), Object.defineProperty([], "length", { writable: false })]) {
+      try { target.push("d"); } catch (error) { log += ";" + error.name + target.length; }
+    }
+    delete Array.prototype[1];
+    if (log !== "${expected}") throw new Error(log);
+  `;
+  const expected =
+    "2,4,4:0,1,2,3;object a;object b;2,3falsefalsec;TypeError1;TypeError0;TypeError0";
+
+  it("calls an inherited setter and stops at a read-only index", async () => {
+    const source = getSource(expected);
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("rejects a log that skips the inherited setter", async () => {
+    const source = getSource(expected.replace(";object a", ""));
+    expect(() => runInNewContext(source)).toThrow(expected);
+    expect((await checkTest262Script(source, "differential")).status).toBe("error");
+  });
+});
+
 describe("runs a script's typed array operations on the native heap", () => {
   const checkScript = async (source: string) => {
     expect(() => runInNewContext(source)).not.toThrow();
@@ -1189,11 +1229,36 @@ describe("runs the hooks of Node's Buffer module natively", () => {
     expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
     expect(getCounts(native)).toEqual(["success", 3, 7, undefined]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
-    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([["ModuleBuiltin@ESRuntime", 1]]);
+    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([]);
   });
 
   it("rejects a wrong invariant", async () => {
     const native = await checkModel(getSource(7), "differential");
+    expect(native.status).toBe("invariant-violation");
+  });
+
+  const getPooledSource = (length: number) => `
+    let read = "";
+    export const make = (size: 3 | 300) => {
+      const bytes = Buffer.allocUnsafe(size);
+      bytes.fill(98);
+      const codes = Buffer.from([107, 101]);
+      codes[0] = 75;
+      read = bytes.toString() + Buffer.from("key").toString() + codes.toString() + Buffer.allocUnsafe(8, 32).fill(99).toString();
+    };
+    export const isRead = () => read === "" || read === "bbbkeyKecccccccc" || read.length === ${length};
+  `;
+
+  it("makes the memory of a small Buffer natively", async () => {
+    const native = await checkModel(getPooledSource(313), "differential");
+    expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(["success", 3, 7, undefined]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getPooledSource(313), "off")));
+    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([]);
+  });
+
+  it("rejects a wrong length of what small Buffers hold", async () => {
+    const native = await checkModel(getPooledSource(312), "differential");
     expect(native.status).toBe("invariant-violation");
   });
 });
