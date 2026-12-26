@@ -3838,6 +3838,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           written: getWrittenText(node),
         };
   };
+  const getUnionMembers = (type: ts.Type) => (type.isUnion() ? type.types : [type]);
+  const getSettledType = (type: ts.Type) => checker.getAwaitedType(type) ?? type;
+  const isThenable = (type: ts.Type) => getSettledType(type) !== type;
+  const isCheckedThenable = (type: ts.Type) =>
+    isThenable(type) && getTypeTerm(getSettledType(type), []).text !== ANY_TERM;
+  const isPromiseType = (type: ts.Type): boolean =>
+    type.getSymbol()?.name === "Promise" ||
+    ((isTypeReference(type) ? type.target : type).getBaseTypes() ?? []).some(isPromiseType);
+  const getUnionTerm = (types: readonly ts.Type[]) => {
+    const terms = types.map((type) => getTypeTerm(type, []).text);
+    if (terms.includes(ANY_TERM)) return ANY_TERM;
+    return terms.length === 1
+      ? terms[0]
+      : getTypeTermReference(`[kind |-> "union", types |-> <<${terms.join(", ")}>>]`);
+  };
   const typeChecks =
     options.isTypeChecked === true && hasNullChecks
       ? collectTypeChecks({
@@ -3851,23 +3866,35 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               ? getWrittenType(checker.getTypeArguments(type)[0], node, false)
               : undefined;
           },
-          getReturned: (node) => {
+          getReturn: (node) => {
             const written = node.type ?? ts.getJSDocReturnType(node);
             const signature = checker.getSignatureFromDeclaration(node);
-            if (written === undefined || signature === undefined) return undefined;
+            if (written === undefined || signature === undefined) {
+              return { returned: undefined, settled: undefined };
+            }
             const type = checker.getReturnTypeOfSignature(signature);
-            return getWrittenType(
-              isAwaited(node) ? (checker.getAwaitedType(type) ?? type) : type,
-              written,
-              false,
-            );
+            const members = getUnionMembers(type);
+            const term = getUnionTerm(members.filter(isThenable).map(getSettledType));
+            return {
+              returned: isAwaited(node) ? undefined : getWrittenType(type, written, false),
+              settled:
+                term === ANY_TERM || !members.some(isThenable)
+                  ? undefined
+                  : {
+                      term,
+                      written: getWrittenText(written),
+                      unpromised: getUnionTerm(members.filter((member) => !isThenable(member))),
+                    },
+            };
           },
           isUnsettled: (node) => {
             const written = node.type ?? ts.getJSDocReturnType(node);
-            if (written === undefined || isAwaited(node)) return false;
-            const type = checker.getTypeFromTypeNode(written);
-            const settled = checker.getAwaitedType(type) ?? type;
-            return settled !== type && getTypeTerm(settled, []).text !== ANY_TERM;
+            if (written === undefined) return false;
+            return getUnionMembers(checker.getTypeFromTypeNode(written)).some(
+              (member) =>
+                (isCheckedThenable(member) && !isPromiseType(member)) ||
+                getTypeTerm(getSettledType(member), []).types.some(isCheckedThenable),
+            );
           },
         })
       : undefined;
@@ -4366,7 +4393,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   }
   if (typeChecks !== undefined && typeChecks.unsettled.length > 0) {
     notes.push(
-      `tla-ts checks no value that a promise settles to where a function that isn't async returns the promise: ${typeChecks.unsettled.join(", ")}`,
+      `tla-ts checks no value that a promise settles to where a function returns the promise inside another value, or returns a thenable that may not be a Promise: ${typeChecks.unsettled.join(", ")}`,
     );
   }
   for (const brand of brands) {
@@ -5295,6 +5322,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
                 checked.returned === undefined
                   ? undefined
                   : { ...checked.returned, term: getNamedTypeTerm(checked.returned.term) },
+              settled:
+                checked.settled === undefined
+                  ? undefined
+                  : {
+                      ...checked.settled,
+                      term: getNamedTypeTerm(checked.settled.term),
+                      unpromised: getNamedTypeTerm(checked.settled.unpromised),
+                    },
             })),
             casts: typeChecks.casts.map((cast) => ({
               ...cast,

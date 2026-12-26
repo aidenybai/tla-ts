@@ -184,7 +184,16 @@ const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value =
   const isHeld = isReturnHeld(engine, result, args[3]);
   if (!isHeld) addCount(counts.entries, "ReturnedOf");
   return createRecord([
-    ["changed", !isKept],
+    [
+      "changed",
+      !isKept &&
+        callTla(
+          engine.program,
+          engine.program.context.environment.substitutions.get("IsChanged@ProgramCode") ??
+            "IsChanged@ProgramCode",
+          [args[0], toResultTla(heap.materialize(), result)],
+        ),
+    ],
     [
       "returned",
       isHeld

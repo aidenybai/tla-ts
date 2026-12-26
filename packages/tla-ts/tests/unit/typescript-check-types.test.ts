@@ -126,6 +126,70 @@ const CASES = [
     text: 'load returned a promise that later settled to "1", outside its return type Promise<number>',
     at: "model.ts:3",
   },
+  {
+    name: "what a promise that a function returns holds",
+    getSource: (value: string) =>
+      `const load = (text: string): Promise<number> => {\n  return Promise.resolve(JSON.parse(text));\n};\nexport const read = async () => Number(await load('${value}'));\n`,
+    expression: "await model.read()",
+    honest: "1",
+    lie: '"1"',
+    node: "1",
+    text: 'load returns "1", outside its return type Promise<number>',
+    at: "model.ts:2",
+  },
+  {
+    name: "what a promise that a function returns settles to later",
+    getSource: (value: string) =>
+      `const load = (text: string): Promise<number> => {\n  return new Promise<any>((resolve) => queueMicrotask(() => resolve(JSON.parse(text))));\n};\nexport const read = async () => Number(await load('${value}'));\n`,
+    expression: "await model.read()",
+    honest: "1",
+    lie: '"1"',
+    node: "1",
+    text: 'load returned a promise that later settled to "1", outside its return type Promise<number>',
+    at: "model.ts:1",
+  },
+  {
+    name: "what a promise in a union return type holds",
+    getSource: (value: string) =>
+      `const load = (text: string): Promise<number> | string =>\n  text === "" ? text : Promise.resolve(JSON.parse(text));\nexport const read = async () => Number(await load('${value}')) + Number(load(""));\n`,
+    expression: "await model.read()",
+    honest: "1",
+    lie: '"1"',
+    node: "1",
+    text: 'load returns "1", outside its return type Promise<number> | string',
+    at: "model.ts:2",
+  },
+];
+
+const PASSES = [
+  {
+    name: "a promise that never settles",
+    source:
+      "const wait = (): Promise<number> => new Promise<any>(() => {});\nexport const read = () => {\n  void wait();\n  return 1;\n};\n",
+    expression: "model.read()",
+    node: "1",
+  },
+  {
+    name: "a promise that is rejected",
+    source:
+      'const load = (): Promise<number> => Promise.reject("1");\nconst wait = (): Promise<number> => new Promise((_resolve, reject) => queueMicrotask(() => reject("2")));\nexport const read = async () => (await load().catch(String)) + (await wait().catch(String));\n',
+    expression: "await model.read()",
+    node: '"12"',
+  },
+  {
+    name: "a thenable that isn't a Promise",
+    source:
+      'const load = (): PromiseLike<number> => ({ then: (resolve: any) => resolve("1") }) as any;\nexport const read = async () => Number(await load());\n',
+    expression: "await model.read()",
+    node: "1",
+  },
+  {
+    name: "a promise whose return type also has a type that holds every object",
+    source:
+      'const load = (): Promise<number> | object => Promise.resolve("1");\nexport const read = async () => Number(await load());\n',
+    expression: "await model.read()",
+    node: "1",
+  },
 ];
 
 const STOPS = [
@@ -220,14 +284,19 @@ describe("-checkTypes", () => {
     });
   });
 
-  it.each([
-    ["right", "wrong"],
-    ["wrong", "right"],
-  ])(
-    "checks the %s and the %s type of two functions that return one pending promise",
-    (first, second) => {
+  it.each(
+    [
+      ["right", "wrong"],
+      ["wrong", "right"],
+    ].flatMap(([first, second]) => [
+      ["async ", first, second],
+      ["", first, second],
+    ]),
+  )(
+    "checks two %sfunctions that return one pending promise, the %s one and then the %s one",
+    (keyword, first, second) => {
       const directory = writeModel(
-        `const shared = (): Promise<any> =>\n  new Promise((resolve) => queueMicrotask(() => resolve("1")));\nconst right = async (value: Promise<any>): Promise<string> => value;\nconst wrong = async (value: Promise<any>): Promise<number> => value;\nexport const read = async () => {\n  const value = shared();\n  const results = [${first}(value), ${second}(value)];\n  return (await Promise.all(results)).length;\n};\n`,
+        `const shared = (): Promise<any> =>\n  new Promise((resolve) => queueMicrotask(() => resolve("1")));\nconst right = ${keyword}(value: Promise<any>): Promise<string> => value;\nconst wrong = ${keyword}(value: Promise<any>): Promise<number> => value;\nexport const read = async () => {\n  const value = shared();\n  const results = [${first}(value), ${second}(value)];\n  return (await Promise.all(results)).length;\n};\n`,
       );
       expect(runNode(directory, "await model.read()")).toBe("2");
       expect(runCli(directory, ["model.ts"]).status).toBe(0);
@@ -249,6 +318,83 @@ describe("-checkTypes", () => {
       expect(result.status).toBe(entry.status);
     }
     expect(getCounts(checked.stdout)).toBe(getCounts(plain.stdout));
+  });
+
+  it.each(PASSES)("passes $name", (entry) => {
+    const directory = writeModel(entry.source);
+    expect(runNode(directory, entry.expression)).toBe(entry.node);
+    const plain = runCli(directory, ["model.ts"]);
+    const checked = checkTypes(directory);
+    expect([plain.status, checked.status]).toEqual([0, 0]);
+    expect(getCounts(checked.stdout)).toBe(getCounts(plain.stdout));
+  });
+
+  describe("a promise that several steps return", () => {
+    const getSource = (steps: string) =>
+      `const idle = (_value: any) => {};\nlet release = idle;\nlet stored: Promise<any> = new Promise((resolve) => {\n  release = resolve;\n});\nlet calls = 0;\nconst first = (): Promise<number> => stored;\nconst second = (): Promise<number> => stored;\n${steps}`;
+    const calls =
+      "export const callFirst = () => {\n  if (calls === 2) return;\n  void first();\n  calls++;\n};\nexport const callSecond = () => {\n  if (calls === 2) return;\n  void second();\n  calls++;\n};\n";
+    const getFinish = (value: string) =>
+      `export const finish = () => {\n  release(${value});\n  release = idle;\n};\nexport const isFew = () => calls <= 2;\n`;
+
+    it("fails where a later step settles it to a value outside the type", () => {
+      const directory = writeModel(getSource(calls + getFinish('"1"')));
+      expect(runNode(directory, "[model.callFirst(), model.finish(), model.isFew()][2]")).toBe(
+        "true",
+      );
+      expect(runCli(directory, ["model.ts"]).status).toBe(0);
+      const result = checkTypes(directory);
+      expect(result.stdout).toContain(
+        'first returned a promise that later settled to \\"1\\", outside its return type Promise<number>',
+      );
+      expect(result.stdout).toContain('at |-> "model.ts:7"');
+      expect(result.status).toBe(14);
+    });
+
+    it("differs by the functions that returned it, whatever their order, until it settles", () => {
+      const directory = writeModel(getSource(calls + getFinish("1")));
+      const plain = runCli(directory, ["model.ts"]);
+      const checked = checkTypes(directory);
+      expect([plain.status, checked.status]).toEqual([0, 0]);
+      expect(getCounts(plain.stdout)).toContain(", 6 distinct states found");
+      expect(getCounts(checked.stdout)).toContain(", 9 distinct states found");
+    });
+  });
+
+  it.each([
+    ["an invariant", "isFew = (): boolean => {\n  void first();\n  return calls < 3;"],
+    [
+      "a function with a parameter",
+      'getSize = (text: "a" | "b"): number => {\n  void first();\n  return text.length;',
+    ],
+  ])("lets %s that changes nothing call the functions", (_name, check) => {
+    const directory = writeModel(
+      `const stored: Promise<any> = new Promise(() => {});\nlet calls = 0;\nconst first = (): Promise<number> => stored;\nexport const add = () => {\n  calls = (calls + 1) % 3;\n};\nexport const ${check}\n};\n`,
+    );
+    const plain = runCli(directory, ["model.ts"]);
+    const checked = checkTypes(directory);
+    expect([plain.status, checked.status]).toEqual([0, 0]);
+    expect(getCounts(plain.stdout)).toContain(", 3 distinct states found");
+    expect(getCounts(checked.stdout)).toBe(getCounts(plain.stdout));
+  });
+
+  it("fails where only a class's check returned a promise that a later step settles", () => {
+    const directory = writeModel(
+      'export class Store {\n  private release = (_value: any) => {};\n  private stored: Promise<any> = new Promise<any>((resolve) => {\n    this.release = resolve;\n  });\n  private isDone = false;\n  private load(): Promise<number> {\n    return this.stored;\n  }\n  finish() {\n    if (this.isDone) return;\n    this.isDone = true;\n    this.release("1");\n    this.stored = Promise.resolve(1);\n  }\n  isFine(): boolean {\n    void this.load();\n    return true;\n  }\n}\n',
+    );
+    expect(
+      runNode(
+        directory,
+        "((store) => [store.isFine(), store.finish(), store.isFine()][2])(new model.Store())",
+      ),
+    ).toBe("true");
+    expect(runCli(directory, ["model.ts"]).status).toBe(0);
+    const result = checkTypes(directory);
+    expect(result.stdout).toContain(
+      'Store.load returned a promise that later settled to \\"1\\", outside its return type Promise<number>',
+    );
+    expect(result.stdout).toContain("State 2: <Store_isFine");
+    expect(result.status).toBe(14);
   });
 
   it.each([
@@ -285,17 +431,18 @@ describe("-checkTypes", () => {
     });
   });
 
-  it("names each function that isn't async and returns a promise, whose settled value it doesn't check", () => {
+  it("names each function whose promise it doesn't check", () => {
     const directory = writeModel(
-      'const load = (): Promise<number> => Promise.resolve<any>("1");\nfunction wait(): Promise<string> | string {\n  return "a";\n}\nconst parse = async (): Promise<number> => 1;\nconst fetchAny = (): Promise<any> => Promise.resolve(1);\nconst pass = <T>(value: T): T => value;\nexport const read = async () =>\n  [await load(), await wait(), await parse(), await fetchAny(), pass(1)].length;\n',
+      'const load = (): Promise<number> => Promise.resolve(1);\nconst nest = (): { value: Promise<number> } => ({ value: Promise.resolve<any>("1") });\nconst list = async (): Promise<Promise<number>[]> => [Promise.resolve<any>("1")];\nconst like = (): PromiseLike<number> | string => "a";\nconst fetchAny = (): Promise<any> => Promise.resolve(1);\nconst pass = <T>(value: T): T => value;\nexport const read = async () =>\n  [await load(), await nest().value, await (await list())[0], await like(), await fetchAny(), pass(1)].length;\n',
     );
+    expect(runNode(directory, "await model.read()")).toBe("6");
     const result = checkTypes(directory);
     expect(result.stdout).toContain(
-      "where a function that isn't async returns the promise: load (model.ts:1), wait (model.ts:2)\n",
+      "tla-ts checks no value that a promise settles to where a function returns the promise inside another value, or returns a thenable that may not be a Promise: nest (model.ts:2), list (model.ts:3), like (model.ts:4)\n",
     );
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
     expect(result.status).toBe(0);
-    expect(runCli(directory, ["model.ts"]).stdout).not.toContain("isn't async");
+    expect(runCli(directory, ["model.ts"]).stdout).not.toContain("tla-ts checks no value");
   });
 
   it("notes a brand once, whose own part no value holds", () => {
