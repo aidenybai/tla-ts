@@ -4673,6 +4673,10 @@ const bindings = {
   string_decoder: { encodings: [] },
   config: { hasIntl: true },
   icu: { getStringWidth: () => unmodeled("util.inspect of a long array with text outside ASCII") },
+  uv: {
+    getErrorMap: () => unmodeled("util.getSystemErrorMap"),
+    getErrorMessage: () => unmodeled("util.getSystemErrorMessage"),
+  },
 };
 const internalBinding = (name) => bindings[name];
 const utilProcess = {

@@ -4577,6 +4577,8 @@ check(typeError('"%s" is not a valid algorithm.', "HS1").message, '"HS1" is not 
   it.each([
     ["util.parseArgs()", "tla-ts can't run Node's util.parseArgs, which it doesn't model yet"],
     ["util.isDeepStrictEqual({}, {})", "tla-ts can't run Node's util.isDeepStrictEqual, which"],
+    ["util.getSystemErrorMap()", "tla-ts can't run Node's util.getSystemErrorMap, which"],
+    ["util.getSystemErrorMessage(-1)", "tla-ts can't run Node's util.getSystemErrorMessage, which"],
     ["util.inspect(new ArrayBuffer(1))", "tla-ts can't run Node's util.inspect of an ArrayBuffer"],
     ['util.deprecate(() => {}, "old")()', "tla-ts can't run Node's process.emitWarning, which"],
     [
