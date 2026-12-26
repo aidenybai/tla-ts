@@ -20,7 +20,7 @@ const createProgramSource = (random: (limit: number) => number) => {
   const getNumber = (depth: number): string => {
     if (depth === 0) return random(2) === 0 ? pick(names) : String(random(12));
     const next = () => getNumber(depth - 1);
-    switch (random(9)) {
+    switch (random(12)) {
       case 0:
         return `H.add(${next()} & 1023, ${next()} & 1023)`;
       case 1:
@@ -37,6 +37,12 @@ const createProgramSource = (random: (limit: number) => number) => {
         return `((${next()} & 255) * ${random(9)} + ((${next()} >>> ${random(20)}) & 15))`;
       case 7:
         return `H.count(${next()})`;
+      case 8:
+        return `H.modulo((${next()} & 4095) - ${random(3000)}, ${random(40) + 1})`;
+      case 9:
+        return `H.divide((${next()} & 4095) - ${random(3000)}, ${pick(["-1", "-7", "1", "3", "64"])})`;
+      case 10:
+        return `H.int(${next()})`;
       default:
         return `(1 << (${next()} & 15))`;
     }
@@ -44,7 +50,7 @@ const createProgramSource = (random: (limit: number) => number) => {
   const getBoolean = (depth: number): string => {
     const next = () => getNumber(Math.max(depth - 1, 0));
     if (depth === 0) return `(${next()} ${pick(["===", "!==", "<", "<=", ">", ">="])} ${next()})`;
-    switch (random(6)) {
+    switch (random(7)) {
       case 0:
         return `(${getBoolean(depth - 1)} && ${getBoolean(depth - 1)})`;
       case 1:
@@ -53,6 +59,8 @@ const createProgramSource = (random: (limit: number) => number) => {
         return `!${getBoolean(depth - 1)}`;
       case 3:
         return `((${next()} & T[${random(64)}]) ${pick(["===", "!=="])} 0)`;
+      case 5:
+        return `H.has(${next()}, (${next()} & 63) - ${random(9)})`;
       case 4:
         return `(((${random(65536)} >>> ((${next()} >>> 4) & 15)) & 1) !== 0)`;
       default:

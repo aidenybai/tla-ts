@@ -1,6 +1,6 @@
 import { hashByte, hashRun, hashScalar, hashTerms, hashWord } from "./rule-hash";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-program";
-import type { Plain } from "./typed-tier-runtime";
+import { countBits, MASK_BITS, type Plain } from "./typed-tier-runtime";
 
 /** Runs operations until one that calls other code or fails, and returns its offset. */
 export const runWords = (
@@ -494,6 +494,51 @@ export const runWords = (
         const items = references[first];
         if (typeof items !== "object") return offset;
         references[target] = items.slice();
+        break;
+      }
+      case 84 satisfies typeof Operation.Modulo: {
+        const right = registers[second] | 0;
+        if (right <= 0) return offset;
+        const rest = ((registers[first] | 0) % right) | 0;
+        registers[target] = rest < 0 ? (rest + right) | 0 : rest;
+        break;
+      }
+      case 85 satisfies typeof Operation.Divide: {
+        const left = registers[first] | 0;
+        const right = registers[second] | 0;
+        if (right === 0 || (right === -1 && left === -2147483648)) return offset;
+        const quotient = (left / right) | 0;
+        const isRounded = quotient * right !== left && left < 0 !== right < 0;
+        registers[target] = isRounded ? quotient - 1 : quotient;
+        break;
+      }
+      case 86 satisfies typeof Operation.HasBit: {
+        const bit = registers[second] | 0;
+        registers[target] = bit >= 0 && bit < MASK_BITS ? (registers[first] >>> bit) & 1 : 0;
+        break;
+      }
+      case 87 satisfies typeof Operation.CountBits:
+        registers[target] = countBits(registers[first] | 0);
+        break;
+      case 51 satisfies typeof Operation.SetItem: {
+        const items = references[first];
+        const index = registers[second] | 0;
+        if (typeof items !== "object" || index < 0 || index >= items.length) return offset;
+        const kind = code[offset + 5] | 0;
+        const from = code[offset + 4] | 0;
+        const item =
+          kind === ItemKind.Array
+            ? references[from]
+            : kind === ItemKind.Boolean
+              ? registers[from] !== 0
+              : registers[from];
+        if (items[index] === item) {
+          references[target] = items;
+        } else {
+          const copy = items.slice();
+          copy[index] = item;
+          references[target] = copy;
+        }
         break;
       }
       default:

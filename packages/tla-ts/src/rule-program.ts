@@ -95,6 +95,10 @@ export const Operation = {
   FindOtherItem: 81,
   FindTagged: 82,
   FindRecord: 83,
+  Modulo: 84,
+  Divide: 85,
+  HasBit: 86,
+  CountBits: 87,
 } as const;
 
 export interface RuleCall {
@@ -329,6 +333,8 @@ const CHECKED_HELPERS = new Map([
   ["add", Operation.Add],
   ["subtract", Operation.Subtract],
   ["multiply", Operation.Multiply],
+  ["modulo", Operation.Modulo],
+  ["divide", Operation.Divide],
 ]);
 const COMPARISONS = new Set(["===", "!==", "<", "<=", ">", ">="]);
 
@@ -660,6 +666,10 @@ for (const operation of [
   Operation.Add,
   Operation.Subtract,
   Operation.Multiply,
+  Operation.Modulo,
+  Operation.Divide,
+  Operation.HasBit,
+  Operation.CountBits,
   Operation.ShiftLeft,
   Operation.ShiftRight,
   Operation.ShiftRightUnsigned,
@@ -1147,6 +1157,17 @@ class RuleCompiler {
     const register = this.getRegister();
     this.add(operation, register, first, second, third, fourth);
     return { kind: "register", register, isBoolean: false, isVariable: false };
+  }
+
+  computeBoolean(operation: number, first: number, second: number): Value {
+    const register = this.getRegister();
+    this.add(operation, register, first, second);
+    return { kind: "register", register, isBoolean: true, isVariable: false };
+  }
+
+  getWordValue(value: Value): Value {
+    if (value.kind === "register" && !value.isBoolean) return value;
+    return this.compute(Operation.Move, this.getNumber(value));
   }
 
   find(name: string): Variable {
@@ -3190,6 +3211,14 @@ class RuleCompiler {
     const operation = isHelpers ? CHECKED_HELPERS.get(method) : undefined;
     if (operation !== undefined) {
       return this.compute(operation, this.getNumber(values[0]), this.getNumber(values[1]));
+    }
+    if (isHelpers && method === "int") return this.getWordValue(values[0]);
+    if (isHelpers && method === "count") {
+      return this.compute(Operation.CountBits, this.getNumber(values[0]));
+    }
+    if (isHelpers && method === "has") {
+      const first = this.getNumber(values[0]);
+      return this.computeBoolean(Operation.HasBit, first, this.getNumber(values[1]));
     }
     const inputs = values.map((value) =>
       value.kind === "array"

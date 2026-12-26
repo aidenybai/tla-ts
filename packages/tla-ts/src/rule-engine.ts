@@ -171,13 +171,6 @@ export const createRuleRunner = (
           recordHashes[second](registers, target, first, records, countBits(records));
           break;
         }
-        case 51 satisfies typeof Operation.SetItem:
-          references[target] = HELPERS.setAt(
-            toArray(references[first]),
-            registers[second],
-            getItem(code[offset + 5] | 0, code[offset + 4] | 0),
-          );
-          break;
         case 53 satisfies typeof Operation.AppendItem:
           references[target] = HELPERS.append(
             toArray(references[first]),
