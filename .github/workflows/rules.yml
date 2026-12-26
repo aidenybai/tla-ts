@@ -1,0 +1,46 @@
+name: ab
+on:
+  push:
+    branches: [bun-ab]
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/conformance/test/
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - run: sudo apt-get install -yq linux-tools-common linux-tools-$(uname -r) > apt.txt 2>&1 || tail -5 apt.txt
+      - run: |
+          sudo sysctl -q kernel.perf_event_paranoid=-1
+          git fetch -q --depth 1 origin d275a61dc8f4be09de5eca56028452e3b3e9d0bf 950163d0e7307cf78a7708f6161c2e8356a21435
+          bun run --cwd packages/tla-ts build > dist.txt 2>&1 || { tail -20 dist.txt; exit 1; }
+          for ref in d275a61dc8f4be09de5eca56028452e3b3e9d0bf 950163d0e7307cf78a7708f6161c2e8356a21435; do
+            git checkout -q $ref -- packages/tla-ts/src && bun packages/tla-ts/scripts/build-aot.ts --outfile "$PWD/packages/tla-ts/tla-$ref" > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
+          done
+      - run: |
+          mkdir models && cd models
+          git clone -q --depth 1 https://github.com/tlaplus/Examples examples &
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/tlaplus/tlaplus tlc && git -C tlc sparse-checkout set tlatools/org.lamport.tlatools/test-model
+          wait
+      - run: bun bench/ab.ts
+        env:
+          MODELS: commit/Commit @examples/specifications/SlushProtocol/Slush:SlushSmall @examples/specifications/Disruptor/MCDisruptor_MPMC:MCDisruptor_MPMC @examples/specifications/SlidingPuzzles/SlidingPuzzles:SlidingPuzzles @tlc/tlatools/org.lamport.tlatools/test-model/pcal/MacroQuicksort:MacroQuicksort @tlc/tlatools/org.lamport.tlatools/test-model/EWD840/MC06:MC06
+          REFS: d275a61dc8f4be09de5eca56028452e3b3e9d0bf 950163d0e7307cf78a7708f6161c2e8356a21435
+          ROUNDS: "7"
