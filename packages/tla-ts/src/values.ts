@@ -5702,7 +5702,10 @@ export const convertArgumentSet = (value: Value, isSortedRead?: boolean) => {
 // TLC's toSetEnum keeps nothing, so a filter inside runs again on the next conversion.
 const toArgumentSet = (value: Value, charged: CostedSetValue | undefined) => {
   const isRepeated =
-    typeof value === "object" && isLazySet(value) && !value.enumerated && hasObservedPass(value);
+    typeof value === "object" &&
+    isLazySet(value) &&
+    !value.enumerated &&
+    (hasObservedPass(value) || hasObservedFiniteCheck(value));
   if (typeof value === "object" && value.kind === "FilteredSet" && value.charges) {
     drainChargedSet(value.charges, value, true);
   }

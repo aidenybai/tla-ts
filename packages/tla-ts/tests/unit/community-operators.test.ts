@@ -198,6 +198,11 @@ describe("kSubset overridden in Java, as TLC does", () => {
       1,
       "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {} {0} {1} {0, 1} {} {0} {1}",
     ],
+    [
+      "PrintT(S) /\\ S # {}",
+      undefined,
+      "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {{0}, {1}} {} {0} {1} {0, 1}",
+    ],
   ])(
     "checks the base S unites in %s with coverage %s as often as TLC",
     async (expression, coverage, prints) => {
