@@ -4534,8 +4534,11 @@ export const getIntervalElements = (value: IntervalValue): Value[] => {
 
 const isIntervalDomain = (domain: Value[]) => domain instanceof IntervalElements;
 
+// TLC's FcnLambdaValue#toFcnRcd streams the domain it has sized and sorts the keys only once an operation needs them sorted.
 export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
-  const elements = isBounded ? convertArgumentSet(set).elements : getUnboundedElements(set);
+  const elements = isBounded
+    ? convertArgumentSet(set).elements
+    : getUnsortedUnboundedComponent(set);
   return isIntervalDomain(elements) && !(typeof set === "object" && set.kind === "Interval")
     ? [...elements]
     : elements;
@@ -5556,8 +5559,8 @@ const getCollectedComponent = (set: Value) => {
 
 // TLC's toSetEnum lists a product inside a product with elements(), which sorts nothing, and sorts the outer set once.
 const createUnsortedLister =
-  (getElements: (set: Value) => Value[] | LazySubsets) =>
-  (set: Value): Value[] | LazySubsets =>
+  <Elements>(getElements: (set: Value) => Elements) =>
+  (set: Value): Value[] | Elements =>
     typeof set === "object" &&
     isCartesianProduct(set) &&
     !set.enumerated &&
