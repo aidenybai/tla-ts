@@ -1,0 +1,426 @@
+import { type Operation, OP_STRIDE } from "./rule-program";
+import type { Plain } from "./typed-tier-runtime";
+
+/** Runs the operations that call nothing, and returns the offset of the first other one. */
+export const runWords = (
+  code: Int32Array,
+  registers: Int32Array,
+  references: Plain[],
+  tables: Int32Array[],
+  start: number,
+): number => {
+  let offset = start;
+  for (;;) {
+    const target = code[offset + 1] | 0;
+    const first = code[offset + 2] | 0;
+    const second = code[offset + 3] | 0;
+    switch (code[offset] | 0) {
+      case 0 satisfies typeof Operation.Jump:
+        offset = code[offset + 5] | 0;
+        continue;
+      case 1 satisfies typeof Operation.JumpEqual:
+        if ((registers[target] | 0) === (registers[first] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 2 satisfies typeof Operation.JumpNotEqual:
+        if ((registers[target] | 0) !== (registers[first] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 3 satisfies typeof Operation.JumpLess:
+        if ((registers[target] | 0) < (registers[first] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 4 satisfies typeof Operation.JumpAtLeast:
+        if ((registers[target] | 0) >= (registers[first] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 5 satisfies typeof Operation.JumpBelow:
+        if ((registers[target] ^ -2147483648) < (registers[first] ^ -2147483648)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 6 satisfies typeof Operation.JumpNotBelow:
+        if ((registers[target] ^ -2147483648) >= (registers[first] ^ -2147483648)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 7 satisfies typeof Operation.JumpFieldEqual:
+        if (((registers[target] >>> first) & second) === (code[offset + 4] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 8 satisfies typeof Operation.JumpFieldNotEqual:
+        if (((registers[target] >>> first) & second) !== (code[offset + 4] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 9 satisfies typeof Operation.JumpNoBits:
+        if ((registers[target] & registers[first]) === 0) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 10 satisfies typeof Operation.JumpAnyBits:
+        if ((registers[target] & registers[first]) !== 0) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 11 satisfies typeof Operation.JumpMaskEqual:
+        if ((registers[target] & registers[first]) === (registers[second] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 12 satisfies typeof Operation.JumpMaskNotEqual:
+        if ((registers[target] & registers[first]) !== (registers[second] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 13 satisfies typeof Operation.JumpNoTableBits:
+        if ((registers[target] & tables[first][registers[second]]) === 0) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 14 satisfies typeof Operation.JumpAnyTableBits:
+        if ((registers[target] & tables[first][registers[second]]) !== 0) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 15 satisfies typeof Operation.JumpFieldInMask:
+        if (((code[offset + 4] >>> ((registers[target] >>> first) & second)) & 1) !== 0) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 16 satisfies typeof Operation.JumpFieldNotInMask:
+        if (((code[offset + 4] >>> ((registers[target] >>> first) & second)) & 1) === 0) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 17 satisfies typeof Operation.JumpSameArray:
+        if (references[target] === references[first]) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 18 satisfies typeof Operation.JumpDifferentArray:
+        if (references[target] !== references[first]) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      case 21 satisfies typeof Operation.Move:
+        registers[target] = registers[first] | 0;
+        break;
+      case 22 satisfies typeof Operation.BitAnd:
+        registers[target] = registers[first] & registers[second];
+        break;
+      case 23 satisfies typeof Operation.BitOr:
+        registers[target] = registers[first] | registers[second];
+        break;
+      case 24 satisfies typeof Operation.BitXor:
+        registers[target] = registers[first] ^ registers[second];
+        break;
+      case 25 satisfies typeof Operation.Add: {
+        const value = (registers[first] | 0) + (registers[second] | 0);
+        if (value !== (value | 0)) return offset;
+        registers[target] = value;
+        break;
+      }
+      case 26 satisfies typeof Operation.Subtract: {
+        const value = (registers[first] | 0) - (registers[second] | 0);
+        if (value !== (value | 0)) return offset;
+        registers[target] = value;
+        break;
+      }
+      case 27 satisfies typeof Operation.Multiply: {
+        const value = (registers[first] | 0) * (registers[second] | 0);
+        if (value !== (value | 0)) return offset;
+        registers[target] = value;
+        break;
+      }
+      case 28 satisfies typeof Operation.ShiftLeft:
+        registers[target] = registers[first] << registers[second];
+        break;
+      case 29 satisfies typeof Operation.ShiftRight:
+        registers[target] = registers[first] >> registers[second];
+        break;
+      case 30 satisfies typeof Operation.ShiftRightUnsigned:
+        registers[target] = registers[first] >>> registers[second];
+        break;
+      case 31 satisfies typeof Operation.BitNot:
+        registers[target] = ~registers[first];
+        break;
+      case 32 satisfies typeof Operation.Field:
+        registers[target] = (registers[first] >>> second) & code[offset + 4];
+        break;
+      case 33 satisfies typeof Operation.FieldAt:
+        registers[target] = (registers[first] >>> registers[second]) & code[offset + 4];
+        break;
+      case 34 satisfies typeof Operation.MultiplyAddField: {
+        const field = code[offset + 5] | 0;
+        const item = (registers[code[offset + 4]] >>> (field & 31)) & ((1 << (field >>> 5)) - 1);
+        const value = (registers[first] | 0) * (registers[second] | 0) + item;
+        if (value !== (value | 0)) return offset;
+        registers[target] = value;
+        break;
+      }
+      case 35 satisfies typeof Operation.Replace:
+        registers[target] = (registers[first] & registers[second]) | code[offset + 4];
+        break;
+      case 36 satisfies typeof Operation.Load:
+        registers[target] = tables[first][registers[second]] | 0;
+        break;
+      case 37 satisfies typeof Operation.LoadOrCall: {
+        const value = tables[first][registers[second]] | 0;
+        if (value === 0) return offset;
+        registers[target] = value;
+        break;
+      }
+      case 38 satisfies typeof Operation.CountLeadingZeros:
+        registers[target] = Math.clz32(registers[first]);
+        break;
+      case 45 satisfies typeof Operation.LoadChecked: {
+        const item = tables[first][registers[second]];
+        if (item === undefined) return offset;
+        registers[target] = item;
+        break;
+      }
+      case 46 satisfies typeof Operation.LoadItem: {
+        const items = references[first];
+        if (typeof items !== "object") return offset;
+        const item = items[registers[second]];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        registers[target] = item;
+        break;
+      }
+      case 47 satisfies typeof Operation.LoadArray: {
+        const items = references[first];
+        if (typeof items !== "object") return offset;
+        const item = items[registers[second]];
+        if (typeof item !== "object") return offset;
+        references[target] = item;
+        break;
+      }
+      case 48 satisfies typeof Operation.Length: {
+        const items = references[first];
+        if (typeof items !== "object") return offset;
+        registers[target] = items.length;
+        break;
+      }
+      case 49 satisfies typeof Operation.MoveArray:
+        references[target] = references[first];
+        break;
+      case 57 satisfies typeof Operation.Store:
+        tables[target][registers[first]] = registers[second] | 0;
+        break;
+      case 63 satisfies typeof Operation.LoadMixed: {
+        const items = references[first];
+        if (typeof items !== "object") return offset;
+        const item = items[registers[second]];
+        if (item === undefined) return offset;
+        references[target] = item;
+        break;
+      }
+      case 65 satisfies typeof Operation.Unbox: {
+        const item = references[first];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        registers[target] = item;
+        break;
+      }
+      case 70 satisfies typeof Operation.LoadBoolean: {
+        const items = references[first];
+        if (typeof items !== "object") return offset;
+        const item = items[registers[second]];
+        if (typeof item !== "boolean") return offset;
+        registers[target] = item ? 1 : 0;
+        break;
+      }
+      case 71 satisfies typeof Operation.NextBit: {
+        const bits = registers[first] | 0;
+        if (bits === 0) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        registers[target] = 31 - Math.clz32(bits & -bits);
+        registers[first] = bits & (bits - 1);
+        break;
+      }
+      case 72 satisfies typeof Operation.NextItem: {
+        const items = references[code[offset + 4]];
+        if (typeof items !== "object") return offset;
+        const index = (registers[target] | 0) + (registers[second] | 0);
+        if (index !== (index | 0)) return offset;
+        registers[target] = index;
+        registers[first] = items.length;
+        if (index < items.length) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      }
+      case 73 satisfies typeof Operation.NextWord: {
+        const index = (registers[target] | 0) + (registers[second] | 0);
+        if (index !== (index | 0)) return offset;
+        registers[target] = index;
+        if (index < (registers[first] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      }
+      case 74 satisfies typeof Operation.LoadItemNear: {
+        const items = references[first];
+        if (typeof items !== "object") return offset;
+        const item = items[(registers[second] | 0) + code[offset + 4]];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        registers[target] = item;
+        break;
+      }
+      case 75 satisfies typeof Operation.JumpItemEqual: {
+        const items = references[target];
+        if (typeof items !== "object") return offset;
+        const item = items[(registers[first] | 0) + second];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        if ((item | 0) === (registers[code[offset + 4]] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      }
+      case 76 satisfies typeof Operation.JumpItemNotEqual: {
+        const items = references[target];
+        if (typeof items !== "object") return offset;
+        const item = items[(registers[first] | 0) + second];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        if ((item | 0) !== (registers[code[offset + 4]] | 0)) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      }
+      case 77 satisfies typeof Operation.LoadTableItem: {
+        const items = references[first];
+        if (typeof items !== "object") return offset;
+        const item = items[registers[second]];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        registers[target] = tables[code[offset + 4]][item] | 0;
+        break;
+      }
+      case 79 satisfies typeof Operation.LoadTagged: {
+        const items = references[first];
+        if (typeof items !== "object") return offset;
+        const tag = items[registers[second]];
+        if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
+        const item = items[tables[code[offset + 4]][tag] | 0];
+        if (item === undefined) return offset;
+        references[target] = item;
+        break;
+      }
+      case 80 satisfies typeof Operation.FindEqualItem:
+      case 81 satisfies typeof Operation.FindOtherItem: {
+        const items = references[code[offset + 7]];
+        if (typeof items !== "object") return offset;
+        const distance = code[offset + 9] | 0;
+        const wanted = registers[code[offset + 10]] | 0;
+        const isEqual = code[offset] === (80 satisfies typeof Operation.FindEqualItem);
+        let bits = registers[first] | 0;
+        let position = registers[target] | 0;
+        let isFound = false;
+        while (bits !== 0 && !isFound) {
+          position = 31 - Math.clz32(bits & -bits);
+          bits &= bits - 1;
+          const item = items[position + distance];
+          if (typeof item !== "number" || item !== (item | 0)) return offset;
+          isFound = ((item | 0) === wanted) === isEqual;
+        }
+        registers[target] = position;
+        registers[first] = bits;
+        offset = (isFound ? offset + 2 * OP_STRIDE : code[offset + 5]) | 0;
+        continue;
+      }
+      case 82 satisfies typeof Operation.FindTagged: {
+        const list = references[first];
+        if (typeof list !== "object") return offset;
+        const length = list.length;
+        const next = code[offset + 5] | 0;
+        const step = registers[code[next + 3]] | 0;
+        const position = registers[code[offset + 9]] | 0;
+        const table = tables[code[offset + 10]];
+        const wanted = references[code[offset + 4]];
+        let index = registers[second] | 0;
+        let isFound = false;
+        while (!isFound) {
+          const item = list[index];
+          if (typeof item !== "object") return offset;
+          const tag = item[position];
+          if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
+          const value = item[table[tag] | 0];
+          if (value === undefined) return offset;
+          if (value === wanted) {
+            isFound = true;
+            references[target] = item;
+            references[code[offset + 7]] = value;
+          } else {
+            index += step;
+            if (index !== (index | 0)) return offset;
+            if (index >= length) break;
+          }
+        }
+        registers[second] = index;
+        registers[code[next + 2]] = length;
+        offset = (isFound ? offset + 3 * OP_STRIDE : next + OP_STRIDE) | 0;
+        continue;
+      }
+      case 83 satisfies typeof Operation.FindRecord: {
+        const list = references[first];
+        if (typeof list !== "object") return offset;
+        const length = list.length;
+        const next = code[offset + 5] | 0;
+        const step = registers[code[next + 3]] | 0;
+        const position = ((registers[code[offset + 8]] | 0) + code[offset + 9]) | 0;
+        const wanted = registers[code[offset + 10]] | 0;
+        let index = registers[second] | 0;
+        let isFound = false;
+        while (!isFound) {
+          const item = list[index];
+          if (typeof item !== "object") return offset;
+          const value = item[position];
+          if (typeof value !== "number" || value !== (value | 0)) return offset;
+          if ((value | 0) === wanted) {
+            isFound = true;
+            references[target] = item;
+          } else {
+            index += step;
+            if (index !== (index | 0)) return offset;
+            if (index >= length) break;
+          }
+        }
+        registers[second] = index;
+        registers[code[next + 2]] = length;
+        offset = (isFound ? offset + 2 * OP_STRIDE : next + OP_STRIDE) | 0;
+        continue;
+      }
+      default:
+        return offset;
+    }
+    offset = (offset + OP_STRIDE) | 0;
+  }
+};
