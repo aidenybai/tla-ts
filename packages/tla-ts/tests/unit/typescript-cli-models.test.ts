@@ -3141,7 +3141,7 @@ export const count = (left: number, entry?: Entry, other?: Entry, base?: Entry):
       );
     });
 
-    it("keeps the values of a required parameter where an optional one has too many", () => {
+    it("keeps every value of a required parameter where an optional one holds values that TLC can't compare", () => {
       const checks = runModel(
         `interface Options {
   count?: number;
@@ -3162,6 +3162,34 @@ export const sample = <Value>(value: Value, options?: Options): number => {
       expect(checks.result.stdout).toContain('"sample throws: sample"');
       expect(checks.result.stdout).toContain(
         "tla-ts calls sample without options: its parameter options takes values it can't list: Options | undefined mixes values that TLC can't compare, such as a string and a number\n",
+      );
+    });
+
+    it("constructs a class without an optional parameter whose union inside another union has too many values", () => {
+      const checks = runModel(
+        `interface Options { width: number; height: number; labels?: (string | number)[] }
+export class Panel {
+  readonly size: 1 | 2;
+  readonly options: Options | undefined;
+  constructor(size: 1 | 2, options?: Options) {
+    this.size = size;
+    this.options = options;
+  }
+  measure() {
+    if (this.size === 2) throw new Error("measure");
+    return this.size;
+  }
+}
+export const measure = (panel: Panel): number => panel.measure();
+`,
+        "[new model.Panel(1), new model.Panel(2)]",
+        "measure",
+      );
+      expect(checks.thrown).toBe('["measure"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('throws: measure"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls new Panel without options: it has 23,377 values, more than the 10,000 that tla-ts lists for a union of mixed values inside another union\n",
       );
     });
 
