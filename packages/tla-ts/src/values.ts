@@ -3350,12 +3350,24 @@ export const sortLikeFcnRcdValue = (domain: Value[], range: Value[]) => {
 
 export const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
 
-export const hasLazyKeys = (domain: Value) =>
-  isMixedSet(domain) ||
-  (typeof domain === "object" && domain.kind === "ProductSet" && domain.factors.some(isMixedSet));
+export const hasLazyKeys = (domain: Value): boolean => {
+  if (typeof domain !== "object") return false;
+  switch (domain.kind) {
+    case "MixedSet":
+      return true;
+    case "SetOperation":
+      return hasLazyKeys(domain.left) || hasLazyKeys(domain.right);
+    case "FunctionSet":
+    case "RecordSet":
+    case "ProductSet":
+      return showsSort(domain, false);
+    default:
+      return false;
+  }
+};
 
 export const createConstructedFunction = (domain: Value, keys: Value[], range: Value[]) =>
-  isMixedSet(domain) ||
+  hasLazyKeys(domain) ||
   (hasTypedModelValues() && (typeof domain !== "object" || domain.kind !== "Interval"))
     ? sortLikeFcnRcdValue([...keys], range)
     : createSortedFunction(keys, range);

@@ -10127,6 +10127,67 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each<[string, string[]]>([
+    [
+      '[e \\in ({{2, "s"}} \\X {1, 2}) |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 62 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 28 to line 5, column 35 in M",
+      ],
+    ],
+    [
+      '[e \\in [a : {{2, "s"}}, b : {1, 2}] |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 68 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 68 in M",
+        "Line 5, column 32 to line 5, column 39 in M",
+      ],
+    ],
+    [
+      '[e \\in [{{2, "s"}} -> {1, 2}] |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 62 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 28 to line 5, column 35 in M",
+      ],
+    ],
+    [
+      '[e \\in ({{2, "s"}} \\X {1, 2}) \\cup {} |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 70 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 70 in M",
+        "Line 5, column 28 to line 5, column 35 in M",
+      ],
+    ],
+    [
+      '[e \\in ({<<{2, "s"}>>} \\X {1, 2}) |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 66 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 66 in M",
+        "Line 5, column 28 to line 5, column 39 in M",
+        "Line 5, column 30 to line 5, column 37 in M",
+      ],
+    ],
+  ])(
+    "sorts the keys of a function over a product as it converts it, as TLC's FcnLambdaValue#toFcnRcd does: %s",
+    async (next, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+        getRuntimeException('Attempted to compare string "s" with non-string:\n2'),
+        callStack,
+      ]);
+    },
+  );
+
   it("evaluates a function's body before it sorts the domain, as TLC's FcnLambdaValue#toFcnRcd does", async () => {
     const result = await check({
       source:
