@@ -111,6 +111,7 @@ export const checkWithClock = async (
   const startedAt = clock.now();
   const print = options.onPrint ?? console.log;
   let printedCount = 0;
+  let didLearnUtil = false;
   const getKey = (progress: CheckProgress) =>
     [
       progress.kind,
@@ -299,15 +300,18 @@ export const checkWithClock = async (
       );
       if (hostKeys.length === 0) {
         const stopMessage = result.failure?.message ?? result.violation?.message;
-        if (
-          natives !== undefined &&
-          stopMessage !== undefined &&
-          (await import("./typescript/spec/stop")).isUnnamedStop(stopMessage)
-        ) {
-          return checkLearning({
-            ...attemptOptions,
-            ...(await learnKeys([createRecord([["goal", "names"]])])),
-          });
+        if (natives !== undefined && stopMessage !== undefined) {
+          const { isUnnamedStop, isUtilStop } = await import("./typescript/spec/stop");
+          if (isUnnamedStop(stopMessage)) {
+            return checkLearning({
+              ...attemptOptions,
+              ...(await learnKeys([createRecord([["goal", "names"]])])),
+            });
+          }
+          if (!didLearnUtil && !isSourceEdited && isUtilStop(stopMessage)) {
+            didLearnUtil = true;
+            return checkRecompiled([createRecord([["goal", "util"]])]);
+          }
         }
         const recompiled =
           stopMessage === undefined || isSourceEdited || isReplaced

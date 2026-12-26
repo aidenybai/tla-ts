@@ -3544,6 +3544,254 @@ const log = [results.length, results.every(Boolean)];`,
   });
 });
 
+describe("runs Node's util module on a port of its C++ bindings", () => {
+  const checkCases = async (cases: string, count: number) => {
+    const getFiles = (expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import util from "node:util";
+const log = [];
+let count = 0;
+const check = (actual, expected) => {
+  count += 1;
+  if (!Object.is(actual, expected)) log.push(\`\${count}: \${String(actual)}\`);
+};
+${cases}
+log.push(count);`,
+        expected,
+      ),
+    });
+    const [passing, failing] = await Promise.all([
+      checkEntry(getFiles(String(count)), "main.js"),
+      checkEntry(getFiles(String(count + 1)), "main.js"),
+    ]);
+    expect([passing.node, passing.message]).toEqual([0, undefined]);
+    expect([failing.node, failing.message]).toEqual([1, expect.stringContaining(THREW)]);
+  };
+
+  it("passes the number and string cases of Node's test-util-format", async () => {
+    await checkCases(
+      `const symbol = Symbol("foo");
+check(util.format(), "");
+check(util.format([]), "[]");
+check(util.format([0]), "[ 0 ]");
+check(util.format({ foo: 42 }), "{ foo: 42 }");
+check(util.format("foo", "bar", "baz"), "foo bar baz");
+check(util.format("foo", symbol), "foo Symbol(foo)");
+check(util.format("%s", symbol), "Symbol(foo)");
+check(util.format("%j", symbol), "undefined");
+check(util.format("%d"), "%d");
+check(util.format("%d", "42.0"), "42");
+check(util.format("%d", -0.0), "-0");
+check(util.format("%d", ""), "0");
+check(util.format("%d", Symbol()), "NaN");
+check(util.format("%d %d", 42), "42 %d");
+check(util.format("%d", 1180591620717411303424n), "1180591620717411303424n");
+check(util.format("%i", 1.5), "1");
+check(util.format("%i", -0.5), "-0");
+check(util.format("%i", ""), "NaN");
+check(util.formatWithOptions({ numericSeparator: true }, "%i %d", 1180591620717411303424n, 12345678901234567890123n), "1_180_591_620_717_411_303_424n 12_345_678_901_234_567_890_123n");
+check(util.format("%f", Math.PI), "3.141592653589793");
+check(util.format("%f", 5n), "5");
+check(util.format("%s", -0), "-0");
+check(util.format("%s", { a: [1, 2, 3] }), "{ a: [Array] }");
+check(util.format("%s", { toString() { return "Foo"; } }), "Foo");
+check(util.format("%s", { toString: 5 }), "{ toString: 5 }");
+check(util.format("%s", () => 5), "() => 5");
+class Bar { abc = true; }
+check(util.format("%s", new Bar()), "Bar { abc: true }");
+class Foobar extends Array { aaa = true; }
+check(util.format("%s", new Foobar(5)), "Foobar(5) [ <5 empty items>, aaa: true ]");
+check(util.format("%s", { __proto__: null }), "[Object: null prototype] {}");
+check(util.format("%j", "42"), '"42"');
+check(util.format("%%s%s", "foo"), "%sfoo");
+check(util.format("%s:%s:%s", "foo", "bar"), "foo:bar:%s");
+check(util.format("%x", 1), "%x 1");`,
+      33,
+    );
+  });
+
+  it("passes Node's test-util-inherits", async () => {
+    await checkCases(
+      `const inherits = util.inherits;
+function First() { this._a = "a"; }
+First.prototype.a = function () { return this._a; };
+function Second(value) { First.call(this); this._b = value; }
+inherits(Second, First);
+Second.prototype.b = function () { return this._b; };
+const descriptor = Object.getOwnPropertyDescriptor(Second, "super_");
+check(descriptor.value, First);
+check([descriptor.enumerable, descriptor.configurable, descriptor.writable].join(), "false,true,true");
+const second = new Second("b");
+check(second.a() + second.b(), "ab");
+check(second.constructor, Second);
+function Third() { Second.call(this, "b"); this._c = "c"; }
+Third.prototype.c = function () { return this._c; };
+inherits(Third, Second);
+check(new Third().a() + new Third().c(), "ac");
+class Fourth { constructor() { Third.call(this); this._d = "d"; } d() { return this._d; } }
+inherits(Fourth, Third);
+check(Fourth.super_, Third);
+check(new Fourth().b() + new Fourth().d(), "bd");
+check(new Fourth() instanceof First, true);`,
+      8,
+    );
+  });
+
+  it("passes the cases of Node's test-util-promisify that read no host", async () => {
+    await checkCases(
+      `const promisify = util.promisify;
+const custom = () => {};
+const promised = () => {};
+custom[promisify.custom] = promised;
+check(promisify.custom, Symbol.for("nodejs.util.promisify.custom"));
+check(promisify(custom), promised);
+check(promisify(promisify(custom)), promised);
+check(await promisify((callback) => callback(null, "foo", "bar"))(), "foo");
+check(await promisify((callback) => callback())(), undefined);
+check(await promisify((error, value, callback) => callback(error, value))(null, 42), 42);
+check(await promisify((error, value, callback) => callback(error, value))(new Error("oops"), null).catch((error) => error.message), "oops");
+const owner = {};
+owner.run = promisify(function (callback) { callback(null, this === owner); });
+check(await owner.run(), true);
+const empty = promisify(function () {});
+check(promisify(empty), empty);
+const thrown = new Error("thrown");
+check(await promisify(() => { throw thrown; })(1, 2, 3).catch((error) => error), thrown);`,
+      10,
+    );
+  });
+
+  it("tells the types of values apart as Node's types binding does", async () => {
+    await checkCases(
+      `import * as every from "node:util";
+const values = {
+  Arguments: (function () { return arguments; })(), Array: [], ArrayBuffer: new ArrayBuffer(1), AsyncFunction: async () => {},
+  AsyncGenerator: async function* () {}, BigIntObject: Object(1n), BooleanObject: Object(true), DataView: new DataView(new ArrayBuffer(1)),
+  Date: new Date(0), Error: new Error("x"), Function: () => {}, Generator: function* () {}, GeneratorObject: (function* () {})(),
+  Map: new Map(), MapIterator: new Map().keys(), Namespace: every, Number: 1, NumberObject: Object(1), Object: {},
+  Promise: Promise.resolve(), Proxy: new Proxy({}, { get: Reflect.get }), RegExp: /a/, Set: new Set(), SetIterator: new Set().values(),
+  SharedArrayBuffer: new SharedArrayBuffer(1), StringObject: Object("s"), SymbolObject: Object(Symbol()), Uint8Array: new Uint8Array(1),
+  WeakMap: new WeakMap(), WeakSet: new WeakSet(),
+};
+const expected = {
+  isArgumentsObject: "Arguments", isArrayBuffer: "ArrayBuffer", isAsyncFunction: "AsyncFunction,AsyncGenerator", isBigIntObject: "BigIntObject",
+  isBooleanObject: "BooleanObject", isDate: "Date", isExternal: "", isGeneratorFunction: "AsyncGenerator,Generator", isGeneratorObject: "GeneratorObject",
+  isMap: "Map", isMapIterator: "MapIterator", isModuleNamespaceObject: "Namespace", isNativeError: "Error", isNumberObject: "NumberObject",
+  isPromise: "Promise", isProxy: "Proxy", isRegExp: "RegExp", isSet: "Set", isSetIterator: "SetIterator", isSharedArrayBuffer: "SharedArrayBuffer",
+  isStringObject: "StringObject", isSymbolObject: "SymbolObject", isWeakMap: "WeakMap", isWeakSet: "WeakSet",
+  isAnyArrayBuffer: "ArrayBuffer,SharedArrayBuffer", isBoxedPrimitive: "BigIntObject,BooleanObject,NumberObject,StringObject,SymbolObject",
+  isArrayBufferView: "DataView,Uint8Array", isDataView: "DataView", isTypedArray: "Uint8Array", isUint8Array: "Uint8Array", isInt8Array: "",
+};
+for (const name of Object.keys(expected)) check(Object.keys(values).filter((key) => util.types[name](values[key])).join(), expected[name]);
+check([util.types.isProxy(process), util.types.isDate.name, util.types.isDate.length].join(), "false,,0");`,
+      32,
+    );
+  });
+
+  it("inspects objects, functions and options as Node does", async () => {
+    await checkCases(
+      `class Foo { constructor() { this.x = 1; } }
+check(util.inspect({ a: { b: { c: { d: 1 } } } }), "{ a: { b: { c: [Object] } } }");
+check(util.inspect([1, , 3]), "[ 1, <1 empty item>, 3 ]");
+check(util.inspect(Object.assign([1], { x: 2, [Symbol("s")]: 3 })), "[ 1, x: 2, Symbol(s): 3 ]");
+check(util.inspect({ get a() { return 1; }, set a(value) {} }, { getters: true }), "{ a: [Getter/Setter: 1] }");
+check(util.inspect(class extends Foo {}), "[class (anonymous) extends Foo]");
+check(util.inspect(async function* run() {}), "[AsyncGeneratorFunction: run]");
+check(util.inspect(new Foo()), "Foo { x: 1 }");
+check(util.inspect({ [util.inspect.custom]: (depth) => \`custom \${depth}\` }), "custom 2");
+const circular = { name: "loop" };
+circular.self = circular;
+check(util.inspect(circular), "<ref *1> { name: 'loop', self: [Circular *1] }");
+check(util.inspect({ b: 1, a: "x" }, { sorted: true, colors: true }), "{ a: \\x1B[32m'x'\\x1B[39m, b: \\x1B[33m1\\x1B[39m }");
+check(util.inspect("a".repeat(30), { maxStringLength: 5 }), "'aaaaa'... 25 more characters");
+check(util.inspect(Array.from({ length: 8 }, (_value, index) => index * 100)), "[\\n    0, 100, 200, 300,\\n  400, 500, 600, 700\\n]");
+const error = new Error("x");
+check(util.inspect(error), error.stack);
+check(util.inspect((function () { return arguments; })(1, "a")), "[Arguments] { '0': 1, '1': 'a' }");`,
+      14,
+    );
+  });
+
+  it("inspects the contents of collections, promises and proxies as Node does", async () => {
+    await checkCases(
+      `check(util.inspect(new Map([[1, { a: 2 }], ["k", [1]]])), "Map(2) { 1 => { a: 2 }, 'k' => [ 1 ] }");
+check(util.inspect(new Set([1, "a"])), "Set(2) { 1, 'a' }");
+const entries = new Map([[1, 2], [3, 4]]).entries();
+entries.next();
+check(util.inspect(entries), "[Map Entries] { [ 3, 4 ] }");
+check(util.inspect(new Map([[1, 2]]).values()), "[Map Iterator] { 2 }");
+check(util.inspect(new Set([5]).entries()), "[Set Entries] { [ 5, 5 ] }");
+check(util.inspect(new WeakSet()), "WeakSet { <items unknown> }");
+check(util.inspect(Promise.resolve(3)), "Promise { 3 }");
+check(util.inspect(new Promise(() => {})), "Promise { <pending> }");
+const rejected = Promise.reject(4);
+rejected.catch(() => {});
+check(util.inspect(rejected), "Promise { <rejected> 4 }");
+check(util.inspect(new Proxy({ a: 1 }, {})), "Proxy({ a: 1 })");
+check(util.inspect(new Proxy({ a: 1 }, { get: Reflect.get }), { showProxy: true }), "Proxy [ { a: 1 }, { get: [Function: get] } ]");
+const revocable = Proxy.revocable({}, {});
+revocable.revoke();
+check(util.inspect(revocable.proxy), "<Revoked Proxy>");
+check(util.inspect(new Date(0)), "1970-01-01T00:00:00.000Z");
+check(util.inspect(new Float64Array([1.5, -0])), "Float64Array(2) [ 1.5, -0 ]");`,
+      14,
+    );
+  });
+
+  it("wraps a deprecated function and gives one module by every name, as Node does", async () => {
+    await checkCases(
+      `import * as every from "util";
+const old = function old(left, right) { return left; };
+const wrapped = util.deprecate(old, "old() is deprecated", "MY001");
+check([wrapped === old, wrapped.name, wrapped.length, Object.getPrototypeOf(wrapped) === old, wrapped.prototype === old.prototype].join(), "false,deprecated,2,true,true");
+check(every.default, util);
+check(every.format, util.format);
+check(process.getBuiltinModule("util"), util);
+check(util.TextEncoder, TextEncoder);
+check(util.toUSVString("a\\ud800b"), "a\\ufffdb");`,
+      6,
+    );
+  });
+
+  it("formats and inherits as jws and jwa do", async () => {
+    await checkCases(
+      `import { EventEmitter } from "node:events";
+function DataStream(data) {
+  EventEmitter.call(this);
+  this.data = data;
+}
+util.inherits(DataStream, EventEmitter);
+DataStream.prototype.write = function (part) { this.data = util.format("%s.%s", this.data, part); this.emit("data", part); };
+const typeError = (template, ...values) => new TypeError(util.format.bind(util, template).apply(null, values));
+const stream = new DataStream("eyJhbGciOiJIUzI1NiJ9");
+const seen = [];
+stream.on("data", (part) => seen.push(part));
+stream.write("eyJzdWIiOiJhbGljZSJ9");
+check(stream.data, "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9");
+check(seen.join(), "eyJzdWIiOiJhbGljZSJ9");
+check(typeError('"%s" is not a valid algorithm.', "HS1").message, '"HS1" is not a valid algorithm.');`,
+      3,
+    );
+  });
+
+  it.each([
+    ["util.parseArgs()", "tla-ts can't run Node's util.parseArgs, which it doesn't model yet"],
+    ["util.isDeepStrictEqual({}, {})", "tla-ts can't run Node's util.isDeepStrictEqual, which"],
+    ["util.inspect(new ArrayBuffer(1))", "tla-ts can't run Node's util.inspect of an ArrayBuffer"],
+    ['util.deprecate(() => {}, "old")()', "tla-ts can't run Node's process.emitWarning, which"],
+    [
+      "util.callbackify(async () => {})(() => {})",
+      "tla-ts can't run Node's process.nextTick, which",
+    ],
+    ["util.promisify(1)", "tla-ts can't run a function of Node's built-in module on an argument"],
+    ["util.inspect(util.parseArgs)", "tla-ts can't tell a proxy with every trap from its stand-in"],
+  ])("stops at %s", async (use, message) => {
+    const files = { "main.js": `import util from "node:util"; ${use}; await undefined;` };
+    expect((await checkModules(files)).message).toContain(message);
+  });
+});
+
 describe("encodes and compares a token's parts with Buffer, as jws does", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
@@ -3789,7 +4037,7 @@ describe("compiles CommonJS modules as Node loads them", () => {
     );
   });
 
-  describe("requires Node's util, which stops where the code uses more of it", () => {
+  describe("requires Node's util, which is an ordinary object", () => {
     const main = `const util = require("util");
       log.push(util === require("node:util"), util.TextEncoder === TextEncoder, new util.TextEncoder().encode("é").length);`;
 
@@ -3801,24 +4049,46 @@ describe("compiles CommonJS modules as Node loads them", () => {
       expect((await checkModules(getFiles(main, "true,true,1"))).message).toContain(THREW);
     });
 
-    it.each([
-      "util.inspect",
-      '"TextEncoder" in util',
-      "Object.keys(util)",
-      "Reflect.ownKeys(util)",
-      "Object.getPrototypeOf(util)",
-      'Object.defineProperty(util, "x", { value: 1 })',
-      "util.x = 1",
-      "delete util.TextEncoder",
-      "({ ...util })",
-      "JSON.stringify(util)",
-      "globalThis.TextEncoder = class {}; util.TextEncoder",
-    ])("stops at %s", async (use) => {
-      expect(
-        (await checkModules(getFiles(`const util = require("util"); ${use};`, ""))).message,
-      ).toContain("tla-ts can't run the host's util");
+    it("reads, spreads and changes its properties as Node does", async () => {
+      const files = getFiles(
+        `const util = require("util");
+      log.push("TextEncoder" in util, Object.keys(util).length, Reflect.ownKeys(util).length, Object.keys({ ...util }).length);
+      log.push(Object.getPrototypeOf(util) === Object.prototype);
+      util.extra = 1;
+      Object.defineProperty(util, "hidden", { value: 2 });
+      delete util.inherits;
+      log.push(util.extra + util.hidden, "inherits" in util, require("util").inherits);
+      const encoder = TextEncoder;
+      globalThis.TextEncoder = class {};
+      log.push(util.TextEncoder === encoder);`,
+        "true,38,38,38,true,3,false,,true",
+      );
+      const result = await checkEntry(files, "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
     });
   });
+
+  it.each([
+    ["2,true,[ 1 ]", 0, undefined],
+    ["1,true,[ 1 ]", 1, expect.stringContaining(THREW)],
+  ])(
+    "gives one TextEncoder to a module that reads no more of util and one that does: %s",
+    async (expected, status, message) => {
+      const files = {
+        ...getFiles(
+          `const encode = require("./encode.js");
+      const util = require("util");
+      log.push(encode("é").length, encode.TextEncoder === util.TextEncoder, util.inspect([1]));`,
+          expected,
+        ),
+        "encode.js": `var util = require("util"), encoder = new util.TextEncoder();
+      module.exports = (text) => encoder.encode(text);
+      module.exports.TextEncoder = util.TextEncoder;`,
+      };
+      const result = await checkEntry(files, "main.js");
+      expect([result.node, result.message]).toEqual([status, message]);
+    },
+  );
 
   describe("requires Node's crypto and stream, which stop where the code uses them", () => {
     const main = `const crypto = require("crypto");
