@@ -2715,7 +2715,7 @@ export const read = (value) => { last = describe(value); };
     });
   });
 
-  describe("leaves out the values that would make too many argument lists, with a note", () => {
+  describe("leaves out the values it can't pass, with a note", () => {
     const runModel = (model: string, values: string, name: string) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "model.ts"), model);
@@ -2725,7 +2725,7 @@ export const read = (value) => { last = describe(value); };
       };
     };
 
-    it("keeps the smaller constructor of a type where another one builds too many values", () => {
+    it("leaves out a constructor whose arguments TLC can't compare where it can call the function without it", () => {
       const checks = runModel(
         `interface Version {
   readonly major: number;
@@ -2747,13 +2747,41 @@ export const next = (version: Version): number => {
       expect(checks.result.status).toBe(10);
       expect(checks.result.stdout).toContain('"next throws: next"');
       expect(checks.result.stdout).toContain(
-        "tla-ts calls next with Version := parse(input), without make(fields) and its 381,416 values\n",
+        "tla-ts calls next with Version := parse(input), without make(fields), whose arguments mix values that TLC can't compare\n",
+      );
+    });
+
+    it("keeps a large constructor beside one whose arguments TLC can't compare", () => {
+      const checks = runModel(
+        `interface Hub<Value> {
+  readonly total: number;
+  readonly first: Value | undefined;
+  has(value: Value): boolean;
+}
+interface Options<Value> { first: Value; a: number; b: number; c: number; d: number; e: number; f: number; g: number }
+const create = <Value>(total: number, first: Value | undefined): Hub<Value> => ({ total, first, has: (value) => value === first });
+export const make = <Value>(options: Options<Value>): Hub<Value> =>
+  create(options.a + options.b + options.c + options.d + options.e + options.f + options.g, options.first);
+export const tag = <Value>(names: (string | number)[] | undefined): Hub<Value> => create(names === undefined ? 0 : 1, undefined);
+export const read = <Value>(hub: Hub<Value>): number => {
+  if (hub.total === 7) throw new Error("read");
+  return hub.total;
+};
+`,
+        "[model.make({ first: 0, a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1 }), model.tag(undefined)]",
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"read throws: read"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls read with Value := {0, 1, 2}; Hub<Value> := make(options), without tag(names), whose arguments mix values that TLC can't compare; numbers in Options<Value> as -1..1\n",
       );
     });
 
     it("calls no function whose union inside another union makes too many argument lists", () => {
       const checks = runModel(
-        `interface Entry { major: number; minor: number; patch: number; labels?: (string | number)[] }
+        `interface Entry { major: number; labels?: (string | number)[] }
 export const compare = (left: Entry, right: Entry, base: Entry): number => {
   if (left.major + right.major + base.major === 3) throw new Error("compare");
   return 0;
@@ -2770,13 +2798,15 @@ export const count = (left: number, entry?: Entry, other?: Entry, base?: Entry):
       expect(checks.result.status).toBe(10);
       expect(checks.result.stdout).toContain('"count throws: count"');
       expect(checks.result.stdout).toMatch(
-        /tla-ts calls no compare: its parameters make [\d,]+ argument lists.*, more than the 10,000 it calls with a union of mixed values inside another union\n/,
+        /tla-ts calls no compare: its parameters make 753,571 argument lists.*, more than the 10,000 it calls with a union of mixed values inside another union\n/,
       );
       expect(checks.result.stdout).toContain(
-        "tla-ts calls count without entry: with its 381,417 values, the parameters would make more than the 10,000 argument lists that tla-ts calls\n",
-      );
-      expect(checks.result.stdout).toContain(
-        "tla-ts calls count without base: it comes after entry, which tla-ts leaves out\n",
+        ["entry", "other", "base"]
+          .map(
+            (name) =>
+              `tla-ts calls count without ${name}: its parameter ${name} takes values it can't list: (string | number)[] | undefined mixes values that TLC can't compare, such as a string and a number\n`,
+          )
+          .join(""),
       );
     });
 
@@ -2799,8 +2829,78 @@ export const sample = <Value>(value: Value, options?: Options): number => {
       expect(checks.thrown).toBe('["sample"]');
       expect(checks.result.status).toBe(10);
       expect(checks.result.stdout).toContain('"sample throws: sample"');
-      expect(checks.result.stdout).toMatch(
-        /tla-ts calls sample without options: with its [\d,]+ values, the parameters would make more than the 10,000 argument lists that tla-ts calls/,
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls sample without options: its parameter options takes values it can't list: Options | undefined mixes values that TLC can't compare, such as a string and a number\n",
+      );
+    });
+
+    const boxes = `interface Box { readonly kind: string; open(): string }
+const create = (kind: string): Box => ({ kind, open: () => kind });
+export const fromText = (text: "a"): Box => create(text);
+export const fromCount = (count: 1 | 2): Box => create(String(count));
+`;
+
+    it("names every constructor that it leaves out as TLC can't compare its arguments", () => {
+      const checks = runModel(
+        `${boxes}export const fromList = (list: (string | number)[] | undefined): Box => create("list");
+export const fromPair = (first: 1, pair?: [] | { a?: 1 }): Box => create("pair");
+export const read = (box: Box): number => {
+  if (box.kind === "list") throw new Error("read");
+  return 0;
+};
+`,
+        "[model.fromList([])]",
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(0);
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls read with Box := fromText(text), fromCount(count), fromPair(first), without fromList(list), fromPair(first, pair), whose arguments mix values that TLC can't compare\n",
+      );
+    });
+
+    it("names no constructor as left out where it passes them all", () => {
+      const checks = runModel(
+        `${boxes}export const read = (box: Box): number => {
+  if (box.kind === "2") throw new Error("read");
+  return 0;
+};
+`,
+        "[model.fromCount(2)]",
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls read with Box := fromText(text), fromCount(count)\n",
+      );
+      expect(checks.result.stdout).not.toContain("without");
+    });
+
+    it("leaves out the constructor and the parameter that make too many argument lists for a function with a union that it marks", () => {
+      const checks = runModel(
+        `interface Version { readonly major: number; isSame(other: Version): boolean }
+interface Fields { major: number; minor: number; patch: number; prerelease?: (string | number)[] }
+interface Entry { major: number; labels?: (string | number)[] }
+const create = (major: number): Version => ({ major, isSame: (other) => other.major === major });
+export const make = (fields: Fields): Version => create(fields.major);
+export const parse = (input: "1" | "2"): Version => create(Number(input));
+export const next = (version: Version, marked: [] | { a?: 1 }, entry?: Entry): number => {
+  if (version.major === 2 && !Array.isArray(marked)) throw new Error("next");
+  return entry === undefined ? 0 : 1;
+};
+`,
+        '["1", "2"].map((input) => model.parse(input))',
+        "next",
+      );
+      expect(checks.thrown).toBe('["next"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"next throws: next"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls next with Version := parse(input), without make(fields) and its 381,759 values",
+      );
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls next without entry: with its 7,792 values, the parameters would make more than the 10,000 argument lists that tla-ts calls\n",
       );
     });
   });

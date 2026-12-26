@@ -10,7 +10,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
-  it("renders a component without an optional prop whose values make too many props", () => {
+  it("renders a component without an optional prop whose values TLC can't compare", () => {
     const outcome = checkComponents(
       "tags.tsx",
       [],
@@ -22,7 +22,7 @@ describe("checks the React components a file exports as React renders them in No
       ],
     );
     expect(outcome.notes).toContain(
-      "tla-ts renders Tags without its prop labels: with its 1,112 values, the props would make more than the 10,000 props values that tla-ts renders",
+      "tla-ts renders Tags without its prop labels: its prop labels is (string | number)[] | undefined, whose values tla-ts can't list",
     );
     expect(outcome.verdict).toBe(PASSING);
   });

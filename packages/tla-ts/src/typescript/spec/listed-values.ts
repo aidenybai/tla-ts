@@ -24,7 +24,6 @@ interface FunctionValues {
 interface UnionValues {
   kind: "union";
   members: readonly ListedValues[];
-  holdsMixedUnion?: boolean;
 }
 
 interface FunctionEntry {
@@ -47,13 +46,8 @@ export const getPrimitives = (texts: readonly string[]): PrimitiveValues => ({
   texts,
 });
 
-export const getUnionValues = (
-  members: readonly ListedValues[],
-  holdsMixedUnion = false,
-): ListedValues =>
-  members.length === 1 && !holdsMixedUnion
-    ? members[0]
-    : { kind: "union", members, holdsMixedUnion };
+export const getUnionValues = (members: readonly ListedValues[]): ListedValues =>
+  members.length === 1 ? members[0] : { kind: "union", members };
 
 export const getSequence = (
   elements: readonly ListedValues[],
@@ -131,13 +125,6 @@ export const holdsMixedTag = (values: ListedValues) =>
     values,
     (found) => found.kind === "function" && found.tag === "mixed",
     (found) => found.kind !== "function" || found.tag !== "form",
-  );
-
-export const holdsNestedMixedUnion = (values: ListedValues) =>
-  hasValues(
-    values,
-    (found) => found.kind === "union" && found.holdsMixedUnion === true,
-    () => true,
   );
 
 const getPrimitiveKind = (text: string) =>
