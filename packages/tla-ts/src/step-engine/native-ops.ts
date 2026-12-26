@@ -334,6 +334,8 @@ const clipTime = (time: number) =>
   Number.isFinite(time) && Math.abs(time) <= MAX_TIME ? Math.trunc(time) + 0 : Number.NaN;
 
 const ARRAY_ITERATOR_NEXT = createTuple(["ArrayIterator", "next"]);
+const MAP_ITERATOR_NEXT = createTuple(["MapIterator", "next"]);
+const SET_ITERATOR_NEXT = createTuple(["SetIterator", "next"]);
 const REGEXP_EXEC = createTuple(["RegExp", "exec"]);
 const DOM_GET_ID = createTuple(["Module", "domGet"]);
 const DOM_SET_ID = createTuple(["Module", "domSet"]);
@@ -4196,21 +4198,34 @@ export const createNativePorts = (program: Program): NativePorts => {
   );
   const setDone = (iteratorRecord: Value) =>
     updateFunction(iteratorRecord, ["done"], 0, () => true);
+  const isResumable = (next: NativeValue): next is NObj => {
+    if (!(next instanceof NObj) || heap().getClass(next.id) !== "builtin") return false;
+    const id = getFieldOf(heap().getSlots(next.id), FIELDS.id);
+    return (
+      valuesEqual(id, ARRAY_ITERATOR_NEXT) ||
+      valuesEqual(id, SET_ITERATOR_NEXT) ||
+      valuesEqual(id, MAP_ITERATOR_NEXT)
+    );
+  };
+  const resumeIterator = (
+    next: NObj,
+    iterator: NativeValue,
+  ): IteratorStep | typeof NONE | typeof ABRUPT => {
+    const slots = heap().getSlots(next.id);
+    const id = getFieldOf(slots, FIELDS.id);
+    const realmId = heap().realmId;
+    enterRealm(getFieldOf(slots, FIELDS.realm));
+    const resumed = valuesEqual(id, ARRAY_ITERATOR_NEXT)
+      ? arrayIteratorResume(iterator)
+      : collectionIteratorResume(iterator, valuesEqual(id, MAP_ITERATOR_NEXT));
+    enterRealm(realmId);
+    return resumed;
+  };
   const stepIterator = (iteratorRecord: Value): IteratorStep | typeof NONE | typeof ABRUPT => {
     if (getField(iteratorRecord, FIELDS.kind) !== "js") return NONE;
     const next = fromTla(getFieldOf(iteratorRecord, FIELDS.next));
     const iterator = fromTla(getFieldOf(iteratorRecord, FIELDS.iterator));
-    if (
-      next instanceof NObj &&
-      heap().getClass(next.id) === "builtin" &&
-      valuesEqual(getFieldOf(heap().getSlots(next.id), FIELDS.id), ARRAY_ITERATOR_NEXT)
-    ) {
-      const realmId = heap().realmId;
-      enterRealm(getFieldOf(heap().getSlots(next.id), FIELDS.realm));
-      const resumed = arrayIteratorResume(iterator);
-      enterRealm(realmId);
-      return resumed;
-    }
+    if (isResumable(next)) return resumeIterator(next, iterator);
     const result = callFunction(next, iterator, []);
     if (result === ABRUPT) return ABRUPT;
     if (!(result instanceof NObj)) {
@@ -6360,14 +6375,11 @@ export const createNativePorts = (program: Program): NativePorts => {
           hasNoReturnMethod(getRecord())
             ? ABRUPT
             : crossing("ForInOfClose", ["raw", "raw", "result"], [SYNC_LOOP, getRecord(), ABRUPT]);
-        const isArrayIteratorNext =
-          next instanceof NObj &&
-          heap().getClass(next.id) === "builtin" &&
-          valuesEqual(getFieldOf(heap().getSlots(next.id), FIELDS.id), ARRAY_ITERATOR_NEXT);
+        const resumable = isResumable(next) ? next : undefined;
         for (;;) {
           let value: NativeValue;
-          if (isArrayIteratorNext) {
-            const resumed = arrayIteratorResume(iterator);
+          if (resumable !== undefined) {
+            const resumed = resumeIterator(resumable, iterator);
             if (resumed === ABRUPT) return ABRUPT;
             if (resumed === NONE) {
               return crossing(
@@ -6693,12 +6705,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     return heap().getRef(id);
   };
-  const collectionIteratorNext = (target: NativeValue, isMap: boolean): Result | typeof NONE => {
+  const collectionIteratorResume = (
+    target: NativeValue,
+    isMap: boolean,
+  ): IteratorStep | typeof NONE => {
     const expectedClass = isMap ? "mapIterator" : "setIterator";
     if (!(target instanceof NObj) || heap().getClass(target.id) !== expectedClass) return NONE;
     const slots = heap().getSlots(target.id);
     const collection = fromTla(getFieldOf(slots, FIELDS.collection));
-    if (collection === undefined) return createIterResult(undefined, true);
+    if (collection === undefined) return { value: undefined, isDone: true };
     if (!(collection instanceof NObj)) return NONE;
     const startIndex = getNumber(getFieldOf(slots, FIELDS.index));
     const kind = getString(getFieldOf(slots, FIELDS.kind));
@@ -6732,7 +6747,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         target.id,
         updateFunction(slots, ["collection"], 0, () => registers.constants.undefinedValue),
       );
-      return createIterResult(undefined, true);
+      return { value: undefined, isDone: true };
     }
     heap().setSlots(
       target.id,
@@ -6740,9 +6755,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     const key = fromTla(isMap ? getFieldOf(entry, FIELDS.key) : entry);
     const value = fromTla(isMap ? getFieldOf(entry, FIELDS.value) : entry);
-    if (kind === "key") return createIterResult(key, false);
-    if (kind === "value") return createIterResult(value, false);
-    return createIterResult(createArrayFromList([key, value]), false);
+    if (kind === "key") return { value: key, isDone: false };
+    if (kind === "value") return { value, isDone: false };
+    return { value: createArrayFromList([key, value]), isDone: false };
+  };
+  const collectionIteratorNext = (target: NativeValue, isMap: boolean): Result | typeof NONE => {
+    const resumed = collectionIteratorResume(target, isMap);
+    return resumed === NONE ? NONE : createIterResult(resumed.value, resumed.isDone);
   };
   const parseJson = (text: NativeValue, reviver: NativeValue): Result | typeof NONE => {
     if (typeof text !== "string" || text.length > MAXIMUM_ARRAY_LENGTH || isCallable(reviver)) {
@@ -11280,15 +11299,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       ["next", toTla(next)],
       ["done", false],
     ]);
-    const isArrayIteratorNext =
-      next instanceof NObj &&
-      heap().getClass(next.id) === "builtin" &&
-      valuesEqual(getFieldOf(heap().getSlots(next.id), FIELDS.id), ARRAY_ITERATOR_NEXT);
+    const resumable = isResumable(next) ? next : undefined;
     let index = 0;
     for (; ; index++) {
       let value: NativeValue;
-      if (isArrayIteratorNext) {
-        const resumed = arrayIteratorResume(iterator);
+      if (resumable !== undefined) {
+        const resumed = resumeIterator(resumable, iterator);
         if (resumed === ABRUPT) return ABRUPT;
         if (resumed === NONE) {
           return crossing(
