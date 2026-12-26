@@ -41,8 +41,7 @@ const getUnitsModule = (units: ReadonlyMap<string, GeneratedUnit>) => {
     (unit) =>
       `  [${JSON.stringify(getUnitKey(unit))}, (${uncommentTypes(unit.parameters)}) => {\n${uncommentTypes(unit.source)}\n}],`,
   );
-  return `// @ts-nocheck
-import type { Arena, Cursor, FastEmitContext, HELPERS, Plain } from "./typed-tier-runtime";
+  return `import type { Arena, Cursor, FastEmitContext, HELPERS, Plain } from "./typed-tier-runtime";
 export type GeneratedFactory = InstanceType<FunctionConstructor>;
 export const compiledUnits: ReadonlyMap<string, GeneratedFactory> = new Map<string, GeneratedFactory>([
 ${entries.join("\n")}
@@ -78,7 +77,10 @@ export type { Node, SourceFile, ThrowStatement } from ${JSON.stringify(typescrip
     JSON.stringify({
       extends: "../tsconfig.json",
       include: ["."],
-      compilerOptions: { paths: { "@typescript/typescript6": ["./embedded-typescript.ts"] } },
+      compilerOptions: {
+        noCheck: true,
+        paths: { "@typescript/typescript6": ["./embedded-typescript.ts"] },
+      },
     }),
   );
   if (options.units !== undefined) {
