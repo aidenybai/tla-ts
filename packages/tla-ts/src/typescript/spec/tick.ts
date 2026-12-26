@@ -1,6 +1,5 @@
 export const TICK_CONFIG = "CONSTANT RunJobs <- TickRunJobs";
 
-// The part of ProgramCallBuiltin that gives process.nextTick and runs a call of it.
 export const TICK_BUILTINS = String.raw`  IF id = <<"Module", "processGet">> /\ Arg(args, 2) = SV("nextTick") /\ OrdinaryGetOwnProperty(O(s, Arg(args, 1)), SV("nextTick")) # Absent THEN Get(s, Arg(args, 1), SV("nextTick")) ELSE
   IF id = <<"Module", "nextTick">> THEN TickCall(s, args) ELSE`;
 

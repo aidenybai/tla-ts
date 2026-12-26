@@ -4515,7 +4515,6 @@ const UTIL_REQUIRES = new Set<string>([
 ]);
 
 const UTIL_ERRORS = [
-  "ERR_FALSY_VALUE_REJECTION",
   "ERR_INVALID_ARG_TYPE",
   "ERR_INVALID_ARG_VALUE",
   "ERR_NO_CRYPTO",
@@ -4542,7 +4541,7 @@ const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!valu
   "internal/errors": {
     ErrnoException: function () { unmodeled("util._errnoException"); },
     ExceptionWithHostPort: function () { unmodeled("util._exceptionWithHostPort"); },
-    codes: { ${UTIL_ERRORS.map((code) => `${code}: function () { stop(); }`).join(", ")} },
+    codes: { ${UTIL_ERRORS.map((code) => `${code}: function () { stop(); }`).join(", ")}, ERR_FALSY_VALUE_REJECTION: { HideStackFramesError: function () { unmodeled("ERR_FALSY_VALUE_REJECTION"); } } },
     isErrorStackTraceLimitWritable: leave,
     isStackOverflowError: () => false,
     overrideStackTrace: undefined,
@@ -4622,7 +4621,7 @@ const utilProcess = {
   platform: "${process.platform}",
   get noDeprecation() { return process.noDeprecation; },
   emitWarning: () => process.getBuiltinModule("tla-ts:host:process.emitWarning"),
-  nextTick: () => unmodeled("process.nextTick"),
+  get nextTick() { return process.nextTick; },
   cwd: () => process.cwd(),
 };
 const internal = {
@@ -5973,11 +5972,13 @@ const getHostBuiltinModule = (
 
 const PROCESS_WORD = /\bprocess\b/;
 
-// Node's own modules that tla-ts runs name nextTick in their stand-ins for process.
+// util.callbackify calls nextTick from Node's own util.js.
+const TICK_WORDS = /\b(?:nextTick|callbackify)\b/;
+
 const isNamingNextTick = (files: readonly ProgramFile[]) =>
   files.some(
     (file) =>
-      !file.path.startsWith("node:") && /\bnextTick\b/.test(file.rawText ?? file.sourceFile.text),
+      !file.path.startsWith("node:") && TICK_WORDS.test(file.rawText ?? file.sourceFile.text),
   );
 
 const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
