@@ -7040,10 +7040,7 @@ export const drainChargedSet = (
 // TLC's FcnLambdaValue#toFcnRcd streams its domain once, so a filter inside runs only once more.
 const drainObservedDomain = (charges: ChargeTable, domain: Value) => {
   const product = getChargedProduct(charges, domain);
-  if (product === undefined) return undefined;
-  const isApart = isStreamedApart(product);
-  const elements = drainChargedStream(charges, openChargedPart(charges, product));
-  return isApart ? sortLikeTlc(elements) : elements;
+  return product && drainChargedStream(charges, openChargedPart(charges, product));
 };
 
 const getProductStream = (value: CartesianProduct, opened: OpenedStream | undefined) =>
@@ -7289,6 +7286,28 @@ export const isSettledValue = (value: Value): boolean => {
       return isSettledValue(value.base);
     case "ProductSet":
       return value.factors.every(isSettledValue);
+    default:
+      return false;
+  }
+};
+
+const canMixElements = (value: Value): boolean => {
+  if (typeof value !== "object") return false;
+  switch (value.kind) {
+    case "MixedSet":
+    case "SetOperation":
+    case "Union":
+      return true;
+    case "FilteredSet":
+    case "Subset":
+    case "KSubset":
+      return canMixElements(value.base);
+    case "FunctionSet":
+      return canMixElements(value.domain) || canMixElements(value.range);
+    case "RecordSet":
+      return value.sets.some(canMixElements);
+    case "ProductSet":
+      return value.factors.some(canMixElements);
     default:
       return false;
   }
@@ -8477,7 +8496,14 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       model && !domains ? drainObservedDomain(model.charges, value.domain) : undefined;
     const source =
       domains || drained ? value.domain : shareSubsetBase(value.domain, model?.charges);
-    const domain = drained ?? (domains ? [] : getFunctionDomain(source, false));
+    const isMixed = model !== undefined && canMixElements(source);
+    const domain =
+      drained ??
+      (domains
+        ? []
+        : isMixed && typeof source === "object" && isCartesianProduct(source)
+          ? getStreamedElements(source)
+          : getFunctionDomain(source, false));
     const copy = isLazyFunctionCopy(value) ? value : undefined;
     const copies = copy && getLazyFunctionCopies(copy);
     let drawn = 0;
@@ -8485,16 +8511,15 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       drawn++;
       return copy && copies ? getCopiedValue(copy, copies, key) : value.apply(key);
     };
+    const range: Value[] = [];
     try {
       if (domains) {
-        const range: Value[] = [];
         forEachParameterKey(domains, (key) => {
           domain.push(key);
           range.push(applyAt(key));
         });
-        value.enumerated = sortLikeFcnRcdValue([...domain], range);
       } else {
-        value.enumerated = createConstructedFunction(source, domain, domain.map(applyAt));
+        for (let index = 0; index < domain.length; index++) range.push(applyAt(domain[index]));
       }
     } catch (error) {
       // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
@@ -8513,6 +8538,11 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     } else if (model && model.node >= 0) {
       model.charges.secondary[model.node] += domain.length;
     }
+    // TLC's FcnRcdValue#normalize compares the keys even when they are drawn in order, which charges tuples and functions.
+    value.enumerated =
+      domains || (isMixed && typeof domain[0] === "object")
+        ? sortLikeFcnRcdValue([...domain], range)
+        : createConstructedFunction(source, domain, range);
     setCostModel(value.enumerated, model?.charges.costModels[model.node]);
     return value.enumerated;
   }

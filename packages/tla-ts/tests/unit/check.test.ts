@@ -9408,6 +9408,79 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
   });
 
+  it.each<[string, string[]]>([
+    [
+      "[q \\in {<<1, 2>>, [i \\in {1, 3} |-> i]} \\X {1, 2} |-> 1] # <<>>",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 81 of module M: 1",
+        "|line 5, col 19 to line 5, col 74 of module M: 1:4",
+        "||line 5, col 26 to line 5, col 67 of module M: 1:8",
+        "|||line 5, col 26 to line 5, col 57 of module M: 1:3",
+        "||||line 5, col 27 to line 5, col 34 of module M: 1:8",
+        "||||line 5, col 37 to line 5, col 56 of module M: 1:2",
+        "|||||line 5, col 55 to line 5, col 55 of module M: 2",
+        "|||||line 5, col 44 to line 5, col 49 of module M: 1:3",
+        "|||line 5, col 62 to line 5, col 67 of module M: 1:7",
+        "|line 5, col 78 to line 5, col 81 of module M: 1",
+      ],
+    ],
+    [
+      "[q \\in [a : {<<1, 2>>, [i \\in {1, 3} |-> i]}] |-> 1] # <<>>",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 77 of module M: 1",
+        "|line 5, col 19 to line 5, col 70 of module M: 1:2",
+        "||line 5, col 26 to line 5, col 63 of module M: 1:2",
+        "|||line 5, col 31 to line 5, col 62 of module M: 1:3",
+        "||||line 5, col 32 to line 5, col 39 of module M: 1:4",
+        "||||line 5, col 42 to line 5, col 61 of module M: 1:2",
+        "|||||line 5, col 60 to line 5, col 60 of module M: 2",
+        "|||||line 5, col 49 to line 5, col 54 of module M: 1:3",
+        "|line 5, col 74 to line 5, col 77 of module M: 1",
+      ],
+    ],
+    [
+      "[q \\in {<<1, 2>>, [i \\in {1, 3} |-> i]} \\X SUBSET {1} |-> 1] # <<>>",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 85 of module M: 1",
+        "|line 5, col 19 to line 5, col 78 of module M: 1:4",
+        "||line 5, col 26 to line 5, col 71 of module M: 1:8",
+        "|||line 5, col 26 to line 5, col 57 of module M: 1:3",
+        "||||line 5, col 27 to line 5, col 34 of module M: 1:8",
+        "||||line 5, col 37 to line 5, col 56 of module M: 1:2",
+        "|||||line 5, col 55 to line 5, col 55 of module M: 2",
+        "|||||line 5, col 44 to line 5, col 49 of module M: 1:3",
+        "|||line 5, col 62 to line 5, col 71 of module M: 1",
+        "|line 5, col 82 to line 5, col 85 of module M: 1",
+      ],
+    ],
+    [
+      "[q \\in ({1} \\X {<<1, 2>>, [i \\in {1, 3} |-> i]}) \\X (UNION {{1}, {2}}) |-> 1] # <<>>",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 102 of module M: 1",
+        "|line 5, col 19 to line 5, col 95 of module M: 1:4",
+        "||line 5, col 26 to line 5, col 88 of module M: 1:8",
+        "|||line 5, col 27 to line 5, col 65 of module M: 1:4",
+        "||||line 5, col 27 to line 5, col 29 of module M: 1:2",
+        "||||line 5, col 34 to line 5, col 65 of module M: 1:4",
+        "|||||line 5, col 35 to line 5, col 42 of module M: 1:8",
+        "|||||line 5, col 45 to line 5, col 64 of module M: 1:2",
+        "||||||line 5, col 63 to line 5, col 63 of module M: 2",
+        "||||||line 5, col 52 to line 5, col 57 of module M: 1:3",
+        "|||line 5, col 72 to line 5, col 87 of module M: 1",
+        "||||line 5, col 78 to line 5, col 87 of module M: 1:7",
+        "|||||line 5, col 79 to line 5, col 81 of module M: 1",
+        "|||||line 5, col 84 to line 5, col 86 of module M: 1",
+        "|line 5, col 99 to line 5, col 102 of module M: 1",
+      ],
+    ],
+  ])("compares the keys of a function over a product under coverage: %s", async (next, lines) => {
+    expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
+  });
+
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x\nInit == x = 2\nNext == x' = 0 /\\ [i \\in {x} |-> <<i>>[4]][x] = 0\n====",
