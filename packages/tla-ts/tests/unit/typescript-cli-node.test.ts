@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 import {
@@ -896,14 +897,14 @@ describe("the CLI with TypeScript files", () => {
     it("stops where a program uses a name that it doesn't model", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
-        join(directory, "types.mjs"),
-        'import { types } from "node:util";\nconsole.log(types.isDate(1));\n',
+        join(directory, "parse.mjs"),
+        'import { parseArgs } from "node:util";\nconsole.log(parseArgs({ args: [] }));\n',
       );
-      expect(runNode(directory, "types.mjs").status).toBe(0);
-      const result = runCli(directory, ["types.mjs"]);
+      expect(runNode(directory, "parse.mjs").status).toBe(0);
+      const result = runCli(directory, ["parse.mjs"]);
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout + result.stderr).toContain(
-        "tla-ts can't run Node's util.types, which it doesn't model yet",
+        "tla-ts can't run Node's util.parseArgs, which it doesn't model yet",
       );
     });
   });
@@ -1002,6 +1003,35 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(wrong, ["modules.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(wrong, "modules.mjs")));
       expect(result.status).toBe(1);
+    });
+
+    describe("checks on a Node without Intl.DurationFormat, such as Node 22", () => {
+      const run = (expression: string, expected: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "main.mjs"),
+          `const text = String(${expression});\nif (text !== ${JSON.stringify(expected)}) throw new Error(text);\n`,
+        );
+        return spawnSync(
+          process.execPath,
+          ["--import", "data:text/javascript,delete%20Intl.DurationFormat", DIST_CLI, "main.mjs"],
+          { cwd: directory, encoding: "utf8" },
+        );
+      };
+
+      it.each([
+        ['Buffer.from("a").length', "1"],
+        ['Intl.NumberFormat("de").format(1.5)', "1,5"],
+        ['"i".toLocaleUpperCase("tr")', "İ"],
+        ['typeof Intl === "object" || new Intl.DurationFormat("en")', "true"],
+      ])("runs %s", (expression, expected) => {
+        const result = run(expression, expected);
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        expect(run('Intl.NumberFormat("de").format(1.5)', "1.5").status).toBe(1);
+      });
     });
 
     describe("extends a class of node:stream as inferno-server does", () => {
@@ -1504,7 +1534,27 @@ if (seen !== "${expected}") throw new Error(seen);
       const result = runCli(directory, ["wait.cjs"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toContain(
-        "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than 16 times",
+        "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than 16 times\"",
+      );
+    });
+
+    it("names React's scheduler where the scheduler's own comparisons fork without end", () => {
+      const directory = copyFixtures("passing");
+      const reactDom = createRequire(import.meta.url).resolve("react-dom/client");
+      mkdirSync(join(directory, "node_modules"), { recursive: true });
+      symlinkSync(
+        dirname(createRequire(reactDom).resolve("scheduler/package.json")),
+        join(directory, "node_modules/scheduler"),
+      );
+      writeFileSync(
+        join(directory, "wait.cjs"),
+        'const { unstable_shouldYield } = require("scheduler");\nwhile (!unstable_shouldYield());\n',
+      );
+      expect(runNode(directory, "wait.cjs").status).toBe(0);
+      const result = runCli(directory, ["wait.cjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "whose comparisons of times the host's clock gives fork more than 16 times, the last of them in React's scheduler\"",
       );
     });
   });

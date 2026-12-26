@@ -859,6 +859,19 @@ describe("compile a program on a browser's worker, which has no files", () => {
     });
   });
 
+  it.each(["main.js", "main.mjs"])(
+    "places a type on the first line of %s where tsc places it",
+    async (fileName) => {
+      const source =
+        "const limit: number = 3;\nlet total = 0;\nexport const isSmall = () => total < limit;\n";
+      expect((await getBrowserOutcome(source, fileName, true)).error).toEqual({
+        name: "TlaTypeScriptError",
+        isTlaError: true,
+        message: `${fileName}:1:14 Type annotations can only be used in TypeScript files.`,
+      });
+    },
+  );
+
   it("stops at a model's types without TypeScript's declaration files", async () => {
     const source = getSource("const limit = 3;");
     expect((await getBrowserOutcome(source, "counter.ts", true, false)).error).toEqual({

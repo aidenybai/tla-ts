@@ -18,6 +18,8 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { parseConfig } from "../../src/config";
+import { createEnvironment } from "../../src/environment";
 import { TlaTypeScriptError } from "../../src/errors";
 import { check } from "../../src/parallel";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
@@ -449,6 +451,47 @@ describe("reuse immutable per-module compilation units soundly", () => {
       });
       process.env.TLA_TS_MODULE_UNITS = "1";
       expect(warmEntry2.loadModule("ProgramCode")).toBe(coldEntry2.loadModule("ProgramCode"));
+    });
+  });
+
+  it("computes the facts of shared modules again when a config overrides another definition", async () => {
+    const names = Array.from({ length: 14 }, (_value, index) => `price${index}`);
+    const modules = new Map(
+      names.map((name) => [
+        `${name}.mjs`,
+        `export const ${name} = (cart) => { try { return { size: cart.size }; } catch (error) { return error; } };\n`,
+      ]),
+    );
+    const source = `${names.map((name) => `import { ${name} } from "./${name}.mjs";\n`).join("")}price0({ size: 1 });\n`;
+    const getFacts = (override: string) => {
+      const compiled = compileToJsTla(source, "main.mjs", runtime, {
+        isModule: true,
+        system: createMemorySystem(modules, { fileName: "main.mjs", source }),
+      });
+      const linked = createEnvironment(parseConfig(`${compiled.config}\n${override}`), {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        preparedModules: compiled.preparedModules,
+        isSanyAccepted: true,
+        print: () => {},
+        files: {
+          readFile: undefined,
+          writeFile: undefined,
+          appendFile: undefined,
+          makeDirectory: undefined,
+        },
+      });
+      return Array.from(linked.environment.facts.rows);
+    };
+    const first = "CONSTANT Undefined <- Print";
+    const second = "CONSTANT NoAttributes <- Print";
+    let fresh: number[] = [];
+    await withIsolatedUnitDir(() => {
+      fresh = getFacts(second);
+    });
+    await withIsolatedUnitDir(() => {
+      expect(getFacts(first)).not.toEqual(fresh);
+      expect(getFacts(second)).toEqual(fresh);
     });
   });
 

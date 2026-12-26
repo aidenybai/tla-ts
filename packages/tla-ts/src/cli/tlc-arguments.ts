@@ -31,6 +31,8 @@ export interface TlcArguments {
   isViewPrinted: boolean;
   isFramePrinted: boolean;
   isStrictThrows: boolean;
+  /** Fail where a TypeScript program's value is outside a type that its code writes. */
+  isTypeChecked: boolean;
   /** The most calls of each function that a service runs at once, or undefined for the default. */
   calls: number | undefined;
   /** Print a GitHub Actions annotation for each export whose check fails. */
@@ -221,6 +223,7 @@ const createDefaults = (): TlcArguments => ({
   isViewPrinted: false,
   isFramePrinted: false,
   isStrictThrows: false,
+  isTypeChecked: false,
   calls: undefined,
   isGithub: false,
   isShared: false,
@@ -283,6 +286,12 @@ const SWITCHES = new Map<string, (parsed: TlcArguments) => void>([
     "-strictThrows",
     (parsed) => {
       parsed.isStrictThrows = true;
+    },
+  ],
+  [
+    "-checkTypes",
+    (parsed) => {
+      parsed.isTypeChecked = true;
     },
   ],
   [

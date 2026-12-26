@@ -1,0 +1,827 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import {
+  type CheckSettings,
+  createStepEngineHarness,
+  getCounts,
+  type Mode,
+} from "./step-engine-harness";
+
+const early = createStepEngineHarness(1);
+const late = createStepEngineHarness();
+
+const MOST_VALUES = 200_000;
+const checkEarly = (source: string, mode: Mode = "default", settings?: CheckSettings) =>
+  early.checkModel(source, mode, undefined, undefined, {
+    maxStoredValues: MOST_VALUES,
+    ...settings,
+  });
+const checkLate = (source: string) => late.checkModel(source, "default");
+
+const OVER_LIMIT = {
+  status: "stopped",
+  message: expect.stringContaining(`within ${MOST_VALUES} stored values`),
+};
+
+const STORE = `class Store {
+  count = 0;
+}
+const store = new Store();
+`;
+const ADD = `export const add = () => {
+  store.count++;
+};
+`;
+const getTimer = (
+  delay: string,
+) => `${STORE}${ADD}let timer: ReturnType<typeof setTimeout> | undefined;
+export const wait = () => {
+  timer ??= setTimeout(() => {
+    timer = undefined;
+  }, ${delay});
+};
+`;
+const getReader = (read: string) => `class Store {
+  count = 8;
+}
+const store = new Store();
+${ADD}export const check = () => {
+  if (${read}) throw new Error("read");
+};
+`;
+
+describe("proves that nothing reads a counter", () => {
+  it.each([
+    ["goes up by 1", "", "store.count++;", true],
+    ["goes up by 3", "", "store.count += 3;", true],
+    ["goes down by 1", "", "store.count--;", false],
+    ["goes down by a sum with a negative number", "", "store.count = -2 + store.count;", false],
+    [
+      "goes both ways",
+      "export const drop = () => {\n  store.count--;\n};\n",
+      "store.count++;",
+      false,
+    ],
+    [
+      "is set back",
+      "export const clear = () => {\n  store.count = 0;\n};\n",
+      "store.count++;",
+      true,
+    ],
+    [
+      "is copied and stored in the call",
+      "class Fiber {\n  id = store.count;\n}\n",
+      "const fiber = new Fiber();\n  const box = { ids: [fiber.id] };\n  store.count = fiber.id + 1;\n  if (box === undefined) throw new Error();",
+      true,
+    ],
+  ])("of a number that %s", async (_title, members, step, isCountingUp) => {
+    const result = await checkEarly(
+      `${STORE}${members}export const add = () => {\n  ${step}\n};\nexport const isStore = () => typeof store.count === "number";\n`,
+    );
+    expect(result).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp },
+    });
+    expect(result.queued).toBeGreaterThan(0);
+  });
+
+  it("beside a read that doesn't depend on its value", async () => {
+    expect(await checkEarly(getReader('typeof store.count === "string"'))).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it("beside a timer whose delay doesn't depend on it", async () => {
+    expect(await checkEarly(getTimer("1"))).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it("beside a built-in module that the program imports", async () => {
+    const source = `import { AsyncLocalStorage } from "node:async_hooks";
+${STORE}${ADD}const local = new AsyncLocalStorage<number>();
+export const isUnset = () => local.getStore() === undefined;
+`;
+    expect(await checkEarly(source)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it("where a call throws an error that isn't a fault", async () => {
+    const source = `${STORE}${ADD}let mode = 0;
+export const turn = () => {
+  mode = (mode + 1) % 3;
+  if (mode === 2) throw new Error("mode 2");
+};
+`;
+    expect(await checkEarly(source, "default", { isStrict: false })).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it("where a setting takes 7 values, and not where it takes 9", async () => {
+    const getRing = (size: number) =>
+      `${STORE}${ADD}let mode = 0;
+export const turn = () => {
+  mode = (mode + 1) % ${size};
+};
+`;
+    const proved = await checkEarly(getRing(7));
+    expect(proved).toMatchObject({ status: "success" });
+    const stopped = await checkEarly(getRing(9));
+    expect(stopped).toMatchObject(OVER_LIMIT);
+  });
+});
+
+const MODES = `let mode = 0;
+export const turn = () => {
+  mode++;
+  if (mode === 3) throw new Error("mode 3");
+};
+`;
+
+describe("finds the same fault as a search without a proof", () => {
+  it.each([
+    [
+      "a call that reads it only for its last argument",
+      `${STORE}${ADD}export const check = (id: 0 | 1 | 2) => {
+  if (id === 2 && store.count === 12) throw new Error("read");
+};
+`,
+    ],
+    [
+      "a call that reads it only for one pair of arguments",
+      `${STORE}${ADD}export const check = (left: 0 | 1 | 2, right: 0 | 1 | 2) => {
+  if (left === 2 && right === 2 && store.count === 12) throw new Error("read");
+};
+`,
+    ],
+    ["a number that a call waits for", getReader("store.count === 12")],
+    [
+      "a number past which an invariant is false",
+      `${STORE}${ADD}export const isSmall = () => store.count < 5;\n`,
+    ],
+    [
+      "a number at which an invariant throws",
+      `${STORE}${ADD}export const isFine = () => {
+  if (store.count === 12) throw new Error("twelve");
+  return true;
+};
+`,
+    ],
+    [
+      "a counter that ends, beside a fault that doesn't read it",
+      `class Store {
+  count = 0;
+}
+const store = new Store();
+export const add = () => {
+  if (store.count < 30) store.count++;
+};
+${MODES}`,
+    ],
+    [
+      "two equal copies of the counter",
+      `${STORE}${ADD}const seen: number[] = [];
+export const mark = () => {
+  if (seen.length < 2) seen.push(store.count);
+};
+export const check = () => {
+  if (seen.length === 2 && seen[0] === seen[1]) throw new Error("equal");
+};
+`,
+    ],
+    [
+      "two different copies of the counter",
+      `${STORE}${ADD}const seen = { first: -1, second: -1 };
+export const markFirst = () => {
+  seen.first = store.count;
+};
+export const markSecond = () => {
+  seen.second = store.count;
+};
+export const check = () => {
+  if (seen.first !== -1 && seen.second !== -1 && seen.first !== seen.second) throw new Error("different");
+};
+`,
+    ],
+    [
+      "a number that a Set kept in an earlier call",
+      `${STORE}${ADD}const seen = new Set<number>();
+export const mark = () => {
+  seen.add(store.count);
+};
+export const check = () => {
+  if (seen.has(3)) throw new Error("third");
+};
+`,
+    ],
+    [
+      "a call with an id that an array holds",
+      `${STORE}let live: number[] = [];
+export const add = () => {
+  store.count++;
+  live = [];
+};
+export const open = () => {
+  live = [store.count];
+  store.count++;
+};
+export const close = (id: number) => {
+  if (id >= 12 && live.includes(id)) throw new Error("closed");
+};
+`,
+    ],
+    [
+      "a call with an object that a Set holds",
+      `${STORE}interface Item {
+  id: number;
+}
+const live = new Set<Item>();
+export const add = () => {
+  store.count++;
+  live.clear();
+};
+export const open = () => {
+  live.clear();
+  live.add({ id: store.count });
+  store.count++;
+};
+export const close = (item: Item) => {
+  if (!live.has(item)) return;
+  if (item.id === 12) throw new Error("closed");
+};
+`,
+    ],
+    [
+      "a timer that reads the counter",
+      `${STORE}${ADD}export const wait = () => {
+  setTimeout(() => {
+    if (store.count === 3) throw new Error("late");
+  }, 1);
+};
+`,
+    ],
+    [
+      "a call that throws before another asks for the host's formatting",
+      `${STORE}${ADD}let mode = 0;
+let text = "";
+export const ask = () => {
+  if (mode === 3) text = (1234 + mode).toLocaleString("de-DE");
+};
+export const read = () => {
+  if (mode === 4 && store.count === 5) throw new Error("counted");
+};
+export const turn = () => {
+  mode = Math.min(mode + 1, 4);
+};
+export const watch = () => {
+  if (mode === 2) throw new Error("mode 2");
+};
+`,
+    ],
+    [
+      "a call that throws before another writes a text",
+      `${STORE}${ADD}let mode = 0;
+export const write = () => {
+  if (mode === 3) process.stdout.write("mode " + mode);
+};
+export const read = () => {
+  if (mode === 4 && store.count === 5) throw new Error("counted");
+};
+export const turn = () => {
+  mode = Math.min(mode + 1, 4);
+};
+export const watch = () => {
+  if (mode === 2) throw new Error("mode 2");
+};
+`,
+    ],
+  ])("on %s", async (_title, source) => {
+    const expected = await checkLate(source);
+    expect(expected.status).not.toBe("success");
+    expect(expected.message ?? "").not.toContain("tla-ts");
+    const result = await checkEarly(source);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+    expect(expected.locations.length).toBeGreaterThan(0);
+    expect(result.locations).toEqual(expected.locations);
+    expect(result.rankedCount).toBe(expected.rankedCount);
+  });
+});
+
+describe("finds the same fault in a check that reaches the counter only through an import", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-counter-"));
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(
+    join(directory, "store.ts"),
+    `${STORE}${ADD}export const isSmall = () => store.count < 12;
+export const read = () => {
+  if (store.count === 12) throw new Error("twelve");
+  return 0;
+};
+`,
+  );
+
+  it.each([
+    ["is false", "isSmall"],
+    ["throws", "read"],
+  ])("that %s", async (_title, check) => {
+    const source = `import { add, ${check} } from "./store";
+let isOn = false;
+export const turn = () => {
+  isOn = !isOn;
+};
+export const step = () => {
+  add();
+};
+export const check = () => ${check}();
+`;
+    const fileName = join(directory, "main.ts");
+    const expected = await late.checkModel(source, "default", fileName);
+    expect(expected.trace).toHaveLength(13);
+    const result = await early.checkModel(source, "default", fileName, undefined, {
+      maxStoredValues: MOST_VALUES,
+    });
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+    expect(result.message).toBe(expected.message);
+  });
+});
+
+describe("finds the same fault where a call may throw an error that isn't one", () => {
+  it.each([
+    ["store.count === 12", ""],
+    ["mode === 3", MODES.replace('throw new Error("mode 3")', "mode = 3")],
+  ])("on a TypeError past %s", async (condition, members) => {
+    const source = `${STORE}${ADD}${members}const missing: { name: string } | undefined = undefined;
+export const show = () => {
+  if (${condition}) missing!.name;
+  if (store.count === 2) throw new Error("allowed");
+};
+`;
+    const expected = await late.checkModel(source, "default", undefined, undefined, {
+      isStrict: false,
+    });
+    expect(expected.message).toContain("TypeError");
+    expect(getCounts(await checkEarly(source, "default", { isStrict: false }))).toEqual(
+      getCounts(expected),
+    );
+  });
+});
+
+it("finds the same deadlock as a search without a proof", async () => {
+  const source = `${STORE}let mode = 0;
+export const add = () => {
+  if (mode < 2) store.count++;
+};
+export const turn = () => {
+  if (mode < 2) mode++;
+};
+`;
+  const settings = { config: "CHECK_DEADLOCK TRUE" };
+  const expected = await late.checkModel(source, "default", undefined, undefined, settings);
+  expect(expected.status).toBe("deadlock");
+  const result = await checkEarly(source, "default", settings);
+  expect(result).toMatchObject({ status: "deadlock", trace: expected.trace });
+});
+
+describe("where the text of a thrown error holds the counter", () => {
+  const SHOW = "export const show = () => {\n  throw new Error(`count ${store.count}`);\n};\n";
+  const checkDefault = (harness: typeof early, source: string, settings?: CheckSettings) =>
+    harness.checkModel(source, "default", undefined, undefined, { isStrict: false, ...settings });
+
+  it("stops a proof where nothing catches the error", async () => {
+    const source = `${STORE}${ADD}export const show = (isShown: boolean) => {
+  if (isShown) throw new Error(\`count ${"${store.count}"}\`);
+};
+`;
+    const ended = await checkDefault(
+      late,
+      source.replace("store.count++", "if (store.count < 3) store.count++"),
+    );
+    expect(ended).toMatchObject({ status: "success", distinct: 4, message: undefined });
+    expect(await checkDefault(early, source, { maxStoredValues: MOST_VALUES })).toMatchObject(
+      OVER_LIMIT,
+    );
+  });
+
+  it.each<[string, string, boolean, string]>([
+    [
+      "a catch that reads the message",
+      `const missing: { name: string } | undefined = undefined;
+export const check = () => {
+  try {
+    show();
+  } catch (error) {
+    if ((error as Error).message === "count 3") missing!.name;
+  }
+};
+`,
+      false,
+      "TypeError",
+    ],
+    [
+      "an error that is a fault",
+      `let mode = 0;
+export const turn = () => {
+  mode++;
+  if (mode === 3) throw new Error("turned at " + store.count);
+};
+`,
+      true,
+      "turned at 0",
+    ],
+  ])("finds the same fault past %s", async (_title, members, isStrict, message) => {
+    const source = `${STORE}${ADD}${isStrict ? "" : SHOW}${members}`;
+    const expected = await checkDefault(late, source, { isStrict });
+    expect(expected.message).toContain(message);
+    const result = await checkDefault(early, source, { isStrict });
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+    expect(result.locations).toEqual(expected.locations);
+  });
+
+  it("stops a proof where a catch keeps the message", async () => {
+    const source = `${STORE}${SHOW}let last = "";
+export const add = () => {
+  store.count++;
+  last = "";
+};
+export const keep = () => {
+  try {
+    show();
+  } catch (error) {
+    last = (error as Error).message;
+  }
+};
+`;
+    const result = await checkDefault(early, source, { maxStoredValues: MOST_VALUES });
+    expect(result).toMatchObject(OVER_LIMIT);
+  });
+});
+
+describe("replays a fault that doesn't read the counter with real numbers", () => {
+  it.each([
+    ["in a call", `${STORE}${ADD}${MODES}`],
+    [
+      "in an invariant",
+      `${STORE}${ADD}let mode = 0;
+export const turn = () => {
+  mode = Math.min(mode + 1, 3);
+};
+export const isLow = () => mode < 3;
+`,
+    ],
+    [
+      "in a call that needs a step of the counter first",
+      `${STORE}let mode = 0;
+export const add = () => {
+  store.count++;
+  if (mode === 1) mode = 2;
+};
+export const turn = () => {
+  if (mode === 0) mode = 1;
+  if (mode === 2) throw new Error("turned");
+};
+`,
+    ],
+    [
+      "where two copies of the counter are equal",
+      `${STORE}let first = -1;
+let second = -2;
+let isMarking = false;
+export const add = () => {
+  store.count++;
+  first = -1;
+  second = -2;
+};
+export const start = () => {
+  isMarking = true;
+};
+export const mark = () => {
+  if (!isMarking) return;
+  first = store.count;
+  second = store.count;
+};
+export const check = () => {
+  if (first === second) throw new Error("equal");
+};
+`,
+    ],
+  ])("%s", async (_title, source) => {
+    const expected = await checkLate(source);
+    expect(expected.trace.length).toBeGreaterThan(2);
+    const result = await checkEarly(source);
+    expect(result).toMatchObject({
+      status: expected.status,
+      message: expected.message,
+      trace: expected.trace,
+      counter: undefined,
+    });
+  });
+});
+
+const READS = [
+  "store.count > 9",
+  "store.count === 10",
+  "store.count !== 8 && store.count !== 9",
+  "String(10) == (store.count as unknown)",
+  "Object.is(store.count, 10)",
+  "!(store.count - 10)",
+  "store.count * 2 === 20",
+  "store.count % 10 === 0",
+  "10 - store.count === 0",
+  "-store.count === -10",
+  "~~store.count === 10",
+  "(store.count | 0) === 10",
+  "+store.count === 10",
+  "store.count / 2 === 5",
+  "store.count + 0.5 === 10.5",
+  "`${store.count}`.length === 2",
+  '(store.count + "").length === 2',
+  "String(store.count).length === 2",
+  "store.count.toString().length === 2",
+  "store.count.toFixed(0).length === 2",
+  "JSON.stringify({ count: store.count }).length === 12",
+  "[store.count, 1].join().length === 4",
+  "({ [store.count]: 1 })[10] === 1",
+  '"0123456789x"[store.count] === "x"',
+  "[store.count].includes(10)",
+  "[store.count].indexOf(10) === 0",
+  "new Set([store.count]).has(10)",
+  "new Map([[store.count, 1]]).get(10) === 1",
+  "new Array(store.count).length === 10",
+  "new Uint8Array([store.count])[0] === 10",
+  "Uint8Array.of(store.count)[0] === 10",
+  "[store.count, 9].sort((left, right) => left - right)[0] === 9",
+  "[store.count, 5].sort()[0] === store.count",
+  "[store.count, 9.5].toSorted((left, right) => left - right)[0] === 9.5",
+  "Math.max(store.count, 9) === 10",
+  "Number.isInteger(store.count / 10)",
+  "Number(store.count) === 10",
+  "BigInt(store.count) === 10n",
+  "parseInt(store.count as unknown as string) === 10",
+  '"x".repeat(store.count).length === 10',
+  "String.fromCharCode(store.count) === '\\n'",
+  "new Date(store.count).getTime() === 10",
+  "new Error(store.count as unknown as string).message.length === 2",
+  "Array.from({ length: store.count }).length === 10",
+  "[1, 2, 3].at(store.count - 10) === 1",
+  "new Response(null, { status: store.count + 200 }).status === 210",
+  "structuredClone(store).count === 10",
+  "((value: number): value is 10 => value === 10)(store.count)",
+  "((value: number) => { switch (value) { case 10: return true; default: return false; } })(store.count)",
+  '(Object.defineProperty(() => 0, "length", { value: store.count }).bind(null) as () => 0).length === 10',
+  '(() => { try { return Reflect.set(new Proxy(Object.freeze({ id: 10 }), { set: () => true }), "id", store.count); } catch { return false; } })()',
+  "(() => { try { return Object.create(new Proxy(Object.freeze({ id: 10 }), { get: () => store.count })).id > 0; } catch { return false; } })()",
+];
+
+describe.each(["on", "off"] as const)(
+  "stops a proof at each read, with native steps %s",
+  (mode) => {
+    it.each(READS)("%s", async (read) => {
+      const source = getReader(read);
+      const expected = await checkLate(source);
+      expect(expected.message).toContain('"read"');
+      expect(getCounts(await checkEarly(source, mode))).toEqual(getCounts(expected));
+    });
+  },
+);
+
+const TYPED = getReader("getTyped() === undefined");
+const FEW = "8 | 9 | 10 | 11";
+const checkTyped = (harness: typeof early, source: string, mode: Mode) =>
+  harness.checkModel(source, mode, undefined, undefined, {
+    isTypeChecked: true,
+    maxStoredValues: MOST_VALUES,
+  });
+
+describe.each(["on", "off"] as const)(
+  "checks written types as a search without a proof does, with native steps %s",
+  (mode) => {
+    it.each([
+      ["a returned number", `const getTyped = (): ${FEW} => store.count as any;\n`],
+      ["a returned object", `const getTyped = (): { count: ${FEW} } => store as any;\n`],
+      ["a returned array", `const getTyped = (): (${FEW})[] => [store.count as any];\n`],
+      [
+        "an argument",
+        `const take = (id: ${FEW}) => id;\nconst getTyped = () => take(store.count as any);\n`,
+      ],
+      ["a cast", `const getTyped = () => store.count as ${FEW};\n`],
+    ])("finds the first number outside the type of %s", async (_title, members) => {
+      const expected = await checkTyped(late, `${TYPED}${members}`, mode);
+      expect(expected.message).toContain("12");
+      expect(expected.trace).toHaveLength(5);
+      const result = await checkTyped(early, `${TYPED}${members}`, mode);
+      expect(getCounts(result)).toEqual(getCounts(expected));
+      expect(result.trace).toEqual(expected.trace);
+      expect(result.message).toBe(expected.message);
+    });
+
+    it("finds a wrong type that isn't the counter's", async () => {
+      const source = `${STORE}${ADD}const getName = (value: any): string => value;
+let mode = 0;
+export const turn = () => {
+  mode = Math.min(mode + 1, 4);
+  if (mode === 3) getName(undefined);
+};
+`;
+      const expected = await checkTyped(late, source, mode);
+      expect(expected.message).toContain("outside its return type string");
+      const result = await checkTyped(early, source, mode);
+      expect(result).toMatchObject({
+        status: expected.status,
+        message: expected.message,
+        trace: expected.trace,
+        counter: undefined,
+      });
+    });
+
+    it.each([
+      ["a number", "const getTyped = (): number => store.count;\n"],
+      ["an object with a number", "const getTyped = (): { count: number } => store;\n"],
+      [
+        "a branded number",
+        'type Id = number & { readonly brand: "Id" };\nconst getTyped = (): Id => store.count as Id;\n',
+      ],
+      [
+        "a type guard's answer",
+        'const isId = (id: unknown): id is number => typeof id === "number";\nconst getTyped = () => isId(store.count);\n',
+      ],
+    ])("proves that nothing reads the counter past %s", async (_title, members) => {
+      expect(await checkTyped(early, `${TYPED}${members}`, mode)).toMatchObject({
+        status: "success",
+        counter: { name: "store.count", isCountingUp: true },
+      });
+    });
+  },
+);
+
+const VALUES = [
+  "store.count > 9",
+  "store.count === 10",
+  "Object.is(store.count, 10)",
+  "!store.count",
+  "store.count * 2",
+  "store.count % 10",
+  "store.count / 2",
+  "store.count ** 2",
+  "store.count + 0.5",
+  "store.count - 0.5",
+  "10 - store.count",
+  "-store.count",
+  "~store.count",
+  "store.count | 0",
+  "+store.count",
+  "store.count + store.count",
+  "`${store.count}`",
+  'store.count + ""',
+  "String(store.count)",
+  "store.count.toString()",
+  "store.count.toFixed(0)",
+  "JSON.stringify(store)",
+  "({ [store.count]: 1 })",
+  '"0123456789"[store.count]',
+  "[store.count].slice()",
+  "[store.count].includes(10)",
+  "[store.count, 9].sort()",
+  "new Uint8Array([store.count])",
+  "Math.max(store.count, 9)",
+  "Number(store.count)",
+  "Number.isInteger(store.count)",
+  "BigInt(store.count)",
+  "parseInt(store.count as unknown as string)",
+  '"x".repeat(store.count)',
+  "String.fromCharCode(store.count)",
+  "new Date(store.count)",
+  "new Error(store.count as unknown as string)",
+  "new Array(store.count)",
+];
+const getKeeper = (value: string) => `${STORE}let last: unknown = 0;
+export const add = () => {
+  store.count++;
+  last = 0;
+};
+export const keep = () => {
+  last = ${value};
+};
+`;
+
+describe.each(["on", "off"] as const)(
+  "stops a proof that only keeps a value made from the counter, with native steps %s",
+  (mode) => {
+    it.each(["store.count", "store.count + 2", "store.count - 2", "2 + store.count"])(
+      "but not for %s",
+      async (value) => {
+        expect(await checkEarly(getKeeper(value), mode)).toMatchObject({ status: "success" });
+      },
+    );
+
+    it.each(VALUES)("%s", async (value) => {
+      const result = await checkEarly(getKeeper(value), mode);
+      expect(result).toMatchObject(OVER_LIMIT);
+    });
+
+    it("but not where a call counts up and down again beside a copy", async () => {
+      const source = `${getKeeper("store.count")}export const pulse = () => {
+  store.count++;
+  store.count--;
+};
+`;
+      expect(await checkEarly(source, mode)).toMatchObject({ status: "success" });
+    });
+
+    it("where a copy counted down makes a ninth state", async () => {
+      const source = `${getKeeper("store.count + 1")}export const lift = (by: 2 | 3) => {
+  last = store.count + by;
+};
+export const drop = () => {
+  let copy = store.count;
+  copy--;
+  last = copy;
+};
+`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+      const repeated = source.replace("copy--", "copy++");
+      expect(await checkEarly(repeated, mode)).toMatchObject({ status: "success" });
+    });
+
+    it("where a copy falls ever further behind", async () => {
+      const source = `${getKeeper("store.count")}export const skip = () => {
+  store.count++;
+};
+`;
+      const result = await checkEarly(source, mode);
+      expect(result).toMatchObject(OVER_LIMIT);
+    });
+  },
+);
+
+describe("doesn't start or finish a proof", () => {
+  it.each([
+    ["store.count.toString()", "string"],
+    ["`#${store.count}`", "string"],
+    ["String(store.count)", "string"],
+    ["JSON.stringify(store.count)", "string"],
+    ["[store.count].join()", "string"],
+  ])("where a call only returns %s", async (text, type) => {
+    const source = `${STORE}${ADD}export const show = (): ${type} => ${text};\n`;
+    expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
+  });
+
+  it("where the number is a timer's delay", async () => {
+    expect(await checkEarly(getTimer("store.count"))).toMatchObject(OVER_LIMIT);
+  });
+
+  const CHECKED = `${STORE}${ADD}export const isStore = () => typeof store === "object";
+`;
+
+  it.each<[string, CheckSettings]>([
+    ["a constraint", { config: "CONSTRAINT isStore" }],
+    ["an action constraint", { config: "ACTION_CONSTRAINT isStore" }],
+    ["a postcondition", { config: "POSTCONDITION isStore" }],
+    ["a property", { config: "PROPERTY isStore" }],
+    ["a possible condition", { config: "_POSSIBLE isStore" }],
+    ["a periodic condition", { config: "_PERIODIC isStore" }],
+    ["-inv", { runtimeInvariants: [{ name: "TRUE", module: undefined, failure: undefined }] }],
+    ["-continue", { isContinued: true }],
+    ["-coverage", { coverage: 1 }],
+    ["-dump", { dump: { path: "states" } }],
+  ])("under %s", async (_title, settings) => {
+    expect(await checkEarly(CHECKED, "default", settings)).toMatchObject(OVER_LIMIT);
+  });
+
+  it("under a view of the number", async () => {
+    const source = `${STORE}${ADD}/** @view */\nexport const getCount = () => store.count;\n`;
+    expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
+  });
+
+  it("under a view, which ends the search", async () => {
+    const result = await checkEarly(CHECKED, "default", { config: "VIEW isStore" });
+    expect(result).toMatchObject({ status: "success", distinct: 1, queued: 0, counter: undefined });
+  });
+
+  it("in a model whose state is lowered", async () => {
+    const source = `const store = { count: 0 };\n${ADD}`;
+    expect(await checkEarly(source, "default", { isLowerable: true })).toMatchObject(OVER_LIMIT);
+  });
+
+  it("where a BigInt counts", async () => {
+    const source =
+      "class Store {\n  count = 0n;\n}\nconst store = new Store();\nexport const add = () => {\n  store.count++;\n};\n";
+    expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
+  });
+
+  it("where two numbers count", async () => {
+    const source =
+      "class Store {\n  count = 0;\n  total = 0;\n}\nconst store = new Store();\nexport const add = () => {\n  store.count++;\n  store.total += 2;\n};\n";
+    expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
+  });
+});
