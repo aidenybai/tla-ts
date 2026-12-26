@@ -1507,6 +1507,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 interface SpecializeOptions {
   hasFrameLocals: boolean;
   isNamed: boolean;
+  isSwitchTimed: boolean;
   getNativePath: (path: string) => string;
   typeChecks: ProgramTypeChecks | undefined;
   scriptOffset: number;
@@ -1847,7 +1848,10 @@ export const specialize = (
     .map((_id, index) => index)
     .toSorted((left, right) => fileIds[left] - fileIds[right]);
   const unitsEnabled =
-    options.typeChecks === undefined && areModuleUnitsEnabled() && !options.isNamed;
+    options.typeChecks === undefined &&
+    areModuleUnitsEnabled() &&
+    !options.isNamed &&
+    !options.isSwitchTimed;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -6716,11 +6720,16 @@ export const specialize = (
       if (!isCaseClause(clause)) continue;
       const selector = value(clause.expression, scope);
       const rest = define("CaseSearch", ["s", "ctx", "input"], search);
+      const selected = selector("s", "ctx");
       search = checked(
         "r",
-        selector("s", "ctx"),
+        options.isSwitchTimed
+          ? apply("EqualityRightThen", ["input", string("==="), selected])
+          : selected,
         ifThen(
-          apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
+          options.isSwitchTimed
+            ? apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")])
+            : apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
           apply(runs[index], ["r.s", "ctx", "Undefined"]),
           apply(rest, ["r.s", "ctx", "input"]),
         ),

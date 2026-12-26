@@ -6812,7 +6812,10 @@ export const compileToJsTla = (
     ),
   };
   const learnedCode = learned.filter(
-    (learnedSource) => learnedSource.kind !== "names" && learnedSource.kind !== "library",
+    (learnedSource) =>
+      learnedSource.kind !== "names" &&
+      learnedSource.kind !== "switches" &&
+      learnedSource.kind !== "library",
   );
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
@@ -6979,6 +6982,7 @@ export const compileToJsTla = (
       {
         hasFrameLocals: !isRunningAgents,
         isNamed: learned.some((learnedSource) => learnedSource.kind === "names"),
+        isSwitchTimed: learned.some((learnedSource) => learnedSource.kind === "switches"),
         getNativePath: system.getNativePath,
         typeChecks: model.typeChecks,
         scriptOffset: model.isStrict === true ? STRICT_WRAPPER[0].length : 0,
