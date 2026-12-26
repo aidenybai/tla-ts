@@ -3127,10 +3127,12 @@ const transpile = (
   source: string,
   fileName: string,
   isModule: boolean,
+  names: ParsedNames,
   options: TranspileOptions = {},
 ) => {
   const wrapper = options.wrapper ?? ["", ""];
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
+  if (!isTypeScript) names.wrapped.set(fileName, wrapper[0].length);
   const parsed = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
@@ -4524,6 +4526,7 @@ const transpileFile = (
   path: string,
   text: string,
   kind: ProgramFile["kind"],
+  names: ParsedNames,
   options: TranspileOptions = {},
 ) =>
   transpile(
@@ -4531,6 +4534,7 @@ const transpileFile = (
     text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
     path,
     isInnerModuleKind(kind),
+    names,
     { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
@@ -4635,7 +4639,7 @@ export const rejectModuleEntry = (
     const text = compiledText ?? getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
-    const transpiled = transpileFile(path, text, kind, { parsedFiles: system.parsedFiles });
+    const transpiled = transpileFile(path, text, kind, names, { parsedFiles: system.parsedFiles });
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
@@ -4806,6 +4810,7 @@ const loadFiles = (
       host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
       false,
+      names,
       { wrapper, isStripped: host.isCompiled },
     );
     const sourceFile = record(
@@ -4990,7 +4995,7 @@ const loadFiles = (
       path,
       text,
       kind,
-      transpileFile(path, text, kind, {
+      transpileFile(path, text, kind, names, {
         isImported: path !== entry,
         isStripped: path === entry && host.isCompiled === true,
         parsedFiles: system.parsedFiles,
@@ -5187,7 +5192,7 @@ const loadFiles = (
           if (meta.strippedCode !== undefined) {
             sf = parse(meta.strippedCode, path, isInnerModule, meta.isRespelled === true);
           } else {
-            const transpiled = transpileFile(path, text, kind, {
+            const transpiled = transpileFile(path, text, kind, names, {
               isImported: true,
               isStripped: false,
               parsedFiles: system.parsedFiles,
@@ -5234,7 +5239,7 @@ const loadFiles = (
         path,
         text,
         kind,
-        transpileFile(path, text, kind, {
+        transpileFile(path, text, kind, names, {
           isImported: true,
           isStripped: false,
           parsedFiles: system.parsedFiles,
@@ -5613,7 +5618,7 @@ const loadFiles = (
           ...withFacades,
           {
             sourceFile: parse(
-              transpile(NODE_IMPORT, "node-import.js", false).code,
+              transpile(NODE_IMPORT, "node-import.js", false, names).code,
               "node-import.js",
               false,
             ),

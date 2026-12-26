@@ -11,7 +11,7 @@ interface Bytes {
 const bytes = (values: number[]): Bytes => ({ bytes: values });
 
 const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
-const getGetter = (owner: object, key: string) =>
+const getGetter = (owner: object, key: string | symbol) =>
   uncurryThis(Reflect.getOwnPropertyDescriptor(owner, key)?.get ?? (() => undefined));
 const typedArrayPrototype = Reflect.getPrototypeOf(Uint8Array.prototype) ?? {};
 const PRIMORDIALS = new Map<string, unknown>([
@@ -37,6 +37,7 @@ const PRIMORDIALS = new Map<string, unknown>([
   ["TypedArrayPrototypeGetByteLength", getGetter(typedArrayPrototype, "byteLength")],
   ["TypedArrayPrototypeGetByteOffset", getGetter(typedArrayPrototype, "byteOffset")],
   ["TypedArrayPrototypeGetLength", getGetter(typedArrayPrototype, "length")],
+  ["TypedArrayPrototypeGetSymbolToStringTag", getGetter(typedArrayPrototype, Symbol.toStringTag)],
   ["TypedArrayPrototypeSet", uncurryThis(Uint8Array.prototype.set)],
   ["TypedArrayPrototypeSubarray", uncurryThis(Uint8Array.prototype.subarray)],
   ["Uint8Array", Uint8Array],

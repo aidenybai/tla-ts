@@ -716,6 +716,31 @@ describe("runs a script's typed array operations on the native heap", () => {
     return native;
   };
 
+  it("reads a view's name and byte length as JS.tla does", async () => {
+    const source = `
+      const buffer = new ArrayBuffer(16, { maxByteLength: 32 });
+      const views = [new Uint8Array(3), new Float64Array(buffer, 8), new Uint16Array(buffer, 2, 3), new BigInt64Array(2)];
+      const getText = () => views.map((view) => view[Symbol.toStringTag] + view.byteLength).join();
+      const texts = [getText()];
+      buffer.resize(29);
+      texts.push(getText());
+      buffer.resize(7);
+      texts.push(getText());
+      buffer.transfer();
+      texts.push(getText());
+      const expected = [
+        "Uint8Array3,Float64Array8,Uint16Array6,BigInt64Array16",
+        "Uint8Array3,Float64Array16,Uint16Array6,BigInt64Array16",
+        "Uint8Array3,Float64Array0,Uint16Array0,BigInt64Array16",
+        "Uint8Array3,Float64Array0,Uint16Array0,BigInt64Array16",
+      ];
+      if (texts.join(" ") !== expected.join(" ")) throw new Error(texts.join(" "));
+    `;
+    const native = await checkScript(source);
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
   it("keeps aliased views in a Map when reading the entries through JS.tla", async () => {
     const source = `
       const bytes = new Uint8Array(4);
@@ -1049,6 +1074,196 @@ describe("converts a native index and argument list as the spec does", () => {
     const native = await checkTest262Script(source, "differential");
     expect(native.status).toBe("error");
     expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+});
+
+describe("runs the hooks of Node's Buffer module natively", () => {
+  const getSource = (first: number) => `
+    Buffer.poolSize = 0;
+    let kept = Buffer.allocUnsafeSlow(300);
+    let read = "";
+    export const keep = (value: 0 | 1) => {
+      kept = Buffer.allocUnsafeSlow(300);
+      kept.fill(value, 0, 290);
+      const aligned = Buffer.allocUnsafeSlow(70, 64);
+      aligned.fill(value + 65);
+      read = aligned.subarray(68).toString() + Buffer.from("key").toString() + kept.readUInt16LE(288);
+    };
+    export const isRead = () => read === "" || (kept[0] === kept[289] && read.length >= ${first});
+  `;
+
+  it("generates the same states and transitions as JS.tla", async () => {
+    const native = await checkModel(getSource(6), "differential");
+    expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(["success", 3, 7, undefined]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
+    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([["ModuleBuiltin@ESRuntime", 1]]);
+  });
+
+  it("rejects a wrong invariant", async () => {
+    const native = await checkModel(getSource(7), "differential");
+    expect(native.status).toBe("invariant-violation");
+  });
+});
+
+describe("reads a view's place in its memory as JS.tla does", () => {
+  const getSource = (setup: string, read: string, expected: string) => `
+    const readView = (view: unknown, key: string, kind?: string) =>
+      Reflect.apply(process.getBuiltinModule, process, ["tla-ts:view", view, key, kind]);
+    const applyGetter = (view: unknown, key: string | symbol) =>
+      Reflect.apply(
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), key)!.get!,
+        view,
+        [],
+      );
+    const getError = (run: () => unknown) => {
+      try {
+        return String(run());
+      } catch (error) {
+        return String((error as Error).name);
+      }
+    };
+    let text = "";
+    export const run = () => {
+      ${setup}
+      text = String(${read});
+    };
+    export const isExpected = () => text === "" || text === "${expected}";
+  `;
+  const RESIZABLE = "const buffer = new ArrayBuffer(16, { maxByteLength: 32 });";
+
+  it.each([
+    [
+      "within its bounds",
+      `${RESIZABLE} const view = new Uint8Array(buffer, 4, 8);`,
+      '[readView(view, "byteOffset"), readView(view, "buffer") === buffer]',
+      "4,true",
+    ],
+    [
+      "out of bounds after a resize",
+      `${RESIZABLE} const view = new Uint8Array(buffer, 4, 8); buffer.resize(11);`,
+      'readView(view, "byteOffset")',
+      "0",
+    ],
+    [
+      "that follows its buffer's length",
+      `${RESIZABLE} const view = new Uint8Array(buffer, 4); const first = readView(view, "byteOffset"); buffer.resize(3);`,
+      '[first, readView(view, "byteOffset")]',
+      "4,0",
+    ],
+    [
+      "of a detached buffer",
+      "const buffer = new ArrayBuffer(16); const view = new Uint8Array(buffer, 4, 0); buffer.transfer();",
+      'readView(view, "byteOffset")',
+      "0",
+    ],
+    [
+      "that is a DataView",
+      `${RESIZABLE} const view = new DataView(buffer, 4, 8); const first = readView(view, "byteOffset", "dataView"); buffer.resize(11);`,
+      '[first, readView(view, "byteOffset")]',
+      "4,0",
+    ],
+    [
+      "of another kind",
+      "const view = new Uint8Array(4);",
+      '[getError(() => readView(view, "buffer", "dataView")), getError(() => readView({}, "buffer"))]',
+      "TypeError,TypeError",
+    ],
+    [
+      "whose class and prototype have other getters",
+      `class Named extends Uint8Array { get byteLength() { return 99; } get [Symbol.toStringTag]() { return "Other"; } }
+      const view = new Named(3);
+      const plain = new Uint8Array(2);
+      Object.setPrototypeOf(plain, { byteLength: 7, [Symbol.toStringTag]: "Plain", byteOffset: 5 });`,
+      '[view.byteLength, view[Symbol.toStringTag], plain.byteLength, plain[Symbol.toStringTag], readView(plain, "byteOffset"), Buffer.alloc(3).equals(view)]',
+      "99,Other,7,Plain,0,true",
+    ],
+    [
+      "of every element size",
+      `const kinds = [Int8Array, Uint8ClampedArray, Uint16Array, Float32Array, BigInt64Array];
+      const all = kinds.map((Kind) => new Kind(3));`,
+      `all.map((view) => [view[Symbol.toStringTag], view.byteLength,
+        applyGetter(view, Symbol.toStringTag), applyGetter(view, "byteLength")].join("+"))`,
+      "Int8Array+3+Int8Array+3,Uint8ClampedArray+3+Uint8ClampedArray+3,Uint16Array+6+Uint16Array+6,Float32Array+12+Float32Array+12,BigInt64Array+24+BigInt64Array+24",
+    ],
+    [
+      "whose byte length follows its buffer",
+      `${RESIZABLE} const follows = new Uint32Array(buffer, 4); const fixed = new Uint32Array(buffer, 4, 2);
+      const getSizes = () => [follows.byteLength, fixed.byteLength,
+        applyGetter(follows, "byteLength"), applyGetter(fixed, "byteLength")].join("+");
+      const sizes = [getSizes()];
+      for (const size of [31, 11, 3]) { buffer.resize(size); sizes.push(getSizes()); }
+      buffer.transfer(); sizes.push(getSizes());`,
+      "sizes",
+      "12+8+12+8,24+8+24+8,4+0+4+0,0+0+0+0,0+0+0+0",
+    ],
+    [
+      "whose getters get another receiver",
+      `const others = [{}, new DataView(new ArrayBuffer(4)), Uint8Array.prototype];`,
+      `others.map((other) => [getError(() => applyGetter(other, "byteLength")),
+        applyGetter(other, Symbol.toStringTag)].join("+"))`,
+      "TypeError+,TypeError+,TypeError+",
+    ],
+  ])("%s", async (_title, setup, read, expected) => {
+    const source = getSource(setup, read, expected);
+    const native = await checkModel(source, "differential");
+    expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(["success", 2, 3, undefined]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+    const wrong = await checkModel(getSource(setup, read, `${expected}!`), "differential");
+    expect(wrong.status).toBe("invariant-violation");
+  });
+
+  const getUnwritten = (size: number, body: string) => `
+    let seen = -1;
+    export const run = () => {
+      const bytes = new Uint8Array(
+        Reflect.apply(process.getBuiltinModule, process, ["tla-ts:unsafe", ${size}]),
+      );
+      ${body}
+    };
+    export const isExpected = () => seen === -1 || seen === ${size};
+  `;
+
+  it.each([
+    [65536, []],
+    [65537, [["ModuleBuiltin@ESRuntime", 2]]],
+  ])("makes unwritten memory of %i bytes with the crossings %j", async (size, crossings) => {
+    const source = getUnwritten(size, "seen = bytes.length;");
+    const native = await checkModel(source, "default");
+    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual(crossings);
+    expect(getCounts(native)).toEqual(["success", 2, 3, undefined]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it.each(["seen = bytes[7];", "bytes[6] = 1; seen = bytes[7];", "seen = bytes.indexOf(0);"])(
+    "stops at a byte that nothing wrote in %s",
+    async (body) => {
+      const source = getUnwritten(8, body);
+      for (const mode of ["default", "differential", "off"] as const) {
+        const result = await checkModel(source, mode);
+        expect(result.status).toBe("error");
+        expect(result.message).toContain(
+          "tla-ts can't read a byte of uninitialized Buffer memory, which holds what the host left there",
+        );
+      }
+    },
+  );
+
+  it("reads a byte of unwritten memory that the program wrote", async () => {
+    const body = "bytes[7] = 8; seen = bytes[7];";
+    const native = await checkModel(getUnwritten(8, body), "differential");
+    expect(getCounts(native)).toEqual(["success", 2, 3, undefined]);
+    const wrong = await checkModel(getUnwritten(8, body.replace("= 8", "= 0")), "differential");
+    expect(wrong.status).toBe("invariant-violation");
+  });
+
+  it("stops at more unwritten memory than tla-ts builds", async () => {
+    const result = await checkModel(getUnwritten(2 ** 33, "seen = bytes.length;"), "default");
+    expect(result.status).toBe("error");
+    expect(result.message).toContain(
+      "tla-ts can't build an ArrayBuffer of more than 67108864 bytes",
+    );
   });
 });
 
@@ -5098,7 +5313,10 @@ export const add = (first: Box, second: Box) => {
 
   it.each([
     ["value + Math.random()", "can't read a value made from Math.random"],
-    ["Date.now() > 5 ? value : 0", "can't tell which way a comparison of times"],
+    [
+      "Date.now() > 5 ? value : 0",
+      "can't tell which way a comparison of times the host's clock gives goes outside a step",
+    ],
   ])("stops where JS.tla stops on %s", async (read, message) => {
     const native = await checkModel(getSource(read), "differential");
     expect(native.message).toContain(message);

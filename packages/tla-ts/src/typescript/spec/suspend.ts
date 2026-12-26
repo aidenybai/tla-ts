@@ -32,6 +32,7 @@ interface Capture {
 
 const RESULT_KINDS = new Map<string, FrameArg>([
   ["StatementResult", "result"],
+  ["Statements", "result"],
   ["IdentifierValue", "result"],
   ["MemberValue", "result"],
   ["ArrayCreate", "result"],
