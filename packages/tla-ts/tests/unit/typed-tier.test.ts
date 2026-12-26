@@ -641,6 +641,16 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("reports a violation that only a state merged by the VIEW has, not the stored state, as TLC does", async () => {
+    const result = await check(readFixture(FIXTURES, "MergedState"));
+    expect([
+      result.status,
+      result.violation?.trace.map((step) => formatValue(step.state.hidden)),
+      result.violation?.loopStart,
+      [result.generatedStates, result.distinctStates, result.depth],
+    ]).toEqual(["liveness-violation", ["0"], 0, [3, 1, 1]]);
+  });
+
   it("reports a violated property of a variable that the VIEW hides, with TLC's trace", async () => {
     const result = await check({
       ...readFixture(FIXTURES, "HiddenVariable"),
