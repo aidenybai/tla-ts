@@ -7904,15 +7904,14 @@ export const findSortedIndex = (sortedValues: Value[], target: Value, compare = 
       return findStringIndex(sortedValues, target, targetRank);
     }
   }
-  // TLC's ValueVec#search probes the upper middle element, and -coverage counts what it compares.
   let low = 0;
-  let high = sortedValues.length;
-  while (low < high) {
+  let high = sortedValues.length - 1;
+  while (low <= high) {
     const middle = (low + high) >> 1;
     const comparison = compare(sortedValues[middle], target);
     if (comparison === 0) return middle;
     if (comparison < 0) low = middle + 1;
-    else high = middle;
+    else high = middle - 1;
   }
   return -1;
 };
@@ -8200,9 +8199,24 @@ const isInWrittenElements = (element: Value, members: Value[]) => {
   return false;
 };
 
+// TLC's ValueVec#search starts at the upper middle element, unlike the Arrays.binarySearch of FcnRcdValue#select, and -coverage counts what it compares.
+const isInSortedElements = (element: Value, elements: Value[]) => {
+  if (typeof element === "string") return findSortedIndex(elements, element) !== -1;
+  let low = 0;
+  let high = elements.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const comparison = compareValues(elements[middle], element);
+    if (comparison === 0) return true;
+    if (comparison < 0) low = middle + 1;
+    else high = middle;
+  }
+  return false;
+};
+
 const isInSortedSet = (element: Value, set: SetValue) =>
   isNormalizedSet(set) || isScalarValue(element)
-    ? findSortedIndex(set.elements, element) !== -1
+    ? isInSortedElements(element, set.elements)
     : isInWrittenElements(element, getWrittenElements(set));
 
 const isInSortedSetLikeTlc = (element: Value, set: SetValue) =>
