@@ -46,6 +46,21 @@ CssSystemColorList ==
      <<N("menutext"), N("000000")>>, <<N("scrollbar"), N("ffffff")>>, <<N("threeddarkshadow"), N("000000")>>, <<N("threedface"), N("efefef")>>,
      <<N("threedhighlight"), N("000000")>>, <<N("threedlightshadow"), N("000000")>>, <<N("threedshadow"), N("000000")>>, <<N("window"), N("ffffff")>>,
      <<N("windowframe"), N("000000")>>, <<N("windowtext"), N("000000")>> >>
+\* The system colors of a dark color scheme (CSS Color Adjust 1 §2.1), which the standard leaves to the browser.
+CssDarkColorList ==
+  <<<<N("canvas"), N("121212")>>, <<N("canvastext"), N("ffffff")>>, <<N("linktext"), N("9e9eff")>>, <<N("visitedtext"), N("d0adf0")>>,
+     <<N("activetext"), N("ff9e9e")>>, <<N("buttonface"), N("6b6b6b")>>, <<N("buttontext"), N("ffffff")>>, <<N("buttonborder"), N("ffffff")>>,
+     <<N("field"), N("3b3b3b")>>, <<N("fieldtext"), N("ffffff")>>, <<N("highlight"), N("264f78")>>, <<N("highlighttext"), N("ffffff")>>,
+     <<N("selecteditem"), N("99c8ff")>>, <<N("selecteditemtext"), N("3b3b3b")>>, <<N("mark"), N("ffff00")>>, <<N("marktext"), N("000000")>>,
+     <<N("graytext"), N("808080")>>, <<N("accentcolor"), N("99c8ff")>>, <<N("accentcolortext"), N("3b3b3b")>>, <<N("activeborder"), N("ffffff")>>,
+     <<N("activecaption"), N("121212")>>, <<N("appworkspace"), N("121212")>>, <<N("background"), N("121212")>>, <<N("buttonhighlight"), N("6b6b6b")>>,
+     <<N("buttonshadow"), N("6b6b6b")>>, <<N("captiontext"), N("ffffff")>>, <<N("inactiveborder"), N("ffffff")>>, <<N("inactivecaption"), N("121212")>>,
+     <<N("inactivecaptiontext"), N("808080")>>, <<N("infobackground"), N("121212")>>, <<N("infotext"), N("ffffff")>>, <<N("menu"), N("121212")>>,
+     <<N("menutext"), N("ffffff")>>, <<N("scrollbar"), N("121212")>>, <<N("threeddarkshadow"), N("ffffff")>>, <<N("threedface"), N("6b6b6b")>>,
+     <<N("threedhighlight"), N("ffffff")>>, <<N("threedlightshadow"), N("ffffff")>>, <<N("threedshadow"), N("ffffff")>>, <<N("window"), N("121212")>>,
+     <<N("windowframe"), N("ffffff")>>, <<N("windowtext"), N("ffffff")>> >>
+CssDarkColors == LET dark == HtmlTable(CssDarkColorList, 1, Len(CssDarkColorList)) IN [name \in DOMAIN dark |-> WebStyleHex(dark[name])]
+CssHasDark(units) == LET key == CssChannelKey(N("scheme")) IN key \in DOMAIN units /\ (IF key \in DOMAIN units THEN units[key] = 2 ELSE FALSE)
 CssSystemNames == {CssSystemColorList[i][1] : i \in DOMAIN CssSystemColorList}
 CssNamedDigits == HtmlTable(CssColorList, 1, Len(CssColorList))
 CssNamedColors ==

@@ -190,6 +190,17 @@ LayoutScrollsOn(v, i) == v[N("overflow-") \o <<119 + i>>] \notin {N("visible"), 
 LayoutScrolls(v) == LayoutScrollsOn(v, 1) \/ LayoutScrollsOn(v, 2)
 LayoutIsScroller(g, box) == IF box.node = Null \/ box.display = N("embedded") THEN FALSE ELSE LayoutScrolls(box.v) /\ box.node \notin g.spread
 \* Whether a box hides what overflows it on an axis without being a scroll container.
+\* How far outside of its padding edge a box clips on a side (CSS Overflow 4 §3.2).
+LayoutClipMargin(g, node, i, edges, isScroller) ==
+  LET name == N("overflow-clip-margin-") \o LayoutSides[i]
+      text == CssComputed(g.s, g.cx, LayoutTarget(node), name)
+      tokens == CssNoSpace(CssTokensOf(LayoutZoomed(text, LayoutValues(g, node)[N("-zoom")])))
+      words == SelectSeq(tokens, LAMBDA one : one.t = "ident")
+      lengths == SelectSeq(tokens, LAMBDA one : one.t # "ident")
+      word == IF words = <<>> THEN N("padding-box") ELSE WebLower(words[1].v)
+      margin == IF lengths = <<>> THEN 0 ELSE LayoutOr(LayoutLength(name, CssRawText(<<lengths[1]>>), 0), 0)
+      from == IF word = N("border-box") THEN edges.border[i] ELSE IF word = N("content-box") THEN 0 - edges.padding[i] ELSE 0
+  IN IF node = Null THEN 0 ELSE IF text = N("0px") THEN 0 ELSE IF ~isScroller THEN from + margin ELSE IF word = N("border-box") THEN 0 ELSE LayoutMin(0, from + margin)
 LayoutHidesOn(box, axis) == IF box.node = Null THEN FALSE ELSE box.v[axis] = N("clip") \/ Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} # {}
 LayoutIsRoot(g, box) ==
   \/ LayoutIsApart(box) \/ box.k = "atom" \/ box.flow # "flow" \/ box.display \in {N("flow-root"), N("embedded")} \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) \/ LayoutIsTable(box)
@@ -241,6 +252,7 @@ LayoutBorderBox(node, x, y, w, h) == [node |-> node, k |-> "inline", x |-> x, y 
 LayoutFrame(node, v, x, y, w, h, edges) ==
   [node |-> node, k |-> "box", x |-> x, y |-> y, w |-> w, h |-> h, clip |-> <<>>, border |-> edges.border, padding |-> edges.padding, margin |-> [i \in 1..4 |-> LayoutOr(edges.margin[i], 0)] \o <<>>, after |-> <<0, 0>>,
    area |-> <<w - edges.border[2] - edges.border[4], h - edges.border[1] - edges.border[3]>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, v |-> v]
+LayoutFlush == <<0, 0, 0, 0>>
 \* Gives the first box of some fragments the margins that its container settled.
 LayoutMargined(frags, margin) == IF frags = <<>> THEN frags ELSE IF frags[1].k # "box" THEN frags ELSE [frags EXCEPT ![1].margin = margin]
 \* The rectangle that some fragments reach around a box, as [x, y, right, bottom], without what other boxes hide.
@@ -248,10 +260,13 @@ LayoutReach(g, frags, node, box) ==
   LET Join(acc, x, y, right, bottom) == <<LayoutMin(acc[1], x), LayoutMin(acc[2], y), LayoutMax(acc[3], right), LayoutMax(acc[4], bottom)>>
       Step(acc, one) ==
         LET turn == LayoutTurnOf(g, frags, one.node, node)
-            around == LayoutAround(LayoutCorners(turn, one))
-        IN IF one.clip # <<>> \/ one.k = "marker" THEN acc ELSE IF turn = Absent THEN Join(acc, one.x, one.y, one.x + one.w, one.y + one.h)
+            whole == IF "out" \in DOMAIN one THEN LayoutOut(one) ELSE one
+            around == LayoutAround(LayoutCorners(turn, whole))
+        IN IF one.clip # <<>> \/ one.k = "marker" THEN acc ELSE IF turn = Absent THEN Join(acc, whole.x, whole.y, whole.x + whole.w, whole.y + whole.h)
            ELSE Join(acc, LayoutUnits(around[1]), LayoutUnits(around[2]), LayoutUnits(around[3]), LayoutUnits(around[4]))
   IN WebFold(Step, box, frags)
+\* A box with what it shows outside of its border box, though it clips on some side.
+LayoutOut(one) == [one EXCEPT !.x = @ - one.out[4], !.y = @ - one.out[1], !.w = @ + one.out[2] + one.out[4], !.h = @ + one.out[1] + one.out[3]]
 \* The range of a scroll position, whose content overflows on the end sides of a box as [isLeftward, isUpward] tells.
 LayoutRange(reach, box, isLeftward, isUpward) ==
   <<IF isLeftward THEN reach[1] - box[1] ELSE 0, IF isUpward THEN reach[2] - box[2] ELSE 0, IF isLeftward THEN 0 ELSE reach[3] - box[3], IF isUpward THEN 0 ELSE reach[4] - box[4]>>
@@ -395,14 +410,17 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       range == IF ~isScroller THEN spare ELSE [k \in 1..4 |-> IF LayoutScrollsOn(box.v, IF k \in {1, 3} THEN 1 ELSE 2) THEN spare[k] ELSE 0] \o <<>>
       scroll == LayoutScrollOf(g, box.node, range)
       Hides(axis) == isScroller \/ (box.node \notin g.spread /\ LayoutHidesOn(box, axis))
-      clip == <<box.node, IF Hides(N("overflow-x")) THEN px ELSE 0 - LayoutLimit, IF Hides(N("overflow-y")) THEN py ELSE 0 - LayoutLimit, IF Hides(N("overflow-x")) THEN px + pw ELSE LayoutLimit, IF Hides(N("overflow-y")) THEN py + ph ELSE LayoutLimit>>
+      Edge(i) == LayoutClipMargin(g, box.node, i, edges, isScroller)
+      clip == <<box.node, IF Hides(N("overflow-x")) THEN px - Edge(4) ELSE 0 - LayoutLimit, IF Hides(N("overflow-y")) THEN py - Edge(1) ELSE 0 - LayoutLimit, IF Hides(N("overflow-x")) THEN px + pw + Edge(2) ELSE LayoutLimit, IF Hides(N("overflow-y")) THEN py + ph + Edge(3) ELSE LayoutLimit>>
+      out == IF isScroller \/ ~(Hides(N("overflow-x")) \/ Hides(N("overflow-y"))) THEN LayoutFlush ELSE
+             <<LayoutMax(0, y - LayoutMax(reach[2], clip[3])), LayoutMax(0, LayoutMin(reach[3], clip[4]) - px - pw - edges.border[2]), LayoutMax(0, LayoutMin(reach[4], clip[5]) - py - ph - edges.border[3]), LayoutMax(0, x - LayoutMax(reach[1], clip[2]))>>
       moved == IF isScroller THEN LayoutShift(LayoutStuck(g, content, <<px + scroll[1], py + scroll[2], px + pw + scroll[1], py + ph + scroll[2]>>, <<LayoutScrollsOn(box.v, 1), LayoutScrollsOn(box.v, 2)>>), 0 - scroll[1], 0 - scroll[2]) ELSE content
       shown == IF Hides(N("overflow-x")) \/ Hides(N("overflow-y")) THEN [k \in DOMAIN moved |-> [moved[k] EXCEPT !.clip = Append(@, clip)]] \o <<>> ELSE content
       font == LayoutFont(box.v)
       marker == IF LayoutIsListed(box.v) /\ box.v[N("list-style-position")] = N("outside") /\ (IF box.node.type = "pseudo" THEN FALSE ELSE box.display = N("list-item"))
                 THEN <<[LayoutBorderBox(box.node, IF box.v[N("direction")] = N("rtl") THEN px + pw + font.size \div 2 ELSE px - (font.size * 3) \div 2, top, font.size, font.line) EXCEPT !.k = "marker"]>> ELSE <<>>
       own == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
-               !.area = <<pw + spare[3] - spare[1], ph + spare[4] - spare[2]>>, !.range = range, !.scroll = IF isScroller THEN scroll ELSE <<0, 0>>] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]])>> \o marker
+               !.area = <<pw + spare[3] - spare[1], ph + spare[4] - spare[2]>>, !.range = range, !.scroll = IF isScroller THEN scroll ELSE <<0, 0>>] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF out = LayoutFlush THEN <<>> ELSE [out |-> out])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A scroll container keeps its baselines in its border box (CSS Align §9.1).
       Based(base) == IF base = Absent \/ ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))

@@ -40,9 +40,12 @@ ViewElementBefore(s, node) ==
 ViewHitFrags(got, x, y) ==
   LET s == got.s
       At(node) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y)
-      Inside(point, left, top, right, bottom) == ~NumLess(point[1], LayoutNum(left)) /\ NumLess(point[1], LayoutNum(right)) /\ ~NumLess(point[2], LayoutNum(top)) /\ NumLess(point[2], LayoutNum(bottom))
       IsLetter(frag) == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ShapeLocal(s, WebFlatParent(s, frag.node)) # <<>> ELSE FALSE
-      Holds(frag) == ~IsLetter(frag) /\ (LET edge == IF "lin" \in DOMAIN frag THEN 1 ELSE 0 IN Inside(At(frag.node), frag.x - edge, frag.y - edge, frag.x + frag.w + edge, frag.y + frag.h + edge)) /\ \A i \in DOMAIN frag.clip : LET clip == frag.clip[i] IN Inside(At(clip[1]), clip[2], clip[3], clip[4], clip[5])
+      \* An SVG shape takes its points a little around it.
+      IsIn(frag, point) == IF "lin" \in DOMAIN frag THEN RimIsInside(RimOut(RimEdge(frag), <<LayoutNum(1), LayoutNum(1), LayoutNum(1), LayoutNum(1)>>), point) ELSE IF frag.k = "text" THEN RimIsInside(RimEdge(frag), point) ELSE RimHolds(got, frag, point)
+      IsShown(up) == IF LayoutValues(got, up)[N("clip-path")] = N("none") THEN TRUE ELSE IF RimFrags(got, up) = <<>> THEN TRUE
+                     ELSE LET own == RimFrags(got, up)[1] IN IF ~RimIsDrawn(s, up) THEN RimIsClipped(got, up, At(up), RimSize(RimEdge(own)), {}) ELSE RimIsClipped(got, up, ShapePointAt(own, At(up)), ShapeSpace(got, up).view, {})
+      Holds(frag) == ~IsLetter(frag) /\ IsIn(frag, At(frag.node)) /\ (\A i \in DOMAIN frag.clip : RimKeeps(got, frag.clip[i], At(frag.clip[i][1]))) /\ LET ups == LayoutUps(s, frag.node) IN \A i \in DOMAIN ups : IsShown(ups[i])
       Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible")
       hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : Holds(one.frag) /\ Takes(one.frag) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
       Order(node) == got.cx.known[LayoutTarget(node)].order
@@ -120,18 +123,23 @@ MouseEvent_get_x(s, this) == MouseEvent_get_clientX(s, this)
 MouseEvent_get_y(s, this) == MouseEvent_get_clientY(s, this)
 MouseEvent_get_pageX(s, this) == ViewMousePage(s, this, 1)
 MouseEvent_get_pageY(s, this) == ViewMousePage(s, this, 2)
-ViewMouseOffset(s, this, i) ==
-  LET given == Val(Event_get_target(s, this))
-      isNode == IF given = Null THEN FALSE ELSE WebIs(s, given, "Element")
-      target == IF ~isNode THEN given ELSE IF WebIs(s, given, "SVGElement") THEN ShapeOuter(s, given) ELSE given
+\* A mouse event's place from the padding edge of an element's first box, or its content edge, as a number or Absent.
+ViewMouseWithin(s, this, given, i, isContent) ==
+  LET target == IF WebIs(s, given, "SVGElement") THEN ShapeOuter(s, given) ELSE given
       got == ViewOf(s, target)
       box == got.own[1]
       turn == LayoutTurnOf(got, got.frags, target, Null)
       point == <<ViewMouse(s, this, 1), ViewMouse(s, this, 2)>>
       own == IF turn = Absent THEN point ELSE LayoutPointAt(MatrixInverse(turn), point[1], point[2])
-      start == IF i = 1 THEN box.x + (IF box.k = "box" THEN box.border[4] ELSE 0) ELSE box.y + (IF box.k = "box" THEN box.border[1] ELSE 0)
+      side == IF i = 1 THEN 4 ELSE 1
+      start == (IF i = 1 THEN box.x ELSE box.y) + (IF box.k = "box" THEN box.border[side] + (IF isContent THEN box.padding[side] ELSE 0) ELSE 0)
+  IN [s |-> got.s, n |-> IF got.own = <<>> THEN Absent ELSE NumSub(own[i], LayoutNum(start))]
+ViewMouseOffset(s, this, i) ==
+  LET given == Val(Event_get_target(s, this))
+      isNode == IF given = Null THEN FALSE ELSE WebIs(s, given, "Element")
+      within == ViewMouseWithin(s, this, given, i, FALSE)
       isPlaceless == O(s, this).slots.isTrusted /\ Val(WebEventGet(s, this, "pointerId", Null)) = IntV(-1)
-  IN IF isPlaceless THEN Ok(s, IntV(0)) ELSE IF ~O(s, this).slots.isDispatched \/ ~isNode THEN ViewMousePage(s, this, i) ELSE IF got.own = <<>> THEN ViewMousePage(s, this, i) ELSE Ok(got.s, Num(NumSub(own[i], LayoutNum(start))))
+  IN IF isPlaceless THEN Ok(s, IntV(0)) ELSE IF ~O(s, this).slots.isDispatched \/ ~isNode THEN ViewMousePage(s, this, i) ELSE IF within.n = Absent THEN ViewMousePage(s, this, i) ELSE Ok(within.s, Num(within.n))
 MouseEvent_get_offsetX(s, this) == ViewMouseOffset(s, this, 1)
 MouseEvent_get_offsetY(s, this) == ViewMouseOffset(s, this, 2)
 

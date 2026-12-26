@@ -115,6 +115,11 @@ ShapeViewport(s, node, size) ==
   LET box == SvgBoxOf(s, node) IN
   IF box = Absent THEN [m |-> MatrixIdentity, view |-> size]
   ELSE [m |-> IF NumIsZero(box[3]) \/ NumIsZero(box[4]) THEN Absent ELSE ShapeFit(box, size, SvgAspect(s, node)), view |-> <<box[3], box[4]>>]
+\* The same for an outer svg element, whose zoom scales what it shows.
+ShapePort(g, node, size) ==
+  LET zoom == IF g.cx = Absent THEN OneNum ELSE IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutValues(g, node)[N("-zoom")] ELSE OneNum
+      port == ShapeViewport(g.s, node, <<NumDiv(size[1], zoom), NumDiv(size[2], zoom)>>)
+  IN IF zoom = OneNum \/ port.m = Absent THEN port ELSE [port EXCEPT !.m = MatrixTimes(MatrixScale(zoom, zoom, OneNum), @)]
 ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")}
 \* An element's own transforms (CSS Transforms 1 §4).
 ShapeTurn(g, node, view) ==
@@ -410,7 +415,7 @@ ShapeForeign(g, node, m, area, clip) ==
 \* The fragments in an outer svg element, whose content box is given.
 ShapesOf(g, box, x, y, w, h) ==
   LET size == <<LayoutNum(w), LayoutNum(h)>>
-      port == ShapeViewport(g.s, box.node, size)
+      port == ShapePort(g, box.node, size)
       inner == g @@ [outer |-> box.node]
       clip == IF box.v[N("overflow-x")] = N("visible") THEN <<>> ELSE <<<<box.node, x, y, x + w, y + h>>>>
       m == MatrixTimes(MatrixMove(LayoutNum(x), LayoutNum(y), PosZero), port.m)

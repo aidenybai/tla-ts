@@ -125,7 +125,7 @@ CssLayersCall(ts) ==
 \* The color of a part, where units say what depends on an element, or Absent where they don't say enough.
 CssTintColor(part, units) ==
   CASE part.t = "color" -> part.color
-    [] part.t = "word" -> IF part.v = N("currentcolor") THEN IF CssChannelKey(part.v) \in DOMAIN units THEN units[CssChannelKey(part.v)] ELSE Absent ELSE IF part.v \in DOMAIN CssNamedColors THEN CssNamedColors[part.v] ELSE Absent
+    [] part.t = "word" -> IF part.v = N("currentcolor") THEN IF CssChannelKey(part.v) \in DOMAIN units THEN units[CssChannelKey(part.v)] ELSE Absent ELSE IF part.v \notin DOMAIN CssNamedColors THEN Absent ELSE IF part.v \in CssSystemNames /\ CssHasDark(units) THEN CssDarkColors[part.v] ELSE CssNamedColors[part.v]
     [] part.t # "tint" -> Absent
     [] part.k = "call" -> CssCallColor(part, units)
     [] part.k = "mix" -> CssMixColor(part, units)

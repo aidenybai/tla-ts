@@ -14633,5 +14633,60 @@
     "test": "css/cssom-view/negativeMargins.html",
     "subtest": "cssom-view - elementFromPoint and elementsFromPoint dealing with negative margins 1",
     "reason": "CSSOM View lists an element for each of its boxes in paint order, and the text of the outer element paints above the inner block (https://drafts.csswg.org/cssom-view/#dom-document-elementsfrompoint). The test leaves the text out."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-hit-test-outside-border-box-scroller.html",
+    "subtest": "A point inside the border-shape, outside the border box, hits the element after scrolling it into view",
+    "reason": "border-shape \"does not affect geometry or layout\" and is \"purely a visual effect\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the shape beyond the border box can't be scrolled to. The test expects that it can."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-hit-test-outside-border-box-scroller.html",
+    "subtest": "Points inside the border-shape, outside the border box, hit the element after scrolling in both directions",
+    "reason": "border-shape \"does not affect geometry or layout\" and is \"purely a visual effect\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the shape beyond the border box can't be scrolled to. The test expects that it can."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-hit-test-outside-border-box-scroller.html",
+    "subtest": "A point beyond the border-shape does not hit the element after scrolling",
+    "reason": "border-shape \"does not affect geometry or layout\" and is \"purely a visual effect\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the shape beyond the border box can't be scrolled to. The test expects that it can."
+  },
+  {
+    "test": "intersection-observer/clip-path-animation.html",
+    "subtest": "clip-path-animation",
+    "reason": "The algorithm applies the clip-path of the target's containers and not the target's own (https://w3c.github.io/IntersectionObserver/#calculate-intersection-rect-algo, steps 1 to 3). The test expects the target's own clip-path to clip it."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-dialog-element/dialog-form-submission.html",
+    "subtest": "input image button should return the coordinates",
+    "reason": "Both components of a selected coordinate must be valid integers (https://html.spec.whatwg.org/multipage/input.html#concept-input-type-image-coordinate). The test expects \"20.5,20.5\"."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-dialog-element/dialog-form-submission.html",
+    "subtest": "calling form.submit() in click handler of submit button should start the submission synchronously",
+    "reason": "Web IDL converts undefined to the string \"undefined\" for returnValue, a DOMString, and form.submit() leaves the value as it is since it has no submitter (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm). The test expects the empty string."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-dialog-element/modal-dialog-in-visibility-hidden.html",
+    "subtest": "Modal dialog should have visibility: visible by default in UA sheet",
+    "reason": "HTML's style sheet has no visibility for dialog:modal (https://html.spec.whatwg.org/multipage/rendering.html#flow-content-3). The test expects visible."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-dialog-element/dialog-close-via-attribute.tentative.html",
+    "subtest": "Removing the open attribute from an open modal dialog should run the closing algorithm.",
+    "reason": "HTML says that removing the open attribute fires no close event and leaves the document blocked by the modal dialog (https://html.spec.whatwg.org/multipage/interactive-elements.html#attr-dialog-open). The tentative test expects the closing steps."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-dialog-element/dialog-close-via-attribute.tentative.html",
+    "subtest": "Removing the open attribute from an open non-modal dialog should fire a close event.",
+    "reason": "HTML says that removing the open attribute fires no close event and leaves the document blocked by the modal dialog (https://html.spec.whatwg.org/multipage/interactive-elements.html#attr-dialog-open). The tentative test expects the closing steps."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-dialog-element/dialog-focus-previous-outside.html",
+    "subtest": "Focus restore should occur when the focused element is slotted into a dialog.",
+    "reason": "Closing a dialog restores the focus only if a shadow-including inclusive descendant of the dialog has it (https://html.spec.whatwg.org/multipage/interactive-elements.html#close-the-dialog). A slotted element isn't one. The test expects that it is."
+  },
+  {
+    "test": "html/semantics/interactive-elements/the-dialog-element/dialog-focusing-steps-inert.html",
+    "subtest": "dialog.showModal(): focusing steps should apply focus fixup rule when dialog is inert",
+    "reason": "A document whose focused area stops being focusable gives its viewport the focus when the rendering updates, not during showModal() (https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering). The test expects it at once."
   }
 ]

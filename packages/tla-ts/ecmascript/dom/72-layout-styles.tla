@@ -162,6 +162,12 @@ LayoutDepthAt(v, x, y, w, h) ==
       oy == NumAdd(LayoutNum(y), LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<list[Len(list)]>>), h), 0)))
       depth == MathMax2(OneNum, LayoutNum(LayoutLength(N("left"), v[N("perspective")], 0)))
   IN MatrixTimes(MatrixTimes(MatrixMove(ox, oy, PosZero), [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]), MatrixMove(NumNeg(ox), NumNeg(oy), PosZero))
+\* A matrix whose result is on the plane of what holds it.
+LayoutFlat(turn) == IF turn.is2D THEN turn ELSE [turn EXCEPT !.m = [k \in 1..16 |-> IF k \in {3, 7, 9, 10, 12, 15} THEN PosZero ELSE IF k = 11 THEN OneNum ELSE @[k]] \o <<>>]
+\* Whether a box keeps the depth of what is in it (CSS Transforms 2 §5).
+LayoutIsDeep(v) ==
+  /\ v[N("transform-style")] = N("preserve-3d") /\ ~LayoutScrolls(v) /\ v[N("opacity")] = <<49>> /\ v[N("filter")] = N("none") /\ v[N("clip-path")] = N("none") /\ v[N("isolation")] # N("isolate")
+  /\ v[N("mix-blend-mode")] = N("normal") /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} = {}
 \* The nodes whose boxes move or deepen what is in them.
 LayoutTurners(s, cx) == {target \in DOMAIN cx.known : LET v == cx.known[target].used IN ShapeLocal(s, target.node) = N("foreignObject") \/ LayoutIsTurned(v) \/ v[N("perspective")] # N("none")}
 \* The matrix of the fragments of a node, from the transforms of it and what it's in, up to the node stop. It's Absent for none.
@@ -174,13 +180,14 @@ LayoutTurnOf(g, frags, node, stop) ==
             own == SelectSeq(frags, LAMBDA one : one.node = at /\ one.k = "box")
             box == own[1]
             v == LayoutValues(g, at)
-            deep == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
+            seen == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
+            deep == IF seen.is2D THEN seen ELSE IF LayoutIsDeep(v) THEN seen ELSE LayoutFlat(seen)
         IN IF own = <<>> THEN acc
            ELSE IF "turn" \in DOMAIN box THEN IF box.turn = Absent \/ (i > 1 /\ ShapeLocal(g.s, at) # N("foreignObject")) THEN acc
              ELSE MatrixTimes(MatrixTimes(MatrixTimes(MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero), box.turn), MatrixMove(LayoutNum(0 - box.x), LayoutNum(0 - box.y), PosZero)), acc)
            ELSE IF LayoutTarget(at) \notin g.turners THEN acc ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h), deep) ELSE deep
       whole == WebFold(Step, MatrixIdentity, [i \in DOMAIN within |-> i] \o <<>>)
-  IN IF g.turners = {} \/ node = Null THEN Absent ELSE IF whole = MatrixIdentity THEN Absent ELSE whole
+  IN IF g.turners = {} \/ node = Null THEN Absent ELSE IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
 LayoutPointAt(turn, x, y) ==
   LET m == turn.m
       Row(k) == NumAdd(NumAdd(NumMul(m[k], x), NumMul(m[4 + k], y)), m[12 + k])

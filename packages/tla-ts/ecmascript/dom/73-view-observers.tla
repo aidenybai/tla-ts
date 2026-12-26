@@ -167,6 +167,13 @@ ViewClipped(got, acc, clips, root, margin) ==
             turn == LayoutTurnOf(got, got.frags, clip[1], Null)
         IN ViewCross(crossed, IF turn = Absent THEN grown ELSE ViewMapped(turn, grown))
   IN WebFold(Step, acc, own)
+\* Crosses with what clip-path leaves of the boxes that hold a node, up to a root element, if one is given.
+ViewMasked(got, acc, node, root) ==
+  LET holder == ViewHolder(got.s, got, node)
+      box == IF LayoutValues(got, holder)[N("clip-path")] = N("none") THEN Absent ELSE RimBounds(got, holder)
+      turn == LayoutTurnOf(got, got.frags, holder, Null)
+      crossed == IF box = Absent THEN acc ELSE IF ViewIsThin(box) THEN [acc EXCEPT !.isIn = FALSE] ELSE ViewCross(acc, IF turn = Absent THEN box ELSE ViewMapped(turn, box))
+  IN IF holder = Null \/ holder = root THEN acc ELSE ViewMasked(got, crossed, holder, root)
 \* Goes from a document up to the root's, whose viewport is left to the caller. The matrix m is from the target's viewport to the present one.
 ViewClimb(views, s, acc, doc, rootDoc, margin) ==
   LET inner == views[CHOOSE i \in DOMAIN views : views[i].doc = doc]
@@ -182,7 +189,7 @@ ViewClimb(views, s, acc, doc, rootDoc, margin) ==
       inMargin == IF margin = Absent THEN Absent ELSE IF NavIsNear(s, acc.page, WebPageOf(s, O(s, container).slots.doc)) THEN margin ELSE Absent
       moved == [seen EXCEPT !.rect = mapped, !.m = MatrixTimes(step, @), !.isIn = @ /\ (turn = Absent \/ ViewIsThin(seen.rect) \/ ~ViewIsThin(mapped))]
   IN IF doc = rootDoc THEN acc ELSE IF container = Null THEN [acc EXCEPT !.isIn = FALSE] ELSE IF outer.own = <<>> THEN [acc EXCEPT !.isIn = FALSE]
-     ELSE ViewClimb(views, s, ViewClipped(outer, moved, box.clip, Null, inMargin), O(s, container).slots.doc, rootDoc, inMargin)
+     ELSE ViewClimb(views, s, ViewMasked(outer, ViewClipped(outer, moved, box.clip, Null, inMargin), container, Null), O(s, container).slots.doc, rootDoc, inMargin)
 ViewIsHeldBy(s, got, node, root) == LET holder == ViewHolder(s, got, node) IN IF holder = Null THEN FALSE ELSE holder = root \/ ViewIsHeldBy(s, got, holder, root)
 \* What an observer finds of a target: [box, rect, isIn, bounds], whose bounds are Null for a target of another origin. An observer is [root, home, rootMargin, scrollMargin].
 ViewFound(views, s, observer, node) ==
@@ -206,7 +213,7 @@ ViewFound(views, s, observer, node) ==
       box == IF got.own = <<>> THEN none ELSE ViewBounds(ViewBoxes(got, got.own))
       isAbove == IF isBox THEN isLaid /\ (IF got.doc = rootDoc /\ isLaid /\ got.own # <<>> THEN ViewIsHeldBy(got.s, got, node, root) ELSE FALSE) ELSE isLaid /\ rootDoc \in Range(ViewDocs(s, got.doc)) /\ (root = Null \/ got.doc = rootDoc)
       start == [rect |-> box, isIn |-> TRUE, m |-> MatrixIdentity, page |-> WebPageOf(s, got.doc)]
-      clipped == ViewClipped(got, start, got.own[1].clip, IF isBox THEN root ELSE Null, margin)
+      clipped == ViewMasked(got, ViewClipped(got, start, got.own[1].clip, IF isBox THEN root ELSE Null, margin), node, IF isBox THEN root ELSE Null)
       climbed == IF isBox THEN clipped ELSE ViewClimb(views, s, clipped, got.doc, rootDoc, margin)
       crossed == ViewCross(climbed, bounds)
       back == IF got.doc = rootDoc THEN crossed.rect ELSE ViewMapped(MatrixInverse(crossed.m), crossed.rect)

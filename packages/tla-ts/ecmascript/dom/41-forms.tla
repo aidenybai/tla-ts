@@ -604,10 +604,10 @@ WebButtonType(s, node) ==
 \* Notes the point of an image button that the user clicked.
 WebPointed(s, button, event) ==
   LET at == O(s, event).slots
-      x == MouseEvent_get_offsetX(s, event)
-      y == MouseEvent_get_offsetY(x.s, event)
+      x == ViewMouseWithin(s, event, button, 1, TRUE)
+      y == ViewMouseWithin(x.s, event, button, 2, TRUE)
       isPlaced == at.isTrusted /\ at.iface = "PointerEvent" /\ Val(WebEventGet(s, event, "pointerId", IntV(-1))) # IntV(-1)
-  IN IF isPlaced THEN SetSlots(y.s, button, [point |-> <<NumToString(MathFloor(Val(x).value)), NumToString(MathFloor(Val(y).value))>>]) ELSE s
+  IN IF ~isPlaced THEN s ELSE IF x.n = Absent THEN x.s ELSE SetSlots(y.s, button, [point |-> <<NumToString(MathFloor(x.n)), NumToString(MathFloor(y.n))>>])
 WebPointOf(s, button) == WebSlotOr(s, button, "point", <<N("0"), N("0")>>)
 WebActivate(s, target, event) ==
   LET isInput == WebIsHtml(s, target, {N("input")})

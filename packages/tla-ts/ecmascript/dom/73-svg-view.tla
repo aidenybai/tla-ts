@@ -5,7 +5,7 @@ ShapeSpace(g, node) ==
   LET up == ShapeSpace(g, WebFlatParent(g.s, node))
       own == ShapeOwn(g, node, up.view)
       flat == IF own.m = Absent THEN MatrixIdentity ELSE own.m
-      port == ShapeViewport(g.s, node, ShapeBoxSize(g, node))
+      port == ShapePort(g, node, ShapeBoxSize(g, node))
   IN IF ShapeLocal(g.s, node) = <<>> THEN [m |-> MatrixIdentity, view |-> <<PosZero, PosZero>>]
      ELSE IF ShapeIsOuter(g.s, node) THEN [m |-> IF port.m = Absent THEN MatrixIdentity ELSE port.m, view |-> port.view]
      ELSE [m |-> MatrixTimes(up.m, flat), view |-> own.view]
@@ -150,13 +150,16 @@ SVGTextContentElement_selectSubString(s, this, a) ==
   IN IF at >= n THEN WebThrow(read.s, "IndexSizeError")
      ELSE Selection_setBaseAndExtent(selection.s, Val(selection), <<read.letters[at + 1].node, IntV(read.letters[at + 1].at), last.node, IntV(last.at + (IF ShapeIndex(a[2], n) = 0 THEN 0 ELSE 1))>>)
 
+\* A point of a fragment of an SVG element, in the element's own coordinates.
+ShapePointAt(frag, point) ==
+  LET offset == <<NumSub(point[1], LayoutNum(frag.x)), NumSub(point[2], LayoutNum(frag.y))>>
+  IN PathAdd(frag.at, IF frag.turn # Absent THEN offset ELSE PathMapped(MatrixInverse(frag.lin), offset))
 \* Whether a point takes the pointer for a fragment of an SVG element (§15.5). The point is one in the fragment's own coordinates.
 ShapeIsHit(got, frag, point) ==
   LET node == frag.node
       local == ShapeLocal(got.s, node)
-      offset == <<NumSub(point[1], LayoutNum(frag.x)), NumSub(point[2], LayoutNum(frag.y))>>
   IN IF local \in ShapeGroups THEN ShapeValue(got, node, N("pointer-events")) = N("bounding-box")
-     ELSE ShapeTakes(got, node, PathAdd(frag.at, IF frag.turn # Absent THEN offset ELSE PathMapped(MatrixInverse(frag.lin), offset)), ShapeSpace(got, node).view, {})
+     ELSE ShapeTakes(got, node, ShapePointAt(frag, point), ShapeSpace(got, node).view, {})
 \* Whether what an element shows is at a point of its own coordinates. users has the use elements that show it.
 ShapeTakes(got, node, p, view, users) ==
   LET local == ShapeLocal(got.s, node)

@@ -690,7 +690,7 @@ CssPartsComputed(s, cx, target, name, parts, base) ==
   LET all == CssPartUnits(parts)
       used == all \cap CssRelativeUnits
       counts == IF all \cap {CssChannelKey(N("sibling-index()")), CssChannelKey(N("sibling-count()"))} = {} THEN <<>> ELSE CssTreeCounts(s, target)
-      hasColor == \E i \in DOMAIN parts : parts[i].t \in {"tint", "function"} \/ parts[i] = CssWord(N("currentcolor"))
+      hasColor == \E i \in DOMAIN parts : parts[i].t \in {"tint", "function"} \/ (parts[i].t = "word" /\ (IF parts[i].t = "word" THEN parts[i].v \in CssSystemNames \cup {N("currentcolor")} ELSE FALSE))
       scheme == CssChannelKey(N("scheme")) :> CssSchemeOf(s, cx, target)
       parent == CssParentOf(s, target)
       up == IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE CssColorOfText(CssComputed(s, cx, parent, name), CssAbsolute)
