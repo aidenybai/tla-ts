@@ -480,5 +480,6 @@ UserScrollBy(s, node, dx, dy, how) ==
       Keeps(delta, axis, behavior) == delta # 0 /\ v[axis] \in {N("auto"), N("scroll"), N("hidden")} /\ CssComputed(got.s, got.cx, LayoutTarget(node), behavior) # N("auto")
       isKept == IF target = Absent \/ isView THEN FALSE ELSE Keeps(dx, N("overflow-x"), N("overscroll-behavior-x")) \/ Keeps(dy, N("overflow-y"), N("overscroll-behavior-y"))
       held == SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)])
-  IN IF node = Null THEN s ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
+      isGliding == IF target = Absent \/ how # N("keys") THEN FALSE ELSE IF ~isView /\ target = got.doc THEN FALSE ELSE WebSlotOr(got.s, target, "glide", Absent) # Absent
+  IN IF node = Null THEN s ELSE IF isStuck /\ isGliding THEN ViewTell(ViewHalt(got.s, target), got.doc, target, [isEnd |-> TRUE, isMoved |-> FALSE, isChanging |-> FALSE, isChanged |-> FALSE]) ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
      ELSE IF isKept THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)

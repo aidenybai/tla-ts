@@ -14,7 +14,17 @@ ViewHalt(s, target) ==
 \* Starts a smooth scroll, and completes with its promise.
 ViewGlides(s, doc, target, next) ==
   LET promise == StreamNewPromise(s) IN
-  Ok(WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target]).s, promise.v)
+  Ok(WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target, promise |-> promise.v]).s, promise.v)
+\* Waits for some smooth scrolls, and completes with the promise of whether any was interrupted.
+ViewAwait(s, waits) ==
+  LET promise == StreamNewPromise(s)
+      cell == StreamCell(promise.s, [promise |-> promise.v, count |-> Len(waits), isInterrupted |-> FALSE])
+  IN Ok(WebFold(LAMBDA acc, wait : StreamUpon(acc, wait, "scrolled", "", cell.v), cell.s, waits), promise.v)
+ViewAwaited(s, cell, result) ==
+  LET was == O(s, cell).slots
+      isInterrupted == was.isInterrupted \/ Val(Get(s, result, SV("interrupted"))) = True
+      made == ViewResult(s, isInterrupted)
+  IN Ok(IF was.count > 1 THEN SetSlots(s, cell, [count |-> was.count - 1, isInterrupted |-> isInterrupted]) ELSE StreamResolve(made.s, was.promise, made.v), Undefined)
 \* Scrolls a target of a layout, and completes with a result or the promise of one. SnapTo tells what the kind and the area are.
 ViewMove(s, got, target, x, y, behavior, kind, area) ==
   LET isView == target = got.doc
@@ -55,17 +65,19 @@ ViewRunTask(s, task) ==
       Changed(acc, one) == IF one.isChanged THEN Snap(acc, one.node, N("scrollsnapchange"), "snapped") ELSE acc
       Ended(acc, one) == IF one.isEnd THEN Tell(acc, one.node, N("scrollend")) ELSE acc
       moved == WebFold(Moved, WebFold(Shown, IF targets = <<>> THEN begun ELSE SightsOver(begun), targets), targets)
-  IN IF task.glide # Absent THEN ViewGlide(s, task.doc, task.glide) ELSE WebFold(Ended, WebFold(Changed, moved, targets), targets)
-ViewGlide(s, doc, target) ==
-  LET glide == WebSlotOr(s, target, "glide", Absent)
+  IN IF task.glide # Absent THEN ViewGlide(s, task) ELSE WebFold(Ended, WebFold(Changed, moved, targets), targets)
+ViewGlide(s, task) ==
+  LET doc == task.doc
+      target == task.glide
+      glide == WebSlotOr(s, target, "glide", Absent)
       now == WebSlotOr(s, target, "scroll", <<0, 0>>)
       half == <<(now[1] + glide.to[1]) \div 2, (now[2] + glide.to[2]) \div 2>>
-      later == WebAddTimer(SetSlots(s, target, [scroll |-> half, glide |-> [glide EXCEPT !.isHalf = TRUE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target]).s
+      later == WebAddTimer(SetSlots(s, target, [scroll |-> half, glide |-> [glide EXCEPT !.isHalf = TRUE]]), NumFromInt(16), task).s
       told == [isEnd |-> FALSE, isMoved |-> TRUE, isChanging |-> FALSE, isChanged |-> FALSE]
       targets == WebSlotOr(s, target, "snapping", <<Null, Null>>)
       isChanged == targets # WebSlotOr(s, target, "snapped", <<Null, Null>>)
       made == ViewResult(DropSlot(SetSlots(s, target, [scroll |-> glide.to] @@ (IF isChanged THEN [snapped |-> targets] ELSE <<>>)), target, "glide"), FALSE)
-  IN IF glide = Absent THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
+  IN IF glide = Absent THEN s ELSE IF glide.promise # task.promise THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
 
 \* What a scroll of an element or a document moves, or Absent.
 ViewTargetOf(got, this) ==
@@ -199,7 +211,7 @@ ViewShow(s, this, how) ==
       rect == <<LayoutUnits(around[1]) - margins[4], LayoutUnits(around[2]) - margins[1], LayoutUnits(around[3]) + margins[2], LayoutUnits(around[4]) + margins[3]>>
       done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, [area |-> this, margins |-> margins] @@ how)
       waits == SelectSeq(done.promises, LAMBDA v : IsPromise(done.s, v))
-  IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE Ok(done.s, waits[Len(waits)])
+  IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE IF Len(waits) = 1 THEN Ok(done.s, waits[1]) ELSE ViewAwait(done.s, waits)
 \* Scrolls until a box of what an element holds, as <<left, top, right, bottom>> in its viewport, is in view.
 ViewShowWithin(got, element, box, how) ==
   LET rect == [i \in 1..4 |-> LayoutUnits(box[i])] \o <<>>

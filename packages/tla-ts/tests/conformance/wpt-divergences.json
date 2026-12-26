@@ -14503,5 +14503,135 @@
     "test": "fetch/metadata/generated/element-video.https.sub.html",
     "subtest": "sec-fetch-site - HTTPS downgrade-upgrade, no attributes",
     "reason": "Mixed Content upgrades the URL of audio and video from http to https, so the last request is a secure one again (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; in-flow inline-block",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box at its static position",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0; top: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'right: 0; bottom: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'top: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; in-flow inline-block",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box at its static position",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0; top: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'right: 0; bottom: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'top: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; in-flow inline-block",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box at its static position",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0; top: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'right: 0; bottom: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'top: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; in-flow inline-block",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box at its static position",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0; top: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'right: 0; bottom: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/offsetTopLeft-inline-offsetParent.html",
+    "subtest": "writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'top: 0'",
+    "reason": "CSSOM View measures offsetLeft and offsetTop from the padding edge of the offsetParent (https://drafts.csswg.org/cssom-view/#dom-htmlelement-offsetleft). The test measures from the border edge."
+  },
+  {
+    "test": "css/cssom-view/elementsFromPoint-shadowroot.html",
+    "subtest": "elementsFromPoint on a shadow root should include elements in that shadow tree",
+    "reason": "CSSOM View defines elementsFromPoint() on Document only (https://drafts.csswg.org/cssom-view/#extensions-to-the-document-interface). The test calls it on a shadow root."
+  },
+  {
+    "test": "css/cssom-view/negativeMargins.html",
+    "subtest": "cssom-view - elementFromPoint and elementsFromPoint dealing with negative margins 1",
+    "reason": "CSSOM View lists an element for each of its boxes in paint order, and the text of the outer element paints above the inner block (https://drafts.csswg.org/cssom-view/#dom-document-elementsfrompoint). The test leaves the text out."
   }
 ]

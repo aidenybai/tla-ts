@@ -54,9 +54,10 @@ ViewTextBoxes(got, s, node, from, to) ==
 \* How far into a text fragment the unit at an index starts. Spaces that collapse are as wide as their first.
 LayoutAdvance(units, frag, at) ==
   LET all == LayoutGlyphs(units, frag.from, frag.to)
-      size == IF ModeIsTall(frag.mode) THEN frag.h ELSE frag.w
+      whole == IF ModeIsTall(frag.mode) THEN frag.h ELSE frag.w
+      size == whole - frag.hyphen
   IN
-  IF at <= frag.from \/ all = 0 THEN 0 ELSE IF frag.isShut THEN size ELSE IF at >= frag.to THEN size ELSE IF frag.font.faces = <<>> THEN (size \div all) * LayoutGlyphs(units, frag.from, at)
+  IF at <= frag.from THEN 0 ELSE IF frag.isShut \/ at >= frag.to THEN whole ELSE IF all = 0 THEN 0 ELSE IF frag.font.faces = <<>> THEN (size \div all) * LayoutGlyphs(units, frag.from, at)
   ELSE FontRunWidth(frag.font, units, frag.from, at) + ((size - FontRunWidth(frag.font, units, frag.from, frag.to)) \div all) * LayoutGlyphs(units, frag.from, at)
 \* Ranges: the border boxes of the elements that are selected and not within another selected one, and the text (§8).
 ViewRangeBoxes(got, s, node, start, end, isInner) ==

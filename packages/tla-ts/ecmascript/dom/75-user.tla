@@ -43,6 +43,6 @@ UserQuit(s) ==
 \* Gives an element the focus for keys that are for it, with the caret after its text (WebDriver §12.5.3).
 UserTakesFocus(s, element) ==
   LET id == WebPageOfNode(s, element)
-      focused == WebInPage(FocusFront(s, WebTopPage(s, id)), id, LAMBDA t : WebFocusOn(t, element, <<<<>>>>)).s
+      focused == WebInPage(FocusFront(s, WebTopPage(s, id)), id, LAMBDA t : WebFocusOn(t, element, <<IF element = WebDocumentElement(t, O(t, element).slots.doc) THEN [preventScroll |-> True] ELSE <<>>>>)).s
       size == Len(EditTextOf(focused, element))
   IN IF id = 0 \/ WebFocusedOf(s, element) = element THEN s ELSE IF EditIsText(focused, element) THEN EditCaretTo(focused, element, size, FALSE) ELSE focused

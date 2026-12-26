@@ -1550,7 +1550,7 @@ RECURSIVE AnimationFrameProvider_cancelAnimationFrame(_, _, _)
 RECURSIVE WebRunFrames(_, _)
 RECURSIVE WebRunFrameTask(_)
 RECURSIVE WebIsHeld(_, _)
-RECURSIVE WebLoadLater(_, _)
+RECURSIVE WebNextTask(_, _, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
 RECURSIVE WebRunTasksFrom(_, _)
@@ -5869,6 +5869,8 @@ RECURSIVE LayoutIsMark(_)
 RECURSIVE LayoutChunkEnd(_, _)
 RECURSIVE LayoutChunkTail(_, _)
 RECURSIVE LayoutTight(_)
+RECURSIVE LayoutHyphenAt(_)
+RECURSIVE LayoutHyphened(_)
 RECURSIVE LayoutLineSpan(_, _)
 RECURSIVE LayoutInlinePort(_, _)
 RECURSIVE LayoutLines(_, _, _, _, _, _, _)
@@ -6340,11 +6342,13 @@ RECURSIVE ViewAnswer(_)
 RECURSIVE ViewScrolled(_)
 RECURSIVE ViewHalt(_, _)
 RECURSIVE ViewGlides(_, _, _, _)
+RECURSIVE ViewAwait(_, _)
+RECURSIVE ViewAwaited(_, _, _)
 RECURSIVE ViewMove(_, _, _, _, _, _, _, _)
 RECURSIVE ViewFrameOf(_, _)
 RECURSIVE ViewTell(_, _, _, _)
 RECURSIVE ViewRunTask(_, _)
-RECURSIVE ViewGlide(_, _, _)
+RECURSIVE ViewGlide(_, _)
 RECURSIVE ViewTargetOf(_, _)
 RECURSIVE ViewScrollArgs(_, _, _, _)
 RECURSIVE Element_scroll(_, _, _)
@@ -9582,8 +9586,8 @@ RECURSIVE ScriptMetaResolve(_, _, _)
 RECURSIVE ScriptPreload(_, _, _)
 RECURSIVE HeldNodes(_, _)
 RECURSIVE HeldSave(_, _)
-RECURSIVE HeldTo(_, _, _)
-RECURSIVE HeldRestore(_)
+RECURSIVE HeldTo(_, _, _, _)
+RECURSIVE HeldRestore(_, _)
 RECURSIVE HeldIsPutOff(_)
 RECURSIVE HeldVisited(_, _)
 RECURSIVE HeldReturns(_)
@@ -51833,16 +51837,14 @@ WebRunFrameTask(s) ==
       s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
   IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)
-WebLoadLater(s, task) ==
-  LET IsWait(timer) == timer.task.kind = "load" /\ WebIsHeld(s, timer.page)
-      others == SelectSeq(WebState(s).tasks, LAMBDA timer : ~IsWait(timer))
-  IN IF others = <<>> THEN s ELSE WebAddTimer(s, NumFromInt(IF others[1].at > WebState(s).time THEN others[1].at - WebState(s).time ELSE 0), task).s
+WebNextTask(s, tasks, i) ==
+  IF i > Len(tasks) THEN i ELSE IF tasks[i].task.kind # "load" THEN i ELSE IF WebPageAt(s, tasks[i].page).isClosed \/ ~WebIsHeld(s, tasks[i].page) THEN i ELSE WebNextTask(s, tasks, i + 1)
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE
-         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF ~WebIsHeld(styled, s.realmId) THEN WebLoad(styled) ELSE WebLoadLater(styled, task)
+         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF ~WebIsHeld(styled, s.realmId) THEN WebLoad(styled) ELSE WebAddTimer(styled, PosZero, task).s
     [] task.kind = "outer" -> OuterRunTask(s, task)
     [] task.kind = "drawn" -> DrawnGot(s, task)
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
@@ -51955,9 +51957,10 @@ WebRunTasksFrom(s, mark) ==
       rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
       s1 == IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
       tasks == WebState(s1).tasks
-  IN IF tasks = <<>> THEN s1 ELSE
-     LET timer == Head(tasks)
-         s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
+      at == WebNextTask(s1, tasks, 1)
+  IN IF at > Len(tasks) THEN s1 ELSE
+     LET timer == tasks[at]
+         s2 == SetWebState(s1, [tasks |-> IF at = 1 THEN Tail(tasks) ELSE SubSeq(tasks, 1, at - 1) \o SubSeq(tasks, at + 1, Len(tasks)), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(LoafTaskEnded(WebCheckpoint(WebHold(WebRunTask(TrailFrame(EnterRealm(LoafTaskBegun(ProfTold(MotionClock(s2)), timer), timer.page), timer.trail), timer), <<>>)), timer), WebState(s2).time), s2.realmId)
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).isTiming \/ WebState(ran).painters # <<>> \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
          rest == WebContinue(SetWebState(next, [nesting |-> 0]), s2)
@@ -61003,14 +61006,15 @@ FocusMay(s, id) == id = 0 \/ (IF id = 0 THEN TRUE ELSE UserIsActive(s, id) \/ Po
 HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
   IF FocusMay(s, WebPageOfNode(s, this)) THEN WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a)) ELSE Ok(s, Undefined)
 WebFocusOn(s, this, a) ==
-  LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN IF WebFocusArea(s, this) # Null \/ WebDelegates(s, this) THEN WebFocusArea(s, this) ELSE IF FocusScrolls(s, this) THEN this ELSE Null ELSE Null
+  LET isRoot == WebIsActive(s, WebRootHost(s, this)) /\ this = WebDocumentElement(s, O(s, this).slots.doc) /\ WebFocusArea(s, this) = Null
+      area == IF WebIsActive(s, WebRootHost(s, this)) THEN IF WebFocusArea(s, this) # Null \/ WebDelegates(s, this) THEN WebFocusArea(s, this) ELSE IF FocusScrolls(s, this) THEN this ELSE Null ELSE Null
       now == WebPage(s).focused
       isShown == IF "focusVisible" \in DOMAIN a[1] THEN a[1]["focusVisible"] # False ELSE now = Null \/ WebState(s).isFocusShown \/ EditIsText(s, area) \/ WebIsEditingHost(s, area)
       frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
       noted == SetWebPage(SetWebState(s, [isFocusShown |-> isShown]), [startAt |-> area])
       isStill == IF "preventScroll" \in DOMAIN a[1] THEN a[1]["preventScroll"] = True ELSE FALSE
-      Shown(state) == IF isStill \/ WebPage(state).focused # area THEN state ELSE ViewShow(state, area, [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]).s
-  IN Ok(IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
+      Shown(state) == IF isStill \/ (~isRoot /\ WebPage(state).focused # area) THEN state ELSE ViewShow(state, IF isRoot THEN this ELSE area, [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]).s
+  IN Ok(IF isRoot THEN Shown(WebMoveFocus(SetWebPage(s, [startAt |-> Null]), Null)) ELSE IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
 WebFocusSelects(s, area) ==
   LET doc == O(s, area).slots.doc
       selected == WebPage(s).selected
@@ -61218,7 +61222,8 @@ WebCloseFrames(s, nodes) ==
   IN WebCloseFrames(IF id = 0 \/ parent = 0 THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \ {element}]), Tail(nodes))
 WebClosePage(s, id) ==
   LET doc == WebPageAt(s, id).document
-      s0 == WebFold(LAMBDA t, x : InsertionFail(t, x, "InvalidStateError"), IF WebPageAt(s, id).deeds.list = <<>> THEN s ELSE DeedsHidden(s, id), WebSlotOr(s, doc, "insertions", <<>>))
+      halted == WebFold(LAMBDA t, timer : IF timer.page = id /\ timer.task.kind = "scroll" THEN IF timer.task.glide = Absent THEN t ELSE ViewHalt(t, timer.task.glide) ELSE t, s, WebState(s).tasks)
+      s0 == WebFold(LAMBDA t, x : InsertionFail(t, x, "InvalidStateError"), IF WebPageAt(s, id).deeds.list = <<>> THEN halted ELSE DeedsHidden(halted, id), WebSlotOr(s, doc, "insertions", <<>>))
       s1 == WebLeaveWorkers(IdbLeave(LockClose(CaptureLeave(PayLeave(IdpLeave(WalletLeave(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id), id), id), id), id), id), id)
   IN SetSlots(SetWebPageAt(WebForsake(BlobForsake(s1, id), id), id, [isClosed |-> TRUE, container |-> Null, was |-> IF WebPageAt(s, id).container = Null THEN WebPageAt(s, id).was ELSE WebPageAt(s, id).container]), doc, [page |-> 0])
 WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE IF NavIsNear(s, WebPageOfNode(s, this), id) THEN WebPageAt(s, id).document ELSE Null)
@@ -62963,6 +62968,7 @@ WebOtherStep(s, m, data, args) ==
     [] m \in {"clipGot", "clipLost", "clipBlob", "clipNone"} -> ClipStep(s, m, data, args)
     [] m \in {"cacheGot", "cacheBody", "cacheFailed"} -> CacheStep(s, m, data, args)
     [] m = "refill" -> RefillAsk(s, data.event)
+    [] m = "scrolled" -> ViewAwaited(s, data, args[1])
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
     [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
@@ -69575,20 +69581,25 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       content == inner.frags \o held.frags
       bounds == <<px, py, px + pw, py + ph>>
       isScroller == LayoutIsScroller(g, box)
-      \* A scroll container's area has the margins of its kids and its own padding after them.
+      isFlex == LayoutIsFlex(box)
+      isStacked == IF isFlex THEN box.v[N("flex-direction")] \in {N("column"), N("column-reverse")} ELSE FALSE
+      isTurned == IF isFlex THEN box.v[N("flex-wrap")] = N("wrap-reverse") ELSE FALSE
+      isUpward == IF ~isFlex THEN FALSE ELSE IF isStacked THEN box.v[N("flex-direction")] = N("column-reverse") ELSE isTurned
+      isBackward == IF ~isFlex THEN FALSE ELSE IF isStacked THEN isTurned ELSE box.v[N("flex-direction")] = N("row-reverse")
+      isLeftward == (box.v[N("direction")] = N("rtl")) # isBackward
+      \* The area that a box scrolls has the margins of its kids and its own padding after them.
       flowing == {box.kids[i].node : i \in {k \in DOMAIN box.kids : ~LayoutIsLoose(box.kids[k])}}
       Ends(acc, one) ==
         LET isBox == one.k = "box"
+            before == IF isLeftward THEN one.x - (IF isBox THEN one.margin[4] ELSE 0) - edges.padding[4] ELSE acc[1]
+            above == IF isUpward THEN one.y - (IF isBox THEN one.margin[1] ELSE 0) - edges.padding[1] ELSE acc[2]
             right == one.x + one.w + (IF isBox THEN one.after[1] ELSE 0) + edges.padding[2]
             bottom == IF isBox THEN one.y + one.h + one.after[2] + edges.padding[3] ELSE acc[4]
-        IN IF one.k = "marker" \/ one.node \notin flowing THEN acc ELSE <<acc[1], acc[2], LayoutMax(acc[3], right), LayoutMax(acc[4], bottom)>>
-      isUpward == IF LayoutIsFlex(box) THEN box.v[N("flex-direction")] = N("column-reverse") ELSE FALSE
-      rise == IF isUpward THEN WebFold(LAMBDA acc, one : IF one.node \in flowing THEN LayoutMin(acc, one.y - edges.padding[1]) ELSE acc, bounds[2], inner.frags) ELSE bounds[2]
+        IN IF one.k = "marker" \/ one.node \notin flowing THEN acc ELSE <<LayoutMin(acc[1], before), LayoutMin(acc[2], above), LayoutMax(acc[3], right), LayoutMax(acc[4], bottom)>>
       tracks == IF grid = Absent THEN bounds ELSE GridReach(grid, bounds, edges.padding)
-      begun == IF ~isScroller THEN bounds ELSE WebFold(Ends, <<tracks[1], LayoutMin(rise, tracks[2]), tracks[3], LayoutMax(tracks[4], inner.bottom + LayoutCollapsed(inner.trail) + edges.padding[3])>>, inner.frags)
+      begun == IF box.node = Null THEN bounds ELSE WebFold(Ends, <<tracks[1], tracks[2], tracks[3], LayoutMax(tracks[4], inner.bottom + LayoutCollapsed(inner.trail) + edges.padding[3])>>, inner.frags)
       reach == ModeReach(g, content, box.node, begun)
-      isBackward == IF LayoutIsFlex(box) THEN box.v[N("flex-direction")] = N("row-reverse") ELSE FALSE
-      spare == LayoutRange(reach, bounds, (box.v[N("direction")] = N("rtl")) # isBackward, isUpward)
+      spare == LayoutRange(reach, bounds, isLeftward, isUpward)
       range == IF ~isScroller THEN spare ELSE [k \in 1..4 |-> IF LayoutScrollsOn(box.v, IF k \in {1, 3} THEN 1 ELSE 2) THEN spare[k] ELSE 0] \o <<>>
       scroll == LayoutScrollOf(g, box.node, range)
       Hides(axis) == isScroller \/ (box.node \notin g.spread /\ LayoutHidesOn(box, axis))
@@ -69906,7 +69917,8 @@ LayoutWords(box, units, i, from, acc) ==
       font == LayoutFont(v)
       letter == LayoutOr(LayoutLength(N("letter-spacing"), v[N("letter-spacing")], font.size), 0)
       word == LayoutOr(LayoutLength(N("word-spacing"), v[N("word-spacing")], font.size), 0)
-      Item(kind, first, last, isEnd) == [k |-> kind, node |-> box.node, v |-> v, from |-> first, to |-> last, isEnd |-> isEnd, isKept |-> isKept,
+      Item(kind, first, last, isEnd) == [k |-> kind, node |-> box.node, v |-> v, from |-> first, to |-> last, isEnd |-> isEnd, isKept |-> isKept, isHyphened |-> FALSE,
+        hyphen |-> IF kind = "text" /\ isEnd THEN IF units[last - 1] = 173 THEN FontRunWidth(font, <<8208>>, 1, 2) + letter ELSE 0 ELSE 0,
         w |-> IF kind = "break" THEN 0 ELSE IF kind = "space" THEN (IF isKept THEN last - first ELSE 1) * (FontRunWidth(font, <<32>>, 1, 2) + letter + word)
               ELSE FontRunWidth(font, units, first, last) + LayoutGlyphs(units, first, last) * letter]
       Ended(last) == IF from = last THEN acc ELSE Append(acc, Item("text", from, last, FALSE))
@@ -69917,7 +69929,7 @@ LayoutWords(box, units, i, from, acc) ==
      ELSE IF LayoutIsSpace(unit) THEN
        LET done == LayoutSpacesEnd(units, i, isBreak \/ v[N("white-space-collapse")] = N("preserve-breaks") \/ isKept) IN LayoutWords(box, units, done, done, Append(Ended(i), Item("space", i, done, isWrapped)))
      ELSE IF isWrapped /\ (unit \in {45, 8203, 8208, 173} \/ LayoutIsWide(unit)) THEN
-       LayoutWords(box, units, i + 1, i + 1, IF LayoutIsWide(unit) THEN Append(LayoutEndsAt(Ended(i)), Item("text", i, i + 1, TRUE)) ELSE Append(acc, Item("text", from, i + 1, i < Len(units))))
+       LayoutWords(box, units, i + 1, i + 1, IF LayoutIsWide(unit) THEN Append(LayoutEndsAt(Ended(i)), Item("text", i, i + 1, TRUE)) ELSE Append(acc, Item("text", from, i + 1, i < Len(units) \/ unit \in {173, 8203})))
      ELSE LayoutWords(box, units, i + 1, from, acc)
 LayoutEndsAt(items) == IF items = <<>> THEN items ELSE [items EXCEPT ![Len(items)].isEnd = TRUE]
 LayoutSpacesEnd(units, i, stopsAtBreak) == IF i > Len(units) THEN i ELSE IF ~LayoutIsSpace(units[i]) \/ (stopsAtBreak /\ units[i] = 10) THEN i ELSE LayoutSpacesEnd(units, i + 1, stopsAtBreak)
@@ -69927,7 +69939,7 @@ LayoutItems(g, kids, room, isWrapped, within) ==
         Edge(kind, i, isDrawn) == [k |-> kind, box |-> kid, edges |-> edges, w |-> IF isDrawn THEN LayoutOr(edges.margin[i], 0) + LayoutInset(edges, i) ELSE 0, isEnd |-> FALSE]
         inner == LayoutItems(g, kid.kids, room, kid.v[N("text-wrap-mode")] = N("wrap"), IF kid.v[N("position")] # N("static") THEN kid.node ELSE within)
     IN CASE kid.k = "text" -> LayoutWords(kid, kid.units, 1, 1, <<>>)
-         [] kid.k = "break" -> <<[k |-> "break", node |-> kid.node, v |-> kid.v, w |-> 0, from |-> 1, to |-> 1, isEnd |-> TRUE, isKept |-> TRUE]>>
+         [] kid.k = "break" -> <<[k |-> "break", node |-> kid.node, v |-> kid.v, w |-> 0, from |-> 1, to |-> 1, isEnd |-> TRUE, isKept |-> TRUE, hyphen |-> 0, isHyphened |-> FALSE]>>
          [] kid.k = "atom" -> <<[k |-> "atom", box |-> kid, w |-> 0, isEnd |-> isWrapped]>>
          [] kid.k = "block" -> <<[k |-> "loose", box |-> kid, w |-> 0, isEnd |-> FALSE, within |-> IF kid.v[N("position")] = N("absolute") THEN within ELSE Null]>>
          [] OTHER -> <<Edge("open", 4, kid.isFirst)>> \o inner \o <<Edge("close", 2, kid.isLast)>>)
@@ -69945,12 +69957,17 @@ LayoutChunkEnd(items, i) ==
 LayoutChunkTail(items, i) == IF i > Len(items) THEN Len(items) ELSE IF items[i].k = "close" THEN LayoutChunkTail(items, i + 1) ELSE i - 1
 LayoutTight(items) ==
   WebFold(LAMBDA acc, item : IF item.k = "space" /\ ~item.isKept THEN [acc EXCEPT !.held = @ + item.w] ELSE IF item.w = 0 THEN acc ELSE [w |-> acc.w + acc.held + item.w, held |-> 0], [w |-> 0, held |-> 0], items).w
+LayoutHyphenAt(line) == LET solid == SelectSeq(line, LAMBDA item : ~LayoutIsMark(item)) IN IF solid = <<>> THEN 0 ELSE IF solid[Len(solid)].k = "text" THEN solid[Len(solid)].hyphen ELSE 0
+LayoutHyphened(line) ==
+  LET texts == {i \in DOMAIN line : line[i].k = "text"}
+      last == CHOOSE i \in texts : \A other \in texts : other <= i
+  IN IF LayoutHyphenAt(line) = 0 THEN line ELSE [line EXCEPT ![last].w = @ + line[last].hyphen, ![last].isHyphened = TRUE]
 LayoutLineSpan(g, box) ==
   LET items == QuirkUnwrapped(g, LayoutTidy(g, LayoutItems(g, box.kids, 0, box.v[N("text-wrap-mode")] = N("wrap"), Null), 0, Absent))
       sized == [i \in DOMAIN items |-> IF items[i].k = "atom" THEN [items[i] EXCEPT !.w = LayoutOuterSpan(g, items[i].box)[1]] ELSE items[i]] \o <<>>
       whole == [i \in DOMAIN items |-> IF items[i].k = "atom" THEN [items[i] EXCEPT !.w = LayoutOuterSpan(g, items[i].box)[2]] ELSE items[i]] \o <<>>
       Floating(k) == WebFold(LAMBDA acc, item : IF item.k # "loose" THEN acc ELSE IF item.box.flow # "float" THEN acc ELSE LET w == LayoutOuterSpan(g, item.box)[k] IN IF k = 1 THEN LayoutMax(acc, w) ELSE acc + w, 0, items)
-      Chunks[i \in 1..(Len(items) + 1)] == IF i > Len(items) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LayoutMax(LayoutTight(SubSeq(sized, i, end)), Chunks[end + 1])
+      Chunks[i \in 1..(Len(items) + 1)] == IF i > Len(items) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == SubSeq(sized, i, end) IN LayoutMax(LayoutTight(chunk) + (IF end = Len(items) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
       Runs(acc, item) == IF item.k = "break" THEN [most |-> LayoutMax(acc.most, LayoutTight(acc.run)), run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, item)]
       runs == WebFold(Runs, [most |-> 0, run |-> <<>>], whole)
   IN <<LayoutMax(Chunks[1], Floating(1)), LayoutMax(runs.most, LayoutTight(runs.run)) + Floating(2)>>
@@ -69982,11 +69999,13 @@ LayoutLinesFrom(g, box, items, i, x, w, h, acc) ==
       size == LayoutTight(line) + acc.indent
       next == LayoutBelow(acc.floats, acc.bottom)
       isFilled == LayoutIsFilled(acc.line)
-      isOver == size > band[2] - band[1]
+      room == band[2] - band[1]
+      hyphen == IF end >= Len(items) THEN 0 ELSE LayoutHyphenAt(chunk)
+      isOver == size > room \/ (IF hyphen = 0 \/ size + hyphen <= room THEN FALSE ELSE LayoutTight(line \o SubSeq(items, end + 1, LayoutChunkEnd(items, end + 1))) + acc.indent > room)
       placed == LayoutFloatsIn(g, chunk, x, w, h, acc, isOver /\ isFilled)
       isForced == \E k \in DOMAIN chunk : chunk[k].k = "break"
   IN IF i > Len(items) THEN IF acc.line = <<>> THEN acc ELSE LayoutFinish(g, box, acc, x, w, TRUE)
-     ELSE IF isOver /\ isFilled THEN LayoutLinesFrom(g, box, items, i, x, w, h, LayoutFinish(g, box, acc, x, w, FALSE))
+     ELSE IF isOver /\ isFilled THEN LayoutLinesFrom(g, box, items, i, x, w, h, LayoutFinish(g, box, [acc EXCEPT !.line = LayoutHyphened(@)], x, w, FALSE))
      ELSE IF isOver /\ next # Absent /\ (band[1] # x \/ band[2] # x + w) THEN LayoutLinesFrom(g, box, items, i, x, w, h, [acc EXCEPT !.bottom = next])
      ELSE LET grown == [placed EXCEPT !.line = line] IN LayoutLinesFrom(g, box, items, end + 1, x, w, h, IF isForced THEN LayoutFinish(g, box, grown, x, w, TRUE) ELSE grown)
 LayoutTrimmed(line, box) ==
@@ -70050,7 +70069,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
                                    ELSE Grow([state EXCEPT !.x = after, !.parts = Append(@, [k |-> "atom", item |-> item, x |-> state.x, by |-> up.by, up |-> above - low])], above - low, laid.h - above + low)
              [] item.k = "loose" -> state
              [] OTHER -> LET isAlone == state.above = 0 - LayoutLimit /\ state.tall = 0 IN
-                  [IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", node |-> item.node, isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, from |-> item.from, to |-> item.to, shift |-> up.shift, by |-> up.by, font |-> LayoutFont(item.v)])]
+                  [IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", node |-> item.node, isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, hyphen |-> IF item.isHyphened THEN item.hyphen ELSE 0, from |-> item.from, to |-> item.to, shift |-> up.shift, by |-> up.by, font |-> LayoutFont(item.v)])]
       full == WebFold(Step, IF isLoose THEN begun ELSE WebFold(Held, begun, begun.stack), line)
       done == IF full.above = 0 - LayoutLimit THEN [full EXCEPT !.above = 0, !.below = 0] ELSE full
       height == LayoutMax(done.above + done.below, done.tall)
@@ -70063,7 +70082,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       Placed(part) ==
         CASE isEmpty /\ part.k = "inline" -> <<LayoutBorderBox(part.node, part.x, acc.bottom, 0, 0)>>
           [] part.k = "text" -> LET y == Down(base + part.shift - part.font.ascent, part.font.ascent + part.font.descent) IN
-               <<[node |-> part.node, k |-> "text", line |-> <<band[1] - part.x, acc.bottom - y, band[2] - band[1], height>>, x |-> part.x, y |-> y, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, mode |-> v[N("writing-mode")], isShut |-> part.isShut, font |-> part.font, from |-> part.from, to |-> part.to]>>
+               <<[node |-> part.node, k |-> "text", line |-> <<band[1] - part.x, acc.bottom - y, band[2] - band[1], height>>, x |-> part.x, y |-> y, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, mode |-> v[N("writing-mode")], isShut |-> part.isShut, hyphen |-> part.hyphen, font |-> part.font, from |-> part.from, to |-> part.to]>>
           [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN LayoutBorderBox(part.node, part.x, Down(base + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall)>>
           [] part.k = "atom" -> LayoutShift(part.item.laid.frags, part.x, Down(base - part.up, part.item.laid.h))
           [] OTHER -> LayoutShift(part.item.laid.frags, part.x, Down(IF LayoutAlign(part.item.box.v) = N("top") THEN acc.bottom ELSE acc.bottom + height - part.item.laid.h, part.item.laid.h))
@@ -70507,7 +70526,7 @@ ShapeTextFrags(g, node, m, view, clip) ==
             Scale(size, k) == IF ShapeIsPlain(m) THEN NumMul(size, m.m[k]) ELSE size
             Place(i, at) == LayoutUnits(IF ShapeIsPlain(m) THEN plain[i] ELSE NumAdd(corner[i], NumSub(at, whole[i])))
         IN [node |-> run.node, k |-> "text", x |-> Place(1, run.x), y |-> Place(2, top), w |-> LayoutUnits(Scale(NumSub(run.right, run.x), 1)), h |-> LayoutUnits(Scale(LayoutNum(run.font.ascent + run.font.descent), 6)),
-            clip |-> clip, mode |-> N("horizontal-tb"), isShut |-> FALSE, font |-> run.font, from |-> run.from, to |-> run.to]
+            clip |-> clip, mode |-> N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, from |-> run.from, to |-> run.to]
       runs == WebFold(Step, <<>>, letters)
   IN ConcatMap(spans, Span) \o [i \in DOMAIN runs |-> Run(runs[i])]
 ShapeForeign(g, node, m, area, clip) ==
@@ -71679,8 +71698,9 @@ MouseEvent_get_y(s, this) == MouseEvent_get_clientY(s, this)
 MouseEvent_get_pageX(s, this) == ViewMousePage(s, this, 1)
 MouseEvent_get_pageY(s, this) == ViewMousePage(s, this, 2)
 ViewMouseOffset(s, this, i) ==
-  LET target == Val(Event_get_target(s, this))
-      isNode == IF target = Null THEN FALSE ELSE WebIs(s, target, "Element")
+  LET given == Val(Event_get_target(s, this))
+      isNode == IF given = Null THEN FALSE ELSE WebIs(s, given, "Element")
+      target == IF ~isNode THEN given ELSE IF WebIs(s, given, "SVGElement") THEN ShapeOuter(s, given) ELSE given
       got == ViewOf(s, target)
       box == got.own[1]
       turn == LayoutTurnOf(got, got.frags, target, Null)
@@ -71985,7 +72005,7 @@ ViewIntersecting(s) ==
                   isEarly == target.at # Absent /\ delay > 0 /\ (IF target.at = Absent THEN FALSE ELSE now - target.at < delay)
                   noted == SetSlots(t, one, [targets |-> [O(t, one).slots.targets EXCEPT ![i] = [node |-> target.node, index |-> index, isIn |-> isIn, isSeen |-> isSeen, at |-> now]]])
                   told == WebInPage(noted, observer.home, LAMBDA u : [s |-> ViewCrossEntry(u, one, target, found, ratio, isIn, isSeen)]).s
-              IN IF ~WebIsActive(t, O(t, target.node).slots.doc) THEN t ELSE IF isEarly THEN WebAddTimer(t, NumFromInt(target.at + delay - now), [kind |-> "wake"]).s
+              IN IF slots.root = Null /\ ~WebIsActive(t, O(t, target.node).slots.doc) THEN t ELSE IF isEarly THEN WebAddTimer(t, NumFromInt(target.at + delay - now), [kind |-> "wake"]).s
                  ELSE IF index = target.index /\ isIn = target.isIn /\ isSeen = target.isSeen THEN noted ELSE ViewCrossLater(told, ViewRootDoc(s, slots.root, observer.home))
         IN WebFold(Look, acc, [i \in DOMAIN slots.targets |-> i] \o <<>>)
       updated == WebFold(Update, SetWebState(s, [lazies |-> lazies]), observers)
@@ -72016,7 +72036,16 @@ ViewHalt(s, target) ==
   IN IF glide = Absent THEN s ELSE StreamResolve(made.s, glide.promise, made.v)
 ViewGlides(s, doc, target, next) ==
   LET promise == StreamNewPromise(s) IN
-  Ok(WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target]).s, promise.v)
+  Ok(WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target, promise |-> promise.v]).s, promise.v)
+ViewAwait(s, waits) ==
+  LET promise == StreamNewPromise(s)
+      cell == StreamCell(promise.s, [promise |-> promise.v, count |-> Len(waits), isInterrupted |-> FALSE])
+  IN Ok(WebFold(LAMBDA acc, wait : StreamUpon(acc, wait, "scrolled", "", cell.v), cell.s, waits), promise.v)
+ViewAwaited(s, cell, result) ==
+  LET was == O(s, cell).slots
+      isInterrupted == was.isInterrupted \/ Val(Get(s, result, SV("interrupted"))) = True
+      made == ViewResult(s, isInterrupted)
+  IN Ok(IF was.count > 1 THEN SetSlots(s, cell, [count |-> was.count - 1, isInterrupted |-> isInterrupted]) ELSE StreamResolve(made.s, was.promise, made.v), Undefined)
 ViewMove(s, got, target, x, y, behavior, kind, area) ==
   LET isView == target = got.doc
       own == IF isView THEN got ELSE ViewFrameOf(got, target)
@@ -72055,17 +72084,19 @@ ViewRunTask(s, task) ==
       Changed(acc, one) == IF one.isChanged THEN Snap(acc, one.node, N("scrollsnapchange"), "snapped") ELSE acc
       Ended(acc, one) == IF one.isEnd THEN Tell(acc, one.node, N("scrollend")) ELSE acc
       moved == WebFold(Moved, WebFold(Shown, IF targets = <<>> THEN begun ELSE SightsOver(begun), targets), targets)
-  IN IF task.glide # Absent THEN ViewGlide(s, task.doc, task.glide) ELSE WebFold(Ended, WebFold(Changed, moved, targets), targets)
-ViewGlide(s, doc, target) ==
-  LET glide == WebSlotOr(s, target, "glide", Absent)
+  IN IF task.glide # Absent THEN ViewGlide(s, task) ELSE WebFold(Ended, WebFold(Changed, moved, targets), targets)
+ViewGlide(s, task) ==
+  LET doc == task.doc
+      target == task.glide
+      glide == WebSlotOr(s, target, "glide", Absent)
       now == WebSlotOr(s, target, "scroll", <<0, 0>>)
       half == <<(now[1] + glide.to[1]) \div 2, (now[2] + glide.to[2]) \div 2>>
-      later == WebAddTimer(SetSlots(s, target, [scroll |-> half, glide |-> [glide EXCEPT !.isHalf = TRUE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target]).s
+      later == WebAddTimer(SetSlots(s, target, [scroll |-> half, glide |-> [glide EXCEPT !.isHalf = TRUE]]), NumFromInt(16), task).s
       told == [isEnd |-> FALSE, isMoved |-> TRUE, isChanging |-> FALSE, isChanged |-> FALSE]
       targets == WebSlotOr(s, target, "snapping", <<Null, Null>>)
       isChanged == targets # WebSlotOr(s, target, "snapped", <<Null, Null>>)
       made == ViewResult(DropSlot(SetSlots(s, target, [scroll |-> glide.to] @@ (IF isChanged THEN [snapped |-> targets] ELSE <<>>)), target, "glide"), FALSE)
-  IN IF glide = Absent THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
+  IN IF glide = Absent THEN s ELSE IF glide.promise # task.promise THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
 ViewTargetOf(got, this) ==
   LET isView == IF WebIs(got.s, this, "Document") THEN TRUE ELSE ViewStandsFor(got.s, got, this) IN
   IF got.cx = Absent THEN Absent ELSE IF isView THEN got.doc ELSE IF ViewIsIdleRoot(got.s, got, this) \/ ~ViewIsBlock(got) THEN Absent ELSE IF ViewHides(got, this) THEN this ELSE Absent
@@ -72181,7 +72212,7 @@ ViewShow(s, this, how) ==
       rect == <<LayoutUnits(around[1]) - margins[4], LayoutUnits(around[2]) - margins[1], LayoutUnits(around[3]) + margins[2], LayoutUnits(around[4]) + margins[3]>>
       done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, [area |-> this, margins |-> margins] @@ how)
       waits == SelectSeq(done.promises, LAMBDA v : IsPromise(done.s, v))
-  IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE Ok(done.s, waits[Len(waits)])
+  IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE IF Len(waits) = 1 THEN Ok(done.s, waits[1]) ELSE ViewAwait(done.s, waits)
 ViewShowWithin(got, element, box, how) ==
   LET rect == [i \in 1..4 |-> LayoutUnits(box[i])] \o <<>>
       start == [s |-> got.s, promises |-> <<>>]
@@ -72655,9 +72686,10 @@ ViewTextBoxes(got, s, node, from, to) ==
   IN WebFold(Join, <<>>, cuts)
 LayoutAdvance(units, frag, at) ==
   LET all == LayoutGlyphs(units, frag.from, frag.to)
-      size == IF ModeIsTall(frag.mode) THEN frag.h ELSE frag.w
+      whole == IF ModeIsTall(frag.mode) THEN frag.h ELSE frag.w
+      size == whole - frag.hyphen
   IN
-  IF at <= frag.from \/ all = 0 THEN 0 ELSE IF frag.isShut THEN size ELSE IF at >= frag.to THEN size ELSE IF frag.font.faces = <<>> THEN (size \div all) * LayoutGlyphs(units, frag.from, at)
+  IF at <= frag.from THEN 0 ELSE IF frag.isShut \/ at >= frag.to THEN whole ELSE IF all = 0 THEN 0 ELSE IF frag.font.faces = <<>> THEN (size \div all) * LayoutGlyphs(units, frag.from, at)
   ELSE FontRunWidth(frag.font, units, frag.from, at) + ((size - FontRunWidth(frag.font, units, frag.from, frag.to)) \div all) * LayoutGlyphs(units, frag.from, at)
 ViewRangeBoxes(got, s, node, start, end, isInner) ==
   LET size == WebNodeLength(s, node)
@@ -74256,7 +74288,8 @@ UserScrollBy(s, node, dx, dy, how) ==
       Keeps(delta, axis, behavior) == delta # 0 /\ v[axis] \in {N("auto"), N("scroll"), N("hidden")} /\ CssComputed(got.s, got.cx, LayoutTarget(node), behavior) # N("auto")
       isKept == IF target = Absent \/ isView THEN FALSE ELSE Keeps(dx, N("overflow-x"), N("overscroll-behavior-x")) \/ Keeps(dy, N("overflow-y"), N("overscroll-behavior-y"))
       held == SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)])
-  IN IF node = Null THEN s ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
+      isGliding == IF target = Absent \/ how # N("keys") THEN FALSE ELSE IF ~isView /\ target = got.doc THEN FALSE ELSE WebSlotOr(got.s, target, "glide", Absent) # Absent
+  IN IF node = Null THEN s ELSE IF isStuck /\ isGliding THEN ViewTell(ViewHalt(got.s, target), got.doc, target, [isEnd |-> TRUE, isMoved |-> FALSE, isChanging |-> FALSE, isChanged |-> FALSE]) ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
      ELSE IF isKept THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)
 EditIsText(s, node) ==
   IF WebIsHtml(s, node, {N("textarea")}) THEN TRUE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password"), N("number")} ELSE FALSE
@@ -77158,7 +77191,7 @@ UserQuit(s) ==
   IN WebFold(Leave, s, [id \in DOMAIN s.realms |-> id] \o <<>>)
 UserTakesFocus(s, element) ==
   LET id == WebPageOfNode(s, element)
-      focused == WebInPage(FocusFront(s, WebTopPage(s, id)), id, LAMBDA t : WebFocusOn(t, element, <<<<>>>>)).s
+      focused == WebInPage(FocusFront(s, WebTopPage(s, id)), id, LAMBDA t : WebFocusOn(t, element, <<IF element = WebDocumentElement(t, O(t, element).slots.doc) THEN [preventScroll |-> True] ELSE <<>>>>)).s
       size == Len(EditTextOf(focused, element))
   IN IF id = 0 \/ WebFocusedOf(s, element) = element THEN s ELSE IF EditIsText(focused, element) THEN EditCaretTo(focused, element, size, FALSE) ELSE focused
 XMLHttpRequest_new(s, this, a) ==
@@ -86226,24 +86259,24 @@ HeldSave(s, isGoing) ==
       nodes == IF isGoing THEN <<doc>> ELSE HeldNodes(s, doc)
       place == SelectSeq([i \in DOMAIN nodes |-> <<IF nodes[i] = doc THEN Null ELSE nodes[i], WebSlotOr(s, nodes[i], "scroll", <<0, 0>>)>>] \o <<>>, LAMBDA one : one[2] # <<0, 0>>)
   IN IF WebPage(s).isInitial \/ entries[at].place = place \/ (place = <<>> /\ ~WebPage(s).isLoaded) THEN s ELSE NoteWebPage(s, [entries |-> [entries EXCEPT ![at].place = place], entry |-> at])
-HeldTo(s, node, position) == ViewScroll(s, node, LAMBDA now : position[1], LAMBDA now : position[2], N("instant"), "end").s
-HeldRestore(s) ==
+HeldTo(s, node, position, behavior) == ViewScroll(s, node, LAMBDA now : position[1], LAMBDA now : position[2], behavior, "end").s
+HeldRestore(s, behavior) ==
   LET doc == WebPage(s).document
       place == IF NavEntry(s).place = Absent THEN <<>> ELSE NavEntry(s).place
       NodeOf(one) == IF one[1] = Null THEN doc ELSE one[1]
       known == {NodeOf(place[i]) : i \in DOMAIN place}
       others == SelectSeq(HeldNodes(s, doc), LAMBDA node : node \notin known)
-      back == WebFold(LAMBDA t, node : HeldTo(t, node, <<0, 0>>), s, others)
-  IN WebFold(LAMBDA t, one : IF WebIsConnected(t, NodeOf(one)) THEN HeldTo(t, NodeOf(one), one[2]) ELSE t, back, place)
+      back == WebFold(LAMBDA t, node : HeldTo(t, node, <<0, 0>>, behavior), s, others)
+  IN WebFold(LAMBDA t, one : IF WebIsConnected(t, NodeOf(one)) THEN HeldTo(t, NodeOf(one), one[2], behavior) ELSE t, back, place)
 HeldIsPutOff(s) ==
   LET nav == NaviOf(s)
       event == IF nav = Null THEN Null ELSE NaviGet(s, nav, "ongoing")
   IN IF event = Null THEN FALSE ELSE O(s, event).slots.phaseName # "none"
-HeldVisited(s, id) == IF WebPage(s).isClosed \/ HeldIsPutOff(s) THEN s ELSE IF NavEntry(s).id # id \/ NavEntry(s).mode # SV("auto") THEN s ELSE HeldRestore(s)
+HeldVisited(s, id) == IF WebPage(s).isClosed \/ HeldIsPutOff(s) THEN s ELSE IF NavEntry(s).id # id \/ NavEntry(s).mode # SV("auto") THEN s ELSE HeldRestore(s, N("auto"))
 HeldReturns(s) ==
   LET activated == WebPage(s).activated IN
   IF activated = Absent THEN FALSE ELSE activated.type = "traverse" \/ (activated.type = "reload" /\ NavEntry(s).mode = SV("auto") /\ NavEntry(s).place # Absent)
-HeldReload(s) == IF NavEntry(s).mode = SV("auto") /\ WebSlotOr(s, WebPage(s).document, "scroll", <<0, 0>>) = <<0, 0>> THEN HeldRestore(s) ELSE s
+HeldReload(s) == IF NavEntry(s).mode = SV("auto") /\ WebSlotOr(s, WebPage(s).document, "scroll", <<0, 0>>) = <<0, 0>> THEN HeldRestore(s, N("instant")) ELSE s
 HeldProcess(given, event) ==
   LET s == SetSlots(given, event, [phaseName |-> "scrolled"])
       doc == WebPage(s).document
@@ -86251,8 +86284,8 @@ HeldProcess(given, event) ==
       fragment == WebDocumentUrl(s, doc).fragment
       isTop == IF fragment = Empty THEN TRUE ELSE WebLower(fragment) \in {<<>>, N("top")}
       isScrolled == WebSlotOr(s, doc, "scroll", <<0, 0>>) # slots.place
-  IN IF slots.type2 = "traverse" THEN IF isScrolled THEN s ELSE HeldRestore(s)
-     ELSE IF WebIndicated(s, doc) # Null THEN ViewToFragment(s, doc) ELSE HeldTo(IF isTop THEN WebTargetSet(s, doc, Null) ELSE s, doc, <<0, 0>>)
+  IN IF slots.type2 = "traverse" THEN IF isScrolled THEN s ELSE HeldRestore(s, N("auto"))
+     ELSE IF WebIndicated(s, doc) # Null THEN ViewToFragment(s, doc) ELSE HeldTo(IF isTop THEN WebTargetSet(s, doc, Null) ELSE s, doc, <<0, 0>>, N("auto"))
 DigestHex(units) == [i \in 1..(Len(units) \div 4) |-> LET start == 4 * i - 3 IN ParseHexOctet(units, start) * 256 + ParseHexOctet(units, start + 2)]
 DigestWords(parts, size, start, step) == [i \in 1..(Len(parts) \div step) |-> SubSeq(parts, (i - 1) * step + start, (i - 1) * step + start + size - 1)]
 DigestShift(word, count, isRotating) ==

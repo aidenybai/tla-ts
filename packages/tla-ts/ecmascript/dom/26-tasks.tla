@@ -180,17 +180,15 @@ WebRunFrameTask(s) ==
 
 \* Whether something delays a page's load. A page that is on its way to another document loads once it stays.
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)
-\* Waits with a page's load until the next task that isn't such a wait, if there is one.
-WebLoadLater(s, task) ==
-  LET IsWait(timer) == timer.task.kind = "load" /\ WebIsHeld(s, timer.page)
-      others == SelectSeq(WebState(s).tasks, LAMBDA timer : ~IsWait(timer))
-  IN IF others = <<>> THEN s ELSE WebAddTimer(s, NumFromInt(IF others[1].at > WebState(s).time THEN others[1].at - WebState(s).time ELSE 0), task).s
+\* The first task that can run. A page's load keeps its place while something holds it.
+WebNextTask(s, tasks, i) ==
+  IF i > Len(tasks) THEN i ELSE IF tasks[i].task.kind # "load" THEN i ELSE IF WebPageAt(s, tasks[i].page).isClosed \/ ~WebIsHeld(s, tasks[i].page) THEN i ELSE WebNextTask(s, tasks, i + 1)
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE
-         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF ~WebIsHeld(styled, s.realmId) THEN WebLoad(styled) ELSE WebLoadLater(styled, task)
+         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF ~WebIsHeld(styled, s.realmId) THEN WebLoad(styled) ELSE WebAddTimer(styled, PosZero, task).s
     [] task.kind = "outer" -> OuterRunTask(s, task)
     [] task.kind = "drawn" -> DrawnGot(s, task)
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
@@ -304,9 +302,10 @@ WebRunTasksFrom(s, mark) ==
       rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
       s1 == IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
       tasks == WebState(s1).tasks
-  IN IF tasks = <<>> THEN s1 ELSE
-     LET timer == Head(tasks)
-         s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
+      at == WebNextTask(s1, tasks, 1)
+  IN IF at > Len(tasks) THEN s1 ELSE
+     LET timer == tasks[at]
+         s2 == SetWebState(s1, [tasks |-> IF at = 1 THEN Tail(tasks) ELSE SubSeq(tasks, 1, at - 1) \o SubSeq(tasks, at + 1, Len(tasks)), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(LoafTaskEnded(WebCheckpoint(WebHold(WebRunTask(TrailFrame(EnterRealm(LoafTaskBegun(ProfTold(MotionClock(s2)), timer), timer.page), timer.trail), timer), <<>>)), timer), WebState(s2).time), s2.realmId)
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).isTiming \/ WebState(ran).painters # <<>> \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
          rest == WebContinue(SetWebState(next, [nesting |-> 0]), s2)

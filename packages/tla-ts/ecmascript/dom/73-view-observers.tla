@@ -261,7 +261,7 @@ ViewIntersecting(s) ==
                   isEarly == target.at # Absent /\ delay > 0 /\ (IF target.at = Absent THEN FALSE ELSE now - target.at < delay)
                   noted == SetSlots(t, one, [targets |-> [O(t, one).slots.targets EXCEPT ![i] = [node |-> target.node, index |-> index, isIn |-> isIn, isSeen |-> isSeen, at |-> now]]])
                   told == WebInPage(noted, observer.home, LAMBDA u : [s |-> ViewCrossEntry(u, one, target, found, ratio, isIn, isSeen)]).s
-              IN IF ~WebIsActive(t, O(t, target.node).slots.doc) THEN t ELSE IF isEarly THEN WebAddTimer(t, NumFromInt(target.at + delay - now), [kind |-> "wake"]).s
+              IN IF slots.root = Null /\ ~WebIsActive(t, O(t, target.node).slots.doc) THEN t ELSE IF isEarly THEN WebAddTimer(t, NumFromInt(target.at + delay - now), [kind |-> "wake"]).s
                  ELSE IF index = target.index /\ isIn = target.isIn /\ isSeen = target.isSeen THEN noted ELSE ViewCrossLater(told, ViewRootDoc(s, slots.root, observer.home))
         IN WebFold(Look, acc, [i \in DOMAIN slots.targets |-> i] \o <<>>)
       updated == WebFold(Update, SetWebState(s, [lazies |-> lazies]), observers)

@@ -121,8 +121,9 @@ MouseEvent_get_y(s, this) == MouseEvent_get_clientY(s, this)
 MouseEvent_get_pageX(s, this) == ViewMousePage(s, this, 1)
 MouseEvent_get_pageY(s, this) == ViewMousePage(s, this, 2)
 ViewMouseOffset(s, this, i) ==
-  LET target == Val(Event_get_target(s, this))
-      isNode == IF target = Null THEN FALSE ELSE WebIs(s, target, "Element")
+  LET given == Val(Event_get_target(s, this))
+      isNode == IF given = Null THEN FALSE ELSE WebIs(s, given, "Element")
+      target == IF ~isNode THEN given ELSE IF WebIs(s, given, "SVGElement") THEN ShapeOuter(s, given) ELSE given
       got == ViewOf(s, target)
       box == got.own[1]
       turn == LayoutTurnOf(got, got.frags, target, Null)
