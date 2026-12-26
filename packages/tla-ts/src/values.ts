@@ -5813,6 +5813,7 @@ const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   if (typeof value === "object" && value.kind === "FilteredSet") {
     if (value.charges) drainChargedSet(value.charges, value, true);
     const set = toFiniteSet(value);
+    markSorted(set);
     value.isCached = true;
     return set;
   }
