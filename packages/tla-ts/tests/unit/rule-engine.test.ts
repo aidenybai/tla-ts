@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createRuleRunner } from "../../src/rule-engine";
-import { compileRule, Operation, OP_STRIDE } from "../../src/rule-program";
+import { compileRule, Operation, OP_STRIDE, RuleLevel } from "../../src/rule-program";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { HELPERS, type Plain } from "../../src/typed-tier-runtime";
 
@@ -227,6 +227,8 @@ describe("rule engine", () => {
     const helperSources = [
       "const m = [state[0][0] | 5, state[0].concat([4, 6])]; emit([[H.lookupMask(m, 0), H.lookupMask(m, 2), H.findMaskKey(m[0], 2), H.findMaskKey(m[0], 31), H.findMaskKey(m[0], -1)], state[1]], false);",
       "const m = [state[0][0] & 1 | 2, state[0]]; emit([[H.lookupMask(m, 1), state[0].includes(8) ? 1 : 0, state[1].includes(state[1][0]) ? 1 : 0], state[1]], false);",
+      "const m = H.combineMasks([state[0][0] | 4, state[0].concat([9, 8, 7])], [5, [state[0][1], 6]]); emit([[m[0], m[1].length].concat(m[1]), state[1]], false);",
+      "const m = H.fromSequenceMask(state[0]); emit([[m[0], m[1][0]], state[1]], m[1] === state[0]);",
       "const a = state[1]; for (let s = 0; s < (1 << H.selectionCount(a)); s++) emit([state[0], H.subsetOf(a, s)], false);",
       "const T = [3, 1, 2]; let x = 0; for (let i = 0; i < 3; i++) { const y = T[i]; const n = state[0][0] + i; const f = (v) => { x = x + (v ?? H.deopt()); return x; }; f(n); const z = T[i] ?? H.deopt(); x = x * 2 + z + y; } emit([[x], state[1]], false);",
     ];
@@ -369,5 +371,28 @@ describe("rule engine", () => {
     const constants = { H: HELPERS, T: new Int32Array(1) };
     const steps = { ...scope, constants, isStateEmitted: true };
     expect(() => compileRule(missing, steps)).toThrow(UnsupportedRule);
+  });
+
+  it("reads the level of each run without calling a function", () => {
+    const level = { value: 1 };
+    const program = compileRule(
+      "return ((state[0] | 0) <= J.value) && ((((state[0] | 0) + 2) > J.value) || (J.value === 9));",
+      {
+        constants: { H: HELPERS, J: new RuleLevel(level) },
+        states: ["state"],
+        shapes: [{ kind: "word" }],
+      },
+    );
+    expect(program.calls).toHaveLength(0);
+    expect(program.readStates).toBe(1);
+    const runner = createRuleRunner(program, new Int32Array(0), () => {});
+    for (let word = 0; word < 12; word++) {
+      for (let depth = 1; depth < 12; depth++) {
+        runner.registers[0] = word;
+        level.value = depth;
+        const isHeld = word <= depth && (word + 2 > depth || depth === 9);
+        expect(runner.run() !== 0).toBe(isHeld);
+      }
+    }
   });
 });

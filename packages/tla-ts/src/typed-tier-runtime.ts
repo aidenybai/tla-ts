@@ -1824,6 +1824,7 @@ export type ReplaceSearch = (
   compiled: CompiledSpec,
   words: Int32Array,
   recPools: RecPool[],
+  level: { value: number },
 ) => WorkerSearch;
 
 export const createChunkExpander = (worker: TypedWorkerProgram, replace: ReplaceSearch) => {
@@ -1850,7 +1851,7 @@ const createExpand = (
   const level = { value: 1 };
   const words = new Int32Array(2);
   const code = worker.fingerprinter;
-  const search = replace(worker, runSource(worker.code, level, recPools), words, recPools);
+  const search = replace(worker, runSource(worker.code, level, recPools), words, recPools, level);
   const compiled = search.compiled;
   const fingerprint = search.fingerprint ?? (code && runFingerprinter(code, [], words, recPools));
   const scratch = createArena();

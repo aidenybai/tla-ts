@@ -159,10 +159,24 @@ export interface RuleProgram {
   calls: RuleCall[];
   emits: number[];
   stateWidth: number;
+  /** Which states the rule reads, one bit for each. */
+  readStates: number;
+  /** The level, when the rule reads it, and the register that holds it during a run. */
+  level: { value: number } | undefined;
+  levelRegister: number;
   pools: RecPool[];
   /** What each recursive call saves: the number of registers and references, then their positions. */
   frames: number[];
   hashTables: HashTables | undefined;
+}
+
+/** The level of the state that is explored, which changes between runs of a rule. */
+export class RuleLevel {
+  readonly level: { value: number };
+
+  constructor(level: { value: number }) {
+    this.level = level;
+  }
 }
 
 /** A recursive operator that rules call, declared after the operators that it calls. */
@@ -900,6 +914,8 @@ class RuleCompiler {
   named: Set<number>;
   namedReferences: Set<number>;
   work: number;
+  level: { value: number } | undefined;
+  levelRegister: number;
 
   constructor(scope: RuleScope, statements: RuleStatement[]) {
     this.scope = scope;
@@ -935,6 +951,8 @@ class RuleCompiler {
     this.named = new Set();
     this.namedReferences = new Set();
     this.work = 0;
+    this.level = undefined;
+    this.levelRegister = -1;
   }
 
   compile(): RuleProgram {
@@ -953,6 +971,9 @@ class RuleCompiler {
           calls: this.calls,
           emits: this.emits,
           stateWidth: this.scope.shapes.length,
+          readStates: this.getReadStates(code),
+          level: this.level,
+          levelRegister: this.levelRegister,
           pools: this.pools,
           frames: this.saveFrames(code),
           hashTables: this.scope.hashTables,
@@ -974,6 +995,8 @@ class RuleCompiler {
       this.registers.push(0);
       this.references.push(undefined);
     }
+    this.level = undefined;
+    this.levelRegister = -1;
     this.words = new Map();
     this.constants = new Map();
     this.tables = [];
@@ -1839,6 +1862,18 @@ class RuleCompiler {
     return this.copyResult(routine, result);
   }
 
+  getReadStates(code: number[]) {
+    const width = this.scope.shapes.length;
+    const end = width * this.scope.states.length;
+    let states = 0;
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      for (const position of this.getMentions(code, offset)) {
+        if (position >= 0 && position < end) states |= 1 << Math.floor(position / width);
+      }
+    }
+    return states;
+  }
+
   getMentions(code: number[], offset: number) {
     const mentioned = code.slice(offset + 1, offset + OP_STRIDE);
     const operation = code[offset];
@@ -2555,6 +2590,18 @@ class RuleCompiler {
           return this.compute(Operation.Length, object.register);
         }
         if (object.kind !== "constant") throw new UnsupportedRule(expression.property);
+        if (object.value instanceof RuleLevel && expression.property === "value") {
+          if (this.level === undefined) {
+            this.level = object.value.level;
+            this.levelRegister = this.getRegister();
+          }
+          return {
+            kind: "register",
+            register: this.levelRegister,
+            isBoolean: false,
+            isVariable: false,
+          };
+        }
         const isFixed = Array.isArray(object.value) || ArrayBuffer.isView(object.value);
         if (
           !FIXED_TABLES.has(expression.property) &&

@@ -14,6 +14,10 @@ export interface RuleRunner {
   registers: Int32Array;
   /** The arrays of those states. */
   references: Plain[];
+  /** Which states the rule reads, one bit for each. */
+  readStates: number;
+  /** How many operations the rule has. */
+  size: number;
   run: () => number;
 }
 
@@ -139,7 +143,10 @@ export const createRuleRunner = (
   let wordTop = 0;
   let referenceTop = 0;
   const savedReferences: Plain[] = [];
+  const level = program.level;
+  const levelRegister = program.levelRegister;
   const run = (): number => {
+    if (level !== undefined) registers[levelRegister] = level.value;
     let offset = 0;
     wordTop = 0;
     referenceTop = 0;
@@ -265,5 +272,6 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
-  return { registers, references, run };
+  const size = code.length / OP_STRIDE;
+  return { registers, references, readStates: program.readStates, size, run };
 };

@@ -130,6 +130,11 @@ const HELPER_CODE = new Map([
     "lookupMask",
     "(map, key) => H.has(map[0], key) ? map[1][H.count(map[0] & ((1 << key) - 1))] : H.deopt()",
   ],
+  [
+    "combineMasks",
+    "(left, right) => { const keys = left[0] | right[0]; const values = []; for (let rest = keys; rest !== 0; rest &= rest - 1) { const bit = rest & -rest; if ((left[0] & bit) !== 0) values.push(left[1][H.count(left[0] & (bit - 1))]); else values.push(right[1][H.count(right[0] & (bit - 1))]); } return [keys, values]; }",
+  ],
+  ["fromSequenceMask", "(values) => [H.range(1, values.length), values]"],
   ["findMaskKey", "(mask, key) => H.has(mask, key) ? H.count(mask & ((1 << key) - 1)) : -1"],
 ]);
 

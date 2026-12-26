@@ -69,7 +69,7 @@ import {
   type HashPlan,
   type HashStep,
 } from "./state-fingerprint";
-import { MIXED, type RuleOperator, type RuleShape } from "./rule-program";
+import { MIXED, RuleLevel, type RuleOperator, type RuleShape } from "./rule-program";
 import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
 import {
   ATOM_ESCAPE,
@@ -11901,6 +11901,7 @@ const compileSpec = (
             })),
         isInPlace: isDecodeInPlace,
       };
+  const level = new RuleLevel(program.level);
   const rules: SpecRules = {
     init: initCode,
     next: `${unpack(nextCode)} ${nextCode}`,
@@ -11920,11 +11921,11 @@ const compileSpec = (
   };
   return {
     ...(isInterpreted
-      ? createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit)
+      ? createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit, level)
       : unit),
     ...(isRuled && {
       createFastNext: (context: FastEmitContext) =>
-        createRuleNext(rules, code.inputs, program.plains.recPoolList, unit, context) ??
+        createRuleNext(rules, code.inputs, program.plains.recPoolList, unit, level, context) ??
         createFastNext(context),
     }),
     liveBindings,

@@ -14,7 +14,13 @@ import {
   type RecPool,
   type ReplaceSearch,
 } from "./typed-tier-runtime";
-import { compileRule, type RuleScope, type RuleShape, type RuleOperator } from "./rule-program";
+import {
+  compileRule,
+  RuleLevel,
+  type RuleScope,
+  type RuleShape,
+  type RuleOperator,
+} from "./rule-program";
 import { createRuleRunner, type RuleRunner } from "./rule-engine";
 import { UnsupportedRule } from "./rule-syntax";
 import { toRule } from "./rule-markers";
@@ -56,6 +62,7 @@ const RULE_BODY = toRule(FINGERPRINT_BODY);
 
 const ignoreEmit = () => {};
 const NO_VALUES: Plain[] = [];
+const LARGEST_DIRECT_PREDICATE = 6;
 
 export const attempt = <Result>(create: () => Result): Result | undefined => {
   try {
@@ -118,7 +125,9 @@ const getConstants = (
   recPools: RecPool[],
   compiled: CompiledSpec,
   functions: PlainFunctionPlan[],
+  level: RuleLevel,
 ): Record<string, unknown> => ({
+  J: level,
   ...createPlainFunctions(inputs.ranks, functions),
   H: HELPERS,
   C: compiled.taken,
@@ -153,8 +162,9 @@ const createRuleSteps = (
   inputs: CodeInputs,
   recPools: RecPool[],
   compiled: CompiledSpec,
+  level: RuleLevel,
 ): Partial<CompiledSpec> => {
-  const constants = getConstants(inputs, recPools, compiled, rules.functions);
+  const constants = getConstants(inputs, recPools, compiled, rules.functions, level);
   const operators = rules.operators;
   const shapes = rules.shapes;
   const width = shapes.length;
@@ -173,11 +183,14 @@ const createRuleSteps = (
       states: ["state"],
       constants: { ...constants, parent: undefined },
     });
+    if (step !== undefined && step.size <= LARGEST_DIRECT_PREDICATE) return original;
+    const isStateRead = step === undefined || (step.readStates & 1) !== 0;
+    const isParentRead = step === undefined || (step.readStates & 2) !== 0;
     return (state: Plain[], parent?: Plain[]) => {
       const runner = parent === undefined ? initial : step;
       if (runner === undefined) return original(state, parent);
-      loadState(runner, 0, state, shapes);
-      if (parent !== undefined) loadState(runner, width, parent, shapes);
+      if (isStateRead || parent === undefined) loadState(runner, 0, state, shapes);
+      if (isParentRead && parent !== undefined) loadState(runner, width, parent, shapes);
       return runner.run() !== 0;
     };
   };
@@ -187,9 +200,11 @@ const createRuleSteps = (
   ) => {
     const runner = createRunner(getBody(source), { states: ["state", "next"], list: "bound" });
     if (runner === undefined) return original;
+    const isStateRead = (runner.readStates & 1) !== 0;
+    const isNextRead = (runner.readStates & 2) !== 0;
     return (state: Plain[], next: Plain[], bound: Plain[]) => {
-      loadState(runner, 0, state, shapes);
-      loadState(runner, width, next, shapes);
+      if (isStateRead) loadState(runner, 0, state, shapes);
+      if (isNextRead) loadState(runner, width, next, shapes);
       runner.references[width * 2] = bound;
       return runner.run() !== 0;
     };
@@ -290,10 +305,11 @@ export const createRuledSpec = (
   inputs: CodeInputs,
   recPools: RecPool[],
   compiled: CompiledSpec,
+  level: RuleLevel,
 ): CompiledSpec => ({
   ...compiled,
   ...(rules.codec && createCodec(rules.codec)),
-  ...createRuleSteps(rules, inputs, recPools, compiled),
+  ...createRuleSteps(rules, inputs, recPools, compiled, level),
   createFastEmit: undefined,
   createFastNext: undefined,
   createWorkerEmit: undefined,
@@ -305,13 +321,14 @@ export const createRuleNext = (
   inputs: CodeInputs,
   recPools: RecPool[],
   compiled: CompiledSpec,
+  ruleLevel: RuleLevel,
   context: FastEmitContext,
 ): ((state: Plain[]) => void) | undefined => {
   const areWordsBooleans = rules.areWordsBooleans;
   const shapes = areWordsBooleans.map((isBoolean): RuleShape =>
     isBoolean ? { kind: "boolean" } : { kind: "word" },
   );
-  const constants = getConstants(inputs, recPools, compiled, rules.functions);
+  const constants = getConstants(inputs, recPools, compiled, rules.functions, ruleLevel);
   const operators = rules.operators;
   const width = areWordsBooleans.length;
   const byteLength = width * 4;
@@ -421,12 +438,12 @@ export const createRuleNext = (
 };
 
 /** Gives a worker the rule engine when the main thread uses it. */
-export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools) => {
+export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, level) => {
   const rules = worker.rules;
   if (rules === undefined) return { compiled, fingerprint: undefined };
   const code = worker.fingerprinter;
   return {
-    compiled: createRuledSpec(rules, worker.code.inputs, recPools, compiled),
+    compiled: createRuledSpec(rules, worker.code.inputs, recPools, compiled, new RuleLevel(level)),
     fingerprint: code && createInterpretedFingerprinter(code, words, recPools),
   };
 };
