@@ -3298,6 +3298,7 @@ log.push(Buffer.allocUnsafe(8).fill(0)[0], Buffer.from("aGk", "base64").toString
     'Buffer.concat([Buffer.from("ke"), Buffer.from("y!")])',
     "Buffer.allocUnsafe(4).fill(1)",
     'Buffer.from("a key!").subarray(2)',
+    'Buffer.from("a2V5!IQ==", "base64")',
   ];
 
   it.each(

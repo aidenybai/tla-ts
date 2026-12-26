@@ -4335,7 +4335,10 @@ const NODE_WRITE = `if (length > (poolSize - poolOffset))
 const BLOCK_WRITE = `const block = createPool(length);
   let b = new FastBuffer(block, 0, length);
   const actual = ops.write(b, string, 0, length);
-  if (actual < length) b = new FastBuffer(block, 0, actual);`;
+  if (actual < length) {
+    b = new FastBuffer(createPool(actual), 0, actual);
+    TypedArrayPrototypeSet(b, new FastBuffer(block, 0, actual), 0);
+  }`;
 
 const NODE_ALIGNMENT = "poolOffset = (poolOffset + alignment - 1) & ~(alignment - 1);\n";
 
