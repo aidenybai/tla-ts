@@ -21,4 +21,7 @@ jobs:
           lscpu | grep 'Model name'
           bun build --compile --aot main.ts --outfile m 2>&1 | grep -E 'error|compile' || true
           bun build --target node main.ts --outfile n.mjs > /dev/null
-          for i in 1 2; do ./m sources.json ""; node n.mjs sources.json ""; done
+          bun build --compile --aot ops.ts --outfile o 2>&1 | grep -E "error" || true
+          bun build --target node ops.ts --outfile o.mjs > /dev/null
+          ./o; node o.mjs
+          for i in 1; do ./m sources.json ""; node n.mjs sources.json ""; done
