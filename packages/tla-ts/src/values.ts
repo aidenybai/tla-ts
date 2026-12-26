@@ -3350,24 +3350,49 @@ export const sortLikeFcnRcdValue = (domain: Value[], range: Value[]) => {
 
 export const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
 
-export const hasLazyKeys = (domain: Value): boolean => {
-  if (typeof domain !== "object") return false;
-  switch (domain.kind) {
-    case "MixedSet":
-      return true;
-    case "SetOperation":
-      return hasLazyKeys(domain.left) || hasLazyKeys(domain.right);
-    case "FunctionSet":
-    case "RecordSet":
-    case "ProductSet":
-      return showsSort(domain, false);
-    default:
-      return false;
+const isSelfCompared = (value: Value) =>
+  typeof value !== "object" ||
+  value.kind === "ModelValue" ||
+  value.kind === "Interval" ||
+  ((value.kind === "Function" || value.kind === "Set") &&
+    ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)));
+
+const sharesUncomparedPart = (left: Value, right: Value): boolean => {
+  if (left === right) return !isSelfCompared(left);
+  if (typeof left !== "object" || typeof right !== "object" || left.kind !== right.kind) {
+    return false;
   }
+  if (left.kind === "Set" && right.kind === "Set") {
+    return sharesUncomparedPrefix(left.elements, right.elements);
+  }
+  if (left.kind !== "Function" || right.kind !== "Function") return false;
+  if (left.functionClass === undefined && !left.domain.every(isSelfCompared)) return true;
+  return sharesUncomparedPrefix(left.range, right.range);
+};
+
+const sharesUncomparedPrefix = (left: Value[], right: Value[]) => {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (sharesUncomparedPart(left[index], right[index])) return true;
+    if (left[index] !== right[index]) return false;
+  }
+  return false;
+};
+
+// TLC's FcnLambdaValue#toFcnRcd sorts the keys even when they are drawn in order, and that compares each part that two keys share with itself.
+const isKeySortObserved = (domain: Value, keys: Value[]) => {
+  if (typeof domain !== "object" || domain.kind === "Interval" || domain.kind === "Set") {
+    return false;
+  }
+  if (domain.kind === "MixedSet") return true;
+  for (let index = 1; index < keys.length; index++) {
+    if (sharesUncomparedPart(keys[index - 1], keys[index])) return true;
+  }
+  return false;
 };
 
 export const createConstructedFunction = (domain: Value, keys: Value[], range: Value[]) =>
-  hasLazyKeys(domain) ||
+  isKeySortObserved(domain, keys) ||
   (hasTypedModelValues() && (typeof domain !== "object" || domain.kind !== "Interval"))
     ? sortLikeFcnRcdValue([...keys], range)
     : createSortedFunction(keys, range);

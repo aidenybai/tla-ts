@@ -162,9 +162,7 @@ import {
   getNormalizedSetElements,
   getSequenceElements,
   getSequenceLength,
-  hasLazyKeys,
   hasObservedPass,
-  hasTypedModelValues,
   isReceiverEqual,
   isFunctionValue,
   isOverriddenSet,
@@ -173,7 +171,6 @@ import {
   isSettledValue,
   isTlcEnumerable,
   isTlcInteger,
-  sortLikeFcnRcdValue,
   stringToUnits,
   TextUnits,
   toBoundTuple,
@@ -5012,7 +5009,8 @@ export const getFunctionBuilder = (
     if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {
       throw createParametersOverflowError(domains, getLazyFunctionSource(template, bounds, domain));
     }
-    const pairs: [Value, Value][] = [];
+    const keys: Value[] = [];
+    const values: Value[] = [];
     const sets = mapBoundSets(bounds, (set, index) =>
       getNormalizedElements(
         domains ? domains[index] : domain,
@@ -5022,20 +5020,16 @@ export const getFunctionBuilder = (
       ),
     );
     forEachBoundElement(bounds, sets, context.scope, (scope) => {
-      const key =
+      keys.push(
         bounds.length === 1
           ? (getBoundValue(bound.pattern, scope) ?? false)
-          : createTuple(bounds.map((item) => getBoundValue(item.pattern, scope) ?? false));
-      pairs.push([key, evaluateDrawn(withScope(context, scope))]);
+          : createTuple(bounds.map((item) => getBoundValue(item.pattern, scope) ?? false)),
+      );
+      values.push(evaluateDrawn(withScope(context, scope)));
       return false;
     });
     isNormalizing = true;
-    return hasLazyKeys(domain) || hasTypedModelValues()
-      ? sortLikeFcnRcdValue(
-          pairs.map((pair) => pair[0]),
-          pairs.map((pair) => pair[1]),
-        )
-      : createFunction(pairs);
+    return createConstructedFunction(domain, keys, values);
   };
   const template = getLazyFunctionTemplate(bounds, expression.body);
   const buildLazy = getLazyFunctionBuilder(expression, template, isVaryingBody);
