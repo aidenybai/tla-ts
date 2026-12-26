@@ -11,6 +11,11 @@ TableFixed(kids, names, display, v) ==
       Close(run) == IF \A i \in DOMAIN run : LayoutIsBlank(run[i]) THEN <<>> ELSE IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) THEN SelectSeq(run, LayoutIsLoose) ELSE Inside(run)
       done == WebFold(LAMBDA acc, kid : IF TableIsNamed(kid, names) THEN [out |-> acc.out \o Close(acc.run) \o <<kid>>, run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, kid)], [out |-> <<>>, run |-> <<>>], kids)
   IN done.out \o Close(done.run)
+\* Where a cell keeps its content: what align-content says, or else vertical-align (CSS Align 3 §5.1.1).
+TableWord(v) ==
+  LET word == LayoutWord(v, N("align-content"))
+  IN CASE v[N("align-content")] = N("normal") -> LayoutAlign(v) [] word \in {N("center"), N("space-around"), N("space-evenly")} -> N("middle")
+       [] word \in {N("end"), N("flow-end"), N("flex-end")} \/ v[N("align-content")] = N("last baseline") -> N("bottom") [] word = N("baseline") -> word [] OTHER -> N("top")
 TableRootKids(kids, v) == TableFixed(kids, TableParts \ {N("table-cell")}, N("table-row"), v)
 \* Wraps each run of parts that no table holds in an anonymous table.
 TableAdopted(kids, v, isInline) ==
@@ -207,7 +212,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             asked == IF cell.box.node = Null THEN Absent ELSE LayoutSize(IF g.quirks = "quirks" THEN (N("box-sizing") :> N("border-box")) @@ cell.box.v ELSE cell.box.v, N("height"), Absent, extra)
         IN cell @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(filled.first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
       cells == [i \in DOMAIN grid.cells |-> Measured(grid.cells[i])] \o <<>>
-      IsBased(cell) == cell.box.node = Null \/ (IF cell.box.node = Null THEN TRUE ELSE LayoutAlign(cell.box.v) \notin {N("top"), N("middle"), N("bottom")})
+      IsBased(cell) == cell.box.node = Null \/ TableWord(cell.box.v) \notin {N("top"), N("middle"), N("bottom")}
       In(row) == SelectSeq(cells, LAMBDA cell : cell.row = row)
       RowBase(row) == WebFold(LAMBDA acc, cell : IF IsBased(cell) THEN LayoutMax(acc, cell.base) ELSE acc, 0, In(row))
       RowAsked(row) == IF grid.rows[row].node = Null THEN Absent ELSE LayoutSize(grid.rows[row].v, N("height"), Absent, 0)
@@ -237,8 +242,10 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             cx == ColumnLeft(cell.col, cell.cols)
             cy == RowTop(cell.row)
             extra == LayoutInset(cell.edges, 1) + LayoutInset(cell.edges, 3)
-            align == IF cell.box.node = Null THEN N("baseline") ELSE LayoutAlign(cell.box.v)
-            spare == outer - extra - cell.content
+            align == IF cell.box.node = Null THEN N("baseline") ELSE TableWord(cell.box.v)
+            slack == outer - extra - cell.content
+            isUnsafe == IF cell.box.node = Null THEN FALSE ELSE FetchStarts(cell.box.v[N("align-content")], N("unsafe "))
+            spare == IF isUnsafe THEN slack ELSE LayoutMax(slack, 0)
             drop == CASE align = N("top") -> 0 [] align = N("middle") -> spare \div 2 [] align = N("bottom") -> spare [] OTHER -> RowBase(cell.row) - cell.base
             isDefinite == h # Absent \/ cell.isAsked
             filled == LayoutFill([g EXCEPT !.tall = Absent], cell.box, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1) + drop, cell.w, IF isDefinite THEN outer - extra ELSE Absent, <<>>, FALSE)

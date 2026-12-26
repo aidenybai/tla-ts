@@ -25,7 +25,7 @@ AspectWide(box, name, base, wide) ==
 \* Whether a size is automatic or asks for the size of the content, which the ratio decides.
 AspectIsLoose(box, name) == box.v[name] = N("auto") \/ box.v[name] \in LayoutContentWords
 \* Whether a box's width comes from its height.
-AspectIsLed(box, base) == IF ~AspectIsLoose(box, N("width")) THEN FALSE ELSE AspectWide(box, N("height"), base, 0) # Absent
+AspectIsLed(box, base) == IF ~AspectIsLoose(box, N("width")) /\ ~(base = Absent /\ FetchFind(box.v[N("width")], <<37>>, 1) # 0) THEN FALSE ELSE AspectWide(box, N("height"), base, 0) # Absent
 \* The limits of a width, with those that the ratio brings from the other axis (§4.4) and the automatic minimum (§4.3).
 AspectClamp(g, box, size, base, extra, least, given) ==
   LET Sent(name) == AspectWide(box, name, base, extra)

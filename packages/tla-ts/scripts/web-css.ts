@@ -213,6 +213,10 @@ const LENGTH_PATTERN =
   /^(?!.*<number)(?=.*<(?:length|border-radius|line-width|inset-value|'(?:margin|padding)))/;
 
 const GIVEN_STYLES = new Map([
+  [
+    "text-align",
+    "start | end | left | right | center | <string> | justify | match-parent | justify-all | -webkit-left | -webkit-center | -webkit-right",
+  ],
   ["clip", "auto | <legacy-rect>"],
   ["color-scheme", "normal | [ light | dark | <scheme-ident> ]+ && only?"],
   ["container-name", "none | <container-ident>+"],

@@ -158,7 +158,8 @@ WebPrefer(s, element) ==
   LET doc == O(s, element).slots.doc
       title == SheetAttr(s, element, N("title"), <<>>)
       isDisabled == WebIsHtml(s, element, {N("link")}) /\ WebHasAttr(s, element, N("disabled"))
-  IN IF title = <<>> \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in SheetRels(s, element) \/ isDisabled \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
+      isPlain == WebIsHtml(s, element, {N("link")}) /\ N("stylesheet") \notin SheetRels(s, element)
+  IN IF title = <<>> \/ isPlain \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in SheetRels(s, element) \/ isDisabled \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
      ELSE SetSlots(s, doc, [preferred |-> title])
 WebLoadStyleIn(s, element) ==
   LET rels == WebRels(s, element)

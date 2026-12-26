@@ -14,7 +14,7 @@ TextCased(units, case) ==
   CASE case = N("uppercase") -> ToUppercase(units) [] case = N("lowercase") -> ToLowercase(units)
     [] case = N("capitalize") -> ConcatMap([i \in DOMAIN units |-> i] \o <<>>, LAMBDA i : IF i = 1 THEN ToUppercase(<<units[i]>>) ELSE IF LayoutIsSpace(units[i - 1]) THEN ToUppercase(<<units[i]>>) ELSE <<units[i]>>)
     [] OTHER -> units
-TextIsBlock(display) == display \in {N("block"), N("flow-root"), N("list-item"), N("flex"), N("grid"), N("table"), N("table-caption")}
+TextIsBlock(display) == display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item"), N("flex"), N("grid"), N("table"), N("table-caption")}
 TextIsTabled(display) == display = N("table") \/ display = N("inline-table") \/ display \in TableParts \ {N("table-cell"), N("table-caption")}
 TextIsReplaced(s, node) ==
   WebIsHtml(s, node, {N("img"), N("input"), N("textarea"), N("iframe"), N("portal"), N("video"), N("audio"), N("canvas"), N("object"), N("embed"), N("meter"), N("progress")} \cup GateNames \cup CaptureButtons) /\ ~EmbedIsPlain(s, node)
