@@ -80,7 +80,7 @@ export const runSecond = () => {
 };
 `;
 
-const CLASS_THROTTLE = `class Throttle {
+const CLASS_THROTTLE = `export class Throttle {
   last = 0;
   count = 0;
   run() {
