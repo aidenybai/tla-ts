@@ -103,6 +103,7 @@ import { getKeyName, untracedExpressions } from "./resolve";
 import type { Runner } from "./successors";
 import type { isElementOf } from "./values";
 import {
+  addCost,
   applyFunction,
   applyFunctionWith,
   describeMissingArgument,
@@ -3377,11 +3378,6 @@ export const hasReplayedStartupValue = (environment: Environment) =>
     return startup !== undefined && hasLazyPart(startup);
   });
 
-export const hasRepeatedEffects = (environment: Environment) =>
-  [...environment.facts.ids.keys()].some((definition) =>
-    isImpureDefinition(definition, environment, "repeated"),
-  );
-
 interface RebindableFilteredSet extends FilteredSetValue {
   rebind: (environment: Environment, input: Value) => Value;
 }
@@ -5313,14 +5309,14 @@ export const getLazyFilter = (
         return {
           test: (element) => {
             draws?.next();
-            if (node >= 0) coverage.secondary[node]++;
+            if (node >= 0) addCost(coverage.costs, node, 1);
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
             if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
-            if (isMaterialized && node >= 0) coverage.secondary[node] += kept;
+            if (isMaterialized && node >= 0) addCost(coverage.costs, node, kept);
           },
         };
       },

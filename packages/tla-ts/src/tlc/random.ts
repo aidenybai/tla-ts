@@ -3,6 +3,7 @@ import { TlaEvaluationError } from "../errors";
 import { prettyPrint } from "../pretty-print";
 import type { TlcVersion } from "./version";
 import {
+  addCost,
   createRecord,
   createSet,
   createSortedFunction,
@@ -486,7 +487,7 @@ export const createRandomOrder = (
   const size = Number(indexed.size);
   const node = charges && isConvertedApart(set) ? getValueNode(charges, set) : undefined;
   // TLC's EnumerableValue#elements(k) lists a set that has no enumerator of its own, up to the null after its last element.
-  if (charges && node !== undefined) charges.secondary[node] += size + 1;
+  if (charges && node !== undefined) addCost(charges.costs, node, size + 1);
   const enumerator = createSubsetEnumerator(size, size, random, version);
   let position = 0;
   return {

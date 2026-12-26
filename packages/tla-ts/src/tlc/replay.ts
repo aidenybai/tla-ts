@@ -621,7 +621,7 @@ const proceedAssigned = (
             false,
           );
     if (!isHeld) {
-      if (coverage && replay.isInit) coverage.secondary[coverage.roots[node]]++;
+      if (coverage && replay.isInit) coverage.costs.secondary[coverage.roots[node]]++;
       const current = replay.current;
       if (current && item.kind === "Predicate" && item.expression.kind === "Unchanged") {
         const variables = getUnchangedVariables(item.expression.expression, replay.environment);

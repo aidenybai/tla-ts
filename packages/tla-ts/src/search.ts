@@ -1867,7 +1867,7 @@ export const createSearch = (
     context: Context,
   ) => {
     const isHeld = holdsCheck(covered, expression, context);
-    if (coverage && covered) (isHeld ? coverage.secondary : coverage.primary)[covered.node]++;
+    if (coverage && covered) (isHeld ? coverage.costs.secondary : coverage.primary)[covered.node]++;
     return isHeld;
   };
   const isInReplayedModel = (state: Value[], next: State, tracing: Environment) => {
