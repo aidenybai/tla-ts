@@ -7142,7 +7142,8 @@ export const drainChargedSet = (
           ? getChargedProduct(charges, value)
           : undefined;
   if (drained === undefined) return undefined;
-  const isApart = isCartesianProduct(drained) && isStreamedApart(drained);
+  const isApart =
+    isCartesianProduct(drained) && (isStreamedApart(drained) || !isConvertedSortedLikeTlc(drained));
   const isNormalized = isConvertedNormalizedLikeTlc(drained);
   const sets = setTrace.sets;
   sets?.push(value);

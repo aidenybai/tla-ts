@@ -9691,6 +9691,27 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "|line 5, col 87 to line 5, col 88 of module M: 1",
       ],
     ],
+    [
+      "[{<<1, 2>>, [i \\in {1, 3} |-> i]} -> {w \\in {<<1, 2>>, [i \\in {1, 3} |-> i]} : TRUE}] # {}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 108 of module M: 1",
+        "|line 5, col 19 to line 5, col 103 of module M: 1:12",
+        "||line 5, col 20 to line 5, col 51 of module M: 1",
+        "|||line 5, col 21 to line 5, col 28 of module M: 1:2",
+        "|||line 5, col 31 to line 5, col 50 of module M: 1:2",
+        "||||line 5, col 49 to line 5, col 49 of module M: 2",
+        "||||line 5, col 38 to line 5, col 43 of module M: 1:3",
+        "||line 5, col 56 to line 5, col 102 of module M: 1:10",
+        "|||line 5, col 98 to line 5, col 101 of module M: 2",
+        "|||line 5, col 63 to line 5, col 94 of module M: 1:3",
+        "||||line 5, col 64 to line 5, col 71 of module M: 1:10",
+        "||||line 5, col 74 to line 5, col 93 of module M: 1:2",
+        "|||||line 5, col 92 to line 5, col 92 of module M: 2",
+        "|||||line 5, col 81 to line 5, col 86 of module M: 1:3",
+        "|line 5, col 107 to line 5, col 108 of module M: 1",
+      ],
+    ],
   ])(
     "counts the comparisons of tuples with functions after a filter or a power set: %s",
     async (next, lines) => {
