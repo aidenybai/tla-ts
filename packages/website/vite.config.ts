@@ -12,13 +12,17 @@ import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
 import { getFoldedRows, getFoldedTokens } from "./src/lib/output-rows";
 import { getJsTlaCompilation } from "./src/lib/js-tla";
+import { createLibrary } from "../tla-ts/src/typescript/program";
 import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
+import { getExportLines } from "../tla-ts/src/typescript/spec/frame";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { getSearch, getTraceSearch } from "./src/lib/search";
+import { getFileName, getProgramPaths, readProgram } from "./scripts/programs";
+import { recordRun } from "./scripts/record-run";
 import { getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
@@ -51,19 +55,8 @@ const EXAMPLE_TEST = `test("the heart is safe", () => {
   expect(heartIsSafe()).toBe(true);
 });
 // ✓ 1 test passed`;
-const PLAYGROUND_PATHS = [
-  "./src/examples/*.{ts,tsx}",
-  "../tla-ts/tests/fixtures/typescript/examples/two-phase/*.ts",
-];
 const BENCHMARK_ROW =
   /^\| (?:\[(?<linked>[^\]]+)\]\([^)]*\)|(?<plain>[^|[]+?)) +\|[^|]*\| +(?<tlc>[\d.]+) s \| +(?<tlaTs>[\d.]+) s \| +(?<speedup>[\d.]+×) \|$/;
-
-const getFileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-
-const getProgramPaths = () =>
-  globSync([...EXAMPLE_PATHS, ...PLAYGROUND_PATHS], {
-    cwd: fileURLToPath(new URL(".", import.meta.url)),
-  }).map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
 let jsTlaRuntime: JsTlaRuntime | undefined;
 const getJsTlaRuntime = () => (jsTlaRuntime ??= prepareHostRuntime(JSON.parse(getJsTlaHost())));
@@ -679,12 +672,11 @@ const compilations = (): Plugin => ({
     if (path === undefined) return undefined;
     this.addWatchFile(path);
     const highlight = await createHighlighter();
-    const source = readFileSync(path, "utf8").trim();
-    const compilation = compileOnJsTla(source, getFileName(path));
-    const built: Omit<Precompiled, "tlaTokens"> = {
-      fileName: getFileName(path),
-      source,
-      typescript: highlight(source, getSourceLanguage(getFileName(path))).lines,
+    const program = readProgram(path);
+    const compilation = compileOnJsTla(program.source, program.fileName);
+    const built: Omit<Precompiled, "tlaTokens" | "loadRun"> = {
+      ...program,
+      typescript: highlight(program.source, getSourceLanguage(program.fileName)).lines,
       compilation,
     };
     const tlaTokens = EXAMPLE_PATHS.map(getFileName).includes(built.fileName)
@@ -692,9 +684,36 @@ const compilations = (): Plugin => ({
           highlight(compilation.tla, "tlaplus").lines.map((tokens, index) => [index + 1, tokens]),
         )
       : getFoldedTokens(compilation, highlight);
-    return `const built = ${JSON.stringify(built)};\nexport default { ...built, tlaTokens: ${packTokens(tlaTokens)} };`;
+    const loadRun = this.meta.watchMode
+      ? "undefined"
+      : `() => import(${JSON.stringify(RUN + program.fileName)}).then((loaded) => loaded.default)`;
+    return `const built = ${JSON.stringify(built)};\nexport default { ...built, tlaTokens: ${packTokens(tlaTokens)}, loadRun: ${loadRun} };`;
   },
 });
+
+const RUN = "virtual:run/";
+
+const recordedRuns = (): Plugin => {
+  let lastRun = Promise.resolve("");
+  return {
+    name: "recorded-runs",
+    resolveId: (id) => (id.startsWith(RUN) ? `\0${id}` : undefined),
+    async load(id) {
+      const path = getProgramPaths().find((found) => `\0${RUN}${getFileName(found)}` === id);
+      if (path === undefined) return undefined;
+      lastRun = lastRun.then(() =>
+        recordRun(readProgram(path), {
+          compile: compileJsTla,
+          getExportLines,
+          runtime: getJsTlaRuntime(),
+          library: createLibrary(getLibraries()),
+          files: getPackageFiles(),
+        }),
+      );
+      return `export default ${await lastRun};`;
+    },
+  };
+};
 
 const PACKAGES = ["react", "react-dom"];
 
@@ -719,10 +738,7 @@ const getEveryPackageFile = () =>
 const readPackageFiles = () => {
   const files = getEveryPackageFile();
   const read = new Set<string>();
-  const programs = getProgramPaths().map((path) => ({
-    source: readFileSync(path, "utf8").trim(),
-    fileName: getFileName(path),
-  }));
+  const programs = getProgramPaths().map(readProgram);
   const getCode = (
     program: (typeof programs)[number],
     passed: ReadonlyMap<string, string>,
@@ -772,22 +788,22 @@ const packageFiles = (): Plugin => ({
 
 const TYPESCRIPT_LIBRARIES = "virtual:typescript-libraries";
 
-const getLibraries = (directory: string) =>
-  new Map(
+const getLibraries = () => {
+  const directory = dirname(typescript.getDefaultLibFilePath({}));
+  return new Map(
     readdirSync(directory)
       .filter((fileName) => /^lib\..*\.d\.ts$/.test(fileName))
       .sort()
       .map((fileName) => [fileName, readFileSync(join(directory, fileName), "utf8")]),
   );
+};
 
 const typescriptLibraries = (): Plugin => ({
   name: "typescript-libraries",
   resolveId: (id) => (id === TYPESCRIPT_LIBRARIES ? `\0${TYPESCRIPT_LIBRARIES}` : undefined),
   load: (id) =>
     id === `\0${TYPESCRIPT_LIBRARIES}`
-      ? `export default new Map(${JSON.stringify([
-          ...getLibraries(dirname(typescript.getDefaultLibFilePath({}))),
-        ])});`
+      ? `export default new Map(${JSON.stringify([...getLibraries()])});`
       : undefined,
 });
 
@@ -979,6 +995,7 @@ export default defineConfig({
     bugs(),
     outlines(),
     compilations(),
+    recordedRuns(),
     typescriptLibraries(),
     packageFiles(),
     logoFiles(),

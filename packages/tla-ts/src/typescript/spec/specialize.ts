@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { hasModifier, hasTopLevelAwait } from "../context";
 import { TlaTypeScriptError } from "../../errors";
+import type { PushingLoop } from "../../evaluate";
 import { isProcessDeclared } from "../common-js";
 import { getParentDirectory } from "../../paths";
 import {
@@ -14,7 +15,9 @@ import {
   type Locals,
 } from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
+import { getGlobalKeyWord, isGlobalObject, readGlobalObject } from "./global-object";
 import { HOOKS } from "./library";
+import { UNNAMED_STOP } from "./stop";
 import {
   areModuleUnitsEnabled,
   type CompiledFileUnit,
@@ -84,6 +87,7 @@ import {
   tuple,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
+import { getPushedArrays } from "./pushed-arrays";
 import { getSourceUnits } from "./units";
 import { getOriginalText } from "./javascript-syntax";
 import { getInferredNames, getLiteralKey, type UnitFunction } from "./inferred-names";
@@ -372,6 +376,7 @@ interface SpecializedProgram {
   agents: AgentEntry[];
   regions: ProgramRegion[];
   loopNames: string[];
+  pushingLoops: ReadonlyMap<number, PushingLoop>;
   bases: string[];
   words: Set<string>;
   identifiers: Set<string>;
@@ -1237,7 +1242,6 @@ const getEarlierParts = (parent: ts.Node, child: ts.Node): readonly ts.Expressio
       : [...(parent.arguments ?? []).slice(0, position).toReversed(), parent.expression];
   }
   if (isArrayLiteralExpression(parent)) {
-    if (isSpreadElement(child)) return undefined;
     return parent.elements.slice(0, parent.elements.indexOf(child)).toReversed();
   }
   if (isElementAccessExpression(parent)) return [parent.expression];
@@ -1336,6 +1340,10 @@ const getIdentifierOffset = (node: ts.Identifier, sourceFile?: ts.SourceFile) =>
     }
     if (isPropertyAssignment(parent) && parent.initializer === child) {
       return getExpressionOffset(parent.initializer, sourceFile);
+    }
+    if (isSpreadAssignment(parent)) return getExpressionOffset(parent.expression, sourceFile);
+    if (isArrayLiteralExpression(parent) && isSpreadElement(child)) {
+      return getExpressionOffset(child.expression, sourceFile);
     }
     const earlier = getEarlierParts(parent, child);
     if (earlier === undefined) return undefined;
@@ -1495,6 +1503,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 
 interface SpecializeOptions {
   hasFrameLocals: boolean;
+  isNamed: boolean;
   getNativePath: (path: string) => string;
 }
 
@@ -1832,7 +1841,7 @@ export const specialize = (
   const sourceRanks = fileIds
     .map((_id, index) => index)
     .toSorted((left, right) => fileIds[left] - fileIds[right]);
-  const unitsEnabled = areModuleUnitsEnabled();
+  const unitsEnabled = areModuleUnitsEnabled() && !options.isNamed;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -2473,7 +2482,14 @@ export const specialize = (
   const bodies: Code[] = [];
   const bodyOrigins: { id: number; file: number; number: number }[] = [];
   let isAsync = false;
-  const loops: { id: number; file: number; number: number; suffix: string; body?: CodeNode }[] = [];
+  const loops: {
+    id: number;
+    file: number;
+    number: number;
+    suffix: string;
+    body?: CodeNode;
+    pushing?: PushingLoop;
+  }[] = [];
   const counts = new Int32Array(files.length + 1);
   const codeCounts = new Int32Array(files.length + 1);
   const loopCounts = new Int32Array(files.length + 1);
@@ -2797,8 +2813,22 @@ export const specialize = (
     ]);
   };
 
+  const recordGlobalRead = (node: ts.Expression) => {
+    const key = readGlobalObject(node, (name) => globals.has(name));
+    if (key === true) return;
+    const target = key === false ? undefined : files[currentFile - 1]?.targets.get(key.specifier);
+    words.add(
+      getGlobalKeyWord(
+        key === false || target === undefined || target === 0
+          ? undefined
+          : { module: moduleKeys[target - 1], name: key.name },
+      ),
+    );
+  };
+
   const reference = (node: ts.Expression, scope: Scope): Code => {
     if (isIdentifier(node)) {
+      if (isGlobalObject(node)) recordGlobalRead(node);
       words.add(node.text);
       if (!moduleNames.has(node.text)) identifiers.add(node.text);
       return nameReference(node, scope);
@@ -3837,6 +3867,10 @@ export const specialize = (
         );
       }
       case SK.ThisKeyword:
+        if (!scope.isStrict) {
+          identifiers.add("globalThis");
+          recordGlobalRead(node);
+        }
         return (state, context) => apply("ResolveThisBinding", [state, context]);
       case SK.TypeOfExpression: {
         const operand = reference((node as ts.TypeOfExpression).expression, scope);
@@ -5103,7 +5137,8 @@ export const specialize = (
       return chain(steps, getEvaluation(functions.length > 0 ? "fs" : functionState, "bodyCtx"));
     };
     const key = getFunctionKey(node, escapingView, activeRecorder?.recordEscaping);
-    const isUnnamed = key !== undefined && getOccurrences(key) <= 1 && !internalKeys.has(key);
+    const isUnnamed =
+      !options.isNamed && key !== undefined && getOccurrences(key) <= 1 && !internalKeys.has(key);
     if (key !== undefined && activeRecorder !== undefined) {
       activeRecorder.recordOccurrence(key, isUnnamed);
     }
@@ -5212,7 +5247,7 @@ export const specialize = (
       return chain(steps, getEvaluation(functions.length === 0 ? "s" : "fs", "bodyCtx"));
     };
     const run = isUnnamed
-      ? getUnreachable("tla-ts can't call a function that its script names nowhere else")
+      ? getUnreachable(UNNAMED_STOP)
       : isFramed
         ? getFramedSteps()
         : isPlain && slotCount === 0
@@ -6131,6 +6166,17 @@ export const specialize = (
     return (current, context) => apply(operator, [current, context]);
   };
 
+  const getPushingLoop = (node: ts.IterationStatement, scope: Scope): PushingLoop | undefined => {
+    const arrays = getPushedArrays(node, evals.ancestors, (receiver) =>
+      scope.locals?.slots.get(receiver),
+    );
+    if (arrays.length === 0) return undefined;
+    const sourceFile = currentSourceFile ?? node.getSourceFile();
+    const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+    const path = files[(fileNumbers.get(sourceFile) ?? 1) - 1]?.path ?? sourceFile.fileName;
+    return { place: `line ${line} of ${path.slice(path.lastIndexOf("/") + 1)}`, arrays };
+  };
+
   const loop = (
     node: ts.WhileStatement | ts.DoStatement | ts.ForStatement,
     scope: Scope,
@@ -6143,6 +6189,7 @@ export const specialize = (
       file: currentFile,
       number: loopCounts[currentFile],
       suffix: getSuffix(currentFile, loopCounts[currentFile]),
+      pushing: getPushingLoop(node, scope),
     });
     const loopId = defineBasedId("Loop", currentFile, id, loopCounts[currentFile]);
     const getLabels = () => setOf(labels.map(codeUnits));
@@ -8296,6 +8343,11 @@ export const specialize = (
     agents: agentEntries,
     regions,
     loopNames: loops.map((innerLoop) => `Loop${innerLoop.suffix}`),
+    pushingLoops: new Map(
+      loops.flatMap((innerLoop) =>
+        innerLoop.pushing === undefined ? [] : [[innerLoop.id, innerLoop.pushing] as const],
+      ),
+    ),
     bases: [
       ...getBaseLines("Code", codes),
       ...getBaseLines("Loop", loops),

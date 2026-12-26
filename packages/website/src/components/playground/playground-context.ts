@@ -16,7 +16,7 @@ import { useRun } from "@/hooks/use-run";
 import { useTlaTokens } from "@/hooks/use-tla-tokens";
 import { clearCrashNotes, jsTlaWorkerContext, takeCrashNote } from "@/lib/js-tla-worker";
 import { getErrorResult } from "@/lib/run-error";
-import type { RunProgress, RunResult } from "@/lib/run-worker";
+import type { RunProgress, RunResult } from "@/lib/run-check";
 
 const NO_MARKS: Mark[] = [];
 const STOPPED_RESULT: RunResult = {
@@ -115,7 +115,7 @@ export const usePlaygroundState = () => {
     if (!isRunnable) return;
     usePlaygroundView.getState().setIsResultShown(true);
     setProgress(undefined);
-    runner.run({ typescript: { source: file.source, fileName: file.fileName } });
+    runner.run({ typescript: { source: file.source, fileName: file.fileName } }, compiler.loadRun);
   };
   const stop = () => {
     runner.stop();
@@ -165,6 +165,7 @@ export const usePlaygroundState = () => {
     progress,
     stop,
     result,
+    origin: runner.origin,
     canRun: isRunnable,
     run,
     workspaceRef,

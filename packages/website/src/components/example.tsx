@@ -20,7 +20,7 @@ import { getHighlightColors } from "@/lib/highlight-colors";
 import { jsTlaWorkerContext } from "@/lib/js-tla-worker";
 import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
-import type { RunResult } from "@/lib/run-worker";
+import type { RunResult } from "@/lib/run-check";
 import type { SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";

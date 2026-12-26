@@ -47,6 +47,11 @@ export const useCompile = (source: string, fileName: string) => {
   }, [state.response]);
 
   const isBuilt = built?.source === source;
+  const loadRun = isBuilt ? built.loadRun : undefined;
+  useEffect(() => {
+    if (isStarted) void loadRun?.().catch(() => {});
+  }, [isStarted, loadRun]);
+
   useEffect(() => {
     if (isStarted && !isBuilt) worker.compile({ source, fileName } satisfies CompileRequest);
   }, [source, fileName, isStarted, isBuilt, worker]);
@@ -83,6 +88,7 @@ export const useCompile = (source: string, fileName: string) => {
     tokens,
     compilation: compiled?.compilation ?? built?.compilation,
     tlaTokens: compiled?.tlaTokens ?? built?.tlaTokens,
+    loadRun,
     error: response === undefined || response.kind === "compiled" ? undefined : response.error,
     retry:
       response?.kind === "unloaded"

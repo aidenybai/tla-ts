@@ -108,7 +108,8 @@ export type LearnedSource =
   | { kind: "eval"; key: EvalKey }
   | { kind: "function"; key: FunctionKey }
   | { kind: "agent"; source: string }
-  | { kind: "group" };
+  | { kind: "group" }
+  | { kind: "names" };
 
 export interface EvalSources {
   sources: readonly EvalSource[];
@@ -353,6 +354,7 @@ const MOST_LEARNED_UNITS = 65_536;
 export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };
   const goal = applyFunction(key, "goal");
+  if (goal === "names") return { kind: "names" };
   if (goal === "agent") {
     return { kind: "agent", source: getUnitsText(applyFunction(key, "source")) };
   }
