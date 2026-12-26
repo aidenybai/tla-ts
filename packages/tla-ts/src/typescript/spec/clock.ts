@@ -333,7 +333,17 @@ ClockFactText(t, fact) ==
 ClockTrace(s) ==
   IF s.time.taken = <<>> THEN TRUE
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
-              \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))`;
+              \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))
+ClockShownText(t, v) ==
+  LET f == [p |-> v.p, n |-> v.n, c |-> v.c]
+      low == ClockLow(t, f)
+      high == ClockHigh(t, f)
+      isNear(b) == ~ClockIsInf(b) /\ BNCompare(b.c.mag, BNPow2(53)) < 0
+      above == IF ~isNear(low) \/ (v.clock = "perf" /\ low = ClockZero) THEN ""
+               ELSE IF low.ns THEN " of " \o ClockIntText(BigIntNeg(low.c)) \o " or more" ELSE " above " \o ClockIntText(BigIntNeg(low.c))
+      below == IF ~isNear(high) THEN "" ELSE IF high.ns THEN " of " \o ClockIntText(high.c) \o " or less" ELSE " below " \o ClockIntText(high.c)
+  IN (IF v.clock = "perf" THEN "a time from performance.now()" ELSE "a time from Date.now()")
+     \o above \o (IF above # "" /\ below # "" THEN " and" ELSE "") \o below`;
 
 export const CLOCK_CANONICAL = String.raw`IsLoadFound(ends, end) == \E i \in DOMAIN ends : ends[i] = end
 ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE]

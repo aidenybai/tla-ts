@@ -2553,6 +2553,36 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       ]);
     });
 
+    it("shows a time from the host's clock as the times it can be, beside the model's other variables", async () => {
+      const result = await checkModel(
+        'let last = 0;\nlet seen = {};\nlet calls = 0;\nexport const run = () => {\n  const now = Date.now();\n  if (now - last > 100) {\n    last = now;\n    seen = { at: now, name: "run" };\n    calls += 1;\n  }\n};\nexport const isSmall = () => calls < 2;\n',
+      );
+      expect(result.trace).toEqual([
+        { last: "0", seen: "<<>>", calls: "0" },
+        {
+          last: '"a time from Date.now() of 101 or more"',
+          seen: "\"{ at: a time from Date.now() of 101 or more, name: 'run' }\"",
+          calls: "1",
+        },
+        {
+          last: '"a time from Date.now() of 202 or more"',
+          seen: "\"{ at: a time from Date.now() of 202 or more, name: 'run' }\"",
+          calls: "2",
+        },
+      ]);
+    });
+
+    it("shows a time from performance.now and the time since it", async () => {
+      const result = await checkModel(
+        "let start = 0;\nlet spent = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  spent = performance.now() - start;\n  isSlow = spent > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+      );
+      expect(result.trace?.at(-1)).toEqual({
+        start: '"a time from performance.now()"',
+        spent: '"a time from performance.now() above 5"',
+        isSlow: "TRUE",
+      });
+    });
+
     it("shows no instance of a class that the host or a library declares", async () => {
       const result = await checkModel(
         "const start = new Date(0);\nlet count = 0;\nexport const add = () => {\n  count += 1;\n};\nexport const isSmall = () => count < 1 && start.getTime() === 0;\n",
