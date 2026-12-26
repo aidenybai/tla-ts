@@ -9,6 +9,7 @@ import {
 
 const MAXIMUM_VERSIONS = 4;
 const MAXIMUM_STEPS = 1000;
+const MAXIMUM_TEST_CODE = 2;
 const MAXIMUM_PASSES = 32;
 const EQUAL_SHARE = 0.1;
 const GROWTH = 2;
@@ -471,29 +472,54 @@ class PathCompiler {
     const positions = new Int32Array(this.nodes.length).fill(-1);
     const jumps: number[] = [];
     const waiting = [entry];
+    const addJump = (code: number[], target: number) => {
+      jumps.push(result.length, target);
+      result.push(...code);
+    };
     for (let start = waiting.pop(); start !== undefined; start = waiting.pop()) {
-      if (positions[start] !== -1) continue;
-      for (let current = start; current !== -1;) {
+      for (let current = start; current !== -1 && positions[current] === -1;) {
         const node = this.nodes[current];
         positions[current] = result.length;
-        if (node.target !== -1) {
-          jumps.push(result.length, node.target);
-          if (positions[node.target] === -1) waiting.push(node.target);
-        }
-        result.push(...node.code);
+        if (node.target === -1) result.push(...node.code);
+        else addJump(node.code, node.target);
+        if (node.target !== -1 && positions[node.target] === -1) waiting.push(node.target);
         current = node.next;
-        const isEnd = current === -1 && node.code[0] !== Operation.Return;
-        if (isEnd) result.push(Operation.Fail, 0, 0, 0, 0, 0);
-        if (current === -1 || positions[current] === -1) continue;
-        jumps.push(result.length, current);
-        result.push(Operation.Jump, 0, 0, 0, 0, 0);
-        break;
+        if (current === -1) {
+          if (node.code[0] !== Operation.Return) result.push(Operation.Fail, 0, 0, 0, 0, 0);
+          break;
+        }
+        if (positions[current] === -1) continue;
+        const test = this.getLoopTest(current, node.code[0] === Operation.Add);
+        if (test === -1 || positions[this.nodes[test].next] === -1) {
+          addJump([Operation.Jump, 0, 0, 0, 0, 0], current);
+          break;
+        }
+        for (; current !== test; current = this.nodes[current].next) {
+          result.push(...this.nodes[current].code);
+        }
+        const code = this.nodes[test].code.slice();
+        code[0] = code[0] % 2 === 1 ? code[0] + 1 : code[0] - 1;
+        addJump(code, this.nodes[test].next);
+        current = this.nodes[test].target;
+        if (positions[current] !== -1) addJump([Operation.Jump, 0, 0, 0, 0, 0], current);
       }
     }
     for (let index = 0; index < jumps.length; index += 2) {
       result[jumps[index] + 5] = positions[jumps[index + 1]];
     }
     return result;
+  }
+
+  getLoopTest(start: number, isStep: boolean) {
+    let test = start;
+    for (let step = 0; step < MAXIMUM_TEST_CODE && this.nodes[test].target === -1; step++) {
+      test = this.nodes[test].next;
+      if (test === -1) return -1;
+    }
+    const operation = this.nodes[test].code[0];
+    const isTurned = isJump(operation) && operation !== Operation.Jump;
+    if (!isTurned || (isStep && operation === Operation.JumpAtLeast)) return -1;
+    return this.nodes[test].target === -1 ? -1 : test;
   }
 }
 
