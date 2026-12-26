@@ -4996,3 +4996,41 @@ setImmediate(() => { if (log.join() !== "${order}") throw new Error(log.join());
     expect((await checkEntry({ "main.cjs": code }, "main.cjs")).message).toContain(message);
   });
 });
+
+describe("gives a package without a package.json no module type from the project around it", () => {
+  const FILES = {
+    "package.json": '{ "type": "module" }',
+    "node_modules/one/index.js": "module.exports = 1;\n",
+    "node_modules/@scope/two/index.js": "module.exports = 2;\n",
+    "node_modules/three/lib/index.js": "module.exports = 3;\n",
+    "node_modules/four/index.js": "export const four = 4;\n",
+    "plain/package.json": '{ "type": "commonjs" }',
+    "plain/four.js": 'module.exports = require("four").four;\n',
+  };
+  const getFiles = (expected: string) => ({
+    ...FILES,
+    "main.js": getMain(
+      `import one from "one";
+import two from "@scope/two/index.js";
+import three from "./node_modules/three/lib/index.js";
+import four from "./plain/four.js";
+const log = [one, two, three, four];`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "js-tla-scope-"));
+    directories.push(directory);
+    for (const [path, text] of Object.entries(getFiles("1,2,3,4"))) {
+      mkdirSync(dirname(join(directory, path)), { recursive: true });
+      writeFileSync(join(directory, path), text);
+    }
+    expect(spawnSync(process.execPath, [join(directory, "main.js")]).status).toBe(0);
+    expect((await checkModules(getFiles("1,2,3,4"))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect((await checkModules(getFiles("1,2,3,5"))).message).toContain(THREW);
+  });
+});
