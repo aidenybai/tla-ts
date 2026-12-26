@@ -11,9 +11,18 @@ export type RuleExpression =
   | { kind: "array"; items: RuleExpression[] }
   | { kind: "function"; parameters: string[]; body: RuleStatement[] };
 
+/** A variable that `??=` sets where it is first needed. */
+export interface RuleLazy {
+  uses: number;
+  depth: number;
+  /** Whether more than one place, or a place that can run again, needs the value. */
+  isShared: boolean;
+}
+
 export interface RuleDeclaration {
   name: string;
   value: RuleExpression | undefined;
+  lazy: RuleLazy | undefined;
 }
 
 export interface RuleCase {
@@ -128,10 +137,14 @@ const getCall = (callee: RuleExpression, inputs: RuleExpression[]): RuleExpressi
 class RuleParser {
   readonly tokens: string[];
   position: number;
+  depth: number;
+  lazies: Map<string, RuleLazy>;
 
   constructor(source: string) {
     this.tokens = getTokens(source);
     this.position = 0;
+    this.depth = 0;
+    this.lazies = new Map();
   }
 
   isNext(token: string) {
@@ -178,7 +191,11 @@ class RuleParser {
     const declarations: RuleDeclaration[] = [];
     do {
       const name = this.getName();
-      declarations.push({ name, value: this.skip("=") ? this.getExpression() : undefined });
+      if (this.skip("=")) {
+        declarations.push({ name, value: this.getExpression(), lazy: undefined });
+      } else {
+        declarations.push({ name, value: undefined, lazy: this.createLazy(name) });
+      }
     } while (this.skip(","));
     return { kind: "declare", declarations };
   }
@@ -203,11 +220,14 @@ class RuleParser {
           ? this.getDeclarations()
           : this.getStatement();
       this.skip(";");
+      this.depth++;
       const test = this.isNext(";") ? undefined : this.getSequence();
       this.expect(";");
       const step = this.isNext(")") ? undefined : this.getSequence();
       this.expect(")");
-      return { kind: "for", start, test, step, body: this.getStatement() };
+      const body = this.getStatement();
+      this.depth--;
+      return { kind: "for", start, test, step, body };
     }
     if (this.skip("return")) {
       const isEmpty = this.isNext(";") || this.isNext("}");
@@ -262,12 +282,25 @@ class RuleParser {
     const operator = this.tokens[this.position];
     if (!ASSIGNMENTS.has(operator)) return left;
     this.position++;
+    if (operator === "??=" && left.kind === "name") this.addLazyUse(left.name);
     return {
       kind: "assign",
       target: left,
       operator: operator.slice(0, -1),
       value: this.getExpression(),
     };
+  }
+
+  addLazyUse(name: string) {
+    const lazy = this.lazies.get(name);
+    if (lazy === undefined) throw new UnsupportedRule("lazy value");
+    if (++lazy.uses > 1 || this.depth > lazy.depth) lazy.isShared = true;
+  }
+
+  createLazy(name: string) {
+    const lazy = { uses: 0, depth: this.depth, isShared: false };
+    this.lazies.set(name, lazy);
+    return lazy;
   }
 
   getBinary(minimum: number): RuleExpression {
@@ -337,9 +370,11 @@ class RuleParser {
       this.skip(",");
     }
     this.expect("=>");
+    this.depth++;
     const body: RuleStatement[] = this.skip("{")
       ? this.getStatements("}")
       : [{ kind: "return", value: this.getExpression() }];
+    this.depth--;
     return { kind: "function", parameters, body };
   }
 

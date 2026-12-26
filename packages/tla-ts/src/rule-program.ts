@@ -159,8 +159,9 @@ interface Variable {
   reference: number;
   shape: ArrayShape | undefined;
   isBoolean: boolean | undefined;
-  /** Set by `??=`, whose value is computed again where it is needed. */
   isLazy: boolean;
+  /** The register that tells if `??=` has computed the value, or -1 if only one place needs it. */
+  flag: number;
 }
 
 interface Label {
@@ -401,7 +402,12 @@ const addAssigned = (node: unknown, names: Set<string>) => {
     return;
   }
   const target: unknown = Reflect.get(node, "target");
-  if (typeof target === "object" && target !== null && Reflect.get(target, "kind") === "name") {
+  if (
+    typeof target === "object" &&
+    target !== null &&
+    Reflect.get(target, "kind") === "name" &&
+    Reflect.get(node, "operator") !== "??"
+  ) {
     names.add(String(Reflect.get(target, "name")));
   }
   for (const child of Object.values(node)) addAssigned(child, names);
@@ -653,6 +659,7 @@ class RuleCompiler {
       shape: undefined,
       isBoolean: undefined,
       isLazy: false,
+      flag: -1,
     };
   }
 
@@ -958,6 +965,10 @@ class RuleCompiler {
         for (const declaration of statement.declarations) {
           const variable = this.declare(declaration);
           const scope = this.scopes[this.scopes.length - 1];
+          if (declaration.lazy?.isShared === true) {
+            variable.flag = this.getRegister();
+            this.add(Operation.Move, variable.flag, this.getWord(0));
+          }
           if (declaration.value === undefined) {
             scope.set(declaration.name, variable);
             continue;
@@ -1257,7 +1268,12 @@ class RuleCompiler {
         return;
       }
     }
-    if (expression.kind === "assign" && expression.operator === "??") {
+    if (
+      expression.kind === "assign" &&
+      expression.operator === "??" &&
+      expression.target.kind === "name" &&
+      this.find(expression.target.name).flag === -1
+    ) {
       this.addCondition(expression.value, pass, fail);
       return;
     }
@@ -1819,6 +1835,55 @@ class RuleCompiler {
     return value.kind === "register" ? { ...value, register: this.code[load + 1] } : undefined;
   }
 
+  getLazy(variable: Variable, expression: RuleExpression): Value {
+    if (variable.value !== undefined && !variable.isStale) return variable.value;
+    const computed = this.createLabel();
+    let kept: Value | undefined;
+    this.addJump(computed, Operation.JumpNotEqual, variable.flag, this.getWord(0));
+    this.branch(() => {
+      const value = this.getValue(expression);
+      if (!this.isReachable) return;
+      kept = this.keep(variable, value);
+      this.add(Operation.Move, variable.flag, this.getWord(1));
+    });
+    this.place(computed);
+    if (kept === undefined) {
+      this.isReachable = false;
+      return { kind: "constant", value: undefined };
+    }
+    variable.value = kept;
+    variable.isLazy = true;
+    if (kept.kind === "register" || kept.kind === "array") {
+      variable.isStale = false;
+      this.assigned.push(variable);
+    }
+    return kept;
+  }
+
+  keep(variable: Variable, value: Value): Value {
+    const isBoxed = this.boxed.has(variable.node);
+    if (value.kind === "function" || (value.kind === "constant" && !isBoxed)) return value;
+    if (isBoxed || this.isArray(value)) {
+      const array = isBoxed ? this.getBoxed(value) : this.getArray(value).register;
+      const stored = isBoxed ? MIXED : this.getArray(value).shape;
+      const shape = joinShapes(variable.shape, stored);
+      const isChanged = variable.shape !== undefined && !isSameShape(shape, variable.shape);
+      if (isChanged || variable.isBoolean !== undefined) this.restartBoxed(variable.node);
+      variable.shape = shape;
+      if (variable.reference === -1) variable.reference = this.getReference();
+      this.add(Operation.MoveArray, variable.reference, array);
+      return { kind: "array", register: variable.reference, shape, isVariable: true };
+    }
+    const word = value.kind === "unsigned" ? this.getSigned(value) : value;
+    const isBoolean = this.isBoolean(word);
+    const isOther = variable.isBoolean !== undefined && variable.isBoolean !== isBoolean;
+    if (isOther || variable.shape !== undefined) this.restartBoxed(variable.node);
+    variable.isBoolean = isBoolean;
+    if (variable.register === -1) variable.register = this.getRegister();
+    this.add(Operation.Move, variable.register, this.getInteger(word));
+    return { kind: "register", register: variable.register, isBoolean, isVariable: true };
+  }
+
   assign(expression: RuleExpression & { kind: "assign" }): Value {
     const target = expression.target;
     const operator = expression.operator;
@@ -1858,6 +1923,7 @@ class RuleCompiler {
     }
     if (target.kind !== "name") throw new UnsupportedRule("target");
     const variable = this.find(target.name);
+    if (operator === "??" && variable.flag !== -1) return this.getLazy(variable, expression.value);
     const value =
       operator === "" || operator === "??"
         ? this.getValue(expression.value)

@@ -192,6 +192,9 @@ describe("rule engine", () => {
       "let x = 1; if (state[0].length > 2) x = state[0]; emit([[x === 1 ? 7 : x[1]], state[1]], false);",
     ];
     const labeledSources = [
+      "let k; const kf = () => state[0].concat([7]); const r = []; for (let i = 0; i < 2; i++) { let l; const lf = () => (k ??= kf()).length + i; if (state[0][0] > 1) { for (let q = 0; q < 2; q++) if ((l ??= lf()) > 2) r.push((l ??= lf()) * q); } r.push((l ??= lf()) - (k ??= kf())[i]); } emit([r, state[1]], false);",
+      "let k; const kf = () => state[0].length > 2; const r = []; for (let i = 0; i < 3; i++) if ((k ??= kf()) && i > 0) r.push(i); emit([r.concat([(k ??= kf()) ? 1 : 0]), state[1]], (k ??= kf()));",
+      "let k; const kf = () => state[0].length > 2 ? state[0] : 4; const r = []; for (let i = 0; i < 3; i++) r.push((k ??= kf()) === 4 ? 1 : (k ??= kf())[i]); emit([r, state[1]], false);",
       "const t = [1, state[0], true]; const u = H.tail(t); const w = H.subSeq(t, 2, 3); emit([[u[0].length, w[0][0], u.length], state[1]], u[1]);",
       "const t = [1, true, false]; const u = H.subSeq(t, 2, state[0].length > 2 ? 3 : 2); emit([[u.length], state[1]], u[0] === true);",
       "const found = (() => { const emit = (t) => { return (t[0] ?? H.deopt()) > 2 && t[1] === 1; }; enabled: { { for (let i = 0; i < state[0].length; i++) { const n = state[0][i]; if (emit([n, state[1].length, undefined])) break enabled; } } return false; } return true; })(); emit([[found ? 1 : 0], state[1]], found);",
