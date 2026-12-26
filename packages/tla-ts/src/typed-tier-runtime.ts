@@ -18,6 +18,8 @@ export interface Arena {
   start: number;
 }
 
+const RUN_TABLE_SIZE = 4096;
+
 export interface RecPoolData {
   records: Plain[][];
   keys: Int32Array;
@@ -315,17 +317,18 @@ export class RecPool {
   rankTable3: Int32Array;
   rankFpExt: Int32Array;
   rankFpLen: Int32Array;
-  rankRuns: (Int32Array | undefined)[];
+  rankRuns: Int32Array;
   fast2: Int32Array;
   fast3: Int32Array;
   fpChunkMode: number;
   fpDirty: boolean;
+  tablesVersion: number;
   fullLen: Int32Array;
   fullExt: Int32Array;
-  fullRuns: (Int32Array | undefined)[];
+  fullRuns: Int32Array;
   nibLen: Int32Array;
   nibExt: Int32Array;
-  nibRuns: (Int32Array | undefined)[];
+  nibRuns: Int32Array;
   runLengths: number[];
   runTables: Int32Array[];
   count: number;
@@ -346,17 +349,18 @@ export class RecPool {
     this.rankTable3 = new Int32Array(256);
     this.rankFpExt = new Int32Array(MASK_BITS * 2);
     this.rankFpLen = new Int32Array(MASK_BITS);
-    this.rankRuns = Array.from({ length: MASK_BITS }, () => undefined);
+    this.rankRuns = new Int32Array(MASK_BITS).fill(-1);
     this.fast2 = new Int32Array(128);
     this.fast3 = new Int32Array(1024);
     this.fpChunkMode = 0;
     this.fpDirty = false;
+    this.tablesVersion = 0;
     this.fullLen = new Int32Array(0);
     this.fullExt = new Int32Array(0);
-    this.fullRuns = [];
+    this.fullRuns = new Int32Array(0);
     this.nibLen = new Int32Array(0);
     this.nibExt = new Int32Array(0);
-    this.nibRuns = [];
+    this.nibRuns = new Int32Array(0);
     if (data !== undefined) {
       this.records = data.records;
       this.keys = data.keys;
@@ -401,13 +405,9 @@ export class RecPool {
       this.nibLen = data.nibLen;
       this.nibExt = data.nibExt;
       if (this.fpChunkMode === 1) {
-        this.fullRuns = Array.from({ length: this.fullLen.length }, (_v, idx) =>
-          this.fullLen[idx] >= 8 ? this.#getRunTable(this.fullLen[idx], false) : undefined,
-        );
+        this.fullRuns = this.fullLen.map((length) => this.#getRunStart(length, false));
       } else if (this.fpChunkMode === 2) {
-        this.nibRuns = Array.from({ length: this.nibLen.length }, (_v, idx) =>
-          this.nibLen[idx] >= 8 ? this.#getRunTable(this.nibLen[idx], false) : undefined,
-        );
+        this.nibRuns = this.nibLen.map((length) => this.#getRunStart(length, false));
       }
       this.fpDirty = false;
     } else {
@@ -532,7 +532,7 @@ export class RecPool {
         }
         const fullLen = new Int32Array(size);
         const fullExt = new Int32Array(size * 2);
-        const fullRuns: (Int32Array | undefined)[] = Array.from({ length: size }, () => undefined);
+        const fullRuns = new Int32Array(size).fill(-1);
         const rankTable0 = this.rankTable0;
         const rankTable1 = this.rankTable1;
         for (let raw = 0; raw < size; raw++) {
@@ -554,7 +554,7 @@ export class RecPool {
             fullLen[raw] = ext[0];
             fullExt[raw << 1] = ext[1];
             fullExt[(raw << 1) | 1] = ext[2];
-            fullRuns[raw] = this.#getRunTable(ext[0], false);
+            fullRuns[raw] = this.#getRunStart(ext[0], false);
           }
         }
         this.fullLen = fullLen;
@@ -604,29 +604,35 @@ export class RecPool {
       }
     }
     this.#ensureRunTablesBatch([...distinct]);
-    const nibRuns: (Int32Array | undefined)[] = Array.from({ length: totalSlots }, (_v, idx) =>
-      nibLen[idx] >= 8 ? this.#getRunTable(nibLen[idx], false) : undefined,
-    );
+    const nibRuns = nibLen.map((length) => this.#getRunStart(length, false));
     this.nibLen = nibLen;
     this.nibExt = nibExt;
     this.nibRuns = nibRuns;
     this.fpChunkMode = 2;
   }
 
-  #getRunTable(length: number, allowCreate: boolean): Int32Array | undefined {
-    if (length < 8) return undefined;
-    for (let index = 0; index < this.runLengths.length; index++) {
-      if (this.runLengths[index] === length) return this.runTables[index];
+  getRunWords(): Int32Array {
+    const words = new Int32Array(this.runTables.length * RUN_TABLE_SIZE);
+    for (let index = 0; index < this.runTables.length; index++) {
+      words.set(this.runTables[index], index * RUN_TABLE_SIZE);
     }
-    if (!allowCreate || activeGetZeroRunTable === undefined) return undefined;
-    const table = activeGetZeroRunTable(length);
-    if (table === undefined) return undefined;
-    this.runLengths.push(length);
-    this.runTables.push(table);
-    return table;
+    return words;
   }
 
-  #rebuildRanks(allowCreate: boolean) {
+  #getRunStart(length: number, shouldCreate: boolean): number {
+    if (length < 8) return -1;
+    for (let index = 0; index < this.runLengths.length; index++) {
+      if (this.runLengths[index] === length) return index * RUN_TABLE_SIZE;
+    }
+    if (!shouldCreate || activeGetZeroRunTable === undefined) return -1;
+    const table = activeGetZeroRunTable(length);
+    if (table === undefined) return -1;
+    this.runLengths.push(length);
+    this.runTables.push(table);
+    return (this.runTables.length - 1) * RUN_TABLE_SIZE;
+  }
+
+  #rebuildRanks(shouldCreate: boolean) {
     const count = this.count;
     fillRankByteTable(this.rankTable0, this.ranks, count, 0);
     if (count > 8) fillRankByteTable(this.rankTable1, this.ranks, count, 8);
@@ -639,7 +645,7 @@ export class RecPool {
       this.rankFpLen[rank] = byteLen;
       this.rankFpExt[rank << 1] = this.fpExt[base + 1];
       this.rankFpExt[(rank << 1) | 1] = this.fpExt[base + 2];
-      this.rankRuns[rank] = byteLen > 0 ? this.#getRunTable(byteLen, allowCreate) : undefined;
+      this.rankRuns[rank] = this.#getRunStart(byteLen, shouldCreate);
     }
   }
 
@@ -659,6 +665,7 @@ export class RecPool {
     }
     this.#rebuildRanks(true);
     this.fpDirty = true;
+    this.tablesVersion++;
     return longest;
   }
 
@@ -711,6 +718,7 @@ export class RecPool {
     }
     this.#rebuildRanks(true);
     this.fpDirty = true;
+    this.tablesVersion++;
     return id;
   }
 

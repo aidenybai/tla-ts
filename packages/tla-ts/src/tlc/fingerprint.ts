@@ -1156,8 +1156,6 @@ const getWordCode = (word: string) =>
 const getZeroRunCode = (read: (index: string) => string) =>
   `m = l; g = h; l = ${read("0 | (m & 255)")} ^ ${read("256 | ((m >>> 8) & 255)")} ^ ${read("512 | ((m >>> 16) & 255)")} ^ ${read("768 | (m >>> 24)")} ^ ${read("1024 | (g & 255)")} ^ ${read("1280 | ((g >>> 8) & 255)")} ^ ${read("1536 | ((g >>> 16) & 255)")} ^ ${read("1792 | (g >>> 24)")}; h = ${read("2048 | (m & 255)")} ^ ${read("2304 | ((m >>> 8) & 255)")} ^ ${read("2560 | ((m >>> 16) & 255)")} ^ ${read("2816 | (m >>> 24)")} ^ ${read("3072 | (g & 255)")} ^ ${read("3328 | ((g >>> 8) & 255)")} ^ ${read("3584 | ((g >>> 16) & 255)")} ^ ${read("3840 | (g >>> 24)")};`;
 const SHARED_RUN_CODE = getZeroRunCode((index) => `Z[z | ${index}]`);
-// Bun reads a typed array that other code created faster when each read is converted at once.
-const RECORD_RUN_CODE = getZeroRunCode((index) => `(z[${index}] | 0)`);
 const getZeroBytesCode = (length: string) =>
   `{ let r = ${length}; if (r === 5) { ${getFixedZeroBytesCode(5)} } else { for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } } }`;
 
@@ -1185,8 +1183,14 @@ export const FINGERPRINT_CODE = {
     `{ const z = Q[${length}]; ${SHARED_RUN_CODE} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
   scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = Q[${length}]; if (z >= 0) { ${SHARED_RUN_CODE} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
-  scalarMaybeRun: (table: string, length: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = ${table}; if (z !== undefined) { ${RECORD_RUN_CODE} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+  scalarMaybeRun: (
+    words: string,
+    start: string,
+    length: string,
+    scalarHigh: string,
+    scalarLow: string,
+  ) =>
+    `{ const z = ${start}; if (z >= 0) { ${getZeroRunCode((index) => `${words}[z | ${index}]`)} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
 };
 
 const fillZeroRunTables = (tables: Int32Array[], firstLength: number, lastLength: number) => {
