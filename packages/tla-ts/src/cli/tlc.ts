@@ -105,7 +105,6 @@ import {
   type HeldOutput,
   holdNextFile,
   isHolding,
-  keepHeldOutput,
   markCheckedExport,
   releaseHeldOutput,
   reportFileChecked,
@@ -1040,7 +1039,6 @@ export const checkSpecs = async (
     shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
-        if (held !== undefined && offset > 0) holdNextFile(held);
         if (index > 0) console.log("");
         const printed: string[] = [];
         const printer = createMessagePrinter({
@@ -1064,7 +1062,7 @@ export const checkSpecs = async (
                 ? `Checking ${basename(path)}`
                 : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
             );
-            if (held !== undefined) keepHeldOutput(held);
+            if (held !== undefined) holdNextFile(held);
           }
           if (path.endsWith(".tla.ts")) {
             const contracts = await import("./contracts");
