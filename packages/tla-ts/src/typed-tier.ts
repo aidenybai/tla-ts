@@ -428,6 +428,8 @@ const MAXIMUM_OPENED_TUPLE = 1024;
 const MINIMUM_ZERO_RUN = 8;
 const MAXIMUM_ZERO_RUN = 256;
 const FIXED_TERM_BITS = 8;
+const MAXIMUM_JOINT_VALUES = 4096;
+const MAXIMUM_JOINT_KEYS = 6;
 
 const createVar = (): VarType => ({ kind: "Var", target: undefined });
 
@@ -1981,149 +1983,55 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           8192
       ) {
         const atomCount = plains.values.length;
-        const tripleCount = Math.floor(resolved.domain.length / 3);
-        const fnHeader = getFunctionHeaderExtension(resolved.domain.length);
-        const pairExts: number[][][] = [];
-        for (let dIndex = 0; dIndex < resolved.domain.length; dIndex++) {
-          const domainKey = resolved.domain[dIndex];
-          const row: number[][] = [];
-          for (let aIndex = 0; aIndex < atomCount; aIndex++) {
-            row.push(getPairExtension(domainKey, plains.values[aIndex]));
-          }
-          pairExts.push(row);
+        let keysPerTable = 1;
+        while (
+          keysPerTable < MAXIMUM_JOINT_KEYS &&
+          atomCount ** (keysPerTable + 1) <= MAXIMUM_JOINT_VALUES
+        ) {
+          keysPerTable++;
         }
-        const parts: string[] = [];
-        const getElemExpr = (dIndex: number) =>
-          pack !== undefined
-            ? dIndex === 0
-              ? `(${name} & ${pack.mask})`
-              : `((${name} >>> ${dIndex * pack.bits}) & ${pack.mask})`
-            : `${name}[${dIndex}]`;
-        for (let tIndex = 0; tIndex < tripleCount; tIndex++) {
-          const baseD = tIndex * 3;
-          const row0 = pairExts[baseD];
-          const row1 = pairExts[baseD + 1];
-          const row2 = pairExts[baseD + 2];
-          const table = new Int32Array(atomCount * atomCount * atomCount * 3);
-          let offset = 0;
-          for (let a0 = 0; a0 < atomCount; a0++) {
-            const p0 =
-              tIndex === 0
-                ? combineExtensions(
-                    fnHeader[0],
-                    fnHeader[1],
-                    fnHeader[2],
-                    row0[a0][0],
-                    row0[a0][1],
-                    row0[a0][2],
-                  )
-                : row0[a0];
-            for (let a1 = 0; a1 < atomCount; a1++) {
-              const p01 = combineExtensions(
-                p0[0],
-                p0[1],
-                p0[2],
-                row1[a1][0],
-                row1[a1][1],
-                row1[a1][2],
-              );
-              for (let a2 = 0; a2 < atomCount; a2++) {
-                const p012 = combineExtensions(
-                  p01[0],
-                  p01[1],
-                  p01[2],
-                  row2[a2][0],
-                  row2[a2][1],
-                  row2[a2][2],
-                );
-                table[offset] = p012[0];
-                table[offset + 1] = p012[1];
-                table[offset + 2] = p012[2];
-                offset += 3;
-              }
-            }
+        const tableCodes: string[] = [];
+        const getItemCode = (index: number) =>
+          pack === undefined
+            ? `${name}[${index}]`
+            : `((${name} >>> ${index * pack.bits}) & ${pack.mask})`;
+        for (let first = 0; first < resolved.domain.length; first += keysPerTable) {
+          const keys = resolved.domain.slice(first, first + keysPerTable);
+          let extensions: (readonly number[])[] = [
+            first === 0 ? getFunctionHeaderExtension(resolved.domain.length) : [0, 0, 0],
+          ];
+          let indexCode = "0";
+          for (let index = 0; index < keys.length; index++) {
+            const pairs = plains.values.map((value) => getPairExtension(keys[index], value));
+            extensions = extensions.flatMap((extension) =>
+              pairs.map((pair) =>
+                combineExtensions(
+                  extension[0],
+                  extension[1],
+                  extension[2],
+                  pair[0],
+                  pair[1],
+                  pair[2],
+                ),
+              ),
+            );
+            const itemCode = getItemCode(first + index);
+            indexCode = index === 0 ? itemCode : `(${indexCode} * ${atomCount} + ${itemCode})`;
           }
-          const domainIdx = domains.push(table) - 1;
+          const table = Int32Array.from(extensions.flat());
+          const tableName = `t${name}_${first}`;
           const info = inspectExtensions(table);
-          const run =
-            info.isUniformLength && info.hasRuns
-              ? `const z${name}_${tIndex} = Z[${info.firstLength}];`
-              : "";
           const entry = getExtensionCode(
             info,
-            `dt${name}_${tIndex}[ot${name}_${tIndex}]`,
-            `dt${name}_${tIndex}[ot${name}_${tIndex} + 1]`,
-            `dt${name}_${tIndex}[ot${name}_${tIndex} + 2]`,
-            `z${name}_${tIndex}`,
+            `${tableName}[o]`,
+            `${tableName}[o + 1]`,
+            `${tableName}[o + 2]`,
           );
-          const e0 = getElemExpr(baseD);
-          const e1 = getElemExpr(baseD + 1);
-          const e2 = getElemExpr(baseD + 2);
-          parts.push(
-            `{ const dt${name}_${tIndex} = D[${domainIdx}]; ${run} const ot${name}_${tIndex} = 3 * ((${e0} * ${atomCount} + ${e1}) * ${atomCount} + ${e2}); ${entry} }`,
+          tableCodes.push(
+            `{ const ${tableName} = D[${domains.push(table) - 1}]; const o = 3 * ${indexCode}; ${entry} }`,
           );
         }
-        const remStart = tripleCount * 3;
-        const rem = resolved.domain.length - remStart;
-        if (rem === 2) {
-          const row0 = pairExts[remStart];
-          const row1 = pairExts[remStart + 1];
-          const table = new Int32Array(atomCount * atomCount * 3);
-          let offset = 0;
-          for (let a0 = 0; a0 < atomCount; a0++) {
-            for (let a1 = 0; a1 < atomCount; a1++) {
-              const p01 = combineExtensions(
-                row0[a0][0],
-                row0[a0][1],
-                row0[a0][2],
-                row1[a1][0],
-                row1[a1][1],
-                row1[a1][2],
-              );
-              table[offset] = p01[0];
-              table[offset + 1] = p01[1];
-              table[offset + 2] = p01[2];
-              offset += 3;
-            }
-          }
-          const domainIdx = domains.push(table) - 1;
-          const info = inspectExtensions(table);
-          const run =
-            info.isUniformLength && info.hasRuns ? `const zt${name} = Z[${info.firstLength}];` : "";
-          const entry = getExtensionCode(
-            info,
-            `dt${name}[ot${name}]`,
-            `dt${name}[ot${name} + 1]`,
-            `dt${name}[ot${name} + 2]`,
-            `zt${name}`,
-          );
-          parts.push(
-            `{ const dt${name} = D[${domainIdx}]; ${run} const ot${name} = 3 * (${getElemExpr(remStart)} * ${atomCount} + ${getElemExpr(remStart + 1)}); ${entry} }`,
-          );
-        } else if (rem === 1) {
-          const row0 = pairExts[remStart];
-          const table = new Int32Array(atomCount * 3);
-          for (let a0 = 0; a0 < atomCount; a0++) {
-            table[a0 * 3] = row0[a0][0];
-            table[a0 * 3 + 1] = row0[a0][1];
-            table[a0 * 3 + 2] = row0[a0][2];
-          }
-          const domainIdx = domains.push(table) - 1;
-          const info = inspectExtensions(table);
-          const run =
-            info.isUniformLength && info.hasRuns ? `const zt${name} = Z[${info.firstLength}];` : "";
-          const entry = getExtensionCode(
-            info,
-            `dt${name}[ot${name}]`,
-            `dt${name}[ot${name} + 1]`,
-            `dt${name}[ot${name} + 2]`,
-            `zt${name}`,
-          );
-          parts.push(
-            `{ const dt${name} = D[${domainIdx}]; ${run} const ot${name} = 3 * ${getElemExpr(remStart)}; ${entry} }`,
-          );
-        }
-        return parts.join(" ");
+        return tableCodes.join(" ");
       }
       if (
         rangeType.kind === "Str" &&
@@ -2574,11 +2482,11 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       addZeroRun(total)
         ? code.scalarRun(`Z[${total}]`, highCode, lowCode)
         : code.scalarFixed(total, highCode, lowCode);
-    const plains = [...new Set(pending.map((term) => term.projection))]
+    const stateReads = [...new Set(pending.map((term) => term.projection))]
       .map((projection) => `const q${projection} = +s[${projection}];`)
       .join(" ");
     parts.push(
-      `{ const t = D[${domain}]; ${plains} ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep()} }`,
+      `{ const t = D[${domain}]; ${stateReads} ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep()} }`,
     );
     isStateConstant = false;
     pending = [];
@@ -10523,11 +10431,11 @@ const compileSpec = (
   // V8's interpreter destructures an array through its iterator, so unpack only what a body names.
   const getReads = (body: string, names: string[], source: string) => {
     const used = new Set(body.match(/\b[nv]\d+\b/g));
-    const reads = names.flatMap((name, index) =>
-      used.has(name)
-        ? [`${name} = ${isIntLikeType(program.variableTypes[index]) ? "+" : ""}${source}[${index}]`]
-        : [],
-    );
+    const reads = names.flatMap((name, index) => {
+      if (!used.has(name)) return [];
+      const isAssignedInt = source === "state" && isIntLikeType(program.variableTypes[index]);
+      return [`${name} = ${isAssignedInt ? "+" : ""}${source}[${index}]`];
+    });
     return reads.length === 0 ? "" : `const ${reads.join(", ")};`;
   };
   const unpack = (body: string) => getReads(body, parameters, "state");
