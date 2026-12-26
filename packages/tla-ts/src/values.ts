@@ -4534,8 +4534,11 @@ export const getIntervalElements = (value: IntervalValue): Value[] => {
 
 const isIntervalDomain = (domain: Value[]) => domain instanceof IntervalElements;
 
+// TLC's FcnLambdaValue#toFcnRcd streams the domain it has sized and sorts the keys only once an operation needs them sorted.
 export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
-  const elements = isBounded ? convertArgumentSet(set).elements : getStreamedDomain(set);
+  const elements = isBounded
+    ? convertArgumentSet(set).elements
+    : getUnsortedUnboundedComponent(set);
   return isIntervalDomain(elements) && !(typeof set === "object" && set.kind === "Interval")
     ? [...elements]
     : elements;
@@ -5568,10 +5571,6 @@ const createUnsortedLister =
 const getUnsortedComponent = createUnsortedLister(getCollectedComponent);
 
 const getUnsortedUnboundedComponent = createUnsortedLister((set) => getUnboundedElements(set));
-
-// TLC's FcnLambdaValue#toFcnRcd streams its domain and sorts the keys only once an operation needs them sorted.
-const getStreamedDomain = (set: Value) =>
-  isStreamedApart(set) ? getUnboundedElements(set) : getUnsortedUnboundedComponent(set);
 
 const describeNonSet = (value: Value) => `Expected a set but found ${formatValue(value)}`;
 

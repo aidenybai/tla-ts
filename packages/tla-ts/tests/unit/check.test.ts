@@ -3485,6 +3485,19 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("keeps two functions equal when TLC lists only one's domain without sorting it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nPair(a, b) == [b |-> b, a |-> a]\nInit == x = 0 /\\ y = 0\nNext ==\n  /\\ y = 0\n  /\\ y' = 1\n  /\\ LET r == Pair(1, 2)\n         F == [e \\in (1 .. 2) \\X [{1} -> {r}] |-> e]\n         G == [e \\in {2, 1} \\X [{1} -> {[a |-> 1, b |-> 2]}] |-> e]\n     IN x' \\in {F, G} /\\ F = G /\\ [k |-> F] = [k |-> G]\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      2,
+    ]);
+  });
+
   it("counts a function's domain before the sort of its keys fails, as TLC's FcnLambdaValue#toFcnRcd does", async () => {
     const lines = await getCoverageLines(
       '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x\' = 0 /\\ [e \\in ([g : {{2, "s"}}, h : {1, 2}] \\X [{1} -> {1}]) |-> 1] # 1\n====',
