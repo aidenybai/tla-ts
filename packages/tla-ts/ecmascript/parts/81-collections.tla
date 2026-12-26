@@ -229,20 +229,26 @@ MapBuiltin(s, f, m, this, args, nt) ==
 \* resume the closures of CreateMapIterator (§24.1.5.1) and CreateSetIterator (§24.2.6.1). The
 \* iterator holds its collection, or Undefined once it is done, and the index it has reached.
 CollectionIteratorNext(s, this, class) ==
+  LET r == CollectionIteratorResume(s, this, class) IN
+  IF IsAbrupt(r) THEN r ELSE CreateIterResultObject(r.s, Val(r).value, Val(r).done)
+
+\* A step of the iterator, as [done, value] rather than the iterator result object, which
+\* IteratorStepValue need not allocate.
+CollectionIteratorResume(s, this, class) ==
   IF ~HasClass(s, this, class) THEN ThrowTypeError(s)
   ELSE LET slots == O(s, this).slots IN
-  IF slots.collection = Undefined THEN CreateIterResultObject(s, Undefined, TRUE)
+  IF slots.collection = Undefined THEN Ok(s, [done |-> TRUE, value |-> Undefined])
   ELSE LET isMap == class = "mapIterator"
            list == IF isMap THEN MapData(s, slots.collection) ELSE SetData(s, slots.collection)
            i == NextLiveIndex(list, slots.index)
-       IN IF i = 0 THEN CreateIterResultObject(SetO(s, this, [O(s, this) EXCEPT !.slots.collection = Undefined]), Undefined, TRUE)
+       IN IF i = 0 THEN Ok(SetO(s, this, [O(s, this) EXCEPT !.slots.collection = Undefined]), [done |-> TRUE, value |-> Undefined])
           ELSE LET s1 == SetO(s, this, [O(s, this) EXCEPT !.slots.index = i])
                    key == IF isMap THEN list[i].key ELSE list[i]
                    value == IF isMap THEN list[i].value ELSE list[i]
-               IN CASE slots.kind = "key" -> CreateIterResultObject(s1, key, FALSE)
-                    [] slots.kind = "value" -> CreateIterResultObject(s1, value, FALSE)
+               IN CASE slots.kind = "key" -> Ok(s1, [done |-> FALSE, value |-> key])
+                    [] slots.kind = "value" -> Ok(s1, [done |-> FALSE, value |-> value])
                     [] OTHER -> LET pair == CreateArrayFromList(s1, <<key, value>>) IN
-                                CreateIterResultObject(pair.s, Val(pair), FALSE)
+                                Ok(pair.s, [done |-> FALSE, value |-> Val(pair)])
 NextLiveIndex(list, i) ==
   IF i >= Len(list) THEN 0 ELSE IF list[i + 1] # Empty THEN i + 1 ELSE NextLiveIndex(list, i + 1)
 
