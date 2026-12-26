@@ -168,18 +168,26 @@ FileReader_abort(s, this, a) ==
   IN Ok(IF Slots(s, this).state # 1 THEN SetSlots(s, this, [result |-> Null]) ELSE IF Slots(s1, this).state = 1 THEN s1 ELSE WebFireProgress(s1, this, N("loadend"), 0, 0), Undefined)
 
 \* The blob URL store (§8), a function from URLs without a fragment to [object, page].
+BlobPartition(s, this) == IF IF IsObject(this) THEN WebSlotOr(s, this, "isWhole", FALSE) ELSE FALSE THEN <<>> ELSE StoragePartition(s)
 URL_createObjectURL(s, this, a) ==
   LET id == WebNextId(s)
       digits == IntUnits(id.v)
       url == N("blob:") \o WebWriteOrigin(WebOriginUrl(s)) \o N("/00000000-0000-4000-8000-") \o Repeat(48, 12 - Len(digits)) \o digits
-  IN Ok(SetWebState(id.s, [blobs |-> (url :> [object |-> a[1], page |-> s.realmId]) @@ WebState(s).blobs]), Str(url))
+  IN Ok(SetWebState(id.s, [blobs |-> (url :> [object |-> a[1], page |-> s.realmId, partition |-> BlobPartition(s, this)]) @@ WebState(s).blobs]), Str(url))
 BlobUrlKey(url) == WebWriteUrlWithout(url)
 \* The entry of a parsed blob URL, or Absent.
 BlobUrlEntry(s, url) == LET key == BlobUrlKey(url) IN IF url.scheme = N("blob") /\ key \in DOMAIN WebState(s).blobs THEN WebState(s).blobs[key] ELSE Absent
+\* Revokes the blob URLs of a page that goes away (File API §8.3.4).
+BlobForsake(s, id) ==
+  LET blobs == WebState(s).blobs
+      kept == {key \in DOMAIN blobs : blobs[key].page # id}
+  IN IF kept = DOMAIN blobs THEN s ELSE SetWebState(s, [blobs |-> [key \in kept |-> blobs[key]]])
 URL_revokeObjectURL(s, this, a) ==
   LET parsed == WebParseUrl(a[1].value, Empty)
       blobs == WebState(s).blobs
-  IN IF ~parsed.ok THEN Ok(s, Undefined) ELSE IF BlobUrlEntry(s, parsed.url) = Absent THEN Ok(s, Undefined)
+      entry == BlobUrlEntry(s, parsed.url)
+  IN IF ~parsed.ok THEN Ok(s, Undefined) ELSE IF entry = Absent \/ BlobUrlKey(parsed.url) # a[1].value THEN Ok(s, Undefined)
+     ELSE IF entry.partition # BlobPartition(s, this) \/ ~NavSameOrigin(NavOriginAt(s, entry.page), WebOriginUrl(s)) THEN Ok(s, Undefined)
      ELSE Ok(SetWebState(s, [blobs |-> [key \in DOMAIN blobs \ {BlobUrlKey(parsed.url)} |-> blobs[key]]]), Undefined)
 
 \* Form data (XHR §4), whose entries are [name, value], where a value is a string or a File.

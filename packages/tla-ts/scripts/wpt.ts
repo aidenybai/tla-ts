@@ -23,7 +23,7 @@ import {
   sortById,
   writeLines,
 } from "./corpora";
-import { createRecord, stringToUnits, type Value } from "../src/values";
+import { createRecord, getSequenceElements, stringToUnits, type Value } from "../src/values";
 import { ScriptUsageError } from "./errors";
 
 interface Subtest {
@@ -54,6 +54,7 @@ const SERVER_STAMP = /1767225600\.\d{6}/;
 const STAMPS_AHEAD = 4;
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
 const STACK_MB = 64;
+const MOST_REASON_UNITS = 65_536;
 const STATUS_NAMES = ["PASS", "FAIL", "TIMEOUT", "NOTRUN", "PRECONDITION_FAILED"];
 
 const getGlobalScript = (isWindow: boolean) => `
@@ -259,8 +260,10 @@ const getWorkerScript = (path: string) => {
 const REPLACED_SCRIPTS = new Map([
   ["resources/testharnessreport.js", REPORT_SCRIPT],
   [
-    "resources/testdriver-vendor.js",
-    stripTypeScriptTypes(readFileSync(join(CONFORMANCE_DIRECTORY, "wpt-driver.ts"), "utf8")),
+    "resources/testdriver.js",
+    `${readFileSync(join(root, "resources/testdriver.js"), "utf8")}\n${stripTypeScriptTypes(
+      readFileSync(join(CONFORMANCE_DIRECTORY, "wpt-driver.ts"), "utf8"),
+    )}`,
   ],
 ]);
 
@@ -340,7 +343,10 @@ const readHeaders = (path: string) => {
 const readResource = (path: string, origin: string): PageResource[] => {
   const extension = extname(path);
   const binary = BINARY_TYPES.get(extension);
-  const type = binary ?? MIME_TYPES.get(extension);
+  const type =
+    binary ??
+    MIME_TYPES.get(extension) ??
+    readHeaders(path)?.find((header) => header[0].toLowerCase() === "content-type")?.[1];
   const replaced = REPLACED_SCRIPTS.get(path);
   if (extension === ".asis" && existsSync(join(root, path)))
     return [readWholeResponse(path, origin)];
@@ -563,6 +569,7 @@ const SERVER_TEXT = [
   "wpt-server-services.tla",
   "wpt-server-timing.tla",
   "wpt-server-caches.tla",
+  "wpt-server-providers.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
@@ -693,6 +700,7 @@ const getPrintedText = (printed: string) =>
   (printed.match(/\d+/g) ?? []).map((unit) => String.fromCharCode(Number(unit))).join("");
 
 const getNextStamped = (key: Value | undefined): Value[] => {
+  if (key !== undefined && getSequenceElements(key) !== undefined) return [];
   const learned = getLearnedSource(key);
   if (learned.kind !== "agent") return [];
   const stamp = SERVER_STAMP.exec(learned.source)?.[0];
@@ -928,7 +936,16 @@ if (parentPort !== null) {
       maxOldGenerationSizeMb: Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20),
     },
   });
-  thread.on("message", (run: WptRun) => process.send?.(run));
+  thread.on("message", (run: WptRun) =>
+    process.send?.(
+      run.kind === "stopped"
+        ? {
+            ...run,
+            reason: `${run.reason.slice(0, MOST_REASON_UNITS)}${run.reason.slice(MOST_REASON_UNITS).slice(-MOST_REASON_UNITS)}`,
+          }
+        : run,
+    ),
+  );
   process.on("message", (id: string) => thread.postMessage(id));
   process.on("disconnect", () => void thread.terminate());
 } else {

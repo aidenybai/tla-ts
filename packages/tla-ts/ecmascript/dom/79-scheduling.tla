@@ -1,25 +1,28 @@
 \* Idle callbacks (requestIdleCallback), each [handle, callback] in the page's idle. An idle period starts when no other task
-\* is due, and lasts until the next one is, or for 50 milliseconds.
+\* is due and no frame has to show a change. It lasts until the next task is due, or for 50 milliseconds.
 Window_requestIdleCallback(s, this, a) ==
   LET page == WebPage(s)
       handle == page.nextIdle
-      s1 == SetWebPage(s, [idle |-> Append(page.idle, [handle |-> handle, callback |-> a[1]]), nextIdle |-> handle + 1])
+      s1 == NoteWebPage(s, [idle |-> Append(page.idle, [handle |-> handle, callback |-> a[1], trail |-> TrailHere(s)]), nextIdle |-> handle + 1])
       s2 == IF page.idle = <<>> THEN WebAddTimer(s1, NumFromInt(0), [kind |-> "idle"]).s ELSE s1
       timeout == IF "timeout" \in DOMAIN a[2] THEN a[2]["timeout"].value ELSE PosZero
   IN Ok(IF NumLess(PosZero, timeout) THEN WebAddTimer(s2, timeout, [kind |-> "idleTimeout", handle |-> handle]).s ELSE s2, IntV(handle))
-Window_cancelIdleCallback(s, this, a) == Ok(SetWebPage(s, [idle |-> SelectSeq(WebPage(s).idle, LAMBDA x : IntV(x.handle) # a[1])]), Undefined)
+Window_cancelIdleCallback(s, this, a) == Ok(NoteWebPage(s, [idle |-> SelectSeq(WebPage(s).idle, LAMBDA x : IntV(x.handle) # a[1])]), Undefined)
 IdleCall(s, one, deadline, didTimeout) ==
-  LET made == WebAlloc(SetWebPage(s, [idle |-> SelectSeq(WebPage(s).idle, LAMBDA x : x.handle # one.handle)]), "IdleDeadline", [deadline |-> deadline, didTimeout |-> didTimeout])
-      r == WebLeaveScript(Call(WebEnterScript(made.s), one.callback, Undefined, <<made.v>>))
-  IN IF r.c.type = "throw" THEN WebReportFor(r.s, one.callback, r.c.value) ELSE r.s
+  LET made == WebAlloc(NoteWebPage(s, [idle |-> SelectSeq(WebPage(s).idle, LAMBDA x : x.handle # one.handle)]), "IdleDeadline", [deadline |-> deadline, didTimeout |-> didTimeout])
+      r == WebLeaveScript(Call(WebEnterCallback(TrailFrame(made.s, one.trail), one.callback, N("IdleRequestCallback")), one.callback, Undefined, <<made.v>>))
+  IN WebContinue(IF r.c.type = "throw" THEN WebReportFor(r.s, one.callback, r.c.value) ELSE r.s, s)
 IdleRun(s) ==
   LET state == WebState(s)
       others == SelectSeq(state.tasks, LAMBDA x : x.task.kind # "idle")
       next == IF others = <<>> THEN state.time + 50 ELSE others[1].at
       deadline == IF next < state.time + 50 THEN next ELSE state.time + 50
       s1 == IdleEach(s, WebPage(s).nextIdle, deadline)
-  IN IF next <= state.time THEN WebAddTimer(s, NumFromInt(0), [kind |-> "idle"]).s
-     ELSE IF WebPage(s1).idle = <<>> THEN s1 ELSE WebAddTimer(s1, NumFromInt(1), [kind |-> "idle"]).s
+      frames == SelectSeq(others, LAMBDA x : x.task.kind = "frame")
+      isDue == frames # <<>> /\ (MotionIsStale(s) \/ MotionIsUntold(s))
+      Later(t, at) == WebAddTimer(t, NumFromInt(IntegerMax(at - WebState(t).time, 0)), [kind |-> "idle"]).s
+  IN IF next <= state.time THEN Later(s, state.time) ELSE IF isDue THEN Later(s, frames[1].at)
+     ELSE IF WebPage(s1).idle = <<>> THEN s1 ELSE Later(s1, deadline)
 IdleEach(s, last, deadline) ==
   LET idle == WebPage(s).idle IN
   IF idle = <<>> \/ WebState(s).time >= deadline THEN s ELSE IF idle[1].handle >= last THEN s ELSE IdleEach(IdleCall(s, idle[1], deadline, FALSE), last, deadline)
@@ -28,7 +31,8 @@ IdleDeadline_timeRemaining(s, this, a) ==
   LET s1 == WebClockTick(s)
       others == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind # "idle")
       deadline == O(s, this).slots.deadline
-      left == NumSubtract(NumFromInt(IF others = <<>> THEN deadline ELSE IF others[1].at < deadline THEN others[1].at ELSE deadline), WebClockNumber(s1))
+      \* A timer's task may come up to a millisecond after the timer is due.
+      left == NumSubtract(NumFromInt(IF others = <<>> THEN deadline ELSE IF others[1].at < deadline THEN others[1].at - 1 ELSE deadline), WebClockNumber(s1))
   IN Ok(s1, Num(IF NumLess(PosZero, left) THEN left ELSE PosZero))
 IdleDeadline_get_didTimeout(s, this) == Ok(s, Bool(O(s, this).slots.didTimeout))
 
@@ -73,7 +77,7 @@ Scheduler_postTask(s, this, a) ==
   LET options == a[2]
       signal == IF "signal" \in DOMAIN options THEN options["signal"] ELSE Null
       isTask == IF signal = Null THEN FALSE ELSE WebIs(s, signal, "TaskSignal")
-      cell == StreamCell(s, [abort |-> signal, priority |-> IF "priority" \in DOMAIN options THEN options["priority"] ELSE IF isTask THEN signal ELSE SV("user-visible")])
+      cell == StreamCell(s, [trail |-> TrailHere(s), abort |-> signal, priority |-> IF "priority" \in DOMAIN options THEN options["priority"] ELSE IF isTask THEN signal ELSE SV("user-visible")])
       post == PostMake(cell.s, cell.v, FALSE, a[1])
       delay == IF "delay" \in DOMAIN options THEN options["delay"].value ELSE PosZero
       refused == StreamRejected(s, O(s, signal).slots.reason)
@@ -101,7 +105,7 @@ PostRun(s) ==
 PostCall(s, post) ==
   LET signal == Slots(s, post.state).abort
       Dropped(state) == IF signal = Null THEN state ELSE WebDropAbort(state, signal, post.id)
-      r == WebLeaveScript(Call(WebContinue(WebEnterScript(s), [contextFrame |-> post.state]), post.callback, Undefined, <<>>))
+      r == WebLeaveScript(Call(WebContinue(WebEnterCallback(s, post.callback, N("SchedulerPostTaskCallback")), [contextFrame |-> post.state]), post.callback, Undefined, <<>>))
       settled == WebContinue(IF r.c.type = "throw" THEN StreamReject(r.s, post.promise, r.c.value) ELSE StreamResolve(r.s, post.promise, Val(r)), [contextFrame |-> PostState(s)])
   IN Dropped(IF post.isContinuation THEN StreamResolve(s, post.promise, Undefined) ELSE settled)
 PostAborted(s, algorithm, reason) == StreamReject(SetWebState(s, [posts |-> SelectSeq(WebState(s).posts, LAMBDA x : x.id # algorithm.id)]), algorithm.promise, reason)
@@ -110,7 +114,7 @@ PostAborted(s, algorithm, reason) == StreamReject(SetWebState(s, [posts |-> Sele
 \* callback, promise, signal], of every origin and name in one sequence. The lock task queue takes no time.
 NavigatorLocks_get_locks(s, this) == WebSame(s, this, "locks", "LockManager", <<>>)
 LockRefused(s, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN LET p == StreamRejected(e.s, e.v) IN Ok(p.s, p.v)
-LockOrigin(s, this) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> StorageKey(t)]).v
+LockOrigin(s, this) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> StorageKeyOf(t, this)]).v
 LockManager_request(s, this, a) ==
   LET options == IF Len(a) = 3 THEN a[2] ELSE <<>>
       name == a[1].value
@@ -159,7 +163,7 @@ LockGranted(s, request) ==
       isAborted == IF signal = Null THEN FALSE ELSE WebIsAborted(s, signal)
       s1 == IF signal = Null THEN s ELSE WebDropAbort(s, signal, request.id)
       lock == WebAlloc(s1, "Lock", [name |-> request.name, mode |-> request.mode])
-      r == WebLeaveScript(WebPromise(Call(WebEnterScript(IF request.isGranted THEN lock.s ELSE s1), request.callback, Undefined, <<IF request.isGranted THEN lock.v ELSE Null>>)))
+      r == WebLeaveScript(WebPromise(Call(WebEnterCallback(IF request.isGranted THEN lock.s ELSE s1, request.callback, N("LockGrantedCallback")), request.callback, Undefined, <<IF request.isGranted THEN lock.v ELSE Null>>)))
       waiting == StreamResolved(r.s, Val(r))
   IN IF isAborted THEN LockRelease(s, request)
      ELSE IF ~request.isGranted THEN StreamResolve(r.s, request.promise, Val(r))

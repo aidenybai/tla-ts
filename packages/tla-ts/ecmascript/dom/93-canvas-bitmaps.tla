@@ -155,7 +155,7 @@ HTMLCanvasElement_toBlob(s, this, a) ==
   IN IF ~own.isClean THEN WebThrow(s, "SecurityError") ELSE Ok(CanvasTask(s, [step |-> "file", callback |-> a[1], image |-> IF isNone THEN Absent ELSE own.image]), Undefined)
 CanvasRunTask(s, task) ==
   LET made == IF task.image = Absent THEN [s |-> s, v |-> Null] ELSE BlobMake(s, CanvasFile(task.image), N("image/png"))
-      r == WebLeaveScript(Call(WebEnterScript(made.s), task.callback, Undefined, <<made.v>>))
+      r == WebLeaveScript(Call(WebEnterCallback(made.s, task.callback, N("BlobCallback")), task.callback, Undefined, <<made.v>>))
   IN CASE task.step = "file" -> IF r.c.type = "throw" THEN WebReportFor(r.s, task.callback, r.c.value) ELSE r.s
        [] task.step = "blob" -> StreamResolve(made.s, task.promise, made.v)
        [] OTHER -> CanvasBitmapOf(s, task)

@@ -17,8 +17,9 @@ UserAsked(s, given) ==
                         @@ Given("tiltX", SV("tiltX")) @@ Given("tiltY", SV("tiltY")) @@ Given("altitudeAngle", SV("altitudeAngle")) @@ Given("azimuthAngle", SV("azimuthAngle"))]
       promise == StreamNewPromise(s)
   IN Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "user", act |-> act, promise |-> promise.v]).s, promise.v)
-UserRunTask(s, task) ==
-  LET act == task.act
+UserRunTask(given, task) ==
+  LET s == SetWebState(given, [actedAt |-> WebClockNumber(given)])
+      act == task.act
       id == IF act.element # Null THEN WebPageOfNode(s, act.element) ELSE IF act.view = Null THEN s.realmId ELSE WebPageOf(s, act.view)
       top == WebTopPage(s, id)
       made == UserPointer(s, act, top)
@@ -34,7 +35,7 @@ UserRunTask(s, task) ==
                  [] OTHER -> WebStopWhere("what a user does by a kind that it doesn't know")
       hosted == HostAct(s, id, act.key, act.name, act.state, act.data)
   IN IF act.kind = N("host") THEN IF IsAbrupt(hosted) THEN StreamReject(hosted.s, task.promise, hosted.c.value) ELSE StreamResolve(hosted.s, task.promise, Val(hosted))
-     ELSE StreamResolve(IF id = 0 THEN s ELSE acted, task.promise, Undefined)
+     ELSE StreamResolve(SetWebState(IF id = 0 THEN s ELSE acted, [actedAt |-> Absent]), task.promise, Undefined)
 \* Closes every window.
 UserQuit(s) ==
   LET Leave(acc, id) == LET page == WebPageAt(acc, id) IN IF page.isClosed \/ page.worker # Absent \/ page.container # Null THEN acc ELSE SetWebPageAt(NavLeave(acc, id), id, [opener |-> Null])

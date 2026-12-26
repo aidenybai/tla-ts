@@ -167,8 +167,9 @@ WebMovePoint(s, point, change) ==
             IF isAt THEN WebPoint(change.to, change.length + offset)
             ELSE IF isAbove /\ offset = change.index THEN WebPoint(change.to, change.length) ELSE point
 \* The steps of ranges and node iterators before a node leaves its parent.
-WebBeforeRemove(s, node) ==
-  LET s1 == IF WebState(s).ranges = <<>> THEN s
+WebBeforeRemove(given, node) ==
+  LET s == RegionLeft(given, node)
+      s1 == IF WebState(s).ranges = <<>> THEN s
             ELSE WebMoveRanges(s, [kind |-> "remove", node |-> node, parent |-> O(s, node).slots.parent, index |-> WebIndex(s, node)])
   IN IF WebState(s).iterators = <<>> THEN s1 ELSE WebAdjustIterators(s1, WebState(s).iterators, node)
 WebRangesInserted(s, parent, child, count) ==

@@ -84,6 +84,39 @@ interface TestDriverInternal {
     context: Window | null,
   ) => Promise<unknown>;
   remove_virtual_pressure_source: (type: string, context: Window | null) => Promise<unknown>;
+  set_virtual_wallet_behavior: (
+    action: string,
+    protocol: string | null,
+    response: unknown,
+    context: Window | null,
+  ) => Promise<unknown>;
+  cancel_fedcm_dialog: (context: Window | null) => Promise<unknown>;
+  click_fedcm_dialog_button: (button: string, context: Window | null) => Promise<unknown>;
+  select_fedcm_account: (index: number, context: Window | null) => Promise<unknown>;
+  get_fedcm_account_list: (context: Window | null) => Promise<unknown>;
+  get_fedcm_dialog_title: (context: Window | null) => Promise<unknown>;
+  get_fedcm_dialog_type: (context: Window | null) => Promise<unknown>;
+  set_fedcm_delay_enabled: (isEnabled: boolean, context: Window | null) => Promise<unknown>;
+  reset_fedcm_cooldown: () => Promise<unknown>;
+  set_storage_access: (
+    origin: string,
+    embedder: string,
+    isBlocked: boolean,
+    context: Window | null,
+  ) => Promise<unknown>;
+  add_virtual_authenticator: (config: object, context: Window | null) => Promise<unknown>;
+  remove_virtual_authenticator: (id: string, context: Window | null) => Promise<unknown>;
+  add_credential: (id: string, credential: object, context: Window | null) => Promise<unknown>;
+  get_credentials: (id: string, context: Window | null) => Promise<unknown>;
+  remove_credential: (id: string, credential: string, context: Window | null) => Promise<unknown>;
+  remove_all_credentials: (id: string, context: Window | null) => Promise<unknown>;
+  set_user_verified: (id: string, given: object, context: Window | null) => Promise<unknown>;
+  set_credential_properties: (
+    id: string,
+    credential: string,
+    given: object,
+    context: Window | null,
+  ) => Promise<unknown>;
   bidi: {
     permissions: { set_permission: (given: PermissionGiven) => Promise<unknown> };
     emulation: {
@@ -178,9 +211,19 @@ declare const test_driver_internal: TestDriverInternal;
     }
   };
 
+  let last: Promise<unknown> = Promise.resolve();
+
+  const runInTurn =
+    <Args extends unknown[]>(run: (...args: Args) => Promise<void>) =>
+    (...args: Args) => {
+      const next = last.then(() => run(...args));
+      last = next.catch(() => undefined);
+      return next;
+    };
+
   test_driver_internal.in_automation = true;
 
-  test_driver_internal.click = async (element, point) => {
+  test_driver_internal.click = runInTurn(async (element, point) => {
     const view = getWindow(element);
     await wait(FRAME);
     const before = element.getClientRects()[0];
@@ -193,16 +236,16 @@ declare const test_driver_internal: TestDriverInternal;
     await window.tlaUser({ view, kind: "down" });
     await window.tlaUser({ view, kind: "up" });
     await wait(FRAME);
-  };
+  });
 
-  test_driver_internal.send_keys = async (element, keys) => {
+  test_driver_internal.send_keys = runInTurn(async (element, keys) => {
     const view = getWindow(element);
     await window.tlaUser({ kind: "focus", element });
     await pressKeys(view, keys);
     await wait(FRAME);
-  };
+  });
 
-  test_driver_internal.action_sequence = async (sources, context) => {
+  test_driver_internal.action_sequence = runInTurn(async (sources, context) => {
     const view = context ?? window;
     const count = Math.max(0, ...sources.map((source) => source.actions.length));
     for (let tick = 0; tick < count; tick++) {
@@ -213,7 +256,7 @@ declare const test_driver_internal: TestDriverInternal;
       const pauses = steps.filter((step) => step.action.type !== "pointerMove");
       await wait(Math.max(FRAME, ...pauses.map((step) => step.action.duration ?? 0)));
     }
-  };
+  });
 
   const setHost = (context: Window | null, key: string, name: string, more: Partial<UserInput>) =>
     window.tlaUser({ ...more, kind: "host", view: context ?? window, key, name });
@@ -247,6 +290,46 @@ declare const test_driver_internal: TestDriverInternal;
     setHost(context, "removeSensor", type, {});
   test_driver_internal.get_virtual_sensor_information = (type, context) =>
     setHost(context, "tellSensor", type, {});
+  test_driver_internal.set_virtual_wallet_behavior = (action, protocol, response, context) =>
+    setHost(context, "wallet", action, {
+      state: context ? "own" : "",
+      data: {
+        protocol: protocol ?? undefined,
+        text: response === null ? undefined : JSON.stringify(response),
+      },
+    });
+  test_driver_internal.set_storage_access = (origin, _embedder, isBlocked, context) =>
+    setHost(context, "access", origin, { state: isBlocked ? "blocked" : "allowed" });
+  test_driver_internal.cancel_fedcm_dialog = (context) =>
+    setHost(context, "provider", "cancel", {});
+  test_driver_internal.click_fedcm_dialog_button = (state, context) =>
+    setHost(context, "provider", "click", { state });
+  test_driver_internal.select_fedcm_account = (index, context) =>
+    setHost(context, "provider", "pick", { state: String(index) });
+  test_driver_internal.get_fedcm_account_list = (context) =>
+    setHost(context, "provider", "list", {});
+  test_driver_internal.get_fedcm_dialog_title = (context) =>
+    setHost(context, "provider", "title", {});
+  test_driver_internal.get_fedcm_dialog_type = (context) =>
+    setHost(context, "provider", "type", {});
+  test_driver_internal.set_fedcm_delay_enabled = (isEnabled, context) =>
+    setHost(context, "provider", "delay", { state: isEnabled ? "on" : "off" });
+  test_driver_internal.reset_fedcm_cooldown = async () => undefined;
+  test_driver_internal.add_virtual_authenticator = (data, context) =>
+    setHost(context, "addAuthenticator", "", { data });
+  test_driver_internal.remove_virtual_authenticator = (id, context) =>
+    setHost(context, "dropAuthenticator", id, {});
+  test_driver_internal.add_credential = (id, data, context) =>
+    setHost(context, "addCredential", id, { data });
+  test_driver_internal.get_credentials = (id, context) => setHost(context, "credentials", id, {});
+  test_driver_internal.remove_credential = (id, state, context) =>
+    setHost(context, "dropCredential", id, { state });
+  test_driver_internal.remove_all_credentials = (id, context) =>
+    setHost(context, "dropCredentials", id, {});
+  test_driver_internal.set_user_verified = (id, data, context) =>
+    setHost(context, "verifyUser", id, { data });
+  test_driver_internal.set_credential_properties = (id, state, data, context) =>
+    setHost(context, "changeCredential", id, { state, data });
   test_driver_internal.set_device_posture = (posture, context) =>
     setHost(context, "posture", posture, {});
   test_driver_internal.clear_device_posture = (context) =>

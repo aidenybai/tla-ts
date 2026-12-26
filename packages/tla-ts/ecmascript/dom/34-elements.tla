@@ -30,7 +30,8 @@ WebAttrChanged(given, element, attr, old, value) ==
       shown == IF WebState(s).hasOverlays /\ attr.ns = Null /\ attr.local = N("popover") THEN WebPopoverChanged(noted, element, old)
                ELSE IF attr.ns = Null /\ attr.local = N("open") /\ WebIsHtml(noted, element, {N("dialog")}) THEN DialogAttrChanged(noted, element, old, value) ELSE noted
       fresh == IF attr.ns = Null /\ attr.local = N("nonce") THEN DropSlot(shown, element, "nonce") ELSE shown
-      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(fresh, element, attr.local) ELSE fresh IN
+      timed == IF attr.ns = Null /\ attr.local = N("containertiming") THEN RegionChanged(fresh, element) ELSE IF attr.ns = Null /\ attr.local \in TrailAttrs THEN TrailMarked(fresh, element) ELSE fresh
+      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(timed, element, attr.local) ELSE timed IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN LET checked == IF value = Null THEN [s |-> s1, isBlocked |-> FALSE] ELSE CspInline(s1, "script attribute", element, value.value) IN
        IF checked.isBlocked THEN checked.s ELSE WebHandlerSet(checked.s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s

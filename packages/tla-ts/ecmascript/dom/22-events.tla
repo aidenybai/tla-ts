@@ -19,7 +19,7 @@ WebEventNew(s, this, a) ==
 WebCreateEvent(s, interface, type, fields) ==
   LET d == WebConvertDictionary(s, Undefined, WebDictionaries[IF interface \in DOMAIN WebEventInits THEN WebEventInits[interface] ELSE "EventInit"], 1, <<>>)
       init == fields @@ (IF IsAbrupt(d) THEN <<>> ELSE Val(d))
-      time == WebNowNumber(s)
+      time == IF "actedAt" \in DOMAIN fields THEN PerfClocked(s, fields.actedAt) ELSE WebNowNumber(s)
   IN WebAlloc(d.s, interface, WebEventSlots(type, init, TRUE, time))
 \* Fires an event at a target (§2.10). The value is False where the event was canceled.
 WebFireWith(s, target, interface, type, fields) ==
@@ -149,7 +149,7 @@ WebPathItem(s, target, adjusted, related, isClosedSlot) ==
   [target |-> target, isInShadow |-> WebIsNode(s, target) /\ WebIsShadowRoot(s, WebRoot(s, target)), adjusted |-> adjusted,
    related |-> related, isClosedRoot |-> WebIsShadowRoot(s, target) /\ O(s, target).slots.mode = "closed", isClosedSlot |-> isClosedSlot]
 \* The dispatch algorithm (§2.9). The value is False where the event was canceled.
-WebDispatch(s, event, target, isOverridden) ==
+WebDispatchTo(s, event, target, isOverridden) ==
   LET start == O(s, event).slots
       related == WebRetarget(s, start.related, target)
       s1 == SetSlots(s, event, [isDispatched |-> TRUE])
@@ -167,7 +167,7 @@ WebDispatch(s, event, target, isOverridden) ==
          s3 == SetSlots(s2, event, [path |-> built.path])
          s4 == IF built.activation = Null THEN s3 ELSE WebPreActivate(s3, built.activation)
          s5 == WebInvokeDown(s4, event, built.path, Len(built.path))
-     IN WebDispatchEnd(WebInvokeUp(s5, event, built.path, 1), event, built.activation, isCleared)
+     IN WebDispatchEnd(DeedAimed(WebInvokeUp(s5, event, built.path, 1), event, last.adjusted), event, built.activation, isCleared)
 \* The path from a parent up. isSlotted is whether the target below is assigned to parent, a slot.
 WebBuildPath(s, event, target, parent, isSlotted, isActivation, activation, path) ==
   IF parent = Null THEN [path |-> path, activation |-> activation] ELSE
@@ -231,17 +231,17 @@ WebInvokeEach(s, event, listeners, i, isCapturing, item, isFound) ==
      LET s1 == IF listener.once THEN WebRemoveListener(s, item.target, listener.id) ELSE s
          page == WebPageOfCallback(s, listener.callback)
          previous == WebPageAt(s1, page).currentEvent
-         s2 == IF item.isInShadow THEN s1 ELSE SetWebPageAt(s1, page, [currentEvent |-> event])
+         s2 == IF item.isInShadow THEN s1 ELSE NoteWebPageAt(s1, page, [currentEvent |-> event])
          s3 == IF listener.passive THEN SetSlots(s2, event, [isPassive |-> TRUE]) ELSE s2
          called == WebCallListener(s3, listener.callback, event, item.target)
          s4 == IF called.c.type = "throw" THEN WebReportFor(SetSlots(called.s, event, [didThrow |-> TRUE]), listener.callback, called.c.value) ELSE called.s
-         s5 == SetWebPageAt(SetSlots(s4, event, [isPassive |-> FALSE]), page, [currentEvent |-> previous])
+         s5 == NoteWebPageAt(SetSlots(s4, event, [isPassive |-> FALSE]), page, [currentEvent |-> previous])
      IN IF O(s5, event).slots.isStoppedNow THEN [s |-> s5, isFound |-> TRUE]
         ELSE WebInvokeEach(s5, event, listeners, i + 1, isCapturing, item, TRUE)
 WebCallListener(s, callback, event, target) ==
   IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
   ELSE IF callback.type = "observable" THEN Ok(ObsNext(s, callback.subscriber, event), Undefined)
-  ELSE WebLeaveScript(WebCallInterface(WebEnterScript(s), callback, SV("handleEvent"), target, <<event>>))
+  ELSE WebLeaveScript(WebCallInterface(WebEnterScript(LoafListener(s, callback, event, target)), callback, SV("handleEvent"), target, <<event>>))
 Window_get_event(s, this) == Ok(s, WebPage(s).currentEvent)
 
 \* Event handlers (HTML §8.1.8.1), by the type of the event that each handles.
@@ -315,7 +315,7 @@ WebRunHandler(s, target, name, event) ==
       isError == WebIs(handler.s, event, "ErrorEvent") /\ slots.type = N("error") /\ (WebIs(handler.s, slots.current, "Window") \/ WebIs(handler.s, slots.current, "WorkerGlobalScope"))
       Field(key) == IF key \in DOMAIN slots.init THEN slots.init[key] ELSE Undefined
       args == IF isError THEN <<Field("message"), Field("filename"), Field("lineno"), Field("colno"), Field("error")>> ELSE <<event>>
-      r == WebLeaveScript(Call(WebEnterScript(handler.s), Val(handler), slots.current, args))
+      r == WebLeaveScript(Call(WebEnterScript(LoafListener(handler.s, Val(handler), event, slots.current)), Val(handler), slots.current, args))
   IN IF IsAbrupt(r) THEN r
      ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN IF Val(r) \in {Undefined, Null} THEN r ELSE WebAskToStay(r.s, event, Val(r))
      ELSE Ok(IF Val(r) = Bool(isError) THEN WebCancel(r.s, event) ELSE r.s, Undefined)

@@ -86,4 +86,4 @@ CoderGiveFilm(s, this, output) ==
       isTold == slots.told = output.told
       about == [name \in (IF isTold THEN {} ELSE {"decoderConfig"}) \cup (IF output.layer = Absent THEN {} ELSE {"svc"}) |-> IF name = "svc" THEN [field \in {"temporalLayerId"} |-> IntV(output.layer)] ELSE output.told]
       shown == WebOfDictionary(chunk.s, "EncodedVideoChunkMetadata", about)
-  IN CoderCall(SetSlots(shown.s, this, [told |-> output.told]), this, slots.onOutput, <<chunk.v, shown.v>>)
+  IN CoderCall(SetSlots(shown.s, this, [told |-> output.told]), this, slots.onOutput, N("EncodedVideoChunkOutputCallback"), <<chunk.v, shown.v>>)

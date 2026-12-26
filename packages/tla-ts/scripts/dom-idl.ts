@@ -157,6 +157,11 @@ export const readWebIdl = (directory: string) => {
         )
         // https://wicg.github.io/capability-delegation/spec.html#monkey-patch-to-html-initiating-delegation
         .replace(/(dictionary WindowPostMessageOptions [^{]*\{)/, "$1 DOMString? delegate;")
+        // Deviation from Storage Access: its IDL lacks the argument that https://privacycg.github.io/saa-non-cookie-storage/#document-changes adds.
+        .replace(
+          "requestStorageAccess()",
+          "requestStorageAccess(optional StorageAccessTypes? types)",
+        )
         // Deviation from CSS Font Loading: its IDL lacks this attribute, whose getter and setter its prose defines.
         .replace(
           /(interface FontFace \{[\s\S]*?attribute CSSOMString width;)/,

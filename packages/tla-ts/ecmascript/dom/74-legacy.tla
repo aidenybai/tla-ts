@@ -92,9 +92,9 @@ WebCookieDate(units) ==
 \* Whether a time is past, which a page without a time origin tells only of the years before any page.
 WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumMul(NumFromInt(1000000000), NumFromInt(600))) THEN TRUE ELSE FALSE ELSE ~NumLess(WebNowOf(s), t)
 WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
-WebCookieText(s, url) == LET isAway == NetIsAway(s, s.realmId, url) IN WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly /\ (~isAway \/ cookie.site = N("none"))))
+WebCookieText(s, url) == LET isAway == NetIsAway(s, s.realmId, url) IN IF AccessIsShut(s) THEN <<>> ELSE WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly /\ (~isAway \/ cookie.site = N("none"))))
 \* The cookies that go with a request of a same-site mode: "strict", "lax", or without cookies that ask for one.
-WebCookiesSent(s, url, mode) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : mode = "strict" \/ cookie.site = N("none") \/ (mode = "lax" /\ cookie.site # N("strict"))))
+WebCookiesSent(s, url, mode) == IF mode = "barred" THEN <<>> ELSE WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : mode = "strict" \/ cookie.site = N("none") \/ (mode = "lax" /\ cookie.site # N("strict"))))
 WebCookiesSorted(found) ==
   ConcatMap(SortDescending({Len(found[i].path) : i \in DOMAIN found}), LAMBDA length : SelectSeq(found, LAMBDA cookie : Len(cookie.path) = length))
 WebCookieJoined(found) ==
@@ -159,7 +159,7 @@ WebStoreCookie(s, url, name, value, attributes, isHttp) ==
 Document_get_cookie(s, this) ==
   IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebUtf8Decode(WebCookieText(t, WebOriginUrl(t))))))
 Document_set_cookie(s, this, v) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE, ~NetIsAway(t, t.realmId, WebOriginUrl(t))), Undefined))
+  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(IF AccessIsShut(t) THEN t ELSE WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE, ~NetIsAway(t, t.realmId, WebOriginUrl(t))), Undefined))
 
 \* The navigator (§8.9.1), whose compatibility mode is Gecko: the one that gives every member of the standard.
 Window_get_navigator(s, this) == WebSame(s, this, "navigator", "Navigator", <<>>)
@@ -230,10 +230,10 @@ External_AddSearchProvider(s, this, a) == Ok(s, Undefined)
 External_IsSearchProviderInstalled(s, this, a) == Ok(s, Undefined)
 Window_get_originAgentCluster(s, this) == Ok(s, Bool(WebPageAt(s, WebPageOf(s, this)).isKeyed))
 \* A window that can't show simple dialogs (§8.8.1), since nobody is there to answer them.
-Window_alert(s, this, a) == Ok(s, Undefined)
-Window_confirm(s, this, a) == Ok(s, False)
-Window_prompt(s, this, a) == Ok(s, Null)
-Window_print(s, this, a) == Ok(s, Undefined)
+Window_alert(s, this, a) == Ok(DeedsHalted(s), Undefined)
+Window_confirm(s, this, a) == Ok(DeedsHalted(s), False)
+Window_prompt(s, this, a) == Ok(DeedsHalted(s), Null)
+Window_print(s, this, a) == Ok(DeedsHalted(s), Undefined)
 DOMStringList_count(s, this) == Len(O(s, this).slots.names)
 DOMStringList_at(s, this, i) == Ok(s, O(s, this).slots.names[i + 1])
 DOMStringList_get_length(s, this) == Ok(s, IntV(DOMStringList_count(s, this)))

@@ -1,7 +1,7 @@
 \* Fullscreen. An element's slot isFullscreen is its fullscreen flag, and a document's slot fullEvents its pending events. What requests and
 \* exits do beside the script is a task, and a frame then tells of it.
 FullOf(s, doc) == LET list == SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebFlag(s, one, "isFullscreen")) IN IF list = <<>> THEN Null ELSE list[Len(list)]
-FullMay(s, doc) == LET id == WebPageOf(s, doc) IN id # 0 /\ (IF id = 0 THEN FALSE ELSE PolicyAllows(s, id, N("fullscreen")))
+FullMay(s, doc) == LET id == WebPageOf(s, doc) IN id # 0 /\ (IF id = 0 THEN FALSE ELSE ~WebPageAt(s, WebTopPage(s, id)).isDocked /\ PolicyAllows(s, id, N("fullscreen")))
 FullIsFit(s, element) == WebIsConnected(s, element) /\ FullMay(s, O(s, element).slots.doc) /\ (IF WebIs(s, element, "HTMLElement") THEN ~WebIsShowing(s, element) ELSE TRUE)
 FullNote(s, doc, type, element) == SetSlots(s, doc, [fullEvents |-> LET kept == WebSlotOr(s, doc, "fullEvents", <<>>) IN IF <<type, element>> \in Range(kept) THEN kept ELSE Append(kept, <<type, element>>)])
 FullEnter(s, element, isAsked) ==

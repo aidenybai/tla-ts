@@ -1,10 +1,10 @@
 \* CSSOM View. Every member lays its page out anew.
 \* The layout that a node is in, whose own is the fragments of its boxes. Its s has the sheets that the layout read.
 ViewOf(s, node) ==
-  LET doc == IF WebIs(s, node, "Document") THEN node ELSE O(s, node).slots.doc
-      isLaid == WebIsActive(s, doc) /\ (doc = node \/ WebIsConnected(s, node))
+  LET doc == ViewDocument(s, node)
+      isLaid == WebIsActive(s, doc) /\ (doc = node \/ WebIsConnected(s, LayoutElement(node)))
       laid == LayoutFor(s, doc)
-  IN IF isLaid THEN laid @@ [own |-> SelectSeq(laid.frags, LAMBDA one : one.node = node /\ one.k # "marker"), doc |-> doc]
+  IN IF isLaid THEN laid @@ [own |-> SelectSeq(laid.frags, LAMBDA one : one.node = node /\ one.k # "marker" /\ (one.k # "text" \/ ~LayoutIsPseudo(node))), doc |-> doc]
      ELSE [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}, own |-> <<>>, doc |-> doc]
 \* The rectangle of a fragment in its viewport after the transforms, as the Numbers <<x, y, right, bottom>>.
 ViewAround(got, frag) == LayoutBounds(LayoutTurnOf(got, got.frags, frag.node, Null), LayoutCorners(Absent, frag))

@@ -55,7 +55,7 @@ WebNotifyEach(s, pending) ==
       s1 == WebDropTransient(SetSlots(s, observer, [records |-> <<>>]), observer)
   IN IF records = <<>> THEN WebNotifyEach(s1, pending \ {observer}) ELSE
      LET array == CreateArrayFromList(s1, records)
-         r == Call(array.s, O(s, observer).slots.callback, observer, <<Val(array), observer>>)
+         r == Call(LoafCallback(array.s, O(s, observer).slots.callback, N("MutationCallback")), O(s, observer).slots.callback, observer, <<Val(array), observer>>)
      IN WebNotifyEach(IF r.c.type = "throw" THEN WebReportFor(r.s, O(s, observer).slots.callback, r.c.value) ELSE r.s, pending \ {observer})
 
 \* Transient registered observers, which follow a node that leaves an observed subtree.

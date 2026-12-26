@@ -17,7 +17,7 @@ XMLHttpRequest_open(s, this, a) ==
       url == IF parsed.url.host = Empty THEN parsed.url ELSE IF Len(a) = 2 THEN parsed.url ELSE Given(Given(parsed.url, "username", a[4]), "password", a[5])
       slots == Xhr(s, this)
       isSync == Len(a) > 2 /\ a[3] = False
-      s1 == SetSlots(s, this, [isSent |-> FALSE, method |-> method, url |-> url, list |-> <<>>, isSync |-> isSync, isHeard |-> FALSE, response |-> XhrNoResponse, bytes |-> <<>>, object |-> Null, fetch |-> 0, state |-> 1])
+      s1 == SetSlots(s, this, [isSent |-> FALSE, method |-> method, url |-> url, blob |-> BlobUrlEntry(s, url), list |-> <<>>, isSync |-> isSync, isHeard |-> FALSE, response |-> XhrNoResponse, bytes |-> <<>>, object |-> Null, fetch |-> 0, state |-> 1])
   IN CASE ~WebIsActive(s, WebPage(s).document) -> WebThrow(s, "InvalidStateError")
        [] ~MimeIsToken(a[1].value) -> WebThrow(s, "SyntaxError")
        [] WebLower(method) \in FetchForbiddenMethods -> WebThrow(s, "SecurityError")
@@ -73,7 +73,7 @@ XMLHttpRequest_send(s, this, a) ==
       isHeard == ~slots.isSync /\ body # Null /\ WebListeners(s, slots.upload) # <<>>
       fetch == WebNextId(IF body = Null THEN s ELSE extracted.s)
       s1 == SetSlots(fetch.s, this, [isHeard |-> isHeard, isUploaded |-> body = Null, isSent |-> TRUE, fetch |-> fetch.v, started |-> WebState(s).time])
-      plan == [urls |-> <<slots.url>>, method |-> slots.method, body |-> bytes, hasSource |-> TRUE, mode |-> N("cors"), credentials |-> IF slots.isShared THEN N("include") ELSE N("same-origin"), cache |-> N("default"),
+      plan == [urls |-> <<slots.url>>, blob |-> WebFieldOr(slots, "blob", Absent), method |-> slots.method, body |-> bytes, hasSource |-> TRUE, mode |-> N("cors"), credentials |-> IF slots.isShared THEN N("include") ELSE N("same-origin"), cache |-> N("default"),
                list |-> list,
                redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE,
                isPassword |-> WebHasCredentials(slots.url), isUpload |-> isHeard, count |-> 0, inFlight |-> 0, mayHold |-> TRUE]
@@ -88,7 +88,7 @@ XhrWait(s, this, plan) ==
   LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), [waited |-> 1000000, mayHold |-> FALSE] @@ plan)
       s1 == SetWebState(got.s, [time |-> WebState(got.s).time + WebState(got.s).netDelay + (IF got.r.kind = "error" THEN 0 ELSE IF got.r.rest = Absent THEN 0 ELSE got.r.rest.end.at)])
       whole == IF got.r.kind = "error" THEN got.r ELSE [got.r EXCEPT !.rest = Absent]
-      told == PerfFetch(s1, [r |-> whole, url |-> plan.urls[1], start |-> WebNowNumber(s), initiator |-> N("xmlhttprequest")])
+      told == PerfFetch(LoafPaused(s1, NumSubtract(WebClockNumber(s1), WebClockNumber(s))), [r |-> whole, url |-> plan.urls[1], start |-> WebNowNumber(s), initiator |-> N("xmlhttprequest")])
       failed == SetSlots(told, this, [state |-> 4, isSent |-> FALSE, response |-> XhrNoResponse, fetch |-> 0])
       rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
       isBroken == rest # Absent /\ (IF rest = Absent THEN FALSE ELSE rest.end.kind = "error")

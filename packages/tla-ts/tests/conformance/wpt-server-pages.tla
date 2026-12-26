@@ -299,6 +299,20 @@ ServerPages(request, store, q, path) ==
                 allowed == CASE tao = N("wildcard") -> <<<<42>>>> [] tao = N("null") -> <<N("null")>> [] tao = N("origin") -> <<from>> [] tao = N("space") -> <<from \o N(" *")>> [] tao = N("multi") -> <<from, <<42>>>>
                              [] tao = N("multi_wildcard") -> <<<<42>>, <<42>>>> [] tao = N("match_origin") -> <<from, N("fake")>> [] tao = N("match_wildcard") -> <<N("fake"), <<42>>>> [] tao = N("uppercase") -> <<WebUpper(from)>> [] OTHER -> <<>>
             IN ServerBeside(store, N("/element-timing/resources/"), N("square100.png"), (IF from = <<>> THEN <<>> ELSE <<<<N("Access-Control-Allow-Origin"), from>>>>) \o Allow(allowed) \o <<<<N("Cache-Control"), N("no-cache, must-revalidate")>>>>)
+       [] Is(N("/element-timing/resources/slow-image.py")) \/ Is(N("/element-timing/resources/progressive-image.py")) ->
+            ServerWait(ServerBeside(store, path, Given(N("name")), <<<<N("Content-Type"), N("image")>>, <<N("Cache-Control"), N("no-cache, must-revalidate")>>>>), ServerNumber(Given(N("sleep"))))
+       [] Is(N("/element-timing/resources/multiple-redirects.py")) ->
+            LET step == ServerFirst(q, N("step"), N("1"))
+                count == Given(N("redirect_count"))
+                final == N("final_resource")
+                tao == Given(N("tao") \o step)
+                numbers == [i \in 1..ServerNumber(count) |-> IntUnits(i)] \o <<>>
+                Kept(name) == IF ServerFirst(q, name, Absent) = Absent THEN <<>> ELSE <<38>> \o name \o <<61>> \o Given(name)
+                next == N("/element-timing/resources/multiple-redirects.py?redirect_count=") \o count \o <<38>> \o final \o <<61>> \o Given(final)
+                        \o ConcatMap(numbers, LAMBDA number : Kept(N("tao") \o number) \o Kept(N("origin") \o number)) \o N("&step=") \o IntUnits(ServerNumber(step) + 1)
+                address == Given(N("origin") \o step) \o (IF step = count THEN Given(final) ELSE next)
+            IN ServerReply(store, 302, <<<<N("Location"), address>>>> \o (IF tao = <<>> THEN <<>> ELSE <<<<N("Timing-Allow-Origin"), tao>>>>), <<>>)
+       [] Is(N("/largest-contentful-paint/resources/slow-style-change.py")) -> ServerWait(ServerReply(store, 200, <<<<N("Content-Type"), N("text/css")>>>>, N("\n    #text {\n      font-size: 4em;\n    }\n    ")), 1000)
        [] Is(N("/text-module/referrer-checker.py")) -> ServerReply(store, 200, ServerPlain \o star, referrer)
        [] Is(N("/serve-js-then-text.py")) ->
             ServerTwice(store, Given(N("key")), LAMBDA kept : ServerReply(kept, 200, <<<<N("Content-Type"), N("application/javascript")>>>>, N("export default 'world';")), LAMBDA kept : ServerReply(kept, 200, ServerPlain, N("hello")))

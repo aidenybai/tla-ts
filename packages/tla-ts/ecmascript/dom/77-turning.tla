@@ -89,7 +89,7 @@ TurnHold(s, id, type, natural) ==
 ShowPage(s, id, isHidden) ==
   LET doc == WebPageAt(s, id).document
       Change(t) ==
-        LET here == PerfHere(SetSlots(t, doc, [isHidden |-> isHidden]))
+        LET here == PerfHere(SetSlots(IF isHidden THEN SetWebPageAt(DeedsHidden(t, id), id, [loaf |-> Absent]) ELSE t, doc, [isHidden |-> isHidden]))
             entry == PerfEntry(here.s, "VisibilityStateEntry", IF isHidden THEN N("hidden") ELSE N("visible"), N("visibility-state"), WebNowNumber(here.s), PosZero, <<>>)
             told == TurnTell(PerfQueue(entry.s, here.v, entry.v), <<id>>)
         IN [s |-> WebFireWith(IF isHidden THEN WakeFreeAll(told, doc) ELSE told, doc, "Event", N("visibilitychange"), [bubbles |-> True]).s]
@@ -100,11 +100,13 @@ ShowRect(s, id) ==
   LET bounds == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebBounds(t)]).v
       made == WebRecord(s, <<<<SV("x"), IntV(bounds[1])>>, <<SV("y"), IntV(bounds[2])>>, <<SV("width"), IntV(bounds[3])>>, <<SV("height"), IntV(bounds[4])>>>>)
   IN Ok(made.s, made.v)
+\* Gives a top page's window another place, which its next frame tells it of.
+ShowPut(s, top, bounds) ==
+  LET noted == IF WebPageAt(s, top).viewed = Absent THEN SetWebPageAt(s, top, [viewed |-> ViewSizeAt(s, top)]) ELSE s
+  IN IF WebPageAt(s, top).bounds = bounds THEN s ELSE WebFrameLater(SetWebPageAt(noted, top, [bounds |-> bounds]))
 ShowAt(s, id, given) ==
   LET top == WebTopPage(s, id)
       old == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebBounds(t)]).v
       Side(name, i) == IF name \in DOMAIN given THEN NumToInt(MathFloor(given[name].value)) ELSE old[i]
       new == <<Side("x", 1), Side("y", 2), Side("width", 3), Side("height", 4)>>
-      noted == IF WebPageAt(s, top).viewed = Absent THEN SetWebPageAt(s, top, [viewed |-> ViewSizeAt(s, top)]) ELSE s
-      placed == SetWebPageAt(noted, top, [bounds |-> new])
-  IN ShowRect(IF new = old THEN ShowWindow(s, id, FALSE) ELSE ShowWindow(IF WebState(s).isWatching THEN WebFrameLater(placed) ELSE placed, id, FALSE), id)
+  IN ShowRect(ShowWindow(IF new = old THEN s ELSE ShowPut(s, top, new), id, FALSE), id)

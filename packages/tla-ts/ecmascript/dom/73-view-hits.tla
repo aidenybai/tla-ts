@@ -68,7 +68,10 @@ ViewRetarget(s, nodes, root) == ViewMerged([i \in DOMAIN nodes |-> WebRetarget(s
 ViewMerged(nodes) == ConcatMap([i \in DOMAIN nodes |-> i] \o <<>>, LAMBDA i : IF i > 1 /\ (IF i > 1 THEN nodes[i - 1] = nodes[i] ELSE FALSE) THEN <<>> ELSE <<nodes[i]>>)
 DocumentOrShadowRoot_elementFromPoint(s, this, a) == LET hits == ViewHits(s, ViewDocument(s, this), a[1].value, a[2].value) IN LET nodes == ViewRetarget(hits.s, hits.nodes, this) IN Ok(hits.s, IF nodes = <<>> THEN Null ELSE nodes[1])
 DocumentOrShadowRoot_elementsFromPoint(s, this, a) == LET hits == ViewHits(s, ViewDocument(s, this), a[1].value, a[2].value) IN CreateArrayFromList(hits.s, ViewRetarget(hits.s, hits.nodes, this))
-ViewDocument(s, node) == IF WebIs(s, node, "Document") THEN node ELSE O(s, node).slots.doc
+\* A node here is an object, or the record of the pseudo-element that a CSSPseudoElement stands for.
+ViewNode(s, v) == IF WebIs(s, v, "CSSPseudoElement") THEN LayoutPseudo(O(s, v).slots.element, O(s, v).slots.path) ELSE v
+ViewIs(s, node, iface) == node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE WebIs(s, node, iface))
+ViewDocument(s, node) == IF ViewIs(s, node, "Document") THEN node ELSE O(s, LayoutElement(node)).slots.doc
 Document_elementFromPoint(s, this, a) == DocumentOrShadowRoot_elementFromPoint(s, this, a)
 Document_elementsFromPoint(s, this, a) == DocumentOrShadowRoot_elementsFromPoint(s, this, a)
 
@@ -140,14 +143,18 @@ ViewInset(got, frag, kind) ==
   IN [i \in 1..4 |-> Of(i)] \o <<>>
 ViewQuadBox(got, frag, kind) == LET inset == ViewInset(got, frag, kind) IN [frag EXCEPT !.x = @ + inset[4], !.y = @ + inset[1], !.w = @ - inset[2] - inset[4], !.h = @ - inset[1] - inset[3]]
 ViewSpace(got, node, kind) ==
-  LET box == IF WebIs(got.s, node, "Text") THEN SelectSeq(got.frags, LAMBDA one : one.node = node)[1] ELSE ViewQuadBox(got, got.own[1], kind)
+  LET box == IF ViewIs(got.s, node, "Text") THEN SelectSeq(got.frags, LAMBDA one : one.node = node)[1] ELSE ViewQuadBox(got, got.own[1], kind)
       move == MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero)
       turn == LayoutTurnOf(got, got.frags, node, Null)
-  IN IF WebIs(got.s, node, "Document") THEN MatrixIdentity ELSE IF turn = Absent THEN move ELSE MatrixTimes(turn, move)
-ViewHasSpace(got, node) == WebIs(got.s, node, "Document") \/ \E i \in DOMAIN got.frags : got.frags[i].node = node
+  IN IF ViewIs(got.s, node, "Document") THEN MatrixIdentity ELSE IF turn = Absent THEN move ELSE MatrixTimes(turn, move)
+ViewHasSpace(got, node) == ViewIs(got.s, node, "Document") \/ \E i \in DOMAIN got.frags : got.frags[i].node = node
 \* The matrix from one node's coordinates to another's, as [s, m, c].
-ViewConverter(s, node, from, options) ==
-  LET doc == ViewDocument(s, node)
+\* A pseudo-element without a box has the coordinates of its element.
+ViewConverter(s, target, source, options) ==
+  LET Placed(one) == IF one.type # "pseudo" THEN one ELSE LET view == ViewOf(s, one) IN IF ViewHasSpace(view, one) THEN one ELSE LayoutElement(one)
+      node == Placed(ViewNode(s, target))
+      from == Placed(ViewNode(s, source))
+      doc == ViewDocument(s, node)
       other == ViewDocument(s, from)
       isSame == NavSameOrigin(NavOriginAt(s, WebPageOf(s, doc)), NavOriginAt(s, WebPageOf(s, other)))
       got == ViewOf(s, node)
@@ -169,13 +176,14 @@ GeometryUtils_convertRectFromNode(s, this, a) ==
 GeometryUtils_convertPointFromNode(s, this, a) ==
   LET by == ViewConverter(s, this, a[2], a[3]) IN IF by.m = Absent THEN by.c ELSE GeometryMake(by.s, "DOMPoint", ViewPoint(LayoutPointAt(by.m, a[1]["x"].value, a[1]["y"].value)))
 GeometryUtils_getBoxQuads(s, this, a) ==
-  LET doc == ViewDocument(s, this)
+  LET node == ViewNode(s, this)
+      doc == ViewDocument(s, node)
       relative == WebFieldOr(a[1], "relativeTo", doc)
-      got == ViewOf(s, this)
+      got == ViewOf(s, node)
       by == ViewConverter(got.s, relative, doc, a[1])
       size == IF WebIs(s, this, "Text") THEN Len(O(s, this).slots.data) ELSE 0
       Moved(point) == LayoutPointAt(by.m, point[1], point[2])
-      frags == CASE WebIs(s, this, "Document") -> <<LayoutBorderBox(Null, 0, 0, got.view[1], got.view[2])>> [] WebIs(s, this, "Text") -> ViewTextBoxes(got, got.s, this, 0, size)
+      frags == CASE ViewIs(s, node, "Document") -> <<LayoutBorderBox(Null, 0, 0, got.view[1], got.view[2])>> [] ViewIs(s, node, "Text") -> ViewTextBoxes(got, got.s, this, 0, size)
                  [] OTHER -> [i \in DOMAIN got.own |-> ViewQuadBox(got, got.own[i], a[1]["box"].value)] \o <<>>
       Add(acc, frag) ==
         LET corners == LayoutCorners(LayoutTurnOf(got, got.frags, frag.node, Null), frag)

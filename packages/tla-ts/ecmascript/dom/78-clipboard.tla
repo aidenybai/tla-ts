@@ -119,6 +119,12 @@ Clipboard_read(s, this, a) ==
   IN IF (\E i \in DOMAIN asked : asked[i] # SV("text/html")) \/ ~ClipMayRead(s) THEN DeviceRefused(s, "NotAllowedError") ELSE IF all = <<>> THEN DeviceList(s, <<>>) ELSE DeviceList(item.s, <<item.v>>)
 
 \* The copy, cut and paste actions (§7) of the user's keys, in the page that has the focus.
+\* Copies a range of a document, as text and as markup.
+ClipSelection(s, range) ==
+  LET slots == O(s, range).slots
+      text == TextBetween(s, [start |-> slots.start, end |-> slots.end])
+      copy == Range_cloneContents(text.s, range, <<>>)
+  IN ClipPut(copy.s, <<[type |-> N("text/plain"), bytes |-> WebUtf8Encode(Val(text).value)], [type |-> N("text/html"), bytes |-> WebUtf8Encode(HtmlSerialize(copy.s, Val(copy)))]>>)
 ClipKeys == (<<99>> :> N("copy")) @@ (<<120>> :> N("cut")) @@ (<<118>> :> N("paste"))
 ClipAct(s, at, type) ==
   LET element == at.focused
@@ -145,6 +151,6 @@ ClipAct(s, at, type) ==
   IN IF Val(fired) = False THEN IF isPaste \/ known = <<>> THEN s1 ELSE ClipPut(s1, known)
      ELSE IF WebPageAt(s1, at.id).isClosed THEN s1
      ELSE IF isPaste THEN IF ClipHeld(s1, N("text/plain")) = <<>> THEN s1 ELSE IF isText THEN IF WebIsMutable(s1, element) THEN EditInsert(s1, element, N("insertFromPaste"), put, put) ELSE s1
-                                 ELSE IF isHosted THEN WebStopWhere("a paste into an editing host") ELSE s1
-     ELSE IF ~isText THEN IF isChosen THEN WebStopWhere("a copy of a document's selection") ELSE s1
+                                 ELSE IF ScribeOf(s1, element) # Null THEN ScribeAsk(s1, element, N("insertFromPaste"), Absent, [dataTransfer |-> data.v]).s ELSE IF isHosted THEN WebStopWhere("a paste into an editing host") ELSE s1
+     ELSE IF ~isText THEN IF ~isChosen THEN s1 ELSE IF type = N("copy") THEN ClipSelection(s1, selection) ELSE IF isHosted THEN WebStopWhere("a cut from an editing host") ELSE s1
      ELSE IF chosen = <<>> \/ isSecret THEN s1 ELSE IF type = N("cut") /\ WebIsMutable(s1, element) THEN EditInsert(copied, element, N("deleteByCut"), Absent, <<>>) ELSE copied

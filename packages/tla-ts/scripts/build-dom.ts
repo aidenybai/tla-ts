@@ -146,17 +146,33 @@ interface SpecCoverage {
 
 const UNREACHABLE = new Map([
   ["ContactAddress", "the host has no contacts"],
+  ["DestroyableModel", "the host has no AI model"],
+  ["DigitalGoodsService", "the host has no digital goods provider"],
   ["FontData", "the host tells of no local fonts"],
   ["Gamepad", "the host has no gamepad"],
   ["GamepadButton", "the host has no gamepad"],
   ["GamepadHapticActuator", "the host has no gamepad"],
   ["HIDDevice", "the host has no HID device"],
+  ["LanguageDetector", "the host has no AI model"],
+  ["LanguageModel", "the host has no AI model"],
+  ["LanguageModelParams", "the host has no AI model"],
+  ["LaunchParams", "the host has no installed web app"],
   ["MIDIOutput", "the host has no MIDI port"],
   ["MIDIPort", "the host has no MIDI port"],
+  ["OTPCredential", "the host gets no text messages"],
   ["PresentationConnection", "the host has no second display"],
   ["PresentationConnectionList", "the host has no second display"],
   ["PresentationReceiver", "the host has no second display"],
+  ["Proofreader", "the host has no AI model"],
+  ["Rewriter", "the host has no AI model"],
   ["SerialPort", "the host has no serial port"],
+  ["SpeechRecognitionAlternative", "nobody speaks to the host"],
+  ["SpeechRecognitionEvent", "nobody speaks to the host"],
+  ["SpeechRecognitionResult", "nobody speaks to the host"],
+  ["SpeechRecognitionResultList", "nobody speaks to the host"],
+  ["Summarizer", "the host has no AI model"],
+  ["Translator", "the host has no AI model"],
+  ["Writer", "the host has no AI model"],
 ]);
 
 const calledBack = new Set(

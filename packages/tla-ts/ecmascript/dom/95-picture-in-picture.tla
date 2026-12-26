@@ -92,7 +92,7 @@ ShotCalls(s, video, last, args) ==
   LET shots == ShotsOf(s, video)
       first == shots.list[1]
       taken == SetSlots(s, video, [shots |-> [shots EXCEPT !.list = Tail(@)]])
-      r == WebLeaveScript(Call(WebEnterScript(taken), first.callback, Undefined, args))
+      r == WebLeaveScript(Call(WebEnterCallback(taken, first.callback, N("VideoFrameRequestCallback")), first.callback, Undefined, args))
   IN IF shots.list = <<>> THEN s ELSE IF first.handle > last THEN s
      ELSE ShotCalls(IF r.c.type = "throw" THEN WebReportFor(r.s, first.callback, r.c.value) ELSE r.s, video, last, args)
 ShotsRun(s) ==

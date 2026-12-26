@@ -144,7 +144,7 @@ NetMain(state, asked) ==
   IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ FetchHasBadPort(url)) \/ NetIsMixed(state, q, url) -> NetFail(s)
        [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ (NetIsSame(url, q.origin) \/ NetIsOwnBlob(s, url, q.origin))) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
        [] q.mode = N("same-origin") -> NetFail(s)
-       [] q.mode = N("no-cors") -> IF q.redirect # N("follow") THEN NetFail(s) ELSE NetScheme(s, [q EXCEPT !.taint = "opaque"])
+       [] q.mode = N("no-cors") -> IF q.redirect # N("follow") /\ ~WebFieldOr(q, "isAgents", FALSE) THEN NetFail(s) ELSE NetScheme(s, [q EXCEPT !.taint = "opaque"])
        [] ~NetIsHttp(url) -> NetFail(s)
        [] OTHER -> NetHttp(s, [q EXCEPT !.taint = "cors"], isUnsafe)
 
@@ -152,7 +152,9 @@ NetMain(state, asked) ==
 NetScheme(s, q) ==
   LET url == NetUrl(q)
       resource == WebResourceOf(url)
-      entry == BlobUrlEntry(s, url)
+      \* A parsed URL keeps the blob that it names (URL §4.4).
+      held == WebFieldOr(q, "blob", Absent)
+      entry == IF held = Absent THEN BlobUrlEntry(s, url) ELSE held
       blob == O(s, entry.object).slots
       size == Len(blob.bytes)
       range == NetRange(FetchGet(q.list, N("range")))
@@ -165,7 +167,7 @@ NetScheme(s, q) ==
             IF resource = Absent THEN NetFail(s) ELSE NetGive(s, q.taint, 200, N("OK"), <<<<N("Content-Type"), WebDataType(url)>>>>, resource.bytes, q.urls)
        [] url.scheme = N("blob") ->
             IF entry = Absent \/ q.method # N("GET") THEN NetFail(s)
-            ELSE IF ~WebIs(s, entry.object, "Blob") THEN NetFail(s)
+            ELSE IF ~WebIs(s, entry.object, "Blob") \/ (q.mode # N("navigate") /\ ~AccessBlob(s, entry)) THEN NetFail(s)
             ELSE IF ~FetchHas(q.list, N("range")) THEN NetGive(s, q.taint, 200, N("OK"), <<<<N("Content-Length"), IntUnits(size)>>, type>>, blob.bytes, q.urls)
             ELSE IF range = Absent THEN NetFail(s)
             ELSE IF from >= size THEN NetFail(s)
@@ -369,13 +371,14 @@ NetSend(s, q) ==
       logged == IF isLogin THEN SetWebState(s, [logins |-> Append(SelectSeq(WebState(s).logins, LAMBDA x : x.space # NetSpace(url)), [space |-> NetSpace(url), value |-> FetchGet(q.list, N("authorization"))])]) ELSE s
       asked == IF pushed = Absent THEN logged ELSE PushTaken(logged, q, pushed)
       kept == SetWebState(asked, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay, isHeld |-> isHeld])
-      cookied == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(acc, url, x[2], TRUE, NetSiteMode(s, q) # "none") ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
+      cookied == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") /\ NetSiteMode(s, q) # "barred" THEN WebPutCookie(acc, url, x[2], TRUE, NetSiteMode(s, q) # "none") ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
+      told == IF answer.response = Absent THEN cookied ELSE IdpNoted(cookied, q, url, answer.response.list)
       From(state, sentBack) == LET r == NetDecoded(NetCut(sentBack))
                                    given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r = [rest |-> r.rest] @@ @ @@ (IF "coded" \in DOMAIN r THEN [coded |-> r.coded] ELSE <<>>) @@ (IF "script" \in DOMAIN r THEN [script |-> r.script] ELSE <<>>) @@ (IF "cache" \in DOMAIN r THEN [cache |-> r.cache] ELSE <<>>) @@ (IF "interim" \in DOMAIN r THEN [interim |-> r.interim] ELSE <<>>)]
       isValidated == stored # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 304)
       freshened == NetFreshened(stored.response, answer.response.list)
       refreshed == IF reuse # "refresh" THEN s ELSE SetWebState(NetSend(s, [isRefresh |-> TRUE] @@ [q EXCEPT !.cache = N("no-cache")]).s, [netDelay |-> WebState(s).netDelay, isHeld |-> WebState(s).isHeld])
-      cached == NetStore(cookied, q, cache, IF isValidated THEN freshened ELSE answer.response)
+      cached == NetStore(told, q, cache, IF isValidated THEN freshened ELSE answer.response)
       isAsked == answer.response # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 401) /\ isIncluded /\ q.taint # "cors" /\ q.isPassword /\ Missing(N("authorization"))
   IN CASE q.keepalive /\ q.body # Absent /\ (IF q.body = Absent THEN FALSE ELSE Len(q.body) + q.inFlight > 65536) -> NetFail(s)
        [] isStored -> From(refreshed, [cache |-> "local"] @@ stored.response)
@@ -402,7 +405,7 @@ NetIsNear(one, other) ==
       url == [other EXCEPT !.scheme = Plain(other)]
   IN NetIsSame(one, url) \/ (NetIsHttp(one) /\ one.scheme = url.scheme /\ WebUrlPart(one.host) = WebUrlPart(url.host)) \/ WebSameSite(one, url)
 \* Whether a page is in one of another site (HTML §8.1.3.2, has cross-site ancestor), as a worker whose storage has a partition is.
-NetIsAway(s, id, origin) == LET parent == WebParentPage(s, id) IN IF WebPageAt(s, id).worker # Absent THEN WebPageAt(s, id).worker.partition # <<>> ELSE IF parent = id \/ parent = 0 THEN FALSE ELSE ~NetIsNear(origin, NavOriginAt(s, parent)) \/ NetIsAway(s, parent, origin)
+NetIsAway(s, id, origin) == LET parent == WebParentPage(s, id) IN IF WebPageAt(s, id).worker # Absent THEN WebPageAt(s, id).worker.partition # <<>> \/ WebFieldOr(WebPageAt(s, id).worker, "isFar", FALSE) ELSE IF parent = id \/ parent = 0 THEN FALSE ELSE ~NetIsNear(origin, NavOriginAt(s, parent)) \/ NetIsAway(s, parent, origin)
 \* The same-site mode of a request (Fetch §3.1.4 and RFC 6265bis §5.2, since the former keeps a Strict cookie from a page's own links).
 NetSiteMode(s, q) ==
   LET urls == NetPastUrls(q)
@@ -411,7 +414,7 @@ NetSiteMode(s, q) ==
       origin == IF isTop /\ WebFieldOr(q, "isReload", FALSE) THEN urls[1] ELSE q.origin
       isTainted == \E i \in 2..Len(urls) : ~NetIsNear(urls[i - 1], urls[i]) /\ ~NetIsNear(origin, urls[i - 1])
       isNear == NetIsNear(origin, urls[Len(urls)]) /\ ~isTainted /\ (isTop \/ ~NetIsAway(s, s.realmId, IF WebPage(s).container = Null THEN WebOriginUrl(s) ELSE urls[Len(urls)]))
-  IN CASE isNear -> "strict" [] isTop /\ q.method \in {N("GET"), N("HEAD")} -> "lax" [] isTop -> "top" [] OTHER -> "none"
+  IN CASE WebFieldOr(q, "isAgents", FALSE) -> "none" [] isNear -> "strict" [] isTop /\ q.method \in {N("GET"), N("HEAD")} -> "lax" [] isTop -> "top" [] WebState(s).isGuarded /\ ~AccessIsOpen(s, q) -> "barred" [] OTHER -> "none"
 \* Deviation from Fetch: the response to a navigation that a service worker passed on leaves out the URLs before it.
 NetPastUrls(q) == IF "past" \in DOMAIN q THEN q.past.urls \o q.urls ELSE q.urls
 NetMetadata(q) ==

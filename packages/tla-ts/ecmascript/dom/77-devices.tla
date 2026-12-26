@@ -20,6 +20,17 @@ DeviceTarget == [listeners |-> <<>>, handlers |-> <<>>]
 DeviceRunTask(s, task) ==
   CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
     [] task.step = "wake" -> WebInPage(s, task.page, LAMBDA t : [s |-> WakeGot(t, task)]).s
+    [] task.step = "credGet" -> CredGot(s, task)
+    [] task.step = "credCreate" -> CredCreated(s, task)
+    [] task.step = "credStore" -> CredStored(s, task)
+    [] task.step = "access" -> AccessGot(s, task)
+    [] task.step \in IdpSteps -> IdpRunTask(s, task)
+    [] task.step = "walletRefused" -> WalletRefused(s, task)
+    [] task.step = "walletGiven" -> WalletGiven(s, task)
+    [] task.step = "authnMake" -> AuthnMade(s, task)
+    [] task.step = "authnGet" -> AuthnGot(s, task)
+    [] task.step = "payFail" -> PayClose(s, task.request, task.value)
+    [] task.step = "payAbort" -> PayAborted(s, task)
     [] task.step = "keys" -> KeyboardGot(s, task)
     [] task.step = "turn" -> TurnGot(s, task)
     [] task.step = "turned" -> TurnTold(s, task)
@@ -31,6 +42,9 @@ DeviceRunTask(s, task) ==
     [] task.step = "pip" -> PipGot(s, task)
     [] task.step = "pipLeft" -> WebFireWith(s, task.element, "PictureInPictureEvent", N("leavepictureinpicture"), [bubbles |-> True, pictureInPictureWindow |-> task.window]).s
     [] task.step = "clip" -> ClipFire(s, task.client)
+    [] task.step = "speech" -> IF task.act \in {"start", "stop", "silence", "deny"} THEN SpeechRun(s, task) ELSE SpeechSay(s, task)
+    [] task.step = "speechError" -> SpeechRefused(s, task.target, task.code, task.text)
+    [] task.step = "speechFailed" -> SpeechFailed(s, task)
     [] task.step = "soundType" -> SoundApply(s, task.client)
     [] task.step \in {"soundOn", "soundOff"} -> SoundTold(s, task.client, IF task.step = "soundOn" THEN N("active") ELSE N("inactive"))
 

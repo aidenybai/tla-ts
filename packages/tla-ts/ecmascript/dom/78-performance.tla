@@ -13,7 +13,7 @@ WebOriginNumber(s) ==
   IF origin = Absent THEN WebStopWhere("a date without the page's time origin") ELSE NumAdd(NumMul(NumFromInt(origin[1]), NumFromInt(1000000)), NumFromInt(origin[2] + WebPage(s).born))
 Performance_get_timeOrigin(s, this) == Ok(s, Num(WebOriginNumber(s)))
 Window_get_performance(s, this) ==
-  WebSame(s, this, "performance", "Performance", [listeners |-> <<>>, handlers |-> <<>>, buffer |-> <<>>, second |-> <<>>, observers |-> <<>>, isQueued |-> FALSE, limit |-> 250, isFull |-> FALSE, dropped |-> 0, isNavigated |-> FALSE])
+  WebSame(s, this, "performance", "Performance", [listeners |-> <<>>, handlers |-> <<>>, buffer |-> <<>>, second |-> <<>>, observers |-> <<>>, isQueued |-> FALSE, limit |-> 250, isFull |-> FALSE, dropped |-> <<>>, isNavigated |-> FALSE])
 WindowOrWorkerGlobalScope_get_performance(s, this) == Window_get_performance(s, this)
 PerfHere(s) == LET made == PerfNavigated(Window_get_performance(s, Intrinsic(s, "GlobalObject"))) IN [s |-> made.s, v |-> Val(made)]
 \* The navigation and visibility entries, which a page has from its start.
@@ -28,17 +28,19 @@ PerfNavigated(r) ==
                          @@ (IF WebPage(r.s).arrived # Absent THEN WebPage(r.s).arrived ELSE [size |-> Len(WebUtf8Encode(WebPage(r.s).markup)), status |-> 200, content |-> N("text/html"), server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))]))
       seen == PerfEntry(entry.s, "VisibilityStateEntry", N("visible"), N("visibility-state"), PosZero, PosZero, <<>>)
       s1 == SetSlots(seen.s, v, [isNavigated |-> TRUE, buffer |-> <<entry.v, seen.v>> \o Slots(r.s, v).buffer])
-  IN IF Slots(r.s, v).isNavigated THEN r ELSE Ok(PerfPaint(WebFold(PerfResource, SetWebPage(s1, [resources |-> <<>>]), WebPage(s1).resources), v), v)
+  IN IF Slots(r.s, v).isNavigated THEN r ELSE Ok(SightsTimed(WebFold(PerfResource, NoteWebPage(s1, [resources |-> <<>>]), WebPage(s1).resources)), v)
 \* The timeline of a Window that a new document took over, whose entries of the last document's load go.
 PerfRenewed(s) ==
   LET v == WebSlotOr(s, Intrinsic(s, "GlobalObject"), "performance", Null)
       kept == SelectSeq(Slots(s, v).buffer, LAMBDA entry : PerfKind(s, entry) \notin {N("navigation"), N("visibility-state")})
-  IN IF v = Null THEN s ELSE SetSlots(s, v, [isNavigated |-> FALSE, buffer |-> kept])
+        renewed == NoteWebPage(s, [sights |-> SightStart])
+  IN IF v = Null THEN renewed ELSE SetSlots(renewed, v, [isNavigated |-> FALSE, buffer |-> kept])
 \* A time some tenths after the page's response came.
 PerfAfter(s, n) == NumAdd(PerfLoadTime(s, "respond"), PerfTenths(n))
 PerfTenths(n) == NumDivide(NumFromInt(n), NumFromInt(10))
 WebPageUrlUnits(s) == WebWriteUrlWithout(WebPageUrl(s))
-PerfEntry(s, iface, name, kind, start, duration, more) == WebAlloc(s, iface, [name |-> name, kind |-> kind, start |-> start, duration |-> duration, more |-> more])
+PerfVisit(s) == IF WebPage(s).worker = Absent THEN WebPage(s).trails.navigation ELSE 0
+PerfEntry(s, iface, name, kind, start, duration, more) == WebAlloc(s, iface, [name |-> name, kind |-> kind, start |-> start, duration |-> duration, navigation |-> PerfVisit(s), more |-> more])
 PerfNamed(s, v) == Slots(s, v).name
 PerfKind(s, v) == Slots(s, v).kind
 PerfMore(s, v) == Slots(s, v).more
@@ -50,7 +52,7 @@ VisibilityStateEntry_get_name(s, this) == PerformanceEntry_get_name(s, this)
 VisibilityStateEntry_get_entryType(s, this) == PerformanceEntry_get_entryType(s, this)
 VisibilityStateEntry_get_startTime(s, this) == PerformanceEntry_get_startTime(s, this)
 VisibilityStateEntry_get_duration(s, this) == PerformanceEntry_get_duration(s, this)
-PerformanceEntry_get_navigationId(s, this) == Ok(s, IntV(100))
+PerformanceEntry_get_navigationId(s, this) == Ok(s, IntV(Slots(s, this).navigation))
 
 \* The entries of a list with a name and a type, each Absent for any, by their start.
 PerfFilter(s, list, name, kind) ==
@@ -60,7 +62,7 @@ PerfFilter(s, list, name, kind) ==
             at == IF later = <<>> THEN Len(acc) + 1 ELSE later[1]
         IN SubSeq(acc, 1, at - 1) \o <<v>> \o SubSeq(acc, at, Len(acc))
   IN WebFold(Put, <<>>, kept)
-PerfTimeline(s, this, name, kind) == LET page == PerfNavigated(Ok(s, this)) IN CreateArrayFromList(page.s, SelectSeq(PerfFilter(page.s, Slots(page.s, this).buffer, name, kind), LAMBDA v : PerfKind(page.s, v) # N("longtask")))
+PerfTimeline(s, this, name, kind) == LET page == PerfNavigated(Ok(s, this)) IN CreateArrayFromList(page.s, SelectSeq(PerfFilter(page.s, Slots(page.s, this).buffer, name, kind), LAMBDA v : PerfKind(page.s, v) \notin PerfUntimed))
 Performance_getEntries(s, this, a) == PerfTimeline(s, this, Absent, Absent)
 Performance_getEntriesByType(s, this, a) == PerfTimeline(s, this, Absent, a[1])
 Performance_getEntriesByName(s, this, a) == PerfTimeline(s, this, a[1], a[2])
@@ -69,9 +71,14 @@ PerformanceObserverEntryList_getEntriesByType(s, this, a) == CreateArrayFromList
 PerformanceObserverEntryList_getEntriesByName(s, this, a) == CreateArrayFromList(s, PerfFilter(s, Slots(s, this).list, a[1], a[2]))
 
 \* Observers (Performance Timeline §4 and §5).
-PerfTypes == <<SV("longtask"), SV("mark"), SV("measure"), SV("navigation"), SV("paint"), SV("resource"), SV("visibility-state")>>
+\* The entries that wait for an observer, for the types that have a limit, and those types that the timeline itself leaves out.
+PerfRooms == (N("interaction-contentful-paint") :> 150) @@ (N("soft-navigation") :> 50) @@ (N("container") :> 150) @@ (N("long-animation-frame") :> 200) @@ (N("element") :> 150) @@ (N("event") :> 150) @@ (N("largest-contentful-paint") :> 150) @@ (N("layout-shift") :> 150) @@ (N("longtask") :> 200)
+PerfUntimed == DOMAIN PerfRooms \ {N("long-animation-frame"), N("soft-navigation")}
+PerfWorkerTypes == <<SV("mark"), SV("measure"), SV("resource")>>
+PerfTypesOf(s) == IF WebPage(s).worker = Absent THEN PerfTypes ELSE PerfWorkerTypes
+PerfTypes == <<SV("container"), SV("element"), SV("event"), SV("first-input"), SV("interaction-contentful-paint"), SV("largest-contentful-paint"), SV("layout-shift"), SV("long-animation-frame"), SV("longtask"), SV("mark"), SV("measure"), SV("navigation"), SV("paint"), SV("resource"), SV("soft-navigation"), SV("visibility-state")>>
 PerformanceObserver_new(s, this, a) == Ok(SetSlots(s, this, [callback |-> a[1], list |-> <<>>, mode |-> "undefined", wantsDropped |-> FALSE]), this)
-PerformanceObserver_get_supportedEntryTypes(s, this) == LET here == PerfHere(s) IN WebKeptArray(here.s, here.v, "supported", PerfTypes)
+PerformanceObserver_get_supportedEntryTypes(s, this) == LET here == PerfHere(s) IN WebKeptArray(here.s, here.v, "supported", PerfTypesOf(s))
 PerfWants(options, kind) == Str(kind) \in (IF "type" \in DOMAIN options THEN {options["type"]} ELSE Range(options["entryTypes"]))
 PerformanceObserver_observe(s, this, a) ==
   LET options == a[1]
@@ -79,7 +86,7 @@ PerformanceObserver_observe(s, this, a) ==
       hasOne == "type" \in DOMAIN options
       mode == Slots(s, this).mode
       s1 == SetSlots(s, this, [mode |-> IF hasMany THEN "multiple" ELSE "single", wantsDropped |-> TRUE])
-      kinds == IF hasMany THEN SelectSeq(options["entryTypes"], LAMBDA x : x \in Range(PerfTypes)) ELSE IF options["type"] \in Range(PerfTypes) THEN <<options["type"]>> ELSE <<>>
+      kinds == IF hasMany THEN SelectSeq(options["entryTypes"], LAMBDA x : x \in Range(PerfTypesOf(s))) ELSE IF options["type"] \in Range(PerfTypesOf(s)) THEN <<options["type"]>> ELSE <<>>
       here == PerfHere(s1)
       observers == Slots(here.s, here.v).observers
       known == SelectSeq([i \in DOMAIN observers |-> i], LAMBDA i : observers[i].observer = this)
@@ -104,21 +111,27 @@ PerfRun(s, task) ==
         LET slots == Slots(state, one.observer)
             list == WebAlloc(SetSlots(state, one.observer, [list |-> <<>>, wantsDropped |-> FALSE]), "PerformanceObserverEntryList", [list |-> slots.list])
             init == OrdinaryObjectCreate(list.s, Intrinsic(list.s, "ObjectPrototype"))
-            dropped == IF \E i \in DOMAIN one.options : PerfWants(one.options[i], N("resource")) THEN Slots(state, task.here).dropped ELSE 0
+            lost == Slots(state, task.here).dropped
+            wanted == SetToSeqFrom({kind \in DOMAIN lost : \E i \in DOMAIN one.options : PerfWants(one.options[i], kind)}, <<>>)
+            dropped == WebFold(LAMBDA acc, kind : acc + lost[kind], 0, wanted)
             s1 == IF slots.wantsDropped THEN CreateDataProperty(init.s, Val(init), SV("droppedEntriesCount"), IntV(dropped)).s ELSE init.s
-            r == WebLeaveScript(Call(WebEnterScript(s1), slots.callback, one.observer, <<list.v, one.observer, Val(init)>>))
+            r == WebLeaveScript(Call(WebEnterCallback(s1, slots.callback, N("PerformanceObserverCallback")), slots.callback, one.observer, <<list.v, one.observer, Val(init)>>))
         IN IF slots.list = <<>> THEN state ELSE IF r.c.type = "throw" THEN WebReportFor(r.s, slots.callback, r.c.value) ELSE r.s
       s0 == SetSlots(s, task.here, [isQueued |-> FALSE])
   IN WebFold(Step, s0, Slots(s0, task.here).observers)
 \* Queues an entry for the observers, and for the timeline's buffer.
 PerfTell(s, here, entry) ==
   LET kind == PerfKind(s, entry)
-      Step(state, one) == IF \E i \in DOMAIN one.options : PerfWants(one.options[i], kind) THEN SetSlots(state, one.observer, [list |-> Append(Slots(state, one.observer).list, entry)]) ELSE state
+      Step(state, one) == IF \E i \in DOMAIN one.options : PerfWants(one.options[i], kind) /\ DeedIsLong(s, entry, one.options[i]) THEN SetSlots(state, one.observer, [list |-> Append(Slots(state, one.observer).list, entry)]) ELSE state
       observers == Slots(s, here).observers
   IN IF observers = <<>> THEN s ELSE PerfNotify(WebFold(Step, s, observers), here)
 PerfQueue(s, here, entry) ==
-  LET s1 == PerfTell(s, here, entry) IN
-  IF PerfKind(s, entry) = N("resource") THEN PerfAddResource(s1, here, entry) ELSE SetSlots(s1, here, [buffer |-> Append(Slots(s1, here).buffer, entry)])
+  LET kind == PerfKind(s, entry)
+      s1 == PerfTell(s, here, entry)
+      isFull == kind \in DOMAIN PerfRooms /\ (IF kind \in DOMAIN PerfRooms THEN Len(SelectSeq(Slots(s1, here).buffer, LAMBDA v : PerfKind(s, v) = kind)) >= PerfRooms[kind] ELSE FALSE)
+  IN
+  IF kind = N("resource") THEN PerfTell(PerfAddResource(s, here, entry), here, entry) ELSE IF ~DeedIsLong(s, entry, <<>>) THEN s1 ELSE IF isFull THEN SetSlots(s1, here, [dropped |-> PerfLost(s1, here, kind, 1)]) ELSE SetSlots(s1, here, [buffer |-> Append(Slots(s1, here).buffer, entry)])
+PerfLost(s, here, kind, count) == LET lost == Slots(s, here).dropped IN (kind :> (count + (IF kind \in DOMAIN lost THEN lost[kind] ELSE 0))) @@ lost
 
 \* Marks and measures (User Timing §2).
 PerfTimingNames ==
@@ -134,7 +147,7 @@ PerformanceMark_new(s, this, a) ==
   IN CASE a[1].value \in PerfTimingNames -> WebThrow(s, "SyntaxError")
        [] hasStart /\ NumLess(start, PosZero) -> ThrowTypeError(s)
        [] IsAbrupt(copy) -> copy
-       [] OTHER -> Ok(SetSlots(copy.s, this, [name |-> a[1].value, kind |-> N("mark"), start |-> start, duration |-> PosZero, more |-> <<>>, detail |-> Val(copy)]), this)
+       [] OTHER -> Ok(SetSlots(copy.s, this, [name |-> a[1].value, kind |-> N("mark"), start |-> start, duration |-> PosZero, navigation |-> PerfVisit(s), more |-> <<>>, detail |-> Val(copy)]), this)
 PerformanceMark_get_detail(s, this) == Ok(s, Slots(s, this).detail)
 PerformanceMeasure_get_detail(s, this) == Ok(s, Slots(s, this).detail)
 Performance_mark(s, this, a) ==
@@ -172,7 +185,7 @@ Performance_measure(s0, this, a) ==
       endTime == IF isFromStart THEN NumAdd(Val(start).value, Val(end).value) ELSE Val(end).value
       copy == PerfCopy(s, options)
       entry == WebAlloc(copy.s, "PerformanceMeasure",
-                        [name |-> a[1].value, kind |-> N("measure"), start |-> startTime, duration |-> NumSubtract(endTime, startTime), more |-> <<>>, detail |-> Val(copy)])
+                        [name |-> a[1].value, kind |-> N("measure"), start |-> startTime, duration |-> NumSubtract(endTime, startTime), navigation |-> PerfVisit(s), more |-> <<>>, detail |-> Val(copy)])
   IN CASE isGiven /\ (a[3] # Absent \/ (~Gives("start") /\ ~Gives("end")) \/ (Gives("start") /\ Gives("end") /\ Gives("duration"))) -> ThrowTypeError(s)
        [] IsAbrupt(end) -> end
        [] IsAbrupt(start) -> start
@@ -180,7 +193,7 @@ Performance_measure(s0, this, a) ==
        [] OTHER -> Ok(PerfQueue(entry.s, this, entry.v), entry.v)
 
 \* The page's load (Navigation Timing). The page keeps the times of its steps as numbers, each once it happened.
-PerfStep(s, name) == SetWebPage(s, [steps |-> name :> WebNowNumber(s) @@ WebPage(s).steps])
+PerfStep(s, name) == NoteWebPage(s, [steps |-> name :> WebNowNumber(s) @@ WebPage(s).steps])
 PerfLoadTime(s, name) == LET steps == WebPage(s).steps IN IF name \in DOMAIN steps THEN steps[name] ELSE PosZero
 PerfLoaded(s) ==
   LET s1 == PerfStep(s, "loadEnd")
@@ -304,7 +317,7 @@ PerfResource(s, resource) ==
       interim == IF wait = Absent THEN PosZero ELSE NumAdd(fetch, NumAdd(NumFromInt(wait), PerfTenths(1)))
       entry == PerfEntry(s1, "PerformanceResourceTiming", resource.url, N("resource"), start, NumSubtract(end, start),
                          [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE), times |-> [redirect |-> IF isTurned THEN start ELSE PosZero, turned |-> IF isTurned THEN fetch ELSE PosZero, fetch |-> fetch, interim |-> interim, response |-> response, end |-> end]] @@ resource.timing)
-  IN IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE SetWebPage(s1, [resources |-> Append(WebPage(s1).resources, [end |-> now] @@ resource)])
+  IN IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE NoteWebPage(s1, [resources |-> Append(WebPage(s1).resources, [end |-> now] @@ resource)])
 PerfResources(s, here) == Len(SelectSeq(Slots(s, here).buffer, LAMBDA v : PerfKind(s, v) = N("resource")))
 PerfHasRoom(s, here) == PerfResources(s, here) < Slots(s, here).limit
 PerfAddResource(s, here, entry) ==
@@ -319,7 +332,7 @@ PerfFull(s, here) ==
       s1 == PerfMoveSecond(IF PerfHasRoom(s, here) THEN s ELSE WebFire(s, here, N("resourcetimingbufferfull")).s, here)
       after == Len(Slots(s1, here).second)
   IN CASE before = 0 -> SetSlots(s, here, [isFull |-> FALSE])
-       [] before <= after -> SetSlots(s1, here, [second |-> <<>>, isFull |-> FALSE, dropped |-> Slots(s1, here).dropped + after])
+       [] before <= after -> SetSlots(s1, here, [second |-> <<>>, isFull |-> FALSE, dropped |-> PerfLost(s1, here, N("resource"), after)])
        [] OTHER -> PerfFull(s1, here)
 Performance_clearResourceTimings(s, this, a) == PerfClear(PerfNavigated(Ok(s, this)).s, this, N("resource"), Absent)
 Performance_setResourceTimingBufferSize(s, this, a) == Ok(SetSlots(PerfNavigated(Ok(s, this)).s, this, [limit |-> IF NumLess(NumFromInt(1000000), a[1].value) THEN 1000000 ELSE NumToInt(a[1].value)]), Undefined)
@@ -410,41 +423,28 @@ PerformanceServerTiming_get_name(s, this) == Ok(s, Str(PerfNamed(s, this)))
 PerformanceServerTiming_get_duration(s, this) == Ok(s, Num(Slots(s, this).duration))
 PerformanceServerTiming_get_description(s, this) == Ok(s, Str(Slots(s, this).description))
 
-\* Paint Timing. The modelled host first paints a page at the first frame, a multiple of 16 milliseconds, at which its body
-\* has text or an image.
-PerfHasContent(s) ==
-  LET nodes == WebInclusiveDescendants(s, WebPage(s).document)
-      IsContent(node) == \/ WebIs(s, node, "Text") /\ WebStripSpaces(O(s, node).slots.data) # <<>> /\ ~WebIsHtml(s, O(s, node).slots.parent, {N("script"), N("style"), N("title"), N("template")})
-                         \/ WebIsHtml(s, node, {N("img"), N("canvas"), N("video"), N("input"), N("button")}) \/ WebIs(s, node, "SVGSVGElement")
-  IN \E i \in DOMAIN nodes : IsContent(nodes[i])
-PerfPaint(s, here) ==
-  LET state == WebState(s)
-      wait == (16 - ((state.time - WebPage(s).born) % 16)) % 16
-      others == SelectSeq(state.tasks, LAMBDA x : x.task.kind \notin {"paint", "idle"})
-      now == WebNowNumber(s)
-      Painted(from, name) == LET entry == PerfEntry(from, "PerformancePaintTiming", name, N("paint"), now, PosZero, <<>>) IN PerfQueue(entry.s, here, entry.v)
-  IN IF wait # 0 \/ state.time = WebPage(s).born THEN WebAddTimer(s, NumFromInt(IF wait = 0 THEN 16 ELSE wait), [kind |-> "paint", here |-> here]).s
-     ELSE IF PerfHasContent(s) THEN Painted(Painted(s, N("first-paint")), N("first-contentful-paint"))
-     ELSE IF others = <<>> THEN s ELSE WebAddTimer(s, NumFromInt(16), [kind |-> "paint", here |-> here]).s
-PaintTimingMixin_get_paintTime(s, this) == PerformanceEntry_get_startTime(s, this)
-PaintTimingMixin_get_presentationTime(s, this) == PerformanceEntry_get_startTime(s, this)
-PaintTimingMixin_get_renderTime(s, this) == PerformanceEntry_get_startTime(s, this)
-
 \* Long Tasks, those of 50 milliseconds or more, which only a script that waits for the clock makes.
 PerfWatch(s, start) == IF WebState(s).time - start < 50 THEN s ELSE PerfLong(s, start, WebState(s).time - start, 1)
 PerfLong(s, start, duration, id) ==
   LET page == WebPageAt(s, id)
       culprit == WebPageAt(s, s.realmId)
       isSelf == id = s.realmId
-      name == IF isSelf THEN N("self") ELSE IF WebIsPageWithin(s, s.realmId, id) THEN N("same-origin-descendant") ELSE IF WebIsPageWithin(s, id, s.realmId) THEN N("same-origin-ancestor") ELSE N("same-origin")
-      Of(local) == IF culprit.container = Null THEN <<>> ELSE WebAttrOr(s, culprit.container, local, <<>>)
+      IsNear(other) == NavSameOrigin(NavOriginAt(s, other), NavOriginAt(s, id))
+      isInside == WebIsPageWithin(s, s.realmId, id)
+      isAround == WebIsPageWithin(s, id, s.realmId)
+      name == CASE isSelf -> N("self") [] IsNear(s.realmId) -> (IF isInside THEN N("same-origin-descendant") ELSE IF isAround THEN N("same-origin-ancestor") ELSE N("same-origin"))
+                [] OTHER -> IF isInside THEN N("cross-origin-descendant") ELSE IF isAround THEN N("cross-origin-ancestor") ELSE N("cross-origin-unreachable")
+      \* A page of another origin doesn't learn about the element around the culprit.
+      isHidden == IF culprit.container = Null \/ name = N("cross-origin-unreachable") THEN TRUE ELSE ~IsNear(WebPageOfNode(s, culprit.container))
+      Of(local) == IF isHidden THEN <<>> ELSE WebAttrOr(s, culprit.container, local, <<>>)
       told == WebInPage(s, id, LAMBDA t :
                 LET here == PerfHere(t)
                     cause == PerfEntry(here.s, "TaskAttributionTiming", N("unknown"), N("taskattribution"), PosZero, PosZero,
-                                       [type |-> IF culprit.container = Null THEN N("window") ELSE O(s, culprit.container).slots.local, src |-> Of(N("src")), id |-> Of(N("id")), name |-> Of(N("name"))])
+                                       [type |-> IF isHidden THEN N("window") ELSE O(s, culprit.container).slots.local, src |-> Of(IF ~isHidden /\ WebIsHtml(s, culprit.container, {N("object")}) THEN N("data") ELSE N("src")), id |-> Of(N("id")),
+                                        name |-> IF ~isHidden /\ WebIsHtml(s, culprit.container, {N("embed")}) THEN <<>> ELSE Of(N("name"))])
                     entry == PerfEntry(cause.s, "PerformanceLongTaskTiming", name, N("longtask"), NumFromInt(start - page.born), NumFromInt(duration), [cause |-> cause.v])
                 IN [s |-> PerfQueue(entry.s, here.v, entry.v)]).s
-  IN IF id > Len(s.realms) THEN s ELSE PerfLong(IF page.isClosed \/ page.worker # Absent THEN s ELSE told, start, duration, id + 1)
+  IN IF id > Len(s.realms) THEN s ELSE PerfLong(IF page.isClosed \/ page.worker # Absent THEN s ELSE IF WebTopPage(s, id) # WebTopPage(s, s.realmId) THEN s ELSE told, start, duration, id + 1)
 WebIsPageWithin(s, id, ancestor) ==
   LET container == WebPageAt(s, id).container IN IF container = Null THEN FALSE ELSE LET parent == WebPageOfNode(s, container) IN parent = ancestor \/ (parent # 0 /\ WebIsPageWithin(s, parent, ancestor))
 PerformanceLongTaskTiming_get_attribution(s, this) == WebKeptArray(s, this, "attribution", <<PerfMore(s, this).cause>>)
@@ -460,14 +460,8 @@ TaskAttributionTiming_get_name(s, this) == PerformanceEntry_get_name(s, this)
 TaskAttributionTiming_get_entryType(s, this) == PerformanceEntry_get_entryType(s, this)
 TaskAttributionTiming_get_startTime(s, this) == PerformanceEntry_get_startTime(s, this)
 TaskAttributionTiming_get_duration(s, this) == PerformanceEntry_get_duration(s, this)
-Performance_get_interactionCount(s, this) == Ok(s, IntV(0))
-\* The modelled host has no user whose events the page could count.
 PerfEventTypes ==
   <<SV("auxclick"), SV("click"), SV("contextmenu"), SV("dblclick"), SV("mousedown"), SV("mouseenter"), SV("mouseleave"), SV("mouseout"), SV("mouseover"), SV("mouseup"), SV("pointerover"),
     SV("pointerenter"), SV("pointerdown"), SV("pointerup"), SV("pointercancel"), SV("pointerout"), SV("pointerleave"), SV("gotpointercapture"), SV("lostpointercapture"), SV("touchstart"),
     SV("touchend"), SV("touchcancel"), SV("keydown"), SV("keypress"), SV("keyup"), SV("beforeinput"), SV("input"), SV("compositionstart"), SV("compositionupdate"), SV("compositionend"),
     SV("dragstart"), SV("dragend"), SV("dragenter"), SV("dragleave"), SV("dragover"), SV("drop")>>
-Performance_get_eventCounts(s, this) ==
-  LET made == WebSame(s, this, "eventCounts", "EventCounts", <<>>)
-      Step(state, type) == WebLikeCall(state, Val(made), TRUE, "set", <<type, IntV(0)>>).s
-  IN IF WebSlotOr(s, this, "eventCounts", Null) # Null THEN made ELSE Ok(WebFold(Step, made.s, PerfEventTypes), Val(made))

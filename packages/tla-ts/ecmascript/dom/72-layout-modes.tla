@@ -54,7 +54,8 @@ ModeFrags(way, frags) ==
             margin == ModeAround(way, frag.margin)
             clip == IF frag.clip = <<>> THEN <<>> ELSE [i \in DOMAIN frag.clip |-> Clip(frag.clip[i])] \o <<>>
             moved == [frag EXCEPT !.x = rect[1], !.y = rect[2], !.w = rect[3], !.h = rect[4], !.clip = clip]
-        IN IF frag.k # "box" THEN moved
+            line == ModeRect(way, frag.x + frag.line[1], frag.y + frag.line[2], frag.line[3], frag.line[4])
+        IN IF "line" \in DOMAIN frag THEN [moved EXCEPT !.line = <<line[1] - rect[1], line[2] - rect[2], line[3], line[4]>>] ELSE IF frag.k # "box" THEN moved
            ELSE (IF "away" \in DOMAIN frag THEN [away |-> ModeAround(way, frag.away)] ELSE [k |-> "box"])
              @@ [moved EXCEPT !.margin = margin, !.border = ModeAround(way, @), !.padding = ModeAround(way, @), !.after = <<margin[2], margin[3]>>, !.area = ModeSize(way, @), !.range = ModeBounds(way, @), !.scroll = ModePoint(way, @)]
   IN IF way = ModeStraight THEN frags ELSE [i \in DOMAIN frags |-> One(frags[i])] \o <<>>

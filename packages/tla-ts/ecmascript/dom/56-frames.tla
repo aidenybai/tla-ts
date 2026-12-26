@@ -22,7 +22,7 @@ WebForsake(s, id) ==
       state == WebState(s)
       Others(nodes) == {node \in nodes : O(s, node).slots.doc # doc}
   IN SetWebState([s EXCEPT !.realms[id] = [cell |-> @.intrinsics["WebAgent"]] @@ @],
-       [past |-> [one \in DOMAIN state.past \ {doc} |-> state.past[one]] @@ <<>>, styled |-> state.styled \ {doc}, touched |-> Others(state.touched), uprooted |-> Others(state.uprooted)])
+       [frames |-> SelectSeq(state.frames, LAMBDA frame : frame.page # id), past |-> [one \in DOMAIN state.past \ {doc} |-> state.past[one]] @@ <<>>, styled |-> state.styled \ {doc}, touched |-> Others(state.touched), uprooted |-> Others(state.uprooted)])
 WebNewRealm(s) == WebNewRealmOf(s, WebRealmState)
 WebNewRealmOf(s, base) ==
   LET offset == s.objs.size
@@ -82,7 +82,7 @@ WebProcessFrame(s, element, isFirst) ==
       isBlank == url.scheme = N("about") /\ WebWritePath(url) = N("blank")
       blank == SetSlots(s, WebPageAt(s, id).document, [url |-> WebWriteUrl(url)])
       policy == WebLower(WebAttrOr(s, element, N("referrerpolicy"), <<>>))
-      how == [NavPlain EXCEPT !.isReplacing = ~WebPageAt(s, id).isLoaded, !.markup = srcdoc, !.policy = IF isInline /\ policy \in NetPolicies THEN policy ELSE <<>>]
+      how == [NavPlain EXCEPT !.isReplacing = ~WebPageAt(s, id).isLoaded, !.isInsertion = isFirst, !.markup = srcdoc, !.policy = IF isInline /\ policy \in NetPolicies THEN policy ELSE <<>>]
       IsAbove(page) == WebWriteUrlWithout(WebDocumentUrl(s, WebPageAt(s, page).document)) = WebWriteUrlWithout(url) /\ url.scheme # N("about")
       isRepeated == \E page \in 1..Len(s.realms) : (page = s.realmId \/ NavIsAbove(s, page, s.realmId)) /\ ~WebPageAt(s, page).isClosed /\ IsAbove(page)
       isLazy == isInline /\ WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") /\ NavCanScript(s)
@@ -131,9 +131,9 @@ WebCloseFrames(s, nodes) ==
   IN WebCloseFrames(IF id = 0 \/ parent = 0 THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \ {element}]), Tail(nodes))
 WebClosePage(s, id) ==
   LET doc == WebPageAt(s, id).document
-      s0 == WebFold(LAMBDA t, x : InsertionFail(t, x, "InvalidStateError"), s, WebSlotOr(s, doc, "insertions", <<>>))
-      s1 == WebLeaveWorkers(IdbLeave(LockClose(CaptureLeave(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id), id), id), id)
-  IN SetSlots(SetWebPageAt(WebForsake(s1, id), id, [isClosed |-> TRUE, container |-> Null, was |-> IF WebPageAt(s, id).container = Null THEN WebPageAt(s, id).was ELSE WebPageAt(s, id).container]), doc, [page |-> 0])
+      s0 == WebFold(LAMBDA t, x : InsertionFail(t, x, "InvalidStateError"), IF WebPageAt(s, id).deeds.list = <<>> THEN s ELSE DeedsHidden(s, id), WebSlotOr(s, doc, "insertions", <<>>))
+      s1 == WebLeaveWorkers(IdbLeave(LockClose(CaptureLeave(PayLeave(IdpLeave(WalletLeave(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id), id), id), id), id), id), id)
+  IN SetSlots(SetWebPageAt(WebForsake(BlobForsake(s1, id), id), id, [isClosed |-> TRUE, container |-> Null, was |-> IF WebPageAt(s, id).container = Null THEN WebPageAt(s, id).was ELSE WebPageAt(s, id).container]), doc, [page |-> 0])
 WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE IF NavIsNear(s, WebCallingPage(s), id) THEN WebPageAt(s, id).document ELSE Null)
 WebFrameWindow(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebWindowAt(s, id))
 HTMLIFrameElement_get_contentDocument(s, this) == WebFrameDocument(s, this)

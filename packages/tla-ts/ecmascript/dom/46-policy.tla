@@ -15,11 +15,12 @@ PolicyFrom(s, container, url) ==
 \* The features that a page may use whatever its origin is, and all that the model knows.
 PolicyOpen == {N("attribution-reporting"), N("ch-ua-high-entropy-values"), N("deferred-fetch-minimal"), N("gamepad"), N("picture-in-picture"), N("private-state-token-issuance"), N("private-state-token-redemption"), N("storage-access"), N("sync-xhr")}
 PolicyFeatures ==
-  <<N("accelerometer"), N("ambient-light-sensor"), N("attribution-reporting"), N("autoplay"), N("battery"), N("bluetooth"), N("camera"), N("captured-surface-control"), N("ch-ua-high-entropy-values"), N("clipboard-read"), N("clipboard-write"), N("compute-pressure"),
-    N("cross-origin-isolated"), N("deferred-fetch"), N("deferred-fetch-minimal"), N("display-capture"), N("encrypted-media"), N("focus-without-user-activation"), N("fullscreen"), N("gamepad"), N("geolocation"), N("gyroscope"), N("hid"),
-    N("identity-credentials-get"), N("idle-detection"), N("keyboard-map"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("otp-credentials"), N("payment"), N("picture-in-picture"),
-    N("private-state-token-issuance"), N("private-state-token-redemption"), N("publickey-credentials-create"), N("publickey-credentials-get"), N("screen-wake-lock"), N("serial"), N("speaker-selection"),
-    N("storage-access"), N("sync-xhr"), N("usb"), N("web-share"), N("window-management"), N("xr-spatial-tracking")>>
+  <<N("accelerometer"), N("ambient-light-sensor"), N("attribution-reporting"), N("autoplay"), N("battery"), N("bluetooth"), N("camera"), N("captured-surface-control"), N("ch-ua-high-entropy-values"), N("clipboard-read"),
+    N("clipboard-write"), N("compute-pressure"), N("cross-origin-isolated"), N("deferred-fetch"), N("deferred-fetch-minimal"), N("digital-credentials-create"), N("digital-credentials-get"), N("display-capture"),
+    N("encrypted-media"), N("focus-without-user-activation"), N("fullscreen"), N("gamepad"), N("geolocation"), N("gyroscope"), N("hid"), N("identity-credentials-get"), N("idle-detection"), N("keyboard-map"),
+    N("language-detector"), N("language-model"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("on-device-speech-recognition"), N("otp-credentials"), N("payment"), N("picture-in-picture"), N("private-state-token-issuance"),
+    N("private-state-token-redemption"), N("proofreader"), N("publickey-credentials-create"), N("publickey-credentials-get"), N("rewriter"), N("screen-wake-lock"), N("serial"), N("speaker-selection"), N("storage-access"),
+    N("summarizer"), N("sync-xhr"), N("tool-composition"), N("translator"), N("usb"), N("web-share"), N("window-management"), N("writer"), N("xr-spatial-tracking")>>
 \* The members of the header's dictionary (Structured Fields §4.2.2), or Absent for one that isn't well-formed.
 PolicyWordUnits == WebAsciiAlpha \cup 48..57 \cup {33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 47, 58, 63, 94, 95, 96, 124, 126}
 PolicyIsWord(word) == word # <<>> /\ (IF word = <<>> THEN FALSE ELSE word[1] \in WebAsciiAlpha \cup 48..57 \cup {42, 45, 63}) /\ Range(word) \subseteq PolicyWordUnits

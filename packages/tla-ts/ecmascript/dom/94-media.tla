@@ -196,8 +196,8 @@ MediaGet(s, element, input) ==
       task == [kind |-> "media", element |-> element, step |-> "got", run |-> m.run]
       entry == IF got.r = Absent \/ ~NetIsHttp(input) THEN Absent
                ELSE [url |-> WebWriteUrlWithout(input), initiator |-> WebLink(s, element, "local"), start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
-  IN IF isUrl THEN WebAddTimer(got.s, NumFromInt(got.ready - now), [file |-> IF file = Absent THEN Absent ELSE [isShared |-> got.isShared, begin |-> MediaBegin(input)] @@ file, entry |-> entry] @@ task).s
-     ELSE IF isBlob THEN LET own == ReelRead(slots.bytes) IN WebAddTimer(s, NumFromInt(0), [file |-> IF own = Absent THEN Absent ELSE [isShared |-> TRUE, begin |-> PosZero] @@ own, entry |-> Absent] @@ task).s
+  IN IF isUrl THEN WebAddTimer(got.s, NumFromInt(got.ready - now), [file |-> IF file = Absent THEN Absent ELSE [isShared |-> got.isShared, begin |-> MediaBegin(input), size |-> Len(got.bytes)] @@ file, entry |-> entry] @@ task).s
+     ELSE IF isBlob THEN LET own == ReelRead(slots.bytes) IN WebAddTimer(s, NumFromInt(0), [file |-> IF own = Absent THEN Absent ELSE [isShared |-> TRUE, begin |-> PosZero, size |-> Len(slots.bytes)] @@ own, entry |-> Absent] @@ task).s
      ELSE IF m.isStream THEN MediaTask(s, element, [step |-> "stream"]) ELSE WebStopWhere("a media element that plays a MediaSource")
 \* The octets of a file from some octet on, whose server may give them in parts, as [s, bytes, r, ready, isShared], with Absent for ones that didn't come.
 MediaAsk(s, element, url, from, start) ==
@@ -313,7 +313,7 @@ MediaRunTask(s, task) ==
        [] task.step = "playing" -> MediaResolve(Fired(N("playing")), task.promises)
        [] task.step = "resolve" -> MediaResolve(s, task.promises)
        [] task.step = "paused" -> MediaReject(WebFire(Fired(N("timeupdate")), element, N("pause")).s, task.promises, "AbortError")
-       [] task.step = "poster" -> SetWebPage(SetSlots(s, element, [poster |-> task.poster]), [delays |-> WebPage(s).delays \ {[poster |-> element]}])
+       [] task.step = "poster" -> SetWebPage(SetSlots(s, element, [poster |-> IF task.poster = Absent THEN Absent ELSE [at |-> ImageCame(s, element)] @@ task.poster]), [delays |-> WebPage(s).delays \ {[poster |-> element]}])
        [] OTHER -> TrackRunTask(s, task)
 MediaRunJob(s, job) ==
   MediaIn(s, job.element, LAMBDA t :
@@ -367,7 +367,8 @@ MediaPosterGet(s, element) ==
       now == WebState(s).time
       asked == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
       got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("video"), now, FALSE)
-      poster == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, got.r.bytes, got.r.list)
+      data == IF got.r = Absent THEN Absent ELSE ImageData(got.s, ImageParted(got.r))
+      poster == IF data = Absent THEN Absent ELSE [url |-> WebWriteUrl(url.url)] @@ data
       s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {[poster |-> element]}])
   IN IF src = <<>> \/ ~url.ok THEN SetSlots(s, element, [poster |-> Absent])
      ELSE WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "media", element |-> element, step |-> "poster", poster |-> poster]).s
@@ -381,7 +382,7 @@ MediaNatural(s, element) ==
 
 HTMLMediaElement_get_error(s, this) == Ok(s, MediaOf(s, this).error)
 HTMLMediaElement_get_srcObject(s, this) == Ok(s, MediaOf(s, this).provider)
-HTMLMediaElement_set_srcObject(s, this, v) == Ok(MediaIn(CapturePlayer(s, this, v), this, LAMBDA t : MediaLoad(t, this)), Undefined)
+HTMLMediaElement_set_srcObject(s, this, v) == Ok(MediaIn(CapturePlayer(TrailMarked(s, this), this, v), this, LAMBDA t : MediaLoad(t, this)), Undefined)
 HTMLMediaElement_get_currentSrc(s, this) == Ok(s, Str(MediaOf(s, this).source))
 HTMLMediaElement_get_networkState(s, this) == Ok(s, IntV(MediaOf(s, this).network))
 HTMLMediaElement_get_readyState(s, this) == Ok(s, IntV(MediaOf(s, this).ready))

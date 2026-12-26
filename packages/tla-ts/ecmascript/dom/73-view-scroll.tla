@@ -36,7 +36,7 @@ ViewRunTask(s, task) ==
   LET targets == WebSlotOr(s, task.doc, "scrolled", <<>>)
       Tell(acc, target, type) == WebFireWith(acc, target, "Event", type, [bubbles |-> Bool(WebIs(acc, target, "Document"))]).s
       begun == SetSlots(s, task.doc, [scrolled |-> <<>>])
-      moved == WebFold(LAMBDA acc, one : Tell(acc, one[1], N("scroll")), begun, targets)
+      moved == WebFold(LAMBDA acc, one : Tell(acc, one[1], N("scroll")), IF targets = <<>> THEN begun ELSE SightsOver(begun), targets)
   IN IF task.glide # Absent THEN ViewGlide(s, task.doc, task.glide) ELSE WebFold(LAMBDA acc, one : IF one[2] THEN Tell(acc, one[1], N("scrollend")) ELSE acc, moved, targets)
 ViewGlide(s, doc, target) ==
   LET glide == WebSlotOr(s, target, "glide", Absent)

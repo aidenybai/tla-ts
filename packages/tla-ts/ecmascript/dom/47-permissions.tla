@@ -4,20 +4,20 @@ PermissionNames ==
   {N("accelerometer"), N("ambient-light-sensor"), N("background-fetch"), N("background-sync"), N("bluetooth"), N("bluetooth-le-scan"), N("camera"), N("captured-surface-control"), N("clipboard-read"), N("clipboard-write"), N("display-capture"),
    N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
    N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("usb"), N("window-management"), N("xr-spatial-tracking")}
-PermissionKey(s, id) == WebWriteOrigin(NavOriginAt(s, WebTopPage(s, id)))
+PermissionKey(s, id, name) == IF name = N("storage-access") THEN AccessKey(s, id) ELSE WebWriteOrigin(NavOriginAt(s, WebTopPage(s, id)))
 \* The state of a page's permission for a feature (§4.1), as units.
 \* The host gives every page its motion sensors and background sync, as Chrome does. A page that may
 \* show notifications gets push messages too, unless the user says otherwise.
 PermissionAt(s, id, name) ==
-  LET kept == SelectSeq(WebState(s).grants, LAMBDA grant : grant[1] = PermissionKey(s, id) /\ grant[2] = name)
+  LET kept == SelectSeq(WebState(s).grants, LAMBDA grant : grant[1] = PermissionKey(s, id, name) /\ grant[2] = name)
       isShared == name = N("push") /\ kept = <<>>
       isBarred == ~WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebIsSecure(t)]).v \/ (IF name \in Range(PolicyFeatures) THEN ~PolicyAllows(s, id, name) ELSE FALSE)
   IN IF isBarred THEN N("denied") ELSE IF isShared THEN PermissionAt(s, id, N("notifications")) ELSE IF kept = <<>> THEN IF name \in {N("accelerometer"), N("gyroscope"), N("magnetometer"), N("background-sync")} THEN N("granted") ELSE N("prompt") ELSE kept[1][3]
-PermissionState(s, name) == Str(PermissionAt(s, s.realmId, name))
+PermissionState(s, name) == LET state == PermissionAt(s, s.realmId, name) IN Str(IF name = N("storage-access") /\ state = N("denied") THEN N("prompt") ELSE state)
 \* Whether the user lets a page use a feature that it asks for.
 PermissionIsGiven(s, id, name) == PermissionAt(s, id, name) = N("granted")
 PermissionSet(s, id, name, state) ==
-  LET key == PermissionKey(s, id)
+  LET key == PermissionKey(s, id, name)
       others == SelectSeq(WebState(s).grants, LAMBDA grant : grant[1] # key \/ grant[2] # name)
       s1 == SetWebState(s, [grants |-> IF state = N("prompt") THEN others ELSE Append(others, <<key, name, state>>)])
       Tell(t, status) ==

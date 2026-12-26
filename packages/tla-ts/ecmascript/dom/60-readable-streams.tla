@@ -3,10 +3,10 @@
 \* algorithm does later is a step: a built-in function whose name and data say what it runs.
 StreamNewPromise(s) ==
   Alloc(s, MakeObject(Intrinsic(s, "PromisePrototype"), "promise",
-                      [state |-> "pending", result |-> Undefined, fulfillReactions |-> <<>>, rejectReactions |-> <<>>, isHandled |-> FALSE]))
+                      [state |-> "pending", result |-> Undefined, fulfillReactions |-> <<>>, rejectReactions |-> <<>>, isHandled |-> FALSE] @@ LoafMaker(s)))
 StreamIsPending(s, promise) == Slots(s, promise).state = "pending"
-StreamResolve(s, promise, v) == IF StreamIsPending(s, promise) THEN ResolvePromiseWith(s, promise, v).s ELSE s
-StreamReject(s, promise, e) == IF StreamIsPending(s, promise) THEN RejectPromise(s, promise, e) ELSE s
+StreamResolve(s, promise, v) == IF StreamIsPending(s, promise) THEN ResolvePromiseWith(LoafPromise(s, promise, TRUE), promise, v).s ELSE s
+StreamReject(s, promise, e) == IF StreamIsPending(s, promise) THEN RejectPromise(LoafPromise(s, promise, FALSE), promise, e) ELSE s
 StreamResolved(s, v) == LET p == StreamNewPromise(s) IN [s |-> StreamResolve(p.s, p.v, v), v |-> p.v]
 StreamRejected(s, e) == LET p == StreamNewPromise(s) IN [s |-> StreamReject(p.s, p.v, e), v |-> p.v]
 StreamHandled(s, promise) == SetSlots(s, promise, [isHandled |-> TRUE])
@@ -31,13 +31,13 @@ StreamMicrotask(s, name, data, argument) ==
   IN EnqueueJob(f.s, [kind |-> "reaction", reaction |-> [capability |-> Empty, type |-> "fulfill", handler |-> f.v], argument |-> argument])
 StreamCell(s, slots) == AllocCell(s, slots)
 StreamNone == [kind |-> "none"]
-StreamCallback(options, name, this, after) == IF name \in DOMAIN options THEN [kind |-> "callback", f |-> options[name], this |-> this, after |-> after] ELSE StreamNone
-StreamCall(s, f, this, args) == WebLeaveScript(Call(WebEnterScript(s), f, this, args))
+StreamCallback(options, name, type, this, after) == IF name \in DOMAIN options THEN [kind |-> "callback", f |-> options[name], type |-> type, this |-> this, after |-> after] ELSE StreamNone
+StreamCall(s, f, type, this, args) == WebLeaveScript(Call(WebEnterCallback(s, f, type), f, this, args))
 \* Runs an algorithm, whose value is a promise.
 StreamRun(s, algorithm, args) ==
   CASE algorithm.kind = "none" -> StreamResolved(s, Undefined)
     [] algorithm.kind = "callback" ->
-         LET r == StreamCall(s, algorithm.f, algorithm.this, args \o algorithm.after) IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE StreamResolved(r.s, Val(r))
+         LET r == StreamCall(s, algorithm.f, algorithm.type, algorithm.this, args \o algorithm.after) IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE StreamResolved(r.s, Val(r))
     [] algorithm.kind = "tee" -> IF algorithm.op = "pull" THEN TeePull(s, algorithm.cell, algorithm.branch) ELSE TeeCancel(s, algorithm.cell, algorithm.branch, args[1])
     [] algorithm.kind = "transform" -> TransformRun(s, algorithm.stream, algorithm.op, args)
     [] algorithm.kind = "iterate" -> StreamIterate(s, algorithm, args)
@@ -53,12 +53,12 @@ StreamRun(s, algorithm, args) ==
     [] OTHER -> StreamCodecRun(s, algorithm, args)
 \* Runs a start algorithm, whose value is any value.
 StreamStart(s, algorithm) ==
-  CASE algorithm.kind = "callback" -> StreamCall(s, algorithm.f, algorithm.this, algorithm.after)
+  CASE algorithm.kind = "callback" -> StreamCall(s, algorithm.f, algorithm.type, algorithm.this, algorithm.after)
     [] algorithm.kind = "value" -> Ok(s, algorithm.v)
     [] OTHER -> Ok(s, Undefined)
 StreamSize(s, size, chunk) ==
   IF size = Absent THEN Ok(s, IntV(1)) ELSE
-  LET r == StreamCall(s, size, Undefined, <<chunk>>) IN IF IsAbrupt(r) THEN r ELSE ToNumber(r.s, Val(r))
+  LET r == StreamCall(s, size, N("QueuingStrategySize"), Undefined, <<chunk>>) IN IF IsAbrupt(r) THEN r ELSE ToNumber(r.s, Val(r))
 StreamHighWater(s, strategy, default) ==
   LET mark == strategy["highWaterMark"] IN
   IF "highWaterMark" \notin DOMAIN strategy THEN Ok(s, NumFromInt(default))
@@ -264,12 +264,12 @@ ReadableStream_new(s, this, a) ==
       mark == StreamHighWater(s1, a[2], IF isBytes THEN 0 ELSE 1)
       c == WebAlloc(mark.s, IF isBytes THEN "ReadableByteStreamController" ELSE "ReadableStreamDefaultController", IF isBytes THEN ByteStart ELSE <<>>)
       auto == IF "autoAllocateChunkSize" \in DOMAIN options THEN NumToSmallInt(options["autoAllocateChunkSize"].value) ELSE 0
-      slots == [pull |-> StreamCallback(options, "pull", source, <<c.v>>), cancel |-> StreamCallback(options, "cancel", source, <<>>), mark |-> Val(mark)]
+      slots == [pull |-> StreamCallback(options, "pull", N("UnderlyingSourcePullCallback"), source, <<c.v>>), cancel |-> StreamCallback(options, "cancel", N("UnderlyingSourceCancelCallback"), source, <<>>), mark |-> Val(mark)]
   IN IF IsAbrupt(dict) THEN dict
      ELSE IF isBytes /\ "size" \in DOMAIN a[2] THEN ThrowError(s1, "RangeError")
      ELSE IF IsAbrupt(mark) THEN mark
      ELSE IF "autoAllocateChunkSize" \in DOMAIN options /\ auto = 0 THEN ThrowTypeError(mark.s)
-     ELSE ControllerSetUp(c.s, this, c.v, StreamCallback(options, "start", source, <<c.v>>),
+     ELSE ControllerSetUp(c.s, this, c.v, StreamCallback(options, "start", N("UnderlyingSourceStartCallback"), source, <<c.v>>),
                           slots @@ (IF isBytes THEN [autoSize |-> auto] ELSE [size |-> StreamSizeOf(a[2])]))
 ReadableStream_get_locked(s, this) == Ok(s, Bool(ReadableIsLocked(s, this)))
 StreamAsResult(p) == Ok(p.s, p.v)
@@ -494,6 +494,9 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
        [] m = "captureWheel" -> Finished(CaptureWheel(s, data, v))
        [] m = "capturePressed" -> Finished(CapturePressed(s, data, v))
        [] m = "captureMissed" -> Finished(CaptureMissed(s, data, v))
+       [] m = "credDone" -> Finished(CredDone(s, data))
+       [] m = "payUpdated" -> Finished(PayUpdated(s, data, v))
+       [] m = "payFailed" -> Finished(PayFailed(s, data))
        [] m = "fontReady" -> Finished(FontNext(s, data))
        [] m = "fontFailed" -> Finished(FontPromised(s, O(s, data).slots.capability.reject, v))
        [] m = "observed" -> ObservedTrap(s, this, data, args)

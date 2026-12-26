@@ -170,10 +170,10 @@ WritableStream_new(s, this, a) ==
       options == Val(dict)
       mark == StreamHighWater(SetSlots(dict.s, this, WritableStart), a[2], 1)
       c == WebAlloc(mark.s, "WritableStreamDefaultController", <<>>)
-      Algorithm(name, after) == StreamCallback(options, name, sink, after)
+      Algorithm(name, type, after) == StreamCallback(options, name, type, sink, after)
   IN IF IsAbrupt(dict) THEN dict ELSE IF "type" \in DOMAIN options THEN ThrowError(dict.s, "RangeError") ELSE IF IsAbrupt(mark) THEN mark
-     ELSE WritableSetUp(c.s, this, c.v, Algorithm("start", <<c.v>>),
-                        [write |-> Algorithm("write", <<c.v>>), close |-> Algorithm("close", <<>>), abort |-> Algorithm("abort", <<>>), mark |-> Val(mark), size |-> StreamSizeOf(a[2])])
+     ELSE WritableSetUp(c.s, this, c.v, Algorithm("start", N("UnderlyingSinkStartCallback"), <<c.v>>),
+                        [write |-> Algorithm("write", N("UnderlyingSinkWriteCallback"), <<c.v>>), close |-> Algorithm("close", N("UnderlyingSinkCloseCallback"), <<>>), abort |-> Algorithm("abort", N("UnderlyingSinkAbortCallback"), <<>>), mark |-> Val(mark), size |-> StreamSizeOf(a[2])])
 WritableStream_get_locked(s, this) == Ok(s, Bool(WritableIsLocked(s, this)))
 StreamGiven(v) == IF v = Absent THEN Undefined ELSE v
 WritableStream_abort(s, this, a) == StreamAsResult(IF WritableIsLocked(s, this) THEN StreamRejectType(s) ELSE WritableAbort(s, this, StreamGiven(a[1])))
@@ -259,10 +259,10 @@ TransformStream_new(s, this, a) ==
       writableMark == StreamHighWater(readableMark.s, a[2], 1)
       start == StreamNewPromise(writableMark.s)
       made == TransformSetUp(start.s, this, start.v, <<>>, Val(writableMark), StreamSizeOf(a[2]), Val(readableMark), StreamSizeOf(a[3]))
-      Algorithm(name, after) == StreamCallback(options, name, transformer, after)
-      s1 == SetSlots(made.s, made.v, [flush |-> Algorithm("flush", <<made.v>>), cancel |-> Algorithm("cancel", <<>>),
-                                      transform |-> IF "transform" \in DOMAIN options THEN Algorithm("transform", <<made.v>>) ELSE [kind |-> "enqueue", controller |-> made.v]])
-      started == StreamStart(s1, Algorithm("start", <<made.v>>))
+      Algorithm(name, type, after) == StreamCallback(options, name, type, transformer, after)
+      s1 == SetSlots(made.s, made.v, [flush |-> Algorithm("flush", N("TransformerFlushCallback"), <<made.v>>), cancel |-> Algorithm("cancel", N("TransformerCancelCallback"), <<>>),
+                                      transform |-> IF "transform" \in DOMAIN options THEN Algorithm("transform", N("TransformerTransformCallback"), <<made.v>>) ELSE [kind |-> "enqueue", controller |-> made.v]])
+      started == StreamStart(s1, Algorithm("start", N("TransformerStartCallback"), <<made.v>>))
   IN IF IsAbrupt(dict) THEN dict ELSE IF "readableType" \in DOMAIN options \/ "writableType" \in DOMAIN options THEN ThrowError(dict.s, "RangeError")
      ELSE IF IsAbrupt(readableMark) THEN readableMark ELSE IF IsAbrupt(writableMark) THEN writableMark ELSE IF IsAbrupt(started) THEN started
      ELSE Ok(StreamResolve(started.s, start.v, Val(started)), this)

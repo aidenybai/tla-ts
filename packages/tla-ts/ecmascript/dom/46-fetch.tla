@@ -299,7 +299,8 @@ Request_new(s, this, a) ==
       isStream == IF hasBody THEN Val(extracted).body.source = Absent ELSE IF old = Null THEN FALSE ELSE old.source = Absent
       slots == [url |-> from.url, method |-> method, referrer |-> Val(referrer), referrerPolicy |-> Given("referrerPolicy", IF isInit THEN EmptyStr ELSE from.referrerPolicy), mode |-> mode,
                 credentials |-> Given("credentials", from.credentials), cache |-> cache, redirect |-> Given("redirect", from.redirect), integrity |-> Given("integrity", from.integrity),
-                keepalive |-> keepalive, destination |-> EmptyStr, signal |-> Val(signal), headers |-> headers.v, past |-> IF isText \/ isInit THEN Absent ELSE WebFieldOr(from, "past", Absent)]
+                keepalive |-> keepalive, destination |-> EmptyStr, signal |-> Val(signal), headers |-> headers.v, past |-> IF isText \/ isInit THEN Absent ELSE WebFieldOr(from, "past", Absent),
+                blob |-> IF isText THEN BlobUrlEntry(s, parsed.url) ELSE WebFieldOr(from, "blob", Absent)]
       Finish(state, body) == Ok(SetSlots(state, this, slots @@ [body |-> body]), this)
   IN CASE (IF isText THEN ~parsed.ok ELSE FALSE) -> ThrowTypeError(s)
        [] isText /\ WebHasCredentials(from.url) -> ThrowTypeError(s)
@@ -405,7 +406,7 @@ FetchPlan(s, request, bytes) ==
       plan == FetchPlanOf(s, slots, bytes)
   IN IF past = Absent THEN plan ELSE [plan EXCEPT !.origin = past.origin, !.isTainted = past.isTainted] @@ [past |-> past]
 FetchPlanOf(s, slots, bytes) ==
-  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
+  [urls |-> <<slots.url>>, blob |-> WebFieldOr(slots, "blob", Absent), method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
    redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
    keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, mayHold |-> TRUE]

@@ -23,7 +23,7 @@ CookieGet(s, this, given, isAll) ==
       own == CookieUrl(s, id)
       parsed == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebParseUrl(Read("url"), WebBaseUrl(t, WebPage(t).document))]).v
       isBad == IF Read("url") = Absent THEN FALSE ELSE IF ~parsed.ok THEN TRUE ELSE WebWriteUrlWithout(parsed.url) # WebWriteUrlWithout(own)
-      items == CookieFind(s, own, name)
+      items == IF WebInPage(s, id, LAMBDA t : [s |-> t, v |-> AccessIsShut(t)]).v THEN <<>> ELSE CookieFind(s, own, name)
       made == CookieObjects(s, IF isAll \/ Len(items) < 2 THEN items ELSE <<items[1]>>)
       array == CreateArrayFromList(made.s, made.v)
   IN CASE CookieIsOpaque(s, this) -> CookieRefuse(s, "SecurityError")

@@ -98,4 +98,9 @@ DrawnFetch(s, doc, sheets, ask) ==
       got == ScriptTimed(ScriptGet(next.s, url.url, CssRequested(options, ask.mods), now), url.url, IF ask.isBody THEN N("body") ELSE IF isClean THEN N("css") ELSE Absent, now, FALSE)
       delay == [element |-> doc, image |-> next.v]
   IN IF key \in WebPage(s).drawn \/ ~url.ok \/ isHere THEN s
-     ELSE WebAddTimer(SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]), NumFromInt(got.ready - now), [kind |-> "drawn", delay |-> delay]).s
+     ELSE WebAddTimer(SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]), NumFromInt(got.ready - now), [kind |-> "drawn", delay |-> delay, url |-> WebWriteUrl(url.url), r |-> got.r]).s
+\* Keeps an image that came, for the paints that are timed.
+DrawnGot(s, task) ==
+  LET came == SetWebPage(s, [delays |-> WebPage(s).delays \ {task.delay}])
+      kept == SetWebPage(came, [pictures |-> (task.url :> [at |-> WebNowNumber(s), r |-> task.r]) @@ WebPage(came).pictures])
+  IN IF task.r = Absent THEN came ELSE IF WebState(s).isTiming THEN SetWebState(kept, [layouts |-> <<>>]) ELSE kept

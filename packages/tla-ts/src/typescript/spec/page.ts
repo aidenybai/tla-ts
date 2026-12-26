@@ -165,6 +165,12 @@ export const getInlineEntries = (page: Page, entries: readonly AgentEntry[]) => 
   );
 };
 
+const isTiming = (source: PageResource["source"]) =>
+  typeof source === "string" && /PerformanceObserver|getEntries/.test(source);
+
+export const isPageTimed = (page: Page) =>
+  [page, ...page.resources].some((resource) => isTiming(resource.source));
+
 export const getPageDefinitions = (
   page: Page,
   entries: readonly AgentEntry[],
@@ -207,6 +213,11 @@ export const getPageDefinitions = (
       name: "PageRunScript",
       arity: 2,
       text: `PageRunScript(s, code) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}Assert(FALSE, "tla-ts can't run a script the page doesn't have")`,
+    },
+    {
+      name: "PageIsTimed",
+      arity: 0,
+      text: `PageIsTimed == ${isPageTimed(page) ? "TRUE" : "FALSE"}`,
     },
     {
       name: "PageIsBroken",

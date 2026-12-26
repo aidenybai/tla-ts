@@ -1,7 +1,7 @@
 \* Images (HTML §4.8.4). An img element's slot image is [current, pending, run, source, waiting, resume]: its image requests, the number of
 \* its last update, its last selected source, the promises of decode, and the request whose loading waits for a lazy image, or Absent. A
 \* request is [id, url, state, density, data], whose data is a decoded image's [width, height, ratio, isShared], each side Absent for none.
-ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent]
+ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent, at |-> Absent]
 ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent])
 ImageIs(s, node) == WebIsHtml(s, node, {N("img")}) \/ ImageIsSvg(s, node)
 ImageIsSvg(s, node) == WebIs(s, node, "SVGImageElement")
@@ -41,7 +41,7 @@ ImageStart(s, element, isQuiet) ==
       text == WebWriteUrl(url.url)
       known == IF isPlain THEN IF url.ok THEN ImageKnown(s, element, text) ELSE Absent ELSE Absent
       s1 == ImagePut(run.s, element, [run |-> run.v, resume |-> Absent] @@ (IF isPlain THEN [source |-> src] ELSE <<>>))
-      shown == ImagePut(s1, element, [current |-> [ImageRequest EXCEPT !.id = run.v, !.url = image.current.url, !.state = "complete", !.data = known], pending |-> Absent])
+      shown == ImagePut(s1, element, [current |-> [ImageRequest EXCEPT !.id = run.v, !.url = image.current.url, !.state = "complete", !.data = known, !.at = ImageCame(s, element)], pending |-> Absent])
   IN IF known = Absent THEN EnqueueJob(s1, [kind |-> "image", element |-> element, run |-> run.v, previous |-> image.current.url, isQuiet |-> isQuiet])
      ELSE ImageTask(shown, element, [step |-> "known", id |-> run.v, url |-> text, isWanted |-> ~isQuiet \/ image.current.url # text])
 ImageRun(s, job) ==
@@ -105,14 +105,18 @@ ImageFetch(s, element, url, job, isDelaying) ==
       now == WebState(s).time
       got == ScriptGet(s, url, asked, now)
       shown == ImageParted(got.r)
-      decoded == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, shown.bytes, shown.list)
-      data == IF decoded = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque", bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
+      own == IF got.r = Absent THEN Absent ELSE ImageData(got.s, shown)
+      data == IF own = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque"] @@ own
       delay == [element |-> element, image |-> job.run]
       s1 == IF isDelaying THEN SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]) ELSE got.s
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
                ELSE [url |-> WebWriteUrl(url), initiator |-> O(s, element).slots.local, start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
   IN WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
                                                    isWanted |-> ~job.isQuiet \/ job.previous # key.url]).s
+\* An image's data with its bytes, or Absent if it can't be read.
+ImageData(s, shown) == LET decoded == ImageDecode(s, shown.bytes, shown.list) IN IF decoded = Absent THEN Absent ELSE [bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
+\* When an image came to an element that was in its document then, or Absent (Paint Timing §4.1.3).
+ImageCame(s, element) == IF WebRoot(s, element) = O(s, element).slots.doc THEN WebNowNumber(s) ELSE Absent
 ImageLoaded(s, task) ==
   LET element == task.element
       image == ImageOf(s, element)
@@ -123,7 +127,7 @@ ImageLoaded(s, task) ==
       timed == IF task.entry = Absent THEN s ELSE PerfResource(s, task.entry)
       state == IF task.data = Absent THEN "broken" ELSE "complete"
       isIgnored == task.reaction # Absent /\ (~isPending \/ task.data = Absent)
-      s1 == ImagePut(timed, element, [current |-> [request EXCEPT !.state = state, !.data = task.data], pending |-> Absent, source |-> IF task.reaction = Absent THEN image.source ELSE task.reaction])
+      s1 == ImagePut(timed, element, [current |-> [request EXCEPT !.state = state, !.data = task.data, !.at = ImageCame(timed, element)], pending |-> Absent, source |-> IF task.reaction = Absent THEN image.source ELSE task.reaction])
       s2 == IF task.data = Absent THEN s1 ELSE SetSlots(s1, doc, [available |-> Append(SelectSeq(WebSlotOr(s1, doc, "available", <<>>), LAMBDA entry : entry.key # task.key), [key |-> task.key, data |-> task.data])])
       done == IF isCurrent \/ isPending THEN ImageFire(s2, element, IF task.data = Absent THEN N("error") ELSE N("load"), task.isWanted) ELSE s
   IN IF isIgnored THEN IF isPending THEN ImagePut(timed, element, [pending |-> Absent]) ELSE timed ELSE SetWebPage(done, [delays |-> WebPage(done).delays \ {task.delay}])

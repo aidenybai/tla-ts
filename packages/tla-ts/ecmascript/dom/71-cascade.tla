@@ -121,7 +121,12 @@ CssReadyFor(s, node, trees) ==
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
      ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
 \* The viewport of a document: a frame's is its element's box.
-CssViewOf(s, doc) == LET size == CssViewSize(s, doc) IN IF WebState(s).posture = N("continuous") THEN size ELSE Append(size, WebState(s).posture)
+CssViewOf(s, doc) ==
+  LET size == CssViewSize(s, doc)
+      posture == IF WebState(s).posture = N("continuous") THEN <<>> ELSE <<WebState(s).posture>>
+      top == WebPageAt(s, WebTopPage(s, WebPageOf(s, doc)))
+      isActive == WebIsActive(s, doc)
+  IN size \o posture \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("fullscreen")>> ELSE <<>>)
 \* A document that an image shows has its size as sides, and its link parameters as params.
 CssViewSize(s, doc) ==
   LET sides == WebSlotOr(s, doc, "sides", Absent)

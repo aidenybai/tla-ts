@@ -3470,6 +3470,16 @@ const createCanvasOperators = (callReplaced: CallReplaced): Builtin[] => {
   ];
 };
 
+const findUnits = (units: Value[], sought: Value[], from: number) => {
+  const last = units.length - sought.length;
+  for (let index = from; index <= last; index++) {
+    let count = 0;
+    while (count < sought.length && units[index + count] === sought[count]) count++;
+    if (count === sought.length) return index + 1;
+  }
+  return 0;
+};
+
 const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
@@ -3484,6 +3494,14 @@ const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
       return isFunctionValue(source) && typeof offset === "number" && typeof page === "number"
         ? new MovedObject(source, offset, page)
         : undefined;
+    }),
+    define("FetchFind", 3, (args) => {
+      const units = getTuple(getValue(args[0]));
+      const sought = getTuple(getValue(args[1]));
+      const from = getValue(args[2]);
+      return units === undefined || sought === undefined || typeof from !== "number" || from < 1
+        ? undefined
+        : findUnits(units, sought, from - 1);
     }),
     define("DigestOf", 2, (args) => {
       const name = getValue(args[0]);

@@ -119,8 +119,9 @@ WebExecuteScript(s, element, code) ==
       isFailed == code # Absent /\ (IF code = Absent THEN FALSE ELSE code.kind = "failed" \/ (isModule /\ (IF isModule THEN code.result = Absent ELSE FALSE)))
       script == IF code = Absent THEN CspTrustOf(s, element) @@ [ScriptPlain EXCEPT !.base = WebBaseUrl(s, doc)] ELSE IF isModule THEN ScriptPlain ELSE code.script
       Ignore(t, n) == IF code = Absent THEN t ELSE SetSlots(t, doc, [ignoring |-> WebSlotOr(t, doc, "ignoring", 0) + n])
-      s1 == WebEnterScript(SetWebPage(SetWebState(Ignore(s, 1), [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF isModule THEN Null ELSE IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
-      r == IF isModule THEN ScriptRunModule(s1, code.result) ELSE IF code = Absent THEN EvalScript(s1, Str(TrustScriptText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
+      s1 == WebEnterScript(SetWebPage(SetWebState(Ignore(IF isModule THEN LoafModule(s, code.result.m) ELSE LoafClassic(s, script), 1), [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF isModule THEN Null ELSE IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
+      s0 == IF isModule THEN s1 ELSE IF code = Absent THEN SightNoticed(s1, WebChildText(s1, element)) ELSE IF code.at = 0 THEN SightNoticed(s1, code.text) ELSE s1
+      r == IF isModule THEN ScriptRunModule(s0, code.result) ELSE IF code = Absent THEN EvalScript(s0, Str(TrustScriptText(s0, element))) ELSE IF code.at = 0 THEN EvalScript(s0, Str(code.text)) ELSE WebRunScript(s0, code.at)
       floor == WebState(s).floor
       parser == MarkupParser(s, doc)
       isOutermost == WebState(s).depth = 0 /\ ~WebState(s).isCheckpoint /\ (IF floor = Absent \/ parser = Absent THEN FALSE ELSE floor.doc = doc /\ parser.nesting = 1)
@@ -226,14 +227,16 @@ WebHosted(s, message, origin, seed, user) == SetWebState(s, [hostMessage |-> mes
 \* an exception.
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
+      timer == [page |-> 1, task |-> [kind |-> "page"]]
       address == WebParseUrl(url, Empty).url
       resource == WebResourceOf(address)
       list == IF resource = Absent THEN <<>> ELSE resource.list
       csp == CspSent(list, address)
       flags == CspFlags(csp)
       keyed == NavKeyed(s, 0, IF "origin" \in flags THEN NavOpaque(0) ELSE address, NetIsSafeOrigin(address) /\ NavAsksKeyed(list))
-      s1 == SetWebPage(SetSlots(keyed.s, doc, [url |-> url]), [markup |-> markup.text, isKeyed |-> keyed.isKeyed, csp |-> csp, referring |-> NetListPolicy(list, NetPolicyStart), endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
+      s1 == SetWebPage(SetSlots(IF WebIsTimed THEN SightsTimed(keyed.s) ELSE keyed.s, doc, [url |-> url]), [markup |-> markup.text, isKeyed |-> keyed.isKeyed, csp |-> csp, referring |-> NetListPolicy(list, NetPolicyStart), endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
       cookied == WebFold(LAMBDA t, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(t, address, x[2], TRUE, TRUE) ELSE t, s1, list)
-      s2 == WebRunTasks(WebParsePage(UserGiven(SetWebState(RefreshSent(IF WebIsSecure(s1) THEN cookied ELSE WebHideSecure(cookied), doc, list), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), doc, markup))
+      begun == LoafTaskBegun(UserGiven(SetWebState(RefreshSent(IF WebIsSecure(s1) THEN cookied ELSE WebHideSecure(cookied), doc, list), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), timer)
+      s2 == WebRunTasks(PerfWatch(LoafTaskEnded(WebCheckpoint(WebParsePage(begun, doc, markup)), timer), WebState(begun).time))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

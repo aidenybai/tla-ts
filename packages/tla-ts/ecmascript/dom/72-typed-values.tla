@@ -261,7 +261,8 @@ CSSColor_new(s, this, a) ==
   IN IF IsAbrupt(filled) THEN filled ELSE IF IsAbrupt(done) THEN done ELSE Ok(done.s, this)
 \* What an item of an observable array becomes, by whose array it is.
 ObservedTaken(s, owner, v) ==
-  IF WebSlotOr(s, owner, "iface", "") = "CSSColor" THEN TypedChannel(s, v, "percent") ELSE IF CssIsConstructed(s, owner, v) THEN Ok(s, v) ELSE WebThrow(s, "NotAllowedError")
+  LET iface == WebSlotOr(s, owner, "iface", "") IN
+  IF iface = "CSSColor" THEN TypedChannel(s, v, "percent") ELSE IF iface = "SpeechRecognition" THEN Ok(s, v) ELSE IF CssIsConstructed(s, owner, v) THEN Ok(s, v) ELSE WebThrow(s, "NotAllowedError")
 \* The functions of colors: the interface, and each component as [key, kind, what 100% is].
 TypedColorFunctions ==
   LET Of(iface, one, two, three) == <<iface, <<one, two, three>>>>

@@ -135,6 +135,7 @@ import {
   getPageHandlers,
   getPageScripts,
   getScriptStarts,
+  isPageTimed,
   type Page,
 } from "./page";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
@@ -6281,6 +6282,7 @@ export const compileToJsTla = (
         getNativePath: system.getNativePath,
         isPage: model.web !== undefined,
         scriptStarts: model.web === undefined ? new Map() : getScriptStarts(model.web.page),
+        isTimed: model.web !== undefined && isPageTimed(model.web.page),
       },
     );
     const timerValue =
@@ -7574,6 +7576,10 @@ export const compileToJsTla = (
       ? [
           ...(model.web?.config ?? []),
           "CONSTANT WebRunScript <- PageRunScript",
+          "CONSTANT WebIsTimed <- PageIsTimed",
+          ...(model.web !== undefined && isPageTimed(model.web.page)
+            ? ["CONSTANT WebPlaces <- PagePlaces"]
+            : []),
           "CONSTANT WebIsBroken <- PageIsBroken",
           "CONSTANT EvalScript <- PageEvalScript",
           "CONSTANT WebParseModule <- PageParseModule",

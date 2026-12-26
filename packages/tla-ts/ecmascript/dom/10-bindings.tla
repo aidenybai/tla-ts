@@ -211,8 +211,11 @@ WebOfValue(s, t, v) ==
   LET Step(got, item) == LET value == WebOfValue(got.s, t.t, item) IN [s |-> value.s, list |-> Append(got.list, value.v)]
       made == WebFold(Step, [s |-> s, list |-> <<>>], v)
       array == CreateArrayFromList(made.s, made.list)
+      Entry(got, entry) == LET value == WebOfValue(got.s, t.t, entry[2]) IN [s |-> value.s, list |-> Append(got.list, <<entry[1], value.v>>)]
+      entries == WebFold(Entry, [s |-> s, list |-> <<>>], v)
   IN CASE t.k = "dictionary" -> WebOfDictionary(s, t.name, v)
        [] t.k = "sequence" -> [s |-> array.s, v |-> Val(array)]
+       [] t.k = "record" -> WebRecord(entries.s, entries.list)
        [] t.k = "union" -> IF "type" \notin DOMAIN v THEN WebOfValue(s, WebFirst(WebFlatten(t), {"dictionary"}), v) ELSE IF v.type = "sequence" THEN WebOfValue(s, WebFirst(WebFlatten(t), {"sequence"}), v.items) ELSE [s |-> s, v |-> v]
        [] OTHER -> [s |-> s, v |-> v]
 

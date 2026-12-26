@@ -191,7 +191,7 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       entered == ConcatMap(nodes, LAMBDA x : WebIncludingDescendants(s1, x))
       noted == IF WebState(s1).hasScoped THEN WebNoteScoped(s1, entered) ELSE s1
       met == IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered)
-      s2 == WebConnectMarked(WebConnect(met, entered), entered)
+      s2 == WebFold(TrailMarked, WebConnectMarked(WebConnect(met, entered), entered), nodes)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(s2, parent)
 \* The steps of a style element whose text or children changed (HTML §4.2.6).
@@ -409,7 +409,7 @@ WebReplaceData(s, node, offset, count, data) ==
       s1 == WebQueueRecord(s, "characterData", node, [WebMutation EXCEPT !.old = Str(old)])
       s2 == SetSlots(s1, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))])
       parent == O(s, node).slots.parent
-      s3 == IF parent = Null THEN s2 ELSE IF WebIs(s2, node, "ProcessingInstruction") THEN SheetInstruct(s2, node) ELSE WebStyleChanged(s2, parent)
+      s3 == IF parent = Null THEN s2 ELSE IF WebIs(s2, node, "Text") THEN TrailMarked(WebStyleChanged(s2, parent), node) ELSE IF WebIs(s2, node, "ProcessingInstruction") THEN SheetInstruct(s2, node) ELSE WebStyleChanged(s2, parent)
   IN Ok(IF WebState(s2).ranges = <<>> THEN s3
         ELSE WebMoveRanges(s3, [kind |-> "data", node |-> node, parent |-> Absent, offset |-> offset, count |-> end - offset, length |-> Len(data)]), Undefined)
 WebSetData(s, node, data) == WebReplaceData(s, node, 0, Len(O(s, node).slots.data), data).s

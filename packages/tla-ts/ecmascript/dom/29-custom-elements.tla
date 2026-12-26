@@ -90,7 +90,7 @@ WebInvokeFor(s, element) ==
   LET queue == WebQueueOf(s, element)
       reaction == Head(queue)
       s1 == WebEnterScript(SetSlots(s, element, [queue |-> Tail(queue)]))
-      r == WebLeaveScript(IF reaction.kind = "upgrade" THEN WebUpgrade(s1, element, reaction.definition) ELSE Call(s1, reaction.callback, element, reaction.args))
+      r == WebLeaveScript(IF reaction.kind = "upgrade" THEN WebUpgrade(s1, element, reaction.definition) ELSE Call(LoafCallback(s1, reaction.callback, N("Function")), reaction.callback, element, reaction.args))
   IN IF queue = <<>> THEN s ELSE WebInvokeFor(IF r.c.type = "throw" THEN WebReportFor(r.s, IF reaction.kind = "upgrade" THEN WebState(s).definitions[reaction.definition].constructor ELSE reaction.callback, r.c.value) ELSE r.s, element)
 WebRunBackup(s) ==
   LET elements == WebState(s).backup IN SetWebState(WebInvokeReactions(SetWebState(s, [backup |-> <<>>]), elements), [isBackupRunning |-> FALSE])

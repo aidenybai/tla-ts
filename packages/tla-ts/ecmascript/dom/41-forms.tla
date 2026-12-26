@@ -130,7 +130,7 @@ WebControlValue(s, node) == LET slots == O(s, node).slots IN IF "value" \in DOMA
 WebSetControlValue(s, node, units) ==
   LET value == WebSanitize(s, node, WebInputType(s, node), units)
       isMoved == WebFlag(s, node, "isDirty") /\ WebControlValue(s, node) # value
-  IN SetSlots(s, node, [value |-> value] @@ (IF isMoved THEN [selection |-> [start |-> Len(value), end |-> Len(value), direction |-> "none"]] ELSE <<>>))
+  IN SetSlots(TrailMarked(s, node), node, [value |-> value] @@ (IF isMoved THEN [selection |-> [start |-> Len(value), end |-> Len(value), direction |-> "none"]] ELSE <<>>))
 
 \* Checkedness, and radio button groups (§4.10.5.1.16).
 WebIsRadio(s, node) == WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) = N("radio")
@@ -453,7 +453,7 @@ HTMLTextAreaElement_get_value(s, this) == Ok(s, Str(HtmlInput(WebRawValue(s, thi
 HTMLTextAreaElement_set_value(s, this, v) ==
   LET size == Len(HtmlInput(v.value))
       isMoved == HtmlInput(WebRawValue(s, this)) # HtmlInput(v.value)
-  IN Ok(SetSlots(s, this, [value |-> v.value, isDirty |-> TRUE] @@ (IF isMoved THEN [selection |-> [start |-> size, end |-> size, direction |-> "none"]] ELSE <<>>)), Undefined)
+  IN Ok(SetSlots(TrailMarked(s, this), this, [value |-> v.value, isDirty |-> TRUE] @@ (IF isMoved THEN [selection |-> [start |-> size, end |-> size, direction |-> "none"]] ELSE <<>>)), Undefined)
 HTMLTextAreaElement_get_textLength(s, this) == Ok(s, IntV(Len(HtmlInput(WebRawValue(s, this)))))
 HTMLTextAreaElement_get_defaultValue(s, this) == Ok(s, Str(WebChildText(s, this)))
 HTMLTextAreaElement_set_defaultValue(s, this, v) == Node_set_textContent(s, this, v)

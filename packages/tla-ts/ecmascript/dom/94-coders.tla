@@ -6,8 +6,8 @@ CoderNew(s, this, init) ==
 CoderTask(s, this, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "coder", coder |-> this, run |-> Slots(s, this).run] @@ task).s
 CoderTell(s, this) == IF Slots(s, this).isTelling THEN s ELSE CoderTask(SetSlots(s, this, [isTelling |-> TRUE]), this, [step |-> "dequeue"])
 \* Calls one of the callbacks that a coder got.
-CoderCall(s, this, callback, args) ==
-  LET called == WebLeaveScript(Call(WebEnterScript(s), callback, Undefined, args)) IN IF called.c.type = "throw" THEN WebReportFor(called.s, callback, called.c.value) ELSE called.s
+CoderCall(s, this, callback, type, args) ==
+  LET called == WebLeaveScript(Call(WebEnterCallback(s, callback, type), callback, Undefined, args)) IN IF called.c.type = "throw" THEN WebReportFor(called.s, callback, called.c.value) ELSE called.s
 CoderIs(s, this, state) == Slots(s, this).state = state
 \* Reset and close, which take a reason from the names of DOM exceptions.
 CoderReset(s, this, reason) ==
@@ -17,7 +17,7 @@ CoderReset(s, this, reason) ==
 CoderEnd(s, this, reason) == SetSlots(CoderReset(s, this, reason), this, [state |-> SV("closed")])
 CoderAbort(s, this, End(_, _, _)) == LET reason == WebException(s, "AbortError", N("The codec was reset.")) IN IF CoderIs(s, this, SV("closed")) THEN WebThrow(s, "InvalidStateError") ELSE Ok(End(reason.s, this, reason.v), Undefined)
 CoderFail(s, this, name) ==
-  LET reason == WebException(s, name, IF name = "NotSupportedError" THEN N("The configuration isn't supported.") ELSE N("The data can't be coded.")) IN CoderCall(CoderEnd(reason.s, this, reason.v), this, Slots(s, this).onError, <<reason.v>>)
+  LET reason == WebException(s, name, IF name = "NotSupportedError" THEN N("The configuration isn't supported.") ELSE N("The data can't be coded.")) IN CoderCall(CoderEnd(reason.s, this, reason.v), this, Slots(s, this).onError, N("WebCodecsErrorCallback"), <<reason.v>>)
 \* The messages of a queue: configure [config], code [item] and flush [promise].
 CoderSend(s, this, message) == CoderWork(SetSlots(s, this, [queue |-> Append(Slots(s, this).queue, message)]), this)
 CoderWork(s, this) ==
@@ -157,8 +157,8 @@ CoderGive(s, this, output) ==
       config == [name \in {"codec", "sampleRate", "numberOfChannels"} |-> slots.config[name]] @@ <<>>
       shown == WebOfDictionary(chunk.s, "EncodedAudioChunkMetadata", IF slots.told = config THEN [none \in {} |-> 0] ELSE [name \in {"decoderConfig"} |-> config])
       frame == FrameMake(s, output)
-  IN IF slots.iface = "VideoDecoder" THEN CoderCall(frame.s, this, slots.onOutput, <<frame.v>>) ELSE IF slots.iface = "VideoEncoder" THEN CoderGiveFilm(s, this, output)
-     ELSE IF slots.iface = "AudioDecoder" THEN CoderCall(sound.s, this, slots.onOutput, <<sound.v>>) ELSE CoderCall(SetSlots(shown.s, this, [told |-> config]), this, slots.onOutput, <<chunk.v, shown.v>>)
+  IN IF slots.iface = "VideoDecoder" THEN CoderCall(frame.s, this, slots.onOutput, N("VideoFrameOutputCallback"), <<frame.v>>) ELSE IF slots.iface = "VideoEncoder" THEN CoderGiveFilm(s, this, output)
+     ELSE IF slots.iface = "AudioDecoder" THEN CoderCall(sound.s, this, slots.onOutput, N("AudioDataOutputCallback"), <<sound.v>>) ELSE CoderCall(SetSlots(shown.s, this, [told |-> config]), this, slots.onOutput, N("EncodedAudioChunkOutputCallback"), <<chunk.v, shown.v>>)
 
 WebSlots_AudioDecoder == {"state"}
 AudioDecoder_new(s, this, a) == CoderNew(s, this, a[1])

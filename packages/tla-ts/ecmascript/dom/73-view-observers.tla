@@ -31,7 +31,7 @@ ViewCall(s, observer, entries) ==
   WebInPage(s, WebHomeOf(s, observer), LAMBDA t :
     LET callback == O(t, observer).slots.callback
         array == CreateArrayFromList(t, entries)
-        called == WebLeaveScript(Call(WebEnterScript(array.s), callback, observer, <<Val(array), observer>>))
+        called == WebLeaveScript(Call(WebEnterCallback(array.s, callback, IF WebIs(t, observer, "ResizeObserver") THEN N("ResizeObserverCallback") ELSE N("IntersectionObserverCallback")), callback, observer, <<Val(array), observer>>))
     IN [s |-> IF called.c.type = "throw" THEN WebReportFor(called.s, callback, called.c.value) ELSE called.s]).s
 \* The layouts of some documents, and that of one of them for a node.
 ViewsOf(s, docs) == [i \in DOMAIN docs |-> ViewOf(s, docs[i])] \o <<>>

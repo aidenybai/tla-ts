@@ -238,6 +238,10 @@ ServerSub(request, q, bytes, isEscaped) ==
       value == ServerValue(request, q, SubSeq(bytes, start + 2, end - 1))
       text == IF value = Absent THEN SubSeq(bytes, start, end + 1) ELSE IF isEscaped THEN ServerEscape(value) ELSE value
   IN IF starts = {} THEN bytes ELSE IF ends = {} THEN bytes ELSE SubSeq(bytes, 1, start - 1) \o text \o ServerSub(request, q, SubSeq(bytes, end + 2, Len(bytes)), isEscaped)
+\* How long a trickle's delays take. An image has nothing to show before its last part, so its answer comes whole.
+ServerTrickled(parts) ==
+  IF \E i \in DOMAIN parts : FetchStarts(parts[i], N("r")) THEN Assert(FALSE, "tla-ts can't run a pipe that repeats its delays")
+  ELSE WebFold(LAMBDA acc, part : acc + (IF FetchStarts(part, N("d")) THEN ServerMs(SubSeq(part, 2, Len(part))) ELSE 0), 0, parts)
 \* An answer with the changes that a query's pipes make.
 ServerPiped(request, q, given) ==
   LET pipes == ServerPipes(ServerFirst(q, N("pipe"), <<>>), 1, <<>>, <<<<>>>>, <<>>)
@@ -246,7 +250,7 @@ ServerPiped(request, q, given) ==
             args == pipe[2]
         IN CASE name = N("header") -> [answer EXCEPT !.response.list = IF Len(args) = 3 THEN Append(@, <<args[1], args[2]>>) ELSE FetchPut(@, args[1], args[2])]
              [] name = N("status") -> [answer EXCEPT !.response.status = ServerNumber(args[1])]
-             [] name = N("trickle") /\ args[1] # <<>> /\ args[1][1] = 100 -> ServerWait(answer, ServerMs(SubSeq(args[1], 2, Len(args[1]))))
+             [] name = N("trickle") -> ServerWait(answer, ServerTrickled(WebSplitOn(args[1], 58)))
              [] name = N("sub") ->
                   LET bytes == ServerSub(request, q, answer.response.bytes, args[1] # N("none"))
                   IN [answer EXCEPT !.response.bytes = bytes, !.response.list = IF FetchHas(@, N("content-length")) THEN FetchPut(@, N("Content-Length"), IntUnits(Len(bytes))) ELSE @]
@@ -349,7 +353,10 @@ ServerAnswer(request, store) ==
        [] "frame" \in DOMAIN request -> ServerFrame(request, store, q)
        [] request.url.port \in {N("8666"), N("8667")} -> ServerSocket(request, store, q)
        [] FetchStarts(path, N("/eventsource/resources/")) /\ (Is(N(".py")) \/ Is(N(".event_stream"))) -> ServerSource(request, store, q, WebFrom(path, 24))
+       [] path = N("/.well-known/web-identity") -> ServerFedSite(request, store)
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
+       [] FetchStarts(path, N("/storage-access-api/resources/")) -> ServerAccessPages(request, store, q, WebFrom(path, 31))
+       [] FetchStarts(path, N("/fedcm/support/")) -> ServerProviders(request, store, q, WebFrom(path, 16))
        [] FetchStarts(path, N("/workers/")) -> ServerWorkers(request, store, q)
        [] FetchStarts(path, N("/service-workers/")) -> ServerServices(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)

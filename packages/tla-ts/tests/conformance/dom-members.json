@@ -596,23 +596,8 @@
   },
   "container-timing": {
     "members": 18,
-    "implemented": 4,
-    "missing": [
-      "PerformanceContainerTiming.identifier",
-      "PerformanceContainerTiming.rootElement",
-      "PerformanceContainerTiming.size",
-      "PerformanceContainerTiming.largestNewElementPaint",
-      "PerformanceContainerTiming.largestContentfulPaint",
-      "PerformanceContainerTiming.firstContentfulPaint",
-      "ContentfulPaint.loadTime",
-      "ContentfulPaint.size",
-      "ContentfulPaint.naturalWidth",
-      "ContentfulPaint.naturalHeight",
-      "ContentfulPaint.id",
-      "ContentfulPaint.element",
-      "ContentfulPaint.url",
-      "Performance.getContainerTiming"
-    ],
+    "implemented": 18,
+    "missing": [],
     "unreachable": []
   },
   "content-index": {
@@ -646,24 +631,8 @@
   },
   "credential-management": {
     "members": 16,
-    "implemented": 0,
-    "missing": [
-      "Credential.id",
-      "Credential.type",
-      "Credential.isConditionalMediationAvailable",
-      "CredentialUserData.name",
-      "CredentialUserData.iconURL",
-      "Navigator.credentials",
-      "CredentialsContainer.get",
-      "CredentialsContainer.store",
-      "CredentialsContainer.create",
-      "CredentialsContainer.preventSilentAccess",
-      "PasswordCredential.constructor",
-      "PasswordCredential.password",
-      "FederatedCredential.constructor",
-      "FederatedCredential.provider",
-      "FederatedCredential.protocol"
-    ],
+    "implemented": 16,
+    "missing": [],
     "unreachable": []
   },
   "cross-origin-storage": {
@@ -921,15 +890,8 @@
   },
   "css-pseudo": {
     "members": 6,
-    "implemented": 0,
-    "missing": [
-      "CSSPseudoElement.type",
-      "CSSPseudoElement.element",
-      "CSSPseudoElement.parent",
-      "CSSPseudoElement.selectorText",
-      "CSSPseudoElement.pseudo",
-      "Element.pseudo"
-    ],
+    "implemented": 6,
+    "missing": [],
     "unreachable": []
   },
   "css-regions": {
@@ -1048,34 +1010,25 @@
   },
   "digital-credentials": {
     "members": 4,
-    "implemented": 1,
-    "missing": [
-      "DigitalCredential.protocol",
-      "DigitalCredential.data",
-      "DigitalCredential.userAgentAllowsProtocol"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "digital-goods": {
     "members": 5,
-    "implemented": 0,
-    "missing": [
-      "Window.getDigitalGoodsService",
-      "DigitalGoodsService.getDetails",
-      "DigitalGoodsService.listPurchases",
-      "DigitalGoodsService.listPurchaseHistory",
-      "DigitalGoodsService.consume"
-    ],
-    "unreachable": []
+    "implemented": 1,
+    "missing": [],
+    "unreachable": [
+      "DigitalGoodsService.getDetails: the host has no digital goods provider",
+      "DigitalGoodsService.listPurchases: the host has no digital goods provider",
+      "DigitalGoodsService.listPurchaseHistory: the host has no digital goods provider",
+      "DigitalGoodsService.consume: the host has no digital goods provider"
+    ]
   },
   "document-picture-in-picture": {
     "members": 6,
-    "implemented": 3,
-    "missing": [
-      "Window.documentPictureInPicture",
-      "DocumentPictureInPicture.requestWindow",
-      "DocumentPictureInPicture.window"
-    ],
+    "implemented": 6,
+    "missing": [],
     "unreachable": []
   },
   "dom": {
@@ -1096,28 +1049,8 @@
   },
   "edit-context": {
     "members": 34,
-    "implemented": 15,
-    "missing": [
-      "HTMLElement.editContext",
-      "EditContext.constructor",
-      "EditContext.updateText",
-      "EditContext.updateSelection",
-      "EditContext.updateControlBounds",
-      "EditContext.updateSelectionBounds",
-      "EditContext.updateCharacterBounds",
-      "EditContext.attachedElements",
-      "EditContext.text",
-      "EditContext.selectionStart",
-      "EditContext.selectionEnd",
-      "EditContext.characterBoundsRangeStart",
-      "EditContext.characterBounds",
-      "TextFormat.constructor",
-      "TextFormat.rangeStart",
-      "TextFormat.rangeEnd",
-      "TextFormat.underlineStyle",
-      "TextFormat.underlineThickness",
-      "TextFormatUpdateEvent.getTextFormats"
-    ],
+    "implemented": 34,
+    "missing": [],
     "unreachable": []
   },
   "element-capture": {
@@ -1128,17 +1061,8 @@
   },
   "element-timing": {
     "members": 10,
-    "implemented": 2,
-    "missing": [
-      "PerformanceElementTiming.loadTime",
-      "PerformanceElementTiming.intersectionRect",
-      "PerformanceElementTiming.identifier",
-      "PerformanceElementTiming.naturalWidth",
-      "PerformanceElementTiming.naturalHeight",
-      "PerformanceElementTiming.id",
-      "PerformanceElementTiming.element",
-      "PerformanceElementTiming.url"
-    ],
+    "implemented": 10,
+    "missing": [],
     "unreachable": []
   },
   "encoding": {
@@ -1184,15 +1108,8 @@
   },
   "event-timing": {
     "members": 10,
-    "implemented": 4,
-    "missing": [
-      "PerformanceEventTiming.processingStart",
-      "PerformanceEventTiming.processingEnd",
-      "PerformanceEventTiming.cancelable",
-      "PerformanceEventTiming.target",
-      "PerformanceEventTiming.targetSelector",
-      "PerformanceEventTiming.interactionId"
-    ],
+    "implemented": 10,
+    "missing": [],
     "unreachable": []
   },
   "eyedropper-api": {
@@ -1203,19 +1120,8 @@
   },
   "fedcm": {
     "members": 10,
-    "implemented": 0,
-    "missing": [
-      "IdentityCredential.disconnect",
-      "IdentityCredential.token",
-      "IdentityCredential.isAutoSelected",
-      "IdentityCredential.configURL",
-      "IdentityCredentialError.constructor",
-      "IdentityCredentialError.error",
-      "IdentityCredentialError.url",
-      "IdentityProvider.close",
-      "IdentityProvider.resolve",
-      "IdentityProvider.getUserInfo"
-    ],
+    "implemented": 10,
+    "missing": [],
     "unreachable": []
   },
   "fenced-frame": {
@@ -1550,28 +1456,14 @@
   },
   "largest-contentful-paint": {
     "members": 6,
-    "implemented": 1,
-    "missing": [
-      "LargestContentfulPaint.loadTime",
-      "LargestContentfulPaint.size",
-      "LargestContentfulPaint.id",
-      "LargestContentfulPaint.url",
-      "LargestContentfulPaint.element"
-    ],
+    "implemented": 6,
+    "missing": [],
     "unreachable": []
   },
   "layout-instability": {
     "members": 8,
-    "implemented": 1,
-    "missing": [
-      "LayoutShift.value",
-      "LayoutShift.hadRecentInput",
-      "LayoutShift.lastInputTime",
-      "LayoutShift.sources",
-      "LayoutShiftAttribution.node",
-      "LayoutShiftAttribution.previousRect",
-      "LayoutShiftAttribution.currentRect"
-    ],
+    "implemented": 8,
+    "missing": [],
     "unreachable": []
   },
   "local-font-access": {
@@ -1594,44 +1486,14 @@
   },
   "login-status": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["NavigatorLogin.setStatus", "Navigator.login"],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "long-animation-frames": {
     "members": 31,
-    "implemented": 2,
-    "missing": [
-      "PerformanceLongAnimationFrameTiming.startTime",
-      "PerformanceLongAnimationFrameTiming.duration",
-      "PerformanceLongAnimationFrameTiming.name",
-      "PerformanceLongAnimationFrameTiming.entryType",
-      "PerformanceLongAnimationFrameTiming.renderStart",
-      "PerformanceLongAnimationFrameTiming.styleAndLayoutStart",
-      "PerformanceLongAnimationFrameTiming.styleDuration",
-      "PerformanceLongAnimationFrameTiming.layoutDuration",
-      "PerformanceLongAnimationFrameTiming.blockingDuration",
-      "PerformanceLongAnimationFrameTiming.firstUIEventTimestamp",
-      "PerformanceLongAnimationFrameTiming.scripts",
-      "PerformanceScriptTiming.startTime",
-      "PerformanceScriptTiming.duration",
-      "PerformanceScriptTiming.name",
-      "PerformanceScriptTiming.entryType",
-      "PerformanceScriptTiming.invokerType",
-      "PerformanceScriptTiming.invoker",
-      "PerformanceScriptTiming.executionStart",
-      "PerformanceScriptTiming.sourceURL",
-      "PerformanceScriptTiming.sourceFunctionName",
-      "PerformanceScriptTiming.sourceCharPosition",
-      "PerformanceScriptTiming.sourceLine",
-      "PerformanceScriptTiming.sourceColumn",
-      "PerformanceScriptTiming.pauseDuration",
-      "PerformanceScriptTiming.forcedStyleAndLayoutDuration",
-      "PerformanceScriptTiming.forcedStyleDuration",
-      "PerformanceScriptTiming.forcedLayoutDuration",
-      "PerformanceScriptTiming.window",
-      "PerformanceScriptTiming.windowAttribution"
-    ],
+    "implemented": 31,
+    "missing": [],
     "unreachable": []
   },
   "longtasks": {
@@ -1867,16 +1729,8 @@
   },
   "payment-request": {
     "members": 28,
-    "implemented": 9,
+    "implemented": 18,
     "missing": [
-      "PaymentRequest.constructor",
-      "PaymentRequest.show",
-      "PaymentRequest.abort",
-      "PaymentRequest.canMakePayment",
-      "PaymentRequest.id",
-      "PaymentRequest.shippingAddress",
-      "PaymentRequest.shippingOption",
-      "PaymentRequest.shippingType",
       "PaymentResponse.requestId",
       "PaymentResponse.methodName",
       "PaymentResponse.details",
@@ -1886,8 +1740,7 @@
       "PaymentResponse.payerEmail",
       "PaymentResponse.payerPhone",
       "PaymentResponse.complete",
-      "PaymentResponse.retry",
-      "PaymentRequestUpdateEvent.updateWith"
+      "PaymentResponse.retry"
     ],
     "unreachable": []
   },
@@ -2004,56 +1857,39 @@
   },
   "prompt-api": {
     "members": 34,
-    "implemented": 2,
-    "missing": [
-      "LanguageModel.create",
-      "LanguageModel.availability",
-      "LanguageModel.params",
-      "LanguageModel.prompt",
-      "LanguageModel.promptStreaming",
-      "LanguageModel.append",
-      "LanguageModel.measureContextUsage",
-      "LanguageModel.contextUsage",
-      "LanguageModel.contextWindow",
-      "LanguageModel.measureInputUsage",
-      "LanguageModel.inputUsage",
-      "LanguageModel.inputQuota",
-      "LanguageModel.topK",
-      "LanguageModel.temperature",
-      "LanguageModel.samplingMode",
-      "LanguageModel.clone",
-      "LanguageModelParams.defaultTopK",
-      "LanguageModelParams.maxTopK",
-      "LanguageModelParams.defaultTemperature",
-      "LanguageModelParams.maxTemperature",
-      "LanguageModelToolCall.constructor",
-      "LanguageModelToolCall.callId",
-      "LanguageModelToolCall.name",
-      "LanguageModelToolCall.arguments",
-      "LanguageModelToolSuccess.constructor",
-      "LanguageModelToolSuccess.callId",
-      "LanguageModelToolSuccess.name",
-      "LanguageModelToolSuccess.result",
-      "LanguageModelToolError.constructor",
-      "LanguageModelToolError.callId",
-      "LanguageModelToolError.name",
-      "LanguageModelToolError.errorMessage"
-    ],
-    "unreachable": []
+    "implemented": 17,
+    "missing": [],
+    "unreachable": [
+      "LanguageModel.prompt: the host has no AI model",
+      "LanguageModel.promptStreaming: the host has no AI model",
+      "LanguageModel.append: the host has no AI model",
+      "LanguageModel.measureContextUsage: the host has no AI model",
+      "LanguageModel.contextUsage: the host has no AI model",
+      "LanguageModel.contextWindow: the host has no AI model",
+      "LanguageModel.measureInputUsage: the host has no AI model",
+      "LanguageModel.inputUsage: the host has no AI model",
+      "LanguageModel.inputQuota: the host has no AI model",
+      "LanguageModel.topK: the host has no AI model",
+      "LanguageModel.temperature: the host has no AI model",
+      "LanguageModel.samplingMode: the host has no AI model",
+      "LanguageModel.clone: the host has no AI model",
+      "LanguageModelParams.defaultTopK: the host has no AI model",
+      "LanguageModelParams.maxTopK: the host has no AI model",
+      "LanguageModelParams.defaultTemperature: the host has no AI model",
+      "LanguageModelParams.maxTemperature: the host has no AI model"
+    ]
   },
   "proofreader-api": {
     "members": 7,
-    "implemented": 0,
-    "missing": [
-      "Proofreader.create",
-      "Proofreader.availability",
-      "Proofreader.proofread",
-      "Proofreader.includeCorrectionTypes",
-      "Proofreader.includeCorrectionExplanations",
-      "Proofreader.expectedInputLanguages",
-      "Proofreader.correctionExplanationLanguage"
-    ],
-    "unreachable": []
+    "implemented": 2,
+    "missing": [],
+    "unreachable": [
+      "Proofreader.proofread: the host has no AI model",
+      "Proofreader.includeCorrectionTypes: the host has no AI model",
+      "Proofreader.includeCorrectionExplanations: the host has no AI model",
+      "Proofreader.expectedInputLanguages: the host has no AI model",
+      "Proofreader.correctionExplanationLanguage: the host has no AI model"
+    ]
   },
   "proximity": {
     "members": 4,
@@ -2123,21 +1959,8 @@
   },
   "saa-non-cookie-storage": {
     "members": 12,
-    "implemented": 0,
-    "missing": [
-      "StorageAccessHandle.sessionStorage",
-      "StorageAccessHandle.localStorage",
-      "StorageAccessHandle.indexedDB",
-      "StorageAccessHandle.locks",
-      "StorageAccessHandle.caches",
-      "StorageAccessHandle.getDirectory",
-      "StorageAccessHandle.estimate",
-      "StorageAccessHandle.createObjectURL",
-      "StorageAccessHandle.revokeObjectURL",
-      "StorageAccessHandle.BroadcastChannel",
-      "StorageAccessHandle.SharedWorker",
-      "Document.hasUnpartitionedCookieAccess"
-    ],
+    "implemented": 12,
+    "missing": [],
     "unreachable": []
   },
   "savedata": {
@@ -2239,81 +2062,30 @@
   },
   "soft-navigations": {
     "members": 7,
-    "implemented": 2,
-    "missing": [
-      "InteractionContentfulPaint.largestContentfulPaint",
-      "InteractionContentfulPaint.interactionId",
-      "PerformanceSoftNavigation.navigationType",
-      "PerformanceSoftNavigation.interactionId",
-      "PerformanceSoftNavigation.getLargestInteractionContentfulPaint"
-    ],
+    "implemented": 7,
+    "missing": [],
     "unreachable": []
   },
   "speech-api": {
     "members": 88,
-    "implemented": 33,
-    "missing": [
-      "SpeechRecognition.constructor",
-      "SpeechRecognition.grammars",
-      "SpeechRecognition.lang",
-      "SpeechRecognition.continuous",
-      "SpeechRecognition.interimResults",
-      "SpeechRecognition.unspokenPunctuation",
-      "SpeechRecognition.maxAlternatives",
-      "SpeechRecognition.processLocally",
-      "SpeechRecognition.phrases",
-      "SpeechRecognition.start",
-      "SpeechRecognition.stop",
-      "SpeechRecognition.abort",
-      "SpeechRecognition.available",
-      "SpeechRecognition.install",
-      "SpeechRecognitionAlternative.transcript",
-      "SpeechRecognitionAlternative.confidence",
-      "SpeechRecognitionResult.length",
-      "SpeechRecognitionResult.item",
-      "SpeechRecognitionResult.isFinal",
-      "SpeechRecognitionResult.speechStartTime",
-      "SpeechRecognitionResult.speechEndTime",
-      "SpeechRecognitionResultList.length",
-      "SpeechRecognitionResultList.item",
-      "SpeechGrammar.src",
-      "SpeechGrammar.weight",
-      "SpeechGrammarList.constructor",
-      "SpeechGrammarList.length",
-      "SpeechGrammarList.item",
-      "SpeechGrammarList.addFromUri",
-      "SpeechGrammarList.addFromString",
-      "SpeechRecognitionPhrase.constructor",
-      "SpeechRecognitionPhrase.phrase",
-      "SpeechRecognitionPhrase.boost",
-      "SpeechSynthesis.pending",
-      "SpeechSynthesis.speaking",
-      "SpeechSynthesis.paused",
-      "SpeechSynthesis.speak",
-      "SpeechSynthesis.cancel",
-      "SpeechSynthesis.pause",
-      "SpeechSynthesis.resume",
-      "SpeechSynthesis.getVoices",
-      "Window.speechSynthesis",
-      "SpeechSynthesisUtterance.constructor",
-      "SpeechSynthesisUtterance.text",
-      "SpeechSynthesisUtterance.lang",
-      "SpeechSynthesisUtterance.voice",
-      "SpeechSynthesisUtterance.volume",
-      "SpeechSynthesisUtterance.rate",
-      "SpeechSynthesisUtterance.pitch",
-      "SpeechSynthesisVoice.voiceURI",
-      "SpeechSynthesisVoice.name",
-      "SpeechSynthesisVoice.lang",
-      "SpeechSynthesisVoice.localService",
-      "SpeechSynthesisVoice.default"
-    ],
-    "unreachable": []
+    "implemented": 79,
+    "missing": [],
+    "unreachable": [
+      "SpeechRecognitionAlternative.transcript: nobody speaks to the host",
+      "SpeechRecognitionAlternative.confidence: nobody speaks to the host",
+      "SpeechRecognitionResult.length: nobody speaks to the host",
+      "SpeechRecognitionResult.item: nobody speaks to the host",
+      "SpeechRecognitionResult.isFinal: nobody speaks to the host",
+      "SpeechRecognitionResult.speechStartTime: nobody speaks to the host",
+      "SpeechRecognitionResult.speechEndTime: nobody speaks to the host",
+      "SpeechRecognitionResultList.length: nobody speaks to the host",
+      "SpeechRecognitionResultList.item: nobody speaks to the host"
+    ]
   },
   "storage-access": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["Document.hasStorageAccess", "Document.requestStorageAccess"],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "storage-buckets": {
@@ -2382,24 +2154,20 @@
   },
   "translation-api": {
     "members": 14,
-    "implemented": 0,
-    "missing": [
-      "Translator.create",
-      "Translator.availability",
-      "Translator.translate",
-      "Translator.translateStreaming",
-      "Translator.sourceLanguage",
-      "Translator.targetLanguage",
-      "Translator.measureInputUsage",
-      "Translator.inputQuota",
-      "LanguageDetector.create",
-      "LanguageDetector.availability",
-      "LanguageDetector.detect",
-      "LanguageDetector.expectedInputLanguages",
-      "LanguageDetector.measureInputUsage",
-      "LanguageDetector.inputQuota"
-    ],
-    "unreachable": []
+    "implemented": 4,
+    "missing": [],
+    "unreachable": [
+      "Translator.translate: the host has no AI model",
+      "Translator.translateStreaming: the host has no AI model",
+      "Translator.sourceLanguage: the host has no AI model",
+      "Translator.targetLanguage: the host has no AI model",
+      "Translator.measureInputUsage: the host has no AI model",
+      "Translator.inputQuota: the host has no AI model",
+      "LanguageDetector.detect: the host has no AI model",
+      "LanguageDetector.expectedInputLanguages: the host has no AI model",
+      "LanguageDetector.measureInputUsage: the host has no AI model",
+      "LanguageDetector.inputQuota: the host has no AI model"
+    ]
   },
   "trust-token-api": {
     "members": 4,
@@ -2579,14 +2347,12 @@
   },
   "web-app-launch": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "LaunchParams.targetURL",
-      "LaunchParams.files",
-      "Window.launchQueue",
-      "LaunchQueue.setConsumer"
-    ],
-    "unreachable": []
+    "implemented": 2,
+    "missing": [],
+    "unreachable": [
+      "LaunchParams.targetURL: the host has no installed web app",
+      "LaunchParams.files: the host has no installed web app"
+    ]
   },
   "web-based-payment-handler": {
     "members": 21,
@@ -2624,8 +2390,8 @@
   "web-otp": {
     "members": 1,
     "implemented": 0,
-    "missing": ["OTPCredential.code"],
-    "unreachable": []
+    "missing": [],
+    "unreachable": ["OTPCredential.code: the host gets no text messages"]
   },
   "web-share": {
     "members": 2,
@@ -2641,31 +2407,8 @@
   },
   "webauthn": {
     "members": 22,
-    "implemented": 0,
-    "missing": [
-      "PublicKeyCredential.rawId",
-      "PublicKeyCredential.response",
-      "PublicKeyCredential.authenticatorAttachment",
-      "PublicKeyCredential.getClientExtensionResults",
-      "PublicKeyCredential.isConditionalMediationAvailable",
-      "PublicKeyCredential.toJSON",
-      "PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable",
-      "PublicKeyCredential.getClientCapabilities",
-      "PublicKeyCredential.parseCreationOptionsFromJSON",
-      "PublicKeyCredential.parseRequestOptionsFromJSON",
-      "PublicKeyCredential.signalUnknownCredential",
-      "PublicKeyCredential.signalAllAcceptedCredentials",
-      "PublicKeyCredential.signalCurrentUserDetails",
-      "AuthenticatorResponse.clientDataJSON",
-      "AuthenticatorAttestationResponse.attestationObject",
-      "AuthenticatorAttestationResponse.getTransports",
-      "AuthenticatorAttestationResponse.getAuthenticatorData",
-      "AuthenticatorAttestationResponse.getPublicKey",
-      "AuthenticatorAttestationResponse.getPublicKeyAlgorithm",
-      "AuthenticatorAssertionResponse.authenticatorData",
-      "AuthenticatorAssertionResponse.signature",
-      "AuthenticatorAssertionResponse.userHandle"
-    ],
+    "implemented": 22,
+    "missing": [],
     "unreachable": []
   },
   "webcodecs": {
@@ -3855,12 +3598,8 @@
   },
   "window-controls-overlay": {
     "members": 7,
-    "implemented": 4,
-    "missing": [
-      "Navigator.windowControlsOverlay",
-      "WindowControlsOverlay.visible",
-      "WindowControlsOverlay.getTitlebarAreaRect"
-    ],
+    "implemented": 7,
+    "missing": [],
     "unreachable": []
   },
   "window-management": {
@@ -3871,51 +3610,45 @@
   },
   "writing-assistance-apis": {
     "members": 42,
-    "implemented": 1,
-    "missing": [
-      "Summarizer.create",
-      "Summarizer.availability",
-      "Summarizer.summarize",
-      "Summarizer.summarizeStreaming",
-      "Summarizer.sharedContext",
-      "Summarizer.type",
-      "Summarizer.format",
-      "Summarizer.length",
-      "Summarizer.preference",
-      "Summarizer.expectedInputLanguages",
-      "Summarizer.expectedContextLanguages",
-      "Summarizer.outputLanguage",
-      "Summarizer.measureInputUsage",
-      "Summarizer.inputQuota",
-      "Writer.create",
-      "Writer.availability",
-      "Writer.write",
-      "Writer.writeStreaming",
-      "Writer.sharedContext",
-      "Writer.tone",
-      "Writer.format",
-      "Writer.length",
-      "Writer.expectedInputLanguages",
-      "Writer.expectedContextLanguages",
-      "Writer.outputLanguage",
-      "Writer.measureInputUsage",
-      "Writer.inputQuota",
-      "Rewriter.create",
-      "Rewriter.availability",
-      "Rewriter.rewrite",
-      "Rewriter.rewriteStreaming",
-      "Rewriter.sharedContext",
-      "Rewriter.tone",
-      "Rewriter.format",
-      "Rewriter.length",
-      "Rewriter.expectedInputLanguages",
-      "Rewriter.expectedContextLanguages",
-      "Rewriter.outputLanguage",
-      "Rewriter.measureInputUsage",
-      "Rewriter.inputQuota",
-      "DestroyableModel.destroy"
-    ],
-    "unreachable": []
+    "implemented": 7,
+    "missing": [],
+    "unreachable": [
+      "Summarizer.summarize: the host has no AI model",
+      "Summarizer.summarizeStreaming: the host has no AI model",
+      "Summarizer.sharedContext: the host has no AI model",
+      "Summarizer.type: the host has no AI model",
+      "Summarizer.format: the host has no AI model",
+      "Summarizer.length: the host has no AI model",
+      "Summarizer.preference: the host has no AI model",
+      "Summarizer.expectedInputLanguages: the host has no AI model",
+      "Summarizer.expectedContextLanguages: the host has no AI model",
+      "Summarizer.outputLanguage: the host has no AI model",
+      "Summarizer.measureInputUsage: the host has no AI model",
+      "Summarizer.inputQuota: the host has no AI model",
+      "Writer.write: the host has no AI model",
+      "Writer.writeStreaming: the host has no AI model",
+      "Writer.sharedContext: the host has no AI model",
+      "Writer.tone: the host has no AI model",
+      "Writer.format: the host has no AI model",
+      "Writer.length: the host has no AI model",
+      "Writer.expectedInputLanguages: the host has no AI model",
+      "Writer.expectedContextLanguages: the host has no AI model",
+      "Writer.outputLanguage: the host has no AI model",
+      "Writer.measureInputUsage: the host has no AI model",
+      "Writer.inputQuota: the host has no AI model",
+      "Rewriter.rewrite: the host has no AI model",
+      "Rewriter.rewriteStreaming: the host has no AI model",
+      "Rewriter.sharedContext: the host has no AI model",
+      "Rewriter.tone: the host has no AI model",
+      "Rewriter.format: the host has no AI model",
+      "Rewriter.length: the host has no AI model",
+      "Rewriter.expectedInputLanguages: the host has no AI model",
+      "Rewriter.expectedContextLanguages: the host has no AI model",
+      "Rewriter.outputLanguage: the host has no AI model",
+      "Rewriter.measureInputUsage: the host has no AI model",
+      "Rewriter.inputQuota: the host has no AI model",
+      "DestroyableModel.destroy: the host has no AI model"
+    ]
   },
   "xhr": {
     "members": 47,

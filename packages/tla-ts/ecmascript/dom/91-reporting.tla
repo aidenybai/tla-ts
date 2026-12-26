@@ -36,7 +36,7 @@ ReportTell(s, observers) ==
   LET Tell(t, observer) ==
         LET slots == O(t, observer).slots
             array == CreateArrayFromList(SetSlots(t, observer, [queue |-> <<>>]), slots.queue)
-            called == WebLeaveScript(Call(WebEnterScript(array.s), slots.callback, observer, <<Val(array), observer>>))
+            called == WebLeaveScript(Call(WebEnterCallback(array.s, slots.callback, N("ReportingObserverCallback")), slots.callback, observer, <<Val(array), observer>>))
         IN IF slots.queue = <<>> THEN t ELSE IF called.c.type = "throw" THEN WebReportFor(called.s, slots.callback, called.c.value) ELSE called.s
   IN WebFold(Tell, s, observers)
 ReportingObserver_new(s, this, a) ==

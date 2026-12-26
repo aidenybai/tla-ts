@@ -40,7 +40,7 @@ EditPut(s, node, start, end, units) ==
       value == IF isArea THEN text ELSE WebSanitize(s, node, WebInputType(s, node), text)
       caret == start + Len(units)
       was == WebSlotOr(s, node, "wasValue", Absent)
-  IN EditCaretTo(SetSlots(s, node, [value |-> value, isDirty |-> TRUE, wasValue |-> IF was = Absent THEN WebTextOf(s, node) ELSE was, typed |-> IF isArea THEN Absent ELSE text]), node, caret, FALSE)
+  IN EditCaretTo(SetSlots(TrailMarked(s, node), node, [value |-> value, isDirty |-> TRUE, wasValue |-> IF was = Absent THEN WebTextOf(s, node) ELSE was, typed |-> IF isArea THEN Absent ELSE text]), node, caret, FALSE)
 \* What of a text still fits in a control.
 EditFitting(s, node, units) ==
   LET most == WebParseInteger(WebAttrOf(s, node, N("maxlength")))

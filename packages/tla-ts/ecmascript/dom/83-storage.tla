@@ -22,12 +22,14 @@ StorageIsNear(s, id) ==
   IF container = Null THEN TRUE ELSE LET parent == WebPageOfNode(s, container) IN WebSameSite(WebOriginUrl(s), WebOriginUrl(EnterRealm(s, parent))) /\ StorageIsNear(s, parent)
 \* The current page's storage key, or <<>> for an opaque origin.
 StorageKey(s) == LET origin == WebUrlOrigin(WebOriginUrl(s)) IN IF origin = <<>> THEN <<>> ELSE origin \o StoragePartition(s)
+\* The same for an object, which a page may have from a handle to the storage that no other site parts.
+StorageKeyOf(s, v) == IF WebSlotOr(s, v, "isWhole", FALSE) THEN WebUrlOrigin(WebOriginUrl(s)) ELSE StorageKey(s)
 StorageArea(s, this) == O(s, this).slots.area
 StorageItems(s, this) == LET areas == WebState(s).areas IN IF StorageArea(s, this) \in DOMAIN areas THEN areas[StorageArea(s, this)] ELSE StorageEmpty
 StorageKeep(s, this, items) == SetWebState(s, [areas |-> (StorageArea(s, this) :> items) @@ WebState(s).areas])
 StorageOpen(s, this, isLocal) ==
   LET id == WebPageOf(s, this)
-      origin == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> StorageKey(t)]).v
+      origin == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> StorageKeyOf(t, this)]).v
       key == IF isLocal THEN "localStorage" ELSE "sessionStorage"
   IN IF origin = <<>> THEN WebThrow(s, "SecurityError")
      ELSE WebSame(s, this, key, "Storage", [area |-> [isLocal |-> isLocal, top |-> IF isLocal THEN 0 ELSE WebWindowAt(s, StorageTop(s, id)).id, origin |-> origin]])
@@ -43,13 +45,19 @@ StorageCopy(s, from, to) ==
 \* Tells the other Storage objects of an area about a change to it.
 StorageTell(s, this, key, old, new) ==
   LET url == Str(WebWriteUrl(WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> WebPageUrl(t)]).v))
-      Tell(state, id) ==
-        LET opened == WebInPage(state, id, LAMBDA t : StorageOpen(t, Intrinsic(t, "GlobalObject"), StorageArea(s, this).isLocal))
+      isLocal == StorageArea(s, this).isLocal
+      Give(state, id, holder) ==
+        LET opened == WebInPage(state, id, LAMBDA t : StorageOpen(t, holder, isLocal))
             store == Val(opened)
             task == [kind |-> "event", target |-> WebWindowAt(state, id), iface |-> "StorageEvent", type |-> N("storage"),
                      init |-> [key |-> key, oldValue |-> old, newValue |-> new, url |-> url, storageArea |-> store]]
-        IN IF WebPageAt(state, id).isClosed \/ WebPageAt(state, id).worker # Absent \/ IsAbrupt(opened) THEN state
+        IN IF IsAbrupt(opened) THEN state
            ELSE IF store = this \/ StorageArea(opened.s, store) # StorageArea(s, this) THEN state ELSE WebInPage(opened.s, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), task)).s
+      Tell(state, id) ==
+        LET page == WebPageAt(state, id)
+            lent == SelectSeq(page.lent, LAMBDA handle : AccessLends(state, handle, {IF isLocal THEN "localStorage" ELSE "sessionStorage"}))
+        IN IF page.isClosed \/ page.worker # Absent THEN state
+           ELSE WebFold(LAMBDA acc, holder : Give(acc, id, holder), state, <<Intrinsic(EnterRealm(state, id), "GlobalObject")>> \o lent)
   IN WebFold(Tell, s, [id \in 1..Len(s.realms) |-> id])
 StorageRead(s, this, name) == LET items == StorageItems(s, this) IN IF name \in DOMAIN items.values THEN Str(items.values[name]) ELSE Null
 Storage_get_length(s, this) == Ok(s, IntV(Len(StorageItems(s, this).names)))

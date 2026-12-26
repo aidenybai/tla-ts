@@ -399,7 +399,7 @@ CssMediaUnits(view) ==
      @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("vmin"), N("svmin"), N("lvmin"), N("dvmin")} |-> high]
 CssCompare(op, a, b) == CASE op = N("<") -> NumLess(a, b) [] op = N("<=") -> ~NumLess(b, a) [] op = N(">") -> NumLess(b, a) [] op = N(">=") -> ~NumLess(a, b) [] OTHER -> ~NumLess(a, b) /\ ~NumLess(b, a)
 \* A feature in parentheses as [text, value], or Absent where it isn't one.
-\* A view is the width, the height and, where the device is folded, its posture.
+\* A view is the width, the height and the words that other features have then, such as the posture of a folded device.
 CssMediaFeature(args, view) ==
   LET ts == CssNoSpace(args)
       IsMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
@@ -414,7 +414,8 @@ CssMediaFeature(args, view) ==
       word == IF Len(value) = 1 /\ value[1].t = "ident" THEN WebLower(value[1].v) ELSE <<>>
       Named(text, met) == [text |-> <<40>> \o text \o <<41>>, value |-> met]
       now == CssSizesOf(view)[name][2]
-      told == IF name = N("device-posture") /\ Len(view) = 3 THEN {view[3]} ELSE CssMediaWords[name][2]
+      others == {view[i] : i \in 3..Len(view)} \cap CssMediaWords[name][1]
+      told == IF others # {} THEN others ELSE CssMediaWords[name][2]
   IN CASE ts = <<>> -> Absent
        [] marks # {} -> CssMediaRange(ts, marks, LAMBDA i : OpAt(i), view)
        [] ts[1].t # "ident" -> Absent

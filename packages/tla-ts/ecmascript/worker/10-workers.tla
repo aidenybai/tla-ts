@@ -22,7 +22,7 @@ WorkerOpen(s, worker) ==
       id == Len(s1.realms)
       owner == WebPage(s)
       url == O(s, owner.document).slots.url
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s)])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s), !.lent = IF worker.kind = "DedicatedWorker" THEN owner.lent ELSE <<>>])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> url, readiness |-> "complete"])
       s4 == IF owner.isSecure THEN s3 ELSE WebHideSecure(s3)
@@ -36,7 +36,7 @@ WorkersLeave(state, id) ==
         IF worker.owners = {id} /\ ~worker.isExtended THEN WorkerEnd(t, page) ELSE SetWebPageAt(t, page, [worker |-> [worker EXCEPT !.owners = @ \ {id}]])
   IN IF ~WebState(s).hasWorkers THEN s ELSE WebFold(Leave, s, WorkersOf(s, id))
 \* Closes a worker (§10.2.4), whose tasks don't run any more.
-WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(WebForsake(CaptureLeave(s, id), id), id, [isClosed |-> TRUE]), id), id), id)
+WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(WebForsake(BlobForsake(CaptureLeave(s, id), id), id), id, [isClosed |-> TRUE]), id), id), id)
 
 \* Creating a worker (§10.2.6). The worker's fetches use its owner's settings, which its page has until then.
 WorkerPorts(s, outside, isEnabled) ==
@@ -66,15 +66,18 @@ SharedWorker_new(s, this, a) ==
       s1 == SetSlots(SetSlots(ports.s, port.v, [port |-> ports.outside]), this, [port |-> port.v, listeners |-> <<>>, handlers |-> <<>>])
       isName == a[2] # Absent /\ (IF a[2] = Absent THEN FALSE ELSE "value" \in DOMAIN a[2])
       options == IF isName THEN Absent ELSE a[2]
+      isWhole == WebSlotOr(s, this, "isWhole", FALSE)
+      partition == StoragePartition(s)
+      sites == WorkerOption(options, "sameSiteCookies", IF partition = <<>> THEN N("all") ELSE N("none"))
       task == [kind |-> "worker", step |-> "share", object |-> this, scope |-> "SharedWorker", isExtended |-> WorkerFlag(options, "extendedLifetime"), url |-> parsed.url, blob |-> BlobUrlEntry(s, parsed.url), plan |-> [waited |-> 0], port |-> ports.inside, name |-> IF isName THEN a[2] ELSE Str(WorkerOption(options, "name", <<>>)),
-               type |-> WorkerOption(options, "type", N("classic")), credentials |-> WorkerOption(options, "credentials", N("same-origin"))]
-  IN IF IsAbrupt(text) THEN text ELSE IF ~parsed.ok THEN WebThrow(text.s, "SyntaxError") ELSE Ok(WebAddTimer(s1, NumFromInt(0), task).s, this)
+               type |-> WorkerOption(options, "type", N("classic")), credentials |-> WorkerOption(options, "credentials", N("same-origin")), isWhole |-> isWhole, isFar |-> sites = N("none")]
+  IN IF IsAbrupt(text) THEN text ELSE IF sites = N("all") /\ partition # <<>> THEN WebThrow(text.s, "InvalidStateError") ELSE IF ~parsed.ok THEN WebThrow(text.s, "SyntaxError") ELSE Ok(WebAddTimer(s1, NumFromInt(0), task).s, this)
 SharedWorker_get_port(s, this) == Ok(s, O(s, this).slots.port)
 
 \* Fetches a worker's script (§8.1.4.2) in its page and lets it run there once it has come, as [s, page, ready], with page 0 for a failure.
 WorkerStart(s, task) ==
   LET isShared == task.scope = "SharedWorker"
-      worker == [kind |-> task.scope, object |-> IF isShared THEN Null ELSE task.object, owners |-> {s.realmId}, port |-> task.port, name |-> task.name, type |-> task.type, isExtended |-> task.isExtended, partition |-> StoragePartition(s)]
+      worker == [kind |-> task.scope, object |-> IF isShared THEN Null ELSE task.object, owners |-> {s.realmId}, port |-> task.port, name |-> task.name, type |-> task.type, isExtended |-> task.isExtended, partition |-> IF WebFieldOr(task, "isWhole", FALSE) THEN <<>> ELSE StoragePartition(s), isFar |-> WebFieldOr(task, "isFar", FALSE)]
       \* What its id as a client is made of, which no navigation has.
       id == <<task.port, 65535>>
       opened == WorkerOpen(s, worker)
@@ -135,8 +138,8 @@ WorkerIsScript(r, isMain) ==
 WorkerError(s, task, wait) == WebAddTimer(s, NumFromInt(wait), [kind |-> "event", target |-> task.object, iface |-> "Event", type |-> N("error"), init |-> <<>>]).s
 \* Finds the shared worker that a SharedWorker connects to, or starts one.
 WorkerShare(s, task) ==
-  LET origin == WebWriteOrigin(WebOriginUrl(s)) \o StoragePartition(s)
-      Fits(x) == x.origin = origin /\ x.url = WebWriteUrl(task.url) /\ x.name = task.name /\ ~WebPageAt(s, x.page).isClosed
+  LET origin == WebWriteOrigin(WebOriginUrl(s)) \o (IF task.isWhole THEN <<>> ELSE StoragePartition(s))
+      Fits(x) == x.isFar = task.isFar /\ x.origin = origin /\ x.url = WebWriteUrl(task.url) /\ x.name = task.name /\ ~WebPageAt(s, x.page).isClosed
       known == SelectSeq(WebState(s).workers, Fits)
       entry == known[1]
       page == WebPageAt(s, entry.page)
@@ -144,7 +147,7 @@ WorkerShare(s, task) ==
       now == WebState(s).time
       Connect(t, id, ready) == EnterRealm(WebAddTimer(EnterRealm(t, id), NumFromInt(IF ready > now THEN ready - now ELSE 0), [kind |-> "worker", step |-> "connect", port |-> task.port]).s, s.realmId)
       joined == SetWebPageAt(s, entry.page, [worker |-> [page.worker EXCEPT !.owners = @ \cup {s.realmId}]])
-      new == [origin |-> origin, url |-> WebWriteUrl(task.url), name |-> task.name, type |-> task.type, credentials |-> task.credentials, page |-> started.page, ready |-> started.ready]
+      new == [origin |-> origin, isFar |-> task.isFar, url |-> WebWriteUrl(task.url), name |-> task.name, type |-> task.type, credentials |-> task.credentials, page |-> started.page, ready |-> started.ready]
   IN IF known = <<>> THEN IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - now)
                           ELSE Connect(SetWebState(started.s, [workers |-> Append(WebState(started.s).workers, new)]), started.page, started.ready)
      ELSE IF entry.type # task.type \/ entry.credentials # task.credentials THEN WorkerError(s, task, 0) ELSE Connect(joined, entry.page, entry.ready)

@@ -58,9 +58,10 @@ UserFind(s, pointer) ==
       hit == UserHit(at.s, home, at.x, at.y)
   IN IF ~isHeld THEN UserHit(s, pointer.top, pointer.x, pointer.y) ELSE IF hit.node = Null THEN [hit EXCEPT !.node = WebDocumentElement(s, WebPageAt(s, home).document)] ELSE hit
 
+\* What the events of a user have in common: the keys that are held and the time at which the user acted.
 UserModifiers(s) ==
   LET Holding(left, right) == Bool(UserOf(s).keys \cap {left, right} # {}) IN
-  [shiftKey |-> Holding(57352, 57424), ctrlKey |-> Holding(57353, 57425), altKey |-> Holding(57354, 57426), metaKey |-> Holding(57405, 57427)]
+  [shiftKey |-> Holding(57352, 57424), ctrlKey |-> Holding(57353, 57425), altKey |-> Holding(57354, 57426), metaKey |-> Holding(57405, 57427), actedAt |-> IF WebState(s).actedAt = Absent THEN WebClockNumber(s) ELSE WebState(s).actedAt]
 UserButtons(buttons) ==
   LET Bit(button) == IF button \in buttons THEN CASE button = 0 -> 1 [] button = 1 -> 4 [] button = 2 -> 2 [] button = 3 -> 8 [] button = 4 -> 16 [] OTHER -> 32 ELSE 0
   IN Bit(0) + Bit(1) + Bit(2) + Bit(3) + Bit(4) + Bit(5)

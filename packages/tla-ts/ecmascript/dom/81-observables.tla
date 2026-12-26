@@ -4,9 +4,9 @@
 ObsMemory == [index |-> 0, left |-> 0, queue |-> <<>>, isBusy |-> FALSE, isOver |-> FALSE, inner |-> Null, isDone |-> FALSE, value |-> Undefined, hasValue |-> FALSE]
 ObsMake(s, source) == WebAlloc(s, "Observable", [source |-> source, subscriber |-> Null])
 ObsKeep(s, holder, changed) == SetSlots(s, holder, [memory |-> changed @@ Slots(s, holder).memory])
-ObsCall(s, callback, args) == WebLeaveScript(Call(WebEnterScript(s), callback, Undefined, args))
-ObsNotify(s, callback, args) ==
-  LET r == ObsCall(s, callback, args) IN IF callback = Absent THEN s ELSE IF IsAbrupt(r) THEN WebReportFor(r.s, callback, r.c.value) ELSE r.s
+ObsCall(s, callback, type, args) == WebLeaveScript(Call(WebEnterCallback(s, callback, type), callback, Undefined, args))
+ObsNotify(s, callback, type, args) ==
+  LET r == ObsCall(s, callback, type, args) IN IF callback = Absent THEN s ELSE IF IsAbrupt(r) THEN WebReportFor(r.s, callback, r.c.value) ELSE r.s
 \* Whether the page of an object is fully active.
 ObsIsLive(s, v) == LET page == WebPageAt(s, WebHomeOf(s, v)) IN ~page.isClosed
 Observable_new(s, this, a) == Ok(SetSlots(s, this, [source |-> [kind |-> "script", callback |-> a[1]], subscriber |-> Null]), this)
@@ -20,7 +20,7 @@ Subscriber_complete(s, this, a) == Ok(ObsComplete(s, this), Undefined)
 Subscriber_addTeardown(s, this, a) ==
   Ok(CASE ~ObsIsLive(s, this) -> s
        [] Slots(s, this).isActive -> SetSlots(s, this, [teardowns |-> Append(Slots(s, this).teardowns, a[1])])
-       [] OTHER -> ObsNotify(s, a[1], <<>>), Undefined)
+       [] OTHER -> ObsNotify(s, a[1], N("VoidFunction"), <<>>), Undefined)
 ObsNext(s, subscriber, v) ==
   LET slots == Slots(s, subscriber) IN
   IF ~slots.isActive \/ ~ObsIsLive(s, subscriber) THEN s ELSE WebFold(LAMBDA state, observer : ObsNextFor(state, observer, v), s, slots.observers)
@@ -35,7 +35,7 @@ ObsComplete(s, subscriber) ==
 ObsClose(s, subscriber, reason) ==
   LET s1 == WebSignalAbort(SetSlots(s, subscriber, [isActive |-> FALSE]), Slots(s, subscriber).signal, reason)
       teardowns == Slots(s1, subscriber).teardowns
-      Step(state, teardown) == IF ObsIsLive(state, subscriber) THEN ObsNotify(state, teardown, <<>>) ELSE state
+      Step(state, teardown) == IF ObsIsLive(state, subscriber) THEN ObsNotify(state, teardown, N("VoidFunction"), <<>>) ELSE state
   IN IF ~Slots(s, subscriber).isActive THEN s ELSE WebFold(Step, s1, [i \in DOMAIN teardowns |-> teardowns[Len(teardowns) + 1 - i]])
 
 \* Subscribes an observer, with a signal or Absent.
@@ -70,7 +70,7 @@ ObsAborted(s, signal, algorithm) ==
             IF ~Slots(s, algorithm.subscriber).isActive THEN s
             ELSE IF Slots(left, algorithm.subscriber).observers = <<>> THEN ObsClose(left, algorithm.subscriber, reason) ELSE left
        [] algorithm.kind = "observed" -> StreamReject(s, algorithm.promise, reason)
-       [] algorithm.kind = "inspect" -> ObsNotify(s, algorithm.callback, <<reason>>)
+       [] algorithm.kind = "inspect" -> ObsNotify(s, algorithm.callback, N("ObservableInspectorAbortHandler"), <<reason>>)
        [] Slots(s, algorithm.subscriber).memory.isDone -> s
        [] algorithm.kind = "iterator" -> IF IsAbrupt(closed) THEN ObsError(closed.s, algorithm.subscriber, closed.c.value) ELSE closed.s
        [] algorithm.kind = "asyncIterator" -> ObsCloseAsync(s, algorithm.iterator)
@@ -104,14 +104,14 @@ Observable_from(s, this, a) == ObsFrom(s, a[1])
 ObsStart(s, subscriber, source) ==
   LET signal == Slots(s, subscriber).signal
       isAborted == WebIsAborted(s, signal)
-      called == ObsCall(s, source.callback, <<subscriber>>)
+      called == ObsCall(s, source.callback, N("SubscribeCallback"), <<subscriber>>)
       iterator == GetIterator(s, source.value, IF source.kind = "async" THEN "async" ELSE "sync")
       Aborts(state, algorithm) == WebAddAbort(state, signal, algorithm)
       held == Aborts(iterator.s, [kind |-> IF source.kind = "async" THEN "asyncIterator" ELSE "iterator", subscriber |-> subscriber, iterator |-> Val(iterator), id |-> 0])
       listener == [type |-> source.type, callback |-> [type |-> "observable", subscriber |-> subscriber], capture |-> source.capture, passive |-> source.passive, once |-> FALSE, signal |-> signal]
       notified == ObsSubscribe(s, source.notifier, [kind |-> "stop", to |-> subscriber], signal)
       ready == ObsKeep(s, subscriber, [left |-> source.amount])
-      begun == IF source.begin = Absent THEN Ok(s, Undefined) ELSE ObsCall(s, source.begin, <<>>)
+      begun == IF source.begin = Absent THEN Ok(s, Undefined) ELSE ObsCall(s, source.begin, N("VoidFunction"), <<>>)
       watched == IF source.abort = Absent THEN begun.s ELSE Aborts(begun.s, [kind |-> "inspect", callback |-> source.abort, id |-> 0])
       Mirror(state, observer) == ObsSubscribe(state, source.from, observer @@ [to |-> subscriber], signal)
   IN CASE source.kind = "script" -> IF IsAbrupt(called) THEN ObsError(called.s, subscriber, called.c.value) ELSE called.s
@@ -165,7 +165,7 @@ ObsNextFor(s, observer, v) ==
       cell == observer.cell
       kept == Slots(s, cell).memory
       index == IntV(IF "cell" \in DOMAIN observer THEN kept.index ELSE memory.index)
-      r == ObsCall(s, observer.callback, <<v, index>>)
+      r == ObsCall(s, observer.callback, IF observer.kind = "map" THEN N("Mapper") ELSE IF observer.kind = "forEach" THEN N("Visitor") ELSE N("Predicate"), <<v, index>>)
       failed == IsAbrupt(r)
       \* The state after a callback for the subscriber to, and for a cell.
       moved == ObsKeep(r.s, to, [index |-> memory.index + 1])
@@ -177,10 +177,10 @@ ObsNextFor(s, observer, v) ==
       taken == ObsNext(s, to, v)
       left == Slots(taken, to).memory.left - 1
       s1 == ObsKeep(taken, to, [left |-> left])
-      folded == ObsCall(s, observer.callback, <<kept.value, v, index>>)
-      seen == IF observer.next = Absent THEN Ok(s, Undefined) ELSE ObsCall(s, observer.next, <<v>>)
+      folded == ObsCall(s, observer.callback, N("Reducer"), <<kept.value, v, index>>)
+      seen == IF observer.next = Absent THEN Ok(s, Undefined) ELSE ObsCall(s, observer.next, N("ObservableSubscriptionCallback"), <<v>>)
       inner == WebNewSignal(IF memory.inner = Null THEN s ELSE WebSignalAbort(s, memory.inner, Absent))
-  IN CASE observer.kind = "script" -> ObsNotify(s, observer.next, <<v>>)
+  IN CASE observer.kind = "script" -> ObsNotify(s, observer.next, N("ObservableSubscriptionCallback"), <<v>>)
        [] observer.kind \in {"pass", "catch", "switchInner", "flatInner"} -> ObsNext(s, to, v)
        [] observer.kind = "stop" -> ObsComplete(s, to)
        [] observer.kind = "map" -> IF failed THEN ObsError(r.s, to, r.c.value) ELSE ObsNext(moved, to, Val(r))
@@ -205,8 +205,8 @@ ObsNextFor(s, observer, v) ==
 ObsErrorFor(s, observer, v) ==
   LET to == observer.to
       s1 == ObsUnwatch(s, to)
-      seen == IF observer.error = Absent THEN Ok(s1, Undefined) ELSE ObsCall(s1, observer.error, <<v>>)
-  IN CASE observer.kind = "script" -> IF observer.error = Absent THEN WebReport(s, v) ELSE ObsNotify(s, observer.error, <<v>>)
+      seen == IF observer.error = Absent THEN Ok(s1, Undefined) ELSE ObsCall(s1, observer.error, N("ObservableSubscriptionCallback"), <<v>>)
+  IN CASE observer.kind = "script" -> IF observer.error = Absent THEN WebReport(s, v) ELSE ObsNotify(s, observer.error, N("ObservableSubscriptionCallback"), <<v>>)
        [] "promise" \in DOMAIN observer -> StreamReject(s, observer.promise, v)
        [] observer.kind = "stop" -> ObsComplete(s, to)
        [] observer.kind = "inspect" -> ObsError(seen.s, to, IF IsAbrupt(seen) THEN seen.c.value ELSE v)
@@ -218,11 +218,11 @@ ObsCompleteFor(s, observer) ==
       kept == Slots(s, observer.cell).memory
       ended == ObsKeep(s, to, [isOver |-> TRUE])
       s1 == ObsUnwatch(s, to)
-      seen == IF observer.complete = Absent THEN Ok(s1, Undefined) ELSE ObsCall(s1, observer.complete, <<>>)
+      seen == IF observer.complete = Absent THEN Ok(s1, Undefined) ELSE ObsCall(s1, observer.complete, N("VoidFunction"), <<>>)
       array == CreateArrayFromList(s, kept.queue)
       Settle(state, value) == StreamResolve(state, observer.promise, value)
       Refuse(error) == StreamReject(error.s, observer.promise, error.c.value)
-  IN CASE observer.kind = "script" -> ObsNotify(s, observer.complete, <<>>)
+  IN CASE observer.kind = "script" -> ObsNotify(s, observer.complete, N("VoidFunction"), <<>>)
        [] observer.kind = "stop" -> s
        [] observer.kind = "flatMap" -> IF ~memory.isBusy /\ memory.queue = <<>> THEN ObsComplete(ended, to) ELSE ended
        [] observer.kind = "switchMap" -> IF memory.inner = Null THEN ObsComplete(ended, to) ELSE ended
@@ -247,7 +247,7 @@ ObsInner(s, observer, v, signals) ==
   LET to == observer.to
       isCatch == observer.kind = "catch"
       memory == Slots(s, to).memory
-      r == ObsCall(s, observer.callback, IF isCatch THEN <<v>> ELSE <<v, IntV(memory.index)>>)
+      r == ObsCall(s, observer.callback, IF isCatch THEN N("CatchCallback") ELSE N("Mapper"), IF isCatch THEN <<v>> ELSE <<v, IntV(memory.index)>>)
       from == ObsFrom(ObsKeep(r.s, to, [index |-> memory.index + 1]), Val(r))
       made == WebNewSignal(from.s)
       own == Slots(from.s, to).signal

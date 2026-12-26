@@ -191,7 +191,7 @@ NaviBegin(s, nav, event, id) ==
   IN IF slots.early = <<>> THEN NaviCommit(s1, nav, event, id) ELSE NaviWait(asked.s, asked.v, [nav |-> nav, event |-> event, id |-> id, isEarly |-> TRUE])
 NaviCallEach(s, handlers, args, acc) ==
   IF handlers = <<>> THEN [s |-> s, v |-> acc] ELSE
-  LET r == WebLeaveScript(Call(WebEnterScript(s), Head(handlers), Undefined, args))
+  LET r == WebLeaveScript(Call(WebEnterCallback(s, Head(handlers), IF args = <<>> THEN N("NavigationInterceptHandler") ELSE N("NavigationPrecommitHandler")), Head(handlers), Undefined, args))
       promise == IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE NaviPromiseOf(r.s, Val(r))
   IN NaviCallEach(promise.s, Tail(handlers), args, Append(acc, promise.v))
 NaviPromiseOf(s, v) == LET r == PromiseResolve(s, Intrinsic(s, "Promise"), v) IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE [s |-> r.s, v |-> Val(r)]
@@ -234,7 +234,7 @@ NaviMove(s, url, classic, type, saved) ==
   LET doc == WebPage(s).document
       units == WebWriteUrl(url)
       entry == [NavEntry(s) EXCEPT !.url = units, !.state = IF classic = <<>> THEN @ ELSE classic[1], !.saved = saved]
-      s1 == SetSlots(NavPut(s, entry, type = "replace" \/ WebPage(s).isInitial), doc, [url |-> units])
+      s1 == SetSlots(NavPut(TrailCommit(s, units, IF type = "replace" THEN N("replace") ELSE N("push")), entry, type = "replace" \/ WebPage(s).isInitial), doc, [url |-> units])
   IN NaviUpdate(IF classic = <<>> THEN s1 ELSE WebShowState(s1, classic[1]), type)
 \* Updates the entries for a navigation in the same document.
 NaviUpdate(s, type) ==
@@ -369,7 +369,7 @@ NaviRunTraverse(s, task) ==
   IN IF WebPageAt(s, task.page).isClosed THEN s
      ELSE IF found \subseteq {at} THEN WebInPage(s, task.page, LAMBDA t : Refuse(t, "InvalidStateError")).s
      ELSE LET step == entries[CHOOSE i \in found : TRUE].step IN
-          IF NavMayReach(s, task.page, step) THEN NavTraverseTo(s, step, TRUE) ELSE WebInPage(s, task.page, LAMBDA t : Refuse(t, "SecurityError")).s
+          IF NavMayReach(s, task.page, step) THEN NavTraverseTo(s, step, task.page, TRUE) ELSE WebInPage(s, task.page, LAMBDA t : Refuse(t, "SecurityError")).s
 NaviSide(s, this, delta, options) ==
   LET at == NaviGet(s, this, "at") + delta
       list == NaviGet(s, this, "list")

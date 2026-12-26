@@ -16,7 +16,9 @@ WebIsInert(s, node) ==
   IF node = Null THEN FALSE
   ELSE (WebIs(s, node, "HTMLElement") /\ WebAttrAt(s, node, Null, N("inert")) # 0) \/ WebIsInert(s, WebFlatParent(s, node))
 WebIsEditingHost(s, element) ==
-  WebIs(s, element, "HTMLElement") /\ LET word == WebAttrOrAbsent(s, element, N("contenteditable")) IN word # Absent /\ WebLower(word) \in {<<>>, N("true"), N("plaintext-only")}
+  LET word == WebAttrOrAbsent(s, element, N("contenteditable"))
+      isMarked == IF word = Absent THEN FALSE ELSE WebLower(word) \in {<<>>, N("true"), N("plaintext-only")}
+  IN WebIs(s, element, "HTMLElement") /\ (ScribeOf(s, element) # Null \/ isMarked)
 WebIsFocusable(s, element) ==
   LET text == WebAttrOrAbsent(s, element, N("tabindex"))
       isIndexed == text # Absent /\ LET n == WebParseInteger(text) IN n # Absent /\ n.k = "int"
@@ -87,14 +89,15 @@ WebMoveFocus(s, to) ==
       turn == WebNextId(noted)
       Turned(acc, entry) == IF entry.node = Null THEN SetWebPageAt(acc, entry.id, [focusedAt |-> turn.v]) ELSE acc
       cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(WebFold(Turned, turn.s, goal), [isFocusing |-> TRUE]), old)
-      blurred == FocusBlurred(cleared, old, FocusOuter(new))
+      freed == IF was = <<>> THEN cleared ELSE IF goal = <<>> THEN DeedsUnkeyed(cleared, was[1].id) ELSE IF was[1].id # goal[1].id THEN DeedsUnkeyed(cleared, was[1].id) ELSE cleared
+      blurred == FocusBlurred(freed, old, FocusOuter(new))
       quiet == WebFold(LAMBDA acc, entry : IF entry.node = Null THEN acc ELSE SetWebPageAt(acc, entry.id, [focused |-> entry.node]), cleared, new)
   IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN quiet
      ELSE IF FocusNow(blurred, top) # SubSeq(was, Len(old) + 1, Len(was)) \/ WebPageAt(blurred, id).isClosed THEN blurred ELSE ClipSeen(FocusGained(blurred, new, top, FocusOuter(old)))
 \* Gives the system focus to a window, or to none for 0.
 FocusFront(s, top) ==
   LET front == WebState(s).front
-      left == IF front = 0 THEN s ELSE IF WebPageAt(s, front).isClosed THEN s ELSE FocusBlurred(s, FocusNow(s, front), Null)
+      left == IF front = 0 THEN s ELSE IF WebPageAt(s, front).isClosed THEN s ELSE WebFold(DeedsReset, FocusBlurred(s, FocusNow(s, front), Null), UserPagesIn(s, front))
       turn == WebNextId(left)
       moved == IF top = 0 THEN SetWebState(left, [front |-> 0]) ELSE SetWebPageAt(SetWebState(turn.s, [front |-> top]), top, [focusedAt |-> turn.v])
   IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE CaptureWake(ClipSeen(FocusGained(moved, FocusNow(moved, top), top, Null)))
@@ -138,7 +141,9 @@ Window_focus(s, this, a) ==
   LET id == WebPageOf(s, this)
       top == WebTopPage(s, id)
       moved == IF \E entry \in Range(FocusNow(s, top)) : entry.id = id THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s
-  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF ~FocusMay(s, id) THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(s, id) ELSE moved, Undefined)
+      dock == DockOf(s, id)
+      isCalled == IF dock = 0 THEN FALSE ELSE UserIsActive(s, dock)
+  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF isCalled THEN FocusSoon(UserConsume(moved, dock), id) ELSE IF ~FocusMay(s, id) THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(moved, id) ELSE moved, Undefined)
 Window_blur(s, this, a) == Ok(s, Undefined)
 Document_hasFocus(s, this, a) ==
   LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))

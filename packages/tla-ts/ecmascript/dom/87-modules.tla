@@ -9,8 +9,9 @@ ScriptHostOf(s, script) ==
   [base |-> IF script.isMuted THEN WebParseUrl(N("about:blank"), Empty).url ELSE IF script.base # Absent THEN script.base ELSE IF script.url = Absent THEN WebBaseUrl(s, WebPage(s).document) ELSE WebParseUrl(script.url, Empty).url,
    credentials |-> script.credentials, policy |-> script.policy, isMuted |-> script.isMuted] @@ CspTrust(script)
 \* Keeps the host fields of the classic script in a file as it starts to run.
-WebKnowScript(s, file) ==
-  LET key == <<s.realmId, file>>
+WebKnowScript(known, file) ==
+  LET s == LoafKnown(known, file)
+      key == <<s.realmId, file>>
       scripts == WebState(s).scripts
       host == ScriptHostOf(s, WebState(s).script)
   IN IF key \in DOMAIN scripts THEN IF scripts[key] = host THEN s ELSE SetWebState(s, [scripts |-> (key :> Null) @@ scripts])
@@ -140,7 +141,7 @@ ScriptCreate(s, type, units, host, ready) ==
   LET sheet == CSSStyleSheet_new(WebAlloc(s, "CSSStyleSheet", <<>>).s, WebAlloc(s, "CSSStyleSheet", <<>>).v, <<<<>>>>)
       value == CASE type = <<>> -> WebParseModule(s, units) [] type = N("json") -> JSONParse(s, Str(units), Undefined) [] type = N("text") -> Ok(s, Str(units))
                  [] OTHER -> Ok(CssReplaced(sheet.s, Val(sheet), units), Val(sheet))
-      made == ScriptAdd(value.s, IF type = <<>> THEN SourceTextModule(Val(value)) ELSE ScriptSynthetic(Val(value)), host, ready)
+      made == ScriptAdd(IF type = <<>> THEN SightNoticed(value.s, units) ELSE value.s, IF type = <<>> THEN SourceTextModule(Val(value)) ELSE ScriptSynthetic(Val(value)), host, ready)
   IN IF IsAbrupt(value) THEN [s |-> value.s, entry |-> [m |-> 0, error |-> value.c.value, ready |-> ready]] ELSE [s |-> made.s, entry |-> [m |-> Val(made), error |-> Empty, ready |-> ready]]
 ScriptAccept(destination) ==
   CASE destination = N("json") -> N("application/json,*/*;q=0.5") [] destination = N("style") -> N("text/css,*/*;q=0.1") [] destination = N("text") -> N("text/plain,*/*;q=0.5")
@@ -151,8 +152,9 @@ ScriptQuery(s, url, options) ==
    keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, isImageSet |-> WebFieldOr(options, "isImageSet", FALSE)] @@ CspTrust(options)
 \* Fetches a file at a time, as [s, r, ready], with all of its bytes.
 ScriptGet(s, url, options, start) == IF "got" \in DOMAIN options THEN [s |-> s] @@ options.got ELSE ScriptAsk(s, url, options, start)
-ScriptAsk(s, url, options, start) ==
-  LET got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), [waited |-> WebFieldOr(options, "waited", 0)] @@ ScriptQuery(s, url, options))
+ScriptAsk(s, url, options, start) == ScriptSend(s, [waited |-> WebFieldOr(options, "waited", 0)] @@ ScriptQuery(s, url, options), start)
+ScriptSend(s, query, start) ==
+  LET got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), query)
       isError == got.r.kind = "error"
       inner == IF isError THEN Absent ELSE got.r.inner
       rest == IF isError THEN Absent ELSE WebFieldOr(got.r, "rest", Absent)
@@ -295,8 +297,8 @@ ScriptImported(s, task) ==
       later == WebAddTimer(s1, NumFromInt(wait), [task EXCEPT !.kind = "importedAll"]).s
       Finish(r) == ContinueDynamicImport(r, task.capability, task.phase).s
   IN IF task.entry = Absent \/ (IF task.entry = Absent THEN FALSE ELSE task.entry.error # Empty) THEN Finish(error)
-     ELSE IF task.phase = "source" THEN Finish(Ok(s, task.entry.m)) ELSE IF slots.state = "rejected" THEN Finish(ThrowValue(s1, slots.result))
-     ELSE IF wait > 0 THEN later ELSE Finish(Ok(s1, task.entry.m))
+     ELSE IF task.phase = "source" THEN Finish(Ok(LoafModule(s, task.entry.m), task.entry.m)) ELSE IF slots.state = "rejected" THEN Finish(ThrowValue(s1, slots.result))
+     ELSE IF wait > 0 THEN later ELSE Finish(Ok(LoafModule(s1, task.entry.m), task.entry.m))
 \* HostGetImportMetaProperties (§8.1.7.7.1).
 WebImportMeta(s, m) ==
   LET o == OrdinaryObjectCreate(s, Null)

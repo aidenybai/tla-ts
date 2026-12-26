@@ -59,6 +59,7 @@ import {
   type Operand,
   parenthesized,
   pathTo,
+  caseOf,
   recordOf,
   ref,
   setOf,
@@ -1271,6 +1272,8 @@ interface SpecializeOptions {
   isPage: boolean;
   /** Where a page's markup has the scripts written in it, by their text. */
   scriptStarts: ReadonlyMap<string, ScriptStart>;
+  /** Whether a page asks where its functions are, in the entries of long animation frames. */
+  isTimed: boolean;
   getNativePath: (path: string) => string;
 }
 
@@ -8053,6 +8056,40 @@ export const specialize = (
       apply("\\in", ["pos", setOf(runtimeNamedClasses)]),
     ),
   );
+  if (options.isTimed) {
+    addDefinition(
+      defineOperator(
+        "PagePlaces",
+        ["file"],
+        caseOf(
+          [...agentFiles].map((sourceFile) => {
+            const start = options.scriptStarts.get(sourceFile.text);
+            const rows = sourceFile
+              .getLineStarts()
+              .map((offset) => String.fromCharCode(offset >> 16, offset & 0xffff))
+              .join("");
+            return [
+              apply("=", ["file", numeral(getFileId(sourceFile))]),
+              recordOf([
+                ["rows", getSourceUnits(rows)],
+                [
+                  "parts",
+                  tuple(
+                    (sourceSegments.get(sourceFile) ?? []).map((segment) =>
+                      tuple([numeral(segment.start), numeral(segment.at)]),
+                    ),
+                  ),
+                ],
+                ["line", numeral(start?.line ?? 0)],
+                ["character", numeral(start?.character ?? 0)],
+              ]),
+            ] as const;
+          }),
+          ref("Absent"),
+        ),
+      ),
+    );
+  }
   const sources = sourceFiles.map((sourceFile, position) => {
     const cachedSourceDef = unitSourceTextDefs.get(position);
     if (cachedSourceDef !== undefined) return cachedSourceDef;

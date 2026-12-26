@@ -27,7 +27,7 @@ GeoRunTask(s, task) ==
         IN position
       Failed(t) == WebAlloc(t, "GeolocationPositionError", [code |-> IntV(task.value), message |-> GeoMessages[task.value]])
       made == IF task.step = "found" THEN WebInPage(s, home, Found) ELSE WebInPage(s, home, Failed)
-      r == WebLeaveScript(Call(WebEnterScript(made.s), task.callback, Undefined, <<made.v>>))
+      r == WebLeaveScript(Call(WebEnterCallback(made.s, task.callback, IF task.step = "found" THEN N("PositionCallback") ELSE N("PositionErrorCallback")), task.callback, Undefined, <<made.v>>))
   IN IF task.step = "ask" THEN GeoFind(s, watch) ELSE IF r.c.type = "throw" THEN WebReportFor(r.s, task.callback, r.c.value) ELSE r.s
 GeoMessages == <<SV("User denied Geolocation"), SV("Position unavailable"), SV("Timeout expired")>>
 GeoWatch(this, a, id) == [geo |-> this, success |-> a[1], failure |-> a[2], isHurried |-> NumIsZero(a[3]["timeout"].value), id |-> id]
@@ -94,7 +94,7 @@ PressureRunTask(s, task) ==
       others == SelectSeq(WebState(s).pressing, LAMBDA one : one # this)
       s1 == SetSlots(s, this, [list |-> <<>>])
       list == CreateArrayFromList(s1, slots.list)
-      r == WebLeaveScript(Call(WebEnterScript(list.s), slots.callback, this, <<Val(list), this>>))
+      r == WebLeaveScript(Call(WebEnterCallback(list.s, slots.callback, N("PressureUpdateCallback")), slots.callback, this, <<Val(list), this>>))
       isWatching == \E i \in DOMAIN WebState(s).pressing : WebState(s).pressing[i] = this
   IN CASE task.step = "start" ->
             IF ~StreamIsPending(s, task.promise) THEN s ELSE IF ~PressureNow(s).isOn THEN StreamReject(e.s, task.promise, e.v)
@@ -152,4 +152,8 @@ HostAct(s, id, key, name, state, data) ==
             IF ~isPress \/ source = Absent \/ state \notin {N("nominal"), N("fair"), N("serious"), N("critical")} THEN ThrowTypeError(s)
             ELSE LET s1 == SetWebState(s, [pressure |-> [source EXCEPT !.state = state]]) IN Ok(WebFold(PressureTake, s1, WebState(s1).pressing), Undefined)
        [] key = N("removePressure") -> IF ~isPress \/ source = Absent THEN ThrowTypeError(s) ELSE Ok(SetWebState(s, [pressure |-> Absent]), Undefined)
+       [] key = N("access") -> Ok(SetWebState(s, [isGuarded |-> state = N("blocked")]), Undefined)
+       [] key = N("provider") -> IdpDrive(s, name, state)
+       [] key = N("wallet") -> WalletDrive(s, id, name, state, data)
+       [] key \in {N("addAuthenticator"), N("dropAuthenticator"), N("addCredential"), N("credentials"), N("dropCredential"), N("dropCredentials"), N("verifyUser"), N("changeCredential")} -> AuthnDrive(s, key, name, state, data)
        [] OTHER -> WebStopWhere("a driver's command that it doesn't know")

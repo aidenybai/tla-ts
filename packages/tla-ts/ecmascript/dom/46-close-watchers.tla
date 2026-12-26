@@ -5,19 +5,19 @@ UserActivated(s, id) ==
   LET inner == SelectSeq(UserPagesIn(s, id), LAMBDA one : NavSameOrigin(NavOriginAt(s, one), NavOriginAt(s, id)))
       Note(acc, one) ==
         LET page == WebPageAt(acc, one) IN
-        SetWebPageAt(acc, one, [usedAt |-> WebState(acc).time, hasActed |-> TRUE, hasHistoryUse |-> TRUE, watchLimit |-> page.watchLimit + (IF page.mayWatchMore THEN 1 ELSE 0), mayWatchMore |-> FALSE])
-  IN WebFold(Note, s, WebUnique(UserPagesAbove(s, id) \o inner, 1, <<>>))
+        NoteWebPageAt(acc, one, [usedAt |-> WebState(acc).time, hasActed |-> TRUE, hasHistoryUse |-> TRUE, watchLimit |-> page.watchLimit + (IF page.mayWatchMore THEN 1 ELSE 0), mayWatchMore |-> FALSE])
+  IN WebFold(Note, s, WebUnique(UserPagesAbove(s, id) \o inner \o DockActs(s, id), 1, <<>>))
 UserLasts == 5000
 UserIsActive(s, id) == LET at == WebPageAt(s, id).usedAt IN at # Absent /\ (IF at = Absent THEN FALSE ELSE at >= 0 /\ WebState(s).time - at < UserLasts)
 \* Capability Delegation. A page's delegated has what others passed on to it, each <<feature, when>>.
-UserDelegates == {N("display-capture"), N("fullscreen")}
+UserDelegates == {N("display-capture"), N("fullscreen"), N("payment")}
 UserMay(s, id, feature) == UserIsActive(s, id) \/ (LET list == WebPageAt(s, id).delegated IN \E i \in DOMAIN list : list[i][1] = feature /\ WebState(s).time - list[i][2] < UserLasts)
 UserWithout(s, id, feature) == SelectSeq(WebPageAt(s, id).delegated, LAMBDA one : one[1] # feature)
-UserSpend(s, id, feature) == IF UserIsActive(s, id) THEN UserConsume(s, id) ELSE SetWebPageAt(s, id, [delegated |-> UserWithout(s, id, feature)])
+UserSpend(s, id, feature) == IF UserIsActive(s, id) THEN UserConsume(s, id) ELSE NoteWebPageAt(s, id, [delegated |-> UserWithout(s, id, feature)])
 UserHasActed(s, id) == WebPageAt(s, id).hasActed
 UserConsume(s, id) ==
-  WebFold(LAMBDA acc, one : IF WebPageAt(acc, one).usedAt = Absent THEN acc ELSE SetWebPageAt(acc, one, [usedAt |-> -1]), s, UserPagesIn(s, WebTopPage(s, id)))
-UserConsumeHistory(s, id) == WebFold(LAMBDA acc, one : SetWebPageAt(acc, one, [hasHistoryUse |-> FALSE]), s, UserPagesIn(s, WebTopPage(s, id)))
+  WebFold(LAMBDA acc, one : IF WebPageAt(acc, one).usedAt = Absent THEN acc ELSE NoteWebPageAt(acc, one, [usedAt |-> -1]), s, UserPagesIn(s, WebTopPage(s, id)) \o DockSpends(s, id))
+UserConsumeHistory(s, id) == WebFold(LAMBDA acc, one : NoteWebPageAt(acc, one, [hasHistoryUse |-> FALSE]), s, UserPagesIn(s, WebTopPage(s, id)))
 UserActivation_get_hasBeenActive(s, this) == Ok(s, Bool(UserHasActed(s, WebHomeOf(s, this))))
 UserActivation_get_isActive(s, this) == Ok(s, Bool(UserIsActive(s, WebHomeOf(s, this))))
 

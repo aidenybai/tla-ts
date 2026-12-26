@@ -72,14 +72,14 @@ UserKeyDown(s, id, units) ==
      ELSE IF Val(down) = False THEN down.s
      ELSE IF isEscape THEN IF WebPageAt(down.s, at.id).isClosed THEN down.s ELSE CloseByUser(down.s, at.id).s
      ELSE IF Val(press) = False THEN press.s ELSE IF accessed # Null THEN WebInPage(press.s, after.id, LAMBDA t : [s |-> KeyReaches(t, accessed)]).s
-     ELSE WebInPage(press.s, after.id, LAMBDA t : [s |-> KeyActs(t, [after EXCEPT !.pressed = at.focused], units, modifiers)]).s
+     ELSE DeedActing(press.s, at.id, N("keydown"), DeedOfButton(press.s, at.id, KeyShown(units).number), LAMBDA u : WebInPage(u, after.id, LAMBDA t : [s |-> KeyActs(t, [after EXCEPT !.pressed = at.focused], units, modifiers)]).s)
 UserKeyUp(s, id, units) ==
   LET at == UserFocus(s, id)
       up == KeySend(SetUser(s, [keys |-> UserOf(s).keys \ {units[1]}]), at, N("keyup"), units, FALSE)
       element == UserOf(up.s).active
       freed == SetUser(up.s, [active |-> Null])
       isSpace == KeyShown(units).name = <<32>>
-  IN IF ~isSpace \/ element = Null THEN up.s ELSE IF Val(up) = False \/ element # UserFocus(up.s, id).focused THEN freed ELSE WebClick(freed, element, TRUE)
+  IN IF ~isSpace \/ element = Null THEN up.s ELSE IF Val(up) = False \/ element # UserFocus(up.s, id).focused THEN freed ELSE DeedActing(freed, at.id, N("keyup"), DeedOfButton(s, at.id, KeyShown(units).number), LAMBDA t : WebClick(t, element, TRUE))
 
 \* The element whose access key a key is (HTML §6.7), and what the key does: it focuses the element and clicks what isn't a text control.
 KeyAccessed(s, doc, name) ==
@@ -115,10 +115,15 @@ KeyActs(s, at, units, modifiers) ==
       isTicked == type \in {N("checkbox"), N("radio")}
       isEditing == IF element = Null THEN FALSE ELSE EditIsText(s, element)
       isHosted == IF element = Null THEN FALSE ELSE WebIs(s, element, "Element") /\ ~WebIsHtml(s, element, {N("input"), N("textarea"), N("select"), N("button")}) /\ WebIsMutable(s, element)
+      host == IF isHosted THEN CaretHost(s, element) ELSE Null
+      selected == WebPage(s).selected
+      isInside == IF selected = Null THEN FALSE ELSE WebIsIncludingAncestor(s, host, O(s, selected).slots.start.node)
   IN CASE ~isPlain /\ modifiers.altKey = False /\ WebLower(name) \in DOMAIN ClipKeys -> ClipAct(s, at, ClipKeys[WebLower(name)])
        [] name = N("Tab") -> IF isPlain THEN FocusStep(s, ~isShifted) ELSE s
        [] isEditing -> EditKey(s, element, name, units, modifiers)
-       [] isHosted /\ ((isPlain /\ (KeyIsPrinted(units) \/ name = N("Enter"))) \/ name \in {N("Backspace"), N("Delete")}) -> EditHosted(s, element, name, isShifted, modifiers.ctrlKey = True \/ modifiers.altKey = True)
+       [] isHosted /\ name \in CaretKeys -> IF WebIsHtml(s, host, {N("canvas")}) \/ ~isInside THEN s ELSE CaretKey(s, name, modifiers)
+       [] ScribeOf(s, host) # Null -> ScribeKey(s, host, name, KeyIsPrinted(units), modifiers)
+       [] isHosted /\ ((isPlain /\ (KeyIsPrinted(units) \/ name = N("Enter"))) \/ name \in {N("Backspace"), N("Delete")}) -> EditHosted(s, host, name, isShifted, modifiers.ctrlKey = True \/ modifiers.altKey = True)
        [] (KeyIsEnter(units) \/ isSpace) /\ (IF element = Null THEN FALSE ELSE LayoutIsUnsummed(s, element)) -> LET clicked == WebClickAsked(s, element, TRUE) IN IF Val(clicked) = True THEN WebToggleDetails(clicked.s, element) ELSE clicked.s
        [] KeyIsEnter(units) -> IF isPressed \/ (IF element = Null THEN FALSE ELSE WebIsLink(s, element)) THEN WebClick(s, element, TRUE) ELSE IF type # <<>> THEN KeySubmits(s, element) ELSE s
        [] isSpace /\ (isPressed \/ isTicked) -> IF element = at.pressed THEN SetUser(s, [active |-> element]) ELSE s
