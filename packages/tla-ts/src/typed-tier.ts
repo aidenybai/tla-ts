@@ -11974,7 +11974,14 @@ const search = (
     return state;
   };
   const forEachInitial = (emit: (state: Plain[]) => void) => {
-    if (compiled.init) return compiled.init((state) => emit(copyAsRead(state)));
+    if (compiled.init) {
+      const started = performance.now();
+      try {
+        return compiled.init((state) => emit(copyAsRead(state)));
+      } finally {
+        (globalThis as any).initTime = ((globalThis as any).initTime ?? 0) + performance.now() - started;
+      }
+    }
     const cursor: Cursor = { data: initialBytes.data, position: 0 };
     for (let initial = 0; initial < initialStarts.size; initial++) emit(readInitialState(cursor));
   };
@@ -12284,6 +12291,37 @@ const search = (
     compiled.actionProperties === undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
+  const phases = new Map<string, number[]>();
+  const time = (name: string, run: any) => {
+    const entry = [0, 0];
+    phases.set(name, entry);
+    return (first: any, second: any, third: any) => {
+      const started = performance.now();
+      try {
+        return run(first, second, third);
+      } finally {
+        entry[0] += performance.now() - started;
+        entry[1]++;
+      }
+    };
+  };
+  const target: any = compiled;
+  target.hash = time("hash", target.hash);
+  target.encode = time("encode", target.encode);
+  target.decode = time("decode", target.decode);
+  target.next = time("next", target.next);
+  if (target.liveStep) target.liveStep = time("liveStep", target.liveStep);
+  target.liveAtoms = target.liveAtoms?.map((item: any, index: number) => time("liveAtom" + index, item));
+  target.constraints = target.constraints.map((item: any, index: number) => time("constraint" + index, item));
+  target.invariants = target.invariants.map((item: any, index: number) => time("invariant" + index, item));
+  const fingerprinter: any = stateFingerprinter;
+  fingerprinter.fingerprint = time("fingerprint", fingerprinter.fingerprint.bind(fingerprinter));
+  const opened = performance.now();
+  process.on("exit", () => {
+    let line = "PHASE total " + (performance.now() - opened).toFixed(0) + " | init " + ((globalThis as any).initTime ?? 0).toFixed(0) + " ms at " + opened.toFixed(0);
+    for (const [name, entry] of phases) line += " | " + name + " " + entry[0].toFixed(0) + " ms " + entry[1];
+    console.error(line);
+  });
   const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     expansion.successors++;
     if (isUnchanged) return;
