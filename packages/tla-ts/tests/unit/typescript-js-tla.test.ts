@@ -4547,6 +4547,20 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expected:
           "Error: m\n    at file:///tla-ts/stack.ts:2:15|Error\n    at file:///tla-ts/stack.ts:5:7|set|0",
       },
+      {
+        name: "a call and a new through a proxy at their positions",
+        program:
+          'Error.stackTraceLimit = 2;\nfunction target() { return new Error(); }\nconst wrapped = new Proxy(target, {});\nclass Made { error: Error; constructor() { this.error = new Error(); } }\nconst Wrapped = new Proxy(Made, {});\nclass Derived extends Wrapped { constructor() { super(); } }\nfunction call() { return wrapped(); }\nfunction callNested() { return new Proxy(wrapped, {})(); }\nfunction callBound() { return wrapped.bind(null)(); }\nfunction make() { return new Wrapped().error; }\nfunction makeNested() { return new (new Proxy(Wrapped, {}))().error; }\nfunction makeDerived() { return new Derived().error; }\nconst result = [call(), callNested(), callBound(), make(), makeNested(), makeDerived()].map((error) => error.stack).join("|");',
+        expected:
+          "Error\n    at target (file:///tla-ts/stack.ts:2:28)\n    at call (file:///tla-ts/stack.ts:7:26)|Error\n    at target (file:///tla-ts/stack.ts:2:28)\n    at callNested (file:///tla-ts/stack.ts:8:54)|Error\n    at target (file:///tla-ts/stack.ts:2:28)\n    at callBound (file:///tla-ts/stack.ts:9:49)|Error\n    at new Made (file:///tla-ts/stack.ts:4:57)\n    at make (file:///tla-ts/stack.ts:10:26)|Error\n    at new Made (file:///tla-ts/stack.ts:4:57)\n    at makeNested (file:///tla-ts/stack.ts:11:32)|Error\n    at new Made (file:///tla-ts/stack.ts:4:57)\n    at new Derived (file:///tla-ts/stack.ts:6:49)",
+      },
+      {
+        name: "a proxy's apply and construct traps at the positions of the call and the new",
+        program:
+          'Error.stackTraceLimit = 2;\nlet error = new Error();\nconst applied = new Proxy(function () {}, { apply() { error = new Error(); } });\nconst constructed = new Proxy(class {}, { construct() { error = new Error(); return {}; } });\nfunction call() { applied(); return error.stack; }\nfunction make() { new constructed(); return error.stack; }\nconst result = [call(), make()].join("|");',
+        expected:
+          "Error\n    at Object.apply (file:///tla-ts/stack.ts:3:63)\n    at call (file:///tla-ts/stack.ts:5:19)|Error\n    at Object.construct (file:///tla-ts/stack.ts:4:65)\n    at make (file:///tla-ts/stack.ts:6:19)",
+      },
     ];
     const getSource = (program: string, expected: string) =>
       `${program}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`;
@@ -7869,6 +7883,39 @@ describe.concurrent("suspends test262's agent where it calls $262.agent's method
         "tla-ts can't suspend test262's agent other than in calls of its own functions",
       );
     }
+  });
+
+  it("suspends in the target and the apply trap of a proxy, and stops in a construct trap", async () => {
+    const source = `const agent = $262.agent;
+      const plain = new Proxy((a, b) => { agent.sleep(1); return a + b; }, {});
+      const trapped = new Proxy(plain, { apply(target, _receiver, args) { agent.sleep(1); return target(...args) * 10; } });
+      if (plain(1, 2) + trapped(3, 4) !== 73) throw new Error("another sum");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toBeUndefined();
+    const construct = `const agent = $262.agent;
+      new (new Proxy(class {}, { construct() { agent.sleep(1); return {}; } }))();`;
+    expect((await checkScript(construct, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't suspend test262's agent in a construct trap",
+    );
+  });
+
+  it.each([
+    ["a bound method", "agent.getReport.bind(agent)", null],
+    ["a proxy", "new Proxy(agent.getReport, {})", null],
+    ["a proxy of a proxy", "new Proxy(new Proxy(agent.getReport, {}), {})", null],
+    ["a bound proxy", "new Proxy(agent.getReport, {}).bind(agent)", null],
+    ["an apply trap", "new Proxy(() => 1, { apply: agent.getReport })", null],
+    [
+      "a function that is the apply trap of a method",
+      "new Proxy(agent.getReport, { apply() { const before = 2; agent.sleep(1); return before; } })",
+      2,
+    ],
+  ])("returns the value of %s", async (_name, wrapped, value) => {
+    const source = `const agent = $262.agent;
+      const call = ${wrapped};
+      function getPair(a) { const report = call(); return [a, report]; }
+      const [first, report] = getPair(3);
+      if (first !== 3 || report !== ${value}) throw new Error(String(report));`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toBeUndefined();
   });
 
   it("stops where it suspends in eval code", async () => {

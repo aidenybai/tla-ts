@@ -25,6 +25,7 @@ import {
   DEOPT,
   fillRankByteTable,
   FN_WIDE,
+  getMaximumListedValues,
   hashPlain,
   hashState,
   HELPERS,
@@ -1306,7 +1307,7 @@ const getMaskHasExpr = (
 };
 
 const getElements = (value: Value) => {
-  if (isEnumerable(value) && getSize(value) <= getMaximumSetSize()) {
+  if (isEnumerable(value) && getSize(value) <= getMaximumListedValues()) {
     return toFiniteSet(value).elements;
   }
   throw UNSUPPORTED;
@@ -1326,13 +1327,13 @@ const getSize = (value: Value): number => {
     case "ProductSet":
       return value.factors.reduce((size: number, set) => size * getSize(set), 1);
     case "Union":
-      if (getSize(value.base) > getMaximumSetSize()) throw UNSUPPORTED;
+      if (getSize(value.base) > getMaximumListedValues()) throw UNSUPPORTED;
       break;
     case "SetOperation":
       if (
         value.operator === "\\cup"
-          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
-          : isEnumerable(value.left) && getSize(value.left) > getMaximumSetSize()
+          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumListedValues()
+          : isEnumerable(value.left) && getSize(value.left) > getMaximumListedValues()
       ) {
         throw UNSUPPORTED;
       }
@@ -4041,7 +4042,7 @@ const compileInitialBound = (
     );
   }
   if (isFiltered) throw UNSUPPORTED;
-  if (getStreamedSize(value) > getMaximumSetSize()) throw DEOPT;
+  if (getStreamedSize(value) > getMaximumListedValues()) throw DEOPT;
   return getConstantBound(program, getStreamedElements(value), false);
 };
 

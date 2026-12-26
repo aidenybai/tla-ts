@@ -123,6 +123,7 @@ import {
   LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
+import { getConstantString, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
@@ -2866,12 +2867,26 @@ const canFastParseJsScript = (code: string, fileName: string): boolean => {
   }
 };
 
-const getParsed = (code: string, fileName: string, isModule: boolean) => {
+const getParsed = (
+  code: string,
+  fileName: string,
+  isModule: boolean,
+  parsedFiles?: ReadonlyMap<string, ts.SourceFile>,
+) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
   if (run !== undefined) {
     return {
       sourceFile: run.file,
       errors: getErrors(run.errors),
+    };
+  }
+  const parsed = isModule ? parsedFiles?.get(fileName) : undefined;
+  if (parsed?.text === code) {
+    return {
+      sourceFile: parsed,
+      errors: getErrors(
+        createParseProgram(fileName, true, () => parsed).getSyntacticDiagnostics(parsed),
+      ),
     };
   }
   const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
@@ -3049,8 +3064,14 @@ const parseFunctionSource = (key: FunctionKey): FunctionParse => {
     : { kind: "rejected" };
 };
 
-const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
-  const parsed = getParsed(code, fileName, isModule);
+const parseCode = (
+  code: string,
+  fileName: string,
+  isModule: boolean,
+  isImported: boolean,
+  parsedFiles: ReadonlyMap<string, ts.SourceFile> | undefined,
+) => {
+  const parsed = getParsed(code, fileName, isModule, parsedFiles);
   const error = parsed.errors.at(0);
   const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
   const isRead =
@@ -3097,6 +3118,7 @@ interface TranspileOptions {
   wrapper?: string[];
   isImported?: boolean;
   isStripped?: boolean;
+  parsedFiles?: ReadonlyMap<string, ts.SourceFile>;
 }
 
 const transpile = (
@@ -3112,6 +3134,7 @@ const transpile = (
     fileName,
     isModule,
     options.isImported ?? false,
+    options.parsedFiles,
   );
   return {
     code: `${wrapper[0]}${isTypeScript && options.isStripped !== true ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
@@ -4610,7 +4633,7 @@ export const rejectModuleEntry = (
     const text = compiledText ?? getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
-    const transpiled = transpileFile(path, text, kind);
+    const transpiled = transpileFile(path, text, kind, { parsedFiles: system.parsedFiles });
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
@@ -4968,6 +4991,7 @@ const loadFiles = (
       transpileFile(path, text, kind, {
         isImported: path !== entry,
         isStripped: path === entry && host.isCompiled === true,
+        parsedFiles: system.parsedFiles,
       }),
       names,
     );
@@ -5164,6 +5188,7 @@ const loadFiles = (
             const transpiled = transpileFile(path, text, kind, {
               isImported: true,
               isStripped: false,
+              parsedFiles: system.parsedFiles,
             });
             const expectedFormat = isInnerModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS;
             const isReusableTranspiled =
@@ -5207,7 +5232,11 @@ const loadFiles = (
         path,
         text,
         kind,
-        transpileFile(path, text, kind, { isImported: true, isStripped: false }),
+        transpileFile(path, text, kind, {
+          isImported: true,
+          isStripped: false,
+          parsedFiles: system.parsedFiles,
+        }),
         names,
       );
       const fallbackNodeParse = getNodeParses([prepared.sourceFile], parser)[0];
@@ -6053,7 +6082,7 @@ const prefixFileByTextIdCache = new Map<
   }
 >();
 
-const getRuntimeAllGlobals = (runtime: JsTlaRuntime): Set<string> => {
+export const getRuntimeAllGlobals = (runtime: JsTlaRuntime): Set<string> => {
   let cached = runtimeAllGlobalsCache.get(runtime);
   if (cached === undefined) {
     cached = new Set(runtime.globals);
@@ -6123,6 +6152,7 @@ export const compileToJsTla = (
         ? pruned.value.files
         : load(false).files;
     options.releaseParsedFiles?.();
+    system.parsedFiles.clear();
     if (model.isService === true) serviceFiles = loaded;
     const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
@@ -6328,13 +6358,27 @@ export const compileToJsTla = (
       break;
     }
   }
-  const words: ReadonlySet<string> = hasMissingEntry
-    ? (() => {
-        const next = new Set(program.words);
-        for (let i = 0; i < model.entries.length; i++) next.add(model.entries[i]);
-        return next;
-      })()
-    : program.words;
+  const isReadingAny = isReadingAnyGlobal(program, (key) => {
+    const file = files[compiled.moduleKeys.indexOf(key.module)];
+    if (file.ensureSourceFile !== undefined) {
+      file.sourceFile = file.ensureSourceFile();
+      file.ensureSourceFile = undefined;
+    }
+    return getConstantString(file.sourceFile, key.name, true) !== undefined;
+  });
+  const words: ReadonlySet<string> =
+    hasMissingEntry || isReadingAny
+      ? new Set([
+          ...program.words,
+          ...model.entries,
+          ...(isReadingAny
+            ? isModule
+              ? runtime.realm.moduleGlobals
+              : runtime.realm.scriptGlobals.filter((global) => global.record !== undefined)
+            : []
+          ).map((global) => global.name),
+        ])
+      : program.words;
   const hostOnly = isModule
     ? undefined
     : (runtime.realm.scriptGlobals.find(
@@ -6370,7 +6414,7 @@ export const compileToJsTla = (
         ...runtime.realm.builtInProperties.flatMap((property) =>
           words.has(property.key) && property.record !== undefined ? [property.record] : [],
         ),
-        ...(model.hasProcess !== true || !program.identifiers.has("process")
+        ...(model.hasProcess !== true || !isNamingGlobal(program, "process")
           ? []
           : runtime.realm.moduleGlobals.flatMap((global) =>
               global.name === "process" && global.record !== undefined ? [global.record] : [],
@@ -6418,12 +6462,17 @@ export const compileToJsTla = (
   }
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
-  const defineHost = files.reduce((text, file, index) => {
-    const globals = GLOBAL_MODULES.get(file.path);
-    return globals === undefined
-      ? text
-      : `LET e${index} == ${text} IN IF IsAbrupt(e${index}) THEN e${index} ELSE SetupGlobals(e${index}.s, ${fileIds[index]}, <<${globals.names.map((name) => `SV("${name}")`).join(", ")}>>, ${globals.isAccessor ? "TRUE" : "FALSE"})`;
-  }, "DefineHost(s, HostProperties)");
+  const defineHost = files.reduce(
+    (text, file, index) => {
+      const globals = GLOBAL_MODULES.get(file.path);
+      return globals === undefined
+        ? text
+        : `LET e${index} == ${text} IN IF IsAbrupt(e${index}) THEN e${index} ELSE SetupGlobals(e${index}.s, ${fileIds[index]}, <<${globals.names.map((name) => `SV("${name}")`).join(", ")}>>, ${globals.isAccessor ? "TRUE" : "FALSE"})`;
+    },
+    isReadingAny
+      ? `DefineEveryGlobal(s, HostProperties, <<${runtime.realm.moduleGlobalNames.map((name) => `SV("${name}")`).join(", ")}>>)`
+      : "DefineHost(s, HostProperties)",
+  );
   const hostImport =
     hostFile === 0
       ? defineHost
@@ -6445,10 +6494,11 @@ export const compileToJsTla = (
             ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
             : "RunProgram(s) == Program(s)";
   const isHosted = !isModule && hostProperties.length > 0;
+  const hostState = isReadingAny ? "OrderRealmKeys(host.s, 1)" : "host.s";
   const hosted = isHosted
     ? run.replace(
         "RunProgram(s) ==",
-        "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+        `RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
       )
     : run;
   const hasAgents = isRunningAgents ? "TRUE" : "FALSE";
@@ -6457,7 +6507,7 @@ export const compileToJsTla = (
       ? run.replace(
           "RunProgram(s) ==",
           isHosted
-            ? `RunProgram(start) == LET context == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`
+            ? `RunProgram(start) == LET context == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`
             : `RunProgram(start) == LET host == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`,
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
@@ -6607,7 +6657,7 @@ export const compileToJsTla = (
     {
       name: "HostNavigator",
       arity: 1,
-      text: getHostNavigator(program.words, system),
+      text: getHostNavigator(words, system),
     },
     {
       name: "HostFilePath",
@@ -7584,7 +7634,11 @@ export const compileToJsTla = (
     regions: program.regions,
     loadModule: code.loadModule,
     codeLength: laidOut.length,
-    preparedModules: [...runtime.modules, view, code.programCode],
+    preparedModules: [
+      ...runtime.modules,
+      view,
+      Object.assign(code.programCode, { pushingLoops: program.pushingLoops }),
+    ],
     typelessModules: compiled.typelessModules,
     serviceFiles,
     learnKeys: (keys) =>
