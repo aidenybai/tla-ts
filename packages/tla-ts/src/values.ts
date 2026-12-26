@@ -3702,6 +3702,7 @@ const normalizeChildrenWithin = (
       return normalizeDeeplyWithin(value.domain, depth + 1, pending, walked);
     }
     case "FilteredSet":
+      return normalizeDeeplyWithin(getFilterInput(value), depth + 1, pending, walked);
     case "Subset":
     case "KSubset":
     case "Union":
