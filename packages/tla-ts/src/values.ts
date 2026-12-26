@@ -1929,7 +1929,17 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
   return isSettled;
 };
 
+const stopSortOfLazySet = (value: Value) => {
+  if (
+    (typeof value === "object" && value.kind === "FilteredSet" && showsSort(value, true)) ||
+    isDeeplyNormalizedSet(value)
+  ) {
+    throw new TlaEvaluationError("The set literal holds a lazy set");
+  }
+};
+
 const compareLazySetWithItself = (value: ObjectValue, isEquality: boolean): boolean => {
+  if (literalSort === "building") stopSortOfLazySet(value);
   switch (value.kind) {
     case "Subset":
       return compareWithItself(value.base, isEquality);
@@ -2034,6 +2044,10 @@ export const compareValues = (left: Value, right: Value): number => {
     if (leftKind === "SequenceSet" && rightKind === "SequenceSet") {
       return compareReceiver(left.base, right.base);
     }
+    if (literalSort === "building") {
+      stopSortOfLazySet(left);
+      stopSortOfLazySet(right);
+    }
     if (isPowerSet(left) && isPowerSet(right)) {
       const difference = comparePowerSets(left, right);
       if (difference !== undefined) return difference;
@@ -2056,12 +2070,6 @@ export const compareValues = (left: Value, right: Value): number => {
       if (difference !== 0) return difference;
     }
     if (isLeftSet) {
-      if (
-        literalSort === "building" &&
-        (isDeeplyNormalizedSet(left) || isDeeplyNormalizedSet(right))
-      ) {
-        throw new TlaEvaluationError("The set literal holds a lazy set");
-      }
       const leftSize = getComparableSize(left);
       const rightSize = leftSize === undefined ? undefined : getComparableSize(right);
       if (leftSize !== undefined && rightSize !== undefined && leftSize !== rightSize) {
@@ -4527,7 +4535,7 @@ export const getIntervalElements = (value: IntervalValue): Value[] => {
 const isIntervalDomain = (domain: Value[]) => domain instanceof IntervalElements;
 
 export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
-  const elements = isBounded ? convertArgumentSet(set).elements : getUnboundedElements(set);
+  const elements = isBounded ? convertArgumentSet(set).elements : getStreamedDomain(set);
   return isIntervalDomain(elements) && !(typeof set === "object" && set.kind === "Interval")
     ? [...elements]
     : elements;
@@ -5484,7 +5492,12 @@ const collectUnboundedSet = (
   literalSort = "none";
   let elements: Value[];
   try {
-    elements = enumerateSet(value, false, undefined, opened);
+    elements = enumerateSet(
+      value,
+      false,
+      isSorted ? undefined : getUnsortedUnboundedComponent,
+      opened,
+    );
   } finally {
     literalSort = outerSort;
   }
@@ -5540,6 +5553,25 @@ const getCollectedComponent = (set: Value) => {
   const shared = shareSubsetBase(set);
   return getLazySubsets(shared, getMaximumSetSize()) ?? getUnboundedElements(shared);
 };
+
+// TLC's toSetEnum lists a product inside a product with elements(), which sorts nothing, and sorts the outer set once.
+const createUnsortedLister =
+  <Elements>(getElements: (set: Value) => Elements) =>
+  (set: Value): Value[] | Elements =>
+    typeof set === "object" &&
+    isCartesianProduct(set) &&
+    !set.enumerated &&
+    !isConvertedSortedLikeTlc(set)
+      ? getStreamedElements(set)
+      : getElements(set);
+
+const getUnsortedComponent = createUnsortedLister(getCollectedComponent);
+
+const getUnsortedUnboundedComponent = createUnsortedLister((set) => getUnboundedElements(set));
+
+// TLC's FcnLambdaValue#toFcnRcd streams its domain and sorts the keys only once an operation needs them sorted.
+const getStreamedDomain = (set: Value) =>
+  isStreamedApart(set) ? getUnboundedElements(set) : getUnsortedUnboundedComponent(set);
 
 const describeNonSet = (value: Value) => `Expected a set but found ${formatValue(value)}`;
 
@@ -5671,6 +5703,17 @@ export const toFiniteSet = (value: Value, isSortedRead?: boolean): SetValue => {
   return convertSet(value, lazy, false, isSortedRead);
 };
 
+const sortConvertedSet = (value: Value, elements: Value[]) => {
+  try {
+    return createSortedSet(sortLikeTlc(elements));
+  } catch (error) {
+    if (error instanceof TlaEvaluationError && typeof value === "object") {
+      error.unsortedSet ??= value;
+    }
+    throw error;
+  }
+};
+
 const convertSet = (
   value: Value,
   lazy: ConvertibleSetValue | undefined,
@@ -5692,18 +5735,19 @@ const convertSet = (
   if (!isFramedAsOpened) sets?.push(value);
   const isSorted = isSortedRead ?? isConvertedSortedLikeTlc(value);
   const isNormalized = isConvertedNormalizedLikeTlc(value);
+  const getElements = isSorted ? undefined : getUnsortedComponent;
   const outerSort = literalSort;
   literalSort = lazy?.kind === "MixedSet" ? outerSort : "none";
   let elements: Value[];
   try {
     elements = isFramedAsOpened
-      ? enumerateSet(value, true, undefined, openOperandStream(value, false))
-      : enumerateSet(value);
+      ? enumerateSet(value, true, getElements, openOperandStream(value, false))
+      : enumerateSet(value, true, getElements);
   } finally {
     literalSort = outerSort;
   }
   if (!isFramedAsOpened) sets?.pop();
-  const set = createConvertedSet(elements, isSorted);
+  const set = isSorted ? createSortedSet(elements) : sortConvertedSet(value, elements);
   setNormalized(set, isNormalized);
   if (lazy) lazy.enumerated = set;
   return set;
@@ -7244,7 +7288,7 @@ export const getNormalizedSetElements = (value: Value, isBounded: boolean) => {
   const elements = enumerateSet(
     value,
     true,
-    undefined,
+    isSorted ? undefined : getUnsortedComponent,
     setTrace.sets ? openOperandStream(value, false) : undefined,
   );
   const set = createConvertedSet(elements, isSorted);
@@ -10421,12 +10465,12 @@ const getExpandedLazySet = (value: LazySetValue, isStrict: boolean) => {
   ) {
     return expandLazySet(value);
   }
-  // TLC's toString tries toSetEnum and size even on a set it can't enumerate, and the failure's message formats the set's parts.
+  // TLC's toString tries toSetEnum and size even on a set it can't enumerate, and the failure's message formats the set's parts. TLC sorts the listed set outside that try, so a failed sort gets through.
   const mark = markTrace();
   try {
     return expandLazySet(value);
   } catch (error) {
-    if (!(error instanceof TlaEvaluationError)) throw error;
+    if (!(error instanceof TlaEvaluationError) || error.unsortedSet === value) throw error;
     dropFingerprint(mark);
     return undefined;
   }
