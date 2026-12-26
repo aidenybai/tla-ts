@@ -2,7 +2,8 @@ import { parseRule, UnsupportedRule, type RuleExpression, type RuleStatement } f
 
 export const OP_STRIDE = 6;
 
-// Bun and V8 build a jump table only if the cases of a switch are literals.
+// Bun and V8 build a jump table only if the cases of a switch are literals. Each conditional jump
+// is next to its opposite: an odd one and the even one after it.
 export const enum Op {
   Jump = 0,
   JumpEqual = 1,
@@ -15,25 +16,30 @@ export const enum Op {
   JumpFieldNotEqual = 8,
   JumpNoBits = 9,
   JumpAnyBits = 10,
-  Move = 11,
-  And = 12,
-  Or = 13,
-  Xor = 14,
-  Add = 15,
-  Subtract = 16,
-  Multiply = 17,
-  ShiftLeft = 18,
-  ShiftRight = 19,
-  ShiftRightUnsigned = 20,
-  Not = 21,
-  Field = 22,
-  FieldAt = 23,
-  Replace = 24,
-  Load = 25,
-  Store = 26,
-  Call = 27,
-  Emit = 28,
-  Return = 29,
+  JumpMaskEqual = 11,
+  JumpMaskNotEqual = 12,
+  JumpNoTableBits = 13,
+  JumpAnyTableBits = 14,
+  Move = 15,
+  And = 16,
+  Or = 17,
+  Xor = 18,
+  Add = 19,
+  Subtract = 20,
+  Multiply = 21,
+  ShiftLeft = 22,
+  ShiftRight = 23,
+  ShiftRightUnsigned = 24,
+  Not = 25,
+  Field = 26,
+  FieldAt = 27,
+  Replace = 28,
+  Load = 29,
+  LoadOrCall = 30,
+  Store = 31,
+  Call = 32,
+  Emit = 33,
+  Return = 34,
 }
 
 export interface RuleCall {
@@ -228,6 +234,60 @@ const hasLoopExit = (statement: RuleStatement | undefined): boolean => {
 
 class Restart extends Error {}
 
+const isJump = (op: Op) => op <= Op.JumpAnyTableBits;
+
+/** Removes jumps to jumps, jumps over jumps, and code that nothing reaches. */
+const simplifyJumps = (source: number[]) => {
+  let code = source;
+  for (;;) {
+    const { length } = code;
+    const targets = new Set<number>();
+    for (let at = 0; at < length; at += OP_STRIDE) {
+      if (!isJump(code[at])) continue;
+      let target = code[at + 5];
+      for (let step = 0; step < 100 && code[target] === Op.Jump; step++) target = code[target + 5];
+      code[at + 5] = target;
+      targets.add(target);
+    }
+    const isKept = new Uint8Array(length);
+    let isReached = true;
+    for (let at = 0; at < length; at += OP_STRIDE) {
+      isReached ||= targets.has(at);
+      if (!isReached) continue;
+      const next = at + OP_STRIDE;
+      const op: Op = code[at];
+      if (isJump(op) && code[at + 5] === next) continue;
+      isKept[at] = 1;
+      const isOverJump =
+        isJump(op) &&
+        op !== Op.Jump &&
+        code[next] === Op.Jump &&
+        code[at + 5] === next + OP_STRIDE &&
+        !targets.has(next);
+      if (isOverJump) {
+        code[at] = op % 2 === 1 ? op + 1 : op - 1;
+        code[at + 5] = code[next + 5];
+        at = next;
+      }
+      isReached = op !== Op.Jump && op !== Op.Return;
+    }
+    const positions = new Int32Array(length + OP_STRIDE);
+    let size = 0;
+    for (let at = 0; at < length; at += OP_STRIDE) {
+      positions[at] = size;
+      if (isKept[at] === 1) size += OP_STRIDE;
+    }
+    if (size === length) return code;
+    const result: number[] = [];
+    for (let at = 0; at < length; at += OP_STRIDE) {
+      if (isKept[at] === 0) continue;
+      const target = isJump(code[at]) ? positions[code[at + 5]] : code[at + 5];
+      result.push(...code.slice(at, at + 5), target);
+    }
+    code = result;
+  }
+};
+
 class RuleCompiler {
   readonly scope: RuleScope;
   readonly statements: RuleStatement[];
@@ -246,6 +306,8 @@ class RuleCompiler {
   isReachable: boolean;
   /** The position of the last label. */
   placed: number;
+  /** Registers that a variable names, so an instruction that sets one has to stay. */
+  named: Set<number>;
 
   constructor(scope: RuleScope, statements: RuleStatement[]) {
     this.scope = scope;
@@ -263,6 +325,7 @@ class RuleCompiler {
     this.loops = [];
     this.isReachable = true;
     this.placed = -1;
+    this.named = new Set();
   }
 
   compile(): RuleProgram {
@@ -272,7 +335,7 @@ class RuleCompiler {
         this.compileStatements(this.statements);
         this.add(Op.Return, this.getWord(1));
         return {
-          code: this.code,
+          code: simplifyJumps(this.code),
           registers: this.registers,
           tables: this.tables,
           calls: this.calls,
@@ -298,6 +361,7 @@ class RuleCompiler {
     this.loops = [];
     this.isReachable = true;
     this.placed = -1;
+    this.named = new Set();
     const names: Scope = new Map();
     for (const [name, value] of Object.entries(this.scope.constants)) {
       names.set(name, this.createVariable(this.scope, { kind: "constant", value }));
@@ -358,7 +422,11 @@ class RuleCompiler {
   place(label: Label) {
     if (label.jumps.length > 0) this.isReachable = true;
     const last = this.code.length - OP_STRIDE;
-    if (this.canChange(last) && this.code[last] === Op.Jump && label.jumps.at(-1) === last) {
+    if (
+      this.placed !== last + OP_STRIDE &&
+      this.code[last] === Op.Jump &&
+      label.jumps.at(-1) === last
+    ) {
       label.jumps.pop();
       this.code.length = last;
     }
@@ -367,9 +435,18 @@ class RuleCompiler {
     for (const jump of label.jumps) this.code[jump + OP_STRIDE - 1] = label.position;
   }
 
-  /** Whether no jump lands right after this last instruction. */
-  canChange(last: number) {
-    return last >= 0 && this.placed !== last + OP_STRIDE;
+  /** The last instruction if it computes this unnamed value and no jump lands after it. */
+  getLast(op: Op, value: Value) {
+    const last = this.code.length - OP_STRIDE;
+    const isLast =
+      this.isReachable &&
+      last >= 0 &&
+      this.placed !== last + OP_STRIDE &&
+      (value.kind === "register" || value.kind === "unsigned") &&
+      !this.named.has(value.register) &&
+      this.code[last] === op &&
+      this.code[last + 1] === value.register;
+    return isLast ? last : -1;
   }
 
   compute(op: number, a: number, b = 0, c = 0, d = 0): Value {
@@ -401,6 +478,7 @@ class RuleCompiler {
   }
 
   write(variable: Variable, value: Value) {
+    if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
     if (variable.register === -1) {
       variable.value = value.kind === "register" && value.isVariable ? this.copy(value) : value;
       variable.isStale = false;
@@ -671,6 +749,10 @@ class RuleCompiler {
         return;
       }
     }
+    if (expression.kind === "assign" && expression.operator === "??") {
+      this.addCondition(expression.value, yes, no);
+      return;
+    }
     if (expression.kind === "conditional") {
       const test = this.getTest(expression.test);
       this.place(test.yes);
@@ -732,17 +814,19 @@ class RuleCompiler {
           this.addWordComparison(operator, value, { kind: "constant", value: 0 }, yes, no);
           return;
         }
-        const last = this.code.length - OP_STRIDE;
-        const isLastAnd =
-          this.isReachable &&
-          this.canChange(last) &&
-          value.kind === "register" &&
-          this.code[last] === Op.And &&
-          this.code[last + 1] === value.register;
-        if (isLastAnd) {
+        const last = this.getLast(Op.And, value);
+        if (last !== -1) {
           const [a, b] = [this.code[last + 2], this.code[last + 3]];
           this.code.length = last;
-          this.addJump(operator === "===" ? yes : no, Op.JumpNoBits, a, b);
+          const target = operator === "===" ? yes : no;
+          const load = this.getLast(Op.Load, second);
+          if (load === -1) {
+            this.addJump(target, Op.JumpNoBits, a, b);
+          } else {
+            const [table, index] = [this.code[load + 2], this.code[load + 3]];
+            this.code.length = load;
+            this.addJump(target, Op.JumpNoTableBits, a, table, index);
+          }
           this.addJump(operator === "===" ? no : yes, Op.Jump);
           return;
         }
@@ -801,7 +885,15 @@ class RuleCompiler {
           constant,
         );
       } else {
-        this.addJump(other, Op.JumpNotEqual, this.getBits(left), this.getBits(right));
+        const last = this.getLast(Op.And, left);
+        const [a, b] = [this.getBits(left), this.getBits(right)];
+        if (last === -1) {
+          this.addJump(other, Op.JumpNotEqual, a, b);
+        } else {
+          const [value, mask] = [this.code[last + 2], this.code[last + 3]];
+          this.code.length = last;
+          this.addJump(other, Op.JumpMaskNotEqual, value, mask, b);
+        }
       }
       this.addJump(target, Op.Jump);
       return;
@@ -900,19 +992,11 @@ class RuleCompiler {
     if (mask.kind !== "constant" || typeof mask.value !== "number") return undefined;
     if (value.kind === "field") return { ...value, mask: value.mask & mask.value };
     if (value.kind === "unsigned") {
-      const last = this.code.length - OP_STRIDE;
-      if (
-        this.isReachable &&
-        this.canChange(last) &&
-        this.code[last] === Op.ShiftRightUnsigned &&
-        this.code[last + 1] === value.register &&
-        mask.value >= 0
-      ) {
-        this.code[last] = Op.FieldAt;
-        this.code[last + 4] = mask.value;
-        return { kind: "register", register: value.register, isBoolean: false, isVariable: false };
-      }
-      return undefined;
+      const last = this.getLast(Op.ShiftRightUnsigned, value);
+      if (last === -1 || mask.value < 0) return undefined;
+      this.code[last] = Op.FieldAt;
+      this.code[last + 4] = mask.value;
+      return { kind: "register", register: value.register, isBoolean: false, isVariable: false };
     }
     if (value.kind === "register" && !value.isVariable && mask.value >= 0) {
       return { kind: "field", register: value.register, shift: 0, mask: mask.value };
@@ -923,15 +1007,8 @@ class RuleCompiler {
   /** `(a & kept) | set` in one step, if the code just computed `a & kept`. */
   replace(left: Value, right: Value): Value | undefined {
     if (right.kind !== "constant" || typeof right.value !== "number") return undefined;
-    const last = this.code.length - OP_STRIDE;
-    const isLastAnd =
-      this.isReachable &&
-      this.canChange(last) &&
-      left.kind === "register" &&
-      !left.isVariable &&
-      this.code[last] === Op.And &&
-      this.code[last + 1] === left.register;
-    if (!isLastAnd) return undefined;
+    const last = this.getLast(Op.And, left);
+    if (last === -1) return undefined;
     this.code[last] = Op.Replace;
     this.code[last + 4] = right.value | 0;
     return left;
@@ -1040,6 +1117,10 @@ class RuleCompiler {
       if (first.kind === "constant") {
         return Boolean(first.value) === (operator === "&&") ? this.getValue(right) : first;
       }
+      if (operator === "||") {
+        const loaded = this.loadOrCall(first, right);
+        if (loaded !== undefined) return loaded;
+      }
       const register = this.getRegister();
       const end = this.createLabel();
       const isBoolean = this.isBoolean(first);
@@ -1061,6 +1142,23 @@ class RuleCompiler {
     }
     const first = this.getOperand(left, right);
     return this.combine(operator, first, this.getValue(right));
+  }
+
+  /** `table[index] || pool.bit(...)` in one step, if the inputs need no code of their own. */
+  loadOrCall(first: Value, right: RuleExpression): Value | undefined {
+    const load = this.getLast(Op.Load, first);
+    if (load === -1 || right.kind !== "call") return undefined;
+    const isSimple = (input: RuleExpression) => input.kind === "constant" || input.kind === "name";
+    if (!right.inputs.every(isSimple)) return undefined;
+    const value = this.getValue(right);
+    const call = load + OP_STRIDE;
+    if (this.code.length !== call + OP_STRIDE || this.code[call] !== Op.Call) {
+      throw new UnsupportedRule("table");
+    }
+    this.code[load] = Op.LoadOrCall;
+    this.code[load + 4] = this.code[call + 2];
+    this.code.length = call;
+    return value.kind === "register" ? { ...value, register: this.code[load + 1] } : undefined;
   }
 
   assign(expression: RuleExpression & { kind: "assign" }): Value {

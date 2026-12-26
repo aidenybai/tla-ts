@@ -99,6 +99,30 @@ export const createRuleRunner = (
             continue;
           }
           break;
+        case Op.JumpMaskEqual:
+          if ((registers[a] & registers[b]) === (registers[c] | 0)) {
+            at = code[at + 5] | 0;
+            continue;
+          }
+          break;
+        case Op.JumpMaskNotEqual:
+          if ((registers[a] & registers[b]) !== (registers[c] | 0)) {
+            at = code[at + 5] | 0;
+            continue;
+          }
+          break;
+        case Op.JumpNoTableBits:
+          if ((registers[a] & tables[b][registers[c]]) === 0) {
+            at = code[at + 5] | 0;
+            continue;
+          }
+          break;
+        case Op.JumpAnyTableBits:
+          if ((registers[a] & tables[b][registers[c]]) !== 0) {
+            at = code[at + 5] | 0;
+            continue;
+          }
+          break;
         case Op.Move:
           registers[a] = registers[b] | 0;
           break;
@@ -144,6 +168,11 @@ export const createRuleRunner = (
         case Op.Load:
           registers[a] = tables[b][registers[c]] | 0;
           break;
+        case Op.LoadOrCall: {
+          const value = tables[b][registers[c]] | 0;
+          registers[a] = value === 0 ? callRule(calls[code[at + 4]], registers) : value;
+          break;
+        }
         case Op.Store:
           tables[a][registers[b]] = registers[c] | 0;
           break;
