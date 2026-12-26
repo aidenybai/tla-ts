@@ -65,23 +65,13 @@ export interface SpecCode {
   inputs: CodeInputs;
 }
 
-export interface FingerprintTables {
-  H0: Int32Array;
-  H1: Int32Array;
-  H2: Int32Array;
-  H3: Int32Array;
-  L0: Int32Array;
-  L1: Int32Array;
-  L2: Int32Array;
-  L3: Int32Array;
-}
-
 export interface FingerprinterCode {
   source: string;
-  tables: FingerprintTables;
+  slices: Int32Array;
   atoms: Int32Array;
   domains: Int32Array[];
-  zeroRuns: Int32Array[];
+  zeroRuns: Int32Array;
+  zeroRunStarts: Int32Array;
   ranks: Int32Array;
   rankOrder: Int32Array;
 }
@@ -1719,23 +1709,17 @@ export const runFingerprinter = (
 ): ((state: Plain[]) => void) =>
   createGenerated<unknown[], (state: Plain[]) => void>({
     parameters:
-      "H0/*: Int32Array*/, H1/*: Int32Array*/, H2/*: Int32Array*/, H3/*: Int32Array*/, L0/*: Int32Array*/, L1/*: Int32Array*/, L2/*: Int32Array*/, L3/*: Int32Array*/, A/*: Int32Array*/, D/*: Int32Array[]*/, X, W/*: Int32Array*/, H/*: typeof HELPERS*/, Z/*: Int32Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP",
+      "slices/*: Int32Array*/, atoms/*: Int32Array*/, D/*: Int32Array[]*/, X, W/*: Int32Array*/, H/*: typeof HELPERS*/, runs/*: Int32Array*/, runStarts/*: Int32Array*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP/*: RecPool[]*/",
     source: code.source,
   })(
-    code.tables.H0,
-    code.tables.H1,
-    code.tables.H2,
-    code.tables.H3,
-    code.tables.L0,
-    code.tables.L1,
-    code.tables.L2,
-    code.tables.L3,
+    code.slices,
     code.atoms,
     code.domains,
     fallbacks,
     words,
     HELPERS,
     code.zeroRuns,
+    code.zeroRunStarts,
     code.ranks,
     code.rankOrder,
     recPools,

@@ -116,6 +116,7 @@ import {
   getSetHeaderExtension,
   getZeroRunTable,
   getZeroRunTableBatch,
+  getZeroRunStart,
   getZeroRunTables,
   POLYNOMIAL_BYTE,
 } from "./tlc/fingerprint";
@@ -1633,6 +1634,10 @@ interface FixedTerm {
   extensions: (readonly number[])[];
 }
 
+// Bun reads a typed array faster when the compiled code creates it.
+const FINGERPRINT_TABLES_CODE =
+  "const S = new Int32Array(slices), A = new Int32Array(atoms), Z = new Int32Array(runs), Q = new Int32Array(runStarts); ";
+
 const getTermsLength = (terms: readonly FixedTerm[]) =>
   terms.reduce((total, term) => total + term.extensions[0][0], 0);
 
@@ -1691,6 +1696,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     if (isRun) runs.add(length);
     return isRun;
   };
+  const getRunStart = (length: number) => String(getZeroRunStart(runs, length));
   const inspectExtensions = (extensions: Int32Array, start = 0) => {
     let isAllRuns = extensions.length > start;
     let hasRuns = false;
@@ -1716,7 +1722,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     uniformRunTable?: string,
   ) => {
     if (info.isUniformLength && info.hasRuns) {
-      return code.scalarRun(uniformRunTable ?? `Z[${info.firstLength}]`, highCode, lowCode);
+      return code.scalarRun(uniformRunTable ?? getRunStart(info.firstLength), highCode, lowCode);
     }
     if (info.isUniformLength) return code.scalarFixed(info.firstLength, highCode, lowCode);
     if (info.isAllRuns) return code.scalarLookupRun(lengthCode, highCode, lowCode);
@@ -1875,7 +1881,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             `d${name}[o${name} + 1]`,
             `d${name}[o${name} + 2]`,
           );
-          return `const d${name} = D[${fullDomain}]; const o${name} = 3 * ${name}; ${fullEntry}`;
+          return `const d${name} = D${fullDomain}; const o${name} = 3 * ${name}; ${fullEntry}`;
         }
       }
       const groups = Math.max(1, (atomCount + 7) >> 3);
@@ -1939,7 +1945,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const chunkInfo = inspectExtensions(chunkTable, 3);
         const chunkRun =
           chunkInfo.isUniformLength && chunkInfo.hasRuns
-            ? `const z${name}_${chunkIdx} = Z[${chunkInfo.firstLength}];`
+            ? `const z${name}_${chunkIdx} = ${getRunStart(chunkInfo.firstLength)};`
             : "";
         const chunkEntry = getExtensionCode(
           chunkInfo,
@@ -1955,18 +1961,18 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               ? `(rm${name} >>> ${bitOffset})`
               : `((rm${name} >>> ${bitOffset}) & ${limit - 1})`;
         chunkCodes.push(
-          `{ const c${name}_${chunkIdx} = ${maskExpr}; if (c${name}_${chunkIdx} !== 0) { const dc${name}_${chunkIdx} = D[${chunkDomain}]; ${chunkRun} const oc${name}_${chunkIdx} = 3 * c${name}_${chunkIdx}; ${chunkEntry} } }`,
+          `{ const c${name}_${chunkIdx} = ${maskExpr}; if (c${name}_${chunkIdx} !== 0) { const dc${name}_${chunkIdx} = D${chunkDomain}; ${chunkRun} const oc${name}_${chunkIdx} = 3 * c${name}_${chunkIdx}; ${chunkEntry} } }`,
         );
         bitOffset += width;
       }
-      return `const rt${name} = D[${rankTableDomain}]; ${code.set(`H.count(${name})`)} const rm${name} = ${rankMaskExpr}; ${chunkCodes.join(" ")}`;
+      return `const rt${name} = D${rankTableDomain}; ${code.set(`H.count(${name})`)} const rm${name} = ${rankMaskExpr}; ${chunkCodes.join(" ")}`;
     }
     if (resolved.kind === "Set" && isRecMask(resolved, plains)) {
       const poolIndex = getRecPoolIndex(resolved, plains);
       const pool = plains.recPoolList[poolIndex];
       const readElement = createValueReader(resolved.element, plains);
       longest = Math.max(longest, pool.ensureFingerprints(readElement, runs));
-      return `const rp${name} = RP[${poolIndex}]; if (rp${name}.fpDirty) rp${name}.ensureChunkTables(); if (rp${name}.fpChunkMode === 1) { const fl${name} = rp${name}.fullLen; const fe${name} = rp${name}.fullExt; const fr${name} = rp${name}.fullRuns; ${code.scalarMaybeRun(`fr${name}[${name}]`, `fl${name}[${name}]`, `fe${name}[${name} << 1]`, `fe${name}[(${name} << 1) | 1]`)} } else if (rp${name}.fpChunkMode === 2) { ${code.set(`H.count(${name})`)} const nl${name} = rp${name}.nibLen; const ne${name} = rp${name}.nibExt; const nr${name} = rp${name}.nibRuns; for (let rm${name} = rp${name}.rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${code.scalarMaybeRun(`nr${name}[nk${name}]`, `nl${name}[nk${name}]`, `ne${name}[nk${name} << 1]`, `ne${name}[(nk${name} << 1) | 1]`)} } } } else if (rp${name}.fpChunkMode === 0) { ${code.set("0")} } else { const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `fp${name}[r${name} << 1]`, `fp${name}[(r${name} << 1) | 1]`)} } }`;
+      return `const rp${name} = RP[${poolIndex}]; if (rp${name}.fpDirty) rp${name}.ensureChunkTables(); if (rp${name}.fpChunkMode === 1) { const fl${name} = rp${name}.fullLen; const fe${name} = rp${name}.fullExt; const fr${name} = rp${name}.fullRuns; ${code.scalarMaybeRun(`fr${name}[${name}]`, `fl${name}[${name}]`, `(fe${name}[${name} << 1] | 0)`, `(fe${name}[(${name} << 1) | 1] | 0)`)} } else if (rp${name}.fpChunkMode === 2) { ${code.set(`H.count(${name})`)} const nl${name} = rp${name}.nibLen; const ne${name} = rp${name}.nibExt; const nr${name} = rp${name}.nibRuns; for (let rm${name} = rp${name}.rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${code.scalarMaybeRun(`nr${name}[nk${name}]`, `nl${name}[nk${name}]`, `(ne${name}[nk${name} << 1] | 0)`, `(ne${name}[(nk${name} << 1) | 1] | 0)`)} } } } else if (rp${name}.fpChunkMode === 0) { ${code.set("0")} } else { const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `(fp${name}[r${name} << 1] | 0)`, `(fp${name}[(r${name} << 1) | 1] | 0)`)} } }`;
     }
     if (resolved.kind === "Seq") {
       return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
@@ -2058,7 +2064,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             `${tableName}[o + 2]`,
           );
           tableCodes.push(
-            `{ const ${tableName} = D[${domains.push(table) - 1}]; const o = 3 * ${indexCode}; ${entry} }`,
+            `{ const ${tableName} = D${domains.push(table) - 1}; const o = 3 * ${indexCode}; ${entry} }`,
           );
         }
         return tableCodes.join(" ");
@@ -2103,7 +2109,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const firstInfo = inspectExtensions(firstPaired);
         const firstRun =
           firstInfo.isUniformLength && firstInfo.hasRuns
-            ? `const z0${name} = Z[${firstInfo.firstLength}];`
+            ? `const z0${name} = ${getRunStart(firstInfo.firstLength)};`
             : "";
         const firstEntry = getExtensionCode(
           firstInfo,
@@ -2116,7 +2122,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           pack !== undefined
             ? `3 * ((${name} & ${pack.mask}) * ${atomCount} + ((${name} >>> ${pack.bits}) & ${pack.mask}))`
             : `3 * (${name}[0] * ${atomCount} + ${name}[1])`;
-        const firstCode = `{ const d0${name} = D[${firstDomain}]; ${firstRun} const o0${name} = ${firstExpr}; ${firstEntry} }`;
+        const firstCode = `{ const d0${name} = D${firstDomain}; ${firstRun} const o0${name} = ${firstExpr}; ${firstEntry} }`;
         let restCode = "";
         if (pairCount > 1) {
           const restCount = pairCount - 1;
@@ -2145,7 +2151,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           const pairInfo = inspectExtensions(paired);
           const pairRun =
             pairInfo.isUniformLength && pairInfo.hasRuns
-              ? `const z${name} = Z[${pairInfo.firstLength}];`
+              ? `const z${name} = ${getRunStart(pairInfo.firstLength)};`
               : "";
           const pairEntry = getExtensionCode(
             pairInfo,
@@ -2164,12 +2170,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
                   `{ const o${name} = ${r * pairStride} + 3 * (((${name} >>> ${shift0}) & ${pack.mask}) * ${atomCount} + ((${name} >>> ${shift1}) & ${pack.mask})); ${pairEntry} }`,
                 );
               }
-              restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} ${steps.join(" ")} }`;
+              restCode = `{ const d${name} = D${pairDomain}; ${pairRun} ${steps.join(" ")} }`;
             } else {
-              restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} let pv${name} = ${name} >>> ${pack.bits * 2}; for (let b${name} = 0; b${name} < ${restCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } }`;
+              restCode = `{ const d${name} = D${pairDomain}; ${pairRun} let pv${name} = ${name} >>> ${pack.bits * 2}; for (let b${name} = 0; b${name} < ${restCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } }`;
             }
           } else {
-            restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} for (let i${name} = 2, b${name} = 0; i${name} < ${pairCount * 2}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } }`;
+            restCode = `{ const d${name} = D${pairDomain}; ${pairRun} for (let i${name} = 2, b${name} = 0; i${name} < ${pairCount * 2}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } }`;
           }
         }
         const pairEnd = pairCount * 2;
@@ -2187,7 +2193,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           const lastInfo = inspectExtensions(lastTable);
           const lastRun =
             lastInfo.isUniformLength && lastInfo.hasRuns
-              ? `const zt${name} = Z[${lastInfo.firstLength}];`
+              ? `const zt${name} = ${getRunStart(lastInfo.firstLength)};`
               : "";
           const lastEntry = getExtensionCode(
             lastInfo,
@@ -2200,7 +2206,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             pack !== undefined
               ? `((${name} >>> ${pairEnd * pack.bits}) & ${pack.mask})`
               : `${name}[${pairEnd}]`;
-          tailCode = `{ const dt${name} = D[${lastDomain}]; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
+          tailCode = `{ const dt${name} = D${lastDomain}; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
         }
         return `${firstCode} ${restCode} ${tailCode}`;
       }
@@ -2225,7 +2231,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const domain = domains.push(combined) - 1;
         const info = inspectExtensions(combined);
         const run =
-          info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+          info.isUniformLength && info.hasRuns
+            ? `const z${name} = ${getRunStart(info.firstLength)};`
+            : "";
         const stride = atomCount * 3;
         const entry = getExtensionCode(
           info,
@@ -2235,9 +2243,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `z${name}`,
         );
         if (pack !== undefined) {
-          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * stride}; b${name} += ${stride}, pv${name} >>>= ${pack.bits}) { const o${name} = b${name} + 3 * (pv${name} & ${pack.mask}); ${entry} }`;
+          return `const d${name} = D${domain}; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * stride}; b${name} += ${stride}, pv${name} >>>= ${pack.bits}) { const o${name} = b${name} + 3 * (pv${name} & ${pack.mask}); ${entry} }`;
         }
-        return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
+        return `const d${name} = D${domain}; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
       }
       if (
         rangeType.kind === "Bool" &&
@@ -2261,7 +2269,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const domain = domains.push(combined) - 1;
         const info = inspectExtensions(combined);
         const run =
-          info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+          info.isUniformLength && info.hasRuns
+            ? `const z${name} = ${getRunStart(info.firstLength)};`
+            : "";
         const entry = getExtensionCode(
           info,
           `d${name}[o${name}]`,
@@ -2270,16 +2280,18 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `z${name}`,
         );
         if (pack !== undefined) {
-          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * 6}; b${name} += 6, pv${name} >>>= 1) { const o${name} = b${name} + ((pv${name} & 1) !== 0 ? 3 : 0); ${entry} }`;
+          return `const d${name} = D${domain}; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * 6}; b${name} += 6, pv${name} >>>= 1) { const o${name} = b${name} + ((pv${name} & 1) !== 0 ? 3 : 0); ${entry} }`;
         }
-        return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += 6) { const o${name} = b${name} + (${name}[i${name}] ? 3 : 0); ${entry} }`;
+        return `const d${name} = D${domain}; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += 6) { const o${name} = b${name} + (${name}[i${name}] ? 3 : 0); ${entry} }`;
       }
       const extensions = Int32Array.from(resolved.domain.flatMap(getExtension));
       const domain = domains.push(extensions) - 1;
       const index = `3 * i${name}`;
       const info = inspectExtensions(extensions);
       const run =
-        info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+        info.isUniformLength && info.hasRuns
+          ? `const z${name} = ${getRunStart(info.firstLength)};`
+          : "";
       const key = getExtensionCode(
         info,
         `d${name}[${index}]`,
@@ -2289,9 +2301,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       );
       if (pack !== undefined) {
         const item = pack.isBool ? `((pv${name} & 1) !== 0)` : `(pv${name} & ${pack.mask})`;
-        return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let i${name} = 0; i${name} < ${pack.len}; i${name}++, pv${name} >>>= ${pack.bits}) { ${key} ${getCode(resolved.range, item)} }`;
+        return `const d${name} = D${domain}; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let i${name} = 0; i${name} < ${pack.len}; i${name}++, pv${name} >>>= ${pack.bits}) { ${key} ${getCode(resolved.range, item)} }`;
       }
-      return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
+      return `const d${name} = D${domain}; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Rec" && !isRecursive(resolved)) {
       const offset = resolved.shapes.length > 1 ? 1 : 0;
@@ -2337,7 +2349,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               `t${name}[o${name} + 1]`,
               `t${name}[o${name} + 2]`,
             );
-            return `{ const t${name} = D[${table}]; const o${name} = 3 * (${firstValueCode} * ${atomCount} + ${secondValueCode}); ${entry} }`;
+            return `{ const t${name} = D${table}; const o${name} = 3 * (${firstValueCode} * ${atomCount} + ${secondValueCode}); ${entry} }`;
           }
           if (
             ((firstType.kind === "Str" && secondType.kind === "Bool") ||
@@ -2375,7 +2387,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             );
             const strCode = isFirstStr ? firstValueCode : secondValueCode;
             const boolCode = isFirstStr ? secondValueCode : firstValueCode;
-            return `{ const t${name} = D[${table}]; const o${name} = 6 * ${strCode} + (${boolCode} ? 3 : 0); ${entry} }`;
+            return `{ const t${name} = D${table}; const o${name} = 6 * ${strCode} + (${boolCode} ? 3 : 0); ${entry} }`;
           }
         }
         const fields = shape.order.map((field, index) => {
@@ -2406,7 +2418,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               `t${name}[o${name} + 1]`,
               `t${name}[o${name} + 2]`,
             );
-            return `{ const t${name} = D[${table}]; const o${name} = 3 * ${valueCode}; ${entry} }`;
+            return `{ const t${name} = D${table}; const o${name} = 3 * ${valueCode}; ${entry} }`;
           }
           if (fieldType.kind === "Bool") {
             const falsePair =
@@ -2422,7 +2434,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             const highCode = `(${valueCode} ? ${truePair[1]} : ${falsePair[1]})`;
             const lowCode = `(${valueCode} ? ${truePair[2]} : ${falsePair[2]})`;
             return isRun
-              ? code.scalarRun(`Z[${length}]`, highCode, lowCode)
+              ? code.scalarRun(getRunStart(length), highCode, lowCode)
               : code.scalarFixed(length, highCode, lowCode);
           }
           const extension =
@@ -2430,7 +2442,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
               ? getRecordHeaderExtension(shape.order.length, shape.names[0])
               : getExtension(shape.names[index]);
           const scalar = addZeroRun(extension[0])
-            ? code.scalarRun(`Z[${extension[0]}]`, String(extension[1]), String(extension[2]))
+            ? code.scalarRun(getRunStart(extension[0]), String(extension[1]), String(extension[2]))
             : code.scalarFixed(extension[0], String(extension[1]), String(extension[2]));
           return `${scalar} ${getCode(shape.types[index], valueCode)}`;
         });
@@ -2510,13 +2522,13 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     const lowCode = reads.map((read) => read.low).join(" ^ ");
     const getStep = () =>
       addZeroRun(total)
-        ? code.scalarRun(`Z[${total}]`, highCode, lowCode)
+        ? code.scalarRun(getRunStart(total), highCode, lowCode)
         : code.scalarFixed(total, highCode, lowCode);
     const stateReads = [...new Set(pending.map((term) => term.projection))]
-      .map((projection) => `const q${projection} = +s[${projection}];`)
+      .map((projection) => `const q${projection} = s[${projection}] | 0;`)
       .join(" ");
     parts.push(
-      `{ const t = D[${domain}]; ${stateReads} ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep()} }`,
+      `{ const t = D${domain}; ${stateReads} ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep()} }`,
     );
     isStateConstant = false;
     pending = [];
@@ -2534,7 +2546,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       if (isAtom) {
         const domain = domains.push(getExtendedAtoms(atoms, tables)) - 1;
         parts.push(
-          `{ const t = D[${domain}]; const o = 2 * +s[${projection}]; h = t[o]; l = t[o + 1]; }`,
+          `{ const t = D${domain}; const o = 2 * (s[${projection}] | 0); h = t[o]; l = t[o + 1]; }`,
         );
         isStateConstant = false;
         continue;
@@ -2546,11 +2558,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   flushFixedTerms();
   const body = parts.join("\n");
   const fingerprinterCode: FingerprinterCode = {
-    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h = H0[${POLYNOMIAL_BYTE}], l = L0[${POLYNOMIAL_BYTE}], m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
-    tables,
+    source: `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")}
+${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
+    slices: tables.slices,
     atoms,
     domains,
-    zeroRuns: getZeroRunTables(runs, longest),
+    ...getZeroRunTables(runs, longest),
     ranks,
     rankOrder,
   };
@@ -10838,7 +10851,7 @@ const compileSpec = (
   const scalarDecodeExpr = (index: number) =>
     resolveType(program.variableTypes[index]).kind === "Bool"
       ? `(_lw[_i + ${index}] !== 0)`
-      : `_lw[_i + ${index}]`;
+      : `(_lw[_i + ${index}] | 0)`;
   const initCode = init?.();
   const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
@@ -10918,8 +10931,8 @@ const compileSpec = (
             const _cm = _ctx.coordMask;
             const _cm2 = (_cm << 1) | 1;
             for (let _cb = (a & _cm) << 1; ; _cb = (_cb + 2) & _cm2) {
-              const _cl = _ch[_cb];
-              const _chv = _ch[_cb + 1];
+              const _cl = _ch[_cb] | 0;
+              const _chv = _ch[_cb + 1] | 0;
               if (_cl === a && _chv === b) return;
               if ((_cl | _chv) === 0) break;
             }
@@ -10928,8 +10941,8 @@ const compileSpec = (
           const _smask = _sent.mask;
           const _smask2 = (_smask << 1) | 1;
           for (let _sb = (a & _smask) << 1; ; _sb = (_sb + 2) & _smask2) {
-            const _sl = _slots[_sb];
-            const _sh = _slots[_sb + 1];
+            const _sl = _slots[_sb] | 0;
+            const _sh = _slots[_sb + 1] | 0;
             if (_sl === a && _sh === b) return;
             if ((_sl | _sh) === 0) {
               _slots[_sb] = a;
@@ -11024,7 +11037,6 @@ const compileSpec = (
       };
       const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _exp.successors++;
-        _stats.generated++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(hashWriterCode)}
         ${hashInitCode}
@@ -11039,8 +11051,8 @@ const compileSpec = (
         const _slots = _hashes;
         const _wrap = _mask2;
         for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _wrap) {
-          const _storedLow = _slots[_base];
-          const _storedHigh = _slots[_base + 1];
+          const _storedLow = _slots[_base] | 0;
+          const _storedHigh = _slots[_base + 1] | 0;
           if (_storedLow === a && _storedHigh === b) return;
           if ((_storedLow | _storedHigh) === 0) {
             const _distinct = _stats.distinct;
@@ -11741,7 +11753,6 @@ const search = (
     liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
   };
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
-    statistics.generated++;
     if (!isInModel(compiled, state, parent)) return -1;
     if (isUnchanged) return expanding.index;
     hashState(compiled, isEncoded, state, keys, keyHash);
@@ -11870,6 +11881,7 @@ const search = (
         holdsInitialPredicates && state.map((plain, index) => valueReaders[index](plain));
       if (values && !holdsInitialPredicates(values)) throw DEOPT;
       const distinct = statistics.distinct;
+      statistics.generated++;
       const stateIndex = visit(state);
       const isNew = statistics.distinct > distinct;
       if ((isNew || stateIndex === -1) && !holdsInvariants(compiled, state)) throw STOP;
@@ -11948,7 +11960,6 @@ const search = (
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
   const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     expansion.successors++;
-    statistics.generated++;
     if (isUnchanged) return;
     compiled.hash(successor, keys, keyHash);
     const low = keyHash[0];
@@ -12181,9 +12192,9 @@ const search = (
         record += 4;
         let newStates = 0;
         for (let sent = 0; sent < sentStates; sent++) {
-          const length = records[record++];
-          const low = records[record++];
-          const high = records[record++];
+          const length = records[record++] | 0;
+          const low = records[record++] | 0;
+          const high = records[record++] | 0;
           let isNew = false;
           if ((low | high) === 0) {
             if (table.zeroIndex === -1) {
@@ -12198,8 +12209,8 @@ const search = (
             }
           } else {
             for (let slotBase = (low & mask) << 1; ; slotBase = (slotBase + 2) & mask2) {
-              const storedLow = hashes[slotBase];
-              const storedHigh = hashes[slotBase + 1];
+              const storedLow = hashes[slotBase] | 0;
+              const storedHigh = hashes[slotBase + 1] | 0;
               if (storedLow === low && storedHigh === high) break;
               if ((storedLow | storedHigh) === 0) {
                 hashes[slotBase] = low;
@@ -12337,6 +12348,7 @@ const search = (
       } catch (error) {
         if (error !== STOP) throw error;
       }
+      statistics.generated += expansion.successors;
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
@@ -12393,6 +12405,7 @@ const search = (
       } catch (error) {
         if (error !== STOP) throw error;
       }
+      statistics.generated += expansion.successors;
       const isPeriodic = check.livenessCheck === "default";
       if (violations.length > 0) {
         if (
