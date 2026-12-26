@@ -3075,6 +3075,28 @@ const planModel = (
       );
     }),
   );
+  const getSkipped = (name: string, bounds: Bound[]) => {
+    if (unbuiltGroups.size === 0) return undefined;
+    const parameters = exported.get(name)?.parameters ?? [];
+    const arms = bounds.flatMap((bound, index) =>
+      getBoundGroups(bound).map(
+        (group) =>
+          `~${group.isAnyBuilt} -> ${JSON.stringify(`${SKIPPED_EXPORT}${getShownName(name)}: ${index < parameters.length ? `its parameter ${parameters[index]} takes` : "its parameters take"} no value, as `)} \\o ${group.thrown}`,
+      ),
+    );
+    return arms.length === 0 ? undefined : `(CASE ${arms.join(" [] ")} [] OTHER -> "")`;
+  };
+  const skipUnbuilt = (name: string, bounds: Bound[], holds: string) => {
+    const skipped = getSkipped(name, bounds);
+    return skipped === undefined
+      ? holds
+      : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE ${holds}`;
+  };
+  const skippedInvariants: string[] = [];
+  const noteSkippedInvariant = (name: string, bounds: Bound[]) => {
+    const skipped = getSkipped(name, bounds);
+    if (!isStateless && skipped !== undefined) skippedInvariants.push(skipped);
+  };
   const defineInvariant = (name: string) => {
     if (defined.has(name)) return;
     defined.add(name);
@@ -3095,7 +3117,8 @@ const planModel = (
           : "FaultReturnsOf";
     if (checkStepNames.has(name)) {
       if (isStateless) {
-        defineAssumed(name, quantify(bounds, defineCheck(name, kind, bounds)(started, names)));
+        const holds = quantify(bounds, defineCheck(name, kind, bounds)(started, names));
+        defineAssumed(name, skipUnbuilt(name, bounds, holds));
       }
       checkSteps.push(
         defineCheckStep(
@@ -3108,16 +3131,20 @@ const planModel = (
               ? "CheckStepOf"
               : "FaultStepOf",
           bounds,
-          false,
+          true,
         ),
       );
+      noteSkippedInvariant(name, bounds);
       return;
     }
     const check = defineCheck(name, kind, bounds);
     if (isStateless && config.invariants.includes(name)) {
-      defineAssumed(name, quantify(bounds, check(started, names)));
+      defineAssumed(name, skipUnbuilt(name, bounds, quantify(bounds, check(started, names))));
     }
-    steps.push(`${name} == ${quantify(bounds, check(variable, names))}`);
+    const holds = quantify(bounds, check(variable, names));
+    const skipped = getSkipped(name, bounds);
+    steps.push(`${name} == ${skipped === undefined ? holds : `${skipped} # "" \\/ ${holds}`}`);
+    noteSkippedInvariant(name, bounds);
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
@@ -3218,17 +3245,6 @@ const planModel = (
       check(started, sets.length === 1 ? ["v"] : sets.map((_value, index) => `v[${index + 1}]`)),
     );
   };
-  const getSkipped = (name: string, bounds: Bound[]) => {
-    if (unbuiltGroups.size === 0) return undefined;
-    const parameters = exported.get(name)?.parameters ?? [];
-    const arms = bounds.flatMap((bound, index) =>
-      getBoundGroups(bound).map(
-        (group) =>
-          `~${group.isAnyBuilt} -> ${JSON.stringify(`${SKIPPED_EXPORT}${getShownName(name)}: ${index < parameters.length ? `its parameter ${parameters[index]} takes` : "its parameters take"} no value, as `)} \\o ${group.thrown}`,
-      ),
-    );
-    return arms.length === 0 ? undefined : `(CASE ${arms.join(" [] ")} [] OTHER -> "")`;
-  };
   for (const assumption of module.assumptions) {
     if (assumption.expression.kind === "Identifier") {
       const name = assumption.expression.name;
@@ -3251,12 +3267,7 @@ const planModel = (
         );
         const holds = quantify(bounds, check(started, names));
         const skipped = getSkipped(name, bounds);
-        defineAssumed(
-          name,
-          skipped === undefined
-            ? holds
-            : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE ${holds}`,
-        );
+        defineAssumed(name, skipUnbuilt(name, bounds, holds));
         if (isRepeated(name)) {
           const later = quantify(bounds, check(variable, names));
           steps.push(
@@ -3959,6 +3970,7 @@ const planModel = (
         ? [`ASSUME ${assumedNames.get(assumption.expression.name) ?? assumption.expression.name}`]
         : [],
     ),
+    ...skippedInvariants.map((skipped) => `ASSUME ${skipped} = "" \\/ PrintT(${skipped})`),
     ...(returned === undefined ? [] : [`ASSUME ${returned}`]),
     ...(thrownInstances.length === 0
       ? []
