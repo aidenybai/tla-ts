@@ -525,10 +525,10 @@ describe("property: statechart layout", () => {
 
   it("draws a jump over 12 rows through a lane in each row, and a longer one on a rail", () => {
     const shortJump = getCounterLayout(14, [[13, 0]]).links.at(-1);
-    expect(shortJump?.isOnRail).toBe(false);
+    expect(shortJump?.railUse).toBe("none");
     expect(shortJump?.lanes).toHaveLength(12 * 3);
     const longJump = getCounterLayout(15, [[14, 0]]).links.at(-1);
-    expect(longJump?.isOnRail).toBe(true);
+    expect(longJump?.railUse).toBe("whole");
     expect(longJump?.lanes).toHaveLength(3);
   });
 
@@ -544,7 +544,7 @@ describe("property: statechart layout", () => {
     const layout = getCounterLayout(30, [...getResets(30), [0, 29], [20, 29], [9, 5]]);
     const rails = new Map(
       layout.links
-        .filter((link) => link.isOnRail)
+        .filter((link) => link.railUse !== "none")
         .map((link) => [link.isUp ? link.fromIndex : link.toIndex, link.lanes[0]]),
     );
     expect([...rails.keys()]).toEqual([0, 29]);
@@ -553,11 +553,39 @@ describe("property: statechart layout", () => {
       for (const cell of layout.cells) expect(railX).toBeGreaterThan(cell.x + cell.width / 2);
       expect(railX).toBeLessThan(layout.right);
     }
-    expect(layout.links.filter((link) => link.isOnRail)).toHaveLength(28 + 2);
-    for (const link of layout.links.filter((found) => found.isOnRail)) {
+    expect(layout.links.filter((link) => link.railUse !== "none")).toHaveLength(28 + 2);
+    for (const link of layout.links.filter((found) => found.railUse !== "none")) {
       expect(link.lanes[0]).toBe(rails.get(link.isUp ? link.fromIndex : link.toIndex));
     }
-    expect(layout.links.at(-1)).toMatchObject({ fromIndex: 5, toIndex: 9, isOnRail: false });
+    expect(layout.links.at(-1)).toMatchObject({ fromIndex: 5, toIndex: 9, railUse: "none" });
+  });
+
+  it("draws the whole of the longest arrow on a rail in each direction, and the ends of the others", () => {
+    const layout = getCounterLayout(30, [...getResets(30), [0, 29], [20, 29], [24, 9], [2, 9]]);
+    const railLinks = layout.links.filter((link) => link.railUse !== "none");
+    expect(
+      railLinks
+        .filter((link) => link.railUse === "whole")
+        .map((link) => [link.fromIndex, link.toIndex, link.isUp]),
+    ).toEqual([
+      [0, 29, true],
+      [0, 29, false],
+      [9, 24, true],
+      [2, 9, false],
+    ]);
+    for (const link of railLinks) {
+      if (link.railUse === "whole") expect(link.shownLine).toBe(link.line);
+      else {
+        const source = layout.cells[link.isUp ? link.toIndex : link.fromIndex];
+        const next = layout.cells[link.isUp ? link.toIndex - 1 : link.fromIndex + 1];
+        expect(link.line).toContain(link.shownLine.slice(link.shownLine.indexOf("C")));
+        expect(link.shownLine).not.toContain("V");
+        for (const point of link.shownLine.matchAll(/,(-?[\d.]+)/g)) {
+          expect(Number(point[1])).toBeGreaterThan(Math.min(source.top, next.top));
+          expect(Number(point[1])).toBeLessThan(Math.max(source.top, next.top) + source.height);
+        }
+      }
+    }
   });
 
   it("puts the label of an arrow on a rail beside the state that the arrow leaves", () => {
@@ -569,7 +597,7 @@ describe("property: statechart layout", () => {
       bottom: link.labelY + LABEL_HEIGHT_PX / 2,
     }));
     for (const [index, link] of layout.links.entries()) {
-      if (!link.isOnRail) continue;
+      if (link.railUse === "none") continue;
       const source = layout.cells[link.isUp ? link.toIndex : link.fromIndex];
       const next = layout.cells[link.isUp ? link.toIndex - 1 : link.fromIndex + 1];
       expect(link.labelY).toBeGreaterThan(Math.min(source.top, next.top));
@@ -643,7 +671,8 @@ describe("property: statechart layout", () => {
           rowTops.indexOf(layout.cells[link.toIndex].top) -
           rowTops.indexOf(layout.cells[link.fromIndex].top) -
           1;
-        expect(link.isOnRail).toBe(false);
+        expect(link.railUse).toBe("none");
+        expect(link.shownLine).toBe(link.line);
         expect(link.lanes).toHaveLength(3 * Math.max(0, skippedRows));
         expect(Number.isFinite(link.labelX) && Number.isFinite(link.labelY)).toBe(true);
       }

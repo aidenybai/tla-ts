@@ -70,11 +70,11 @@ export const getCardBox = (cell: PlacedCell): Box => ({
 });
 
 const getLinkBox = (link: PlacedLink): Box => {
-  const points = [...link.line.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)];
+  const points = [...link.shownLine.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)];
   const pointXs = points.map((point) => Number(point[1]));
   const pointYs = [
     ...points.map((point) => Number(point[2])),
-    ...[...link.line.matchAll(/V(-?[\d.]+)/g)].map((point) => Number(point[1])),
+    ...[...link.shownLine.matchAll(/V(-?[\d.]+)/g)].map((point) => Number(point[1])),
   ];
   return {
     left: Math.min(link.labelX - link.labelWidth / 2, ...pointXs) - CARD_MARGIN_PX,
@@ -183,7 +183,7 @@ export const useStatechartState = (options: StatechartOptions) => {
         isUp: link.isUp,
         lanes: link.lanes,
         isSide: link.isSide,
-        isOnRail: link.isOnRail,
+        railUse: link.railUse,
       };
       const shape = getCurve(ends);
       const box = getLabelBox(shape.points, link.labelWidth, taken, [], []);
@@ -191,6 +191,7 @@ export const useStatechartState = (options: StatechartOptions) => {
       return {
         ...link,
         line: shape.line,
+        shownLine: shape.shownLine,
         head: shape.head,
         labelX: (box.left + box.right) / 2,
         labelY: (box.top + box.bottom) / 2,

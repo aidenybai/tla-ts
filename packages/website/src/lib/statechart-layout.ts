@@ -27,18 +27,21 @@ export interface PlacedCell {
   height: number;
 }
 
+type RailUse = "none" | "branch" | "whole";
+
 export interface PlacedLink {
   fromIndex: number;
   toIndex: number;
   isUp: boolean;
   isSide: boolean;
-  isOnRail: boolean;
+  railUse: RailUse;
   fromDx: number;
   toDx: number;
   lanes: number[];
   label: string;
   isOnBugPath: boolean;
   line: string;
+  shownLine: string;
   head: string;
   labelX: number;
   labelY: number;
@@ -79,7 +82,7 @@ interface Curve {
   lanes: Cell[];
   isUp: boolean;
   isSide: boolean;
-  isOnRail: boolean;
+  railUse: RailUse;
   label: string;
   isOnBugPath: boolean;
 }
@@ -157,14 +160,16 @@ export interface CurveEnds {
   isUp: boolean;
   lanes: number[];
   isSide: boolean;
-  isOnRail: boolean;
+  railUse: RailUse;
 }
 
 export const getCurve = (ends: CurveEnds) => {
   if (ends.isSide) {
     const dip = Math.max(ends.upBottom, ends.lowTop) + 56;
+    const line = `M${ends.upX},${ends.upBottom}C${ends.upX},${dip} ${ends.lowX},${dip} ${ends.lowX},${ends.lowTop + 7}`;
     return {
-      line: `M${ends.upX},${ends.upBottom}C${ends.upX},${dip} ${ends.lowX},${dip} ${ends.lowX},${ends.lowTop + 7}`,
+      line,
+      shownLine: line,
       head: `M${ends.lowX - 4.5},${ends.lowTop + 7}h9l-4.5,-7z`,
       points: [{ x: (ends.upX + ends.lowX) / 2, y: Math.max(ends.upBottom, ends.lowTop) + 46 }],
     };
@@ -190,7 +195,7 @@ export const getCurve = (ends: CurveEnds) => {
     line += `C${lastX},${bend} ${ends.lanes[index]},${bend} ${ends.lanes[index]},${ends.lanes[index + 1]}V${ends.lanes[index + 2]}`;
     addSamples(ends.lanes[index], ends.lanes[index + 1], bend);
     lastX = ends.lanes[index];
-    if (!ends.isOnRail) {
+    if (ends.railUse === "none") {
       for (let laneY = ends.lanes[index + 1]; laneY < ends.lanes[index + 2]; laneY += 12) {
         points.push({ x: lastX, y: laneY });
       }
@@ -199,18 +204,22 @@ export const getCurve = (ends: CurveEnds) => {
   }
   const middle = (lastY + lowY) / 2;
   addSamples(ends.lowX, lowY, middle);
+  const lastCurve = `C${lastX},${middle} ${ends.lowX},${middle} ${ends.lowX},${lowY}`;
+  const branch = ends.isUp ? `M${lastX},${lastY}${lastCurve}` : line.slice(0, line.indexOf("V"));
   return {
-    line: `${line}C${lastX},${middle} ${ends.lowX},${middle} ${ends.lowX},${lowY}`,
+    line: line + lastCurve,
+    shownLine: ends.railUse === "branch" ? branch : line + lastCurve,
     head: ends.isUp
       ? `M${ends.upX - 4.5},${upY}h9l-4.5,-7z`
       : `M${ends.lowX - 4.5},${lowY}h9l-4.5,7z`,
-    points: ends.isOnRail
-      ? points.filter(
-          (point, index) =>
-            index > CURVE_STEPS === ends.isUp &&
-            Math.abs(point.x - (ends.isUp ? ends.lowX : ends.upX)) < RAIL_LABEL_REACH_PX,
-        )
-      : points,
+    points:
+      ends.railUse === "none"
+        ? points
+        : points.filter(
+            (point, index) =>
+              index > CURVE_STEPS === ends.isUp &&
+              Math.abs(point.x - (ends.isUp ? ends.lowX : ends.upX)) < RAIL_LABEL_REACH_PX,
+          ),
   };
 };
 
@@ -420,7 +429,7 @@ export const getChartLayout = (
       lanes,
       isUp: drop < 0,
       isSide: drop === 0,
-      isOnRail: rail !== undefined,
+      railUse: rail ? "branch" : "none",
       label: arrow.label,
       isOnBugPath: arrow.isOnBugPath,
     });
@@ -540,16 +549,25 @@ export const getChartLayout = (
   const belowByCell = new Map<Cell, Curve[]>();
   const aboveByCell = new Map<Cell, Curve[]>();
   for (const curve of curves) {
-    if (!curve.isOnRail || !curve.isUp) {
+    if (curve.railUse === "none" || !curve.isUp) {
       belowByCell.set(curve.upper, [...(belowByCell.get(curve.upper) ?? []), curve]);
     }
     if (curve.isSide && curve.lower !== curve.upper) {
       belowByCell.set(curve.lower, [...(belowByCell.get(curve.lower) ?? []), curve]);
     }
-    if (!curve.isSide && (!curve.isOnRail || curve.isUp)) {
+    if (!curve.isSide && (curve.railUse === "none" || curve.isUp)) {
       aboveByCell.set(curve.lower, [...(aboveByCell.get(curve.lower) ?? []), curve]);
     }
   }
+  const longestCurves = new Map<string, Curve>();
+  for (const curve of curves) {
+    if (curve.railUse === "none") continue;
+    const railEnd = `${curve.isUp ? curve.upper.id : curve.lower.id} ${curve.isUp}`;
+    const longest = longestCurves.get(railEnd) ?? curve;
+    const isLonger = curve.lower.top - curve.upper.top >= longest.lower.top - longest.upper.top;
+    longestCurves.set(railEnd, isLonger ? curve : longest);
+  }
+  for (const curve of longestCurves.values()) curve.railUse = "whole";
   const routes = curves.map((curve) => {
     const below = belowByCell.get(curve.upper) ?? [];
     const above = aboveByCell.get(curve.lower) ?? [];
@@ -562,17 +580,18 @@ export const getChartLayout = (
     const toDx = curve.isSide
       ? 0
       : getOffset(curve.lower, above, curve, (found) => found.lanes.at(-1) ?? found.upper);
-    const laneSpots = curve.isOnRail
-      ? [
-          curve.lanes[0].x,
-          rowTops[rowTops.indexOf(curve.upper.top) + 1] - LANE_REACH_PX,
-          rowTops[rowTops.indexOf(curve.lower.top) - 1] + cardHeight + LANE_REACH_PX,
-        ]
-      : curve.lanes.flatMap((lane) => [
-          lane.x,
-          lane.top - LANE_REACH_PX,
-          lane.top + lane.height + LANE_REACH_PX,
-        ]);
+    const laneSpots =
+      curve.railUse === "none"
+        ? curve.lanes.flatMap((lane) => [
+            lane.x,
+            lane.top - LANE_REACH_PX,
+            lane.top + lane.height + LANE_REACH_PX,
+          ])
+        : [
+            curve.lanes[0].x,
+            rowTops[rowTops.indexOf(curve.upper.top) + 1] - LANE_REACH_PX,
+            rowTops[rowTops.indexOf(curve.lower.top) - 1] + cardHeight + LANE_REACH_PX,
+          ];
     const ends = {
       upX: curve.upper.x + fromDx,
       upBottom: curve.upper.top + curve.upper.height,
@@ -581,7 +600,7 @@ export const getChartLayout = (
       isUp: curve.isUp,
       lanes: laneSpots,
       isSide: curve.isSide,
-      isOnRail: curve.isOnRail,
+      railUse: curve.railUse,
     };
     return { curve, fromDx, toDx, laneSpots, shape: getCurve(ends) };
   });
@@ -631,13 +650,14 @@ export const getChartLayout = (
         toIndex: route.curve.lower.index,
         isUp: route.curve.isUp,
         isSide: route.curve.isSide,
-        isOnRail: route.curve.isOnRail,
+        railUse: route.curve.railUse,
         fromDx: route.fromDx,
         toDx: route.toDx,
         lanes: route.laneSpots,
         label: route.curve.label,
         isOnBugPath: route.curve.isOnBugPath,
         line: route.shape.line,
+        shownLine: route.shape.shownLine,
         head: route.shape.head,
         labelX: (box.left + box.right) / 2,
         labelY: (box.top + box.bottom) / 2,
