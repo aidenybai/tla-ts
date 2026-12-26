@@ -213,6 +213,8 @@ describe("rule engine", () => {
       "let x = 0; outer: { for (let i = 0; i < state[0].length; i++) { for (let k = 0; k < 9; k++) { if (k === 2) break; if (state[0][i] === 8) break outer; x += k + 1; } } x = 100; } emit([[x], state[1]], false);",
     ];
     const movedSources = [
+      "let c = 0; for (let i = 1; i < state[0].length; i++) { if (state[0][i - 1] === state[0][i]) c = c + 1; if (state[0][i - 1] !== 3) c = c + 4; } emit([[c], state[1]], false);",
+      "let c = 0; for (let i = 0; i < state[0].length; i++) { const x = state[0][i]; if (x === 2) c = c + x; if (3 !== x) c = c * 2; const y = i + 1; c = c + state[0][y - 1] + y; } emit([[c], state[1]], false);",
       "const f = (n) => { let c = n, d = 0; for (let i = 0; i < n; i++) { const k = c * 2 + i; d = d + f(i); c = k - d; } return c + d; }; emit([[f(5), f(state[0].length)], state[1]], false);",
       "const f = (n, a) => { let k = [n]; for (let i = 0; i < n; i++) { const e = a.slice(); e.push(i); k = k.concat(f(n - 1, e)); k.push(e.length); } return k.concat(a); }; emit([f(3, state[0]), state[1]], false);",
       "const f = (n) => { const m = n * 3; const g = (x) => { if (x === 0) return m; return g(x - 1) + f(n - 1) + m + x; }; if (n < 1) return 1; return g(2) + m; }; emit([[f(3)], state[1]], false);",

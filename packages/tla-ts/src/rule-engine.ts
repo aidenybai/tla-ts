@@ -389,6 +389,57 @@ export const createRuleRunner = (
           }
           break;
         }
+        case 74 satisfies typeof Operation.LoadItemNear: {
+          const item = toArray(references[first])[(registers[second] | 0) + code[offset + 4]];
+          if (typeof item !== "number") throw DEOPT;
+          registers[target] = toWord(item);
+          break;
+        }
+        case 75 satisfies typeof Operation.JumpItemEqual: {
+          const item = toArray(references[target])[(registers[first] | 0) + second];
+          if (typeof item !== "number") throw DEOPT;
+          if (toWord(item) === (registers[code[offset + 4]] | 0)) {
+            offset = code[offset + 5] | 0;
+            continue;
+          }
+          break;
+        }
+        case 76 satisfies typeof Operation.JumpItemNotEqual: {
+          const item = toArray(references[target])[(registers[first] | 0) + second];
+          if (typeof item !== "number") throw DEOPT;
+          if (toWord(item) !== (registers[code[offset + 4]] | 0)) {
+            offset = code[offset + 5] | 0;
+            continue;
+          }
+          break;
+        }
+        case 77 satisfies typeof Operation.LoadTableItem: {
+          const item = toArray(references[first])[registers[second]];
+          if (typeof item !== "number") throw DEOPT;
+          registers[target] = tables[code[offset + 4]][toWord(item)] | 0;
+          break;
+        }
+        case 79 satisfies typeof Operation.LoadTagged: {
+          const items = toArray(references[first]);
+          const tag = items[registers[second]];
+          if (typeof tag !== "number") throw DEOPT;
+          const item = items[tables[code[offset + 4]][toWord(tag)] | 0];
+          if (item === undefined) throw DEOPT;
+          references[target] = item;
+          break;
+        }
+        case 78 satisfies typeof Operation.HashItem:
+          hashScalar(
+            registers,
+            target,
+            first,
+            slices,
+            runs,
+            runStarts,
+            tables[second],
+            toWord((registers[code[offset + 4]] | 0) * 3),
+          );
+          break;
         case 73 satisfies typeof Operation.NextWord: {
           const index = toWord((registers[target] | 0) + (registers[second] | 0));
           registers[target] = index;

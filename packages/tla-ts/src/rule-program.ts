@@ -85,6 +85,12 @@ export const Operation = {
   NextBit: 71,
   NextItem: 72,
   NextWord: 73,
+  LoadItemNear: 74,
+  JumpItemEqual: 75,
+  JumpItemNotEqual: 76,
+  LoadTableItem: 77,
+  HashItem: 78,
+  LoadTagged: 79,
 } as const;
 
 export interface RuleCall {
@@ -549,7 +555,9 @@ const hasTarget = (operation: number) =>
   operation === Operation.SaveFrame ||
   operation === Operation.NextBit ||
   operation === Operation.NextItem ||
-  operation === Operation.NextWord;
+  operation === Operation.NextWord ||
+  operation === Operation.JumpItemEqual ||
+  operation === Operation.JumpItemNotEqual;
 
 const stepLoop = (code: number[], offset: number) => {
   const step = offset - OP_STRIDE;
@@ -667,7 +675,7 @@ const simplifyJumps = (source: number[]) => {
       positions[offset] = size;
       if (isKept[offset] === 1) size += OP_STRIDE;
     }
-    if (size === length) return testLoopsLast(code);
+    if (size === length) return code;
     const result: number[] = [];
     for (let offset = 0; offset < length; offset += OP_STRIDE) {
       if (isKept[offset] === 0) continue;
@@ -677,6 +685,55 @@ const simplifyJumps = (source: number[]) => {
     code = result;
   }
 };
+
+const OTHER_FIELDS = new Uint8Array(80);
+for (const [operation, fields] of [
+  [Operation.NewArray, 0b10],
+  [Operation.PushItem, 0b10],
+  [Operation.StoreItem, 0b10],
+  [Operation.Box, 0b10],
+  [Operation.Store, 0b10],
+  [Operation.Emit, 0b10],
+  [Operation.EmitState, 0b10],
+  [Operation.SaveFrame, 0b10],
+  [Operation.RestoreFrame, 0b10],
+  [Operation.JumpNoTableBits, 0b100],
+  [Operation.JumpAnyTableBits, 0b100],
+  [Operation.Load, 0b100],
+  [Operation.LoadChecked, 0b100],
+  [Operation.LoadItem, 0b100],
+  [Operation.LoadBoolean, 0b100],
+  [Operation.Length, 0b100],
+  [Operation.Unbox, 0b100],
+  [Operation.Truth, 0b100],
+  [Operation.Call, 0b100],
+  [Operation.JumpSameArray, 0b110],
+  [Operation.JumpDifferentArray, 0b110],
+  [Operation.JumpMixedLess, 0b110],
+  [Operation.JumpMixedAtLeast, 0b110],
+  [Operation.MoveArray, 0b110],
+  [Operation.CopyArray, 0b110],
+  [Operation.TailArray, 0b110],
+  [Operation.LoadArray, 0b110],
+  [Operation.LoadMixed, 0b110],
+  [Operation.SetItem, 0b110],
+  [Operation.AppendItem, 0b110],
+  [Operation.CallArray, 0b110],
+  [Operation.HashScalar, 0b1000],
+  [Operation.HashRecords, 0b1000],
+  [Operation.MixedSubtract, 0b1100],
+  [Operation.FieldAt, 0b10000],
+  [Operation.Replace, 0b10000],
+  [Operation.LoadOrCall, 0b10100],
+  [Operation.Field, 0b11000],
+  [Operation.HashTerms, 0b11000],
+  [Operation.JumpFieldEqual, 0b11100],
+  [Operation.JumpFieldNotEqual, 0b11100],
+  [Operation.JumpFieldInMask, 0b11100],
+  [Operation.JumpFieldNotInMask, 0b11100],
+]) {
+  OTHER_FIELDS[operation] = fields;
+}
 
 const getReached = (edges: number[][], mentions: number[][], start: number, size: number) => {
   const isReached = new Uint8Array(edges.length);
@@ -776,7 +833,7 @@ class RuleCompiler {
         this.compileStatements(this.statements);
         this.add(Operation.Return, this.getWord(1));
         if (this.isIncomplete) continue;
-        const code = simplifyJumps(this.code);
+        const code = testLoopsLast(this.fuse(simplifyJumps(this.code)));
         return {
           code,
           registers: this.registers,
@@ -1673,6 +1730,85 @@ class RuleCompiler {
       }
     }
     return mentioned;
+  }
+
+  countUses(code: number[]) {
+    const uses = new Int32Array(this.registers.length);
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      const fields = OTHER_FIELDS[code[offset]];
+      for (const [index, mentioned] of this.getMentions(code, offset).entries()) {
+        if (index !== 4 && (index > 4 || ((fields >>> (index + 1)) & 1) === 0)) uses[mentioned]++;
+      }
+    }
+    return uses;
+  }
+
+  fuse(code: number[]) {
+    const uses = this.countUses(code);
+    const isTarget = new Uint8Array(code.length + OP_STRIDE);
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      if (hasTarget(code[offset])) isTarget[code[offset + 5]] = 1;
+    }
+    const result: number[] = [];
+    const positions = new Int32Array(code.length + OP_STRIDE);
+    let barrier = 0;
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      if (isTarget[offset] === 1) barrier = result.length;
+      positions[offset] = result.length;
+      const next = code.slice(offset, offset + OP_STRIDE);
+      for (;;) {
+        const last = result.length - OP_STRIDE;
+        const passed = result[last + 1];
+        if (last < barrier || uses[passed] !== 2 || this.named.has(passed)) break;
+        const joined = this.join(result.slice(last), next);
+        if (joined === undefined) break;
+        result.length = last;
+        next.splice(0, OP_STRIDE, ...joined);
+      }
+      result.push(...next);
+    }
+    positions[code.length] = result.length;
+    for (let offset = 0; offset < result.length; offset += OP_STRIDE) {
+      if (hasTarget(result[offset])) result[offset + 5] = positions[result[offset + 5]];
+    }
+    return result;
+  }
+
+  join(last: number[], next: number[]): number[] | undefined {
+    const passed = last[1];
+    const operation = last[0];
+    const isItem = operation === Operation.LoadItem || operation === Operation.LoadItemNear;
+    switch (next[0]) {
+      case Operation.LoadItem: {
+        const added = this.constants.get(last[3]);
+        const isAdded = operation === Operation.Add;
+        if (next[3] !== passed || added === undefined || Math.abs(added) > 64) return undefined;
+        if (!isAdded && operation !== Operation.Subtract) return undefined;
+        return [Operation.LoadItemNear, next[1], next[2], last[2], isAdded ? added : -added, 0];
+      }
+      case Operation.JumpEqual:
+      case Operation.JumpNotEqual: {
+        if (!isItem || (next[1] !== passed && next[2] !== passed)) return undefined;
+        const other = next[1] === passed ? next[2] : next[1];
+        const isEqual = next[0] === Operation.JumpEqual;
+        const jump = isEqual ? Operation.JumpItemEqual : Operation.JumpItemNotEqual;
+        return [jump, last[2], last[3], last[4], other, next[5]];
+      }
+      case Operation.HashScalar: {
+        const isTripled = operation === Operation.Multiply && this.constants.get(last[3]) === 3;
+        if (!isTripled || next[4] !== passed) return undefined;
+        return [Operation.HashItem, next[1], next[2], next[3], last[2], 0];
+      }
+      case Operation.Load:
+        if (operation !== Operation.LoadItem || next[3] !== passed) return undefined;
+        return [Operation.LoadTableItem, next[1], last[2], last[3], next[2], 0];
+      case Operation.LoadMixed: {
+        const isSame = operation === Operation.LoadTableItem && next[2] === last[2];
+        if (!isSame || next[3] !== passed) return undefined;
+        return [Operation.LoadTagged, next[1], last[2], last[3], last[4], 0];
+      }
+    }
+    return undefined;
   }
 
   getSuccessors(code: number[], offset: number, frame: number) {
