@@ -7978,6 +7978,33 @@ describe("evaluation errors match TLC", () => {
     );
   });
 
+  it.each<[string, string[], string | undefined]>([
+    ["[{1} -> {s \\in SUBSET (1..40) : TRUE}] = [{2} -> {}]", ["FALSE"], undefined],
+    ["[a : {s \\in SUBSET (1..40) : TRUE}] = [b : {}]", ["FALSE"], undefined],
+    [
+      "{1} \\X {s \\in (SUBSET (1..40)) \\cap (SUBSET (1..40)) : TRUE} = {1} \\X {}",
+      ["FALSE"],
+      undefined,
+    ],
+    [
+      "SUBSET (1..40) = {{}}",
+      [],
+      "Overflow when computing the number of elements in:\nSUBSET (1..40)",
+    ],
+  ])(
+    "reads a SUBSET under -coverage without sizing it, as TLC's SubsetValue#elements does: %s",
+    async (expression, printed, message) => {
+      const lines: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nASSUME PrintT(${expression})\n====`,
+        config: "",
+        coverage: 1,
+        onPrint: (text) => lines.push(text),
+      });
+      expect([lines, result.violation?.message]).toEqual([printed, message]);
+    },
+  );
+
   it("quantifies over a power set too large to build in TLC's order, like TLC", async () => {
     const result = await checkModule(
       [
