@@ -1,36 +1,40 @@
 import { parseRule, UnsupportedRule, type RuleExpression, type RuleStatement } from "./rule-syntax";
 
 export const OP_STRIDE = 6;
-export const OP_JUMP = 0;
-export const OP_JUMP_EQUAL = 1;
-export const OP_JUMP_NOT_EQUAL = 2;
-export const OP_JUMP_LESS = 3;
-export const OP_JUMP_AT_LEAST = 4;
-export const OP_JUMP_BELOW = 5;
-export const OP_JUMP_NOT_BELOW = 6;
-export const OP_JUMP_FIELD_EQUAL = 7;
-export const OP_JUMP_FIELD_NOT_EQUAL = 8;
-export const OP_JUMP_NO_BITS = 9;
-export const OP_JUMP_ANY_BITS = 10;
-export const OP_MOVE = 11;
-export const OP_AND = 12;
-export const OP_OR = 13;
-export const OP_XOR = 14;
-export const OP_ADD = 15;
-export const OP_SUBTRACT = 16;
-export const OP_MULTIPLY = 17;
-export const OP_SHIFT_LEFT = 18;
-export const OP_SHIFT_RIGHT = 19;
-export const OP_SHIFT_RIGHT_UNSIGNED = 20;
-export const OP_NOT = 21;
-export const OP_FIELD = 22;
-export const OP_FIELD_AT = 23;
-export const OP_REPLACE = 24;
-export const OP_LOAD = 25;
-export const OP_STORE = 26;
-export const OP_CALL = 27;
-export const OP_EMIT = 28;
-export const OP_RETURN = 29;
+
+// Bun and V8 build a jump table only if the cases of a switch are literals.
+export const enum Op {
+  Jump = 0,
+  JumpEqual = 1,
+  JumpNotEqual = 2,
+  JumpLess = 3,
+  JumpAtLeast = 4,
+  JumpBelow = 5,
+  JumpNotBelow = 6,
+  JumpFieldEqual = 7,
+  JumpFieldNotEqual = 8,
+  JumpNoBits = 9,
+  JumpAnyBits = 10,
+  Move = 11,
+  And = 12,
+  Or = 13,
+  Xor = 14,
+  Add = 15,
+  Subtract = 16,
+  Multiply = 17,
+  ShiftLeft = 18,
+  ShiftRight = 19,
+  ShiftRightUnsigned = 20,
+  Not = 21,
+  Field = 22,
+  FieldAt = 23,
+  Replace = 24,
+  Load = 25,
+  Store = 26,
+  Call = 27,
+  Emit = 28,
+  Return = 29,
+}
 
 export interface RuleCall {
   target: object;
@@ -134,19 +138,19 @@ const BOOLEAN_HELPERS = new Set([
   "allPackedInMask",
 ]);
 const ARITHMETIC = new Map([
-  ["+", OP_ADD],
-  ["-", OP_SUBTRACT],
-  ["*", OP_MULTIPLY],
-  ["&", OP_AND],
-  ["|", OP_OR],
-  ["^", OP_XOR],
-  ["<<", OP_SHIFT_LEFT],
-  [">>", OP_SHIFT_RIGHT],
+  ["+", Op.Add],
+  ["-", Op.Subtract],
+  ["*", Op.Multiply],
+  ["&", Op.And],
+  ["|", Op.Or],
+  ["^", Op.Xor],
+  ["<<", Op.ShiftLeft],
+  [">>", Op.ShiftRight],
 ]);
 const CHECKED_HELPERS = new Map([
-  ["add", OP_ADD],
-  ["subtract", OP_SUBTRACT],
-  ["multiply", OP_MULTIPLY],
+  ["add", Op.Add],
+  ["subtract", Op.Subtract],
+  ["multiply", Op.Multiply],
 ]);
 const COMPARISONS = new Set(["===", "!==", "<", "<=", ">", ">="]);
 
@@ -266,7 +270,7 @@ class RuleCompiler {
       try {
         this.start();
         this.compileStatements(this.statements);
-        this.add(OP_RETURN, this.getWord(1));
+        this.add(Op.Return, this.getWord(1));
         return {
           code: this.code,
           registers: this.registers,
@@ -344,7 +348,7 @@ class RuleCompiler {
   addJump(label: Label, op: number, a = 0, b = 0, c = 0, d = 0) {
     const at = this.add(op, a, b, c, d, label.position);
     if (at !== -1 && label.position === -1) label.jumps.push(at);
-    if (op === OP_JUMP) this.isReachable = false;
+    if (op === Op.Jump) this.isReachable = false;
   }
 
   createLabel(): Label {
@@ -354,7 +358,7 @@ class RuleCompiler {
   place(label: Label) {
     if (label.jumps.length > 0) this.isReachable = true;
     const last = this.code.length - OP_STRIDE;
-    if (this.canChange(last) && this.code[last] === OP_JUMP && label.jumps.at(-1) === last) {
+    if (this.canChange(last) && this.code[last] === Op.Jump && label.jumps.at(-1) === last) {
       label.jumps.pop();
       this.code.length = last;
     }
@@ -408,12 +412,12 @@ class RuleCompiler {
       throw new UnsupportedRule("mixed variable");
     }
     variable.isBoolean = isBoolean;
-    this.add(OP_MOVE, variable.register, this.getInteger(value));
+    this.add(Op.Move, variable.register, this.getInteger(value));
   }
 
   copy(value: Value & { kind: "register" }): Value {
     const register = this.getRegister();
-    this.add(OP_MOVE, register, value.register);
+    this.add(Op.Move, register, value.register);
     return { kind: "register", register, isBoolean: value.isBoolean, isVariable: false };
   }
 
@@ -431,7 +435,7 @@ class RuleCompiler {
       case "register":
         return value.register;
       case "field":
-        return this.getInteger(this.compute(OP_FIELD, value.register, value.shift, value.mask));
+        return this.getInteger(this.compute(Op.Field, value.register, value.shift, value.mask));
     }
     throw new UnsupportedRule(`integer ${value.kind}`);
   }
@@ -498,7 +502,7 @@ class RuleCompiler {
           isKnown ? this.compileStatement(body) : this.branch(() => this.compileStatement(body));
         this.place(yes);
         if (this.isReachable) run(statement.yes);
-        if (statement.no !== undefined) this.addJump(end, OP_JUMP);
+        if (statement.no !== undefined) this.addJump(end, Op.Jump);
         this.place(no);
         if (statement.no !== undefined && this.isReachable) run(statement.no);
         this.place(end);
@@ -513,7 +517,7 @@ class RuleCompiler {
       case "break":
       case "continue": {
         const loop = this.loops[this.loops.length - 1];
-        this.addJump(statement.kind === "break" ? loop.exit : loop.next, OP_JUMP);
+        this.addJump(statement.kind === "break" ? loop.exit : loop.next, Op.Jump);
         return;
       }
     }
@@ -581,7 +585,7 @@ class RuleCompiler {
       this.loops.pop();
       this.place(next);
       if (statement.step !== undefined) this.evaluate(statement.step);
-      this.addJump(start, OP_JUMP);
+      this.addJump(start, Op.Jump);
     });
     this.place(exit);
   }
@@ -590,7 +594,7 @@ class RuleCompiler {
     const exit = this.exits[this.exits.length - 1];
     if (value === undefined) throw new UnsupportedRule("empty return");
     if (exit === undefined) {
-      this.add(OP_RETURN, this.getInteger(this.getValue(value)));
+      this.add(Op.Return, this.getInteger(this.getValue(value)));
       this.isReachable = false;
       return;
     }
@@ -604,8 +608,8 @@ class RuleCompiler {
       throw new UnsupportedRule("mixed return");
     }
     exit.isBoolean = isBoolean;
-    this.add(OP_MOVE, exit.register, this.getInteger(result));
-    this.addJump(exit.end, OP_JUMP);
+    this.add(Op.Move, exit.register, this.getInteger(result));
+    this.addJump(exit.end, Op.Jump);
   }
 
   evaluate(expression: RuleExpression) {
@@ -690,15 +694,15 @@ class RuleCompiler {
     const value = this.getValue(expression);
     if (!this.isReachable) return;
     if (value.kind === "constant") {
-      this.addJump(value.value ? yes : no, OP_JUMP);
+      this.addJump(value.value ? yes : no, Op.Jump);
       return;
     }
     if (value.kind === "field") {
-      this.addJump(no, OP_JUMP_FIELD_EQUAL, value.register, value.shift, value.mask, 0);
+      this.addJump(no, Op.JumpFieldEqual, value.register, value.shift, value.mask, 0);
     } else {
-      this.addJump(no, OP_JUMP_EQUAL, this.getBits(value), this.getWord(0));
+      this.addJump(no, Op.JumpEqual, this.getBits(value), this.getWord(0));
     }
-    this.addJump(yes, OP_JUMP);
+    this.addJump(yes, Op.Jump);
   }
 
   /** The two registers of `(a & b)`, to test its bits without storing them. */
@@ -733,13 +737,13 @@ class RuleCompiler {
           this.isReachable &&
           this.canChange(last) &&
           value.kind === "register" &&
-          this.code[last] === OP_AND &&
+          this.code[last] === Op.And &&
           this.code[last + 1] === value.register;
         if (isLastAnd) {
           const [a, b] = [this.code[last + 2], this.code[last + 3]];
           this.code.length = last;
-          this.addJump(operator === "===" ? yes : no, OP_JUMP_NO_BITS, a, b);
-          this.addJump(operator === "===" ? no : yes, OP_JUMP);
+          this.addJump(operator === "===" ? yes : no, Op.JumpNoBits, a, b);
+          this.addJump(operator === "===" ? no : yes, Op.Jump);
           return;
         }
         this.addWordComparison(operator, value, { kind: "constant", value: 0 }, yes, no);
@@ -760,7 +764,7 @@ class RuleCompiler {
           ? foldBinary(operator, Number(left.value), Number(right.value)) === true
           : undefined;
       if (isYes === undefined) throw new UnsupportedRule("comparison");
-      this.addJump(isYes ? yes : no, OP_JUMP);
+      this.addJump(isYes ? yes : no, Op.Jump);
       return;
     }
     if (
@@ -770,7 +774,7 @@ class RuleCompiler {
         (left.kind === "constant" && left.value === undefined) ||
         (right.kind === "constant" && right.value === undefined))
     ) {
-      this.addJump(operator === "===" ? no : yes, OP_JUMP);
+      this.addJump(operator === "===" ? no : yes, Op.Jump);
       return;
     }
     if (this.isBoolean(left) !== this.isBoolean(right)) throw new UnsupportedRule("mixed types");
@@ -780,8 +784,8 @@ class RuleCompiler {
       if (!isBelow) throw new UnsupportedRule("unsigned comparison");
     }
     const isUnsigned = left.kind === "unsigned" || right.kind === "unsigned";
-    const less = isUnsigned ? OP_JUMP_BELOW : OP_JUMP_LESS;
-    const atLeast = isUnsigned ? OP_JUMP_NOT_BELOW : OP_JUMP_AT_LEAST;
+    const less = isUnsigned ? Op.JumpBelow : Op.JumpLess;
+    const atLeast = isUnsigned ? Op.JumpNotBelow : Op.JumpAtLeast;
     if (operator === "===" || operator === "!==") {
       const [target, other] = operator === "===" ? [yes, no] : [no, yes];
       const field = left.kind === "field" ? left : right.kind === "field" ? right : undefined;
@@ -790,16 +794,16 @@ class RuleCompiler {
       if (field !== undefined && isWord(constant)) {
         this.addJump(
           other,
-          OP_JUMP_FIELD_NOT_EQUAL,
+          Op.JumpFieldNotEqual,
           field.register,
           field.shift,
           field.mask,
           constant,
         );
       } else {
-        this.addJump(other, OP_JUMP_NOT_EQUAL, this.getBits(left), this.getBits(right));
+        this.addJump(other, Op.JumpNotEqual, this.getBits(left), this.getBits(right));
       }
-      this.addJump(target, OP_JUMP);
+      this.addJump(target, Op.Jump);
       return;
     }
     const a = this.getBits(left);
@@ -808,7 +812,7 @@ class RuleCompiler {
     else if (operator === ">=") this.addJump(no, less, a, b);
     else if (operator === ">") this.addJump(no, atLeast, b, a);
     else this.addJump(no, less, b, a);
-    this.addJump(yes, OP_JUMP);
+    this.addJump(yes, Op.Jump);
   }
 
   /** The value of a left operand, copied if the right one assigns to its variable. */
@@ -844,9 +848,9 @@ class RuleCompiler {
     }
     const op = ARITHMETIC.get(operator);
     if (op === undefined) throw new UnsupportedRule(operator);
-    const isChecked = op === OP_ADD || op === OP_SUBTRACT || op === OP_MULTIPLY;
+    const isChecked = op === Op.Add || op === Op.Subtract || op === Op.Multiply;
     if (isChecked) {
-      if (right.kind === "constant" && right.value === (op === OP_MULTIPLY ? 1 : 0)) return left;
+      if (right.kind === "constant" && right.value === (op === Op.Multiply ? 1 : 0)) return left;
       return this.compute(op, this.getNumber(left), this.getNumber(right));
     }
     return this.compute(op, this.getBits(left), this.getBits(right));
@@ -866,7 +870,7 @@ class RuleCompiler {
     const shift = right.kind === "constant" ? Number(right.value) & 31 : undefined;
     if (shift === undefined) {
       const shifted = this.compute(
-        OP_SHIFT_RIGHT_UNSIGNED,
+        Op.ShiftRightUnsigned,
         this.getBits(left),
         this.getNumber(right),
       );
@@ -887,7 +891,7 @@ class RuleCompiler {
         : { kind: "constant", value: 0 };
     }
     if (left.kind === "register" && left.isVariable) {
-      return this.compute(OP_FIELD, left.register, shift, mask);
+      return this.compute(Op.Field, left.register, shift, mask);
     }
     return { kind: "field", register: this.getBits(left), shift, mask };
   }
@@ -900,11 +904,11 @@ class RuleCompiler {
       if (
         this.isReachable &&
         this.canChange(last) &&
-        this.code[last] === OP_SHIFT_RIGHT_UNSIGNED &&
+        this.code[last] === Op.ShiftRightUnsigned &&
         this.code[last + 1] === value.register &&
         mask.value >= 0
       ) {
-        this.code[last] = OP_FIELD_AT;
+        this.code[last] = Op.FieldAt;
         this.code[last + 4] = mask.value;
         return { kind: "register", register: value.register, isBoolean: false, isVariable: false };
       }
@@ -925,10 +929,10 @@ class RuleCompiler {
       this.canChange(last) &&
       left.kind === "register" &&
       !left.isVariable &&
-      this.code[last] === OP_AND &&
+      this.code[last] === Op.And &&
       this.code[last + 1] === left.register;
     if (!isLastAnd) return undefined;
-    this.code[last] = OP_REPLACE;
+    this.code[last] = Op.Replace;
     this.code[last + 4] = right.value | 0;
     return left;
   }
@@ -986,8 +990,8 @@ class RuleCompiler {
           throw new UnsupportedRule("mixed paths");
         }
         isBoolean = this.isBoolean(value);
-        this.add(OP_MOVE, register, this.getInteger(value));
-        this.addJump(end, OP_JUMP);
+        this.add(Op.Move, register, this.getInteger(value));
+        this.addJump(end, Op.Jump);
       });
     }
     this.place(end);
@@ -1004,9 +1008,9 @@ class RuleCompiler {
         value: expression.operator === "~" ? ~value : expression.operator === "-" ? -value : value,
       };
     }
-    if (expression.operator === "~") return this.compute(OP_NOT, this.getBits(operand));
+    if (expression.operator === "~") return this.compute(Op.Not, this.getBits(operand));
     if (expression.operator === "-") {
-      return this.compute(OP_SUBTRACT, this.getWord(0), this.getNumber(operand));
+      return this.compute(Op.Subtract, this.getWord(0), this.getNumber(operand));
     }
     throw new UnsupportedRule(expression.operator);
   }
@@ -1039,10 +1043,10 @@ class RuleCompiler {
       const register = this.getRegister();
       const end = this.createLabel();
       const isBoolean = this.isBoolean(first);
-      this.add(OP_MOVE, register, this.getInteger(first));
+      this.add(Op.Move, register, this.getInteger(first));
       this.addJump(
         end,
-        operator === "&&" ? OP_JUMP_EQUAL : OP_JUMP_NOT_EQUAL,
+        operator === "&&" ? Op.JumpEqual : Op.JumpNotEqual,
         register,
         this.getWord(0),
       );
@@ -1050,7 +1054,7 @@ class RuleCompiler {
         const second = this.getValue(right);
         if (!this.isReachable) return;
         if (this.isBoolean(second) !== isBoolean) throw new UnsupportedRule("mixed operands");
-        this.add(OP_MOVE, register, this.getInteger(second));
+        this.add(Op.Move, register, this.getInteger(second));
       });
       this.place(end);
       return { kind: "register", register, isBoolean, isVariable: false };
@@ -1068,7 +1072,7 @@ class RuleCompiler {
         throw new UnsupportedRule("store");
       }
       const value = this.getValue(expression.value);
-      this.add(OP_STORE, this.getTable(table.value), this.getNumber(index), this.getNumber(value));
+      this.add(Op.Store, this.getTable(table.value), this.getNumber(index), this.getNumber(value));
       return value;
     }
     if (target.kind !== "name") throw new UnsupportedRule("target");
@@ -1104,7 +1108,7 @@ class RuleCompiler {
     }
     if (object.kind !== "constant") throw new UnsupportedRule("index");
     if (object.value instanceof Int32Array) {
-      return this.compute(OP_LOAD, this.getTable(object.value), this.getNumber(index));
+      return this.compute(Op.Load, this.getTable(object.value), this.getNumber(index));
     }
     if (!Array.isArray(object.value)) throw new UnsupportedRule("indexed object");
     if (index.kind === "constant") {
@@ -1112,7 +1116,7 @@ class RuleCompiler {
     }
     const items: unknown[] = object.value;
     if (!items.every(isWord)) throw new UnsupportedRule("indexed items");
-    return this.compute(OP_LOAD, this.getTable(new Int32Array(items)), this.getNumber(index));
+    return this.compute(Op.Load, this.getTable(new Int32Array(items)), this.getNumber(index));
   }
 
   call(expression: RuleExpression & { kind: "call" }): Value {
@@ -1121,7 +1125,7 @@ class RuleCompiler {
       const registers = inputs
         .slice(0, this.scope.areWordsBooleans.length)
         .map((input) => this.getInteger(this.getValue(input)));
-      this.add(OP_EMIT, this.emits.length);
+      this.add(Op.Emit, this.emits.length);
       this.emits.push(...registers);
       return { kind: "constant", value: undefined };
     }
@@ -1143,7 +1147,7 @@ class RuleCompiler {
   callHelper(target: object, method: string, expressions: RuleExpression[]): Value {
     const isHelpers = target === this.scope.constants.H;
     if (isHelpers && THROWING_HELPERS.has(method)) {
-      this.add(OP_CALL, 0, this.calls.length);
+      this.add(Op.Call, 0, this.calls.length);
       this.calls.push({ target, method, inputs: [] });
       this.isReachable = false;
       return { kind: "constant", value: 0 };
@@ -1164,7 +1168,7 @@ class RuleCompiler {
         : this.getHelperInput(value),
     );
     const register = this.getRegister();
-    this.add(OP_CALL, register, this.calls.length);
+    this.add(Op.Call, register, this.calls.length);
     this.calls.push({ target, method, inputs });
     return {
       kind: "register",

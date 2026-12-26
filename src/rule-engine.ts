@@ -1,38 +1,4 @@
-import {
-  OP_ADD,
-  OP_AND,
-  OP_CALL,
-  OP_EMIT,
-  OP_FIELD,
-  OP_FIELD_AT,
-  OP_JUMP,
-  OP_JUMP_ANY_BITS,
-  OP_JUMP_AT_LEAST,
-  OP_JUMP_BELOW,
-  OP_JUMP_EQUAL,
-  OP_JUMP_FIELD_EQUAL,
-  OP_JUMP_FIELD_NOT_EQUAL,
-  OP_JUMP_LESS,
-  OP_JUMP_NO_BITS,
-  OP_JUMP_NOT_BELOW,
-  OP_JUMP_NOT_EQUAL,
-  OP_LOAD,
-  OP_MOVE,
-  OP_MULTIPLY,
-  OP_NOT,
-  OP_OR,
-  OP_REPLACE,
-  OP_RETURN,
-  OP_SHIFT_LEFT,
-  OP_SHIFT_RIGHT,
-  OP_SHIFT_RIGHT_UNSIGNED,
-  OP_STORE,
-  OP_STRIDE,
-  OP_SUBTRACT,
-  OP_XOR,
-  type RuleCall,
-  type RuleProgram,
-} from "./rule-program";
+import { Op, OP_STRIDE, type RuleCall, type RuleProgram } from "./rule-program";
 import { DEOPT, HELPERS } from "./typed-tier-runtime";
 
 export interface RuleRunner {
@@ -70,125 +36,125 @@ export const createRuleRunner = (
       const b = code[at + 2] | 0;
       const c = code[at + 3] | 0;
       switch (code[at] | 0) {
-        case OP_JUMP:
+        case Op.Jump:
           at = code[at + 5] | 0;
           continue;
-        case OP_JUMP_EQUAL:
+        case Op.JumpEqual:
           if ((registers[a] | 0) === (registers[b] | 0)) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_JUMP_NOT_EQUAL:
+        case Op.JumpNotEqual:
           if ((registers[a] | 0) !== (registers[b] | 0)) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_JUMP_LESS:
+        case Op.JumpLess:
           if ((registers[a] | 0) < (registers[b] | 0)) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_JUMP_AT_LEAST:
+        case Op.JumpAtLeast:
           if ((registers[a] | 0) >= (registers[b] | 0)) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_JUMP_BELOW:
+        case Op.JumpBelow:
           if ((registers[a] ^ -2147483648) < (registers[b] ^ -2147483648)) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_JUMP_NOT_BELOW:
+        case Op.JumpNotBelow:
           if ((registers[a] ^ -2147483648) >= (registers[b] ^ -2147483648)) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_JUMP_FIELD_EQUAL:
+        case Op.JumpFieldEqual:
           if (((registers[a] >>> b) & c) === (code[at + 4] | 0)) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_JUMP_FIELD_NOT_EQUAL:
+        case Op.JumpFieldNotEqual:
           if (((registers[a] >>> b) & c) !== (code[at + 4] | 0)) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_JUMP_NO_BITS:
+        case Op.JumpNoBits:
           if ((registers[a] & registers[b]) === 0) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_JUMP_ANY_BITS:
+        case Op.JumpAnyBits:
           if ((registers[a] & registers[b]) !== 0) {
             at = code[at + 5] | 0;
             continue;
           }
           break;
-        case OP_MOVE:
+        case Op.Move:
           registers[a] = registers[b] | 0;
           break;
-        case OP_AND:
+        case Op.And:
           registers[a] = registers[b] & registers[c];
           break;
-        case OP_OR:
+        case Op.Or:
           registers[a] = registers[b] | registers[c];
           break;
-        case OP_XOR:
+        case Op.Xor:
           registers[a] = registers[b] ^ registers[c];
           break;
-        case OP_ADD:
+        case Op.Add:
           registers[a] = HELPERS.add(registers[b] | 0, registers[c] | 0);
           break;
-        case OP_SUBTRACT:
+        case Op.Subtract:
           registers[a] = HELPERS.subtract(registers[b] | 0, registers[c] | 0);
           break;
-        case OP_MULTIPLY:
+        case Op.Multiply:
           registers[a] = HELPERS.multiply(registers[b] | 0, registers[c] | 0);
           break;
-        case OP_SHIFT_LEFT:
+        case Op.ShiftLeft:
           registers[a] = registers[b] << registers[c];
           break;
-        case OP_SHIFT_RIGHT:
+        case Op.ShiftRight:
           registers[a] = registers[b] >> registers[c];
           break;
-        case OP_SHIFT_RIGHT_UNSIGNED:
+        case Op.ShiftRightUnsigned:
           registers[a] = registers[b] >>> registers[c];
           break;
-        case OP_NOT:
+        case Op.Not:
           registers[a] = ~registers[b];
           break;
-        case OP_FIELD:
+        case Op.Field:
           registers[a] = (registers[b] >>> c) & code[at + 4];
           break;
-        case OP_FIELD_AT:
+        case Op.FieldAt:
           registers[a] = (registers[b] >>> registers[c]) & code[at + 4];
           break;
-        case OP_REPLACE:
+        case Op.Replace:
           registers[a] = (registers[b] & registers[c]) | code[at + 4];
           break;
-        case OP_LOAD:
+        case Op.Load:
           registers[a] = tables[b][registers[c]] | 0;
           break;
-        case OP_STORE:
+        case Op.Store:
           tables[a][registers[b]] = registers[c] | 0;
           break;
-        case OP_CALL:
+        case Op.Call:
           registers[a] = callRule(calls[b], registers);
           break;
-        case OP_EMIT:
+        case Op.Emit:
           for (let word = 0; word < width; word++) emitted[word] = registers[emits[a + word]] | 0;
           onEmit();
           break;
-        case OP_RETURN:
+        case Op.Return:
           return registers[a] | 0;
       }
       at = (at + OP_STRIDE) | 0;
