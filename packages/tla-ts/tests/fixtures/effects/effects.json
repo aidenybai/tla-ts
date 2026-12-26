@@ -1,0 +1,2463 @@
+{
+  "PrintT": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<\"hit\", 3, 2>>", "<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>", "<<\"hit\", 3, 2>>", "<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>", "<<\"hit\", 3, 2>>", "<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": [
+        "<<\"hit\", 2, 0>>",
+        "<<\"hit\", 3, 2>>",
+        "<<\"hit\", 2, 0>>",
+        "<<\"hit\", 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "Print": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 2, 0>>  TRUE", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>  TRUE", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<\"hit\", 3, 2>>  TRUE", "<<\"hit\", 3, 2>>  TRUE", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>  TRUE", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 2, 0>>  TRUE", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>  TRUE", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>  TRUE", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 2, 0>>  TRUE", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>  TRUE", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": [
+        "<<\"hit\", 3, 2>>  TRUE",
+        "<<\"hit\", 3, 2>>  TRUE",
+        "<<\"hit\", 3, 2>>  TRUE",
+        "0"
+      ],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": [
+        "<<\"hit\", 3, 2>>  TRUE",
+        "<<\"hit\", 3, 2>>  TRUE",
+        "<<\"hit\", 3, 2>>  TRUE",
+        "0"
+      ],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 3, 2>>  TRUE", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": [
+        "<<\"hit\", 2, 0>>  TRUE",
+        "<<\"hit\", 3, 2>>  TRUE",
+        "<<\"hit\", 2, 0>>  TRUE",
+        "<<\"hit\", 3, 2>>  TRUE",
+        "0"
+      ],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 0, 0>>  TRUE", "0"],
+      "files": {}
+    }
+  },
+  "TLCSet": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["<<3, 2>>"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<0, 0>>"],
+      "files": {}
+    }
+  },
+  "TLCSet exit": {
+    "Init": {
+      "counts": [3, 3],
+      "lines": ["<<\"hit\", 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [8, 7],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [15, 12],
+      "lines": ["<<\"hit\", 3, 2>>", "<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [6, 5],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [3, 3],
+      "lines": ["<<\"hit\", 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [6, 5],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [8, 7],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [3, 3],
+      "lines": ["<<\"hit\", 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [8, 7],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [6, 5],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [8, 7],
+      "lines": ["<<\"hit\", 3, 2>>", "<<\"hit\", 3, 2>>", "<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [6, 5],
+      "lines": ["<<\"hit\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": [
+        "<<\"hit\", 2, 0>>",
+        "<<\"hit\", 3, 2>>",
+        "<<\"hit\", 2, 0>>",
+        "<<\"hit\", 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<\"hit\", 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "TLCSet pause": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": [
+        "Press enter to resume model checking.",
+        "Press enter to resume model checking.",
+        "0"
+      ],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": [
+        "Press enter to resume model checking.",
+        "Press enter to resume model checking.",
+        "Press enter to resume model checking.",
+        "0"
+      ],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": [
+        "Press enter to resume model checking.",
+        "Press enter to resume model checking.",
+        "Press enter to resume model checking.",
+        "0"
+      ],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": [
+        "Press enter to resume model checking.",
+        "Press enter to resume model checking.",
+        "Press enter to resume model checking.",
+        "Press enter to resume model checking.",
+        "0"
+      ],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["Press enter to resume model checking.", "0"],
+      "files": {}
+    }
+  },
+  "TLCSet named": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<3, 2>>", "<<3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "<<3, 2>>", "<<3, 2>>", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "<<3, 2>>", "<<3, 2>>", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["<<2, 0>>", "<<3, 2>>", "<<2, 0>>", "<<3, 2>>", "0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "TLCSet property": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["\"<<2, 0>>\"", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["\"<<3, 2>>\"", "\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["\"<<2, 0>>\"", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["\"<<2, 0>>\"", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["\"<<3, 2>>\"", "\"<<3, 2>>\"", "\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["\"<<3, 2>>\"", "\"<<3, 2>>\"", "\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["\"<<2, 0>>\"", "\"<<3, 2>>\"", "\"<<2, 0>>\"", "\"<<3, 2>>\"", "0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["\"<<0, 0>>\"", "0"],
+      "files": {}
+    }
+  },
+  "_Track": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    }
+  },
+  "_CheckName": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 0]", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 0]", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 0]", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["[three |-> 0]", "0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 0]", "0"],
+      "files": {}
+    }
+  },
+  "_PrintCounts": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 0]", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 1]", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["[three |-> 1]", "[three |-> 2]", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 1]", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 0]", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 1]", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 1]", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 0]", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 1]", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 1]", "[three |-> 2]", "[three |-> 3]", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 1]", "[three |-> 2]", "[three |-> 3]", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 1]", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["[three |-> 0]", "[three |-> 1]", "[three |-> 1]", "[three |-> 2]", "0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["[three |-> 0]", "0"],
+      "files": {}
+    }
+  },
+  "EXCEPT of a missing field": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    }
+  },
+  "Assert": {
+    "Init": {
+      "counts": [2, 2],
+      "lines": [],
+      "files": {}
+    },
+    "Next": {
+      "counts": [7, 6],
+      "lines": [],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [13, 11],
+      "lines": [],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [6, 5],
+      "lines": [],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [3, 3],
+      "lines": [],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [6, 4],
+      "lines": [],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [8, 6],
+      "lines": [],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [3, 3],
+      "lines": [],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [8, 7],
+      "lines": [],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [6, 5],
+      "lines": [],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [8, 7],
+      "lines": [],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [6, 4],
+      "lines": [],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    }
+  },
+  "TLCGet": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<2, 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<6, 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<11, 3, 2>>", "<<11, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<5, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<4, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<6, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<7, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<5, 3, 2>>", "<<7, 3, 2>>", "<<15, 3, 2>>", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<7, 3, 2>>", "<<7, 3, 2>>", "<<7, 3, 2>>", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<4, 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["<<5, 2, 0>>", "<<5, 3, 2>>", "<<5, 2, 0>>", "<<5, 3, 2>>", "0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<15, 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "RandomElement": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<7, 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<1, 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<1, 3, 2>>", "<<8, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<1, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<7, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<1, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<1, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<7, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<1, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<1, 3, 2>>", "<<1, 3, 2>>", "<<8, 3, 2>>", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<1, 3, 2>>", "<<8, 3, 2>>", "<<1, 3, 2>>", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<3, 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["<<1, 2, 0>>", "<<1, 3, 2>>", "<<1, 2, 0>>", "<<1, 3, 2>>", "0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<7, 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "JavaTime": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<TRUE, 3, 2>>", "<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 3, 2>>", "<<TRUE, 3, 2>>", "<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 3, 2>>", "<<TRUE, 3, 2>>", "<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["<<TRUE, 2, 0>>", "<<TRUE, 3, 2>>", "<<TRUE, 2, 0>>", "<<TRUE, 3, 2>>", "0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<TRUE, 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "PickSuccessor": {
+    "Init": "TLC fails",
+    "Next": "TLC fails",
+    "the set a step draws from": "TLC fails",
+    "an invariant": "TLC fails",
+    "an invariant of an initial state": "TLC fails",
+    "a constraint": "TLC fails",
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": [
+        "Extend behavior of length 2 with a \"Next\" step [<Action line 8, col 9 to line 8, col 44 of module EffectPlaces>]? (Yes/no/explored/states/diff):",
+        "0"
+      ],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {}
+    },
+    "a liveness property": "TLC fails",
+    "fairness": "TLC fails",
+    "VIEW": "TLC fails",
+    "POSTCONDITION": "TLC fails"
+  },
+  "JsonSerialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzIsMF0="
+      }
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzIsMF0="
+      }
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzIsMF0="
+      }
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzMsMl0="
+      }
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.json": "WzAsMF0="
+      }
+    }
+  },
+  "JsonDeserialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<<<1, 2>>, 3, 2>>", "<<<<1, 2>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 3, 2>>", "<<<<1, 2>>, 3, 2>>", "<<<<1, 2>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 3, 2>>", "<<<<1, 2>>, 3, 2>>", "<<<<1, 2>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": [
+        "<<<<1, 2>>, 2, 0>>",
+        "<<<<1, 2>>, 3, 2>>",
+        "<<<<1, 2>>, 2, 0>>",
+        "<<<<1, 2>>, 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<<<1, 2>>, 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "ndJsonSerialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MgowCg=="
+      }
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MgowCg=="
+      }
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MgowCg=="
+      }
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MwoyCg=="
+      }
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.ndjson": "MAowCg=="
+      }
+    }
+  },
+  "ndJsonDeserialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<<<<<1, 2>>>>, 3, 2>>", "<<<<<<1, 2>>>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 3, 2>>", "<<<<<<1, 2>>>>, 3, 2>>", "<<<<<<1, 2>>>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 3, 2>>", "<<<<<<1, 2>>>>, 3, 2>>", "<<<<<<1, 2>>>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": [
+        "<<<<<<1, 2>>>>, 2, 0>>",
+        "<<<<<<1, 2>>>>, 3, 2>>",
+        "<<<<<<1, 2>>>>, 2, 0>>",
+        "<<<<<<1, 2>>>>, 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<<<<<1, 2>>>>, 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "CSVWrite": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MiwwCg=="
+      }
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MywyCg=="
+      }
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MywyCjMsMgo="
+      }
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MywyCg=="
+      }
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MiwwCg=="
+      }
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MywyCg=="
+      }
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MywyCg=="
+      }
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MiwwCg=="
+      }
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MywyCg=="
+      }
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MywyCjMsMgozLDIK"
+      }
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MywyCjMsMgozLDIK"
+      }
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MywyCg=="
+      }
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MiwwCjMsMgoyLDAKMywyCg=="
+      }
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "MCwwCg=="
+      }
+    }
+  },
+  "CSVWriteRecord": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjIsMAo="
+      }
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjMsMgo="
+      }
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjMsMgphLGIKMywyCg=="
+      }
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjMsMgo="
+      }
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjIsMAo="
+      }
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjMsMgo="
+      }
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjMsMgo="
+      }
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjIsMAo="
+      }
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjMsMgo="
+      }
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjMsMgphLGIKMywyCmEsYgozLDIK"
+      }
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjMsMgphLGIKMywyCmEsYgozLDIK"
+      }
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjMsMgo="
+      }
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjIsMAphLGIKMywyCmEsYgoyLDAKYSxiCjMsMgo="
+      }
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.csv": "YSxiCjAsMAo="
+      }
+    }
+  },
+  "CSVRead": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": [
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": [
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": [
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": [
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 2, 0>>",
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 2, 0>>",
+        "<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<<<[a |-> \"a\", b |-> \"b\"], [a |-> \"1\", b |-> \"2\"]>>, 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "CSVRecords": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<2, 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<2, 3, 2>>", "<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<2, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<2, 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<2, 3, 2>>", "<<2, 3, 2>>", "<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<2, 3, 2>>", "<<2, 3, 2>>", "<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["<<2, 2, 0>>", "<<2, 3, 2>>", "<<2, 2, 0>>", "<<2, 3, 2>>", "0"],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "IOSerialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAIBAAAAAA=="
+      }
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAIBAAAAAA=="
+      }
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAIBAAAAAA=="
+      }
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.bin": "BwACAQAAAAABAAAAAA=="
+      }
+    }
+  },
+  "IODeserialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAIBAAAAAA=="
+      }
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<3, 2>>", "<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAIBAAAAAA=="
+      }
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAIBAAAAAA=="
+      }
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "<<3, 2>>", "<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "<<3, 2>>", "<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["<<2, 0>>", "<<3, 2>>", "<<2, 0>>", "<<3, 2>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAMBAAAAAg=="
+      }
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<0, 0>>", "0"],
+      "files": {
+        "out.bin": "BwACAQAAAAABAAAAAA=="
+      }
+    }
+  },
+  "Serialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwyLCAwPj4="
+      }
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwzLCAyPj4="
+      }
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwzLCAyPj48PDMsIDI+Pg=="
+      }
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwzLCAyPj4="
+      }
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwyLCAwPj4="
+      }
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwzLCAyPj4="
+      }
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwzLCAyPj4="
+      }
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwyLCAwPj4="
+      }
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwzLCAyPj4="
+      }
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwzLCAyPj48PDMsIDI+Pjw8MywgMj4+"
+      }
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwzLCAyPj48PDMsIDI+Pjw8MywgMj4+"
+      }
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwzLCAyPj4="
+      }
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwyLCAwPj48PDMsIDI+Pjw8MiwgMD4+PDwzLCAyPj4="
+      }
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.txt": "PDwwLCAwPj4="
+      }
+    }
+  },
+  "Deserialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 2, 0>>", "0"],
+      "files": {}
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 3, 2>>", "<<\"a,b\\n1,2\\n\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 2, 0>>", "0"],
+      "files": {}
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 2, 0>>", "0"],
+      "files": {}
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": [
+        "<<\"a,b\\n1,2\\n\", 3, 2>>",
+        "<<\"a,b\\n1,2\\n\", 3, 2>>",
+        "<<\"a,b\\n1,2\\n\", 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": [
+        "<<\"a,b\\n1,2\\n\", 3, 2>>",
+        "<<\"a,b\\n1,2\\n\", 3, 2>>",
+        "<<\"a,b\\n1,2\\n\", 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 3, 2>>", "0"],
+      "files": {}
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": [
+        "<<\"a,b\\n1,2\\n\", 2, 0>>",
+        "<<\"a,b\\n1,2\\n\", 3, 2>>",
+        "<<\"a,b\\n1,2\\n\", 2, 0>>",
+        "<<\"a,b\\n1,2\\n\", 3, 2>>",
+        "0"
+      ],
+      "files": {}
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<\"a,b\\n1,2\\n\", 0, 0>>", "0"],
+      "files": {}
+    }
+  },
+  "CBORSerialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggIA"
+      }
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggIA"
+      }
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggIA"
+      }
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["0"],
+      "files": {
+        "out.cbor": "ggAA"
+      }
+    }
+  },
+  "CBORDeserialize": {
+    "Init": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>", "0"],
+      "files": {
+        "out.cbor": "ggIA"
+      }
+    },
+    "Next": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "the set a step draws from": {
+      "counts": [33, 15],
+      "lines": ["<<3, 2>>", "<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "an invariant": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "an invariant of an initial state": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>", "0"],
+      "files": {
+        "out.cbor": "ggIA"
+      }
+    },
+    "a constraint": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "an action constraint": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "a property of the initial states": {
+      "counts": [18, 15],
+      "lines": ["<<2, 0>>", "0"],
+      "files": {
+        "out.cbor": "ggIA"
+      }
+    },
+    "a property of each step": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "a liveness property": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "<<3, 2>>", "<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "fairness": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "<<3, 2>>", "<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "VIEW": {
+      "counts": [18, 15],
+      "lines": ["<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "ALIAS": {
+      "counts": [6, 5],
+      "lines": ["<<2, 0>>", "<<3, 2>>", "<<2, 0>>", "<<3, 2>>", "0"],
+      "files": {
+        "out.cbor": "ggMC"
+      }
+    },
+    "POSTCONDITION": {
+      "counts": [18, 15],
+      "lines": ["<<0, 0>>", "0"],
+      "files": {
+        "out.cbor": "ggAA"
+      }
+    }
+  }
+}

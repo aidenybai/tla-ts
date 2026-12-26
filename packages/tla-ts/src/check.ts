@@ -545,6 +545,7 @@ type ParallelCheck = (
 
 interface SequentialCheck {
   checkInParallel?: ParallelCheck;
+  onOneWorker?: () => void;
   isTypedTierSkipped?: boolean;
 }
 
@@ -2161,7 +2162,7 @@ const searchStates = (
       isDeadlockChecked: config.checkDeadlock,
       isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
-      workers: options.workers ?? 1,
+      workers: typedChecks.hasEffects ? 1 : (options.workers ?? 1),
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
         computedInitialStates = initialStates;
@@ -2198,6 +2199,7 @@ const searchStates = (
       (typedSearch.violation || typedSearch.deadlock || typedSearch.lasso))
       ? undefined
       : typedSearch;
+  if (typed && typedChecks?.hasEffects) sequential.onOneWorker?.();
   const parallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {

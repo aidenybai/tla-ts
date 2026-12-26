@@ -1431,6 +1431,23 @@ Next ==
     expect(await getLines(false)).toEqual(['"x"  TRUE']);
   });
 
+  it("searches on the typed tier where no state reaches the spec's PrintT, Print and TLCSet, with TLC's counts", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "DeadPrint"))).toEqual({
+      isTierDeclined: false,
+      counts: [73, 35, 6],
+      message: undefined,
+    });
+  });
+
+  it.each([
+    ["DeadPrint", ["0"]],
+    ["LatePrint", ['<<"step", 5, 4, 1>>', '<<"step", 5, 4, 6>>', '<<"seen", 6, 4>>', "5"]],
+    ["InitPrint", ['<<"seen", 2>>']],
+  ])("prints what %s prints once and in order, as TLC does", async (name, expected) => {
+    expect(await getPrintedLines(FIXTURES, name, true)).toEqual(expected);
+    expect(await getPrintedLines(FIXTURES, name, false)).toEqual(expected);
+  });
+
   it("prints the set filters CarTalkPuzzle defines, as TLC does", async () => {
     const getLines = (isTyped: boolean) =>
       getPrintedLines(join(FIXTURES, "car-talk"), "MCCarTalk", isTyped);

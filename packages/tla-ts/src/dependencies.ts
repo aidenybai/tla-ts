@@ -132,6 +132,8 @@ const HAS_EXCEPT = 16384;
 const HAS_EXCEPT_READY = 32768;
 const NO_BODY_CONSTRUCT = 65536;
 const NON_PRINT_EFFECT = 131072;
+const UNTRAPPED_EFFECT = 262144;
+const UNTRAPPED_EFFECTS = REPEATED_EFFECT | NON_PRINT_EFFECT | UNTRAPPED_EFFECT;
 const SHOWN_EXCEPT_MASK = HAS_EXCEPT | REPEATED_EFFECT | RANDOM;
 
 const PARAMETER_REACH = 1;
@@ -190,6 +192,20 @@ const IMPURE_BUILTINS = new Set([
   "CSVRead",
   "CSVRecords",
 ]);
+
+const getImpureEffects = (builtinName: string) => {
+  switch (builtinName) {
+    case "Assert":
+      return 0;
+    case "Print":
+    case "PrintT":
+      return REPEATED_EFFECT;
+    case "TLCSet":
+      return REPEATED_EFFECT | NON_PRINT_EFFECT;
+    default:
+      return UNTRAPPED_EFFECTS;
+  }
+};
 
 const STREAMED_BUILTINS = new Set(["UNION", "\\cup"]);
 
@@ -429,16 +445,9 @@ const collectLocalFacts = (
             node.args.length === 1 &&
             node.args[0].kind === "String" &&
             node.args[0].value === "level";
-          const isPrint = builtinName === "Print" || builtinName === "PrintT";
           addEffects(
             IMPURE |
-              (builtinName === "Assert"
-                ? 0
-                : isLevelRead
-                  ? LEVEL_READ
-                  : isPrint
-                    ? REPEATED_EFFECT
-                    : REPEATED_EFFECT | NON_PRINT_EFFECT) |
+              (isLevelRead ? LEVEL_READ : getImpureEffects(builtinName)) |
               (builtinName === "Trace" ? TRACE_READ : 0),
           );
         }
@@ -1282,7 +1291,8 @@ const PURITY_MASK =
   TLC_EVAL |
   LEVEL_READ |
   TRACE_READ |
-  NON_PRINT_EFFECT;
+  NON_PRINT_EFFECT |
+  UNTRAPPED_EFFECT;
 const EFFECT_MASK = REPEATED_EFFECT | RANDOM;
 // TLC streams a fresh \cup or UNION as it streams the startup value.
 const SHOWN_MASK = IMPURE | REPEATED_EFFECT | RANDOM | TLC_EVAL;
@@ -2437,15 +2447,8 @@ export const createDefinitionFacts = (
               effects |= IMPURE;
               isTlcGet[textId] = 1;
             } else {
-              const isPrint = builtinName === "Print" || builtinName === "PrintT";
               effects |=
-                IMPURE |
-                (builtinName === "Assert"
-                  ? 0
-                  : isPrint
-                    ? REPEATED_EFFECT
-                    : REPEATED_EFFECT | NON_PRINT_EFFECT) |
-                (builtinName === "Trace" ? TRACE_READ : 0);
+                IMPURE | getImpureEffects(builtinName) | (builtinName === "Trace" ? TRACE_READ : 0);
             }
           }
           let isRandom = false;
@@ -2714,7 +2717,7 @@ export const createDefinitionFacts = (
               if ((meta & 4) !== 0) {
                 row0 |= rowFlagsIdent[textId];
                 let eff = effectFlags[textId];
-                if (isTlcGet[textId] === 1) eff |= REPEATED_EFFECT | NON_PRINT_EFFECT;
+                if (isTlcGet[textId] === 1) eff |= UNTRAPPED_EFFECTS;
                 if (eff !== 0) {
                   row0 |= eff;
                   if (owner !== -1) lets.effects[owner] |= eff;
@@ -2776,7 +2779,7 @@ export const createDefinitionFacts = (
                     count === 1 &&
                     kinds[operands[first]] === CODE_KINDS.String &&
                     texts[names[operands[first]]] === "level";
-                  eff |= isLevelRead ? LEVEL_READ : REPEATED_EFFECT | NON_PRINT_EFFECT;
+                  eff |= isLevelRead ? LEVEL_READ : UNTRAPPED_EFFECTS;
                 }
                 if (eff !== 0) {
                   row0 |= eff;
@@ -2998,7 +3001,7 @@ export const createDefinitionFacts = (
               }
               if ((meta & 4) !== 0) {
                 let eff = effectFlags[textId];
-                if (isTlcGet[textId] === 1) eff |= REPEATED_EFFECT | NON_PRINT_EFFECT;
+                if (isTlcGet[textId] === 1) eff |= UNTRAPPED_EFFECTS;
                 extraRow0 |= eff;
               }
               const calleeId = calleeIds[textId];
@@ -3026,7 +3029,7 @@ export const createDefinitionFacts = (
                     count === 1 &&
                     kinds[operands[first]] === CODE_KINDS.String &&
                     texts[names[operands[first]]] === "level";
-                  eff |= isLevelRead ? LEVEL_READ : REPEATED_EFFECT | NON_PRINT_EFFECT;
+                  eff |= isLevelRead ? LEVEL_READ : UNTRAPPED_EFFECTS;
                 }
                 extraRow0 |= eff;
               }
@@ -7713,6 +7716,7 @@ const EFFECT_FLAGS = {
   leveled: LEVEL_READ,
   tlcEval: TLC_EVAL,
   nonPrintEffect: NON_PRINT_EFFECT | RANDOM | LEVEL_READ | TRACE_READ,
+  untrapped: UNTRAPPED_EFFECT | RANDOM,
 };
 
 export const isExpressionImpure = (

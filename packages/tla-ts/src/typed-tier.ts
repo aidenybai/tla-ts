@@ -100,6 +100,7 @@ import {
 import { freeArray } from "./free-array";
 import { getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
+import { runWithTrappedEffects } from "./trapped-effects";
 import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
 import {
   combineExtensions,
@@ -6803,6 +6804,15 @@ const compileBuiltin = (
           : `((${condition.emit()}) ? ((${message.emit()}), true) : H.deopt())`,
     };
   }
+  if (
+    (operator === "PrintT" && args.length === 1) ||
+    (operator === "TLCSet" && args.length === 2)
+  ) {
+    return { type: createBool(), emit: () => "H.deopt()" };
+  }
+  if (operator === "Print" && args.length === 2) {
+    return { type: compileValue(program, args[1], frame).type, emit: () => "H.deopt()" };
+  }
   if (operator === "SelectSeq" && args.length === 2) {
     const sequence = compileValue(program, args[0], frame);
     const element: Type = createVar();
@@ -11273,9 +11283,6 @@ const runPasses = <Result>(
   environment: Environment,
   pass: (plains: Plains) => Result,
 ): Result | undefined => {
-  const runtime = environment.runtime;
-  const warn = runtime.warn;
-  runtime.warn = HELPERS.deopt;
   // TLC keeps the set a configuration gives a definition as written until something enumerates it.
   const unsortedSets = [
     ...environment.constants.values(),
@@ -11327,24 +11334,26 @@ const runPasses = <Result>(
     }
   };
   try {
-    return run({
-      joined: [],
-      discardedStates: 0,
-      statistics: createSearchCounts(),
-      ids: new Map(),
-      values: [],
-      isMaskUsed: true,
-      isStrMaskUsed: true,
-      isRecMaskUsed: true,
-      isPackedFnUsed: true,
-      recPools: new Map(),
-      recPoolList: [],
-      isSparse: false,
-      isTupled: false,
-      isVaried: false,
-      isGuessed: false,
-      isInitCompiled: true,
-    });
+    return runWithTrappedEffects(environment.runtime, HELPERS.deopt, () =>
+      run({
+        joined: [],
+        discardedStates: 0,
+        statistics: createSearchCounts(),
+        ids: new Map(),
+        values: [],
+        isMaskUsed: true,
+        isStrMaskUsed: true,
+        isRecMaskUsed: true,
+        isPackedFnUsed: true,
+        recPools: new Map(),
+        recPoolList: [],
+        isSparse: false,
+        isTupled: false,
+        isVaried: false,
+        isGuessed: false,
+        isInitCompiled: true,
+      }),
+    );
   } catch (error) {
     if (
       error === UNSUPPORTED ||
@@ -11359,8 +11368,6 @@ const runPasses = <Result>(
       return undefined;
     }
     throw error;
-  } finally {
-    runtime.warn = warn;
   }
 };
 
