@@ -103,6 +103,7 @@ import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
 import {
   combineExtensions,
   extendFingerprint,
+  extendZeros,
   FINGERPRINT_CODE,
   getFingerprintTables,
   getExtension,
@@ -425,6 +426,7 @@ const MAXIMUM_TABLE = 1024;
 const MAXIMUM_OPENED_TUPLE = 1024;
 const MINIMUM_ZERO_RUN = 8;
 const MAXIMUM_ZERO_RUN = 256;
+const FIXED_TERM_BITS = 8;
 
 const createVar = (): VarType => ({ kind: "Var", target: undefined });
 
@@ -1594,6 +1596,52 @@ const getRecordShapes = (resolved: RecType) =>
     };
   });
 
+interface FixedTerm {
+  item: string;
+  extensions: (readonly number[])[];
+}
+
+const getTermsLength = (terms: readonly FixedTerm[]) =>
+  terms.reduce((total, term) => total + term.extensions[0][0], 0);
+
+const getFixedTermTable = (terms: readonly FixedTerm[], start: readonly number[] = [0, 0]) => {
+  const count = terms.reduce((total, term) => total + term.extensions.length, 0);
+  const table = new Int32Array(count * 2);
+  const offsets: number[] = [];
+  let offset = 0;
+  let rest = getTermsLength(terms);
+  for (let index = 0; index < terms.length; index++) {
+    const extensions = terms[index].extensions;
+    const [startHigh, startLow] = index === 0 ? start : [0, 0];
+    offsets.push(offset);
+    rest -= extensions[0][0];
+    for (const extension of extensions) {
+      const [termHigh, termLow] = extendZeros(extension[1], extension[2], rest);
+      table[offset] = termHigh ^ startHigh;
+      table[offset + 1] = termLow ^ startLow;
+      offset += 2;
+    }
+  }
+  return { table, offsets };
+};
+
+const getExtendedAtoms = (
+  atoms: Int32Array,
+  tables: Pick<ReturnType<typeof getFingerprintTables>, "initialHigh" | "initialLow">,
+) => {
+  const table = new Int32Array((atoms.length / 3) * 2);
+  for (let atom = 0; atom < atoms.length / 3; atom++) {
+    const [startHigh, startLow] = extendZeros(
+      tables.initialHigh,
+      tables.initialLow,
+      atoms[atom * 3],
+    );
+    table[atom * 2] = startHigh ^ atoms[atom * 3 + 1];
+    table[atom * 2 + 1] = startLow ^ atoms[atom * 3 + 2];
+  }
+  return table;
+};
+
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
   if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
   const ranks = getRanks(plains.values);
@@ -2454,12 +2502,102 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     return undefined;
   };
+  const getFixedTerms = (projection: Projection): FixedTerm[] | undefined => {
+    if (typeof projection !== "number") return undefined;
+    const resolved = resolveType(types[projection]);
+    const plain = `s[${projection}]`;
+    if (resolved.kind === "Bool") {
+      const extensions = [getExtension(false), getExtension(true)];
+      return [{ item: `(${plain} ? 1 : 0)`, extensions }];
+    }
+    if (resolved.kind !== "Fn") return undefined;
+    const pack = getFnPack(resolved, plains);
+    const rangeKind = resolveType(resolved.range).kind;
+    if (pack === undefined || pack.len === 0) return undefined;
+    if (rangeKind !== "Int" && rangeKind !== "Bool") return undefined;
+    if (pack.bits > FIXED_TERM_BITS) return undefined;
+    const perTerm = Math.floor(FIXED_TERM_BITS / pack.bits);
+    const terms: FixedTerm[] = [];
+    for (let first = 0; first < pack.len; first += perTerm) {
+      const keys = resolved.domain.slice(first, first + perTerm);
+      const mask = 2 ** (keys.length * pack.bits) - 1;
+      const extensions = Array.from({ length: mask + 1 }, (_value, packed) => {
+        let extension: readonly number[] =
+          first === 0 ? getFunctionHeaderExtension(pack.len) : [0, 0, 0];
+        for (let index = 0; index < keys.length; index++) {
+          const item = (packed >>> (index * pack.bits)) & (2 ** pack.bits - 1);
+          const pair = getPairExtension(keys[index], pack.isBool ? item !== 0 : item);
+          extension = combineExtensions(
+            extension[0],
+            extension[1],
+            extension[2],
+            pair[0],
+            pair[1],
+            pair[2],
+          );
+        }
+        return extension;
+      });
+      terms.push({ item: `((${plain} >>> ${first * pack.bits}) & ${mask})`, extensions });
+    }
+    return terms;
+  };
   const getProjectionCode = (projection: Projection): string =>
     typeof projection === "number"
       ? getCode(types[projection], `s[${projection}]`)
       : `${code.function(String(projection.length))} ${projection.map((item, index) => `${code.integer(String(index + 1))} ${getProjectionCode(item)}`).join(" ")}`;
-  const body = order.map(getProjectionCode).join("\n");
   const tables = getFingerprintTables();
+  const parts: string[] = [];
+  let pending: FixedTerm[] = [];
+  let isStateConstant = true;
+  const flushFixedTerms = () => {
+    if (pending.length === 0) return;
+    const total = getTermsLength(pending);
+    const start = isStateConstant
+      ? extendZeros(tables.initialHigh, tables.initialLow, total)
+      : undefined;
+    const fixed = getFixedTermTable(pending, start);
+    const domain = domains.push(fixed.table) - 1;
+    const reads = pending.map((term, index) => ({
+      high: `t[2 * ${term.item} + ${fixed.offsets[index]}]`,
+      low: `t[2 * ${term.item} + ${fixed.offsets[index] + 1}]`,
+    }));
+    const highCode = reads.map((read) => read.high).join(" ^ ");
+    const lowCode = reads.map((read) => read.low).join(" ^ ");
+    const getStep = () =>
+      addZeroRun(total)
+        ? code.scalarRun(`Z[${total}]`, highCode, lowCode)
+        : code.scalarFixed(total, highCode, lowCode);
+    parts.push(
+      `{ const t = D[${domain}]; ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep()} }`,
+    );
+    isStateConstant = false;
+    pending = [];
+  };
+  for (const projection of order) {
+    const terms = getFixedTerms(projection);
+    if (terms !== undefined && getTermsLength(terms) <= MAXIMUM_ZERO_RUN) {
+      if (getTermsLength(pending) + getTermsLength(terms) > MAXIMUM_ZERO_RUN) flushFixedTerms();
+      pending.push(...terms);
+      continue;
+    }
+    flushFixedTerms();
+    if (isStateConstant && typeof projection === "number" && atoms.length > 0) {
+      const isAtom = resolveType(types[projection]).kind === "Str";
+      if (isAtom) {
+        const domain = domains.push(getExtendedAtoms(atoms, tables)) - 1;
+        parts.push(
+          `{ const t = D[${domain}]; const o = 2 * s[${projection}]; h = t[o]; l = t[o + 1]; }`,
+        );
+        isStateConstant = false;
+        continue;
+      }
+    }
+    isStateConstant = false;
+    parts.push(getProjectionCode(projection));
+  }
+  flushFixedTerms();
+  const body = parts.join("\n");
   const fingerprinterCode: FingerprinterCode = {
     source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h/*: number*/ = W[1], l/*: number*/ = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h/*: number*/ = ${tables.initialHigh}, l/*: number*/ = ${tables.initialLow}, m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
     tables,

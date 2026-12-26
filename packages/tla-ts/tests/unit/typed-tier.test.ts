@@ -1115,6 +1115,40 @@ Next ==
     expect(getActualProbability(result.fingerprintDistance ?? 0n)).toBe(6.6e-10);
   });
 
+  it.each([
+    "tag, counts, flags, isOn, last",
+    "counts, flags, isOn, last, tag",
+    "isOn, last, flags, tag, counts",
+    "last, tag, isOn, counts, flags",
+  ])("fingerprints packed functions as the interpreter does, with variables %s", async (names) => {
+    const model = {
+      source: String.raw`---- MODULE PackedFunctions ----
+EXTENDS Naturals
+VARIABLES ${names}
+Init ==
+  /\ tag \in {"a", "longer"}
+  /\ counts = [key \in 1..4 |-> 0]
+  /\ flags = [key \in {"p", "second", "third", "x4", "x5", "x6", "x7", "x8", "x9"} |-> FALSE]
+  /\ isOn = FALSE
+  /\ last = [key \in 1..2 |-> 0]
+Next ==
+  \/ \E key \in 1..4 : counts[key] < 3 /\ counts' = [counts EXCEPT ![key] = @ + 1]
+      /\ last' = [last EXCEPT ![1 + key % 2] = (@ + key) % 5] /\ UNCHANGED <<tag, flags, isOn>>
+  \/ \E key \in {"p", "x9"} : flags' = [flags EXCEPT ![key] = ~@] /\ UNCHANGED <<tag, counts, isOn, last>>
+  \/ isOn' = ~isOn /\ UNCHANGED <<tag, counts, flags, last>>
+====`,
+      config: "INIT Init\nNEXT Next",
+    };
+    const [typed, interpreted] = await Promise.all([
+      check(model),
+      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
+    ]);
+    expect(typed.distinctStates).toBeGreaterThan(1000);
+    expect(typed.distinctStates).toBe(interpreted.distinctStates);
+    expect(typed.fingerprintDistance).toBeDefined();
+    expect(typed.fingerprintDistance).toBe(interpreted.fingerprintDistance);
+  });
+
   it("finds the fingerprint distance TLC reports when it compares symmetric sets of records as packed numbers", async () => {
     const result = await checkFixture("PackedImages", false);
     expect([result.generatedStates, result.distinctStates]).toEqual([133645, 22274]);
