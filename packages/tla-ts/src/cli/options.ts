@@ -94,7 +94,7 @@ export const TRANSLATE_NAME = "translate";
 export const TRANSLATE_COMMAND = defineCommand(`tla ${TRANSLATE_NAME} <Spec.tla.ts>...`, []);
 
 export const USAGE = [
-  "Usage: tla <Spec.tla|Spec.cfg|spec.ts|spec.js|glob>... [-config <Spec.cfg>] [-calls <num>] [-checkDeadlock] [-continue] [-deadlock] [-dump [<format>] <file>] [-fp <num>] [-frame] [-github] [-lncheck <final|default|off>] [-maxSetSize <num>] [-metadir <directory>] [-nowarning] [-seed <num>] [-strictThrows] [-terse] [-tool] [-view] [-workers <count|auto>]",
+  "Usage: tla <Spec.tla|Spec.cfg|spec.ts|spec.js|glob>... [-config <Spec.cfg>] [-calls <num>] [-checkDeadlock] [-checkTypes] [-continue] [-deadlock] [-dump [<format>] <file>] [-fp <num>] [-frame] [-github] [-lncheck <final|default|off>] [-maxSetSize <num>] [-metadir <directory>] [-nowarning] [-seed <num>] [-strictThrows] [-terse] [-tool] [-view] [-workers <count|auto>]",
   `       ${TLAPM_COMMAND.usage}`,
   `       ${SAME_COMMAND.usage}`,
   `       ${TRANSLATE_COMMAND.usage}`,

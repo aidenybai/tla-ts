@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { formatCallStackLines } from "./check-harness";
 import {
   checkOverridden,
   createJavaError,
@@ -1323,6 +1324,58 @@ describe("the operators of UndirectedGraphs overridden in Java, as TLC does", ()
     ],
   ])("covers %s without the operator's definition", async (expression, expected) => {
     expect(await getNextCoverage(UNDIRECTED_GRAPHS, expression)).toEqual(expected);
+  });
+});
+
+describe.each([undefined, 1])("a kSubset whose finite check fails with coverage %s", (coverage) => {
+  it.each<[string, string[]]>([
+    [
+      "kSubset(1, UNION {1, 2})",
+      [
+        "Line 7, column 9 to line 7, column 58 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 58 in M",
+        "Line 7, column 39 to line 7, column 50 in M",
+      ],
+    ],
+    [
+      "kSubset(1, UNION {{1}, 2})",
+      [
+        "Line 7, column 9 to line 7, column 60 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 60 in M",
+        "Line 7, column 39 to line 7, column 52 in M",
+        "Line 7, column 45 to line 7, column 52 in M",
+      ],
+    ],
+    [
+      "kSubset(1, [1..2 -> UNION {1}])",
+      [
+        "Line 7, column 9 to line 7, column 65 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 65 in M",
+        "Line 7, column 39 to line 7, column 57 in M",
+        "Line 7, column 48 to line 7, column 56 in M",
+      ],
+    ],
+    [
+      "kSubset(1, Nat \\cap Int)",
+      [
+        "Line 7, column 9 to line 7, column 58 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 58 in M",
+        "Line 7, column 39 to line 7, column 50 in M",
+      ],
+    ],
+  ])("frames the sets of %s that TLC asks whether they are finite", async (set, callStack) => {
+    const result = await checkOverridden(
+      FINITE_SETS,
+      `VARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ \\E e \\in ${set} : TRUE`,
+      "INIT Init\nNEXT Next",
+      OVERRIDDEN_MODULES,
+      coverage,
+    );
+    expect(formatCallStackLines(result)).toEqual(callStack);
   });
 });
 

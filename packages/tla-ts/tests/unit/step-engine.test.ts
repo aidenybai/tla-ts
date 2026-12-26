@@ -878,6 +878,98 @@ describe("runs a script's typed array operations on the native heap", () => {
     ]);
   });
 
+  it("makes a typed array over a buffer natively", async () => {
+    const source = `
+      class Samples extends Uint16Array {}
+      const buffer = new ArrayBuffer(16);
+      const resizable = new ArrayBuffer(8, { maxByteLength: 16 });
+      const views = [new Uint8Array(buffer), new Uint8Array(buffer, 3), new Uint8Array(buffer, 3, 4),
+        new Uint32Array(buffer, 4, 2), new Float64Array(buffer, 8), new Samples(buffer, 2, 1),
+        new Int16Array(buffer, -0, -0), new Uint8Array(buffer, 16), new Uint8Array(buffer, 16, 0),
+        new Int8Array(buffer, undefined, 1), new Uint16Array(resizable, 2, 3)];
+      const seen = views.map((view) =>
+        [view.constructor.name, view.length, view.byteLength, view.byteOffset].join(" "));
+      views[2][1] = 9;
+      const isShared = views[0][4] === 9 && views[3][0] === 9 && views[0].buffer === buffer;
+      const isPlain = Object.is(views[6].byteOffset, 0) && Object.is(views[6].length, 0);
+      const isSubclassed = Object.getPrototypeOf(views[5]) === Samples.prototype;
+      if (seen.join() !== EXPECTED || !isShared || !isPlain || !isSubclassed) {
+        throw new Error("made " + seen.join());
+      }
+    `;
+    const expected = [
+      "Uint8Array 16 16 0",
+      "Uint8Array 13 13 3",
+      "Uint8Array 4 4 3",
+      "Uint32Array 2 8 4",
+      "Float64Array 1 8 8",
+      "Samples 1 2 2",
+      "Int16Array 0 0 0",
+      "Uint8Array 0 0 16",
+      "Uint8Array 0 0 16",
+      "Int8Array 1 1 0",
+      "Uint16Array 3 6 2",
+    ].join();
+    const native = await checkScript(source.replace("EXPECTED", JSON.stringify(expected)));
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCrossed(native, ["TypedArrayBuiltin@"])).toEqual([]);
+  });
+
+  it("leaves a buffer's other offsets, lengths and errors to JS.tla", async () => {
+    const source = `
+      const buffer = new ArrayBuffer(10);
+      const seen = [[Uint16Array, 1], [Uint16Array, 1, 1], [Uint8Array, -1], [Uint8Array, 11],
+        [Uint8Array, 11, 0], [Uint8Array, 4, 7], [Uint32Array], [Uint32Array, 4], [Uint32Array, 4, 2],
+        [Uint8Array, 4, -1], [Uint8Array, 1.5, 2.5], [Uint16Array, "2", "3"], [Uint8Array, null, null],
+        [Uint8Array, NaN, Infinity], [Uint8Array, 2n]].map(([ArrayType, ...place]) => {
+        try {
+          const view = new ArrayType(buffer, ...place);
+          return [view.byteOffset, view.length].join(" ");
+        } catch (error) {
+          return error.constructor.name;
+        }
+      });
+      if (seen.join() !== "RangeError,RangeError,RangeError,RangeError,RangeError,RangeError," +
+        "RangeError,RangeError,RangeError,RangeError,1 2,2 3,0 0,RangeError,TypeError") {
+        throw new Error("seen " + seen.join());
+      }
+    `;
+    const native = await checkScript(source);
+    expect(getCrossed(native, ["TypedArrayBuiltin@"])).toEqual([
+      ["TypedArrayBuiltin@ESRuntime", 15],
+    ]);
+  });
+
+  it("leaves a detached buffer and a view that follows its buffer's length to JS.tla", async () => {
+    const source = `
+      const detached = new ArrayBuffer(8);
+      detached.transfer();
+      const seen = [[], [0], [0, 0]].map((place) => {
+        try {
+          return new Uint8Array(detached, ...place).length;
+        } catch (error) {
+          return error.constructor.name;
+        }
+      });
+      const buffer = new ArrayBuffer(8, { maxByteLength: 16 });
+      const follows = new Uint8Array(buffer, 2);
+      const fixed = new Uint8Array(buffer, 2, 6);
+      const getSizes = () => [follows.length, follows.byteOffset, fixed.length].join(" ");
+      seen.push(getSizes());
+      for (const size of [12, 7]) {
+        buffer.resize(size);
+        seen.push(getSizes());
+      }
+      if (seen.join() !== "TypeError,TypeError,TypeError,6 2 6,10 2 6,5 2 0") {
+        throw new Error("seen " + seen.join());
+      }
+    `;
+    const native = await checkScript(source);
+    expect(getCrossed(native, ["TypedArrayBuiltin@"])).toEqual([
+      ["TypedArrayBuiltin@ESRuntime", 4],
+    ]);
+  });
+
   it("leaves a new target whose prototype runs code to JS.tla before it allocates", async () => {
     const source = `
       const seen = [];
@@ -5221,6 +5313,7 @@ export const add = (first: Box, second: Box) => first.value + second.value;
 });
 
 describe("captures record fields in a type predicate's converter", () => {
+  const KEY_ORDER_FALLBACKS = [["native: SetToSeq@ProgramCode: a fragment of no state", 1]];
   const source = `export const check = (isOne: (value: 1 | 2) => value is 1) => {
   if (!isOne(1) || isOne(2)) throw new Error("wrong predicate");
   return 1;
@@ -5233,6 +5326,25 @@ describe("captures record fields in a type predicate's converter", () => {
     expect(getEntries(native, "Convert")).toBeGreaterThan(0);
     expect(native.fallbacks.filter((entry) => entry[0].startsWith("native: Convert"))).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("builds the guard's answers without the interpreter", async () => {
+    const native = await checkModel(source, "differential");
+    expect(getNativeFallbacks(native)).toEqual(KEY_ORDER_FALLBACKS);
+  });
+
+  it("stops where Node and JS.tla stop on a guard that throws", async () => {
+    const throwing = source.replace("!isOne(1) || isOne(2)", "isOne(1) && !isOne(2)");
+    const node = spawnSync(
+      process.execPath,
+      ["--input-type=module-typescript", "-e", `${throwing}check((value) => value === 1);`],
+      { encoding: "utf8" },
+    );
+    expect(node.stderr).toContain("wrong predicate");
+    const native = await checkModel(throwing, "differential");
+    expect(native.message).toContain("wrong predicate");
+    expect(getNativeFallbacks(native)).toEqual(KEY_ORDER_FALLBACKS);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(throwing, "off")));
   });
 
   it("falls back when the guard reads an older state", async () => {

@@ -551,6 +551,12 @@ const isHostValue = (value: NativeValue) =>
   "kind" in value &&
   getField(value, FIELDS.host) !== undefined;
 
+const isCount = (value: NativeValue): value is FunctionValue =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  getField(value, FIELDS.host) === "count";
+
 const checkFetched = (value: Result): Result => {
   if (
     typeof value === "object" &&
@@ -3012,15 +3018,18 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const value = getValue(reference);
       if (value === ABRUPT) return ABRUPT;
+      const delta = isIncrement === true ? 1 : -1;
+      const isCounted = isCount(value);
       const old =
-        typeof value === "number" || isBigInt(value)
+        typeof value === "number" || isBigInt(value) || isCounted
           ? value
           : crossing("ToNumeric", ["state", "n"], [STATE, value]);
       if (old === ABRUPT) return ABRUPT;
-      const delta = isIncrement === true ? 1 : -1;
-      const updated = isBigInt(old)
-        ? bigIntToTla(getBigInt(old) + BigInt(delta))
-        : getNumber(old) + delta;
+      const updated = isCounted
+        ? updateFunction(value, ["by"], 0, (offset) => getNumber(offset) + delta)
+        : isBigInt(old)
+          ? bigIntToTla(getBigInt(old) + BigInt(delta))
+          : getNumber(old) + delta;
       if (putValue(reference, updated) === ABRUPT) return ABRUPT;
       return isPostfix === true ? old : updated;
     },
@@ -7611,13 +7620,57 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     return heap().getRef(typedArrayId);
   };
+  const getBufferSlots = (id: number) => {
+    const stored = heap().getBufferSlots(id);
+    return stored instanceof NBuffer ? stored.slots : stored;
+  };
+  const constructBufferView = (
+    prototype: NObj,
+    name: string,
+    elementSize: number,
+    buffer: NObj,
+    offsetValue: NativeValue,
+    lengthValue: NativeValue,
+  ): Result | typeof NONE => {
+    const slots = getBufferSlots(buffer.id);
+    if (getFieldOf(slots, FIELD_DETACHED) === true) return NONE;
+    if (lengthValue === undefined && !isEmptyModel(getFieldOf(slots, FIELD_MAX))) return NONE;
+    const size = getNumber(getFieldOf(getFieldOf(slots, FIELDS.data), FIELDS.size));
+    const offset = offsetValue === undefined ? 0 : offsetValue;
+    if (typeof offset !== "number" || !Number.isInteger(offset / elementSize) || offset < 0) {
+      return NONE;
+    }
+    const length = lengthValue === undefined ? (size - offset) / elementSize : lengthValue;
+    if (
+      typeof length !== "number" ||
+      !Number.isInteger(length) ||
+      length < 0 ||
+      offset + length * elementSize > size
+    ) {
+      return NONE;
+    }
+    return heap().getRef(
+      heap().allocObject(
+        prototype,
+        "typedArray",
+        registers.constants.makeTypedArraySlots([
+          toTla(buffer),
+          name,
+          length * elementSize + 0,
+          offset + 0,
+          length + 0,
+        ]),
+      ),
+    );
+  };
   const constructTypedArray = (
     name: string,
-    lengthValue: NativeValue,
+    args: NativeValue[],
     newTarget: NativeValue,
   ): Result | typeof NONE => {
     const elementSize = typedArrays.getElementSize(name);
     if (elementSize === undefined) return NONE;
+    const lengthValue = args[0];
     const length =
       lengthValue === undefined
         ? 0
@@ -7628,6 +7681,13 @@ export const createNativePorts = (program: Program): NativePorts => {
           ? lengthValue + 0
           : -1;
     const prototype = getConstructedPrototype(newTarget);
+    if (
+      prototype !== undefined &&
+      lengthValue instanceof NObj &&
+      heap().getClass(lengthValue.id) === "arrayBuffer"
+    ) {
+      return constructBufferView(prototype, name, elementSize, lengthValue, args[1], args[2]);
+    }
     const bufferPrototype = getConstructedPrototype(intrinsic("ArrayBuffer"));
     return length < 0 || prototype === undefined || bufferPrototype === undefined
       ? NONE
@@ -8932,10 +8992,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (key === "buffer") return buffer;
     const length = getFieldOf(slots, FIELD_BYTE_LENGTH);
     if (!(buffer instanceof NObj) || typeof length !== "number") return NONE;
-    const stored = heap().getBufferSlots(buffer.id);
-    const bufferSlots = stored instanceof NBuffer ? stored.slots : stored;
     const offset = getNumber(getFieldOf(slots, FIELDS.byteOffset));
-    const size = getNumber(getFieldOf(getFieldOf(bufferSlots, FIELDS.data), FIELDS.size));
+    const size = getNumber(
+      getFieldOf(getFieldOf(getBufferSlots(buffer.id), FIELDS.data), FIELDS.size),
+    );
     return offset + length > size ? NONE : offset;
   };
 
@@ -10058,7 +10118,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           }
           return NONE;
         }
-        if (newTarget !== undefined) return constructTypedArray(method, first, newTarget);
+        if (newTarget !== undefined) return constructTypedArray(method, args, newTarget);
         if (thisValue instanceof NObj && heap().getClass(thisValue.id) === "typedArray") {
           if (method === "length") return typedArrays.getLength(thisValue.id) ?? NONE;
           if (method === "byteLength") return typedArrays.getByteLength(thisValue.id) ?? NONE;
