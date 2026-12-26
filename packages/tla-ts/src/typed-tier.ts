@@ -3904,6 +3904,8 @@ interface Loop {
 interface SetLoop {
   element: Type;
   header: (name: string) => string;
+  /** Lists the elements in one array that changes, for code that keeps none of them. */
+  reusedHeader?: (name: string) => string;
   isBounded: boolean;
   domain?: Value;
   getSizeCode?: () => string;
@@ -4768,8 +4770,16 @@ const getFunctionSetBound = (
     isMask(range.type, program.plains)
       ? getMaskElementsCode(range.type, program.plains, range.emit())
       : range.emit();
+  const isListed = !getMap(type) && getFnPack(type, program.plains) === undefined;
   return {
     element: type,
+    reusedHeader: isListed
+      ? (name: string) => {
+          const items = getName(program, "a");
+          const positions = getName(program, "p");
+          return `for (let ${items} = ${getRangeCode()}, ${positions} = H.odometer(${items}, ${getLimits()}), ${name} = H.pickFirst(${items}, ${positions}); ${positions} !== undefined; ${positions} = H.advanceItems(${positions}, ${items}, ${name}))`;
+        }
+      : undefined,
     header: (name: string) => {
       const elements = getRangeCode();
       const map = getMap(type);
@@ -5255,6 +5265,27 @@ const getIndexedLoop = (program: Program, name: string, array: string) => {
 const getBoundedPush = (result: string, element: string) =>
   `${result}.length === ${getMaximumSetSize()} ? H.deopt() : ${result}.push(${element})`;
 
+const isOnlyRead = (code: string, name: string) => {
+  const mentions = code.split(new RegExp(`\\b${name}\\b`));
+  return mentions.every(
+    (rest, index) =>
+      index === 0 || (mentions[index - 1].endsWith("(") && /^\)(?:\[|\.length\b)/.test(rest)),
+  );
+};
+
+const getFilterCode = (
+  bounds: ReturnType<typeof compileBounds>,
+  result: string,
+  predicate: string,
+  stop: string,
+) => {
+  const loop = bounds.loops[0];
+  const isReused = loop.reusedHeader !== undefined && isOnlyRead(predicate, loop.name);
+  const element = isReused ? `${loop.name}.slice()` : loop.name;
+  const push = loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element);
+  return `(() => { const ${result} = []; ${bounds.getHeaders(isReused)} { if (${predicate}) ${push};${stop} } return ${result}; })()`;
+};
+
 const getSetHeader = (program: Program, set: Compiled, name: string) => {
   if (!isMask(set.type, program.plains)) return getIndexedLoop(program, name, set.emit());
   const mask = getName(program, "m");
@@ -5447,8 +5478,8 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     parent: frame.loop,
     isAction: isFirstFastest,
   };
-  const getHeaders = () =>
-    `${getDeclarationHeader(program, loop.names)}${getInnerSetsHeader(program, isFirstFastest ? sets.slice(0, -1) : sets.slice(1))}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
+  const getHeaders = (isReused = false) =>
+    `${getDeclarationHeader(program, loop.names)}${getInnerSetsHeader(program, isFirstFastest ? sets.slice(0, -1) : sets.slice(1))}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => ((isReused ? inner.reusedHeader : undefined) ?? inner.header)(inner.name)).join(" ")}`;
   return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
 };
 
@@ -8115,7 +8146,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () =>
           isMask(type, program.plains)
             ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= ${isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${loop.name})` : `H.bit(${loop.name})`};${stop} } return ${result}; })()`
-            : `(() => { const ${result} = []; ${bounds.getHeaders()} { if (${predicate.emit()}) ${loop.isBounded ? `${result}.push(${loop.name})` : getBoundedPush(result, loop.name)};${stop} } return ${result}; })()`,
+            : getFilterCode(bounds, result, predicate.emit(), stop),
       };
     }
     case "SetMap": {

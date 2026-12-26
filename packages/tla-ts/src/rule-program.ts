@@ -1,5 +1,6 @@
 import {
   ADVANCE,
+  ADVANCE_ITEMS,
   ARRAY_FUNCTIONS,
   CONCAT,
   FLAT,
@@ -118,6 +119,7 @@ export const Operation = {
   SubsetMask: 93,
   PackSetBool: 94,
   PackSet: 95,
+  AdvanceItems: 96,
 } as const;
 
 export interface RuleCall {
@@ -742,6 +744,7 @@ for (const operation of [
   Operation.CallArray,
   Operation.AdvanceDigits,
   Operation.PickItems,
+  Operation.AdvanceItems,
   Operation.Box,
 ]) {
   ARRAY_RESULTS[operation] = 1;
@@ -845,6 +848,7 @@ for (const [operation, fields] of [
   [Operation.CallArray, 0b110],
   [Operation.AdvanceDigits, 0b110],
   [Operation.PickItems, 0b1110],
+  [Operation.AdvanceItems, 0b11110],
   [Operation.Same, 0b1100],
   [Operation.RankMask, 0b100],
   [Operation.SubsetMask, 0b100],
@@ -3095,6 +3099,12 @@ class RuleCompiler {
       throw new UnsupportedRule("missing input");
     }
     const shape = this.getResultShape(compiled, values);
+    if (shape.kind === "array" && compiled === ADVANCE_ITEMS) {
+      const array = this.createArray(shape);
+      const [digits, items, picked] = values.map((value) => this.getArray(value).register);
+      this.add(Operation.AdvanceItems, array.register, digits, items, picked);
+      return array;
+    }
     if (shape.kind === "array" && (compiled === ADVANCE || compiled === PICK)) {
       const array = this.createArray(shape);
       const source = this.getArray(values[0]).register;

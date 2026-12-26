@@ -591,6 +591,24 @@ export const advanceDigits = (digits: Plain[], base: number) => {
   return MISSING;
 };
 
+/** Does the same as `advanceDigits`, and changes the picked items that the digits stand for. */
+export const advanceItems = (digits: Plain[], source: Plain[], picked: Plain[]) => {
+  const base = source.length;
+  for (let index = digits.length - 1; index >= 0; index--) {
+    const digit = digits[index];
+    if (typeof digit !== "number") throw DEOPT;
+    const next = digit + 1;
+    if (next < base) {
+      digits[index] = next;
+      picked[index] = source[next];
+      return digits;
+    }
+    digits[index] = 0;
+    picked[index] = source[0];
+  }
+  return MISSING;
+};
+
 export const pickItems = (source: Plain[], digits: Plain[]) => {
   const picked: Plain[] = [];
   const length = digits.length;
@@ -608,6 +626,10 @@ export const ADVANCE = new PlainFunction("positions", (positions, base) =>
 
 export const PICK = new PlainFunction("first", (items, positions) =>
   pickItems(getItems(items), getItems(positions)),
+);
+
+export const ADVANCE_ITEMS = new PlainFunction("positions", (positions, items, picked) =>
+  advanceItems(getItems(positions), getItems(items), getItems(picked)),
 );
 
 /** The helpers that take or return arrays. */
@@ -654,4 +676,11 @@ export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
     ),
   ],
   ["pick", PICK],
+  [
+    "pickFirst",
+    new PlainFunction("first", (items, positions) =>
+      typeof positions === "object" ? pickItems(getItems(items), positions) : [],
+    ),
+  ],
+  ["advanceItems", ADVANCE_ITEMS],
 ]);

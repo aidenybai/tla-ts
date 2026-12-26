@@ -1516,6 +1516,21 @@ export const HELPERS = {
   },
   advance: (positions: Int32Array<ArrayBuffer>, base: number) =>
     advanceOdometer(positions, base) ? positions : undefined,
+  pickFirst: (elements: Plain[], positions: Int32Array | undefined) =>
+    positions === undefined ? [] : HELPERS.pick(elements, positions),
+  advanceItems: (positions: Int32Array<ArrayBuffer>, elements: Plain[], picked: Plain[]) => {
+    for (let index = positions.length - 1; index >= 0; index--) {
+      const next = positions[index] + 1;
+      if (next < elements.length) {
+        positions[index] = next;
+        picked[index] = elements[next];
+        return positions;
+      }
+      positions[index] = 0;
+      picked[index] = elements[0];
+    }
+    return undefined;
+  },
   sequences: (elements: Plain[], low: number, high: number) => {
     const sequences: Plain[][] = [];
     for (

@@ -1,5 +1,5 @@
 import { hashByte, hashRun, hashScalar, hashTagged, hashTerms, hashWord } from "./rule-hash";
-import { advanceDigits, pickItems } from "./plain-order";
+import { advanceDigits, advanceItems, pickItems } from "./plain-order";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-program";
 import { countBits, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
 
@@ -511,6 +511,16 @@ export const runWords = (
         const digits = references[second];
         if (typeof items !== "object" || typeof digits !== "object") return offset;
         references[target] = pickItems(items, digits);
+        break;
+      }
+      case 96 satisfies typeof Operation.AdvanceItems: {
+        const digits = references[first];
+        const items = references[second];
+        const picked = references[code[offset + 4]];
+        if (typeof digits !== "object" || typeof items !== "object" || typeof picked !== "object") {
+          return offset;
+        }
+        references[target] = advanceItems(digits, items, picked);
         break;
       }
       case 91 satisfies typeof Operation.Same:

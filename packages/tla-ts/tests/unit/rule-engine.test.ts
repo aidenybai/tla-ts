@@ -215,6 +215,8 @@ describe("rule engine", () => {
       "const n = ([[4, state[0][0], 5]]).concat(state[1]); emit([state[0], n], n === state[1]);",
       "const n = ((r) => { for (let i = 1; i <= r.length; i++) r[i - 1] = i * 2; return r; })(new Array((state[0]).length)); emit([n, state[1]], false);",
       "for (let a = H.bits(H.range(1, 3)), p = H.odometer(a, 1, 2), q; p !== undefined && ((q = H.pick(a, p)), true); p = H.advance(p, a.length)) emit([q, state[1]], false);",
+      "for (let a = H.bits(H.range(2, 4)), p = H.odometer(a, 1, 3), q = H.pickFirst(a, p); p !== undefined; p = H.advanceItems(p, a, q)) if ((q)[0] !== (q)[2]) emit([q.slice(), state[1]], false);",
+      "for (let a = [], p = H.odometer(a, 1, 3), q = H.pickFirst(a, p); p !== undefined; p = H.advanceItems(p, a, q)) emit([q.slice(), state[1]], false); emit([[8], state[1]], false);",
       "if (state[1].every((e) => e.length > 1)) emit([state[0], state[1]], true); if (state[1].some((e) => e[0] === 5)) emit([[1], state[1]], false);",
       "const r = []; for (let i = 0; i < state[1].length; i++) { if (state[1][i][0] > 2) r.push(state[1][i]); } emit([state[0], r], false);",
       "const n = state[0][0] > 2 ? state[0] : H.tail(state[0]); emit([n, state[1]], H.sameScalars(n, state[0]));",
