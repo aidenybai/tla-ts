@@ -432,6 +432,7 @@ export const resolveModule = (
 };
 
 const getPackageType = (system: ProgramSystem, directory: string): unknown => {
+  if (directory.endsWith("/node_modules")) return undefined;
   const found = readPackage(system, directory);
   return found !== undefined || isRootDirectory(directory)
     ? found?.type

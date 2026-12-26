@@ -5,6 +5,12 @@ import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 import { getUnitsOf } from "./units";
 
+// The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
+export const REFERENCE_NODE = "26";
+
+export const isReferenceNode = () =>
+  globalThis.process?.versions?.node?.split(".")[0] === REFERENCE_NODE;
+
 export interface HostLocale {
   canonical: string;
   lookup: string[];

@@ -1441,7 +1441,7 @@ const DEFINITIONS = [
     [] OTHER -> IsQuietList(s, args)`,
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
-  ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
+  ELSE IF id \\in {SV("node:util"), SV("util")} /\\ id.value \\notin DOMAIN ModuleNode(referrer).targets THEN UtilModule(s)
   ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
   ELSE IF id \\in {SV("node:stream"), SV("stream")} /\\ id.value \\notin DOMAIN ModuleNode(referrer).targets
   THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
@@ -2882,12 +2882,14 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:listener")
          THEN Assert(FALSE, "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick")
-         ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN UnsafeArrayBuffer(list.s, Arg(Val(list), 2).value)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN
+           IF Len(Val(list)) = 2 THEN UnsafeArrayBuffer(list.s, Arg(Val(list), 2).value)
+           ELSE PooledArrayBuffer(list.s, Arg(Val(list), 2).value, Arg(Val(list), 3), Arg(Val(list), 4)) ELSE IF Arg(Val(list), 1) = SV("tla-ts:object") THEN NodeObject(list.s, Arg(Val(list), 2), Arg(Val(list), 3))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:align") THEN AlignedOffset(list.s, Arg(Val(list), 2), NumToSmallInt(Arg(Val(list), 3).value))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:view") THEN LibViewGet(list.s, Arg(Val(list), 2), Arg(Val(list), 3), Arg(Val(list), 4))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
-         ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:util") \\/ (Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} /\\ HostBuiltinModule(Arg(Val(list), 1).value) <= 0) THEN UtilModule(list.s)
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:dom") THEN DomMissing(list.s, Arg(Val(list), 2))
          ELSE IF Arg(Val(list), 1) \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(list.s)
          ELSE IF ~IsString(Arg(Val(list), 1)) THEN HostStop(N("getBuiltinModule"))

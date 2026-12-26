@@ -9991,6 +9991,104 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each<[string, string[]]>([
+    [
+      "((UNION SUBSET UNION {1}) \\cap {1}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 58 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 58 in M",
+        "Line 5, column 20 to line 5, column 52 in M",
+        "Line 5, column 50 to line 5, column 52 in M",
+        "Line 5, column 21 to line 5, column 42 in M",
+        "Line 5, column 27 to line 5, column 42 in M",
+        "Line 5, column 34 to line 5, column 42 in M",
+      ],
+    ],
+    [
+      "({1} \\cap UNION SUBSET UNION {1}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 56 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 56 in M",
+        "Line 5, column 20 to line 5, column 50 in M",
+        "Line 5, column 20 to line 5, column 22 in M",
+        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 35 to line 5, column 50 in M",
+        "Line 5, column 42 to line 5, column 50 in M",
+      ],
+    ],
+    [
+      "({1, 2} \\ UNION SUBSET UNION {1}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 56 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 56 in M",
+        "Line 5, column 20 to line 5, column 50 in M",
+        "Line 5, column 20 to line 5, column 25 in M",
+        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 35 to line 5, column 50 in M",
+        "Line 5, column 42 to line 5, column 50 in M",
+      ],
+    ],
+  ])(
+    "frames a UNION under coverage when its base fails to convert: %s",
+    async (next, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect(formatCallStackLines(result)).toEqual(callStack);
+    },
+  );
+
+  it.each<[string, string[]]>([
+    [
+      "({<<1>>} \\cap UNION SUBSET (1..2)) # {}",
+      [
+        "Line 5, column 9 to line 5, column 57 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 57 in M",
+        "Line 5, column 20 to line 5, column 51 in M",
+        "Line 5, column 20 to line 5, column 26 in M",
+        "Line 5, column 33 to line 5, column 51 in M",
+        "Line 5, column 21 to line 5, column 25 in M",
+      ],
+    ],
+    [
+      "{{1}} \\subseteq UNION SUBSET {1, 2}",
+      [
+        "Line 5, column 9 to line 5, column 53 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 53 in M",
+        "Line 5, column 19 to line 5, column 23 in M",
+        "Line 5, column 35 to line 5, column 53 in M",
+        "Line 5, column 20 to line 5, column 22 in M",
+      ],
+    ],
+    [
+      '[a |-> "a"] \\in [a : UNION SUBSET {1, 2}]',
+      [
+        "Line 5, column 9 to line 5, column 59 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 59 in M",
+        "Line 5, column 35 to line 5, column 59 in M",
+        "Line 5, column 40 to line 5, column 58 in M",
+      ],
+    ],
+  ])(
+    "frames a UNION under coverage when the value fails to compare with a member of its set: %s",
+    async (next, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect(formatCallStackLines(result)).toEqual(callStack);
+    },
+  );
+
   it.each([
     [
       "{({{<<1>>, 0}} \\X {1}) \\cup [{1} -> {{<<2>>, 0}}]} = 2",

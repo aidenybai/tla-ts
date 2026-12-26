@@ -1,4 +1,5 @@
-import { CLOCK_FORK_STOP } from "./clock";
+import { CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
+import { isReferenceNode } from "./realm";
 
 export const TLA_ESCAPES = new Map([
   ['"', '\\"'],
@@ -25,10 +26,17 @@ export const UNNAMED_STOP = "tla-ts can't call a function that its script names 
 
 export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
 
+export const isUtilStop = (message: string) =>
+  isReferenceNode() &&
+  /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/.test(
+    getAssertText(message) ?? "",
+  );
+
 export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);
   return (
     text === CLOCK_FORK_STOP ||
+    text === SCHEDULER_FORK_STOP ||
     (text !== undefined &&
       text.startsWith("tla-ts can't keep ") &&
       text.endsWith(" in a model's lowered state yet"))

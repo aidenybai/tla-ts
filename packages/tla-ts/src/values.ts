@@ -377,6 +377,7 @@ export class CanonicalPage implements FunctionValue {
   writtenSlots: Int32Array | undefined;
   made: Value[] | undefined = undefined;
   origin: CanonicalPage | undefined = undefined;
+  findStored: ((record: Value) => Value) | undefined = undefined;
   hasRejection: boolean;
   hasClock: boolean;
   hasClassBits: boolean;
@@ -425,12 +426,16 @@ export const isCanonicalPage = (value: Value): value is CanonicalPage =>
   value instanceof CanonicalPage;
 
 const makePageRecord = (page: CanonicalPage, slot: number): Value => {
-  const record =
+  const made =
     page.origin === undefined ? page.makeRecord(page, slot) : getPageRecord(page.origin, slot);
+  const isNormalized = (page.flags & VALUE_NORMALIZE_ON_BUILD) !== 0;
+  const isMarked = (page.flags & VALUE_MARK_ON_BUILD) !== 0;
+  const record =
+    page.findStored === undefined || isNormalized || isMarked ? made : page.findStored(made);
   page.records[slot] = record;
   page.hasMaterializedRecords = true;
-  if ((page.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(record);
-  if ((page.flags & VALUE_MARK_ON_BUILD) !== 0) markNormalized(record);
+  if (isNormalized) normalizeDeeply(record);
+  if (isMarked) markNormalized(record);
   return record;
 };
 
@@ -2666,7 +2671,9 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   }
   if (isModelValue(left) || isModelValue(right)) {
     if (left.kind === "LazyFunction") toFiniteFunction(left);
-    if (left.kind !== "MixedSet" && left.kind !== "Operator" && isLazySet(left)) toFiniteSet(left);
+    if (left.kind !== "MixedSet" && left.kind !== "Operator" && isLazySet(left)) {
+      convertAndCacheReceiver(left);
+    }
     if (left.kind === "Function" && left.functionClass === "tuple") toFunctionRecord(left);
     checkModelValueTypes(left, right, true);
     return isModelValue(left) && isModelValue(right) && left.name === right.name;
@@ -2907,7 +2914,22 @@ const hasUnhashedLazyPart = (value: Value): boolean => {
   }
 };
 
-export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
+const isShareable = (value: Value): value is SetValue | FunctionValue =>
+  typeof value === "object" &&
+  (value.kind === "Set" || value.kind === "Function") &&
+  (value.flags & VALUE_UNSHARED) === 0;
+
+export class KeptValues {
+  count = 0;
+  pages: CanonicalPage[] = [];
+
+  release() {
+    for (const page of this.pages) page.findStored = undefined;
+    this.pages = [];
+  }
+}
+
+export const createCanonicalizer = (isViewed = false, kept = new KeptValues()) => {
   let slots = new Int32Array(1 << 11);
   let shift = 22;
   const values: Value[] = [];
@@ -2918,15 +2940,7 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
     slots[slot] = hash;
     slots[slot + 1] = position + 1;
   };
-  const canonicalize = (value: Value): Value => {
-    if (
-      typeof value !== "object" ||
-      (value.kind !== "Set" && value.kind !== "Function") ||
-      (value.flags & VALUE_UNSHARED) !== 0
-    ) {
-      return value;
-    }
-    const hash = getValueHash(value);
+  const findStored = (value: Value, hash: number) => {
     const mask = slots.length - 1;
     for (
       let slot = (Math.imul(hash, 0x9e3779b1) >>> shift) << 1;
@@ -2937,6 +2951,15 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
       const stored = values[slots[slot + 1] - 1];
       if (stored === value || isInterchangeableValue(stored, value)) return stored;
     }
+    return undefined;
+  };
+  const findStoredRecord = (record: Value) =>
+    isShareable(record) ? (findStored(record, getValueHash(record)) ?? record) : record;
+  const canonicalize = (value: Value): Value => {
+    if (!isShareable(value)) return value;
+    const hash = getValueHash(value);
+    const stored = findStored(value, hash);
+    if (stored !== undefined) return stored;
     if (value.kind === "Set") {
       canonicalizeElements(value.elements, canonicalize);
       kept.count += value.elements.length;
@@ -2948,6 +2971,8 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
         const record = records[index];
         if (record !== undefined) records[index] = canonicalize(record);
       }
+      value.findStored = findStoredRecord;
+      kept.pages.push(value);
       kept.count += records.length * 2;
     } else {
       if (value.shape === 0 && value.functionClass !== "tuple") {
@@ -4645,7 +4670,7 @@ export const setCostModel = (value: FunctionValue, costModel: ValueCostModel | u
   return value;
 };
 
-const getElementCostModel = (cost: SetCost | undefined) =>
+export const getElementCostModel = (cost: SetCost | undefined) =>
   cost?.node === undefined || cost.isConverted ? undefined : cost.charges.costModels[cost.node];
 
 const setCostModels = (elements: FunctionValue[], cost: SetCost | undefined) => {
@@ -6443,9 +6468,12 @@ const hasUnsizedOperation = (value: Value): boolean => {
       return (
         !isKeptLikeTlc(value) &&
         (isEnumeratedSet(value.base)
-          ? value.base.elements.some(hasUnsizedOperation)
+          ? value.base.elements.some((set) => !isTlcEnumerable(set) || hasUnsizedOperation(set))
           : typeof value.base === "object" &&
-            (value.base.kind === "SetOperation" || hasUnsizedOperation(value.base)))
+            (value.base.kind === "SetOperation" ||
+              value.base.kind === "Interval" ||
+              isCartesianProduct(value.base) ||
+              hasUnsizedOperation(value.base)))
       );
     case "FunctionSet":
     case "RecordSet":
@@ -6525,7 +6553,8 @@ const isChargedUnion = (charges: ChargeTable, value: UnionValue): boolean => {
   if (!isEnumeratedSet(value.base)) return isChargedPart(charges, value.base);
   const sets = value.base.elements;
   for (let index = 0; index < sets.length; index++) {
-    if (!isTlcEnumerable(sets[index]) || !isChargedPart(charges, sets[index])) return false;
+    if (!isTlcEnumerable(sets[index])) return true;
+    if (!isChargedPart(charges, sets[index])) return false;
   }
   return true;
 };
@@ -7641,6 +7670,14 @@ export const createInfiniteFilterError = (value: FilteredSetValue) =>
   );
 
 export const isFiniteSet = (value: Value): boolean => {
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const isFinite = checkFiniteSet(value);
+  sets?.pop();
+  return isFinite;
+};
+
+const checkFiniteSet = (value: Value): boolean => {
   if (typeof value !== "object" || value.kind === "ModelValue" || value.kind === "Operator") {
     throw new TlaEvaluationError(
       `Attempted to check if the ${describeKind(value)} ${prettyPrint(formatValue(value))} is a finite set.`,
