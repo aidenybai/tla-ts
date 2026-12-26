@@ -26,18 +26,20 @@ export const drawStateGraph = () => {
   const links = GRAPH_LAYERS.slice(1).flatMap((count, layer) =>
     range(count).map((index) => {
       const from = Math.round((index * (GRAPH_LAYERS[layer] - 1)) / (count - 1));
-      return { layer, from, to: index };
+      return { layer, from, target: index };
     }),
   );
   const isFailing = (layer: number, index: number) => FAILING_PATH[layer] === index;
-  const drawLink = (layer: number, from: number, to: number, color: string, width: number) => {
+  const drawLink = (layer: number, from: number, target: number, color: string, width: number) => {
     const start = getState(layer, from);
-    const end = getState(layer + 1, to);
+    const end = getState(layer + 1, target);
     return `<path d="M${start.x} ${start.y}L${end.x} ${end.y}" stroke="${color}" stroke-width="${width}"/>`;
   };
   return [
-    ...links.map((link) => drawLink(link.layer, link.from, link.to, DIM, 2)),
-    ...FAILING_PATH.slice(1).map((to, layer) => drawLink(layer, FAILING_PATH[layer], to, RED, 3)),
+    ...links.map((link) => drawLink(link.layer, link.from, link.target, DIM, 2)),
+    ...FAILING_PATH.slice(1).map((target, layer) =>
+      drawLink(layer, FAILING_PATH[layer], target, RED, 3),
+    ),
     ...GRAPH_LAYERS.flatMap((count, layer) =>
       range(count).map((index) => {
         const state = getState(layer, index);
@@ -122,10 +124,10 @@ export const drawBugMap = (points: BugPoint[], places: Place[], color: string) =
   [
     ...points.flatMap((point, index) => {
       const from = places[index];
-      const to = places[point[3]];
-      return Math.hypot(from.x - to.x, from.y - to.y) > LONGEST_LINK
+      const nearest = places[point[3]];
+      return Math.hypot(from.x - nearest.x, from.y - nearest.y) > LONGEST_LINK
         ? []
-        : [`<path d="M${from.x} ${from.y}L${to.x} ${to.y}" stroke="${DIM}"/>`];
+        : [`<path d="M${from.x} ${from.y}L${nearest.x} ${nearest.y}" stroke="${DIM}"/>`];
     }),
     ...places.map((place) => `<circle cx="${place.x}" cy="${place.y}" r="3.5" fill="${color}"/>`),
   ].join("");

@@ -8,7 +8,6 @@ import type { Logo } from "../src/lib/site-data";
 
 const WIDTH = 1200;
 const HEIGHT = 630;
-// Slack crops a card to its middle square, so the text stays inside it.
 const COLUMN_WIDTH = 590;
 const LONG_TITLE = 60;
 const BACKGROUND = "#0a0a0a";
