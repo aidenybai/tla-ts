@@ -13,7 +13,11 @@ import { copyFixtures, runCli } from "./typescript-cli-harness";
 const harness = createStepEngineHarness();
 const NO_DEADLOCK = "CHECK_DEADLOCK FALSE";
 const checkModel = (source: string, settings?: CheckSettings) =>
-  harness.checkModel(source, "default", undefined, undefined, { config: NO_DEADLOCK, ...settings });
+  harness.checkModel(source, "default", undefined, undefined, {
+    config: NO_DEADLOCK,
+    maxStoredValues: 200_000,
+    ...settings,
+  });
 
 const THROTTLE = `let last = 0;
 let calls = 0;
@@ -76,6 +80,22 @@ export const runSecond = () => {
 };
 `;
 
+const CLASS_THROTTLE = `class Throttle {
+  last = 0;
+  count = 0;
+  run() {
+    const now = performance.now();
+    if (now - this.last < 50) return;
+    this.last = now;
+    this.count = (this.count + 1) % 3;
+  }
+}
+const throttle = new Throttle();
+export const run = () => {
+  throttle.run();
+};
+`;
+
 const getInvariant = (condition: string) => `export const holds = () => ${condition};\n`;
 
 describe("ends a check whose later states allow only times that an earlier state allows", () => {
@@ -103,11 +123,11 @@ describe("ends a check whose later states allow only times that an earlier state
 
   it("with the same counts on four workers", () => {
     const directory = copyFixtures("passing");
-    writeFileSync(join(directory, "step.ts"), TIMED_STEP + getInvariant("calls < 5"));
+    writeFileSync(join(directory, "step.ts"), CLASS_THROTTLE + getInvariant("throttle.count < 3"));
     for (const workers of ["1", "4"]) {
       const result = runCli(directory, ["-noGenerateSpecTE", "-workers", workers, "step.ts"]);
       expect(result.stdout).toContain(
-        "23 states generated, 11 distinct states found, 0 states left on queue.",
+        "77 states generated, 38 distinct states found, 0 states left on queue.",
       );
     }
   });
@@ -149,7 +169,6 @@ describe("keeps every state where a run needs each of them", () => {
     ["a check for deadlocks", { config: "CHECK_DEADLOCK TRUE" }],
   ])("under %s", async (_title, settings) => {
     const result = await checkModel(THROTTLE + getInvariant("calls <= 1"), {
-      maxStoredValues: 200_000,
       ...settings,
     });
     expect(result.message).toContain("within 200000 stored values");
