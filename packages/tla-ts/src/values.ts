@@ -3355,25 +3355,25 @@ export const hasLazyKeys = (domain: Value) =>
   (typeof domain === "object" && domain.kind === "ProductSet" && domain.factors.some(isMixedSet));
 
 const compareSharedParts = (left: Value, right: Value) => {
-  if (left === right) {
-    compareWithItself(left, false);
-    return;
-  }
   if (typeof left !== "object" || typeof right !== "object") return;
-  if (left.kind === "Set" && right.kind === "Set") {
-    compareSharedPrefix(left.elements, right.elements);
-  }
   if (left.kind === "Function" && right.kind === "Function") {
+    if ((left.flags & right.flags & VALUE_SELF_COMPARED) !== 0) return;
     if (left.functionClass === undefined) compareSharedPrefix(left.domain, right.domain);
     compareSharedPrefix(left.range, right.range);
+  } else if (left.kind === "Set" && right.kind === "Set") {
+    compareSharedPrefix(left.elements, right.elements);
   }
 };
 
 const compareSharedPrefix = (left: Value[], right: Value[]) => {
   if (left.length !== right.length) return;
   for (let index = 0; index < left.length; index++) {
-    compareSharedParts(left[index], right[index]);
-    if (left[index] !== right[index]) return;
+    const part = left[index];
+    if (part !== right[index]) {
+      compareSharedParts(part, right[index]);
+      return;
+    }
+    if (typeof part === "object") compareWithItself(part, false);
   }
 };
 
