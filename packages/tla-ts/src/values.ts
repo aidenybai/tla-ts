@@ -5466,7 +5466,7 @@ const isConvertedNormalizedLikeTlc = (value: Value) => {
 };
 
 // TLC's elements() streams [S -> T], [l : S], S \X T and set filters past -maxSetSize, which bounds only toSetEnum.
-const getUnboundedElements = (value: Value): Value[] => {
+const listUnboundedSet = (value: Value, isStreamed: boolean): Value[] => {
   if (
     typeof value !== "object" ||
     (value.kind !== "FunctionSet" &&
@@ -5478,6 +5478,7 @@ const getUnboundedElements = (value: Value): Value[] => {
     return convertArgumentSet(value).elements;
   }
   const isSorted = isConvertedSortedLikeTlc(value);
+  if (isStreamed && !isSorted && isCartesianProduct(value)) return getStreamedElements(value);
   const isNormalized = isConvertedNormalizedLikeTlc(value);
   // TLC's toSetEnum frames the set only as its elements() opens it.
   const opened = setTrace.sets ? openOperandStream(value, false) : undefined;
@@ -5485,6 +5486,11 @@ const getUnboundedElements = (value: Value): Value[] => {
   setNormalized(set, isNormalized);
   return set.elements;
 };
+
+const getUnboundedElements = (value: Value) => listUnboundedSet(value, false);
+
+// TLC's toSetEnum lists a product inside a product with elements(), which sorts nothing, and sorts the outer set once.
+const getUnsortedUnboundedComponent = (value: Value) => listUnboundedSet(value, true);
 
 const collectUnboundedSet = (
   value: CartesianProduct | FilteredSetValue,
@@ -5557,20 +5563,10 @@ const getCollectedComponent = (set: Value) => {
   return getLazySubsets(shared, getMaximumSetSize()) ?? getUnboundedElements(shared);
 };
 
-// TLC's toSetEnum lists a product inside a product with elements(), which sorts nothing, and sorts the outer set once.
-const createUnsortedLister =
-  <Elements>(getElements: (set: Value) => Elements) =>
-  (set: Value): Value[] | Elements =>
-    typeof set === "object" &&
-    isCartesianProduct(set) &&
-    !set.enumerated &&
-    !isConvertedSortedLikeTlc(set)
-      ? getStreamedElements(set)
-      : getElements(set);
-
-const getUnsortedComponent = createUnsortedLister(getCollectedComponent);
-
-const getUnsortedUnboundedComponent = createUnsortedLister((set) => getUnboundedElements(set));
+const getUnsortedComponent = (set: Value) =>
+  typeof set === "object" && isCartesianProduct(set)
+    ? getUnsortedUnboundedComponent(set)
+    : getCollectedComponent(set);
 
 const describeNonSet = (value: Value) => `Expected a set but found ${formatValue(value)}`;
 
