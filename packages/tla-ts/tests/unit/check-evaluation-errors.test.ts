@@ -10086,6 +10086,25 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("evaluates a function's body before it sorts the domain, as TLC's FcnLambdaValue#toFcnRcd does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x\' = 0 /\\ [e \\in ({{2, "s"}} \\X ([{1} -> {1}] \\X {1, 2})) |-> 1 + e] # 1\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      getRuntimeException(
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.Integers.Plus(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue),\nbut it produced the following error:\nCannot cast tlc2.value.impl.TupleValue to tlc2.value.impl.IntValue",
+      ),
+      [
+        "Line 5, column 9 to line 5, column 80 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 80 in M",
+        "Line 5, column 71 to line 5, column 75 in M",
+      ],
+    ]);
+  });
+
   it("frames only the product whose sort fails as TLC prints it, as SetOfTuplesValue#toString does", async () => {
     const result = await check({
       source:
