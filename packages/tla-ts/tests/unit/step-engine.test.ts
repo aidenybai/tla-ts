@@ -1189,7 +1189,7 @@ describe("runs the hooks of Node's Buffer module natively", () => {
     expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
     expect(getCounts(native)).toEqual(["success", 3, 7, undefined]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
-    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([["ModuleBuiltin@ESRuntime", 1]]);
+    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([]);
   });
 
   it("rejects a wrong invariant", async () => {
