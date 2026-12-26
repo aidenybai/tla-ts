@@ -1629,9 +1629,7 @@ const hasKnownSize = (set: Value): boolean => {
 
 const getComponentDrawCount = (set: Value) => {
   if (typeof set !== "object") return undefined;
-  return isCartesianProduct(set)
-    ? (getStreamedSize(set) ?? getKnownSize(set))
-    : getKnownSize(set);
+  return isCartesianProduct(set) ? (getStreamedSize(set) ?? getKnownSize(set)) : getKnownSize(set);
 };
 
 const openEnumerator = (coverage: ChargeTable, set: Value, size: number | undefined) =>
