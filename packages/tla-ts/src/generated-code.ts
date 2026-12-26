@@ -1,4 +1,7 @@
+import { createClosures, hasClosures } from "./code-closures";
 import { compiledUnits, type GeneratedFactory } from "./compiled-units";
+import { UnsupportedRule } from "./rule-syntax";
+import { isCompiledBinary } from "./compiled-binary";
 
 /** JavaScript whose types are in comments, as in `(state/*: Plain[]*\/) => ...`, for the native build. */
 export interface GeneratedUnit {
@@ -6,6 +9,8 @@ export interface GeneratedUnit {
   source: string;
 }
 
+const CLOSURES = globalThis.process?.env?.TLA_TS_CLOSURES;
+const areClosuresUsed = CLOSURES === undefined ? isCompiledBinary() : CLOSURES === "1";
 const RECORDING = globalThis.process?.env?.TLA_TS_RECORD_UNITS;
 
 export const getUnitKey = (unit: GeneratedUnit) => `${unit.parameters}\n${unit.source}`;
@@ -15,10 +20,34 @@ const recordUnit = (unit: GeneratedUnit, path: string) => {
   fileSystem.appendFileSync(path, `${JSON.stringify(unit)}\n`);
 };
 
-const evaluateUnit = (unit: GeneratedUnit): GeneratedFactory => {
-  if (RECORDING !== undefined) recordUnit(unit, RECORDING);
+const interpretUnit = (unit: GeneratedUnit): GeneratedFactory => {
   // eslint-disable-next-line no-new-func
   return new Function(unit.parameters, unit.source);
+};
+
+const attemptClosures = <Result>(create: () => Result, getOther: () => Result): Result => {
+  try {
+    return create();
+  } catch (error) {
+    if (error instanceof UnsupportedRule) return getOther();
+    throw error;
+  }
+};
+
+const evaluateUnit = (unit: GeneratedUnit): GeneratedFactory => {
+  if (RECORDING !== undefined) recordUnit(unit, RECORDING);
+  if (!areClosuresUsed || !hasClosures(unit)) return interpretUnit(unit);
+  return attemptClosures(
+    () => {
+      const link = createClosures(unit);
+      return (...inputs: unknown[]) =>
+        attemptClosures(
+          () => link(...inputs),
+          () => interpretUnit(unit)(...inputs),
+        );
+    },
+    () => interpretUnit(unit),
+  );
 };
 
 export const hasCompiledUnits = () => compiledUnits.size > 0;

@@ -82,12 +82,23 @@ const LITERALS = new Map<string, unknown>([
   ["undefined", undefined],
 ]);
 
-const getTokens = (source: string) => {
+/** For each opening parenthesis, the position of the one that closes it. */
+const getClosings = (tokens: string[]) => {
+  const closings = new Int32Array(tokens.length);
+  const open: number[] = [];
+  for (let index = 0; index < tokens.length; index++) {
+    if (tokens[index] === "(") open.push(index);
+    else if (tokens[index] === ")") closings[open.pop() ?? index] = index;
+  }
+  return closings;
+};
+
+const getTokens = (source: string, pattern: RegExp) => {
   const tokens: string[] = [];
-  TOKEN.lastIndex = 0;
-  while (TOKEN.lastIndex < source.length) {
-    const position = TOKEN.lastIndex;
-    const match = TOKEN.exec(source);
+  pattern.lastIndex = 0;
+  while (pattern.lastIndex < source.length) {
+    const position = pattern.lastIndex;
+    const match = pattern.exec(source);
     if (match === null) throw new UnsupportedRule(source.slice(position, position + 20));
     const token = match[1] ?? match[2] ?? match[3];
     if (token !== undefined) tokens.push(token);
@@ -159,14 +170,16 @@ const getCall = (callee: RuleExpression, inputs: RuleExpression[]): RuleExpressi
   };
 };
 
-class RuleParser {
+export class RuleParser {
   readonly tokens: string[];
+  readonly closings: Int32Array;
   position: number;
   depth: number;
   lazies: Map<string, RuleLazy>;
 
-  constructor(source: string) {
-    this.tokens = getTokens(source);
+  constructor(source: string, pattern = TOKEN) {
+    this.tokens = getTokens(source, pattern);
+    this.closings = getClosings(this.tokens);
     this.position = 0;
     this.depth = 0;
     this.lazies = new Map();
@@ -195,12 +208,7 @@ class RuleParser {
   }
 
   isFunctionNext() {
-    let depth = 0;
-    for (let index = this.position; index < this.tokens.length; index++) {
-      if (this.tokens[index] === "(") depth++;
-      else if (this.tokens[index] === ")" && --depth === 0) return this.tokens[index + 1] === "=>";
-    }
-    return false;
+    return this.tokens[this.closings[this.position] + 1] === "=>";
   }
 
   getStatements(end: string | undefined) {
@@ -363,7 +371,7 @@ class RuleParser {
         expression = { kind: "index", object: expression, index: this.getSequence() };
         this.expect("]");
       } else if (this.skip("(")) {
-        expression = getCall(expression, this.getInputs());
+        expression = this.createCall(expression, this.getInputs());
       } else if (this.isNext("++") || this.isNext("--")) {
         const operator = this.tokens[this.position++][0];
         return {
@@ -376,6 +384,10 @@ class RuleParser {
         return expression;
       }
     }
+  }
+
+  createCall(callee: RuleExpression, inputs: RuleExpression[]) {
+    return getCall(callee, inputs);
   }
 
   getInputs() {

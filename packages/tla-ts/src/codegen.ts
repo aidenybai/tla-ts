@@ -1088,7 +1088,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       const fields = getSortedFields(expression.fields);
       if (hasDuplicateFields(fields)) return generateDelegate(generator, expression, frame);
       const sortedNames = fields.map((field) => field.name);
-      const shape = getRecordShape(sortedNames);
+      const shape = addReference(generator, getRecordShape(sortedNames));
       const names = addReference(generator, sortedNames);
       const values = `[${expression.fields.map((field) => generate(field.value)).join(", ")}]`;
       const writtenNames = expression.fields.map((field) => field.name);

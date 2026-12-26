@@ -1099,7 +1099,7 @@ const compileExpression = (
         return `H.createRecord([${expression.fields.map((field, index) => `[${JSON.stringify(field.name)}, ${values[index]}]`).join(", ")}])`;
       }
       const names = fields.map((field) => field.name);
-      const shape = getRecordShape(names);
+      const shape = addReference(unit, getRecordShape(names));
       const writtenNames = expression.fields.map((field) => field.name);
       if (writtenNames.some((name, index) => name !== names[index])) {
         const writtenIndexes = fields.map((field) => expression.fields.indexOf(field));
@@ -1338,7 +1338,7 @@ const compileOperator = (registry: Registry, operator: NativeOperator) => {
       strict: operator.strict,
     });
     const source = `"use strict";
-return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
+return function ${closure.name.replace(/\d*$/, "").replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
     const factory = createGenerated<unknown[], NativeFunction>({
       parameters: "H, X, startup, R",
       source,
