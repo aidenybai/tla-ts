@@ -334553,4 +334553,94 @@ index ebb0749a6..ae26e3cb0 100644
  
 `,
   },
+  {
+    name: "ufo",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.6.4",
+    slug: "ufo-trailing-slash-query-fragment",
+    file: "src/utils.ts",
+    line: 15,
+    project: "ufo",
+    finder: "ayush-khatode",
+    title:
+      "hasTrailingSlash and withTrailingSlash matched slashes inside query strings and fragments",
+    summary:
+      '`hasTrailingSlash("/foo?k=/", true)` returned `true` and `withTrailingSlash("/foo?k=/", true)` returned `"/foo?k=/"` instead of `"/foo/?k=/"` because `TRAILING_SLASH_RE` matched slashes inside the query or fragment.',
+    example:
+      'The README and JSDoc state that when `respectQueryAndFragment` is `true`, `withTrailingSlash` only adds a trailing slash if it is not part of the query or fragment, and `test/trailing-slash.test.ts` already asserts `withoutTrailingSlash("foo?k=/", true) === "foo?k=/"`. Passing a URL whose query or fragment ends with `/` or contains `/?` or `/#` (such as `"/foo?k=/"`, `"/foo#h/"`, or `"/foo?a=/#h"`) causes `hasTrailingSlash` to return `true` and `withTrailingSlash` to skip adding a trailing slash to the pathname. Tracked upstream in unjs/ufo#379.',
+    cause:
+      "`TRAILING_SLASH_RE = /\\/$|\\/\\?|\\/#/` is unanchored and matches anywhere in the input string, including query and fragment values. The patch anchors it to the path portion before `?` or `#` (`/^[^?#]*\\/(?:$|[?#])/`).",
+    action: 'check("/foo", "?k=/")',
+    observation: "result",
+    actual: "/foo?k=/",
+    expected: "/foo/?k=/",
+    invariant: "trailingSlashRespectsQueryAndFragment",
+    property:
+      '`check` combines five paths (with and without trailing slashes) with six query/fragment suffixes (including working cases and ones with slashes in the query or fragment), then runs `hasTrailingSlash`, `withTrailingSlash`, and `withoutTrailingSlash` with `respectQueryAndFragment = true`. `trailingSlashRespectsQueryAndFragment` requires `hasTrailingSlash` to match `parseURL(url).pathname.endsWith("/")`, `withTrailingSlash` to end the pathname with `/` while preserving search and hash, and `withoutTrailingSlash` to strip any non-root trailing slash while preserving search and hash.',
+    trace: String.raw`State 1: <Initial predicate>
+/\ url = ""
+/\ detected = FALSE
+/\ result = ""
+/\ stripped = ""
+
+State 2: <check("/foo","?k=/")>
+/\ url = "/foo?k=/"
+/\ detected = TRUE
+/\ result = "/foo?k=/"
+/\ stripped = "/foo?k=/"`,
+    states: 31,
+    model: `import {
+  hasTrailingSlash,
+  parseURL,
+  withTrailingSlash,
+  withoutTrailingSlash,
+} from "./module.js";
+
+type Path = "/foo" | "/foo/" | "/" | "https://example.com" | "https://example.com/";
+type Suffix = "" | "?a=1" | "?k=/" | "#h" | "#h/" | "?a=/#h";
+
+let url = "";
+let detected = false;
+let result = "";
+let stripped = "";
+
+export function check(path: Path, suffix: Suffix): void {
+  url = path + suffix;
+  detected = hasTrailingSlash(url, true);
+  result = withTrailingSlash(url, true);
+  stripped = withoutTrailingSlash(url, true);
+}
+
+export function trailingSlashRespectsQueryAndFragment(): boolean {
+  if (url === "") return true;
+  const before = parseURL(url);
+  const afterWith = parseURL(result);
+  const afterWithout = parseURL(stripped);
+  const expectedHas = before.pathname.endsWith("/");
+  return (
+    detected === expectedHas &&
+    afterWith.pathname.endsWith("/") &&
+    afterWith.search === before.search &&
+    afterWith.hash === before.hash &&
+    (before.pathname === "/" || !afterWithout.pathname.endsWith("/")) &&
+    afterWithout.search === before.search &&
+    afterWithout.hash === before.hash
+  );
+}`,
+    patch: String.raw`diff --git a/src/utils.ts b/src/utils.ts
+index ea98aba..259cfc4 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -12,7 +12,7 @@ const PROTOCOL_STRICT_REGEX = /^[\s\w\0+.-]{2,}:([/\\]{1,2})/;
+ const PROTOCOL_REGEX = /^[\s\w\0+.-]{2,}:([/\\]{2})?/;
+ const PROTOCOL_RELATIVE_REGEX = /^([/\\]\s*){2,}[^/\\]/;
+ const PROTOCOL_SCRIPT_RE = /^[\s\0]*(blob|data|javascript|vbscript):$/i;
+-const TRAILING_SLASH_RE = /\/$|\/\?|\/#/;
++const TRAILING_SLASH_RE = /^[^?#]*\/(?:$|[?#])/;
+ const JOIN_LEADING_SLASH_RE = /^\.?\//;
+ 
+ /**
+`,
+  },
 ];

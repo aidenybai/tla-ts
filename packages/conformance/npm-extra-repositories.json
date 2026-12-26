@@ -4928,5 +4928,10 @@
     "name": "superjson-release",
     "repository": "https://github.com/flightcontrolhq/superjson.git",
     "commit": "7b64de69e68e0e8049a3fdd1bb810bb05921262e"
+  },
+  {
+    "name": "ufo",
+    "repository": "https://github.com/unjs/ufo.git",
+    "commit": "f06c800d0c59f2a4a1b9ba65eb6cb61a84419be6"
   }
 ]
