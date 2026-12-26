@@ -354,16 +354,18 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   let actionSuccessors: Value[][] = [];
   let incompleteSuccessor: State | undefined;
   let actionSuccessorCount = 0;
-  const addActionSuccessor = (successor: Value[]) => {
+  const countActionSuccessor = () => {
+    if (actionSuccessorCount === getSetBound()) throw new TlaTooManyStatesError();
     actionSuccessorCount++;
-    if (incompleteSuccessor) return false;
-    if (actionSuccessors.length === getSetBound()) throw new TlaTooManyStatesError();
-    actionSuccessors.push(successor);
+  };
+  const addActionSuccessor = (successor: Value[]) => {
+    countActionSuccessor();
+    if (!incompleteSuccessor) actionSuccessors.push(successor);
     return false;
   };
   const visitActionSuccessor = (successor: Successor) => addActionSuccessor(successor.state);
   const addIncompleteSuccessor = (partial: State) => {
-    actionSuccessorCount++;
+    countActionSuccessor();
     incompleteSuccessor ??= [...partial];
     return true;
   };
@@ -663,11 +665,11 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       search.fingerprintView(entry.state);
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         if (isLiteralAction(action)) return true;
-        const successors = getReplayedSuccessors(action, entry.state, tracing, () => {
+        const replayed = getReplayedSuccessors(action, entry.state, tracing, () => {
           throw new TlaTooManyStatesError();
         });
-        generatedCount += successors.length;
-        return successors.every((successor) => {
+        generatedCount += replayed.count;
+        const isEachPassed = replayed.successors.every((successor) => {
           checkedSuccessor = successor;
           return search.checkReplayedSuccessor(
             entry.state,
@@ -695,6 +697,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             },
           );
         });
+        return isEachPassed && !replayed.isIncomplete;
       });
       // TLC's printTrace throws a ClassCastException on the main thread, which its invariant and action-property catches swallow without -continue, so a violation ends the replay with no nested expressions.
       if (isPassed || (isViolated && !isContinued)) return;

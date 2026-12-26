@@ -139,6 +139,42 @@ it.each([
   },
 );
 
+it("replays an incomplete successor as one of the states that -maxSetSize bounds, as TLC's StateVec does", () => {
+  const outputs: DepthFirstOutput[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 0..5 /\\ (IF x' = 1 THEN TRUE ELSE y' = 0)\n====",
+    config: "INIT Init\nNEXT Next",
+    maxDepth: 3,
+    maxSetSize: 3,
+    coverage: 1,
+    onOutput: (output) => outputs.push(output),
+  });
+  expect(exitCode).toBe(255);
+  expect(
+    outputs.flatMap((output) => (output.kind === "message" ? [output.message] : [])).at(-1),
+  ).toBe("1 states generated, 1 distinct states found.");
+  const relations = outputs.flatMap((output) =>
+    output.kind === "coverage" ? output.coverage.relations : [],
+  );
+  expect(relations[1]).toMatchObject({ distinct: 0, generated: 0 });
+  expect(relations[1].expressions.map((expression) => expression.count)).toEqual([6, 2, 8, 2, 4]);
+});
+
+it("ends the replay of an invariant that fails at an incomplete successor, as TLC's DFIDModelChecker#doNext does", () => {
+  const outputs = searchDepthFirst(
+    "Init == x = 0 /\\ y = 0\nNext == x' \\in 0..5 /\\ (IF x' = 2 THEN TRUE ELSE y' = 0)\nInv == x # 1 \\/ 1 \\div 0 = 1",
+    1,
+    "INVARIANT Inv",
+  );
+  expect(
+    outputs.flatMap((output) => (output.kind === "nested-expressions" ? [output.callStack] : [])),
+  ).toEqual([[]]);
+  expect(
+    outputs.flatMap((output) => (output.kind === "message" ? [output.message] : [])).at(-1),
+  ).toBe("13 states generated, 2 distinct states found.");
+});
+
 it.each([
   ["each state of a deadlocked behavior", "", "<<0, 1>> <<1, 2>> <<2, 3>>"],
   [

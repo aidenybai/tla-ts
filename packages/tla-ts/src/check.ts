@@ -1168,14 +1168,14 @@ const searchStates = (
               runtime.queueSize += runtime.distinctStates - distinctStates;
             }
           };
-          checkSuccessors(
-            getReplayedSuccessors(action, state, tracing, (successors) => {
-              const frames = callStack.splice(0);
-              checkSuccessors(successors);
-              callStack.push(...frames);
-              successors.length = 0;
-            }),
-          );
+          const replayed = getReplayedSuccessors(action, state, tracing, (successors) => {
+            const frames = callStack.splice(0);
+            checkSuccessors(successors);
+            callStack.push(...frames);
+            successors.length = 0;
+          });
+          checkSuccessors(replayed.successors);
+          if (replayed.isIncomplete) throw STOP_REPLAY;
         }
       }),
     );
