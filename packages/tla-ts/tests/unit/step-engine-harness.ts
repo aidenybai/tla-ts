@@ -35,6 +35,8 @@ export interface CheckSettings
   config?: string;
   /** False where a call may throw an error that isn't a fault, as without -strictThrows. */
   isStrict?: boolean;
+  /** True to check each written type while the model runs, as with -checkTypes. */
+  isTypeChecked?: boolean;
   /** True to run the model on the fast path where it can, as the command line does. */
   isLowerable?: boolean;
 }
@@ -92,7 +94,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
     try {
       const compiled = spec.isTest262Host
         ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
-        : loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false });
+        : loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false });
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);

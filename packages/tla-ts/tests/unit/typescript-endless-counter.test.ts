@@ -595,6 +595,75 @@ describe.each(["on", "off"] as const)(
   },
 );
 
+const TYPED = getReader("getTyped() === undefined");
+const FEW = "8 | 9 | 10 | 11";
+const checkTyped = (harness: typeof early, source: string, mode: Mode) =>
+  harness.checkModel(source, mode, undefined, undefined, {
+    isTypeChecked: true,
+    maxStoredValues: MOST_VALUES,
+  });
+
+describe.each(["on", "off"] as const)(
+  "checks written types as a search without a proof does, with native steps %s",
+  (mode) => {
+    it.each([
+      ["a returned number", `const getTyped = (): ${FEW} => store.count as any;\n`],
+      ["a returned object", `const getTyped = (): { count: ${FEW} } => store as any;\n`],
+      ["a returned array", `const getTyped = (): (${FEW})[] => [store.count as any];\n`],
+      [
+        "an argument",
+        `const take = (id: ${FEW}) => id;\nconst getTyped = () => take(store.count as any);\n`,
+      ],
+      ["a cast", `const getTyped = () => store.count as ${FEW};\n`],
+    ])("finds the first number outside the type of %s", async (_title, members) => {
+      const expected = await checkTyped(late, `${TYPED}${members}`, mode);
+      expect(expected.message).toContain("12");
+      expect(expected.trace).toHaveLength(5);
+      const result = await checkTyped(early, `${TYPED}${members}`, mode);
+      expect(getCounts(result)).toEqual(getCounts(expected));
+      expect(result.trace).toEqual(expected.trace);
+      expect(result.message).toBe(expected.message);
+    });
+
+    it("finds a wrong type that isn't the counter's", async () => {
+      const source = `${STORE}${ADD}const getName = (value: any): string => value;
+let mode = 0;
+export const turn = () => {
+  mode = Math.min(mode + 1, 4);
+  if (mode === 3) getName(undefined);
+};
+`;
+      const expected = await checkTyped(late, source, mode);
+      expect(expected.message).toContain("outside its return type string");
+      const result = await checkTyped(early, source, mode);
+      expect(result).toMatchObject({
+        status: expected.status,
+        message: expected.message,
+        trace: expected.trace,
+        counter: undefined,
+      });
+    });
+
+    it.each([
+      ["a number", "const getTyped = (): number => store.count;\n"],
+      ["an object with a number", "const getTyped = (): { count: number } => store;\n"],
+      [
+        "a branded number",
+        'type Id = number & { readonly brand: "Id" };\nconst getTyped = (): Id => store.count as Id;\n',
+      ],
+      [
+        "a type guard's answer",
+        'const isId = (id: unknown): id is number => typeof id === "number";\nconst getTyped = () => isId(store.count);\n',
+      ],
+    ])("proves that nothing reads the counter past %s", async (_title, members) => {
+      expect(await checkTyped(early, `${TYPED}${members}`, mode)).toMatchObject({
+        status: "success",
+        counter: { name: "store.count", isCountingUp: true },
+      });
+    });
+  },
+);
+
 const VALUES = [
   "store.count > 9",
   "store.count === 10",
