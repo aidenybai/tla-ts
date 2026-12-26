@@ -27,10 +27,11 @@ jobs:
           curl -fsSL https://github.com/oven-sh/bun/releases/download/canary/SHASUMS256.txt | grep ' bun-linux-x64.zip$' | sha256sum --check
           unzip -q bun-linux-x64.zip
           echo "TLA_TS_BUN=$RUNNER_TEMP/bun-linux-x64/bun" >> "$GITHUB_ENV"
-      - name: Prototype
+      - name: Probe
         run: |
-          "$TLA_TS_BUN" build --compile --aot --minify ./bench/closures/bench.ts --outfile="$RUNNER_TEMP/bench" 2>&1 | grep -iE '^error|build id' || true
-          for run in 1 2; do
-            "$RUNNER_TEMP/bench" | sed 's/^/RESULT aot /'
-            "$TLA_TS_BUN" bench/closures/bench.ts | sed 's/^/RESULT jit /'
+          lscpu | grep -E 'Model name|L[123]' | sed 's/^/RESULT /'
+          "$TLA_TS_BUN" build --compile --aot --minify ./bench/probe/bench.ts --outfile="$RUNNER_TEMP/probe" 2>&1 | grep -iE '^error' || true
+          for states in 128889 1700000; do
+            "$RUNNER_TEMP/probe" $states | sed 's/^/RESULT aot /'
+            node bench/probe/bench.ts $states | sed 's/^/RESULT node /'
           done
