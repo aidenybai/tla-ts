@@ -4928,5 +4928,10 @@
     "name": "superjson-release",
     "repository": "https://github.com/flightcontrolhq/superjson.git",
     "commit": "7b64de69e68e0e8049a3fdd1bb810bb05921262e"
+  },
+  {
+    "name": "mui-tel-input",
+    "repository": "https://github.com/viclafouch/mui-tel-input.git",
+    "commit": "0edefee6d50f0eb4122584764973fdde13becfd3"
   }
 ]
