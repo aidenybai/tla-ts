@@ -184,7 +184,16 @@ const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value =
   const isHeld = isReturnHeld(engine, result, args[3]);
   if (!isHeld) addCount(counts.entries, "ReturnedOf");
   return createRecord([
-    ["changed", !isKept],
+    [
+      "changed",
+      !isKept &&
+        callTla(
+          engine.program,
+          engine.program.context.environment.substitutions.get("IsChanged@ProgramCode") ??
+            "IsChanged@ProgramCode",
+          [args[0], toResultTla(heap.materialize(), result)],
+        ),
+    ],
     [
       "returned",
       isHeld
@@ -470,13 +479,13 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
           return runModule.run(STATE, args[1]);
         })
       : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
-          const id = name === "Program" ? 0 : getHookId(name, args);
-          const fragment =
-            name === "Program"
-              ? getFragment(natives, "Program@ProgramCode")
-              : name === "ProgramCallCode"
-                ? getCode(natives, id)
-                : getHookFragment(natives, `${name}@ProgramCode`, args, id);
+          const isWhole = name === "Program" || name === "EvalRun";
+          const id = isWhole ? 0 : getHookId(name, args);
+          const fragment = isWhole
+            ? getFragment(natives, `${name}@ProgramCode`)
+            : name === "ProgramCallCode"
+              ? getCode(natives, id)
+              : getHookFragment(natives, `${name}@ProgramCode`, args, id);
           if (fragment === null) {
             addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
             return NOT_COMPILED;
@@ -490,7 +499,12 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
                 fromTla(args[2]),
                 getList(args[3]).map(fromTla),
               )
-            : runFragment(fragment, args.slice(1).map(fromTla));
+            : runFragment(
+                fragment,
+                name === "EvalRun"
+                  ? [fromTla(args[1]), new Raw(args[2])]
+                  : args.slice(1).map(fromTla),
+              );
         });
 
 const isSameResult = (native: Value, tla: Value, environment: Environment) =>
@@ -593,6 +607,7 @@ const HOOKS: [string, number][] = [
   ["ProgramCallCode", 5],
   ["ProgramRunBody", 3],
   ["ProgramModuleDeclarations", 3],
+  ["EvalRun", 3],
   ["AssumedOf", 4],
   ["ActionCall", 3],
 ];

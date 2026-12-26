@@ -1,6 +1,7 @@
 import { CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
+import type { CheckResult } from "../../check";
 import type { LearnedLibrary } from "../system";
-import { isReferenceNode } from "./realm";
+import { isReferenceNode, REFERENCE_NODE } from "./realm";
 import { createRecord } from "../../values";
 
 export const TLA_ESCAPES = new Map([
@@ -29,12 +30,17 @@ export const UNNAMED_STOP = "tla-ts can't call a function that its script names 
 export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
 
 interface LibraryStop {
-  library: LearnedLibrary;
+  library: LearnedLibrary | undefined;
   firstMinor: number;
   pattern: RegExp;
 }
 
 const LIBRARY_STOPS: readonly LibraryStop[] = [
+  {
+    library: undefined,
+    firstMinor: 1,
+    pattern: /^tla-ts can't run Node's (?:buffer|Buffer search), which it doesn't model yet$/,
+  },
   {
     library: "util",
     firstMinor: 0,
@@ -55,11 +61,52 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
   },
 ];
 
+const UNPORTED_UTIL =
+  /^tla-ts can't run Node's util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)/;
+
+const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.pattern.test(text));
+
 export const getStoppedLibrary = (message: string) => {
   const text = isReferenceNode() ? getAssertText(message) : undefined;
-  if (text === undefined) return undefined;
-  const minor = Number(process.versions.node.split(".")[1]);
-  return LIBRARY_STOPS.find((stop) => minor >= stop.firstMinor && stop.pattern.test(text))?.library;
+  const stop = text === undefined ? undefined : getLibraryStop(text);
+  return stop !== undefined && Number(process.versions.node.split(".")[1]) >= stop.firstMinor
+    ? stop.library
+    : undefined;
+};
+
+const getNeededRelease = (text: string) => {
+  const stop = UNPORTED_UTIL.test(text) ? undefined : getLibraryStop(text);
+  const version = globalThis.process?.versions?.node;
+  if (stop === undefined || version === undefined) return undefined;
+  const [major, minor] = version.split(".").map(Number);
+  const isOlder = major < Number(REFERENCE_NODE) || (isReferenceNode() && minor < stop.firstMinor);
+  if (!isOlder) return undefined;
+  return stop.firstMinor === 0 ? REFERENCE_NODE : `${REFERENCE_NODE}.${stop.firstMinor}`;
+};
+
+export const nameNeededRelease = (
+  result: CheckResult,
+  stopMessage: string,
+): CheckResult | undefined => {
+  const text = getAssertText(stopMessage);
+  const release = text === undefined ? undefined : getNeededRelease(text);
+  if (text === undefined || release === undefined) return undefined;
+  const addRelease = (message: string) =>
+    message.replace(text, `${text} (use Node ${release} or later)`);
+  const failure = result.failure;
+  const violation = result.violation;
+  return {
+    ...result,
+    failure: failure && {
+      ...failure,
+      message: addRelease(failure.message),
+      toolMessage: addRelease(failure.toolMessage),
+    },
+    violation:
+      violation?.message === undefined
+        ? violation
+        : { ...violation, message: addRelease(violation.message) },
+  };
 };
 
 export const getLibraryKey = async (library: LearnedLibrary) =>

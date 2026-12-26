@@ -6993,16 +6993,19 @@ export const specialize = (
         !functionNames.includes(name) &&
         !varScoped.functions.some((declaration) => declaration.name?.text === name),
     );
-    const isGlobal = () =>
-      apply("=", [dot(apply("E", ["s", "ctx.var"]), "kind"), string("global")]);
-    const steps: Step[] = [];
+    const steps: Step[] = [
+      letStep([
+        "isGlobal",
+        apply("=", [dot(apply("E", ["s", "ctx.var"]), "kind"), string("global")]),
+      ]),
+    ];
     let state = "s";
     if (!isStrict) {
       steps.push(
         (rest) =>
           ifThen(
             apply("/\\", [
-              isGlobal(),
+              "isGlobal",
               exists(
                 [boundIn("n", setOf(varNames.map(codeUnits)))],
                 apply("HasLexicalDeclaration", ["s", "ctx.var", "n"]),
@@ -7035,7 +7038,7 @@ export const specialize = (
         checked(
           "fnCheck",
           ifThen(
-            isGlobal(),
+            "isGlobal",
             apply("CheckGlobalNames", [
               checkedState,
               "ctx.var",
@@ -7050,7 +7053,7 @@ export const specialize = (
         checked(
           "varCheck",
           ifThen(
-            isGlobal(),
+            "isGlobal",
             apply("CheckGlobalNames", [
               "fnCheck.s",
               "ctx.var",
@@ -7110,7 +7113,7 @@ export const specialize = (
         checked(
           `h${index + 1}`,
           ifThen(
-            isGlobal(),
+            "isGlobal",
             apply("CreateGlobalFunctionBinding", [
               `g${index + 1}.s`,
               "ctx.var",
@@ -7138,7 +7141,7 @@ export const specialize = (
         apply("CreateEvalVars", [
           varState,
           "ctx.var",
-          isGlobal(),
+          "isGlobal",
           tuple(declaredVarNames.map(codeUnits)),
         ]),
         rest,

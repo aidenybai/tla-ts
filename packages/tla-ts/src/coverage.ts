@@ -1969,8 +1969,9 @@ const chargeFiniteCheck = (coverage: Coverage, set: Value): boolean => {
         chargeIsFinite(coverage, element),
       );
       if (isEveryFinite !== undefined) return isEveryFinite;
-      const elements = getStreamedElements(set.base);
-      const enumerator = createEnumerator(coverage, set.base, elements.length, false);
+      const base = shareSubsetBase(set.base, coverage);
+      const elements = getStreamedElements(base);
+      const enumerator = createEnumerator(coverage, base, elements.length, false);
       for (let index = 0; index < elements.length; index++) {
         enumerator.next();
         if (!chargeIsFinite(coverage, elements[index])) return false;

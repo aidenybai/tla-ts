@@ -687,6 +687,77 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       expect(result.stdout).toContain("Cannot read properties of undefined (reading 'toFixed')");
       expect(result.status).toBe(10);
     });
+
+    describe("in a run of several files", () => {
+      const REPEAT = `export const repeat = (value: 0 | 1): number[] => {
+  const out: number[] = [];
+  while (value === 1) out.push(value);
+  return out;
+};
+`;
+      const FILES = {
+        "skip.ts": `${REPEAT}export const double = (value: 0 | 1): number => value * 2;\n`,
+        "wrong.ts": `${REPEAT}export const head = (isEmpty: boolean) => (isEmpty ? [] : [1])[0].toFixed();\n`,
+        "half.ts": "export const half = (value: 0 | 2): number => value / 2;\n",
+      };
+      const runFiles = (args: string[]) => {
+        const directory = copyFixtures("passing");
+        for (const [file, text] of Object.entries(FILES)) {
+          writeFileSync(join(directory, file), text);
+        }
+        const result = runCli(directory, args);
+        return {
+          exit: getExit(result),
+          lines: result.stdout.match(
+            /^(?:Checking .*|TLC2 Version|Starting|tla-ts .*|Error: Evaluating assumption|Model checking completed)/gm,
+          ),
+        };
+      };
+      const getNote = (file: string) =>
+        `tla-ts calls no repeat: the loop on line 3 of ${file} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
+      const SKIP = [
+        "Checking skip.ts",
+        getNote("skip.ts"),
+        "TLC2 Version",
+        "Starting",
+        "Model checking completed",
+        "tla-ts checks 1 of the 2 functions that skip.ts exports: the lines above say why it calls none of the others",
+      ];
+      const WRONG = [
+        "Checking wrong.ts",
+        getNote("wrong.ts"),
+        "TLC2 Version",
+        "Starting",
+        "Error: Evaluating assumption",
+      ];
+      const HALF = ["Checking half.ts", "TLC2 Version", "Starting", "Model checking completed"];
+
+      describe.each([[[]], [["-workers", "1"]], [["-shared"]], [["-shared", "-workers", "1"]]])(
+        "with %j",
+        (flags: string[]) => {
+          it("skips the export and checks the file after it", () => {
+            expect(runFiles([...flags, "skip.ts", "half.ts"])).toEqual({
+              exit: [0, ""],
+              lines: [...SKIP, ...HALF],
+            });
+          });
+
+          it("skips the export and rejects the other in the last file", () => {
+            expect(runFiles([...flags, "half.ts", "wrong.ts"])).toEqual({
+              exit: [10, ""],
+              lines: [...HALF, ...WRONG],
+            });
+          });
+        },
+      );
+
+      it("skips the export of each file", () => {
+        expect(runFiles(["wrong.ts", "skip.ts"])).toEqual({
+          exit: [10, ""],
+          lines: [...WRONG, ...SKIP],
+        });
+      });
+    });
   });
 
   it("checks a hash mix as a function that leaves the program's state as it was", () => {

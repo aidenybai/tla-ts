@@ -28,6 +28,11 @@ const DEFINITIONS = [
 
 const PATCHES: DefinitionPatch[] = [
   {
+    name: "RandomEqual",
+    from: "x = y /\\ ~StackIn(<<x>>) -> TRUE",
+    to: "x = y /\\ ~StackIn(<<x>>) /\\ ~IsCount(x) -> TRUE",
+  },
+  {
     name: "ApplyStringOrNumericBinaryOperator",
     from: "ApplyStringOrNumericBinaryOperator(s, lval, op, rval) ==\n",
     to: "ApplyStringOrNumericBinaryOperator(s, lval, op, rval) ==\n  IF IsUnread(lval) \\/ IsUnread(rval) THEN Ok(s, UnreadText) ELSE\n  IF CountIn(<<lval, rval>>) THEN CountBinary(s, lval, op, rval) ELSE\n",
