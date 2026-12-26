@@ -50,7 +50,7 @@ export const changeList = (item: 0 | 1) => {
   list = list.map((value) => wrap(value + 1)).filter((value) => value !== 0);
   list.unshift(3);
   list.reverse();
-  list = [...list, ...[1, 2]].slice(-3).concat([0]);
+  list = [...list, ...set, 1].slice(-3).concat([0]);
   list.sort((left, right) => left - right);
   if (list.some((value) => value > 2) && !list.every((value) => value > 0)) list.pop();
   list.splice(0, 1, list.shift() ?? 0);

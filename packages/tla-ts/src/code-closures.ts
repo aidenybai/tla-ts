@@ -1,3 +1,4 @@
+import { TlaError } from "./errors";
 import type { GeneratedUnit } from "./generated-code";
 import {
   RuleParser,
@@ -112,7 +113,6 @@ class Variable {
   uses = 0;
   writes = 0;
   isCaptured = false;
-  /** Whether `??=` reads it before anything writes it. */
   isLazy = false;
   isDeclared = false;
 
@@ -121,13 +121,11 @@ class Variable {
     this.owner = owner;
   }
 
-  /** Whether a function that captures it has to see later writes. */
   isCell() {
     return this.isCaptured && this.writes > 0;
   }
 }
 
-/** One function of the generated code. A call of a function without parameters where it is written runs in the frame around it. */
 class Scope {
   readonly parent: Scope | undefined;
   readonly slots = new Map<Variable, number>();
@@ -196,11 +194,12 @@ const isMemberOf = (code: Code, variable: Variable, property: string) =>
 
 const RECORD_USES = 4;
 
-/** Reads `(record = value, record.shape > 0 && (slot = slots[record.shape]) >= 0 ? record.range[slot] : select(record))`. */
 const getFieldRead = (left: Code, right: Code): Code | undefined => {
   if (left.kind !== "assign" || left.operator !== "" || right.kind !== "conditional") return;
   const record = left.variable;
-  const { test, pass, fail } = right;
+  const test = right.test;
+  const pass = right.pass;
+  const fail = right.fail;
   if (!isOperator(test, "&&") || !isOperator(test.left, ">") || !isOperator(test.right, ">=")) {
     return;
   }
@@ -395,7 +394,6 @@ class Resolver {
         const body = this.resolveOne(statement.body, inner, scope);
         const step =
           statement.step === undefined ? undefined : this.resolve(statement.step, inner, scope);
-        // JavaScript gives each turn its own copy of these.
         for (const variable of names.values()) {
           if (variable.isCell()) throw new UnsupportedRule("a captured loop variable");
         }
@@ -438,7 +436,7 @@ const NEXT = new Signal();
 const BREAK = new Signal();
 const CONTINUE = new Signal();
 
-// The slot of a captured variable holds nothing else, and `instanceof` calls a helper.
+// Bun compiles `instanceof` to a call, and the slot of a captured variable holds nothing else.
 const isCell = (value: unknown): value is Cell => value !== undefined;
 
 const isCallable = (value: unknown): value is Callable => typeof value === "function";
@@ -455,7 +453,7 @@ const isShaped = (value: unknown): value is FunctionValue =>
 
 const getCallable = (value: unknown): Callable => {
   if (isCallable(value)) return value;
-  throw new TypeError(`${String(value)} is not a function`);
+  throw new TlaError(`${String(value)} is not a function`);
 };
 
 const isTrue = (value: unknown) => value === true || (value !== false && Boolean(value));
@@ -464,7 +462,7 @@ const getMember = (object: unknown, property: string): unknown => {
   if (isObject(object)) return object[property];
   if (typeof object === "string" && property === "length") return object.length;
   if (object === undefined || object === null) {
-    throw new TypeError(`Cannot read properties of ${object} (reading '${property}')`);
+    throw new TlaError(`Cannot read properties of ${object} (reading '${property}')`);
   }
   return undefined;
 };
@@ -521,7 +519,6 @@ const NUMERIC = new Map<string, (left: unknown, right: unknown) => unknown>([
   ["-", (left, right) => Number(left) - Number(right)],
 ]);
 
-/** Turns resolved code into closures, with the values that it refers to. */
 class Linker {
   readonly inputs: Map<string, unknown>;
   readonly constants: string;
@@ -533,7 +530,6 @@ class Linker {
     this.functions = [];
   }
 
-  /** The value of code that is the same each time, in an array. */
   getConstant(code: Code): readonly [unknown] | undefined {
     if (code.kind === "constant") return [code.value];
     if (code.kind === "input") {
@@ -567,8 +563,8 @@ class Linker {
     if (constant !== undefined) return getConstantRun(constant[0]);
     switch (code.kind) {
       case "named": {
-        const { functions } = this;
-        const { index } = code;
+        const functions = this.functions;
+        const index = code.index;
         return () => functions[index];
       }
       case "variable":
@@ -587,7 +583,7 @@ class Linker {
         return this.getAssignRun(code);
       case "member": {
         const object = this.getRun(code.object);
-        const { property } = code;
+        const property = code.property;
         const holder = this.getConstant(code.object)?.[0];
         if (property === "context" && isContextHolder(holder)) return () => holder.context;
         return (frame) => getMember(object(frame), property);
@@ -631,10 +627,9 @@ class Linker {
     );
   }
 
-  /** Reads a call that only checks that a value is a boolean. */
   getCheckedTest(code: Code & { kind: "call" }): ((frame: Frame) => boolean) | undefined {
     if (!isCheck(code.callee)) return undefined;
-    const [input] = code.inputs;
+    const input = code.inputs[0];
     if (this.isBoolean(input)) return this.getTest(input);
     const check = getCallable(this.getConstant(code.callee)?.[0]);
     const value = this.getRun(input);
@@ -654,9 +649,9 @@ class Linker {
     return isEvaluateBinary(holder) ? holder.evaluateBinary : undefined;
   }
 
-  /** Reads a call of the operator = with a string on the right. */
   getEqualityTest(code: Code & { kind: "call" }): ((frame: Frame) => boolean) | undefined {
-    const { callee, inputs } = code;
+    const callee = code.callee;
+    const inputs = code.inputs;
     const compare = this.getOperation(callee);
     if (inputs.length !== 2 || compare !== isEqualLikeTlc || !isCallable(compare)) return undefined;
     const right = this.getConstant(inputs[1])?.[0];
@@ -668,7 +663,6 @@ class Linker {
     };
   }
 
-  /** Runs code for whether its value is true. */
   getTest(code: Code): (frame: Frame) => boolean {
     if (code.kind === "unary" && code.operator === "!") {
       const operand = this.getTest(code.operand);
@@ -766,7 +760,9 @@ class Linker {
 
   getArrayRun(items: Code[]): Run {
     const runs = items.map((item) => this.getRun(item));
-    const [first, second, third] = runs;
+    const first = runs[0];
+    const second = runs[1];
+    const third = runs[2];
     switch (runs.length) {
       case 0:
         return () => [];
@@ -812,15 +808,16 @@ class Linker {
   }
 
   getCallRun(code: Code & { kind: "call" }): Run {
-    const { callee, inputs } = code;
+    const callee = code.callee;
+    const inputs = code.inputs;
     const checked = this.getCheckedTest(code) ?? this.getEqualityTest(code);
     if (checked !== undefined) return checked;
     if (callee.kind === "member" && this.getConstant(callee) === undefined) {
       return this.getMethodRun(callee, inputs);
     }
     if (callee.kind === "named") {
-      const { functions } = this;
-      const { index } = callee;
+      const functions = this.functions;
+      const index = callee.index;
       return this.getDirectRun((...values) => functions[index](...values), inputs);
     }
     const constant = this.getConstant(callee);
@@ -838,10 +835,16 @@ class Linker {
   }
 
   getDirectRun(called: Callable, inputs: Code[]): Run {
-    const [first, second, third, fourth, fifth] = inputs.map((input) => this.getRun(input));
+    const runs = inputs.map((input) => this.getRun(input));
+    const first = runs[0];
+    const second = runs[1];
+    const third = runs[2];
+    const fourth = runs[3];
+    const fifth = runs[4];
     const isConstant = inputs.map((input) => this.getConstant(input) !== undefined);
     const values = inputs.map((input) => this.getConstant(input)?.[0]);
-    const [, secondValue, thirdValue] = values;
+    const secondValue = values[1];
+    const thirdValue = values[2];
     switch (inputs.length) {
       case 0:
         return () => called();
@@ -874,8 +877,11 @@ class Linker {
   getMethodRun(callee: Code & { kind: "member" }, inputs: Code[]): Run {
     const holder = this.getConstant(callee.object)?.[0];
     const runs = inputs.map((input) => this.getRun(input));
-    const [first, second, third, fourth] = runs;
-    const { property } = callee;
+    const first = runs[0];
+    const second = runs[1];
+    const third = runs[2];
+    const fourth = runs[3];
+    const property = callee.property;
     if (property === "evaluateBinary" && inputs.length === 2 && isEvaluateBinary(holder)) {
       const constant = this.getConstant(inputs[1]);
       if (constant === undefined) {
@@ -917,11 +923,11 @@ class Linker {
     };
   }
 
-  /** Makes a function whose calls each get a frame: what it captures, its parameters, and its variables. */
   getFunctionRun(code: Code & { kind: "function" }): Run {
-    const { scope, parameters } = code;
+    const scope = code.scope;
+    const parameters = code.parameters;
     const inner = scope.captures.map((variable) => scope.getSlot(variable));
-    const { parent } = scope;
+    const parent = scope.parent;
     const outer =
       parent === undefined ? [] : scope.captures.map((variable) => parent.getSlot(variable));
     const slots = parameters.map((parameter) => scope.getSlot(parameter));
@@ -930,7 +936,10 @@ class Linker {
     const count = inner.length;
     const isReadOnly = scope.size === count;
     const hasCells = cells.includes(true);
-    const [first, second, third, fourth] = slots;
+    const first = slots[0];
+    const second = slots[1];
+    const third = slots[2];
+    const fourth = slots[3];
     const finish = (frame: Frame) => {
       const result = body(frame);
       return result === NEXT ? undefined : result;
@@ -993,7 +1002,6 @@ class Linker {
     };
   }
 
-  /** Runs statements for what they return, or for one of the signals. */
   getBody(steps: Step[]): Run {
     let rest: Run | undefined;
     for (let index = steps.length - 1; index >= 0; index--) {
@@ -1164,7 +1172,6 @@ export const createClosures = (unit: GeneratedUnit): Callable => {
   };
 };
 
-/** Whether a declaration does nothing: the generated code writes a plain variable without a first value before it reads it. */
 const isDropped = (variable: Variable, value: Code | undefined) =>
   value === undefined
     ? !variable.isCell() && !variable.isLazy

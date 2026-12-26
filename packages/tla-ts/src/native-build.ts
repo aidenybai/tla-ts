@@ -45,8 +45,8 @@ export const readUnits = (path: string): Map<string, GeneratedUnit> => {
 
 const uncommentTypes = (code: string) => code.replace(/\/\*((?:\??:| as) [^*]+)\*\//g, "$1");
 
-const getUnitsModule = ({ units, isModelCompiled }: NativeBuildOptions) => {
-  const entries = [...units.values()].map(
+const getUnitsModule = (options: NativeBuildOptions) => {
+  const entries = [...options.units.values()].map(
     (unit) =>
       `  [${JSON.stringify(getUnitKey(unit))}, (${uncommentTypes(unit.parameters)}) => {\n${uncommentTypes(unit.source)}\n}],`,
   );
@@ -56,7 +56,7 @@ export type GeneratedFactory = InstanceType<FunctionConstructor>;
 export const compiledUnits: ReadonlyMap<string, GeneratedFactory> = new Map<string, GeneratedFactory>([
 ${entries.join("\n")}
 ]);
-export const isModelCompiled: boolean = ${isModelCompiled};
+export const isModelCompiled: boolean = ${options.isModelCompiled};
 `;
 };
 

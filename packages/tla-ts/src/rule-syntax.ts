@@ -82,7 +82,6 @@ const LITERALS = new Map<string, unknown>([
   ["undefined", undefined],
 ]);
 
-/** For each opening parenthesis, the position of the one that closes it. */
 const getClosings = (tokens: string[]) => {
   const closings = new Int32Array(tokens.length);
   const open: number[] = [];

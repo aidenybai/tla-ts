@@ -12,9 +12,9 @@ const createInputs = () => {
     ["kind", "open"],
   ]);
   const add = {
-    evaluate: ([left, right]: number[], context: unknown) => {
+    evaluate: (values: number[], context: unknown) => {
       seen.push(context);
-      return left + right;
+      return values[0] + values[1];
     },
     evaluateBinary: isEqualLikeTlc,
   };
@@ -52,10 +52,11 @@ const createInputs = () => {
   };
 };
 
-const run = (create: (...inputs: unknown[]) => unknown, args: unknown[]) => {
-  const { seen, inputs } = createInputs();
+const run = (create: InstanceType<FunctionConstructor>, args: unknown[]) => {
+  const created = createInputs();
+  const seen = created.seen;
   try {
-    const result = create(...inputs);
+    const result = create(...created.inputs);
     return { result: typeof result === "function" ? result(...args) : result, seen };
   } catch (error) {
     return { error: error instanceof Error ? error.message : error, seen };

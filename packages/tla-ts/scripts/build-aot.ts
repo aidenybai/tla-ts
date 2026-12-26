@@ -4,14 +4,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { hasClosures } from "../src/code-closures";
+import { TlaError } from "../src/errors";
 import { buildNative, readUnits } from "../src/native-build";
 import { getBuildId } from "./build-id";
 
 const FIXTURES = join(import.meta.dirname, "../tests/fixtures/typescript");
-/** Programs that between them call most of what the JavaScript library's TLA+ defines. */
 const PROGRAMS = ["library/plain.ts", "library/values.ts", "library/promises.ts"];
 
-/** Records the code that TypeScript models have in common, so that the executable holds it compiled. */
 const recordLibrary = () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-units-"));
   const path = join(directory, "units.jsonl");
@@ -24,10 +23,10 @@ const recordLibrary = () => {
         { cwd: dirname(file), env: { ...process.env, TLA_TS_RECORD_UNITS: path } },
       );
       if (check.status !== 0) {
-        throw new Error(`${program} exited with ${check.status}: ${check.stderr}`);
+        throw new TlaError(`${program} exited with ${check.status}: ${check.stderr}`);
       }
     }
-    return new Map([...readUnits(path)].filter(([, unit]) => hasClosures(unit)));
+    return new Map([...readUnits(path)].filter((entry) => hasClosures(entry[1])));
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

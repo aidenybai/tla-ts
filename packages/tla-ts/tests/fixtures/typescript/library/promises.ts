@@ -19,7 +19,7 @@ const release = () => {
 const work = async (name: string, isFailing: boolean) => {
   await acquire();
   try {
-    await null;
+    await Promise.resolve();
     if (isFailing) throw new Error(name);
     results.push(name);
     return name;
