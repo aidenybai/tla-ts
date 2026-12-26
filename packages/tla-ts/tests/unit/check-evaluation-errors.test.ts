@@ -2110,6 +2110,18 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["{1} \\in S", "Attempted to compare the set {1} with the value:\n1"],
+    ["{{1}} \\in SUBSET S", "Attempted to compare the set {1} with the value:\n1"],
+    ["{1} \\in UNION {S}", "Attempted to compare the set {1} with the value:\n1"],
+  ])("searches a converted filter S by halves for %s, as TLC does", async (expression, reason) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ LET S == {v \\in UNION {q \\in SUBSET (x..1) : q # {7}} : v # 9} IN Cardinality(S) = 2 /\\ ${expression}\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(`${UNEXPECTED_EXCEPTION}${reason}`);
+  });
+
+  it.each([
     ["{}", "TRUE", "Attempted to compare the set {} with the value:\nTRUE"],
     ["1", "TRUE", "Attempted to compare integer 1 with non-integer:\nTRUE"],
     ["TRUE", "1", "Attempted to compare boolean TRUE with non-boolean:\n1"],
@@ -9976,6 +9988,58 @@ describe("evaluation errors match TLC", () => {
       expect(result.failure?.message).toBe(getRuntimeException(reason));
       expect(formatCallStackLines(result)).toEqual(callStack);
       expect(result.failure?.fingerprint?.reason).toBe(reason);
+    },
+  );
+
+  it.each<[string, string[]]>([
+    [
+      "((UNION SUBSET UNION {1}) \\cap {1}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 58 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 58 in M",
+        "Line 5, column 20 to line 5, column 52 in M",
+        "Line 5, column 50 to line 5, column 52 in M",
+        "Line 5, column 21 to line 5, column 42 in M",
+        "Line 5, column 27 to line 5, column 42 in M",
+        "Line 5, column 34 to line 5, column 42 in M",
+      ],
+    ],
+    [
+      "({1} \\cap UNION SUBSET UNION {1}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 56 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 56 in M",
+        "Line 5, column 20 to line 5, column 50 in M",
+        "Line 5, column 20 to line 5, column 22 in M",
+        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 35 to line 5, column 50 in M",
+        "Line 5, column 42 to line 5, column 50 in M",
+      ],
+    ],
+    [
+      "({1, 2} \\ UNION SUBSET UNION {1}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 56 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 56 in M",
+        "Line 5, column 20 to line 5, column 50 in M",
+        "Line 5, column 20 to line 5, column 25 in M",
+        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 35 to line 5, column 50 in M",
+        "Line 5, column 42 to line 5, column 50 in M",
+      ],
+    ],
+  ])(
+    "frames a UNION under coverage when its base fails to convert: %s",
+    async (next, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect(formatCallStackLines(result)).toEqual(callStack);
     },
   );
 

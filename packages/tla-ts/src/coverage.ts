@@ -247,7 +247,10 @@ export const getCoverageEnvironment = (
     const isDrawnMember = isChargedMember(coverage, element, set);
     if (isDrawnMember !== undefined) return isDrawnMember;
     const isSubset = set.kind === "Subset";
+    const sets = setTrace.sets;
+    sets?.push(set);
     const drawn = shareSubsetBase(isSubset ? element : set.base, coverage);
+    sets?.pop();
     const visit = (item: Value, inner: Value) => {
       count++;
       return isMember(item, inner);
@@ -1522,7 +1525,11 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
       ? undefined
       : createProductSetEnumerator(coverage, set, undefined);
   }
-  return createListEnumerator(coverage, node, getCardinality(set));
+  return createListEnumerator(
+    coverage,
+    node,
+    set.enumerated?.elements.length ?? getCardinality(set),
+  );
 };
 
 const getKnownSize = (set: Value): number | undefined => {
@@ -1936,6 +1943,14 @@ const chargeIsEmpty = (coverage: ChargeTable, set: Value) => {
 
 // TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
 export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
+  const sets = setTrace.sets;
+  sets?.push(set);
+  const isFinite = chargeFiniteCheck(coverage, set);
+  sets?.pop();
+  return isFinite;
+};
+
+const chargeFiniteCheck = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
     case "Union": {
