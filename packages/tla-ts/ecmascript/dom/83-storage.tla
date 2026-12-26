@@ -11,6 +11,7 @@ StorageTop(s, id) == LET container == WebPageAt(s, id).container IN IF container
 StoragePartition(s) ==
   LET page == WebPage(s) IN
   CASE page.worker # Absent -> page.worker.partition
+    [] page.nonce # <<>> -> page.nonce
     [] page.container = Null \/ StorageIsNear(s, s.realmId) -> <<>>
     [] OTHER -> <<32>> \o StorageSite(WebOriginUrl(EnterRealm(s, StorageTop(s, s.realmId))))
 \* The site of an origin (HTML §7.1.1), as code units.

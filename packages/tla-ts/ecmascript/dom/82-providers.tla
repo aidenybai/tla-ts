@@ -43,7 +43,7 @@ IdpUrl(units) == LET parsed == WebParseUrl(units, Empty) IN IF parsed.ok THEN pa
 IdpManifest(base, units) == LET parsed == WebParseUrl(units, base) IN IF ~parsed.ok THEN Absent ELSE IF NetIsSame(base, parsed.url) /\ NetIsSafeOrigin(parsed.url) THEN parsed.url ELSE Absent
 IdpQuery(s, url, more) ==
   LET options == [mode |-> N("no-cors"), credentials |-> N("omit"), redirect |-> N("error"), referrer |-> <<>>, policy |-> N("no-referrer"), destination |-> N("webidentity"), integrity |-> <<>>, origin |-> NavOpaque(0),
-                  list |-> <<<<N("Accept"), N("application/json")>>>>, isAgents |-> TRUE, isUnserved |-> TRUE, csp |-> [WebPage(s).csp EXCEPT !.list = <<>>]]
+                  list |-> <<<<N("Accept"), N("application/json")>>>>, isAgents |-> TRUE, isUnserved |-> TRUE, csp |-> CspNone]
   IN more @@ options @@ ScriptQuery(s, url, options)
 IdpPost(s, url, pairs) ==
   IdpQuery(s, url, [method |-> N("POST"), body |-> WebUtf8Encode(WebWriteForm(pairs)), credentials |-> N("include"), mode |-> N("cors"), origin |-> WebOriginUrl(s),

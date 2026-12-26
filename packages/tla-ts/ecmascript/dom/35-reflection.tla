@@ -309,3 +309,5 @@ HTMLScriptElement_set_text(s, this, v) == TrustSetText(s, this, v, N("HTMLScript
 HTMLScriptElement_get_textContent(s, this) == Node_get_textContent(s, this)
 HTMLScriptElement_set_textContent(s, this, v) == TrustSetText(s, this, v, N("HTMLScriptElement textContent"), LAMBDA t, text : Node_set_textContent(t, this, text))
 HTMLScriptElement_get_text(s, this) == Ok(s, Str(WebChildText(s, this)))
+\* The host has no assistive technology that would tell of it (WAI-ARIA §10.3).
+ARIANotifyMixin_ariaNotify(s, this, a) == Ok(s, Undefined)

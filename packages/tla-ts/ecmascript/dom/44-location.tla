@@ -40,7 +40,6 @@ Document_set_location(s, this, v) == IF WebIsActive(s, this) THEN WebInPage(s, W
 Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebOriginUrl(s))))
 Window_get_isSecureContext(s, this) == Ok(s, Bool(WebIsSecure(s)))
 WebIsSecure(s) == WebPage(s).isSecure
-Window_get_crossOriginIsolated(s, this) == Ok(s, False)
 
 WebNavigate(s, url) == WebNavigateWith(s, url, FALSE)
 WebNavigateWith(s, url, isReplacing) ==
@@ -86,7 +85,7 @@ Location_set_hash(s, this, v) ==
   IN IF WebUrlPart(old.fragment) = url.fragment THEN Ok(s, Undefined) ELSE WebNavigate(s, url)
 
 \* Hyperlinks (HTML §4.6.3), whose URL is parsed at each use.
-WebIsLink(s, node) == WebIsHtml(s, node, {N("a"), N("area")}) \/ ShapeLocal(s, node) = N("a")
+WebIsLink(s, node) == WebIsHtml(s, node, {N("a"), N("area")}) \/ ShapeLocal(s, node) = N("a") \/ WebIs(s, node, "MathMLAnchorElement")
 \* The address that a link has, which an SVG one may have in another namespace.
 WebLinkHref(s, link) ==
   LET i == IF WebIs(s, link, "SVGElement") THEN SvgHref(s, link) ELSE 0 IN IF i = 0 THEN WebAttrOrAbsent(s, link, N("href")) ELSE O(s, link).slots.attrs[i].value
@@ -96,6 +95,7 @@ HTMLHyperlinkElementUtils_get_href(s, this) ==
   LET parsed == WebLinkUrl(s, this)
       href == WebAttrOrAbsent(s, this, N("href"))
   IN Ok(s, Str(IF parsed.ok THEN WebWriteUrl(parsed.url) ELSE IF href = Absent THEN <<>> ELSE href))
+MathMLAnchorElement_get_href(s, this) == HTMLHyperlinkElementUtils_get_href(s, this)
 WebLinkPart(s, this, Part(_)) ==
   LET parsed == WebLinkUrl(s, this) IN Ok(s, Str(IF parsed.ok THEN Part(parsed.url) ELSE <<>>))
 \* A setter that the URL's kind doesn't allow leaves the content attribute as it was.
@@ -142,3 +142,5 @@ WebBase64Decode(units) ==
                   IN SubSeq(<<n \div 65536, (n \div 256) % 256, n % 256>>, 1, IF i + 3 <= size THEN 3 ELSE size - i)
   IN IF size % 4 = 1 \/ \E i \in DOMAIN digits : digits[i] < 0 THEN Absent
      ELSE FoldLeftSeq([k \in 1..((size + 3) \div 4) |-> Group(4 * k - 3)])
+\* No program drives this host's browser (WebDriver §4).
+NavigatorAutomationInformation_get_webdriver(s, this) == Ok(s, False)

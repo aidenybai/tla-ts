@@ -494,11 +494,11 @@ HtmlAfterHead(h, t) ==
     [] HtmlIsNode(t) -> HtmlAddHere(h, t)
     [] t.type = "doctype" \/ HtmlIsStart(t, {"head"}) \/ (t.type = "end" /\ t.tag \notin {"template", "body", "html", "br"}) -> h
     [] HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
-    [] HtmlIsStart(t, {"body"}) -> [HtmlAdd(h, t) EXCEPT !.isFramesetOk = FALSE, !.mode = "in body"]
+    [] HtmlIsStart(t, {"body"}) -> [HtmlAdd([h EXCEPT !.s = FitShut(@, h.doc)], t) EXCEPT !.isFramesetOk = FALSE, !.mode = "in body"]
     [] HtmlIsStart(t, {"frameset"}) -> HtmlAs(HtmlAdd(h, t), "in frameset")
     [] HtmlIsStart(t, HtmlInHeadTags) -> [headed EXCEPT !.stack = HtmlWithout(@, HtmlPlaceOf(@, Len(@), h.head))]
     [] HtmlIsEndOf(t, {"template"}) -> HtmlHead(h, t)
-    [] OTHER -> HtmlAgain([HtmlAdd(h, HtmlBare("body")) EXCEPT !.isFramesetOk = TRUE], "in body", t)
+    [] OTHER -> HtmlAgain([HtmlAdd([h EXCEPT !.s = FitShut(@, h.doc)], HtmlBare("body")) EXCEPT !.isFramesetOk = TRUE], "in body", t)
 
 HtmlBody(h, t) ==
   CASE t.type = "chars" ->

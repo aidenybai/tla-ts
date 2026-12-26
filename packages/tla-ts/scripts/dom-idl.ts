@@ -61,12 +61,14 @@ export interface WebIdl {
 }
 
 const EXCLUDED_FILES = new Set([
+  // https://compat.spec.whatwg.org/#windoworientation-interface keeps these from hosts that aren't mobile.
+  "compat.idl",
   "testutils.idl",
   "webextensions.idl",
   "webextensions-browser-global.idl",
 ]);
 
-const EXCLUDED_ATTRIBUTES = new Set(["CrossOriginIsolated", "IsolatedContext"]);
+const EXCLUDED_ATTRIBUTES = new Set(["IsolatedContext"]);
 
 const getAttribute = (attributes: readonly ExtendedAttribute[], name: string) =>
   attributes.find((attribute) => attribute.name === name);
@@ -161,6 +163,24 @@ export const readWebIdl = (directory: string) => {
         .replace(
           "requestStorageAccess()",
           "requestStorageAccess(optional StorageAccessTypes? types)",
+        )
+        // Deviation from the drafts' IDL: only their prose has the next attributes reflect.
+        .replace(
+          "[SecureContext] attribute DOMString privateToken;",
+          "[CEReactions, Reflect, SecureContext] attribute DOMString privateToken;",
+        )
+        .replace(
+          /\[CEReactions\](?= attribute DOMString (?:csp|connectionAllowlist|capture);)/,
+          "[CEReactions, Reflect]",
+        )
+        // https://privacycg.github.io/private-click-measurement reflects this in prose only.
+        .replace(
+          "  attribute boolean credentialless;",
+          "  [CEReactions, Reflect] attribute boolean credentialless;",
+        )
+        .replace(
+          "[CEReactions] attribute unsigned long attributionSourceId;",
+          "[CEReactions, Reflect] attribute unsigned long attributionSourceId;",
         )
         // https://wicg.github.io/portals/#dom-htmlportalelement-src reflects this in prose only.
         .replace(
@@ -897,6 +917,10 @@ export const writeWebTables = (
           : isGlobal || name === "EventTarget" || name === "WorkerGlobalScope"
             ? `LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, ${getText(name)}) THEN ${wrong} ELSE ${body.replaceAll("(s, this", "(s, self")}`
             : `IF ~WebIs(s, this, ${getText(name)}) THEN ${wrong} ELSE ${body}`;
+      const guardRead = (body: string) =>
+        "generic" in attribute.idl && attribute.idl.generic === "Promise"
+          ? `WebPromise(${guard(body)})`
+          : guard(body);
       const slotOwner = [
         idl.mixinNames.get(attribute.member) ?? name,
         ...(attribute.member.type === "attribute" && attribute.member.special === "inherit"
@@ -917,7 +941,7 @@ export const writeWebTables = (
         attribute.idl.idlType.endsWith("EventHandler");
       if (implemented.has(getter)) {
         record(attribute.member, `${name}.${attribute.name}`, true);
-        arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guard(`${getter}(s, this)`)}`);
+        arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guardRead(`${getter}(s, this)`)}`);
       } else if (isDescriptor) {
         record(attribute.member, `${name}.${attribute.name}`, true);
         arms.push(
@@ -929,7 +953,7 @@ export const writeWebTables = (
           !operationNames.has("get") && implemented.has(`${slotOwner}_get`)
             ? `${slotOwner}_get(s, this, ${getText(attribute.name)})`
             : `Ok(s, Slots(s, this).${attribute.name})`;
-        arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guard(read)}`);
+        arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guardRead(read)}`);
       } else if (animatedType !== undefined) {
         record(attribute.member, `${name}.${attribute.name}`, true);
         const read = `SvgAnimated(s, this, ${getText(attribute.name)}, ${getUnits(attribute.name)}, ${getText(animatedType)})`;

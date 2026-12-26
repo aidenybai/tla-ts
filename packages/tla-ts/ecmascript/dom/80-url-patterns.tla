@@ -325,6 +325,10 @@ URLPattern_new(s, this, a) ==
       made == PatternCreate(s, IF a = <<>> THEN <<>> ELSE IF a[1] = Absent THEN <<>> ELSE a[1], IF hasBase THEN a[2].value ELSE Empty, isFolded)
   IN IF ~made.ok THEN ThrowTypeError(s) ELSE Ok(SetSlots(made.s, this, [components |-> made.v]), this)
 
+PatternUrlParts(url) ==
+  [protocol |-> url.scheme, username |-> url.username, password |-> url.password, hostname |-> WebUrlPart(url.host), port |-> WebUrlPart(url.port),
+   pathname |-> WebWritePath(url), search |-> WebUrlPart(url.query), hash |-> WebUrlPart(url.fragment)]
+PatternHas(s, components, parts) == \A name \in DOMAIN components : PatternFits(s, components[name].regexp, parts[name])
 \* Matches a string or an init, to Absent or the parts of the URL.
 PatternMatch(s, this, a) ==
   LET input == IF a = <<>> THEN <<>> ELSE IF a[1] = Absent THEN <<>> ELSE a[1]
@@ -336,12 +340,11 @@ PatternMatch(s, this, a) ==
       init == PatternInit(input)
       processed == IF isText THEN [ok |-> parsed.ok, parts |-> <<>>] ELSE PatternProcess(init.parts, init.base, FALSE, PatternBlank)
       parts == IF ~isText THEN processed.parts
-               ELSE [protocol |-> url.scheme, username |-> url.username, password |-> url.password, hostname |-> WebUrlPart(url.host), port |-> WebUrlPart(url.port),
-                     pathname |-> WebWritePath(url), search |-> WebUrlPart(url.query), hash |-> WebUrlPart(url.fragment)]
+               ELSE PatternUrlParts(url)
       components == O(s, this).slots.components
   IN IF ~isText /\ hasBase THEN [ok |-> FALSE, parts |-> Absent]
      ELSE IF ~processed.ok THEN [ok |-> TRUE, parts |-> Absent]
-     ELSE [ok |-> TRUE, parts |-> IF \A name \in DOMAIN components : PatternFits(s, components[name].regexp, parts[name]) THEN parts ELSE Absent]
+     ELSE [ok |-> TRUE, parts |-> IF PatternHas(s, components, parts) THEN parts ELSE Absent]
 URLPattern_test(s, this, a) == LET found == PatternMatch(s, this, a) IN IF ~found.ok THEN ThrowTypeError(s) ELSE Ok(s, Bool(found.parts # Absent))
 \* An object with some data properties, each <<key, value>>, as [s, v].
 WebRecord(s, props) == LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype")) IN [s |-> SetO(o.s, Val(o), WithDataProps(O(o.s, Val(o)), props)), v |-> Val(o)]

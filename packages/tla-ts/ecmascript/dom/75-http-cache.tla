@@ -4,9 +4,14 @@
 NetSite(s, q) ==
   LET worker == WebPage(s).worker
       partition == IF worker = Absent THEN <<>> ELSE worker.partition
-  IN CASE q.mode = N("navigate") /\ q.destination = N("document") -> StorageSite(NetUrl(q))
+      \* A request that an embedder policy strips of credentials doesn't get what another had with them, as in browsers.
+      isStripped == ~SealHasCredentials(s, q)
+      site == NetSiteOf(s, q, partition)
+  IN IF isStripped THEN site \o N(" stripped") ELSE site
+NetSiteOf(s, q, partition) ==
+     CASE q.mode = N("navigate") /\ q.destination = N("document") -> StorageSite(NetUrl(q))
        [] partition # <<>> -> WebFrom(partition, 2)
-       [] OTHER -> StorageSite(WebOriginUrl(EnterRealm(s, StorageTop(s, s.realmId))))
+       [] OTHER -> StorageSite(WebOriginUrl(EnterRealm(s, StorageTop(s, s.realmId)))) \o SealNonce(s)
 NetCacheUrl(q) == [NetUrl(q) EXCEPT !.fragment = Empty]
 \* The value of a directive of Cache-Control, <<>> for one without a value, or Absent.
 NetDirective(list, name) ==

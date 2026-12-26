@@ -21,7 +21,7 @@ ShapeMeasured(g, node, n, unit, base) ==
        [] unit = <<37>> -> Times(base, 100)
        [] unit \in DOMAIN MatrixUnits -> NumDiv(NumMul(n, NumFromInt(MatrixUnits[unit][1])), NumFromInt(MatrixUnits[unit][2]))
        [] unit = N("em") -> Times(ShapeFontSize(g, node), 1)
-       [] unit \in {N("ex"), N("ch")} -> Times(ShapeFontSize(g, node), 2)
+       [] unit \in {N("ex"), N("ch"), N("cap")} -> IF g.cx = Absent THEN Times(ShapeFontSize(g, node), 2) ELSE Times(NumMul(ShapeFontSize(g, node), FontShare(g.s, g.cx, LayoutTarget(node), unit)), 1)
        [] unit = N("rem") -> Times(IF g.cx = Absent THEN NumFromInt(16) ELSE ShapeFontSize(g, WebDocumentElement(g.s, O(g.s, node).slots.doc)), 1)
        [] unit = N("vw") -> Times(window[1], 100)
        [] unit = N("vh") -> Times(window[2], 100)

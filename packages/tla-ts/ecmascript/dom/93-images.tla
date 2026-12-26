@@ -174,9 +174,9 @@ ImageConnected(s, element) ==
      ELSE WebInPage(s, page, LAMBDA t : [s |-> ViewLazy(t, element)]).s
 
 \* Source sets (§4.8.4.3.7 to §4.8.4.3.12). An image source is [url, width, density], with Absent for a descriptor that it doesn't have.
-ImageSelect(s, element) ==
-  LET set == ImageSources(s, element)
-      IsBetter(i, j) ==
+ImageSelect(s, element) == ImageBest(ImageSources(s, element))
+ImageBest(set) ==
+  LET IsBetter(i, j) ==
         LET x == set[i].density
             y == set[j].density
             isEnough == ~NumLess(x, OneNum)
@@ -186,13 +186,8 @@ ImageSources(s, element) ==
   LET sizes == WebAttrOrAbsent(s, element, N("sizes"))
       src == ImageSrcOr(s, element)
       view == CssViewOf(s, O(s, element).slots.doc)
-      Sourced(list, text) ==
-        LET size == ImageSize(s, element, text, view)
-            Dense(source) == [source EXCEPT !.density = CASE @ # Absent -> @ [] source.width # Absent -> NumDivide(source.width, size) [] OTHER -> OneNum]
-        IN [i \in DOMAIN list |-> Dense(list[i])]
       Of(node) == ImageSrcset(WebAttrOr(s, node, N("srcset"), <<>>), 1, <<>>)
       own == Of(element)
-      isPlain == src # <<>> /\ \A i \in DOMAIN own : own[i].width = Absent /\ own[i].density \notin {Absent, OneNum}
       IsUsed(node) ==
         LET media == WebAttrOrAbsent(s, node, N("media"))
             type == WebAttrOr(s, node, N("type"), <<>>)
@@ -201,8 +196,15 @@ ImageSources(s, element) ==
            /\ (IF media = Absent THEN TRUE ELSE CssMediaMet(CssMediaQueriesIn(CssTokensOf(media), view)))
            /\ (IF type = <<>> THEN TRUE ELSE IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in ImageTypes)
       earlier == IF ImageInPicture(s, element) THEN SelectSeq(ImageBefore(s, O(s, element).slots.prev), IsUsed) ELSE <<>>
-  IN IF earlier = <<>> THEN Sourced(IF isPlain THEN Append(own, [url |-> src, width |-> Absent, density |-> OneNum]) ELSE own, sizes)
-     ELSE Sourced(Of(earlier[1]), LET given == WebAttrOrAbsent(s, earlier[1], N("sizes")) IN IF given = Absent THEN sizes ELSE given)
+  IN IF earlier = <<>> THEN ImageSourced(s, element, ImageWith(own, src), sizes, view)
+     ELSE ImageSourced(s, element, Of(earlier[1]), LET given == WebAttrOrAbsent(s, earlier[1], N("sizes")) IN IF given = Absent THEN sizes ELSE given, view)
+\* The densities of a source set, by the size that a sizes attribute gives.
+ImageSourced(s, element, list, text, view) ==
+  LET size == ImageSize(s, element, text, view)
+      Dense(source) == [source EXCEPT !.density = CASE @ # Absent -> @ [] source.width # Absent -> NumDivide(source.width, size) [] OTHER -> OneNum]
+  IN [i \in DOMAIN list |-> Dense(list[i])]
+\* A source set with its default source, where it takes one.
+ImageWith(own, src) == IF src # <<>> /\ \A i \in DOMAIN own : own[i].width = Absent /\ own[i].density \notin {Absent, OneNum} THEN Append(own, [url |-> src, width |-> Absent, density |-> OneNum]) ELSE own
 ImageBefore(s, node) == IF node = Null THEN <<>> ELSE ImageBefore(s, O(s, node).slots.prev) \o (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>)
 ImageTypes ==
   {N("image/png"), N("image/apng"), N("image/jpeg"), N("image/gif"), N("image/webp"), N("image/avif"), N("image/bmp"), N("image/svg+xml"), N("image/x-icon"), N("image/vnd.microsoft.icon")}
@@ -257,8 +259,8 @@ ImageIsFloat(units) ==
 \* The size that a sizes attribute gives, in CSS pixels.
 ImageSize(s, element, text, view) ==
   LET wide == view[1]
-      own == WebLower(WebAttrOr(s, element, N("sizes"), <<>>))
-      hasAuto == ImageIsLazy(s, element) /\ (own = N("auto") \/ FetchStarts(own, N("auto,")))
+      own == IF element = Null THEN <<>> ELSE WebLower(WebAttrOr(s, element, N("sizes"), <<>>))
+      hasAuto == element # Null /\ (IF element = Null THEN FALSE ELSE ImageIsLazy(s, element)) /\ (own = N("auto") \/ FetchStarts(own, N("auto,")))
       parts == CssCommas(CssTokensOf(text))
   IN IF text = Absent THEN wide ELSE ImageSizeIn([i \in DOMAIN parts |-> CssTrim(parts[i])], 1, view, IF hasAuto /\ WebIsConnected(s, element) THEN ImageBox(s, element).width ELSE Absent)
 ImageSizeIn(parts, i, view, auto) ==

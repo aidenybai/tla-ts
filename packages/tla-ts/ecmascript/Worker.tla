@@ -1173,7 +1173,7 @@ WorkerHiddenNames ==
      <<"WebIdleDetector", {SV("requestPermission")}>>,
      <<"WebSourceBufferPrototype", {SV("audioTracks"), SV("videoTracks"), SV("textTracks")}>>,
      <<"WebNotification", {SV("requestPermission")}>>,
-     <<"WebPerformancePrototype", {SV("getContainerTiming"), SV("eventCounts"), SV("interactionCount"), SV("timing"), SV("navigation")}>>,
+     <<"WebPerformancePrototype", {SV("getContainerTiming"), SV("eventCounts"), SV("interactionCount"), SV("timing"), SV("navigation"), SV("measureUserAgentSpecificMemory")}>>,
      <<"WebRestrictionTarget", {SV("fromElement")}>>,
      <<"WebSerialPrototype", {SV("requestPort")}>>,
      <<"WebStorageBucketPrototype", {SV("persist")}>>,
@@ -1278,6 +1278,7 @@ WebAudioWorkletGlobalScopeBuiltin(s, f, m, this, args, nt) ==
     [] m = "get sampleRate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "AudioWorkletGlobalScope") THEN ThrowTypeError(s) ELSE AudioWorkletGlobalScope_get_sampleRate(s, self)
     [] m = "get renderQuantumSize" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "AudioWorkletGlobalScope") THEN ThrowTypeError(s) ELSE AudioWorkletGlobalScope_get_renderQuantumSize(s, self)
     [] m = "get port" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "AudioWorkletGlobalScope") THEN ThrowTypeError(s) ELSE AudioWorkletGlobalScope_get_port(s, self)
+    [] m = "get performance" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "AudioWorkletGlobalScope") THEN ThrowTypeError(s) ELSE AudioWorkletGlobalScope_get_performance(s, self)
     [] m = "set performance" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "AudioWorkletGlobalScope") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("performance"), args)
     [] m = "registerProcessor" -> LET r == WebOperation(s, "AudioWorkletGlobalScope", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AudioWorkletGlobalScope_registerProcessor(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"AudioWorkletGlobalScope", m>>)
@@ -1385,7 +1386,7 @@ WebWorkerGlobalScopeBuiltin(s, f, m, this, args, nt) ==
     [] m = "get origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE Window_get_origin(s, self)
     [] m = "set origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("origin"), args)
     [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE Window_get_isSecureContext(s, self)
-    [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
+    [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_crossOriginIsolated(s, self)
     [] m = "get scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_scheduler(s, self)
     [] m = "set scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("scheduler"), args)
     [] m = "get caches" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_caches(s, self)
@@ -1435,11 +1436,11 @@ WebExtendableMessageEventBuiltin(s, f, m, this, args, nt) ==
 WebFetchEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FetchEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FetchEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get request" -> IF ~WebIs(s, this, "FetchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "request", Null)
-    [] m = "get preloadResponse" -> IF ~WebIs(s, this, "FetchEvent") THEN ThrowTypeError(s) ELSE FetchEvent_get_preloadResponse(s, this)
+    [] m = "get preloadResponse" -> WebPromise(IF ~WebIs(s, this, "FetchEvent") THEN ThrowTypeError(s) ELSE FetchEvent_get_preloadResponse(s, this))
     [] m = "get clientId" -> IF ~WebIs(s, this, "FetchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "clientId", Null)
     [] m = "get resultingClientId" -> IF ~WebIs(s, this, "FetchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "resultingClientId", Null)
     [] m = "get replacesClientId" -> IF ~WebIs(s, this, "FetchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "replacesClientId", Null)
-    [] m = "get handled" -> IF ~WebIs(s, this, "FetchEvent") THEN ThrowTypeError(s) ELSE FetchEvent_get_handled(s, this)
+    [] m = "get handled" -> WebPromise(IF ~WebIs(s, this, "FetchEvent") THEN ThrowTypeError(s) ELSE FetchEvent_get_handled(s, this))
     [] m = "respondWith" -> LET r == WebOperation(s, "FetchEvent", FALSE, this, args, <<<<[t |-> [k |-> "Promise", t |-> [k |-> "interface", name |-> "Response"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FetchEvent_respondWith(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"FetchEvent", m>>)
 WebFileReaderSyncBuiltin(s, f, m, this, args, nt) ==
@@ -1553,6 +1554,7 @@ WebNavigatorBuiltin(s, f, m, this, args, nt) ==
     [] m = "get storage" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorStorage_get_storage(s, this)
     [] m = "get userAgentData" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorUA_get_userAgentData(s, this)
     [] m = "get locks" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorLocks_get_locks(s, this)
+    [] m = "get webdriver" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorAutomationInformation_get_webdriver(s, this)
     [] m = "getAutoplayPolicy" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "AutoplayPolicyMediaType"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "HTMLMediaElement"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "AudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getAutoplayPolicy(r.s, Val(r).this, Val(r).args)
     [] m = "getBattery" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getBattery(r.s, Val(r).this, Val(r).args))
     [] m = "sendBeacon" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_sendBeacon(r.s, Val(r).this, Val(r).args)
@@ -1743,7 +1745,7 @@ WebServiceWorkerBuiltin(s, f, m, this, args, nt) ==
 WebServiceWorkerContainerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get controller" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE ServiceWorkerContainer_get_controller(s, this)
-    [] m = "get ready" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE ServiceWorkerContainer_get_ready(s, this)
+    [] m = "get ready" -> WebPromise(IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE ServiceWorkerContainer_get_ready(s, this))
     [] m = "get oncontrollerchange" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("controllerchange"))
     [] m = "set oncontrollerchange" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("controllerchange"), Val(r))
     [] m = "get onmessage" -> IF ~WebIs(s, this, "ServiceWorkerContainer") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("message"))
@@ -1941,6 +1943,7 @@ WebWorkletGroupEffectBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"WorkletGroupEffect", m>>)
 WebWorkletPerformanceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "now" -> LET r == WebOperation(s, "WorkletPerformance", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WorkletPerformance_now(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"WorkletPerformance", m>>)
 WorkerLocation_get_href(s, this) == URL_get_href(s, this)
 WorkerGlobalScope_get_self(s, this) == Ok(s, Intrinsic(s, "GlobalObject"))
@@ -1952,12 +1955,14 @@ DedicatedWorkerGlobalScope_postMessage(s, this, a) == MessagePort_postMessage(s,
 DedicatedWorkerGlobalScope_close(s, this, a) == Ok(WorkerEnd(s, s.realmId), Undefined)
 SharedWorkerGlobalScope_close(s, this, a) == Ok(WorkerEnd(s, s.realmId), Undefined)
 WorkerRealm(scope) == WebRealm(InitialState, scope)
-WorkerOpen(s, worker) ==
-  LET s1 == WebNewRealmOf(s, WorkerRealm(worker.kind))
+WorkerOpen(given, worker) ==
+  LET \* A time origin is a whole millisecond, which mustn't be before the worker was made.
+      s == IF WebState(given).tenths = 0 THEN given ELSE SetWebState(given, [time |-> WebState(given).time + 1, tenths |-> 0])
+      s1 == WebNewRealmOf(s, WorkerRealm(worker.kind))
       id == Len(s1.realms)
       owner == WebPage(s)
       url == O(s, owner.document).slots.url
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isProfiled = owner.isProfiled, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s), !.lent = IF worker.kind = "DedicatedWorker" THEN owner.lent ELSE <<>>])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isProfiled = owner.isProfiled, !.embedder = owner.embedder, !.isSealed = SealMode(s, s.realmId), !.isIsolated = worker.kind = "DedicatedWorker" /\ SealIsIsolated(s), !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s), !.lent = IF worker.kind = "DedicatedWorker" THEN owner.lent ELSE <<>>])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> url, readiness |-> "complete"])
       s4 == IF owner.isSecure THEN s3 ELSE WebHideSecure(s3)
@@ -2011,7 +2016,7 @@ WorkerStart(s, task) ==
       id == <<task.port, 65535>>
       opened == WorkerOpen(s, worker)
       inside == SetWebPage(EnterRealm(opened.s, opened.v), [outside |-> s.realmId, served |-> [WebServedStart EXCEPT !.id = id]])
-      now == WebState(s).time
+      now == WebState(inside).time
       isModule == task.type = N("module")
       options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> NetSource(s), waited |-> task.plan.waited, mayHold |-> TRUE,
                   destination |-> IF isShared THEN N("sharedworker") ELSE N("worker")]
@@ -2032,19 +2037,24 @@ WorkerStart(s, task) ==
       reg == IF url.scheme \in {N("data"), N("about")} THEN 0 ELSE NavServed(s1)[1]
       controller == IF url.scheme = N("blob") THEN WebPage(s).served.controller ELSE IF reg = 0 THEN 0 ELSE ServeReg(s1, reg).active
       s2 == SetSlots(s1, WebPage(s1).document, [url |-> address])
-      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE LET list == IF isModule THEN module.list ELSE got.r.list IN [csp |-> CspSent(list, url), referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list)]) @@ [outside |-> 0, served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
-      s4 == WebAddTimer(s3, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
+      \* The policies of a blob URL are those of the page that made it (HTML §7.1.7).
+      entry == BlobUrlEntry(s, url)
+      s3 == SetWebPage(s2, (IF entry # Absent THEN LET maker == WebPageAt(s, entry.page) IN [csp |-> maker.csp, referring |-> maker.referring, embedder |-> maker.embedder] ELSE IF isLocal THEN <<>> ELSE LET list == IF isModule THEN module.list ELSE got.r.list IN [csp |-> CspSent(list, url), referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list), embedder |-> SealEmbedder(list, WebPage(s1).isSecure), endpoints |-> ReportEndpoints(list, url)]) @@ [outside |-> 0, served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
+      isTight == WebPage(s3).embedder.value \in SealTight
+      settled == SealGated(SealBuffers(SetWebPage(s3, [isSealed |-> IF isShared THEN isTight ELSE WebPage(s3).isSealed, isIsolated |-> IF isShared THEN isTight ELSE WebPage(s3).isIsolated /\ url.scheme # N("data")])))
+      s4 == WebAddTimer(settled, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
       \* The script counts as a resource of the page that made the worker.
       reply == WebFieldOr(IF isModule THEN module ELSE got, "r", Absent)
       sort == IF isModule THEN N("script") ELSE N("other")
       Told(state) == IF reply = Absent THEN state ELSE IF "timing" \in DOMAIN reply THEN ScriptTimed([s |-> state, r |-> reply, ready |-> ready], task.url, sort, now, FALSE).s ELSE PerfFile(state, task.url, WebResourceAt(task.url), sort, FALSE, FALSE)
-  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> Told(EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId)), page |-> 0, ready |-> ready] ELSE [s |-> Told(EnterRealm(s4, s.realmId)), page |-> opened.v, ready |-> ready]
+      admitted == IF isShared THEN [s |-> EnterRealm(s4, s.realmId), isBlocked |-> FALSE] ELSE SealAdmits(EnterRealm(s4, s.realmId), WebPage(s4).embedder, task.url, SV("worker initialization"))
+  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> Told(EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId)), page |-> 0, ready |-> ready] ELSE IF admitted.isBlocked THEN [s |-> Told(SetWebPageAt(admitted.s, opened.v, [isClosed |-> TRUE])), page |-> 0, ready |-> ready] ELSE [s |-> Told(admitted.s), page |-> opened.v, ready |-> ready]
 WorkerGet(s, url, options) ==
   LET file == WebResourceAt(url)
       now == WebState(s).time
       query == ScriptQuery(s, url, options)
-      isFile == IF file = Absent THEN FALSE ELSE file.code # 0 /\ WebState(s).serving = Absent /\ ~(CspIsGated(s) /\ CspUpgraded(s, query) # query)
-      policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
+      isFile == IF file = Absent THEN FALSE ELSE file.code # 0 /\ WebState(s).serving = Absent /\ ~SealMinds(s, file) /\ ~LanMinds(s, url) /\ ~(CspIsGated(s) /\ CspUpgraded(s, query) # query)
+      policed == IF CspIsGated(s) THEN ReachRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
       type == IF file.type = <<>> \/ FetchHas(file.list, N("content-type")) THEN <<>> ELSE <<<<N("Content-Type"), file.type>>>>
       isFar == WebWriteOrigin(url) # WebWriteOrigin(WebOriginUrl(s))
       r == [kind |-> IF isFar THEN "opaque" ELSE "basic", status |-> file.status, list |-> type \o file.list, urls |-> <<url>>]
@@ -2070,11 +2080,10 @@ WorkerShare(s, task) ==
       entry == known[1]
       page == WebPageAt(s, entry.page)
       started == WorkerStart(s, task)
-      now == WebState(s).time
-      Connect(t, id, ready) == EnterRealm(WebAddTimer(EnterRealm(t, id), NumFromInt(IF ready > now THEN ready - now ELSE 0), [kind |-> "worker", step |-> "connect", port |-> task.port]).s, s.realmId)
+      Connect(t, id, ready) == EnterRealm(WebAddTimer(EnterRealm(t, id), NumFromInt(IF ready > WebState(t).time THEN ready - WebState(t).time ELSE 0), [kind |-> "worker", step |-> "connect", port |-> task.port]).s, s.realmId)
       joined == SetWebPageAt(s, entry.page, [worker |-> [page.worker EXCEPT !.owners = @ \cup {s.realmId}]])
       new == [origin |-> origin, isFar |-> task.isFar, url |-> WebWriteUrl(task.url), name |-> task.name, type |-> task.type, credentials |-> task.credentials, page |-> started.page, ready |-> started.ready]
-  IN IF known = <<>> THEN IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - now)
+  IN IF known = <<>> THEN IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - WebState(started.s).time)
                           ELSE Connect(SetWebState(started.s, [workers |-> Append(WebState(started.s).workers, new)]), started.page, started.ready)
      ELSE IF entry.type # task.type \/ entry.credentials # task.credentials THEN WorkerError(s, task, 0) ELSE Connect(joined, entry.page, entry.ready)
 WorkerRunTask(s, task) ==
@@ -2089,7 +2098,7 @@ WorkerRunTask(s, task) ==
        [] task.step = "error" -> IF Val(fired) = True THEN WebReportFields(fired.s, task.value, task.fields) ELSE fired.s
        [] task.step = "share" -> WorkerWithBlob(s, task, LAMBDA t : [s |-> WorkerShare(t, task)]).s
        [] O(s, task.object).slots.isTerminated -> s
-       [] OTHER -> IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - WebState(s).time) ELSE SetSlots(started.s, task.object, [worker |-> started.page])
+       [] OTHER -> IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - WebState(started.s).time) ELSE SetSlots(started.s, task.object, [worker |-> started.page])
 WorkerRun(s, task) ==
   LET worker == WebPage(s).worker
       global == Intrinsic(s, "GlobalObject")
@@ -2312,12 +2321,14 @@ ServeOpen(s, job, reg, task) ==
       at == WebFirstOf(it.key, {32}, 1)
       worker == [kind |-> "ServiceWorker", object |-> Null, owners |-> {}, port |-> 0, name |-> EmptyStr, type |-> job.workerType, isExtended |-> FALSE, partition |-> WebFrom(it.key, at),
                  served |-> Len(Serving(s).workers) + 1, cache |-> IF it.via = N("all") THEN N("default") ELSE N("no-cache")]
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.referring = NetListPolicy(task.r.list, NetPolicyStart), !.isProfiled = ProfIsAllowed(task.r.list), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.referring = NetListPolicy(task.r.list, NetPolicyStart), !.isProfiled = ProfIsAllowed(task.r.list), !.embedder = SealEmbedder(task.r.list, TRUE), !.endpoints = ReportEndpoints(task.r.list, job.url), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> WebWriteUrl(job.url), readiness |-> "complete"])
+      isTight == WebPage(s3).embedder.value \in SealTight
+      s4 == SealGated(SealBuffers(SetWebPage(s3, [isSealed |-> isTight, isIsolated |-> isTight])))
       new == [reg |-> reg, url |-> job.url, type |-> job.workerType, state |-> "parsed", page |-> id, at |-> task.code.at, text |-> task.code.text, stored |-> SelectSeq(task.stored, LAMBDA item : item.got # Absent), used |-> {},
               isSkipping |-> FALSE, isImporting |-> FALSE, types |-> {}, events |-> <<>>, rules |-> <<>>, skips |-> <<>>, later |-> <<>>]
-  IN SetServing(SetWebState(EnterRealm(s3, s.realmId), [hasWorkers |-> TRUE]), [workers |-> Append(Serving(s).workers, new)])
+  IN SetServing(SetWebState(EnterRealm(s4, s.realmId), [hasWorkers |-> TRUE]), [workers |-> Append(Serving(s).workers, new)])
 ServeEvaluate(s, code) ==
   LET old == WebState(s)
       begun == WebEnterScript(SetWebState(WebClockTick(s), [scriptPage |-> s.realmId, script |-> IF code.kind = "module" THEN ScriptPlain ELSE code.script]))
@@ -2547,15 +2558,17 @@ WindowClient_navigate(s, this, a) ==
       page == WebPageAt(s, id)
       how == [NavPlain EXCEPT !.isPushing = FALSE]
       gone == WebInPage(s, id, LAMBDA t : [s |-> NavGo(t, id, parsed.url, how)]).s
-  IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF parsed.url.scheme = N("about") \/ page.served.controller # WebPage(s).worker.served \/ page.isClosed THEN ThrowTypeError(s)
+      reached == ReachUrl(s, parsed.url)
+  IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF reached.isBlocked THEN WebThrow(reached.s, "SecurityError") ELSE IF parsed.url.scheme = N("about") \/ page.served.controller # WebPage(s).worker.served \/ page.isClosed THEN ThrowTypeError(s)
      ELSE ServeSoon(gone, [step |-> "moved", window |-> WebProxy(s, id), client |-> id, isOpened |-> FALSE])
 Clients_openWindow(s, this, a) ==
   LET parsed == WebParseUrl(a[1].value, WebPageUrl(s))
+      reached == ReachUrl(s, parsed.url)
       home == CHOOSE id \in Range(ServePages(s)) : WebPageAt(s, id).worker = Absent
       opened == WebInPage(s, home, LAMBDA t : WebOpenPage(t, Null, Null, EmptyStr))
       id == opened.v
       gone == WebInPage(opened.s, id, LAMBDA t : [s |-> NavGo(t, id, parsed.url, [NavPlain EXCEPT !.isReplacing = TRUE])]).s
-  IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF parsed.url.scheme = N("about") THEN ThrowTypeError(s) ELSE IF ~ServeIsActed(s) THEN WebThrow(s, "InvalidAccessError")
+  IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF parsed.url.scheme = N("about") THEN ThrowTypeError(s) ELSE IF reached.isBlocked THEN WebThrow(reached.s, "SecurityError") ELSE IF ~ServeIsActed(s) THEN WebThrow(s, "InvalidAccessError")
      ELSE ServeSoon(gone, [step |-> "moved", window |-> WebProxy(opened.s, id), client |-> id, isOpened |-> TRUE])
 ServeMoved(s, task) ==
   LET shown == SelectSeq(ServePages(s), LAMBDA id : WebPageAt(s, id).worker = Absent /\ WebProxy(s, id) = task.window)
@@ -2768,7 +2781,7 @@ ServeAsked(s, id) ==
       request == ServeRequest(s, q)
       handled == StreamNewPromise(request.s)
       preload == StreamNewPromise(handled.s)
-      s1 == IF isPreload THEN ServeLater(preload.s, ask.page, [step |-> "early", ask |-> id, plan |-> <<>>]) ELSE preload.s
+      s1 == IF isPreload THEN ServeLater(preload.s, ask.page, [step |-> "early", ask |-> id, plan |-> <<>>, kept |-> [preload |-> preload.v] @@ ask]) ELSE preload.s
       s2 == IF isPreload THEN StreamHandled(s1, preload.v) ELSE StreamResolve(s1, preload.v, Undefined)
       s3 == SetServing(s2, [asks |-> [i \in DOMAIN Serving(s2).asks |-> IF Serving(s2).asks[i].id = id THEN [handled |-> handled.v, preload |-> preload.v, signal |-> Slots(request.s, request.v).signal, early |-> Absent, isOver |-> FALSE] @@ ask ELSE Serving(s2).asks[i]] \o <<>>])
       \* The network runs beside the worker, however long the worker takes.
@@ -2791,11 +2804,13 @@ ServeAsked(s, id) ==
 ServeMark(s, id, fields) == SetServing(s, [asks |-> [i \in DOMAIN Serving(s).asks |-> IF Serving(s).asks[i].id = id THEN fields @@ Serving(s).asks[i] ELSE Serving(s).asks[i]] \o <<>>])
 ServeEarly(s, task) ==
   LET found == SelectSeq(Serving(s).asks, LAMBDA ask : ask.id = task.ask)
-      ask == found[1]
+      \* A preload goes on after the worker has answered.
+      isKept == "kept" \in DOMAIN task
+      ask == IF isKept THEN task.kept ELSE found[1]
       list == IF ask.isRace THEN ask.q.list ELSE Append(ask.q.list, <<N("Service-Worker-Navigation-Preload"), ServeReg(s, ask.reg).header>>)
       q == [urls |-> <<NetUrl(ask.q)>>, isUnserved |-> TRUE, past |-> [urls |-> SubSeq(ask.q.urls, 1, Len(ask.q.urls) - 1), destination |-> ask.q.destination], list |-> list, mayHold |-> TRUE, waited |-> WebFieldOr(task.plan, "waited", 0), redirect |-> IF ask.q.mode = N("navigate") /\ ~ask.isRace THEN N("manual") ELSE ask.q.redirect] @@ ask.q
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), q)
-  IN IF found = <<>> THEN s ELSE IF WebState(got.s).isHeld THEN WebAddTimer(SetWebState(s, [hostStore |-> WebState(got.s).hostStore]), NumFromInt(500), NetHeld(task)).s
+  IN IF found = <<>> /\ ~isKept THEN s ELSE IF WebState(got.s).isHeld THEN WebAddTimer(SetWebState(s, [hostStore |-> WebState(got.s).hostStore]), NumFromInt(500), NetHeld(task)).s
      ELSE EnterRealm(WebAddTimer(EnterRealm(got.s, ServeWorker(s, ask.worker).page), NumFromInt(WebState(got.s).netDelay), [kind |-> "serve", step |-> "earlier", ask |-> task.ask, url |-> NetUrl(ask.q), since |-> ask.startAt, r |-> got.r, preload |-> ask.preload, isRace |-> ask.isRace]).s, s.realmId)
 ServeEarlier(s0, task) ==
   LET s == IF task.isRace THEN s0 ELSE PerfFetch(s0, [r |-> task.r, url |-> task.url, start |-> PerfClocked(s0, task.since), initiator |-> N("navigation")])
@@ -2815,7 +2830,7 @@ ServeTaken(s, response, bytes, rest) ==
       isShut == kind \in {"opaque", "opaqueredirect"} /\ inner # Absent
       urls == IF slots.url = Null THEN <<>> ELSE IF slots.isRedirected THEN <<slots.url, slots.url>> ELSE <<slots.url>>
       common == [kind |-> kind, rest |-> rest, isUntimed |-> FALSE, isFiltered |-> kind # "default", isServed |-> TRUE]
-  IN IF isShut THEN common @@ [status |-> inner.status, text |-> inner.text, list |-> inner.list, bytes |-> inner.bytes, urls |-> inner.urls]
+  IN IF isShut THEN [isCredentialed |-> WebFieldOr(inner, "isCredentialed", TRUE)] @@ common @@ [status |-> inner.status, text |-> inner.text, list |-> inner.list, bytes |-> inner.bytes, urls |-> inner.urls]
      ELSE common @@ [status |-> slots.status, text |-> slots.statusText.value, list |-> FetchList(s, slots.headers), bytes |-> bytes, urls |-> urls]
 ServeGiven(s, id, v) ==
   LET Beat(timer) == IF timer.task.kind = "serve" /\ timer.at < WebState(s).time THEN timer.task.step = "earlier" /\ (IF timer.task.step = "earlier" THEN timer.task.ask = id /\ timer.task.isRace ELSE FALSE) ELSE FALSE

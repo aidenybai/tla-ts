@@ -22,7 +22,8 @@ WebSerialize(r, v) ==
             [] o.class \in {"boolean", "number", "bigint", "string", "date"} -> WebCloneAdd(r, v, [kind |-> o.class, data |-> slots.data])
             [] o.class = "regexp" -> WebCloneAdd(r, v, [kind |-> "regexp", source |-> slots.source, flags |-> slots.flags])
             [] o.class = "arrayBuffer" ->
-                 IF slots.shared \/ slots.detached THEN WebCloneError(r)
+                 IF slots.shared THEN IF r.isStored \/ ~SealIsIsolated(r.s) THEN WebCloneError(r) ELSE WebCloneAdd(r, v, [kind |-> "sharedBuffer", home |-> SealHome(r.s, v), max |-> slots.max])
+                 ELSE IF slots.detached THEN WebCloneError(r)
                  ELSE WebCloneAdd(r, v, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max])
             [] o.class \in {"typedArray", "dataView"} -> WebSerializeView(r, v, o)
             [] o.class = "map" -> WebSerializeMap(WebCloneAdd(r, v, [kind |-> "map", entries |-> <<>>]), Len(r.records) + 1, MapData(r.s, v), 1, <<>>)
@@ -39,7 +40,7 @@ WebSerializeView(r, v, o) ==
       isTyped == o.class = "typedArray"
       size == ArrayBufferByteLength(r.s, slots.buffer)
       end == slots.byteOffset + (IF slots.byteLength = Empty THEN 0 ELSE slots.byteLength)
-      buffer == WebSerialize(r, slots.buffer)
+      buffer == WebSerialize(r, IF isTyped THEN ViewedBuffer(r.s, v) ELSE slots.buffer)
       isOutside == IF isTyped THEN IsTypedArrayOutOfBounds(r.s, v) ELSE IsDetachedBuffer(r.s, slots.buffer) \/ slots.byteOffset > size \/ end > size
   IN IF isOutside THEN WebCloneError(r) ELSE IF IsAbrupt(buffer) THEN buffer
      ELSE WebCloneAdd(buffer, v, [kind |-> o.class, slots |-> slots, buffer |-> Val(buffer)])
@@ -108,10 +109,12 @@ WebDeserialize(d, v) ==
             [] record.kind = "regexp" -> Of(RegExpCreate(s, Str(record.source), Str(record.flags)))
             [] record.kind = "arrayBuffer" ->
                  Make("ArrayBufferPrototype", "arrayBuffer", [data |-> record.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> record.max])
+            [] record.kind = "sharedBuffer" ->
+                 Make("SharedArrayBufferPrototype", "arrayBuffer", [data |-> ZeroBlock(0), detached |-> FALSE, immutable |-> FALSE, shared |-> TRUE, max |-> record.max, home |-> record.home])
             [] record.kind \in {"typedArray", "dataView"} ->
                  LET buffer == WebDeserialize(d, record.buffer)
                      proto == IF record.kind = "dataView" THEN "DataViewPrototype" ELSE record.slots.name \o "Prototype"
-                 IN WebMade(buffer.d, v.at, Alloc(buffer.d.s, MakeObject(Intrinsic(s, proto), record.kind, [record.slots EXCEPT !.buffer = buffer.v])))
+                 IN WebMade(buffer.d, v.at, Alloc(buffer.d.s, MakeObject(Intrinsic(s, proto), record.kind, IF record.kind = "dataView" THEN [record.slots EXCEPT !.buffer = buffer.v] ELSE SealViewSlots(buffer.d.s, record.slots, buffer.v))))
             [] record.kind = "error" ->
                  LET made == Alloc(s, MakeObject(Intrinsic(s, record.name \o "Prototype"), "error", [data |-> Empty]))
                      o == O(made.s, made.v)
@@ -201,7 +204,7 @@ WebSharesCluster(s, one, two) ==
 WebDeserializeWith(s, message) ==
   LET received == WebReceiveEach(s, message.holders, <<>>)
       r == WebDeserialize([s |-> received.s, made |-> received.v, records |-> message.records], message.value)
-      hasModule == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind = "platform" THEN record.slots.iface \in {"Module"} \cup FrameIfaces ELSE FALSE
+      hasModule == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind = "platform" THEN record.slots.iface \in {"Module"} \cup FrameIfaces ELSE record.kind = "sharedBuffer"
       hasForeign == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind # "platform" THEN FALSE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle", "CryptoKey"} /\ ~WebIsSecure(s) THEN TRUE ELSE
                       IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle"} THEN WebSplitOn(record.slots.key[1], 32)[1] # WebUrlOrigin(WebOriginUrl(s)) ELSE FALSE

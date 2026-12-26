@@ -47,7 +47,7 @@ WebOpenPage(s, container, opener, name) ==
       cell == WebPageCell(s1, id)
       flags == IF container # Null THEN NavContainerFlags(s, container) ELSE IF "escape" \in WebPage(s).flags THEN WebPage(s).flags ELSE {}
       origin == IF "origin" \in flags THEN NavOpaque(id) ELSE WebOriginUrl(s)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [referring |-> WebPage(s).referring, isProfiled |-> WebPage(s).isProfiled, ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [referring |-> WebPage(s).referring, embedder |-> WebPage(s).embedder, severing |-> SealInitial(s, opener), shadow |-> IF opener = Null THEN 0 ELSE WebPageAt(s, WebTopPage(s, s.realmId)).shadow, maker |-> IF opener = Null THEN Absent ELSE WebOriginUrl(s), nonce |-> SealFresh(s, container), demand |-> WebPage(s).demand, isProfiled |-> WebPage(s).isProfiled, ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, given |-> flags, permitted |-> IF container = Null THEN WebProxy(s, s.realmId) ELSE Null, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
                                                     group |-> IF container = Null /\ opener = Null THEN id ELSE WebPage(s).group, isKeyed |-> IF "origin" \in flags THEN TRUE ELSE WebPage(s).isKeyed,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
                                                     origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, tuple |-> IF "origin" \in flags THEN 0 - id ELSE WebPage(s).tuple,
@@ -58,7 +58,7 @@ WebOpenPage(s, container, opener, name) ==
       html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks", isComplete |-> TRUE, referrer |-> referrer]), doc.v, doc.v, N("html"))
       head == WebUnder(html.s, doc.v, html.v, N("head"))
       body == WebUnder(head.s, doc.v, html.v, N("body"))
-  IN [s |-> NavLook(SetWebState(EnterRealm(UserGiven(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s)), s.realmId), [hasFrames |-> TRUE, hasForeign |-> TRUE])), v |-> id]
+  IN [s |-> NavLook(SetWebState(EnterRealm(UserGiven(SealGated(SealBuffers(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s)))), s.realmId), [hasFrames |-> TRUE, hasForeign |-> TRUE])), v |-> id]
 WebFrameOf(s, element) == LET slots == O(s, element).slots IN IF "frame" \in DOMAIN slots THEN slots.frame ELSE 0
 \* The pages of the frames in a document's tree, in tree order.
 WebFrames(s, doc) ==

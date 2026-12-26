@@ -24,10 +24,10 @@ SocketConnect(s, this, protocols) ==
               \o <<<<N("Sec-WebSocket-Extensions"), N("permessage-deflate; client_max_window_bits")>>>>
       asked == [ScriptQuery(id.s, url, [mode |-> N("websocket"), credentials |-> N("include"), destination |-> <<>>, policy |-> N("no-referrer"), referrer |-> N("no-referrer"), integrity |-> <<>>])
                 EXCEPT !.list = list, !.cache = N("no-store"), !.redirect = N("error"), !.isPassword = TRUE]
-      checked == CspRequest(SetWebState(id.s, [netDelay |-> 0]), asked)
+      checked == ReachRequest(SetWebState(id.s, [netDelay |-> 0]), asked)
       q == CspUpgraded(checked.s, asked)
       target == NetUrl(q)
-      isRefused == checked.isBlocked \/ FetchHasBadPort(target) \/ NetIsMixed(s, q, target)
+      isRefused == checked.isBlocked \/ FetchHasBadPort(target) \/ NetIsMixed(s, q, target) \/ LanIsBarred(checked.s, q, target)
       got == IF isRefused THEN NetFail(checked.s) ELSE NetSend(checked.s, q)
       isMet == IF got.r.kind = "error" THEN FALSE ELSE SocketIsMet(got.r, key, protocols)
       extensions == FetchGet(got.r.list, N("sec-websocket-extensions"))

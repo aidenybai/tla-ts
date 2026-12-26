@@ -171,7 +171,7 @@ NaviFireAt(s, nav, type, dest, isSame, object, request) ==
                  hashChange |-> Bool(isHash), signal |-> signal.v, formData |-> data.v, downloadRequest |-> request.file, info |-> IF id = 0 THEN Undefined ELSE NaviTracker(s, nav, id).info,
                  hasUAVisualTransition |-> False, sourceElement |-> IF isNear THEN request.element ELSE Null, bubbles |-> False, composed |-> False, cancelable |-> Bool(type # "traverse" \/ (isTop /\ isSame))]
       event == WebCreateEvent(data.s, "NavigateEvent", N("navigate"), fields)
-      s3 == SetSlots(event.s, event.v, [phaseName |-> "none", early |-> <<>>, late |-> <<>>, focusReset |-> Null, scroll |-> Null, classic |-> request.classic, nav |-> nav, type2 |-> type])
+      s3 == SetSlots(event.s, event.v, [place |-> WebSlotOr(s, WebPage(s).document, "scroll", <<0, 0>>), phaseName |-> "none", early |-> <<>>, late |-> <<>>, focusReset |-> Null, scroll |-> Null, classic |-> request.classic, nav |-> nav, type2 |-> type])
       sent == WebDispatch(NaviSet(s3, nav, [ongoing |-> event.v, isFocusMoved |-> FALSE]), event.v, nav, FALSE)
       slots == O(sent.s, event.v).slots
       isAborted == WebIsAborted(sent.s, signal.v)
@@ -230,12 +230,18 @@ NaviCommit(s, nav, event, id) ==
       s2 == IF transition = Null THEN moved ELSE StreamResolve(moved, O(moved, transition).slots.committed, Undefined)
   IN IF NaviIsStale(s, event) THEN s ELSE WebLeaveScript(Ok(s2, Undefined)).s
 \* The URL and history update steps (§7.4.4).
-NaviMove(s, url, classic, type, saved) ==
-  LET doc == WebPage(s).document
-      units == WebWriteUrl(url)
-      entry == [NavEntry(s) EXCEPT !.url = units, !.state = IF classic = <<>> THEN @ ELSE classic[1], !.saved = saved]
-      s1 == SetSlots(NavPut(TrailCommit(s, units, IF type = "replace" THEN N("replace") ELSE N("push")), entry, type = "replace" \/ WebPage(s).isInitial), doc, [url |-> units])
-  IN NaviUpdate(IF classic = <<>> THEN s1 ELSE WebShowState(s1, classic[1]), type)
+NaviMove(given, url, classic, type, saved) ==
+  LET cut == PassageCut(url)
+      fresh == WebNextId(given)
+      s == IF cut.directive = <<>> THEN given ELSE fresh.s
+      doc == WebPage(s).document
+      units == WebWriteUrl(cut.url)
+      isMoved == type # "replace" /\ WebWriteUrlWithout(cut.url) # WebWriteUrlWithout(WebDocumentUrl(s, doc))
+      directive == IF cut.directive # <<>> THEN <<fresh.v, cut.directive>> ELSE IF isMoved THEN PassageStart.state ELSE NavEntry(s).how.directive
+      entry == [NavEntry(s) EXCEPT !.how.directive = directive, !.url = units, !.state = IF classic = <<>> THEN @ ELSE classic[1], !.saved = saved]
+      s1 == SetSlots(NavPut(TrailCommit(s, units, IF type = "replace" THEN N("replace") ELSE N("push")), entry, type = "replace" \/ WebPage(s).isInitial), doc, [url |-> units] @@ (IF WebDocumentUrl(s, doc).fragment = cut.url.fragment THEN <<>> ELSE [pointed |-> WebTarget(s, doc)]))
+      s2 == NoteWebPage(s1, [passage |-> [WebPage(s1).passage EXCEPT !.state = directive]])
+  IN NaviUpdate(IF classic = <<>> THEN s2 ELSE WebShowState(s2, classic[1]), type)
 \* Updates the entries for a navigation in the same document.
 NaviUpdate(s, type) ==
   LET nav == NaviOf(s)
@@ -265,10 +271,10 @@ NaviFinish(s, nav, event, isKept) ==
       marked == SelectSeq(WebDescendants(s, doc), LAMBDA x : WebIs(s, x, "Element") /\ WebAttrAt(s, x, Null, N("autofocus")) # 0 /\ WebFocusArea(s, x) # Null)
       auto == IF marked = <<>> THEN Null ELSE marked[1]
       isReset == ~NaviGet(s, nav, "isFocusMoved") /\ slots.focusReset # SV("manual")
-      s1 == NaviSet(IF ~isReset THEN s ELSE IF auto # Null THEN WebFocusOn(s, auto, <<<<>>>>).s ELSE NaviBlur(s), nav, [isFocusMoved |-> FALSE])
+      s1 == NaviSet(IF ~isReset THEN s ELSE IF auto # Null THEN WebFocusOn(s, auto, <<<<>>>>).s ELSE FocusMarked(s, IF WebBody(s, doc) = Null THEN WebDocumentElement(s, doc) ELSE WebBody(s, doc)), nav, [isFocusMoved |-> FALSE])
+      s2 == IF isKept /\ slots.phaseName = "committed" /\ slots.scroll # SV("manual") THEN HeldProcess(s1, event) ELSE s1
   IN IF slots.phaseName \in {"none", "finished"} THEN s
-     ELSE IF slots.phaseName = "intercepted" THEN SetSlots(s, event, [phaseName |-> "finished"]) ELSE SetSlots(s1, event, [phaseName |-> "finished"])
-NaviBlur(s) == IF WebPage(s).focused = Null THEN s ELSE WebMoveFocus(s, Null)
+     ELSE IF slots.phaseName = "intercepted" THEN SetSlots(s, event, [phaseName |-> "finished"]) ELSE SetSlots(s2, event, [phaseName |-> "finished"])
 
 \* Members of the event and of what it holds.
 NavigateEvent_get_navigationType(s, this) == Ok(s, WebSlotOr(s, this, "shownType", O(s, this).slots.init["navigationType"]))
@@ -289,7 +295,7 @@ NavigateEvent_intercept(s, this, a) ==
                                 focusReset |-> IF "focusReset" \in DOMAIN options THEN options["focusReset"] ELSE slots.focusReset, scroll |-> IF "scroll" \in DOMAIN options THEN options["scroll"] ELSE slots.scroll]), Undefined)
 NavigateEvent_scroll(s, this, a) ==
   LET checked == NaviCheck(s, this) IN
-  IF IsAbrupt(checked) THEN checked ELSE IF O(s, this).slots.phaseName # "committed" THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(s, this, [phaseName |-> "scrolled"]), Undefined)
+  IF IsAbrupt(checked) THEN checked ELSE IF O(s, this).slots.phaseName # "committed" THEN WebThrow(s, "InvalidStateError") ELSE Ok(HeldProcess(s, this), Undefined)
 NavigationPrecommitController_addHandler(s, this, a) ==
   LET event == O(s, this).slots.event
       checked == NaviCheck(s, event)

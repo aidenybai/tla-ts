@@ -5,7 +5,7 @@ XhrStates == [unsent |-> 0, opened |-> 1, headers |-> 2, loading |-> 3, done |->
 XMLHttpRequest_new(s, this, a) ==
   LET upload == WebAlloc(s, "XMLHttpRequestUpload", <<>>) IN
   Ok(SetSlots(upload.s, this, [upload |-> upload.v, state |-> 0, isSent |-> FALSE, timeout |-> 0, started |-> 0, isShared |-> FALSE, method |-> <<>>, url |-> Null, list |-> <<>>, isSync |-> FALSE,
-                               isHeard |-> FALSE, isUploaded |-> TRUE, response |-> XhrNoResponse, bytes |-> <<>>, object |-> Null, told |-> -1, mime |-> Absent, type |-> EmptyStr, fetch |-> 0]), this)
+                               isHeard |-> FALSE, isUploaded |-> TRUE, response |-> XhrNoResponse, bytes |-> <<>>, object |-> Null, told |-> -1, mime |-> Absent, type |-> EmptyStr, fetch |-> 0, token |-> Absent]), this)
 Xhr(s, this) == O(s, this).slots
 XMLHttpRequest_get_readyState(s, this) == Ok(s, IntV(Xhr(s, this).state))
 XMLHttpRequest_get_upload(s, this) == Ok(s, Xhr(s, this).upload)
@@ -72,7 +72,8 @@ XMLHttpRequest_send(s, this, a) ==
       bytes == IF body = Null THEN Absent ELSE Val(extracted).body.source
       isHeard == ~slots.isSync /\ body # Null /\ WebListeners(s, slots.upload) # <<>>
       fetch == WebNextId(IF body = Null THEN s ELSE extracted.s)
-      s1 == SetSlots(fetch.s, this, [isHeard |-> isHeard, isUploaded |-> body = Null, isSent |-> TRUE, fetch |-> fetch.v, started |-> WebState(s).time])
+      fault == IF slots.token = Absent THEN Empty ELSE VoucherFault(s, slots.token)
+      s1 == SetSlots(VoucherSent(fetch.s, slots.token, slots.url), this, [isHeard |-> isHeard, isUploaded |-> body = Null, isSent |-> TRUE, fetch |-> fetch.v, started |-> WebState(s).time])
       plan == [urls |-> <<slots.url>>, blob |-> WebFieldOr(slots, "blob", Absent), method |-> slots.method, body |-> bytes, hasSource |-> TRUE, mode |-> N("cors"), credentials |-> IF slots.isShared THEN N("include") ELSE N("same-origin"), cache |-> N("default"),
                list |-> list,
                redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE,
@@ -81,6 +82,7 @@ XMLHttpRequest_send(s, this, a) ==
       IsOn(state) == Xhr(state, this).fetch = fetch.v
       s3 == IF isHeard /\ IsOn(s2) /\ ~Xhr(s2, this).isUploaded THEN WebFireProgress(s2, slots.upload, N("loadstart"), 0, Len(bytes)) ELSE s2
   IN IF slots.state # 1 \/ slots.isSent THEN WebThrow(s, "InvalidStateError")
+     ELSE IF fault # Empty THEN VoucherThrow(s, fault)
      ELSE IF slots.isSync THEN XhrWait(s1, this, plan)
      ELSE IF ~IsOn(s3) THEN Ok(s3, Undefined)
      ELSE Ok(XhrTimer(WebAddTimer(s3, NumFromInt(0), [kind |-> "xhr", xhr |-> this, fetch |-> fetch.v, plan |-> plan]).s, this), Undefined)

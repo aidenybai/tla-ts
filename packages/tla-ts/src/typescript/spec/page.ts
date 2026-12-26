@@ -27,7 +27,7 @@ export interface Page {
   resources: readonly PageResource[];
   /** The other origins whose server has the same resources. */
   origins?: readonly string[];
-  /** The operators of the page's server, of which PageAnswer(request, store) answers a request. */
+  /** The operators of the page's server, of which PageAnswer(request, store) answers a request and PageAddressSpace(url) says where it is. */
   server?: readonly CodeDefinition[];
   /** What the messages of the engine's own errors read as, without which a page stops where it reads one. */
   hostMessage?: string;
@@ -157,8 +157,15 @@ export const getPageHandlers = (page: Page) =>
   );
 
 /** The scripts that a page runs by their text and not by their URL. */
-export const getInlineEntries = (page: Page, entries: readonly AgentEntry[]) => {
-  const inline = new Set(getInlineScripts(page).map((script) => script.source));
+export const getInlineEntries = (
+  page: Page,
+  entries: readonly AgentEntry[],
+  learned: readonly LearnedSource[],
+) => {
+  const inline = new Set([
+    ...getInlineScripts(page).map((script) => script.source),
+    ...learned.flatMap((source) => (source.kind === "agent" ? [source.source] : [])),
+  ]);
   const external = new Set(page.resources.filter(isScript).map((resource) => resource.source));
   return entries.filter(
     (entry) => entry.isModule || inline.has(entry.source) || !external.has(entry.source),

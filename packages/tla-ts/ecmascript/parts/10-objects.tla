@@ -221,7 +221,7 @@ GetV(s, v, k, receiver) ==
     [] OTHER -> OrdinaryGet(s, v, k, receiver)
 
 OrdinaryGet(s, v, k, receiver) ==
-  LET r == GetOwnProperty(s, v, k) IN
+  LET r == IF O(s, v).class = "exotic" THEN CallBuiltin(s, v, <<"WebExotic", "getOwn">>, v, <<k, receiver>>, Undefined) ELSE GetOwnProperty(s, v, k) IN
   IF IsAbrupt(r) THEN r
   ELSE LET d == Val(r) IN
   IF d = Absent THEN

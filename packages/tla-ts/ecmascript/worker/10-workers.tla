@@ -17,12 +17,14 @@ SharedWorkerGlobalScope_close(s, this, a) == Ok(WorkerEnd(s, s.realmId), Undefin
 
 WorkerRealm(scope) == WebRealm(InitialState, scope)
 \* Opens the page of a worker, with its owner's URL and policies until its script is there, and returns the new state and the page.
-WorkerOpen(s, worker) ==
-  LET s1 == WebNewRealmOf(s, WorkerRealm(worker.kind))
+WorkerOpen(given, worker) ==
+  LET \* A time origin is a whole millisecond, which mustn't be before the worker was made.
+      s == IF WebState(given).tenths = 0 THEN given ELSE SetWebState(given, [time |-> WebState(given).time + 1, tenths |-> 0])
+      s1 == WebNewRealmOf(s, WorkerRealm(worker.kind))
       id == Len(s1.realms)
       owner == WebPage(s)
       url == O(s, owner.document).slots.url
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isProfiled = owner.isProfiled, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s), !.lent = IF worker.kind = "DedicatedWorker" THEN owner.lent ELSE <<>>])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.referring = owner.referring, !.isProfiled = owner.isProfiled, !.embedder = owner.embedder, !.isSealed = SealMode(s, s.realmId), !.isIsolated = worker.kind = "DedicatedWorker" /\ SealIsIsolated(s), !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s), !.lent = IF worker.kind = "DedicatedWorker" THEN owner.lent ELSE <<>>])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> url, readiness |-> "complete"])
       s4 == IF owner.isSecure THEN s3 ELSE WebHideSecure(s3)
@@ -82,7 +84,7 @@ WorkerStart(s, task) ==
       id == <<task.port, 65535>>
       opened == WorkerOpen(s, worker)
       inside == SetWebPage(EnterRealm(opened.s, opened.v), [outside |-> s.realmId, served |-> [WebServedStart EXCEPT !.id = id]])
-      now == WebState(s).time
+      now == WebState(inside).time
       isModule == task.type = N("module")
       options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> NetSource(s), waited |-> task.plan.waited, mayHold |-> TRUE,
                   destination |-> IF isShared THEN N("sharedworker") ELSE N("worker")]
@@ -103,20 +105,25 @@ WorkerStart(s, task) ==
       reg == IF url.scheme \in {N("data"), N("about")} THEN 0 ELSE NavServed(s1)[1]
       controller == IF url.scheme = N("blob") THEN WebPage(s).served.controller ELSE IF reg = 0 THEN 0 ELSE ServeReg(s1, reg).active
       s2 == SetSlots(s1, WebPage(s1).document, [url |-> address])
-      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE LET list == IF isModule THEN module.list ELSE got.r.list IN [csp |-> CspSent(list, url), referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list)]) @@ [outside |-> 0, served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
-      s4 == WebAddTimer(s3, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
+      \* The policies of a blob URL are those of the page that made it (HTML §7.1.7).
+      entry == BlobUrlEntry(s, url)
+      s3 == SetWebPage(s2, (IF entry # Absent THEN LET maker == WebPageAt(s, entry.page) IN [csp |-> maker.csp, referring |-> maker.referring, embedder |-> maker.embedder] ELSE IF isLocal THEN <<>> ELSE LET list == IF isModule THEN module.list ELSE got.r.list IN [csp |-> CspSent(list, url), referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list), embedder |-> SealEmbedder(list, WebPage(s1).isSecure), endpoints |-> ReportEndpoints(list, url)]) @@ [outside |-> 0, served |-> [WebServedStart EXCEPT !.id = id, !.controller = controller, !.isOpen = TRUE], origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
+      isTight == WebPage(s3).embedder.value \in SealTight
+      settled == SealGated(SealBuffers(SetWebPage(s3, [isSealed |-> IF isShared THEN isTight ELSE WebPage(s3).isSealed, isIsolated |-> IF isShared THEN isTight ELSE WebPage(s3).isIsolated /\ url.scheme # N("data")])))
+      s4 == WebAddTimer(settled, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
       \* The script counts as a resource of the page that made the worker.
       reply == WebFieldOr(IF isModule THEN module ELSE got, "r", Absent)
       sort == IF isModule THEN N("script") ELSE N("other")
       Told(state) == IF reply = Absent THEN state ELSE IF "timing" \in DOMAIN reply THEN ScriptTimed([s |-> state, r |-> reply, ready |-> ready], task.url, sort, now, FALSE).s ELSE PerfFile(state, task.url, WebResourceAt(task.url), sort, FALSE, FALSE)
-  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> Told(EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId)), page |-> 0, ready |-> ready] ELSE [s |-> Told(EnterRealm(s4, s.realmId)), page |-> opened.v, ready |-> ready]
+      admitted == IF isShared THEN [s |-> EnterRealm(s4, s.realmId), isBlocked |-> FALSE] ELSE SealAdmits(EnterRealm(s4, s.realmId), WebPage(s4).embedder, task.url, SV("worker initialization"))
+  IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> Told(EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId)), page |-> 0, ready |-> ready] ELSE IF admitted.isBlocked THEN [s |-> Told(SetWebPageAt(admitted.s, opened.v, [isClosed |-> TRUE])), page |-> 0, ready |-> ready] ELSE [s |-> Told(admitted.s), page |-> opened.v, ready |-> ready]
 \* Fetches a classic script, as [s, r, ready, at, text], where at is the number of a file's script that a page has, or 0.
 WorkerGet(s, url, options) ==
   LET file == WebResourceAt(url)
       now == WebState(s).time
       query == ScriptQuery(s, url, options)
-      isFile == IF file = Absent THEN FALSE ELSE file.code # 0 /\ WebState(s).serving = Absent /\ ~(CspIsGated(s) /\ CspUpgraded(s, query) # query)
-      policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
+      isFile == IF file = Absent THEN FALSE ELSE file.code # 0 /\ WebState(s).serving = Absent /\ ~SealMinds(s, file) /\ ~LanMinds(s, url) /\ ~(CspIsGated(s) /\ CspUpgraded(s, query) # query)
+      policed == IF CspIsGated(s) THEN ReachRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
       type == IF file.type = <<>> \/ FetchHas(file.list, N("content-type")) THEN <<>> ELSE <<<<N("Content-Type"), file.type>>>>
       isFar == WebWriteOrigin(url) # WebWriteOrigin(WebOriginUrl(s))
       r == [kind |-> IF isFar THEN "opaque" ELSE "basic", status |-> file.status, list |-> type \o file.list, urls |-> <<url>>]
@@ -144,11 +151,10 @@ WorkerShare(s, task) ==
       entry == known[1]
       page == WebPageAt(s, entry.page)
       started == WorkerStart(s, task)
-      now == WebState(s).time
-      Connect(t, id, ready) == EnterRealm(WebAddTimer(EnterRealm(t, id), NumFromInt(IF ready > now THEN ready - now ELSE 0), [kind |-> "worker", step |-> "connect", port |-> task.port]).s, s.realmId)
+      Connect(t, id, ready) == EnterRealm(WebAddTimer(EnterRealm(t, id), NumFromInt(IF ready > WebState(t).time THEN ready - WebState(t).time ELSE 0), [kind |-> "worker", step |-> "connect", port |-> task.port]).s, s.realmId)
       joined == SetWebPageAt(s, entry.page, [worker |-> [page.worker EXCEPT !.owners = @ \cup {s.realmId}]])
       new == [origin |-> origin, isFar |-> task.isFar, url |-> WebWriteUrl(task.url), name |-> task.name, type |-> task.type, credentials |-> task.credentials, page |-> started.page, ready |-> started.ready]
-  IN IF known = <<>> THEN IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - now)
+  IN IF known = <<>> THEN IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - WebState(started.s).time)
                           ELSE Connect(SetWebState(started.s, [workers |-> Append(WebState(started.s).workers, new)]), started.page, started.ready)
      ELSE IF entry.type # task.type \/ entry.credentials # task.credentials THEN WorkerError(s, task, 0) ELSE Connect(joined, entry.page, entry.ready)
 \* Runs a task with the blob URL that it names, which a script may have revoked since.
@@ -170,7 +176,7 @@ WorkerRunTask(s, task) ==
        [] task.step = "error" -> IF Val(fired) = True THEN WebReportFields(fired.s, task.value, task.fields) ELSE fired.s
        [] task.step = "share" -> WorkerWithBlob(s, task, LAMBDA t : [s |-> WorkerShare(t, task)]).s
        [] O(s, task.object).slots.isTerminated -> s
-       [] OTHER -> IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - WebState(s).time) ELSE SetSlots(started.s, task.object, [worker |-> started.page])
+       [] OTHER -> IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - WebState(started.s).time) ELSE SetSlots(started.s, task.object, [worker |-> started.page])
 \* Runs a worker's script, and then lets the messages of a dedicated worker come.
 WorkerRun(s, task) ==
   LET worker == WebPage(s).worker

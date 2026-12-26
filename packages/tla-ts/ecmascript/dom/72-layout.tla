@@ -563,7 +563,7 @@ LayoutNatural(g, kid) ==
             IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
        [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), TRUE)
-       [] WebIsHtml(g.s, node, {N("iframe"), N("portal")}) -> Zoomed(64 * 300, 64 * 150, FALSE)
+       [] WebIsHtml(g.s, node, {N("iframe"), N("portal")}) -> LET size == FitNatural(g, node) IN Zoomed(size[1], size[2], FALSE)
        [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized(Side(N("cols"), 20) * (font.advance \div 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
        [] WebIsHtml(g.s, node, {N("meter")}) -> Sized(5 * font.size, font.size, FALSE)
        [] WebIsHtml(g.s, node, GateNames \cup CaptureButtons) -> Sized(LayoutMax(12 * font.advance, 64), font.line, FALSE)
@@ -935,7 +935,7 @@ LayoutSized(s, doc, sizes) ==
       g == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), tops |-> Range(tops), mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
       mode == top[N("writing-mode")]
       way == ModeOut(mode)
-      port == ModeSize(way, view)
+      port == ModeSize(way, <<LayoutUnits(cx.icb[1]), LayoutUnits(cx.icb[2])>>)
       inner == [g EXCEPT !.mode = mode, !.view = port, !.port = port[2], !.across = port[2], !.tall = IF @ = Absent THEN Absent ELSE port[2]]
       boxes == LayoutBoxes(inner, root, Absent)
       box == LayoutSettled(boxes[1], port[1], port[2])

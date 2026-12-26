@@ -17,6 +17,8 @@ AudioWorkletGlobalScope_get_currentFrame(s, this) == Ok(s, IntV(O(s, AudioContex
 AudioWorkletGlobalScope_get_currentTime(s, this) == LET c == O(s, AudioContextOf(s, this)).slots IN Ok(s, Num(NumDivide(NumFromInt(c.frame), c.rate)))
 AudioWorkletGlobalScope_get_sampleRate(s, this) == BaseAudioContext_get_sampleRate(s, AudioContextOf(s, this))
 AudioWorkletGlobalScope_get_renderQuantumSize(s, this) == BaseAudioContext_get_renderQuantumSize(s, AudioContextOf(s, this))
+AudioWorkletGlobalScope_get_performance(s, this) == WebSame(s, this, "performance", "WorkletPerformance", <<>>)
+WorkletPerformance_now(s, this, a) == Performance_now(s, this, a)
 AudioWorkletGlobalScope_registerProcessor(s, this, a) ==
   LET name == a[1].value
       class == a[2]

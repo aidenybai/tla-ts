@@ -93,7 +93,9 @@ ShowPage(s, id, isHidden) ==
             entry == PerfEntry(here.s, "VisibilityStateEntry", IF isHidden THEN N("hidden") ELSE N("visible"), N("visibility-state"), WebNowNumber(here.s), PosZero, <<>>)
             told == TurnTell(PerfQueue(entry.s, here.v, entry.v), <<id>>)
         IN [s |-> WebFireWith(IF isHidden THEN WakeFreeAll(told, doc) ELSE told, doc, "Event", N("visibilitychange"), [bubbles |-> True]).s]
-  IN IF ~DeviceIsLive(s, id) THEN s ELSE IF DeviceIsHidden(s, id) = isHidden THEN s ELSE CaptureWake(WebInPage(s, id, Change).s)
+      \* A passage that the page found in the background comes into view now.
+      Show(t) == LET changed == Change(t).s IN [s |-> IF isHidden \/ ~WebPage(changed).isLoaded \/ WebPage(changed).passage.list = <<>> THEN changed ELSE ViewToFragment(changed, doc)]
+  IN IF ~DeviceIsLive(s, id) THEN s ELSE IF DeviceIsHidden(s, id) = isHidden THEN s ELSE CaptureWake(WebInPage(s, id, Show).s)
 ShowWindow(s, id, isHidden) == WebFold(LAMBDA acc, one : ShowPage(acc, one, isHidden), s, UserPagesIn(s, WebTopPage(s, id)))
 \* A window's place as a driver reads it, and the window that it places (WebDriver §11.8).
 ShowRect(s, id) ==

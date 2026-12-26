@@ -14,7 +14,7 @@ ReportPost(s, url, type, bytes, mode, origin) ==
                cache |-> N("default"), redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> N("report"), integrity |-> <<>>, keepalive |-> TRUE, origin |-> origin,
                taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
   IN SetWebState(NetFetch(s, plan).s, [netDelay |-> WebState(s).netDelay])
-ReportSeen == {N("permissions-policy-violation"), N("potential-permissions-policy-violation"), N("csp-violation"), N("deprecation"), N("intervention"), N("test")}
+ReportSeen == {N("permissions-policy-violation"), N("potential-permissions-policy-violation"), N("csp-violation"), N("integrity-violation"), N("coep"), N("deprecation"), N("intervention"), N("test")}
 \* Generates and queues a report (§3.4.1).
 ReportAdd(s, type, group, url, members) ==
   LET report == [type |-> type, group |-> group, url |-> url, members |-> members, at |-> WebState(s).time]
@@ -59,7 +59,8 @@ ReportSend(s, reports, endpoints, name, origin) ==
   IN IF reports = <<>> \/ found = <<>> THEN s ELSE ReportPost(s, found[1][2], N("application/reports+json"), bytes, N("cors"), origin)
 \* Sends the page's reports to their endpoints (§3.5.1).
 ReportJson(s, report) ==
-  LET Value(v) == CASE v = Null -> N("null") [] v.type = "string" -> QuoteJSONString(v.value) [] OTHER -> NumToString(v.value)
+  LET Value(v) == CASE v = Null -> N("null") [] v.type = "string" -> QuoteJSONString(v.value) [] v.type = "boolean" -> IF v = True THEN N("true") ELSE N("false")
+                    [] v.type = "list" -> <<91>> \o JoinUnits([i \in DOMAIN v.items |-> QuoteJSONString(v.items[i].value)], <<44>>) \o <<93>> [] OTHER -> NumToString(v.value)
       Member(member) == CspPair(member[1].value, Value(member[2]))
   IN N("{\"age\":") \o IntUnits(WebState(s).time - report.at) \o N(",\"body\":{") \o JoinUnits([i \in DOMAIN report.members |-> Member(report.members[i])], <<44>>) \o N("},") \o CspPair(N("type"), QuoteJSONString(report.type))
      \o <<44>> \o CspPair(N("url"), QuoteJSONString(report.url)) \o <<44>> \o CspPair(N("user_agent"), QuoteJSONString(Val(NavigatorID_get_userAgent(s, Null)).value)) \o <<125>>

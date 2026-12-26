@@ -2,7 +2,7 @@
 \* asks for without a grant, and that sets nothing. A page's statuses are its PermissionStatus objects.
 PermissionNames ==
   {N("accelerometer"), N("ambient-light-sensor"), N("background-fetch"), N("background-sync"), N("bluetooth"), N("bluetooth-le-scan"), N("camera"), N("captured-surface-control"), N("clipboard-read"), N("clipboard-write"), N("display-capture"),
-   N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
+   N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("local-network"), N("local-network-access"), N("loopback-network"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
    N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("usb"), N("web-app-installation"), N("window-management"), N("xr-spatial-tracking")}
 PermissionKey(s, id, name) == IF name = N("storage-access") THEN AccessKey(s, id) ELSE WebWriteOrigin(NavOriginAt(s, WebTopPage(s, id)))
 \* The state of a page's permission for a feature (§4.1), as units.
@@ -10,9 +10,10 @@ PermissionKey(s, id, name) == IF name = N("storage-access") THEN AccessKey(s, id
 \* show notifications gets push messages too, unless the user says otherwise.
 PermissionAt(s, id, name) ==
   LET kept == SelectSeq(WebState(s).grants, LAMBDA grant : grant[1] = PermissionKey(s, id, name) /\ grant[2] = name)
+      isWide == name \in {N("local-network"), N("loopback-network")} /\ kept = <<>>
       isShared == name = N("push") /\ kept = <<>>
       isBarred == ~WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebIsSecure(t)]).v \/ (IF name \in Range(PolicyFeatures) THEN ~PolicyAllows(s, id, name) ELSE FALSE)
-  IN IF isBarred THEN N("denied") ELSE IF isShared THEN PermissionAt(s, id, N("notifications")) ELSE IF kept = <<>> THEN IF name \in {N("accelerometer"), N("gyroscope"), N("magnetometer"), N("background-sync")} THEN N("granted") ELSE N("prompt") ELSE kept[1][3]
+  IN IF isBarred THEN N("denied") ELSE IF isShared THEN PermissionAt(s, id, N("notifications")) ELSE IF isWide THEN PermissionAt(s, id, N("local-network-access")) ELSE IF kept = <<>> THEN IF name \in {N("accelerometer"), N("gyroscope"), N("magnetometer"), N("background-sync")} THEN N("granted") ELSE N("prompt") ELSE kept[1][3]
 PermissionState(s, name) == LET state == PermissionAt(s, s.realmId, name) IN Str(IF name = N("storage-access") /\ state = N("denied") THEN N("prompt") ELSE state)
 \* Whether the user lets a page use a feature that it asks for.
 PermissionIsGiven(s, id, name) == PermissionAt(s, id, name) = N("granted")

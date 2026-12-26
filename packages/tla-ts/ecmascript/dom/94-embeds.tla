@@ -60,7 +60,7 @@ EmbedBegin(s, task) ==
        [] OTHER -> EmbedAsk(IF isObject THEN WebCloseFrames(s1, <<element>>) ELSE s1, task, parsed.url)
 EmbedAsk(s, task, url) ==
   LET how == [NavPlain EXCEPT !.isReplacing = TRUE, !.from = NavFrom(s, <<>>)]
-      going == [url |-> url, how |-> how, navigation |-> task.run, plan |-> task.plan, aim |-> [policy |-> <<>>, flags |-> NavContainerFlags(s, task.element)]]
+      going == [url |-> url, how |-> how, navigation |-> task.run, plan |-> task.plan, aim |-> [policy |-> <<>>, demand |-> DemandOf(s, task.element), required |-> ReachNeeded(s, task.element), nonce |-> SealFresh(s, task.element), flags |-> NavContainerFlags(s, task.element)]]
       asked == NavAsk(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), going, O(s, task.element).slots.local)
       answer == NavAnswer(asked, url)
       later == [task EXCEPT !.step = "got"] @@ [going |-> going, r |-> answer.r]

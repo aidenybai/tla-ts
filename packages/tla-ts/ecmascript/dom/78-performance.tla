@@ -316,8 +316,8 @@ PerfResource(s, resource) ==
       wait == WebFieldOr(resource.timing, "interim", Absent)
       interim == IF wait = Absent THEN PosZero ELSE NumAdd(fetch, NumAdd(NumFromInt(wait), PerfTenths(1)))
       entry == PerfEntry(s1, "PerformanceResourceTiming", resource.url, N("resource"), start, NumSubtract(end, start),
-                         [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE), times |-> [redirect |-> IF isTurned THEN start ELSE PosZero, turned |-> IF isTurned THEN fetch ELSE PosZero, fetch |-> fetch, interim |-> interim, response |-> response, end |-> end]] @@ resource.timing)
-  IN IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE NoteWebPage(s1, [resources |-> Append(WebPage(s1).resources, [end |-> now] @@ resource)])
+                         [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE) \/ (IF WebFieldOr(resource, "primer", Null) = Null THEN FALSE ELSE WebFlag(s, resource.primer, "isPressed")), times |-> [redirect |-> IF isTurned THEN start ELSE PosZero, turned |-> IF isTurned THEN fetch ELSE PosZero, fetch |-> fetch, interim |-> interim, response |-> response, end |-> end]] @@ resource.timing)
+  IN IF WebFieldOr(resource.timing, "isPrimed", FALSE) THEN s ELSE IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE NoteWebPage(s1, [resources |-> Append(WebPage(s1).resources, [end |-> now] @@ resource)])
 PerfResources(s, here) == Len(SelectSeq(Slots(s, here).buffer, LAMBDA v : PerfKind(s, v) = N("resource")))
 PerfHasRoom(s, here) == PerfResources(s, here) < Slots(s, here).limit
 PerfAddResource(s, here, entry) ==

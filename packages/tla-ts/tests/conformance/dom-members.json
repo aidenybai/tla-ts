@@ -171,14 +171,9 @@
   },
   "SVG": {
     "members": 306,
-    "implemented": 302,
-    "missing": [
-      "ShadowAnimation.constructor",
-      "ShadowAnimation.sourceAnimation",
-      "GetSVGDocument.getSVGDocument",
-      "SVGStyleElement.disabled"
-    ],
-    "unreachable": []
+    "implemented": 303,
+    "missing": ["ShadowAnimation.constructor", "ShadowAnimation.sourceAnimation"],
+    "unreachable": ["GetSVGDocument.getSVGDocument: no interface includes the mixin"]
   },
   "WEBGL_blend_equation_advanced_coherent": {
     "members": 15,
@@ -383,8 +378,8 @@
   },
   "anonymous-iframe": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["HTMLIFrameElement.credentialless", "Window.credentialless"],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "attribution": {
@@ -412,8 +407,8 @@
   },
   "autofill-event": {
     "members": 3,
-    "implemented": 1,
-    "missing": ["AutofillEvent.autofillValues", "AutofillEvent.refill"],
+    "implemented": 3,
+    "missing": [],
     "unreachable": []
   },
   "autoplay-detection": {
@@ -547,12 +542,6 @@
     "missing": [],
     "unreachable": []
   },
-  "compat": {
-    "members": 3,
-    "implemented": 2,
-    "missing": ["Window.orientation"],
-    "unreachable": []
-  },
   "compression": {
     "members": 2,
     "implemented": 2,
@@ -567,8 +556,8 @@
   },
   "connection-allowlists": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["HTMLIFrameElement.connectionAllowlist"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "console": {
@@ -641,8 +630,8 @@
   },
   "csp-embedded-enforcement": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["HTMLIFrameElement.csp"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "css-anchor-position": {
@@ -745,8 +734,8 @@
   },
   "css-images-4": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["CSS.elementSources"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "css-layout-api": {
@@ -868,14 +857,14 @@
   },
   "css-shadow": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["Element.part"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "css-sizing-4": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["Window.requestResize"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "css-transitions-2": {
@@ -916,8 +905,8 @@
   },
   "css-viewport": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["Window.viewport", "Viewport.segments"],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "cssom-view": {
@@ -1074,7 +1063,7 @@
   },
   "fenced-frame": {
     "members": 18,
-    "implemented": 2,
+    "implemented": 3,
     "missing": [
       "HTMLFencedFrameElement.config",
       "HTMLFencedFrameElement.width",
@@ -1090,8 +1079,7 @@
       "Fence.setReportEventDataForAutomaticBeacons",
       "Fence.getNestedConfigs",
       "Fence.disableUntrustedNetwork",
-      "Fence.notifyEvent",
-      "Window.fence"
+      "Fence.notifyEvent"
     ],
     "unreachable": []
   },
@@ -1116,11 +1104,8 @@
   },
   "filter-effects": {
     "members": 158,
-    "implemented": 156,
-    "missing": [
-      "SVGFEDropShadowElement.setStdDeviation",
-      "SVGFEGaussianBlurElement.setStdDeviation"
-    ],
+    "implemented": 158,
+    "missing": [],
     "unreachable": []
   },
   "font-metrics-api": {
@@ -1239,14 +1224,14 @@
   },
   "hr-time": {
     "members": 6,
-    "implemented": 4,
-    "missing": ["WorkletPerformance.now", "AudioWorkletGlobalScope.performance"],
+    "implemented": 6,
+    "missing": [],
     "unreachable": []
   },
   "html-media-capture": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["HTMLInputElement.capture"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "html": {
@@ -1380,8 +1365,8 @@
   },
   "local-network-access": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["Request.targetAddressSpace"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "login-status": {
@@ -1416,14 +1401,14 @@
   },
   "manifest-incubations": {
     "members": 4,
-    "implemented": 3,
-    "missing": ["BeforeInstallPromptEvent.prompt"],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "mathml-core": {
     "members": 2,
-    "implemented": 1,
-    "missing": ["MathMLAnchorElement.href"],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "media-capabilities": {
@@ -1621,8 +1606,8 @@
   },
   "performance-measure-memory": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["Performance.measureUserAgentSpecificMemory"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "performance-timeline": {
@@ -1718,8 +1703,8 @@
   },
   "private-click-measurement": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["HTMLAnchorElement.attributionSourceId"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "prompt-api": {
@@ -1868,8 +1853,8 @@
   },
   "scroll-to-text-fragment": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["Document.fragmentDirective"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "secure-payment-confirmation": {
@@ -2024,13 +2009,8 @@
   },
   "trust-token-api": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "HTMLIFrameElement.privateToken",
-      "XMLHttpRequest.setPrivateToken",
-      "Document.hasPrivateToken",
-      "Document.hasRedemptionRecord"
-    ],
+    "implemented": 4,
+    "missing": [],
     "unreachable": []
   },
   "trusted-types": {
@@ -2149,8 +2129,8 @@
   },
   "wai-aria": {
     "members": 53,
-    "implemented": 52,
-    "missing": ["ARIANotifyMixin.ariaNotify"],
+    "implemented": 53,
+    "missing": [],
     "unreachable": []
   },
   "wasm-js-api": {
@@ -2269,8 +2249,8 @@
   },
   "webdriver": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["NavigatorAutomationInformation.webdriver"],
+    "implemented": 1,
+    "missing": [],
     "unreachable": []
   },
   "webgl1": {

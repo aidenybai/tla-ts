@@ -1,6 +1,6 @@
-\* Content Security Policy Level 3. A page's csp is [list, self], with self the origin that 'self' stands for. A policy is [rules,
+\* Content Security Policy Level 3. A page's csp is [list, self, reaches, required, space], with self the origin that 'self' stands for. A policy is [rules,
 \* isEnforced, isSent, text], with rules a list of <<name, values>> and isSent whether a header gave it.
-CspNone == [list |-> <<>>, self |-> Absent]
+CspNone == [list |-> <<>>, self |-> Absent, reaches |-> <<>>, vows |-> <<>>, required |-> Absent, space |-> 3]
 CspParse(text, isEnforced, isSent) ==
   LET Add(rules, piece) ==
         LET words == WebSplit(piece, 1, 1, <<>>)
@@ -13,7 +13,7 @@ CspSent(list, self) ==
   LET Of(name, isEnforced) ==
         LET tokens == NetTokens(list, name)
         IN IF tokens = Absent THEN <<>> ELSE SelectSeq([i \in DOMAIN tokens |-> CspParse(tokens[i], isEnforced, TRUE)], LAMBDA policy : policy.rules # <<>>)
-  IN [list |-> Of(N("content-security-policy"), TRUE) \o Of(N("content-security-policy-report-only"), FALSE), self |-> self]
+  IN [list |-> Of(N("content-security-policy"), TRUE) \o Of(N("content-security-policy-report-only"), FALSE), self |-> self, reaches |-> ReachSent(list, self), vows |-> VowSent(list), required |-> Absent, space |-> LanSpace(self)]
 \* The values of a policy's directive, or Absent.
 CspRule(policy, name) ==
   LET found == SelectSeq(policy.rules, LAMBDA rule : rule[1] = name) IN IF found = <<>> THEN Absent ELSE found[1][2]
@@ -222,7 +222,7 @@ CspMeta(s, element) ==
       csp == WebPageAt(s, page).csp
   IN IF page = 0 \/ WebLower(WebAttrOr(s, element, N("http-equiv"), <<>>)) # N("content-security-policy") \/ content = <<>> THEN s
      ELSE IF parent = Null THEN s ELSE IF ~WebIsHtml(s, parent, {N("head")}) \/ policy.rules = <<>> THEN s
-     ELSE SetWebPageAt(s, page, [csp |-> [list |-> Append(csp.list, policy), self |-> IF csp.self = Absent THEN NavOriginAt(s, page) ELSE csp.self]])
+     ELSE SetWebPageAt(s, page, [csp |-> [csp EXCEPT !.list = Append(@, policy), !.self = IF @ = Absent THEN NavOriginAt(s, page) ELSE @]])
 \* Hides the nonce of an element that enters a page from what reads attributes (HTML §2.5.2).
 CspIsHiding(s, element) ==
   LET page == WebPageOfNode(s, element) IN
@@ -244,7 +244,7 @@ CspBaseSeen(s, element) ==
       checked == WebInPage(s, page, LAMBDA t : CspBase(t, url.url))
   IN IF page = 0 \/ href = Absent THEN s ELSE IF WebPageAt(s, page).csp.list = <<>> \/ ~url.ok \/ bases[1] # element THEN s
      ELSE SetSlots(checked.s, element, [isRefused |-> checked.isBlocked])
-CspIsGated(s) == WebPage(s).csp.list # <<>>
+CspIsGated(s) == LET csp == WebPage(s).csp IN csp.list # <<>> \/ csp.reaches # <<>> \/ csp.vows # <<>>
 \* The fields of a script's options that policies look at.
 CspTrust(options) == [nonce |-> WebFieldOr(options, "nonce", <<>>), isParserInserted |-> WebFieldOr(options, "isParserInserted", FALSE)]
 CspTrustOf(s, element) == [nonce |-> CspNonceOf(s, element), isParserInserted |-> WebFlag(s, element, "isParserInserted")]

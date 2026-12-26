@@ -38,6 +38,9 @@ FocusFrom(s, id, start, isForward) ==
   LET found == FocusSearch(s, id, start, isForward)
       container == WebPageAt(s, id).container
   IN IF found.area # Null \/ container = Null THEN found ELSE FocusFrom(s, WebPageOfNode(s, container), container, isForward)
+\* Focuses the target of a fragment, or the viewport where the target takes no focus, and starts the next step from it (HTML §7.4.6.4).
+FocusMarked(s, target) ==
+  LET area == WebFocusArea(s, target) IN NoteWebPage(IF area = WebPage(s).focused THEN s ELSE WebMoveFocus(s, area), [startAt |-> target])
 \* Moves the focus as the Tab key does. After the last area the focus goes to the host's own controls, which a page sees as none.
 FocusStep(s, isForward) ==
   LET page == WebPage(s)

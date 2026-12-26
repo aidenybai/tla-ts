@@ -6766,7 +6766,7 @@ export const compileToJsTla = (
       ? getAgentDefinitions(
           model.web === undefined
             ? program.agents
-            : getInlineEntries(model.web.page, program.agents),
+            : getInlineEntries(model.web.page, program.agents, learned),
           learned,
           isWeb,
         )
@@ -7599,7 +7599,9 @@ export const compileToJsTla = (
             : []),
           "CONSTANT WebResource <- PageResource",
           "CONSTANT WebServed <- PageServed",
-          ...(model.web?.page.server === undefined ? [] : ["CONSTANT WebAnswer <- PageAnswer"]),
+          ...(model.web?.page.server === undefined
+            ? []
+            : ["CONSTANT WebAnswer <- PageAnswer", "CONSTANT WebAddressSpace <- PageAddressSpace"]),
           "CONSTANT BottomFrames <- WebBottomFrames",
           ...(viewed.has("CallDepthLimit") ? ["CONSTANT CallDepthLimit <- WebCallDepth"] : []),
           "CONSTANT WalkUnshown <- WebWalkUnshown",

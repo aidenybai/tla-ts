@@ -152,6 +152,7 @@ const UNREACHABLE = new Map([
   ["Gamepad", "the host has no gamepad"],
   ["GamepadButton", "the host has no gamepad"],
   ["GamepadHapticActuator", "the host has no gamepad"],
+  ["GetSVGDocument", "no interface includes the mixin"],
   ["HIDDevice", "the host has no HID device"],
   ["HandwritingDrawing", "the host has no handwriting recognizer"],
   ["HandwritingRecognizer", "the host has no handwriting recognizer"],

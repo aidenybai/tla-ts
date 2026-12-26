@@ -444,16 +444,18 @@ FontNeeds(s, set) ==
       names == {WebLower(FontName(FontValue(s, fresh[i], "family"))) : i \in DOMAIN fresh}
       got == ViewOf(s, doc)
       texts == {node \in {got.frags[i].node : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text"}} : node.type = "pseudo" \/ WebIs(got.s, node, "Text")}
-      Wanted(node) ==
+      \* An element with a box needs the first font that has a space.
+      holders == {node \in {got.frags[i].node : i \in DOMAIN got.frags} : IF node.type = "pseudo" THEN FALSE ELSE WebIs(got.s, node, "Element")}
+      Wanted(node, isText) ==
         LET isPseudo == node.type = "pseudo"
             parent == IF isPseudo THEN node.of ELSE WebFlatParent(got.s, node)
-            target == IF isPseudo THEN LayoutTarget(node) ELSE LayoutTarget(parent)
+            target == IF isPseudo \/ ~isText THEN LayoutTarget(node) ELSE LayoutTarget(parent)
             faces == FontOrdered(got.s, got.cx, set)
             families == FontFamilies(got.cx.known[target].used[N("font-family")])
-            codes == IF isPseudo THEN {32} ELSE Range(StringToCodePoints(O(got.s, node).slots.data, 0, <<>>))
+            codes == IF isPseudo \/ ~isText THEN {32} ELSE Range(StringToCodePoints(O(got.s, node).slots.data, 0, <<>>))
             wish == FontWish(got.s, got.cx, target)
         IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
-      wanted == UNION {Wanted(node) : node \in texts}
+      wanted == UNION ({Wanted(node, TRUE) : node \in texts} \cup {Wanted(node, FALSE) : node \in holders})
   IN IF fresh = <<>> THEN [s |-> s, v |-> <<>>] ELSE [s |-> got.s, v |-> SelectSeq(fresh, LAMBDA face : face \in wanted)]
 \* The faces that a text uses, from the families in order until one covers all of it.
 FontReach(s, faces, families, i, codes, wish) ==
@@ -479,6 +481,24 @@ FontFacesFor(s, cx, target, families) ==
   LET faces == FontOrdered(s, cx, O(s, cx.doc).slots.fonts)
       used == FontFacesOf(s, faces, families, FontWish(s, cx, target))
   IN IF \A i \in DOMAIN faces : O(s, faces[i]).slots.status # "loaded" THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE used
+\* How much of the font's size a unit is (CSS Values 4 §6.1.1), by the first font that has a space.
+FontShare(s, cx, target, unit) ==
+  LET families == IF target = Absent THEN <<>> ELSE FontFamilies(CssComputed(s, cx, target, N("font-family")))
+      own == IF target = Absent THEN <<>> ELSE IF WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent) THEN SelectSeq(FontFacesFor(s, cx, target, families), LAMBDA face : FontCovers(face.ranges, 32)) ELSE <<>>
+      hosted == SelectSeq(families, FontIsHosted)
+      isAhem == IF own # <<>> THEN own[1].isAhem ELSE IF hosted = <<>> THEN FALSE ELSE ~hosted[1].isGeneric
+      font == IF own = <<>> THEN Absent ELSE own[1].font
+      scale == IF own = <<>> THEN OneNum ELSE own[1].scale
+      Em(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(font.units)))
+      Tenths(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(10)))
+      zero == FontGlyph(font, 48)
+      os2 == IF N("OS/2") \in DOMAIN font.tables THEN font.tables[N("OS/2")].at ELSE 0
+      tall == IF os2 = 0 THEN 0 ELSE IF FontShort(font.bytes, os2) < 2 THEN 0 ELSE FontSigned(font.bytes, os2 + 88)
+  IN CASE isAhem -> Tenths(IF unit = N("ch") THEN 10 ELSE 8)
+       [] font = Absent -> Tenths(IF unit = N("cap") THEN 10 ELSE 5)
+       [] unit = N("ch") -> IF zero = 0 THEN Tenths(5) ELSE Em(FontWidth(font, zero))
+       [] unit = N("ex") -> NumMul(scale, own[1].high)
+       [] OTHER -> Em(IF tall = 0 THEN font.ascent ELSE tall)
 \* The faces that a text in some families uses in order, up to the host's own.
 FontFacesOf(s, faces, families, wish) ==
   LET Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))

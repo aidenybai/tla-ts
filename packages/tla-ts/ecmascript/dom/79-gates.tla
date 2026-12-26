@@ -224,3 +224,11 @@ Navigator_install(s, this, a) ==
   IN IF page.isClosed THEN WebRejectedWith(s, "InvalidStateError") ELSE IF ~PolicyAllows(s, id, N("web-app-installation")) \/ page.flags # {} THEN WebThrow(s, "SecurityError") ELSE IF ~GateIsEligible(s, id) THEN WebThrow(s, "InvalidStateError")
      ELSE IF ~UserIsActive(s, id) THEN WebThrow(s, "NotAllowedError") ELSE IF options # Absent /\ (url = Absent \/ (given \notin {Absent, Null} /\ identity = Absent)) THEN ThrowTypeError(s1)
      ELSE Ok(GateFinish(promise.s, [url |-> url, identity |-> identity], [element |-> Null, promise |-> promise.v]), promise.v)
+
+\* The user turns down an install prompt, and no browser that isn't told to install fires this event (Manifest Incubations).
+BeforeInstallPromptEvent_new(s, this, a) == LET promise == StreamNewPromise(s) IN WebEventNew(SetSlots(promise.s, this, [answer |-> promise.v]), this, a)
+BeforeInstallPromptEvent_prompt(s, this, a) ==
+  LET slots == O(s, this).slots
+      e == WebException(s, "NotAllowedError", WebExceptionNames["NotAllowedError"])
+      told == IF slots.isTrusted THEN LET made == WebRecord(s, <<<<SV("userChoice"), SV("dismissed")>>>>) IN DeviceAfter(made.s, slots.answer, made.v) ELSE StreamReject(e.s, slots.answer, e.v)
+  IN Ok(IF StreamIsPending(s, slots.answer) THEN told ELSE s, slots.answer)

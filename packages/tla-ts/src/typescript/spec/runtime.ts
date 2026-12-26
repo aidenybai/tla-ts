@@ -3395,12 +3395,12 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   {
     name: "GetClasses",
     arity: 0,
-    text: `GetClasses == {"proxy", "arguments", "typedArray", "namespace", "string"}`,
+    text: `GetClasses == {"proxy", "arguments", "typedArray", "namespace", "string", "exotic"}`,
   },
   {
     name: "SetClasses",
     arity: 0,
-    text: `SetClasses == GetClasses \\cup {"array", "exotic"}`,
+    text: `SetClasses == GetClasses \\cup {"array"}`,
   },
   {
     name: "OwnNamedData",

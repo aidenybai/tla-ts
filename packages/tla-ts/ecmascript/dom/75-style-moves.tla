@@ -269,12 +269,12 @@ MotionRuleFrames(s, cx, target, rule, easing) ==
       given == ConcatMap(rule.rules, Each)
       Merged(list, more) == WebFold(LAMBDA acc, value : Append(SelectSeq(acc, LAMBDA one : one.name # value.name), value), list, more)
       Group(acc, frame) ==
-        LET same == {i \in DOMAIN acc : acc[i].offset = frame.offset /\ acc[i].easing = frame.easing /\ acc[i].composite = frame.composite}
+        LET same == {i \in DOMAIN acc : acc[i].offset = frame.offset /\ MotionEasingShown(acc[i].easing) = MotionEasingShown(frame.easing) /\ acc[i].composite = frame.composite}
             after == {i \in DOMAIN acc : IF TimelineIsSpot(frame.offset) THEN FALSE ELSE IF TimelineIsSpot(acc[i].offset) THEN TRUE ELSE NumLess(frame.offset, acc[i].offset)}
             at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
-        IN IF frame.values = <<>> THEN acc ELSE IF same # {} THEN [acc EXCEPT ![CHOOSE i \in same : TRUE].values = Merged(@, frame.values)]
+        IN IF same # {} THEN [acc EXCEPT ![CHOOSE i \in same : TRUE].values = Merged(@, frame.values)]
            ELSE SubSeq(acc, 1, at - 1) \o <<[frame EXCEPT !.values = Merged(<<>>, @)]>> \o SubSeq(acc, at, Len(acc))
-  IN WebFold(Group, <<>>, given)
+  IN IF \A i \in DOMAIN given : given[i].values = <<>> THEN <<>> ELSE WebFold(Group, <<>>, given)
 MotionAnimated(s, cx, target, t) ==
   LET Of(name) == MotionItems(s, cx, target, name)
       names == Of(N("animation-name"))
@@ -348,12 +348,19 @@ MotionFilledFrames(s, effect) ==
       placed == MotionPlacedFrames(ready.s, anim, frames)
       IsBeyond(at, offset) == IF at = Absent THEN FALSE ELSE at = offset \/ (IF offset = OneNum THEN NumLess(offset, at) ELSE NumLess(at, offset))
       Edge(offset) ==
-        LET names == SortCodeUnits(NamesIn(SelectSeq(placed, LAMBDA frame : frame.computed # Absent)) \ NamesIn(SelectSeq(placed, LAMBDA frame : IsBeyond(frame.computed, offset)))) IN
-        IF names = <<>> THEN <<>> ELSE <<[offset |-> offset, easing |-> own.easing, composite |-> N("replace"), values |-> [i \in DOMAIN names |-> [name |-> names[i], text |-> Inked(names[i], MotionTextOf(ready.s, cx, target, names[i])), list |-> <<>>]]]>>
+        LET all == SortCodeUnits(NamesIn(SelectSeq(placed, LAMBDA frame : frame.computed # Absent)) \ NamesIn(SelectSeq(placed, LAMBDA frame : IsBeyond(frame.computed, offset))))
+            names == SelectSeq(all, LAMBDA name : MotionTextOf(ready.s, cx, target, name) # Absent) IN
+        [i \in DOMAIN names |-> [name |-> names[i], text |-> Inked(names[i], MotionTextOf(ready.s, cx, target, names[i])), list |-> <<>>]] \o <<>>
+      \* Adds the values to the frame at that offset that has the element's own easing and composite operation, or to a new one.
+      Ended(list, offset) ==
+        LET own2 == Edge(offset)
+            at == {i \in DOMAIN list : list[i].offset = offset /\ list[i].easing = own.easing /\ list[i].composite = N("auto")}
+            made == <<[offset |-> offset, easing |-> own.easing, composite |-> N("replace"), values |-> own2]>>
+        IN IF own2 = <<>> THEN list ELSE IF at # {} THEN [list EXCEPT ![CHOOSE i \in at : TRUE].values = @ \o own2] ELSE IF offset = PosZero THEN made \o list ELSE list \o made
       Text(value) == CssValued(ready.s, cx, target, value.name, CssSettled(ready.s, cx, target, <<MotionRival([value.list[1] EXCEPT !.name = value.name])>>))
       Shown(value) == IF value.list = <<>> \/ WebIsCustomStyle(value.name) THEN value ELSE [value EXCEPT !.text = Inked(value.name, Text(value))]
       shown == [i \in DOMAIN frames |-> [frames[i] EXCEPT !.values = [k \in DOMAIN @ |-> Shown(@[k])]]] \o <<>>
-  IN IF ~isRule \/ frames = <<>> \/ ~isShown THEN frames ELSE Edge(PosZero) \o SelectSeq(shown, LAMBDA frame : ~TimelineIsSpot(frame.offset)) \o Edge(OneNum) \o SelectSeq(shown, LAMBDA frame : TimelineIsSpot(frame.offset))
+  IN IF ~isRule \/ frames = <<>> \/ ~isShown THEN frames ELSE Ended(Ended(SelectSeq(shown, LAMBDA frame : ~TimelineIsSpot(frame.offset)), PosZero), OneNum) \o SelectSeq(shown, LAMBDA frame : TimelineIsSpot(frame.offset))
 
 \* Events (CSS Animations 2 §4.1 and CSS Transitions 2 §5.1). An animation's seen is its phase and iteration at the
 \* last frame that looked.

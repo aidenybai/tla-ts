@@ -91,7 +91,7 @@ WebCookieDate(units) ==
      ELSE MakeDate(MakeDay(NumFromInt(found.year), NumFromInt(found.month - 1), NumFromInt(found.day)), MakeTime(NumFromInt(found.time[1]), NumFromInt(found.time[2]), NumFromInt(found.time[3]), PosZero))
 \* Whether a time is past, which a page without a time origin tells only of the years before any page.
 WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumMul(NumFromInt(1000000000), NumFromInt(600))) THEN TRUE ELSE FALSE ELSE ~NumLess(WebNowOf(s), t)
-WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
+WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : cookie.nonce = SealNonce(s) /\ WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
 WebCookieText(s, url) == LET isAway == NetIsAway(s, s.realmId, url) IN IF AccessIsShut(s) THEN <<>> ELSE WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly /\ (~isAway \/ cookie.site = N("none"))))
 \* The cookies that go with a request of a same-site mode: "strict", "lax", or without cookies that ask for one.
 WebCookiesSent(s, url, mode) == IF mode = "barred" THEN <<>> ELSE WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : mode = "strict" \/ cookie.site = N("none") \/ (mode = "lax" /\ cookie.site # N("strict"))))
@@ -132,11 +132,11 @@ WebStoreCookie(s, url, name, value, attributes, isHttp) ==
       isTrusted == url.scheme = N("https") \/ host \in {N("localhost"), N("127.0.0.1")}
       isHttpOnly == Given(N("httponly")) # Absent
       isDefault == IF path = Absent THEN TRUE ELSE IF path = <<>> THEN TRUE ELSE path[1] # 47
-      cookie == [name |-> name, value |-> value, host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, isHttpOnly |-> isHttpOnly,
+      cookie == [name |-> name, value |-> value, nonce |-> SealNonce(s), host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, isHttpOnly |-> isHttpOnly,
                  site |-> LET site == Given(N("samesite")) IN IF site = Absent THEN <<>> ELSE WebLower(site), expires |-> expires,
                  isPartitioned |-> Given(N("partitioned")) # Absent, path |-> IF isDefault THEN WebDefaultPath(url) ELSE path]
       known == WebState(s).cookies
-      IsSame(one) == one.name = name /\ one.host = cookie.host /\ one.path = cookie.path /\ one.isHostOnly = cookie.isHostOnly /\ one.isPartitioned = cookie.isPartitioned
+      IsSame(one) == one.nonce = cookie.nonce /\ one.name = name /\ one.host = cookie.host /\ one.path = cookie.path /\ one.isHostOnly = cookie.isHostOnly /\ one.isPartitioned = cookie.isPartitioned
       kept == SelectSeq(known, LAMBDA one : ~IsSame(one))
       at == {i \in DOMAIN known : IsSame(known[i])}
       isPast == IF expires = Absent THEN FALSE ELSE IF expires = PosInf THEN FALSE ELSE WebIsExpired(s, expires)
@@ -145,7 +145,7 @@ WebStoreCookie(s, url, name, value, attributes, isHttp) ==
       isRooted == isSecure /\ domain = <<>> /\ (IF path = Absent THEN FALSE ELSE path = <<47>>)
       \* A cookie without Secure doesn't hide a Secure one that a trustworthy page set.
       isHiding == ~isSecure /\ ~isTrusted /\ \E i \in DOMAIN known :
-                    LET one == known[i] IN one.isSecure /\ one.name = name /\ (WebHostWithin(one.host, cookie.host) \/ WebHostWithin(cookie.host, one.host)) /\ WebPathWithin(cookie.path, one.path)
+                    LET one == known[i] IN one.nonce = cookie.nonce /\ one.isSecure /\ one.name = name /\ (WebHostWithin(one.host, cookie.host) \/ WebHostWithin(cookie.host, one.host)) /\ WebPathWithin(cookie.path, one.path)
       isRefused == \/ isBare \/ Len(name) + Len(value) > 4096
                    \/ (domain # <<>> /\ (~WebHostWithin(host, domain) \/ (domain # host /\ 46 \notin Range(domain))))
                    \/ (~isHttp /\ (isHttpOnly \/ \E i \in at : known[i].isHttpOnly)) \/ (isSecure /\ ~isTrusted) \/ isHiding
@@ -239,13 +239,15 @@ DOMStringList_at(s, this, i) == Ok(s, O(s, this).slots.names[i + 1])
 DOMStringList_get_length(s, this) == Ok(s, IntV(DOMStringList_count(s, this)))
 DOMStringList_contains(s, this, a) == Ok(s, Bool(a[1] \in Range(O(s, this).slots.names)))
 WebAncestorOrigins(s, id) == LET list == WebPageAt(s, id).ancestors IN WebWhole([i \in DOMAIN list |-> Str(WebWriteOrigin(list[i]))])
-Location_get_ancestorOrigins(s, this) == WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, s.realmId)])
+Location_get_ancestorOrigins(s, this) ==
+  LET home == WebHomeOf(s, this)
+  IN IF DeviceIsLive(s, home) THEN WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, home)]) ELSE WebSame(s, this, "lostOrigins", "DOMStringList", [names |-> <<>>])
 
 WebStateValue(s, message) == IF message = Absent THEN [s |-> s, v |-> Null] ELSE LET r == WebDeserializeWith(s, message) IN [s |-> r.s, v |-> Val(r).value]
 WebShowState(s, message) == LET r == WebStateValue(s, message) IN SetWebPage(r.s, [shownState |-> r.v])
 History_get_state(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, WebPage(t).shownState))
-History_get_scrollRestoration(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, WebSlotOr(t, this, "restoration", SV("auto"))))
-History_set_scrollRestoration(s, this, v) == WebHistoryIn(s, this, LAMBDA t : Ok(SetSlots(t, this, [restoration |-> v]), Undefined))
+History_get_scrollRestoration(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, NavEntry(t).mode))
+History_set_scrollRestoration(s, this, v) == WebHistoryIn(s, this, LAMBDA t : Ok(NoteWebPage(t, [entries |-> [WebHistoryOf(t) EXCEPT ![WebEntryAt(t)].mode = v], entry |-> WebEntryAt(t)]), Undefined))
 WebCanRewrite(from, to) ==
   /\ from.scheme = to.scheme /\ from.username = to.username /\ from.password = to.password /\ from.host = to.host /\ from.port = to.port
   /\ CASE to.scheme \in {N("http"), N("https")} -> TRUE [] to.scheme = N("file") -> from.path = to.path [] OTHER -> from.path = to.path /\ from.query = to.query

@@ -635,7 +635,7 @@ WebIsInteractive(s, node, label) ==
   node # Null /\ node # label /\
   (WebIsHtml(s, node, {N("button"), N("details"), N("embed"), N("iframe"), N("label"), N("select"), N("textarea")} \cup CaptureButtons \cup GateNames)
    \/ (WebIsHtml(s, node, {N("audio"), N("video")}) /\ WebHasAttr(s, node, N("controls"))) \/ (WebIsHtml(s, node, {N("img")}) /\ WebHasAttr(s, node, N("usemap")))
-   \/ ((ShapeLocal(s, node) = N("a") \/ WebIsHtml(s, node, {N("a")})) /\ WebLinkHref(s, node) # Absent) \/ (WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden"))
+   \/ (WebIsLink(s, node) /\ ~WebIsHtml(s, node, {N("area")}) /\ WebLinkHref(s, node) # Absent) \/ (WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden"))
    \/ WebIsInteractive(s, O(s, node).slots.parent, label))
 WebActivateLabel(s, label, event) ==
   LET control == WebLabeled(s, label)

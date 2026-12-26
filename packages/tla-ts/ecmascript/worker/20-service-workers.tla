@@ -212,12 +212,14 @@ ServeOpen(s, job, reg, task) ==
       at == WebFirstOf(it.key, {32}, 1)
       worker == [kind |-> "ServiceWorker", object |-> Null, owners |-> {}, port |-> 0, name |-> EmptyStr, type |-> job.workerType, isExtended |-> FALSE, partition |-> WebFrom(it.key, at),
                  served |-> Len(Serving(s).workers) + 1, cache |-> IF it.via = N("all") THEN N("default") ELSE N("no-cache")]
-      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.referring = NetListPolicy(task.r.list, NetPolicyStart), !.isProfiled = ProfIsAllowed(task.r.list), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = CspSent(task.r.list, job.url), !.referring = NetListPolicy(task.r.list, NetPolicyStart), !.isProfiled = ProfIsAllowed(task.r.list), !.embedder = SealEmbedder(task.r.list, TRUE), !.endpoints = ReportEndpoints(task.r.list, job.url), !.isSecure = TRUE, !.origin = [job.url EXCEPT !.query = Empty]])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       s3 == SetSlots(doc.s, doc.v, [url |-> WebWriteUrl(job.url), readiness |-> "complete"])
+      isTight == WebPage(s3).embedder.value \in SealTight
+      s4 == SealGated(SealBuffers(SetWebPage(s3, [isSealed |-> isTight, isIsolated |-> isTight])))
       new == [reg |-> reg, url |-> job.url, type |-> job.workerType, state |-> "parsed", page |-> id, at |-> task.code.at, text |-> task.code.text, stored |-> SelectSeq(task.stored, LAMBDA item : item.got # Absent), used |-> {},
               isSkipping |-> FALSE, isImporting |-> FALSE, types |-> {}, events |-> <<>>, rules |-> <<>>, skips |-> <<>>, later |-> <<>>]
-  IN SetServing(SetWebState(EnterRealm(s3, s.realmId), [hasWorkers |-> TRUE]), [workers |-> Append(Serving(s).workers, new)])
+  IN SetServing(SetWebState(EnterRealm(s4, s.realmId), [hasWorkers |-> TRUE]), [workers |-> Append(Serving(s).workers, new)])
 \* Runs a new worker's script and installs the worker.
 ServeEvaluate(s, code) ==
   LET old == WebState(s)
@@ -469,15 +471,17 @@ WindowClient_navigate(s, this, a) ==
       page == WebPageAt(s, id)
       how == [NavPlain EXCEPT !.isPushing = FALSE]
       gone == WebInPage(s, id, LAMBDA t : [s |-> NavGo(t, id, parsed.url, how)]).s
-  IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF parsed.url.scheme = N("about") \/ page.served.controller # WebPage(s).worker.served \/ page.isClosed THEN ThrowTypeError(s)
+      reached == ReachUrl(s, parsed.url)
+  IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF reached.isBlocked THEN WebThrow(reached.s, "SecurityError") ELSE IF parsed.url.scheme = N("about") \/ page.served.controller # WebPage(s).worker.served \/ page.isClosed THEN ThrowTypeError(s)
      ELSE ServeSoon(gone, [step |-> "moved", window |-> WebProxy(s, id), client |-> id, isOpened |-> FALSE])
 Clients_openWindow(s, this, a) ==
   LET parsed == WebParseUrl(a[1].value, WebPageUrl(s))
+      reached == ReachUrl(s, parsed.url)
       home == CHOOSE id \in Range(ServePages(s)) : WebPageAt(s, id).worker = Absent
       opened == WebInPage(s, home, LAMBDA t : WebOpenPage(t, Null, Null, EmptyStr))
       id == opened.v
       gone == WebInPage(opened.s, id, LAMBDA t : [s |-> NavGo(t, id, parsed.url, [NavPlain EXCEPT !.isReplacing = TRUE])]).s
-  IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF parsed.url.scheme = N("about") THEN ThrowTypeError(s) ELSE IF ~ServeIsActed(s) THEN WebThrow(s, "InvalidAccessError")
+  IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF parsed.url.scheme = N("about") THEN ThrowTypeError(s) ELSE IF reached.isBlocked THEN WebThrow(reached.s, "SecurityError") ELSE IF ~ServeIsActed(s) THEN WebThrow(s, "InvalidAccessError")
      ELSE ServeSoon(gone, [step |-> "moved", window |-> WebProxy(opened.s, id), client |-> id, isOpened |-> TRUE])
 \* Waits for a window's navigation and gives its new client.
 ServeMoved(s, task) ==
@@ -707,7 +711,7 @@ ServeAsked(s, id) ==
       request == ServeRequest(s, q)
       handled == StreamNewPromise(request.s)
       preload == StreamNewPromise(handled.s)
-      s1 == IF isPreload THEN ServeLater(preload.s, ask.page, [step |-> "early", ask |-> id, plan |-> <<>>]) ELSE preload.s
+      s1 == IF isPreload THEN ServeLater(preload.s, ask.page, [step |-> "early", ask |-> id, plan |-> <<>>, kept |-> [preload |-> preload.v] @@ ask]) ELSE preload.s
       s2 == IF isPreload THEN StreamHandled(s1, preload.v) ELSE StreamResolve(s1, preload.v, Undefined)
       s3 == SetServing(s2, [asks |-> [i \in DOMAIN Serving(s2).asks |-> IF Serving(s2).asks[i].id = id THEN [handled |-> handled.v, preload |-> preload.v, signal |-> Slots(request.s, request.v).signal, early |-> Absent, isOver |-> FALSE] @@ ask ELSE Serving(s2).asks[i]] \o <<>>])
       \* The network runs beside the worker, however long the worker takes.
@@ -731,11 +735,13 @@ ServeMark(s, id, fields) == SetServing(s, [asks |-> [i \in DOMAIN Serving(s).ask
 \* Asks the network before the worker answers, for a navigation preload or a race.
 ServeEarly(s, task) ==
   LET found == SelectSeq(Serving(s).asks, LAMBDA ask : ask.id = task.ask)
-      ask == found[1]
+      \* A preload goes on after the worker has answered.
+      isKept == "kept" \in DOMAIN task
+      ask == IF isKept THEN task.kept ELSE found[1]
       list == IF ask.isRace THEN ask.q.list ELSE Append(ask.q.list, <<N("Service-Worker-Navigation-Preload"), ServeReg(s, ask.reg).header>>)
       q == [urls |-> <<NetUrl(ask.q)>>, isUnserved |-> TRUE, past |-> [urls |-> SubSeq(ask.q.urls, 1, Len(ask.q.urls) - 1), destination |-> ask.q.destination], list |-> list, mayHold |-> TRUE, waited |-> WebFieldOr(task.plan, "waited", 0), redirect |-> IF ask.q.mode = N("navigate") /\ ~ask.isRace THEN N("manual") ELSE ask.q.redirect] @@ ask.q
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), q)
-  IN IF found = <<>> THEN s ELSE IF WebState(got.s).isHeld THEN WebAddTimer(SetWebState(s, [hostStore |-> WebState(got.s).hostStore]), NumFromInt(500), NetHeld(task)).s
+  IN IF found = <<>> /\ ~isKept THEN s ELSE IF WebState(got.s).isHeld THEN WebAddTimer(SetWebState(s, [hostStore |-> WebState(got.s).hostStore]), NumFromInt(500), NetHeld(task)).s
      ELSE EnterRealm(WebAddTimer(EnterRealm(got.s, ServeWorker(s, ask.worker).page), NumFromInt(WebState(got.s).netDelay), [kind |-> "serve", step |-> "earlier", ask |-> task.ask, url |-> NetUrl(ask.q), since |-> ask.startAt, r |-> got.r, preload |-> ask.preload, isRace |-> ask.isRace]).s, s.realmId)
 ServeEarlier(s0, task) ==
   LET s == IF task.isRace THEN s0 ELSE PerfFetch(s0, [r |-> task.r, url |-> task.url, start |-> PerfClocked(s0, task.since), initiator |-> N("navigation")])
@@ -757,7 +763,7 @@ ServeTaken(s, response, bytes, rest) ==
       isShut == kind \in {"opaque", "opaqueredirect"} /\ inner # Absent
       urls == IF slots.url = Null THEN <<>> ELSE IF slots.isRedirected THEN <<slots.url, slots.url>> ELSE <<slots.url>>
       common == [kind |-> kind, rest |-> rest, isUntimed |-> FALSE, isFiltered |-> kind # "default", isServed |-> TRUE]
-  IN IF isShut THEN common @@ [status |-> inner.status, text |-> inner.text, list |-> inner.list, bytes |-> inner.bytes, urls |-> inner.urls]
+  IN IF isShut THEN [isCredentialed |-> WebFieldOr(inner, "isCredentialed", TRUE)] @@ common @@ [status |-> inner.status, text |-> inner.text, list |-> inner.list, bytes |-> inner.bytes, urls |-> inner.urls]
      ELSE common @@ [status |-> slots.status, text |-> slots.statusText.value, list |-> FetchList(s, slots.headers), bytes |-> bytes, urls |-> urls]
 ServeGiven(s, id, v) ==
   LET Beat(timer) == IF timer.task.kind = "serve" /\ timer.at < WebState(s).time THEN timer.task.step = "earlier" /\ (IF timer.task.step = "earlier" THEN timer.task.ask = id /\ timer.task.isRace ELSE FALSE) ELSE FALSE

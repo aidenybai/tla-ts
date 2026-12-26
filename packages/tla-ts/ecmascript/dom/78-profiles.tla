@@ -2,14 +2,7 @@
 \* Policy says. The agent's profilers are those that run. Each takes a sample when the clock moves past its slot due, so a page that waits takes none
 \* before its next task. A sample has no marker: the clock moves only for script, which a page that isn't isolated isn't told.
 ProfIsAllowed(list) ==
-  LET tokens == NetTokens(list, N("document-policy"))
-      Words(name) ==
-        LET Of(token) ==
-              LET bare == WebStripSpaces(WebSplitOn(token, 59)[1]) IN IF bare = name THEN <<N("?1")>> ELSE IF FetchStarts(bare, name \o <<61>>) THEN <<WebFrom(bare, Len(name) + 2)>> ELSE <<>>
-        IN IF tokens = Absent THEN <<>> ELSE ConcatMap(tokens, Of)
-      modes == Words(N("js-profiling-mode"))
-      flags == Words(N("js-profiling"))
-  IN IF modes # <<>> THEN modes[Len(modes)] \in {N("eager"), N("lazy")} ELSE IF flags = <<>> THEN FALSE ELSE flags[Len(flags)] = N("?1")
+  LET modes == PolicyOfDocument(list, N("js-profiling-mode")) IN IF modes # <<>> THEN modes[Len(modes)] \in {N("eager"), N("lazy")} ELSE PolicyIsSet(list, N("js-profiling"))
 Profiler_new(s, this, a) ==
   LET interval == a[1]["sampleInterval"].value
       slots == [listeners |-> <<>>, handlers |-> <<>>, realm |-> s.realmId, sampleInterval |-> Num(interval), stopped |-> False, due |-> NumAdd(WebNowNumber(s), interval), limit |-> a[1]["maxBufferSize"].value, resources |-> <<>>, frames |-> <<>>, stacks |-> <<>>, samples |-> <<>>]

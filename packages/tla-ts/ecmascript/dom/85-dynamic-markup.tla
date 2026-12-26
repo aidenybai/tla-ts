@@ -16,7 +16,7 @@ MarkupDuring(h, Run(_)) ==
       after == [now.h EXCEPT !.s = MarkupKeep(ran, doc, IF old = Absent THEN Absent ELSE [now EXCEPT !.nesting = p.nesting, !.written = <<>>]), !.in = input, !.pos = IF now.written = <<>> THEN h.pos ELSE 1]
       wait == IF now.blocking = Absent THEN 0 ELSE now.blocking.ready - WebState(ran).time
       parked == MarkupKeep(ran, doc, [now EXCEPT !.nesting = 0, !.isClosed = TRUE, !.written = SubSeq(input, after.pos, Len(input)), !.h = [after EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1]])
-  IN IF old # Absent \/ now.blocking = Absent THEN after ELSE IF wait <= 0 THEN MarkupUnblock(after, now.blocking)
+  IN IF old # Absent \/ now.blocking = Absent THEN after ELSE IF wait <= 0 /\ ~SheetsHold(ran, doc) THEN MarkupUnblock(after, now.blocking)
      ELSE [after EXCEPT !.s = MarkupUnblockLater(parked, doc), !.isDone = TRUE]
 \* Goes on with a document's parser when the script that it waits for is there.
 MarkupUnblockLater(s, doc) ==
@@ -68,7 +68,7 @@ MarkupResume(s, doc) ==
       kept == MarkupKeep(h.s, doc, [now EXCEPT !.h = [h EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1], !.written = SubSeq(h.in, h.pos, Len(h.in)) \o p.written])
       fed == IF now = Absent THEN h.s ELSE IF "writable" \in DOMAIN O(s, doc).slots THEN InsertionFeed(kept, doc, <<>>) ELSE MarkupFeed(kept, doc, <<>>)
       after == MarkupParser(fed, doc)
-  IN IF p = Absent THEN s ELSE IF p.blocking = Absent THEN s ELSE IF "xml" \in DOMAIN p THEN XmlResume(s, doc)
+  IN IF p = Absent THEN s ELSE IF p.blocking = Absent THEN s ELSE IF SheetsHold(s, doc) THEN MarkupUnblockLater(MarkupKeep(s, doc, [p EXCEPT !.blocking.ready = SheetsWait(s, doc, @)]), doc) ELSE IF "xml" \in DOMAIN p THEN XmlResume(s, doc)
      ELSE IF after = Absent THEN fed ELSE IF after.isClosed /\ after.blocking = Absent THEN MarkupEnd(fed, doc) ELSE fed
 \* Ends a parser that document.open made.
 MarkupEnd(s, doc) ==

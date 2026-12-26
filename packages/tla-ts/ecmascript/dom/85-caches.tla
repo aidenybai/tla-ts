@@ -62,12 +62,15 @@ CacheDo(s, task) ==
       s1 == SetWebState(s, [cacheLists |-> Append(lists, <<>>)])
       opened == WebAlloc(IF known = <<>> THEN SetCacheNames(s1, key, Append(names, <<task.name, Len(lists) + 1>>)) ELSE s, "Cache", [list |-> IF known = <<>> THEN Len(lists) + 1 ELSE known[1][2]])
       searched == SelectSeq(names, LAMBDA named : (task.name = Absent \/ named[1] = task.name) /\ Find(named[2]) # <<>>)
-  IN CASE task.step = "match" -> IF found = <<>> THEN Ok(s, Undefined) ELSE CacheAnswer(s, found[1])
-       [] task.step = "matchAll" -> CacheFrozen(s, found, CacheAnswer)
+      given == IF task.step = "search" THEN IF searched = <<>> THEN <<>> ELSE <<Find(searched[1][2])[1]>> ELSE IF task.step = "match" /\ found # <<>> THEN <<found[1]>> ELSE found
+      checked == IF task.step \in {"match", "matchAll", "search"} THEN SealCached(s, given) ELSE [s |-> s, isBlocked |-> FALSE]
+  IN CASE checked.isBlocked -> ThrowTypeError(checked.s)
+       [] task.step = "match" -> IF found = <<>> THEN Ok(s, Undefined) ELSE CacheAnswer(checked.s, found[1])
+       [] task.step = "matchAll" -> CacheFrozen(checked.s, found, CacheAnswer)
        [] task.step = "keys" -> CacheFrozen(s, found, CacheAsked)
        [] task.step = "delete" -> Ok(SetWebState(s, [cacheLists |-> [lists EXCEPT ![slots.list] = SelectSeq(@, LAMBDA item : ~\E i \in DOMAIN found : found[i].id = item.id)]]), Bool(found # <<>>))
        [] slots.bucket # 0 /\ (IF slots.bucket = 0 THEN FALSE ELSE WebState(s).buckets[slots.bucket].isRemoved) -> WebThrow(s, "UnknownError")
-       [] task.step = "search" -> IF searched = <<>> THEN Ok(s, Undefined) ELSE CacheAnswer(s, Find(searched[1][2])[1])
+       [] task.step = "search" -> IF searched = <<>> THEN Ok(s, Undefined) ELSE CacheAnswer(checked.s, Find(searched[1][2])[1])
        [] task.step = "has" -> Ok(s, Bool(known # <<>>))
        [] task.step = "open" -> Ok(opened.s, opened.v)
        [] task.step = "names" -> CreateArrayFromList(s, [i \in DOMAIN names |-> Str(names[i][1])])

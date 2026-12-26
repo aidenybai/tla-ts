@@ -300,7 +300,9 @@ Request_new(s, this, a) ==
       slots == [url |-> from.url, method |-> method, referrer |-> Val(referrer), referrerPolicy |-> Given("referrerPolicy", IF isInit THEN EmptyStr ELSE from.referrerPolicy), mode |-> mode,
                 credentials |-> Given("credentials", from.credentials), cache |-> cache, redirect |-> Given("redirect", from.redirect), integrity |-> Given("integrity", from.integrity),
                 keepalive |-> keepalive, destination |-> EmptyStr, signal |-> Val(signal), headers |-> headers.v, past |-> IF isText \/ isInit THEN Absent ELSE WebFieldOr(from, "past", Absent),
-                blob |-> IF isText THEN BlobUrlEntry(s, parsed.url) ELSE WebFieldOr(from, "blob", Absent)]
+                blob |-> IF isText THEN BlobUrlEntry(s, parsed.url) ELSE WebFieldOr(from, "blob", Absent), token |-> Given("privateToken", WebFieldOr(from, "token", Absent)),
+                space |-> IF HasInit("targetAddressSpace") THEN LanGiven(init["targetAddressSpace"]) ELSE WebFieldOr(from, "space", Absent)]
+      fault == IF HasInit("privateToken") THEN VoucherFault(s, init["privateToken"]) ELSE Empty
       Finish(state, body) == Ok(SetSlots(state, this, slots @@ [body |-> body]), this)
   IN CASE (IF isText THEN ~parsed.ok ELSE FALSE) -> ThrowTypeError(s)
        [] isText /\ WebHasCredentials(from.url) -> ThrowTypeError(s)
@@ -309,6 +311,7 @@ Request_new(s, this, a) ==
        [] (HasInit("mode") /\ mode = SV("navigate")) \/ (cache = SV("only-if-cached") /\ mode # SV("same-origin")) -> ThrowTypeError(s)
        [] ~MimeIsToken(method) \/ WebLower(method) \in FetchForbiddenMethods -> ThrowTypeError(s)
        [] mode = SV("no-cors") /\ method \notin {N("GET"), N("HEAD"), N("POST")} -> ThrowTypeError(s)
+       [] fault # Empty -> VoucherThrow(s, fault)
        [] IsAbrupt(filled) -> filled
        [] (hasBody \/ old # Null) /\ method \in {N("GET"), N("HEAD")} -> ThrowTypeError(filled.s)
        [] hasBody /\ (IF hasBody THEN IsAbrupt(extracted) ELSE FALSE) -> extracted
@@ -406,7 +409,7 @@ FetchPlan(s, request, bytes) ==
       plan == FetchPlanOf(s, slots, bytes)
   IN IF past = Absent THEN plan ELSE [plan EXCEPT !.origin = past.origin, !.isTainted = past.isTainted] @@ [past |-> past]
 FetchPlanOf(s, slots, bytes) ==
-  [urls |-> <<slots.url>>, blob |-> WebFieldOr(slots, "blob", Absent), method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
+  [urls |-> <<slots.url>>, blob |-> WebFieldOr(slots, "blob", Absent), space |-> WebFieldOr(slots, "space", Absent), method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
    redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
    keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, mayHold |-> TRUE]
@@ -431,7 +434,7 @@ Window_fetch(s, this, a) ==
      ELSE IF isStream THEN Ok(StreamUpon(all.s, all.v, "fetchSent", "fetchUnsent", cell.v), promise.v)
      ELSE Ok(FetchSend(s1, cell.v, IF body = Null THEN Absent ELSE body.source), promise.v)
 FetchSend(s, cell, bytes) == FetchAsk(s, cell, bytes, <<>>)
-FetchAsk(s, cell, bytes, fields) == LET plan == FetchPlan(s, Slots(s, cell).request, bytes) IN WebAddTimer(s, NumFromInt(0), [kind |-> "fetched", cell |-> cell, plan |-> IF fields = <<>> THEN plan ELSE fields @@ plan]).s
+FetchAsk(s, cell, bytes, fields) == LET plan == FetchPlan(s, Slots(s, cell).request, bytes) IN WebAddTimer(VoucherSent(s, O(s, Slots(s, cell).request).slots.token, plan.urls[1]), NumFromInt(0), [kind |-> "fetched", cell |-> cell, plan |-> IF fields = <<>> THEN plan ELSE fields @@ plan]).s
 \* Whether a service worker's fetch event gets the current page's requests.
 FetchIsServed(s) ==
   LET at == WebPage(s).served.controller IN IF at = 0 THEN FALSE ELSE LET it == WebState(s).serving.workers[at] IN N("fetch") \in it.types /\ it.rules = <<>>

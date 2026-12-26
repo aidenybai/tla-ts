@@ -22,9 +22,9 @@ WebThrownAt(s, v) ==
      ELSE IF ~isTraced THEN <<>> ELSE IF "dropped" \in DOMAIN trace \/ places = <<>> THEN <<>> ELSE places[1]
 \* Where the script that runs calls the browser, or <<>>.
 WebCalledAt(s) ==
-  LET Find(frame) == IF frame = Null THEN <<>> ELSE IF frame.site # <<>> THEN frame.site ELSE Null
-      first == Find(s.callers)
-  IN IF first = Null THEN Find(s.callers.next) ELSE first
+  LET Site(frame) == IF frame = Null THEN <<>> ELSE frame.site
+      first == Site(s.callers)
+  IN IF first # <<>> \/ s.callers = Null THEN first ELSE Site(s.callers.next)
 WebFileAt(pos, default) == IF pos = <<>> THEN default ELSE LET file == HostFileLocation(PositionFile(pos)) IN IF file = Empty THEN default ELSE file
 \* The agent's slot floor is [doc, mark]: the document that the host loaded, and the heap before it, or Absent. While it parses that
 \* document or runs tasks, all that is held outside of the state is in the slot held, so what else the page made since can go.

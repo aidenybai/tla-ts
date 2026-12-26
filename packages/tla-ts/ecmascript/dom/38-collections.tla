@@ -117,6 +117,7 @@ WebSplit(units, start, i, acc) ==
 WebJoined(tokens) == IF tokens = <<>> THEN <<>> ELSE tokens[1] \o ConcatMap(Tail(tokens), LAMBDA token : <<32>> \o token)
 
 \* Token lists (§7.1), whose slots hold their element and attribute's name.
+Element_get_part(s, this) == WebSame(s, this, "part", "DOMTokenList", [element |-> this, local |-> N("part")])
 Element_get_classList(s, this) == WebSame(s, this, "classList", "DOMTokenList", [element |-> this, local |-> N("class")])
 WebListText(s, this) == LET slots == O(s, this).slots IN WebAttrOf(s, slots.element, slots.local)
 WebListTokens(s, this) == WebTokens(WebListText(s, this))

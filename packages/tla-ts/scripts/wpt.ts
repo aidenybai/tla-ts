@@ -153,6 +153,10 @@ const HOST = "web-platform.test";
 const PORTS = new Map([
   ["http", ["8000", "8001"]],
   ["https", ["8443", "8444"]],
+  ["http-local", ["8002"]],
+  ["http-public", ["8003"]],
+  ["https-local", ["8445"]],
+  ["https-public", ["8446"]],
   ["ws", ["8666"]],
   ["wss", ["8667"]],
 ]);
@@ -192,10 +196,12 @@ const readBytes = (path: string) => readFileSync(join(root, REWRITES.get(path) ?
 const substitute = (source: Buffer, path: string, url?: URL) => {
   if (!/\.sub\./.test(path)) return source;
   let bound = 0;
+  let fresh = 0;
   const text = source.toString("latin1").replaceAll(/\{\{([^}]+)\}\}/g, (whole, octets: string) => {
     const expression = Buffer.from(octets, "latin1").toString();
     if (/^\$\w+:/.test(expression)) bound++;
-    return getSubstitution(expression, url, path, bound) ?? whole;
+    const count = expression === "uuid()" ? ++fresh : bound;
+    return getSubstitution(expression, url, path, count) ?? whole;
   });
   return Buffer.from(text, "latin1");
 };
@@ -343,10 +349,9 @@ const readHeaders = (path: string) => {
 const readResource = (path: string, origin: string): PageResource[] => {
   const extension = extname(path);
   const binary = BINARY_TYPES.get(extension);
-  const type =
-    binary ??
-    MIME_TYPES.get(extension) ??
-    readHeaders(path)?.find((header) => header[0].toLowerCase() === "content-type")?.[1];
+  const known = binary ?? MIME_TYPES.get(extension);
+  const sent = readHeaders(path)?.find((header) => header[0].toLowerCase() === "content-type")?.[1];
+  const type = known !== undefined && sent?.startsWith(known) !== false ? known : sent;
   const replaced = REPLACED_SCRIPTS.get(path);
   if (extension === ".asis" && existsSync(join(root, path)))
     return [readWholeResponse(path, origin)];
@@ -382,13 +387,14 @@ const SUBDOMAINS = ["", "www.", "www1.", "www2.", "www2.www.", "xn--lve-6lad."];
 const getOtherOrigins = (origin: string) =>
   [...PORTS]
     .filter((entry) => entry[0].startsWith("http"))
-    .flatMap((entry) =>
-      SUBDOMAINS.flatMap((name) =>
+    .flatMap((entry) => {
+      const [scheme, space] = entry[0].split("-");
+      return (space === undefined ? SUBDOMAINS : [""]).flatMap((name) =>
         [HOST, `not-${HOST}`].flatMap((host) =>
-          entry[1].map((port) => `${entry[0]}://${name}${host}:${port}`),
+          entry[1].map((port) => `${scheme}://${name}${host}:${port}`),
         ),
-      ),
-    )
+      );
+    })
     .filter((other) => other !== origin);
 
 const isPageUrl = (url: string, page: string) =>
@@ -495,6 +501,9 @@ const getWrapper = (
   end: string,
 ) => `<!doctype html>
 <meta charset=utf-8>
+${getMetadata(source, "timeout")
+  .map((timeout) => `<meta name=timeout content="${timeout}">`)
+  .join("\n")}
 ${getMetadata(source, "title")
   .map((title) => `<title>${title}</title>`)
   .join("\n")}
@@ -574,6 +583,8 @@ const SERVER_TEXT = [
   "wpt-server-timing.tla",
   "wpt-server-caches.tla",
   "wpt-server-providers.tla",
+  "wpt-server-isolation.tla",
+  "wpt-server-preloads.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");

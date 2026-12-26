@@ -414,6 +414,7 @@ WebOtherStep(s, m, data, args) ==
     [] m \in {"serveKept", "serveLost", "serveDown", "serveGiven", "serveRefused", "serveBody", "serveBroken", "serveRouted", "haulRead", "haulUnread"} -> WebServeStep(s, m, data, args)
     [] m \in {"clipGot", "clipLost", "clipBlob", "clipNone"} -> ClipStep(s, m, data, args)
     [] m \in {"cacheGot", "cacheBody", "cacheFailed"} -> CacheStep(s, m, data, args)
+    [] m = "refill" -> RefillAsk(s, data.event)
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
     [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)

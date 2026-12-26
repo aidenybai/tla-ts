@@ -29,7 +29,7 @@ AccessIsLinked(s) ==
 AccessHas(s) ==
   LET id == s.realmId
       isGiven == StorageSite(WebOriginUrl(s)) = StorageSite(NavOriginAt(s, WebTopPage(s, id))) \/ PermissionAt(s, id, AccessFeature) = N("granted")
-  IN IF AccessIsOpaque(s, id) \/ ~WebIsSecure(s) THEN FALSE ELSE ~NetIsAway(s, id, WebOriginUrl(s)) \/ (isGiven /\ WebPage(s).hasAccess)
+  IN IF AccessIsOpaque(s, id) \/ ~WebIsSecure(s) \/ WebPage(s).nonce # <<>> THEN FALSE ELSE ~NetIsAway(s, id, WebOriginUrl(s)) \/ (isGiven /\ WebPage(s).hasAccess)
 \* Whether one of a page's handles gives it some kind of storage.
 AccessLends(s, handle, names) == (names \cup {"all"}) \cap O(s, handle).slots.types # {}
 \* Whether the current page may use a blob URL, which belongs to the storage of the page that made it (File API §8.3.3).
@@ -45,7 +45,7 @@ AccessAsk(s, types) ==
   LET id == s.realmId
       state == PermissionAt(s, id, AccessFeature)
       isNear == StorageSite(WebOriginUrl(s)) = StorageSite(NavOriginAt(s, WebTopPage(s, id)))
-      isBarred == ~WebIsSecure(s) \/ ~PolicyAllows(s, id, AccessFeature) \/ AccessIsOpaque(s, id) \/ "access" \in WebPage(s).flags
+      isBarred == ~WebIsSecure(s) \/ ~PolicyAllows(s, id, AccessFeature) \/ AccessIsOpaque(s, id) \/ "access" \in WebPage(s).flags \/ WebPage(s).nonce # <<>>
       promise == StreamNewPromise(s)
       task == [kind |-> "device", step |-> "access", promise |-> promise.v, types |-> types, isGiven |-> isNear \/ state = N("granted") \/ (state = N("prompt") /\ AccessIsLinked(s))]
   IN IF isBarred THEN WebRejectedWith(s, "NotAllowedError") ELSE Ok(WebAddTimer(promise.s, NumFromInt(0), task).s, promise.v)

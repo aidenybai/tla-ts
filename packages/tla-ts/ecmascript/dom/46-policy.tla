@@ -18,7 +18,7 @@ PolicyFeatures ==
   <<N("accelerometer"), N("ambient-light-sensor"), N("attribution-reporting"), N("autoplay"), N("battery"), N("bluetooth"), N("camera"), N("captured-surface-control"), N("ch-ua-high-entropy-values"), N("clipboard-read"),
     N("clipboard-write"), N("compute-pressure"), N("cross-origin-isolated"), N("deferred-fetch"), N("deferred-fetch-minimal"), N("digital-credentials-create"), N("digital-credentials-get"), N("display-capture"),
     N("encrypted-media"), N("focus-without-user-activation"), N("fullscreen"), N("gamepad"), N("geolocation"), N("gyroscope"), N("hid"), N("identity-credentials-get"), N("idle-detection"), N("keyboard-map"),
-    N("language-detector"), N("language-model"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("navigation-override"), N("on-device-speech-recognition"), N("otp-credentials"), N("payment"), N("picture-in-picture"), N("private-state-token-issuance"),
+    N("language-detector"), N("language-model"), N("local-fonts"), N("local-network"), N("local-network-access"), N("loopback-network"), N("magnetometer"), N("microphone"), N("midi"), N("navigation-override"), N("on-device-speech-recognition"), N("otp-credentials"), N("payment"), N("picture-in-picture"), N("private-state-token-issuance"),
     N("private-state-token-redemption"), N("proofreader"), N("publickey-credentials-create"), N("publickey-credentials-get"), N("rewriter"), N("screen-wake-lock"), N("serial"), N("speaker-selection"), N("storage-access"),
     N("summarizer"), N("sync-xhr"), N("tool-composition"), N("translator"), N("usb"), N("web-app-installation"), N("web-share"), N("window-management"), N("writer"), N("xr-spatial-tracking")>>
 \* The members of the header's dictionary (Structured Fields §4.2.2), or Absent for one that isn't well-formed.
@@ -58,6 +58,13 @@ PolicyRead(list, name) ==
   LET tokens == NetTokens(list, name)
       members == IF tokens = Absent THEN <<>> ELSE [i \in DOMAIN tokens |-> PolicyMember(tokens[i])] \o <<>>
   IN IF \E i \in DOMAIN members : members[i] = Absent THEN <<>> ELSE members
+\* Whether the Document Policy of a response sets a feature that is on or off.
+PolicyIsSet(list, name) == LET values == PolicyOfDocument(list, name) IN IF values = <<>> THEN FALSE ELSE values[Len(values)] = N("?1")
+PolicyOfDocument(list, name) ==
+  LET tokens == NetTokens(list, N("document-policy"))
+      Of(token) ==
+        LET bare == WebStripSpaces(WebSplitOn(token, 59)[1]) IN IF bare = name THEN <<N("?1")>> ELSE IF FetchStarts(bare, name \o <<61>>) THEN <<WebFrom(bare, Len(name) + 2)>> ELSE <<>>
+  IN IF tokens = Absent THEN <<>> ELSE ConcatMap(tokens, Of)
 PolicyDeclared(list) == [told |-> PolicyRead(list, N("permissions-policy")), noted |-> PolicyRead(list, N("permissions-policy-report-only"))]
 PolicyEntry(s, id, feature, isNote) ==
   LET declared == WebPageAt(s, id).declared

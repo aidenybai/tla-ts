@@ -1,6 +1,7 @@
 \* The Atomics object (§25.4) for a single agent. No other agent shares a block, so every
 \* operation is atomic as it stands, and only this agent's asynchronous waits wait on a waiter
-\* list. The state's canSuspend is AgentCanSuspend().
+\* list.
+AgentCanSuspend(s) == s.canSuspend
 
 \* ValidateIntegerTypedArray (§25.4.3.1), with the length as the value, for an access that writes
 \* or only reads.
@@ -75,7 +76,7 @@ DoWait(s, mode, ta, index, value, timeout) ==
       expected == IF type = "bigint64" THEN ToBigInt(byteIndex.s, value) ELSE ToInt32(byteIndex.s, value)
   IN IF IsAbrupt(expected) THEN expected ELSE
      LET t == ToNumber(expected.s, timeout) IN IF IsAbrupt(t) THEN t
-     ELSE IF mode = "sync" /\ ~t.s.canSuspend THEN ThrowTypeError(t.s) ELSE
+     ELSE IF mode = "sync" /\ ~AgentCanSuspend(t.s) THEN ThrowTypeError(t.s) ELSE
      LET timeoutNumber == Val(t).value
          isInfinite == NumIsNaN(timeoutNumber) \/ timeoutNumber = PosInf
          isZero == timeoutNumber.neg \/ NumIsZero(timeoutNumber)

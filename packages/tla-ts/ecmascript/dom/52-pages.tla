@@ -57,7 +57,7 @@ WebPrepareText(s, element, source) ==
        [] type # "classic" /\ src # Absent -> WebQueueFire(s2, element, N("error"))
        [] type = "importmap" -> ScriptRegisterMap(s2, element)
        [] type = "speculationrules" -> ScriptRegisterRules(s2, element)
-       [] src = Absent /\ isParserInserted /\ ScriptMaker(s, element) = slots.doc /\ SheetsWait(s, slots.doc, now) > now /\ (IF MarkupParser(s, slots.doc) = Absent THEN FALSE ELSE MarkupParser(s, slots.doc).nesting < 2) ->
+       [] src = Absent /\ isParserInserted /\ ScriptMaker(s, element) = slots.doc /\ (SheetsWait(s, slots.doc, now) > now \/ SheetsHold(s, slots.doc)) /\ (IF MarkupParser(s, slots.doc) = Absent THEN FALSE ELSE MarkupParser(s, slots.doc).nesting < 2) ->
             MarkupBlock(s2, slots.doc, [kind |-> "script", element |-> element, code |-> Absent, ready |-> SheetsWait(s, slots.doc, now)])
        [] src = Absent -> WebExecuteScript(s2, element, Absent)
        [] OTHER -> WebLoadScript(s2, element, WebEncodingParse(s2, slots.doc, src), isParserInserted, isAsync)
@@ -76,8 +76,8 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       asked == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ (IF isShared THEN options ELSE [options EXCEPT !.credentials = N("include")])
       query == ScriptQuery(s, url.url, asked)
       isMoved == CspIsGated(s) /\ CspUpgraded(s, query) # query
-      resource == IF ~isPlain \/ file = Absent \/ isMoved \/ WebIsServed(s) THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
-      policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
+      resource == IF ~isPlain \/ file = Absent \/ isMoved \/ WebIsServed(s) \/ LanMinds(s, url.url) \/ SealMinds(s, file) THEN Absent ELSE IF NetIsSpurned(N("script"), <<<<N("Content-Type"), file.type>>>> \o file.list) THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
+      policed == IF CspIsGated(s) THEN ReachRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
       isBlocking == WebIsRenderBlocking(s, element, isParserInserted /\ ~isAsync /\ ~WebHasAttr(s, element, N("defer")))
       s1 == SetSlots(IF policed.isBlocked THEN policed.s ELSE IF isParserInserted THEN PerfFile(policed.s, url.url, resource, N("script"), isBlocking, isShared) ELSE PerfFileLater(policed.s, url.url, resource, isBlocking, isShared), element, [isExternal |-> TRUE])
       allowed == FetchGet(resource.list, N("access-control-allow-origin"))
@@ -104,7 +104,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       queued == [kind |-> "script", element |-> element, code |-> IF isBad THEN failed ELSE IF isSent THEN sent ELSE code, ready |-> ready]
   IN CASE WebScriptSource(s, element) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] isAsync \/ ~isParserInserted \/ WebHasAttr(s, element, N("defer")) -> ScriptPlace(state, element, queued.code, ready, isParserInserted, isAsync)
-       [] MarkupWaits(state, doc) \/ (ready > now /\ MarkupParser(state, doc) # Absent) -> MarkupBlock(state, doc, queued)
+       [] MarkupWaits(state, doc) \/ ((ready > now \/ (isInTurn /\ SheetsHold(state, doc))) /\ MarkupParser(state, doc) # Absent) -> MarkupBlock(state, doc, queued)
        [] OTHER -> WebExecuteScript(state, element, queued.code)
 WebRunQueuedScript(s, task) ==
   LET s1 == WebExecuteScript(s, task.element, task.code) IN SetWebPage(s1, [delays |-> WebPage(s1).delays \ {task.element}])
@@ -159,39 +159,48 @@ WebPrefer(s, element) ==
       isDisabled == WebIsHtml(s, element, {N("link")}) /\ WebHasAttr(s, element, N("disabled"))
   IN IF title = <<>> \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in SheetRels(s, element) \/ isDisabled \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
      ELSE SetSlots(s, doc, [preferred |-> title])
-WebPreloads == {N("audio"), N("document"), N("embed"), N("fetch"), N("font"), N("image"), N("json"), N("object"), N("script"), N("style"), N("text"), N("track"), N("video"), N("worker")}
 WebLoadStyleIn(s, element) ==
   LET rels == WebRels(s, element)
       href == WebAttrOr(s, element, N("href"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
       isSheet == N("stylesheet") \in rels
-      given == IF CspIsGated(s) \/ WebIsServed(s) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
-      resource == IF given = Absent THEN Absent ELSE IF NetHasDirective(given.list, N("max-age")) THEN Absent ELSE given
-      isPreload == N("preload") \in rels /\ WebLower(WebAttrOr(s, element, N("as"), <<>>)) \in WebPreloads
-      isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE isPreload \/ N("prefetch") \in rels
-      Loaded == IF resource.status # 200 \/ (isSheet /\ resource.type # N("text/css")) THEN N("error") ELSE N("load")
+      given == IF CspIsGated(s) \/ WebIsServed(s) \/ LanMinds(s, url.url) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
+      resource == IF given = Absent THEN Absent ELSE IF NetHasDirective(given.list, N("max-age")) \/ SealMinds(s, given) THEN Absent ELSE given
+      isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE N("prefetch") \in rels
+      Loaded == IF isSheet /\ (resource.status # 200 \/ resource.type # N("text/css")) THEN N("error") ELSE N("load")
   IN CASE WebPageOfNode(s, element) = 0 -> s
        [] ~WebIsHtml(s, element, {N("link")}) ->
             LET checked == CspInline(s, "style", element, WebChildText(s, element))
                 s1 == IF checked.isBlocked = WebFlag(s, element, "isRefused") THEN checked.s ELSE SetSlots(checked.s, element, [isRefused |-> checked.isBlocked])
-            IN IF type \in {<<>>, N("text/css")} THEN IF checked.isBlocked THEN s1 ELSE WebQueueFire(s1, element, N("load")) ELSE s
+            IN IF type \in {<<>>, N("text/css")} THEN IF checked.isBlocked THEN s1 ELSE SheetAwait(s1, element, TRUE, N("load"), 0) ELSE s
+       [] PrimeIsAsked(s, element) -> PrimeElement(s, element)
        [] href = <<>> \/ rels = {} -> s
        [] N("modulepreload") \in rels -> IF url.ok THEN ScriptPreload(s, element, url.url) ELSE WebQueueFire(s, element, N("error"))
-       [] ~isWanted -> s
-       [] ~url.ok -> WebQueueFire(s, element, N("error"))
+       [] ~isWanted -> IF url.ok THEN ReachHint(s, rels, url.url) ELSE s
+       [] ~url.ok -> IF isSheet THEN WebQueueFire(s, element, N("error")) ELSE s
        [] resource = Absent -> SheetLoad(s, element, url.url, isSheet)
-       [] OTHER -> WebQueueFire(PerfFile(s, url.url, resource, N("link"), WebFlag(s, element, "isBlocking"), WebHasAttr(s, element, N("crossorigin"))), element, Loaded)
+       [] OTHER -> LET s1 == PerfFile(s, url.url, resource, N("link"), WebFlag(s, element, "isBlocking"), WebHasAttr(s, element, N("crossorigin")))
+                   IN IF isSheet THEN SheetAwait(s1, element, TRUE, Loaded, 0) ELSE WebQueueFire(s1, element, Loaded)
 \* Loads an element's sheet again after a change to what it is made of.
-WebLinkAttributes == {N("rel"), N("href"), N("type"), N("disabled"), N("as"), N("crossorigin")}
-WebLinkChanged(s, element, local, value) ==
+WebLinkAttributes(rels) ==
+  {N("rel"), N("href")} \cup (IF N("stylesheet") \in rels THEN {N("type"), N("disabled"), N("crossorigin")} ELSE IF N("prefetch") \in rels THEN {N("crossorigin")} ELSE {})
+WebLinkChanged(s, element, local, old, value) ==
   LET s1 == IF local = N("disabled") /\ value = Null THEN SetSlots(s, element, [isEnabled |-> TRUE]) ELSE s
-  IN IF local \notin WebLinkAttributes \/ ~WebIsConnected(s, element) THEN s1 ELSE WebLoadStyle(s1, element)
+        isMoved == IF PrimeIsAsked(s, element) THEN PrimeIsMoved(s, element, local) ELSE local \in WebLinkAttributes(WebRels(s, element))
+      next == IF value = Null THEN Absent ELSE value.value
+      IsCss(type) == IF type = Absent THEN TRUE ELSE WebLower(type) \in {<<>>, N("text/css")}
+      isSame == CASE local \in {N("rel"), N("href")} -> old = next [] local = N("type") -> IsCss(old) = IsCss(next) [] OTHER -> FALSE
+      prior == IF local \notin {N("href"), N("crossorigin")} \/ (local = N("href") /\ old = Absent) THEN Absent
+               ELSE SheetPrior(s, element, IF local = N("href") THEN old ELSE WebAttrOr(s, element, N("href"), <<>>))
+  IN IF ~isMoved \/ isSame \/ ~WebIsConnected(s, element) THEN s1 ELSE WebLoadStyle(SetSlots(s1, element, [prior |-> prior]), element)
 \* The end of a page's parsing (§13.2.7).
 WebSetReadiness(s, doc, readiness) == WebFire(SetSlots(s, doc, [readiness |-> readiness]), doc, N("readystatechange")).s
+\* When the first deferred script can run, which waits for the sheets that block scripts too.
+WebDeferredReady(s) == SheetsWait(s, WebPage(s).document, Head(WebPage(s).deferred).ready)
 WebRunDeferred(s) ==
   LET deferred == WebPage(s).deferred IN
-  IF deferred = <<>> THEN s ELSE IF Head(deferred).ready > WebState(s).time THEN s
+  IF deferred = <<>> THEN s ELSE IF WebDeferredReady(s) > WebState(s).time \/ SheetsHold(s, WebPage(s).document) THEN s
   ELSE WebRunDeferred(WebExecuteScript(SetWebPage(s, [deferred |-> Tail(deferred)]), Head(deferred).element, Head(deferred).code))
 WebEndParsing(s) == WebFinishParsing(WebSetReadiness(PerfStep(s, "interactive"), WebPage(s).document, "interactive"))
 \* Runs the deferred scripts, waiting for each, and ends the parsing.
@@ -200,16 +209,17 @@ WebFinishParsing(s) ==
       deferred == WebPage(s1).deferred
       run == WebNextId(s1)
       s2 == WebAddTimer(SetWebPage(run.s, [run |-> run.v]), NumFromInt(0), [kind |-> "contentLoaded"]).s
-  IN IF deferred # <<>> THEN WebAddTimer(s1, NumFromInt(Head(deferred).ready - WebState(s1).time), [kind |-> "deferred"]).s
+  IN IF deferred # <<>> THEN WebAddTimer(s1, NumFromInt(WebDeferredReady(s1) - WebState(s1).time), [kind |-> "deferred"]).s
      ELSE WebAddTimer(s2, NumFromInt(0), [kind |-> "load", run |-> run.v]).s
 WebContentLoaded(s) ==
-  LET s1 == PerfStep(WebFireWith(PerfStep(WebClockTick(s), "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd") IN IF WebState(s1).serving = Absent THEN SetWebPage(s1, [served |-> [WebPage(s1).served EXCEPT !.isOpen = TRUE]]) ELSE WebServeParsed(s1)
+  LET s1 == PerfStep(WebFireWith(PerfStep(WebClockTick(s), "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd") IN FitTake(IF WebState(s1).serving = Absent THEN SetWebPage(s1, [served |-> [WebPage(s1).served EXCEPT !.isOpen = TRUE]]) ELSE WebServeParsed(s1), FALSE)
 WebLoad(s) ==
-  LET s1 == PerfStep(WebSetReadiness(PerfStep(ViewToFragment(MotionStyled(s, WebPage(s).document), WebPage(s).document), "complete"), WebPage(s).document, "complete"), "loadStart")
+  LET styled == MotionStyled(s, WebPage(s).document)
+      s1 == PerfStep(WebSetReadiness(PerfStep(IF WebPage(s).passage.isAtTop THEN styled ELSE IF HeldReturns(styled) THEN HeldReload(styled) ELSE ViewToFragment(styled, WebPage(s).document), "complete"), WebPage(s).document, "complete"), "loadStart")
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
       loaded == PerfLoaded(WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s)
       shown == IF WebPage(loaded).isShowing THEN loaded ELSE NavPageEvent(SetWebPage(loaded, [isShowing |-> TRUE]), N("pageshow"))
-      done == RefreshLoaded(SetWebPage(shown, [isLoaded |-> TRUE]))
+      done == FitTake(RefreshLoaded(SetWebPage(shown, [isLoaded |-> TRUE])), FALSE)
       container == WebPage(done).container
   IN IF WebPage(loaded).isClosed THEN loaded ELSE IF container = Null THEN PortalLoaded(done) ELSE WebFrameLoaded(done, container)
 \* Parses a page from a source of its type, charset and text.
@@ -228,15 +238,19 @@ WebHosted(s, message, origin, seed, user) == SetWebState(s, [hostMessage |-> mes
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
       timer == [page |-> 1, task |-> [kind |-> "page"]]
-      address == WebParseUrl(url, Empty).url
+      given == WebParseUrl(url, Empty).url
+      cut == PassageCut(given)
+      address == cut.url
       resource == WebResourceOf(address)
       list == IF resource = Absent THEN <<>> ELSE resource.list
       csp == CspSent(list, address)
       flags == CspFlags(csp)
-      keyed == NavKeyed(s, 0, IF "origin" \in flags THEN NavOpaque(0) ELSE address, NetIsSafeOrigin(address) /\ NavAsksKeyed(list))
-      s1 == SetWebPage(SetSlots(IF WebIsTimed THEN SightsTimed(keyed.s) ELSE keyed.s, doc, [url |-> url]), [markup |-> markup.text, isKeyed |-> keyed.isKeyed, csp |-> csp, referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list), endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
+      severing == SealOpener(list, NetIsSafeOrigin(address))
+      sealed == SetWebState(s, [sealed |-> IF severing.value = SealPlus THEN {0} ELSE {}])
+      keyed == NavKeyed(sealed, 0, IF "origin" \in flags THEN NavOpaque(0) ELSE address, NetIsSafeOrigin(address) /\ NavAsksKeyed(list))
+      s1 == SetWebPage(SetSlots(IF WebIsTimed THEN SightsTimed(keyed.s) ELSE keyed.s, doc, [url |-> IF given = address THEN url ELSE WebWriteUrl(address)]), [passage |-> PassageFirst(cut.directive, PolicyIsSet(list, N("force-load-at-top"))), markup |-> markup.text, isKeyed |-> keyed.isKeyed, csp |-> csp, referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list), embedder |-> SealEmbedder(list, NetIsSafeOrigin(address)), severing |-> severing, endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
       cookied == WebFold(LAMBDA t, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(t, address, x[2], TRUE, TRUE) ELSE t, s1, list)
-      begun == LoafTaskBegun(UserGiven(SetWebState(RefreshSent(IF WebIsSecure(s1) THEN cookied ELSE WebHideSecure(cookied), doc, list), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), timer)
+      begun == LoafTaskBegun(UserGiven(SetWebState(PrimeSent(RefreshSent(SealGated(SealBuffers(IF WebIsSecure(s1) THEN cookied ELSE WebHideSecure(cookied))), doc, list), list), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), timer)
       s2 == WebRunTasks(PerfWatch(LoafTaskEnded(WebCheckpoint(WebParsePage(begun, doc, markup)), timer), WebState(begun).time))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

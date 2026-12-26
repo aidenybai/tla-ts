@@ -89,11 +89,19 @@ Document_get_scrollingElement(s, this) ==
   IN IF ~ViewIsQuirky(s, this) THEN Ok(s, root) ELSE Ok(got.s, IF body = Null THEN Null ELSE IF ~hasBox THEN body ELSE IF Scrolls(N("overflow-x")) \/ Scrolls(N("overflow-y")) THEN Null ELSE body)
 \* Scrolls to the part of a page that its URL's fragment names (HTML §7.4.6.4).
 ViewToFragment(s, doc) ==
+  LET passage == WebPage(s).passage
+      \* The document may not tell whether a passage that can't scroll is there, so its element comes into view all the same.
+      found == IF passage.isAllowed THEN PassageLook(s, doc, passage.list) ELSE [s |-> s, ranges |-> <<>>]
+      isEarly == found.ranges = <<>> /\ O(s, doc).slots.readiness = "loading"
+      cleared == IF passage.list = <<>> \/ isEarly THEN found.s ELSE NoteWebPage(found.s, [passage |-> [passage EXCEPT !.list = <<>>, !.isAllowed = FALSE]])
+  IN IF found.ranges = <<>> THEN ViewToPart(WebTargetSet(cleared, doc, Absent), doc)
+     ELSE IF DeviceIsHidden(s, s.realmId) THEN s ELSE PassageShow(cleared, doc, found.ranges[1])
+ViewToPart(s, doc) ==
   LET target == WebTarget(s, doc)
       isTop == target = Null /\ WebDocumentUrl(s, doc).fragment \in {<<>>, N("top")} /\ WebSlotOr(s, doc, "scroll", <<0, 0>>) # <<0, 0>>
       noted == IF WebFlag(s, doc, "isIndicating") = (target # Null) THEN s ELSE SetSlots(s, doc, [isIndicating |-> target # Null])
       revealed == WebReveal(noted, target)
-  IN IF target # Null THEN ViewShow(revealed, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
+  IN IF target # Null THEN FocusMarked(ViewShow(revealed, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s, target)
      ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto")).s ELSE noted
 
 \* Scrolls each scroll container around an element, the innermost first, until the element is in view (§7.1.1).
@@ -119,9 +127,10 @@ ViewPort(got, node) ==
       insets == ViewInsets(LayoutValues(got, IF node = Null THEN root ELSE node), N("scroll-padding-"), whole[3] - whole[1], whole[4] - whole[2])
   IN <<whole[1] + insets[4], whole[2] + insets[1], whole[3] - insets[2], whole[4] - insets[3]>>
 \* Scrolls what holds a node, for a rectangle in the node's viewport. The state is [s, promises].
-ViewReveal(state, got, node, rect, how) ==
-  LET holder == ViewHolder(got.s, got, node)
-      isScroller == IF holder = Null THEN TRUE ELSE ViewIsScroller(got, holder)
+ViewReveal(state, got, node, rect, how) == IF ViewIsPinned(got.s, got, node) THEN ViewRevealFrame(state, got, rect, how) ELSE ViewRevealIn(state, got, ViewHolder(got.s, got, node), rect, how)
+\* Scrolls a box, or the viewport where it is Null, and what holds that.
+ViewRevealIn(state, got, holder, rect, how) ==
+  LET isScroller == IF holder = Null THEN TRUE ELSE ViewIsScroller(got, holder)
       port == ViewPort(got, holder)
       own == IF holder = Null THEN got ELSE ViewFrameOf(got, holder)
       modes == ViewModes(LayoutValues(got, IF holder = Null THEN WebDocumentElement(got.s, got.doc) ELSE holder), how)
@@ -135,8 +144,7 @@ ViewReveal(state, got, node, rect, how) ==
       clipped == <<LayoutMax(shifted[1], port[1]), LayoutMax(shifted[2], port[2]), LayoutMin(shifted[3], port[3]), LayoutMin(shifted[4], port[4])>>
       next == IF holder = Null \/ clipped[1] >= clipped[3] \/ clipped[2] >= clipped[4] THEN shifted ELSE clipped
       after == [s |-> moved.s, promises |-> Append(state.promises, Val(moved))]
-  IN IF ViewIsPinned(got.s, got, node) THEN ViewRevealFrame(state, got, rect, how)
-     ELSE IF ~isScroller THEN ViewReveal(state, got, holder, rect, how)
+  IN IF ~isScroller THEN ViewReveal(state, got, holder, rect, how)
      ELSE IF how.isNearest THEN after
      ELSE IF holder = Null THEN ViewRevealFrame(after, got, next, how) ELSE ViewReveal(after, got, holder, next, how)
 \* Goes on in the page of the frame that a page is in, when their origins are the same.
@@ -164,3 +172,8 @@ ViewShow(s, this, how) ==
       done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, how)
       waits == SelectSeq(done.promises, LAMBDA v : IsPromise(done.s, v))
   IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE Ok(done.s, waits[Len(waits)])
+\* Scrolls until a box of what an element holds, as <<left, top, right, bottom>> in its viewport, is in view.
+ViewShowWithin(got, element, box, how) ==
+  LET rect == [i \in 1..4 |-> LayoutUnits(box[i])] \o <<>>
+      start == [s |-> got.s, promises |-> <<>>]
+  IN IF LayoutValues(got, element)[N("display")] \in {N("inline"), N("contents")} THEN ViewReveal(start, got, element, rect, how) ELSE ViewRevealIn(start, got, element, rect, how)

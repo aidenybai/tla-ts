@@ -1,7 +1,7 @@
 \* The cascade (CSS Cascade 5 and 6). Rules become entries, one for each selector: [parts, pseudo, element, spec,
 \* block, layer, scopes, queries, order], where element is the pseudo-element that ends the selector.
 CssEmptyLaid == [entries |-> <<>>, layers |-> <<>>, order |-> 0, facts |-> <<>>, isApplied |-> FALSE]
-CssOuterContext == [isStarting |-> FALSE, outer |-> Absent, layer |-> <<>>, base |-> Absent, scopes |-> <<>>, home |-> Null, queries |-> <<>>, isScoped |-> FALSE, view |-> CssViewport,
+CssOuterContext == [isStarting |-> FALSE, outer |-> Absent, layer |-> <<>>, base |-> Absent, scopes |-> <<>>, home |-> Null, queries |-> <<>>, isScoped |-> FALSE, view |-> CssViewport, icb |-> CssViewport,
                     tree |-> Null, names |-> <<>>, mixins |-> Absent, contents |-> Absent, applied |-> {}]
 CssTreeOf(s, v) ==
   LET slots == O(s, v).slots
@@ -113,13 +113,16 @@ CssReadyFor(s, node, trees) ==
       made == WebFold(LAMBDA acc, root : CssSheets(acc, root).s, s, SetToSeqFrom(roots, <<>>))
       doc == O(made, node).slots.doc
       view == CssViewOf(made, doc)
+      page == WebPageOf(made, doc)
+      icb == IF ~WebIsActive(made, doc) \/ page = 0 THEN Absent ELSE WebPageAt(made, page).icb
+      held == IF icb = Absent THEN <<view[1], view[2]>> ELSE icb
       first == [root \in roots |-> CssLaidRoot(made, root, view, Absent)]
       Mixins(root) == LET around == SelectSeq(MotionTrees(made, root), LAMBDA one : one \in roots) IN [i \in DOMAIN around |-> CssMixinTable(CssFactsOf(first[around[i]]))] \o <<>>
       laid == IF \A root \in roots : ~first[root].isApplied THEN first ELSE [root \in roots |-> IF first[root].isApplied THEN CssLaidRoot(made, root, view, Mixins(root)) ELSE first[root]]
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
-     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
+     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
 \* The viewport of a document: a frame's is its element's box.
 CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
 CssOwnView(s, doc) ==
@@ -127,7 +130,7 @@ CssOwnView(s, doc) ==
       posture == IF WebState(s).posture = N("continuous") THEN <<>> ELSE <<N("device-posture:") \o WebState(s).posture>>
       top == WebPageAt(s, WebTopPage(s, WebPageOf(s, doc)))
       isActive == WebIsActive(s, doc)
-  IN size \o posture \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
+  IN size \o posture \o CreaseWords(s, doc) \o (IF ~isActive THEN <<>> ELSE IF top.isDocked THEN <<N("display-mode:picture-in-picture")>> ELSE IF top.unfull # Empty THEN <<N("display-mode:fullscreen")>> ELSE <<>>)
      \o (IF isActive THEN TasteWords(s, WebPageOf(s, doc)) ELSE <<>>)
 \* A document that an image shows has its size as sides, and its link parameters as params.
 CssViewSize(s, doc) ==
@@ -343,12 +346,14 @@ CssSubstitute(s, cx, target, token, seen) ==
       options == CssSplit(SubSeq(args, comma + 1, Len(args)), 1, 1, <<>>)
       share == CssItemShare(s, cx, target, CssNoSpace(CssKeyArgs(CssUnbraced(CssTrim(led.ts)), N("ua-early-") \o cx.naming, nth, TRUE)))
       params == WebSlotOr(s, cx.doc, "params", <<>>)
+      segment == IF Len(lead) = 0 THEN Absent ELSE IF lead[1].t = "ident" THEN CreaseEnv(s, cx.doc, lead) ELSE Absent
       isParam == IF Len(lead) = 0 THEN FALSE ELSE lead[1].v \in DOMAIN params
       words == LET list == CssNoSpace(inner.ts) IN [i \in DOMAIN list |-> Word(list[i])] \o <<>>
   IN CASE token.t \notin {"function", "block"} -> CssFine(<<token>>)
        [] token.t = "function" /\ name = N("var") -> Marked(IF isVar THEN Or(IF CssIsStill(cx.naming) /\ CssAreAnimated(value.ts) THEN CssUnfit(Absent) ELSE value) ELSE IF led.loop # Absent THEN led ELSE fallback)
        [] token.t = "function" /\ name = N("ident") -> IF ~inner.ok THEN inner ELSE IF cx.naming = Absent /\ CssHasRandom(inner.ts) THEN CssUnfit(Absent) ELSE IF words = <<>> \/ (\E i \in DOMAIN words : words[i] = Absent) THEN CssUnfit(Absent) ELSE IF \A i \in DOMAIN words : words[i] = <<>> THEN CssUnfit(Absent) ELSE LET made == CssFine(<<[t |-> "ident", v |-> FoldLeftSeq(words)]>>) IN CssMarkedAs(inner.ts, made)
-       [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left")} THEN CssFine(CssTokensOf(N("0px"))) ELSE IF isParam THEN CssFine(params[lead[1].v]) ELSE fallback
+       [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left"), N("safe-area-max-inset-top"), N("safe-area-max-inset-right"), N("safe-area-max-inset-bottom"), N("safe-area-max-inset-left")} THEN CssFine(CssTokensOf(N("0px")))
+            ELSE IF segment # Absent THEN CssFine(CssTokensOf(NumToString(segment) \o N("px"))) ELSE IF isParam THEN CssFine(params[lead[1].v]) ELSE fallback
        [] token.t = "function" /\ name = N("inherit") -> Marked(IF ~isVar THEN fallback ELSE IF cx.env # Absent THEN Or(CssAbove(s, cx, target, own, seen)) ELSE IF parent = Absent THEN Or(CssFirstCustom(s, cx, target, own)) ELSE Or(CssCustomOf(s, cx, parent, own, {})))
        [] token.t = "function" /\ name = N("attr") -> CssTainted(CssAttrValue(s, cx, target, lead, attr, fallback, commas # {}, seen, nth))
        [] token.t = "function" /\ name = N("if") -> CssIfValue(s, cx, target, args, seen)
@@ -659,18 +664,18 @@ CssUnitSize(s, cx, target, name, unit) ==
       isTop == CssRootOf(cx, s).node = target.node /\ target.pseudo = <<>>
       root == IF isTop /\ (isFont \/ (name = N("line-height") /\ unit = N("rlh"))) THEN Absent ELSE CssRootOf(cx, s)
       lined == IF isFont \/ name = N("line-height") THEN CssParentOf(s, target) ELSE target
-      Half(n) == NumDiv(n, NumFromInt(2))
+      Part(of, face) == NumMul(CssFontSize(s, cx, of), FontShare(s, cx, of, face))
       Share(n) == NumDiv(n, NumFromInt(100))
       Line(of) == IF of = Absent THEN NumDiv(NumFromInt(96), NumFromInt(5)) ELSE CssLineHeight(s, cx, of)
       tail == IF Len(unit) > 2 /\ unit[1] \in {99, 115, 108, 100} THEN SubSeq(unit, IF unit[1] = 99 THEN 3 ELSE 2, Len(unit)) ELSE unit
       isTall == CssWritingSides(s, cx, target).isTall
-  IN CASE unit \in {N("em"), N("ic"), N("cap")} -> CssFontSize(s, cx, own) [] unit \in {N("ex"), N("ch")} -> Half(CssFontSize(s, cx, own))
-       [] unit \in {N("rem"), N("ric"), N("rcap")} -> CssFontSize(s, cx, root) [] unit \in {N("rex"), N("rch")} -> Half(CssFontSize(s, cx, root))
+  IN CASE unit \in {N("em"), N("ic")} -> CssFontSize(s, cx, own) [] unit \in {N("ex"), N("ch"), N("cap")} -> Part(own, unit)
+       [] unit \in {N("rem"), N("ric")} -> CssFontSize(s, cx, root) [] unit \in {N("rex"), N("rch"), N("rcap")} -> Part(root, Tail(unit))
        [] unit = N("lh") -> Line(lined) [] unit = N("rlh") -> Line(root)
        [] unit \in {N("cqw"), N("cqh"), N("cqi"), N("cqb"), N("cqmin"), N("cqmax")} -> Share(CssContainerUnit(s, cx, target, unit))
-       [] tail \in {N("vw"), <<119>>} -> Share(cx.view[1]) [] tail \in {N("vh"), <<104>>} -> Share(cx.view[2])
-       [] tail \in {N("vi"), <<105>>} -> Share(cx.view[IF isTall THEN 2 ELSE 1]) [] tail \in {N("vb"), <<98>>} -> Share(cx.view[IF isTall THEN 1 ELSE 2])
-       [] tail \in {N("vmin"), N("min")} -> Share(MathMin2(cx.view[1], cx.view[2])) [] OTHER -> Share(MathMax2(cx.view[1], cx.view[2]))
+       [] tail \in {N("vw"), <<119>>} -> Share(cx.icb[1]) [] tail \in {N("vh"), <<104>>} -> Share(cx.icb[2])
+       [] tail \in {N("vi"), <<105>>} -> Share(cx.icb[IF isTall THEN 2 ELSE 1]) [] tail \in {N("vb"), <<98>>} -> Share(cx.icb[IF isTall THEN 1 ELSE 2])
+       [] tail \in {N("vmin"), N("min")} -> Share(MathMin2(cx.icb[1], cx.icb[2])) [] OTHER -> Share(MathMax2(cx.icb[1], cx.icb[2]))
 \* An element's place among its siblings, and their number (CSS Values 5 §9).
 CssTreeCounts(s, target) ==
   LET parent == O(s, target.node).slots.parent

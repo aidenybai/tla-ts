@@ -146,10 +146,11 @@ ScriptCreate(s, type, units, host, ready) ==
 ScriptAccept(destination) ==
   CASE destination = N("json") -> N("application/json,*/*;q=0.5") [] destination = N("style") -> N("text/css,*/*;q=0.1") [] destination = N("text") -> N("text/plain,*/*;q=0.5")
     [] destination = N("image") -> N("image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5") [] OTHER -> N("*/*")
+NavAccept == N("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 ScriptQuery(s, url, options) ==
-  [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), ScriptAccept(options.destination)>>>> \o WebFieldOr(options, "list", <<>>), body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> IF "cache" \in DOMAIN options THEN options.cache ELSE IF WebPage(s).worker = Absent THEN N("default") ELSE WebFieldOr(WebPage(s).worker, "cache", N("default")), isUnserved |-> WebFieldOr(options, "isUnserved", FALSE),
+  [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), IF WebFieldOr(options, "isPrefetch", FALSE) THEN NavAccept ELSE ScriptAccept(options.destination)>>>> \o WebFieldOr(options, "list", <<>>), body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> IF "cache" \in DOMAIN options THEN options.cache ELSE IF WebPage(s).worker = Absent THEN N("default") ELSE WebFieldOr(WebPage(s).worker, "cache", N("default")), isUnserved |-> WebFieldOr(options, "isUnserved", FALSE),
    redirect |-> WebFieldOr(options, "redirect", N("follow")), mayHold |-> WebFieldOr(options, "mayHold", FALSE), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN WebPage(s).referring ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
-   keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, isImageSet |-> WebFieldOr(options, "isImageSet", FALSE)] @@ CspTrust(options)
+   keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, isImageSet |-> WebFieldOr(options, "isImageSet", FALSE), isPrefetch |-> WebFieldOr(options, "isPrefetch", FALSE)] @@ CspTrust(options)
 \* Fetches a file at a time, as [s, r, ready], with all of its bytes.
 ScriptGet(s, url, options, start) == IF "got" \in DOMAIN options THEN [s |-> s] @@ options.got ELSE ScriptAsk(s, url, options, start)
 ScriptAsk(s, url, options, start) == ScriptSend(s, [waited |-> WebFieldOr(options, "waited", 0)] @@ ScriptQuery(s, url, options), start)
@@ -161,14 +162,16 @@ ScriptSend(s, query, start) ==
       isBroken == IF rest = Absent THEN FALSE ELSE rest.end.kind = "error"
       bytes == IF isError THEN <<>> ELSE IF rest = Absent THEN inner.bytes ELSE inner.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
-  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> inner.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
+  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, isPrimed |-> WebFieldOr(got, "isPrimed", FALSE), primer |-> WebFieldOr(got, "primer", Null), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> inner.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
 \* Records when a file that a page asked for came (Resource Timing §3), with initiator Absent for what the page doesn't see.
 ScriptTimed(got, url, initiator, start, isBlocking) ==
   LET now == WebState(got.s).time
       At(time) == NumAdd(WebNowNumber(got.s), NumFromInt(time - now))
       timing == IF got.r = Absent THEN [isShared |-> FALSE, status |-> 0, size |-> 0, content |-> <<>>, server |-> Absent] ELSE got.r.timing
-      resource == [url |-> WebWriteUrl(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> At(start), response |-> At(got.ready), timing |-> timing]
-  IN IF initiator = Absent \/ ~NetIsHttp(url) THEN got
+      resource == [url |-> WebWriteUrl(url), primer |-> WebFieldOr(got, "primer", Null), initiator |-> initiator, isBlocking |-> isBlocking, start |-> At(start), response |-> At(got.ready), timing |-> timing]
+      primer == WebFieldOr(got, "primer", Null)
+  IN IF WebFieldOr(got, "isPrimed", FALSE) THEN IF primer # Null /\ isBlocking THEN [got EXCEPT !.s = SetSlots(@, primer, [isPressed |-> TRUE])] ELSE got
+     ELSE IF initiator = Absent \/ ~NetIsHttp(url) THEN got
      ELSE [got EXCEPT !.s = IF got.ready <= now /\ ~WebFieldOr(got, "isLater", FALSE) THEN PerfResource(@, resource) ELSE WebAddTimer(@, NumFromInt(got.ready - now), [kind |-> "resource", resource |-> resource]).s]
 ScriptFetch(s, url, type, options, start) ==
   LET key == <<WebWriteUrl(url), type>>
@@ -312,11 +315,11 @@ ScriptMetaResolve(s, m, specifier) ==
 
 \* A link that loads a module ahead (§4.6.7.10).
 ScriptPreload(s, element, url) ==
-  LET as == WebLower(WebAttrOr(s, element, N("as"), <<>>))
+  LET given == WebLower(WebAttrOr(s, element, N("as"), <<>>))
+      as == IF given \in WebDestinations.words THEN given ELSE <<>>
       type == CASE as = N("json") -> N("json") [] as = N("style") -> N("css") [] as = N("text") -> N("text") [] OTHER -> <<>>
       options == [initiator |-> N("other")] @@ [ScriptElementOptions(s, element) EXCEPT !.destination = IF as = <<>> THEN @ ELSE as]
       got == ScriptFetch(s, url, type, IF WebHasAttr(s, element, N("integrity")) THEN options ELSE [options EXCEPT !.integrity = ScriptIntegrity(s, url)], WebState(s).time)
-      s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {element}])
-      fired == [kind |-> "fire", element |-> element, type |-> IF got.entry = Absent THEN N("error") ELSE N("load")]
+      fired == [kind |-> "event", target |-> element, iface |-> "Event", init |-> <<>>, type |-> IF got.entry = Absent THEN N("error") ELSE N("load")]
   IN IF as \notin {<<>>, N("audioworklet"), N("json"), N("paintworklet"), N("script"), N("serviceworker"), N("sharedworker"), N("style"), N("text"), N("worker")} THEN WebQueueFire(s, element, N("error"))
-     ELSE WebAddTimer(s1, NumFromInt(got.ready - WebState(s).time), fired).s
+     ELSE WebAddTimer(got.s, NumFromInt(got.ready - WebState(s).time), fired).s

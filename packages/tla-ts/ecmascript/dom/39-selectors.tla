@@ -467,7 +467,11 @@ WebIsInDisabledFieldset(s, node, child) ==
      /\ child # WebHtmlFrom(s, O(s, node).slots.first, {N("legend")})
   \/ WebIsInDisabledFieldset(s, O(s, node).slots.parent, node)
 \* The target element (HTML §7.4.6.4).
-WebTarget(s, doc) ==
+WebTarget(s, doc) == LET slots == O(s, doc).slots IN IF "pointed" \in DOMAIN slots THEN slots.pointed ELSE WebIndicated(s, doc)
+\* Makes an element or Null the target whatever the URL says, or lets the URL decide with Absent.
+WebTargetSet(s, doc, target) == IF target # Absent THEN SetSlots(s, doc, [pointed |-> target]) ELSE IF "pointed" \in DOMAIN O(s, doc).slots THEN DropSlot(s, doc, "pointed") ELSE s
+\* The element that a document's URL indicates, or Null.
+WebIndicated(s, doc) ==
   LET fragment == WebDocumentUrl(s, doc).fragment
       nodes == WebDescendants(s, doc)
       Find(id) == SelectSeq(nodes, LAMBDA x : WebIs(s, x, "Element") /\ WebAttrOf(s, x, N("id")) = id)

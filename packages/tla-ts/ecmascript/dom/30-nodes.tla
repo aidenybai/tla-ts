@@ -46,7 +46,7 @@ WebNewText(s, doc, data) == WebNewNode(s, "Text", doc, [data |-> data])
 WebElementInterface(ns, local) ==
   CASE ns = WebHtmlNamespace -> WebHtmlInterface(local)
     [] ns = HtmlNamespaces.svg -> WebSvgInterface(local)
-    [] ns = HtmlNamespaces.math -> "MathMLElement"
+    [] ns = HtmlNamespaces.math -> IF local = N("a") THEN "MathMLAnchorElement" ELSE "MathMLElement"
     [] OTHER -> "Element"
 WebNewElement(s, doc, ns, prefix, local) ==
   LET element == WebNewPlainElement(s, doc, ns, prefix, local) IN
@@ -210,7 +210,7 @@ WebConnect(s, nodes) ==
   ELSE IF WebIs(s, Head(nodes), "ProcessingInstruction") THEN WebConnect(SheetInstruct(s, Head(nodes)), Tail(nodes))
   ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
   ELSE IF CspIsHiding(s, Head(nodes)) THEN WebConnect(CspHide(s, Head(nodes)), nodes)
-  ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnect(RefreshMeta(NetMetaSeen(CspMeta(s, Head(nodes)), Head(nodes)), Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnect(FitMeta(RefreshMeta(NetMetaSeen(CspMeta(s, Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnect(CspBaseSeen(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), WebLoaders) THEN WebConnect(EmbedQueue(s, Head(nodes)), Tail(nodes))

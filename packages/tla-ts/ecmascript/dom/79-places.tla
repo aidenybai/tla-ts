@@ -142,6 +142,7 @@ HostAct(s, id, key, name, state, data) ==
        [] key = N("removeSensor") -> SensorDrop(s, name)
        [] key = N("tellSensor") -> SensorTell(s, name)
        [] key = N("posture") -> IF name \notin {N("continuous"), N("folded")} THEN ThrowTypeError(s) ELSE Ok(DevicePostureSet(s, name), Undefined)
+       [] key = N("creases") -> CreaseSet(s, id, state)
        [] key = N("turn") -> Ok(TurnHold(s, id, name, state), Undefined)
        [] key = N("minimize") -> LET rect == ShowRect(s, id) IN Ok(ShowWindow(rect.s, id, TRUE), Val(rect))
        [] key = N("window") -> ShowAt(s, id, fields)

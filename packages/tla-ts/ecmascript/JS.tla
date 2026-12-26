@@ -1257,6 +1257,7 @@ RECURSIVE RxHex(_, _)
 RECURSIVE RxEscapeCodePoints(_, _, _)
 RECURSIVE EncodeForRegExpEscape(_)
 RECURSIVE RegExpBuiltin(_, _, _, _, _, _)
+RECURSIVE AgentCanSuspend(_)
 RECURSIVE ValidateIntegerTypedArray(_, _, _, _)
 RECURSIVE ValidateAtomicAccess(_, _, _, _)
 RECURSIVE ValidateAtomicAccessOnIntegerTypedArray(_, _, _, _)
@@ -1357,6 +1358,7 @@ RECURSIVE TypedArrayCreateFromConstructor(_, _, _, _)
 RECURSIVE TypedArrayCreateSameType(_, _, _)
 RECURSIVE TypedArraySpeciesCreate(_, _, _, _)
 RECURSIVE AllocateTypedArray(_, _, _, _)
+RECURSIVE ViewedBuffer(_, _)
 RECURSIVE SetView(_, _, _, _, _, _)
 RECURSIVE AllocateTypedArrayBuffer(_, _, _)
 RECURSIVE CopyConverted(_, _, _, _, _, _, _, _)
@@ -6104,7 +6106,7 @@ GetV(s, v, k, receiver) ==
     [] o.class = "namespace" /\ ~IsSymbolLikeNamespaceKey(s, v, k) -> NamespaceGet(s, v, k)
     [] OTHER -> OrdinaryGet(s, v, k, receiver)
 OrdinaryGet(s, v, k, receiver) ==
-  LET r == GetOwnProperty(s, v, k) IN
+  LET r == IF O(s, v).class = "exotic" THEN CallBuiltin(s, v, <<"WebExotic", "getOwn">>, v, <<k, receiver>>, Undefined) ELSE GetOwnProperty(s, v, k) IN
   IF IsAbrupt(r) THEN r
   ELSE LET d == Val(r) IN
   IF d = Absent THEN
@@ -15193,7 +15195,8 @@ RegExpBuiltin(s, f, m, this, args, nt) ==
     [] m = "iteratorNext" -> RegExpStringIteratorNext(s, this)
 \* The Atomics object (§25.4) for a single agent. No other agent shares a block, so every
 \* operation is atomic as it stands, and only this agent's asynchronous waits wait on a waiter
-\* list. The state's canSuspend is AgentCanSuspend().
+\* list.
+AgentCanSuspend(s) == s.canSuspend
 \* ValidateIntegerTypedArray (§25.4.3.1), with the length as the value, for an access that writes
 \* or only reads.
 ValidateIntegerTypedArray(s, ta, waitable, isWrite) ==
@@ -15260,7 +15263,7 @@ DoWait(s, mode, ta, index, value, timeout) ==
       expected == IF type = "bigint64" THEN ToBigInt(byteIndex.s, value) ELSE ToInt32(byteIndex.s, value)
   IN IF IsAbrupt(expected) THEN expected ELSE
      LET t == ToNumber(expected.s, timeout) IN IF IsAbrupt(t) THEN t
-     ELSE IF mode = "sync" /\ ~t.s.canSuspend THEN ThrowTypeError(t.s) ELSE
+     ELSE IF mode = "sync" /\ ~AgentCanSuspend(t.s) THEN ThrowTypeError(t.s) ELSE
      LET timeoutNumber == Val(t).value
          isInfinite == NumIsNaN(timeoutNumber) \/ timeoutNumber = PosInf
          isZero == timeoutNumber.neg \/ NumIsZero(timeoutNumber)
@@ -15863,6 +15866,8 @@ AllocateTypedArray(s, name, newTarget, length) ==
                         [buffer |-> Undefined, name |-> name, byteLength |-> 0, byteOffset |-> 0, arrayLength |-> 0]))
        IN IF length = Empty THEN Ok(a.s, a.v)
           ELSE LET r == AllocateTypedArrayBuffer(a.s, a.v, length) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, a.v)
+\* The buffer that a TypedArray shows, which a host may tell from the one that holds its block.
+ViewedBuffer(s, ta) == O(s, ta).slots.buffer
 \* Sets a TypedArray's buffer and its view of it.
 SetView(s, ta, buffer, byteLength, byteOffset, arrayLength) ==
   SetO(s, ta, [O(s, ta) EXCEPT !.slots.buffer = buffer, !.slots.byteLength = byteLength,
@@ -16034,10 +16039,10 @@ TypedArraySubarray(s, ta, start, end) ==
           LET slots == O(first.s, ta).slots
               begin == IntV(slots.byteOffset + Val(first) * TypedArraySize(first.s, ta))
           IN IF slots.arrayLength = Empty /\ end = Undefined
-             THEN TypedArraySpeciesCreate(first.s, ta, <<slots.buffer, begin>>, FALSE)
+             THEN TypedArraySpeciesCreate(first.s, ta, <<ViewedBuffer(first.s, ta), begin>>, FALSE)
              ELSE LET final == IF end = Undefined THEN Ok(first.s, sourceLength) ELSE ToClampedIndex(first.s, end, sourceLength) IN
                   IF IsAbrupt(final) THEN final
-                  ELSE TypedArraySpeciesCreate(final.s, ta, <<slots.buffer, begin, IntV(IntegerMax(Val(final) - Val(first), 0))>>, FALSE)
+                  ELSE TypedArraySpeciesCreate(final.s, ta, <<ViewedBuffer(first.s, ta), begin, IntV(IntegerMax(Val(final) - Val(first), 0))>>, FALSE)
 \* The loops of every, some, forEach, find, findIndex, findLast, and findLastIndex (§23.2.3), which
 \* visit k upward or, for findLast and findLastIndex, downward.
 TypedArrayVisit(s, ta, len, k, m, callback, thisArg) ==
@@ -16272,7 +16277,7 @@ TypedArrayBuiltin(s, f, m, this, args, nt) ==
     [] m = "toStringTag" -> Ok(s, IF IsTypedArray(s, this) THEN Str(TypedArrayNameUnits(O(s, this).slots.name)) ELSE Undefined)
     [] m \in {"buffer", "byteLength", "byteOffset", "length"} ->
          IF ~IsTypedArray(s, this) THEN ThrowTypeError(s)
-         ELSE Ok(s, CASE m = "buffer" -> O(s, this).slots.buffer
+         ELSE Ok(s, CASE m = "buffer" -> ViewedBuffer(s, this)
                       [] IsTypedArrayOutOfBounds(s, this) -> IntV(0)
                       [] m = "byteLength" -> IntV(TypedArrayByteLength(s, this))
                       [] m = "byteOffset" -> IntV(O(s, this).slots.byteOffset)

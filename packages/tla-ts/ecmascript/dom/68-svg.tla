@@ -267,6 +267,9 @@ SvgPartSet(s, this, v, isWhole) ==
 WebSlots_SVGAnimatedInteger == {"baseVal", "animVal"}
 SVGAnimatedInteger_get(s, this, name) == SvgPartGet(s, this, TRUE)
 SVGAnimatedInteger_set(s, this, name, v) == SvgPartSet(s, this, v, TRUE)
+\* Sets both deviations of a filter primitive (Filter Effects 1 §9.12).
+SVGFEGaussianBlurElement_setStdDeviation(s, this, a) == WebSetText(s, this, N("stdDeviation"), SvgNumberText(a[1].value) \o <<32>> \o SvgNumberText(a[2].value))
+SVGFEDropShadowElement_setStdDeviation(s, this, a) == SVGFEGaussianBlurElement_setStdDeviation(s, this, a)
 WebSlots_SVGAnimatedNumber == {"baseVal", "animVal"}
 SVGAnimatedNumber_get(s, this, name) == SvgPartGet(s, this, FALSE)
 SVGAnimatedNumber_set(s, this, name, v) == SvgPartSet(s, this, v, FALSE)
