@@ -976,6 +976,44 @@ export const add = () => ${value.replace("TEXT", text)};
     expect(result.trace).toEqual(expected.trace);
   });
 
+  it("finds the late fault of an invariant beside solid-js's createUniqueId", async () => {
+    const source = `const sharedConfig: { context?: object; getNextContextId: () => string } = {
+  getNextContextId: () => "",
+};
+let counter = 0;
+export function createUniqueId(): string {
+  const context = sharedConfig.context;
+  return context ? sharedConfig.getNextContextId() : \`cl-\${counter++}\`;
+}
+let depth = 0;
+export const nest = () => {
+  depth++;
+};
+export const isShallow = () => depth < 4;
+`;
+    const expected = await checkLate(source);
+    expect(expected.status).toBe("invariant-violation");
+    expect(expected.trace).toHaveLength(5);
+    const result = await checkEarly(source);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+  });
+
+  it("finds the fault of a thrown error whose message returns it", async () => {
+    const source = `${STORE}${ADD}let turns = 0;
+export const turn = () => {
+  turns++;
+  if (turns === 3) throw { get message() { return \`#\${store.count}\`; } };
+};
+`;
+    const expected = await checkLate(source);
+    expect(expected.message).toContain("#0");
+    const result = await checkEarly(source);
+    expect(result.message).toBe(expected.message);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+  });
+
   it("finds a check that returns it in place of a boolean", async () => {
     const source = `${STORE}${ADD}let isShown = false;
 export const show = () => {
