@@ -1095,6 +1095,32 @@ describe("printing matches TLC", () => {
     },
   );
 
+  it.each([
+    ["S \\X T", "{r} \\X {1, 2}", "{<<W>>, <<W>>}"],
+    ["a record set", "[g : {r}, h : {1, 2}]", "{<<W>>, <<W>>}"],
+    ["a function set", "[{1, 2} -> {r}]", "{<<W>>, <<W>>}"],
+    ["a filter", "{e \\in {r} \\X {1, 2} : TRUE}", "{<<W>>, <<W>>}"],
+    ["a filter next to a set", "{e \\in {r} \\X {1, 2} : TRUE}", "{W, {}}"],
+    ["SUBSET", "SUBSET ({r} \\X {1, 2})", "{<<W>>, <<W>>}"],
+    ["two equal SUBSETs", "SUBSET {r}", "{<<W>>, <<SUBSET {r}>>}"],
+    ["UNION", "UNION {{r} \\X {1, 2}}", "{<<W>>, <<W>>}"],
+    ["\\cup", "({r} \\X {1, 2}) \\cup ({s} \\X {1, 2})", "{<<W>>, <<W>>}"],
+  ])(
+    "sorts a set literal that holds %s only once an operation reads the literal, as TLC's SetEnumValue normalizes late",
+    async (_kind, lazySet, literal) => {
+      const values = `LET r == Pair(2, 1) s == Pair(4, 3) W == ${lazySet} IN`;
+      const body = [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        `ASSUME ${values} DOMAIN <<${literal}>> # {} /\\ PrintT(ToString(r))`,
+        `ASSUME ${values} (\\E e \\in ${literal} : TRUE) /\\ PrintT(ToString(r))`,
+      ].join("\n");
+      expect((await checkPrinting(body)).printed).toEqual([
+        '"[a |-> 1, b |-> 2]"',
+        '"[b |-> 2, a |-> 1]"',
+      ]);
+    },
+  );
+
   it("sorts a set literal that a function applies to the identical key, as TLC's FcnRcdValue#select calls equals", async () => {
     const output = await checkPrinting(
       [

@@ -1198,6 +1198,8 @@ interface ModelOptions {
   isBounded?: boolean;
   /** Whether the run needs every class, so that a stop can't leave one out and check again. */
   isClassKept?: boolean;
+  /** Whether a type stayed unresolved without the packages in the project's types, so the model loads them. */
+  isLoadingTypes?: boolean;
 }
 
 const STATELESS_GLOBALS = new Set(["console", "structuredClone", "atob", "btoa"]);
@@ -1296,7 +1298,15 @@ const planModel = (
     limitedInstances: options.limitedInstances,
     isModule: isModuleFile,
     isTypeChecked: options.isTypeChecked,
+    isLoadingTypes: options.isLoadingTypes,
   });
+  if (today.kind === "unresolved") {
+    return planModel(written, fileName, runtime, {
+      ...options,
+      compiledText: compiled,
+      isLoadingTypes: true,
+    });
+  }
   if (today.kind === "unbuilt") {
     return planModel(written, fileName, runtime, {
       ...options,
@@ -2114,15 +2124,24 @@ const planModel = (
     }
     if (domain.kind === "Apply" && domain.operator === "\\cup") {
       const parts = getUnion(domain).map((argument) => ({
-        set: printExpression(renameModelValues(argument)),
+        domain: argument,
         converter: getConverter(argument),
+        constructor: getConstructed(argument.kind === "SetFilter" ? argument.bound.set : argument)
+          ?.name,
       }));
+      const isNamed =
+        parts.every((part) => part.constructor !== undefined) &&
+        new Set(parts.map((part) => part.constructor)).size === parts.length;
+      const tested = isNamed ? "DOMAIN x.constructed =" : "x \\in";
       // TLC evaluates each set once as a constant. They share a line, keeping ProgramCode's lines.
       const innerUnion = define("Convert", (name) => {
         const sets = parts
           .slice(0, -1)
-          .map((part, index) => `${name}In${index + 1} == ${part.set}`);
-        return `${sets.join(" ")}\n${name}(s, x) == ${parts.map((part, index) => (index === parts.length - 1 ? `${part.converter.name}(s, x)` : `IF x \\in ${name}In${index + 1} THEN ${part.converter.name}(s, x) ELSE `)).join("")}`;
+          .map(
+            (part, index) =>
+              `${name}In${index + 1} == ${isNamed ? `DOMAIN [${part.constructor} |-> TRUE]` : printExpression(renameModelValues(part.domain))}`,
+          );
+        return `${sets.join(" ")}\n${name}(s, x) == ${parts.map((part, index) => (index === parts.length - 1 ? `${part.converter.name}(s, x)` : `IF ${tested} ${name}In${index + 1} THEN ${part.converter.name}(s, x) ELSE `)).join("")}`;
       });
       return lowerAs(
         innerUnion,
