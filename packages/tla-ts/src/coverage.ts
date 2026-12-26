@@ -59,6 +59,7 @@ import {
   isChargedEmpty,
   convertArgumentSet,
   convertSubsetBase,
+  shareOrderedSubsetBase,
   shareSubsetBase,
   MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
@@ -77,6 +78,7 @@ import {
   setTrace,
   shouldCheckProductEmptiness,
   someStreamedElement,
+  stopFirstAttempt,
   toFiniteSet,
   type CartesianProduct,
   type ChargeTable,
@@ -245,19 +247,23 @@ export const getCoverageEnvironment = (
     const isDrawnMember = isChargedMember(coverage, element, set);
     if (isDrawnMember !== undefined) return isDrawnMember;
     const isSubset = set.kind === "Subset";
-    let drawn = 0;
+    const drawn = shareSubsetBase(isSubset ? element : set.base, coverage);
+    const visit = (item: Value, inner: Value) => {
+      count++;
+      return isMember(item, inner);
+    };
+    let count = 0;
     let isElement: boolean | undefined;
     try {
-      isElement = isElementOfWith(element, set, (item, inner) => {
-        drawn++;
-        return isMember(item, inner);
-      });
+      isElement = isSubset
+        ? isElementOfWith(drawn, set, visit)
+        : isElementOfWith(element, drawn === set.base ? set : { ...set, base: drawn }, visit);
       return isElement;
     } finally {
       const depth = setTrace.sets?.length ?? 0;
       try {
-        const enumerator = createEnumerator(coverage, isSubset ? element : set.base, drawn, false);
-        for (let index = 0; index < drawn; index++) enumerator.next();
+        const enumerator = createEnumerator(coverage, drawn, count, false);
+        for (let index = 0; index < count; index++) enumerator.next();
         if (isElement === isSubset) enumerator.next();
       } finally {
         if (setTrace.sets) setTrace.sets.length = depth;
@@ -1516,7 +1522,11 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
       ? undefined
       : createProductSetEnumerator(coverage, set, undefined);
   }
-  return createListEnumerator(coverage, node, getCardinality(set));
+  return createListEnumerator(
+    coverage,
+    node,
+    set.enumerated?.elements.length ?? getCardinality(set),
+  );
 };
 
 const getKnownSize = (set: Value): number | undefined => {
@@ -1934,6 +1944,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   switch (set.kind) {
     case "Union": {
       if (!isTlcEnumerable(set.base)) return isFiniteSet(set);
+      stopFirstAttempt();
       const isEveryFinite = everyChargedElement(coverage, set.base, (element) =>
         chargeIsFinite(coverage, element),
       );
@@ -2072,7 +2083,10 @@ export const getChargedBound = (
 ): ChargedBound => {
   const drained = kind === "Normalized" ? drainChargedSet(coverage, value, false) : undefined;
   if (drained !== undefined) return { kind: "Drained", value, elements: drained };
-  const drawn = shareSubsetBase(value, coverage);
+  const drawn =
+    kind === "Normalized"
+      ? shareOrderedSubsetBase(value, coverage)
+      : shareSubsetBase(value, coverage);
   return {
     kind,
     value: drawn,
