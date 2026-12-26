@@ -2718,9 +2718,10 @@ export const saveStartupValuesImage = (key: string, image: StartupValuesImage): 
 export interface SerializedFileShake {
   readonly stmtCount: number;
   readonly hasBailout: boolean;
-  readonly mutatesBuiltins: boolean;
-  readonly hasGlobalPropWrites: boolean;
-  readonly globalPropWriteKeyNames?: readonly string[];
+  readonly hasBuiltinLeak: boolean;
+  readonly hasPropertyWrite: boolean;
+  readonly hasGlobalKeys: boolean;
+  readonly globalKeyNames?: readonly string[];
   readonly safeConstExports?: readonly string[];
   readonly hasTopLevelAwait: boolean;
   readonly imports: readonly (readonly [string, string, string, number])[];
