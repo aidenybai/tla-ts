@@ -5520,12 +5520,7 @@ const collectUnboundedSet = (
   literalSort = "none";
   let elements: Value[];
   try {
-    elements = enumerateSet(
-      value,
-      false,
-      isSorted ? undefined : getUnsortedUnboundedComponent,
-      opened,
-    );
+    elements = enumerateSet(value, false, getUnsortedUnboundedComponent, opened);
   } finally {
     literalSort = outerSort;
   }
