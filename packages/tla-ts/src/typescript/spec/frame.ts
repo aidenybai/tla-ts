@@ -758,6 +758,8 @@ const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
 const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
   (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
 
+const UNCHECKED_SETTLED_FLAGS =
+  ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable | ts.TypeFlags.Void;
 export const ANY_TERM = '[kind |-> "any"]';
 
 const TYPE_KINDS = [
@@ -5184,16 +5186,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (
       type === undefined ||
       !returnedNames.has(definition.name) ||
-      comparedNames.has(definition.name) ||
       getTag(definition) !== undefined ||
       predicates.includes(`${definition.name} == TRUE`)
     ) {
       return false;
     }
-    const settled = checker.getAwaitedType(type) ?? type;
-    return (
-      (settled === type || isAwaited(definition.node)) && (settled.flags & ts.TypeFlags.Void) === 0
-    );
+    return comparedNames.has(definition.name)
+      ? !isAwaited(definition.node) &&
+          getUnionMembers(type).some(
+            (member) =>
+              isPromiseType(member) &&
+              getUnionMembers(getSettledType(member)).every(
+                (settled) => (settled.flags & UNCHECKED_SETTLED_FLAGS) === 0,
+              ),
+          )
+      : (getSettledType(type).flags & ts.TypeFlags.Void) === 0;
   });
   if (uncompared.length > 0) {
     notes.push(

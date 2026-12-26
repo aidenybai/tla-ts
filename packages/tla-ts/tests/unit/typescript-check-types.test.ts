@@ -508,6 +508,20 @@ describe("-checkTypes", () => {
         expression: 'typeof await model.load("b")',
         node: "undefined",
       },
+      {
+        name: "a function that writes state and returns a promise",
+        shownName: "load",
+        source: `let count = 0;\n${NAMES}export const load = (key: "a" | "b"): Promise<number> => {\n  count = (count + 1) % 3;\n  return Promise.resolve(names[key]);\n};\n`,
+        expression: 'typeof await model.load("b")',
+        node: "undefined",
+      },
+      {
+        name: "a method that may return a promise",
+        shownName: "Store.load",
+        source: `${NAMES}${CLASS}load(key: "a" | "b"): Promise<number> | number {\n    return Promise.resolve(names[key]);\n  }\n}\n`,
+        expression: 'typeof await new model.Store().load("b")',
+        node: "undefined",
+      },
     ])("$name", (entry) => {
       const directory = writeModel(entry.source);
       expect(runNode(directory, entry.expression)).toBe(JSON.stringify(entry.node));
@@ -521,6 +535,21 @@ describe("-checkTypes", () => {
       expect(checked.status).toBe(14);
     });
 
+    it("a function that uses no state and returns a promise, but not where the promise may hold any value", () => {
+      const directory = writeModel(
+        `${NAMES}export const load = (key: "a" | "b"): Promise<number> => Promise.resolve(names[key]);\nexport const loadAny = (key: "a" | "b"): Promise<any> => Promise.resolve(names[key]);\nexport const loadNothing = (key: "b"): Promise<void> => Promise.resolve(names[key]);\nexport const loadLater = async (key: "a"): Promise<number> => names[key];\n`,
+      );
+      expect(runNode(directory, 'typeof await model.load("b")')).toBe('"undefined"');
+      const plain = runCli(directory, ["model.ts"]);
+      expect(plain.stdout).toContain(`${NOTE}load\n`);
+      expect(plain.status).toBe(0);
+      const checked = checkTypes(directory);
+      expect(checked.stdout).toContain(
+        "load returns undefined, outside its return type Promise<number>",
+      );
+      expect(checked.status).toBe(10);
+    });
+
     it("lists them on one line, without the functions that need no note", () => {
       const directory = writeModel(
         `let count = 0;\n${NAMES}export const add = (key: "a"): number => {\n  count = (count + 1) % 3;\n  return names[key];\n};\nexport const reset = (): void => {\n  count = 0;\n};\nexport const clear = async (): Promise<void> => {\n  count = 0;\n};\nexport const next = () => {\n  count = (count + 1) % 3;\n  return count;\n};\nexport const getAny = (): any => count;\nexport const isSmall = (): boolean => count < 3;\n/** @constraint */\nexport const isKept = (): boolean => count < 3;\nexport const double = (value: 1 | 2): number => value * 2;\n${CLASS}read(key: "a"): number {\n    return names[key];\n  }\n}\n`,
@@ -530,14 +559,6 @@ describe("-checkTypes", () => {
         `${NOTE}add, Store.read`,
       ]);
       expect(result.status).toBe(0);
-    });
-
-    it("leaves out a function that isn't async and returns a promise, whose settled value the flag doesn't check either", () => {
-      const directory = writeModel(
-        `let count = 0;\n${NAMES}export const load = (key: "a" | "b"): Promise<number> => {\n  count = (count + 1) % 3;\n  return Promise.resolve(names[key]);\n};\nexport const wait = (key: "a" | "b"): Promise<number> | number => {\n  count = (count + 1) % 3;\n  return names[key];\n};\n${CLASS}read(key: "a" | "b"): Promise<number> {\n    return Promise.resolve(names[key]);\n  }\n}\n`,
-      );
-      expect(runNode(directory, 'typeof await model.load("b")')).toBe('"undefined"');
-      expect(runCli(directory, ["model.ts"]).stdout).not.toContain(NOTE);
     });
   });
 });
