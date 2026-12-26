@@ -475,6 +475,7 @@ const SYNC_LOOP = createRecord([
   ["iteratorKind", "sync"],
 ]);
 const ARRAY_SPECIES = createTuple(["Array", "species"]);
+const PROMISE_SPECIES = createTuple(["Promise", "species"]);
 
 const isBigInt = (value: NativeValue): value is Value =>
   typeof value === "object" &&
@@ -5901,7 +5902,9 @@ export const createNativePorts = (program: Program): NativePorts => {
           ? constructError(func, args, newTarget)
           : builtin === "Module"
             ? runModuleBuiltin(method, func, thisValue, args, newTarget)
-            : runBuiltin(builtin, method, thisValue, args, newTarget);
+            : builtin === "Promise"
+              ? runPromiseBuiltin(method, func, thisValue, args, newTarget)
+              : runBuiltin(builtin, method, thisValue, args, newTarget);
     if (native !== NONE) return native;
     const operator = PROGRAM_METHODS.has(method) ? undefined : builtinOperators.get(builtin);
     if (operator === undefined) {
@@ -11721,6 +11724,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     moduleIds: createField("moduleIds"),
     fulfillReactions: createField("fulfillReactions"),
     isHandled: createField("isHandled"),
+    promise: createField("promise"),
+    rejectReactions: createField("rejectReactions"),
+    result: createField("result"),
+    typeCheck: createField("typeCheck"),
   };
   const RM_SHAPES = {
     cellSlots: createShape(["reject", "resolve"]),
@@ -11733,6 +11740,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       "state",
     ]),
     capability: createShape(["promise", "reject", "resolve"]),
+    reaction: createShape(["capability", "contextFrame", "handler", "type"]),
+    reactionJob: createShape(["argument", "kind", "reaction"]),
     localExport: createShape(["exportName", "localName"]),
     indirectExport: createShape([
       "exportName",
@@ -11775,6 +11784,176 @@ export const createNativePorts = (program: Program): NativePorts => {
   const PROMISE_CAPABILITY_EXECUTOR_ID = createTuple(["Promise", "capabilityExecutor"]);
   const PROMISE_RESOLVE_FN_ID = createTuple(["Promise", "resolveFunction"]);
   const PROMISE_REJECT_FN_ID = createTuple(["Promise", "rejectFunction"]);
+  const createPromise = (prototype: NObj) => {
+    const undefinedValue = registers.constants.undefinedValue;
+    const promise = heap().getRef(
+      heap().allocObject(
+        prototype,
+        "promise",
+        RM_SHAPES.promiseSlots([
+          registers.constants.emptyTuple,
+          false,
+          registers.constants.emptyTuple,
+          undefinedValue,
+          "pending",
+        ]),
+      ),
+    );
+    const resolveCellId = heap().allocObject(
+      null,
+      "cell",
+      RM_SHAPES.promiseCellSlots([toTla(promise)]),
+    );
+    const cell = toTla(heap().getRef(resolveCellId));
+    const resolve = createBuiltinObject(PROMISE_RESOLVE_FN_ID, 1, "", false, cell);
+    const reject = createBuiltinObject(PROMISE_REJECT_FN_ID, 1, "", false, cell);
+    return { promise, resolveCellId, resolve, reject };
+  };
+  const newPromiseCapability = (prototype: NObj) => {
+    const undefinedValue = registers.constants.undefinedValue;
+    const cellId = heap().allocObject(
+      null,
+      "cell",
+      RM_SHAPES.cellSlots([undefinedValue, undefinedValue]),
+    );
+    createBuiltinObject(PROMISE_CAPABILITY_EXECUTOR_ID, 2, "", false, toTla(heap().getRef(cellId)));
+    const made = createPromise(prototype);
+    const resolve = toTla(made.resolve);
+    const reject = toTla(made.reject);
+    heap().setSlots(cellId, RM_SHAPES.cellSlots([reject, resolve]));
+    return {
+      promise: made.promise,
+      resolveCellId: made.resolveCellId,
+      record: RM_SHAPES.capability([toTla(made.promise), reject, resolve]),
+    };
+  };
+  const appendJobs = (jobs: Value[]) => {
+    if (jobs.length === 0) return;
+    heap().setField("jobs", createTuple([...getList(heap().getField(FIELDS.jobs)), ...jobs]));
+  };
+  const constructPromise = (executor: NativeValue, newTarget: NativeValue) => {
+    const prototype = getConstructedPrototype(newTarget);
+    if (prototype === undefined || !isCallable(executor)) return NONE;
+    const made = createPromise(prototype);
+    if (callFunction(executor, undefined, [made.resolve, made.reject]) !== ABRUPT) {
+      return made.promise;
+    }
+    return callFunction(made.reject, undefined, [heap().completion.value]) === ABRUPT
+      ? ABRUPT
+      : made.promise;
+  };
+  const settlePromise = (func: NObj, method: string, value: NativeValue) => {
+    const cell = fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
+    if (!(cell instanceof NObj)) return NONE;
+    const target = getFieldOf(heap().getSlots(cell.id), RM_FIELDS.promise);
+    if (isEmptyModel(target)) return undefined;
+    const promise = fromTla(target);
+    if (!(promise instanceof NObj) || value === promise) return NONE;
+    const slots = heap().getSlots(promise.id);
+    // -checkTypes checks the value of a promise that keeps an async function's id.
+    if (getField(slots, RM_FIELDS.typeCheck) !== undefined) return NONE;
+    const isFulfilled = method === "resolveFunction";
+    if (isFulfilled && value instanceof NObj) {
+      const then = getChainData(value, "then");
+      if (then === NONE || isCallable(then)) return NONE;
+    }
+    const argument = toTla(value);
+    const reactions = getList(
+      getFieldOf(slots, isFulfilled ? RM_FIELDS.fulfillReactions : RM_FIELDS.rejectReactions),
+    );
+    heap().setSlots(cell.id, RM_SHAPES.promiseCellSlots([registers.constants.empty]));
+    heap().setSlots(
+      promise.id,
+      RM_SHAPES.promiseSlots([
+        registers.constants.emptyTuple,
+        getFieldOf(slots, RM_FIELDS.isHandled),
+        registers.constants.emptyTuple,
+        argument,
+        isFulfilled ? "fulfilled" : "rejected",
+      ]),
+    );
+    appendJobs(
+      reactions.map((reaction) => RM_SHAPES.reactionJob([argument, "reaction", reaction])),
+    );
+    return undefined;
+  };
+  const getSpeciesPromisePrototype = (target: NObj) => {
+    const constructor = intrinsic("Promise");
+    if (getChainData(target, "constructor") !== constructor) return undefined;
+    if (getField(heap().getSlots(constructor.id), FIELDS.realm) !== heap().realmId) {
+      return undefined;
+    }
+    const species = heap().getOwn(constructor.id, speciesSymbol);
+    return isBuiltinGetter(species, PROMISE_SPECIES)
+      ? getConstructedPrototype(constructor)
+      : undefined;
+  };
+  const addPromiseReactions = (
+    target: NativeValue,
+    onFulfilled: NativeValue,
+    onRejected: NativeValue,
+  ) => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "promise") return NONE;
+    if (getField(heap().getSlots(target.id), RM_FIELDS.typeCheck) !== undefined) return NONE;
+    const prototype = getSpeciesPromisePrototype(target);
+    if (prototype === undefined) return NONE;
+    const capability = newPromiseCapability(prototype);
+    const slots = heap().getSlots(target.id);
+    const state = getFieldOf(slots, RM_FIELDS.state);
+    const result = getFieldOf(slots, RM_FIELDS.result);
+    const fulfillReactions = getFieldOf(slots, RM_FIELDS.fulfillReactions);
+    const rejectReactions = getFieldOf(slots, RM_FIELDS.rejectReactions);
+    const createReaction = (type: string, handler: NativeValue) =>
+      RM_SHAPES.reaction([
+        capability.record,
+        heap().getField(FIELDS.contextFrame),
+        isCallable(handler) ? toTla(handler) : registers.constants.empty,
+        type,
+      ]);
+    const isPending = state === "pending";
+    heap().setSlots(
+      target.id,
+      RM_SHAPES.promiseSlots([
+        isPending
+          ? createTuple([...getList(fulfillReactions), createReaction("fulfill", onFulfilled)])
+          : fulfillReactions,
+        true,
+        isPending
+          ? createTuple([...getList(rejectReactions), createReaction("reject", onRejected)])
+          : rejectReactions,
+        result,
+        state,
+      ]),
+    );
+    if (!isPending) {
+      const reaction =
+        state === "fulfilled"
+          ? createReaction("fulfill", onFulfilled)
+          : createReaction("reject", onRejected);
+      appendJobs([RM_SHAPES.reactionJob([result, "reaction", reaction])]);
+    }
+    return capability.promise;
+  };
+  const runPromiseBuiltin = (
+    method: string,
+    func: NObj,
+    thisValue: NativeValue,
+    args: NativeValue[],
+    newTarget: NativeValue,
+  ): Result | typeof NONE => {
+    const first = args.length > 0 ? args[0] : undefined;
+    switch (method) {
+      case "constructor":
+        return constructPromise(first, newTarget);
+      case "resolveFunction":
+      case "rejectFunction":
+        return settlePromise(func, method, first);
+      case "then":
+        return addPromiseReactions(thisValue, first, args.length > 1 ? args[1] : undefined);
+      default:
+        return NONE;
+    }
+  };
 
   define("RunModuleNode", ["state", "raw"], "result", (_state: unknown, rootNode: Value) => {
     const h = heap();
@@ -12034,11 +12213,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return m;
     };
 
-    const newPromiseCapability = (): {
-      promise: NObj;
-      resolveCellId: number;
-      record: Value;
-    } => {
+    const getPromisePrototype = () => {
       const promiseCtor = intrinsic("Promise");
       if (!(promiseCtor instanceof NObj) || h.getClass(promiseCtor.id) !== "builtin") {
         throw new TlaStepEngineFallback("Promise is not builtin constructor");
@@ -12047,29 +12222,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (promiseProto === ABRUPT) {
         throw new TlaStepEngineFallback("Promise.prototype threw");
       }
-      const protoObj = promiseProto instanceof NObj ? promiseProto : intrinsic("PromisePrototype");
-      const cellId = h.allocObject(null, "cell", RM_SHAPES.cellSlots([undefinedVal, undefinedVal]));
-      const cellRef = h.getRef(cellId);
-      createBuiltinObject(PROMISE_CAPABILITY_EXECUTOR_ID, 2, "", false, toTla(cellRef));
-      const promiseId = h.allocObject(
-        protoObj,
-        "promise",
-        RM_SHAPES.promiseSlots([emptySeq, false, emptySeq, undefinedVal, "pending"]),
-      );
-      const promiseRef = h.getRef(promiseId);
-      const promiseTla = toTla(promiseRef);
-      const resolveCellId = h.allocObject(null, "cell", RM_SHAPES.promiseCellSlots([promiseTla]));
-      const resolveCellTla = toTla(h.getRef(resolveCellId));
-      const resolveFn = createBuiltinObject(PROMISE_RESOLVE_FN_ID, 1, "", false, resolveCellTla);
-      const rejectFn = createBuiltinObject(PROMISE_REJECT_FN_ID, 1, "", false, resolveCellTla);
-      const resolveTla = toTla(resolveFn);
-      const rejectTla = toTla(rejectFn);
-      h.setSlots(cellId, RM_SHAPES.cellSlots([rejectTla, resolveTla]));
-      return {
-        promise: promiseRef,
-        resolveCellId,
-        record: RM_SHAPES.capability([promiseTla, rejectTla, resolveTla]),
-      };
+      return promiseProto instanceof NObj ? promiseProto : intrinsic("PromisePrototype");
     };
 
     const fulfillCapabilityWithUndefined = (cap: { promise: NObj; resolveCellId: number }) => {
@@ -12088,7 +12241,7 @@ export const createNativePorts = (program: Program): NativePorts => {
 
     // Phase 1: LoadModuleNode + LoadRequestedModules
     const rootM = loadModuleNode(rootNode);
-    const loadCap = newPromiseCapability();
+    const loadCap = newPromiseCapability(getPromisePrototype());
     const visitedLoad = new Set<number>();
     const visitedLoadOrder: number[] = [];
 
@@ -13243,7 +13396,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     innerLink(rootM);
 
     // Phase 3: ModuleEvaluate (InnerModuleEvaluation + ExecuteModule -> ProgramRunBody)
-    const evalCap = newPromiseCapability();
+    const evalCap = newPromiseCapability(getPromisePrototype());
     mods[rootM - 1].capability = evalCap.record;
     mods[rootM - 1].dirty = true;
 
