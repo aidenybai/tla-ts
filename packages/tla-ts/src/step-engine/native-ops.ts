@@ -584,7 +584,7 @@ const isCount = (value: NativeValue): value is FunctionValue =>
   "kind" in value &&
   getField(value, FIELDS.host) === "count";
 
-const checkReturned = (value: Result): Result => {
+const checkReturned = (value: Slot): Slot => {
   if (
     typeof value === "object" &&
     value !== null &&

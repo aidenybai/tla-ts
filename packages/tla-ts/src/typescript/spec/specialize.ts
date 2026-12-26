@@ -3836,8 +3836,10 @@ export const specialize = (
         return (state) => applyStatic2(TEXT_OK, state, "False");
       case SK.ParenthesizedExpression:
         return value((node as ts.ParenthesizedExpression).expression, scope);
-      case SK.ConditionalExpression:
-        return conditional(node as ts.ConditionalExpression, scope, value);
+      case SK.ConditionalExpression: {
+        const condNode = node as ts.ConditionalExpression;
+        return conditional(condNode, scope, value);
+      }
       case SK.PrefixUnaryExpression:
       case SK.PostfixUnaryExpression: {
         const unaryNode = node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression;
@@ -3912,7 +3914,7 @@ export const specialize = (
         return defineCode("Delete", apply("DeleteThen", [operand("s", "ctx")]));
       }
       case SK.TemplateExpression:
-        return template(node as ts.TemplateExpression, scope, "ToStr");
+        return template(node as ts.TemplateExpression, scope);
       case SK.ClassExpression: {
         const classNode = node as ts.ClassExpression;
         const make = classDefinition(classNode, classNode.name?.text);
@@ -4255,7 +4257,7 @@ export const specialize = (
   };
 
   // V8 appends each part of a template as it comes, so a string past its maximum length throws before the next substitution runs.
-  const template = (node: ts.TemplateExpression, scope: Scope, toText: string): Code => {
+  const template = (node: ts.TemplateExpression, scope: Scope, toText = "ToStr"): Code => {
     const steps: Step[] = [];
     let left = node.head.text === "" ? undefined : getStr(node.head.text);
     let result = "";
