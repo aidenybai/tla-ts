@@ -16,11 +16,13 @@ import {
   markDeferredBodyBuilt,
   registerDeferredBody,
 } from "../../lazy-body";
+import { getPresent } from "../../get-present";
 import { createModuleView, LAZY_LEVELS } from "../../module-view";
 import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
 import { isOwnThread } from "./host-builtins";
 import {
+  getHostRealmText,
   getOwnGlobals,
   getRuntimeRealmKey,
   hasNodeFlags,
@@ -29,7 +31,9 @@ import {
   readNewGlobals,
   type RealmQuery,
   recordHostRealm,
+  type RuntimeRealm,
 } from "./realm";
+import { createRealmValues } from "./realm-values";
 
 interface Stub {
   name: string;
@@ -768,22 +772,49 @@ export const getHostGlobals = async (prepared: PreparedHost | undefined): Promis
   return readNewGlobals((built.length === 0 ? own : built).map((global) => global.name));
 };
 
-export interface BuiltRuntime {
-  parts: RuntimeParts;
-  realm: HostRealm;
-  isRealmRecorded: boolean;
-}
-
-export const readBuiltRuntime = (
-  directory: string,
-  globals: readonly HostGlobal[],
-  host = readBuiltHost(directory),
-): BuiltRuntime | undefined => {
-  if (host === undefined) return undefined;
-  const realm = getPreparedRealm(host.prepared, globals);
-  return {
-    parts: readPrepared(host.prepared, host.oobTexts, host.loadExtensionsGraph),
-    realm,
-    isRealmRecorded: getRuntimeRealmKey(realm) === host.prepared.realmKey,
+const startRealm = (parts: RuntimeParts, realm: RuntimeRealm): RuntimeParts => {
+  const built = parts.modules[parts.modules.length - 1];
+  const definitions = new Map(
+    built.module.definitions.map((definition) => [definition.name, definition]),
+  );
+  const values = getPresent(built.values);
+  const tables = getPresent(built.viewTables);
+  const realmValues = createRealmValues(realm, (name) =>
+    getPresent(values.get(getPresent(definitions.get(name)))),
+  );
+  const hostRealm = getPresent(definitions.get("HostRealm"));
+  const unit = tables.lineUnits[hostRealm.location.line - 1];
+  const lineCount = tables.unitStarts[unit + 1] - tables.unitStarts[unit];
+  const lines = built.text.split("\n");
+  lines.splice(
+    hostRealm.location.line - 1,
+    lineCount,
+    getHostRealmText(realm).replaceAll("\n", "") + "\n".repeat(lineCount - 1),
+  );
+  const started: PreparedModule = {
+    ...built,
+    text: lines.join("\n"),
+    values: new DecodedMap(
+      new Map(
+        [...values.keys()].map((definition) => [
+          definition,
+          { get: () => realmValues.get(definition.name) ?? getPresent(values.get(definition)) },
+        ]),
+      ),
+    ),
   };
+  return { ...parts, modules: [...parts.modules.slice(0, -1), started] };
 };
+
+export const startRuntime = (parts: RuntimeParts, realm: HostRealm, realmKey: string) =>
+  createJsTlaRuntime(
+    getRuntimeRealmKey(realm) === realmKey ? parts : startRealm(parts, realm),
+    realm,
+  );
+
+export const startBuiltRuntime = (host: BuiltHost, globals: readonly HostGlobal[]) =>
+  startRuntime(
+    readPrepared(host.prepared, host.oobTexts, host.loadExtensionsGraph),
+    getPreparedRealm(host.prepared, globals),
+    host.prepared.realmKey,
+  );

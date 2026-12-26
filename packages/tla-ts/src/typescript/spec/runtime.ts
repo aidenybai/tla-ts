@@ -10,7 +10,7 @@ import {
   getPatchedDefinitions,
   type Library,
 } from "./library";
-import type { RuntimeRealm } from "./realm";
+import { getHostRealmText, type RuntimeRealm } from "./realm";
 export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 export { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 
@@ -258,6 +258,9 @@ const DEFINITIONS = [
            keys == O(s, v).keys
        IN OrderRealmKeys(SetO(s, v, [O(s, v) EXCEPT !.keys = SelectSeq(order, LAMBDA k : k \\in Range(keys)) \\o
                                                         SelectSeq(keys, LAMBDA k : k \\notin Range(order))]), i + 1)`,
+  `DropRealmProperties(s, missing) ==
+  IF missing = <<>> THEN s
+  ELSE LET v == Intrinsic(s, missing[1][1]) IN DropRealmProperties(SetO(s, v, DropProp(O(s, v), missing[1][2])), Tail(missing))`,
   `AddRealmPropertiesIn(s, ps, lo, hi) ==
   IF lo > hi THEN s
   ELSE IF lo = hi THEN AddRealmProperty(s, ps[lo])
@@ -3584,18 +3587,6 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
 ];
 
-export const getHostRealmText = (realm: RuntimeRealm) => {
-  const globals = realm.moduleGlobals.map((global) => getUnitsOf(global.name));
-  const keyOrders = realm.keyOrders.map(
-    (order) =>
-      `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
-  );
-  const missing = realm.missingProperties
-    .filter((property) => property.owner !== "ErrorPrototype" || property.key !== "stack")
-    .map((property) => `<<"${property.owner}", Str(${getUnitsOf(property.key)})>>`);
-  return `HostRealm == [globals |-> {${globals.join(", ")}}, keyOrders |-> <<${keyOrders.join(",\n  ")}>>, missingProperties |-> {${missing.join(", ")}}]`;
-};
-
 export const getRealmDefinitions = (
   library: Library,
   realm: RuntimeRealm,
@@ -3612,11 +3603,16 @@ export const getRealmDefinitions = (
   {
     name: "ContextPropertyList",
     arity: 0,
-    text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin HostRealm.missingProperties)`,
+    text: `ContextPropertyList == LET missing == Range(HostRealm.missingProperties) IN SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin missing)`,
+  },
+  {
+    name: "TimerProperty",
+    arity: 0,
+    text: `TimerProperty == M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)`,
   },
   {
     name: "RealmProperties",
     arity: 0,
-    text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
+    text: `RealmProperties == Append(ContextPropertyList, TimerProperty)`,
   },
 ];
