@@ -21,12 +21,12 @@ const HOST_FILES = ["js-tla-realm.json", "js-tla-runtime.json", "js-tla-runtime.
 const HOST_DIRECTORY = "typescript/spec";
 const LIBRARY_DIRECTORY = "typescript-lib";
 
-const { values: options } = parseArgs({
+const options = parseArgs({
   options: {
     outfile: { type: "string", default: join(PACKAGE_DIRECTORY, "dist-aot/tla") },
     units: { type: "string" },
   },
-});
+}).values;
 
 const readUnits = (path: string) => {
   const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
@@ -37,14 +37,14 @@ const readUnits = (path: string) => {
 const uncommentTypes = (code: string) => code.replace(/\/\*(\??: [^*]+)\*\//g, "$1");
 
 const getUnitsModule = (units: ReadonlyMap<string, GeneratedUnit>) => {
-  const entries = [...units].map(
-    ([key, unit]) =>
-      `  [${JSON.stringify(key)}, (${uncommentTypes(unit.parameters)}) => {\n${uncommentTypes(unit.source)}\n}],`,
+  const entries = [...units.values()].map(
+    (unit) =>
+      `  [${JSON.stringify(getUnitKey(unit))}, (${uncommentTypes(unit.parameters)}) => {\n${uncommentTypes(unit.source)}\n}],`,
   );
   return `// @ts-nocheck
 import type { Arena, Cursor, FastEmitContext, HELPERS, Plain } from "./typed-tier-runtime";
-export type GeneratedFactory = (...inputs: never[]) => unknown;
-export const compiledUnits: ReadonlyMap<string, GeneratedFactory> = new Map<string, any>([
+export type GeneratedFactory = InstanceType<FunctionConstructor>;
+export const compiledUnits: ReadonlyMap<string, GeneratedFactory> = new Map<string, GeneratedFactory>([
 ${entries.join("\n")}
 ]);
 `;
@@ -95,7 +95,7 @@ const compile = () => {
     LIBRARY_DIRECTORY,
     ...HOST_FILES.map((name) => `${HOST_DIRECTORY}/${name}`),
   ];
-  const { status } = spawnSync(
+  const build = spawnSync(
     process.execPath,
     [
       "build",
@@ -112,7 +112,7 @@ const compile = () => {
     ],
     { cwd: STAGE_DIRECTORY, stdio: "inherit" },
   );
-  return status ?? 1;
+  return build.status ?? 1;
 };
 
 if (Bun.semver.order(Bun.version, "1.5.1") < 0) {

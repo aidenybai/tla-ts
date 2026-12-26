@@ -1686,13 +1686,11 @@ export const runSource = <Result = CompiledSpec>(
   level: { value: number },
   recPools: RecPool[],
 ): Result =>
-  (
-    createGenerated({
-      parameters:
-        "K/*: Plain[]*/, S/*: Map<number, Plain[]>[]*/, B/*: Uint8Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP, D/*: Int32Array[]*/, L, A/*: Int32Array[]*/, Q/*: Int32Array[]*/, Z/*: Int32Array*/, M, H/*: typeof HELPERS*/, J/*: { value: number }*/, TX",
-      source: code.source,
-    }) as (...inputs: unknown[]) => Result
-  )(
+  createGenerated<unknown[], Result>({
+    parameters:
+      "K/*: Plain[]*/, S/*: Map<number, Plain[]>[]*/, B/*: Uint8Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP, D/*: Int32Array[]*/, L, A/*: Int32Array[]*/, Q/*: Int32Array[]*/, Z/*: Int32Array*/, M, H/*: typeof HELPERS*/, J/*: { value: number }*/, TX",
+    source: code.source,
+  })(
     code.inputs.constants,
     code.inputs.constantSets,
     code.inputs.bitmaps,
@@ -1719,13 +1717,11 @@ export const runFingerprinter = (
   words: Int32Array,
   recPools: RecPool[],
 ): ((state: Plain[]) => void) =>
-  (
-    createGenerated({
-      parameters:
-        "H0/*: Int32Array*/, H1/*: Int32Array*/, H2/*: Int32Array*/, H3/*: Int32Array*/, L0/*: Int32Array*/, L1/*: Int32Array*/, L2/*: Int32Array*/, L3/*: Int32Array*/, A/*: Int32Array*/, D/*: Int32Array[]*/, X, W/*: Int32Array*/, H/*: typeof HELPERS*/, Z/*: Int32Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP",
-      source: code.source,
-    }) as (...inputs: unknown[]) => (state: Plain[]) => void
-  )(
+  createGenerated<unknown[], (state: Plain[]) => void>({
+    parameters:
+      "H0/*: Int32Array*/, H1/*: Int32Array*/, H2/*: Int32Array*/, H3/*: Int32Array*/, L0/*: Int32Array*/, L1/*: Int32Array*/, L2/*: Int32Array*/, L3/*: Int32Array*/, A/*: Int32Array*/, D/*: Int32Array[]*/, X, W/*: Int32Array*/, H/*: typeof HELPERS*/, Z/*: Int32Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP",
+    source: code.source,
+  })(
     code.tables.H0,
     code.tables.H1,
     code.tables.H2,

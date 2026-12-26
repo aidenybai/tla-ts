@@ -1339,9 +1339,10 @@ const compileOperator = (registry: Registry, operator: NativeOperator) => {
     });
     const source = `"use strict";
 return function ${closure.name.replace(/\W/g, "_")}(${carriers.join(", ")}) { for (;;) { ${params.map((param, index) => `const ${param} = ${carriers[index]};`).join(" ")}${declare(block)} ${body} } };`;
-    const factory = createGenerated({ parameters: "H, X, startup, R", source }) as (
-      ...inputs: unknown[]
-    ) => NativeFunction;
+    const factory = createGenerated<unknown[], NativeFunction>({
+      parameters: "H, X, startup, R",
+      source,
+    });
     const native: NativeFunction = factory(
       HELPERS,
       unit.references,
