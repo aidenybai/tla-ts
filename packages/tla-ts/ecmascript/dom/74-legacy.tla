@@ -56,6 +56,9 @@ Document_get_lastModified(s, this) ==
 \* Cookies (RFC 6265bis §5). The agent's cookies holds [name, value, host, isHostOnly, path, expires, isSecure, isHttpOnly, site,
 \* isPartitioned] in the order that they were made, where name and value are octets and expires is Absent for the session.
 WebIsCookieless(s, doc) == ~WebIsActive(s, doc) \/ WebInPage(s, WebPageOf(s, doc), LAMBDA t : [s |-> t, v |-> WebOriginUrl(t).scheme \notin {N("http"), N("https")}]).v
+\* Whether a document has an address with cookies, but an opaque origin (HTML §3.1.3).
+WebIsCookieShut(s, doc) ==
+  IF ~WebIsActive(s, doc) THEN FALSE ELSE NetIsHttp(WebDocumentUrl(s, doc)) /\ WebUrlOrigin(NavOriginAt(s, WebPageOf(s, doc))) = <<>>
 WebHostWithin(host, domain) == host = domain \/ (Len(host) > Len(domain) /\ SubSeq(host, Len(host) - Len(domain), Len(host)) = <<46>> \o domain)
 WebPathWithin(path, scope) ==
   Len(path) >= Len(scope) /\ SubSeq(path, 1, Len(scope)) = scope /\ (path = scope \/ scope[Len(scope)] = 47 \/ path[Len(scope) + 1] = 47)
@@ -157,9 +160,9 @@ WebStoreCookie(s, url, name, value, attributes, isHttp) ==
        [] at # {} /\ (\A i \in at : known[i] = cookie) -> s
        [] OTHER -> CookieChanged(stored, cookie, FALSE)
 Document_get_cookie(s, this) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebUtf8Decode(WebCookieText(t, WebOriginUrl(t))))))
+  IF WebIsCookieShut(s, this) THEN WebThrow(s, "SecurityError") ELSE IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebUtf8Decode(WebCookieText(t, WebOriginUrl(t))))))
 Document_set_cookie(s, this, v) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(IF AccessIsShut(t) THEN t ELSE WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE, ~NetIsAway(t, t.realmId, WebOriginUrl(t))), Undefined))
+  IF WebIsCookieShut(s, this) THEN WebThrow(s, "SecurityError") ELSE IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(IF AccessIsShut(t) THEN t ELSE WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE, ~NetIsAway(t, t.realmId, WebOriginUrl(t))), Undefined))
 
 \* The navigator (§8.9.1), whose compatibility mode is Gecko: the one that gives every member of the standard.
 Window_get_navigator(s, this) == WebSame(s, this, "navigator", "Navigator", <<>>)

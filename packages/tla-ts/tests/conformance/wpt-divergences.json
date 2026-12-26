@@ -13643,5 +13643,110 @@
     "test": "html/semantics/embedded-content/the-img-element/relevant-mutations.html",
     "subtest": "parent is picture, following sibling source removed",
     "reason": "HTML counts a source that comes or goes for each img child of the picture, also for an earlier one"
+  },
+  {
+    "test": "html/browsers/sandboxing/window-open-blank-from-different-initiator.html",
+    "subtest": "One pending navigation",
+    "reason": "HTML lets a sandboxed page navigate no popup but its own (https://html.spec.whatwg.org/multipage/browsing-the-web.html#allowed-to-navigate)"
+  },
+  {
+    "test": "html/browsers/sandboxing/window-open-blank-from-different-initiator.html",
+    "subtest": "No pending navigation",
+    "reason": "HTML lets a sandboxed page navigate no popup but its own (https://html.spec.whatwg.org/multipage/browsing-the-web.html#allowed-to-navigate)"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-nav-link-click-fragment.html",
+    "subtest": "Navigating iframe loading='lazy' before it is loaded: link click (fragment)",
+    "reason": "HTML fires no load event at a frame that navigates to a fragment (https://html.spec.whatwg.org/multipage/browsing-the-web.html#scroll-to-fragid)"
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/navigate-cross-origin-iframe-to-same-url-with-fragment-fire-load-event.html",
+    "subtest": "Changing the URL hash of a cross-origin iframe should fire a load event",
+    "reason": "HTML fires no load event at a frame that navigates to a fragment (https://html.spec.whatwg.org/multipage/browsing-the-web.html#scroll-to-fragid)"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-iframe-element/sandbox-inherit-to-blank-document-unsandboxed.html",
+    "subtest": "The initial empty document inherit sandbox via CSP.",
+    "reason": "HTML gives a popup's initial about:blank only the flags of its browsing context, not those of its opener's CSP"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-iframe-element/sandbox-inherit-to-blank-document-unsandboxed.html",
+    "subtest": "The synchronous re-navigation to about:blank inherits sandbox via CSP",
+    "reason": "HTML gives a popup's initial about:blank only the flags of its browsing context, not those of its opener's CSP"
+  },
+  {
+    "test": "html/browsers/the-window-object/accessing-other-browsing-contexts/indexed-browsing-contexts-02.html",
+    "subtest": "Accessing child browsing contexts 1",
+    "reason": "HTML shows the fallback of an object that isn't rendered, and gives an embed that isn't rendered no navigable"
+  },
+  {
+    "test": "html/browsers/the-window-object/accessing-other-browsing-contexts/indexed-browsing-contexts-02.html",
+    "subtest": "Accessing child browsing contexts 3",
+    "reason": "HTML shows the fallback of an object that isn't rendered, and gives an embed that isn't rendered no navigable"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy.html",
+    "subtest": "Below-viewport blob url iframes load lazily",
+    "reason": "HTML fires load at once at a frame without an address, also where its loading is lazy"
+  },
+  {
+    "test": "html/semantics/embedded-content/the-iframe-element/srcdoc-lifecycle-crash-crbug-1472607.https.html",
+    "subtest": "requestStorageAccess() from about:blank Document before it gets replaced with a srcdoc resource does not crash the host process",
+    "reason": "HTML doesn't say that the document of srcdoc comes after an answered permission"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "test of toggle of masked at first origin != parentDocOrigin, A1 -> B1 -> B2 -> A2",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "test sandboxed iframe in A1, A1 iframe attribute sandbox -> C1 -> B1 -> C2",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "Test same-origin referrer policy, A1 -> B1 -> A2 iframe attribute same-origin -> B2",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "Test that mutating the iframe referrerpolicy attribute of B1 before creation of B2 does not impact the hiding/non-hiding when creating a grandchild browsing context (keep null)",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "Test that mutating the iframe referrerpolicy attribute does not impact the hiding/non-hiding when creating a grandchild browsing context (keep origins)",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "Test that tightening policy using meta, does not affect list",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "Test that loosening policy in policy container has no effect.",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "about:blank's location.ancestorOrigin policy=null",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "about:blank's location.ancestorOrigin policy=no-referrer",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "A -> about:blank -> B1 -> B2",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
+  },
+  {
+    "test": "html/browsers/history/the-location-interface/location-ancestor-origins.sub.html",
+    "subtest": "A -> about:blank, that set iframe referrer policy=no-referrer -> B1 -> B2",
+    "reason": "HTML doesn't load a frame with the address of a page above it, which these frames wait for"
   }
 ]

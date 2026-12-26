@@ -246,10 +246,32 @@ ServerSub(request, q, bytes, isEscaped) ==
       value == ServerValue(request, q, SubSeq(bytes, start + 2, end - 1))
       text == IF value = Absent THEN SubSeq(bytes, start, end + 1) ELSE IF isEscaped THEN ServerEscape(value) ELSE value
   IN IF starts = {} THEN bytes ELSE IF ends = {} THEN bytes ELSE SubSeq(bytes, 1, start - 1) \o text \o ServerSub(request, q, SubSeq(bytes, end + 2, Len(bytes)), isEscaped)
-\* How long a trickle's delays take. An image has nothing to show before its last part, so its answer comes whole.
-ServerTrickled(parts) ==
-  IF \E i \in DOMAIN parts : FetchStarts(parts[i], N("r")) THEN Assert(FALSE, "tla-ts can't run a pipe that repeats its delays")
-  ELSE WebFold(LAMBDA acc, part : acc + (IF FetchStarts(part, N("d")) THEN ServerMs(SubSeq(part, 2, Len(part))) ELSE 0), 0, parts)
+\* A trickle's steps, whose last one can repeat the steps before it until the body is sent.
+ServerSteps(parts) ==
+  LET Read(part) == IF FetchStarts(part, N("d")) THEN [kind |-> "delay", value |-> ServerMs(SubSeq(part, 2, Len(part)))]
+                    ELSE IF FetchStarts(part, N("r")) THEN [kind |-> "repeat", value |-> ServerNumber(SubSeq(part, 2, Len(part)))] ELSE [kind |-> "bytes", value |-> ServerNumber(part)]
+      Join(acc, part) == LET step == Read(part) IN
+        IF acc = <<>> THEN <<step>> ELSE IF acc[Len(acc)].kind = step.kind THEN [acc EXCEPT ![Len(acc)].value = @ + step.value] ELSE Append(acc, step)
+  IN WebFold(Join, <<>>, parts)
+\* The pieces [at, from, to] of a body of some size that a trickle sends, and when it ends.
+ServerCuts(steps, i, at, sent, size, acc) ==
+  LET step == steps[i]
+      last == IF sent + step.value < size THEN sent + step.value ELSE size
+      Cut(to) == IF to > sent THEN Append(acc, [at |-> at, from |-> sent + 1, to |-> to]) ELSE acc
+  IN CASE i > Len(steps) -> [cuts |-> Cut(size), at |-> at]
+       [] step.kind = "delay" -> ServerCuts(steps, i + 1, at + step.value, sent, size, acc)
+       [] step.kind = "bytes" -> ServerCuts(steps, i + 1, at, last, size, Cut(last))
+       [] i = Len(steps) /\ sent < size -> ServerCuts(steps, i - step.value, at, sent, size, acc)
+       [] OTHER -> ServerCuts(steps, i + 1, at, sent, size, acc)
+ServerTrickled(answer, parts) ==
+  LET body == answer.response.bytes
+      made == ServerCuts(ServerSteps(parts), 1, 0, 0, Len(body), <<>>)
+      cuts == made.cuts
+      first == IF cuts = <<>> THEN made.at ELSE cuts[1].at
+      Piece(cut) == SubSeq(body, cut.from, cut.to)
+      rest == [i \in 1..(Len(cuts) - 1) |-> [at |-> cuts[i + 1].at - first, bytes |-> Piece(cuts[i + 1])]]
+  IN IF Len(cuts) < 2 THEN ServerWait(answer, made.at)
+     ELSE [answer EXCEPT !.response.delay = first, !.response.bytes = Piece(cuts[1]), !.response.rest = [parts |-> rest, end |-> [at |-> made.at - first, kind |-> "close"], gone |-> <<>>]]
 \* An answer with the changes that a query's pipes make.
 ServerPiped(request, q, given) ==
   LET pipes == ServerPipes(ServerFirst(q, N("pipe"), <<>>), 1, <<>>, <<<<>>>>, <<>>)
@@ -260,7 +282,7 @@ ServerPiped(request, q, given) ==
             value == LET ends == {k \in DOMAIN args[2] : args[2][k] \notin {9, 32}} IN IF ends = {} THEN <<>> ELSE SubSeq(args[2], CHOOSE k \in ends : \A j \in ends : k <= j, CHOOSE k \in ends : \A j \in ends : k >= j)
         IN CASE name = N("header") -> [answer EXCEPT !.response.list = IF Len(args) = 3 THEN Append(@, <<args[1], value>>) ELSE FetchPut(@, args[1], value)]
              [] name = N("status") -> [answer EXCEPT !.response.status = ServerNumber(args[1])]
-             [] name = N("trickle") -> ServerWait(answer, ServerTrickled(WebSplitOn(args[1], 58)))
+             [] name = N("trickle") -> ServerTrickled(answer, WebSplitOn(args[1], 58))
              [] name = N("sub") ->
                   LET bytes == ServerSub(request, q, answer.response.bytes, args[1] # N("none"))
                   IN [answer EXCEPT !.response.bytes = bytes, !.response.list = IF FetchHas(@, N("content-length")) THEN FetchPut(@, N("Content-Length"), IntUnits(Len(bytes))) ELSE @]

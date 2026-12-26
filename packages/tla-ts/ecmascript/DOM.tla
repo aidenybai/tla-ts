@@ -6613,6 +6613,7 @@ RECURSIVE WebNowOf(_)
 RECURSIVE WebTwoDigits(_)
 RECURSIVE Document_get_lastModified(_, _)
 RECURSIVE WebIsCookieless(_, _)
+RECURSIVE WebIsCookieShut(_, _)
 RECURSIVE WebHostWithin(_, _)
 RECURSIVE WebPathWithin(_, _)
 RECURSIVE WebCookieFits(_, _)
@@ -9166,6 +9167,7 @@ RECURSIVE NavAim(_, _)
 RECURSIVE NavGo(_, _, _, _)
 RECURSIVE NavTry(_, _, _, _)
 RECURSIVE NavFrom(_, _)
+RECURSIVE NavAwake(_, _)
 RECURSIVE NavStart(_, _, _, _)
 RECURSIVE NavFragment(_, _, _)
 RECURSIVE NavAnswer(_, _)
@@ -10188,6 +10190,7 @@ RECURSIVE ImageMarks(_, _, _, _)
 RECURSIVE ImageFetch(_, _, _, _, _)
 RECURSIVE ImageData(_, _)
 RECURSIVE ImageCame(_, _)
+RECURSIVE ImageBegun(_, _)
 RECURSIVE ImageLoaded(_, _)
 RECURSIVE ImageRunTask(_, _)
 RECURSIVE ImageFollowing(_, _)
@@ -61036,7 +61039,7 @@ WebAncestorsOf(s, container, policy, origin) ==
       above == NavOriginAt(s, parent)
       isMasked == policy = N("no-referrer") \/ (policy = N("same-origin") /\ ~NavSameOrigin(above, origin))
       list == <<above>> \o WebPageAt(s, parent).ancestors
-  IN IF parent = 0 THEN <<>> ELSE WebWhole([i \in DOMAIN list |-> IF isMasked /\ NavSameOrigin(list[i], above) THEN NavOpaque(0) ELSE list[i]])
+  IN IF parent = 0 THEN <<>> ELSE WebWhole([i \in DOMAIN list |-> IF isMasked /\ (\A j \in 1..i : NavSameOrigin(list[j], above)) THEN NavOpaque(0) ELSE list[i]])
 WebOpenPage(s, container, opener, name) ==
   LET s1 == WebNewRealm(s)
       id == Len(s1.realms)
@@ -61094,7 +61097,6 @@ WebFrameChanged(s, element, local) ==
       isSource == local = N("srcdoc") \/ (local = N("src") /\ WebAttrOrAbsent(s, element, N("srcdoc")) = Absent)
   IN CASE id = 0 -> s
        [] local = N("loading") -> IF WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") THEN s ELSE WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebFrameResume(t, element)]).s
-       [] local = N("name") -> SetWebPageAt(s, id, [name |-> Str(WebAttrOr(s, element, N("name"), <<>>))])
        [] isSource -> WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebProcessFrame(t, element, FALSE)]).s
        [] OTHER -> s
 WebFrameTold(s, element) ==
@@ -61123,7 +61125,7 @@ WebClosePage(s, id) ==
       s0 == WebFold(LAMBDA t, x : InsertionFail(t, x, "InvalidStateError"), IF WebPageAt(s, id).deeds.list = <<>> THEN s ELSE DeedsHidden(s, id), WebSlotOr(s, doc, "insertions", <<>>))
       s1 == WebLeaveWorkers(IdbLeave(LockClose(CaptureLeave(PayLeave(IdpLeave(WalletLeave(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id), id), id), id), id), id), id)
   IN SetSlots(SetWebPageAt(WebForsake(BlobForsake(s1, id), id), id, [isClosed |-> TRUE, container |-> Null, was |-> IF WebPageAt(s, id).container = Null THEN WebPageAt(s, id).was ELSE WebPageAt(s, id).container]), doc, [page |-> 0])
-WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE IF NavIsNear(s, WebCallingPage(s), id) THEN WebPageAt(s, id).document ELSE Null)
+WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE IF NavIsNear(s, WebPageOfNode(s, this), id) THEN WebPageAt(s, id).document ELSE Null)
 WebFrameWindow(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebWindowAt(s, id))
 HTMLIFrameElement_get_contentDocument(s, this) == WebFrameDocument(s, this)
 HTMLIFrameElement_get_contentWindow(s, this) == WebFrameWindow(s, this)
@@ -72990,6 +72992,8 @@ Document_get_lastModified(s, this) ==
   LET f == DateFields(WebNowOf(s)) IN
   Ok(s, Str(WebTwoDigits(f.month + 1) \o <<47>> \o WebTwoDigits(f.date) \o <<47>> \o WebPadded(f.year, 4) \o <<32>> \o WebTwoDigits(f.hour) \o <<58>> \o WebTwoDigits(f.minute) \o <<58>> \o WebTwoDigits(f.second)))
 WebIsCookieless(s, doc) == ~WebIsActive(s, doc) \/ WebInPage(s, WebPageOf(s, doc), LAMBDA t : [s |-> t, v |-> WebOriginUrl(t).scheme \notin {N("http"), N("https")}]).v
+WebIsCookieShut(s, doc) ==
+  IF ~WebIsActive(s, doc) THEN FALSE ELSE NetIsHttp(WebDocumentUrl(s, doc)) /\ WebUrlOrigin(NavOriginAt(s, WebPageOf(s, doc))) = <<>>
 WebHostWithin(host, domain) == host = domain \/ (Len(host) > Len(domain) /\ SubSeq(host, Len(host) - Len(domain), Len(host)) = <<46>> \o domain)
 WebPathWithin(path, scope) ==
   Len(path) >= Len(scope) /\ SubSeq(path, 1, Len(scope)) = scope /\ (path = scope \/ scope[Len(scope)] = 47 \/ path[Len(scope) + 1] = 47)
@@ -73084,9 +73088,9 @@ WebStoreCookie(s, url, name, value, attributes, isHttp) ==
        [] at # {} /\ (\A i \in at : known[i] = cookie) -> s
        [] OTHER -> CookieChanged(stored, cookie, FALSE)
 Document_get_cookie(s, this) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebUtf8Decode(WebCookieText(t, WebOriginUrl(t))))))
+  IF WebIsCookieShut(s, this) THEN WebThrow(s, "SecurityError") ELSE IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebUtf8Decode(WebCookieText(t, WebOriginUrl(t))))))
 Document_set_cookie(s, this, v) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(IF AccessIsShut(t) THEN t ELSE WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE, ~NetIsAway(t, t.realmId, WebOriginUrl(t))), Undefined))
+  IF WebIsCookieShut(s, this) THEN WebThrow(s, "SecurityError") ELSE IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(IF AccessIsShut(t) THEN t ELSE WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE, ~NetIsAway(t, t.realmId, WebOriginUrl(t))), Undefined))
 Window_get_navigator(s, this) == WebSame(s, this, "navigator", "Navigator", <<>>)
 Window_get_clientInformation(s, this) == Window_get_navigator(s, this)
 NavigatorID_get_appCodeName(s, this) == Ok(s, SV("Mozilla"))
@@ -83853,19 +83857,21 @@ NavGo(s, id, given, how) ==
       request == [NaviRequest EXCEPT !.element = how.element, !.data = how.data, !.saved = how.saved, !.tracker = how.tracker, !.isByUser = how.isByUser]
       fired == WebInPage(NavHalt(s, id), id, LAMBDA t : IF isHeard THEN NaviFire(t, IF going.isReplacing THEN "replace" ELSE "push", url, FALSE, request) ELSE [s |-> IF url.scheme = N("javascript") THEN t ELSE NaviAbortAll(t), v |-> TRUE])
   IN IF page.isClosed \/ page.isUnloading \/ ~NavMay(s, id) THEN s
-     ELSE IF isFragment THEN WebInPage(s, id, LAMBDA t : [s |-> NavFragment(t, url, [going EXCEPT !.from = IF @ = Absent THEN NavFrom(s, how.policy) ELSE @])]).s
+     ELSE IF isFragment THEN WebInPage(NavAwake(s, id), id, LAMBDA t : [s |-> NavFragment(t, url, [going EXCEPT !.from = IF @ = Absent THEN NavFrom(s, how.policy) ELSE @])]).s
      ELSE IF NavIsReturning(s, id) THEN s
      ELSE IF ~fired.v \/ WebPageAt(fired.s, id).isClosed THEN fired.s ELSE IF url.scheme = N("javascript") THEN NavStart(fired.s, id, url, going)
      ELSE IF page.isDocked THEN DockShut(fired.s, id) ELSE NavStart(DockLeave(fired.s, id), id, url, going)
 NavTry(s, id, url, how) == IF NavMay(s, id) THEN Ok(NavGo(s, id, url, how), Undefined) ELSE WebThrow(s, "SecurityError")
 NavFrom(s, policy) ==
   [isActed |-> UserIsActive(s, s.realmId), payer |-> TrovePayer(s), csp |-> WebPage(s).csp, embedder |-> WebPage(s).embedder, isProfiled |-> WebPage(s).isProfiled, referring |-> WebPage(s).referring, client |-> s.realmId, origin |-> WebOriginUrl(s), tuple |-> WebPage(s).tuple, source |-> NetSource(s), base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF policy = <<>> THEN WebPage(s).referring ELSE policy]
+NavAwake(s, id) ==
+  LET container == WebPageAt(s, id).container
+  IN IF container = Null THEN s ELSE IF WebSlotOr(s, container, "resume", Absent) = Absent THEN s ELSE SetSlots(s, container, [resume |-> Absent])
 NavStart(s, id, url, how) ==
   LET order == WebNextId(s)
       container == WebPageAt(s, id).container
       parent == WebPageOfNode(s, container)
-      \* The container's own address doesn't load any more once its page navigates elsewhere.
-      awake == IF container = Null THEN order.s ELSE IF WebSlotOr(s, container, "resume", Absent) = Absent THEN order.s ELSE SetSlots(order.s, container, [resume |-> Absent])
+      awake == IF how.isReload THEN order.s ELSE NavAwake(order.s, id)
       s1 == SetWebPageAt(awake, id, [navigation |-> order.v])
       s2 == IF container = Null THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \cup {container}])
       from == IF how.from # Absent THEN how.from ELSE NavFrom(s, how.policy)
@@ -84350,7 +84356,8 @@ Window_close(s, this, a) ==
   LET id == WebPageOf(s, this)
       page == WebPageAt(s, id)
       isOwn == page.isOpened \/ Cardinality(NavSteps(s, id)) = 1
-  IN Ok(IF page.isClosed \/ page.isClosing \/ page.container # Null \/ page.portalled # "none" \/ ~isOwn THEN s
+      caller == EnterRealm(s, WebCallingPage(s))
+  IN Ok(IF page.isClosed \/ page.isClosing \/ page.container # Null \/ page.portalled # "none" \/ ~isOwn \/ ~NavMay(caller, id) \/ ~NavKnows(caller, id) THEN s
         ELSE WebInPage(SetWebPageAt(s, id, [isClosing |-> TRUE]), id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "close"])).s, Undefined)
 NavRunClose(s) == LET warned == NavWarn(s) IN IdpClosed(SetWebPage(FocusBehind(NavLeave(DockLeave(IF WebPage(s).isShowing /\ ~WebPage(s).isDocked THEN warned ELSE s, s.realmId), s.realmId), s.realmId), [opener |-> Null]), WebProxy(s, s.realmId), FALSE)
 NavIsGoing(s, id) == \E i \in DOMAIN WebState(s).tasks : LET task == WebState(s).tasks[i].task IN task.kind \in {"page", "pageGot"} /\ (IF task.kind \in {"page", "pageGot"} THEN task.navigation = WebPageAt(s, id).navigation ELSE FALSE)
@@ -85533,7 +85540,7 @@ ScriptSend(s, query, start) ==
       isBroken == IF rest = Absent THEN FALSE ELSE rest.end.kind = "error"
       bytes == IF isError THEN <<>> ELSE IF rest = Absent THEN inner.bytes ELSE inner.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
-  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, isPrimed |-> WebFieldOr(got, "isPrimed", FALSE), primer |-> WebFieldOr(got, "primer", Null), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> inner.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
+  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, begun |-> IF rest = Absent THEN Absent ELSE [at |-> start + WebState(got.s).netDelay, bytes |-> inner.bytes], isPrimed |-> WebFieldOr(got, "isPrimed", FALSE), primer |-> WebFieldOr(got, "primer", Null), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> inner.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
 ScriptTimed(got, url, initiator, start, isBlocking) ==
   LET now == WebState(got.s).time
       At(time) == NumAdd(WebNowNumber(got.s), NumFromInt(time - now))
@@ -86856,7 +86863,7 @@ CanvasUsable(s, v, room) ==
             Ok(s, IF media.ready < 2 THEN Absent ELSE IF media.isStream THEN Whole(CapturePicture(s, v), TRUE) ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
        [] slots.iface \notin {"HTMLImageElement", "SVGImageElement"} -> Ok(s, Absent)
        [] request.state = "broken" -> WebThrow(s, "InvalidStateError")
-       [] request.data = Absent -> Ok(s, Absent)
+       [] request.data = Absent \/ request.state = "partial" -> Ok(s, Absent)
        [] NumIsZero(natural.width) \/ NumIsZero(natural.height) -> Ok(s, Absent)
        [] request.data.isVector -> Ok(s, IF size = Absent THEN Absent ELSE [image |-> CanvasVector(s, v, request, size), sides |-> size, isClean |-> request.data.isShared])
        [] kept # Absent -> Ok(s, [image |-> kept, sides |-> <<natural.width, natural.height>>, isClean |-> request.data.isShared])
@@ -88753,7 +88760,7 @@ ImageUsesSet(s, element) == WebHasAttr(s, element, N("srcset")) \/ ImageInPictur
 ImageIsLazy(s, element) == WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy")
 ImagePut(s, element, fields) ==
   LET image == fields @@ ImageOf(s, element)
-      IsWaiting(entry) == entry.id = image.current.id /\ image.current.state = "unavailable"
+      IsWaiting(entry) == entry.id = image.current.id /\ image.current.state \in {"unavailable", "partial"}
       Settle(t, entry) == ImageTask(t, element, [step |-> "settle", promise |-> entry.promise, isOk |-> entry.id = image.current.id /\ image.current.state = "complete"])
       settled == SelectSeq(image.waiting, LAMBDA entry : ~IsWaiting(entry))
       s1 == SetSlots(s, element, [image |-> [image EXCEPT !.waiting = SelectSeq(@, IsWaiting)]])
@@ -88805,6 +88812,9 @@ ImageSelected(given, job) ==
   IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, (ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element)) /\ ImageIsTold(job, <<>>))
        [] ~url.ok -> Broken(selected.density, selected.url, selected.url, ImageIsTold(job, selected.url))
        [] (IF image.pending = Absent THEN FALSE ELSE image.pending.url = text) -> ImagePut(s, element, [pending |-> [image.pending EXCEPT !.density = selected.density], source |-> selected.url])
+       [] image.current.state = "partial" /\ image.current.url = text ->
+            LET others == {delay \in WebPage(s).delays : IF "image" \in DOMAIN delay THEN delay.element = element /\ delay.image # image.current.id ELSE FALSE}
+            IN ImagePut(SetWebPage(s, [delays |-> WebPage(s).delays \ others]), element, [current |-> [image.current EXCEPT !.density = selected.density], pending |-> Absent, source |-> selected.url])
        [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ViewLazy(waiting, element) ELSE waiting
        [] OTHER -> ImageFetch(IF ImageUsesSet(s, element) /\ WebPage(s).container # Null THEN ViewWatch(placed) ELSE placed, element, url.url, job, TRUE)
 ImagesReact(s, doc) == WebFold(LAMBDA t, x : ImageReact(t, x), s, SelectSeq(WebDescendants(s, doc) \o SetToSeqFrom(WebSlotOr(s, doc, "loose", {}), <<>>), LAMBDA x : IF ImageIs(s, x) THEN ImageUsesSet(s, x) /\ O(s, x).slots.doc = doc ELSE FALSE))
@@ -88853,10 +88863,19 @@ ImageFetch(s, element, url, job, isDelaying) ==
       s1 == IF isDelaying THEN SetWebPage(noted, [delays |-> WebPage(noted).delays \cup {delay}]) ELSE noted
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
                ELSE [url |-> WebWriteUrl(url), initiator |-> O(s, element).slots.local, start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
-  IN WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
+      begun == WebFieldOr(got, "begun", Absent)
+      early == IF got.r = Absent \/ begun = Absent THEN Absent ELSE ImageData(got.s, [bytes |-> begun.bytes, list |-> got.r.list])
+      s2 == IF early = Absent THEN s1
+            ELSE WebAddTimer(s1, NumFromInt(begun.at - now), [kind |-> "image", element |-> element, step |-> "begun", id |-> job.run, data |-> [isShared |-> got.r.kind # "opaque"] @@ early]).s
+  IN WebAddTimer(s2, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
                                                    isWanted |-> ImageIsTold(job, WebWriteUrl(url))]).s
 ImageData(s, shown) == LET decoded == ImageDecode(s, shown.bytes, shown.list) IN IF decoded = Absent THEN Absent ELSE [bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
 ImageCame(s, element) == IF WebRoot(s, element) = O(s, element).slots.doc THEN WebNowNumber(s) ELSE Absent
+ImageBegun(s, task) ==
+  LET image == ImageOf(s, task.element)
+      isPending == IF image.pending = Absent THEN FALSE ELSE image.pending.id = task.id
+  IN IF isPending THEN ImagePut(s, task.element, [pending |-> [image.pending EXCEPT !.state = "partial"]])
+     ELSE IF image.current.id = task.id /\ image.current.state = "unavailable" THEN ImagePut(s, task.element, [current |-> [image.current EXCEPT !.state = "partial", !.data = task.data]]) ELSE s
 ImageLoaded(s, task) ==
   LET element == task.element
       image == ImageOf(s, element)
@@ -88876,6 +88895,7 @@ ImageRunTask(s, task) ==
       error == WebException(s, "EncodingError", <<>>)
       named == ImagePut(s, task.element, [current |-> [image.current EXCEPT !.url = task.url]])
   IN CASE task.step = "loaded" -> ImageLoaded(s, task)
+       [] task.step = "begun" -> ImageBegun(s, task)
        [] task.step = "settle" -> IF task.isOk THEN StreamResolve(s, task.promise, Undefined) ELSE StreamReject(error.s, task.promise, error.v)
        [] image.current.id # task.id -> s
        [] task.step = "gone" -> ImageFire(named, task.element, N("error"), task.isWanted)
@@ -89146,7 +89166,7 @@ ImageDecodeRun(s, job) ==
       page == WebPageOfNode(s, job.element)
       state == image.current.state
       isStuck == page = 0 \/ ~DeviceIsLive(s, page) \/ state = "broken" \/ image.run = 0
-  IN IF ~isStuck /\ state = "unavailable" THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
+  IN IF ~isStuck /\ state \in {"unavailable", "partial"} THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
      ELSE WebInPage(s, WebHomeOf(s, job.element), LAMBDA t : [s |-> IF isStuck THEN ImageRunTask(t, [element |-> job.element, step |-> "settle", promise |-> job.promise, isOk |-> FALSE])
                                                                 ELSE ImageTask(t, job.element, [step |-> "settle", promise |-> job.promise, isOk |-> TRUE])]).s
 WebpChunks(bytes, at, end, acc) ==

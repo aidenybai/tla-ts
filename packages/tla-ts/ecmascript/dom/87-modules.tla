@@ -165,7 +165,7 @@ ScriptSend(s, query, start) ==
       isBroken == IF rest = Absent THEN FALSE ELSE rest.end.kind = "error"
       bytes == IF isError THEN <<>> ELSE IF rest = Absent THEN inner.bytes ELSE inner.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
-  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, isPrimed |-> WebFieldOr(got, "isPrimed", FALSE), primer |-> WebFieldOr(got, "primer", Null), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> inner.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
+  IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), isBroken |-> isBroken, begun |-> IF rest = Absent THEN Absent ELSE [at |-> start + WebState(got.s).netDelay, bytes |-> inner.bytes], isPrimed |-> WebFieldOr(got, "isPrimed", FALSE), primer |-> WebFieldOr(got, "primer", Null), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> inner.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
 \* Records when a file that a page asked for came (Resource Timing §3), with initiator Absent for what the page doesn't see.
 ScriptTimed(got, url, initiator, start, isBlocking) ==
   LET now == WebState(got.s).time

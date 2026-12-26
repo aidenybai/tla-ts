@@ -39,7 +39,7 @@ WebAncestorsOf(s, container, policy, origin) ==
       above == NavOriginAt(s, parent)
       isMasked == policy = N("no-referrer") \/ (policy = N("same-origin") /\ ~NavSameOrigin(above, origin))
       list == <<above>> \o WebPageAt(s, parent).ancestors
-  IN IF parent = 0 THEN <<>> ELSE WebWhole([i \in DOMAIN list |-> IF isMasked /\ NavSameOrigin(list[i], above) THEN NavOpaque(0) ELSE list[i]])
+  IN IF parent = 0 THEN <<>> ELSE WebWhole([i \in DOMAIN list |-> IF isMasked /\ (\A j \in 1..i : NavSameOrigin(list[j], above)) THEN NavOpaque(0) ELSE list[i]])
 \* Opens a page with an about:blank document, and returns the new state and the page.
 WebOpenPage(s, container, opener, name) ==
   LET s1 == WebNewRealm(s)
@@ -103,7 +103,6 @@ WebFrameChanged(s, element, local) ==
       isSource == local = N("srcdoc") \/ (local = N("src") /\ WebAttrOrAbsent(s, element, N("srcdoc")) = Absent)
   IN CASE id = 0 -> s
        [] local = N("loading") -> IF WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") THEN s ELSE WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebFrameResume(t, element)]).s
-       [] local = N("name") -> SetWebPageAt(s, id, [name |-> Str(WebAttrOr(s, element, N("name"), <<>>))])
        [] isSource -> WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebProcessFrame(t, element, FALSE)]).s
        [] OTHER -> s
 WebFrameTold(s, element) ==
@@ -134,7 +133,7 @@ WebClosePage(s, id) ==
       s0 == WebFold(LAMBDA t, x : InsertionFail(t, x, "InvalidStateError"), IF WebPageAt(s, id).deeds.list = <<>> THEN s ELSE DeedsHidden(s, id), WebSlotOr(s, doc, "insertions", <<>>))
       s1 == WebLeaveWorkers(IdbLeave(LockClose(CaptureLeave(PayLeave(IdpLeave(WalletLeave(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id), id), id), id), id), id), id)
   IN SetSlots(SetWebPageAt(WebForsake(BlobForsake(s1, id), id), id, [isClosed |-> TRUE, container |-> Null, was |-> IF WebPageAt(s, id).container = Null THEN WebPageAt(s, id).was ELSE WebPageAt(s, id).container]), doc, [page |-> 0])
-WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE IF NavIsNear(s, WebCallingPage(s), id) THEN WebPageAt(s, id).document ELSE Null)
+WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE IF NavIsNear(s, WebPageOfNode(s, this), id) THEN WebPageAt(s, id).document ELSE Null)
 WebFrameWindow(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebWindowAt(s, id))
 HTMLIFrameElement_get_contentDocument(s, this) == WebFrameDocument(s, this)
 HTMLIFrameElement_get_contentWindow(s, this) == WebFrameWindow(s, this)

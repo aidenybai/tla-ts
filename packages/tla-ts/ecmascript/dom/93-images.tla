@@ -1,7 +1,7 @@
 \* Images (HTML §4.8.4). An img element's slot image is [current, pending, run, source, waiting, resume]: its image requests, the number of
 \* its last update, its last selected source, the promises of decode, the request whose loading waits for a lazy image, or Absent, and wide,
 \* its last auto-sizes width. A
-\* request is [id, url, state, density, data], whose data is a decoded image's [width, height, ratio, isShared], each side Absent for none.
+\* request is [id, url, state, density, data], whose state is "unavailable", "partial", "complete" or "broken", and whose data is a decoded image's [width, height, ratio, isShared], each side Absent for none.
 ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent, at |-> Absent]
 ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent, wide |-> Absent])
 ImageIs(s, node) == WebIsHtml(s, node, {N("img")}) \/ ImageIsSvg(s, node)
@@ -15,7 +15,7 @@ ImageIsLazy(s, element) == WebLower(WebAttrOr(s, element, N("loading"), <<>>)) =
 \* Changes an element's image, and settles the promises that waited for that.
 ImagePut(s, element, fields) ==
   LET image == fields @@ ImageOf(s, element)
-      IsWaiting(entry) == entry.id = image.current.id /\ image.current.state = "unavailable"
+      IsWaiting(entry) == entry.id = image.current.id /\ image.current.state \in {"unavailable", "partial"}
       Settle(t, entry) == ImageTask(t, element, [step |-> "settle", promise |-> entry.promise, isOk |-> entry.id = image.current.id /\ image.current.state = "complete"])
       settled == SelectSeq(image.waiting, LAMBDA entry : ~IsWaiting(entry))
       s1 == SetSlots(s, element, [image |-> [image EXCEPT !.waiting = SelectSeq(@, IsWaiting)]])
@@ -72,6 +72,9 @@ ImageSelected(given, job) ==
   IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, (ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element)) /\ ImageIsTold(job, <<>>))
        [] ~url.ok -> Broken(selected.density, selected.url, selected.url, ImageIsTold(job, selected.url))
        [] (IF image.pending = Absent THEN FALSE ELSE image.pending.url = text) -> ImagePut(s, element, [pending |-> [image.pending EXCEPT !.density = selected.density], source |-> selected.url])
+       [] image.current.state = "partial" /\ image.current.url = text ->
+            LET others == {delay \in WebPage(s).delays : IF "image" \in DOMAIN delay THEN delay.element = element /\ delay.image # image.current.id ELSE FALSE}
+            IN ImagePut(SetWebPage(s, [delays |-> WebPage(s).delays \ others]), element, [current |-> [image.current EXCEPT !.density = selected.density], pending |-> Absent, source |-> selected.url])
        [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ViewLazy(waiting, element) ELSE waiting
        [] OTHER -> ImageFetch(IF ImageUsesSet(s, element) /\ WebPage(s).container # Null THEN ViewWatch(placed) ELSE placed, element, url.url, job, TRUE)
 \* Chooses the sources of a document's images again after its viewport changed (§4.8.4.3.13).
@@ -123,12 +126,22 @@ ImageFetch(s, element, url, job, isDelaying) ==
       s1 == IF isDelaying THEN SetWebPage(noted, [delays |-> WebPage(noted).delays \cup {delay}]) ELSE noted
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
                ELSE [url |-> WebWriteUrl(url), initiator |-> O(s, element).slots.local, start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
-  IN WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
+      begun == WebFieldOr(got, "begun", Absent)
+      early == IF got.r = Absent \/ begun = Absent THEN Absent ELSE ImageData(got.s, [bytes |-> begun.bytes, list |-> got.r.list])
+      s2 == IF early = Absent THEN s1
+            ELSE WebAddTimer(s1, NumFromInt(begun.at - now), [kind |-> "image", element |-> element, step |-> "begun", id |-> job.run, data |-> [isShared |-> got.r.kind # "opaque"] @@ early]).s
+  IN WebAddTimer(s2, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
                                                    isWanted |-> ImageIsTold(job, WebWriteUrl(url))]).s
 \* An image's data with its bytes, or Absent if it can't be read.
 ImageData(s, shown) == LET decoded == ImageDecode(s, shown.bytes, shown.list) IN IF decoded = Absent THEN Absent ELSE [bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
 \* When an image came to an element that was in its document then, or Absent (Paint Timing §4.1.3).
 ImageCame(s, element) == IF WebRoot(s, element) = O(s, element).slots.doc THEN WebNowNumber(s) ELSE Absent
+\* An image whose size is known before the rest of it came is partially available.
+ImageBegun(s, task) ==
+  LET image == ImageOf(s, task.element)
+      isPending == IF image.pending = Absent THEN FALSE ELSE image.pending.id = task.id
+  IN IF isPending THEN ImagePut(s, task.element, [pending |-> [image.pending EXCEPT !.state = "partial"]])
+     ELSE IF image.current.id = task.id /\ image.current.state = "unavailable" THEN ImagePut(s, task.element, [current |-> [image.current EXCEPT !.state = "partial", !.data = task.data]]) ELSE s
 ImageLoaded(s, task) ==
   LET element == task.element
       image == ImageOf(s, element)
@@ -148,6 +161,7 @@ ImageRunTask(s, task) ==
       error == WebException(s, "EncodingError", <<>>)
       named == ImagePut(s, task.element, [current |-> [image.current EXCEPT !.url = task.url]])
   IN CASE task.step = "loaded" -> ImageLoaded(s, task)
+       [] task.step = "begun" -> ImageBegun(s, task)
        [] task.step = "settle" -> IF task.isOk THEN StreamResolve(s, task.promise, Undefined) ELSE StreamReject(error.s, task.promise, error.v)
        [] image.current.id # task.id -> s
        [] task.step = "gone" -> ImageFire(named, task.element, N("error"), task.isWanted)
@@ -443,6 +457,6 @@ ImageDecodeRun(s, job) ==
       page == WebPageOfNode(s, job.element)
       state == image.current.state
       isStuck == page = 0 \/ ~DeviceIsLive(s, page) \/ state = "broken" \/ image.run = 0
-  IN IF ~isStuck /\ state = "unavailable" THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
+  IN IF ~isStuck /\ state \in {"unavailable", "partial"} THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
      ELSE WebInPage(s, WebHomeOf(s, job.element), LAMBDA t : [s |-> IF isStuck THEN ImageRunTask(t, [element |-> job.element, step |-> "settle", promise |-> job.promise, isOk |-> FALSE])
                                                                 ELSE ImageTask(t, job.element, [step |-> "settle", promise |-> job.promise, isOk |-> TRUE])]).s

@@ -18,7 +18,7 @@ CanvasUsable(s, v, room) ==
             Ok(s, IF media.ready < 2 THEN Absent ELSE IF media.isStream THEN Whole(CapturePicture(s, v), TRUE) ELSE Whole([k |-> "frame", width |-> media.file.width, height |-> media.file.height, space |-> N("srgb")], media.file.isShared))
        [] slots.iface \notin {"HTMLImageElement", "SVGImageElement"} -> Ok(s, Absent)
        [] request.state = "broken" -> WebThrow(s, "InvalidStateError")
-       [] request.data = Absent -> Ok(s, Absent)
+       [] request.data = Absent \/ request.state = "partial" -> Ok(s, Absent)
        [] NumIsZero(natural.width) \/ NumIsZero(natural.height) -> Ok(s, Absent)
        [] request.data.isVector -> Ok(s, IF size = Absent THEN Absent ELSE [image |-> CanvasVector(s, v, request, size), sides |-> size, isClean |-> request.data.isShared])
        [] kept # Absent -> Ok(s, [image |-> kept, sides |-> <<natural.width, natural.height>>, isClean |-> request.data.isShared])

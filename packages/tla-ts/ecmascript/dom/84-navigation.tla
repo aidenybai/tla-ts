@@ -61,7 +61,7 @@ NavGo(s, id, given, how) ==
       request == [NaviRequest EXCEPT !.element = how.element, !.data = how.data, !.saved = how.saved, !.tracker = how.tracker, !.isByUser = how.isByUser]
       fired == WebInPage(NavHalt(s, id), id, LAMBDA t : IF isHeard THEN NaviFire(t, IF going.isReplacing THEN "replace" ELSE "push", url, FALSE, request) ELSE [s |-> IF url.scheme = N("javascript") THEN t ELSE NaviAbortAll(t), v |-> TRUE])
   IN IF page.isClosed \/ page.isUnloading \/ ~NavMay(s, id) THEN s
-     ELSE IF isFragment THEN WebInPage(s, id, LAMBDA t : [s |-> NavFragment(t, url, [going EXCEPT !.from = IF @ = Absent THEN NavFrom(s, how.policy) ELSE @])]).s
+     ELSE IF isFragment THEN WebInPage(NavAwake(s, id), id, LAMBDA t : [s |-> NavFragment(t, url, [going EXCEPT !.from = IF @ = Absent THEN NavFrom(s, how.policy) ELSE @])]).s
      ELSE IF NavIsReturning(s, id) THEN s
      ELSE IF ~fired.v \/ WebPageAt(fired.s, id).isClosed THEN fired.s ELSE IF url.scheme = N("javascript") THEN NavStart(fired.s, id, url, going)
      ELSE IF page.isDocked THEN DockShut(fired.s, id) ELSE NavStart(DockLeave(fired.s, id), id, url, going)
@@ -69,12 +69,15 @@ NavTry(s, id, url, how) == IF NavMay(s, id) THEN Ok(NavGo(s, id, url, how), Unde
 \* What a navigation takes from the page that asks for it.
 NavFrom(s, policy) ==
   [isActed |-> UserIsActive(s, s.realmId), payer |-> TrovePayer(s), csp |-> WebPage(s).csp, embedder |-> WebPage(s).embedder, isProfiled |-> WebPage(s).isProfiled, referring |-> WebPage(s).referring, client |-> s.realmId, origin |-> WebOriginUrl(s), tuple |-> WebPage(s).tuple, source |-> NetSource(s), base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF policy = <<>> THEN WebPage(s).referring ELSE policy]
+\* The address of a page's container doesn't load any more once the page navigates elsewhere.
+NavAwake(s, id) ==
+  LET container == WebPageAt(s, id).container
+  IN IF container = Null THEN s ELSE IF WebSlotOr(s, container, "resume", Absent) = Absent THEN s ELSE SetSlots(s, container, [resume |-> Absent])
 NavStart(s, id, url, how) ==
   LET order == WebNextId(s)
       container == WebPageAt(s, id).container
       parent == WebPageOfNode(s, container)
-      \* The container's own address doesn't load any more once its page navigates elsewhere.
-      awake == IF container = Null THEN order.s ELSE IF WebSlotOr(s, container, "resume", Absent) = Absent THEN order.s ELSE SetSlots(order.s, container, [resume |-> Absent])
+      awake == IF how.isReload THEN order.s ELSE NavAwake(order.s, id)
       s1 == SetWebPageAt(awake, id, [navigation |-> order.v])
       s2 == IF container = Null THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \cup {container}])
       from == IF how.from # Absent THEN how.from ELSE NavFrom(s, how.policy)
@@ -607,7 +610,8 @@ Window_close(s, this, a) ==
   LET id == WebPageOf(s, this)
       page == WebPageAt(s, id)
       isOwn == page.isOpened \/ Cardinality(NavSteps(s, id)) = 1
-  IN Ok(IF page.isClosed \/ page.isClosing \/ page.container # Null \/ page.portalled # "none" \/ ~isOwn THEN s
+      caller == EnterRealm(s, WebCallingPage(s))
+  IN Ok(IF page.isClosed \/ page.isClosing \/ page.container # Null \/ page.portalled # "none" \/ ~isOwn \/ ~NavMay(caller, id) \/ ~NavKnows(caller, id) THEN s
         ELSE WebInPage(SetWebPageAt(s, id, [isClosing |-> TRUE]), id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "close"])).s, Undefined)
 NavRunClose(s) == LET warned == NavWarn(s) IN IdpClosed(SetWebPage(FocusBehind(NavLeave(DockLeave(IF WebPage(s).isShowing /\ ~WebPage(s).isDocked THEN warned ELSE s, s.realmId), s.realmId), s.realmId), [opener |-> Null]), WebProxy(s, s.realmId), FALSE)
 \* Whether a page is on its way to another document.
