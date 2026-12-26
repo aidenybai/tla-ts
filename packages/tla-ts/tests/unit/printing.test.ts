@@ -613,6 +613,36 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it.each([
+    ["(\\E e \\in {r} \\X {1, 2} : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\A e \\in {r} \\X (1 .. 2) : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in [g : {r}, h : {1, 2}] : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in {1} \\X {r} \\X {1, 2} : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in ({r} \\X {1, 2}) \\cup {} : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["{e[2] : e \\in {r} \\X {1, 2}} # {}", "[b |-> 2, a |-> 1]"],
+    ["DOMAIN [e \\in {r} \\X {1, 2} |-> 1] # {}", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in {r} \\X {1} : TRUE)", "[a |-> 1, b |-> 2]"],
+    ["(\\E e \\in {1, 2} \\X {r} : TRUE)", "[a |-> 1, b |-> 2]"],
+    ["(CHOOSE e \\in {r} \\X {1, 2} : TRUE)[2] = 1", "[a |-> 1, b |-> 2]"],
+    [
+      "LET S == {r} T == {1, 2} IN (\\E e \\in S, f \\in T : TRUE) /\\ (\\E e \\in S \\X T : TRUE)",
+      "[a |-> 1, b |-> 2]",
+    ],
+    [
+      "LET S == {r} T == {1, 2} IN (\\E f \\in T : TRUE) /\\ (\\E e \\in S \\X T : TRUE)",
+      "[b |-> 2, a |-> 1]",
+    ],
+  ])(
+    "prints a record as %s, as TLC's toSetEnum sorts a set of tuples or records only where a part is unsorted",
+    async (condition, record) => {
+      const body = [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        `ASSUME LET r == Pair(2, 1) IN (${condition}) /\\ PrintT(ToString(r))`,
+      ].join("\n");
+      expect((await checkPrinting(body)).printed).toEqual([`"${record}"`]);
+    },
+  );
+
   it("leaves a record in written order when \\ or \\cap keeps the tuple holding it, as TLC's SetEnumValue#diff and #cap ask only the right operand", async () => {
     const body = [
       "yy == 0",

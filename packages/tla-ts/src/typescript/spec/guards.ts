@@ -74,7 +74,7 @@ export const readStepGuards = (body: ts.ConciseBody, parameters: readonly string
 export interface MemberTest {
   parameter: ts.Identifier;
   collection: ts.Expression;
-  method: "get" | "has" | "includes";
+  method: "delete" | "get" | "has" | "includes";
 }
 
 export const readMemberTests = (body: ts.Node, parameters: readonly string[]): MemberTest[] => {
@@ -88,7 +88,7 @@ export const readMemberTests = (body: ts.Node, parameters: readonly string[]): M
       const argument = node.arguments[0];
       const method = node.expression.name.text;
       if (
-        (method === "get" || method === "has" || method === "includes") &&
+        (method === "delete" || method === "get" || method === "has" || method === "includes") &&
         ts.isIdentifier(argument) &&
         parameters.includes(argument.text)
       ) {
