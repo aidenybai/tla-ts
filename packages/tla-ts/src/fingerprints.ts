@@ -74,6 +74,17 @@ export interface StateTable {
   states: Value[][];
 }
 
+export const hasSortedFingerprint = (sorted: BigInt64Array, fingerprint: bigint) => {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (sorted[middle] < fingerprint) low = middle + 1;
+    else high = middle;
+  }
+  return sorted[low] === fingerprint;
+};
+
 // A V8 Map holds at most 2^24 entries.
 export const createStateTable = (states: Value[][]): StateTable => ({
   slots: new Int32Array(1 << 17),

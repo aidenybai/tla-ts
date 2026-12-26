@@ -351,9 +351,7 @@ export interface TypedResult {
   depth: number;
   initialStates: { generated: number; distinct: number };
   outDegrees: number[];
-  deadlock: TypedPath | undefined;
-  violation: TypedViolation | undefined;
-  lasso: TypedLasso | undefined;
+  outcome: TypedOutcome;
   // TLC's fingerprints of the states, in runs each below the next.
   forEachFingerprintRun: (visit: (run: BigInt64Array) => void) => void;
 }
@@ -363,13 +361,16 @@ interface TypedPath {
   isPathState: (position: number, state: Value[]) => boolean;
 }
 
-interface TypedViolation extends TypedPath {
-  isStateSeen: boolean;
-}
-
 interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
 }
+
+type TypedOutcome =
+  | { kind: "finished" }
+  | { kind: "deadlock"; path: TypedPath }
+  | { kind: "violation"; path: TypedPath; isStateSeen: boolean }
+  | { kind: "failure"; path: TypedPath; storedFingerprints: BigInt64Array }
+  | { kind: "lasso"; lasso: TypedLasso };
 
 const UNKNOWN = { reason: "unknown" };
 const INIT = { reason: "init" };
@@ -11269,6 +11270,10 @@ const getUnsortedSets = (value: Value): SetValue[] =>
     ? [value, ...value.elements.flatMap(getUnsortedSets)]
     : [];
 
+// TLC keeps the set a configuration gives a definition as written until something enumerates it.
+const getUnsortedConstants = (environment: Environment) =>
+  [...environment.constants.values(), ...environment.bodyValues.values()].flatMap(getUnsortedSets);
+
 const runPasses = <Result>(
   environment: Environment,
   pass: (plains: Plains) => Result,
@@ -11276,11 +11281,7 @@ const runPasses = <Result>(
   const runtime = environment.runtime;
   const warn = runtime.warn;
   runtime.warn = HELPERS.deopt;
-  // TLC keeps the set a configuration gives a definition as written until something enumerates it.
-  const unsortedSets = [
-    ...environment.constants.values(),
-    ...environment.bodyValues.values(),
-  ].flatMap(getUnsortedSets);
+  const unsortedSets = getUnsortedConstants(environment);
   const runUnsorted = (plains: Plains) => {
     try {
       return pass(plains);
@@ -11375,9 +11376,12 @@ export const runTypedSearch = (
     check.workers > 1 && check.liveness === undefined
       ? createTypedWorkers(check.workers)
       : undefined;
+  // TLC prints both as written until the search enumerates them, which can happen off the failure's path.
+  const isEveryConstantEnumerated =
+    lazyFunctions.length === 0 && getUnsortedConstants(environment).length === 0;
   try {
     const result = runPasses(environment, (plains) =>
-      search(environment, check, plains, workers, lazyFunctions),
+      search(environment, check, plains, workers, lazyFunctions, isEveryConstantEnumerated),
     );
     if (result !== undefined) return result;
   } finally {
@@ -11445,6 +11449,7 @@ const search = (
   plains: Plains,
   workers: TypedWorkers | undefined,
   lazyFunctions: LazyFunctionValue[],
+  isEveryConstantEnumerated: boolean,
 ): TypedResult | TlaError => {
   if ((check.symmetry?.length ?? 0) > 0 && plains.isPackedFnUsed) throw FN_WIDE;
   if ((check.symmetry?.length ?? 0) > 0 && plains.isRecMaskUsed) throw REC_WIDE;
@@ -11931,17 +11936,14 @@ const search = (
     length: path.length,
     isPathState: (position, values) => isPlainState(path[position], values),
   });
-  const getResult = (
-    queued: number,
-    paths: Pick<TypedResult, "deadlock" | "violation" | "lasso">,
-  ): TypedResult => ({
+  const getResult = (queued: number, outcome: TypedOutcome): TypedResult => ({
     generatedStates: statistics.generated,
     distinctStates: statistics.distinct,
     queuedStates: queued,
     depth: statistics.depth,
     initialStates,
     outDegrees,
-    ...paths,
+    outcome,
     forEachFingerprintRun: (innerVisit) => {
       for (let page = reader.page; page < keys.pages.length; page++) {
         const start = page === reader.page && isFingerprintedOnRead ? reader.position : 0;
@@ -11978,6 +11980,28 @@ const search = (
       }
     },
   });
+  const isFailureKept =
+    isPathKept &&
+    isEncoded &&
+    isEveryConstantEnumerated &&
+    check.liveness === undefined &&
+    check.workers === 1;
+  const getFailure = (index: number, before: SearchCounts, error: unknown) => {
+    const isEvaluationFailure =
+      error === DEOPT || (error instanceof TlaError && !(error instanceof TlaStoreLimitError));
+    if (!isFailureKept || !isEvaluationFailure) throw error;
+    const path = getTypedPath(getPath(getPathIndexes(index, expanding.index)));
+    while (fingerprints.size < 2 * before.distinct) readState();
+    const storedFingerprints = new BigInt64Array(before.distinct);
+    const words = new Int32Array(storedFingerprints.buffer);
+    for (let page = 0; page < fingerprints.pages.length; page++) {
+      const start = page * FINGERPRINT_PAGE_SIZE;
+      words.set(fingerprints.pages[page].subarray(0, words.length - start), start);
+    }
+    storedFingerprints.sort();
+    Object.assign(statistics, before);
+    return getResult(before.distinct - index - 1, { kind: "failure", path, storedFingerprints });
+  };
   const searchInWorkers = (first: number, active: TypedWorkers) => {
     if (isFingerprinted && !isFingerprintedOnRead) {
       addFingerprints(0, reader.position);
@@ -12244,31 +12268,30 @@ const search = (
       expansion.successors = 0;
       expansion.newStates = 0;
       compiled.composed[0] = 0;
+      const generated = statistics.generated;
+      const distinct = statistics.distinct;
+      const depth = statistics.depth;
       try {
         if (fastNext !== undefined) fastNext(state);
         else nextState(state, stepEmit);
       } catch (error) {
-        if (error !== STOP) throw error;
+        if (error !== STOP) return getFailure(index, { generated, distinct, depth }, error);
       }
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
-          deadlock: undefined,
-          violation: {
-            ...getTypedPath([
-              ...getPath(getPathIndexes(index, expanding.index)),
-              violations[0].state,
-            ]),
-            isStateSeen: false,
-          },
-          lasso: undefined,
+          kind: "violation",
+          path: getTypedPath([
+            ...getPath(getPathIndexes(index, expanding.index)),
+            violations[0].state,
+          ]),
+          isStateSeen: false,
         });
       }
       if (expansion.successors === 0 && isDeadlockChecked) {
         return getResult(statistics.distinct - index - 1, {
-          deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
-          violation: undefined,
-          lasso: undefined,
+          kind: "deadlock",
+          path: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
         });
       }
       statistics.generated += compiled.composed[0];
@@ -12301,10 +12324,13 @@ const search = (
       liveSuccessors.length = 0;
       enabled.fill(0);
       compiled.composed[0] = 0;
+      const generated = statistics.generated;
+      const distinct = statistics.distinct;
+      const depth = statistics.depth;
       try {
         compiled.next(state, stepEmit);
       } catch (error) {
-        if (error !== STOP) throw error;
+        if (error !== STOP) return getFailure(index, { generated, distinct, depth }, error);
       }
       const isPeriodic = check.livenessCheck === "default";
       if (violations.length > 0) {
@@ -12316,15 +12342,12 @@ const search = (
         }
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
-          deadlock: undefined,
-          violation: {
-            ...getTypedPath([
-              ...getPath(getPathIndexes(index, expanding.index)),
-              violations[0].state,
-            ]),
-            isStateSeen: isSuccessorSeen,
-          },
-          lasso: undefined,
+          kind: "violation",
+          path: getTypedPath([
+            ...getPath(getPathIndexes(index, expanding.index)),
+            violations[0].state,
+          ]),
+          isStateSeen: isSuccessorSeen,
         });
       }
       const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
@@ -12336,9 +12359,8 @@ const search = (
       if (isLiveViolated) throw DEOPT;
       if (isDeadlocked) {
         return getResult(statistics.distinct - index - 1, {
-          deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
-          violation: undefined,
-          lasso: undefined,
+          kind: "deadlock",
+          path: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
         });
       }
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
@@ -12357,7 +12379,7 @@ const search = (
   }
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
   if (lasso === undefined) {
-    return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
+    return getResult(0, { kind: "finished" });
   }
   if (isImaged) throw DEOPT;
   const parents = new Int32Array(statistics.distinct);
@@ -12388,8 +12410,7 @@ const search = (
     }
   }
   return getResult(0, {
-    deadlock: undefined,
-    violation: undefined,
+    kind: "lasso",
     lasso: {
       ...lasso,
       states: [...found.values()]
