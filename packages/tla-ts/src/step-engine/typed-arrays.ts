@@ -192,6 +192,7 @@ export const createTypedArrays = () => {
     return true;
   };
   return {
+    getElementSize: (name: string) => formats.get(name)?.ArrayType.BYTES_PER_ELEMENT,
     getLength,
     getByteLength,
     read,

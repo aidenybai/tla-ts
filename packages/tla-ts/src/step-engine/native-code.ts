@@ -10,7 +10,8 @@ import {
 } from "../ast";
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
-import { TlaStepEngineFallback } from "../errors";
+import { TlaStepEngineFallback, TlaStepEngineSuspensionError } from "../errors";
+import { EndlessPushWatch } from "./endless-push";
 import {
   CODE_KINDS,
   findStoredTreeByName,
@@ -32,6 +33,7 @@ import {
   getFunctionClass,
   getSequenceElements,
   hashUniqueString,
+  hasLazyPart,
   isCanonicalPage,
   isElementOf,
   stringToUnits,
@@ -207,7 +209,7 @@ class SymConst {
   }
 }
 
-interface Code {
+export interface Code {
   rep: Rep;
   js: string;
   constant?: Value;
@@ -217,7 +219,7 @@ interface Code {
   isBool?: boolean;
 }
 
-interface Local {
+export interface Local {
   slot: number;
   rep: Rep;
   version: number;
@@ -225,7 +227,7 @@ interface Local {
   isNormal?: boolean;
 }
 
-interface Unit {
+export interface Unit {
   exceptAt?: number;
   natives: NativePorts;
   slotCount: number;
@@ -243,9 +245,16 @@ interface Unit {
   inlined: number;
   inlinedDeps?: { readonly key: string; readonly tree: number }[];
   usedDynamicGlobal?: boolean;
+  isSuspending?: (key: string) => boolean;
   branchDepth: number;
   scopeUndoNames: string[];
   scopeUndoPrev: (Local | undefined)[];
+}
+
+interface FragmentBody {
+  rep: Rep;
+  statements: string[];
+  js: string;
 }
 
 export interface Fragment {
@@ -379,7 +388,7 @@ const resolveStoredDispatch = (
   return getTlaDefinition(natives.program, qualified) !== undefined ? qualified : undefined;
 };
 
-const resolveDispatch = (natives: NativePorts, hook: string, args: Value[]) => {
+export const resolveDispatch = (natives: NativePorts, hook: string, args: Value[]) => {
   const definition = getTlaDefinition(natives.program, hook);
   let resolved: string | null = null;
   if (definition?.kind === "Operator") {
@@ -467,7 +476,7 @@ const getDispatched = (
   return fragment;
 };
 
-const nextVersion = (unit: Unit) => {
+export const nextVersion = (unit: Unit) => {
   unit.version = ++unit.versions;
   return unit.version;
 };
@@ -761,10 +770,10 @@ const FIRST_REPEAT_MARK = 10;
 
 const RAW_FIELDS = new Set(["lex", "var", "priv", "labels", "lets", "id", "type", "slot"]);
 
-const isLocal = (expression: Expression) =>
+export const isLocal = (expression: Expression) =>
   expression.kind === "Identifier" && expression.resolution?.kind === "Local";
 
-const getLocalName = (expression: Expression) => {
+export const getLocalName = (expression: Expression) => {
   if (expression.kind !== "Identifier") throw new TlaStepEngineFallback("a local of another form");
   return expression.name;
 };
@@ -772,7 +781,7 @@ const getLocalName = (expression: Expression) => {
 const LOCAL_SLOTS = Array.from({ length: 512 }, (_unused, index) => `l${index}`);
 const REF_SLOTS = Array.from({ length: 512 }, (_unused, index) => `R[${index}]`);
 
-const getLocalSlotJs = (slot: number) => (slot < 512 ? LOCAL_SLOTS[slot] : `l${slot}`);
+export const getLocalSlotJs = (slot: number) => (slot < 512 ? LOCAL_SLOTS[slot] : `l${slot}`);
 const getRefSlotJs = (index: number) => (index < 512 ? REF_SLOTS[index] : `R[${index}]`);
 
 const PARAM_NAMES_CACHE = Array.from({ length: 16 }, (_unused, arity) =>
@@ -791,7 +800,7 @@ const buildLocalDeclsJs = (arity: number, slotCount: number): string => {
   return `${out};`;
 };
 
-const addReference = (unit: Unit, value: unknown): string => {
+export const addReference = (unit: Unit, value: unknown): string => {
   if (value === undefined) return "undefined";
   if (value === null) return "null";
   if (typeof value === "boolean") return value ? "true" : "false";
@@ -895,7 +904,7 @@ const addFunction = (unit: Unit, getText: (name: string) => string) => {
   return name;
 };
 
-const codeJs = (unit: Unit, code: Code): string =>
+export const codeJs = (unit: Unit, code: Code): string =>
   code.js.length !== 0
     ? code.js
     : code.sym !== undefined
@@ -916,7 +925,7 @@ const toNativeConstant = (value: Value): NativeValue => {
   return native;
 };
 
-const convert = (unit: Unit, code: Code, rep: Rep): string => {
+export const convert = (unit: Unit, code: Code, rep: Rep): string => {
   if (rep === code.rep) return codeJs(unit, code);
   if (rep === "n" && code.rep === "raw") {
     if (code.sym !== undefined) {
@@ -963,7 +972,7 @@ const isPureSlotJs = (code: string): boolean => {
   return true;
 };
 
-const withState = (state: string, expression: string) =>
+export const withState = (state: string, expression: string) =>
   state === "H.S" ? expression : `(${state},${expression})`;
 
 const isHeapEqual = (value: Value) =>
@@ -1336,7 +1345,11 @@ export const loopContinues = (completion: NCompletion, labels: Value) => {
   return labels.elements.some((label) => valuesEqual(label, completion.target));
 };
 
-const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Expression): string => {
+export const compileTruth = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  expression: Expression,
+): string => {
   if (expression.kind === "And" || expression.kind === "Or") {
     const operands = expression.operands.map((operand) => compileTruth(unit, scope, operand));
     return `(${operands.join(expression.kind === "And" ? " && " : " || ")})`;
@@ -1829,7 +1842,7 @@ const buildFastNode = (state: FastBodyBuilderState, node: number): Expression =>
   }
 };
 
-const getFastDefinitionBody = (
+export const getFastDefinitionBody = (
   natives: NativePorts,
   definition: Definition & { kind: "Operator" },
 ): Expression => {
@@ -1854,7 +1867,11 @@ const getFastDefinitionBody = (
   }
 };
 
-const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Expression): Code => {
+export const compileExpression = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  expression: Expression,
+): Code => {
   switch (expression.kind) {
     case "Number":
     case "String":
@@ -2124,13 +2141,18 @@ const compileCase = (
 const addFallback = (_unit: Unit, reason: string) =>
   `(() => { throw new H.TlaStepEngineFallback(${JSON.stringify(reason)}); })()`;
 
-const pushScopeLocal = (unit: Unit, scope: Map<string, Local>, name: string, local: Local) => {
+export const pushScopeLocal = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  name: string,
+  local: Local,
+) => {
   unit.scopeUndoNames.push(name);
   unit.scopeUndoPrev.push(scope.get(name));
   scope.set(name, local);
 };
 
-const unwindScopeLocals = (unit: Unit, scope: Map<string, Local>, depth: number) => {
+export const unwindScopeLocals = (unit: Unit, scope: Map<string, Local>, depth: number) => {
   const names = unit.scopeUndoNames;
   const prevs = unit.scopeUndoPrev;
   for (let index = names.length - 1; index >= depth; index--) {
@@ -2142,7 +2164,7 @@ const unwindScopeLocals = (unit: Unit, scope: Map<string, Local>, depth: number)
   prevs.length = depth;
 };
 
-const isAbruptGuard = (
+export const isAbruptGuard = (
   bodyExpression: Expression,
   defName: string,
 ): bodyExpression is Expression & { kind: "If" } =>
@@ -2361,7 +2383,7 @@ const compileTopBody = (
   unit: Unit,
   scope: Map<string, Local>,
   expression: Expression,
-): { rep: Rep; statements: string[]; js: string } => {
+): FragmentBody => {
   const statements: string[] = [];
   let hasAbruptReturn = false;
   let current = expression;
@@ -2443,7 +2465,7 @@ const compileTopBody = (
   return { rep: tail.rep, statements, js: codeJs(unit, tail) };
 };
 
-const joinBranches = (unit: Unit, left: Code, right: Code): [Rep, string, string] => {
+export const joinBranches = (unit: Unit, left: Code, right: Code): [Rep, string, string] => {
   if (left.rep === right.rep) return [left.rep, codeJs(unit, left), codeJs(unit, right)];
   if ((left.rep === "n" || left.rep === "raw") && (right.rep === "n" || right.rep === "raw")) {
     return ["n", convert(unit, left, "n"), convert(unit, right, "n")];
@@ -2900,6 +2922,7 @@ const compileApply = (
 ): Code => {
   const key = expression.operator;
   const args = expression.args;
+  if (unit.isSuspending?.(key) === true) throw new TlaStepEngineSuspensionError(key);
   const esOpId = ES_RUNTIME_OP_IDS.get(key);
   if (esOpId !== undefined) {
     switch (esOpId) {
@@ -3540,7 +3563,7 @@ const INLINED_MOST = 64;
 const getFrameSaving = (slot: number) =>
   `(H.registers.nativeHeap.getFrame(), ${getLocalSlotJs(slot)} = new H.NSavedFrame(H.registers.nativeHeap.frame, H.registers.nativeHeap.frameTla))`;
 
-const getParamScope = (unit: Unit, definition: Definition & { kind: "Operator" }) => {
+export const getParamScope = (unit: Unit, definition: Definition & { kind: "Operator" }) => {
   const scope = new Map<string, Local>();
   for (let index = 0; index < definition.params.length; index++) {
     const param = definition.params[index];
@@ -6861,7 +6884,7 @@ const compileStoredTopBody = (
   sc: StoredCompilerState,
   unit: Unit,
   startNode: number,
-): { rep: Rep; statements: string[]; js: string } => {
+): FragmentBody => {
   const code = sc.code;
   const kinds = code.kinds;
   const names = code.names;
@@ -10638,6 +10661,13 @@ const getPrefixFragmentMap = (prefixKey: string): Map<string, MemCachedFragment 
   return map;
 };
 
+const isPlainValue = (value: object): value is FunctionValue | SetValue =>
+  "kind" in value &&
+  (value.kind === "Function" || value.kind === "Set") &&
+  !("body" in value) &&
+  !("expression" in value) &&
+  !("scope" in value);
+
 const isSafeMemConst = (val: unknown): boolean => {
   if (val === null || (typeof val !== "object" && typeof val !== "function")) return true;
   if (typeof val === "function") return false;
@@ -10670,13 +10700,7 @@ const isSafeMemConst = (val: unknown): boolean => {
   if (typeof obj.name === "string" && Array.isArray(obj.slots)) return true;
   const kind = obj.kind;
   if (kind === "ModelValue" || kind === "Interval") return true;
-  if (kind === "Function" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
-    return true;
-  }
-  if (kind === "Set" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
-    return true;
-  }
-  return false;
+  return isPlainValue(val) && !hasLazyPart(val);
 };
 
 const encodeMemRefs = (
@@ -11652,20 +11676,11 @@ const MAX_SHARED_DIRECT_RUNS = 16384;
 const sharedDirectRuns = new Map<string, DirectRun>();
 const compileDirectRun: (args: string, body: string) => DirectRun = Object(Function);
 
-const compileFragment = (
-  natives: NativePorts,
-  _key: string,
-  definition: Definition & { kind: "Operator" },
-  definitionBody: Expression,
-): {
-  readonly fragment: Fragment;
-  readonly inlined: number;
-  readonly usedDynamicGlobal: boolean;
-} => {
+export const createUnit = (natives: NativePorts): Unit => {
   if (!natives.program.context.environment.isCodeGenerationAllowed) {
     throw new TlaStepEngineFallback("a fragment where code generation isn't allowed");
   }
-  const unit: Unit = {
+  return {
     natives,
     slotCount: 1,
     version: 0,
@@ -11681,9 +11696,9 @@ const compileFragment = (
     scopeUndoNames: [],
     scopeUndoPrev: [],
   };
-  const scope = getParamScope(unit, definition);
-  const body = compileTopBody(unit, scope, definitionBody);
-  const arity = definition.params.length;
+};
+
+export const createFragment = (unit: Unit, arity: number, body: FragmentBody): Fragment => {
   const frameSlot = unit.entryFrameSlot;
   const saving = frameSlot === undefined ? "" : `${getFrameSaving(frameSlot)}; `;
   const result = body.rep === "raw" ? `H.ft(H.tv(${body.js}))` : body.js;
@@ -11693,7 +11708,7 @@ const compileFragment = (
   const source = `"use strict";${localsDecl}${helpersSource}${saving}${statementsSource}return ${result}`;
   const paramNames = getParamNamesJs(arity);
   const templateKey = `${arity}\0${source}`;
-  const templates = natives.templates;
+  const templates = unit.natives.templates;
   let run = templates.get(templateKey);
   if (run === undefined) {
     run = sharedDirectRuns.get(templateKey);
@@ -11708,14 +11723,30 @@ const compileFragment = (
     templates.set(templateKey, run);
   }
   return {
-    fragment: {
-      rep: body.rep === "raw" ? "n" : body.rep,
-      slotCount: unit.slotCount,
-      arity,
-      isCrossing: unit.isCrossing,
-      refs: unit.references,
-      run,
-    },
+    rep: body.rep === "raw" ? "n" : body.rep,
+    slotCount: unit.slotCount,
+    arity,
+    isCrossing: unit.isCrossing,
+    refs: unit.references,
+    run,
+  };
+};
+
+const compileFragment = (
+  natives: NativePorts,
+  _key: string,
+  definition: Definition & { kind: "Operator" },
+  definitionBody: Expression,
+): {
+  readonly fragment: Fragment;
+  readonly inlined: number;
+  readonly usedDynamicGlobal: boolean;
+} => {
+  const unit = createUnit(natives);
+  const scope = getParamScope(unit, definition);
+  const body = compileTopBody(unit, scope, definitionBody);
+  return {
+    fragment: createFragment(unit, definition.params.length, body),
     inlined: unit.inlined,
     usedDynamicGlobal: unit.usedDynamicGlobal === true,
   };
@@ -11851,6 +11882,23 @@ export const toResultTla = (state: Value, result: Slot): Value =>
 
 let cachedPlainLoopShape = 0;
 
+const watchPushes = (
+  natives: NativePorts,
+  loopId: number,
+  watch: EndlessPushWatch | undefined,
+  before: Value | undefined,
+  after: Value,
+  loop: Value,
+) => {
+  const [state, context] = getList(after);
+  if (before === undefined) {
+    const pushing = natives.program.context.environment.pushingLoops?.get(loopId);
+    return pushing === undefined ? undefined : new EndlessPushWatch(pushing, state);
+  }
+  watch?.checkHead({ state, context }, loop);
+  return watch;
+};
+
 export const runLoop = (
   natives: NativePorts,
   initialContext: NativeValue,
@@ -11893,6 +11941,7 @@ export const runLoop = (
   let mark = FIRST_REPEAT_MARK - 1;
   let remaining = (1 << FIRST_REPEAT_MARK) - 1;
   let before: Value | undefined;
+  let watch: EndlessPushWatch | undefined;
   if (fragment !== null && fragment.isLoop === true) {
     const fragRun = fragment.run;
     const fragRefs = fragment.refs;
@@ -11914,6 +11963,7 @@ export const runLoop = (
           [STATE, context, loop, value, mark],
         );
       }
+      watch = watchPushes(natives, loopId, watch, before, after, loop);
       before = after;
       mark++;
       remaining = 2 ** mark;
@@ -11944,6 +11994,7 @@ export const runLoop = (
           [STATE, context, loop, value, mark],
         );
       }
+      watch = watchPushes(natives, loopId, watch, before, after, loop);
       before = after;
       mark++;
       remaining = 2 ** mark;
@@ -11983,6 +12034,7 @@ export const runLoop = (
         [STATE, context, loop, value, mark],
       );
     }
+    watch = watchPushes(natives, loopId, watch, before, after, loop);
     before = after;
     mark++;
     remaining = 2 ** mark;

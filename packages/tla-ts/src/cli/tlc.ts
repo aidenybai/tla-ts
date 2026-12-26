@@ -7,6 +7,7 @@ import { parseConfig } from "../config";
 import {
   TlaConfigError,
   TlaError,
+  TlaEndlessLoopError,
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
   TlaFileError,
@@ -301,6 +302,11 @@ interface LimitedRun {
   states: number;
 }
 
+interface EndlessRun {
+  endlessExport: number;
+  reason: string;
+}
+
 const isHeldToProgress = (compiled: CompiledInput | undefined) =>
   compiled?.isLowered === true && compiled.isStartLooping !== true;
 
@@ -556,7 +562,7 @@ const checkSpec = async (
         );
   const checkParsedSpec = async (
     deferredSany: typeof sany,
-  ): Promise<number | "heap" | LimitedRun> => {
+  ): Promise<number | "heap" | LimitedRun | EndlessRun> => {
     const report = deferredSany === undefined ? await sany?.analyze() : undefined;
     const specification = report?.specification;
     if (report !== undefined && (report.isFailed || specification === undefined)) {
@@ -582,16 +588,12 @@ const checkSpec = async (
         );
       }
       const runtimeInvariants =
-        specification === undefined
-          ? args.invariants.map((invariant) => ({
-              name: invariant.expression,
-              module: undefined,
-              source: undefined,
-              failure: undefined,
-            }))
+        args.invariants.length === 0
+          ? []
           : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
-              specification.root,
+              moduleName ?? fileName,
+              specification?.root,
               args.invariants,
               (name) =>
                 loadModule(name) ??
@@ -866,6 +868,14 @@ const checkSpec = async (
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
+      if (
+        innerError instanceof TlaEndlessLoopError &&
+        innerError.exportIndex !== undefined &&
+        held !== undefined &&
+        clearHeldOutput(held)
+      ) {
+        return { endlessExport: innerError.exportIndex, reason: innerError.reason };
+      }
       if (!isSanyPrinted) return checkParsedSpec(undefined);
       const error = isStackOverflow(innerError)
         ? createStackOverflowError()
@@ -1083,6 +1093,7 @@ export const checkSpecs = async (
           const checkFile = async (
             isLowerable: boolean,
             limitedInstances?: ReadonlyMap<string, LimitedInstance>,
+            endlessExports: ReadonlyMap<number, string> = new Map(),
           ): Promise<number> => {
             const isRestarted = !isLowerable || limitedInstances !== undefined;
             const isWelcomeShown = isRestarted && held !== undefined && !isHolding(held);
@@ -1093,7 +1104,7 @@ export const checkSpecs = async (
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
                   calls: parsed.calls,
-                  heldExports: getHeldExports(),
+                  heldExports: new Map([...getHeldExports(), ...endlessExports]),
                   isLowerable,
                   limitedInstances,
                   isClassKept:
@@ -1142,8 +1153,15 @@ export const checkSpecs = async (
               compiled,
             );
             if (typeof status === "number") return status;
+            if (typeof status === "object" && "endlessExport" in status) {
+              return checkFile(
+                isLowerable,
+                limitedInstances,
+                new Map([...endlessExports, [status.endlessExport, status.reason]]),
+              );
+            }
             return status === "heap"
-              ? checkFile(false, limitedInstances)
+              ? checkFile(false, limitedInstances, endlessExports)
               : checkFile(
                   isLowerable,
                   new Map([
@@ -1153,6 +1171,7 @@ export const checkSpecs = async (
                       (entry) => [entry[0], { growth: entry[1], states: status.states }] as const,
                     ),
                   ]),
+                  endlessExports,
                 );
           };
           try {

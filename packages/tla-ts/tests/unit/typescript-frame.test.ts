@@ -127,6 +127,102 @@ export const safe = () => !missed;
   });
 });
 
+describe("note a returned function that keeps state, which no call reaches", () => {
+  const getNotes = (source: string) => frameModel(source, "/project/factory.ts").notes;
+  const note = "tla-ts calls create, but not the function it returns";
+
+  it.each([
+    ["a counter", "() => {\n  let count = 0;\n  return () => ++count;\n}"],
+    ["a parameter that it changes", "(isOn: boolean) => () => { isOn = !isOn; return isOn; }"],
+    [
+      "a Map that a helper fills",
+      "() => {\n  const seen = new Map<number, number>();\n  const store = (key: number) => seen.set(key, 1);\n  const read = (key: number) => { store(key); return seen.size; };\n  return read;\n}",
+    ],
+    [
+      "a function declaration that changes an object",
+      "() => {\n  const state = { count: 0 };\n  return next;\n  function next() { state.count += 1; return state.count; }\n}",
+    ],
+    [
+      "a function that a promise gives",
+      "async () => {\n  let isDone = false;\n  return () => { isDone = true; };\n}",
+    ],
+  ])("notes %s", (_title, factory) => {
+    expect(getNotes(`export const create = ${factory};`)).toEqual([note]);
+  });
+
+  it.each([
+    [
+      "a curried helper",
+      "export const create = (left: boolean) => (right: boolean) => left && right;",
+    ],
+    [
+      "a function that changes only its own variables",
+      "export const create = () => (count: 0 | 1) => {\n  let total = 0;\n  const add = () => { total += count; };\n  add();\n  return total;\n};",
+    ],
+    [
+      "a function that the file calls",
+      "const create = () => {\n  let count = 0;\n  return () => ++count;\n};\nconst next = create();\nexport const isPositive = () => next() > 0;\nexport { create };",
+    ],
+  ])("notes nothing for %s", (_title, source) => {
+    expect(getNotes(source)).toEqual([]);
+  });
+
+  it("names the function and the methods beside it in one note", () => {
+    expect(
+      getNotes(
+        "export const create = () => {\n  let count = 0;\n  const next = () => ++count;\n  next.reset = () => { count = 0; };\n  return next;\n};",
+      ),
+    ).toEqual([
+      "tla-ts calls create, but not the function it returns or the methods of what it returns: reset",
+    ]);
+  });
+});
+
+describe("note a collection whose values no call tries", () => {
+  const getNotes = (source: string) => frameModel(source, "/project/tested.ts").notes;
+
+  it.each([
+    [
+      "a WeakMap",
+      `const known = new WeakMap<object, number>();
+export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
+      "it tries only what a Set, a Map or an array holds",
+    ],
+    [
+      "a WeakSet",
+      `const known = new WeakSet<object>();
+export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1; };`,
+      "it tries only what a Set, a Map or an array holds",
+    ],
+    [
+      "a Set that the function makes",
+      `export const bump = (id: string) => { const known = new Set(["x7"]); return known.has(id); };`,
+      "only the function can read it",
+    ],
+    [
+      "a Set that holds other types",
+      `const known = new Set<string | number>(["x7", 7]);
+export const bump = (id: string) => known.has(id);`,
+      "it can hold values that id can't take",
+    ],
+  ])("notes %s", (_title, source, reason) => {
+    expect(getNotes(source)).toContain(
+      `tla-ts doesn't call bump with the values that known holds as id: ${reason}`,
+    );
+  });
+
+  it.each([
+    ["a Set", 'new Set(["x7"])', "has"],
+    ["a Map", 'new Map([["x7", 1]])', "has"],
+    ["an array", '["x7"]', "includes"],
+    ["a string", '"x7"', "includes"],
+  ])("notes nothing for %s", (_title, known, method) => {
+    expect(
+      getNotes(`const known = ${known};\nexport const bump = (id: string) => known.${method}(id);`),
+    ).toEqual([]);
+  });
+});
+
 describe("note the methods of a returned object, which no call reaches", () => {
   const getFrame = (source: string) => {
     const frame = frameModel(source, "/project/factory.ts");
