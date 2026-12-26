@@ -132,11 +132,13 @@ const getHeldRing = (value: unknown, name: unknown) => {
 };
 export const good = (): Both => { const shared = getRing(1, "a"); return as({ list: shared, tree: shared }); };
 export const wrongTree = (): Both => { const shared = getRing(1, 5); return as({ list: shared, tree: shared }); };
-export const wrongInnerTree = (): Both => { const shared = getHeldRing(1, 5); return as({ list: shared, tree: shared }); };
+export const wrongLaterTree = (): Both => { const shared = getRing(1, 5); return as({ list: shared, tree: { name: "a", left: shared } }); };
+export const wrongInnerTree =(): Both => { const shared = getHeldRing(1, 5); return as({ list: shared, tree: shared }); };
 export const wrongInnerList = (): Swapped => { const shared = getHeldRing("1", "a"); return as({ tree: shared, list: shared }); };
 `,
     returned: [
       "wrongTree: an object whose tree.name is 5",
+      "wrongLaterTree: an object whose tree.left.name is 5",
       "wrongInnerTree: an object whose tree.left.name is 5",
       'wrongInnerList: an object whose list.next.value is "1"',
     ],
