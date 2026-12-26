@@ -3932,6 +3932,50 @@ await destroyWith(new Error());`,
       expected: "own,own,true,inherited,inherited,true,proxy,proxy,true,true",
     },
     {
+      name: "unshift, and one after the end",
+      imports: 'import { Readable } from "node:stream";',
+      cases: `const stream = new Readable({ read() {} });
+stream.push("hello world");
+stream.push(null);
+stream.once("readable", () => {
+  const head = stream.read(5);
+  stream.unshift(head.subarray(3));
+  log.push(String(head), stream.readableLength);
+  for (let text = stream.read(); text !== null; text = stream.read()) log.push(String(text));
+});
+stream.on("end", () => stream.unshift("x"));
+await new Promise((resolve) => stream.on("error", resolve)).then((error) => log.push(error.code));`,
+      expected: "hello,8,lo, world,ERR_STREAM_UNSHIFT_AFTER_END_EVENT",
+    },
+    {
+      name: "a duplexPair, and a Writable with final",
+      imports: `import { duplexPair, Writable } from "node:stream";
+import { finished } from "node:stream/promises";`,
+      cases: `const [left, right] = duplexPair({ encoding: "utf8" });
+right.on("data", (text) => {
+  log.push("right:" + text);
+  right.end("bye");
+});
+right.on("end", () => log.push("right end"));
+left.on("data", (text) => log.push("left:" + text));
+left.on("end", () => left.end());
+left.write("hi");
+await finished(right);
+const sink = new Writable({
+  write(chunk, encoding, done) {
+    done();
+  },
+  final(done) {
+    log.push("final");
+    setTimeout(done, 0);
+  },
+});
+sink.on("finish", () => log.push("finish"));
+sink.end("a");
+await finished(sink);`,
+      expected: "right:hi,left:bye,right end,final,finish",
+    },
+    {
       name: "the old Stream class that util.inherits extends, as jws does",
       imports: `import Stream from "node:stream";
 import util from "node:util";`,
