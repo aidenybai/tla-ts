@@ -40,21 +40,6 @@ export const wait = () => {
   }, ${delay});
 };
 `;
-const getClosed = (body: string) => `${STORE}let live: number[] = [];
-let isClosed = false;
-export const add = () => {
-  store.count++;
-  live = [];
-};
-export const open = () => {
-  live = [store.count];
-  store.count++;
-};
-export const close = (id: number) => {
-${body}
-};
-export const isOpen = () => !isClosed;
-`;
 const getReader = (read: string) => `class Store {
   count = 8;
 }
@@ -228,11 +213,40 @@ export const check = () => {
     ],
     [
       "a call with an id that an array holds",
-      getClosed("  if (id < 12) return;\n  if (live.includes(id)) isClosed = true;"),
+      `${STORE}let live: number[] = [];
+export const add = () => {
+  store.count++;
+  live = [];
+};
+export const open = () => {
+  live = [store.count];
+  store.count++;
+};
+export const close = (id: number) => {
+  if (id >= 12 && live.includes(id)) throw new Error("closed");
+};
+`,
     ],
     [
-      "a call that returns for an id that no array holds",
-      getClosed("  if (!live.includes(id)) return;\n  if (id === 12) isClosed = true;"),
+      "a call with an object that a Set holds",
+      `${STORE}interface Item {
+  id: number;
+}
+const live = new Set<Item>();
+export const add = () => {
+  store.count++;
+  live.clear();
+};
+export const open = () => {
+  live.clear();
+  live.add({ id: store.count });
+  store.count++;
+};
+export const close = (item: Item) => {
+  if (!live.has(item)) return;
+  if (item.id === 12) throw new Error("closed");
+};
+`,
     ],
     [
       "a timer that reads the counter",
