@@ -1,4 +1,4 @@
-import { createGenerated } from "./generated-code";
+import { createGenerated, type GeneratedUnit } from "./generated-code";
 import { advancePermutation, countOrbitPermutations, getOrbits } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
@@ -72,6 +72,8 @@ export interface FingerprinterCode {
   slices: Int32Array;
   atoms: Int32Array;
   domains: Int32Array[];
+  /** The word, shift, mask and table offset of each term, for the rule engine. */
+  terms: Int32Array[];
   zeroRuns: Int32Array;
   zeroRunStarts: Int32Array;
   ranks: Int32Array;
@@ -1668,16 +1670,24 @@ export const HELPERS = {
   varint: writeVarint,
 };
 
+export const getSpecUnit = (code: SpecCode): GeneratedUnit => ({
+  parameters:
+    "K/*: Plain[]*/, S/*: Map<number, Plain[]>[]*/, B/*: Uint8Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP/*: RecPool[]*/, D/*: Int32Array[]*/, L, A/*: Int32Array[]*/, Q/*: Int32Array[]*/, Z/*: Int32Array*/, M, H/*: typeof HELPERS*/, J/*: { value: number }*/, TX",
+  source: code.source,
+});
+
+export const getFingerprinterUnit = (code: FingerprinterCode): GeneratedUnit => ({
+  parameters:
+    "slices/*: Int32Array*/, atoms/*: Int32Array*/, D/*: Int32Array[]*/, X, W/*: Int32Array*/, H/*: typeof HELPERS*/, runs/*: Int32Array*/, runStarts/*: Int32Array*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP/*: RecPool[]*/",
+  source: code.source,
+});
+
 export const runSource = <Result = CompiledSpec>(
   code: SpecCode,
   level: { value: number },
   recPools: RecPool[],
 ): Result =>
-  createGenerated<unknown[], Result>({
-    parameters:
-      "K/*: Plain[]*/, S/*: Map<number, Plain[]>[]*/, B/*: Uint8Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP/*: RecPool[]*/, D/*: Int32Array[]*/, L, A/*: Int32Array[]*/, Q/*: Int32Array[]*/, Z/*: Int32Array*/, M, H/*: typeof HELPERS*/, J/*: { value: number }*/, TX",
-    source: code.source,
-  })(
+  createGenerated<unknown[], Result>(getSpecUnit(code))(
     code.inputs.constants,
     code.inputs.constantSets,
     code.inputs.bitmaps,
@@ -1704,11 +1714,7 @@ export const runFingerprinter = (
   words: Int32Array,
   recPools: RecPool[],
 ): ((state: Plain[]) => void) =>
-  createGenerated<unknown[], (state: Plain[]) => void>({
-    parameters:
-      "slices/*: Int32Array*/, atoms/*: Int32Array*/, D/*: Int32Array[]*/, X, W/*: Int32Array*/, H/*: typeof HELPERS*/, runs/*: Int32Array*/, runStarts/*: Int32Array*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP/*: RecPool[]*/",
-    source: code.source,
-  })(
+  createGenerated<unknown[], (state: Plain[]) => void>(getFingerprinterUnit(code))(
     code.slices,
     code.atoms,
     code.domains,

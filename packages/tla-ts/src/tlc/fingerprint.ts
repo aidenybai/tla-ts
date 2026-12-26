@@ -1,3 +1,4 @@
+import { withRule } from "../rule-markers";
 import type { CanonicalPage } from "../values";
 import {
   convertAndCacheSet,
@@ -1149,13 +1150,22 @@ export const combineExtensions = (
 };
 
 const getByteCode = (byte: string) =>
-  `m = (${byte} ^ l) & 255; l = ((l >>> 8) | (h << 24)) ^ S[m]; h = (h >>> 8) ^ S[1024 | m];`;
+  withRule(
+    `F.byte(${byte});`,
+    `m = (${byte} ^ l) & 255; l = ((l >>> 8) | (h << 24)) ^ S[m]; h = (h >>> 8) ^ S[1024 | m];`,
+  );
 const getWordCode = (word: string) =>
-  `m = l ^ ${word}; l = h ^ S[768 | (m & 255)] ^ S[512 | ((m >>> 8) & 255)] ^ S[256 | ((m >>> 16) & 255)] ^ S[m >>> 24]; h = S[1792 | (m & 255)] ^ S[1536 | ((m >>> 8) & 255)] ^ S[1280 | ((m >>> 16) & 255)] ^ S[1024 | (m >>> 24)];`;
+  withRule(
+    `F.word(${word});`,
+    `m = l ^ ${word}; l = h ^ S[768 | (m & 255)] ^ S[512 | ((m >>> 8) & 255)] ^ S[256 | ((m >>> 16) & 255)] ^ S[m >>> 24]; h = S[1792 | (m & 255)] ^ S[1536 | ((m >>> 8) & 255)] ^ S[1280 | ((m >>> 16) & 255)] ^ S[1024 | (m >>> 24)];`,
+  );
 
 const getZeroRunCode = (read: (index: string) => string) =>
   `m = l; g = h; l = ${read("0 | (m & 255)")} ^ ${read("256 | ((m >>> 8) & 255)")} ^ ${read("512 | ((m >>> 16) & 255)")} ^ ${read("768 | (m >>> 24)")} ^ ${read("1024 | (g & 255)")} ^ ${read("1280 | ((g >>> 8) & 255)")} ^ ${read("1536 | ((g >>> 16) & 255)")} ^ ${read("1792 | (g >>> 24)")}; h = ${read("2048 | (m & 255)")} ^ ${read("2304 | ((m >>> 8) & 255)")} ^ ${read("2560 | ((m >>> 16) & 255)")} ^ ${read("2816 | (m >>> 24)")} ^ ${read("3072 | (g & 255)")} ^ ${read("3328 | ((g >>> 8) & 255)")} ^ ${read("3584 | ((g >>> 16) & 255)")} ^ ${read("3840 | (g >>> 24)")};`;
-const SHARED_RUN_CODE = getZeroRunCode((index) => `Z[z | ${index}]`);
+const SHARED_RUN_CODE = withRule(
+  "F.run(z);",
+  getZeroRunCode((index) => `Z[z | ${index}]`),
+);
 const getZeroBytesCode = (length: string) =>
   `{ let r = ${length}; if (r === 5) { ${getFixedZeroBytesCode(5)} } else { for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } } }`;
 
@@ -1167,6 +1177,16 @@ const getFixedZeroBytesCode = (length: number) => {
   return parts.join(" ");
 };
 
+const TABLE_ENTRY = /^(\w+)\[(.+) \+ 1\]$/u;
+
+const withScalarRule = (scalarHigh: string, scalarLow: string, zeros: string) => {
+  const code = `${zeros} h ^= ${scalarHigh}; l ^= ${scalarLow};`;
+  const entry = TABLE_ENTRY.exec(scalarHigh);
+  return entry !== null && scalarLow === `${entry[1]}[${entry[2]} + 2]`
+    ? withRule(`F.scalar(${entry[1]}, ${entry[2]});`, code)
+    : code;
+};
+
 export const FINGERPRINT_CODE = {
   integer: (value: string) => `${getByteCode(String(INT_VALUE))} ${getWordCode(value)}`,
   boolean: (value: string) =>
@@ -1174,15 +1194,19 @@ export const FINGERPRINT_CODE = {
   set: (length: string) => `${getByteCode(String(SET_ENUM_VALUE))} ${getWordCode(length)}`,
   function: (length: string) => `${getByteCode(String(FCN_RCD_VALUE))} ${getWordCode(length)}`,
   scalar: (length: string, scalarHigh: string, scalarLow: string) =>
-    `${getZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    withScalarRule(scalarHigh, scalarLow, getZeroBytesCode(length)),
   scalarFixed: (length: number, scalarHigh: string, scalarLow: string) =>
-    `${getFixedZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    withScalarRule(scalarHigh, scalarLow, getFixedZeroBytesCode(length)),
   scalarRun: (start: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = ${start}; ${SHARED_RUN_CODE} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    withScalarRule(scalarHigh, scalarLow, `{ const z = ${start}; ${SHARED_RUN_CODE} }`),
   scalarLookupRun: (length: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = Q[${length}]; ${SHARED_RUN_CODE} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    withScalarRule(scalarHigh, scalarLow, `{ const z = Q[${length}]; ${SHARED_RUN_CODE} }`),
   scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = Q[${length}]; if (z >= 0) { ${SHARED_RUN_CODE} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    withScalarRule(
+      scalarHigh,
+      scalarLow,
+      `{ const z = Q[${length}]; if (z >= 0) { ${SHARED_RUN_CODE} } else ${getZeroBytesCode(length)} }`,
+    ),
   scalarMaybeRun: (
     words: string,
     start: string,

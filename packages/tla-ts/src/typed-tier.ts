@@ -27,6 +27,8 @@ import {
   FN_WIDE,
   getMaximumListedValues,
   hashPlain,
+  getFingerprinterUnit,
+  getSpecUnit,
   hashState,
   HELPERS,
   holdsInvariants,
@@ -48,6 +50,7 @@ import {
   writeVarint,
   type CodeInputs,
   type CompiledSpec,
+  type FastEmitContext,
   type Cursor,
   type FingerprinterCode,
   type KeyPosition,
@@ -56,6 +59,14 @@ import {
   type StateTable,
   type TypedChunkResult,
 } from "./typed-tier-runtime";
+import { withRule } from "./rule-markers";
+import {
+  areRulesUsed,
+  createRuleFingerprinter,
+  createRuleNext,
+  createWordDecoder,
+  FINGERPRINT_BODY,
+} from "./rule-search";
 import {
   getDefinitionLevel,
   isConstantLevel,
@@ -1632,6 +1643,8 @@ const castPlain = (type: Type, plain: string, plains: Plains) => {
 interface FixedTerm {
   projection: number;
   item: string;
+  shift: number;
+  mask: number;
   extensions: (readonly number[])[];
 }
 
@@ -1689,6 +1702,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
   const domains: Int32Array[] = [];
+  const termLayouts: Int32Array[] = [];
   const recordTables: string[] = [];
   const fallbacks: ((plain: Plain) => void)[] = [];
   const words = new Int32Array(2);
@@ -1994,7 +2008,10 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         `if (${own("RM")} === 0) { ${code.set("0")} }`,
         `{ ${code.set(`H.count(${name})`)} for (let rm${name} = RP[${poolIndex}].rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${addRun(`r${name}`, "RF", "RL", "RE")} } }`,
       ];
-      return `if (RP[${poolIndex}].tablesVersion !== ${own("RV")}) ${own("loadRecords")}(); { const ${["RW", "RF", "RL", "RE"].map((table) => `${local(table)} = ${own(table)}`).join(", ")}; ${modes.join(" else ")} }`;
+      return withRule(
+        `F.records(RP[${poolIndex}], ${name});`,
+        `if (RP[${poolIndex}].tablesVersion !== ${own("RV")}) ${own("loadRecords")}(); { const ${["RW", "RF", "RL", "RE"].map((table) => `${local(table)} = ${own(table)}`).join(", ")}; ${modes.join(" else ")} }`,
+      );
     }
     if (resolved.kind === "Seq") {
       return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
@@ -2482,7 +2499,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     const plain = `q${projection}`;
     if (resolved.kind === "Bool") {
       const extensions = [getExtension(false), getExtension(true)];
-      return [{ projection, item: plain, extensions }];
+      return [{ projection, item: plain, shift: 0, mask: 1, extensions }];
     }
     if (resolved.kind !== "Fn") return undefined;
     const pack = getFnPack(resolved, plains);
@@ -2515,6 +2532,8 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       terms.push({
         projection,
         item: `((${plain} >>> ${first * pack.bits}) & ${mask})`,
+        shift: first * pack.bits,
+        mask,
         extensions,
       });
     }
@@ -2542,24 +2561,36 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }));
     const highCode = reads.map((read) => read.high).join(" ^ ");
     const lowCode = reads.map((read) => read.low).join(" ^ ");
-    const getStep = () =>
+    const getStep = (high: string, low: string) =>
       addZeroRun(total)
-        ? code.scalarRun(getRunStart(total), highCode, lowCode)
-        : code.scalarFixed(total, highCode, lowCode);
+        ? code.scalarRun(getRunStart(total), high, low)
+        : code.scalarFixed(total, high, low);
+    const layout = pending.flatMap((term, index) => [
+      term.projection,
+      term.shift,
+      term.mask,
+      fixed.offsets[index],
+    ]);
+    const layoutDomain = termLayouts.push(Int32Array.from(layout)) - 1;
     const stateReads = [...new Set(pending.map((term) => term.projection))]
       .map((projection) => `const q${projection} = s[${projection}] | 0;`)
       .join(" ");
     parts.push(
-      `{ const t = D${domain}; ${stateReads} ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep()} }`,
+      withRule(
+        `${isStateConstant ? "h = 0; l = 0;" : getStep("0", "0")} F.terms(D${domain}, E${layoutDomain});`,
+        `{ const t = D${domain}; ${stateReads} ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep(highCode, lowCode)} }`,
+      ),
     );
     isStateConstant = false;
     pending = [];
   };
   for (const projection of order) {
-    const terms = getFixedTerms(projection);
-    if (terms !== undefined && getTermsLength(terms) <= MAXIMUM_ZERO_RUN) {
-      if (getTermsLength(pending) + getTermsLength(terms) > MAXIMUM_ZERO_RUN) flushFixedTerms();
-      pending.push(...terms);
+    const fixedTerms = getFixedTerms(projection);
+    if (fixedTerms !== undefined && getTermsLength(fixedTerms) <= MAXIMUM_ZERO_RUN) {
+      if (getTermsLength(pending) + getTermsLength(fixedTerms) > MAXIMUM_ZERO_RUN) {
+        flushFixedTerms();
+      }
+      pending.push(...fixedTerms);
       continue;
     }
     flushFixedTerms();
@@ -2581,16 +2612,20 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const body = parts.join("\n");
   const fingerprinterCode: FingerprinterCode = {
     source: `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")} ${recordTables.join(" ")}
-${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
+${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")}${FINGERPRINT_BODY} let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
     slices: tables.slices,
     atoms,
     domains,
+    terms: termLayouts,
     ...getZeroRunTables(runs, longest),
     ranks,
     rankOrder,
   };
   return {
-    fingerprint: runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
+    fingerprint:
+      (areRulesUsed(getFingerprinterUnit(fingerprinterCode))
+        ? createRuleFingerprinter(fingerprinterCode, words, plains.recPoolList, types.length)
+        : undefined) ?? runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
     words,
     code: fallbacks.length === 0 ? fingerprinterCode : undefined,
   };
@@ -11274,8 +11309,26 @@ const compileSpec = (
     ...atoms.map((table) => moved.map((atom) => table.findIndex((image) => image === atom))),
   ];
   const code = { source, inputs: getCodeInputs(program, atoms, preimages) };
+  const unit = runSource<CompiledSpec>(code, program.level, program.plains.recPoolList);
+  const createFastNext = unit.createFastNext;
+  const isRuled =
+    createFastNext !== undefined &&
+    isScalarEmit &&
+    isAllScalarHash &&
+    areRulesUsed(getSpecUnit(code));
+  const rules = {
+    next: `${unpack(nextCode)} ${nextCode}`,
+    invariants: invariantCodes,
+    areWordsBooleans: program.variableTypes.map((type) => resolveType(type).kind === "Bool"),
+  };
   return {
-    ...runSource(code, program.level, program.plains.recPoolList),
+    ...unit,
+    ...(isRuled && {
+      createFastNext: (context: FastEmitContext) =>
+        createRuleNext(rules, code.inputs, program.plains.recPoolList, unit, context) ??
+        createFastNext(context),
+      ...(isDecodeInPlace && { decode: createWordDecoder(rules.areWordsBooleans) }),
+    }),
     liveBindings,
     code,
     workerSource,

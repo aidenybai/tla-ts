@@ -21,6 +21,8 @@ const evaluateUnit = (unit: GeneratedUnit): GeneratedFactory => {
   return new Function(unit.parameters, unit.source);
 };
 
+export const isUnitCompiled = (unit: GeneratedUnit) => compiledUnits.has(getUnitKey(unit));
+
 export const createGenerated = <Inputs extends unknown[], Result>(
   unit: GeneratedUnit,
 ): ((...inputs: Inputs) => Result) => {
