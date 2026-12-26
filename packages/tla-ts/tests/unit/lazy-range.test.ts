@@ -22,6 +22,11 @@ import {
   type FunctionValue,
   type Value,
 } from "../../src/values";
+import {
+  attachWalkLogs,
+  canonicalizeWithWalkLog,
+  createCanonicalOut,
+} from "../../src/js-tla-canonical";
 
 const buildRecord = () =>
   createRecord([
@@ -282,6 +287,27 @@ describe("shares a record that a stored page builds later", () => {
     canonicalize([page]);
     normalizeDeeply(createTuple([page]));
     expect(getPageRecord(page, 0)).not.toBe(stored);
+  });
+
+  it("gives the state that a walk log holds the same copies as the stored state", () => {
+    const canonicalize = createCanonicalizer();
+    const stored = createRecord([["count", 1]]);
+    const objs = createRecord([["count", 1]]);
+    const out = createCanonicalOut(new Int32Array(4), new Int32Array(0), new Int32Array(0));
+    const createState = (time: number) =>
+      createRecord([
+        ["time", time],
+        ["objs", objs],
+        ["out", out],
+      ]);
+    const walked = createState(5);
+    const stepped = createState(0);
+    attachWalkLogs([walked]);
+    canonicalize([stored]);
+    canonicalizeWithWalkLog([stepped], canonicalize);
+    expect(stepped.range).toContain(stored);
+    expect(walked.range).toContain(stored);
+    expect(walked.range).toContain(5);
   });
 
   it("holds no stored value once the check ends", () => {

@@ -42,6 +42,7 @@ import { ExportTables } from "./export-tables";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
 import { isExpressionImpure, type LocalFacts } from "./dependencies";
+import { canonicalizeWithWalkLog } from "./js-tla-canonical";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -1321,6 +1322,12 @@ const searchStates = (
   const kept = new KeptValues();
   const shouldDeferCanonicalize =
     !coverage && options.maxStoredValues === undefined && !search.isViewed && !isCanonicalizedFirst;
+  const createStateCanonicalizer = () => {
+    const canonicalize = createCanonicalizer(search.isViewed, kept);
+    return environment.runtimeModules.size === 0
+      ? canonicalize
+      : (state: Value[]) => canonicalizeWithWalkLog(state, canonicalize);
+  };
   let deferredCanonicalizer: ((state: Value[]) => Value[]) | undefined;
   const canonicalizeState = coverage
     ? (state: Value[]) => state
@@ -1328,12 +1335,12 @@ const searchStates = (
       ? (state: Value[]) => {
           if (states.length < 512) return state;
           if (deferredCanonicalizer === undefined) {
-            deferredCanonicalizer = createCanonicalizer(search.isViewed, kept);
+            deferredCanonicalizer = createStateCanonicalizer();
             for (const earlier of states) deferredCanonicalizer(earlier);
           }
           return deferredCanonicalizer(state);
         }
-      : createCanonicalizer(search.isViewed, kept);
+      : createStateCanonicalizer();
   const checkStored = (count: number, distinctStates: number) => {
     if (options.maxStoredValues !== undefined && count > options.maxStoredValues) {
       throw new TlaStoreLimitError(options.maxStoredValues, distinctStates);
