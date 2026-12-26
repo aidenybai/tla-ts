@@ -5325,18 +5325,20 @@ const isNormalizedLikeTlc = (value: Value): boolean => {
   }
 };
 
-const findLazyPart = (value: Value, isAnyLazy: boolean) => {
+const findSortedPart = (value: Value, isAnyLazy: boolean, isUnsortedFound: boolean) => {
   if (typeof value !== "object" || value.kind === "ModelValue") return false;
   const pending: Value[] = [value];
   for (let inner = pending.pop(); inner !== undefined; inner = pending.pop()) {
     if (typeof inner !== "object") continue;
     switch (inner.kind) {
       case "Set":
+        if (isUnsortedFound && inner.elements.length > 1 && !isNormalizedSet(inner)) return true;
         for (let index = 0; index < inner.elements.length; index++) {
           pending.push(inner.elements[index]);
         }
         break;
       case "Function":
+        if (isUnsortedFound && inner.writtenKeys !== undefined) return true;
         for (let index = 0; index < inner.domain.length; index++) {
           pending.push(inner.domain[index], inner.range[index]);
         }
@@ -5354,44 +5356,42 @@ const findLazyPart = (value: Value, isAnyLazy: boolean) => {
   return false;
 };
 
-export const hasLazyPart = (value: Value) => findLazyPart(value, false);
+export const hasLazyPart = (value: Value) => findSortedPart(value, false, false);
 
-const hasLazyValue = (values: Value[]) => {
+const hasSortedPart = (values: Value[], isConverted: boolean) => {
   for (let index = 0; index < values.length; index++) {
-    if (findLazyPart(values[index], true)) return true;
+    if (findSortedPart(values[index], true, isConverted)) return true;
   }
   return false;
 };
 
-const hasLazyComponent = (sets: Value[], isConverted: boolean) => {
+const showsComponentSort = (sets: Value[], isConverted: boolean) => {
   for (let index = 0; index < sets.length; index++) {
-    if (hasLazyElements(sets[index], isConverted)) return true;
+    if (showsSort(sets[index], isConverted)) return true;
   }
   return false;
 };
 
-const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
+const showsSort = (value: Value, isConverted: boolean): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Set":
-      return hasLazyValue(value.elements);
+      return hasSortedPart(value.elements, isConverted);
     case "MixedSet":
       return true;
     case "FilteredSet":
     case "Subset":
     case "KSubset":
     case "Union":
-      return hasLazyElements(value.base, isConverted);
+      return showsSort(value.base, isConverted);
     case "SetOperation":
-      return hasLazyElements(value.left, isConverted) || hasLazyElements(value.right, isConverted);
+      return showsSort(value.left, isConverted) || showsSort(value.right, isConverted);
     case "FunctionSet":
-      return (
-        hasLazyElements(value.domain, isConverted) || hasLazyElements(value.range, isConverted)
-      );
+      return showsSort(value.domain, isConverted) || showsSort(value.range, isConverted);
     case "RecordSet":
-      return hasLazyComponent(value.sets, isConverted);
+      return showsComponentSort(value.sets, isConverted);
     case "ProductSet":
-      return hasLazyComponent(value.factors, isConverted);
+      return showsComponentSort(value.factors, isConverted);
     case "Operator":
       // TLC's toSetEnum reads OpLambdaValue#isNormalized, which throws, where its elements() doesn't.
       return isConverted;
@@ -5400,9 +5400,9 @@ const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
   }
 };
 
-// TLC sorts the sets it enumerates unless their parts were normalized, and a typed model value makes that sort throw.
+// TLC sorts the sets it enumerates unless their parts were normalized, which sorts the records inside in place, and a typed model value makes that sort throw.
 const isSortedLikeTlc = (value: Value, isConverted: boolean) =>
-  !(isTypedModelValueCreated || hasLazyElements(value, isConverted)) || isNormalizedLikeTlc(value);
+  !(isTypedModelValueCreated || showsSort(value, isConverted)) || isNormalizedLikeTlc(value);
 
 // TLC's toSetEnum reads whether the sets it combines are normalized before it enumerates them.
 const isConvertedSortedLikeTlc = (value: Value) => {
