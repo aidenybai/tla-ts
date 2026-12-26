@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaInvariantError } from "../../errors";
 import { applyFunction, getNormalizedSetElements, type Value } from "../../values";
+import type { LearnedLibrary } from "../system";
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
 import { getUnitsOf, getUnitsText } from "./units";
@@ -110,7 +111,7 @@ export type LearnedSource =
   | { kind: "agent"; source: string }
   | { kind: "group" }
   | { kind: "names" }
-  | { kind: "util" };
+  | { kind: "library"; name: LearnedLibrary };
 
 export interface EvalSources {
   sources: readonly EvalSource[];
@@ -355,7 +356,8 @@ const MOST_LEARNED_UNITS = 65_536;
 export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };
   const goal = applyFunction(key, "goal");
-  if (goal === "names" || goal === "util") return { kind: goal };
+  if (goal === "names") return { kind: goal };
+  if (goal === "util" || goal === "stream") return { kind: "library", name: goal };
   if (goal === "agent") {
     return { kind: "agent", source: getUnitsText(applyFunction(key, "source")) };
   }
