@@ -127,7 +127,8 @@ export const PlaygroundOutput = () => {
             event.target.dataset.region ?? playground.outputLineMarks[line - 1]?.at(0)?.name,
           );
         }}
-        onPointerEnter={playground.loadHighlighter}
+        onPointerDown={playground.loadHighlighter}
+        onWheel={playground.loadHighlighter}
         onFocus={playground.loadHighlighter}
         onPointerLeave={() => hoverName(undefined)}
         style={{
