@@ -4647,7 +4647,7 @@ export const setCostModel = (value: FunctionValue, costModel: ValueCostModel | u
   return value;
 };
 
-const getElementCostModel = (cost: SetCost | undefined) =>
+export const getElementCostModel = (cost: SetCost | undefined) =>
   cost?.node === undefined || cost.isConverted ? undefined : cost.charges.costModels[cost.node];
 
 const setCostModels = (elements: FunctionValue[], cost: SetCost | undefined) => {
@@ -6445,9 +6445,12 @@ const hasUnsizedOperation = (value: Value): boolean => {
       return (
         !isKeptLikeTlc(value) &&
         (isEnumeratedSet(value.base)
-          ? value.base.elements.some(hasUnsizedOperation)
+          ? value.base.elements.some((set) => !isTlcEnumerable(set) || hasUnsizedOperation(set))
           : typeof value.base === "object" &&
-            (value.base.kind === "SetOperation" || hasUnsizedOperation(value.base)))
+            (value.base.kind === "SetOperation" ||
+              value.base.kind === "Interval" ||
+              isCartesianProduct(value.base) ||
+              hasUnsizedOperation(value.base)))
       );
     case "FunctionSet":
     case "RecordSet":
@@ -6527,7 +6530,8 @@ const isChargedUnion = (charges: ChargeTable, value: UnionValue): boolean => {
   if (!isEnumeratedSet(value.base)) return isChargedPart(charges, value.base);
   const sets = value.base.elements;
   for (let index = 0; index < sets.length; index++) {
-    if (!isTlcEnumerable(sets[index]) || !isChargedPart(charges, sets[index])) return false;
+    if (!isTlcEnumerable(sets[index])) return true;
+    if (!isChargedPart(charges, sets[index])) return false;
   }
   return true;
 };
@@ -7643,6 +7647,14 @@ export const createInfiniteFilterError = (value: FilteredSetValue) =>
   );
 
 export const isFiniteSet = (value: Value): boolean => {
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const isFinite = checkFiniteSet(value);
+  sets?.pop();
+  return isFinite;
+};
+
+const checkFiniteSet = (value: Value): boolean => {
   if (typeof value !== "object" || value.kind === "ModelValue" || value.kind === "Operator") {
     throw new TlaEvaluationError(
       `Attempted to check if the ${describeKind(value)} ${prettyPrint(formatValue(value))} is a finite set.`,
