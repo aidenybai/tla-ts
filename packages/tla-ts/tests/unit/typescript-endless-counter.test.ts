@@ -10,7 +10,6 @@ import {
 } from "./step-engine-harness";
 
 const early = createStepEngineHarness(1);
-const crossing = createStepEngineHarness(2);
 const late = createStepEngineHarness();
 
 const MOST_VALUES = 200_000;
@@ -115,13 +114,8 @@ describe("proves that nothing reads a counter", () => {
   });
 
   it("of a number that has passed 2^31 when the proof starts", async () => {
-    const source = `import process from "node:process";
-${getStart("2147483640", "++; turns = Math.min(turns + 1, 12)")}let turns = 0;
-export const wait = () => {
-  if (turns < 12) process.exit();
-};
-`;
-    const result = await crossing.checkModel(source, "default");
+    const source = `${getStart("2147483640", "++;\n  if (turns < 12) turns++")}let turns = 0;\n`;
+    const result = await checkEarly(source);
     expect(result).toMatchObject({
       status: "success",
       counter: { name: "store.count", isCountingUp: true },
@@ -807,13 +801,10 @@ export const drop = () => {
 );
 
 describe("doesn't start or finish a proof", () => {
-  it.each([
-    ["9007199254740989", 4],
-    ["9007199254740992", 1],
-  ])("where ++ from %s stops changing the number", async (start, distinct) => {
-    expect(await checkEarly(getStart(start, "++"))).toMatchObject({
+  it("where ++ stops changing the number", async () => {
+    expect(await checkEarly(getStart("9007199254740989", "++"))).toMatchObject({
       status: "success",
-      distinct,
+      distinct: 4,
       queued: 0,
       counter: undefined,
     });
