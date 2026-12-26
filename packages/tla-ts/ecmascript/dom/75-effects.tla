@@ -35,7 +35,7 @@ MotionNamesOn(cx, target) == UNION {move.names : move \in Range(MotionAllOn(cx, 
 MotionOn(cx, target, name) ==
   LET group == IF WebIsCustomStyle(name) THEN <<>> ELSE WebStyles[name].group
       May(other) == other = name \/ (group # <<>> /\ (IF other \in CssLogicalNames THEN WebStyles[other].group = group ELSE FALSE))
-  IN SelectSeq(MotionAllOn(cx, target), LAMBDA move : \E other \in move.names : May(other))
+  IN IF PseudoIsBarred(target, name) THEN <<>> ELSE SelectSeq(MotionAllOn(cx, target), LAMBDA move : \E other \in move.names : May(other))
 \* An important declaration beats every animation but a transition.
 MotionWinning(moves, candidates) == IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF Head(candidates).key[1] < 4 THEN moves ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
 \* A keyframe's declaration as a candidate above the ones of the cascade, for the keywords that roll back.

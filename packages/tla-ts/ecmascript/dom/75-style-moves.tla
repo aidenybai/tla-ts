@@ -343,7 +343,7 @@ MotionFilledFrames(s, effect) ==
       \* A color shows as the one that it stands for.
       Inked(name, text) ==
         IF FetchFind(text, N("currentcolor"), 1) = 0 \/ WebIsCustomStyle(name) THEN text
-        ELSE CssText(CssEachComputed(CssGivenParts(name, CssNoSpace(CssTokensOf(text))), (CssChannelKey(N("currentcolor")) :> CssColorOfText(CssComputed(ready.s, cx, target, N("color")), CssAbsolute)) @@ CssAbsolute, Empty, FALSE))
+        ELSE CssText(CssEachComputed(CssGivenParts(name, CssNoSpace(CssTokensOf(text))), (CssChannelKey(N("currentcolor")) :> PseudoInk(ready.s, cx, target)) @@ CssAbsolute, Empty, FALSE))
       NamesIn(list) == UNION {{value.name : value \in Range(list[i].values)} : i \in DOMAIN list}
       placed == MotionPlacedFrames(ready.s, anim, frames)
       IsBeyond(at, offset) == IF at = Absent THEN FALSE ELSE at = offset \/ (IF offset = OneNum THEN NumLess(offset, at) ELSE NumLess(at, offset))

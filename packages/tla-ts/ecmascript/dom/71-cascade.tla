@@ -192,7 +192,8 @@ CssBase(origin, depth, laid) == [origin |-> origin, depth |-> depth, layers |-> 
 \* What a layout's pass over the page already knows of a target: its matches and its computed values.
 CssKnown(cx, target) == IF target \in DOMAIN cx.known THEN cx.known[target] ELSE [matches |-> Absent, values |-> <<>>]
 CssMatchesOf(s, cx, target) == LET known == CssKnown(cx, target).matches IN IF known # Absent THEN known ELSE CssMatchesFor(s, cx, target)
-CssMatchesFor(s, cx, target) ==
+CssMatchesFor(s, cx, target) == PseudoAllowed(target, CssMatchesAll(s, cx, target))
+CssMatchesAll(s, cx, target) ==
   LET node == target.node
       slots == O(s, node).slots
       depth == CssDepth(s, node)
@@ -624,13 +625,14 @@ CssComputed(s, cx, target, given) ==
      ELSE IF moves = <<>> THEN steady ELSE MotionComputed(s, cx, target, name, candidates, moves, steady)
 \* The computed value for the declaration that won.
 CssValued(s, cx, target, name, won) ==
-  LET parent == CssParentOf(s, target)
+  LET parent == PseudoHeir(s, target, name)
+      isPassed == PseudoIsPassed(target, name)
       base == WebBaseUrl(s, cx.doc)
       \* In quirks mode, the initial color of a table is that of the body (Quirks Mode §3.12).
       isOfBody == name = N("color") /\ (IF name = N("color") /\ target.pseudo = <<>> THEN WebMode(s, cx.doc) = "quirks" /\ WebIsHtml(s, target.node, {N("table")}) /\ WebBody(s, cx.doc) # Null ELSE FALSE)
       Initial == IF isOfBody THEN CssComputed(s, cx, [node |-> WebBody(s, cx.doc), pseudo |-> <<>>], name) ELSE CssComputedText(s, cx, target, name, CssInitialOf(name), base)
-      Inherited == IF parent = Absent THEN Initial ELSE CssComputed(s, cx, parent, name)
-      Unset == IF WebStyles[name].isInherited THEN Inherited ELSE Initial
+      Inherited == IF parent = Absent THEN IF isPassed /\ name = N("color") THEN N("currentcolor") ELSE Initial ELSE CssComputed(s, cx, parent, name)
+      Unset == IF isPassed \/ WebStyles[name].isInherited THEN Inherited ELSE Initial
   IN CASE won = Absent -> Unset
        [] won.value = N("initial") -> Initial
        [] won.value = N("inherit") -> Inherited
@@ -694,7 +696,7 @@ CssPartsComputed(s, cx, target, name, parts, base) ==
       scheme == CssChannelKey(N("scheme")) :> CssSchemeOf(s, cx, target)
       parent == CssParentOf(s, target)
       up == IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE CssColorOfText(CssComputed(s, cx, parent, name), CssAbsolute)
-      colored == IF ~hasColor \/ name = N("color-scheme") THEN <<>> ELSE IF name = N("color") THEN (CssChannelKey(N("currentcolor")) :> up) @@ scheme ELSE scheme
+      colored == IF ~hasColor \/ name = N("color-scheme") THEN <<>> ELSE IF name = N("color") /\ ~PseudoIsPassed(target, name) THEN (CssChannelKey(N("currentcolor")) :> up) @@ scheme ELSE scheme
       units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ counts @@ (IF CssChannelKey(N("random")) \in all THEN CssChannelKey(N("random")) :> CssSeed(cx, target) ELSE <<>>) @@ (IF CssShareUnit \in all THEN CssShareUnit :> <<OneNum, CssShareUnit>> ELSE <<>>) @@ CssAbsolute
   IN CssEachComputed(parts, units, base, name \in {N("appearance"), N("-webkit-appearance")})
 CssIsLength(unit) == unit \in WebLengthUnits
@@ -738,12 +740,12 @@ CssCorners == (N("round") :> OneNum) @@ (N("squircle") :> NumFromInt(2)) @@ (N("
 CssCornerOf(word) ==
   LET n == CssCorners[word] IN
   [t |-> "function", v |-> N("superellipse"), args |-> <<IF NumIsFinite(n) THEN CssNumberOf(n, <<>>) ELSE CssWord(IF NumLess(n, PosZero) THEN N("-infinity") ELSE N("infinity"))>>]
-CssShadowOf(layer) ==
+CssShadowOf(layer, count) ==
   LET inset == SelectSeq(layer, LAMBDA part : part = CssWord(N("inset")))
       sizes == SelectSeq(layer, LAMBDA part : part.t \in {"number", "math"})
       color == SelectSeq(layer, LAMBDA part : part # CssWord(N("inset")) /\ part.t \notin {"number", "math"})
       zero == CssNumberOf(PosZero, N("px"))
-  IN (IF color = <<>> THEN <<CssWord(N("currentcolor"))>> ELSE color) \o SubSeq(sizes \o <<zero, zero>>, 1, 4) \o inset
+  IN (IF color = <<>> THEN <<CssWord(N("currentcolor"))>> ELSE color) \o sizes \o [i \in 1..(count - Len(sizes)) |-> zero] \o inset
 CssPlaceWords == (N("left") :> 0) @@ (N("x-start") :> 0) @@ (N("y-start") :> 0) @@ (N("x-end") :> 100) @@ (N("y-end") :> 100) @@ (N("top") :> 0) @@ (N("center") :> 50) @@ (N("right") :> 100) @@ (N("bottom") :> 100)
 \* Positions with their sides as percentages of the box.
 CssPlaced(parts) ==
@@ -820,7 +822,7 @@ CssAdjusted(s, cx, target, name, parts) ==
             <<CssWord(N("auto")), CssNumberOf(IF Len(parts) = 1 THEN NumFromInt(180) ELSE NumAdd(parts[2].n, NumFromInt(180)), N("deg"))>>
        [] name = N("caret-color") /\ Len(parts) = 2 /\ parts[2] = CssWord(N("auto")) -> <<first>>
        [] name = N("outline-color") /\ first = CssWord(N("auto")) -> IF Specified(N("outline-style")) = N("auto") THEN parts ELSE Word(N("currentcolor"))
-       [] name = N("box-shadow") /\ ~isWord -> CssEachLayer(parts, CssShadowOf)
+       [] name \in {N("box-shadow"), N("text-shadow")} /\ ~isWord -> CssEachLayer(parts, LAMBDA layer : CssShadowOf(layer, IF name = N("box-shadow") THEN 4 ELSE 3))
        [] name \in {N("line-height"), N("tab-size")} -> Percented(CssFontSize(s, cx, target))
        [] name = N("font-width") \/ name = N("font-stretch") -> IF isWord THEN <<CssNumberOf(StrToNum(CssWidths[first.v]), <<37>>)>> ELSE parts
        [] name \in CssOpacities /\ first.t = "number" ->
@@ -831,7 +833,8 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
        [] isWidth /\ first.t = "number" -> CssThickParts(parts)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
-       [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ CssIsTop(s, target) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF isWord /\ CssLineOf(first.v) # first.v THEN IF CssIsInlinified(s, cx, target) THEN Word(CssLineOf(first.v)) ELSE parts ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
+       [] name = N("display") /\ target.pseudo # <<>> /\ PseudoDisplay(s, cx, target) # Absent -> Word(PseudoDisplay(s, cx, target))
+       [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ (parent = Absent \/ CssIsTop(s, target)) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF isWord /\ CssLineOf(first.v) # first.v THEN IF CssIsInlinified(s, cx, target) THEN Word(CssLineOf(first.v)) ELSE parts ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
        [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts
        [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
        [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} \/ CssIsTop(s, target) THEN Word(N("none")) ELSE parts
@@ -906,7 +909,7 @@ CssResolved(s, cx, target, given, got) ==
   IN CASE name = N("transform") /\ text # N("none") -> IF box = <<>> THEN MatrixText(MatrixFlattened(LayoutMatrix(text, 0, 0))) ELSE MatrixText(MatrixFlattened(LayoutMatrix(text, box[1].w, box[1].h)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
        [] name \in CssColorProperties \cup CssInked /\ FetchFind(text, N("currentcolor"), 1) # 0 ->
-            LET color == CssColorOfText(CssComputed(s, cx, target, N("color")), CssAbsolute) IN
+            LET color == PseudoInk(s, cx, IF name = N("color") THEN CssParentOf(s, target) ELSE target) IN
             CssText(CssEachComputed(CssGivenParts(name, CssNoSpace(CssTokensOf(text))), (CssChannelKey(N("currentcolor")) :> color) @@ CssAbsolute, Empty, FALSE))
        [] name = N("animation-duration") /\ CssComputed(s, cx, target, N("animation-timeline")) = N("auto") -> LET list == CssListItems(text) IN SvgJoin([i \in DOMAIN list |-> IF list[i] = N("auto") THEN N("0s") ELSE list[i]], N(", "))
        [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))

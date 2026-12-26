@@ -408,13 +408,13 @@ TweenInset(name, parts, other) ==
 TweenRead(s, cx, target, name, text) ==
   LET parts == CssPartsOfText(name, text)
       computed == CssAdjusted(s, cx, target, name, CssPartsComputed(s, cx, target, name, parts, WebBaseUrl(s, cx.doc)))
-      ink == CssColorOfText(CssComputed(s, cx, target, N("color")), CssAbsolute)
+      ink == PseudoInk(s, cx, target)
   IN IF parts = Absent THEN Absent ELSE IF name = N("color") THEN computed ELSE IF name = N("text-decoration-inset") /\ TweenIsAuto(computed) THEN <<computed[1] @@ [size |-> MathMax2(MathFloor(NumDiv(CssFontSize(s, cx, target), NumFromInt(16))), OneNum)]>> ELSE TweenInked(computed, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute)
 \* A value is a text and its parts, either of which may be Absent. The node of a custom property is its syntax, or
 \* Empty where it has none, and that of any other property Absent.
 TweenOf(s, cx, target, name, node, text) ==
   LET parts == CssAll(node, CssNoSpace(CssTokensOf(text)))
-      ink == CssColorOfText(CssComputed(s, cx, target, N("color")), CssAbsolute)
+      ink == PseudoInk(s, cx, target)
   IN
   [text |-> text, parts |-> IF node = Absent THEN LET read == TweenRead(s, cx, target, name, text) IN IF read = Absent THEN read ELSE TweenFreed(s, cx, target, name, read) ELSE IF node = Empty \/ text = Empty THEN Absent ELSE IF parts = Absent THEN Absent ELSE TweenInked(parts, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute)]
 \* The part of a syntax that a value has, by its place among the alternatives.

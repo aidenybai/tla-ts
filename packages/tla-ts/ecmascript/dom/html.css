@@ -409,6 +409,21 @@ li {
   display: list-item;
   text-align: match-parent;
 }
+::marker,
+::before::marker,
+::after::marker {
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  text-transform: none;
+  text-indent: 0;
+}
+:root::spelling-error {
+  text-decoration: spelling-error;
+}
+:root::grammar-error {
+  text-decoration: grammar-error;
+}
 dir,
 dl,
 menu,
