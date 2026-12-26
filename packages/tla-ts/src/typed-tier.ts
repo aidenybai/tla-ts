@@ -61,28 +61,22 @@ import {
 } from "./typed-tier-runtime";
 import { withRule } from "./rule-markers";
 import { MIXED, type RuleShape } from "./rule-program";
-import {
-  createSetFunctions,
-  type PlainFunction,
-  type PlainOrder,
-  type PlainOrderLink,
-  SAME,
-} from "./plain-order";
+import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
 import {
   ATOM_ESCAPE,
-  createStateCodec,
-  createWordCodec,
   HashKind,
   INTEGER_ESCAPE,
   PlanKind,
+  type CodecPlan,
   type StatePlan,
 } from "./state-codec";
 import {
   areRulesUsed,
   createRuleFingerprinter,
+  createRuledSpec,
   createRuleNext,
-  createRuleSteps,
   FINGERPRINT_BODY,
+  type SpecRules,
 } from "./rule-search";
 import {
   getDefinitionLevel,
@@ -1781,19 +1775,15 @@ const getPlainOrder = (type: Type, plains: Plains, orders: Map<Type, PlainOrder>
   return link.order;
 };
 
-const getPlainFunctions = (program: Program, ranks: Int32Array) => {
-  const functions: Record<string, PlainFunction> = {};
+const getPlainFunctions = (program: Program): PlainFunctionPlan[] => {
+  const functions: PlainFunctionPlan[] = [];
   const orders = new Map<Type, PlainOrder>();
-  const created = new Map<Type, ReturnType<typeof createSetFunctions>>();
-  const add = (type: Type, name: string, helper: string) => {
-    const known =
-      created.get(type) ?? createSetFunctions(ranks, getPlainOrder(type, program.plains, orders));
-    created.set(type, known);
-    const compiled = known.get(helper);
-    if (compiled !== undefined) functions[name] = compiled;
-  };
+  const add = (type: Type, name: string, helper: string) =>
+    functions.push({ name, helper, order: getPlainOrder(type, program.plains, orders) });
   for (const [type, name] of program.comparers.names) add(type, name, "compare");
-  for (const name of program.comparers.equalities.values()) functions[name] = SAME;
+  for (const name of program.comparers.equalities.values()) {
+    functions.push({ name, helper: "same", order: undefined });
+  }
   for (const [helper, names] of program.comparers.helpers) {
     for (const [type, name] of names) {
       add(type, name, helper);
@@ -2776,16 +2766,12 @@ ${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "le
     ...getZeroRunTables(runs, longest),
     ranks,
     rankOrder,
+    shapes: getRuleShapes(types, plains),
   };
   return {
     fingerprint:
       (areRulesUsed(getFingerprinterUnit(fingerprinterCode))
-        ? createRuleFingerprinter(
-            fingerprinterCode,
-            words,
-            plains.recPoolList,
-            getRuleShapes(types, plains),
-          )
+        ? createRuleFingerprinter(fingerprinterCode, words, plains.recPoolList)
         : undefined) ?? runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
     words,
     code: fallbacks.length === 0 ? fingerprinterCode : undefined,
@@ -11541,18 +11527,20 @@ const compileSpec = (
   const isRuled = createFastNext !== undefined && isScalarEmit && isAllScalarHash && isInterpreted;
   const plans = new Map<Type, StatePlan>();
   const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
-  const getStateCodec = () => {
-    if (isAllScalarWords) return createWordCodec(areWordsBooleans, isDecodeInPlace);
-    if (isAllScalarHash) return undefined;
-    return createStateCodec(
-      program.variableTypes.map((type) => ({
-        plan: getStatePlan(codec, type, plans),
-        hashKind: getHashKind(type),
-      })),
-      isDecodeInPlace,
-    );
-  };
-  const rules = {
+  const isCodecGenerated = isAllScalarHash && !isAllScalarWords;
+  const codecPlan: CodecPlan | undefined = isCodecGenerated
+    ? undefined
+    : {
+        areWordsBooleans: isAllScalarWords ? areWordsBooleans : undefined,
+        variables: isAllScalarWords
+          ? []
+          : program.variableTypes.map((type) => ({
+              plan: getStatePlan(codec, type, plans),
+              hashKind: getHashKind(type),
+            })),
+        isInPlace: isDecodeInPlace,
+      };
+  const rules: SpecRules = {
     init: initCode,
     next: `${unpack(nextCode)} ${nextCode}`,
     invariants: invariantCodes,
@@ -11565,16 +11553,13 @@ const compileSpec = (
     liveChanges: liveChangeCodes,
     areWordsBooleans,
     shapes: getRuleShapes(program.variableTypes, program.plains),
-    functions: isInterpreted ? getPlainFunctions(program, code.inputs.ranks) : {},
+    functions: isInterpreted ? getPlainFunctions(program) : [],
+    codec: codecPlan,
   };
   return {
-    ...unit,
-    ...(isInterpreted && {
-      ...getStateCodec(),
-      ...createRuleSteps(rules, code.inputs, program.plains.recPoolList, unit),
-      createFastEmit: undefined,
-      createFastNext: undefined,
-    }),
+    ...(isInterpreted
+      ? createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit)
+      : unit),
     ...(isRuled && {
       createFastNext: (context: FastEmitContext) =>
         createRuleNext(rules, code.inputs, program.plains.recPoolList, unit, context) ??
@@ -11583,6 +11568,7 @@ const compileSpec = (
     liveBindings,
     code,
     workerSource,
+    rules: isInterpreted ? rules : undefined,
   };
 };
 
@@ -12611,9 +12597,14 @@ const search = (
     if (!isPoolLoaded) {
       active.load({
         code: {
-          source: compiled.workerSource ?? compiled.code.source,
+          source:
+            compiled.rules === undefined
+              ? (compiled.workerSource ?? compiled.code.source)
+              : compiled.code.source,
           inputs: compiled.code.inputs,
         },
+        rules: compiled.rules,
+        hasRecords: program.plains.recPoolList.length > 0,
         fingerprinter: workerFingerprinter,
         isEncoded,
         isImaged,

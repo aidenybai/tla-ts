@@ -324,6 +324,13 @@ export const createComparison = (ranks: Int32Array, order: PlainOrder) => {
 };
 
 /** The functions that the generator writes for the sets and keys of a type. */
+/** A function that the generator writes for a type, as data that a worker can receive. */
+export interface PlainFunctionPlan {
+  name: string;
+  helper: string;
+  order: PlainOrder | undefined;
+}
+
 export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
   const compare = createComparison(ranks, order);
   const search = (items: Plain[], item: Plain) => {
@@ -501,6 +508,22 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
 export const MISSING: Plain[] = [];
 
 export const SAME = new PlainFunction("boolean", (left, right) => isSame(left, right));
+
+export const createPlainFunctions = (ranks: Int32Array, plans: PlainFunctionPlan[]) => {
+  const functions: Record<string, PlainFunction> = {};
+  const created = new Map<PlainOrder, ReturnType<typeof createSetFunctions>>();
+  for (const plan of plans) {
+    if (plan.order === undefined) {
+      functions[plan.name] = SAME;
+      continue;
+    }
+    const known = created.get(plan.order) ?? createSetFunctions(ranks, plan.order);
+    created.set(plan.order, known);
+    const compiled = known.get(plan.helper);
+    if (compiled !== undefined) functions[plan.name] = compiled;
+  }
+  return functions;
+};
 
 export const NEW_ARRAY = new PlainFunction(
   "unknown",

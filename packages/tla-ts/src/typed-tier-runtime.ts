@@ -1,4 +1,6 @@
 import { createGenerated, type GeneratedUnit } from "./generated-code";
+import type { RuleShape } from "./rule-program";
+import type { SpecRules } from "./rule-search";
 import { advancePermutation, countOrbitPermutations, getOrbits } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
@@ -78,6 +80,7 @@ export interface FingerprinterCode {
   zeroRunStarts: Int32Array;
   ranks: Int32Array;
   rankOrder: Int32Array;
+  shapes: RuleShape[];
 }
 
 export interface StateTable {
@@ -142,10 +145,15 @@ export interface CompiledSpec {
   represent: (state: Plain[]) => Plain[];
   code: SpecCode;
   workerSource?: string;
+  /** What the rule engine runs in place of the generated code. */
+  rules?: SpecRules;
 }
 
 export interface TypedWorkerProgram {
   code: SpecCode;
+  rules: SpecRules | undefined;
+  /** Whether the pools of records follow in a message of their own. */
+  hasRecords: boolean;
   fingerprinter: FingerprinterCode | undefined;
   isEncoded: boolean;
   isImaged: boolean;
@@ -1795,14 +1803,50 @@ const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: num
   bytes.data = grown;
 };
 
-export const createChunkExpander = (worker: TypedWorkerProgram) => {
+/** What a worker runs in place of the generated code. */
+export interface WorkerSearch {
+  compiled: CompiledSpec;
+  fingerprint: ((state: Plain[]) => void) | undefined;
+}
+
+export type ReplaceSearch = (
+  worker: TypedWorkerProgram,
+  search: WorkerSearch,
+  words: Int32Array,
+  recPools: RecPool[],
+) => WorkerSearch;
+
+export const createChunkExpander = (worker: TypedWorkerProgram, replace: ReplaceSearch) => {
+  const recPools: RecPool[] = [];
+  const create = () => createExpand(worker, recPools, replace);
+  let expand = worker.hasRecords && worker.rules !== undefined ? undefined : create();
+  return {
+    expand: (chunk: TypedChunk) => {
+      expand ??= create();
+      return expand(chunk);
+    },
+    loadRecords: (pools: RecPoolData[]) => {
+      for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
+    },
+  };
+};
+
+const createExpand = (
+  worker: TypedWorkerProgram,
+  recPools: RecPool[],
+  replace: ReplaceSearch,
+): ((chunk: TypedChunk) => TypedChunkResult) => {
   if (worker.maximumSetSize !== undefined) activeMaximumSetSize = worker.maximumSetSize;
   const level = { value: 1 };
-  const recPools: RecPool[] = [];
-  const compiled: CompiledSpec = runSource(worker.code, level, recPools);
   const words = new Int32Array(2);
-  const fingerprint =
-    worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words, recPools);
+  const generated: WorkerSearch = {
+    compiled: runSource(worker.code, level, recPools),
+    fingerprint:
+      worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words, recPools),
+  };
+  const search = replace(worker, generated, words, recPools);
+  const compiled = search.compiled;
+  const fingerprint = search.fingerprint;
   const scratch = createArena();
   const hash = new Int32Array(2);
   const records = { data: new Int32Array(new SharedArrayBuffer(0)), size: 0 };
@@ -1968,10 +2012,5 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
       inputBytes: chunk.bytes,
     };
   };
-  return {
-    expand,
-    loadRecords: (pools: RecPoolData[]) => {
-      for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
-    },
-  };
+  return expand;
 };

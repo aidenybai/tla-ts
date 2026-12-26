@@ -58,6 +58,13 @@ export interface StateCodec {
   decode: (cursor: Cursor) => Plain[];
 }
 
+export interface CodecPlan {
+  /** For states whose variables are all 32-bit words. */
+  areWordsBooleans: boolean[] | undefined;
+  variables: VariablePlan[];
+  isInPlace: boolean;
+}
+
 const getItems = (value: Plain): Plain[] => {
   if (typeof value !== "object") throw DEOPT;
   return value;
@@ -521,3 +528,8 @@ export const createWordCodec = (areWordsBooleans: boolean[], isInPlace: boolean)
     },
   };
 };
+
+export const createCodec = (plan: CodecPlan): StateCodec =>
+  plan.areWordsBooleans === undefined
+    ? createStateCodec(plan.variables, plan.isInPlace)
+    : createWordCodec(plan.areWordsBooleans, plan.isInPlace);

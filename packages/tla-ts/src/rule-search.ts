@@ -1,7 +1,7 @@
 import { isCompiledBinary } from "./compiled-binary";
 import { isUnitCompiled, type GeneratedUnit } from "./generated-code";
-import type { PlainFunction } from "./plain-order";
-import { hashStateWords } from "./state-codec";
+import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
+import { createCodec, hashStateWords, type CodecPlan } from "./state-codec";
 import {
   addPage,
   HELPERS,
@@ -11,13 +11,15 @@ import {
   type FingerprinterCode,
   type Plain,
   type RecPool,
+  type ReplaceSearch,
 } from "./typed-tier-runtime";
 import { compileRule, type RuleScope, type RuleShape } from "./rule-program";
 import { createRuleRunner, type RuleRunner } from "./rule-engine";
 import { UnsupportedRule } from "./rule-syntax";
 import { toRule } from "./rule-markers";
 
-interface StepRules {
+/** The rules of a specification, as data that a worker can receive. */
+export interface SpecRules {
   init: string | undefined;
   next: string;
   invariants: string[];
@@ -31,14 +33,10 @@ interface StepRules {
   liveChanges: string[];
   shapes: RuleShape[];
   /** The functions that the generator writes for the types of a specification. */
-  functions: Record<string, PlainFunction>;
-}
-
-interface SpecRules {
-  next: string;
-  functions: Record<string, PlainFunction>;
-  invariants: string[];
+  functions: PlainFunctionPlan[];
   areWordsBooleans: boolean[];
+  /** Absent when the generated code reads and writes the states. */
+  codec: CodecPlan | undefined;
 }
 
 const OVERRIDE = globalThis.process?.env?.TLA_TS_RULES;
@@ -69,9 +67,9 @@ export const createRuleFingerprinter = (
   code: FingerprinterCode,
   words: Int32Array,
   recPools: RecPool[],
-  shapes: RuleShape[],
 ): ((state: Plain[]) => void) | undefined =>
   attempt(() => {
+    const shapes = code.shapes;
     const source = toRule(code.source.slice(code.source.indexOf("\n")));
     const start = source.lastIndexOf(RULE_BODY);
     const body = source.slice(start + RULE_BODY.length, source.lastIndexOf("}"));
@@ -104,9 +102,9 @@ const getConstants = (
   inputs: CodeInputs,
   recPools: RecPool[],
   compiled: CompiledSpec,
-  functions: Record<string, PlainFunction>,
+  functions: PlainFunctionPlan[],
 ): Record<string, unknown> => ({
-  ...functions,
+  ...createPlainFunctions(inputs.ranks, functions),
   H: HELPERS,
   C: compiled.taken,
   G: compiled.composed,
@@ -135,9 +133,8 @@ const loadState = (runner: RuleRunner, start: number, state: Plain[], shapes: Ru
   }
 };
 
-/** The parts of a specification that the rule engine can run on their own. */
-export const createRuleSteps = (
-  rules: StepRules,
+const createRuleSteps = (
+  rules: SpecRules,
   inputs: CodeInputs,
   recPools: RecPool[],
   compiled: CompiledSpec,
@@ -272,6 +269,21 @@ export const createRuleSteps = (
   };
 };
 
+export const createRuledSpec = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+): CompiledSpec => ({
+  ...compiled,
+  ...(rules.codec && createCodec(rules.codec)),
+  ...createRuleSteps(rules, inputs, recPools, compiled),
+  createFastEmit: undefined,
+  createFastNext: undefined,
+  createWorkerEmit: undefined,
+  createWorkerNext: undefined,
+});
+
 export const createRuleNext = (
   rules: SpecRules,
   inputs: CodeInputs,
@@ -385,5 +397,16 @@ export const createRuleNext = (
       current[word] = value;
     }
     runner.run();
+  };
+};
+
+/** Gives a worker the rule engine when the main thread uses it. */
+export const replaceSearch: ReplaceSearch = (worker, search, words, recPools) => {
+  const rules = worker.rules;
+  if (rules === undefined) return search;
+  const code = worker.fingerprinter;
+  return {
+    compiled: createRuledSpec(rules, worker.code.inputs, recPools, search.compiled),
+    fingerprint: code && (createRuleFingerprinter(code, words, recPools) ?? search.fingerprint),
   };
 };
