@@ -4,11 +4,11 @@ import { checkDepthFirst, type DepthFirstOutput } from "../../src/dfid";
 import { TlaOutOfMemoryError } from "../../src/errors";
 import { formatProbability } from "../../src/tlc/summary";
 
-const searchDepthFirst = (body: string, coverage?: number) => {
+const searchDepthFirst = (body: string, coverage?: number, checks = "") => {
   const outputs: DepthFirstOutput[] = [];
   checkDepthFirst({
     source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n${body}\n====`,
-    config: "INIT Init\nNEXT Next",
+    config: `INIT Init\nNEXT Next\n${checks}`,
     maxDepth: 3,
     coverage,
     onOutput: (output) => outputs.push(output),
@@ -62,6 +62,93 @@ it.each([undefined, 1])(
     ]);
   },
 );
+
+it.each<[string, string, string[]]>([
+  [
+    "Init == x = 1 /\\ y = [i \\in {1, 2} |-> i][0]\nNext == UNCHANGED <<x, y>>",
+    "",
+    [
+      "Init",
+      "line 4, col 22 to line 4, col 44 of module M: 2",
+      "|line 4, col 22 to line 4, col 41 of module M: 2:2",
+      "||line 4, col 40 to line 4, col 40 of module M: 2",
+      "||line 4, col 29 to line 4, col 34 of module M: 2:6",
+    ],
+  ],
+  [
+    "Init == x = 1 /\\ y = [i \\in {1, 2} |-> i[1]][1]\nNext == UNCHANGED <<x, y>>",
+    "",
+    [
+      "Init",
+      "line 4, col 22 to line 4, col 47 of module M: 2",
+      "|line 4, col 22 to line 4, col 44 of module M: 2",
+      "||line 4, col 40 to line 4, col 43 of module M: 1",
+      "||line 4, col 29 to line 4, col 34 of module M: 2",
+    ],
+  ],
+  [
+    "Init == x = 1 /\\ y = 0\nNext == UNCHANGED <<x, y>>\nCon == [i \\in {1, 2} |-> i][y] = 1",
+    "CONSTRAINT Con",
+    [
+      "Init",
+      "line 4, col 9 to line 4, col 22 of module M: 2",
+      "Con",
+      "line 6, col 8 to line 6, col 34 of module M: 2",
+      "|line 6, col 8 to line 6, col 30 of module M: 2",
+      "||line 6, col 8 to line 6, col 27 of module M: 2:2",
+      "|||line 6, col 26 to line 6, col 26 of module M: 2",
+      "|||line 6, col 15 to line 6, col 20 of module M: 2:6",
+      "||line 6, col 29 to line 6, col 29 of module M: 2",
+    ],
+  ],
+  [
+    "Init == x \\in {1, 2} /\\ y = 0\nNext == UNCHANGED <<x, y>>\nCon == x < 2\nInv == [i \\in {1, 2} |-> i][y] = 1",
+    "INVARIANT Inv\nCONSTRAINT Con",
+    [
+      "Init",
+      "line 4, col 9 to line 4, col 20 of module M: 2:6",
+      "line 4, col 25 to line 4, col 29 of module M: 4",
+      "Inv",
+      "line 7, col 8 to line 7, col 34 of module M: 2",
+      "|line 7, col 8 to line 7, col 30 of module M: 2",
+      "||line 7, col 8 to line 7, col 27 of module M: 2:2",
+      "|||line 7, col 26 to line 7, col 26 of module M: 2",
+      "|||line 7, col 15 to line 7, col 20 of module M: 2:6",
+      "||line 7, col 29 to line 7, col 29 of module M: 2",
+      "Con",
+      "line 6, col 8 to line 6, col 12 of module M: 3",
+    ],
+  ],
+])(
+  "leaves the body of a lazy function uncounted as it replays the initial states, as TLC's CallStackTool does: %s %s",
+  (body, checks, lines) => {
+    const relations = searchDepthFirst(body, 1, checks).flatMap((output) =>
+      output.kind === "coverage" ? output.coverage.relations : [],
+    );
+    expect(
+      relations
+        .filter((relation) => relation.kind !== "next")
+        .flatMap((relation) => [
+          relation.label.split(" ")[0],
+          ...relation.expressions.map(
+            (expression) =>
+              `${"|".repeat(expression.depth)}${expression.location}: ${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
+          ),
+        ]),
+    ).toEqual(lines);
+  },
+);
+
+it("reports an incomplete initial state that it finds as it replays the initial states, as TLC's DFIDModelChecker does", () => {
+  const messages = searchDepthFirst(
+    "Init == (x = 1 /\\ y = 0) \\/ x = 2\nNext == UNCHANGED <<x, y>>\nInv == [i \\in {1, 2} |-> i][y] = 1",
+    undefined,
+    "INVARIANT Inv",
+  ).flatMap((output) => (output.kind === "message" ? [output.message] : []));
+  expect(messages).toContain(
+    "State is not completely specified by the initial predicate:\n/\\ x = 2\n/\\ y = null\n",
+  );
+});
 
 it("counts an incomplete initial state in the coverage of Init, as TLC's Tool does", () => {
   const relations = searchDepthFirst(
