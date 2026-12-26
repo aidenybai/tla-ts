@@ -214,7 +214,8 @@ export const createRuleSteps = (
       }
     };
   };
-  const taken = new Int32Array(rules.liveAtoms.length);
+  const resultCount = Math.max(-1, ...rules.stepPositions) + 1;
+  const taken = new Int32Array(resultCount);
   const step = createRunner(getBody(rules.liveStep), {
     states: ["state", "next"],
     constants: { ...constants, results: taken },
@@ -232,7 +233,7 @@ export const createRuleSteps = (
           }
         };
   const firstStep = rules.liveAtoms.length - rules.stepPositions.length;
-  const stepResults = new Int8Array(rules.liveAtoms.length);
+  const stepResults = new Int8Array(resultCount);
   const init = compiled.init;
   const emitInitial =
     init === undefined || rules.init === undefined
