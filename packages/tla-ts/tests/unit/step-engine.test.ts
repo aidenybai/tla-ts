@@ -537,6 +537,51 @@ export const count = (size: 1 | 2): number => {
     expect(native).toMatchObject({ status: "success", distinct });
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
+
+  describe.each(["on", "differential"] as const)(
+    "in a model with state, as a check that must change nothing, in the %s mode",
+    (mode) => {
+      const getSource = (declared: string, body: string) =>
+        `${declared}
+let count = 0;
+export const add = () => {
+  count = (count + 1) % 3;
+};
+export const measure = (text: "a" | "b"): number => {
+  ${body}
+};
+`;
+
+      it("stops where the call changes an older object", async () => {
+        const source = getSource("const words = /a/g;", "words.test(text);\n  return text.length;");
+        const native = await checkModel(source, mode);
+        expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+        expect(native.message).toContain(
+          "tla-ts can't check measure as a function that changes nothing: its call changes the program's state",
+        );
+        expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+      });
+
+      it.each([
+        [
+          "gives a WeakMap an entry for a key that it made",
+          "const cache = new WeakMap<object, number>();",
+          "const key = { text };\n  cache.set(key, text.length);\n  return cache.get(key) ?? 0;",
+        ],
+        [
+          "only makes objects",
+          "",
+          "const parts = [{ text }, { text }];\n  parts.push({ text });\n  return parts.length;",
+        ],
+      ])("passes where the call %s", async (_title, declared, body) => {
+        const source = getSource(declared, body);
+        const native = await checkModel(source, mode);
+        expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+        expect(native).toMatchObject({ status: "success", distinct: 3 });
+        expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+      });
+    },
+  );
 });
 
 describe("shares property buckets across steps", () => {
@@ -4012,6 +4057,59 @@ export const click = (n: 0 | 1) => {
       expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(body), "off")));
     },
   );
+});
+
+describe("runs eval code natively, as JS.tla runs it", () => {
+  const getSource = (last: string, extra: number) => `let kept: number[] = [];
+const run = (n: number): string =>
+  eval("for (let turn = 0; turn < 4; turn++) { kept.push(turn); if (turn === n) ${last}; } 'done';");
+export const step = (n: 0 | 1 | 2) => {
+  kept = [];
+  let outcome = "";
+  try {
+    outcome = run(n);
+  } catch (error) {
+    outcome = (error as Error).message;
+  }
+  const seen = outcome + " " + kept.length;
+  if (seen !== "at " + n + " " + (n + ${extra})) throw new Error("wrong: " + seen);
+};
+`;
+  const THROW = "throw new RangeError('at ' + turn)";
+  const runNode = (source: string) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${source}for (const n of [0, 1, 2] as const) step(n);`,
+      ],
+      { encoding: "utf8" },
+    );
+  const checkBoth = async (source: string) => {
+    const native = await checkModel(source, "differential");
+    const counts = getCounts(await checkModel(source, "off"));
+    expect(getCounts(native)).toEqual(counts);
+    const alone = await checkModel(source, "on");
+    expect(getCounts(alone)).toEqual(counts);
+    expect(new Map(alone.entries).get("EvalRun")).toBeGreaterThan(0);
+    return native;
+  };
+
+  it("keeps what the code wrote before it threw", async () => {
+    expect(runNode(getSource(THROW, 1)).status).toBe(0);
+    expect(await checkBoth(getSource(THROW, 1))).toMatchObject({ status: "success" });
+  });
+
+  it("rejects another count of writes before the throw", async () => {
+    expect(runNode(getSource(THROW, 2)).stderr).toContain("Error: wrong: at 0 1");
+    expect((await checkBoth(getSource(THROW, 2))).message).toContain("wrong: at 0 1");
+  });
+
+  it("stops partway at code that tla-ts can't run", async () => {
+    const source = getSource("setTimeout(function () {}, 2147483648)", 1);
+    expect((await checkBoth(source)).message).toContain("tla-ts can't run a timer of a delay");
+  });
 });
 
 describe("replays a failure in JS.tla", () => {

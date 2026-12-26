@@ -74,7 +74,12 @@ import {
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
-import { getTypeCheckSteps, moveTypeChecks, type ProgramTypeChecks } from "./type-checks";
+import {
+  getTypeCheckSteps,
+  moveTypeChecks,
+  type ProgramTypeChecks,
+  TYPE_CHECK_STEPS,
+} from "./type-checks";
 import {
   type LimitedInstance,
   getClassInstances,
@@ -3965,6 +3970,7 @@ const planModel = (
           ]
         : []),
       ...(stops.length === 0 ? [] : [UNSETTLED_CHECKS]),
+      ...(typeChecks === undefined ? [] : [TYPE_CHECK_STEPS]),
       ...steps,
       `ModelAlias == ApplyTo(${alias}, ${variable})`,
     ];
@@ -3988,6 +3994,7 @@ const planModel = (
       "ModelCallBuiltin",
       "ModelIsCalledByCheck",
       "SetToSeq",
+      ...(typeChecks === undefined ? [] : ["ChangedOf"]),
       ...modelHeader,
       ...modelLoad,
       ...loweredTail,
@@ -4100,6 +4107,9 @@ const planModel = (
       ...(config.checkDeadlock && actions.length > 0 && !isMounting
         ? []
         : ["CHECK_DEADLOCK FALSE"]),
+      ...(typeChecks === undefined
+        ? []
+        : ["CONSTANT IsChanged <- CheckedIsChanged", "CONSTANT ChangedOf <- CheckedChangedOf"]),
       "ALIAS ModelAlias",
       "",
     ];

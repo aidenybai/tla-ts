@@ -301,7 +301,8 @@ export const checkWithClock = async (
       if (hostKeys.length === 0) {
         const stopMessage = result.failure?.message ?? result.violation?.message;
         if (natives !== undefined && stopMessage !== undefined) {
-          const { getStoppedLibrary, isUnnamedStop } = await import("./typescript/spec/stop");
+          const { getLibraryKey, getStoppedLibrary, isUnnamedStop, nameNeededRelease } =
+            await import("./typescript/spec/stop");
           if (isUnnamedStop(stopMessage)) {
             return checkLearning({
               ...attemptOptions,
@@ -311,8 +312,10 @@ export const checkWithClock = async (
           const library = isSourceEdited ? undefined : getStoppedLibrary(stopMessage);
           if (library !== undefined && !learnedLibraries.has(library)) {
             learnedLibraries.add(library);
-            return checkRecompiled([createRecord([["goal", library]])]);
+            return checkRecompiled([await getLibraryKey(library)]);
           }
+          const named = nameNeededRelease(result, stopMessage);
+          if (named !== undefined) return named;
         }
         const recompiled =
           stopMessage === undefined || isSourceEdited || isReplaced
