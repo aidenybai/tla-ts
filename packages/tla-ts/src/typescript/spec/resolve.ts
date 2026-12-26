@@ -865,6 +865,7 @@ export const resolveTypedModule = (
 
 const getPackageManifest = (path: string, system: ProgramSystem): string | undefined => {
   const directory = getParentDirectory(path);
+  if (directory.endsWith("/node_modules")) return undefined;
   const isRoot = isRootDirectory(directory);
   const manifest = `${directory}${isRoot ? "" : "/"}package.json`;
   if (system.fileExists(manifest)) return manifest;
@@ -940,12 +941,11 @@ export const getStaticModuleFormat = (
   system = getHostSystem(),
 ): "module" | "commonjs" | undefined => {
   const absolute = system.resolvePath(path);
-  return ts.getImpliedNodeFormatForFile(absolute, undefined, system, NODE_OPTIONS) ===
-    ts.ModuleKind.ESNext
-    ? "module"
-    : /\.c[jt]s$/.test(absolute) || getPackageType(absolute, system) !== undefined
-      ? "commonjs"
-      : undefined;
+  if (/\.m[jt]s$/.test(absolute)) return "module";
+  if (/\.c[jt]s$/.test(absolute)) return "commonjs";
+  const type = getPackageType(absolute, system);
+  if (type === undefined) return undefined;
+  return type === "module" && /\.[jt]sx?$/.test(absolute) ? "module" : "commonjs";
 };
 
 export const getModuleFormat = (

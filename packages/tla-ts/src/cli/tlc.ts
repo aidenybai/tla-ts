@@ -2,7 +2,14 @@ import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
-import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus, Violation } from "../check";
+import type {
+  CheckOptions,
+  CheckStatus,
+  EndlessCounter,
+  LearnedSpec,
+  ModuleOperator,
+  Violation,
+} from "../check";
 import { parseConfig } from "../config";
 import {
   TlaConfigError,
@@ -572,6 +579,7 @@ const checkSpec = async (
       return EXIT_STATUS.specParseError;
     }
     let isSanyPrinted = deferredSany === undefined;
+    let endlessCounter: EndlessCounter | undefined;
     try {
       const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
       const compiledHeader =
@@ -588,16 +596,12 @@ const checkSpec = async (
         );
       }
       const runtimeInvariants =
-        specification === undefined
-          ? args.invariants.map((invariant) => ({
-              name: invariant.expression,
-              module: undefined,
-              source: undefined,
-              failure: undefined,
-            }))
+        args.invariants.length === 0
+          ? []
           : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
-              specification.root,
+              moduleName ?? fileName,
+              specification?.root,
               args.invariants,
               (name) =>
                 loadModule(name) ??
@@ -674,6 +678,10 @@ const checkSpec = async (
         version,
         onProgress: (progress) => {
           if (progress.kind === "one-worker" && !args.hasWorkersOption) return;
+          if (progress.kind === "endless-counter") {
+            endlessCounter = progress;
+            return;
+          }
           if (
             held !== undefined &&
             progress.kind ===
@@ -858,6 +866,7 @@ const checkSpec = async (
         },
         printer,
         timing,
+        endlessCounter,
       );
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
@@ -1107,6 +1116,7 @@ export const checkSpecs = async (
                 )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
+                  isTypeChecked: parsed.isTypeChecked,
                   calls: parsed.calls,
                   heldExports: new Map([...getHeldExports(), ...endlessExports]),
                   isLowerable,
