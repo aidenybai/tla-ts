@@ -38,7 +38,6 @@ const ORDERS = [
   },
 ];
 
-// Each model has the states of the model that queues its callbacks with queueMicrotask instead.
 const MODELS = [
   {
     name: "a model whose only job is a tick",

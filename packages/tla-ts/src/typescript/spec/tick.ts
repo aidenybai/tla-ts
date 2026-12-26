@@ -24,11 +24,17 @@ export const TICK_DEFINITIONS = [
   ELSE Ok(EnqueueJob(list.s, [kind |-> "tick", callback |-> Arg(Val(list), 1), args |-> Rest(Val(list), 2), contextFrame |-> list.s.contextFrame]), Undefined)`,
   },
   {
+    name: "TickFind",
+    arity: 3,
+    text: String.raw`TickFind(jobs, isTick, i) ==
+  IF i > Len(jobs) \/ (jobs[i].kind = "tick") = isTick THEN i ELSE TickFind(jobs, isTick, i + 1)`,
+  },
+  {
     name: "TickRunJob",
     arity: 2,
     text: String.raw`TickRunJob(s, i) ==
   LET job == s.jobs[i]
-      start == [s EXCEPT !.jobs = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@)),
+      start == [s EXCEPT !.jobs = IF i = 1 THEN Tail(@) ELSE SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@)),
                          !.contextFrame = IF job.kind = "reaction" THEN job.reaction.contextFrame ELSE job.contextFrame]
       r == IF job.kind = "tick" THEN Call([start EXCEPT !.task = [kind |-> "tick"]], job.callback, Undefined, job.args) ELSE RunJob(start, job)
   IN IF IsAbrupt(r) THEN r ELSE Ok([r.s EXCEPT !.task = s.task, !.contextFrame = s.contextFrame], Undefined)`,
@@ -37,19 +43,19 @@ export const TICK_DEFINITIONS = [
     name: "TickRunPromiseJobs",
     arity: 1,
     text: String.raw`TickRunPromiseJobs(s) ==
-  LET rest == {i \in DOMAIN s.jobs : s.jobs[i].kind # "tick"} IN
-  IF rest = {} \/ IsExiting(s) THEN Ok(s, Undefined)
-  ELSE LET r == TickRunJob(s, CHOOSE i \in rest : \A j \in rest : i <= j) IN IF IsAbrupt(r) THEN r ELSE TickRunPromiseJobs(r.s)`,
+  LET next == TickFind(s.jobs, FALSE, 1) IN
+  IF next > Len(s.jobs) \/ IsExiting(s) THEN Ok(s, Undefined)
+  ELSE LET r == TickRunJob(s, next) IN IF IsAbrupt(r) THEN r ELSE TickRunPromiseJobs(r.s)`,
   },
   {
     name: "TickRunJobs",
     arity: 1,
     text: String.raw`TickRunJobs(s) ==
-  LET ticks == {i \in DOMAIN s.jobs : s.jobs[i].kind = "tick"} IN
+  LET next == TickFind(s.jobs, TRUE, 1) IN
   IF IsExiting(s) THEN Exited(s)
   ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
   ELSE IF s.jobs = <<>> THEN TickRunJobs(TimeOutWaiter(s))
-  ELSE LET r == IF ticks = {} THEN TickRunPromiseJobs(s) ELSE TickRunJob(s, CHOOSE i \in ticks : \A j \in ticks : i <= j) IN
+  ELSE LET r == IF next > Len(s.jobs) THEN TickRunPromiseJobs(s) ELSE TickRunJob(s, next) IN
        IF IsAbrupt(r) THEN r ELSE TickRunJobs(r.s)`,
   },
 ];
