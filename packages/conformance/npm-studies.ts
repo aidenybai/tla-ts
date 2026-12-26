@@ -333705,6 +333705,163 @@ index c3b67ba..09029ee 100644
 `,
   },
   {
+    name: "@nvidia-elements/cli",
+    version: "2.2.20",
+    slug: "nvidia-elements-vscode-settings",
+    file: "projects/internals/tools/src/project/setup-agent.ts",
+    line: 146,
+    project: "NVIDIA Elements",
+    finder: "FredAmartey",
+    title: "NVIDIA Elements setup erases VS Code settings when the file has a comment",
+    summary:
+      "A comment or trailing comma in `.vscode/settings.json` makes `nve project.setup` replace the workspace settings with its own HTML data paths.",
+    example:
+      "The workspace sets `editor.tabSize` to 3. Setup keeps it in plain JSON. Add a line comment above that setting and setup reports success but drops the setting. A trailing comma has the same effect.",
+    cause:
+      "VS Code accepts comments and trailing commas in its settings. `JSON.parse` rejects both. Setup treats the file as empty and writes only `html.customData`. The patch edits that property in place with a parser that accepts the same syntax as VS Code.",
+    action: 'setup("comment",1)',
+    observation: "tabSize",
+    actual: "missing",
+    expected: 3,
+    invariant: "preservesTabSize",
+    property:
+      "Setup runs twice on each file. The model checks the tab size after each run with plain JSON, a comment, a trailing comma and both together.",
+    trace: String.raw`State 1: <Initial predicate>
+tabSize = 3
+
+State 2: <setup("comment",1)>
+tabSize = "missing"`,
+    states: 1,
+    dependencies: [
+      "esbuild@0.28.2",
+      "jsonc-parser@3.3.1",
+      "zod@4.6.7",
+      "fflate@0.8.3",
+      "@pnpm/catalogs.config@0.1.2",
+      "@pnpm/exportable-manifest@7.0.7",
+      "@pnpm/read-project-manifest@6.0.10",
+      "@pnpm/workspace.read-manifest@2.2.2",
+      "adm-zip@0.6.1",
+    ],
+    model: `import { outputs } from "./outputs.ts"
+
+let tabSize: number | string = 3
+
+export const setup = (format: "plain" | "comment" | "trailingComma" | "both", run: 1 | 2) => {
+  tabSize = outputs[format][run - 1]
+}
+
+export const preservesTabSize = () => tabSize === 3
+`,
+    record: `import { buildSync } from "esbuild"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { parse } from "jsonc-parser"
+
+buildSync({
+  entryPoints: ["package/projects/internals/tools/src/project/setup-agent.ts"],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  packages: "external",
+  loader: { ".md": "text" },
+  outfile: "writer.mjs",
+})
+const { writeVSCodeSettings } = await import("./writer.mjs")
+const directory = mkdtempSync(join(tmpdir(), "settings-"))
+try {
+  const path = writeVSCodeSettings(directory)
+  const formats = {
+    plain: '{"editor.tabSize": 3}',
+    comment: '{\\n  // team\\n  "editor.tabSize": 3\\n}',
+    trailingComma: '{"editor.tabSize": 3,}',
+    both: '{\\n  // team\\n  "editor.tabSize": 3,\\n}',
+  }
+  const rows = {}
+  for (const [name, contents] of Object.entries(formats)) {
+    writeFileSync(path, contents)
+    const sizes = []
+    for (let run = 0; run < 2; run++) {
+      writeVSCodeSettings(directory)
+      const text = readFileSync(path, "utf8")
+      const errors = []
+      const settings = parse(text, errors, { allowTrailingComma: true })
+      if (errors.length || !settings["html.customData"]?.includes("./node_modules/@nvidia-elements/core/dist/data.html.json"))
+        throw new Error("setup did not add custom data to valid settings")
+      sizes.push(settings["editor.tabSize"] ?? "missing")
+    }
+    rows[name] = sizes
+  }
+  console.log(JSON.stringify(rows))
+} finally {
+  rmSync(directory, { recursive: true, force: true })
+}
+`,
+    patch: `diff --git a/projects/internals/tools/src/project/setup-agent.ts b/projects/internals/tools/src/project/setup-agent.ts
+--- a/projects/internals/tools/src/project/setup-agent.ts
++++ b/projects/internals/tools/src/project/setup-agent.ts
+@@ -4,4 +4,6 @@
+ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+ import { join, resolve } from 'node:path';
++
++import { applyEdits, modify, parseTree, type ParseError } from 'jsonc-parser';
+\x20
+ import { getNPMClient } from '../internal/node.js';
+@@ -141,21 +143,16 @@
+   const settingsPath = resolve(join(cwd, '.vscode', 'settings.json'));
+\x20
+-  let existing: Record<string, unknown> = {};
+-  try {
+-    if (existsSync(settingsPath)) {
+-      existing = JSON.parse(readFileSync(settingsPath, 'utf-8'));
+-    }
+-  } catch {
+-    // start fresh if file is invalid
+-  }
+-
+-  const updated = {
+-    ...existing,
+-    'html.customData': VSCODE_HTML_CUSTOM_DATA
+-  };
++  const text = existsSync(settingsPath) ? readFileSync(settingsPath, 'utf-8') : '{}';
++  const errors: ParseError[] = [];
++  const settings = parseTree(text, errors, { allowTrailingComma: true });
++  const input = errors.length === 0 && settings?.type === 'object' ? text : '{}';
++  const edits = modify(input, ['html.customData'], VSCODE_HTML_CUSTOM_DATA, {
++    formattingOptions: { insertSpaces: true, tabSize: 2, eol: input.includes('\\r\\n') ? '\\r\\n' : '\\n' }
++  });
++  const updated = applyEdits(input, edits);
+\x20
+   const dir = settingsPath.substring(0, settingsPath.lastIndexOf('/'));
+   mkdirSync(dir, { recursive: true });
+-  writeFileSync(settingsPath, JSON.stringify(updated, null, 2) + '\\n');
++  writeFileSync(settingsPath, updated.endsWith('\\n') ? updated : updated + '\\n');
+   return settingsPath;
+ }
+diff --git a/projects/internals/tools/package.json b/projects/internals/tools/package.json
+--- a/projects/internals/tools/package.json
++++ b/projects/internals/tools/package.json
+@@ -209,4 +209,5 @@
+     "fast-glob": "catalog:",
+     "ignore": "7.0.17",
++    "jsonc-parser": "3.3.1",
+     "minisearch": "7.2.0",
+     "publint": "catalog:",
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1160,4 +1160,7 @@
+         specifier: 7.0.17
+         version: 7.0.17
++      jsonc-parser:
++        specifier: 3.3.1
++        version: 3.3.1
+       minisearch:
+         specifier: 7.2.0
+`,
+  },
+  {
     name: "readdirp-alwaysstat-skips-the-recursive-symlink-check",
     version: "5.1.1",
     file: "index.ts",
