@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { hasModifier, hasTopLevelAwait } from "../context";
 import { TlaTypeScriptError } from "../../errors";
+import type { PushingLoop } from "../../evaluate";
 import { isProcessDeclared } from "../common-js";
 import { getParentDirectory } from "../../paths";
 import {
@@ -14,6 +15,7 @@ import {
   type Locals,
 } from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
+import { getGlobalKeyWord, isGlobalObject, readGlobalObject } from "./global-object";
 import { HOOKS } from "./library";
 import { UNNAMED_STOP } from "./stop";
 import {
@@ -85,6 +87,7 @@ import {
   tuple,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
+import { getPushedArrays } from "./pushed-arrays";
 import { getSourceUnits } from "./units";
 import { getOriginalText } from "./javascript-syntax";
 import { getInferredNames, getLiteralKey, type UnitFunction } from "./inferred-names";
@@ -373,6 +376,7 @@ interface SpecializedProgram {
   agents: AgentEntry[];
   regions: ProgramRegion[];
   loopNames: string[];
+  pushingLoops: ReadonlyMap<number, PushingLoop>;
   bases: string[];
   words: Set<string>;
   identifiers: Set<string>;
@@ -483,6 +487,8 @@ const RELATIONAL_OPERATORS = new Map([
   [SK.InstanceOfKeyword, "instanceof"],
   [SK.InKeyword, "in"],
 ]);
+
+const SCHEDULER_PATH = /\/node_modules\/scheduler\/(?!.*\/node_modules\/)/;
 
 const EQUALITY_OPERATORS = new Map([
   [SK.EqualsEqualsEqualsToken, "==="],
@@ -2478,7 +2484,14 @@ export const specialize = (
   const bodies: Code[] = [];
   const bodyOrigins: { id: number; file: number; number: number }[] = [];
   let isAsync = false;
-  const loops: { id: number; file: number; number: number; suffix: string; body?: CodeNode }[] = [];
+  const loops: {
+    id: number;
+    file: number;
+    number: number;
+    suffix: string;
+    body?: CodeNode;
+    pushing?: PushingLoop;
+  }[] = [];
   const counts = new Int32Array(files.length + 1);
   const codeCounts = new Int32Array(files.length + 1);
   const loopCounts = new Int32Array(files.length + 1);
@@ -2802,8 +2815,22 @@ export const specialize = (
     ]);
   };
 
+  const recordGlobalRead = (node: ts.Expression) => {
+    const key = readGlobalObject(node, (name) => globals.has(name));
+    if (key === true) return;
+    const target = key === false ? undefined : files[currentFile - 1]?.targets.get(key.specifier);
+    words.add(
+      getGlobalKeyWord(
+        key === false || target === undefined || target === 0
+          ? undefined
+          : { module: moduleKeys[target - 1], name: key.name },
+      ),
+    );
+  };
+
   const reference = (node: ts.Expression, scope: Scope): Code => {
     if (isIdentifier(node)) {
+      if (isGlobalObject(node)) recordGlobalRead(node);
       words.add(node.text);
       if (!moduleNames.has(node.text)) identifiers.add(node.text);
       return nameReference(node, scope);
@@ -3842,6 +3869,10 @@ export const specialize = (
         );
       }
       case SK.ThisKeyword:
+        if (!scope.isStrict) {
+          identifiers.add("globalThis");
+          recordGlobalRead(node);
+        }
         return (state, context) => apply("ResolveThisBinding", [state, context]);
       case SK.TypeOfExpression: {
         const operand = reference((node as ts.TypeOfExpression).expression, scope);
@@ -4002,12 +4033,19 @@ export const specialize = (
       );
     }
     const evaluated = left("s", "ctx");
+    const compared = applyStatic1(TEXT_VAL, "r");
     return defineCode(
       "Binary",
       checked(
         "r",
         evaluated,
-        apply(then[0], [applyStatic1(TEXT_VAL, "r"), string(then[1]), right("r.s", "ctx")]),
+        apply(then[0], [
+          relational !== undefined && SCHEDULER_PATH.test(files[currentFile - 1]?.path ?? "")
+            ? apply("SchedulerTime", [compared])
+            : compared,
+          string(then[1]),
+          right("r.s", "ctx"),
+        ]),
       ),
     );
   };
@@ -6137,6 +6175,17 @@ export const specialize = (
     return (current, context) => apply(operator, [current, context]);
   };
 
+  const getPushingLoop = (node: ts.IterationStatement, scope: Scope): PushingLoop | undefined => {
+    const arrays = getPushedArrays(node, evals.ancestors, (receiver) =>
+      scope.locals?.slots.get(receiver),
+    );
+    if (arrays.length === 0) return undefined;
+    const sourceFile = currentSourceFile ?? node.getSourceFile();
+    const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+    const path = files[(fileNumbers.get(sourceFile) ?? 1) - 1]?.path ?? sourceFile.fileName;
+    return { place: `line ${line} of ${path.slice(path.lastIndexOf("/") + 1)}`, arrays };
+  };
+
   const loop = (
     node: ts.WhileStatement | ts.DoStatement | ts.ForStatement,
     scope: Scope,
@@ -6149,6 +6198,7 @@ export const specialize = (
       file: currentFile,
       number: loopCounts[currentFile],
       suffix: getSuffix(currentFile, loopCounts[currentFile]),
+      pushing: getPushingLoop(node, scope),
     });
     const loopId = defineBasedId("Loop", currentFile, id, loopCounts[currentFile]);
     const getLabels = () => setOf(labels.map(codeUnits));
@@ -7362,21 +7412,6 @@ export const specialize = (
   };
 
   const entry = files[0];
-  if (entry.kind === "script" && files.length > 1) {
-    addDefinition(
-      defineOperator(
-        `ModuleNode${moduleKeys[0]}`,
-        [],
-        recordOf([
-          ["file", numeral(fileIds[0])],
-          ["kind", string("script")],
-          ["targets", getTargets(entry)],
-          ["names", getNames(entry)],
-          ["failures", getFailures(entry)],
-        ]),
-      ),
-    );
-  }
   // A JSON file's node: its text without a byte order mark, which Node strips, where it's valid.
   const jsonCode = (file: ProgramFile, number: number) => {
     addDefinition(
@@ -8066,6 +8101,22 @@ export const specialize = (
       }
     }
   }
+  if (entry.kind === "script" && files.length > 1) {
+    addDefinition(
+      defineOperator(
+        `ModuleNode${moduleKeys[0]}`,
+        [],
+        recordOf([
+          ["file", numeral(fileIds[0])],
+          ["kind", string("script")],
+          ["targets", getTargets(entry)],
+          ["names", getNames(entry)],
+          ["failures", getFailures(entry)],
+        ]),
+      ),
+      0,
+    );
+  }
   for (let pos = startOrderPos; pos < blitOrder.length; pos++) {
     const idx = blitOrder[pos];
     moduleDeclarations[idx] = compileOneFile(idx);
@@ -8302,6 +8353,11 @@ export const specialize = (
     agents: agentEntries,
     regions,
     loopNames: loops.map((innerLoop) => `Loop${innerLoop.suffix}`),
+    pushingLoops: new Map(
+      loops.flatMap((innerLoop) =>
+        innerLoop.pushing === undefined ? [] : [[innerLoop.id, innerLoop.pushing] as const],
+      ),
+    ),
     bases: [
       ...getBaseLines("Code", codes),
       ...getBaseLines("Loop", loops),
