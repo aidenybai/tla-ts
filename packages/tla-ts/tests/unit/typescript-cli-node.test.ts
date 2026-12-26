@@ -658,6 +658,20 @@ describe("the CLI with TypeScript files", () => {
         expect(result.status).toBe(1);
       });
 
+      it("lists the main thread's names, not a worker's copy of them", () => {
+        const directory = copyFixtures("passing");
+        const env = { ZED: "", HOME: directory, A: "", PATH: process.env.PATH, MODE: "" };
+        const order = "ZED,HOME,A,PATH,MODE";
+        writeFileSync(
+          join(directory, "environment.cjs"),
+          `const names = Object.keys(process.env).join();\nif (names !== "${order}") throw new Error(names);\n`,
+        );
+        const run = (args: string[]) =>
+          spawnSync(process.execPath, args, { cwd: directory, encoding: "utf8", env });
+        expect(run(["environment.cjs"]).status).toBe(0);
+        expect(getExit(run([DIST_CLI, "environment.cjs"]))).toEqual([0, ""]);
+      });
+
       it.each([
         ["a write", "process.env.TLA_TS_ABSENT = 1;"],
         ["a delete of a variable that is set", "delete process.env.PATH;"],
