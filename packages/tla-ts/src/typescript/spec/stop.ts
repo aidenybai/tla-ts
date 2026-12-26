@@ -27,24 +27,38 @@ export const UNNAMED_STOP = "tla-ts can't call a function that its script names 
 
 export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
 
-const LIBRARY_STOPS: readonly (readonly [LearnedLibrary, RegExp])[] = [
-  [
-    "util",
-    /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/,
-  ],
-  [
-    "stream",
-    /^tla-ts can't run Node's stream(?:\/promises)?(?:\.\w+)?, which it doesn't model yet$/,
-  ],
-  [
-    "crypto",
-    /^tla-ts can't run Node's crypto(?:\.(?:createHash|createHmac|createPrivateKey|createPublicKey|createSecretKey|getHashes|hash|timingSafeEqual|constants|Hash|Hmac|KeyObject))?, which it doesn't model yet$/,
-  ],
+interface LibraryStop {
+  library: LearnedLibrary;
+  firstMinor: number;
+  pattern: RegExp;
+}
+
+const LIBRARY_STOPS: readonly LibraryStop[] = [
+  {
+    library: "util",
+    firstMinor: 0,
+    pattern:
+      /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/,
+  },
+  {
+    library: "stream",
+    firstMinor: 0,
+    pattern:
+      /^tla-ts can't run Node's stream(?:\/promises)?(?:\.\w+)?, which it doesn't model yet$/,
+  },
+  {
+    library: "crypto",
+    firstMinor: 11,
+    pattern:
+      /^tla-ts can't run Node's crypto(?:\.(?:createHash|createHmac|createPrivateKey|createPublicKey|createSecretKey|getHashes|hash|timingSafeEqual|constants|Hash|Hmac|KeyObject))?, which it doesn't model yet$/,
+  },
 ];
 
 export const getStoppedLibrary = (message: string) => {
   const text = isReferenceNode() ? getAssertText(message) : undefined;
-  return text === undefined ? undefined : LIBRARY_STOPS.find((stop) => stop[1].test(text))?.[0];
+  if (text === undefined) return undefined;
+  const minor = Number(process.versions.node.split(".")[1]);
+  return LIBRARY_STOPS.find((stop) => minor >= stop.firstMinor && stop.pattern.test(text))?.library;
 };
 
 export const isLoweredStop = (message: string) => {

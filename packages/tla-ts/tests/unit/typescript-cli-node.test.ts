@@ -1081,6 +1081,40 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    describe("runs crypto from Node 26.11.0, whose files it loads", () => {
+      const run = (version: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "hashed.cjs"),
+          `let crypto;\ntry {\n  crypto = require("crypto");\n} catch {}\nconst digest = crypto === undefined ? "none" : crypto.createHash("md5").update("abc").digest("hex");\nexports.isHashed = () => digest === "900150983cd24fb0d6963f7d28e17f72";\n`,
+        );
+        const versions = `Object.defineProperty(process, "versions", { value: { ...process.versions, node: "${version}" } })`;
+        return spawnSync(
+          process.execPath,
+          [
+            "--import",
+            `data:text/javascript,${encodeURIComponent(versions)}`,
+            DIST_CLI,
+            "hashed.cjs",
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+      };
+
+      it("hashes on 26.11.0", () => {
+        const result = run("26.11.0");
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+      });
+
+      it("stops by name on 26.10.0", () => {
+        const result = run("26.10.0");
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't run Node's crypto.createHash, which it doesn't model yet",
+        );
+      });
+    });
+
     describe("checks on a Node without Intl.DurationFormat, such as Node 22", () => {
       const run = (expression: string, expected: string) => {
         const directory = copyFixtures("passing");
