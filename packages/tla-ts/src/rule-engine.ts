@@ -6,7 +6,7 @@ import {
   type RuleProgram,
 } from "./rule-program";
 import { countBits, DEOPT, HELPERS, type Plain } from "./typed-tier-runtime";
-import { createRecordHash, hashByte, hashRun, hashScalar, hashTerms, hashWord } from "./rule-hash";
+import { createRecordHash } from "./rule-hash";
 import { runWords } from "./rule-words";
 
 export interface RuleRunner {
@@ -144,7 +144,7 @@ export const createRuleRunner = (
     wordTop = 0;
     referenceTop = 0;
     for (;;) {
-      offset = runWords(code, registers, references, tables, offset);
+      offset = runWords(code, registers, references, tables, slices, runs, runStarts, offset);
       const target = code[offset + 1] | 0;
       const first = code[offset + 2] | 0;
       const second = code[offset + 3] | 0;
@@ -166,30 +166,6 @@ export const createRuleRunner = (
           registers[target] = value === 0 ? toWord(Number(calls[code[offset + 4]]())) : value;
           break;
         }
-        case 39 satisfies typeof Operation.HashByte:
-          hashByte(registers, target, first, slices, registers[second] | 0);
-          break;
-        case 40 satisfies typeof Operation.HashWord:
-          hashWord(registers, target, first, slices, registers[second] | 0);
-          break;
-        case 41 satisfies typeof Operation.HashRun:
-          hashRun(registers, target, first, runs, registers[second] | 0);
-          break;
-        case 42 satisfies typeof Operation.HashScalar:
-          hashScalar(
-            registers,
-            target,
-            first,
-            slices,
-            runs,
-            runStarts,
-            tables[second],
-            registers[code[offset + 4]],
-          );
-          break;
-        case 43 satisfies typeof Operation.HashTerms:
-          hashTerms(registers, target, first, tables[second], tables[code[offset + 4]]);
-          break;
         case 44 satisfies typeof Operation.HashRecords: {
           const records = registers[code[offset + 4]] | 0;
           recordHashes[second](registers, target, first, records, countBits(records));
@@ -291,18 +267,6 @@ export const createRuleRunner = (
           }
           continue;
         }
-        case 78 satisfies typeof Operation.HashItem:
-          hashScalar(
-            registers,
-            target,
-            first,
-            slices,
-            runs,
-            runStarts,
-            tables[second],
-            toWord((registers[code[offset + 4]] | 0) * 3),
-          );
-          break;
         default:
           throw DEOPT;
       }

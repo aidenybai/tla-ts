@@ -1,3 +1,4 @@
+import { hashByte, hashRun, hashScalar, hashTerms, hashWord } from "./rule-hash";
 import { type Operation, OP_STRIDE } from "./rule-program";
 import type { Plain } from "./typed-tier-runtime";
 
@@ -7,6 +8,9 @@ export const runWords = (
   registers: Int32Array,
   references: Plain[],
   tables: Int32Array[],
+  slices: Int32Array,
+  runs: Int32Array,
+  runStarts: Int32Array,
   start: number,
 ): number => {
   let offset = start;
@@ -417,6 +421,36 @@ export const runWords = (
         registers[code[next + 2]] = length;
         offset = (isFound ? offset + 2 * OP_STRIDE : next + OP_STRIDE) | 0;
         continue;
+      }
+      case 39 satisfies typeof Operation.HashByte:
+        hashByte(registers, target, first, slices, registers[second] | 0);
+        break;
+      case 40 satisfies typeof Operation.HashWord:
+        hashWord(registers, target, first, slices, registers[second] | 0);
+        break;
+      case 41 satisfies typeof Operation.HashRun:
+        hashRun(registers, target, first, runs, registers[second] | 0);
+        break;
+      case 42 satisfies typeof Operation.HashScalar:
+        hashScalar(
+          registers,
+          target,
+          first,
+          slices,
+          runs,
+          runStarts,
+          tables[second],
+          registers[code[offset + 4]],
+        );
+        break;
+      case 43 satisfies typeof Operation.HashTerms:
+        hashTerms(registers, target, first, tables[second], tables[code[offset + 4]]);
+        break;
+      case 78 satisfies typeof Operation.HashItem: {
+        const entry = (registers[code[offset + 4]] | 0) * 3;
+        if (entry !== (entry | 0)) return offset;
+        hashScalar(registers, target, first, slices, runs, runStarts, tables[second], entry);
+        break;
       }
       default:
         return offset;
