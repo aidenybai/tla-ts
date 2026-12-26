@@ -48,10 +48,12 @@ const getField = (value: Value | undefined, name: string) => {
   return position === -1 ? undefined : value.range[position];
 };
 
-const getNumber = (value: Value) => {
+const getInteger = (value: Value) => {
   if (getField(value, "type") !== "number") return undefined;
   const number = getField(value, "value");
-  return number === undefined ? undefined : numberFromRecord(number);
+  if (number === undefined) return undefined;
+  const integer = numberFromRecord(number);
+  return Number.isInteger(integer) && !Object.is(integer, -0) ? integer : undefined;
 };
 
 const getOffset = (value: Value) => {
@@ -81,8 +83,8 @@ export const findCounter = (before: Value[], after: Value[]): Counter | undefine
   let right = after[variable];
   const path: Value[] = [];
   for (;;) {
-    const start = getNumber(left);
-    const end = getNumber(right);
+    const start = getInteger(left);
+    const end = getInteger(right);
     if (start !== undefined && end !== undefined) {
       const isEndless = Math.max(Math.abs(start), Math.abs(end)) < MOST_COUNTED;
       return isEndless ? { variable, path, step: end - start } : undefined;
@@ -188,7 +190,7 @@ const getUnknownState = (state: Value[], counter: Counter): Value[] => {
   if (counted === undefined) throw UNPROVED;
   const counterOffset = getOffset(counted);
   if (counterOffset === undefined) {
-    if (copies.length > 0 || getNumber(counted) === undefined) throw UNPROVED;
+    if (copies.length > 0 || getInteger(counted) === undefined) throw UNPROVED;
     return replaceAt(state, counter.variable, counter.path, createCount(0));
   }
   if (counterOffset === 0) return state;

@@ -253,6 +253,28 @@ it("reports an implied initial predicate that an initial state violates, which T
   ]);
 });
 
+it("counts an incomplete initial state before a later one fails, as TLC's simulator does", () => {
+  const counts: number[][] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 1 \\/ (x = 2 /\\ y = [i \\in {1, 2} |-> i][0])\nNext == UNCHANGED <<x, y>>\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 4n,
+    traceDepth: 5,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    coverage: 1,
+    onSimulation: (output) => {
+      if (output.kind !== "coverage") return;
+      const init = output.coverage.relations[0];
+      counts.push([init.distinct, init.generated]);
+    },
+  });
+  expect(counts).toEqual([[1, 1]]);
+});
+
 it("counts no coverage for an implied initial predicate, which TLC's simulator never checks", () => {
   const reports: string[][][] = [];
   simulate({
@@ -1600,6 +1622,29 @@ it.each([false, true])(
     ]);
   },
 );
+
+it("counts the successor that exceeds -maxSetSize, as TLC's SimulationWorker does before it adds the state", () => {
+  const counts: number[][] = [];
+  const status = simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 1..5 /\\ y' = 0\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 5n,
+    traceDepth: 3,
+    traceCount: 2n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    maxSetSize: 3,
+    coverage: 1,
+    onSimulation: (output) => {
+      if (output.kind !== "coverage") return;
+      const next = output.coverage.relations[1];
+      counts.push([next.distinct, next.generated]);
+    },
+  });
+  expect([status, counts]).toEqual([255, [[4, 4]]]);
+});
 
 it("keeps the incomplete step of a successor error under -difftrace, where TLC's TLCStateMut#fingerPrint crashes", () => {
   const definitions =

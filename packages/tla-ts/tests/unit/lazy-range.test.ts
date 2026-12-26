@@ -4,6 +4,7 @@ import {
   copySequence,
   createCanonicalizer,
   createRecord,
+  createSet,
   createTuple,
   createWrittenRecord,
   finishLazyRange,
@@ -18,6 +19,7 @@ import {
   stringToUnits,
   TextUnits,
   truncatePage,
+  valuesEqual,
   VALUE_LAZY_RANGE,
   type FunctionValue,
   type Value,
@@ -320,5 +322,74 @@ describe("shares a record that a stored page builds later", () => {
     kept.release();
     expect(getPageRecord(page, 0)).not.toBe(stored);
     expect(formatValue(getPageRecord(page, 0))).toBe(formatValue(stored));
+  });
+});
+
+describe("compares two heaps by the hashes of their pages first", () => {
+  const createHeap = (counts: Value[], pageHashes: number[]) => {
+    let builds = 0;
+    const pages = counts.map(
+      (count, index) =>
+        new CanonicalPage(
+          new Int32Array(0),
+          [],
+          [],
+          [createTuple([count])],
+          [undefined],
+          new Int32Array(1),
+          new Int32Array(1),
+          pageHashes[index],
+          () => {
+            builds++;
+            return createRecord([["count", count]]);
+          },
+          undefined,
+        ),
+    );
+    return { heap: createTuple(pages), getBuilds: () => builds };
+  };
+
+  it("builds no record of an equal page where a later page differs", () => {
+    const left = createHeap([1, 2], [1, 2]);
+    const right = createHeap([1, 3], [1, 3]);
+    expect(valuesEqual(left.heap, right.heap)).toBe(false);
+    expect([left.getBuilds(), right.getBuilds()]).toEqual([0, 0]);
+  });
+
+  it.each([
+    [
+      [1, 2],
+      [1, 2],
+    ],
+    [
+      [0, 0],
+      [0, 0],
+    ],
+    [
+      [1, 2],
+      [1, 0],
+    ],
+    [
+      [1, 2],
+      [0, 2],
+    ],
+  ])("finds equal heaps equal with the page hashes %j and %j", (left, right) => {
+    const heap = createHeap([1, 2], left).heap;
+    expect(valuesEqual(heap, createHeap([1, 2], right).heap)).toBe(true);
+    expect(valuesEqual(heap, createHeap([1, 3], [right[0], 0]).heap)).toBe(false);
+  });
+
+  it("still fails on values that TLC can't compare in a page without a hash", () => {
+    const left = createHeap([1, 2], [0, 2]);
+    const right = createHeap(["one", 3], [0, 3]);
+    expect(() => valuesEqual(left.heap, right.heap)).toThrow("Attempted to");
+  });
+
+  it.each([true, false])("sorts heaps by their records, with page hashes: %s", (isHashed) => {
+    const heaps = [3, 1, 2].map(
+      (count) => createHeap([1, count], isHashed ? [1, 10 - count] : [0, 0]).heap,
+    );
+    const sorted = createSet(heaps).elements;
+    expect(sorted.map((heap) => heaps.findIndex((item) => item === heap))).toEqual([1, 2, 0]);
   });
 });
