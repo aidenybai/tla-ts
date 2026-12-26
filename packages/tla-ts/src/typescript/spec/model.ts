@@ -3036,11 +3036,16 @@ const planModel = (
       | "SettledFaultStepOf",
     bounds: Bound[],
     isSkippable: boolean,
+    calls?: string,
   ): Expression => {
     const names = boundNames(bounds);
+    const unproved =
+      calls === undefined
+        ? ""
+        : `(${variable} # ${started} \\/ ${calls}[${names.length === 1 ? names[0] : `<<${names.join(", ")}>>`}].thrown # <<>>) /\\ `;
     const step = defineCheck(name, kind, bounds);
     steps.push(
-      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${variable}' \\in ${step(variable, names)}`,
+      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${unproved}${variable}' \\in ${step(variable, names)}`,
     );
     const location = module.location;
     const applied: Expression =
@@ -3326,6 +3331,7 @@ const planModel = (
                 : "FaultStepOf",
             bounds,
             isSkippable,
+            isStateless ? undefined : calls,
           ),
         );
       }

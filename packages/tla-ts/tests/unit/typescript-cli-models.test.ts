@@ -1430,6 +1430,45 @@ ${Array.from(
       expect(result.status).toBe(10);
     });
 
+    const IDLE =
+      "let isDone = false;\nexport const reset = () => {\n  if (isDone) isDone = false;\n};\n";
+
+    it.each([
+      ["Date.now()", "Date.now() - start >= 50"],
+      ["performance.now()", "performance.now() - start >= 50"],
+      ["Math.random()", "start + Math.random() > 0.5"],
+    ])("stops in the start state where a check compares %s", (source, condition) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `${IDLE}const start = ${source};\nexport const check = () => {\n  if (${condition}) return 1;\n  return 0;\n};\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("tla-ts can't");
+      expect(result.stdout).toContain("Error: Evaluating assumption");
+      expect(result.status).toBe(75);
+    });
+
+    it("keeps what a check writes in the start state before it throws an error", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `${IDLE}class Counter {\n  count = 0;\n  grow(amount: number) {\n    this.count = amount;\n  }\n}\nconst box = new Counter();\nexport const fill = (amount: 0 | 1): number => {\n  if (amount === 0) return 0;\n  box.grow(amount);\n  throw new Error("full");\n};\nexport const check = () => {\n  if (box.count === 1) return (undefined as any).size;\n  return 0;\n};\n`,
+      );
+      const program =
+        'const model = await import("./model.ts"); console.log(model.check()); try { model.fill(1); } catch {} model.check();';
+      const node = spawnSync(process.execPath, ["--input-type=module", "-e", program], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(node.stdout).toBe("0\n");
+      expect(node.stderr).toContain(FAULT);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(MESSAGE);
+      expect(result.stdout).toContain("State 2:");
+      expect(result.status).toBe(14);
+    });
+
     it("passes a check that reads a constant table", () => {
       const directory = writeModel(`const TABLE = [1];\n${HOLDERS[0].write}`, "TABLE[0]", 2);
       expect(callInNode(directory).stdout).toBe("1\n");
