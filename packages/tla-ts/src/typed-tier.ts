@@ -64,6 +64,7 @@ import type { RuleShape } from "./rule-program";
 import {
   ATOM_ESCAPE,
   createStateCodec,
+  createWordCodec,
   HashKind,
   INTEGER_ESCAPE,
   PlanKind,
@@ -73,7 +74,7 @@ import {
   areRulesUsed,
   createRuleFingerprinter,
   createRuleNext,
-  createWordDecoder,
+  createRuleSteps,
   FINGERPRINT_BODY,
 } from "./rule-search";
 import {
@@ -11435,25 +11436,30 @@ const compileSpec = (
   const isInterpreted = areRulesUsed(getSpecUnit(code));
   const isRuled = createFastNext !== undefined && isScalarEmit && isAllScalarHash && isInterpreted;
   const plans = new Map<Type, StatePlan>();
-  const stateCodec =
-    isInterpreted && !isAllScalarHash
-      ? createStateCodec(
-          program.variableTypes.map((type) => ({
-            plan: getStatePlan(codec, type, plans),
-            hashKind: getHashKind(type),
-          })),
-          isDecodeInPlace,
-        )
-      : undefined;
+  const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
+  const getStateCodec = () => {
+    if (isAllScalarWords) return createWordCodec(areWordsBooleans, isDecodeInPlace);
+    if (isAllScalarHash) return undefined;
+    return createStateCodec(
+      program.variableTypes.map((type) => ({
+        plan: getStatePlan(codec, type, plans),
+        hashKind: getHashKind(type),
+      })),
+      isDecodeInPlace,
+    );
+  };
   const rules = {
     next: `${unpack(nextCode)} ${nextCode}`,
     invariants: invariantCodes,
-    areWordsBooleans: program.variableTypes.map((type) => resolveType(type).kind === "Bool"),
+    constraints: constraintCodes,
+    areWordsBooleans,
+    shapes: getRuleShapes(program.variableTypes, program.plains),
   };
   return {
     ...unit,
-    ...(stateCodec !== undefined && {
-      ...stateCodec,
+    ...(isInterpreted && {
+      ...getStateCodec(),
+      ...createRuleSteps(rules, code.inputs, program.plains.recPoolList, unit),
       createFastEmit: undefined,
       createFastNext: undefined,
     }),
@@ -11461,7 +11467,6 @@ const compileSpec = (
       createFastNext: (context: FastEmitContext) =>
         createRuleNext(rules, code.inputs, program.plains.recPoolList, unit, context) ??
         createFastNext(context),
-      ...(isDecodeInPlace && { decode: createWordDecoder(rules.areWordsBooleans) }),
     }),
     liveBindings,
     code,

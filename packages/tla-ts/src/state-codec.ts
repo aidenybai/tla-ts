@@ -239,7 +239,7 @@ class StateReader {
   }
 
   readItems(plans: StatePlan[], length: number): Plain[] {
-    const items = new Array<Plain>(length);
+    const items: Plain[] = [];
     for (let index = 0; index < length; index++) items[index] = this.read(plans[index]);
     return items;
   }
@@ -267,7 +267,7 @@ class StateReader {
       case 5 satisfies typeof PlanKind.List: {
         const length = this.readNumber();
         const item = plan.items[0];
-        const items = new Array<Plain>(length);
+        const items: Plain[] = [];
         if (item.kind === PlanKind.Scalar) {
           for (let index = 0; index < length; index++) items[index] = this.readNumber();
         } else {
@@ -281,7 +281,7 @@ class StateReader {
         const tag = this.data[this.offset++];
         const plans = plan.shapes[tag];
         const length = plans.length;
-        const items = new Array<Plain>(length + 1);
+        const items: Plain[] = [];
         items[0] = tag;
         for (let index = 0; index < length; index++) items[index + 1] = this.read(plans[index]);
         return items;
@@ -425,7 +425,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       hash[1] = second;
     },
     decode: (cursor) => {
-      const state = isInPlace ? current : new Array<Plain>(count);
+      const state: Plain[] = isInPlace ? current : [];
       stateCount = (stateCount + 1) | 0;
       if (stateCount === 0) stateCount = 1;
       source = cursor.data;
@@ -438,6 +438,85 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       starts[count] = reader.offset;
       cursor.position = (reader.offset + 3) & ~3;
       current = state;
+      return state;
+    },
+  };
+};
+
+export const hashStateWords = (state: Int32Array, width: number, hash: Int32Array) => {
+  let low = -2128831035;
+  let high = -1756908916;
+  if (width === 1) {
+    const word = state[0] | 0;
+    low = Math.imul(low ^ word, 0x85ebca6b);
+    low ^= low >>> 16;
+    high = Math.imul(high ^ ((word + 0x9e3779b9) | 0), 0x27d4eb2d);
+    high ^= high >>> 15;
+  } else if (width === 2) {
+    low = Math.imul(low ^ state[0], 0x85ebca6b);
+    high = Math.imul(high ^ state[1], 0x27d4eb2d);
+    low ^= low >>> 16;
+    high ^= high >>> 15;
+  } else {
+    for (let index = 0; index < width; index++) {
+      const word = state[index] | 0;
+      const first = Math.imul(word, 0xcc9e2d51);
+      low ^= Math.imul((first << 15) | (first >>> 17), 0x1b873593);
+      low = (Math.imul((low << 13) | (low >>> 19), 5) + 0xe6546b64) | 0;
+      const second = Math.imul(word, 0x85ebca77);
+      high ^= Math.imul((second << 13) | (second >>> 19), 0xc2b2ae3d);
+      high = (Math.imul((high << 17) | (high >>> 15), 9) + 0x27d4eb2f) | 0;
+    }
+    low = Math.imul(low ^ (low >>> 16), 0x85ebca6b);
+    low = Math.imul(low ^ (low >>> 13), 0xc2b2ae35);
+    low ^= low >>> 16;
+    high = Math.imul(high ^ (high >>> 16), 0x85ebca6b);
+    high = Math.imul(high ^ (high >>> 13), 0xc2b2ae35);
+    high ^= high >>> 16;
+    hash[0] = low;
+    hash[1] = high;
+    return;
+  }
+  low = Math.imul(low ^ high, 0xc2b2ae35);
+  low ^= low >>> 16;
+  high = Math.imul(high ^ low, 0x165667b1);
+  high ^= high >>> 15;
+  hash[0] = low;
+  hash[1] = high;
+};
+
+/** Does the same for states whose variables are all 32-bit words. */
+export const createWordCodec = (areWordsBooleans: boolean[], isInPlace: boolean): StateCodec => {
+  const width = areWordsBooleans.length;
+  const kept: Plain[] = areWordsBooleans.map(() => 0);
+  const input = new Int32Array(width);
+  let data: Uint8Array = new Uint8Array(0);
+  let words: Int32Array = new Int32Array(0);
+  return {
+    encode: (state, arena) => {
+      arena.start = arena.size;
+      if (arena.size + width * 4 > arena.data.length) addPage(arena);
+      const start = arena.size >>> 2;
+      const output = arena.words;
+      for (let index = 0; index < width; index++) output[start + index] = toWord(state[index]);
+      arena.size = (start + width) << 2;
+    },
+    hash: (state, _arena, hash) => {
+      for (let index = 0; index < width; index++) input[index] = toWord(state[index]);
+      hashStateWords(input, width, hash);
+    },
+    decode: (cursor) => {
+      if (cursor.data !== data) {
+        data = cursor.data;
+        words = new Int32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
+      }
+      const start = cursor.position >>> 2;
+      const state: Plain[] = isInPlace ? kept : [];
+      for (let index = 0; index < width; index++) {
+        const word = words[start + index] | 0;
+        state[index] = areWordsBooleans[index] ? word !== 0 : word;
+      }
+      cursor.position = (start + width) << 2;
       return state;
     },
   };

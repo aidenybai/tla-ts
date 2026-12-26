@@ -8,6 +8,7 @@ export type RuleExpression =
   | { kind: "member"; object: RuleExpression; property: string }
   | { kind: "index"; object: RuleExpression; index: RuleExpression }
   | { kind: "call"; callee: RuleExpression; inputs: RuleExpression[] }
+  | { kind: "array"; items: RuleExpression[] }
   | { kind: "function"; parameters: string[]; body: RuleStatement[] };
 
 export interface RuleDeclaration {
@@ -304,6 +305,14 @@ class RuleParser {
       const expression = this.getSequence();
       this.expect(")");
       return expression;
+    }
+    if (this.skip("[")) {
+      const items: RuleExpression[] = [];
+      while (!this.skip("]")) {
+        items.push(this.getExpression());
+        this.skip(",");
+      }
+      return { kind: "array", items };
     }
     const token = this.tokens[this.position];
     if (token !== undefined && /^\d/u.test(token)) {

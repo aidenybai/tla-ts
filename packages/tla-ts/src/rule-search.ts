@@ -1,11 +1,11 @@
 import { isCompiledBinary } from "./compiled-binary";
 import { isUnitCompiled, type GeneratedUnit } from "./generated-code";
+import { hashStateWords } from "./state-codec";
 import {
   addPage,
   HELPERS,
   type CodeInputs,
   type CompiledSpec,
-  type Cursor,
   type FastEmitContext,
   type FingerprinterCode,
   type Plain,
@@ -15,6 +15,13 @@ import { compileRule, type RuleScope, type RuleShape } from "./rule-program";
 import { createRuleRunner, type RuleRunner } from "./rule-engine";
 import { UnsupportedRule } from "./rule-syntax";
 import { toRule } from "./rule-markers";
+
+interface StepRules {
+  next: string;
+  invariants: string[];
+  constraints: string[];
+  shapes: RuleShape[];
+}
 
 interface SpecRules {
   next: string;
@@ -74,83 +81,88 @@ export const createRuleFingerprinter = (
     };
     const program = compileRule(`let h = 0, l = 0;${source.slice(0, start)};${body}`, scope);
     const runner = createRuleRunner(program, new Int32Array(0), ignoreEmit);
-    return createStateLoader(shapes, runner);
+    return (state: Plain[]) => {
+      loadState(runner, 0, state);
+      runner.run();
+    };
   });
 
-const createStateLoader = (shapes: RuleShape[], runner: RuleRunner) => {
-  const width = shapes.length;
+const getConstants = (inputs: CodeInputs, recPools: RecPool[], compiled: CompiledSpec) => ({
+  H: HELPERS,
+  C: compiled.taken,
+  G: compiled.composed,
+  RP: recPools,
+  K: inputs.constants,
+  B: inputs.bitmaps,
+  R: inputs.ranks,
+  RI: inputs.rankOrder,
+  D: inputs.indexes,
+  Math,
+});
+
+type Predicate = (state: Plain[], parent?: Plain[]) => boolean;
+
+const loadState = (runner: RuleRunner, start: number, state: Plain[]) => {
   const registers = runner.registers;
   const references = runner.references;
-  return (state: Plain[]) => {
-    for (let index = 0; index < width; index++) {
-      const value = state[index];
-      if (typeof value === "number") registers[index] = value;
-      else if (typeof value === "boolean") registers[index] = value ? 1 : 0;
-      else references[index] = value;
-    }
-    runner.run();
-  };
-};
-
-const hashWords = (state: Int32Array, width: number, hash: Int32Array) => {
-  let low = -2128831035;
-  let high = -1756908916;
-  if (width === 1) {
-    const word = state[0] | 0;
-    low = Math.imul(low ^ word, 0x85ebca6b);
-    low ^= low >>> 16;
-    high = Math.imul(high ^ ((word + 0x9e3779b9) | 0), 0x27d4eb2d);
-    high ^= high >>> 15;
-  } else if (width === 2) {
-    low = Math.imul(low ^ state[0], 0x85ebca6b);
-    high = Math.imul(high ^ state[1], 0x27d4eb2d);
-    low ^= low >>> 16;
-    high ^= high >>> 15;
-  } else {
-    for (let index = 0; index < width; index++) {
-      const word = state[index] | 0;
-      const first = Math.imul(word, 0xcc9e2d51);
-      low ^= Math.imul((first << 15) | (first >>> 17), 0x1b873593);
-      low = (Math.imul((low << 13) | (low >>> 19), 5) + 0xe6546b64) | 0;
-      const second = Math.imul(word, 0x85ebca77);
-      high ^= Math.imul((second << 13) | (second >>> 19), 0xc2b2ae3d);
-      high = (Math.imul((high << 17) | (high >>> 15), 9) + 0x27d4eb2f) | 0;
-    }
-    low = Math.imul(low ^ (low >>> 16), 0x85ebca6b);
-    low = Math.imul(low ^ (low >>> 13), 0xc2b2ae35);
-    low ^= low >>> 16;
-    high = Math.imul(high ^ (high >>> 16), 0x85ebca6b);
-    high = Math.imul(high ^ (high >>> 13), 0xc2b2ae35);
-    high ^= high >>> 16;
-    hash[0] = low;
-    hash[1] = high;
-    return;
+  const width = state.length;
+  for (let index = 0; index < width; index++) {
+    const value = state[index];
+    if (typeof value === "number") registers[start + index] = value;
+    else if (typeof value === "boolean") registers[start + index] = value ? 1 : 0;
+    else references[start + index] = value;
   }
-  low = Math.imul(low ^ high, 0xc2b2ae35);
-  low ^= low >>> 16;
-  high = Math.imul(high ^ low, 0x165667b1);
-  high ^= high >>> 15;
-  hash[0] = low;
-  hash[1] = high;
 };
 
-export const createWordDecoder = (areWordsBooleans: boolean[]) => {
-  const width = areWordsBooleans.length;
-  const state: Plain[] = areWordsBooleans.map(() => 0);
-  let data: Uint8Array = new Uint8Array(0);
-  let words: Int32Array = new Int32Array(0);
-  return (cursor: Cursor) => {
-    if (cursor.data !== data) {
-      data = cursor.data;
-      words = new Int32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
-    }
-    const start = cursor.position >>> 2;
-    for (let index = 0; index < width; index++) {
-      const word = words[start + index] | 0;
-      state[index] = areWordsBooleans[index] ? word !== 0 : word;
-    }
-    cursor.position = (start + width) << 2;
-    return state;
+/** The parts of a specification that the rule engine can run on their own. */
+export const createRuleSteps = (
+  rules: StepRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+): Partial<CompiledSpec> => {
+  const constants = getConstants(inputs, recPools, compiled);
+  const shapes = rules.shapes;
+  const width = shapes.length;
+  const createPredicate = (source: string, original: Predicate): Predicate => {
+    const runner = attempt(() =>
+      createRuleRunner(
+        compileRule(getBody(source), { constants, states: ["state", "parent"], shapes }),
+        new Int32Array(0),
+        ignoreEmit,
+      ),
+    );
+    if (runner === undefined) return original;
+    return (state, parent) => {
+      if (parent === undefined) return original(state);
+      loadState(runner, 0, state);
+      loadState(runner, width, parent);
+      return runner.run() !== 0;
+    };
+  };
+  let onState: (state: Plain[], isUnchanged: boolean) => void = ignoreEmit;
+  const next = attempt(() =>
+    createRuleRunner(
+      compileRule(rules.next, { constants, states: ["state"], shapes, isStateEmitted: true }),
+      new Int32Array(0),
+      ignoreEmit,
+      (state, isUnchanged) => onState(state, isUnchanged),
+    ),
+  );
+  return {
+    invariants: compiled.invariants.map((invariant, index) =>
+      createPredicate(rules.invariants[index], invariant),
+    ),
+    constraints: compiled.constraints.map((constraint, index) =>
+      createPredicate(rules.constraints[index], constraint),
+    ),
+    ...(next !== undefined && {
+      next: (state, emit) => {
+        onState = emit;
+        loadState(next, 0, state);
+        next.run();
+      },
+    }),
   };
 };
 
@@ -165,18 +177,7 @@ export const createRuleNext = (
   const shapes = areWordsBooleans.map((isBoolean): RuleShape =>
     isBoolean ? { kind: "boolean" } : { kind: "word" },
   );
-  const constants = {
-    H: HELPERS,
-    C: compiled.taken,
-    G: compiled.composed,
-    RP: recPools,
-    K: inputs.constants,
-    B: inputs.bitmaps,
-    R: inputs.ranks,
-    RI: inputs.rankOrder,
-    D: inputs.indexes,
-    Math,
-  };
+  const constants = getConstants(inputs, recPools, compiled);
   const width = areWordsBooleans.length;
   const byteLength = width * 4;
   const next = attempt(() => compileRule(rules.next, { constants, states: ["state"], shapes }));
@@ -247,7 +248,7 @@ export const createRuleNext = (
     let changes = 0;
     for (let word = 0; word < width; word++) changes |= emitted[word] ^ current[word];
     if (changes === 0) return;
-    hashWords(emitted, width, hash);
+    hashStateWords(emitted, width, hash);
     const low = hash[0] | 0;
     const high = hash[1] | 0;
     if ((low | high) === 0) {
