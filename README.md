@@ -86,6 +86,15 @@ npx tla tlapm counter.ts
 
 For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
 
+To check the same spec many times, compile it into a native executable. This needs [Bun](https://bun.com) 1.5.0 or later:
+
+```shell
+npx tla compile -out ./check-counter Counter.tla
+./check-counter Counter.tla
+```
+
+`tla compile` checks the spec once to find the code to compile. Compile again after you change the spec, or the changed parts run slower.
+
 Name a TypeScript model that's separate from your code `[name].tla.ts`, such as `counter.tla.ts`.
 
 ## Docs
@@ -123,7 +132,7 @@ Wall time on 8 workers, also including startup. Each time is the median of 3 run
 
 ## Development
 
-The toolchain needs Bun 1.4.5 and Node 26. Bun installs packages and runs scripts. Node runs the tests and records the Node globals that tla-ts models. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
+The toolchain needs Bun 1.5.0 and Node 26. Bun installs packages and runs scripts. Node runs the tests and records the Node globals that tla-ts models. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
 
 ```shell
 bun install
