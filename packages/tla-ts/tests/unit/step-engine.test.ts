@@ -708,6 +708,46 @@ describe("stops where V8 may throw RangeError for an array longer than 2^27", ()
   });
 });
 
+describe("pushes past what an array inherits", () => {
+  const getSource = (expected: string) => `
+    let log = "";
+    const plain = [0];
+    log += plain.push(1) + "," + plain.push(2, 3) + "," + plain.push() + ":" + plain.join();
+    Object.defineProperty(Object.prototype, "1", {
+      configurable: true,
+      set(value) { log += ";object " + value; },
+    });
+    const one = [0];
+    const two = [0];
+    const lengths = one.push("a") + "," + two.push("b", "c");
+    log += ";" + lengths + Object.hasOwn(one, "1") + Object.hasOwn(two, "1") + two[2];
+    delete Object.prototype[1];
+    Object.defineProperty(Array.prototype, "1", { configurable: true, value: 0, writable: false });
+    for (const target of [[0], Object.freeze([]), Object.defineProperty([], "length", { writable: false })]) {
+      try { target.push("d"); } catch (error) { log += ";" + error.name + target.length; }
+    }
+    delete Array.prototype[1];
+    if (log !== "${expected}") throw new Error(log);
+  `;
+  const expected =
+    "2,4,4:0,1,2,3;object a;object b;2,3falsefalsec;TypeError1;TypeError0;TypeError0";
+
+  it("calls an inherited setter and stops at a read-only index", async () => {
+    const source = getSource(expected);
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("rejects a log that skips the inherited setter", async () => {
+    const source = getSource(expected.replace(";object a", ""));
+    expect(() => runInNewContext(source)).toThrow(expected);
+    expect((await checkTest262Script(source, "differential")).status).toBe("error");
+  });
+});
+
 describe("runs a script's typed array operations on the native heap", () => {
   const checkScript = async (source: string) => {
     expect(() => runInNewContext(source)).not.toThrow();

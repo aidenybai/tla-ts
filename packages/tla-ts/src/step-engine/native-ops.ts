@@ -1741,6 +1741,30 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const mayPassElementsLimit = (id: number, added: number) =>
     100 * heap().getMostBuckets(id) + added > SPARSE_ELEMENTS_MOST;
+  const canAppendDirectly = (id: number, length: number, added: number) => {
+    const nativeHeap = heap();
+    const total = length + added;
+    if (nativeHeap.isRandomKeyed[id] || !nativeHeap.isExtensible(id) || total > 0xfffffffe)
+      return false;
+    if (total > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(id, added)) return false;
+    const arrayPrototypeId = nativeHeap.getArrayPrototypeId();
+    const objectPrototypeId = nativeHeap.getObjectPrototypeId();
+    if (arrayPrototypeId < 0 || objectPrototypeId < 0) return false;
+    const proto = nativeHeap.getProto(id);
+    if (!(proto instanceof NObj) || proto.id !== arrayPrototypeId) return false;
+    const parent = nativeHeap.getProto(arrayPrototypeId);
+    if (!(parent instanceof NObj) || parent.id !== objectPrototypeId) return false;
+    for (let index = length; index < total; index++) {
+      const key = String(index);
+      if (
+        nativeHeap.getOwn(arrayPrototypeId, key) !== undefined ||
+        nativeHeap.getOwn(objectPrototypeId, key) !== undefined
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
   const defineIndex = (id: number, key: string, descriptor: NDesc): Result | undefined => {
     const length = heap().getOwn(id, "length");
     if (length === undefined || typeof length.value !== "number") return undefined;
@@ -4531,68 +4555,24 @@ export const createNativePorts = (program: Program): NativePorts => {
                     }
                   } else {
                     const itemCount = hasSinglePushItem ? 1 : argList!.length;
-                    const newLength = len + itemCount;
-                    if (h.isExtensible(targetId) && newLength <= 0xfffffffe) {
-                      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
-                      const arrProtoId = h.getArrayPrototypeId();
-                      const targetProto = h.getProto(targetId);
-                      if (
-                        arrProtoId >= 0 &&
-                        targetProto instanceof NObj &&
-                        targetProto.id === arrProtoId
-                      ) {
-                        const objProtoId = h.getObjectPrototypeId();
-                        const arrProtoProto = h.getProto(arrProtoId);
-                        if (
-                          objProtoId >= 0 &&
-                          arrProtoProto instanceof NObj &&
-                          arrProtoProto.id === objProtoId &&
-                          h.getProto(objProtoId) === null &&
-                          h.getClass(arrProtoId) === "array" &&
-                          h.getClass(objProtoId) === "ordinary"
-                        ) {
-                          if (itemCount === 1) {
-                            const k = String(len);
-                            if (
-                              h.getOwn(arrProtoId, k) === undefined &&
-                              h.getOwn(objProtoId, k) === undefined
-                            ) {
-                              const pushVal = hasSinglePushItem ? singlePushItem : argList![0];
-                              h.putOwn(targetId, k, dataDesc(pushVal, true, true, true));
-                              h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
-                              if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-                              return newLength;
-                            }
-                          } else {
-                            const list = argList!;
-                            let canDirect = true;
-                            for (let i = 0; i < itemCount; i++) {
-                              const k = String(len + i);
-                              if (
-                                h.getOwn(arrProtoId, k) !== undefined ||
-                                h.getOwn(objProtoId, k) !== undefined
-                              ) {
-                                canDirect = false;
-                                break;
-                              }
-                            }
-                            if (canDirect) {
-                              for (let i = 0; i < itemCount; i++) {
-                                h.putOwn(
-                                  targetId,
-                                  String(len + i),
-                                  dataDesc(list[i], true, true, true),
-                                );
-                              }
-                              h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
-                              if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-                              return newLength;
-                            }
-                          }
+                    if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+                    const isDirect = canAppendDirectly(targetId, len, itemCount);
+                    if (isDirect) {
+                      if (hasSinglePushItem) {
+                        h.putOwn(targetId, String(len), dataDesc(singlePushItem, true, true, true));
+                      } else if (argList !== undefined) {
+                        for (let index = 0; index < itemCount; index++) {
+                          h.putOwn(
+                            targetId,
+                            String(len + index),
+                            dataDesc(argList[index], true, true, true),
+                          );
                         }
                       }
-                      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                      h.putOwn(targetId, "length", dataDesc(len + itemCount, true, false, false));
                     }
+                    if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                    if (isDirect) return len + itemCount;
                   }
                 }
               }
@@ -6554,50 +6534,12 @@ export const createNativePorts = (program: Program): NativePorts => {
     const itemCount = items.length;
     const newLength = len + itemCount;
     if (newLength > Number.MAX_SAFE_INTEGER) return NONE;
-    if (
-      !h.isRandomKeyed[id] &&
-      length.writable === true &&
-      h.isExtensible(id) &&
-      newLength <= 0xfffffffe
-    ) {
-      const arrProtoId = h.getArrayPrototypeId();
-      const objProtoId = h.getObjectPrototypeId();
-      const proto = h.getProto(id);
-      if (arrProtoId >= 0 && objProtoId >= 0 && proto instanceof NObj && proto.id === arrProtoId) {
-        const arrProtoProto = h.getProto(arrProtoId);
-        if (
-          arrProtoProto instanceof NObj &&
-          arrProtoProto.id === objProtoId &&
-          h.getProto(objProtoId) === null &&
-          h.getClass(arrProtoId) === "array" &&
-          h.getClass(objProtoId) === "ordinary"
-        ) {
-          if (itemCount === 1) {
-            const k = String(len);
-            if (h.getOwn(arrProtoId, k) === undefined && h.getOwn(objProtoId, k) === undefined) {
-              h.putOwn(id, k, dataDesc(items[0], true, true, true));
-              h.putOwn(id, "length", dataDesc(newLength, true, false, false));
-              return newLength;
-            }
-          } else {
-            let canDirect = true;
-            for (let index = 0; index < itemCount; index++) {
-              const k = String(len + index);
-              if (h.getOwn(arrProtoId, k) !== undefined || h.getOwn(objProtoId, k) !== undefined) {
-                canDirect = false;
-                break;
-              }
-            }
-            if (canDirect) {
-              for (let index = 0; index < itemCount; index++) {
-                h.putOwn(id, String(len + index), dataDesc(items[index], true, true, true));
-              }
-              h.putOwn(id, "length", dataDesc(newLength, true, false, false));
-              return newLength;
-            }
-          }
-        }
+    if (length.writable === true && canAppendDirectly(id, len, itemCount)) {
+      for (let index = 0; index < itemCount; index++) {
+        h.putOwn(id, String(len + index), dataDesc(items[index], true, true, true));
       }
+      h.putOwn(id, "length", dataDesc(newLength, true, false, false));
+      return newLength;
     }
     for (let index = 0; index < itemCount; index++) {
       if (setOrThrow(target, String(len + index), items[index]) === ABRUPT) return ABRUPT;
