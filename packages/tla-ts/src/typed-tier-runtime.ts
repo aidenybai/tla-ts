@@ -1,6 +1,7 @@
 import { createGenerated, type GeneratedUnit } from "./generated-code";
 import type { RuleShape } from "./rule-program";
 import type { SpecRules } from "./rule-search";
+import type { HashStep } from "./state-fingerprint";
 import { advancePermutation, countOrbitPermutations, getOrbits } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
@@ -81,6 +82,8 @@ export interface FingerprinterCode {
   ranks: Int32Array;
   rankOrder: Int32Array;
   shapes: RuleShape[];
+  /** How to fingerprint a state without the generated code. */
+  steps: HashStep[] | undefined;
 }
 
 export interface StateTable {
@@ -1684,10 +1687,10 @@ export const getSpecUnit = (code: SpecCode): GeneratedUnit => ({
   source: code.source,
 });
 
-export const getFingerprinterUnit = (code: FingerprinterCode): GeneratedUnit => ({
+export const getFingerprinterUnit = (source: string): GeneratedUnit => ({
   parameters:
     "slices/*: Int32Array*/, atoms/*: Int32Array*/, D/*: Int32Array[]*/, X, W/*: Int32Array*/, H/*: typeof HELPERS*/, runs/*: Int32Array*/, runStarts/*: Int32Array*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP/*: RecPool[]*/",
-  source: code.source,
+  source,
 });
 
 export const runSource = <Result = CompiledSpec>(
@@ -1722,7 +1725,9 @@ export const runFingerprinter = (
   words: Int32Array,
   recPools: RecPool[],
 ): ((state: Plain[]) => void) =>
-  createGenerated<unknown[], (state: Plain[]) => void>(getFingerprinterUnit(code))(
+  createGenerated<unknown[], (state: Plain[]) => void>(
+    getFingerprinterUnit(code.source),
+  )(
     code.slices,
     code.atoms,
     code.domains,

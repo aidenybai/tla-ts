@@ -807,10 +807,10 @@ const extendInt = (word: number) => {
 };
 
 const BOOL_VALUE = 0;
-const INT_VALUE = 1;
+export const INT_VALUE = 1;
 const STRING_VALUE = 3;
-const SET_ENUM_VALUE = 5;
-const FCN_RCD_VALUE = 9;
+export const SET_ENUM_VALUE = 5;
+export const FCN_RCD_VALUE = 9;
 const MODEL_VALUE = 21;
 
 const extendStringScalar = (value: string) => {

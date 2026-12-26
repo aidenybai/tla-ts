@@ -1,6 +1,7 @@
 import { isCompiledBinary } from "./compiled-binary";
 import { isUnitCompiled, type GeneratedUnit } from "./generated-code";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
+import { createPlanFingerprinter } from "./state-fingerprint";
 import { createCodec, hashStateWords, type CodecPlan } from "./state-codec";
 import {
   addPage,
@@ -51,7 +52,7 @@ const RULE_BODY = toRule(FINGERPRINT_BODY);
 const ignoreEmit = () => {};
 const NO_VALUES: Plain[] = [];
 
-const attempt = <Result>(create: () => Result): Result | undefined => {
+export const attempt = <Result>(create: () => Result): Result | undefined => {
   try {
     return create();
   } catch (error) {
@@ -63,7 +64,7 @@ const attempt = <Result>(create: () => Result): Result | undefined => {
 const getBody = (source: string) =>
   source.slice(source.indexOf("=> {") + "=> {".length, source.lastIndexOf("}"));
 
-export const createRuleFingerprinter = (
+const createRuleFingerprinter = (
   code: FingerprinterCode,
   words: Int32Array,
   recPools: RecPool[],
@@ -97,6 +98,15 @@ export const createRuleFingerprinter = (
       runner.run();
     };
   });
+
+export const createInterpretedFingerprinter = (
+  code: FingerprinterCode,
+  words: Int32Array,
+  recPools: RecPool[],
+) =>
+  code.steps === undefined
+    ? createRuleFingerprinter(code, words, recPools)
+    : createPlanFingerprinter(code.steps, code, words, recPools);
 
 const getConstants = (
   inputs: CodeInputs,
@@ -407,6 +417,7 @@ export const replaceSearch: ReplaceSearch = (worker, search, words, recPools) =>
   const code = worker.fingerprinter;
   return {
     compiled: createRuledSpec(rules, worker.code.inputs, recPools, search.compiled),
-    fingerprint: code && (createRuleFingerprinter(code, words, recPools) ?? search.fingerprint),
+    fingerprint:
+      code && (createInterpretedFingerprinter(code, words, recPools) ?? search.fingerprint),
   };
 };

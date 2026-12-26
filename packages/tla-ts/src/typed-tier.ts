@@ -60,6 +60,8 @@ import {
   type TypedChunkResult,
 } from "./typed-tier-runtime";
 import { withRule } from "./rule-markers";
+import { UnsupportedRule } from "./rule-syntax";
+import { HashPlanKind, type HashPlan, type HashStep } from "./state-fingerprint";
 import { MIXED, type RuleShape } from "./rule-program";
 import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
 import {
@@ -72,7 +74,8 @@ import {
 } from "./state-codec";
 import {
   areRulesUsed,
-  createRuleFingerprinter,
+  attempt,
+  createInterpretedFingerprinter,
   createRuledSpec,
   createRuleNext,
   FINGERPRINT_BODY,
@@ -1839,6 +1842,275 @@ const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
   return types.map(getShape);
 };
 
+const MAXIMUM_JOINED_ENTRIES = 256;
+const MAXIMUM_JOINED_TABLE = 16384;
+const NO_WORDS = new Int32Array(0);
+
+type Extension = readonly number[];
+
+const joinExtensions = (first: Extension, second: Extension): Extension =>
+  combineExtensions(first[0], first[1], first[2], second[0], second[1], second[2]);
+
+const joinValues = (start: Extension, pairs: Extension[][]) =>
+  pairs.reduce(
+    (joined, pair) =>
+      joined.flatMap((first) => pair.map((second) => joinExtensions(first, second))),
+    [start],
+  );
+
+const createHashPlanner = (
+  plains: Plains,
+  atoms: Int32Array,
+  rankOrder: Int32Array,
+  inspect: (table: Int32Array) => void,
+) => {
+  const plans = new Map<Type, HashPlan>();
+  const atomCount = plains.values.length;
+  const rankedAtoms = Int32Array.from(
+    plains.values.flatMap((_value, rank) => getExtension(plains.values[rankOrder[rank]])),
+  );
+  const createPlan = (
+    kind: number,
+    table: Int32Array = NO_WORDS,
+    items: HashPlan[] = [],
+    layout: Int32Array = NO_WORDS,
+    base = 0,
+  ): HashPlan => {
+    if (table.length > 0) inspect(table);
+    return { kind, table, layout, base, items };
+  };
+  const createEntries = (entries: Extension[]) =>
+    createPlan(HashPlanKind.Entry, Int32Array.from(entries.flat()));
+  const createConstant = (entry: Extension) =>
+    createPlan(HashPlanKind.Constant, Int32Array.from(entry));
+  const addPrefix = (prefix: Extension, plan: HashPlan): HashPlan => {
+    const table = new Int32Array(plan.table.length);
+    for (let entry = 0; entry < table.length; entry += 3) {
+      table.set(joinExtensions(prefix, [...plan.table.subarray(entry, entry + 3)]), entry);
+    }
+    return createPlan(plan.kind, table);
+  };
+  const createFields = (prefixes: Extension[], items: HashPlan[], positions: number[]) => {
+    const table = new Int32Array(prefixes.length * 3);
+    const plan = items.map((item, index) => {
+      if (item.kind === HashPlanKind.Entry && prefixes[index][0] > 0) {
+        return addPrefix(prefixes[index], item);
+      }
+      table.set(prefixes[index], index * 3);
+      return item;
+    });
+    return createPlan(HashPlanKind.Fields, table, plan, Int32Array.from(positions));
+  };
+  const createAtomMask = () => {
+    if (atomCount === 0) return createConstant(getSetHeaderExtension(0));
+    if (atomCount > 8) {
+      const order = rankOrder.slice(0, atomCount);
+      return createPlan(HashPlanKind.Atoms, rankedAtoms, [], order);
+    }
+    return createEntries(
+      Array.from({ length: 1 << atomCount }, (_value, mask) => {
+        let entry: Extension = getSetHeaderExtension(countBits(mask));
+        for (let rank = 0; rank < atomCount; rank++) {
+          if (((mask >>> rankOrder[rank]) & 1) === 0) continue;
+          entry = joinExtensions(entry, getExtension(plains.values[rankOrder[rank]]));
+        }
+        return entry;
+      }),
+    );
+  };
+  const createPacked = (domain: Value[], range: Type, pack: FnPack) => {
+    const isAtom = resolveType(range).kind === "Str";
+    const values = Array.from({ length: pack.mask + 1 }, (_value, item): Value | undefined =>
+      pack.isBool ? item !== 0 : isAtom ? plains.values[item] : item,
+    );
+    const perGroup = Math.max(1, Math.floor(FIXED_TERM_BITS / pack.bits));
+    const entries: Extension[] = [];
+    const layout: number[] = [];
+    for (let first = 0; first < domain.length; first += perGroup) {
+      const keys = domain.slice(first, first + perGroup);
+      const pairs = keys.map((key) =>
+        values.map((value) => (value === undefined ? [0, 0, 0] : getPairExtension(key, value))),
+      );
+      const width = keys.length * pack.bits;
+      const start = first === 0 ? getFunctionHeaderExtension(domain.length) : [0, 0, 0];
+      const joined = joinValues(start, pairs);
+      layout.push(first * pack.bits, 2 ** width - 1, entries.length);
+      for (let word = 0; word < joined.length; word++) {
+        let position = 0;
+        for (let index = 0; index < keys.length; index++) {
+          position = (position << pack.bits) | ((word >>> (index * pack.bits)) & pack.mask);
+        }
+        entries.push(joined[position]);
+      }
+    }
+    const table = Int32Array.from(entries.flat());
+    return createPlan(HashPlanKind.Packed, table, [], Int32Array.from(layout));
+  };
+  const planFunction = (domain: Value[], range: Type) => {
+    const header = getFunctionHeaderExtension(domain.length);
+    if (domain.length === 0) return createConstant(header);
+    const kind = resolveType(range).kind;
+    const values = kind === "Bool" ? [false, true] : kind === "Str" ? plains.values : [];
+    const base = values.length;
+    let perGroup = 1;
+    while (base > 1 && base ** (perGroup + 1) <= MAXIMUM_JOINED_ENTRIES) perGroup++;
+    const size = Math.ceil(domain.length / perGroup) * base ** perGroup;
+    if (base === 0 || size > MAXIMUM_JOINED_TABLE) {
+      const keys = domain.map((key, index) =>
+        index === 0 ? joinExtensions(header, getExtension(key)) : getExtension(key),
+      );
+      return createPlan(HashPlanKind.Function, Int32Array.from(keys.flat()), [getPlan(range)]);
+    }
+    const entries: Extension[] = [];
+    const layout: number[] = [];
+    for (let first = 0; first < domain.length; first += perGroup) {
+      const keys = domain.slice(first, first + perGroup);
+      const pairs = keys.map((key) => values.map((value) => getPairExtension(key, value)));
+      layout.push(first + keys.length, entries.length);
+      for (const entry of joinValues(first === 0 ? header : [0, 0, 0], pairs)) entries.push(entry);
+    }
+    const table = Int32Array.from(entries.flat());
+    return createPlan(HashPlanKind.Joined, table, [], Int32Array.from(layout), base);
+  };
+  const planRecord = (resolved: RecType) => {
+    if (isRecursive(resolved)) throw new UnsupportedRule("recursive record");
+    const offset = resolved.shapes.length > 1 ? 1 : 0;
+    const shapes = getRecordShapes(resolved).map((shape) => {
+      if (shape.isNull) {
+        return createFields([[0, 0, 0]], [createPlan(HashPlanKind.Entry, atoms)], [offset]);
+      }
+      if (shape.order.length === 0) return createConstant(getFunctionHeaderExtension(0));
+      return createFields(
+        shape.names.map((name, index) =>
+          index === 0 ? getRecordHeaderExtension(shape.names.length, name) : getExtension(name),
+        ),
+        shape.types.map(getPlan),
+        shape.order.map((position) => position + offset),
+      );
+    });
+    return offset === 0 ? shapes[0] : createPlan(HashPlanKind.Tagged, NO_WORDS, shapes);
+  };
+  const planSet = (resolved: Type, element: Type) => {
+    if (isIntMask(resolved, plains)) return createPlan(HashPlanKind.Integers);
+    if (isStrMask(resolved, plains)) return createAtomMask();
+    if (isRecMask(resolved, plains)) {
+      const pool = getRecPoolIndex(resolved, plains);
+      return createPlan(HashPlanKind.Records, NO_WORDS, [], NO_WORDS, pool);
+    }
+    return createPlan(HashPlanKind.Set, NO_WORDS, [getPlan(element)]);
+  };
+  const planTuple = (elements: Type[]) => {
+    const header = getFunctionHeaderExtension(elements.length);
+    if (elements.length === 0) return createConstant(header);
+    return createFields(
+      elements.map((_element, index) =>
+        index === 0 ? joinExtensions(header, getExtension(1)) : getExtension(index + 1),
+      ),
+      elements.map(getPlan),
+      elements.map((_element, index) => index),
+    );
+  };
+  const create = (resolved: Type): HashPlan => {
+    if (resolved.kind === "Int") return createPlan(HashPlanKind.Integer);
+    if (resolved.kind === "Bool") return createEntries([getExtension(false), getExtension(true)]);
+    if (resolved.kind === "Str") return createPlan(HashPlanKind.Entry, atoms);
+    if (resolved.kind === "Opt") {
+      const booleans = createEntries([getExtension(false), getExtension(true)]);
+      return createPlan(HashPlanKind.Option, atoms, [booleans]);
+    }
+    if (resolved.kind === "Mix") return createPlan(HashPlanKind.Mixed, atoms);
+    if (resolved.kind === "Set") return planSet(resolved, resolved.element);
+    if (resolved.kind === "Seq") {
+      return createPlan(HashPlanKind.Sequence, NO_WORDS, [getPlan(resolved.element)]);
+    }
+    if (resolved.kind === "Map") {
+      const values = getPlan(resolved.values.element);
+      return isMapKeyMask(resolved.keys, plains)
+        ? createPlan(HashPlanKind.MaskedMap, NO_WORDS, [values])
+        : createPlan(HashPlanKind.Map, NO_WORDS, [getPlan(resolved.keys.element), values]);
+    }
+    if (resolved.kind === "Tup") {
+      return isFixedTuple(resolved)
+        ? planTuple(resolved.elements)
+        : createPlan(HashPlanKind.Tuple, atoms, resolved.elements.map(getPlan));
+    }
+    if (resolved.kind === "Fn") {
+      const pack = getFnPack(resolved, plains);
+      return pack === undefined
+        ? planFunction(resolved.domain, resolved.range)
+        : createPacked(resolved.domain, resolved.range, pack);
+    }
+    if (resolved.kind === "Rec") return planRecord(resolved);
+    throw new UnsupportedRule(resolved.kind);
+  };
+  const getPlan = (type: Type): HashPlan => {
+    const resolved = resolveType(type);
+    const known = plans.get(resolved);
+    if (known !== undefined) return known;
+    const plan = create(resolved);
+    plans.set(resolved, plan);
+    return plan;
+  };
+  return { getPlan, addPrefix };
+};
+
+const getHashSteps = (
+  types: Type[],
+  order: Projection[],
+  planner: ReturnType<typeof createHashPlanner>,
+  getFixedTerms: (projection: Projection) => FixedTerm[] | undefined,
+  inspect: (table: Int32Array) => void,
+): HashStep[] => {
+  const tables = getFingerprintTables();
+  const steps: HashStep[] = [];
+  let prefix: Extension = [0, tables.initialHigh, tables.initialLow];
+  let pending: FixedTerm[] = [];
+  const flush = (variable: number, plan: HashPlan | undefined) => {
+    const fixed = getFixedTermTable(pending);
+    const table = Int32Array.from(joinExtensions(prefix, [getTermsLength(pending), 0, 0]));
+    inspect(table);
+    steps.push({
+      table,
+      isStart: steps.length === 0,
+      terms: Int32Array.from(
+        pending.flatMap((term, index) => [
+          term.projection,
+          term.shift,
+          term.mask,
+          fixed.offsets[index],
+        ]),
+      ),
+      termTable: fixed.table,
+      variable,
+      plan,
+    });
+    prefix = [0, 0, 0];
+    pending = [];
+  };
+  const add = (projection: Projection) => {
+    const terms = getFixedTerms(projection);
+    if (terms !== undefined && getTermsLength(terms) <= MAXIMUM_ZERO_RUN) {
+      if (getTermsLength(pending) + getTermsLength(terms) > MAXIMUM_ZERO_RUN) flush(0, undefined);
+      pending.push(...terms);
+      return;
+    }
+    if (typeof projection === "number") {
+      flush(projection, planner.getPlan(types[projection]));
+      return;
+    }
+    if (pending.length > 0) flush(0, undefined);
+    prefix = joinExtensions(prefix, getFunctionHeaderExtension(projection.length));
+    for (let index = 0; index < projection.length; index++) {
+      if (pending.length > 0) flush(0, undefined);
+      prefix = joinExtensions(prefix, getExtension(index + 1));
+      add(projection[index]);
+    }
+  };
+  for (const projection of order) add(projection);
+  if (pending.length > 0 || prefix[0] > 0 || steps.length === 0) flush(0, undefined);
+  return steps;
+};
+
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
   if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
   const ranks = getRanks(plains.values);
@@ -2756,9 +3028,20 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   }
   flushFixedTerms();
   const body = parts.join("\n");
+  const source = `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")} ${recordTables.join(" ")}
+${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "let h = W[1], l = W[0], m = 0, g = 0;")} ${entry[0]} ${withRule("", "W[0] = l; W[1] = h;")} };`).join("\n")}${FINGERPRINT_BODY} ${withRule(`h = S[${1024 | POLYNOMIAL_BYTE}]; l = S[${POLYNOMIAL_BYTE}];`, `let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0;`)} ${body} W[0] = l; W[1] = h; };`;
+  const isInterpreted = areRulesUsed(getFingerprinterUnit(source));
+  const steps = isInterpreted
+    ? attempt(() => {
+        const inspect = (table: Int32Array) => {
+          inspectExtensions(table);
+        };
+        const planner = createHashPlanner(plains, atoms, rankOrder, inspect);
+        return getHashSteps(types, order, planner, getFixedTerms, inspect);
+      })
+    : undefined;
   const fingerprinterCode: FingerprinterCode = {
-    source: `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")} ${recordTables.join(" ")}
-${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "let h = W[1], l = W[0], m = 0, g = 0;")} ${entry[0]} ${withRule("", "W[0] = l; W[1] = h;")} };`).join("\n")}${FINGERPRINT_BODY} ${withRule(`h = S[${1024 | POLYNOMIAL_BYTE}]; l = S[${POLYNOMIAL_BYTE}];`, `let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0;`)} ${body} W[0] = l; W[1] = h; };`,
+    source,
     slices: tables.slices,
     atoms,
     domains,
@@ -2767,12 +3050,13 @@ ${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "le
     ranks,
     rankOrder,
     shapes: getRuleShapes(types, plains),
+    steps,
   };
   return {
-    fingerprint:
-      (areRulesUsed(getFingerprinterUnit(fingerprinterCode))
-        ? createRuleFingerprinter(fingerprinterCode, words, plains.recPoolList)
-        : undefined) ?? runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
+    fingerprint: isInterpreted
+      ? (createInterpretedFingerprinter(fingerprinterCode, words, plains.recPoolList) ??
+        runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList))
+      : runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
     words,
     code: fallbacks.length === 0 ? fingerprinterCode : undefined,
   };
@@ -11845,8 +12129,8 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
-const CHUNK_STATES = 2048;
-const WORKER_HANDOFF_CHUNK = 512;
+const CHUNK_STATES = 512;
+const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
