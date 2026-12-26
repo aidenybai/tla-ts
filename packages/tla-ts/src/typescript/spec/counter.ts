@@ -23,6 +23,7 @@ const DEFINITIONS = [
   /\\ s.callers # Null
   /\\ s.callers.next = Null`,
   `ReturnedToStr(s, v) == IF IsCount(v) /\\ IsCalledByModel(s) THEN Ok(s, UnreadText) ELSE ToStr(s, v)`,
+  `ReadReturned(r) == IF ~IsAbrupt(r) /\\ IsUnread(Val(r)) THEN Assert(FALSE, "tla-ts can't read a text that a proof leaves unknown") ELSE r`,
 ];
 
 const PATCHES: DefinitionPatch[] = [

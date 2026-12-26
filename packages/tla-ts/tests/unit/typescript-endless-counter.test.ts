@@ -862,6 +862,17 @@ export const add = () => {
 `,
       ],
       [
+        "a return that a finally block replaces",
+        `${MODE}export const add = () => {
+  try {
+    return ${TEXT};
+  } finally {
+    if (mode === "odd") return mode;
+  }
+};
+`,
+      ],
+      [
         "a function that nothing reads the result of",
         "export const add = () => {\n  store.count++;\n};\nexport const getName = (): string => `#${store.count}`;\n",
       ],
@@ -890,10 +901,13 @@ export const add = () => {
       expect(await checkEarly(`${STORE}${ADD}${members}`, mode)).toMatchObject(OVER_LIMIT);
     });
 
-    it("stops where a check of a type reads it", async () => {
-      const source = `${STORE}${ADD}export const getName = (): string => \`#\${store.count}\`;\n`;
-      expect(await checkEarly(source, mode, { isTypeChecked: true })).toMatchObject(OVER_LIMIT);
-    });
+    it.each(["string", "`#${number}`", '"#0" | "#1"'])(
+      "stops where a check of the type %s reads it",
+      async (type) => {
+        const source = `${STORE}${ADD}export const getName = (): ${type} => \`#\${store.count}\`${type.startsWith('"') ? ` as ${type}` : ""};\n`;
+        expect(await checkEarly(source, mode, { isTypeChecked: true })).toMatchObject(OVER_LIMIT);
+      },
+    );
 
     it.each([
       ["a variable", 'let last = "";', "last = TEXT;"],
@@ -926,6 +940,7 @@ export const add = () => {
       ["puts it in a template", "`${TEXT}.`"],
       ["tags it", "tag`#${store.count++}`"],
       ["puts it in an array", "[TEXT]"],
+      ["gives it in place of null", "(null as string | null) ?? TEXT"],
     ])("stops where a call %s before it returns", async (_title, value) => {
       for (const text of [TEXT, "getName()"]) {
         const source = `${STORE}${NAME}const keep = (text: string) => text;
@@ -934,6 +949,26 @@ export const add = () => ${value.replace("TEXT", text)};
 `;
         expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
       }
+    });
+
+    it.each([
+      ["a function", "export const makeId = () => TEXT;"],
+      ["a method", "export const ids = { make: () => TEXT };"],
+    ])("finds the fault of an argument that the model builds with %s", async (_title, factory) => {
+      const source = `declare const brand: unique symbol;
+type Id = string & { readonly [brand]: true };
+${STORE}${ADD}${factory.replace("TEXT", "\`#\${store.count}\` as Id")}
+let last: Id | undefined;
+export const use = (id: Id) => {
+  if (last !== undefined && last !== id) throw new Error("two ids");
+  last = id;
+};
+`;
+      const expected = await checkLate(source);
+      expect(expected.message).toContain("two ids");
+      const result = await checkEarly(source, mode);
+      expect(getCounts(result)).toEqual(getCounts(expected));
+      expect(result.trace).toEqual(expected.trace);
     });
 
     it("stops where a function that the model gives takes it", async () => {
