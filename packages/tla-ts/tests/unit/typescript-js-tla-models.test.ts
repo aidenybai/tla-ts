@@ -331,6 +331,11 @@ export const setSame = () => { token = Buffer.from("a"); };
 export const setOther = () => { token = Buffer.from("b"); };
 export const setLong = () => { token = Buffer.concat([Buffer.from("ab"), Buffer.from([99])]); };
 `;
+    const DECODED = `let token = Buffer.from("");
+export const setText = () => { token = Buffer.from("hi"); };
+export const setGap = (gap: "\\n" | "\\n\\n" | "!") => { token = Buffer.from("aG" + gap + "k=", "base64"); };
+export const setHex = () => { token = Buffer.from("6869zz", "hex"); };
+`;
     const SHARED = `const whole = Buffer.from([0, 0, 0]);
 const part = whole.subarray(1);
 export const setFirst = () => { whole[1] = 1 - whole[1]!; };
@@ -359,6 +364,14 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
         "token.length < 4",
       ],
       [
+        "makes one from base64 and hex with characters that Node skips",
+        DECODED,
+        ["setText()", ...["\\n", "\\n\\n", "!"].map((gap) => `setGap("${gap}")`), "setHex()"],
+        "token",
+        2,
+        "token.length < 3",
+      ],
+      [
         "writes to one through a view of it",
         SHARED,
         ["setFirst()", "setSecond()"],
@@ -376,6 +389,7 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
       ["a wrong comparison", COMPARED, "isSame"],
       ["a wrong length", STORED, "token.length < 3"],
       ["a wrong byte", SHARED, "whole[1] === part[1]"],
+      ["a wrong decoded text", DECODED, 'token.length === 0 || token.toString() === "ho"'],
     ])("rejects %s", async (_title, source, invariant) => {
       const result = await checkModel(`${source}export const holds = () => ${invariant};\n`);
       expect(result.status).toBe("invariant-violation");
