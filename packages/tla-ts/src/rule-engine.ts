@@ -1,14 +1,17 @@
 import { Operation, OP_STRIDE, type RuleCall, type RuleProgram } from "./rule-program";
-import { countBits, DEOPT } from "./typed-tier-runtime";
+import { countBits, DEOPT, type Plain } from "./typed-tier-runtime";
 import { createRecordHash, hashByte, hashRun, hashScalar, hashTerms, hashWord } from "./rule-hash";
 
 export interface RuleRunner {
   /** The words of the states that the rule reads, and what it computes. */
   registers: Int32Array;
+  /** The arrays of those states. */
+  references: Plain[][];
   run: () => number;
 }
 
 const EMPTY = new Int32Array(0);
+const EMPTY_ARRAY: Plain[] = [];
 
 const toWord = (value: number) => {
   if (value !== (value | 0)) throw DEOPT;
@@ -53,6 +56,7 @@ export const createRuleRunner = (
 ): RuleRunner => {
   const code = new Int32Array(program.code);
   const registers = new Int32Array(program.registers);
+  const references = program.references.map((reference) => reference ?? EMPTY_ARRAY);
   const emits = new Int32Array(program.emits);
   const tables = program.tables.map((table) =>
     table instanceof Int32Array ? table : new Int32Array(table),
@@ -257,6 +261,28 @@ export const createRuleRunner = (
           recordHashes[second](registers, target, first, records, countBits(records));
           break;
         }
+        case Operation.LoadChecked: {
+          const item = tables[first][registers[second]];
+          if (item === undefined) throw DEOPT;
+          registers[target] = item;
+          break;
+        }
+        case Operation.LoadItem: {
+          const item = references[first][registers[second]];
+          if (typeof item === "number") registers[target] = item;
+          else if (typeof item === "boolean") registers[target] = item ? 1 : 0;
+          else throw DEOPT;
+          break;
+        }
+        case Operation.LoadArray: {
+          const item = references[first][registers[second]];
+          if (!Array.isArray(item)) throw DEOPT;
+          references[target] = item;
+          break;
+        }
+        case Operation.Length:
+          registers[target] = references[first].length;
+          break;
         case Operation.Store:
           tables[target][registers[first]] = registers[second] | 0;
           break;
@@ -274,5 +300,5 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
-  return { registers, run };
+  return { registers, references, run };
 };

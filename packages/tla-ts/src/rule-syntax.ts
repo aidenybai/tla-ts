@@ -15,6 +15,11 @@ export interface RuleDeclaration {
   value: RuleExpression | undefined;
 }
 
+export interface RuleCase {
+  value: RuleExpression | undefined;
+  body: RuleStatement[];
+}
+
 export type RuleStatement =
   | { kind: "declare"; declarations: RuleDeclaration[] }
   | { kind: "if"; test: RuleExpression; pass: RuleStatement; fail: RuleStatement | undefined }
@@ -26,6 +31,7 @@ export type RuleStatement =
       body: RuleStatement;
     }
   | { kind: "block"; body: RuleStatement[] }
+  | { kind: "switch"; value: RuleExpression; cases: RuleCase[] }
   | { kind: "return"; value: RuleExpression | undefined }
   | { kind: "break" }
   | { kind: "continue" }
@@ -167,6 +173,25 @@ class RuleParser {
     if (this.skip("return")) {
       const isEmpty = this.isNext(";") || this.isNext("}");
       return { kind: "return", value: isEmpty ? undefined : this.getSequence() };
+    }
+    if (this.skip("switch")) {
+      this.expect("(");
+      const value = this.getSequence();
+      this.expect(")");
+      this.expect("{");
+      const cases: RuleCase[] = [];
+      while (!this.skip("}")) {
+        const isDefault = this.skip("default");
+        if (!isDefault) this.expect("case");
+        const test = isDefault ? undefined : this.getExpression();
+        this.expect(":");
+        const body: RuleStatement[] = [];
+        while (!this.isNext("case") && !this.isNext("default") && !this.isNext("}")) {
+          if (!this.skip(";")) body.push(this.getStatement());
+        }
+        cases.push({ value: test, body });
+      }
+      return { kind: "switch", value, cases };
     }
     if (this.skip("break")) return { kind: "break" };
     if (this.skip("continue")) return { kind: "continue" };

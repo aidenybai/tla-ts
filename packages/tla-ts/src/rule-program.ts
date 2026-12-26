@@ -1,5 +1,5 @@
 import { parseRule, UnsupportedRule, type RuleExpression, type RuleStatement } from "./rule-syntax";
-import { RecPool } from "./typed-tier-runtime";
+import { RecPool, type Plain } from "./typed-tier-runtime";
 
 export const OP_STRIDE = 6;
 
@@ -45,10 +45,14 @@ export const enum Operation {
   HashScalar = 38,
   HashTerms = 39,
   HashRecords = 40,
-  Store = 41,
-  Call = 42,
-  Emit = 43,
-  Return = 44,
+  LoadChecked = 41,
+  LoadItem = 42,
+  LoadArray = 43,
+  Length = 44,
+  Store = 45,
+  Call = 46,
+  Emit = 47,
+  Return = 48,
 }
 
 export interface RuleCall {
@@ -65,9 +69,17 @@ export interface HashTables {
   runStarts: Int32Array;
 }
 
+/** How a value of the state is stored. A mixed one is either a number, a boolean or an array. */
+export type RuleShape =
+  | { kind: "word" }
+  | { kind: "boolean" }
+  | { kind: "mixed" }
+  | { kind: "array"; item: RuleShape | undefined; fields: RuleShape[] };
+
 export interface RuleProgram {
   code: number[];
   registers: number[];
+  references: (Plain[] | undefined)[];
   tables: (Int32Array | Uint8Array)[];
   calls: RuleCall[];
   emits: number[];
@@ -80,7 +92,7 @@ export interface RuleScope {
   constants: Record<string, unknown>;
   /** Names that hold leftWord state. The words of the first start offset register 0. */
   states: string[];
-  areWordsBooleans: boolean[];
+  shapes: RuleShape[];
   hashTables?: HashTables;
 }
 
@@ -89,6 +101,7 @@ type Value =
   | { kind: "register"; register: number; isBoolean: boolean; isVariable: boolean }
   | { kind: "unsigned"; register: number }
   | { kind: "field"; register: number; shift: number; mask: number }
+  | { kind: "array"; register: number; shape: RuleShape & { kind: "array" } }
   | { kind: "state"; start: number }
   | { kind: "function"; definition: RuleExpression & { kind: "function" }; scopes: Scope[] };
 
@@ -318,6 +331,7 @@ class RuleCompiler {
   readonly dynamic: Set<object>;
   code: number[];
   registers: number[];
+  references: (Plain[] | undefined)[];
   words: Map<number, number>;
   constants: Map<number, number>;
   tables: (Int32Array | Uint8Array)[];
@@ -339,6 +353,7 @@ class RuleCompiler {
     this.dynamic = new Set();
     this.code = [];
     this.registers = [];
+    this.references = [];
     this.words = new Map();
     this.constants = new Map();
     this.tables = [];
@@ -364,6 +379,7 @@ class RuleCompiler {
         return {
           code: simplifyJumps(this.code),
           registers: this.registers,
+          references: this.references,
           tables: this.tables,
           calls: this.calls,
           emits: this.emits,
@@ -378,10 +394,14 @@ class RuleCompiler {
   }
 
   start() {
-    const width = this.scope.areWordsBooleans.length;
+    const width = this.scope.shapes.length;
     this.code = [];
     this.registers = [];
-    for (let word = 0; word < width * this.scope.states.length; word++) this.registers.push(0);
+    this.references = [];
+    for (let word = 0; word < width * this.scope.states.length; word++) {
+      this.registers.push(0);
+      this.references.push(undefined);
+    }
     this.words = new Map();
     this.constants = new Map();
     this.tables = [];
@@ -629,6 +649,9 @@ class RuleCompiler {
       case "return":
         this.compileReturn(statement.value);
         return;
+      case "switch":
+        this.compileSwitch(statement);
+        return;
       case "break":
       case "continue": {
         const loop = this.loops[this.loops.length - 1];
@@ -710,6 +733,33 @@ class RuleCompiler {
     this.isReachable = false;
   }
 
+  compileSwitch(statement: RuleStatement & { kind: "switch" }) {
+    const value = this.getValue(statement.value);
+    const exit = this.createLabel();
+    const outer = this.loops.at(-1);
+    this.loops.push({ exit, next: outer === undefined ? this.createLabel() : outer.next });
+    for (const item of statement.cases) {
+      const next = this.createLabel();
+      if (item.value !== undefined) {
+        const body = this.createLabel();
+        this.addWordComparison("===", value, this.getValue(item.value), body, next);
+        this.place(body);
+      }
+      this.scopes.push(new Map());
+      this.branch(() => this.compileStatements(item.body));
+      this.scopes.pop();
+      const last = item.body.at(-1);
+      if (this.isReachable && item !== statement.cases.at(-1)) {
+        throw new UnsupportedRule(`case ends with ${last?.kind}`);
+      }
+      this.addJump(exit, Operation.Jump);
+      this.place(next);
+      if (!this.isReachable) break;
+    }
+    this.loops.pop();
+    this.place(exit);
+  }
+
   compileReturn(value: RuleExpression | undefined) {
     const exit = this.exits[this.exits.length - 1];
     if (value === undefined) throw new UnsupportedRule("empty return");
@@ -756,7 +806,12 @@ class RuleCompiler {
     this.loops = [];
     this.exits.push(exit);
     this.branch(() => this.compileStatements(value.definition.body));
-    if (this.isReachable) throw new UnsupportedRule("missing return");
+    if (this.isReachable) {
+      if (exit.register !== -1 && exit.isBoolean !== undefined) {
+        throw new UnsupportedRule("missing return");
+      }
+      this.addJump(exit.end, Operation.Jump);
+    }
     this.exits.pop();
     this.scopes = scopes;
     this.loops = loops;
@@ -1115,6 +1170,9 @@ class RuleCompiler {
         return this.assign(expression);
       case "member": {
         const object = this.getValue(expression.object);
+        if (object.kind === "array" && expression.property === "length") {
+          return this.compute(Operation.Length, object.register);
+        }
         if (object.kind !== "constant") throw new UnsupportedRule(expression.property);
         const isFixed = Array.isArray(object.value) || ArrayBuffer.isView(object.value);
         if (
@@ -1193,6 +1251,23 @@ class RuleCompiler {
     if (operator === ",") {
       this.evaluate(left);
       return this.getValue(right);
+    }
+    if (operator === "??") {
+      const first = this.getValue(left);
+      if (first.kind === "constant") {
+        return first.value === undefined ? this.getValue(right) : first;
+      }
+      if (!this.isReachable) return first;
+      const isDeopt =
+        right.kind === "call" &&
+        right.callee.kind === "member" &&
+        right.callee.property === "deopt";
+      if (!isDeopt) throw new UnsupportedRule("default value");
+      if (first.kind === "array" || this.getLast(Operation.LoadItem, first) !== -1) return first;
+      const load = this.getLast(Operation.Load, first);
+      if (load === -1) throw new UnsupportedRule("checked value");
+      this.code[load] = Operation.LoadChecked;
+      return first;
     }
     if (operator === "&&" || operator === "||") {
       const first = this.getValue(left);
@@ -1287,6 +1362,26 @@ class RuleCompiler {
     return known === -1 ? this.tables.push(table) - 1 : known;
   }
 
+  getShaped(shape: RuleShape | undefined, register: number): Value {
+    if (shape === undefined || shape.kind === "mixed") throw new UnsupportedRule("mixed value");
+    return shape.kind === "array"
+      ? { kind: "array", register, shape }
+      : { kind: "register", register, isBoolean: shape.kind === "boolean", isVariable: false };
+  }
+
+  loadItem(object: Value & { kind: "array" }, index: Value, shape: RuleShape | undefined): Value {
+    const position = this.getNumber(index);
+    if (shape?.kind !== "array") {
+      const register = this.getRegister();
+      const item = this.getShaped(shape, register);
+      this.add(Operation.LoadItem, register, object.register, position);
+      return item;
+    }
+    const reference = this.references.push(undefined) - 1;
+    this.add(Operation.LoadArray, reference, object.register, position);
+    return { kind: "array", register: reference, shape };
+  }
+
   getItem(expression: RuleExpression & { kind: "index" }): Value {
     const object = this.getValue(expression.object);
     const index = this.getValue(expression.index);
@@ -1294,12 +1389,14 @@ class RuleCompiler {
       if (index.kind !== "constant" || typeof index.value !== "number") {
         throw new UnsupportedRule("state index");
       }
-      return {
-        kind: "register",
-        register: object.start + index.value,
-        isBoolean: this.scope.areWordsBooleans[index.value],
-        isVariable: false,
-      };
+      const shape = this.scope.shapes[index.value];
+      return this.getShaped(shape, object.start + index.value);
+    }
+    if (object.kind === "array") {
+      const fields = object.shape.fields;
+      const shape =
+        index.kind === "constant" ? (fields[Number(index.value)] ?? object.shape.item) : undefined;
+      return this.loadItem(object, index, shape ?? object.shape.item);
     }
     if (object.kind !== "constant") throw new UnsupportedRule("index");
     if (object.value instanceof Uint8Array) {
@@ -1329,7 +1426,7 @@ class RuleCompiler {
     const inputs = expression.inputs;
     if (callee.kind === "name" && callee.name === "emit") {
       const registers = inputs
-        .slice(0, this.scope.areWordsBooleans.length)
+        .slice(0, this.scope.shapes.length)
         .map((input) => this.getInteger(this.getValue(input)));
       this.add(Operation.Emit, this.emits.length);
       this.emits.push(...registers);

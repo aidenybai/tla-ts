@@ -92,7 +92,7 @@ const runRule = (source: string, state: number[]) => {
   const program = compileRule(source, {
     constants: { H: HELPERS, T: TABLE, Math },
     states: ["state"],
-    areWordsBooleans: [false, false, false],
+    shapes: [{ kind: "word" }, { kind: "word" }, { kind: "word" }],
   });
   const runner = createRuleRunner(program, emitted, () => found.push([...emitted]));
   runner.registers.set(state);
@@ -134,9 +134,37 @@ describe("rule engine", () => {
     expect(runRule(source, [21, 0, 0])).toEqual([[16, 19, 1]]);
   });
 
+  it("leaves the fast path when an index is outside a constant table", () => {
+    const source = "const x = T[state[0]] ?? H.deopt(); emit(x, 0, 0, false);";
+    expect(runRule(source, [1, 0, 0])).toEqual([[TABLE[1], 0, 0]]);
+    expect(() => runRule(source, [TABLE.length, 0, 0])).toThrow();
+    expect(() => runRule(source, [-1, 0, 0])).toThrow();
+  });
+
+  it("reads the items of an array", () => {
+    const word = { kind: "word" as const };
+    const program = compileRule(
+      "const v = state[0]; for (let i = 0; i < v.length; i++) emit(v[i] ?? H.deopt(), false); emit(v[3] ?? H.deopt(), false);",
+      {
+        constants: { H: HELPERS },
+        states: ["state"],
+        shapes: [{ kind: "array", item: word, fields: [] }],
+      },
+    );
+    const found: number[] = [];
+    const emitted = new Int32Array(1);
+    const runner = createRuleRunner(program, emitted, () => found.push(emitted[0]));
+    runner.references[0] = [5, 6, 7, 8];
+    runner.run();
+    expect(found).toEqual([5, 6, 7, 8, 8]);
+    runner.references[0] = [5, 6, 7];
+    expect(() => runner.run()).toThrow();
+  });
+
   it("refuses code that it can't run", () => {
-    const scope = { constants: {}, states: ["state"], areWordsBooleans: [false] };
+    const scope = { constants: {}, states: ["state"], shapes: [{ kind: "word" as const }] };
     expect(() => compileRule("emit(state[0].slice(), false);", scope)).toThrow(UnsupportedRule);
     expect(() => compileRule("emit(unknown, false);", scope)).toThrow(UnsupportedRule);
+    expect(() => compileRule("emit((state[0] & 1) ?? 0, false);", scope)).toThrow(UnsupportedRule);
   });
 });

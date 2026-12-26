@@ -60,6 +60,7 @@ import {
   type TypedChunkResult,
 } from "./typed-tier-runtime";
 import { withRule } from "./rule-markers";
+import type { RuleShape } from "./rule-program";
 import {
   areRulesUsed,
   createRuleFingerprinter,
@@ -1696,6 +1697,52 @@ const getExtendedAtoms = (
   return table;
 };
 
+const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
+  const shapes = new Map<Type, RuleShape>();
+  const getShape = (type: Type): RuleShape => {
+    const resolved = resolveType(type);
+    const known = shapes.get(resolved);
+    if (known !== undefined) return known;
+    if (isNumberPlain(resolved, plains)) return { kind: "word" };
+    if (resolved.kind === "Bool") return { kind: "boolean" };
+    const shape: RuleShape = { kind: "array", item: undefined, fields: [] };
+    shapes.set(resolved, shape);
+    if (resolved.kind === "Seq" || resolved.kind === "Set") {
+      shape.item = getShape(resolved.element);
+    } else if (resolved.kind === "Fn") {
+      shape.item = getShape(resolved.range);
+    } else if (resolved.kind === "Map") {
+      shape.fields = [getShape(resolved.keys), getShape(resolved.values)];
+    } else if (resolved.kind === "Tup" && !resolved.isNullable) {
+      shape.fields = resolved.elements.map(getShape);
+    } else if (resolved.kind === "Rec") {
+      const isTagged = resolved.shapes.length > 1;
+      if (isTagged) shape.fields.push({ kind: "word" });
+      for (const names of resolved.shapes) {
+        for (let index = 0; index < names.length; index++) {
+          const field: RuleShape =
+            names[index] === NULL_FIELD
+              ? { kind: "word" }
+              : getShape(getFieldType(resolved, names[index]));
+          const position = index + (isTagged ? 1 : 0);
+          const other = shape.fields[position];
+          const isSameKind =
+            other === undefined ||
+            other === field ||
+            (other.kind === field.kind && field.kind !== "array");
+          shape.fields[position] = isSameKind ? field : { kind: "mixed" };
+        }
+      }
+    } else {
+      const mixed: RuleShape = { kind: "mixed" };
+      shapes.set(resolved, mixed);
+      return mixed;
+    }
+    return shape;
+  };
+  return types.map(getShape);
+};
+
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
   if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
   const ranks = getRanks(plains.values);
@@ -1817,7 +1864,10 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     const reader = `const p = ${parameter}; ${body}`;
     const call = functions.get(reader) ?? `f${functions.size}`;
     functions.set(reader, call);
-    return `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`;
+    return withRule(
+      `${call}(${plain});`,
+      `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`,
+    );
   };
   const getCompositeCode = (resolved: Type, name: string): string | undefined => {
     // A mask's bits are its elements, in TLC's order for Int and rank-remapped for Str.
@@ -2612,7 +2662,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const body = parts.join("\n");
   const fingerprinterCode: FingerprinterCode = {
     source: `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")} ${recordTables.join(" ")}
-${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")}${FINGERPRINT_BODY} let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
+${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "let h = W[1], l = W[0], m = 0, g = 0;")} ${entry[0]} ${withRule("", "W[0] = l; W[1] = h;")} };`).join("\n")}${FINGERPRINT_BODY} ${withRule(`h = S[${1024 | POLYNOMIAL_BYTE}]; l = S[${POLYNOMIAL_BYTE}];`, `let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0;`)} ${body} W[0] = l; W[1] = h; };`,
     slices: tables.slices,
     atoms,
     domains,
@@ -2624,7 +2674,12 @@ ${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = 
   return {
     fingerprint:
       (areRulesUsed(getFingerprinterUnit(fingerprinterCode))
-        ? createRuleFingerprinter(fingerprinterCode, words, plains.recPoolList, types.length)
+        ? createRuleFingerprinter(
+            fingerprinterCode,
+            words,
+            plains.recPoolList,
+            getRuleShapes(types, plains),
+          )
         : undefined) ?? runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
     words,
     code: fallbacks.length === 0 ? fingerprinterCode : undefined,

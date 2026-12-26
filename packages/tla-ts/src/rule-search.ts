@@ -11,7 +11,7 @@ import {
   type Plain,
   type RecPool,
 } from "./typed-tier-runtime";
-import { compileRule, type RuleScope } from "./rule-program";
+import { compileRule, type RuleScope, type RuleShape } from "./rule-program";
 import { createRuleRunner, type RuleRunner } from "./rule-engine";
 import { UnsupportedRule } from "./rule-syntax";
 import { toRule } from "./rule-markers";
@@ -49,11 +49,12 @@ export const createRuleFingerprinter = (
   code: FingerprinterCode,
   words: Int32Array,
   recPools: RecPool[],
-  width: number,
+  shapes: RuleShape[],
 ): ((state: Plain[]) => void) | undefined =>
   attempt(() => {
-    const source = toRule(code.source);
+    const source = toRule(code.source.slice(code.source.indexOf("\n")));
     const start = source.lastIndexOf(RULE_BODY);
+    const body = source.slice(start + RULE_BODY.length, source.lastIndexOf("}"));
     const scope: RuleScope = {
       constants: {
         H: HELPERS,
@@ -69,16 +70,27 @@ export const createRuleFingerprinter = (
       },
       states: ["s"],
       hashTables: { slices: code.slices, runs: code.zeroRuns, runStarts: code.zeroRunStarts },
-      areWordsBooleans: Array.from({ length: width }, () => false),
+      shapes,
     };
-    const program = compileRule(getBody(source.slice(start)), scope);
+    const program = compileRule(`let h = 0, l = 0;${source.slice(0, start)};${body}`, scope);
     const runner = createRuleRunner(program, new Int32Array(0), ignoreEmit);
-    const registers = runner.registers;
-    return (state) => {
-      for (let word = 0; word < width; word++) registers[word] = Number(state[word]) | 0;
-      runner.run();
-    };
+    return createStateLoader(shapes, runner);
   });
+
+const createStateLoader = (shapes: RuleShape[], runner: RuleRunner) => {
+  const width = shapes.length;
+  const registers = runner.registers;
+  const references = runner.references;
+  return (state: Plain[]) => {
+    for (let index = 0; index < width; index++) {
+      const value = state[index];
+      if (typeof value === "number") registers[index] = value;
+      else if (typeof value === "boolean") registers[index] = value ? 1 : 0;
+      else references[index] = value;
+    }
+    runner.run();
+  };
+};
 
 const hashWords = (state: Int32Array, width: number, hash: Int32Array) => {
   let low = -2128831035;
@@ -150,6 +162,9 @@ export const createRuleNext = (
   context: FastEmitContext,
 ): ((state: Plain[]) => void) | undefined => {
   const areWordsBooleans = rules.areWordsBooleans;
+  const shapes = areWordsBooleans.map((isBoolean): RuleShape =>
+    isBoolean ? { kind: "boolean" } : { kind: "word" },
+  );
   const constants = {
     H: HELPERS,
     C: compiled.taken,
@@ -164,9 +179,7 @@ export const createRuleNext = (
   };
   const width = areWordsBooleans.length;
   const byteLength = width * 4;
-  const next = attempt(() =>
-    compileRule(rules.next, { constants, states: ["state"], areWordsBooleans }),
-  );
+  const next = attempt(() => compileRule(rules.next, { constants, states: ["state"], shapes }));
   if (next === undefined) return undefined;
   const invariants = rules.invariants.map((invariant): RuleRunner | undefined =>
     attempt(() =>
@@ -174,7 +187,7 @@ export const createRuleNext = (
         compileRule(getBody(invariant), {
           constants,
           states: ["state", "parent"],
-          areWordsBooleans,
+          shapes,
         }),
         new Int32Array(0),
         ignoreEmit,
