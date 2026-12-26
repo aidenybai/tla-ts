@@ -357,7 +357,8 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };
   const goal = applyFunction(key, "goal");
   if (goal === "names") return { kind: goal };
-  if (goal === "util" || goal === "stream") return { kind: "library", name: goal };
+  if (goal === "util" || goal === "stream" || goal === "crypto")
+    return { kind: "library", name: goal };
   if (goal === "agent") {
     return { kind: "agent", source: getUnitsText(applyFunction(key, "source")) };
   }

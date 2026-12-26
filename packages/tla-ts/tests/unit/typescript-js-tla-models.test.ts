@@ -3981,6 +3981,53 @@ export const isFinishedLast = () => !isFinished || ${finished};
     });
   });
 
+  describe("keeps a hash and a secret key in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-crypto-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (hashed: string, mode?: "compared") => {
+      const source = `import { createHash, createSecretKey, type Hash, type KeyObject } from "node:crypto";
+let hash: Hash = createHash("sha256");
+let text = "";
+let digest = "";
+let key: KeyObject = createSecretKey(Buffer.from("a"));
+export const add = () => {
+  if (digest !== "" || text.length === 2) return;
+  hash.update("x");
+  text += "x";
+};
+export const finish = () => {
+  if (digest === "") digest = hash.digest("hex");
+};
+export const restart = () => {
+  hash = createHash("sha256");
+  text = "";
+  digest = "";
+};
+export const rotate = () => {
+  key = createSecretKey(Buffer.from(key.export().toString() === "a" ? "b" : "a"));
+};
+export const isTextHashed = () =>
+  digest === "" || digest === createHash("sha256").update(${hashed}).digest("hex");
+export const isKeyShort = () => key.symmetricKeySize === 1;
+`;
+      const path = join(directory, `${mode ?? "spec"}-${hashed.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("finds one state for each text, digest and key", async () => {
+      expectCounts(await innerCheck("text")).toEqual(["success", 12, 35]);
+    });
+
+    it("finds a text that a wrong invariant rules out", async () => {
+      expect((await innerCheck('"x"')).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("text", "compared")).toEqual(["success", 12, 35]);
+    });
+  });
+
   it("describes a reference the canonical walk dropped", async () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-dropped-"));
     const source = `let count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nexports.tick = tick;\n`;

@@ -36,6 +36,10 @@ const LIBRARY_STOPS: readonly (readonly [LearnedLibrary, RegExp])[] = [
     "stream",
     /^tla-ts can't run Node's stream(?:\/promises)?(?:\.\w+)?, which it doesn't model yet$/,
   ],
+  [
+    "crypto",
+    /^tla-ts can't run Node's crypto(?:\.(?:createHash|createHmac|createPrivateKey|createPublicKey|createSecretKey|getHashes|hash|timingSafeEqual|constants|Hash|Hmac|KeyObject))?, which it doesn't model yet$/,
+  ],
 ];
 
 export const getStoppedLibrary = (message: string) => {
