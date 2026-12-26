@@ -3778,7 +3778,7 @@ const readNodeSource = (id: NodeSourceId, system: ProgramSystem) =>
   system.isHost ? getLibrarySource(id, system) : undefined;
 
 const getNodeSource = (id: NodeSourceId, system: ProgramSystem) =>
-  process.platform === "win32" ? undefined : readNodeSource(id, system);
+  !system.isHost || process.platform === "win32" ? undefined : readNodeSource(id, system);
 
 const VALIDATORS = `{
     validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
