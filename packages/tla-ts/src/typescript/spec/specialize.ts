@@ -1507,7 +1507,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 interface SpecializeOptions {
   hasFrameLocals: boolean;
   isNamed: boolean;
-  isSwitchTimed: boolean;
+  isClockCompared: boolean;
   getNativePath: (path: string) => string;
   typeChecks: ProgramTypeChecks | undefined;
   scriptOffset: number;
@@ -1851,7 +1851,7 @@ export const specialize = (
     options.typeChecks === undefined &&
     areModuleUnitsEnabled() &&
     !options.isNamed &&
-    !options.isSwitchTimed;
+    !options.isClockCompared;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -6723,11 +6723,11 @@ export const specialize = (
       const selected = selector("s", "ctx");
       search = checked(
         "r",
-        options.isSwitchTimed
+        options.isClockCompared
           ? apply("EqualityRightThen", ["input", string("==="), selected])
           : selected,
         ifThen(
-          options.isSwitchTimed
+          options.isClockCompared
             ? apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")])
             : apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
           apply(runs[index], ["r.s", "ctx", "Undefined"]),

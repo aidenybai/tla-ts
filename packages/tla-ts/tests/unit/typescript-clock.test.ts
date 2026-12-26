@@ -293,7 +293,7 @@ const LOOKUPS = [
   ],
   [
     "indexOf and lastIndexOf",
-    'o += [0, t1, 1000, 0].indexOf(t0);\no += [0, t1, 1000, 0].lastIndexOf(t0);\no += [t0, t1].indexOf(1000);\no += t0 === t1 ? "1" : "0";',
+    'o += [0, t1, 1000, 0].indexOf(t0);\no += [0, t1, 1000, 0].lastIndexOf(t0);\no += [t1, , ...Array(70).fill("5"), 1000].indexOf(t0);\no += [1000, , ...Array(70).fill("5"), t1].lastIndexOf(t0);\no += [t0, t1].indexOf(1000);\no += t0 === t1 ? "1" : "0";',
   ],
   [
     "Object.is",

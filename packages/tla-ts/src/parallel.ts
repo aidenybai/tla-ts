@@ -112,7 +112,7 @@ export const checkWithClock = async (
   const print = options.onPrint ?? console.log;
   let printedCount = 0;
   const learnedLibraries = new Set<string>();
-  let isSwitchLearned = false;
+  let isClockLearned = false;
   const getKey = (progress: CheckProgress) =>
     [
       progress.kind,
@@ -315,9 +315,9 @@ export const checkWithClock = async (
               ...(await learnKeys([createRecord([["goal", "names"]])])),
             });
           }
-          if (!isSourceEdited && !isSwitchLearned && isClockEqualityStop(stopMessage)) {
-            isSwitchLearned = true;
-            return checkRecompiled([createRecord([["goal", "switches"]])]);
+          if (!isSourceEdited && !isClockLearned && isClockEqualityStop(stopMessage)) {
+            isClockLearned = true;
+            return checkRecompiled([createRecord([["goal", "clock"]])]);
           }
           const library = isSourceEdited ? undefined : getStoppedLibrary(stopMessage);
           if (library !== undefined && !learnedLibraries.has(library)) {
