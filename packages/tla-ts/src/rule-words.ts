@@ -1,8 +1,8 @@
 import { hashByte, hashRun, hashScalar, hashTerms, hashWord } from "./rule-hash";
-import { type Operation, OP_STRIDE } from "./rule-program";
+import { ItemKind, type Operation, OP_STRIDE } from "./rule-program";
 import type { Plain } from "./typed-tier-runtime";
 
-/** Runs the operations that call nothing, and returns the offset of the first other one. */
+/** Runs operations until one that calls other code or fails, and returns its offset. */
 export const runWords = (
   code: Int32Array,
   registers: Int32Array,
@@ -15,6 +15,7 @@ export const runWords = (
 ): number => {
   let offset = start;
   for (;;) {
+    if (offset < 0 || offset + 5 >= code.length) return offset;
     const target = code[offset + 1] | 0;
     const first = code[offset + 2] | 0;
     const second = code[offset + 3] | 0;
@@ -155,8 +156,10 @@ export const runWords = (
         break;
       }
       case 27 satisfies typeof Operation.Multiply: {
-        const value = (registers[first] | 0) * (registers[second] | 0);
-        if (value !== (value | 0)) return offset;
+        const left = registers[first] | 0;
+        const right = registers[second] | 0;
+        const value = Math.imul(left, right);
+        if (left * right !== value) return offset;
         registers[target] = value;
         break;
       }
@@ -450,6 +453,47 @@ export const runWords = (
         const entry = (registers[code[offset + 4]] | 0) * 3;
         if (entry !== (entry | 0)) return offset;
         hashScalar(registers, target, first, slices, runs, runStarts, tables[second], entry);
+        break;
+      }
+      case 56 satisfies typeof Operation.NewArray:
+        references[target] = [];
+        break;
+      case 54 satisfies typeof Operation.PushItem: {
+        const items = references[target];
+        if (typeof items !== "object") return offset;
+        items.push(
+          second === ItemKind.Array
+            ? references[first]
+            : second === ItemKind.Boolean
+              ? registers[first] !== 0
+              : registers[first],
+        );
+        break;
+      }
+      case 64 satisfies typeof Operation.Box:
+        references[target] =
+          second === ItemKind.Array
+            ? references[first]
+            : second === ItemKind.Boolean
+              ? registers[first] !== 0
+              : registers[first];
+        break;
+      case 52 satisfies typeof Operation.StoreItem: {
+        const items = references[target];
+        if (typeof items !== "object") return offset;
+        const kind = code[offset + 4] | 0;
+        items[registers[first]] =
+          kind === ItemKind.Array
+            ? references[second]
+            : kind === ItemKind.Boolean
+              ? registers[second] !== 0
+              : registers[second];
+        break;
+      }
+      case 50 satisfies typeof Operation.CopyArray: {
+        const items = references[first];
+        if (typeof items !== "object") return offset;
+        references[target] = items.slice();
         break;
       }
       default:
