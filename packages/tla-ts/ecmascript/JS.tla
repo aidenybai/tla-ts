@@ -943,7 +943,6 @@ RECURSIVE AddValueToKeyedGroup(_, _, _)
 RECURSIVE GroupEntries(_, _, _)
 RECURSIVE ForEachFrom(_, _, _, _, _)
 RECURSIVE MapBuiltin(_, _, _, _, _, _)
-RECURSIVE MapKeyed(_, _, _, _, _, _)
 RECURSIVE CollectionIteratorNext(_, _, _)
 RECURSIVE CollectionIteratorResume(_, _, _)
 RECURSIVE NextLiveIndex(_, _)
@@ -956,7 +955,6 @@ RECURSIVE DifferenceHasFrom(_, _, _, _)
 RECURSIVE SetKeysFrom(_, _, _, _, _)
 RECURSIVE SetOperation(_, _, _, _)
 RECURSIVE SetBuiltin(_, _, _, _, _, _)
-RECURSIVE SetKeyed(_, _, _, _, _, _)
 RECURSIVE CanBeHeldWeakly(_, _)
 RECURSIVE WeakMapBuiltin(_, _, _, _, _, _)
 RECURSIVE WeakSetBuiltin(_, _, _, _, _, _)
@@ -8526,11 +8524,10 @@ CaseSearch(s, ctx, switch, clauses, v) ==
   ELSE CaseRun(s, ctx, <<switch.block.DefaultClause>> \o List(switch.block.CaseClauses_b), v)
 CaseSelectorThen(ctx, switch, clauses, v, r) ==
   IF IsSuspended(r) THEN Pass(r, "CaseSelectorThen", <<ctx, switch, clauses, v>>) ELSE
-  LET e == EqualityRightThen(switch.input, "===", r) IN
-  IF IsAbrupt(e) THEN e
-  ELSE IF Val(e) = False THEN CaseSearch(e.s, ctx, switch, Tail(clauses), v)
-  ELSE IF switch.inB \/ ~Has(switch.block.DefaultClause) THEN CaseRun(e.s, ctx, clauses, v)
-  ELSE CaseRun(e.s, ctx, clauses \o <<switch.block.DefaultClause>> \o List(switch.block.CaseClauses_b), v)
+  IF IsAbrupt(r) THEN r
+  ELSE IF ~IsStrictlyEqual(switch.input, Val(r)) THEN CaseSearch(r.s, ctx, switch, Tail(clauses), v)
+  ELSE IF switch.inB \/ ~Has(switch.block.DefaultClause) THEN CaseRun(r.s, ctx, clauses, v)
+  ELSE CaseRun(r.s, ctx, clauses \o <<switch.block.DefaultClause>> \o List(switch.block.CaseClauses_b), v)
 CaseRun(s, ctx, clauses, v) ==
   IF clauses = <<>> THEN Ok(s, v)
   ELSE CaseClauseThen(ctx, Tail(clauses), v, EvaluateStatementList(s, ctx, Head(clauses).StatementList))
@@ -12532,41 +12529,39 @@ MapBuiltin(s, f, m, this, args, nt) ==
     [] m = "species" -> Ok(s, this)
     [] ~HasClass(s, this, "map") -> ThrowTypeError(s)
     [] OTHER ->
-         LET entries == MapData(s, this) IN MapKeyed(s, m, this, args, entries, KeyIndex(MapKeys(entries), key))
-\* The methods of a map whose first argument is the key of the entry at index i, or of none where i is 0.
-MapKeyed(s, m, this, args, entries, i) ==
-  LET key == Arg(args, 1)
-  IN CASE m = "clear" -> Ok(SetMapData(s, this, [j \in DOMAIN entries |-> Empty]), Undefined)
-       [] m = "delete" -> IF i = 0 THEN Ok(s, False) ELSE Ok(SetMapData(s, this, [entries EXCEPT ![i] = Empty]), True)
-       [] m \in {"entries", "keys", "values"} ->
-            LET a == Alloc(s, MakeObject(Intrinsic(s, "MapIteratorPrototype"), "mapIterator",
-                                         [collection |-> this, index |-> 0,
-                                          kind |-> CASE m = "entries" -> "key+value" [] m = "keys" -> "key" [] OTHER -> "value"]))
-            IN Ok(a.s, a.v)
-       [] m = "forEach" -> IF ~IsCallable(s, key) THEN ThrowTypeError(s) ELSE ForEachFrom(s, this, key, Arg(args, 2), 1)
-       [] m = "get" -> Ok(s, IF i = 0 THEN Undefined ELSE entries[i].value)
-       [] m = "has" -> Ok(s, Bool(i # 0))
-       [] m \in {"set", "getOrInsert"} ->
-            LET value == Arg(args, 2) IN
-            IF i # 0 THEN
-              IF m = "set" THEN Ok(SetMapData(s, this, [entries EXCEPT ![i].value = value]), this)
-              ELSE Ok(s, entries[i].value)
-            ELSE Ok(SetMapData(s, this, Append(entries, [key |-> CanonicalizeKeyedCollectionKey(key), value |-> value])),
-                    IF m = "set" THEN this ELSE value)
-       [] m = "getOrInsertComputed" ->
-            LET callback == Arg(args, 2) IN
-            IF ~IsCallable(s, callback) THEN ThrowTypeError(s)
-            ELSE IF i # 0 THEN Ok(s, entries[i].value)
-            ELSE LET canonical == CanonicalizeKeyedCollectionKey(key)
-                     value == Call(s, callback, Undefined, <<canonical>>)
-                 IN IF IsAbrupt(value) THEN value
-                    ELSE LET now == MapData(value.s, this)
-                             j == KeyIndex(MapKeys(now), canonical)
-                         IN Ok(SetMapData(value.s, this,
-                                          IF j # 0 THEN [now EXCEPT ![j].value = Val(value)]
-                                          ELSE Append(now, [key |-> canonical, value |-> Val(value)])),
-                               Val(value))
-       [] m = "size" -> Ok(s, IntV(LiveCount(entries)))
+         LET entries == MapData(s, this)
+             i == KeyIndex(MapKeys(entries), key)
+         IN CASE m = "clear" -> Ok(SetMapData(s, this, [j \in DOMAIN entries |-> Empty]), Undefined)
+              [] m = "delete" -> IF i = 0 THEN Ok(s, False) ELSE Ok(SetMapData(s, this, [entries EXCEPT ![i] = Empty]), True)
+              [] m \in {"entries", "keys", "values"} ->
+                   LET a == Alloc(s, MakeObject(Intrinsic(s, "MapIteratorPrototype"), "mapIterator",
+                                                [collection |-> this, index |-> 0,
+                                                 kind |-> CASE m = "entries" -> "key+value" [] m = "keys" -> "key" [] OTHER -> "value"]))
+                   IN Ok(a.s, a.v)
+              [] m = "forEach" -> IF ~IsCallable(s, key) THEN ThrowTypeError(s) ELSE ForEachFrom(s, this, key, Arg(args, 2), 1)
+              [] m = "get" -> Ok(s, IF i = 0 THEN Undefined ELSE entries[i].value)
+              [] m = "has" -> Ok(s, Bool(i # 0))
+              [] m \in {"set", "getOrInsert"} ->
+                   LET value == Arg(args, 2) IN
+                   IF i # 0 THEN
+                     IF m = "set" THEN Ok(SetMapData(s, this, [entries EXCEPT ![i].value = value]), this)
+                     ELSE Ok(s, entries[i].value)
+                   ELSE Ok(SetMapData(s, this, Append(entries, [key |-> CanonicalizeKeyedCollectionKey(key), value |-> value])),
+                           IF m = "set" THEN this ELSE value)
+              [] m = "getOrInsertComputed" ->
+                   LET callback == Arg(args, 2) IN
+                   IF ~IsCallable(s, callback) THEN ThrowTypeError(s)
+                   ELSE IF i # 0 THEN Ok(s, entries[i].value)
+                   ELSE LET canonical == CanonicalizeKeyedCollectionKey(key)
+                            value == Call(s, callback, Undefined, <<canonical>>)
+                        IN IF IsAbrupt(value) THEN value
+                           ELSE LET now == MapData(value.s, this)
+                                    j == KeyIndex(MapKeys(now), canonical)
+                                IN Ok(SetMapData(value.s, this,
+                                                 IF j # 0 THEN [now EXCEPT ![j].value = Val(value)]
+                                                 ELSE Append(now, [key |-> canonical, value |-> Val(value)])),
+                                      Val(value))
+              [] m = "size" -> Ok(s, IntV(LiveCount(entries)))
 \* %MapIteratorPrototype%.next (§24.1.5.2.1) and %SetIteratorPrototype%.next (§24.2.6.2.1), which
 \* resume the closures of CreateMapIterator (§24.1.5.1) and CreateSetIterator (§24.2.6.1). The
 \* iterator holds its collection, or Undefined once it is done, and the index it has reached.
@@ -12682,22 +12677,20 @@ SetBuiltin(s, f, m, this, args, nt) ==
     [] m \in {"union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf",
               "isDisjointFrom"} -> SetOperation(s, this, value, m)
     [] OTHER ->
-         LET list == SetData(s, this) IN SetKeyed(s, m, this, args, list, KeyIndex(list, value))
-\* The methods of a set whose first argument is the element at index i, or no element where i is 0.
-SetKeyed(s, m, this, args, list, i) ==
-  LET value == Arg(args, 1)
-  IN CASE m = "add" ->
-            Ok(IF i # 0 THEN s ELSE SetSetData(s, this, Append(list, CanonicalizeKeyedCollectionKey(value))), this)
-       [] m = "clear" -> Ok(SetSetData(s, this, [j \in DOMAIN list |-> Empty]), Undefined)
-       [] m = "delete" -> IF i = 0 THEN Ok(s, False) ELSE Ok(SetSetData(s, this, [list EXCEPT ![i] = Empty]), True)
-       [] m \in {"entries", "values"} ->
-            LET a == Alloc(s, MakeObject(Intrinsic(s, "SetIteratorPrototype"), "setIterator",
-                                         [collection |-> this, index |-> 0,
-                                          kind |-> IF m = "entries" THEN "key+value" ELSE "value"]))
-            IN Ok(a.s, a.v)
-       [] m = "forEach" -> IF ~IsCallable(s, value) THEN ThrowTypeError(s) ELSE ForEachFrom(s, this, value, Arg(args, 2), 1)
-       [] m = "has" -> Ok(s, Bool(i # 0))
-       [] m = "size" -> Ok(s, IntV(LiveCount(list)))
+         LET list == SetData(s, this)
+             i == KeyIndex(list, value)
+         IN CASE m = "add" ->
+                   Ok(IF i # 0 THEN s ELSE SetSetData(s, this, Append(list, CanonicalizeKeyedCollectionKey(value))), this)
+              [] m = "clear" -> Ok(SetSetData(s, this, [j \in DOMAIN list |-> Empty]), Undefined)
+              [] m = "delete" -> IF i = 0 THEN Ok(s, False) ELSE Ok(SetSetData(s, this, [list EXCEPT ![i] = Empty]), True)
+              [] m \in {"entries", "values"} ->
+                   LET a == Alloc(s, MakeObject(Intrinsic(s, "SetIteratorPrototype"), "setIterator",
+                                                [collection |-> this, index |-> 0,
+                                                 kind |-> IF m = "entries" THEN "key+value" ELSE "value"]))
+                   IN Ok(a.s, a.v)
+              [] m = "forEach" -> IF ~IsCallable(s, value) THEN ThrowTypeError(s) ELSE ForEachFrom(s, this, value, Arg(args, 2), 1)
+              [] m = "has" -> Ok(s, Bool(i # 0))
+              [] m = "size" -> Ok(s, IntV(LiveCount(list)))
 \* CanBeHeldWeakly (§9.13).
 CanBeHeldWeakly(s, v) == IsObject(v) \/ (IsSymbol(v) /\ KeyForSymbol(s, v) = Undefined)
 \* WeakMap (§24.3).

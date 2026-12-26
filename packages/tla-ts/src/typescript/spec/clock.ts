@@ -269,6 +269,19 @@ ClockKeyIndex(s, list, v, i) ==
   ELSE IF list[i] = Empty THEN ClockKeyIndex(s, list, v, i + 1)
   ELSE LET r == IF ClockIn(<<list[i], v>>) THEN ClockStrictResult(s, list[i], "===", v) ELSE Ok(s, Bool(SameValueZero(list[i], v)))
        IN IF IsAbrupt(r) THEN r ELSE IF Val(r) = True THEN Ok(r.s, i) ELSE ClockKeyIndex(r.s, list, v, i + 1)
+ClockKeyKept(key) == IF IsClock(key) THEN key ELSE CanonicalizeKeyedCollectionKey(key)
+ClockMapMethod(s, m, this, key, value, i) ==
+  LET entries == MapData(s, this)
+  IN CASE m = "has" -> Ok(s, Bool(i # 0))
+       [] m = "get" -> Ok(s, IF i = 0 THEN Undefined ELSE entries[i].value)
+       [] m = "delete" -> IF i = 0 THEN Ok(s, False) ELSE Ok(SetMapData(s, this, [entries EXCEPT ![i] = Empty]), True)
+       [] m = "set" -> Ok(SetMapData(s, this, IF i = 0 THEN Append(entries, [key |-> ClockKeyKept(key), value |-> value])
+                                              ELSE [entries EXCEPT ![i].value = value]), this)
+ClockSetMethod(s, m, this, value, i) ==
+  LET list == SetData(s, this)
+  IN CASE m = "has" -> Ok(s, Bool(i # 0))
+       [] m = "delete" -> IF i = 0 THEN Ok(s, False) ELSE Ok(SetSetData(s, this, [list EXCEPT ![i] = Empty]), True)
+       [] m = "add" -> Ok(IF i # 0 THEN s ELSE SetSetData(s, this, Append(list, ClockKeyKept(value))), this)
 ClockLooseEqual(s, x, y) ==
   LET other == IF IsClock(x) THEN y ELSE x IN
   CASE IsObject(other) ->
@@ -485,27 +498,24 @@ const PATCHES: DefinitionPatch[] = [
     to: '[] m = "is" /\\ ClockIn(<<a1, a2>>) -> ClockSameResult(s, a1, a2)\n    [] m = "is" ->',
   },
   {
-    name: "CanonicalizeKeyedCollectionKey",
-    from: "CanonicalizeKeyedCollectionKey(key) ==\n",
-    to: "CanonicalizeKeyedCollectionKey(key) ==\n  IF ClockIn(<<key>>) THEN key ELSE\n",
-  },
-  {
     name: "MapBuiltin",
-    from: "LET entries == MapData(s, this) IN MapKeyed",
-    to: `LET entries == MapData(s, this) IN
-         IF m \\in {"delete", "get", "has", "set", "getOrInsert"} /\\ ClockIn(<<key>> \\o MapKeys(entries))
-         THEN LET found == ClockKeyIndex(s, MapKeys(entries), key, 1) IN
-              IF IsAbrupt(found) THEN found ELSE MapKeyed(found.s, m, this, args, entries, Val(found))
-         ELSE MapKeyed`,
+    from: "    [] OTHER ->\n         LET entries == MapData(s, this)\n",
+    to: `    [] m \\in {"delete", "get", "has", "set"} /\\ ClockIn(<<key>> \\o MapKeys(MapData(s, this))) ->
+         LET found == ClockKeyIndex(s, MapKeys(MapData(s, this)), key, 1) IN
+         IF IsAbrupt(found) THEN found ELSE ClockMapMethod(found.s, m, this, key, Arg(args, 2), Val(found))
+    [] OTHER ->
+         LET entries == MapData(s, this)
+`,
   },
   {
     name: "SetBuiltin",
-    from: "LET list == SetData(s, this) IN SetKeyed",
-    to: `LET list == SetData(s, this) IN
-         IF m \\in {"add", "delete", "has"} /\\ ClockIn(<<value>> \\o list)
-         THEN LET found == ClockKeyIndex(s, list, value, 1) IN
-              IF IsAbrupt(found) THEN found ELSE SetKeyed(found.s, m, this, args, list, Val(found))
-         ELSE SetKeyed`,
+    from: "    [] OTHER ->\n         LET list == SetData(s, this)\n",
+    to: `    [] m \\in {"add", "delete", "has"} /\\ ClockIn(<<value>> \\o SetData(s, this)) ->
+         LET found == ClockKeyIndex(s, SetData(s, this), value, 1) IN
+         IF IsAbrupt(found) THEN found ELSE ClockSetMethod(found.s, m, this, value, Val(found))
+    [] OTHER ->
+         LET list == SetData(s, this)
+`,
   },
 ];
 
