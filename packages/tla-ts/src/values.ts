@@ -8595,8 +8595,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       drawn++;
       return copy && copies ? getCopiedValue(copy, copies, key) : value.apply(key);
     };
-    // eslint-disable-next-line unicorn/no-new-array
-    const range = new Array<Value>(domain.length);
+    const range: Value[] = [];
     try {
       if (domains) {
         forEachParameterKey(domains, (key) => {
@@ -8604,7 +8603,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
           range.push(applyAt(key));
         });
       } else {
-        for (let index = 0; index < domain.length; index++) range[index] = applyAt(domain[index]);
+        for (let index = 0; index < domain.length; index++) range.push(applyAt(domain[index]));
       }
     } catch (error) {
       // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
@@ -8627,7 +8626,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     value.enumerated =
       domains || (isMixed && typeof domain[0] === "object")
         ? sortLikeFcnRcdValue([...domain], range)
-        : createConstructedFunction(source, domain, range);
+        : createConstructedFunction(source, domain, range.slice());
     setCostModel(value.enumerated, model?.charges.costModels[model.node]);
     return value.enumerated;
   }
