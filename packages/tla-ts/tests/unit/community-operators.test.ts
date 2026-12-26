@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
+import { formatCallStackLines } from "./check-harness";
 import {
+  checkOverridden,
   createJavaError,
   getInitCoverage,
   getNextCoverage,
+  OVERRIDDEN_MODULES,
   printOverridden,
   printWithoutCoverage,
 } from "./override-harness";
@@ -176,6 +179,45 @@ describe("Quantify overridden in Java, as TLC does", () => {
 });
 
 describe("kSubset overridden in Java, as TLC does", () => {
+  it.each<[string, number | undefined, string]>([
+    ["S = S", undefined, "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}"],
+    [
+      "(CHOOSE w \\in S : TRUE) # {}",
+      undefined,
+      "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}",
+    ],
+    ["{<<w>> : w \\in S} # {}", 1, "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}"],
+    [
+      "S # {} /\\ {w \\in S : TRUE} # {}",
+      undefined,
+      "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}",
+    ],
+    ["S \\cup S # {}", undefined, "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}"],
+    ["[{1} -> S] # {}", 1, "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}"],
+    [
+      "S \\in SUBSET S",
+      1,
+      "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {} {0} {1} {0, 1} {} {0} {1}",
+    ],
+    [
+      "PrintT(S) /\\ S # {}",
+      undefined,
+      "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {{0}, {1}} {} {0} {1} {0, 1}",
+    ],
+  ])(
+    "checks the base S unites in %s with coverage %s as often as TLC",
+    async (expression, coverage, prints) => {
+      const result = await checkOverridden(
+        "FiniteSetsExt, TLC, Integers, FiniteSets",
+        `VARIABLE x\nInit == x = 0\nNext == x < 1 /\\ x' = x + 1 /\\ LET S == kSubset(1, UNION {q \\in SUBSET (x..1) : PrintT(q)}) IN ${expression}`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        OVERRIDDEN_MODULES,
+        coverage,
+      );
+      expect(result.prints.join(" ")).toBe(prints);
+    },
+  );
+
   it.each([
     ["kSubset(-1, 1..4)", "{}"],
     ["kSubset(2, 1..4)", "{{1, 2}, {1, 3}, {1, 4}, {2, 3}, {2, 4}, {3, 4}}"],
@@ -294,6 +336,10 @@ describe("kSubset overridden in Java, as TLC does", () => {
     ["DOMAIN [s \\in kSubset(1, 1..2) |-> Cardinality(s)]", "{{1}, {2}}"],
     ["ToString(kSubset(2, 1..3))", '"{{1, 2}, {1, 3}, {2, 3}}"'],
     ["ToString(kSubset(2, 1..20))", '"{s \\\\in SUBSET (1..20) : Cardinality(s) = 2}"'],
+    [
+      "ToString(kSubset(1, {(LET Pair(q, p) == [p |-> p, q |-> q] IN Pair(2, 1))} \\X {1, 2}))",
+      '"{{<<[p |-> 1, q |-> 2], 1>>}, {<<[p |-> 1, q |-> 2], 2>>}}"',
+    ],
     [
       "kSubset(2, {<<1>>, <<2, 1>>, <<0, 5>>})",
       "{{<<1>>, <<0, 5>>}, {<<1>>, <<2, 1>>}, {<<0, 5>>, <<2, 1>>}}",
@@ -1278,6 +1324,58 @@ describe("the operators of UndirectedGraphs overridden in Java, as TLC does", ()
     ],
   ])("covers %s without the operator's definition", async (expression, expected) => {
     expect(await getNextCoverage(UNDIRECTED_GRAPHS, expression)).toEqual(expected);
+  });
+});
+
+describe.each([undefined, 1])("a kSubset whose finite check fails with coverage %s", (coverage) => {
+  it.each<[string, string[]]>([
+    [
+      "kSubset(1, UNION {1, 2})",
+      [
+        "Line 7, column 9 to line 7, column 58 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 58 in M",
+        "Line 7, column 39 to line 7, column 50 in M",
+      ],
+    ],
+    [
+      "kSubset(1, UNION {{1}, 2})",
+      [
+        "Line 7, column 9 to line 7, column 60 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 60 in M",
+        "Line 7, column 39 to line 7, column 52 in M",
+        "Line 7, column 45 to line 7, column 52 in M",
+      ],
+    ],
+    [
+      "kSubset(1, [1..2 -> UNION {1}])",
+      [
+        "Line 7, column 9 to line 7, column 65 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 65 in M",
+        "Line 7, column 39 to line 7, column 57 in M",
+        "Line 7, column 48 to line 7, column 56 in M",
+      ],
+    ],
+    [
+      "kSubset(1, Nat \\cap Int)",
+      [
+        "Line 7, column 9 to line 7, column 58 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 58 in M",
+        "Line 7, column 39 to line 7, column 50 in M",
+      ],
+    ],
+  ])("frames the sets of %s that TLC asks whether they are finite", async (set, callStack) => {
+    const result = await checkOverridden(
+      FINITE_SETS,
+      `VARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ \\E e \\in ${set} : TRUE`,
+      "INIT Init\nNEXT Next",
+      OVERRIDDEN_MODULES,
+      coverage,
+    );
+    expect(formatCallStackLines(result)).toEqual(callStack);
   });
 });
 

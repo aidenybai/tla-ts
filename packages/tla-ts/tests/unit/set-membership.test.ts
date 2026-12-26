@@ -53,3 +53,27 @@ describe("membership in an unsorted set literal", () => {
     },
   );
 });
+
+describe("a lazy set compared with a model value", () => {
+  it.each([
+    ["[f : {Pair(2, 1)}]", "m \\in {S}", "{[f |-> [b |-> 2, a |-> 1]]}"],
+    ["[f : {Pair(2, 1)}]", "{m} \\in {{S}, {1..2}}", "{[f |-> [b |-> 2, a |-> 1]]}"],
+    ["[f : {Pair(2, 1)}]", "[g |-> m] \\in {[g |-> S]}", "{[f |-> [b |-> 2, a |-> 1]]}"],
+    ["[f : {Pair(2, 1)}]", "S = m", "{[f |-> [b |-> 2, a |-> 1]]}"],
+    ["[f : {Pair(2, 1)}]", "{m} = {S}", "{[f |-> [a |-> 1, b |-> 2]]}"],
+    ["{Pair(2, 1)} \\X {1}", "m \\in {S, 3}", "{<<[b |-> 2, a |-> 1], 1>>}"],
+    ["[{1} -> {Pair(2, 1)}]", "m \\in {S, 3}", "{<<[b |-> 2, a |-> 1]>>}"],
+    ["SUBSET {Pair(2, 1)}", "m \\in {S, 3}", "{{}, {[b |-> 2, a |-> 1]}}"],
+  ])(
+    "keeps the order that TLC's convertAndCache gives the records of %s after %s",
+    async (set, comparison, text) => {
+      const printed: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS TLC, Integers\nCONSTANT m\nVARIABLE x\nPair(b, a) == [a |-> a, b |-> b]\nInit == x = 0\nNext == x' = x /\\ LET S == ${set} IN PrintT(${comparison}) /\\ PrintT(ToString(S))\n====`,
+        config: "CONSTANT m = m\nINIT Init\nNEXT Next",
+        onPrint: (line) => printed.push(line),
+      });
+      expect(printed).toEqual(["FALSE", JSON.stringify(text)]);
+    },
+  );
+});

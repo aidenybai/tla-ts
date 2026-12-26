@@ -5,7 +5,7 @@ import {
   TlaStepEngineFallback,
   TlaWithheldValueError,
 } from "./errors";
-import { isCheckKept } from "./js-tla-canonical";
+import { alignCapturedStates, isCheckKept } from "./js-tla-canonical";
 import {
   applyFunction,
   createRecord,
@@ -59,7 +59,15 @@ import { ConversionTable } from "./step-engine/conversion-table";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { BudgetedNativeHeap, NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
-import { fromTla, NRecord, Raw, toList, toTla, unitsToString } from "./step-engine/native-values";
+import {
+  fromTla,
+  NObj,
+  NRecord,
+  Raw,
+  toList,
+  toTla,
+  unitsToString,
+} from "./step-engine/native-values";
 
 export const IS_STEP_ENGINE_ON = STEP_ENGINE_MODE !== "off";
 
@@ -144,6 +152,24 @@ const runNative = (
   }
 };
 
+const isReturnHeld = (engine: EngineProgram, result: Slot, returns: Value) => {
+  const kind = applyFunction(returns, "kind");
+  if (kind === "any") return true;
+  if (result === ABRUPT) return false;
+  const isOfType = engine.natives?.ports.get("IsOfType");
+  if (kind !== "awaited") return isOfType?.run(STATE, result, returns) === true;
+  if (!(result instanceof NObj)) throw new TlaStepEngineFallback("an async call of no promise");
+  const slots = registers.nativeHeap.getSlots(result.id);
+  return (
+    getFieldOf(slots, FIELDS.state) !== "fulfilled" ||
+    isOfType?.run(
+      STATE,
+      fromTla(getFieldOf(slots, FIELDS.result)),
+      applyFunction(returns, "type"),
+    ) === true
+  );
+};
+
 const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value => {
   const heap = registers.nativeHeap;
   if (result === ABRUPT && heap.completion.type === "throw") {
@@ -153,12 +179,9 @@ const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value =
       ["thrown", createTuple([toResultTla(heap.materialize(), result)])],
     ]);
   }
-  const isKept = heap.isWritten ? isCheckKept(args[0], heap.materialize()) : true;
+  const isKept = heap.isWritten ? isCheckKept(args[0], heap.materializeWrites()) : true;
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
-  const isHeld =
-    applyFunction(args[3], "kind") === "any" ||
-    (result !== ABRUPT &&
-      engine.natives?.ports.get("IsOfType")?.run(STATE, result, args[3]) === true);
+  const isHeld = isReturnHeld(engine, result, args[3]);
   if (!isHeld) addCount(counts.entries, "ReturnedOf");
   return createRecord([
     ["changed", !isKept],
@@ -352,10 +375,11 @@ const getStepped = (
     throw new TlaStepEngineFallback("a settled check step that returns false");
   }
   if (!heap.isWritten) return EMPTY_SET;
-  const after = heap.materialize();
-  const isKept = isCheckKept(before, after);
+  const isKept = isCheckKept(before, heap.materializeWrites());
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
-  return isKept ? EMPTY_SET : createSet([callTla(engine.program, "StepEnd@ProgramCode", [after])]);
+  return isKept
+    ? EMPTY_SET
+    : createSet([callTla(engine.program, "StepEnd@ProgramCode", [heap.materialize()])]);
 };
 
 const runConversion = (fragment: Fragment, input: Value) => {
@@ -468,6 +492,19 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
               )
             : runFragment(fragment, args.slice(1).map(fromTla));
         });
+
+const isSameResult = (native: Value, tla: Value, environment: Environment) =>
+  valuesEqual(native, tla) ||
+  (getField(native, FIELDS.s) !== undefined &&
+    getField(tla, FIELDS.s) !== undefined &&
+    valuesEqual(
+      native,
+      updateFunction(tla, ["s"], 0, (state) =>
+        alignCapturedStates(getFieldOf(native, FIELDS.s), state, environment, () =>
+          addCount(counts.entries, "Emptied capture accepted"),
+        ),
+      ),
+    ));
 
 const describeDifference = (native: Value, tla: Value): string => {
   if (getField(native, FIELDS.s) === undefined || getField(native, FIELDS.c) === undefined) {
@@ -612,7 +649,7 @@ export const createStepEngineRunModuleNode = (
       } finally {
         stepEngine.isComparing = false;
       }
-      if (!valuesEqual(native, tla)) {
+      if (!isSameResult(native, tla, context.environment)) {
         throw new TlaStepEngineDifferenceError(
           `The step engine's RunModuleNode differs from JS.tla's:\n${describeDifference(native, tla)}`,
         );
@@ -760,7 +797,7 @@ export const createStepEngineOperators = (
         } finally {
           stepEngine.isComparing = false;
         }
-        if (!valuesEqual(native, tla)) {
+        if (!isSameResult(native, tla, context.environment)) {
           throw new TlaStepEngineDifferenceError(
             `The step engine's ${name} differs from JS.tla's:\n${describeDifference(native, tla)}`,
           );

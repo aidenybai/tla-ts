@@ -10,7 +10,7 @@ import {
   type Definition,
   type Expression,
 } from "./ast";
-import type { Closure, Environment } from "./evaluate";
+import type { Builtin, Closure, Environment } from "./evaluate";
 import { hasSubstitutedName, substitutionFrames } from "./instances";
 import {
   CODE_KINDS,
@@ -28,6 +28,7 @@ import {
   type LazyBodies,
   type LazyDefinitionList,
   type LazyStoredCode,
+  type StoredCodeView,
 } from "./lazy-body";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getBoundNames } from "./resolve";
@@ -892,6 +893,15 @@ export const isWideDefinition = (
   (definition.kind === "Function" &&
     definition.bounds.some((bound) => isWideExpression(bound.set, checked, resolveName)));
 
+export const isNarrowCode = (code: StoredCodeView) => {
+  for (let node = 0; node < code.size; node++) {
+    const kind = code.kinds[node];
+    if (kind === CODE_KINDS.String && isWideString(code.texts[code.names[node]])) return false;
+    if (kind === CODE_KINDS.Apply && isDeserializer(code.texts[code.names[node]])) return false;
+  }
+  return true;
+};
+
 const OVERRIDDEN_EDGE = 1;
 const LEVEL_EDGE = 2;
 const BOUND_EDGE = 4;
@@ -1688,6 +1698,9 @@ interface FactsPrefixFinalState {
   extShownExcept: Uint8Array | null;
   nzShownExcept: Int32Array | null;
 }
+
+export const getBuiltinKey = (key: string, builtin: Builtin) =>
+  `${key}:${builtin.name}:${builtin.arity}:${builtin.isStateLevel ? 1 : 0}:${builtin.isActionLevel ? 1 : 0}:${builtin.isLevelConstant ? 1 : 0}:${builtin.isReplacedBodyAnalyzed ? 1 : 0}`;
 
 interface FactsPrefixSnapshot {
   readonly prefixTreeCount: number;
@@ -3256,24 +3269,24 @@ export const createDefinitionFacts = (
             }
             return true;
           };
-          let nonActionBuiltins = 0;
-          for (const k of environment.builtins.keys()) {
-            if (!isTailActionKey(k)) nonActionBuiltins++;
+          const builtinKeys: string[] = [];
+          for (const [key, builtin] of environment.builtins) {
+            if (!isTailActionKey(key)) builtinKeys.push(getBuiltinKey(key, builtin));
           }
-          let nonActionReplaced = 0;
-          for (const k of environment.replacedDefinitions.keys()) {
-            if (!isTailActionKey(k)) nonActionReplaced++;
+          const replacedKeys: string[] = [];
+          for (const key of environment.replacedDefinitions.keys()) {
+            if (!isTailActionKey(key)) replacedKeys.push(key);
           }
-          let nonSpecialConstants = 0;
+          const constantKeys: string[] = [];
           const prefixHasCodeArgs = directLazyStored.code.textIds?.has("CodeArgs") === true;
-          for (const k of environment.constants.keys()) {
-            if (k !== "CodeArgs" || prefixHasCodeArgs) nonSpecialConstants++;
+          for (const key of environment.constants.keys()) {
+            if (key !== "CodeArgs" || prefixHasCodeArgs) constantKeys.push(key);
           }
           let substKey = "";
           if (environment.substitutions.size > 0) {
             for (const [sk, sv] of environment.substitutions) substKey += `${sk}=${sv},`;
           }
-          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${nonActionBuiltins}\0${nonSpecialConstants}\0${substKey}\0${nonActionReplaced}`;
+          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${builtinKeys.join(",")}\0${constantKeys.toSorted().join(",")}\0${substKey}\0${replacedKeys.join(",")}`;
         })()
       : undefined;
     let activeFactsSnap: FactsPrefixSnapshot | undefined;

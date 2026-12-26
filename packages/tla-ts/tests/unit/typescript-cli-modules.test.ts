@@ -1601,6 +1601,52 @@ registerHooks({
     });
   });
 
+  describe("runs a file in a project that imports a name from itself", () => {
+    const run = (file: string, rest: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "jsx": "react-jsx", "rewriteRelativeImportExtensions": true, "outDir": "out" } }\n',
+        [file]: `import { read } from "./${file}";\nread();\n${rest}`,
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      const project = ts.getParsedCommandLineOfConfigFile(
+        join(directory, "tsconfig.json"),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      );
+      if (project === undefined) throw new Error("no project");
+      ts.createProgram(project.fileNames, project.options).emit();
+      return [runNode(directory, "out/main.js"), runCli(directory, [file])];
+    };
+    const cases = [
+      ["a file that Node can strip", "main.ts", ""],
+      ["a file with an enum", "main.ts", "enum Color {\n    Red\n}\n"],
+      ["a .tsx file", "main.tsx", ""],
+    ];
+
+    it.each(cases)(
+      "stops without a crash at a name that %s doesn't export",
+      (_name, file, rest) => {
+        const [node, cli] = run(file, rest);
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain("does not provide an export named 'read'");
+        expect(cli.status).toBe(75);
+        expect(`${cli.stdout}${cli.stderr}`).toContain(
+          "tla-ts can't print what Node prints for this uncaught exception",
+        );
+      },
+    );
+
+    it.each(cases)("agrees with Node on a name that %s exports", (_name, file, rest) => {
+      const [node, cli] = run(file, `${rest}function load() {}\nexport { load as read };\n`);
+      expect(node.status).toBe(0);
+      expect(cli.status).toBe(0);
+    });
+  });
+
   describe("elides the imports and exports that tsc's emit elides, where the project doesn't keep them", () => {
     const getSource = (expected: string) =>
       `import { type Shape } from "shapes";\nimport { getSize, Size } from "./lib.js";\ninterface Point {\n    x: number;\n}\nconst size: Size = getSize();\nconst shape: Shape = "square";\nif (shape + size !== "${expected}") {\n    throw new Error(shape + size);\n}\nexport { Point };\n`;
@@ -1783,6 +1829,47 @@ registerHooks({
       it("rejects another result", () => {
         const [node, cli] = runTscOutput(writeTypeReexport("3"));
         expect(node[0]).toBe(1);
+        expect(cli).toEqual(node);
+      });
+    });
+  });
+
+  describe("loads files that only export * as tsc's emit of the project does", () => {
+    const writeStars = (expected: number, options: string) =>
+      writeBundlerProject({
+        "tsconfig.json": `{ "compilerOptions": { "strict": true, "rootDir": ".", "outDir": "out", ${options} } }\n`,
+        "node_modules/shapes/package.json":
+          '{ "name": "shapes", "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } } }\n',
+        "node_modules/shapes/index.d.ts": "export type Shape = string;\n",
+        "node_modules/shapes/index.js": "export {};\n",
+        "sizes.ts":
+          'import type { Size } from "./index.ts";\nexport type Kind = "small" | "large";\nexport const getSize = (): Size => 2;\n',
+        "types.ts": "export type Size = number;\n",
+        "index.ts":
+          '// The model\'s names.\nexport * from "./sizes.ts";\nexport * from "./types.ts";\nexport * from "shapes";\nexport * as sizes from "./sizes.ts";\nexport type * as kinds from "./sizes.ts";\nexport type { Shape as Outline } from "shapes";\n',
+        "main.ts": `import * as all from "./index.ts";\nconst total = all.getSize() + all.sizes.getSize() + Object.keys(all).length;\nif (total !== ${expected}) {\n    throw new Error("total " + total);\n}\n`,
+      });
+
+    describe.each([
+      [
+        "rewrites its specifiers",
+        '"module": "nodenext", "target": "esnext", "rewriteRelativeImportExtensions": true',
+      ],
+      [
+        "writes ES2015 modules",
+        '"module": "es2015", "target": "es2015", "moduleResolution": "bundler", "rewriteRelativeImportExtensions": true',
+      ],
+    ])("where the project %s", (_name, options) => {
+      it("agrees with Node running tsc's output", () => {
+        const [node, cli] = runTscOutput(writeStars(6, options));
+        expect(node).toEqual([0, ""]);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = runTscOutput(writeStars(7, options));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: total 6");
         expect(cli).toEqual(node);
       });
     });
@@ -2197,6 +2284,15 @@ export const neverFinishes = () => !isDone;
       expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
     },
   );
+
+  it("places a type on the first line of a CommonJS file where tsc places it", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "typed.cjs"), "const limit: number = 3;\nconsole.log(limit);\n");
+    expect(getExit(runCli(directory, ["typed.cjs"]))).toEqual([
+      255,
+      "TlaTypeScriptError: typed.cjs:1:14 Type annotations can only be used in TypeScript files.\n",
+    ]);
+  });
 
   it("places a syntax error on the first line of a CommonJS file where Node places it", () => {
     const directory = copyFixtures("passing");
