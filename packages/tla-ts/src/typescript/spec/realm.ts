@@ -2,6 +2,9 @@ import type { Library, OwnedProperty } from "./library";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 
+// The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
+export const REFERENCE_NODE = "26";
+
 export interface HostLocale {
   canonical: string;
   lookup: string[];

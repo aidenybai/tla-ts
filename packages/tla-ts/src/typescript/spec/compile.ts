@@ -47,7 +47,7 @@ import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
-import { type HostRealm, isBuiltinModule } from "./realm";
+import { type HostRealm, isBuiltinModule, REFERENCE_NODE } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
@@ -110,6 +110,7 @@ import {
 } from "./specialize";
 import { stripTypes } from "./strip-types";
 import { BUFFER_BINDING, BUFFER_BINDING_PRIMORDIALS } from "./buffer-binding";
+import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
   type EvalParse,
@@ -3629,26 +3630,36 @@ const CHARACTER_CODES = new Map([
 ]);
 
 const PRIMORDIAL_OWNERS = [
+  "AggregateError",
   "Array",
   "ArrayBuffer",
+  "BigInt",
   "BigInt64Array",
   "BigUint64Array",
   "Boolean",
   "DataView",
+  "Date",
   "Error",
   "Float32Array",
   "Float64Array",
   "Function",
+  "JSON",
+  "Map",
   "Math",
   "Number",
   "Object",
   "Promise",
+  "RangeError",
   "Reflect",
   "RegExp",
+  "Set",
   "String",
   "Symbol",
+  "TypeError",
   "TypedArray",
   "Uint8Array",
+  "WeakMap",
+  "WeakSet",
 ];
 
 const getPrimordialOwner = (owner: string) =>
@@ -3745,14 +3756,17 @@ const getPrimordial = (name: string) => {
     : undefined;
 };
 
-const getNodeSource = (id: string, system: ProgramSystem) => {
+const readNodeSource = (id: string, system: ProgramSystem) => {
   const binding: unknown = system.isHost ? Reflect.get(process, "binding") : undefined;
   const source: unknown =
     typeof binding === "function"
       ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), id)
       : undefined;
-  return typeof source === "string" && process.platform !== "win32" ? source : undefined;
+  return typeof source === "string" ? source : undefined;
 };
+
+const getNodeSource = (id: string, system: ProgramSystem) =>
+  process.platform === "win32" ? undefined : readNodeSource(id, system);
 
 const VALIDATORS = `{
     validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
@@ -3907,7 +3921,7 @@ const EVENT_TARGET_REQUIRES = [
 const SAFE_CLASS = /^primordials\.(Safe\w+) = makeSafe\([\s\S]*?\n\);$/gm;
 
 const getSafeClasses = (names: readonly string[], system: ProgramSystem) => {
-  const primordialsSource = getNodeSource("internal/per_context/primordials", system) ?? "";
+  const primordialsSource = readNodeSource("internal/per_context/primordials", system) ?? "";
   const safe = [...primordialsSource.matchAll(SAFE_CLASS)].filter((match) =>
     names.includes(match[1]),
   );
@@ -4372,10 +4386,185 @@ return module.exports;
   };
 };
 
+const UTIL_SOURCES = [
+  "internal/util/types",
+  "internal/util",
+  "internal/util/inspect",
+  "util",
+] as const;
+
+const UTIL_STUBS: [string, readonly string[]][] = [
+  [
+    "internal/abort_controller",
+    ["transferableAbortSignal", "transferableAbortController", "aborted"],
+  ],
+  ["internal/util/comparisons", ["isDeepStrictEqual", "isPartialStrictEqual"]],
+  ["internal/util/debuglog", ["debuglog"]],
+  ["internal/util/diff", ["diff"]],
+  ["internal/util/parse_args/parse_args", ["parseArgs"]],
+  ["internal/util/trace_sigint", ["setTraceSigInt"]],
+  ["internal/mime", ["MIMEType", "MIMEParams"]],
+  ["internal/streams/utils", ["isReadableStream", "isWritableStream", "isNodeStream"]],
+];
+
+const UTIL_REQUIRES = new Set<string>([
+  "internal/assert",
+  "internal/bootstrap/realm",
+  "internal/buffer",
+  "internal/crypto/keys",
+  "internal/encoding",
+  "internal/errors",
+  "internal/options",
+  "internal/process/execution",
+  "internal/process/warning",
+  "internal/source_map/source_map_cache",
+  "internal/url",
+  "internal/util/colors",
+  "internal/util/debounce",
+  "internal/util/throttle",
+  "internal/validators",
+  "buffer",
+  "path",
+  "vm",
+  ...UTIL_SOURCES,
+  ...UTIL_STUBS.map(([id]) => id),
+]);
+
+const UTIL_ERRORS = [
+  "ERR_FALSY_VALUE_REJECTION",
+  "ERR_INVALID_ARG_TYPE",
+  "ERR_INVALID_ARG_VALUE",
+  "ERR_NO_CRYPTO",
+  "ERR_NO_TYPESCRIPT",
+  "ERR_OUT_OF_RANGE",
+  "ERR_UNKNOWN_SIGNAL",
+  "ERR_WEBASSEMBLY_NOT_SUPPORTED",
+];
+
+const UTIL_STUB = `const stopAtStub = (target) => process.getBuiltinModule("tla-ts:unmodeled:util." + target.stub);
+const stubHandler = { ${PROXY_TRAPS.map((trap) => `${trap}: stopAtStub`).join(", ")} };
+const stub = (name, target = function () {}) => {
+  target.stub = name;
+  return new Proxy(target, stubHandler);
+};
+`;
+
+const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
+  "internal/bootstrap/realm": { BuiltinModule: { exists: leave } },
+  "internal/buffer": { hexSlice: () => unmodeled("util.inspect of an ArrayBuffer") },
+  "internal/crypto/keys": { isKeyObject: () => false, isCryptoKey: () => false },
+  "internal/encoding": {
+    get TextDecoder() { return stub("TextDecoder"); },
+    get TextEncoder() { return process.getBuiltinModule("tla-ts:util").TextEncoder; },
+  },
+  "internal/errors": {
+    ErrnoException: function () { unmodeled("util._errnoException"); },
+    ExceptionWithHostPort: function () { unmodeled("util._exceptionWithHostPort"); },
+    codes: { ${UTIL_ERRORS.map((code) => `${code}: function () { stop(); }`).join(", ")} },
+    isErrorStackTraceLimitWritable: leave,
+    isStackOverflowError: () => false,
+    overrideStackTrace: undefined,
+    uvErrmapGet: () => unmodeled("util.getSystemErrorName"),
+  },
+  "internal/options": { getOptionValue: leave },
+  "internal/source_map/source_map_cache": {},
+  "internal/util/debounce": stub("debounce"),
+  "internal/util/throttle": stub("throttle"),
+  "internal/url": { isURLInstance: () => false, pathToFileURL: () => unmodeled("url.pathToFileURL") },
+  "internal/validators": ObjectAssign(${VALIDATORS}, {
+    kValidateObjectAllowArray: 2,
+    validateOneOf: leave,
+  }),
+  buffer: {},
+${UTIL_STUBS.map(([id, names]) => `  "${id}": { ${names.map((name) => `${name}: stub("${name}")`).join(", ")} },\n`).join("")}`;
+
+// Node's own lib/util.js and the internal modules under it, on the bindings that util-binding.ts ports.
+const getUtilFacade = (system: ProgramSystem) => {
+  if (!system.isHost || process.versions.node.split(".")[0] !== REFERENCE_NODE) return undefined;
+  const sources = UTIL_SOURCES.flatMap((id) => {
+    const source = readNodeSource(id, system);
+    return source === undefined ? [] : [{ id, source }];
+  });
+  const safe = getSafeClasses(
+    [
+      ...new Set([
+        ...sources.flatMap((entry) => getDestructured(entry.source, "primordials")),
+        ...UTIL_BINDING_PRIMORDIALS,
+        "ObjectAssign",
+      ]),
+    ].filter((name) => !["SafeStringIterator", "globalThis", "uncurryThis"].includes(name)),
+    system,
+  );
+  if (
+    sources.length !== UTIL_SOURCES.length ||
+    safe === undefined ||
+    sources.some((entry) =>
+      [...entry.source.matchAll(/require\('([^']+)'\)/g)].some(
+        (match) => !UTIL_REQUIRES.has(match[1]),
+      ),
+    )
+  ) {
+    return undefined;
+  }
+  const globals = process
+    .getBuiltinModule("node:vm")
+    .runInNewContext("Object.getOwnPropertyNames(globalThis).join()");
+  return {
+    kind: "commonjs" as const,
+    names: Object.keys(Object(process.getBuiltinModule("node:util"))),
+    isComplete: true,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+function leave() { process.getBuiltinModule("tla-ts:leave"); }
+function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
+${UTIL_STUB}const primordials = { ${safe.primordials.join(", ")} };
+const { ${[...new Set([...safe.used, ...UTIL_BINDING_PRIMORDIALS, "ObjectAssign"])].filter((name) => !Reflect.has(globalThis, name)).join(", ")} } = primordials;
+${safe.code}primordials.SafeStringIterator = leave;
+primordials.uncurryThis = uncurryThis;
+primordials.globalThis = { ${String(globals)
+      .split(",")
+      .map((name) => `${name}: 0`)
+      .join(", ")} };
+${UTIL_BINDINGS}
+const bindings = {
+  types: typesBinding,
+  util: utilBinding,
+  constants: { os: { signals: {} } },
+  string_decoder: { encodings: [] },
+  config: { hasIntl: true },
+  icu: { getStringWidth: () => unmodeled("util.inspect of a long array with text outside ASCII") },
+};
+const internalBinding = (name) => bindings[name];
+const utilProcess = {
+  versions: { openssl: true, amaro: true },
+  platform: "${process.platform}",
+  get noDeprecation() { return process.noDeprecation; },
+  emitWarning: () => process.getBuiltinModule("tla-ts:host:process.emitWarning"),
+  nextTick: () => unmodeled("process.nextTick"),
+  cwd: () => process.cwd(),
+};
+const internal = {
+${UTIL_INTERNALS}};
+const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
+${sources
+  .map(
+    (entry) => `internal["${entry.id}"] = ((require, module, internalBinding, process) => {
+${entry.source}
+return module.exports;
+})(requireInternal, { exports: {} }, internalBinding, utilProcess);
+`,
+  )
+  .join("")}module.exports = internal.util;
+`,
+  };
+};
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
   ["node:events", getEventsFacade],
+  ["node:util", getUtilFacade],
   ["node:diagnostics_channel", getDiagnosticsChannelFacade],
   ...[
     "fs",
@@ -4422,7 +4611,7 @@ ${code.join("")}export { stripVTControlCharacters };
 `;
 };
 
-const getUtilFacade = (system: ProgramSystem) => {
+const getUtilStubs = (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const strip = getStripFunction(system);
   const host: object = Object(process.getBuiltinModule("node:util"));
@@ -4435,17 +4624,12 @@ const getUtilFacade = (system: ProgramSystem) => {
     isComplete: true,
     text: `const host = process.getBuiltinModule("node:util");
 export const TextEncoder = host.TextEncoder;
-const stub = (name, target) => {
-  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
-};
-${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
+${UTIL_STUB}${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
 `,
   };
 };
 
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
-  if (name === "node:util") return getUtilFacade(system);
   const names =
     name === "node:async_hooks"
       ? ["AsyncLocalStorage", "AsyncResource"]
@@ -4453,6 +4637,9 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
         ? PROCESS_EXPORTS
         : undefined;
   const library = getLibrary(name)?.(system);
+  if (name === UTIL_STUBS_MODULE || (name === "node:util" && library === undefined)) {
+    return getUtilStubs(system);
+  }
   return names !== undefined
     ? {
         kind: "module" as const,
@@ -4486,10 +4673,51 @@ const getRuntimeImports = (literal: ts.StringLiteralLike) =>
         statement.moduleSpecifier.text === literal.text,
     );
 
+const UTIL_IDS = new Set(["util", "node:util"]);
+const UTIL_STUBS_MODULE = "node:util:stubs";
+const UTIL_STUB_NAMES = new Set(["TextEncoder", "stripVTControlCharacters"]);
+
+const isImportingUtilStubs = (literal: ts.StringLiteralLike) =>
+  getRuntimeImports(literal).every((statement) => {
+    const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
+    const bindings = clause?.namedBindings;
+    return (
+      clause?.name === undefined &&
+      bindings !== undefined &&
+      isNamedImports(bindings) &&
+      bindings.elements.every((element) =>
+        UTIL_STUB_NAMES.has((element.propertyName ?? element.name).text),
+      )
+    );
+  });
+
+const isRequiringTextEncoder = (literal: ts.StringLiteralLike) => {
+  const declaration = literal.parent.parent;
+  if (!ts.isVariableDeclaration(declaration) || !isIdentifier(declaration.name)) return false;
+  const name = declaration.name;
+  const isTextEncoder = (node: ts.Node) =>
+    isPropertyAccessExpression(node.parent) &&
+    node.parent.expression === node &&
+    node.parent.name.text === "TextEncoder";
+  const isOnlyRead = (node: ts.Node): boolean => {
+    if (node === name || node === literal) return true;
+    if (isIdentifier(node) && node.text === name.text) return isTextEncoder(node);
+    if (isStringLiteralLike(node) && node.text === literal.text) return false;
+    return !(forEachChild(node, (child) => !isOnlyRead(child)) ?? false);
+  };
+  return isOnlyRead(literal.getSourceFile());
+};
+
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
   const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const isCall = isCallExpression(literal.parent);
-  const name = isCall && LIBRARIES.has(named) ? `${named}:commonjs` : named;
+  if (UTIL_IDS.has(literal.text) && isCall && isRequiringTextEncoder(literal)) return undefined;
+  const isStubbed = UTIL_IDS.has(literal.text) && !isCall && isImportingUtilStubs(literal);
+  const name = isStubbed
+    ? UTIL_STUBS_MODULE
+    : isCall && LIBRARIES.has(named)
+      ? `${named}:commonjs`
+      : named;
   const facade = getBuiltinFacade(name, system);
   if (facade === undefined || (isCall && facade.kind === "module")) return undefined;
   for (const statement of getRuntimeImports(literal)) {
@@ -5058,7 +5286,7 @@ const loadFiles = (
         const spec = entrySpec.text;
         const isRequire = entrySpec.isRequire;
         const literal = getCachedStubLiteral(path, spec, isRequire);
-        if (literal === undefined) {
+        if (literal === undefined || UTIL_IDS.has(spec)) {
           canUseFastPath = false;
           break;
         }

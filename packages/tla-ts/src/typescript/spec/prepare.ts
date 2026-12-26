@@ -48,6 +48,7 @@ import {
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
+import { UTIL_SLOT_DEFINITIONS } from "./util-slots";
 import { getClockDefinitions } from "./clock";
 import { getRandomDefinitions } from "./random";
 import {
@@ -56,6 +57,7 @@ import {
   type HostRealm,
   hasHostTemporalZonedDateTime,
   isRejectedZone,
+  REFERENCE_NODE,
   type RuntimeRealm,
 } from "./realm";
 import {
@@ -163,7 +165,11 @@ const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const base = getBaseOverrides(library, realm);
   const messages = [...base, ...getMessageDefinitions(library, base)];
   const clocked = [...messages, ...getClockDefinitions(library, messages)];
-  const overrides = [...clocked, ...getBufferMemoryDefinitions(library, clocked)];
+  const overrides = [
+    ...clocked,
+    ...getBufferMemoryDefinitions(library, clocked),
+    ...UTIL_SLOT_DEFINITIONS,
+  ];
   return [...overrides, ...getRandomDefinitions(library, overrides)];
 };
 
@@ -447,9 +453,6 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
     ...getLibraryParts(library, realm, modules[modules.length - 1]),
   };
 };
-
-// The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
-const REFERENCE_NODE = "26";
 
 const prepareDirectory = (directory: string) => {
   const innerFiles = readJsTlaFiles(directory);
