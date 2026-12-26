@@ -42,7 +42,7 @@ const compile = (directory: string, ...args: string[]) => {
 
 describe.skipIf(process.platform === "win32")("tla compile", () => {
   it("checks the specification and builds an executable with its generated code", () => {
-    const directory = createProject("compile", "1.5.1-canary.1");
+    const directory = createProject("compile", "1.5.0");
     const result = compile(directory, "-out", "./counter", "-deadlock", "Counter.tla");
     expect(result.output).toContain("3001 distinct states found");
     expect(result.output).toContain(
@@ -67,7 +67,7 @@ describe.skipIf(process.platform === "win32")("tla compile", () => {
   it("refuses a Bun without --aot before it checks the specification", () => {
     const directory = createProject("compile-old-bun", "1.4.5");
     const result = compile(directory, "Counter.tla");
-    expect(result.output).toContain("The native build needs Bun 1.5.1 or its canary, not 1.4.5");
+    expect(result.output).toContain("The native build needs Bun 1.5.0 or later, not 1.4.5");
     expect(result.output).not.toContain("states found");
     expect(result.status).not.toBe(0);
   });

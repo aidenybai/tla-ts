@@ -86,7 +86,7 @@ npx tla tlapm counter.ts
 
 For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
 
-To check the same spec many times, compile it into a native executable. This needs [Bun](https://bun.com) 1.5.1 or its canary:
+To check the same spec many times, compile it into a native executable. This needs [Bun](https://bun.com) 1.5.0 or later:
 
 ```shell
 npx tla compile -out ./check-counter Counter.tla
