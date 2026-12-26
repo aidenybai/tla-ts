@@ -235,6 +235,8 @@ export interface Builtin {
   evaluateLazy?: (args: Expression[], context: Context) => Value;
   kept?: KeptEvaluation;
   evaluateValues?: (args: Value[], context: Context) => Value | undefined;
+  /** What evaluate does, for arguments that are known not to be operators. */
+  evaluateChecked?: (args: Value[], context?: Context) => Value;
   signature?: string;
 }
 

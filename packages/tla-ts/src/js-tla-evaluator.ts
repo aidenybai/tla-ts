@@ -700,7 +700,8 @@ const compileBuiltinCall = (
     if (builtin.evaluateBinary !== undefined && values.length === 2) {
       return `${reference}.evaluateBinary(${values[0]}, ${values[1]})`;
     }
-    return `${reference}.evaluate([${values.join(", ")}], R.context)`;
+    const method = builtin.evaluateChecked === undefined ? "evaluate" : "evaluateChecked";
+    return `${reference}.${method}([${values.join(", ")}], R.context)`;
   }
   const values = args.map((argument) => {
     if (isValueArgument(argument)) return compileExpression(unit, block, scope, argument);

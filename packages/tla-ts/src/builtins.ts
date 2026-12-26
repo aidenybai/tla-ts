@@ -271,6 +271,7 @@ const createJavaOverrideError = (signature: string, message: string) =>
 export const checkJavaArity = (builtin: Builtin, signature: string): Builtin => ({
   ...builtin,
   signature,
+  evaluateChecked: undefined,
   evaluate: (args, context) => {
     if (args.length === builtin.arity) return builtin.evaluate(args, context);
     const result = /(\w+) \S+\(/.exec(signature)?.[1];
@@ -322,6 +323,7 @@ export const overrideWithJava = (builtin: Builtin, signature: string): Builtin =
   return checkJavaArity(
     {
       ...builtin,
+      evaluateChecked: undefined,
       evaluate: (args, context) => {
         const depth = setTrace.sets?.length ?? 0;
         try {

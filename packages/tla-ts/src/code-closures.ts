@@ -517,7 +517,8 @@ interface FieldParts {
 }
 
 interface EvaluateMany {
-  evaluate: (values: unknown[], context?: unknown) => unknown;
+  evaluate: Callable;
+  evaluateChecked?: Callable;
 }
 
 const isEvaluateMany = (value: unknown): value is EvaluateMany =>
@@ -723,13 +724,14 @@ class Linker {
     if (inputs.length !== 2 || compare !== isEqualLikeTlc || !isCallable(compare)) return undefined;
     const right = this.getConstant(inputs[1])?.[0];
     if (typeof right !== "string") return undefined;
-    if (inputs[0].kind === "field" && this.getLocal(inputs[0].record) !== -1) {
+    if (inputs[0].kind === "field") {
       const parts = this.getFieldParts(inputs[0]);
       const local = parts.local;
       const slots = parts.slots;
       const select = parts.select;
+      const source = this.getRun(inputs[0].record);
       return (frame) => {
-        const record = frame[local];
+        const record = local === -1 ? source(frame) : frame[local];
         const slot = isShaped(record) && record.shape > 0 ? slots[record.shape] : -1;
         const value = slot >= 0 && isShaped(record) ? record.range[slot] : select(record);
         return typeof value === "string" ? value === right : isTrue(compare(value, right));
@@ -905,6 +907,10 @@ class Linker {
       : -1;
   }
 
+  getThunkLocal(code: Code): number {
+    return code.kind === "call" && code.inputs.length === 0 ? this.getLocal(code.callee) : -1;
+  }
+
   getFieldParts(code: Code & { kind: "field" }): FieldParts {
     const slots = this.getConstant(code.slots)?.[0];
     const select = this.getConstant(code.select)?.[0];
@@ -920,6 +926,17 @@ class Linker {
     if (local !== -1) {
       return (frame) => {
         const value = frame[local];
+        if (isShaped(value) && value.shape > 0) {
+          const slot = slots[value.shape];
+          if (slot >= 0) return value.range[slot];
+        }
+        return select(value);
+      };
+    }
+    const thunk = this.getThunkLocal(code.record);
+    if (thunk !== -1) {
+      return (frame) => {
+        const value = getCallable(frame[thunk])();
         if (isShaped(value) && value.shape > 0) {
           const slot = slots[value.shape];
           if (slot >= 0) return value.range[slot];
@@ -953,8 +970,20 @@ class Linker {
       return this.getDirectRun((...values) => functions[index](...values), inputs);
     }
     const constant = this.getConstant(callee);
-    if (constant === undefined) return this.getDynamicRun(this.getRun(callee), inputs);
+    if (constant === undefined) {
+      const local = this.getLocal(callee);
+      if (local !== -1 && inputs.length <= 2) return this.getLocalCallRun(local, inputs);
+      return this.getDynamicRun(this.getRun(callee), inputs);
+    }
     return this.getDirectRun(getCallable(constant[0]), inputs);
+  }
+
+  getLocalCallRun(local: number, inputs: Code[]): Run {
+    if (inputs.length === 0) return (frame) => getCallable(frame[local])();
+    const first = this.getRun(inputs[0]);
+    if (inputs.length === 1) return (frame) => getCallable(frame[local])(first(frame));
+    const second = this.getRun(inputs[1]);
+    return (frame) => getCallable(frame[local])(first(frame), second(frame));
   }
 
   getConstructionRun(operand: Code, inputs: Code[]): Run {
@@ -1048,7 +1077,7 @@ class Linker {
     }
   }
 
-  getManyRun(holder: EvaluateMany, items: Code[], context: Code): Run | undefined {
+  getManyRun(operate: Callable, items: Code[], context: Code): Run | undefined {
     const owner =
       context.kind === "member" && context.property === "context"
         ? this.getConstant(context.object)?.[0]
@@ -1065,7 +1094,7 @@ class Linker {
     if (items.length === 1) {
       return (frame) => {
         const values = [firstLocal === -1 ? first(frame) : frame[firstLocal]];
-        return holder.evaluate(values, owner.context);
+        return operate(values, owner.context);
       };
     }
     if (items.length === 2) {
@@ -1074,7 +1103,7 @@ class Linker {
           firstLocal === -1 ? first(frame) : frame[firstLocal],
           secondLocal === -1 ? second(frame) : frame[secondLocal],
         ];
-        return holder.evaluate(values, owner.context);
+        return operate(values, owner.context);
       };
     }
     const constant = this.getConstant(items[0]);
@@ -1086,7 +1115,7 @@ class Linker {
           secondLocal === -1 ? second(frame) : frame[secondLocal],
           thirdLocal === -1 ? third(frame) : frame[thirdLocal],
         ];
-        return holder.evaluate(values, owner.context);
+        return operate(values, owner.context);
       };
     }
     return (frame) => {
@@ -1095,7 +1124,7 @@ class Linker {
         secondLocal === -1 ? second(frame) : frame[secondLocal],
         thirdLocal === -1 ? third(frame) : frame[thirdLocal],
       ];
-      return holder.evaluate(values, owner.context);
+      return operate(values, owner.context);
     };
   }
 
@@ -1115,14 +1144,19 @@ class Linker {
       const right = constant[0];
       return (frame) => holder.evaluateBinary(first(frame), right);
     }
-    if (property === "evaluate" && inputs.length === 2 && isEvaluateMany(holder)) {
+    if (
+      (property === "evaluate" || property === "evaluateChecked") &&
+      inputs.length === 2 &&
+      isEvaluateMany(holder)
+    ) {
       if (inputs[0].kind !== "array") throw new UnsupportedRule("evaluate");
-      const many = this.getManyRun(holder, inputs[0].items, inputs[1]);
+      const operate = getCallable(holder[property]);
+      const many = this.getManyRun(operate, inputs[0].items, inputs[1]);
       if (many !== undefined) return many;
       const list = this.getArrayRun(inputs[0].items);
       return (frame) => {
         const values = list(frame);
-        return holder.evaluate(isList(values) ? values : [], second(frame));
+        return operate(isList(values) ? values : [], second(frame));
       };
     }
     if (hasMethod(holder, property)) {
@@ -1198,16 +1232,17 @@ class Linker {
     const second = slots[1];
     const third = slots[2];
     const fourth = slots[3];
-    const finish = (frame: Frame) => {
-      const result = body(frame);
-      return result === NEXT ? undefined : result;
-    };
     const size = scope.size;
     return (around) => {
       const template: unknown[] = [];
       for (let index = 0; index < size; index++) template.push(undefined);
       for (let index = 0; index < count; index++) template[inner[index]] = around[outer[index]];
-      if (isReadOnly && slots.length === 0) return () => finish(template);
+      if (isReadOnly && slots.length === 0) {
+        return () => {
+          const result = body(template);
+          return result === NEXT ? undefined : result;
+        };
+      }
       if (hasCells || slots.length > 4) {
         return (...given: unknown[]) => {
           const frame = template.slice();
@@ -1220,24 +1255,30 @@ class Linker {
               frame[slots[index]] = given[index];
             }
           }
-          return finish(frame);
+          const result = body(frame);
+          return result === NEXT ? undefined : result;
         };
       }
       switch (slots.length) {
         case 0:
-          return () => finish(template.slice());
+          return () => {
+            const result = body(template.slice());
+            return result === NEXT ? undefined : result;
+          };
         case 1:
           return (one: unknown) => {
             const frame = template.slice();
             frame[first] = one;
-            return finish(frame);
+            const result = body(frame);
+            return result === NEXT ? undefined : result;
           };
         case 2:
           return (one: unknown, two: unknown) => {
             const frame = template.slice();
             frame[first] = one;
             frame[second] = two;
-            return finish(frame);
+            const result = body(frame);
+            return result === NEXT ? undefined : result;
           };
         case 3:
           return (one: unknown, two: unknown, three: unknown) => {
@@ -1245,7 +1286,8 @@ class Linker {
             frame[first] = one;
             frame[second] = two;
             frame[third] = three;
-            return finish(frame);
+            const result = body(frame);
+            return result === NEXT ? undefined : result;
           };
         default:
           return (one: unknown, two: unknown, three: unknown, four: unknown) => {
@@ -1254,7 +1296,8 @@ class Linker {
             frame[second] = two;
             frame[third] = three;
             frame[fourth] = four;
-            return finish(frame);
+            const result = body(frame);
+            return result === NEXT ? undefined : result;
           };
       }
     };

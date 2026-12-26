@@ -10329,6 +10329,20 @@ ASSUME \A c \in Pool \cup PoolArrays :
   /\ PoolSorts(c, LAMBDA x, y : PoolInt(1))
   /\ PoolSorts(c, LAMBDA x, y : [type |-> "null"])
 ASSUME \A c \in PoolSets, o \in PoolSets, m \in PoolSetMethods : LSetMethod(c, m, o) = PlainLSetMethod(c, m, o)
+PoolObject == [type |-> "lobject", keys |-> <<<<97>>>>, vals |-> <<97>> :> PoolInt(1)]
+PoolReceivers == PoolSets \cup PoolArrays \cup {PoolBail, PoolObject, PoolInt(1), [type |-> "string", value |-> <<97, 98, 97>>],
+  [type |-> "larray", elems |-> <<PoolObject, [type |-> "undefined"], [type |-> "string", value |-> <<97>>]>>],
+  [type |-> "lmap", keys |-> <<>>, vals |-> <<>>],
+  [type |-> "lmap", keys |-> <<PoolInt(1), [type |-> "string", value |-> <<97>>]>>, vals |-> <<PoolInt(2), PoolObject>>],
+  [type |-> "lmap", keys |-> <<PoolNumber("nan", FALSE, 0, <<>>, 0), PoolInt(0)>>, vals |-> <<PoolInt(2), PoolInt(3)>>]}
+PoolArguments == {PoolBail, PoolObject, PoolInt(0), PoolInt(1), PoolInt(-1), PoolInt(2), PoolInt(9), PoolNumber("nzero", TRUE, 0, <<>>, 0),
+  PoolNumber("nan", FALSE, 0, <<>>, 0), PoolNumber("fin", FALSE, 0, <<1>>, -1), [type |-> "undefined"], [type |-> "null"],
+  [type |-> "string", value |-> <<97>>], [type |-> "bigint", value |-> [neg |-> FALSE, mag |-> <<3>>]]}
+PoolArgumentLists == {<<>>} \cup {<<a>> : a \in PoolArguments} \cup {<<a, b>> : a \in PoolArguments, b \in PoolArguments}
+  \cup {<<a, PoolInt(1), b>> : a \in PoolArguments, b \in PoolArguments} \cup {<<PoolInt(1), PoolInt(0), PoolObject, PoolInt(4)>>}
+PoolMethods == {"push", "unshift", "pop", "shift", "reverse", "includes", "indexOf", "at", "splice", "clear", "add",
+  "addOwned", "has", "delete", "get", "set", "setOwned", "other"}
+ASSUME \A c \in PoolReceivers, m \in PoolMethods, args \in PoolArgumentLists : LMethod(c, m, args) = PlainLMethod(c, m, args)
 ASSUME \A r \in PoolResults : LValue(r) = PlainLValue(r)
 ASSUME \A list \in PoolLists : LArray(list) = PlainLArray(list)
 RECURSIVE PlainSetToSeq(_)
