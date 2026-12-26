@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vite-plus/test";
+import { createClosures } from "../../src/code-closures";
+import { UnsupportedRule } from "../../src/rule-syntax";
+import { createRecord, isEqualLikeTlc } from "../../src/values";
+
+const PARAMETERS = "H, X, startup, R";
+
+const createInputs = () => {
+  const seen: unknown[] = [];
+  const record = createRecord([
+    ["depth", 7],
+    ["kind", "open"],
+  ]);
+  const add = {
+    evaluate: ([left, right]: number[], context: unknown) => {
+      seen.push(context);
+      return left + right;
+    },
+    evaluateBinary: isEqualLikeTlc,
+  };
+  const helpers = {
+    condition: (value: unknown, label: unknown) => {
+      if (typeof value !== "boolean") throw new Error(`condition ${String(label)}`);
+      return value;
+    },
+    junct: (value: unknown, label: unknown, index: number) => {
+      if (typeof value !== "boolean") throw new Error(`junct ${String(label)} ${index}`);
+      return value;
+    },
+    lazy: (evaluate: () => unknown) => evaluate,
+    note: (...values: unknown[]) => {
+      seen.push(values);
+      return values.length;
+    },
+  };
+  const slot = {
+    base: 10,
+    call(first: number, second = 0) {
+      return this.base + first + second;
+    },
+  };
+  const slots: number[] = [];
+  if (typeof record === "object" && record.kind === "Function") slots[record.shape] = 0;
+  return {
+    seen,
+    inputs: [
+      helpers,
+      [add, record, slots, () => "selected", slot, "open", "label", [5, 6, 7]],
+      [undefined, 4],
+      { context: "context" },
+    ],
+  };
+};
+
+const run = (create: (...inputs: unknown[]) => unknown, args: unknown[]) => {
+  const { seen, inputs } = createInputs();
+  try {
+    const result = create(...inputs);
+    return { result: typeof result === "function" ? result(...args) : result, seen };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : error, seen };
+  }
+};
+
+const FIELD = (value: string) =>
+  `(l1 = ${value}, l1.shape > 0 && (l2 = X[2][l1.shape]) >= 0 ? l1.range[l2] : X[3](l1))`;
+
+const CASES: [name: string, source: string, ...args: unknown[]][] = [
+  [
+    "a loop that restarts",
+    "return function F(n0, n1) { for (;;) { const n2 = n0; const n3 = n1; if (H.condition(n2 === 0, X[6])) { return n3; } else { { const n4 = n2 - 1; const n5 = n3 + n2; n0 = n4; n1 = n5; continue; } } } };",
+    5,
+    0,
+  ],
+  [
+    "a field of a record",
+    `return function F(n0) { let l1, l2; return ${FIELD("n0")}; };`,
+    createInputs().inputs[1],
+  ],
+  ["a field that a record lacks", `return function F() { let l1, l2; return ${FIELD("X[7]")}; };`],
+  [
+    "a field compared with a string",
+    `return function F() { let l1, l2; return H.condition(X[0].evaluateBinary(${FIELD("X[1]")}, X[5]), X[6]) ? "yes" : "no"; };`,
+  ],
+  [
+    "a condition that isn't a boolean",
+    "return function F(n0) { return H.condition(n0, X[6]) ? 1 : 2; };",
+    3,
+  ],
+  [
+    "junctions",
+    "return function F(n0) { return H.condition((H.junct(n0 > 1, X[6], 0) && H.junct(n0, X[6], 1)), X[6]) ? 1 : 2; };",
+    3,
+  ],
+  [
+    "an operator of several values",
+    "return function F(n0) { return X[0].evaluate([n0, 2], R.context); };",
+    3,
+  ],
+  [
+    "a method that reads this",
+    "return function F(n0) { return [X[4].call(n0), X[4].call(n0, 5)]; };",
+    3,
+  ],
+  [
+    "each turn's own captured variable",
+    'return function F() { const n1 = []; for (let n2 = 0, n3 = 3; n2 < n3; n2++) { const n4 = X[7][n2]; let l5; l5 = n4 + 1; n1["push"]; H.note(() => n4, l5); } return n1; };',
+  ],
+  [
+    "a captured variable that changes",
+    "return function F(n0) { let l1; const n2 = H.lazy(() => l1); l1 = n0; const n3 = n2(); l1 = 9; return [n3, n2()]; };",
+    3,
+  ],
+  [
+    "a captured parameter that changes",
+    "return function F(n0) { const n1 = () => n0; n0 = n0 + 1; return n1(); };",
+    3,
+  ],
+  [
+    "functions in functions",
+    "return function F(n0) { return ((n1) => ((n2) => n0 + n1 + n2)(3))(2); };",
+    1,
+  ],
+  [
+    "an early return from a loop",
+    "return function F(n0) { return (() => { for (let n1 = 0; n1 < 3; n1++) { if (X[7][n1] === n0) return n1; else if (n1 === 1) break; } return -1; })(); };",
+    6,
+  ],
+  [
+    "a break",
+    "return function F(n0) { return (() => { for (let n1 = 0; n1 < 3; n1++) { if (X[7][n1] === n0) return n1; else if (n1 === 1) break; } return -1; })(); };",
+    7,
+  ],
+  [
+    "a value computed once",
+    "return function F() { let primed; return [(primed ??= H.note(1)), (primed ??= H.note(2))]; };",
+  ],
+  [
+    "missing values",
+    "return function F(n0) { return [startup[0] ?? 1, startup[1] ?? 1, n0?.[0]]; };",
+  ],
+  [
+    "types and strings",
+    'return function F(n0) { return [typeof n0, typeof n0 === "string" && !(n0 === "a\\"b"), "\\u0041;{}"]; };',
+    "text",
+  ],
+  [
+    "functions with names",
+    "function helper0(n0, n1) { return n0 + helper1(n1); } function helper1(n0) { return n0 + 1; } return (n0) => helper0(n0, 2);",
+    3,
+  ],
+  ["an object", 'return function F(n0) { return { kind: "Operator", arity: n0 }; };', 2],
+  [
+    "a map of an array",
+    "return function F(n0) { return X[7].map((n1) => { let l2; l2 = n1 + n0; return l2; }); };",
+    1,
+  ],
+  ["many arguments", "return function F(n0) { return H.note(n0, 1, 2, 3, 4, 5, 6); };", 0],
+];
+
+describe("createClosures", () => {
+  it.each(CASES)("runs %s as JavaScript does", (_name, body, ...args) => {
+    const source = `"use strict";\n${body}`;
+    const expected = run(new Function(...PARAMETERS.split(", "), source), args);
+    const actual = run(createClosures({ parameters: PARAMETERS, source }), args);
+    const call = (value: unknown): unknown =>
+      typeof value === "function" ? value() : Array.isArray(value) ? value.map(call) : value;
+    expect(call(actual.seen)).toEqual(call(expected.seen));
+    expect(actual.result).toEqual(expected.result);
+    expect(actual.error).toEqual(expected.error);
+  });
+
+  it("refuses a loop variable that a function captures", () => {
+    const source = "for (let n0 = 0; n0 < 2; n0++) { H.note(() => n0); }";
+    expect(() => createClosures({ parameters: PARAMETERS, source })).toThrow(UnsupportedRule);
+  });
+});
