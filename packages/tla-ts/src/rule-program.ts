@@ -250,6 +250,8 @@ interface Exit {
 interface Recursion {
   parameters: RecursionParameter[];
   result: RuleShape | undefined;
+  /** Whether no call has shown that result yet. */
+  isGuess: boolean;
 }
 
 interface RecursionParameter {
@@ -1057,6 +1059,11 @@ class RuleCompiler {
 
   restartBoxed(node: object): never {
     if (this.isIncomplete) throw new Restart();
+    const routine = this.subroutines.at(-1);
+    const isGuessed = routine !== undefined && routine.expected !== undefined;
+    if (isGuessed && this.recursive.get(routine.definition)?.isGuess === true) {
+      throw new UnsupportedRule("guessed result");
+    }
     if (this.boxed.has(node)) throw new UnsupportedRule("mixed values");
     this.boxed.add(node);
     throw new Restart();
@@ -1720,7 +1727,7 @@ class RuleCompiler {
 
   addRecursive(definition: RuleExpression & { kind: "function" }) {
     const parameters = definition.parameters.map((name) => ({ name, shape: undefined }));
-    this.recursive.set(definition, { parameters, result: undefined });
+    this.recursive.set(definition, { parameters, result: undefined, isGuess: true });
   }
 
   findRoutine(value: Value & { kind: "function" }) {
@@ -2092,9 +2099,13 @@ class RuleCompiler {
       this.branch(() => this.compileStatements(body));
     } catch (error) {
       const recursion = this.recursive.get(routine.definition);
-      const isGuessed = routine.expected !== undefined && recursion?.result === undefined;
+      const isGuessed = routine.expected !== undefined && recursion?.isGuess === true;
       if (!(error instanceof UnsupportedRule) || !isGuessed || recursion === undefined) throw error;
-      recursion.result = { kind: "array", item: undefined, fields: [] };
+      const isFirst = recursion.result === undefined;
+      recursion.isGuess = isFirst;
+      recursion.result = isFirst
+        ? { kind: "boolean" }
+        : { kind: "array", item: undefined, fields: [] };
       throw new Restart();
     }
   }
@@ -2103,7 +2114,8 @@ class RuleCompiler {
     if (routine.expected === undefined || isSameShape(routine.expected, result)) return;
     const recursion = this.recursive.get(routine.definition);
     if (recursion === undefined) throw new UnsupportedRule("recursion");
-    const known = recursion.result;
+    const known = recursion.isGuess ? undefined : recursion.result;
+    recursion.isGuess = false;
     const isGrown = known?.kind === "array" && result.kind === "array";
     if (known !== undefined && !isGrown) this.restartBoxed(routine.exit.node);
     recursion.result = isGrown ? joinShapes(known, result) : result;
@@ -3365,7 +3377,9 @@ class RuleCompiler {
         ? { reference: value.register }
         : value.kind === "constant" && (this.isBoolean(value) || !isWord(value.value))
           ? { value: value.value }
-          : this.getHelperInput(value),
+          : this.isBoolean(value)
+            ? { boolean: this.getInteger(value) }
+            : this.getInteger(value),
     );
     if (listed !== undefined) {
       const list = this.createArray({ kind: "array", item: listed, fields: [] });
@@ -3413,11 +3427,6 @@ class RuleCompiler {
           this.getNumber(values[2]),
           length | (bits << 8),
         );
-  }
-
-  getHelperInput(value: Value) {
-    if (this.isBoolean(value)) throw new UnsupportedRule("boolean input");
-    return this.getInteger(value);
   }
 
   callNow(target: object, method: string, values: Value[]): Value | undefined {

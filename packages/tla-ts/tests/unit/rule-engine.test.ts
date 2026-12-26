@@ -231,6 +231,7 @@ describe("rule engine", () => {
       "const m = [state[0][0] & 1 | 2, state[0]]; emit([[H.lookupMask(m, 1), state[0].includes(8) ? 1 : 0, state[1].includes(state[1][0]) ? 1 : 0], state[1]], false);",
       "const m = H.combineMasks([state[0][0] | 4, state[0].concat([9, 8, 7])], [5, [state[0][1], 6]]); emit([[m[0], m[1].length].concat(m[1]), state[1]], false);",
       "const m = H.fromSequenceMask(state[0]); emit([[m[0], m[1][0]], state[1]], m[1] === state[0]);",
+      "const m = H.toSequenceMask([H.range(1, state[0].length), state[0]]); emit([m, state[1]], m === state[0]);",
       "const a = state[1]; for (let s = 0; s < (1 << H.selectionCount(a)); s++) emit([state[0], H.subsetOf(a, s)], false);",
       "const T = [3, 1, 2]; let x = 0; for (let i = 0; i < 3; i++) { const y = T[i]; const n = state[0][0] + i; const f = (v) => { x = x + (v ?? H.deopt()); return x; }; f(n); const z = T[i] ?? H.deopt(); x = x * 2 + z + y; } emit([[x], state[1]], false);",
     ];
@@ -394,6 +395,34 @@ describe("rule engine", () => {
         level.value = depth;
         const isHeld = word <= depth && (word + 2 > depth || depth === 9);
         expect(runner.run() !== 0).toBe(isHeld);
+      }
+    }
+  });
+
+  it("finds the results of recursive operators and passes booleans to helpers", () => {
+    const sources = [
+      "((r) => ((r = (n, a) => ((n > 2) && (((n & 1) === (a & 1)) || r(n - 1, a)))), r(state[0], state[1])))()",
+      "((r) => ((r = (n, a) => ((n === a) ? (true) : ((n <= 0) ? (false) : (r(n - 2, a))))), r(state[0], state[1]) || r(state[1], 3)))()",
+      "((r) => ((r = (n, a) => ((n <= 0) ? (a + 0) : (r(n - 1, a * 2 + n)))), r(state[0], state[1]) > 9))()",
+      "((r) => ((r = (n) => ((n <= 0) ? ([]) : (H.append(r(n - 1), n)))), (r(state[0])).length > state[1]))()",
+      "Pool.has(state[0] > state[1], state[1])",
+    ];
+    const Pool = { has: (isMore: Plain, word: Plain) => isMore === true && word !== 2 };
+    for (const source of sources) {
+      const program = compileRule(`return ${source};`, {
+        constants: { H: HELPERS, Pool },
+        states: ["state"],
+        shapes: [{ kind: "word" }, { kind: "word" }],
+      });
+      const runner = createRuleRunner(program, new Int32Array(0), () => {});
+      // eslint-disable-next-line no-new-func
+      const run = new Function("H", "Pool", "state", `return ${source};`);
+      for (let first = 0; first < 8; first++) {
+        for (let second = 0; second < 8; second++) {
+          runner.registers.set([first, second]);
+          const expected: unknown = run(HELPERS, Pool, [first, second]);
+          expect(runner.run() !== 0, `${source} ${first} ${second}`).toBe(expected);
+        }
       }
     }
   });
