@@ -66,10 +66,13 @@ interface ParsedProject {
   fileNames: ReadonlySet<string>;
 }
 
+// A built-in module that a check compiles in full only after the program reads it.
+export type LearnedLibrary = "util" | "stream";
+
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
-  isUtilRead?: boolean;
+  readLibraries?: ReadonlySet<LearnedLibrary>;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
   directoryExists: (path: string) => boolean;
