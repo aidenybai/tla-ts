@@ -191,6 +191,14 @@ export const createRuleRunner = (
         case 58 satisfies typeof Operation.Call:
           registers[target] = toWord(Number(calls[first]()));
           break;
+        case 97 satisfies typeof Operation.HasItem:
+        case 98 satisfies typeof Operation.HasItems:
+          registers[target] = toWord(Number(calls[code[offset + 5]]()));
+          break;
+        case 99 satisfies typeof Operation.WithoutItem:
+        case 100 satisfies typeof Operation.WithItem:
+          references[target] = toPlain(calls[code[offset + 5]]());
+          break;
         case 59 satisfies typeof Operation.Emit:
           for (let word = 0; word < width; word++)
             emitted[word] = registers[emits[target + word]] | 0;

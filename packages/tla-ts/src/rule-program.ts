@@ -9,6 +9,7 @@ import {
   PICK,
   PlainFunction,
   SAME,
+  type ShortSetUse,
 } from "./plain-order";
 import { toRule } from "./rule-markers";
 import {
@@ -120,6 +121,10 @@ export const Operation = {
   PackSetBool: 94,
   PackSet: 95,
   AdvanceItems: 96,
+  HasItem: 97,
+  HasItems: 98,
+  WithoutItem: 99,
+  WithItem: 100,
 } as const;
 
 export interface RuleCall {
@@ -732,6 +737,8 @@ for (const operation of [
   Operation.Length,
   Operation.Unbox,
   Operation.Call,
+  Operation.HasItem,
+  Operation.HasItems,
 ]) {
   WORD_RESULTS[operation] = 1;
 }
@@ -747,6 +754,8 @@ for (const operation of [
   Operation.AdvanceDigits,
   Operation.PickItems,
   Operation.AdvanceItems,
+  Operation.WithoutItem,
+  Operation.WithItem,
   Operation.Box,
 ]) {
   ARRAY_RESULTS[operation] = 1;
@@ -813,6 +822,9 @@ ITEM_FIELDS[Operation.Box] = 2;
 ITEM_FIELDS[Operation.AppendItem] = 3;
 ITEM_FIELDS[Operation.StoreItem] = 3;
 ITEM_FIELDS[Operation.SetItem] = 4;
+ITEM_FIELDS[Operation.HasItem] = 3;
+ITEM_FIELDS[Operation.WithoutItem] = 3;
+ITEM_FIELDS[Operation.WithItem] = 3;
 
 const OTHER_FIELDS = new Uint8Array(128);
 for (const [operation, fields] of [
@@ -852,6 +864,10 @@ for (const [operation, fields] of [
   [Operation.PickItems, 0b1110],
   [Operation.AdvanceItems, 0b11110],
   [Operation.Same, 0b1100],
+  [Operation.HasItem, 0b100],
+  [Operation.HasItems, 0b11100],
+  [Operation.WithoutItem, 0b110],
+  [Operation.WithItem, 0b110],
   [Operation.RankMask, 0b100],
   [Operation.SubsetMask, 0b100],
   [Operation.HashScalar, 0b1000],
@@ -3133,6 +3149,9 @@ class RuleCompiler {
       return this.computeBoolean(Operation.Same, left, this.getArray(values[1]).register);
     }
     const call = this.calls.push({ target: compiled, method: "run", inputs }) - 1;
+    if (compiled.shortSetUse !== undefined && !isOptional) {
+      return this.useShortSet(compiled.shortSetUse, values, call, shape);
+    }
     if (shape.kind === "array") {
       const array = this.createArray(shape);
       this.add(Operation.CallArray, array.register, call);
@@ -3151,6 +3170,26 @@ class RuleCompiler {
     this.addJump(done, Operation.JumpEqual, this.getNumber(length), zero);
     this.add(Operation.Call, register, call);
     this.place(done);
+    return this.getShaped(shape, register);
+  }
+
+  useShortSet(use: ShortSetUse, values: Value[], call: number, shape: RuleShape): Value {
+    const items = this.getArray(values[0]).register;
+    if (use === "subset") {
+      const register = this.getRegister();
+      this.add(Operation.HasItems, register, items, this.getArray(values[1]).register, 0, call);
+      return this.getShaped(shape, register);
+    }
+    const kind = this.getItemKind(values[1]);
+    const item = this.getItemRegister(values[1]);
+    if (shape.kind === "array") {
+      const array = this.createArray(shape);
+      const operation = use === "exclude" ? Operation.WithoutItem : Operation.WithItem;
+      this.add(operation, array.register, items, item, kind, call);
+      return array;
+    }
+    const register = this.getRegister();
+    this.add(Operation.HasItem, register, items, item, kind, call);
     return this.getShaped(shape, register);
   }
 

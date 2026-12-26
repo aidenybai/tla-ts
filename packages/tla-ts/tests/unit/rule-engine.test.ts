@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { createSetFunctions, type PlainOrder } from "../../src/plain-order";
 import { createRuleRunner } from "../../src/rule-engine";
 import { compileRule, Operation, OP_STRIDE, RuleLevel } from "../../src/rule-program";
 import { UnsupportedRule } from "../../src/rule-syntax";
@@ -374,6 +375,71 @@ describe("rule engine", () => {
     const constants = { H: HELPERS, T: new Int32Array(1) };
     const steps = { ...scope, constants, isStateEmitted: true };
     expect(() => compileRule(missing, steps)).toThrow(UnsupportedRule);
+  });
+
+  it("changes and searches short sets as the set functions do", () => {
+    const number: PlainOrder = { kind: "number" };
+    const pair: PlainOrder = { kind: "tuple", items: [number, number], isNullable: false };
+    const words = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const added = [
+      Operation.HasItem,
+      Operation.HasItems,
+      Operation.WithoutItem,
+      Operation.WithItem,
+    ];
+    for (const isPair of [false, true]) {
+      const functions = createSetFunctions(new Int32Array(0), isPair ? pair : number);
+      const constants = Object.fromEntries(functions);
+      const source = `const s = state[0], t = state[1], q = state[2]${isPair ? "" : "[0]"};
+        emit([exclude(s, q), unionAdd(s, q), [member(s, q) ? 1 : 0, subset(t, s) ? 1 : 0]], false);`;
+      const list = isPair ? { kind: "array" as const, item: words, fields: [] } : words;
+      const program = compileRule(source, {
+        constants,
+        states: ["state"],
+        shapes: [list, list, words],
+        isStateEmitted: true,
+      });
+      for (const operation of added) {
+        const isUsed = program.code.some(
+          (code, index) => index % OP_STRIDE === 0 && code === operation,
+        );
+        expect(isUsed, `operation ${operation}`).toBe(true);
+      }
+      const found: Plain[] = [];
+      const runner = createRuleRunner(
+        program,
+        new Int32Array(0),
+        () => {},
+        (next) => found.push(structuredClone(next)),
+      );
+      const run = (name: string, ...values: Plain[]) => functions.get(name)?.run(...values) ?? [];
+      const getItems = (size: number, step: number) =>
+        Array.from({ length: size }, (_value, index): Plain => {
+          const value = index * step + 1;
+          return isPair ? [value >> 2, value % 4] : value;
+        });
+      for (const size of [0, 1, 2, 7, 8, 9, 16, 17, 40]) {
+        for (let wanted = 0; wanted < 44; wanted++) {
+          const item = isPair ? [wanted >> 2, wanted % 4] : [wanted];
+          const items = getItems(size, 2);
+          const others = getItems(wanted % 4, (wanted % 3) + 1);
+          runner.references[0] = items;
+          runner.references[1] = others;
+          runner.references[2] = item;
+          found.length = 0;
+          runner.run();
+          const value = isPair ? item : wanted;
+          const checks = [
+            run("member", items, value) === true ? 1 : 0,
+            run("subset", others, items) === true ? 1 : 0,
+          ];
+          expect(found).toEqual([
+            [run("exclude", items, value), run("unionAdd", items, value), checks],
+          ]);
+          expect(items).toEqual(getItems(size, 2));
+        }
+      }
+    }
   });
 
   it("reads the level of each run without calling a function", () => {

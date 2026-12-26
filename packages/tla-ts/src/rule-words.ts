@@ -1,7 +1,22 @@
 import { hashByte, hashRun, hashScalar, hashTagged, hashTerms, hashWord } from "./rule-hash";
-import { advanceDigits, advanceItems, pickItems } from "./plain-order";
+import {
+  advanceDigits,
+  advanceItems,
+  findSame,
+  hasEvery,
+  pickItems,
+  withoutItem,
+} from "./plain-order";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-program";
 import { countBits, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
+
+const MAXIMUM_SHORT_SET = 8;
+const MAXIMUM_SCANNED_SET = 16;
+
+const getItem = (registers: Int32Array, references: Plain[], kind: number, index: number) => {
+  if (kind === ItemKind.Array) return references[index];
+  return kind === ItemKind.Boolean ? registers[index] !== 0 : registers[index];
+};
 
 /** Runs operations until one that calls other code or fails, and returns its offset. */
 export const runWords = (
@@ -610,6 +625,34 @@ export const runWords = (
           copy[index] = item;
           references[target] = copy;
         }
+        break;
+      }
+      case 97 satisfies typeof Operation.HasItem: {
+        const items = references[first];
+        if (typeof items !== "object" || items.length > MAXIMUM_SHORT_SET) return offset;
+        const item = getItem(registers, references, code[offset + 4] | 0, second);
+        registers[target] = findSame(items, item) === -1 ? 0 : 1;
+        break;
+      }
+      case 98 satisfies typeof Operation.HasItems: {
+        const wanted = references[first];
+        const items = references[second];
+        if (typeof items !== "object" || typeof wanted !== "object") return offset;
+        if (items.length > MAXIMUM_SHORT_SET && wanted.length > 0) return offset;
+        registers[target] = hasEvery(items, wanted) ? 1 : 0;
+        break;
+      }
+      case 99 satisfies typeof Operation.WithoutItem: {
+        const items = references[first];
+        if (typeof items !== "object" || items.length > MAXIMUM_SCANNED_SET) return offset;
+        const item = getItem(registers, references, code[offset + 4] | 0, second);
+        references[target] = withoutItem(items, item);
+        break;
+      }
+      case 100 satisfies typeof Operation.WithItem: {
+        const items = references[first];
+        if (typeof items !== "object" || items.length > 0) return offset;
+        references[target] = [getItem(registers, references, code[offset + 4] | 0, second)];
         break;
       }
       default:

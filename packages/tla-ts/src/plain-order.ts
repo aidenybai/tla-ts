@@ -59,20 +59,25 @@ const SEARCHED_RATIO = 6;
 const MAXIMUM_INSERTION_SORT = 32;
 const MAXIMUM_SCANNED_KEYS = 16;
 
+export type ShortSetUse = "member" | "subset" | "exclude" | "unionAdd";
+
 /** A compiled function that stands in for a generated one. */
 export class PlainFunction {
   readonly result: PlainFunctionResult;
   readonly run: (...inputs: Plain[]) => Plain;
   readonly isEmptyPassed: boolean | undefined;
+  readonly shortSetUse: ShortSetUse | undefined;
 
   constructor(
     result: PlainFunctionResult,
     run: (...inputs: Plain[]) => Plain,
     isEmptyPassed?: boolean,
+    shortSetUse?: ShortSetUse,
   ) {
     this.result = result;
     this.run = run;
     this.isEmptyPassed = isEmptyPassed;
+    this.shortSetUse = shortSetUse;
   }
 }
 
@@ -363,7 +368,57 @@ export interface PlainFunctionPlan {
   order: PlainOrder | undefined;
 }
 
+const isExactOrder = (order: PlainOrder): boolean => {
+  switch (order.kind) {
+    case "number":
+    case "rank":
+    case "mask":
+    case "atomMask":
+    case "packed":
+      return true;
+    case "list":
+      return isExactOrder(order.item);
+    case "tuple":
+      return !order.isNullable && order.items.every(isExactOrder);
+    case "fields":
+      return order.fields.every((field) => isExactOrder(field.order));
+    case "tagged":
+      return order.shapes.every((fields) => fields.every((field) => isExactOrder(field.order)));
+  }
+  return false;
+};
+
+/** Returns the position of an item in a short set, or -1. */
+export const findSame = (items: Plain[], item: Plain) => {
+  for (let index = 0; index < items.length; index++) {
+    if (isSame(items[index], item)) return index;
+  }
+  return -1;
+};
+
+/** Checks that a short set contains every item of another. */
+export const hasEvery = (items: Plain[], wanted: Plain[]) => {
+  for (let index = 0; index < wanted.length; index++) {
+    if (findSame(items, wanted[index]) === -1) return false;
+  }
+  return true;
+};
+
+/** Returns a short set without one of its items, or the set itself if the item isn't in it. */
+export const withoutItem = (items: Plain[], item: Plain) => {
+  let position = 0;
+  while (position < items.length && items[position] !== item) position++;
+  if (position === items.length && typeof item === "object") position = findSame(items, item);
+  if (position === -1 || position === items.length) return items;
+  const result: Plain[] = [];
+  for (let index = 0; index < items.length; index++) {
+    if (index !== position) result.push(items[index]);
+  }
+  return result;
+};
+
 export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
+  const isExact = isExactOrder(order);
   const compare = createComparison(ranks, order);
   const search = (items: Plain[], item: Plain) => {
     let low = 0;
@@ -519,7 +574,12 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
     ["compare", new PlainFunction("number", compare)],
     [
       "member",
-      new PlainFunction("boolean", (items, item) => find(getItems(items), item) !== -1, false),
+      new PlainFunction(
+        "boolean",
+        (items, item) => find(getItems(items), item) !== -1,
+        false,
+        isExact ? "member" : undefined,
+      ),
     ],
     [
       "subset",
@@ -527,9 +587,18 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
         "boolean",
         (left, right) => isSubset(getItems(left), getItems(right)),
         true,
+        isExact ? "subset" : undefined,
       ),
     ],
-    ["unionAdd", new PlainFunction("first", (items, item) => add(getItems(items), item))],
+    [
+      "unionAdd",
+      new PlainFunction(
+        "first",
+        (items, item) => add(getItems(items), item),
+        undefined,
+        isExact ? "unionAdd" : undefined,
+      ),
+    ],
     ["union", new PlainFunction("joined", (left, right) => unite(getItems(left), getItems(right)))],
     [
       "intersect",
@@ -546,7 +615,15 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
           : merge(getItems(left), removed, false, true, false);
       }),
     ],
-    ["exclude", new PlainFunction("first", (items, item) => remove(getItems(items), item))],
+    [
+      "exclude",
+      new PlainFunction(
+        "first",
+        (items, item) => remove(getItems(items), item),
+        undefined,
+        isExact ? "exclude" : undefined,
+      ),
+    ],
     ["normalize", new PlainFunction("first", (items) => normalize(getItems(items)))],
     ["pair", new PlainFunction("pair", pair)],
     ["findKey", new PlainFunction("number", (keys, key) => find(getItems(keys), key))],
