@@ -308,6 +308,10 @@ type Type =
 interface Compiled {
   type: Type;
   emit: () => string;
+  /** The code for the size of a set, if that doesn't need its elements in an array. */
+  emitSize?: () => string;
+  /** The header of a loop over a set that isn't built first, so its tests run between the loop's steps. */
+  emitLoop?: (name: string) => string | undefined;
   isInfallible?: () => boolean;
   emitEqualTo?: (other: string) => string | undefined;
   recordParts?: () => { prefix: number[]; items: string[]; itemTypes: Type["kind"][] } | undefined;
@@ -3906,6 +3910,8 @@ interface SetLoop {
   header: (name: string) => string;
   /** Lists the elements in one array that changes, for code that keeps none of them. */
   reusedHeader?: (name: string) => string;
+  /** Tests the elements during the loop, for code that visits all of them and does nothing else. */
+  fusedHeader?: (name: string) => string | undefined;
   isBounded: boolean;
   domain?: Value;
   getSizeCode?: () => string;
@@ -5283,8 +5289,22 @@ const getFilterCode = (
   const isReused = loop.reusedHeader !== undefined && isOnlyRead(predicate, loop.name);
   const element = isReused ? `${loop.name}.slice()` : loop.name;
   const push = loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element);
-  return `(() => { const ${result} = []; ${bounds.getHeaders(isReused)} { if (${predicate}) ${push};${stop} } return ${result}; })()`;
+  return `(() => { const ${result} = []; ${bounds.getHeaders(isReused, stop === "")} { if (${predicate}) ${push};${stop} } return ${result}; })()`;
 };
+
+const getFilterSizeCode = (
+  bounds: ReturnType<typeof compileBounds>,
+  result: string,
+  predicate: string,
+  stop: string,
+) => {
+  const loop = bounds.loops[0];
+  const isReused = loop.reusedHeader !== undefined && isOnlyRead(predicate, loop.name);
+  const limit = loop.isBounded ? "" : `if (${result} === ${getMaximumSetSize()}) H.deopt(); `;
+  return `(() => { let ${result} = 0; ${bounds.getHeaders(isReused, stop === "")} { if (${predicate}) { ${limit}${result}++; }${stop} } return ${result}; })()`;
+};
+
+const getSizeCode = (set: Compiled) => set.emitSize?.() ?? `(${set.emit()}).length`;
 
 const getSetHeader = (program: Program, set: Compiled, name: string) => {
   if (!isMask(set.type, program.plains)) return getIndexedLoop(program, name, set.emit());
@@ -5303,6 +5323,7 @@ const getSetHeader = (program: Program, set: Compiled, name: string) => {
 const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLoop => ({
   element: getSetElement(set),
   header: (name: string) => getSetHeader(program, set, name),
+  fusedHeader: set.emitLoop,
   isBounded,
   getSetCode: () => (isInfallible(set) ? undefined : set.emit()),
 });
@@ -5478,8 +5499,13 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     parent: frame.loop,
     isAction: isFirstFastest,
   };
-  const getHeaders = (isReused = false) =>
-    `${getDeclarationHeader(program, loop.names)}${getInnerSetsHeader(program, isFirstFastest ? sets.slice(0, -1) : sets.slice(1))}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => ((isReused ? inner.reusedHeader : undefined) ?? inner.header)(inner.name)).join(" ")}`;
+  const getHeaders = (isReused = false, isFused = false) => {
+    const getHeader = (inner: NamedSetLoop) => {
+      const fused = isFused && loops.length === 1 ? inner.fusedHeader?.(inner.name) : undefined;
+      return fused ?? ((isReused ? inner.reusedHeader : undefined) ?? inner.header)(inner.name);
+    };
+    return `${getDeclarationHeader(program, loop.names)}${getInnerSetsHeader(program, isFirstFastest ? sets.slice(0, -1) : sets.slice(1))}${(isFirstFastest ? loops.toReversed() : loops).map(getHeader).join(" ")}`;
+  };
   return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
 };
 
@@ -7729,7 +7755,9 @@ const compileBuiltin = (
             if (resolved.kind === "Set" && isMask(resolved, program.plains)) {
               return `(${other.emit()}) ${isEqual ? "===" : "!=="} 0`;
             }
-            return `(${other.emit()})${resolved.kind === "Map" ? "[1]" : ""}.length ${isEqual ? "===" : "!=="} 0`;
+            const size =
+              resolved.kind === "Map" ? `(${other.emit()})[1].length` : getSizeCode(other);
+            return `${size} ${isEqual ? "===" : "!=="} 0`;
           },
         };
       }
@@ -7930,7 +7958,7 @@ const compileBuiltin = (
         emit: () =>
           isMask(operand.type, program.plains)
             ? `H.count(${operand.emit()})`
-            : `(${operand.emit()}).length`,
+            : getSizeCode(operand),
       };
     }
     if (operator === "IsFiniteSet") {
@@ -8147,6 +8175,17 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           isMask(type, program.plains)
             ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= ${isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${loop.name})` : `H.bit(${loop.name})`};${stop} } return ${result}; })()`
             : getFilterCode(bounds, result, predicate.emit(), stop),
+        emitSize: () => getFilterSizeCode(bounds, result, predicate.emit(), stop),
+        emitLoop: (name) => {
+          const isFused =
+            stop === "" &&
+            loop.isBounded &&
+            !isMask(type, program.plains) &&
+            !isExpressionImpure([expression.predicate], program.environment, "varying");
+          if (!isFused) return undefined;
+          const header = `${bounds.getHeaders(false, true)} if (${predicate.emit()})`;
+          return header.replaceAll(new RegExp(`\\b${loop.name}\\b`, "gu"), name);
+        },
       };
     }
     case "SetMap": {
@@ -8897,7 +8936,7 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       if (expression.kind === "Exists") {
         return counted(
           () =>
-            `(() => { let ${total} = 0; ${bounds.getHeaders()} { ${total} += ${body.emit()}; } return ${total}; })()`,
+            `(() => { let ${total} = 0; ${bounds.getHeaders(false, true)} { ${total} += ${body.emit()}; } return ${total}; })()`,
         );
       }
       // TLC runs the first element and then the rest from last to first, so an element after a false one can still fail.
