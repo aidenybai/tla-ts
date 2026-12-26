@@ -489,36 +489,40 @@ export const createRuleRunner = (
           registers[target] = references[first] ? 1 : 0;
           break;
         case 68 satisfies typeof Operation.SaveFrame: {
-          const start = frames[target] | 0;
-          const count = ((frames[target + 1] | 0) - start) | 0;
-          const end = (wordTop + count + 1) | 0;
+          const count = frames[target] | 0;
+          const end = (wordTop + count + 2) | 0;
           if (end > MAXIMUM_STACK) throw DEOPT;
           if (end > savedWords.length) {
             const larger = new Int32Array(end * 2);
             larger.set(savedWords);
             savedWords = larger;
           }
+          const words = (target + 2) | 0;
           for (let index = 0; index < count; index++) {
-            savedWords[wordTop + index] = registers[start + index];
+            savedWords[wordTop + index] = registers[frames[words + index]];
           }
+          savedWords[end - 2] = target;
           savedWords[end - 1] = code[offset + 5];
           wordTop = end;
-          for (let index = frames[target + 2] | 0; index < frames[target + 3]; index++) {
-            savedReferences[referenceTop++] = references[index];
+          const last = (words + count + frames[target + 1]) | 0;
+          for (let index = (words + count) | 0; index < last; index++) {
+            savedReferences[referenceTop++] = references[frames[index]];
           }
           break;
         }
         case 69 satisfies typeof Operation.RestoreFrame: {
-          const start = frames[target] | 0;
-          const count = ((frames[target + 1] | 0) - start) | 0;
-          wordTop = (wordTop - count - 1) | 0;
+          offset = savedWords[wordTop - 1] | 0;
+          const site = savedWords[wordTop - 2] | 0;
+          const count = frames[site] | 0;
+          const words = (site + 2) | 0;
+          wordTop = (wordTop - count - 2) | 0;
           for (let index = 0; index < count; index++) {
-            registers[start + index] = savedWords[wordTop + index];
+            registers[frames[words + index]] = savedWords[wordTop + index];
           }
-          for (let index = (frames[target + 3] | 0) - 1; index >= frames[target + 2]; index--) {
-            references[index] = savedReferences[--referenceTop];
+          const start = (words + count) | 0;
+          for (let index = (start + frames[site + 1] - 1) | 0; index >= start; index--) {
+            references[frames[index]] = savedReferences[--referenceTop];
           }
-          offset = savedWords[wordTop + count] | 0;
           continue;
         }
         case 61 satisfies typeof Operation.Return:

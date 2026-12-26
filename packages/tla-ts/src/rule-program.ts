@@ -127,7 +127,7 @@ export interface RuleProgram {
   emits: number[];
   stateWidth: number;
   pools: RecPool[];
-  /** The first and last register and reference that each recursive function uses. */
+  /** What each recursive call saves: the number of registers and references, then their positions. */
   frames: number[];
   hashTables: HashTables | undefined;
 }
@@ -204,6 +204,9 @@ interface RecursionParameter {
 
 interface Subroutine {
   definition: object;
+  scopes: Scope[];
+  /** The number of inlined calls around it. */
+  depth: number;
   entry: Label;
   frame: number;
   parameters: Variable[];
@@ -675,6 +678,22 @@ const simplifyJumps = (source: number[]) => {
   }
 };
 
+const getReached = (edges: number[][], mentions: number[][], start: number, size: number) => {
+  const isReached = new Uint8Array(edges.length);
+  const found = new Uint8Array(size);
+  const waiting = [start];
+  isReached[start] = 1;
+  for (let node = waiting.pop(); node !== undefined; node = waiting.pop()) {
+    for (const mentioned of mentions[node]) found[mentioned] = 1;
+    for (const target of edges[node]) {
+      if (isReached[target] === 1) continue;
+      isReached[target] = 1;
+      waiting.push(target);
+    }
+  }
+  return found;
+};
+
 class RuleCompiler {
   readonly scope: RuleScope;
   readonly statements: RuleStatement[];
@@ -697,7 +716,7 @@ class RuleCompiler {
   loops: Loop[];
   frames: number[];
   subroutines: Subroutine[];
-  calling: object[];
+  calling: (RuleExpression & { kind: "function" })[];
   recursive: Map<object, Recursion>;
   labels: { name: string; end: Label }[];
   unchecked: Set<number>;
@@ -757,8 +776,9 @@ class RuleCompiler {
         this.compileStatements(this.statements);
         this.add(Operation.Return, this.getWord(1));
         if (this.isIncomplete) continue;
+        const code = simplifyJumps(this.code);
         return {
-          code: simplifyJumps(this.code),
+          code,
           registers: this.registers,
           references: this.references,
           tables: this.tables,
@@ -766,7 +786,7 @@ class RuleCompiler {
           emits: this.emits,
           stateWidth: this.scope.shapes.length,
           pools: this.pools,
-          frames: this.frames,
+          frames: this.saveFrames(code),
           hashTables: this.scope.hashTables,
         };
       } catch (error) {
@@ -1484,11 +1504,30 @@ class RuleCompiler {
     this.getValue(expression);
   }
 
+  addRecursive(definition: RuleExpression & { kind: "function" }) {
+    const parameters = definition.parameters.map((name) => ({ name, shape: undefined }));
+    this.recursive.set(definition, { parameters, result: undefined });
+  }
+
+  findRoutine(value: Value & { kind: "function" }) {
+    const routine = this.subroutines.findLast((item) => item.definition === value.definition);
+    if (routine === undefined) return undefined;
+    const isSame =
+      routine.scopes.length === value.scopes.length &&
+      routine.scopes.every((scope, index) => scope === value.scopes[index]);
+    if (isSame) return routine;
+    const inlined = this.calling
+      .slice(routine.depth)
+      .filter((definition) => !this.recursive.has(definition));
+    if (inlined.length === 0) throw new UnsupportedRule("recursive closure");
+    for (const definition of inlined) this.addRecursive(definition);
+    throw new Restart();
+  }
+
   callFunction(value: Value & { kind: "function" }, inputs: RuleExpression[], exit: Exit) {
     const definition = value.definition;
     if (this.calling.filter((caller) => caller === definition).length > MAXIMUM_INLINE_TURNS) {
-      const parameters = definition.parameters.map((name) => ({ name, shape: undefined }));
-      this.recursive.set(definition, { parameters, result: undefined });
+      this.addRecursive(definition);
       throw new Restart();
     }
     if (this.exits.length > MAXIMUM_CALL_DEPTH) throw new UnsupportedRule("call depth");
@@ -1530,7 +1569,7 @@ class RuleCompiler {
     const values = inputs.map((input) => this.getInput(this.getValue(input)));
     if (!this.isReachable) return { kind: "constant", value: undefined };
     if (values.length !== definition.parameters.length) throw new UnsupportedRule("inputs");
-    const known = this.subroutines.findLast((routine) => routine.definition === definition);
+    const known = this.findRoutine(value);
     if (known !== undefined) {
       const isBoolean = known.exit.isBoolean;
       const found: RuleShape | undefined =
@@ -1560,7 +1599,8 @@ class RuleCompiler {
       isBoolean: undefined,
     };
     this.reassigned.add(exit.register);
-    const frame = this.frames.push(this.registers.length, 0, this.references.length, 0) - 4;
+    const frame = this.frames.length;
+    this.frames.push(this.registers.length, 0, this.references.length, 0, nodes.length);
     const parameters = nodes.map((parameter, index) => {
       const variable = this.createVariable(parameter, undefined);
       variable.register = this.getNamedRegister();
@@ -1575,6 +1615,8 @@ class RuleCompiler {
     const entry = this.createLabel();
     const routine: Subroutine = {
       definition,
+      scopes: value.scopes,
+      depth: this.calling.length,
       entry,
       frame,
       parameters,
@@ -1610,6 +1652,92 @@ class RuleCompiler {
     if (exit.returned !== undefined) throw new UnsupportedRule("returned function");
     this.checkResult(routine, result);
     return this.copyResult(routine, result);
+  }
+
+  getMentions(code: number[], offset: number) {
+    const mentioned = code.slice(offset + 1, offset + OP_STRIDE);
+    const operation = code[offset];
+    const first = code[offset + 1];
+    const width = this.scope.shapes.length;
+    if (operation === Operation.Emit) mentioned.push(...this.emits.slice(first, first + width));
+    if (operation === Operation.EmitState) {
+      mentioned.push(...this.emits.slice(first, first + 2 * width));
+    }
+    if (operation === Operation.HashTerms) mentioned.push(...this.tables[code[offset + 4]]);
+    const isCall = operation === Operation.Call || operation === Operation.CallArray;
+    if (isCall || operation === Operation.LoadOrCall) {
+      for (const input of this.calls[code[offset + (isCall ? 2 : 4)]].inputs) {
+        if (typeof input === "number") mentioned.push(input);
+        else if ("reference" in input) mentioned.push(input.reference);
+        else if ("boolean" in input) mentioned.push(input.boolean);
+      }
+    }
+    return mentioned;
+  }
+
+  getSuccessors(code: number[], offset: number, frame: number) {
+    const next = offset + OP_STRIDE;
+    const operation = code[offset];
+    if (operation === Operation.Return) return [];
+    if (operation === Operation.Jump) return [code[offset + 5]];
+    if (operation === Operation.SaveFrame) {
+      return code[offset + 1] === frame ? [code[offset + 5]] : [next, code[offset + 5]];
+    }
+    if (operation === Operation.RestoreFrame) {
+      const returns: number[] = [];
+      if (code[offset + 1] === frame) return returns;
+      for (let call = 0; call < code.length; call += OP_STRIDE) {
+        const isCall = code[call] === Operation.SaveFrame && code[call + 1] === code[offset + 1];
+        if (isCall) returns.push(code[call + 5]);
+      }
+      return returns;
+    }
+    return hasTarget(operation) ? [next, code[offset + 5]] : [next];
+  }
+
+  saveFrames(code: number[]) {
+    const saved: number[] = [];
+    const calls: number[] = [];
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      if (code[offset] === Operation.SaveFrame) calls.push(offset);
+    }
+    const sites: number[] = [];
+    const size = Math.max(this.registers.length, this.references.length);
+    for (let frame = 0; frame < this.frames.length; frame += 5) {
+      const [firstWord, lastWord, firstReference, lastReference, count] = this.frames.slice(frame);
+      const following: number[][] = [];
+      const leading: number[][] = [];
+      const mentions: number[][] = [];
+      for (let offset = 0; offset < code.length; offset += OP_STRIDE) leading.push([]);
+      for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+        const next = this.getSuccessors(code, offset, frame).map((target) => target / OP_STRIDE);
+        following.push(next);
+        for (const target of next) leading[target].push(offset / OP_STRIDE);
+        const mentioned = this.getMentions(code, offset);
+        if (code[offset] === Operation.SaveFrame && code[offset + 1] === frame) {
+          for (let move = 1; move <= count; move++) {
+            mentioned.push(...this.getMentions(code, offset + move * OP_STRIDE));
+          }
+        }
+        mentions.push(mentioned);
+      }
+      for (const call of calls) {
+        if (code[call + 1] !== frame) continue;
+        const after = getReached(following, mentions, code[call + 5] / OP_STRIDE, size);
+        const before = getReached(leading, mentions, call / OP_STRIDE, size);
+        const isNeeded = (position: number) => (after[position] & before[position]) === 1;
+        const words: number[] = [];
+        for (let word = firstWord; word < lastWord; word++) if (isNeeded(word)) words.push(word);
+        const arrays: number[] = [];
+        for (let array = firstReference; array < lastReference; array++) {
+          if (isNeeded(array)) arrays.push(array);
+        }
+        sites.push(call, saved.length);
+        saved.push(words.length, arrays.length, ...words, ...arrays);
+      }
+    }
+    for (let site = 0; site < sites.length; site += 2) code[sites[site] + 1] = sites[site + 1];
+    return saved;
   }
 
   compileRecursion(routine: Subroutine, body: RuleStatement[]) {

@@ -213,6 +213,11 @@ describe("rule engine", () => {
       "let x = 0; outer: { for (let i = 0; i < state[0].length; i++) { for (let k = 0; k < 9; k++) { if (k === 2) break; if (state[0][i] === 8) break outer; x += k + 1; } } x = 100; } emit([[x], state[1]], false);",
     ];
     const movedSources = [
+      "const f = (n) => { let c = n, d = 0; for (let i = 0; i < n; i++) { const k = c * 2 + i; d = d + f(i); c = k - d; } return c + d; }; emit([[f(5), f(state[0].length)], state[1]], false);",
+      "const f = (n, a) => { let k = [n]; for (let i = 0; i < n; i++) { const e = a.slice(); e.push(i); k = k.concat(f(n - 1, e)); k.push(e.length); } return k.concat(a); }; emit([f(3, state[0]), state[1]], false);",
+      "const f = (n) => { const m = n * 3; const g = (x) => { if (x === 0) return m; return g(x - 1) + f(n - 1) + m + x; }; if (n < 1) return 1; return g(2) + m; }; emit([[f(3)], state[1]], false);",
+      "let odd = 0; const f = (n) => { if (n === 0) return 1; const r = n * 5; return g(n - 1) + r; }; const g = (n) => { if (n === 0) return 2; const s = n * 7; return f(n - 1) * 2 + s; }; emit([[f(6), g(state[0].length)], state[1]], odd === 1);",
+      "let s = 0; for (let j = 0; j < 3; j++) { const f = (n) => { if (n < 1) return j; const a = n + j, b = f(n - 1), c = a * b; return c + f(n - 2) + a; }; s = s * 3 + f(state[0].length); } emit([[s], state[1]], false);",
       "let a = state[1][0], b = a; for (let i = 0; i < state[1].length; i++) { b = a; a = state[1][i]; } emit([a, [a, b]], a === b);",
       "const first = (x) => { let y = x; y = state[0]; return [x, y]; }; const p = first(state[1][0]); emit([p[0], [p[1], p[0]]], false);",
       "let r = []; for (let i = 0; i < state[1].length; i++) { const e = state[1][i]; let f = e; if (e.length > 1) f = state[0]; r.push(f); r.push(e); } emit([state[0], r], false);",
