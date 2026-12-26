@@ -17,6 +17,7 @@ import {
   setRecordFields,
   stringToUnits,
   TextUnits,
+  toFiniteFunction,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
@@ -26,7 +27,6 @@ import {
   type FunctionValue,
   type SharedParts,
   type Value,
-  toFiniteFunction,
 } from "../values";
 import { registers, type Constants } from "./engine";
 import {
