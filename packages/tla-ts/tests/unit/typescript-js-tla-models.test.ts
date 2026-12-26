@@ -9372,6 +9372,20 @@ export const small = () => count < 2;
         holder: "[...byId.values()]",
         argument: "[...byId.keys()][0]",
       },
+      {
+        shape: "a Set that it deletes an object from",
+        step: "(item: Item) => { items.delete(item); }",
+        holder: "[{ count: 1 - items.size }]",
+        argument: "[...items][0]",
+        generated: 16,
+      },
+      {
+        shape: "a Map that it deletes an id from",
+        step: "(id: string) => { byId.delete(id); }",
+        holder: "[{ count: 1 - byId.size }]",
+        argument: "[...byId.keys()][0]",
+        generated: 8,
+      },
     ])("agrees with Node on $shape", async (example) => {
       const isBelow = (limit: number) =>
         `${example.holder}.every((entry) => entry.count < ${limit})`;
@@ -9404,7 +9418,7 @@ export const small = () => count < 2;
           undefined,
           false,
         ),
-      ).toEqual(["success", 2, 3]);
+      ).toEqual(["success", 2, example.generated ?? 3]);
     });
 
     it.each([
