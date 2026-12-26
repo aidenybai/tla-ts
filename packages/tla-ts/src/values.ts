@@ -3350,52 +3350,52 @@ export const sortLikeFcnRcdValue = (domain: Value[], range: Value[]) => {
 
 export const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
 
-const isSelfCompared = (value: Value) =>
-  typeof value !== "object" ||
-  value.kind === "ModelValue" ||
-  value.kind === "Interval" ||
-  ((value.kind === "Function" || value.kind === "Set") &&
-    ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)));
+export const hasLazyKeys = (domain: Value) =>
+  isMixedSet(domain) ||
+  (typeof domain === "object" && domain.kind === "ProductSet" && domain.factors.some(isMixedSet));
 
-const sharesUncomparedPart = (left: Value, right: Value): boolean => {
-  if (left === right) return !isSelfCompared(left);
-  if (typeof left !== "object" || typeof right !== "object" || left.kind !== right.kind) {
-    return false;
+const compareSharedParts = (left: Value, right: Value) => {
+  if (left === right) {
+    compareWithItself(left, false);
+    return;
   }
+  if (typeof left !== "object" || typeof right !== "object") return;
   if (left.kind === "Set" && right.kind === "Set") {
-    return sharesUncomparedPrefix(left.elements, right.elements);
+    compareSharedPrefix(left.elements, right.elements);
   }
-  if (left.kind !== "Function" || right.kind !== "Function") return false;
-  if (left.functionClass === undefined && !left.domain.every(isSelfCompared)) return true;
-  return sharesUncomparedPrefix(left.range, right.range);
+  if (left.kind === "Function" && right.kind === "Function") {
+    if (left.functionClass === undefined) compareSharedPrefix(left.domain, right.domain);
+    compareSharedPrefix(left.range, right.range);
+  }
 };
 
-const sharesUncomparedPrefix = (left: Value[], right: Value[]) => {
-  if (left.length !== right.length) return false;
+const compareSharedPrefix = (left: Value[], right: Value[]) => {
+  if (left.length !== right.length) return;
   for (let index = 0; index < left.length; index++) {
-    if (sharesUncomparedPart(left[index], right[index])) return true;
-    if (left[index] !== right[index]) return false;
+    compareSharedParts(left[index], right[index]);
+    if (left[index] !== right[index]) return;
   }
-  return false;
 };
 
-// TLC's FcnLambdaValue#toFcnRcd sorts the keys even when they are drawn in order, and that compares each part that two keys share with itself.
-const isKeySortObserved = (domain: Value, keys: Value[]) => {
-  if (typeof domain !== "object" || domain.kind === "Interval" || domain.kind === "Set") {
-    return false;
-  }
-  if (domain.kind === "MixedSet") return true;
+const createDrawnFunction = (keys: Value[], range: Value[]) => {
   for (let index = 1; index < keys.length; index++) {
-    if (sharesUncomparedPart(keys[index - 1], keys[index])) return true;
+    compareSharedParts(keys[index - 1], keys[index]);
   }
-  return false;
+  return createSortedFunction(keys, range);
 };
 
-export const createConstructedFunction = (domain: Value, keys: Value[], range: Value[]) =>
-  isKeySortObserved(domain, keys) ||
-  (hasTypedModelValues() && (typeof domain !== "object" || domain.kind !== "Interval"))
-    ? sortLikeFcnRcdValue([...keys], range)
-    : createSortedFunction(keys, range);
+const sortDrawnFunction = (keys: Value[], range: Value[]) =>
+  sortLikeFcnRcdValue([...keys], range);
+
+// TLC's FcnLambdaValue#toFcnRcd sorts the keys even when they are drawn in order, which compares each part that two keys share with itself.
+export const createConstructedFunction = (domain: Value, keys: Value[], range: Value[]) => {
+  const kind = typeof domain === "object" ? domain.kind : undefined;
+  if (kind === "MixedSet" || (kind !== "Interval" && hasTypedModelValues())) {
+    return sortDrawnFunction(keys, range);
+  }
+  if (kind === "Interval" || kind === "Set") return createSortedFunction(keys, range);
+  return computeLikeTlcOnFailure(createDrawnFunction, sortDrawnFunction, keys, range);
+};
 
 const searchLikeTlc = (element: Value, sorted: Value[]) => {
   let low = 0;
