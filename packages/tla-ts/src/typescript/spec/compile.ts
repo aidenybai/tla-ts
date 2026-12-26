@@ -4361,11 +4361,16 @@ const NODE_BOUNDS = "buf[offset] === undefined || buf[offset + byteLength] === u
 
 const NODE_BOUND = "if (buf[offset] === undefined)\n    boundsError(offset, buf.length - 1);";
 
-// Node reads these bytes only to compare them with undefined, so a write to memory that holds no known bytes reads none.
 const getUnreadBounds = (source: string) =>
   source
-    .replace(NODE_BOUNDS, "isMissing(buf, offset) || isMissing(buf, offset + byteLength)")
-    .replace(NODE_BOUND, "if (isMissing(buf, offset))\n    boundsError(offset, buf.length - 1);");
+    .replace(
+      NODE_BOUNDS,
+      `isTyped(buf) ? isOutside(buf, offset, offset + byteLength) : ${NODE_BOUNDS}`,
+    )
+    .replace(
+      NODE_BOUND,
+      "if (isTyped(buf) ? isOutside(buf, offset, offset) : buf[offset] === undefined)\n    boundsError(offset, buf.length - 1);",
+    );
 
 const BUFFER_STUB = {
   kind: "commonjs" as const,
@@ -4445,7 +4450,8 @@ const isPlainBufferClass = () => {
   const { FastBuffer } = internal["internal/buffer"] ?? {};
   return FastBuffer === undefined || ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
 };
-const isMissing = (buf, index) => (TypedArrayPrototypeGetSymbolToStringTag(buf) === undefined ? buf[index] === undefined : !(index in buf));
+const isTyped = (buf) => TypedArrayPrototypeGetSymbolToStringTag(buf) !== undefined;
+const isOutside = (buf, first, last) => !(first >= 0 && last < TypedArrayPrototypeGetLength(buf) && first % 1 === 0);
 const libViewGet = (value, key) => (ArrayBufferIsView(value) && isPlainBufferClass() ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
 const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
 ${normalize.join("")}${BUFFER_BINDING}
