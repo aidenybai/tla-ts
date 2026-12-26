@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { MissingSpecError } from "./errors";
-import { createWorkers, getHost, runPool, runTest, TLC_JAR, WORKERS } from "./hosts";
+import { getHost, runPool, runTest, TLC_JAR, WORKERS } from "./hosts";
 import type { HostResult } from "./hosts";
 import type { SuiteTest, TestContext } from "./test-file";
 
@@ -93,38 +93,33 @@ const getDiff = (expected: HostResult, actual: HostResult) => {
 };
 
 mkdirSync(CACHE_DIRECTORY, { recursive: true });
-const workers = createWorkers(import.meta.dirname);
 const exits = new Map<number, number>();
 const diffs = new Map<string, string>();
-try {
-  await runPool(specPaths, WORKERS, async (path) => {
-    const source = readFileSync(path, "utf8");
-    const test: SuiteTest = {
-      id: path,
-      suite: "tlc",
-      kind: "tlc",
-      path,
-      fileName: basename(path),
-      moduleName: basename(path, ".tla"),
-      metadata: {
-        description: "",
-        outcome: "",
-        args: tlcArguments,
-        includes: getModules(path),
-      },
-      source,
-      recordings: undefined,
-    };
-    const context = { name: "model", source, config: readFileSync(getConfigPath(path), "utf8") };
-    const expected = await runTlc(test, context);
-    const actual = await runTest(tlaTs, test, context, { workers });
-    exits.set(expected.exit, (exits.get(expected.exit) ?? 0) + 1);
-    const diff = getDiff(expected, actual);
-    if (diff !== "") diffs.set(path, diff);
-  });
-} finally {
-  await workers.close();
-}
+await runPool(specPaths, WORKERS, async (path) => {
+  const source = readFileSync(path, "utf8");
+  const test: SuiteTest = {
+    id: path,
+    suite: "tlc",
+    kind: "tlc",
+    path,
+    fileName: basename(path),
+    moduleName: basename(path, ".tla"),
+    metadata: {
+      description: "",
+      outcome: "",
+      args: tlcArguments,
+      includes: getModules(path),
+    },
+    source,
+    recordings: undefined,
+  };
+  const context = { name: "model", source, config: readFileSync(getConfigPath(path), "utf8") };
+  const expected = await runTlc(test, context);
+  const actual = await runTest(tlaTs, test, context);
+  exits.set(expected.exit, (exits.get(expected.exit) ?? 0) + 1);
+  const diff = getDiff(expected, actual);
+  if (diff !== "") diffs.set(path, diff);
+});
 
 for (const path of specPaths) {
   const diff = diffs.get(path);

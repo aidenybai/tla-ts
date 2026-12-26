@@ -3,7 +3,6 @@ import { dirname, join } from "node:path";
 import {
   CRASH_EXIT,
   createProgress,
-  createWorkers,
   getHost,
   getSuiteCommand,
   HOSTS,
@@ -59,21 +58,13 @@ const shard = getOption("--shard");
 const timeLimit = getOption("--time-limit");
 const memoryLimit = getOption("--memory-limit");
 const options = {
-  workers:
-    hasFlag("--reuse-workers") || hasFlag("--reuse-expressions")
-      ? createWorkers(import.meta.dirname, hostName === "tla-ts-node" ? hostName : "tla-ts")
-      : undefined,
   ...(timeLimit ? { milliseconds: Number(timeLimit) * 1000 } : {}),
   ...(memoryLimit ? { memoryBytes: Number(memoryLimit) * 1024 * 1024 } : {}),
 };
 const isUpdatingBaseline = hasFlag("--update-baseline");
 const isVerbose = hasFlag("--verbose");
 const hostLabel = HOSTS.has(hostName) ? hostName : "custom";
-const baselinePath = join(
-  import.meta.dirname,
-  "../baselines",
-  `${hostLabel.startsWith("tla-ts") ? "tla-ts" : hostLabel}.json`,
-);
+const baselinePath = join(import.meta.dirname, "../baselines", `${hostLabel}.json`);
 const baseline: Record<string, Verdict> = existsSync(baselinePath)
   ? JSON.parse(readFileSync(baselinePath, "utf8"))
   : {};
@@ -124,7 +115,6 @@ try {
     if (isProgressDue(results.length)) console.log(`${results.length} runs`);
   });
 } finally {
-  await options.workers?.close();
 }
 results.sort((left, right) => (left.id < right.id ? -1 : 1));
 

@@ -149,10 +149,10 @@ bun run --cwd packages/tla-ts conformance:fetch
 bun run --cwd packages/tla-ts conformance
 ```
 
-Run the TLC and tlapm conformance suites in `packages/conformance` against the built CLI:
+Run the TLC and tlapm conformance suites in `packages/conformance` against the native executable:
 
 ```shell
-bun run build
+bun run --cwd packages/tla-ts build:aot
 bun run --cwd packages/conformance fetch-tlc
 bun run --cwd packages/conformance fetch-tlapm
 bun run --cwd packages/conformance conformance

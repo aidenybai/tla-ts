@@ -62,7 +62,7 @@
     "prepack": "cp ../../README.md ../../LICENSE .",
     "prepublishOnly": "bun run build",
     "bench": "bun run build && bun scripts/run.ts benchmark",
-    "bench:corpus": "bun run build && bun scripts/run.ts benchmark-corpus",
+    "bench:corpus": "bun run build:aot && bun scripts/run.ts benchmark-corpus",
     "bench:prove": "bun run build && bun scripts/run.ts prove-benchmark",
     "conformance": "bun scripts/run.ts conformance",
     "conformance:fetch": "bun scripts/run.ts fetch-corpora",

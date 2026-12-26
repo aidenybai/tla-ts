@@ -1,14 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { execFileSync } from "node:child_process";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
-  createWorkers,
   createProgress,
   getHost,
-  HOSTS,
   MissingHostFileError,
   runTest,
   UnknownHostError,
@@ -262,77 +259,6 @@ describe("runTest on a module that lists files", () => {
     const script = 'require("fs").writeFileSync("out.txt", process.cwd() + "/sample.tla")';
     const result = await runTest({ tlc: ["node", "-e", script, "--"] }, test, getContexts(test)[0]);
     expect(result.files).toEqual({ "out.txt": "sample.tla", "missing.txt": null });
-  });
-});
-
-describe("runTest with shared workers", () => {
-  const scripts = join(import.meta.dirname, "../.scripts");
-  mkdirSync(scripts, { recursive: true });
-  const directory = mkdtempSync(join(scripts, "workers-"));
-  beforeAll(() => {
-    execFileSync("bun", [
-      "build",
-      join(import.meta.dirname, "../scripts/cli-worker.ts"),
-      "--target=node",
-      "--packages=external",
-      "--outdir",
-      directory,
-    ]);
-  });
-  afterAll(() => rmSync(directory, { recursive: true, force: true }));
-
-  const checkRecordings = async (paths: string[]) => {
-    const host = HOSTS.get("tla-ts");
-    if (!host) throw new UnknownHostError("tla-ts");
-    const workers = createWorkers(directory);
-    try {
-      for (const path of paths) {
-        const test = readTest(path);
-        for (const context of getContexts(test)) {
-          expect(await runTest(host, test, context, { workers })).toEqual({
-            transcript: "",
-            ...getRecording(test, context.name),
-          });
-        }
-      }
-    } finally {
-      await workers.close();
-    }
-  };
-
-  it("keeps each exit and transcript separate across errors and successes", async () => {
-    await checkRecordings(
-      [
-        "arithmetic/div/div_int_maximum__bag.tla",
-        "equality/model_value/equals_model_value__model_value.tla",
-        "precedence/approx/prec_approx__approx.tla",
-        "random/000/random_00006.tla",
-        "levels/level_always__action.tla",
-        "state_space/case/branch/space_case__branch__action_constraint.tla",
-        "liveness/branch_and_sink/strong/live_branch_and_sink__strong__always_eventually_action.tla",
-        "config_values/assignment/definition/cfg_assignment__definition__add.tla",
-      ].map((file) => join(GENERATED_DIRECTORY, file)),
-    );
-  });
-
-  it("keeps stdin closed and separates proof diagnostics from model output and files", async () => {
-    await checkRecordings([
-      join(SUITE_DIRECTORY, "tlc/standard/tlc_get_set/pause_true_prompts.tla"),
-      join(SUITE_DIRECTORY, "tlapm/smoke/parse_error.tla"),
-      join(SUITE_DIRECTORY, "tlc/checker/simulate/file_and_num.tla"),
-      join(SUITE_DIRECTORY, "tlapm/smoke/arith_by_smt.tla"),
-      join(SUITE_DIRECTORY, "tlc/temporal/modes/dfid_fairness_only_accepted.tla"),
-      join(SUITE_DIRECTORY, "tlc/standard/tlc_ext/assert_error_head.tla"),
-    ]);
-  });
-
-  it("keeps the output of a generated expression separate from all five contexts", async () => {
-    const comparisons = join(SUITE_DIRECTORY, "tlc/expressions/arithmetic/compare");
-    await checkRecordings([
-      join(comparisons, "geq_integers_message_names_geq.tla"),
-      join(comparisons, "limits_compare.tla"),
-      join(GENERATED_DIRECTORY, "equality/model_value/equals_model_value__false.tla"),
-    ]);
   });
 });
 
