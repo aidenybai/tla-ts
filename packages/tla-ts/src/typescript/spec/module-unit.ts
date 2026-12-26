@@ -2037,6 +2037,7 @@ export interface CompiledEntryImage {
     | {
         readonly called: number;
         readonly functions: number;
+        readonly partlyCalled: number;
         readonly calledOnLiterals: number;
         readonly partlyChecked: number;
       }

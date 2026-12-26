@@ -144,7 +144,7 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
     isScript: true,
     notes: [],
     exportCounts: hasExports(sourceFile, commonJs)
-      ? { called: 0, functions: 0, calledOnLiterals: 0, partlyChecked: 0 }
+      ? { called: 0, functions: 0, partlyCalled: 0, calledOnLiterals: 0, partlyChecked: 0 }
       : undefined,
   };
 };
@@ -252,6 +252,7 @@ interface ExportFacts {
   parameters: Parameter[];
   domains: (Domain | Infinite)[];
   assumed: string[];
+  isPartial: boolean;
   guarded: ReadonlyMap<Parameter, Guard>;
 }
 
@@ -291,6 +292,17 @@ interface ConstructedPart {
   domains: Domain[];
 }
 
+interface PartialConstruction {
+  parts: readonly ConstructedPart[];
+  notes: readonly (readonly [string, boolean])[];
+}
+
+interface Construction {
+  domains: readonly (Domain | undefined)[];
+  partialMask: number;
+  getPartial: (mask: number) => readonly (Domain | undefined)[];
+}
+
 interface DeferredField {
   token: string;
   constructor: Constructor;
@@ -305,7 +317,7 @@ interface Substitution {
 type ExpansionKey = ts.Type | ts.Symbol | undefined;
 
 type DomainEffect =
-  | { kind: "note"; group: number; note: string }
+  | { kind: "note"; group: number; note: string; isPartial: boolean }
   | { kind: "unsure"; group: number }
   | { kind: "field"; index: number; deferred: DeferredField };
 
@@ -522,7 +534,13 @@ const NO_DOMAINS: Domain[] = [];
 
 const NOT_LISTED: (Domain | Infinite)[] = [];
 
-const NOT_CONSTRUCTED: (Domain | undefined)[] = RUNGS.map(() => undefined);
+const NO_CONSTRUCTED: (Domain | undefined)[] = RUNGS.map(() => undefined);
+
+const NOT_CONSTRUCTED: Construction = {
+  domains: NO_CONSTRUCTED,
+  partialMask: 0,
+  getPartial: () => NO_CONSTRUCTED,
+};
 
 const NO_PARTS: ConstructedPart[] = [];
 
@@ -1865,12 +1883,31 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (bound.size === 0) return written;
     return written.replaceAll(QUOTED_OR_NAME, (word) => (bound.has(word) ? NAME_MARK : word));
   };
-  const assumed = RUNGS.map(() => new Set<string>());
-  const addAssumed = (group: number, note: string) => {
+  const assumed = RUNGS.map(() => new Map<string, boolean>());
+  const addAssumed = (group: number, note: string, isPartial = false) => {
     for (let index = 0; index < RUNGS.length; index++) {
-      if (group & (1 << index)) assumed[index].add(note);
+      if (group & (1 << index)) {
+        assumed[index].set(note, isPartial || assumed[index].get(note) === true);
+      }
     }
-    addEffect({ kind: "note", group, note });
+    addEffect({ kind: "note", group, note, isPartial });
+  };
+  const dropAssumed = (mask: number, takenCounts: readonly number[], effectStart: number) => {
+    const dropped = assumed.map((notes, index) =>
+      (mask & (1 << index)) === 0 || notes.size === takenCounts[index]
+        ? []
+        : [...notes].slice(takenCounts[index]),
+    );
+    for (let index = 0; index < RUNGS.length; index++) {
+      for (const entry of dropped[index]) assumed[index].delete(entry[0]);
+    }
+    for (let index = effectStart; index < domainEffects.length; index++) {
+      const effect = domainEffects[index];
+      if (effect.kind === "note" && effect.group & mask) {
+        domainEffects[index] = { ...effect, group: effect.group & ~mask };
+      }
+    }
+    return dropped;
   };
   const addUnsure = (group: number) => {
     unsureRungs |= group;
@@ -2286,14 +2323,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const end = getSubstitutionEnd(type);
     return end.isOpen ? (getConstraint(end.type) ?? end.type) : end.type;
   };
+  const getGivenArguments = (returned: ts.Type, type: ts.Type) =>
+    getTarget(returned) === getTarget(type)
+      ? getTypeArguments(returned)
+      : isTypeReference(returned) && returned.target.getSymbol() === getTarget(type)
+        ? checker.getTypeArguments(returned)
+        : undefined;
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
     const returned = constructor.returned;
-    const given =
-      getTarget(returned) === getTarget(type)
-        ? getTypeArguments(returned)
-        : isTypeReference(returned) && returned.target.getSymbol() === getTarget(type)
-          ? checker.getTypeArguments(returned)
-          : undefined;
+    const given = getGivenArguments(returned, type);
     if (given === undefined) {
       return checker.isTypeAssignableTo(returned, type) ? new Map<ts.Type, ts.Type>() : undefined;
     }
@@ -2335,6 +2373,55 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       instantiation.set(argument, target);
     }
     return instantiation;
+  };
+  const hasDeferredPart = (type: ts.Type, seen: Set<ts.Type>): boolean => {
+    if (seen.has(type) || type.flags & ts.TypeFlags.TypeParameter) return false;
+    seen.add(type);
+    if (type.flags & ts.TypeFlags.Instantiable) return true;
+    if (type.isUnionOrIntersection()) {
+      return type.types.some((member) => hasDeferredPart(member, seen));
+    }
+    if (getTypeArguments(type).some((argument) => hasDeferredPart(argument, seen))) return true;
+    return (
+      isObjectType(type) &&
+      (type.objectFlags & (ts.ObjectFlags.Anonymous | ts.ObjectFlags.Mapped)) !== 0 &&
+      (type
+        .getProperties()
+        .some((property) => hasDeferredPart(checker.getTypeOfSymbol(property), seen)) ||
+        type
+          .getCallSignatures()
+          .some(
+            (signature) =>
+              hasDeferredPart(signature.getReturnType(), seen) ||
+              signature.parameters.some((parameter) =>
+                hasDeferredPart(checker.getTypeOfSymbol(parameter), seen),
+              ),
+          ))
+    );
+  };
+  const isCovered = (type: ts.Type, parts: readonly ConstructedPart[]) => {
+    const open = getTypeArguments(type).flatMap((target, position) => {
+      const end = getSubstitutionEnd(target);
+      const constraint = end.isOpen ? getConstraint(end.type) : undefined;
+      if (constraint === undefined && !hasDeferredPart(end.type, new Set())) return [];
+      const listed = constraint ?? getConstraint(end.type) ?? end.type;
+      return [{ position, members: listed.isUnion() ? listed.types : [listed] }];
+    });
+    const isCoveredFrom = (index: number, left: readonly ConstructedPart[]): boolean =>
+      index === open.length ||
+      open[index].members.every((member) => {
+        const covering = left.filter((part) => {
+          const returned = part.constructor.returned;
+          const argument = getGivenArguments(returned, type)?.[open[index].position];
+          return argument === undefined
+            ? checker.isTypeAssignableTo(type, returned)
+            : (argument.flags & ts.TypeFlags.Never) !== 0 ||
+                part.constructor.typeParameters.includes(argument) ||
+                checker.isTypeAssignableTo(member, argument);
+        });
+        return covering.length > 0 && isCoveredFrom(index + 1, covering);
+      });
+    return isCoveredFrom(0, parts);
   };
   const constructing: ts.Type[] = [];
   const constructingTargetIds: number[] = [];
@@ -2499,7 +2586,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
   };
-  const getConstructedDomain = (type: ts.Type, mask: number): (Domain | undefined)[] => {
+  const getConstruction = (type: ts.Type, mask: number): Construction => {
     const symbol = getTarget(type);
     readConstructedCut(symbol);
     if (
@@ -2513,7 +2600,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ) {
       return NOT_CONSTRUCTED;
     }
+    const partial: (PartialConstruction | undefined)[] = RUNGS.map(() => undefined);
     const getParts = (group: readonly Constructor[], partsMask: number) => {
+      const partCounts = assumed.map((notes) => notes.size);
+      const partStart = domainEffects.length;
       let found = RUNGS.map(() => NO_PARTS);
       for (const constructor of group) {
         const instantiation = getInstantiation(constructor, type);
@@ -2559,17 +2649,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           });
           const shorter = largeMask === 0 ? undefined : getShorter(largeMask);
           const failedMask = getRungMask(calledMask, (index) => !Array.isArray(domains[index]));
-          for (let index = 0; index < RUNGS.length; index++) {
-            const notes = assumed[index];
-            if ((failedMask & (1 << index)) === 0 || notes.size === takenCounts[index]) continue;
-            for (const note of [...notes].slice(takenCounts[index])) notes.delete(note);
-          }
-          for (let index = effectStart; index < domainEffects.length; index++) {
-            const effect = domainEffects[index];
-            if (effect.kind === "note" && effect.group & failedMask) {
-              domainEffects[index] = { ...effect, group: effect.group & ~failedMask };
-            }
-          }
+          if (failedMask !== 0) dropAssumed(failedMask, takenCounts, effectStart);
           const shortest = failedMask === 0 ? undefined : getShorter(failedMask);
           return mapRungs(calledMask, [domains, shorter, shortest], (index) => {
             const called = domains[index];
@@ -2590,7 +2670,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           called[index].length === 0 ? before[index] : [...before[index], ...called[index]],
         );
       }
-      return found;
+      const covered = mapRungs(
+        partsMask,
+        [found],
+        (index) => found[index].length === 0 || isCovered(type, found[index]),
+      );
+      const partialMask = getRungMask(partsMask, (index) => !covered[index]);
+      if (partialMask === 0) return found;
+      const dropped = dropAssumed(partialMask, partCounts, partStart);
+      return found.map((parts, index) => {
+        if ((partialMask & (1 << index)) === 0) return parts;
+        partial[index] ??= { parts, notes: dropped[index] };
+        return NO_PARTS;
+      });
     };
     const getGroupParts = (isRun: boolean, groupMask: number) => {
       let found = RUNGS.map(() => NO_PARTS);
@@ -2630,15 +2722,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
       return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
     };
-    return mapRungs(mask, [direct, unwrapped, run], (index, group) => {
-      const parts =
-        [direct, unwrapped, run]
-          .map((found) => found?.[index] ?? NO_PARTS)
-          .find((found) => found.length > 0) ?? NO_PARTS;
-      if (parts.length === 0) return undefined;
+    const getDomain = (parts: readonly ConstructedPart[], group: number, isPartial: boolean) => {
       addAssumed(
         group,
         `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
+        isPartial,
       );
       const texts = parts.map((part) => {
         const bound = part.domains.map(() => getBoundName("argument"));
@@ -2655,7 +2743,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ),
         isTagged: true,
       };
-    });
+    };
+    return {
+      domains: mapRungs(mask, [direct, unwrapped, run], (index, group) => {
+        const parts = [direct, unwrapped, run]
+          .map((found) => found?.[index] ?? NO_PARTS)
+          .find((found) => found.length > 0);
+        return parts === undefined ? undefined : getDomain(parts, group, false);
+      }),
+      partialMask: getRungMask(mask, (index) => partial[index] !== undefined),
+      getPartial: (partialMask) =>
+        mapRungs(partialMask, [partial], (index, group) => {
+          const taken = partial[index];
+          if (taken === undefined) return undefined;
+          for (const entry of taken.notes) addAssumed(group, entry[0], entry[1]);
+          return getDomain(taken.parts, group, true);
+        }),
+    };
   };
   const hasMethods = (type: ts.Type): boolean =>
     type.isUnion()
@@ -2859,7 +2963,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     for (const effect of row.effects) {
       if (effect.kind === "note") {
-        addAssumed(effect.group, copyBoundNames(effect.note, offset));
+        addAssumed(effect.group, copyBoundNames(effect.note, offset), effect.isPartial);
       } else if (effect.kind === "unsure") {
         addUnsure(effect.group);
       } else {
@@ -2936,9 +3040,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         const effect = domainEffects[index];
         if (effect.kind === "note") {
           noteGroups ??= new Map();
-          const group = noteGroups.get(effect.note) ?? 0;
+          const noteKey = `${effect.isPartial}${effect.note}`;
+          const group = noteGroups.get(noteKey) ?? 0;
           if ((effect.group & ~group) === 0) continue;
-          noteGroups.set(effect.note, group | effect.group);
+          noteGroups.set(noteKey, group | effect.group);
         }
         effects.push(effect);
       }
@@ -3024,18 +3129,28 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     }
     const isConstructing = hasMethods(type) && isSampling;
-    const constructed = isConstructing ? getConstructedDomain(type, mask) : NOT_CONSTRUCTED;
-    const listedMask = getRungMask(mask, (index) => constructed[index] === undefined);
+    const constructed = isConstructing ? getConstruction(type, mask) : NOT_CONSTRUCTED;
+    const listedMask = getRungMask(mask, (index) => constructed.domains[index] === undefined);
+    const takenCounts = assumed.map((notes) => notes.size);
+    const effectStart = domainEffects.length;
     const expanded = listedMask === 0 ? NOT_LISTED : findListedDomain(type, listedMask, search);
     const retriedMask =
       isConstructing || !isSampling
         ? 0
         : getRungMask(listedMask, (index) => isUnlisted(expanded[index]));
-    const retried = retriedMask === 0 ? NOT_CONSTRUCTED : getConstructedDomain(type, retriedMask);
+    const retried = retriedMask === 0 ? NOT_CONSTRUCTED : getConstruction(type, retriedMask);
+    const covering = [constructed.domains, retried.domains];
+    const construction = isConstructing ? constructed : retried;
+    const partialMask = getRungMask(
+      listedMask & construction.partialMask,
+      (index) => retried.domains[index] === undefined && isUnlisted(expanded[index]),
+    );
+    if (partialMask !== 0) dropAssumed(partialMask, takenCounts, effectStart);
+    const partial = partialMask === 0 ? NO_CONSTRUCTED : construction.getPartial(partialMask);
     return mapRungs(
       mask,
-      [constructed, expanded, retried],
-      (index) => constructed[index] ?? retried[index] ?? expanded[index],
+      [...covering, partial, expanded],
+      (index) => covering[0][index] ?? covering[1][index] ?? partial[index] ?? expanded[index],
     );
   };
   const isSampled = (type: ts.Type) =>
@@ -4398,8 +4513,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       parameters,
       domains: domains.map((domain) => domain[index]),
       assumed: [
-        ...new Set([...assumed[index]].map((note) => writeBoundNames(resolveFields(note)))),
+        ...new Set([...assumed[index].keys()].map((note) => writeBoundNames(resolveFields(note)))),
       ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
+      isPartial: [...assumed[index].values()].includes(true),
       guarded,
     });
   };
@@ -4412,6 +4528,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
+  const partlyCalled = new Set<Exported>();
   const isPartlyChecked = (definition: Exported) =>
     definition.method !== undefined &&
     options.limitedInstances?.has(definition.method.instance.name) === true;
@@ -4485,7 +4602,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           {
             ...constructed,
             domain: isInfinite(found) ? found : writeBoundNames(found),
-            taken: [...variableNotes].map(writeBoundNames),
+            taken: [...variableNotes.keys()].map(writeBoundNames),
           },
         ] as const,
       ];
@@ -4594,6 +4711,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         parameters: facts.parameters.slice(0, kept),
         domains: facts.domains.slice(0, kept),
         assumed: facts.assumed,
+        isPartial: facts.isPartial,
         guarded: facts.guarded,
       };
     }
@@ -4613,7 +4731,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const signatureText =
       definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
     const taking = hasSampleNote(taken)
-      ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
+      ? `${signatureText === "" ? "" : ","} ${facts.isPartial ? "only " : ""}with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
     const untyped =
@@ -4647,6 +4765,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     else if (signatureText !== "" || taking !== "")
       notes.push(`tla-ts calls ${shownName}${signatureText}${taking}`);
+    if (reason === undefined && facts.isPartial) partlyCalled.add(definition);
     if (reason === undefined && leftOut.length > 0) {
       keptCounts.set(definition, kept);
       notes.push(...leftOut);
@@ -4750,7 +4869,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const variableNotes = assumed[RUNGS.indexOf(rung)];
       variableNotes.clear();
       const domain = findDomain(getType(declaration), { node: declaration.type });
-      const taken = [...variableNotes].map(writeBoundNames);
+      const taken = [...variableNotes.keys()].map(writeBoundNames);
       if (isInfinite(domain)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
@@ -5267,8 +5386,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile, commonJs)
       ? {
-          called: called.length,
+          called: called.filter((definition) => !partlyCalled.has(definition)).length,
           functions: exported.length + unplainExported.length,
+          partlyCalled: called.filter((definition) => partlyCalled.has(definition)).length,
           calledOnLiterals: called.filter((definition) => callSites.has(definition.name)).length,
           partlyChecked: callable.length - called.length,
         }
