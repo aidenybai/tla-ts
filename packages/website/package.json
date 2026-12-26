@@ -37,6 +37,8 @@
     "@vitejs/plugin-react": "^5.1.0",
     "fast-justify": "0.0.6",
     "harfbuzzjs": "1.6.4",
+    "satori": "^0.67.1",
+    "sharp": "^0.35.6",
     "subset-font": "^2.9.0",
     "tailwindcss": "4.3.3",
     "typescript": "^7.1.2",
