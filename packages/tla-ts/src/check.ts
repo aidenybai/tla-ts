@@ -1067,10 +1067,11 @@ const searchStates = (
         if (deferred.length > 0) return;
         try {
           const addFingerprint = () => {
-            if (!addReplayed(state).isUnseen) return;
+            if (!addReplayed(state).isUnseen) return true;
             stateWriter?.writeInitialState(search.getGraphState(state, 1));
             runtime.queueSize++;
             liveness?.addInitialState(runtime.distinctStates - 1, state, tracing);
+            return true;
           };
           search.checkReplayedInitialState(state, tracing, addFingerprint, (violation) => {
             const traced = traces.toTrace([{ action: undefined, state }], [], {
@@ -1084,9 +1085,8 @@ const searchStates = (
               state: traced.state,
               text: formatReplayed(traced.state, tracing.callStack),
             });
-            if (!options.isContinued || violation.status !== "invariant-violation") {
-              throw STOP_REPLAY;
-            }
+            if (options.isContinued && violation.status === "invariant-violation") return true;
+            throw STOP_REPLAY;
           });
         } catch (error) {
           const isFingerprintFailure =
