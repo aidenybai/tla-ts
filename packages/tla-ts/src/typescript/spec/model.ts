@@ -72,6 +72,7 @@ import {
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
+import { getTypeCheckSteps, moveTypeChecks, type ProgramTypeChecks } from "./type-checks";
 import {
   type LimitedInstance,
   getClassInstances,
@@ -709,7 +710,12 @@ const parseStaticBlocks = (source: string): readonly StaticBlock[] => {
 const MODEL_BLOCKS = parseStaticBlocks(MODEL_DEFINITIONS);
 const LOWERED_BLOCKS = parseStaticBlocks(LOWERED_DEFINITIONS);
 
-const filterStaticBlocks = (
+const VALUE_CONSTANTS = ["TsNull", "TsUndefined"];
+
+const getConstants = (names: readonly string[]) =>
+  names.length === 0 ? [] : [`CONSTANTS ${names.join(", ")}`];
+
+const getReachedNames = (
   sections: readonly (readonly StaticBlock[])[],
   roots: readonly string[],
 ) => {
@@ -739,6 +745,14 @@ const filterStaticBlocks = (
       for (const reference of block.references) mark(reference);
     }
   }
+  return kept;
+};
+
+const filterStaticBlocks = (
+  sections: readonly (readonly StaticBlock[])[],
+  roots: readonly string[],
+) => {
+  const kept = getReachedNames(sections, roots);
   return sections.map((section) =>
     section
       .map((block) =>
@@ -1121,6 +1135,7 @@ interface ModelPlan {
   getSteps: () => string;
   extensions: readonly string[];
   assumptions: readonly string[];
+  typeChecks: ProgramTypeChecks | undefined;
   finish: (compiled: JsTlaSpec) => JsTlaModel;
 }
 
@@ -1148,6 +1163,7 @@ interface ModelOptions {
   /** Only an entry that owns the TypeScript project can release it. */
   releaseParsedFiles?: () => void;
   isStrict?: boolean;
+  isTypeChecked?: boolean;
   heldExports?: ReadonlyMap<number, string>;
   /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
   isService?: boolean;
@@ -1265,6 +1281,7 @@ const planModel = (
     unbuiltInstances,
     limitedInstances: options.limitedInstances,
     isModule: isModuleFile,
+    isTypeChecked: options.isTypeChecked,
   });
   if (today.kind === "unbuilt") {
     return planModel(written, fileName, runtime, {
@@ -2485,6 +2502,7 @@ const planModel = (
     (isModule && !isLowerableModule) ||
     isCommonJs ||
     options.isLowerable === false ||
+    options.isTypeChecked === true ||
     options.isService === true ||
     isRenamed ||
     isDriven ||
@@ -3737,7 +3755,7 @@ const planModel = (
             )
           : [],
   );
-  const replaced = (isChosenAtLoad ? choose : [])
+  const changed = (isChosenAtLoad ? choose : [])
     .map((choice, index) => {
       const declaration = declarations.find(
         (candidate) =>
@@ -3762,11 +3780,35 @@ const planModel = (
         text: `const ${start.name} = () => !(${getStrippedText(start.condition)});`,
       })),
     )
-    .sort((left, right) => right.start - left.start)
-    .reduce(
-      (changed, change) => changed.slice(0, change.start) + change.text + changed.slice(change.end),
-      stripped,
-    );
+    .sort((left, right) => right.start - left.start);
+  const replaced = changed.reduce(
+    (result, change) => result.slice(0, change.start) + change.text + result.slice(change.end),
+    stripped,
+  );
+  const typeChecks =
+    today.typeChecks === undefined
+      ? undefined
+      : moveTypeChecks(
+          today.typeChecks,
+          system.realpath(system.resolvePath(fileName)),
+          fileName,
+          (position) =>
+            position +
+            (isDriven ? DRIVER_IMPORT.length : 0) +
+            changed.reduce(
+              (moved, change) =>
+                change.end <= position
+                  ? moved + change.text.length - (change.end - change.start)
+                  : moved,
+              0,
+            ),
+        );
+  const typeCheckSteps = typeChecks === undefined ? [] : getTypeCheckSteps(typeChecks);
+  const preludeNames = getReachedNames([MODEL_BLOCKS], typeCheckSteps);
+  const isInPrelude = (block: StaticBlock) =>
+    block.name !== undefined && preludeNames.has(block.name);
+  const modelBlocks =
+    typeChecks === undefined ? MODEL_BLOCKS : MODEL_BLOCKS.filter((block) => !isInPrelude(block));
   const augmented = [
     replaced,
     ...appended,
@@ -3810,7 +3852,10 @@ const planModel = (
   });
   const getModelSteps = () => {
     const modelHeader = [
-      `CONSTANTS ${["TsNull", "TsUndefined", ...refinementConstants].join(", ")}`,
+      ...getConstants([
+        ...(typeChecks === undefined ? VALUE_CONSTANTS : []),
+        ...refinementConstants,
+      ]),
       ...(options.isService === true
         ? [`VARIABLES ${variable}, ${calls}`, `vars == <<${variable}, ${calls}>>`]
         : [`VARIABLE ${variable}`, `vars == <<${variable}>>`]),
@@ -3895,7 +3940,7 @@ const planModel = (
       lowered === undefined
         ? (() => {
             const [keptModel, keptStepOf] = filterStaticBlocks(
-              [MODEL_BLOCKS, STEP_OF_BLOCKS],
+              [modelBlocks, STEP_OF_BLOCKS],
               roots,
             );
             return [keptModel, "", keptStepOf];
@@ -4061,6 +4106,17 @@ const planModel = (
     getSteps: getModelSteps,
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
     assumptions,
+    typeChecks:
+      typeChecks === undefined
+        ? undefined
+        : {
+            files: typeChecks.files,
+            prelude: [
+              ...getConstants(VALUE_CONSTANTS),
+              ...MODEL_BLOCKS.filter(isInPrelude).map((block) => block.text),
+              ...typeCheckSteps,
+            ],
+          },
     finish,
   };
 };
@@ -4101,6 +4157,7 @@ export const compileModelToJsTla = (
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
+        typeChecks: plan.typeChecks,
         domTables: plan.domTables,
         refinementKey: plan.refinementKey,
         isService: options.isService,
