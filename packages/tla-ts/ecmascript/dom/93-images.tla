@@ -119,7 +119,7 @@ ImageFetch(s, element, url, job, isDelaying) ==
       got == ScriptGet(s, url, asked, now)
       shown == ImageParted(got.r)
       own == IF got.r = Absent THEN Absent ELSE ImageData(got.s, shown)
-      data == IF own = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque"] @@ own
+      data == IF own = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque", url |-> IF got.r.urls = <<>> THEN WebWriteUrl(url) ELSE WebWriteUrl(got.r.urls[Len(got.r.urls)])] @@ own
       delay == [element |-> element, image |-> job.run]
       doc == O(s, element).slots.doc
       noted == IF ~ImageUsesSet(s, element) \/ WebIsConnected(s, element) THEN got.s ELSE SetSlots(got.s, doc, [loose |-> WebSlotOr(s, doc, "loose", {}) \cup {element}])

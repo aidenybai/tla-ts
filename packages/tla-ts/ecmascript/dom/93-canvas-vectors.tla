@@ -1,7 +1,8 @@
 \* SVG images on canvases (SVG 2 §3 and §13). A vector image is [k "vector", width, height, bytes, view, params] until it's drawn, when its shapes become the operations of
 \* a picture with as many pixels as it takes there. g is a layout of the image's own document, m the matrix to that picture, and image the picture.
 CanvasVector(s, element, request, size) ==
-  LET fragment == WebFrom(request.url, WebFirstOf(request.url, {35}, 1) + 1)
+  LET url == WebFieldOr(request.data, "url", request.url)
+      fragment == WebFrom(url, WebFirstOf(url, {35}, 1) + 1)
       text == WebUtf8Decode(WebPercentDecode(WebUtf8Encode(fragment)))
       at == FetchFind(text, N(":~:"), 1)
       ready == CssReady(s, element)
@@ -53,7 +54,8 @@ VectorViewed(s, root, text) ==
 VectorPicture(s, vector, size, width, height, space) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
       root == WebDocumentElement(read.s, read.v)
-      s1 == SetSlots(VectorViewed(read.s, root, vector.view), read.v, [sides |-> size, params |-> vector.params])
+      aimed == SelectSeq(WebDescendants(read.s, read.v), LAMBDA one : vector.view # <<>> /\ WebIs(read.s, one, "Element") /\ WebAttrOr(read.s, one, N("id"), <<>>) = vector.view)
+      s1 == SetSlots(VectorViewed(read.s, root, vector.view), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
       ready == CssReadyFor(s1, root, {})
       g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
       port == ShapeViewport(g.s, root, size)

@@ -401,9 +401,10 @@ WebJsonFrom(s, this, o, keys) ==
 \* Calls a callback interface's operation on a value (§3.11), which is the callback where it's a
 \* function, and otherwise the object that has the operation.
 WebCallInterface(s, callback, name, this, args) ==
-  IF IsCallable(s, callback) THEN Call(s, callback, this, args) ELSE
-  LET f == Get(s, callback, name) IN
-  IF IsAbrupt(f) THEN f ELSE IF ~IsCallable(f.s, Val(f)) THEN ThrowTypeError(f.s) ELSE Call(f.s, Val(f), callback, args)
+  WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t :
+    IF IsCallable(t, callback) THEN Call(t, callback, this, args) ELSE
+    LET f == Get(t, callback, name) IN
+    IF IsAbrupt(f) THEN f ELSE IF ~IsCallable(f.s, Val(f)) THEN ThrowTypeError(f.s) ELSE Call(f.s, Val(f), callback, args))
 
 \* The pair iterator of an iterable declaration (§3.7.10), whose pairs X_pairs gives at each step.
 WebPairIteration(s, this, name, m, args) ==

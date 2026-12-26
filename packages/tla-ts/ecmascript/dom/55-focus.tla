@@ -12,9 +12,13 @@ WebIsRendered(s, element) ==
   IN IF ~WebIsActive(s, WebRootHost(s, element)) \/ ~CssHasStyle(s, target) THEN FALSE ELSE CssHasBox(ready.s, ready.cx, target) /\ ShapeIsPlaced(s, element)
 ShapeIsPlaced(s, node) ==
   LET local == ShapeLocal(s, node) IN local = <<>> \/ ((local \in ShapeDrawn \/ local \in ShapeSpans) /\ ShapeIsPlaced(s, WebFlatParent(s, node)))
+\* Whether a node is inert (HTML §6.3): outside the dialog that blocks its document, or under an inert attribute, which such a dialog escapes.
 WebIsInert(s, node) ==
+  LET blocker == WebBlocker(s, node) IN
+  IF node = Null THEN FALSE ELSE (IF blocker = Null THEN FALSE ELSE ~WebIsFlatWithin(s, node, blocker)) \/ WebIsInertUnder(s, node, blocker)
+WebIsInertUnder(s, node, blocker) ==
   IF node = Null THEN FALSE
-  ELSE (WebIs(s, node, "HTMLElement") /\ WebAttrAt(s, node, Null, N("inert")) # 0) \/ WebIsInert(s, WebFlatParent(s, node))
+  ELSE (WebIs(s, node, "HTMLElement") /\ WebAttrAt(s, node, Null, N("inert")) # 0) \/ (node # blocker /\ WebIsInertUnder(s, WebFlatParent(s, node), blocker))
 WebIsEditingHost(s, element) ==
   LET word == WebAttrOrAbsent(s, element, N("contenteditable"))
       isMarked == IF word = Absent THEN FALSE ELSE WebLower(word) \in {<<>>, N("true"), N("plaintext-only")}
@@ -27,7 +31,7 @@ WebIsFocusable(s, element) ==
                     [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe"), N("dialog")} \cup GateNames) \/ CaptureIsButton(s, element) -> TRUE
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
-  IN (isIndexed \/ isNative) /\ ~WebIsBlocked(s, element) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebIsRendered(s, element)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
+  IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebIsRendered(s, element)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
 FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible")
 \* The focusable area of an element (§6.6.4), which a shadow host may delegate, or Null.
 WebDelegates(s, element) == LET shadow == WebShadowOf(s, element) IN shadow # Null /\ O(s, shadow).slots.delegates = True

@@ -2,7 +2,7 @@
 \* [pointers, mouse, downs, active, clicked, keys, nextPointer]: mouse is the element that the legacy mouse is over, downs has the element
 \* that each pressed mouse button went down on, isMouseAgain is whether what the mouse was over is gone, mouseLine is the elements that the mouse has entered, and active is the element being activated. A pointer's x and y are in the viewport of the top
 \* page top.
-UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
+UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>]
 UserOf(s) == WebState(s).user
 SetUser(s, fields) == WebUnlaid(SetWebState(s, [user |-> fields @@ UserOf(s)]))
 SetPointer(s, i, fields) == SetUser(s, [pointers |-> [UserOf(s).pointers EXCEPT ![i] = fields @@ UserOf(s).pointers[i]]])
@@ -18,7 +18,8 @@ UserChain(s, node) ==
 UserHolder(s, node) == LET id == WebPageOfNode(s, node) IN IF id = 0 THEN Null ELSE WebPageAt(s, id).container
 UserHeads(s, node) == IF node = Null THEN <<>> ELSE <<node>> \o UserHeads(s, UserHolder(s, node))
 UserDeep(s, node) == ConcatMap(UserHeads(s, node), LAMBDA head : UserLine(s, head))
-UserHovers(s, node) == node \in Range(UserChain(s, UserOf(s).mouse)) \/ (\E one \in Range(UserChain(s, UserOf(s).mouse)) : WebIsHtml(s, one, {N("label")}) /\ WebLabeled(s, one) = node)
+UserHovers(s, node) ==
+  LET line == ConcatMap(UserHeads(s, UserOf(s).mouse), LAMBDA head : UserChain(s, head)) IN \E one \in Range(line) : one = node \/ (WebIsHtml(s, one, {N("label")}) /\ WebLabeled(s, one) = node)
 UserPresses(s, node) == node \in Range(UserChain(s, UserOf(s).active)) \/ (\E one \in Range(UserChain(s, UserOf(s).active)) : WebIsHtml(s, one, {N("label")}) /\ WebLabeled(s, one) = node)
 
 \* Where the viewport of a frame's page is in the viewport of the page that embeds it: at a point of the frame's box, which turn moves.
@@ -305,7 +306,7 @@ UserRelease(s, i, act) ==
       menu == IF button = 2 THEN UserMenu(clicked, UserOf(clicked).pointers[i], IF wasCaptured THEN target ELSE below) ELSE clicked
       free == IF isLast THEN SetPointer(menu, i, [home |-> 0]) ELSE menu
   IN CASE button \notin was.buttons -> s
-       [] was.pan = "pan" -> UserAnew(UserTouches(SetPointer(s, i, [buttons |-> {}]), i, N("touchend")).s, i)
+       [] was.pan = "pan" -> UserPanned(UserAnew(UserTouches(SetPointer(s, i, [buttons |-> {}]), i, N("touchend")).s, i))
        [] isTouch -> IF pointer.isTapless \/ was.pan # Absent \/ Val(ended) = False THEN next ELSE UserTapped(next, pointer, target)
        [] OTHER -> IF wasCaptured /\ isLast THEN UserMouseArrive(UserArrive(free, i, act), i) ELSE free
 UserGone(s, i) ==
@@ -359,7 +360,7 @@ UserPans(s, i) ==
   LET pointer == UserOf(s).pointers[i]
       Along(delta, one, other) == IF one \in pointer.pans \/ other \in pointer.pans THEN LayoutUnits(NumNeg(delta)) ELSE 0
       told == UserTouches(s, i, N("touchmove")).s
-  IN IF pointer.finger = Null THEN s ELSE UserScroll(told, pointer.finger, Along(pointer.movement[1], N("pan-left"), N("pan-right")), Along(pointer.movement[2], N("pan-up"), N("pan-down")))
+  IN IF pointer.finger = Null THEN s ELSE UserScrollBy(told, pointer.finger, Along(pointer.movement[1], N("pan-left"), N("pan-right")), Along(pointer.movement[2], N("pan-up"), N("pan-down")), N("pan"))
 \* A finger that has stayed for a while opens a menu.
 UserHeld(s, task) ==
   LET pointer == UserOf(s).pointers[task.pointer]
@@ -427,19 +428,24 @@ UserCaret(s, pointer, isExtending) ==
 UserIsUnselectable(s, cx, node) ==
   LET target == LayoutTarget(node)
       word == IF WebIs(s, node, "Element") /\ CssHasStyle(s, target) THEN CssComputed(s, cx, target, N("user-select")) ELSE N("auto")
-  IN IF node = Null THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
+  IN IF node = Null THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ ~WebIsEditingHost(s, node) /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
 \* Wheels (UI Events §3.5), whose event scrolls the nearest box that can still move.
 UserWheel(s, id, act) ==
   LET at == UserRaise(s, id, act.x, act.y)
       top == WebTopPage(s, id)
       hit == UserHit(at.s, top, at.x, at.y)
-      fields == [deltaX |-> act.deltaX, deltaY |-> act.deltaY, deltaMode |-> IntV(0), clientX |-> Num(MathFloor(hit.x)), clientY |-> Num(MathFloor(hit.y)), screenX |-> Num(MathFloor(at.x)), screenY |-> Num(MathFloor(at.y)),
-                 view |-> WebWindowAt(s, hit.id), bubbles |-> True, cancelable |-> True, composed |-> True] @@ UserModifiers(s)
       lock == WebState(s).pointerLock
       target == IF lock = Absent THEN hit.node ELSE lock.node
+      fields == [deltaX |-> act.deltaX, deltaY |-> act.deltaY, deltaMode |-> IntV(0), clientX |-> Num(MathFloor(hit.x)), clientY |-> Num(MathFloor(hit.y)), screenX |-> Num(MathFloor(at.x)), screenY |-> Num(MathFloor(at.y)),
+                 view |-> WebWindowAt(s, hit.id), bubbles |-> True, cancelable |-> Bool(WebHears(s, target, N("wheel"))), composed |-> True] @@ UserModifiers(s)
       told == WebFireWith(hit.s, target, "WheelEvent", N("wheel"), fields)
   IN IF target = Null THEN hit.s ELSE IF Val(told) = False THEN told.s ELSE UserScroll(told.s, target, LayoutUnits(act.deltaX.value), LayoutUnits(act.deltaY.value))
-UserScroll(s, node, dx, dy) ==
+UserScroll(s, node, dx, dy) == UserScrollBy(s, node, dx, dy, N("instant"))
+\* Ends the scrolls that a finger made.
+UserPanned(s) ==
+  LET End(acc, one) == WebInPage(acc, WebPageOf(acc, one[1]), LAMBDA t : [s |-> ViewTell(t, one[1], one[2], TRUE, FALSE)]).s
+  IN WebFold(End, SetUser(s, [panned |-> <<>>]), SelectSeq(UserOf(s).panned, LAMBDA one : WebIsActive(s, one[1])))
+UserScrollBy(s, node, dx, dy, how) ==
   LET got == ViewOf(s, node)
       isView == WebIs(s, node, "Document")
       target == IF got.cx = Absent \/ (~isView /\ ~WebIs(s, node, "Element")) THEN Absent ELSE ViewTargetOf(got, node)
@@ -450,4 +456,9 @@ UserScroll(s, node, dx, dy) ==
       isStuck == IF target = Absent THEN TRUE ELSE IF ~isView /\ target = got.doc THEN TRUE ELSE next = own.scroll
       container == WebPageAt(s, WebPageOf(s, got.doc)).container
       above == IF isView THEN container ELSE WebFlatParent(s, node)
-  IN IF node = Null THEN s ELSE IF ~isStuck THEN ViewMove(got.s, got, target, next[1], next[2], N("instant")).s ELSE UserScroll(got.s, above, dx, dy)
+      moved == ViewMove(got.s, got, target, next[1], next[2], how).s
+      \* CSS Overscroll Behavior 1 §3: a scroll container that keeps an axis passes no scroll on.
+      Keeps(delta, axis, behavior) == delta # 0 /\ v[axis] \in {N("auto"), N("scroll"), N("hidden")} /\ CssComputed(got.s, got.cx, LayoutTarget(node), behavior) # N("auto")
+      isKept == IF target = Absent \/ isView THEN FALSE ELSE Keeps(dx, N("overflow-x"), N("overscroll-behavior-x")) \/ Keeps(dy, N("overflow-y"), N("overscroll-behavior-y"))
+  IN IF node = Null THEN s ELSE IF ~isStuck THEN IF how = N("pan") THEN SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)]) ELSE moved
+     ELSE IF isKept THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)

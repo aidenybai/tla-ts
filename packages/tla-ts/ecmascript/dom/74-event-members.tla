@@ -139,7 +139,7 @@ UserTouches(s, i, type) ==
       InPage(t) ==
         LET made == WebFold(Make, [s |-> t, v |-> [k \in {} |-> Null]], IF i \in Range(down) THEN down ELSE Append(down, i)) IN
         WebFireWith(made.s, target, "TouchEvent", type, [touches |-> Listed(made.v, down), targetTouches |-> Listed(made.v, SelectSeq(down, LAMBDA k : pointers[k].finger = target)), changedTouches |-> Listed(made.v, <<i>>), view |-> WebWindowAt(t, id),
-                                                         bubbles |-> True, cancelable |-> Bool(type # N("touchcancel")), composed |-> True] @@ UserModifiers(t))
+                                                         bubbles |-> True, cancelable |-> Bool(type = N("touchend") \/ (type # N("touchcancel") /\ WebHears(t, target, type))), composed |-> True] @@ UserModifiers(t))
   IN IF id = 0 THEN Ok(s, True) ELSE WebInPage(s, id, InPage)
 
 \* Pointer lock (Pointer Lock 2 §4 and §5). The agent's lock is [node, isPlain], or Absent.

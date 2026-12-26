@@ -220,7 +220,31 @@ ServerRanges(request, store, q, name) ==
       sound == <<<<N("Content-Type"), N("audio/wav")>>>> \o bytes \o cache \o <<<<N("Access-Control-Allow-Origin"), ServerHeader(request, N("origin"), <<>>)>>, <<N("Content-Length"), IntUnits(count)>>>>
       key == <<"range", Given(N("key"), <<>>)>>
       taken == ServerFirst(store, key, Absent)
-  IN CASE name = N("partial-script.py") ->
+      tone == ServerText(N("/media/sine440.mp3"))
+      mp3 == <<<<N("Content-Type"), N("audio/mp3")>>>>
+      Cut(begin, stop) == SubSeq(tone, begin + 1, IntegerMin(stop, Len(tone)))
+      aged == <<<<N("Age"), N("86400")>>, <<N("Expires"), N("Wed, 21 Oct 2015 07:28:00 GMT")>>, <<N("Last-Modified"), N("Wed, 21 Oct 2015 07:28:00 GMT")>>>>
+      tag == <<<<N("ETag"), N("\"sine440-v1\"")>>>>
+      Bound(text) == IF text = <<>> THEN Absent ELSE text
+      asked == IF isRange THEN <<Bound(SubSeq(sent, 7, dash - 1)), Bound(WebFrom(sent, dash + 1))>> ELSE <<Absent, Absent>>
+      rules == ParseJSON(Given(N("rewrites"), N("[]"))).items
+      Meets(rule) == LET wanted == ServerField(rule, N("request")).items IN \A i \in 1..2 : wanted[i].value.value \in {<<42>>, asked[i]}
+      Rewrite(acc, rule) ==
+        LET answer == ServerField(rule, N("response"))
+            status == ServerField(rule, N("status"))
+            told == IF answer = Absent THEN acc ELSE [acc EXCEPT !.at = [i \in 1..2 |-> NumToInt(answer.items[i].value.value)], !.isTold = TRUE]
+        IN IF ~Meets(rule) THEN acc ELSE IF status = Absent THEN told ELSE [told EXCEPT !.status = NumToInt(status.value.value)]
+      begun == [status |-> IF sent = <<>> THEN 200 ELSE 206, isTold |-> FALSE, at |-> <<from, IF to > 0 THEN to ELSE Len(tone)>>]
+      ruled == WebFold(Rewrite, begun, rules)
+      place == IF ruled.status = 200 /\ ~ruled.isTold THEN <<0, Len(tone)>> ELSE ruled.at
+  IN CASE name = N("video-with-range.py") ->
+            \* The script claims fewer bytes than it reads, and a client takes no more than it claims.
+            ServerReply(store, ruled.status, (IF ruled.status = 206 THEN Part(place[1], place[2] - 1, Len(tone)) \o bytes ELSE <<>>) \o mp3 \o cache, Cut(place[1], place[2]))
+       [] name = N("video-with-aged-proxy-cache.py") ->
+            IF isRange THEN ServerReply(store, 206, Part(from, IF to > 0 THEN to ELSE Len(tone), Len(tone)) \o bytes \o tag \o mp3, Cut(from, IF to > 0 THEN to + 1 ELSE Len(tone)))
+            ELSE IF ServerHeader(request, N("if-modified-since"), Absent) # Absent THEN ServerReply(store, 304, mp3, <<>>)
+            ELSE ServerReply(store, 200, aged \o tag \o mp3, tone)
+       [] name = N("partial-script.py") ->
             IF Given(N("require-range"), <<>>) # <<>> /\ sent = <<>> THEN ServerReply(store, 412, <<<<N("Content-Type"), N("application/json")>>>>, N("{\"error\": {\"code\": 412, \"message\": \"Range header required\"}}"))
             ELSE IF Given(N("range-not-satisfiable"), <<>>) # <<>> THEN ServerReply(store, 416, type \o bytes \o cache \o <<<<N("Content-Range"), N("bytes */") \o IntUnits(offset + Len(small))>>>>, small)
             ELSE ServerReply(store, 206, type \o bytes \o cache \o Part(offset, offset + Len(small) - 1, offset + Len(small)), small)

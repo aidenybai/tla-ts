@@ -161,7 +161,7 @@ WebDialogFocused(s, dialog) ==
       marked == WebAutofocused(s, inside)
       control == IF WebHasAttr(s, dialog, N("autofocus")) THEN dialog ELSE IF marked # Null THEN marked ELSE IF areas # <<>> THEN Area(areas[1]) ELSE dialog
       id == WebPageOfNode(s, dialog)
-      isOff == id = 0 \/ WebIsInert(s, dialog) \/ WebIsBlocked(s, dialog) \/ ~WebIsRendered(s, dialog)
+      isOff == id = 0 \/ WebIsInert(s, dialog) \/ ~WebIsRendered(s, dialog)
       moved == IF control # dialog THEN WebFocusBack(s, control) ELSE IF isOff THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s
       top == WebTopPage(s, id)
   IN IF id = 0 THEN s ELSE IF ~NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, top)) THEN moved ELSE SetWebPageAt(moved, top, [autofocus |-> <<>>, isAutofocused |-> TRUE])
@@ -201,11 +201,10 @@ HTMLDialogElement_get_closedBy(s, this) ==
   LET word == WebLower(WebAttrOf(s, this, N("closedby"))) IN
   Ok(s, IF word \in {N("any"), N("closerequest"), N("none")} THEN Str(word) ELSE IF WebIsModal(s, this) THEN SV("closerequest") ELSE SV("none"))
 HTMLDialogElement_set_closedBy(s, this, v) == WebSetText(s, this, N("closedby"), v.value)
-\* What a modal dialog blocks: all that isn't in the last one's flat tree.
-WebIsBlocked(s, node) ==
-  LET doc == O(s, node).slots.doc
-      modals == SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebIsModal(s, one))
-  IN WebState(s).hasOverlays /\ modals # <<>> /\ ~WebIsFlatWithin(s, node, modals[Len(modals)])
+\* The modal dialog that blocks a node's document, or Null.
+WebBlocker(s, node) ==
+  LET modals == IF WebState(s).hasOverlays THEN SelectSeq(WebTopLayer(s, O(s, node).slots.doc), LAMBDA one : WebIsModal(s, one)) ELSE <<>>
+  IN IF modals = <<>> THEN Null ELSE modals[Len(modals)]
 
 \* Commands of buttons.
 WebCommands == {N("toggle-popover"), N("show-popover"), N("hide-popover"), N("close"), N("request-close"), N("show-modal")}

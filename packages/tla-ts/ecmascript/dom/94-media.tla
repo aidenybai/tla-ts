@@ -216,15 +216,18 @@ MediaAsk(s, element, url, from, start) ==
       last == WebDigitsOf(ends[2])
       total == WebDigitsOf(parts[2])
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in {0, 200} \/ (got.r.status = 206 /\ isRange) \/ ~NetIsHttp(url)
-      isPart == IF ~isGood THEN FALSE ELSE got.r.status = 206 /\ first = from /\ last + 1 < total /\ got.r.bytes # <<>>
-      rest == MediaAsk(got.s, element, url, from + Len(got.r.bytes), got.ready)
+      \* An answer can hold other octets than the asked ones (§4.8.11.5), so those that it has before them are left out.
+      at == IF got.r.status = 206 THEN first ELSE 0
+      piece == IF at > from THEN Absent ELSE WebFrom(got.r.bytes, from - at + 1)
+      isPart == IF ~isGood THEN FALSE ELSE IF piece \in {Absent, <<>>} THEN FALSE ELSE got.r.status = 206 /\ last + 1 < total
+      rest == MediaAsk(got.s, element, url, from + Len(piece), got.ready)
       isShared == got.r.kind # "opaque"
       Bare == [s |-> got.s, bytes |-> Absent, r |-> got.r, ready |-> got.ready, isShared |-> FALSE]
       \* Parts of different origins aren't put together, where the element can't read one of them (§4.8.11.5).
       isMixed == ~NetIsSame(got.r.urls[Len(got.r.urls)], rest.r.urls[Len(rest.r.urls)]) /\ ~(isShared /\ rest.isShared)
-  IN IF ~isGood THEN Bare ELSE IF ~isPart THEN [Bare EXCEPT !.bytes = IF got.r.status = 206 /\ first # from THEN Absent ELSE got.r.bytes, !.isShared = isShared]
+  IN IF ~isGood THEN Bare ELSE IF ~isPart THEN [Bare EXCEPT !.bytes = piece, !.isShared = isShared]
      ELSE IF rest.bytes = Absent THEN rest ELSE IF isMixed THEN [Bare EXCEPT !.s = rest.s, !.ready = rest.ready]
-     ELSE [Bare EXCEPT !.s = rest.s, !.ready = rest.ready, !.bytes = got.r.bytes \o rest.bytes, !.isShared = isShared /\ rest.isShared]
+     ELSE [Bare EXCEPT !.s = rest.s, !.ready = rest.ready, !.bytes = piece \o rest.bytes, !.isShared = isShared /\ rest.isShared]
 \* The time that an address's fragment starts at (Media Fragments URI 1.0 §4.2.1).
 MediaBegin(url) ==
   LET pairs == SelectSeq(WebSplitOn(IF url.fragment = Empty THEN <<>> ELSE url.fragment, 38), LAMBDA pair : FetchStarts(pair, N("t=")))

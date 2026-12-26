@@ -28,13 +28,12 @@ TextHasNext(s, cx, node, display, holder) ==
 TextHasCell(s, cx, node) ==
   IF node = Null THEN FALSE ELSE IF WebIs(s, node, "Element") THEN LayoutTarget(node) \in DOMAIN cx.known /\ (IF LayoutTarget(node) \in DOMAIN cx.known THEN cx.known[LayoutTarget(node)].used[N("display")] = N("table-cell") ELSE FALSE)
   ELSE TextHasCell(s, cx, WebLink(s, node, "next"))
-\* The text of an SVG image that is in its text elements.
-TextOfSvg(s, node, isIn) ==
-  IF WebIs(s, node, "Text") THEN IF isIn THEN O(s, node).slots.data ELSE <<>>
+\* The text of an SVG text element.
+TextUndrawn == {N("defs"), N("title"), N("desc"), N("metadata"), N("style"), N("script"), N("symbol"), N("pattern"), N("mask"), N("clipPath"), N("marker"), N("linearGradient"), N("radialGradient")}
+TextOfSvg(s, node) ==
+  IF WebIs(s, node, "Text") THEN O(s, node).slots.data
   ELSE IF ~WebIs(s, node, "SVGElement") THEN <<>>
-  ELSE LET name == O(s, node).slots.name IN
-       IF name \in {N("defs"), N("title"), N("desc"), N("metadata"), N("style"), N("script"), N("symbol"), N("pattern"), N("mask"), N("clipPath"), N("marker"), N("linearGradient"), N("radialGradient")} THEN <<>>
-       ELSE ConcatMap(WebChildren(s, node), LAMBDA kid : TextOfSvg(s, kid, isIn \/ name = N("text")))
+  ELSE IF O(s, node).slots.local \in TextUndrawn THEN <<>> ELSE ConcatMap(WebChildren(s, node), LAMBDA kid : TextOfSvg(s, kid))
 TextHolder(s, cx, node, display) ==
   LET wanted == IF display = N("table-cell") THEN {N("table-row")} ELSE {N("table"), N("inline-table")}
       ups == SelectSeq(Tail(LayoutUps(s, node)), LAMBDA up : LayoutTarget(up) \in DOMAIN cx.known /\ cx.known[LayoutTarget(up)].used[N("display")] \in wanted)
@@ -57,6 +56,7 @@ TextWalk(s, cx, acc, node) ==
       cut == IF isWhole THEN data ELSE SubSeq(data, IF acc.range.start.node = node THEN acc.range.start.offset + 1 ELSE 1, IF acc.range.end.node = node THEN acc.range.end.offset ELSE Len(data))
       units == TextCased(cut, v[N("text-transform")])
       isBlank == \A i \in DOMAIN units : LayoutIsSpace(units[i])
+      isBarred == IF acc.range = Absent THEN FALSE ELSE WebIsInert(s, node) \/ UserIsUnselectable(s, cx, node)
       isHidden == v[N("visibility")] # N("visible")
       IsFolded(kid) == WebIsHtml(s, node, {N("details")}) /\ ~WebHasAttr(s, node, N("open")) /\ kid # WebHtmlFrom(s, WebLink(s, node, "first"), {N("summary")})
       Inside(state) == WebFold(LAMBDA inner, kid : TextWalk(s, cx, inner, kid), state, SelectSeq(TextKids(s, node), LAMBDA kid : ~IsFolded(kid)))
@@ -65,12 +65,16 @@ TextWalk(s, cx, acc, node) ==
       Next(state) == IF (IF display = N("table-cell") THEN TextHasCell(s, cx, WebLink(s, node, "next")) ELSE TextHasNext(s, cx, node, display, TextHolder(s, cx, node, display))) THEN TextBreak(state, IF display = N("table-row") THEN <<10>> ELSE <<9>>) ELSE [state EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
       fresh == [acc EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
   IN CASE ~isKnown \/ isOut -> acc
-       [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}))) \/ (units = <<>>) THEN acc
+       [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}))) \/ (units = <<>>) \/ isBarred THEN acc
                     ELSE IF collapse \in {N("preserve"), N("break-spaces")} THEN [TextPut(TextFlush(acc), units) EXCEPT !.isStart = units[Len(units)] = 10] ELSE TextCollapse(acc, units, 1, collapse = N("preserve-breaks"))
        [] display = N("none") -> acc
        [] isHidden /\ ~TextIsReplaced(s, node) -> Inside(acc)
        [] WebIsHtml(s, node, {N("br")}) -> TextBreak(acc, <<10>>)
-       [] WebIs(s, node, "SVGElement") -> TextCollapse(acc, TextOfSvg(s, node, FALSE), 1, FALSE)
+       [] WebIs(s, node, "SVGForeignObjectElement") -> TextLines(Inside(TextLines(acc, 1)), 1)
+       [] WebIs(s, node, "SVGElement") ->
+            IF O(s, node).slots.local = N("text") THEN IF isBarred THEN acc ELSE TextCollapse(acc, TextOfSvg(s, node), 1, FALSE)
+            ELSE IF O(s, node).slots.local \in TextUndrawn THEN acc
+            ELSE WebFold(LAMBDA inner, kid : TextWalk(s, cx, inner, kid), acc, WebElementChildren(s, node))
        [] TextIsReplaced(s, node) -> IF TextIsBlock(display) THEN TextLines(TextLines(acc, 1), 1) ELSE [TextFlush(acc) EXCEPT !.isStart = FALSE]
        [] display = N("contents") -> Inside(acc)
        [] display = N("table-cell") \/ (display = N("table-row") /\ TextHolder(s, cx, node, display) # Null) -> Next(Inside(fresh))

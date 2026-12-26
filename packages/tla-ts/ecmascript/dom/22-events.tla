@@ -108,12 +108,16 @@ WebIsPassive(s, type, target) ==
    (WebIsNode(s, target) /\
     LET doc == IF WebIs(s, target, "Document") THEN target ELSE O(s, target).slots.doc
     IN target \in {doc, WebDocumentElement(s, doc), WebBody(s, doc)}))
+\* Whether a listener that may cancel an event of a type hears it at a target or above.
+WebHears(s, target, type) ==
+  LET above == IF ~WebIsNode(s, target) THEN Null ELSE IF WebIs(s, target, "Document") THEN IF WebIsActive(s, target) THEN WebWindowAt(s, WebPageOf(s, target)) ELSE Null ELSE WebFlatParent(s, target)
+  IN IF target = Null THEN FALSE ELSE (\E listener \in Range(WebListeners(s, target)) : listener.type = type /\ ~listener.passive) \/ WebHears(s, above, type)
 \* Adds an event listener, and returns the new state and the listener's id.
 WebAddListener(s, target, listener) ==
   LET id == WebNextId(s) IN
   IF listener.callback = Null \/ (listener.signal # Null /\ WebIsAborted(id.s, listener.signal)) THEN id ELSE
   LET known == WebListeners(id.s, target)
-      added == [listener EXCEPT !.passive = IF @ = Null THEN WebIsPassive(id.s, listener.type, target) ELSE @ = True] @@ [id |-> id.v]
+      added == [listener EXCEPT !.passive = IF @ = Null THEN WebIsPassive(id.s, listener.type, target) ELSE @ = True] @@ [id |-> id.v, from |-> WebCallingPage(s)]
       isKnown == \E i \in DOMAIN known : known[i].type = listener.type /\ known[i].callback = listener.callback
                                          /\ known[i].capture = listener.capture
       s1 == IF isKnown THEN id.s ELSE SetSlots(id.s, target, [listeners |-> Append(known, added)])
@@ -221,6 +225,12 @@ WebInvoke(s, event, path, i, isCapturing) ==
      IN IF r.isFound \/ ~isTrusted \/ type \notin DOMAIN WebLegacyTypes THEN r.s ELSE
         LET legacy == SetSlots(r.s, event, [type |-> WebLegacyTypes[type]])
         IN SetSlots(WebInvokeEach(legacy, event, listeners, 1, isCapturing, item, FALSE).s, event, [type |-> type])
+\* The page of a target's relevant global object, which for a node is that of its document.
+WebPageOfTarget(s, target) ==
+  LET owner == IF WebIsNode(s, target) THEN O(s, target).slots.doc ELSE target
+      page == WebPageOf(s, owner)
+  IN IF page = 0 THEN WebHomeOf(s, owner) ELSE page
+WebIsShut(s, id) == WebPageAt(s, id).isClosed /\ WebPageAt(s, id).worker = Absent
 WebInvokeEach(s, event, listeners, i, isCapturing, item, isFound) ==
   IF i > Len(listeners) THEN [s |-> s, isFound |-> isFound] ELSE
   LET listener == listeners[i]
@@ -234,20 +244,27 @@ WebInvokeEach(s, event, listeners, i, isCapturing, item, isFound) ==
          previous == WebPageAt(s1, page).currentEvent
          s2 == IF item.isInShadow THEN s1 ELSE NoteWebPageAt(s1, page, [currentEvent |-> event])
          s3 == IF listener.passive THEN SetSlots(s2, event, [isPassive |-> TRUE]) ELSE s2
-         called == WebCallListener(s3, listener.callback, event, item.target)
+         called == WebCallListener(s3, listener, event, item.target)
          s4 == IF called.c.type = "throw" THEN WebReportFor(SetSlots(called.s, event, [didThrow |-> TRUE]), callback, called.c.value) ELSE called.s
          s5 == NoteWebPageAt(SetSlots(s4, event, [isPassive |-> FALSE]), page, [currentEvent |-> previous])
-     IN IF O(s5, event).slots.isStoppedNow THEN [s |-> s5, isFound |-> TRUE]
+     IN IF WebIsShut(s1, WebPageOfTarget(s1, item.target)) \/ WebIsShut(s1, page) THEN WebInvokeEach(s1, event, listeners, i + 1, isCapturing, item, TRUE)
+        ELSE IF O(s5, event).slots.isStoppedNow THEN [s |-> s5, isFound |-> TRUE]
         ELSE WebInvokeEach(s5, event, listeners, i + 1, isCapturing, item, TRUE)
 \* The function that an event handler's listener calls, or the listener's own callback.
 WebListenerCallback(s, target, callback) ==
   IF callback.type # "handler" THEN callback ELSE
   LET handlers == WebHandlers(s, target) IN
   IF callback.name \notin DOMAIN handlers THEN callback ELSE IF handlers[callback.name].value.type = "object" THEN handlers[callback.name].value ELSE callback
-WebCallListener(s, callback, event, target) ==
-  IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
-  ELSE IF callback.type = "observable" THEN Ok(ObsNext(s, callback.subscriber, event), Undefined)
-  ELSE WebLeaveScript(WebCallInterface(WebEnterIn(LoafListener(s, callback, event, target), WebPageOfCallback(s, callback)), callback, SV("handleEvent"), target, <<event>>))
+WebCallListener(s, listener, event, target) ==
+  LET callback == listener.callback
+      entered == WebEnterIn(LoafListener(s, callback, event, target), WebPageOfCallback(s, callback))
+      \* A bound function has no script of its own, so the page that added the listener is the incumbent one while it runs.
+      isScript == IF IsCallable(s, callback) THEN O(s, callback).class = "function" ELSE TRUE
+      begun == IF isScript THEN entered ELSE [SetWebState(entered, [scriptPage |-> listener.from]) EXCEPT !.callers = Null]
+      left == WebLeaveScript(WebCallInterface(begun, callback, SV("handleEvent"), target, <<event>>))
+  IN IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
+     ELSE IF callback.type = "observable" THEN Ok(ObsNext(s, callback.subscriber, event), Undefined)
+     ELSE IF isScript THEN left ELSE [left EXCEPT !.s = [SetWebState(@, [scriptPage |-> WebState(s).scriptPage]) EXCEPT !.callers = s.callers]]
 Window_get_event(s, this) == Ok(s, WebPage(s).currentEvent)
 
 \* Event handlers (HTML §8.1.8.1), by the type of the event that each handles.

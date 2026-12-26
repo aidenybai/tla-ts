@@ -233,6 +233,8 @@ ServerPages(request, store, q, path) ==
                 kept == ServerFirst(store, id, Absent)
             IN IF request.method = N("POST") THEN ServerReply(Append(ServerDrop(store, id), <<id, Given(N("value"))>>), 200, ServerHtml, N("OK"))
                ELSE ServerReply(ServerDrop(store, id), 200, ServerHtml, IF kept = Absent THEN N("NONE") ELSE kept)
+       [] path = N("/import-maps/static-import.py") -> ServerReply(store, 200, <<<<N("Content-Type"), N("text/javascript")>>>>, N("import \"") \o ServerFirst(q, N("url"), <<>>) \o N("\";\n"))
+       [] path = N("/common/refresh.py") -> ServerReply(store, 200, ServerHtml \o <<<<N("Refresh"), N("0; URL=") \o ServerFirst(q, N("location"), <<>>)>>>>, <<>>)
        [] Is(N("/refresh/resources/refresh.py")) -> ServerReply(store, 200, ServerPlain \o <<<<N("Refresh"), N("0;./refreshed.txt?") \o <<128, 255>>>>>>, N("Not refreshed.\n"))
        [] Is(N("/attr-meta-http-equiv-refresh/support/refresh.py")) ->
             ServerReply(store, 200, <<<<N("Content-Type"), N("text/html")>>, <<N("Refresh"), ServerFirst(q, N("input"), <<>>)>>>>, N("<!doctype html>refresh.py\n"))

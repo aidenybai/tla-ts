@@ -372,7 +372,14 @@ PageAddressSpace(url) == IF WebUrlPart(url.port) \in {N("8002"), N("8445")} THEN
 PageAnswer(request, store) ==
   LET answer == ServerAnswer(request, store)
       isPiped == request.url.query # Empty /\ answer.response # Absent /\ FetchFind(WebWritePath(request.url), N(".py"), 1) # 0
-  IN IF ~isPiped THEN answer ELSE ServerPiped(request, ServerQuery(request), answer)
+      piped == IF ~isPiped THEN answer ELSE ServerPiped(request, ServerQuery(request), answer)
+      \* A line feed in a header's value ends its line, and a client skips a line without a colon.
+      Lines(header) ==
+        LET lines == WebSplitOn(header[2], 10)
+            rest == SelectSeq(Tail(lines), LAMBDA line : WebHasUnits(line, <<58>>))
+        IN <<<<header[1], lines[1]>>>> \o [i \in DOMAIN rest |-> LET at == WebFirstOf(rest[i], {58}, 1) IN <<SubSeq(rest[i], 1, at - 1), WebStrip(SubSeq(rest[i], at + 1, Len(rest[i])))>>]
+      isBroken == piped.response # Absent /\ \E header \in Range(piped.response.list) : 10 \in Range(header[2])
+  IN IF isBroken THEN [piped EXCEPT !.response.list = ConcatMap(@, Lines)] ELSE piped
 ServerAnswer(request, store) ==
   LET path == WebWritePath(request.url)
       q == ServerQuery(request)
