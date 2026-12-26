@@ -316,7 +316,7 @@ RECURSIVE NodeDataGet(_, _, _)
 NodeDataGet(s, o, k) ==
   IF o = Null THEN Undefined ELSE
   LET d == OrdinaryGetOwnProperty(O(s, o), k) IN
-  IF d = Absent THEN NodeDataGet(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) THEN d.value ELSE Empty
+  IF d = Absent THEN NodeDataGet(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) /\ (d.value = Empty \/ ~IsRandomValue(d.value)) THEN d.value ELSE Empty
 \* getNodeConstructorName: the name of the first constructor of the prototypes of v, or Empty.
 RECURSIVE NodeConstructorName(_, _, _)
 NodeConstructorName(s, v, p) ==
@@ -347,7 +347,7 @@ NodeImproveStack(stack, constructor, name, tag) ==
 \* The stack that Node's inspect reads, but for its frames past the first, or Empty.
 NodeErrorStack(s, v) ==
   LET o == O(s, v) IN
-  IF "stack" \in DOMAIN o.slots THEN (IF IsString(o.slots.stack) THEN o.slots.stack.value ELSE Empty)
+  IF "stack" \in DOMAIN o.slots THEN (IF IsString(o.slots.stack) /\ ~IsRandomValue(o.slots.stack) THEN o.slots.stack.value ELSE Empty)
   ELSE IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace THEN Empty ELSE
   LET t == o.slots.trace
       h == IF t.limit < 0 THEN ErrorBuiltin(s, Undefined, "toString", v, <<>>, Undefined) ELSE StackHeader(s, v, t)
@@ -362,7 +362,8 @@ NodeInspectKey(k, d) ==
     [] k.value # <<>> /\ NodeIsKeyStart(k.value[1]) /\ (\A i \in DOMAIN k.value : NodeIsKeyStart(k.value[i]) \/ (k.value[i] >= 48 /\ k.value[i] <= 57)) -> k.value
     [] OTHER -> <<39>> \o k.value \o <<39>>
 NodeInspectValue(v) ==
-  CASE IsString(v) -> IF NodeIsPlain(v.value) THEN <<39>> \o v.value \o <<39>> ELSE Empty
+  CASE IsRandomValue(v) -> Empty
+    [] IsString(v) -> IF NodeIsPlain(v.value) THEN <<39>> \o v.value \o <<39>> ELSE Empty
     [] v.type = "number" /\ v.value = NegZero -> N("-0")
     [] v.type = "bigint" -> PrimitiveToUnits(v) \o N("n")
     [] v.type \in {"number", "boolean", "undefined", "null"} -> PrimitiveToUnits(v)
@@ -1222,11 +1223,29 @@ const getStrippingSnippet = (text: string, start: number, end: number) => {
   ].join("\n");
 };
 
+const getStrippingNotes = async (error: TlaStrippingError, file: string) => {
+  const { getCompilingProject, isCompilable } = await import("../typescript/program");
+  const { getHostSystem } = await import("../typescript/system");
+  const system = getHostSystem();
+  const text = fileSystem.readFileSync(error.fileName, "utf8");
+  return error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" &&
+    isCompilable(error.fileName, text, system) &&
+    getCompilingProject(error.fileName, text, system) === undefined
+    ? [
+        `Node can't run this syntax. If your project compiles ${file}, add a tsconfig.json that includes it, and tla-ts will compile it too.`,
+      ]
+    : [];
+};
+
 const compileRejection = async (path: string, error: TlaStrippingError) => {
   const realPath = fileSystem.realpathSync(path);
   if (fileSystem.realpathSync(error.fileName) !== realPath) {
+    const notes = await getStrippingNotes(error, error.fileName);
     throw new TlaTypeScriptError(
-      `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
+      [
+        `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
+        ...notes,
+      ].join("\n"),
     );
   }
   const text = fileSystem.readFileSync(path, "utf8");
@@ -1239,7 +1258,10 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
   const line = text.slice(0, error.start).split("\n").length;
   const location = `${pathToFileURL(realPath).href}:${line}`;
   const message = `${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
-  return compileNodeExit(path, message);
+  return {
+    ...(await compileNodeExit(path, message)),
+    notes: await getStrippingNotes(error, "this file"),
+  };
 };
 
 const compileNodeExit = async (path: string, stderr: string) => {

@@ -21,3 +21,23 @@ export const advancePermutation = (order: Int32Array, start: number, end: number
   reverseRange(order, pivot + 1, end);
   return true;
 };
+
+export const getOrbits = (moved: number[] | Int32Array, tables: (number[] | Int32Array)[]) => {
+  const roots = Int32Array.from({ length: Math.max(0, ...moved) + 1 }, (_value, atom) => atom);
+  const findRoot = (atom: number): number =>
+    roots[atom] === atom ? atom : (roots[atom] = findRoot(roots[atom]));
+  for (const table of tables) {
+    for (let position = 0; position < table.length; position++) {
+      const atom = table[position];
+      roots[findRoot(atom)] = findRoot(moved[position]);
+    }
+  }
+  return [...Map.groupBy(moved.keys(), (position) => findRoot(moved[position])).values()];
+};
+
+export const countOrbitPermutations = (orbits: number[][]) =>
+  orbits.reduce(
+    (product, orbit) =>
+      orbit.reduce((factorial, _value, index) => factorial * (index + 1), product),
+    1,
+  );

@@ -43,6 +43,7 @@ import {
   getChargedSet,
   getEnumeratedDomainSize,
   getDrawnSet,
+  getFilterInput,
   getLazySubsetCount,
   getMaximumSetSize,
   getProductComponent,
@@ -66,6 +67,7 @@ import {
   createInfiniteFilterError,
   everyChargedElement,
   isFiniteSet,
+  hasLazyPart,
   isCostedSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
@@ -226,8 +228,12 @@ export const getCoverageEnvironment = (
   // TLC enumerates until it decides membership, then once more to find the end.
   const isMember = (element: Value, set: Value): boolean => {
     if (typeof set !== "object") return isElementOf(element, set);
-    if (set.kind === "Set" && isCostedSet(coverage, element))
+    if (
+      set.kind === "Set" &&
+      (isCostedSet(coverage, element) || (coverage.hasHashedSet && hasLazyPart(element)))
+    ) {
       return isElementOfSetLikeTlc(element, set);
+    }
     if (set.kind === "KSubset") {
       if (isChargedEmpty(coverage, set) || chargeSize(coverage, element) !== set.size) return false;
       return isTlcEnumerable(element)
@@ -260,6 +266,7 @@ export const getCoverageEnvironment = (
   };
   const coverage: Coverage = {
     current: -1,
+    hasHashedSet: false,
     expressions: [],
     ranges: [],
     firstChild: [],
@@ -1766,7 +1773,7 @@ const createEnumerator = (
   let count = 0;
   while (elements.next()) count++;
   if (node !== undefined) coverage.secondary[node] += count;
-  return createListEnumerator(coverage, node, operation ? size : count);
+  return createListEnumerator(coverage, node, size);
 };
 
 // TLC's isSubsetEq draws elements until one isn't a member, or once past the end.
@@ -1952,7 +1959,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
     case "KSubset":
       return set.size <= 0 || chargeIsFinite(coverage, set.base);
     case "FilteredSet":
-      if (!chargeIsFinite(coverage, set.base)) throw createInfiniteFilterError(set);
+      if (!chargeIsFinite(coverage, getFilterInput(set))) throw createInfiniteFilterError(set);
       return true;
     case "SequenceSet":
       return chargeIsFinite(coverage, set.base) && isChargedEmpty(coverage, set.base);
