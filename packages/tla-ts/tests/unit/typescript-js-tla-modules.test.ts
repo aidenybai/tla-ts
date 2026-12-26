@@ -125,6 +125,30 @@ const result = log.join();
 if (result !== "${expected}") throw new Error(result);
 `;
 
+const checkImportCases = async (imports: string, cases: string, count: number) => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `${imports}
+const log = [];
+let count = 0;
+const check = (actual, expected) => {
+  count += 1;
+  if (!Object.is(actual, expected)) log.push(\`\${count}: \${String(actual)}\`);
+};
+${cases}
+log.push(count);`,
+      expected,
+    ),
+  });
+  const [passing, failing] = await Promise.all([
+    checkEntry(getFiles(String(count)), "main.js"),
+    checkEntry(getFiles(String(count + 1)), "main.js"),
+  ]);
+  expect([passing.node, passing.message]).toEqual([0, undefined]);
+  expect([failing.node, failing.message]).toEqual([1, expect.stringContaining(THREW)]);
+};
+
 describe("compiles modules by specializing JS.tla", () => {
   it("stops at a namespace's property that a string made from a draw keys", async () => {
     const result = await checkModules({
@@ -3544,30 +3568,153 @@ const log = [results.length, results.every(Boolean)];`,
   });
 });
 
-describe("runs Node's util module on a port of its C++ bindings", () => {
-  const checkCases = async (cases: string, count: number) => {
+describe("runs Node's string_decoder module on a port of its C++ binding", () => {
+  const checkCases = (cases: string, count: number) =>
+    checkImportCases('import { StringDecoder } from "node:string_decoder";', cases, count);
+
+  it("decodes UTF-8 bytes in every split, as test-string-decoder does", async () => {
+    await checkCases(
+      `for (const [hex, text] of [
+  ["C9B5A941", "\\u0275\\ufffdA"],
+  ["E2", "\\ufffd"],
+  ["E241", "\\ufffdA"],
+  ["CCCCB8", "\\ufffd\\u0338"],
+  ["F0B841", "\\ufffdA"],
+  ["F1CCB8", "\\ufffd\\u0338"],
+  ["F0FB00", "\\ufffd\\ufffd\\0"],
+  ["CCE2B8B8", "\\ufffd\\u2e38"],
+  ["E2B8CCB8", "\\ufffd\\u0338"],
+  ["E2FBCC01", "\\ufffd\\ufffd\\ufffd\\u0001"],
+  ["CCB8CDB9", "\\u0338\\u0379"],
+  ["EDA0B5EDB08D", "\\ufffd\\ufffd\\ufffd\\ufffd\\ufffd\\ufffd"],
+  ["F0A4ADA2", "\\ud852\\udf62"],
+]) {
+  const input = Buffer.from(hex, "hex");
+  for (let split = 0; split < 2 ** (input.length - 1); split++) {
+    const decoder = new StringDecoder("utf-8");
+    let output = "";
+    let start = 0;
+    for (let end = 1; end <= input.length; end++) {
+      if (end < input.length && ((split >> (end - 1)) & 1) === 0) continue;
+      output += decoder.write(input.subarray(start, end));
+      start = end;
+    }
+    check(output + decoder.end(), text);
+  }
+}`,
+      99,
+    );
+  });
+
+  it("starts over after end(), as test-string-decoder-end does", async () => {
+    await checkCases(
+      `const testEnd = (encoding, incomplete, next, expected) => {
+  const decoder = new StringDecoder(encoding);
+  const first = decoder.write(Buffer.from(incomplete)) + decoder.end();
+  check(first + decoder.write(Buffer.from(next)) + decoder.end(), expected);
+};
+testEnd("utf8", [0xe2], [0x61], "\\ufffda");
+testEnd("utf8", [0xe2], [0x82], "\\ufffd\\ufffd");
+testEnd("utf8", [0xe2, 0x82], [0xac], "\\ufffd\\ufffd");
+testEnd("utf8", [0xe2, 0x82, 0xac], [0x61], "€a");
+testEnd("utf16le", [0x3d], [0x61, 0x00], "a");
+testEnd("utf16le", [0x3d], [0xd8, 0x4d, 0xdc], "\\u4dd8");
+testEnd("utf16le", [0x3d, 0xd8], [], "\\ud83d");
+testEnd("utf16le", [0x3d, 0xd8], [0x4d, 0xdc], "\\ud83d\\udc4d");
+testEnd("utf16le", [0x3d, 0xd8, 0x4d], [], "\\ud83d");
+testEnd("utf16le", [0x3d, 0xd8, 0x4d], [0xdc], "\\ud83d");
+testEnd("base64", [0x61], [0x61], "YQ==YQ==");
+testEnd("base64", [0x61, 0x61], [0x61], "YWE=YQ==");
+testEnd("base64", [0x61, 0x61, 0x61], [0x61], "YWFhYQ==");
+testEnd("base64url", [0x61, 0x61], [0x61], "YWEYQ");
+testEnd("hex", [0x61], [0x62], "6162");
+testEnd("latin1", [0xe9], [0x61], "éa");
+testEnd("ascii", [0xe9], [0x61], "ia");`,
+      17,
+    );
+  });
+
+  it("joins a surrogate pair and base64 groups across writes", async () => {
+    await checkCases(
+      `const utf16 = new StringDecoder("ucs2");
+check(utf16.encoding, "utf16le");
+check(["3dd8", "4d", "dc", "3dd84d"].map((hex) => utf16.write(Buffer.from(hex, "hex"))).join("|"), "||\\ud83d\\udc4d|\\ud83d");
+check(utf16.end(), "");
+const base64 = new StringDecoder("base64");
+check([[1], [2, 3, 4], [5, 6]].map((bytes) => base64.write(Buffer.from(bytes))).join("|"), "|AQID|BAUG");
+check(base64.end(Buffer.from([7])), "Bw==");`,
+      5,
+    );
+  });
+
+  it("reads every view and shows its undocumented fields", async () => {
+    await checkCases(
+      `const decoder = new StringDecoder();
+check(decoder.encoding, "utf8");
+const bare = {};
+StringDecoder.call(bare);
+check(bare.encoding, "utf8");
+check(decoder.write("€"), "€");
+check(decoder.write(Buffer.from("61e2", "hex")), "a");
+check([...decoder.lastChar].join(), "226,0,0,0");
+check(decoder.lastNeed + "/" + decoder.lastTotal, "2/3");
+check(decoder.write(new DataView(new Uint8Array([0, 0x82, 0xac]).buffer, 1)), "€");
+check(decoder.write(new Uint16Array([0x6261])), "ab");
+check(decoder.text(Buffer.from("abc"), 1), "bc");
+Buffer.prototype.toString = () => "patched";
+check(decoder.write(new Uint8Array([0x64])), "d");`,
+      10,
+    );
+  });
+
+  it("throws Node's errors", async () => {
+    await checkCases(
+      `const getError = (run) => {
+  try {
+    run();
+  } catch (error) {
+    return [error.name, error.code, error.message, error instanceof TypeError].join("|");
+  }
+};
+check(getError(() => new StringDecoder(1)), "TypeError|ERR_UNKNOWN_ENCODING|Unknown encoding: 1|true");
+check(getError(() => new StringDecoder("test")), "TypeError|ERR_UNKNOWN_ENCODING|Unknown encoding: test|true");
+check(
+  getError(() => new StringDecoder("utf8").write(null)),
+  'TypeError|ERR_INVALID_ARG_TYPE|The "buf" argument must be an instance of Buffer, TypedArray, or DataView. Received null|true',
+);
+check(
+  getError(() => new StringDecoder("utf8").write({ __proto__: null })),
+  'TypeError|ERR_INVALID_ARG_TYPE|The "buf" argument must be an instance of Buffer, TypedArray, or DataView. Received [Object: null prototype] {}|true',
+);
+check(
+  getError(() => Object.getPrototypeOf(new StringDecoder("utf8")).write(Buffer.from("abc"))),
+  'TypeError|ERR_INVALID_THIS|Value of "this" must be of type StringDecoder|true',
+);`,
+      5,
+    );
+  });
+
+  it("gives a require and an import the same class", async () => {
     const getFiles = (expected: string) => ({
       "package.json": '{ "type": "module" }',
+      "old.cjs": 'module.exports = require("string_decoder").StringDecoder;',
       "main.js": getMain(
-        `import util from "node:util";
-const log = [];
-let count = 0;
-const check = (actual, expected) => {
-  count += 1;
-  if (!Object.is(actual, expected)) log.push(\`\${count}: \${String(actual)}\`);
-};
-${cases}
-log.push(count);`,
+        `import decoders, { StringDecoder } from "string_decoder";
+import old from "./old.cjs";
+const log = [old === StringDecoder, decoders.StringDecoder === old, Object.keys(decoders)];`,
         expected,
       ),
     });
-    const [passing, failing] = await Promise.all([
-      checkEntry(getFiles(String(count)), "main.js"),
-      checkEntry(getFiles(String(count + 1)), "main.js"),
-    ]);
+    const passing = await checkEntry(getFiles("true,true,StringDecoder"), "main.js");
     expect([passing.node, passing.message]).toEqual([0, undefined]);
+    const failing = await checkEntry(getFiles("false,true,StringDecoder"), "main.js");
     expect([failing.node, failing.message]).toEqual([1, expect.stringContaining(THREW)]);
-  };
+  });
+});
+
+describe("runs Node's util module on a port of its C++ bindings", () => {
+  const checkCases = (cases: string, count: number) =>
+    checkImportCases('import util from "node:util";', cases, count);
 
   it("passes the number and string cases of Node's test-util-format", async () => {
     await checkCases(
