@@ -84,7 +84,7 @@ NetFreshened(response, list) ==
 NetStore(s, q, mode, response) ==
   LET list == response.list
       vary == LET tokens == NetTokens(list, N("vary")) IN IF tokens = Absent THEN <<>> ELSE [i \in DOMAIN tokens |-> WebLower(tokens[i])]
-      entry == [site |-> NetSite(s, q), url |-> NetCacheUrl(q), names |-> [i \in DOMAIN vary |-> <<vary[i], FetchGet(q.list, vary[i])>>], response |-> [response EXCEPT !.delay = 0], at |-> WebState(s).time]
+      entry == [site |-> NetSite(s, q), partition |-> WipePartition(s, q), url |-> NetCacheUrl(q), names |-> [i \in DOMAIN vary |-> <<vary[i], FetchGet(q.list, vary[i])>>], response |-> [response EXCEPT !.delay = 0], at |-> WebState(s).time]
       Place(name) == LET value == FetchGet(list, name) IN IF value = Absent THEN Absent ELSE LET read == WebParseUrl(value, NetUrl(q)) IN IF read.ok THEN [read.url EXCEPT !.fragment = Empty] ELSE Absent
       isTimed == NetHasDirective(list, N("max-age")) \/ FetchHas(list, N("expires"))
       \* A POST's response stands for a later GET only if it says so (RFC 9110 §9.3.3).

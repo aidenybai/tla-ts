@@ -206,16 +206,15 @@ IDBFactory_deleteDatabase(s, this, a) == IdbAsk(s, this, a[1].value, [kind |-> "
 \* A new request, whose error is Null and whose transaction is its slot tx.
 IdbNewRequest(s, name, source, tx) == WebAlloc(s, name, [result |-> Undefined, error |-> Null, source |-> source, tx |-> tx, isDone |-> FALSE])
 \* Adds a request to a connection queue. An entry's phase tells what it waits for, link its connection and tx its upgrade transaction.
-IdbAsk(s, this, name, asked) ==
-  LET origin == IdbOrigin(s, this)
-      key == <<origin, name>>
-      request == IdbNewRequest(s, "IDBOpenDBRequest", Null, Null)
+IdbAsk(s, this, name, asked) == LET origin == IdbOrigin(s, this) IN IF origin = <<>> THEN WebThrow(s, "SecurityError") ELSE IdbQueue(s, <<origin, name>>, asked)
+IdbQueue(s, key, asked) ==
+  LET request == IdbNewRequest(s, "IDBOpenDBRequest", Null, Null)
       id == WebNextId(request.s)
       entry == [id |-> id.v, page |-> s.realmId, request |-> request.v, phase |-> "start", link |-> Null, tx |-> Null] @@ asked
       idb == IdbState(id.s)
       known == IF key \in DOMAIN idb.opens THEN idb.opens[key] ELSE <<>>
       s1 == SetIdb(id.s, [idb EXCEPT !.opens = (key :> Append(known, entry)) @@ @])
-  IN IF origin = <<>> THEN WebThrow(s, "SecurityError") ELSE Ok(IF known = <<>> THEN IdbTurn(s1, key) ELSE s1, request.v)
+  IN Ok(IF known = <<>> THEN IdbTurn(s1, key) ELSE s1, request.v)
 IDBFactory_databases(s, this, a) ==
   LET origin == IdbOrigin(s, this)
       databases == IdbState(s).databases

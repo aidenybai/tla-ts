@@ -196,9 +196,12 @@ MediaGet(s, element, input) ==
       task == [kind |-> "media", element |-> element, step |-> "got", run |-> m.run]
       entry == IF got.r = Absent \/ ~NetIsHttp(input) THEN Absent
                ELSE [url |-> WebWriteUrlWithout(input), initiator |-> WebLink(s, element, "local"), start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
-  IN IF isUrl THEN WebAddTimer(got.s, NumFromInt(got.ready - now), [file |-> IF file = Absent THEN Absent ELSE [isShared |-> got.isShared, begin |-> MediaBegin(input), size |-> Len(got.bytes)] @@ file, entry |-> entry] @@ task).s
+      told == IF got.ready - now > 350 THEN MediaTold(got.s, element, got.ready) ELSE got.s
+  IN IF isUrl THEN WebAddTimer(told, NumFromInt(got.ready - now), [file |-> IF file = Absent THEN Absent ELSE [isShared |-> got.isShared, begin |-> MediaBegin(input), size |-> Len(got.bytes)] @@ file, entry |-> entry] @@ task).s
      ELSE IF isBlob THEN LET own == ReelRead(slots.bytes) IN WebAddTimer(s, NumFromInt(0), [file |-> IF own = Absent THEN Absent ELSE [isShared |-> TRUE, begin |-> PosZero, size |-> Len(slots.bytes)] @@ own, entry |-> Absent] @@ task).s
      ELSE IF m.isStream THEN MediaTask(s, element, [step |-> "stream"]) ELSE WebStopWhere("a media element that plays a MediaSource")
+\* Tells a page every 350 ms that a file still comes (§4.8.11.5).
+MediaTold(s, element, until) == IF until - WebState(s).time <= 350 THEN s ELSE WebAddTimer(s, NumFromInt(350), [kind |-> "media", element |-> element, step |-> "told", run |-> MediaOf(s, element).run, until |-> until]).s
 \* The octets of a file from some octet on, whose server may give them in parts, as [s, bytes, r, ready, isShared], with Absent for ones that didn't come.
 MediaAsk(s, element, url, from, start) ==
   LET shared == WebAttrOrAbsent(s, element, N("crossorigin"))
@@ -214,7 +217,7 @@ MediaAsk(s, element, url, from, start) ==
       total == WebDigitsOf(parts[2])
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in {0, 200} \/ (got.r.status = 206 /\ isRange) \/ ~NetIsHttp(url)
       isPart == IF ~isGood THEN FALSE ELSE got.r.status = 206 /\ first = from /\ last + 1 < total /\ got.r.bytes # <<>>
-      rest == MediaAsk(got.s, element, url, last + 1, got.ready)
+      rest == MediaAsk(got.s, element, url, from + Len(got.r.bytes), got.ready)
       isShared == got.r.kind # "opaque"
       Bare == [s |-> got.s, bytes |-> Absent, r |-> got.r, ready |-> got.ready, isShared |-> FALSE]
       \* Parts of different origins aren't put together, where the element can't read one of them (§4.8.11.5).
@@ -303,6 +306,7 @@ MediaRunTask(s, task) ==
        [] task.step = "event" -> WebFireWith(s, task.target, "TrackEvent", task.type, [track |-> task.track]).s
        [] task.step = "undelay" -> MediaDelays(s, element, FALSE)
        [] task.step = "got" -> MediaGot(s, task)
+       [] task.step = "told" -> IF m.run # task.run THEN s ELSE MediaTold(Fired(N("progress")), element, task.until)
        [] task.step = "whole" -> WebFire(MediaPut(s, element, [network |-> 1]), element, N("suspend")).s
        [] task.step = "failed" -> MediaFailure(s, task)
        [] task.step = "tick" -> IF m.tick # task.tick THEN s ELSE MediaTick(s, element)

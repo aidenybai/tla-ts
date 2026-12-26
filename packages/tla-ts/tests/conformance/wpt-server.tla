@@ -359,6 +359,7 @@ ServerAnswer(request, store) ==
       IsXhr(name) == path = N("/xhr/resources/") \o name
       open == <<<<N("Content-Type"), N("text/html")>>>>
       token == ServerFirst(q, N("token"), <<>>)
+      fetched == ServerFetches(request, store, q, path)
       \* The ports 8000 to 8003 speak no TLS, and 8443 to 8446 nothing else.
       isDeaf == request.url.port \in (IF request.url.scheme \in {N("https"), N("wss")} THEN {N("8000"), N("8001"), N("8002"), N("8003")} ELSE {N("8443"), N("8444"), N("8445"), N("8446")})
   IN CASE WebUrlPart(request.url.host) \notin ServerNames \/ isDeaf -> ServerReply(store, 0, <<>>, <<>>)
@@ -366,6 +367,7 @@ ServerAnswer(request, store) ==
        [] request.url.port \in {N("8666"), N("8667"), N("8668")} \/ (request.url.port = N("9000") /\ request.url.scheme = N("wss")) -> ServerSocket(request, store, q)
        [] FetchStarts(path, N("/eventsource/resources/")) /\ (Is(N(".py")) \/ Is(N(".event_stream"))) -> ServerSource(request, store, q, WebFrom(path, 24))
        [] path = N("/.well-known/web-identity") -> ServerFedSite(request, store)
+       [] Is(N(".asis")) /\ WebResource(ServerOrigin \o path) # Absent -> ServerRaw(store, WebResource(ServerOrigin \o path).bytes)
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
        [] FetchStarts(path, N("/storage-access-api/resources/")) -> ServerAccessPages(request, store, q, WebFrom(path, 31))
        [] FetchStarts(path, N("/fedcm/support/")) -> ServerProviders(request, store, q, WebFrom(path, 16))
@@ -376,6 +378,7 @@ ServerAnswer(request, store) ==
        [] path \in {N("/html/semantics/document-metadata/the-link-element/stylesheet.py"), N("/css/css-scroll-snap/scroll-initial-target/stash.py")} -> ServerSheetCount(request, store, q, path)
        [] FetchStarts(path, N("/workers/")) -> ServerWorkers(request, store, q)
        [] path = N("/url/resources/percent-encoding.py") -> ServerReferences(store, q)
+       [] FetchStarts(path, N("/clear-site-data/support/")) -> ServerClearing(request, store, q, WebFrom(path, 26))
        [] FetchStarts(path, N("/service-workers/")) -> ServerServices(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
        [] path = N("/cookiestore/resources/cookie_helper.py") -> ServerCookieHelper(request, store, q)
@@ -399,6 +402,7 @@ ServerAnswer(request, store) ==
        [] IsApi(N("trickle.py")) -> ServerTrickle(request, store, q)
        [] IsApi(N("infinite-slow-response.py")) -> ServerSlow(store, q)
        [] FetchStarts(path, N("/fetch/http-cache/resources/")) \/ FetchStarts(path, N("/fetch/stale-while-revalidate/resources/")) -> ServerCaches(request, store, q, path)
+       [] fetched.response # Absent -> fetched
        [] IsApi(N("cache.py")) -> ServerCache(request, store)
        [] path = N("/fetch/api/request/resources/cache.py") -> ServerCacheState(request, store, q)
        [] IsApi(N("huge-response.py")) -> ServerParts(ServerTell(store, 200, ServerPlain \o <<<<N("Content-Length"), N("8589934592")>>>>, Repeat(0, 1024)), <<>>, 1, "never")

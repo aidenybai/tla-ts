@@ -97,7 +97,9 @@ NetIsSpurned(destination, list) ==
       isCode == destination \in {N("audioworklet"), N("paintworklet"), N("script"), N("serviceworker"), N("sharedworker"), N("worker")}
       isForeign == essence = N("text/csv") \/ \E name \in {N("audio/"), N("image/"), N("video/")} : FetchStarts(essence, name)
   IN IF isCode THEN isForeign \/ (isKept /\ essence \notin WebScriptTypes) ELSE destination = N("style") /\ isKept /\ essence # N("text/css")
-NetSorted(got, q) == IF got.r.kind = "error" THEN got ELSE IF NetIsSpurned(q.destination, got.r.list) THEN NetFail(got.s) ELSE got
+\* What came for a range that this request didn't ask for.
+NetIsPartial(r, q) == r.kind = "opaque" /\ r.status \in {206, 416} /\ WebFieldOr(r, "isRanged", FALSE) /\ ~FetchHas(q.list, N("range"))
+NetSorted(got, q) == IF got.r.kind = "error" THEN got ELSE IF NetIsSpurned(q.destination, got.r.list) \/ NetIsPartial(got.r, q) THEN NetFail(got.s) ELSE got
 NetFetched(s, q) ==
   LET serving == WebState(s).serving
       got == NetVerified(NetSorted(NetChecked(NetMain(IF serving = Absent THEN s ELSE SetWebState(s, [serving |-> [serving EXCEPT !.info = Absent]]), q), q), q), q)
@@ -108,7 +110,8 @@ NetFetched(s, q) ==
       later == IF rest = Absent THEN 0 ELSE WebFold(LAMBDA total, part : total + Len(part.bytes), 0, rest.parts)
       turned == WebFieldOr(got.r, "turned", Absent)
       timing == [turned |-> IF turned = Absent THEN Absent ELSE turned - WebState(s).netDelay, cache |-> WebFieldOr(got.r, "cache", Absent), interim |-> WebFieldOr(got.r, "interim", Absent), serve |-> serve, isServed |-> WebFieldOr(got.r, "isServed", FALSE), isShared |-> ~got.r.isUntimed, isSecure |-> got.r.urls # <<>> /\ (IF got.r.urls = <<>> THEN FALSE ELSE got.r.urls[Len(got.r.urls)].scheme = N("https")), status |-> IF isMasked THEN 0 ELSE got.r.status, size |-> IF got.r.bytes = Absent \/ isOpaque THEN 0 ELSE Len(got.r.bytes) + later, coded |-> IF isOpaque THEN Absent ELSE WebFieldOr(got.r, "coded", Absent), content |-> IF isMasked THEN <<>> ELSE NetMinimal(FetchMime(got.r.list)), server |-> FetchGet(got.r.list, N("server-timing"))]
-  IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE [timing |-> timing, inner |-> [list |-> got.r.list, bytes |-> got.r.bytes, urls |-> got.r.urls, status |-> got.r.status, text |-> got.r.text, isCredentialed |-> WebFieldOr(got.r, "isCredentialed", TRUE)]] @@ NetFiltered(q, @)]
+  IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE [timing |-> timing, inner |-> [list |-> got.r.list, bytes |-> got.r.bytes, urls |-> got.r.urls, status |-> got.r.status, text |-> got.r.text, isCredentialed |-> WebFieldOr(got.r, "isCredentialed", TRUE),
+                                                                                              isRanged |-> WebFieldOr(got.r, "isRanged", FetchHas(q.list, N("range")))]] @@ NetFiltered(q, @)]
 \* A response whose body matches the request's integrity metadata, which takes the whole body.
 NetVerified(got, q) ==
   LET rest == IF got.r.kind = "error" THEN Absent ELSE WebFieldOr(got.r, "rest", Absent)
@@ -194,7 +197,7 @@ NetRange(units) ==
       first == MimeTrimEnd(SubSeq(units, start, dash - 1))
       last == MimeTrim(SubSeq(units, dash + 1, Len(units)))
       IsDigits(text) == \A i \in DOMAIN text : text[i] \in 48..57
-      Number(text) == IF text = <<>> THEN Absent ELSE NumToInt(StrToNum(text))
+      Number(text) == IF text = <<>> THEN Absent ELSE WebDigitsOf(text)
       isFit == dash <= Len(units) /\ MimeTrimEnd(SubSeq(units, 1, equals - 1)) = N("bytes") /\ IsDigits(first) /\ IsDigits(last) /\ (first # <<>> \/ last # <<>>)
   IN IF units = Absent THEN Absent ELSE IF ~isFit THEN Absent
      ELSE IF first # <<>> /\ last # <<>> /\ NumLess(StrToNum(last), StrToNum(first)) THEN Absent ELSE <<Number(first), Number(last)>>
@@ -307,11 +310,18 @@ NetUnpack(format, bytes) ==
 NetUncoded(codings, bytes) ==
   IF codings = <<>> \/ bytes = Absent THEN bytes ELSE
   LET format == NetFormat(codings[Len(codings)]) IN NetUncoded(SubSeq(codings, 1, Len(codings) - 1), IF format = "zstd" THEN ZstdWhole(bytes) ELSE NetUnpack(format, bytes))
-\* A body ends where Content-Length says (RFC 9112 §6.3).
-NetCut(r) ==
-  LET length == FetchGet(r.list, N("content-length"))
-      size == IF length = Absent THEN -1 ELSE WebDigitsOf(length)
-  IN IF r.rest # Absent \/ r.bytes = Absent \/ size < 0 THEN r ELSE IF size >= Len(r.bytes) THEN r ELSE [r EXCEPT !.bytes = SubSeq(@, 1, size)]
+\* The values of Content-Length (§3.9), which all have to be the same.
+NetLengths(list) == LET text == FetchGet(list, N("content-length")) IN IF text = Absent THEN {} ELSE Range(FetchSplit(text, 1, 1, <<>>))
+\* An interim response that no other follows, or one whose header the client can't take.
+NetIsMalformed(r) == r.status \in (100..199) \ {101} \/ Cardinality(NetLengths(r.list)) > 1 \/ \E i \in DOMAIN r.list : \E j \in DOMAIN r.list[i][2] : r.list[i][2][j] \in {0, 10, 13}
+\* A body ends where Content-Length says (RFC 9112 §6.3), and breaks where the connection ends before that.
+NetCut(q, r) ==
+  LET lengths == NetLengths(r.list)
+      size == IF lengths = {} THEN -1 ELSE WebDigitsOf(CHOOSE length \in lengths : TRUE)
+  IN CASE r.rest # Absent \/ r.bytes = Absent \/ size < 0 -> r
+       [] size <= Len(r.bytes) -> [r EXCEPT !.bytes = SubSeq(@, 1, size)]
+       [] q.method = N("HEAD") \/ r.status \in {204, 205, 304} -> r
+       [] OTHER -> [r EXCEPT !.rest = [parts |-> <<>>, end |-> [at |-> 0, kind |-> "error"], gone |-> <<>>]]
 NetDecoded(r) ==
   LET codings == NetCodings(r.list)
       isKnown == \A i \in DOMAIN codings : NetFormat(codings[i]) # Absent
@@ -383,12 +393,13 @@ NetSend(s, q) ==
       kept == SetWebState(asked, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay, isHeld |-> isHeld])
       cookied == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") /\ NetSiteMode(s, q) # "barred" THEN WebPutCookie(acc, url, x[2], TRUE, NetSiteMode(s, q) # "none") ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
       told == IF answer.response = Absent THEN cookied ELSE IdpNoted(cookied, q, url, answer.response.list)
-      From(state, sentBack) == LET r == NetDecoded(NetCut(sentBack))
+      From(state, sentBack) == LET r == NetDecoded(NetCut(q, sentBack))
                                    given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r = [rest |-> r.rest, isCredentialed |-> isIncluded] @@ @ @@ (IF "coded" \in DOMAIN r THEN [coded |-> r.coded] ELSE <<>>) @@ (IF "script" \in DOMAIN r THEN [script |-> r.script] ELSE <<>>) @@ (IF "cache" \in DOMAIN r THEN [cache |-> r.cache] ELSE <<>>) @@ (IF "interim" \in DOMAIN r THEN [interim |-> r.interim] ELSE <<>>)]
       isValidated == stored # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 304)
       freshened == NetFreshened(stored.response, answer.response.list)
       refreshed == IF reuse # "refresh" THEN s ELSE SetWebState(NetSend(s, [isRefresh |-> TRUE] @@ [q EXCEPT !.cache = N("no-cache")]).s, [netDelay |-> WebState(s).netDelay, isHeld |-> WebState(s).isHeld])
-      cached == NetStore(told, q, cache, IF isValidated THEN freshened ELSE answer.response)
+      Wiped(state, sentBack) == IF isIncluded THEN WipeSite(state, q, sentBack) ELSE state
+      cached == Wiped(NetStore(told, q, cache, IF isValidated THEN freshened ELSE answer.response), answer.response.list)
       isAsked == answer.response # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 401) /\ isIncluded /\ q.taint # "cors" /\ q.isPassword /\ Missing(N("authorization"))
   IN CASE q.keepalive /\ q.body # Absent /\ (IF q.body = Absent THEN FALSE ELSE Len(q.body) + q.inFlight > 65536) -> NetFail(s)
        [] isStored -> From(refreshed, [cache |-> "local"] @@ stored.response)
@@ -396,12 +407,12 @@ NetSend(s, q) ==
        [] NetHasDirective(q.list, N("only-if-cached")) -> From(s, [status |-> 504, text |-> N("Gateway Timeout"), bytes |-> <<>>, delay |-> 0, rest |-> Absent, list |-> <<>>])
        [] isAsked -> NetSend(cookied, [isLogin |-> TRUE] @@ [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
        [] answer.response # Absent -> IF answer.response.status = 0 THEN [s |-> cookied, r |-> [kind |-> "error", isDropped |-> TRUE]]
-            ELSE IF (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN [cache |-> "validated"] @@ freshened ELSE answer.response)
+            ELSE IF NetIsMalformed(answer.response) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN [cache |-> "validated"] @@ freshened ELSE answer.response)
        [] resource = Absent -> WebStopWhere("a fetch of " \o WebText(WebWriteUrlWithout(url)) \o ", which the page's host doesn't have")
        [] resource.status = 0 -> NetFail(s)
        [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
        [] resource.bytes = Absent /\ resource.text = Absent /\ q.destination # <<>> -> From(s, [script |-> resource.code] @@ WebAnswerFile([resource EXCEPT !.bytes = <<>>]))
-       [] OTHER -> LET file == WebAnswerFile(resource) IN From(IF ~NetHasDirective(file.list, N("max-age")) THEN s ELSE NetStore(s, q, cache, file), [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])
+       [] OTHER -> LET file == WebAnswerFile(resource) IN From(Wiped(IF ~NetHasDirective(file.list, N("max-age")) THEN s ELSE NetStore(s, q, cache, file), file.list), [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])
 \* A file of the page's host as a server's answer. A file without a type has all its headers in its list.
 WebAnswerFile(resource) ==
   LET bytes == CASE resource.bytes # Absent -> resource.bytes
@@ -443,8 +454,7 @@ FetchHasBadPort(url) == IF url.port \in {Empty, <<>>} THEN FALSE ELSE NumToInt(S
 WebDataType(url) ==
   LET units == WebWriteUrlWithout(url)
       type == WebStrip(SubSeq(units, 6, WebFirstOf(units, {44}, 1) - 1))
-      isBase64 == Len(type) >= 6 /\ WebLower(WebStrip(SubSeq(type, Len(type) - 5, Len(type)))) = N("base64")
-      bare == IF isBase64 THEN MimeTrimEnd(SubSeq(type, 1, Len(type) - 6)) ELSE type
-      semicolon == IF isBase64 /\ bare # <<>> THEN IF bare[Len(bare)] = 59 THEN SubSeq(bare, 1, Len(bare) - 1) ELSE type ELSE type
-      mime == MimeParse(IF semicolon # <<>> /\ (IF semicolon = <<>> THEN FALSE ELSE semicolon[1] = 59) THEN N("text/plain") \o semicolon ELSE semicolon)
+      coded == WebDataCoded(type)
+      bare == IF coded = Absent THEN type ELSE coded
+      mime == MimeParse(IF FetchStarts(bare, <<59>>) THEN N("text/plain") \o bare ELSE bare)
   IN IF mime = Absent THEN N("text/plain;charset=US-ASCII") ELSE MimeWrite(mime)

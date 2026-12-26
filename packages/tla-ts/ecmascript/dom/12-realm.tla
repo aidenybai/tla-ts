@@ -186,6 +186,7 @@ WebServeNet(s, q) == [s |-> s, r |-> Absent]
 WebServeHold(s, after, task) == WebStopWhere("a worker without Worker.tla")
 WebServeParsed(s) == s
 WebServeAborted(s, cell, reason) == s
+WebServeWiped(s, key) == s
 WebServeStep(s, m, data, args) == WebStopWhere("a worker without Worker.tla")
 \* What a page has of service workers: controller, the number of the one that controls it, or 0, id, what its id as a client is made
 \* of, workers and regs, its objects by their numbers, hub, its ServiceWorkerContainer, with queue, the messages for it, and isOpen,

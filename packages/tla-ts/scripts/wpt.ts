@@ -216,8 +216,8 @@ const substitute = (source: Buffer, path: string, url?: URL) => {
   return Buffer.from(text, "latin1");
 };
 
-const readSource = (path: string, charset = "utf-8", url?: URL) =>
-  new TextDecoder(charset).decode(substitute(readBytes(path), path, url));
+const readSource = (path: string, charset = "utf-8", url?: URL, length?: number) =>
+  new TextDecoder(charset).decode(substitute(readBytes(path), path, url).subarray(0, length));
 
 const getMetadata = (text: string, key: string) =>
   [...text.matchAll(/^\/\/\s*META:\s*(\w+)=(.*)$/gm)]
@@ -339,24 +339,6 @@ const getCharset = (path: string, headers: readonly (readonly [string, string])[
   return /^utf-?16/.test(name) && mark === undefined ? "utf-8" : name;
 };
 
-const readWholeResponse = (path: string, origin: string): PageResource => {
-  const text = readBytes(path).toString("latin1");
-  const [head, ...rest] = text.split(/\r?\n\r?\n/);
-  const [line, ...lines] = head.replace(/\r?\n$/, "").split(/\r?\n/);
-  const [, status, statusText] = /^\S+ +(\d+) *(.*)$/.exec(line) ?? [];
-  return {
-    url: `${origin}/${path}`,
-    type: "",
-    source: Buffer.from(rest.join("\n\n"), "latin1"),
-    status: Number(status ?? 0),
-    statusText,
-    headers: lines
-      .map((header) => /^([^:]*):(.*)$/.exec(header))
-      .filter((match) => match !== null)
-      .map((match): [string, string] => [match[1], match[2].replaceAll(/^[ \t]+|[ \t]+$/g, "")]),
-  };
-};
-
 const readHeaders = (path: string) => {
   const files = [join(dirname(path), "__dir__"), path].flatMap((name) =>
     [`${name}.sub.headers`, `${name}.headers`]
@@ -382,7 +364,7 @@ const readResource = (path: string, origin: string): PageResource[] => {
   const type = known !== undefined && sent?.startsWith(known) !== false ? known : sent;
   const replaced = REPLACED_SCRIPTS.get(path);
   if (extension === ".asis" && existsSync(join(root, path)))
-    return [readWholeResponse(path, origin)];
+    return [{ url: `${origin}/${path}`, type: "", source: readBytes(path) }];
   if (type === undefined) return [];
   const url = `${origin}/${path}`;
   if (WORKER_SCRIPT_RE.test(path) && existsSync(join(root, getTestFile(path)))) {
@@ -553,10 +535,13 @@ const getPageCharset = (id: string) =>
 const getMarkup = (id: string, query: string) => {
   const file = getTestFile(id);
   const url = new URL(`${getOrigin(id)}/${file}${query}`);
-  const source = readSource(file, getPageCharset(file), url).replaceAll(
-    /\{\{GET\[[^\]]*\]\}\}/g,
-    "",
-  );
+  const length = readHeaders(file)?.find((header) => header[0].toLowerCase() === "content-length");
+  const source = readSource(
+    file,
+    getPageCharset(file),
+    url,
+    length === undefined ? undefined : Number(length[1]),
+  ).replaceAll(/\{\{GET\[[^\]]*\]\}\}/g, "");
   const globals = `<script>${getGlobalScript(true)}</script>`;
   if (isTreeTest(id)) return getWrapper("", globals, [], `<script>${getTreeScript(id)}</script>`);
   if (extname(file) !== ".js") return source;
@@ -615,6 +600,7 @@ const SERVER_TEXT = [
   "wpt-server-providers.tla",
   "wpt-server-isolation.tla",
   "wpt-server-preloads.tla",
+  "wpt-server-fetch.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");

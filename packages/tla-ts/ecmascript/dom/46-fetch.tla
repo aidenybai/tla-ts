@@ -16,17 +16,20 @@ WebTextAt(url) == LET file == WebResourceAt(url) IN IF file = Absent THEN Absent
 WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) 
   ELSE LET own == WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty])) IN
        IF own = Absent /\ WebWriteOrigin(url) \in WebServed.others THEN WebResource(WebServed.origin \o WebWritePath(url)) ELSE own
+\* What stands before the ";base64" at the end of a data: URL's type, or Absent.
+WebDataCoded(type) ==
+  LET bare == IF Len(type) < 7 THEN <<>> ELSE MimeTrimEnd(SubSeq(type, 1, Len(type) - 6))
+      isMarked == IF bare = <<>> THEN FALSE ELSE bare[Len(bare)] = 59 /\ WebLower(SubSeq(type, Len(type) - 5, Len(type))) = N("base64")
+  IN IF isMarked THEN SubSeq(bare, 1, Len(bare) - 1) ELSE Absent
 \* A data: URL's resource (Fetch §6), whose code is 0 since the host didn't compile it.
 WebDataResource(units) ==
   LET commas == {i \in DOMAIN units : units[i] = 44}
       comma == CHOOSE i \in commas : \A j \in commas : i <= j
       type == WebStrip(SubSeq(units, 6, comma - 1))
-      ending == WebLower(WebStrip(SubSeq(type, Len(type) - 5, Len(type))))
-      isBase64 == Len(type) >= 6 /\ ending = N("base64")
+      coded == WebDataCoded(type)
       bytes == WebPercentDecode(SubSeq(units, comma + 1, Len(units)))
-      decoded == IF isBase64 THEN WebBase64Decode(bytes) ELSE bytes
-      bare == IF isBase64 THEN WebStrip(SubSeq(type, 1, Len(type) - 6)) ELSE type
-      mime == IF isBase64 /\ bare # <<>> THEN SubSeq(bare, 1, Len(bare) - 1) ELSE bare
+      decoded == IF coded = Absent THEN bytes ELSE WebBase64Decode(bytes)
+      mime == IF coded = Absent THEN type ELSE coded
   IN IF commas = {} THEN Absent ELSE IF decoded = Absent THEN Absent
      ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, statusText |-> Absent, list |-> <<>>, charset |-> N("utf-8"), text |-> WebUtf8Decode(decoded), bytes |-> decoded, code |-> 0]
 

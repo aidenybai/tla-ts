@@ -183,14 +183,16 @@ WebIsValidity(s, node, isValid) ==
        [] OTHER -> (WebFlaws(s, node) = {}) = isValid
 WebIsMutable(s, node) ==
   LET isText == WebIsHtml(s, node, {N("input")}) /\ (IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in (WebNumberTypes \ {N("range")}) \cup {N("text"), N("search"), N("url"), N("tel"), N("email"), N("password")} ELSE FALSE)
-      isEditable == ScribeOf(s, node) # Null \/ (WebAttrAt(s, node, Null, N("contenteditable")) # 0 /\ WebLower(WebAttrOf(s, node, N("contenteditable"))) \in {<<>>, N("true"), N("plaintext-only")})
-      above == O(s, node).slots.parent
-      isEditing == WebAttrAt(s, node, Null, N("contenteditable")) = 0 /\ above # Null /\ (IF above = Null THEN FALSE ELSE WebIs(s, above, "HTMLElement") /\ WebIsMutableHost(s, above))
-  IN IF isText \/ WebIsHtml(s, node, {N("textarea")}) THEN ~WebIsDisabled(s, node) /\ ~WebHasAttr(s, node, N("readonly")) ELSE O(s, node).slots.ns = WebHtmlNamespace /\ (isEditable \/ isEditing)
+  IN IF isText \/ WebIsHtml(s, node, {N("textarea")}) THEN ~WebIsDisabled(s, node) /\ ~WebHasAttr(s, node, N("readonly")) ELSE O(s, node).slots.ns = WebHtmlNamespace /\ WebIsMutableHost(s, node)
 WebIsMutableHost(s, node) ==
-  LET text == WebAttrOrAbsent(s, node, N("contenteditable"))
+  LET word == WebLower(WebAttrOf(s, node, N("contenteditable")))
+      isMarked == WebHasAttr(s, node, N("contenteditable")) /\ word \in {<<>>, N("true"), N("plaintext-only"), N("false")}
       parent == O(s, node).slots.parent
-  IN IF ScribeOf(s, node) # Null THEN TRUE ELSE IF text # Absent THEN WebLower(text) \in {<<>>, N("true"), N("plaintext-only")} ELSE parent # Null /\ (IF parent = Null THEN FALSE ELSE WebIs(s, parent, "HTMLElement") /\ WebIsMutableHost(s, parent))
+  IN CASE ScribeOf(s, node) # Null -> TRUE
+       [] isMarked -> word # N("false")
+       [] parent = Null -> FALSE
+       [] WebIs(s, parent, "Document") -> WebSlotOr(s, parent, "isDesigned", FALSE)
+       [] OTHER -> WebIs(s, parent, "HTMLElement") /\ WebIsMutableHost(s, parent)
 ElementContentEditable_get_isContentEditable(s, this) == Ok(s, Bool(WebIsMutableHost(s, this)))
 WebIsPlaceholder(s, node) ==
   \/ WebIsHtml(s, node, {N("textarea")}) /\ WebHasAttr(s, node, N("placeholder")) /\ WebRawValue(s, node) = <<>>

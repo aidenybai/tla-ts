@@ -616,7 +616,7 @@ WebActivate(s, target, event) ==
       isActive == WebPageOfNode(s, target) # 0
       changed == WebFireWith(s, target, "Event", N("input"), [bubbles |-> True, composed |-> True]).s
   IN CASE WebIsLink(s, target) ->
-            IF WebLinkHref(s, target) = Absent \/ ~(WebIsHtml(s, target, {N("a")}) \/ WebIsConnected(s, target)) \/ ~isActive THEN s ELSE WebFollow(s, target)
+            IF WebLinkHref(s, target) = Absent \/ ~(WebIsHtml(s, target, {N("a")}) \/ WebIsConnected(s, target)) \/ ~isActive \/ WebIsMutableHost(s, target) THEN s ELSE WebFollow(s, target)
        [] WebIsHtml(s, target, {N("label")}) -> WebActivateLabel(s, target, event)
        [] WebIsHtml(s, target, {N("summary")}) -> WebActivateSummary(s, target)
        [] WebIsHtml(s, target, {N("portal")}) -> PortalPress(s, target)

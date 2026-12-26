@@ -164,7 +164,9 @@ RECURSIVE ServeTry(_, _)
 RECURSIVE ServeActivate(_, _)
 RECURSIVE ServeActivated(_, _)
 RECURSIVE ServeUnregister(_, _)
+RECURSIVE ServeClear(_, _)
 RECURSIVE ServeTryClear(_, _)
+RECURSIVE ServeWiped(_, _)
 RECURSIVE ServeSettle(_, _)
 RECURSIVE ServeLeave(_, _)
 RECURSIVE ServeSoft(_, _)
@@ -2401,11 +2403,17 @@ ServeUnregister(s, job) ==
   LET reg == ServeFind(s, job.key, job.scope)
       gone == ServeResolve(SetServeReg(s, reg, [isIn |-> FALSE]), job, True)
   IN IF reg = 0 THEN ServeFinish(ServeResolve(s, job, False), job) ELSE ServeFinish(ServeTryClear(PushLeft(gone, reg), reg), job)
+ServeClear(s, reg) ==
+  LET Clear(t, target) == IF ServeReg(t, reg)[target] = 0 THEN t ELSE ServePlace(ServeEnd(t, ServeReg(t, reg)[target]), reg, target, 0)
+  IN Clear(Clear(Clear(s, "installing"), "waiting"), "active")
 ServeTryClear(s, reg) ==
-  LET it == ServeReg(s, reg)
-      Clear(t, target) == IF ServeReg(t, reg)[target] = 0 THEN t ELSE ServePlace(ServeEnd(t, ServeReg(t, reg)[target]), reg, target, 0)
-  IN IF ServeIsUsed(s, reg) \/ ~ServeIsIdle(s, it.installing) \/ ~ServeIsIdle(s, it.waiting) \/ ~ServeIsIdle(s, it.active) THEN s
-     ELSE Clear(Clear(Clear(s, "installing"), "waiting"), "active")
+  LET it == ServeReg(s, reg) IN
+  IF ServeIsUsed(s, reg) \/ ~ServeIsIdle(s, it.installing) \/ ~ServeIsIdle(s, it.waiting) \/ ~ServeIsIdle(s, it.active) THEN s ELSE ServeClear(s, reg)
+ServeWiped(s, key) ==
+  LET regs == Serving(s).regs
+      Free(t, id) == ServeLater(SetServed(t, id, [controller |-> 0]), id, [step |-> "changed"])
+      Wipe(t, reg) == ServeClear(WebFold(Free, SetServeReg(PushLeft(t, reg), reg, [isIn |-> FALSE]), ServeControlled(t, reg)), reg)
+  IN WebFold(Wipe, s, SelectSeq([reg \in DOMAIN regs |-> reg], LAMBDA reg : regs[reg].isIn /\ regs[reg].key = key))
 ServeSettle(s, reg) ==
   LET cleared == IF ServeReg(s, reg).isIn THEN s ELSE ServeTryClear(s, reg)
       coming == ServeComing(s, reg)
@@ -2835,7 +2843,7 @@ ServeTaken(s, response, bytes, rest) ==
       isShut == kind \in {"opaque", "opaqueredirect"} /\ inner # Absent
       urls == IF slots.url = Null THEN <<>> ELSE IF slots.isRedirected THEN <<slots.url, slots.url>> ELSE <<slots.url>>
       common == [kind |-> kind, rest |-> rest, isUntimed |-> FALSE, isFiltered |-> kind # "default", isServed |-> TRUE]
-  IN IF isShut THEN [isCredentialed |-> WebFieldOr(inner, "isCredentialed", TRUE)] @@ common @@ [status |-> inner.status, text |-> inner.text, list |-> inner.list, bytes |-> inner.bytes, urls |-> inner.urls]
+  IN IF isShut THEN [isCredentialed |-> WebFieldOr(inner, "isCredentialed", TRUE), isRanged |-> WebFieldOr(inner, "isRanged", FALSE)] @@ common @@ [status |-> inner.status, text |-> inner.text, list |-> inner.list, bytes |-> inner.bytes, urls |-> inner.urls]
      ELSE common @@ [status |-> slots.status, text |-> slots.statusText.value, list |-> FetchList(s, slots.headers), bytes |-> bytes, urls |-> urls]
 ServeGiven(s, id, v) ==
   LET Beat(timer) == IF timer.task.kind = "serve" /\ timer.at < WebState(s).time THEN timer.task.step = "earlier" /\ (IF timer.task.step = "earlier" THEN timer.task.ask = id /\ timer.task.isRace ELSE FALSE) ELSE FALSE

@@ -237,13 +237,13 @@ NavigatorStorageBuckets_get_storageBuckets(s, this) == WebSame(s, this, "storage
 BucketIsName(name) == Len(name) \in 1..64 /\ name[1] \notin {45, 95} /\ \A i \in DOMAIN name : name[i] \in 97..122 \cup 48..57 \cup {45, 95}
 BucketShelf(s, origin) == LET shelves == WebState(s).shelves IN IF origin \in DOMAIN shelves THEN shelves[origin] ELSE <<>>
 BucketIsOver(s, id) == LET bucket == WebState(s).buckets[id] IN IF bucket.expires = Null THEN FALSE ELSE NumLess(bucket.expires.value, SystemTime(s))
+\* Takes a bucket's caches and files away.
+BucketEmpty(s, key) ==
+  LET emptied == SetCacheNames(s, key, <<>>)
+      erased == WebFold(FsErase, emptied, FsBelow(s, FsDisk(s).roots[key]))
+  IN IF key \notin DOMAIN FsDisk(s).roots THEN emptied ELSE SetFsDisk(erased, [FsDisk(erased) EXCEPT !.roots = [x \in DOMAIN @ \ {key} |-> @[x]]])
 BucketDrop(s, origin, id) ==
-  LET key == <<origin, id>>
-      disk == FsDisk(s)
-      s1 == SetWebState(s, [shelves |-> (origin :> SelectSeq(BucketShelf(s, origin), LAMBDA x : x # id)) @@ WebState(s).shelves, buckets |-> [WebState(s).buckets EXCEPT ![id].isRemoved = TRUE]])
-      emptied == SetCacheNames(s1, key, <<>>)
-      erased == WebFold(FsErase, emptied, FsBelow(s, disk.roots[key]))
-  IN IF key \notin DOMAIN disk.roots THEN emptied ELSE SetFsDisk(erased, [FsDisk(erased) EXCEPT !.roots = [x \in DOMAIN @ \ {key} |-> @[x]]])
+  BucketEmpty(SetWebState(s, [shelves |-> (origin :> SelectSeq(BucketShelf(s, origin), LAMBDA x : x # id)) @@ WebState(s).shelves, buckets |-> [WebState(s).buckets EXCEPT ![id].isRemoved = TRUE]]), <<origin, id>>)
 \* Removes the buckets that have expired.
 BucketTidy(s, origin) == WebFold(LAMBDA t, id : IF BucketIsOver(t, id) THEN BucketDrop(t, origin, id) ELSE t, s, BucketShelf(s, origin))
 BucketNamed(s, origin, name) == SelectSeq(BucketShelf(s, origin), LAMBDA id : WebState(s).buckets[id].name = name)

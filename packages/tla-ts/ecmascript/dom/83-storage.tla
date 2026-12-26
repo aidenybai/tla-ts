@@ -14,10 +14,11 @@ StoragePartition(s) ==
     [] page.nonce # <<>> -> page.nonce
     [] page.container = Null \/ StorageIsNear(s, s.realmId) -> <<>>
     [] OTHER -> <<32>> \o StorageSite(WebOriginUrl(EnterRealm(s, StorageTop(s, s.realmId))))
+\* The registrable domain of a host, or the host where it has none.
+StorageDomain(host) ==
+  LET labels == WebSplitOn(host, 46) IN IF LanOfAddress(host) # Absent \/ Len(labels) < 2 THEN host ELSE JoinUnits(SubSeq(labels, Len(labels) - 1, Len(labels)), <<46>>)
 \* The site of an origin (HTML §7.1.1), as code units.
-StorageSite(origin) ==
-  LET labels == WebSplitOn(WebUrlPart(origin.host), 46) IN
-  IF origin.scheme = N("opaque") THEN WebWriteUrl(origin) ELSE IF LanOfAddress(WebUrlPart(origin.host)) # Absent THEN origin.scheme \o <<58>> \o WebUrlPart(origin.host) ELSE origin.scheme \o <<58>> \o JoinUnits(SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels)), <<46>>)
+StorageSite(origin) == IF origin.scheme = N("opaque") THEN WebWriteUrl(origin) ELSE origin.scheme \o <<58>> \o StorageDomain(WebUrlPart(origin.host))
 StorageIsNear(s, id) ==
   LET container == WebPageAt(s, id).container IN
   IF container = Null THEN TRUE ELSE LET parent == WebPageOfNode(s, container) IN WebSameSite(WebOriginUrl(s), WebOriginUrl(EnterRealm(s, parent))) /\ StorageIsNear(s, parent)

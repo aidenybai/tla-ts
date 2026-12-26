@@ -35,6 +35,7 @@ AccessLends(s, handle, names) == (names \cup {"all"}) \cap O(s, handle).slots.ty
 \* Whether the current page may use a blob URL, which belongs to the storage of the page that made it (File API §8.3.3).
 AccessBlob(s, entry) ==
   LET lent == WebPage(s).lent IN
+  NavSameOrigin(NavOriginAt(s, entry.page), WebOriginUrl(s)) /\
   \/ entry.partition = StoragePartition(s)
   \/ (entry.partition = <<>> /\ \E i \in DOMAIN lent : AccessLends(s, lent[i], {"createObjectURL", "revokeObjectURL"}))
 Document_hasStorageAccess(s, this, a) ==
