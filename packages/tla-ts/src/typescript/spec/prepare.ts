@@ -50,6 +50,7 @@ import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
 import { UTIL_SLOT_DEFINITIONS } from "./util-slots";
 import { getClockDefinitions } from "./clock";
+import { getCounterDefinitions } from "./counter";
 import { getRandomDefinitions } from "./random";
 import {
   getRealmQuery,
@@ -166,12 +167,13 @@ const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const base = getBaseOverrides(library, realm);
   const messages = [...base, ...getMessageDefinitions(library, base)];
   const clocked = [...messages, ...getClockDefinitions(library, messages)];
-  const overrides = [
+  const buffered = [
     ...clocked,
     ...getBufferMemoryDefinitions(library, clocked),
     ...UTIL_SLOT_DEFINITIONS,
   ];
-  return [...overrides, ...getRandomDefinitions(library, overrides)];
+  const overrides = [...buffered, ...getRandomDefinitions(library, buffered)];
+  return [...overrides, ...getCounterDefinitions(library, overrides)];
 };
 
 const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [
