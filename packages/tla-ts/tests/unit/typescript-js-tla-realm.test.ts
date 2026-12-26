@@ -117,15 +117,36 @@ const narrowRealm = (host: string) => {
   });
 };
 
+const reorderRealm = (host: string) => {
+  const parsed = JSON.parse(host);
+  return JSON.stringify({
+    ...parsed,
+    realm: {
+      ...parsed.realm,
+      moduleGlobals: parsed.realm.moduleGlobals.toReversed(),
+      missingProperties: parsed.prepared.realmQuery.properties.filter(
+        (property: { owner: string }, index: number) =>
+          index % 5 === 0 || property.owner === "GlobalObject",
+      ),
+      keyOrders: parsed.realm.keyOrders.map((order: KeyOrder) => ({
+        ...order,
+        keys: order.keys.toReversed(),
+      })),
+    },
+  });
+};
+
 // The live realm, Node's own, which a worker with JS.tla's deep stack prepares.
 const live = createChecker("(prepare) => prepare.prepareRuntime(workerData.directory)", 256);
 let recorded: ReturnType<typeof createChecker> | undefined;
 let zoned: ReturnType<typeof createChecker> | undefined;
 let narrowed: ReturnType<typeof createChecker> | undefined;
 let narrowedHost = "";
+let reorderedHost = "";
 beforeAll(async () => {
   const host = await recordHost();
   narrowedHost = narrowRealm(host);
+  reorderedHost = reorderRealm(host);
   narrowed = createChecker(
     "(prepare) => prepare.prepareHostRuntime(JSON.parse(workerData.host))",
     0.5,
@@ -454,7 +475,13 @@ describe("reads each body of the recorded graph as the live runtime parsed it", 
 });
 
 describe("starts a realm that the build didn't record as preparing the runtime for it does", () => {
-  it("gives the same values, facts and strings", async () => {
+  it.each([
+    ["lacks a global and two properties", () => narrowedHost],
+    [
+      "lacks every built-in global, lacks a fifth of the properties and reverses the keys",
+      () => reorderedHost,
+    ],
+  ])("gives the same values, facts and strings where the realm %s", async (_name, getHost) => {
     const comparer = new Worker(
       `${REGISTER}
       const { parentPort, workerData } = require("node:worker_threads");
@@ -489,7 +516,7 @@ describe("starts a realm that the build didn't record as preparing the runtime f
       });`,
       {
         eval: true,
-        workerData: { source, host: narrowedHost },
+        workerData: { source, host: getHost() },
         resourceLimits: { stackSizeMb: 256 },
       },
     );

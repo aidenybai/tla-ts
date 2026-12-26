@@ -112,10 +112,10 @@ export const getJsTlaRuntime = async () => {
   const fast = await import("./typescript/spec/prepare-fast");
   const host = fast.readBuiltHost(directory);
   const globals = await fast.getHostGlobals(host?.prepared);
-  const built = fast.readBuiltRuntime(directory, globals, host);
-  jsTlaRuntime = built?.isRealmRecorded
-    ? fast.createJsTlaRuntime(built.parts, built.realm)
-    : (await import("./typescript/spec/prepare")).prepareRuntime(directory, globals, built);
+  jsTlaRuntime =
+    host === undefined
+      ? (await import("./typescript/spec/prepare")).prepareRuntime(directory, globals)
+      : fast.startBuiltRuntime(host, globals);
   return jsTlaRuntime;
 };
 
