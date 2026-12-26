@@ -1979,13 +1979,14 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       longest = Math.max(longest, pool.ensureFingerprints(readElement, runs));
       recordTables[poolIndex] = getRecordTablesCode(poolIndex);
       const own = (table: string) => `${table}${poolIndex}`;
+      const local = (table: string) => `${table}_${name}`;
       const addRun = (position: string, starts: string, lengths: string, extensions: string) =>
         code.scalarMaybeRun(
-          own("RW"),
-          `${own(starts)}[${position}]`,
-          `${own(lengths)}[${position}]`,
-          `${own(extensions)}[${position} << 1]`,
-          `${own(extensions)}[(${position} << 1) | 1]`,
+          local("RW"),
+          `${local(starts)}[${position}]`,
+          `${local(lengths)}[${position}]`,
+          `${local(extensions)}[${position} << 1]`,
+          `${local(extensions)}[(${position} << 1) | 1]`,
         );
       const modes = [
         `if (${own("RM")} === 1) { ${addRun(name, "RF", "RL", "RE")} }`,
@@ -1993,7 +1994,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         `if (${own("RM")} === 0) { ${code.set("0")} }`,
         `{ ${code.set(`H.count(${name})`)} for (let rm${name} = RP[${poolIndex}].rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${addRun(`r${name}`, "RF", "RL", "RE")} } }`,
       ];
-      return `if (RP[${poolIndex}].tablesVersion !== ${own("RV")}) ${own("loadRecords")}(); ${modes.join(" else ")}`;
+      return `if (RP[${poolIndex}].tablesVersion !== ${own("RV")}) ${own("loadRecords")}(); { const ${["RW", "RF", "RL", "RE"].map((table) => `${local(table)} = ${own(table)}`).join(", ")}; ${modes.join(" else ")} }`;
     }
     if (resolved.kind === "Seq") {
       return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
