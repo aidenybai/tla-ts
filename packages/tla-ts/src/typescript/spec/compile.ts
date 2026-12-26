@@ -51,6 +51,7 @@ import { type HostRealm, isBuiltinModule } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
+import { TICK_BUILTINS, TICK_CONFIG, TICK_DEFINITIONS } from "./tick";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -4514,7 +4515,6 @@ const UTIL_REQUIRES = new Set<string>([
 ]);
 
 const UTIL_ERRORS = [
-  "ERR_FALSY_VALUE_REJECTION",
   "ERR_INVALID_ARG_TYPE",
   "ERR_INVALID_ARG_VALUE",
   "ERR_NO_CRYPTO",
@@ -4541,7 +4541,7 @@ const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!valu
   "internal/errors": {
     ErrnoException: function () { unmodeled("util._errnoException"); },
     ExceptionWithHostPort: function () { unmodeled("util._exceptionWithHostPort"); },
-    codes: { ${UTIL_ERRORS.map((code) => `${code}: function () { stop(); }`).join(", ")} },
+    codes: { ${UTIL_ERRORS.map((code) => `${code}: function () { stop(); }`).join(", ")}, ERR_FALSY_VALUE_REJECTION: { HideStackFramesError: function () { unmodeled("ERR_FALSY_VALUE_REJECTION"); } } },
     isErrorStackTraceLimitWritable: leave,
     isStackOverflowError: () => false,
     overrideStackTrace: undefined,
@@ -4621,7 +4621,7 @@ const utilProcess = {
   platform: "${process.platform}",
   get noDeprecation() { return process.noDeprecation; },
   emitWarning: () => process.getBuiltinModule("tla-ts:host:process.emitWarning"),
-  nextTick: () => unmodeled("process.nextTick"),
+  get nextTick() { return process.nextTick; },
   cwd: () => process.cwd(),
 };
 const internal = {
@@ -5972,6 +5972,15 @@ const getHostBuiltinModule = (
 
 const PROCESS_WORD = /\bprocess\b/;
 
+// util.callbackify calls nextTick from Node's own util.js.
+const TICK_WORDS = /\b(?:nextTick|callbackify)\b/;
+
+const isNamingNextTick = (files: readonly ProgramFile[]) =>
+  files.some(
+    (file) =>
+      !file.path.startsWith("node:") && TICK_WORDS.test(file.rawText ?? file.sourceFile.text),
+  );
+
 const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
 
 const hasProcessWordInFiles = (files: readonly ProgramFile[]) =>
@@ -6688,7 +6697,9 @@ export const compileToJsTla = (
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
     );
   }
+  const isTicking = isNamingNextTick(files);
   const isQueuing =
+    isTicking ||
     isModule ||
     program.isAsync ||
     words.has("Promise") ||
@@ -6758,6 +6769,7 @@ export const compileToJsTla = (
   }
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
+  const wrapHost = (text: string) => (isTicking ? `TickSetup(${text})` : text);
   const defineHost = files.reduce(
     (text, file, index) => {
       const globals = GLOBAL_MODULES.get(file.path);
@@ -6765,14 +6777,17 @@ export const compileToJsTla = (
         ? text
         : `LET e${index} == ${text} IN IF IsAbrupt(e${index}) THEN e${index} ELSE SetupGlobals(e${index}.s, ${fileIds[index]}, <<${globals.names.map((name) => `SV("${name}")`).join(", ")}>>, ${globals.isAccessor ? "TRUE" : "FALSE"})`;
     },
-    isReadingAny
-      ? `DefineEveryGlobal(s, HostProperties, <<${runtime.realm.moduleGlobalNames.map((name) => `SV("${name}")`).join(", ")}>>)`
-      : "DefineHost(s, HostProperties)",
+    wrapHost(
+      isReadingAny
+        ? `DefineEveryGlobal(s, HostProperties, <<${runtime.realm.moduleGlobalNames.map((name) => `SV("${name}")`).join(", ")}>>)`
+        : "DefineHost(s, HostProperties)",
+    ),
   );
   const hostImport =
     hostFile === 0
       ? defineHost
       : `LET g == ${defineHost} IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
+  const isRunningPromiseJobsFirst = isTicking && !isLinkedSyncEntry(fileName, system);
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
   const getEnd = (tasks: string) =>
@@ -6794,7 +6809,7 @@ export const compileToJsTla = (
   const hosted = isHosted
     ? run.replace(
         "RunProgram(s) ==",
-        `RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
+        `RunProgram(start) == LET host == ${wrapHost("DefineHost(start, HostProperties)")} IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
       )
     : run;
   const hasAgents = isRunningAgents ? "TRUE" : "FALSE";
@@ -7040,7 +7055,7 @@ export const compileToJsTla = (
           {
             name: "ProgramFinish",
             arity: 1,
-            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
+            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE ${isTicking ? `LET q == IF ${isRunningPromiseJobsFirst ? "TRUE" : 'Slots(p.s, Val(p)).state = "pending"'} THEN TickRunPromiseJobs(p.s) ELSE Ok(p.s, Undefined) IN IF IsAbrupt(q) THEN q ELSE LET j == RunJobs(q.s)` : "LET j == RunJobs(p.s)"} IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
           },
         ]
       : []),
@@ -7054,6 +7069,7 @@ export const compileToJsTla = (
         ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} RunTasks(u.s))`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
+    ...(isTicking ? TICK_DEFINITIONS : []),
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
@@ -7064,6 +7080,7 @@ export const compileToJsTla = (
         "CallBuiltin",
         runtime.families.filter((family) => !leftOut.has(family.group)),
         LOCALE_METHODS,
+        isTicking ? [TICK_BUILTINS] : [],
       ),
     },
   ];
@@ -7843,6 +7860,7 @@ export const compileToJsTla = (
     ...(model.typeChecks === undefined ? [] : TYPE_CHECK_REPLACEMENTS)
       .filter((name) => view.module.definitions.some((definition) => definition.name === name))
       .map((name) => `CONSTANT ${name} <- Checked${name}`),
+    ...(isTicking ? [TICK_CONFIG] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []

@@ -7380,6 +7380,70 @@ export const small = () => count < 2;
     });
   });
 
+  describe("a time that the clock gives, which only the full engine can keep", () => {
+    const getClockModel = (step: string) => `
+      let turn = 0;
+      let last = 0;
+      const next = () => { turn = (turn + 1) % 3; };
+      export const run = () => { ${step} };
+      export const holds = () => turn < 3;`;
+
+    it.each([
+      ["a declaration", "const now = Date.now(); next(); if (now < 0) last = 1;", 6],
+      ["a new Date", "const now = new Date(); next(); if (now.getTime() < 0) last = 1;", 6],
+      ["performance.now", "next(); if (performance.now() < 0) last = 1;", 4],
+      ["a call's argument", "const keep = (_time: number) => next(); keep(Date.now());", 3],
+      ["a loop's list", "for (const time of [Date.now()]) next();", 3],
+      ["a try block", "try { Date.now(); } finally { next(); }", 3],
+      ["a returned value", "next(); return void Date.now();", 3],
+    ])(
+      "starts on the full engine where each step reads it in %s",
+      async (_name, step, distinct) => {
+        const result = await checkModel(getClockModel(step));
+        expect(result.code).not.toContain("LowerModel(s) ==");
+        expect(result.status).toBe("success");
+        expect(result.distinct).toBe(distinct);
+      },
+    );
+
+    it("starts on the full engine where a class's method reads it in each step", async () => {
+      const result = await checkModel(`
+        export class Turns {
+          turn = 0;
+          next() { Date.now(); this.turn = (this.turn + 1) % 3; }
+          isBounded() { return this.turn < 3; }
+        }`);
+      expect(result.code).not.toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+      expect(result.distinct).toBe(3);
+    });
+
+    it.each([
+      ["a branch", "next(); if (turn > 5) last = Date.now();"],
+      ["the right side of &&", "next(); turn > 5 && Date.now();"],
+      ["one side of a conditional", "next(); turn > 5 ? Date.now() : 0;"],
+      ["a statement after a return", "next(); if (turn < 5) return; last = Date.now();"],
+      [
+        "a function that no step calls",
+        "const read = () => Date.now(); next(); if (turn > 5) read();",
+      ],
+      ["a loop that never runs", "next(); while (turn > 5) last = Date.now();"],
+    ])("stays on the fast engine where a step reads it only in %s", async (_name, step) => {
+      const result = await checkModel(getClockModel(step));
+      expect(result.code).toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+      expect(result.distinct).toBe(3);
+    });
+
+    it("stays on the fast engine where a date is made from numbers", async () => {
+      const result = await checkModel(
+        getClockModel("next(); last = new Date(2020, 1, 1).getMonth();"),
+      );
+      expect(result.code).toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+    });
+  });
+
   describe("keeps the constants that a state holds apart from equal copies, as the full engine does", () => {
     const THEMES = `
       interface Theme { name: string; colors: { bg: string; fg: string }; sizes: number[] }
