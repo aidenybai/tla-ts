@@ -173,6 +173,7 @@ import {
   getValueHash,
   isEqualLikeTlc,
   isSameValue,
+  KeptValues,
   type Value,
 } from "./values";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
@@ -1317,7 +1318,7 @@ const searchStates = (
     return -2 - position;
   };
   // TLC's states keep their own values, and coverage charges the cost model each value carries.
-  const kept = { count: 0 };
+  const kept = new KeptValues();
   const shouldDeferCanonicalize =
     !coverage && options.maxStoredValues === undefined && !search.isViewed && !isCanonicalizedFirst;
   let deferredCanonicalizer: ((state: Value[]) => Value[]) | undefined;
@@ -1326,7 +1327,10 @@ const searchStates = (
     : shouldDeferCanonicalize
       ? (state: Value[]) => {
           if (states.length < 512) return state;
-          deferredCanonicalizer ??= createCanonicalizer(search.isViewed, kept);
+          if (deferredCanonicalizer === undefined) {
+            deferredCanonicalizer = createCanonicalizer(search.isViewed, kept);
+            for (const earlier of states) deferredCanonicalizer(earlier);
+          }
           return deferredCanonicalizer(state);
         }
       : createCanonicalizer(search.isViewed, kept);
@@ -3105,6 +3109,7 @@ const searchStates = (
       return searchQueue();
     } finally {
       successorWorkers?.stop();
+      kept.release();
     }
   })();
   if (searched) return searched;
