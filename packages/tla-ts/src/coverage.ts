@@ -1868,14 +1868,38 @@ const isChargedUnenumerable = (coverage: Coverage, set: Value): boolean => {
 const getDrawSize = (component: Value) =>
   getComponentDrawCount(component) ?? getCardinality(component);
 
+// Sizing a component sorts it again, and TLC sorted and charged it once.
+const getUncountedDrawSize = (coverage: ChargeTable, component: Value) => {
+  const secondary = coverage.secondary.slice();
+  const size = computeOnFailure(getDrawSize, () => undefined, component, undefined);
+  Object.assign(coverage.secondary, secondary);
+  return size;
+};
+
 // TLC's SetOfRcdsValue and SetOfTuplesValue enumerators draw the first element of each component until one fails to normalize.
 const chargeNormalizingDraws = (coverage: ChargeTable, set: Value) => {
   if (typeof set !== "object" || (set.kind !== "RecordSet" && set.kind !== "ProductSet")) return;
   for (const component of set.kind === "RecordSet" ? set.sets : set.factors) {
-    const size = computeOnFailure(getDrawSize, () => undefined, component, undefined);
+    const size = getUncountedDrawSize(coverage, component);
     if (size === undefined) return chargeNormalizingDraws(coverage, component);
     createEnumerator(coverage, component, size, false).next();
   }
+};
+
+// TLC's toSetEnum charges every element it lists before it sorts them, so only a component that fails to normalize stops the charges early.
+const chargeFailedSort = (coverage: Coverage, set: Value) => {
+  if (typeof set !== "object" || !isCartesianProduct(set)) return;
+  const components =
+    set.kind === "FunctionSet"
+      ? [set.domain, set.range]
+      : set.kind === "RecordSet"
+        ? set.sets
+        : set.factors;
+  if (components.some((component) => getUncountedDrawSize(coverage, component) === undefined)) {
+    chargeNormalizingDraws(coverage, set);
+    return;
+  }
+  chargeSetEnumeration(coverage, set);
 };
 
 const chargeFailedConversion = (coverage: Coverage, set: CostedSetValue) => {
@@ -2066,7 +2090,7 @@ export const getChargedElements = <Elements>(
     const depth = setTrace.sets?.length ?? 0;
     const isBounded = error instanceof TlaSetBoundError;
     try {
-      if (!isBounded) chargeNormalizingDraws(coverage, set);
+      if (!isBounded) chargeFailedSort(coverage, set);
       const enumerator =
         typeof set !== "object"
           ? undefined
