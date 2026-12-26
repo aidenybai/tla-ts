@@ -1116,8 +1116,8 @@ export const hashBytes = (
   secondSeed: number,
   hash: Int32Array,
 ) => {
-  let first = firstSeed;
-  let second = secondSeed;
+  let first = firstSeed | 0;
+  let second = secondSeed | 0;
   let index = start;
   for (; index + 4 <= end; index += 4) {
     const word =
@@ -1145,11 +1145,11 @@ export const hashIntArray = (
   secondSeed: number,
   hash: Int32Array,
 ) => {
-  let first = firstSeed;
-  let second = secondSeed;
+  let first = firstSeed | 0;
+  let second = secondSeed | 0;
   const length = items.length;
   for (let index = 0; index < length; index++) {
-    const word = items[index];
+    const word = items[index] | 0;
     first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
     second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
   }
@@ -1163,8 +1163,8 @@ export const hashBoolArray = (
   secondSeed: number,
   hash: Int32Array,
 ) => {
-  let first = firstSeed;
-  let second = secondSeed;
+  let first = firstSeed | 0;
+  let second = secondSeed | 0;
   const length = items.length;
   for (let index = 0; index < length; index++) {
     const word = items[index] ? 1 : 0;
@@ -1181,8 +1181,8 @@ export const hashIntMatrix = (
   secondSeed: number,
   hash: Int32Array,
 ) => {
-  let first = firstSeed;
-  let second = secondSeed;
+  let first = firstSeed | 0;
+  let second = secondSeed | 0;
   const count = rows.length;
   for (let rowIndex = 0; rowIndex < count; rowIndex++) {
     const row = rows[rowIndex];
@@ -1190,7 +1190,7 @@ export const hashIntMatrix = (
     first = Math.imul(first ^ (first >>> 15) ^ rowLength, 0x9e3779b1);
     second = Math.imul(second ^ (second >>> 13) ^ rowLength, 0x85ebca77);
     for (let index = 0; index < rowLength; index++) {
-      const word = row[index];
+      const word = row[index] | 0;
       first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
       second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
     }
@@ -1688,7 +1688,8 @@ export const runSource = <Result = CompiledSpec>(
 ): Result =>
   (
     createGenerated({
-      parameters: "K, S, B, R, RI, RP, D, L, A, Q, Z, M, H, J, TX",
+      parameters:
+        "K/*: Plain[]*/, S/*: Map<number, Plain[]>[]*/, B/*: Uint8Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP, D/*: Int32Array[]*/, L, A/*: Int32Array[]*/, Q/*: Int32Array[]*/, Z/*: Int32Array*/, M, H/*: typeof HELPERS*/, J/*: { value: number }*/, TX",
       source: code.source,
     }) as (...inputs: unknown[]) => Result
   )(
@@ -1720,7 +1721,8 @@ export const runFingerprinter = (
 ): ((state: Plain[]) => void) =>
   (
     createGenerated({
-      parameters: "H0, H1, H2, H3, L0, L1, L2, L3, A, D, X, W, H, Z, R, RI, RP",
+      parameters:
+        "H0/*: Int32Array*/, H1/*: Int32Array*/, H2/*: Int32Array*/, H3/*: Int32Array*/, L0/*: Int32Array*/, L1/*: Int32Array*/, L2/*: Int32Array*/, L3/*: Int32Array*/, A/*: Int32Array*/, D/*: Int32Array[]*/, X, W/*: Int32Array*/, H/*: typeof HELPERS*/, Z/*: Int32Array[]*/, R/*: Int32Array*/, RI/*: Int32Array*/, RP",
       source: code.source,
     }) as (...inputs: unknown[]) => (state: Plain[]) => void
   )(

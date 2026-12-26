@@ -1,5 +1,6 @@
 import { compiledUnits, type GeneratedFactory } from "./compiled-units";
 
+/** JavaScript whose types are in comments, as in `(state/*: Plain[]*\/) => ...`, for the native build. */
 export interface GeneratedUnit {
   parameters: string;
   source: string;

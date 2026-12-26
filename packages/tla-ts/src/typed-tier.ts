@@ -2461,7 +2461,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const body = order.map(getProjectionCode).join("\n");
   const tables = getFingerprintTables();
   const fingerprinterCode: FingerprinterCode = {
-    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m, g; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
+    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h/*: number*/ = W[1], l/*: number*/ = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h/*: number*/ = ${tables.initialHigh}, l/*: number*/ = ${tables.initialLow}, m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
     tables,
     atoms,
     domains,
@@ -10403,8 +10403,8 @@ const compileSpec = (
       const body = bodies[0];
       const unwrapped = unwrapIife(body);
       return unwrapped !== undefined
-        ? `(state, parent) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
-        : `(state, parent) => { ${guard} ${unpack(body)} return ${body}; }`;
+        ? `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
+        : `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(body)} return ${body}; }`;
     }
     const unpacked = unpack(joined);
     const guard =
@@ -10417,7 +10417,7 @@ const compileSpec = (
         return kept === undefined ? `(${inner})` : `(${kept} || (${inner}))`;
       })
       .join(" && ");
-    return `(state, parent) => { ${unpacked} ${guard} return ${body}; }`;
+    return `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${unpacked} ${guard} return ${body}; }`;
   };
   const codec: Codec = {
     plains: program.plains,
@@ -10805,7 +10805,7 @@ const compileSpec = (
       const _growRecords = _ctx.growRecords;
       const _growBytes = _ctx.growBytes;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
+      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _ctx.successors++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(`${hashWriterCode} ${stateWriterCode}`)}
@@ -10885,7 +10885,7 @@ const compileSpec = (
   const workerNextCode =
     !hasWorkers || !isFastWorkerEmit
       ? "undefined"
-      : `(_ctx) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`;
+      : `(_ctx) => {${buildWorkerEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { ${unpack(nextCode)} ${nextCode} }; }`;
   const nextMethodCode = isScalarEmit
     ? `(state, _cb) => { ${unpack(nextCode)} const emit = (${scalarParams}, _u) => { ${scalarToS0} _cb(S0, _u); }; ${nextCode} }`
     : `(state, emit) => { ${unpack(nextCode)} ${nextCode} }`;
@@ -10902,7 +10902,7 @@ const compileSpec = (
       let _mask2 = (_mask << 1) | 1;
       let _capacity = _table.capacity;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _onNew = (${isScalar ? scalarParams : "state"}, _distinct) => {
+      const _onNew = (${isScalar ? scalarParams : "state/*: Plain[]*/"}, _distinct/*: number*/) => {
         if (++_stats.distinct > _capacity) {
           _grow(_table);
           _hashes = _table.hashes;
@@ -10937,7 +10937,7 @@ const compileSpec = (
               }`
         }
       };
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
+      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _exp.successors++;
         _stats.generated++;
         if (isUnchanged) return;
@@ -10964,7 +10964,7 @@ const compileSpec = (
           }
         }
       };`;
-  const preamble = `let d, n, i, t, W, Y, _ld, _lw, _wld, _wlw, E = new Array(${program.variableTypes.length}), e = 0;
+  const preamble = `let d/*: Uint8Array*/, n = 0, i = 0, t, W/*: Arena*/, Y, _ld/*: Uint8Array*/, _lw/*: Int32Array*/, _wld/*: Uint8Array*/, _wlw/*: Int32Array*/, E/*: Plain[]*/ = new Array(${program.variableTypes.length}), e = 0;
   const S0 = new Array(${program.variableTypes.length});
   const U = new Int32Array(2);
   const O = new Int32Array(${2 * program.variableTypes.length});
@@ -10993,7 +10993,7 @@ const compileSpec = (
     composed: G,
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
-    encode: (state, arena) => {
+    encode: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(isAllScalarWords ? scalarParams : stateWriterCode)}
       ${
         isAllScalarWords
@@ -11008,7 +11008,7 @@ const compileSpec = (
       arena.size = n;`
       }
     },
-    hash: (state, arena, hash) => {
+    hash: (state/*: Plain[]*/, arena/*: Arena*/, hash/*: Int32Array*/) => {
       ${unpack(hashWriterCode)}
       ${
         isHashUsingArena
@@ -11021,14 +11021,14 @@ const compileSpec = (
       hash[0] = a;
       hash[1] = b;
     },
-    createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(false)} return _emit; }`},
-    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state) => { ${unpack(nextCode)} ${nextCode} }; }`},
-    decode: (cursor) => {
+    createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(false)} return _emit; }`},
+    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { ${unpack(nextCode)} ${nextCode} }; }`},
+    decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
       ${decodeBody}
     },
-    writeKey: (state, arena) => {
+    writeKey: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(keyCode)}
       W = arena;
       arena.start = arena.size;
@@ -11066,7 +11066,7 @@ const compileSpec = (
     actionConstraints: [],
     createWorkerEmit: ${workerEmitCode},
     createWorkerNext: ${workerNextCode},
-    decode: (cursor) => {
+    decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
       ${decodeBody}
@@ -11081,7 +11081,7 @@ const compileSpec = (
     composed: G,
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
-    encode: (state, arena) => {
+    encode: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(isAllScalarWords ? scalarParams : stateWriterCode)}
       ${
         isAllScalarWords
@@ -11096,7 +11096,7 @@ const compileSpec = (
       arena.size = n;`
       }
     },
-    hash: (state, arena, hash) => {
+    hash: (state/*: Plain[]*/, arena/*: Arena*/, hash/*: Int32Array*/) => {
       ${unpack(hashWriterCode)}
       ${
         isHashUsingArena
@@ -11111,12 +11111,12 @@ const compileSpec = (
     },
     createWorkerEmit: ${workerEmitCode},
     createWorkerNext: ${workerNextCode},
-    decode: (cursor) => {
+    decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
       ${decodeBody}
     },
-    writeKey: (state, arena) => {
+    writeKey: (state/*: Plain[]*/, arena/*: Arena*/) => {
       ${unpack(keyCode)}
       W = arena;
       arena.start = arena.size;
