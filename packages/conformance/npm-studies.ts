@@ -334016,6 +334016,544 @@ rmSync(base, { recursive: true, force: true })
 `,
   },
   {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-partitioned-semaphore-starvation",
+    file: "packages/effect/src/PartitionedSemaphore.ts",
+    line: 185,
+    project: "Effect",
+    title: "A busy group took every turn of a PartitionedSemaphore",
+    summary:
+      "One group ran 100 times in a row while a fiber of another group waited for the same permit.",
+    example:
+      "The docs of `PartitionedSemaphore` say that waiters are served across partitions in round-robin order. Here the group `busy` always has one fiber waiting, and a fiber of `quiet` waits beside it. With one permit, `quiet` ran only after `busy` had no fiber left.",
+    cause:
+      "The semaphore walks over its groups with one iterator and removes a group when its last waiter gets a permit. The next waiter of `busy` added the group again at the end, where the iterator found it before it could start over at `quiet`. The patch takes the first group each time and moves it to the end.",
+    action: "shareTurns()",
+    observation: "busyTurns",
+    actual: 100,
+    expected: 1,
+    invariant: "alternatesGroups",
+    property:
+      "`shareTurns` counts the turns of `busy` while a fiber of `quiet` waits. `alternatesGroups` requires one turn. It also requires three groups with two waiters each to take turns in order.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ busyTurns = 0
+/\ keepsOthers = TRUE
+
+State 2: <shareTurns>
+/\ tested = TRUE
+/\ busyTurns = 100
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as PartitionedSemaphore from "./package/packages/effect/src/PartitionedSemaphore.ts";
+
+const countBusyTurns = Effect.gen(function* () {
+  const semaphore = yield* PartitionedSemaphore.make({ permits: 1 });
+  const turns = [];
+  const quiet = semaphore.withPermit("quiet")(Effect.sync(() => turns.push("quiet")));
+  const busy = (left) =>
+    semaphore.withPermit("busy")(
+      Effect.gen(function* () {
+        turns.push("busy");
+        if (left > 1) yield* Effect.forkDetach(busy(left - 1), { startImmediately: true });
+      }),
+    );
+  yield* semaphore.take("holder", 1);
+  for (const effect of [quiet, quiet, busy(100)])
+    yield* Effect.forkDetach(effect, { startImmediately: true });
+  yield* semaphore.release(1);
+  while (turns.length < 102) yield* Effect.yieldNow;
+  return turns.lastIndexOf("quiet") - turns.indexOf("busy");
+});
+const getOrder = Effect.gen(function* () {
+  const semaphore = yield* PartitionedSemaphore.make({ permits: 1 });
+  const turns = [];
+  yield* semaphore.take("holder", 1);
+  for (const group of ["a", "a", "b", "b", "c", "c"])
+    yield* Effect.forkDetach(semaphore.withPermit(group)(Effect.sync(() => turns.push(group))), {
+      startImmediately: true,
+    });
+  yield* semaphore.release(1);
+  while (turns.length < 6) yield* Effect.yieldNow;
+  return turns.join("");
+});
+console.log(
+  JSON.stringify({
+    busyTurns: await Effect.runPromise(countBusyTurns),
+    keepsOthers: (await Effect.runPromise(getOrder)) === "abcabc",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let busyTurns = 0;
+let keepsOthers = true;
+
+export const shareTurns = () => {
+  tested = true;
+  busyTurns = outputs.busyTurns;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const alternatesGroups = () => !tested || (busyTurns === 1 && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/PartitionedSemaphore.ts b/packages/effect/src/PartitionedSemaphore.ts
+index 1d43609d2..9b9552c50 100644
+--- a/packages/effect/src/PartitionedSemaphore.ts
++++ b/packages/effect/src/PartitionedSemaphore.ts
+@@ -164,7 +164,6 @@ export const makeUnsafe = <K = unknown>(options: {
+   }
+ 
+   const partitions = MutableHashMap.empty<K, Set<Waiter>>()
+-  let iterator = partitions[Symbol.iterator]()
+   let releasing = false
+   let pendingPermits = 0
+   let partial: Waiter | undefined
+@@ -182,19 +181,16 @@ export const makeUnsafe = <K = unknown>(options: {
+         while (pendingPermits > 0 && waitingPermits > 0) {
+           let waiter = partial
+           if (waiter === undefined) {
+-            let state = iterator.next()
++            const state = partitions[Symbol.iterator]().next()
+             if (state.done) {
+-              iterator = partitions[Symbol.iterator]()
+-              state = iterator.next()
+-              if (state.done) {
+-                break
+-              }
++              break
+             }
+ 
+-            waiter = state.value[1].values().next().value
+-            if (waiter === undefined) {
+-              continue
+-            }
++            const [key, waiters] = state.value
++            waiter = waiters.values().next().value!
++            // Move the partition to the end, so each of the others has a turn first
++            MutableHashMap.remove(partitions, key)
++            MutableHashMap.set(partitions, key, waiters)
+           }
+ 
+           const granted = Math.min(waiter.permits, pendingPermits)
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-partitioned-semaphore-lost-permit",
+    file: "packages/effect/src/PartitionedSemaphore.ts",
+    line: 304,
+    project: "Effect",
+    title: "An interrupted fiber never gave back its permits",
+    summary:
+      "Interrupting a fiber as it entered `PartitionedSemaphore.withPermits` could lose its permits for good.",
+    example:
+      "The docs of `withPermits` say that the permits are released even if the wrapped effect is interrupted. A fiber pauses after 2,048 operations to let others run. One that paused right after it took both permits and was then interrupted left the semaphore with none.",
+    cause:
+      "`withPermits` took the permits in one step and registered their release in a later one. An interrupt between the two skipped the release. The patch registers the release first and records in the step that takes the permits that they are held.",
+    action: "interruptEntry()",
+    observation: "hasPermits",
+    actual: false,
+    expected: true,
+    invariant: "returnsPermits",
+    property:
+      "`interruptEntry` interrupts a fiber after each possible amount of earlier work, up to 2,048 operations. `returnsPermits` requires both permits back every time. It also requires them back after a success, after a failure and after an interrupt while waiting.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ hasPermits = TRUE
+/\ keepsOthers = TRUE
+
+State 2: <interruptEntry>
+/\ tested = TRUE
+/\ hasPermits = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as PartitionedSemaphore from "./package/packages/effect/src/PartitionedSemaphore.ts";
+
+const start = { startImmediately: true };
+const interruptEntry = Effect.gen(function* () {
+  for (let work = 0; work < 2048; work++) {
+    const semaphore = yield* PartitionedSemaphore.make({ permits: 2 });
+    const fiber = yield* Effect.replicateEffect(Effect.void, work).pipe(
+      Effect.andThen(semaphore.withPermits("group", 2)(Effect.never)),
+      Effect.forkChild(start),
+    );
+    yield* Fiber.interrupt(fiber);
+    if ((yield* semaphore.available) !== 2) return false;
+  }
+  return true;
+});
+const useNormally = Effect.gen(function* () {
+  const semaphore = yield* PartitionedSemaphore.make({ permits: 2 });
+  const use = semaphore.withPermits("group", 2);
+  yield* use(Effect.void);
+  yield* Effect.exit(use(Effect.fail("failed")));
+  const holder = yield* Effect.forkChild(use(Effect.never), start);
+  const waiter = yield* Effect.forkChild(use(Effect.never), start);
+  yield* Fiber.interrupt(waiter);
+  const isHeld = (yield* semaphore.available) === 0;
+  yield* Fiber.interrupt(holder);
+  return isHeld && (yield* semaphore.available) === 2;
+});
+console.log(
+  JSON.stringify({
+    hasPermits: await Effect.runPromise(interruptEntry),
+    keepsOthers: await Effect.runPromise(useNormally),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let hasPermits = true;
+let keepsOthers = true;
+
+export const interruptEntry = () => {
+  tested = true;
+  hasPermits = outputs.hasPermits;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const returnsPermits = () => !tested || (hasPermits && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/PartitionedSemaphore.ts b/packages/effect/src/PartitionedSemaphore.ts
+index 1d43609d2..3be596f5e 100644
+--- a/packages/effect/src/PartitionedSemaphore.ts
++++ b/packages/effect/src/PartitionedSemaphore.ts
+@@ -222,7 +222,8 @@ export const makeUnsafe = <K = unknown>(options: {
+     return totalPermits
+   }
+ 
+-  const take = (key: K, permits: number): Effect.Effect<void> => {
++  // With \`onAcquire\`, the caller releases the permits from that call on
++  const take = (key: K, permits: number, onAcquire?: () => void): Effect.Effect<void> => {
+     if (permits <= 0) {
+       return Effect.void
+     }
+@@ -235,6 +236,10 @@ export const makeUnsafe = <K = unknown>(options: {
+       if (totalPermits >= permits) {
+         // Keep the capacity check, deduction, and interruption cleanup in one evaluation step.
+         totalPermits -= permits
++        if (onAcquire !== undefined) {
++          onAcquire()
++          return Effect.void
++        }
+         internalEffect.onExitUnsafe(fiber, (exit) => {
+           if (Exit.isFailure(exit)) {
+             releaseUnsafe(permits)
+@@ -246,7 +251,7 @@ export const makeUnsafe = <K = unknown>(options: {
+ 
+       return internalEffect.callbackNoSignal<void>((resume) => {
+         if (totalPermits >= permits) {
+-          resume(take(key, permits))
++          resume(take(key, permits, onAcquire))
+           return
+         }
+         const needed = permits - totalPermits
+@@ -268,6 +273,7 @@ export const makeUnsafe = <K = unknown>(options: {
+           permits: needed,
+           resume: () => {
+             cleanup()
++            onAcquire?.()
+             resume(Effect.void)
+           }
+         }
+@@ -285,6 +291,9 @@ export const makeUnsafe = <K = unknown>(options: {
+ 
+         return Effect.sync(() => {
+           cleanup()
++          if (onAcquire !== undefined && entry.permits === 0) {
++            return
++          }
+           waitingPermits -= entry.permits
+           releaseUnsafe(permits - entry.permits)
+         })
+@@ -298,19 +307,22 @@ export const makeUnsafe = <K = unknown>(options: {
+         return effect
+       }
+ 
+-      const takePermits = take(key, permits)
+-      return Effect.uninterruptibleMask((restore) =>
+-        Effect.flatMap(
+-          restore(takePermits),
+-          () =>
+-            Effect.ensuring(
+-              restore(effect),
+-              Effect.sync(() => {
+-                releaseUnsafe(permits)
+-              })
+-            )
++      return Effect.uninterruptibleMask((restore) => {
++        let isHeld = false
++        return Effect.ensuring(
++          Effect.flatMap(
++            restore(take(key, permits, () => {
++              isHeld = true
++            })),
++            () => restore(effect)
++          ),
++          Effect.sync(() => {
++            if (isHeld) {
++              releaseUnsafe(permits)
++            }
++          })
+         )
+-      )
++      })
+     }
+ 
+   const tryTake = (permits: number): boolean => {
+@@ -330,7 +342,7 @@ export const makeUnsafe = <K = unknown>(options: {
+     [PartitionedTypeId]: PartitionedTypeId,
+     capacity: maxPermits,
+     available: Effect.sync(() => totalPermits),
+-    take,
++    take: (key, permits) => take(key, permits),
+     release: (permits) => Effect.sync(() => releaseUnsafe(permits)),
+     withPermits,
+     withPermit: (key) => withPermits(key, 1),
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-transaction-lost-permit",
+    file: "packages/effect/src/TxSemaphore.ts",
+    line: 520,
+    project: "Effect",
+    title: "An interrupted fiber kept its transactional lock",
+    summary:
+      "Interrupting a fiber as it entered `TxSemaphore.withPermit` or `TxReentrantLock.withWriteLock` could leave the permit or the lock taken forever.",
+    example:
+      "Both docs say that the permit or lock is released if the effect is interrupted. A fiber pauses after 2,048 operations to let others run. One that paused after its transaction committed and was then interrupted never released what it had taken, so every later fiber waited forever.",
+    cause:
+      "The release was registered only after the result of the transaction arrived. An interrupt after the commit dropped that result and the release with it. The patch registers the release first and sets a flag in the same transaction, so the release runs only if the transaction committed.",
+    action: "interruptEntry()",
+    observation: "isFree",
+    actual: false,
+    expected: true,
+    invariant: "freesLocks",
+    property:
+      "`interruptEntry` interrupts fibers that have done 1,980 to 2,047 operations before they enter. `freesLocks` requires the permit and the write lock to be free after each one. It also requires both to be free after a success, after a failure and after an interrupt while waiting.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isFree = TRUE
+/\ keepsOthers = TRUE
+
+State 2: <interruptEntry>
+/\ tested = TRUE
+/\ isFree = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as TxReentrantLock from "./package/packages/effect/src/TxReentrantLock.ts";
+import * as TxSemaphore from "./package/packages/effect/src/TxSemaphore.ts";
+
+const makePermit = Effect.map(TxSemaphore.make(1), (semaphore) => ({
+  use: (effect) => TxSemaphore.withPermit(semaphore, effect),
+  isFree: Effect.map(TxSemaphore.available(semaphore), (permits) => permits === 1),
+}));
+const makeLock = Effect.map(TxReentrantLock.make(), (lock) => ({
+  use: (effect) => TxReentrantLock.withWriteLock(lock, effect),
+  isFree: Effect.map(TxReentrantLock.writeLocked(lock), (isLocked) => !isLocked),
+}));
+const interruptEntry = Effect.fnUntraced(function* (make) {
+  for (let work = 1980; work < 2048; work++) {
+    const resource = yield* make;
+    const fiber = yield* Effect.forkChild(
+      Effect.gen(function* () {
+        for (let index = 0; index < work; index++) yield* Effect.sync(() => {});
+        yield* resource.use(Effect.void);
+      }),
+    );
+    yield* Effect.yieldNow;
+    yield* Fiber.interrupt(fiber);
+    if (!(yield* resource.isFree)) return false;
+  }
+  return true;
+});
+const useNormally = Effect.fnUntraced(function* (make) {
+  const resource = yield* make;
+  yield* resource.use(Effect.void);
+  yield* Effect.exit(resource.use(Effect.fail("failed")));
+  const holder = yield* Effect.forkChild(resource.use(Effect.never), { startImmediately: true });
+  const waiter = yield* Effect.forkChild(resource.use(Effect.never), { startImmediately: true });
+  yield* Effect.yieldNow;
+  yield* Fiber.interrupt(waiter);
+  const isHeld = !(yield* resource.isFree);
+  yield* Fiber.interrupt(holder);
+  return isHeld && (yield* resource.isFree);
+});
+const areAllTrue = (check) =>
+  Effect.runPromise(
+    Effect.map(Effect.all([check(makePermit), check(makeLock)]), (results) =>
+      results.every(Boolean),
+    ),
+  );
+console.log(
+  JSON.stringify({
+    isFree: await areAllTrue(interruptEntry),
+    keepsOthers: await areAllTrue(useNormally),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isFree = true;
+let keepsOthers = true;
+
+export const interruptEntry = () => {
+  tested = true;
+  isFree = outputs.isFree;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const freesLocks = () => !tested || (isFree && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/TxReentrantLock.ts b/packages/effect/src/TxReentrantLock.ts
+index ad4540862..9c2240bea 100644
+--- a/packages/effect/src/TxReentrantLock.ts
++++ b/packages/effect/src/TxReentrantLock.ts
+@@ -455,9 +455,17 @@ const withAcquired = <A, E, R>(
+   effect: Effect.Effect<A, E, R>,
+   release: Effect.Effect<number>
+ ): Effect.Effect<A, E, R> =>
+-  Effect.uninterruptibleMask((restore) =>
+-    Effect.flatMap(restore(acquire), () => Effect.ensuring(restore(effect), release))
+-  )
++  Effect.uninterruptibleMask((restore) => {
++    // Commits with the acquisition, so it is right even if the result of \`acquire\` is lost
++    const isHeld = TxRef.makeUnsafe(false)
++    return Effect.ensuring(
++      Effect.flatMap(
++        restore(Effect.tx(Effect.andThen(acquire, TxRef.set(isHeld, true)))),
++        () => restore(effect)
++      ),
++      Effect.tx(Effect.flatMap(TxRef.get(isHeld), (held) => held ? release : Effect.void))
++    )
++  })
+ 
+ /**
+  * Runs the provided effect while holding a read lock. The lock is automatically
+diff --git a/packages/effect/src/TxSemaphore.ts b/packages/effect/src/TxSemaphore.ts
+index 83f648adb..d126787fb 100644
+--- a/packages/effect/src/TxSemaphore.ts
++++ b/packages/effect/src/TxSemaphore.ts
+@@ -516,9 +516,17 @@ const withAcquired = <A, E, R>(
+   effect: Effect.Effect<A, E, R>,
+   release: Effect.Effect<void>
+ ): Effect.Effect<A, E, R> =>
+-  Effect.uninterruptibleMask((restore) =>
+-    Effect.flatMap(restore(acquire), () => Effect.ensuring(restore(effect), release))
+-  )
++  Effect.uninterruptibleMask((restore) => {
++    // Commits with the acquisition, so it is right even if the result of \`acquire\` is lost
++    const isHeld = TxRef.makeUnsafe(false)
++    return Effect.ensuring(
++      Effect.flatMap(
++        restore(Effect.tx(Effect.andThen(acquire, TxRef.set(isHeld, true)))),
++        () => restore(effect)
++      ),
++      Effect.tx(Effect.flatMap(TxRef.get(isHeld), (held) => held ? release : Effect.void))
++    )
++  })
+ 
+ /**
+  * Executes an effect with a single permit from the semaphore. The permit is
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-path-file-url-drive",
+    file: "packages/effect/src/Path.ts",
+    line: 522,
+    project: "Effect",
+    title: "A file path became the URL of another file",
+    summary: "`Path.toFileUrl` turned `/c|/x` into `file:///c:/x`, which is the URL of `/c:/x`.",
+    example:
+      "`toFileUrl` gives the URL of a path, and `fromFileUrl` gives the path back. On Linux and macOS, `|` is allowed in a file name. The path `/c|/x` came back as `/c:/x`, a different file. Node's `pathToFileURL` gives `file:///c%7C/x`.",
+    cause:
+      "URL parsers read a first segment of one letter and `|` as a Windows drive. `toFileUrl` escaped five other characters but not `|`. The patch writes it as `%7C`.",
+    action: "readBack()",
+    observation: "path",
+    actual: "/c:/x",
+    expected: "/c|/x",
+    invariant: "keepsPath",
+    property:
+      "`readBack` converts `/c|/x` to a URL and back. `keepsPath` requires the same path. It also requires five other paths to come back unchanged, with spaces, `%`, `?`, `#`, a backslash and a `|` later in the name.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ path = ""
+/\ keepsOthers = TRUE
+
+State 2: <readBack>
+/\ tested = TRUE
+/\ path = "/c:/x"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Path from "./package/packages/effect/src/Path.ts";
+
+const readBack = (file) =>
+  Effect.runSync(
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      return yield* path.fromFileUrl(yield* path.toFileUrl(file));
+    }).pipe(Effect.provide(Path.layer)),
+  );
+const others = ["/a b/x", "/100%/x", "/a?b#c", "/a\\\\b", "/tmp/a|b"];
+console.log(
+  JSON.stringify({
+    path: readBack("/c|/x"),
+    keepsOthers: others.every((file) => readBack(file) === file),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let path = "";
+let keepsOthers = true;
+
+export const readBack = () => {
+  tested = true;
+  path = outputs.path;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsPath = () => !tested || (path === "/c|/x" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Path.ts b/packages/effect/src/Path.ts
+index ebb0749a6..ae26e3cb0 100644
+--- a/packages/effect/src/Path.ts
++++ b/packages/effect/src/Path.ts
+@@ -518,6 +518,7 @@ const backslashRegExp = /\\\\/g
+ const newlineRegExp = /\\n/g
+ const carriageReturnRegExp = /\\r/g
+ const tabRegExp = /\\t/g
++const pipeRegExp = /\\|/g
+ 
+ function encodePathChars(filepath: string) {
+   if (filepath.includes("%")) {
+@@ -535,6 +536,10 @@ function encodePathChars(filepath: string) {
+   if (filepath.includes("\\t")) {
+     filepath = filepath.replace(tabRegExp, "%09")
+   }
++  // A URL parser reads "/c|/" as the drive "/c:/"
++  if (filepath.includes("|")) {
++    filepath = filepath.replace(pipeRegExp, "%7C")
++  }
+   return filepath
+ }
+ 
+`,
+  },
+  {
     name: "vite-plus",
     version: "1.12.0",
     slug: "vite-plus-vpx-at-sign-path",
@@ -334029,7 +334567,7 @@ rmSync(base, { recursive: true, force: true })
     example:
       "A project keeps an executable at `./@acme/deploy.sh`. `vpx ./@acme/deploy.sh prod` passes the path to the package manager, which looks for a package there. On Windows with npm, the same command on a `.cmd` file exits with `ENOENT` for `deploy.cmd\\package.json`. The same file under `./tools` runs.",
     cause:
-      "`packageInvocation` calls `hasVersionSpec` before it checks for an explicit path, and `hasVersionSpec` accepts any `@` in the text. The [design document](https://github.com/voidzero-dev/vite-plus/blob/c3de17cd01ba4b3762c2ac46b1a6e259007c5793/rfcs/vpx-script-execution.md) says that an explicit path to an existing executable file runs directly.\n\nThe patch returns early for explicit paths in `hasVersionSpec` and `commandName`. It makes the same change to the global CLI, which is written in Rust and which this report doesn't check. A tarball such as `./@acme/pkg-1.0.0.tgz` reached `vp dlx` only through this bug. With the patch, `vpx` treats it like a tarball in any other directory and doesn't run it as a package. The patch is also [open upstream](https://github.com/voidzero-dev/vite-plus/pull/4154).",
+      "`packageInvocation` calls `hasVersionSpec` before it checks for an explicit path, and `hasVersionSpec` accepts any `@` in the text. The [design document](https://github.com/voidzero-dev/vite-plus/blob/c3de17cd01ba4b3762c2ac46b1a6e259007c5793/rfcs/vpx-script-execution.md) says that an explicit path to an existing executable file runs directly.\n\nThe patch returns early for explicit paths in `hasVersionSpec` and `commandName`. It makes the same change to the global CLI, which is written in Rust and which this report doesn't check. The global CLI also looked up explicit paths in `node_modules/.bin` first, and the patch stops that. A tarball such as `./@acme/pkg-1.0.0.tgz` reached `vp dlx` only through this bug. With the patch, `vpx` treats it like a tarball in any other directory and doesn't run it as a package. The fix is [merged upstream](https://github.com/voidzero-dev/vite-plus/pull/4154).",
     action: 'runFile("./@acme/deploy.sh")',
     observation: "command",
     actual: "dlx",
@@ -334107,10 +334645,70 @@ console.log(JSON.stringify(outputs));
 rmSync(cwd, { recursive: true, force: true });
 `,
     patch: `diff --git a/crates/vp_global_cli/src/commands/vpx.rs b/crates/vp_global_cli/src/commands/vpx.rs
-index ae31aac..ff0e466 100644
+index ae31aac..afa5ce5 100644
 --- a/crates/vp_global_cli/src/commands/vpx.rs
 +++ b/crates/vp_global_cli/src/commands/vpx.rs
-@@ -403,8 +403,12 @@ pub fn find_local_binary(cwd: &AbsolutePath, cmd: &str) -> Option<AbsolutePathBu
+@@ -7,6 +7,9 @@
+ //! 3. System PATH (excluding vite-plus bin directory)
+ //! 4. Remote download via \`vp dlx\`
+ //!
++//! An explicit path (\`vpx ./tools/deploy.sh\`) names its own program, so it skips the
++//! lookups by name: a file runs, and a package directory goes to \`vp dlx\`.
++//!
+ //! A script file (\`vpx ./seed.ts\`) or leading Node.js options run Node.js with
+ //! the script loader instead; see [\`super::vpx_script\`].
+ 
+@@ -150,8 +153,12 @@ pub async fn execute_vpx(args: &[String], cwd: &AbsolutePath) -> i32 {
+             return 1;
+         }
+ 
++        // A path joined to \`node_modules/.bin\` can reach another program, so steps 1 and
++        // 2 are only for names.
++        let is_path = vpx_script::is_explicit_path(cmd_spec);
++
+         // 1. Try local node_modules/.bin
+-        if let Some(local_bin) = find_local_binary(cwd, &cmd_name) {
++        if !is_path && let Some(local_bin) = find_local_binary(cwd, &cmd_name) {
+             tracing::debug!("vpx: found local binary at {}", local_bin.as_path().display());
+             let child_env = match tool_env(cwd) {
+                 Ok(env) => env,
+@@ -165,7 +172,7 @@ pub async fn execute_vpx(args: &[String], cwd: &AbsolutePath) -> i32 {
+         }
+ 
+         // 2. Try global vp packages
+-        if let Some(global_bin) = find_global_binary(&cmd_name).await {
++        if !is_path && let Some(global_bin) = find_global_binary(&cmd_name).await {
+             tracing::debug!("vpx: found global binary at {}", global_bin.path.as_path().display());
+             return execute_global_binary(global_bin, &positional[1..], cwd).await;
+         }
+@@ -181,6 +188,7 @@ pub async fn execute_vpx(args: &[String], cwd: &AbsolutePath) -> i32 {
+                 output::error(&format!("vpx: {e}"));
+                 return 1;
+             }
++            None if is_path => find_explicit_program(cmd_spec, cwd),
+             None => find_on_path(&cmd_name),
+         };
+         if let Some(path_bin) = &path_bin
+@@ -296,6 +304,18 @@ async fn execute_global_binary(bin: GlobalBinary, args: &[String], cwd: &Absolut
+     }
+ }
+ 
++/// Find the program that an explicit path names, relative to \`cwd\`.
++///
++/// A package directory names no program: \`vp dlx\` runs it. It is checked first because
++/// on Windows the \`PATHEXT\` lookup, which finds \`tool.cmd\` for \`./tool\`, would also find
++/// a \`tool.cmd\` next to a \`tool\` directory.
++fn find_explicit_program(path: &str, cwd: &AbsolutePath) -> Option<AbsolutePathBuf> {
++    if cwd.join(path).as_path().is_dir() {
++        return None;
++    }
++    vp_command::resolve_bin(path, None, cwd).ok()
++}
++
+ /// Find a command on system PATH, excluding the vite-plus bin directory.
+ ///
+ /// This prevents vpx from finding itself (or other vite-plus shims) on PATH.
+@@ -403,8 +423,12 @@ pub fn find_local_binary(cwd: &AbsolutePath, cmd: &str) -> Option<AbsolutePathBu
  /// Check if a package spec includes a version (e.g., \`eslint@9\`).
  ///
  /// Scoped packages like \`@vue/cli\` are not version specs, but
@@ -334124,7 +334722,7 @@ index ae31aac..ff0e466 100644
      if spec.starts_with('@') {
          // Scoped package: @scope/pkg@version
          if let Some(slash_pos) = spec.find('/') {
-@@ -423,7 +427,11 @@ pub fn has_version_spec(spec: &str) -> bool {
+@@ -423,7 +447,11 @@ pub fn has_version_spec(spec: &str) -> bool {
  /// - \`eslint@9\` → \`eslint\`
  /// - \`@vue/cli\` → \`cli\`
  /// - \`@vue/cli@5.0.0\` → \`cli\`
@@ -334136,6 +334734,64 @@ index ae31aac..ff0e466 100644
      if spec.starts_with('@') {
          // Scoped package: @scope/pkg or @scope/pkg@version
          if let Some(slash_pos) = spec.find('/') {
+@@ -845,6 +873,57 @@ mod tests {
+         assert!(result.is_none());
+     }
+ 
++    // =========================================================================
++    // find_explicit_program tests
++    // =========================================================================
++
++    /// Write a program at \`path\`; on Windows, the \`.cmd\` that \`PATHEXT\` finds for it.
++    fn write_program(path: &AbsolutePath) -> AbsolutePathBuf {
++        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
++        #[cfg(windows)]
++        let path = AbsolutePathBuf::new(path.as_path().with_extension("cmd")).unwrap();
++        std::fs::write(path.as_path(), "#!/bin/sh\\n").unwrap();
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            std::fs::set_permissions(path.as_path(), std::fs::Permissions::from_mode(0o755))
++                .unwrap();
++        }
++        path.to_absolute_path_buf()
++    }
++
++    #[test]
++    fn test_find_explicit_program_runs_the_named_version() {
++        let temp_dir = tempfile::tempdir().unwrap();
++        let root = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
++        let app = root.join("apps").join("web");
++        let root_tool = write_program(&root.join("node_modules/@acme/tool/bin/tool"));
++        let app_tool = write_program(&app.join("node_modules/@acme/tool/bin/tool"));
++
++        let find = |path: &str| {
++            let found = find_explicit_program(path, &app).unwrap();
++            std::fs::canonicalize(found.as_path()).unwrap()
++        };
++        let canonical = |path: &AbsolutePath| std::fs::canonicalize(path.as_path()).unwrap();
++        assert_eq!(find("../../node_modules/@acme/tool/bin/tool"), canonical(&root_tool));
++        assert_eq!(find("./node_modules/@acme/tool/bin/tool"), canonical(&app_tool));
++    }
++
++    #[test]
++    fn test_find_explicit_program_ignores_package_directory() {
++        let temp_dir = tempfile::tempdir().unwrap();
++        let root = AbsolutePathBuf::new(temp_dir.path().to_path_buf()).unwrap();
++        let package_dir = root.join("tool");
++        std::fs::create_dir_all(&package_dir).unwrap();
++        std::fs::write(package_dir.join("package.json"), "{}").unwrap();
++        // The sibling that the \`PATHEXT\` lookup finds for \`./tool\`.
++        #[cfg(windows)]
++        write_program(&package_dir);
++
++        assert!(find_explicit_program("./tool", &root).is_none());
++        assert!(find_explicit_program(package_dir.as_path().to_str().unwrap(), &root).is_none());
++    }
++
+     // =========================================================================
+     // find_global_binary tests
+     // =========================================================================
 diff --git a/crates/vp_global_cli/src/commands/vpx_script.rs b/crates/vp_global_cli/src/commands/vpx_script.rs
 index 81bb822..5a7fe89 100644
 --- a/crates/vp_global_cli/src/commands/vpx_script.rs

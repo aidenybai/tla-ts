@@ -29,6 +29,7 @@ import { createPermutationSet } from "./permutation-set";
 import { prettyPrint } from "./pretty-print";
 import {
   applyFunction,
+  applyFunctionWith,
   compareValues,
   createEnumeratedSet,
   createNormalizedSet,
@@ -49,6 +50,8 @@ import {
   isTlcEnumerable,
   MAXIMUM_ARRAY_LENGTH,
   rankString,
+  forEachChargedElement,
+  shareSubsetBase,
   someStreamedElement,
   toFunctionRecord,
   toSetEnumLikeTlc,
@@ -176,24 +179,32 @@ const foldOnSet = (
   coverage: Coverage | undefined,
 ) => {
   let result = base;
+  const visit = (element: Value) => {
+    result = operator.call([getOperand(element), result]);
+    return false;
+  };
   if (coverage === undefined) {
-    someStreamedElement(set, (element) => {
-      result = operator.call([getOperand(element), result]);
-      return false;
-    });
+    someStreamedElement(set, visit);
     return result;
   }
-  const elements = getChargedElements(coverage, set, () => getStreamedElements(set));
-  const draws = createChargedEnumerator(coverage, set, elements, false);
+  if (forEachChargedElement(coverage, set, visit)) return result;
+  const drawn = shareSubsetBase(set, coverage);
+  const elements = getChargedElements(coverage, drawn, () => getStreamedElements(drawn));
+  const draws = createChargedEnumerator(coverage, drawn, elements, false);
   for (const element of elements) {
     draws.next();
-    result = operator.call([getOperand(element), result]);
+    visit(element);
   }
   draws.next();
   return result;
 };
 
-const foldFunction = (args: Value[], name: string) => {
+const applyIndex = (value: Value, index: Value, coverage: Coverage | undefined) =>
+  coverage
+    ? applyFunctionWith(value, index, undefined, coverage.isMember, undefined)
+    : applyFunction(value, index);
+
+const foldFunction = (args: Value[], name: string, coverage: Coverage | undefined) => {
   const value = getValue(args, 2, name);
   if (!isFunctionValue(value)) {
     throw createModuleArgumentError("third", "FoldFunction", "function", value);
@@ -202,8 +213,8 @@ const foldFunction = (args: Value[], name: string) => {
     getOperator(args, 0, name),
     getValue(args, 1, name),
     getDomainLikeTlc(value),
-    (index) => applyFunction(value, index),
-    undefined,
+    (index) => applyIndex(value, index, coverage),
+    coverage,
   );
 };
 
@@ -217,7 +228,9 @@ export const FUNCTIONS_OPERATORS: Builtin[] = [
     getSignature("Functions.antiFunction", [VALUE]),
   ),
   overrideWithJava(
-    defineHigherOrderOperator("FoldFunction", 3, (args) => foldFunction(args, "FoldFunction")),
+    defineHigherOrderOperator("FoldFunction", 3, (args, context) =>
+      foldFunction(args, "FoldFunction", context?.environment.coverage),
+    ),
     getSignature("Functions.foldFunction", [OPERATOR, VALUE, VALUE]),
   ),
   overrideWithJava(
@@ -230,12 +243,13 @@ export const FUNCTIONS_OPERATORS: Builtin[] = [
       if (!isTlcEnumerable(indices)) {
         throw createModuleArgumentError("fourth", "FoldFunctionOnSet", "set", indices);
       }
+      const coverage = context?.environment.coverage;
       return foldOnSet(
         getOperator(args, 0, "FoldFunctionOnSet"),
         getValue(args, 1, "FoldFunctionOnSet"),
         indices,
-        (index) => applyFunction(value, index),
-        context?.environment.coverage,
+        (index) => applyIndex(value, index, coverage),
+        coverage,
       );
     }),
     getSignature("Functions.foldFunctionOnSet", [OPERATOR, VALUE, VALUE, VALUE]),
@@ -492,7 +506,9 @@ export const createSequencesOperators = (evaluateReplaced: EvaluateReplaced): Bu
     getSignature("SequencesExt.longestCommonPrefix", [VALUE]),
   ),
   overrideWithJava(
-    defineHigherOrderOperator("FoldSeq", 3, (args) => foldFunction(args, "FoldSeq")),
+    defineHigherOrderOperator("FoldSeq", 3, (args, context) =>
+      foldFunction(args, "FoldSeq", context?.environment.coverage),
+    ),
     getSignature("SequencesExt.foldSeq", [OPERATOR, VALUE, VALUE]),
   ),
   overrideWithJava(

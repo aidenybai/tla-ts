@@ -80,6 +80,21 @@ export const isProgramReplaced = (
   return lines.size !== generatedLines.size || [...lines].some((line) => !generatedLines.has(line));
 };
 
+export const carryConfigEdits = <Config extends ModelConfig>(
+  edited: Config,
+  generated: Config,
+  recompiled: Config,
+): Config | undefined => {
+  const carried = { ...recompiled };
+  for (const field in generated) {
+    const generatedText = JSON.stringify(generated[field]);
+    if (JSON.stringify(edited[field]) === generatedText) continue;
+    if (JSON.stringify(recompiled[field]) !== generatedText) return undefined;
+    carried[field] = edited[field];
+  }
+  return carried;
+};
+
 let jsTlaRuntime: JsTlaRuntime | undefined;
 
 export const getJsTlaRuntime = async () => {
@@ -89,19 +104,16 @@ export const getJsTlaRuntime = async () => {
     throw new TlaTypeScriptError("tla-ts can't compile TypeScript outside Node yet");
   }
   const directory = path.join(import.meta.dirname, "../ecmascript");
-  if (globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined) {
-    const fast = await import("./typescript/spec/prepare-fast");
-    const prepared = fast.tryPrepareFastRuntime(directory);
-    if (prepared !== undefined) {
-      jsTlaRuntime = prepared;
-      return jsTlaRuntime;
-    }
+  if (globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL !== undefined) {
+    const prepare = await import("./typescript/spec/prepare");
+    jsTlaRuntime = prepare.prepareDifferentialRuntime(directory);
+    return jsTlaRuntime;
   }
-  const prepare = await import("./typescript/spec/prepare");
-  jsTlaRuntime =
-    globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined
-      ? prepare.prepareRuntime(directory)
-      : prepare.prepareDifferentialRuntime(directory);
+  const fast = await import("./typescript/spec/prepare-fast");
+  const built = fast.readBuiltRuntime(directory);
+  jsTlaRuntime = built?.isRealmRecorded
+    ? fast.createJsTlaRuntime(built.parts, built.realm)
+    : (await import("./typescript/spec/prepare")).prepareRuntime(directory, built);
   return jsTlaRuntime;
 };
 

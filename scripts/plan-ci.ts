@@ -54,6 +54,9 @@ const NPM_STUDY_PATHS = new Set([
   "packages/conformance/npm-extra-repositories.json",
 ]);
 const WEBSITE_TEST = "tests/unit/website-properties.test.ts";
+const RECORDED_RUNS_TEST = "tests/unit/website-recorded-runs.test.ts";
+const RECORDED_RUNS_INPUT =
+  /^packages\/website\/(package\.json|scripts\/(programs|record-run)\.ts|src\/(lib|examples)\/[^/]+\.tsx?)$/;
 const STUDY_TESTS = [WEBSITE_TEST, "tests/unit/npm-measurements.test.ts"];
 const NPM_CONFORMANCE_TEST = "tests/unit/npm-conformance.test.ts";
 const CONFORMANCE_TEST_COMMAND = "pnpm --filter @tla-ts/conformance test";
@@ -70,7 +73,7 @@ const CORPUS_GROUPS = [
   [CORPUS, "tests/unit/js-tla-native-bindings.test.ts", "tests/unit/js-tla-native-errors.test.ts"],
 ];
 const CORPUS_TESTS = [...new Set(CORPUS_GROUPS.flat())];
-const SOURCE_ONLY_TESTS = [...STUDY_TESTS, ...CORPUS_TESTS];
+const SOURCE_ONLY_TESTS = [...STUDY_TESTS, RECORDED_RUNS_TEST, ...CORPUS_TESTS];
 const TEST_GROUPS: TestGroup[] = [
   {
     task: "test cli 1/2",
@@ -179,7 +182,10 @@ const isStudyInput = (path: string) =>
 const getStudyTests = (path: string) => {
   if (path === CHECK_MEASUREMENTS) return [...STUDY_TESTS, NPM_CONFORMANCE_TEST];
   if (isNpmTool(path)) return [WEBSITE_TEST, NPM_CONFORMANCE_TEST];
+  if (path === "packages/conformance/measurements/model.ts")
+    return [...STUDY_TESTS, "tests/unit/npm-measurements-slow-z3.test.ts"];
   if (path.startsWith("packages/conformance/measurements/")) return STUDY_TESTS;
+  if (RECORDED_RUNS_INPUT.test(path)) return [RECORDED_RUNS_TEST];
   return NPM_STUDY_PATHS.has(path) ? [WEBSITE_TEST] : undefined;
 };
 
@@ -188,7 +194,7 @@ const getEffects = (path: string): Effects => {
     path.startsWith(SUITE_DIRECTORY) ||
     path.endsWith(".md") ||
     IGNORED_PATHS.has(path) ||
-    IGNORED_PREFIXES.some((prefix) => path.startsWith(prefix))
+    (IGNORED_PREFIXES.some((prefix) => path.startsWith(prefix)) && !RECORDED_RUNS_INPUT.test(path))
   )
     return { isTesting: false, isConforming: false, isRecording: false };
   if (path === ".github/workflows/conformance-oracles.yml")

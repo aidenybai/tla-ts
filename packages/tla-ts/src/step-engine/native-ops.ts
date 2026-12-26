@@ -18,9 +18,11 @@ import {
   createRecord,
   createSet,
   createSortedFunction,
+  createSortedRecord,
   createTuple,
   EMPTY_SET,
   getPageRecord,
+  getRecordShape,
   getStringOrderEpoch,
   isCanonicalPage,
   isFunctionValue,
@@ -39,6 +41,7 @@ import {
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
 import { joinLimbs, splitLimbs } from "./limbs";
+import { createSuspendingCode, isSuspended, passFrame, suspend } from "./suspending-code";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
   createField,
@@ -79,6 +82,7 @@ import {
   runFragment,
   toNative,
   toResult,
+  toValue,
   runInstantiate,
   runLoop,
   setCrossingKeyObserver,
@@ -133,7 +137,7 @@ import {
   type NativeValue,
   type NKey,
 } from "./native-values";
-import { createTypedArrays } from "./typed-arrays";
+import { createTypedArrays, NBuffer } from "./typed-arrays";
 
 type Result = NativeValue | typeof ABRUPT;
 
@@ -380,7 +384,7 @@ const concatRandomString = (left: string | Value, right: string | Value): Value 
     ["parts", createTuple(joined)],
   ]);
 };
-const REGEXP_REPLACE = createTuple(["RegExp", "replace"]);
+const REGEXP_SPECIES = createTuple(["RegExp", "species"]);
 const REGEXP_FLAGS = createTuple(["RegExp", "flags"]);
 const REGEXP_FLAG_GETTERS = [
   "hasIndices",
@@ -395,6 +399,7 @@ const REGEXP_FLAG_GETTERS = [
 const FUNCTION_HAS_INSTANCE = createTuple(["Function", "hasInstance"]);
 const MODULE_REQUIRE_ID = createTuple(["Module", "require"]);
 const MODULE_HOST_STOP_ID = createTuple(["Module", "hostStop"]);
+const FIELD_MATCHER = createField("matcher");
 const FIELD_TARGETS = createField("targets");
 const FIELD_FILENAME = createField("filename");
 const FIELD_DIRNAME = createField("dirname");
@@ -429,7 +434,13 @@ const TEXT_ENCODER_GET = createTuple(["Module", "textEncoderGet"]);
 const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder")]]);
 const UTF8_ENCODER = new TextEncoder();
 const MAX_DATA_BLOCK_BYTES = 67_108_864;
+const MOST_ZEROED_BYTES = 65_536;
+const MOST_NATIVE_LIMBS = 71_000_000;
+const MOST_NATIVE_FACTOR_BITS = 2 ** 29 - 64;
+const MOST_NATIVE_POWER_BITS = 15 * MOST_NATIVE_LIMBS;
+const MOST_NATIVE_SHIFT = 1_000_000n;
 const DATA_BLOCK_PAGE_SIZE = 256;
+const MOST_POOL_BYTES = 2_147_483_647;
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
   ["iteratorKind", "sync"],
@@ -443,7 +454,11 @@ const isBigInt = (value: NativeValue): value is Value =>
   getField(value, FIELDS.type) === "bigint";
 
 const rawBigIntFromTla = (bigint: Value): bigint => {
-  const magnitude = joinLimbs(getList(getFieldOf(bigint, FIELDS.mag)));
+  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
+  if (limbs.length > MOST_NATIVE_LIMBS) {
+    throw new TlaStepEngineFallback("a BigInt close to V8's size limit");
+  }
+  const magnitude = joinLimbs(limbs);
   return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
 };
 
@@ -482,6 +497,11 @@ const isBigIntLess = (left: Value, right: Value) => {
 const bigIntToTla = (value: bigint) =>
   registers.constants.makeTyped(["bigint", rawBigIntToTla(value)]);
 
+const isLargeFactor = (value: bigint) => BigInt.asIntN(MOST_NATIVE_FACTOR_BITS, value) !== value;
+
+const isNativeShift = (amount: bigint) =>
+  amount >= -MOST_NATIVE_SHIFT && amount <= MOST_NATIVE_SHIFT;
+
 const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
   switch (operator) {
     case "+":
@@ -489,11 +509,27 @@ const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | type
     case "-":
       return bigIntToTla(left - right);
     case "*":
-      return bigIntToTla(left * right);
+      return isLargeFactor(left) || isLargeFactor(right) ? NONE : bigIntToTla(left * right);
     case "/":
       return right === 0n ? NONE : bigIntToTla(left / right);
     case "%":
       return right === 0n ? NONE : bigIntToTla(left % right);
+    case "**":
+      return right < 0n ||
+        BigInt.asIntN(Math.floor(MOST_NATIVE_POWER_BITS / Math.max(Number(right), 1)), left) !==
+          left
+        ? NONE
+        : bigIntToTla(left ** right);
+    case "<<":
+      return isNativeShift(right) ? bigIntToTla(left << right) : NONE;
+    case ">>":
+      return isNativeShift(right) ? bigIntToTla(left >> right) : NONE;
+    case "&":
+      return bigIntToTla(left & right);
+    case "|":
+      return bigIntToTla(left | right);
+    case "^":
+      return bigIntToTla(left ^ right);
     default:
       return NONE;
   }
@@ -515,6 +551,12 @@ const isHostValue = (value: NativeValue) =>
   value !== null &&
   "kind" in value &&
   getField(value, FIELDS.host) !== undefined;
+
+const isCount = (value: NativeValue): value is FunctionValue =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  getField(value, FIELDS.host) === "count";
 
 const checkFetched = (value: Result): Result => {
   if (
@@ -560,6 +602,7 @@ const FIELD_INFERRED = createField("inferred");
 const FIELD_NAME_LOOKUP = createField("nameLookup");
 const FIELD_MADE_BY = createField("madeBy");
 const FIELD_DETACHED = createField("detached");
+const FIELD_BYTE_LENGTH = createField("byteLength");
 const FIELD_MAX = createField("max");
 const STACK_NATIVE_ERRORS = new Set([
   "TypeError",
@@ -659,6 +702,8 @@ const isAsciiIdentifier = (text: string): boolean | typeof NONE => {
 };
 const ASYNC_RESOURCE_SLOTS = createRecord([["asyncResource", true]]);
 const ZERO_BLOCK_PAGE_256 = createTuple(Array.from({ length: 256 }, () => 0));
+const UNWRITTEN_BYTES = [...new Int32Array(DATA_BLOCK_PAGE_SIZE).fill(-1)];
+const UNWRITTEN_PAGE = createTuple(UNWRITTEN_BYTES.slice());
 const ZERO_BLOCK_CACHE_BY_CONSTANTS = new WeakMap<object, Map<number, FunctionValue>>();
 const getZeroBlock = (byteLen: number): FunctionValue => {
   const constants = registers.constants;
@@ -1699,6 +1744,30 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const mayPassElementsLimit = (id: number, added: number) =>
     100 * heap().getMostBuckets(id) + added > SPARSE_ELEMENTS_MOST;
+  const canAppendDirectly = (id: number, length: number, added: number) => {
+    const nativeHeap = heap();
+    const total = length + added;
+    if (nativeHeap.isRandomKeyed[id] || !nativeHeap.isExtensible(id) || total > 0xfffffffe)
+      return false;
+    if (total > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(id, added)) return false;
+    const arrayPrototypeId = nativeHeap.getArrayPrototypeId();
+    const objectPrototypeId = nativeHeap.getObjectPrototypeId();
+    if (arrayPrototypeId < 0 || objectPrototypeId < 0) return false;
+    const proto = nativeHeap.getProto(id);
+    if (!(proto instanceof NObj) || proto.id !== arrayPrototypeId) return false;
+    const parent = nativeHeap.getProto(arrayPrototypeId);
+    if (!(parent instanceof NObj) || parent.id !== objectPrototypeId) return false;
+    for (let index = length; index < total; index++) {
+      const key = String(index);
+      if (
+        nativeHeap.getOwn(arrayPrototypeId, key) !== undefined ||
+        nativeHeap.getOwn(objectPrototypeId, key) !== undefined
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
   const defineIndex = (id: number, key: string, descriptor: NDesc): Result | undefined => {
     const length = heap().getOwn(id, "length");
     if (length === undefined || typeof length.value !== "number") return undefined;
@@ -1990,7 +2059,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isSameNative = (left: NativeValue, right: NativeValue) =>
     isPlain(left) && isPlain(right)
       ? Object.is(left, right)
-      : valuesEqual(toTla(left), toTla(right));
+      : pure("SameValue", [left, right]) === true;
   const hasOrdinaryProperty = (start: NObj, key: NKey): boolean | undefined => {
     const h = heap();
     if (h.findOrdinaryProperty(start, key) !== undefined) return true;
@@ -2976,15 +3045,18 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const value = getValue(reference);
       if (value === ABRUPT) return ABRUPT;
+      const delta = isIncrement === true ? 1 : -1;
+      const isCounted = isCount(value);
       const old =
-        typeof value === "number" || isBigInt(value)
+        typeof value === "number" || isBigInt(value) || isCounted
           ? value
           : crossing("ToNumeric", ["state", "n"], [STATE, value]);
       if (old === ABRUPT) return ABRUPT;
-      const delta = isIncrement === true ? 1 : -1;
-      const updated = isBigInt(old)
-        ? bigIntToTla(getBigInt(old) + BigInt(delta))
-        : getNumber(old) + delta;
+      const updated = isCounted
+        ? updateFunction(value, ["by"], 0, (offset) => getNumber(offset) + delta)
+        : isBigInt(old)
+          ? bigIntToTla(getBigInt(old) + BigInt(delta))
+          : getNumber(old) + delta;
       if (putValue(reference, updated) === ABRUPT) return ABRUPT;
       return isPostfix === true ? old : updated;
     },
@@ -3892,7 +3964,15 @@ export const createNativePorts = (program: Program): NativePorts => {
   const iteratorSymbol = getSymbol("SymIterator@ESRuntime");
   const speciesSymbol = getSymbol("SymSpecies@ESRuntime");
   const hasInstanceSymbol = getSymbol("SymHasInstance@ESRuntime");
-  const replaceSymbol = getSymbol("SymReplace@ESRuntime");
+  const matchSymbol = getSymbol("SymMatch@ESRuntime");
+  const regExpMethods = new Map([
+    ["match", { symbol: matchSymbol, id: createTuple(["RegExp", "match"]) }],
+    [
+      "replace",
+      { symbol: getSymbol("SymReplace@ESRuntime"), id: createTuple(["RegExp", "replace"]) },
+    ],
+    ["split", { symbol: getSymbol("SymSplit@ESRuntime"), id: createTuple(["RegExp", "split"]) }],
+  ]);
   const isConcatSpreadableSymbol = getSymbol("SymIsConcatSpreadable@ESRuntime");
   const toStringTagSymbol = getSymbol("SymToStringTag@ESRuntime");
 
@@ -4478,68 +4558,24 @@ export const createNativePorts = (program: Program): NativePorts => {
                     }
                   } else {
                     const itemCount = hasSinglePushItem ? 1 : argList!.length;
-                    const newLength = len + itemCount;
-                    if (h.isExtensible(targetId) && newLength <= 0xfffffffe) {
-                      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
-                      const arrProtoId = h.getArrayPrototypeId();
-                      const targetProto = h.getProto(targetId);
-                      if (
-                        arrProtoId >= 0 &&
-                        targetProto instanceof NObj &&
-                        targetProto.id === arrProtoId
-                      ) {
-                        const objProtoId = h.getObjectPrototypeId();
-                        const arrProtoProto = h.getProto(arrProtoId);
-                        if (
-                          objProtoId >= 0 &&
-                          arrProtoProto instanceof NObj &&
-                          arrProtoProto.id === objProtoId &&
-                          h.getProto(objProtoId) === null &&
-                          h.getClass(arrProtoId) === "array" &&
-                          h.getClass(objProtoId) === "ordinary"
-                        ) {
-                          if (itemCount === 1) {
-                            const k = String(len);
-                            if (
-                              h.getOwn(arrProtoId, k) === undefined &&
-                              h.getOwn(objProtoId, k) === undefined
-                            ) {
-                              const pushVal = hasSinglePushItem ? singlePushItem : argList![0];
-                              h.putOwn(targetId, k, dataDesc(pushVal, true, true, true));
-                              h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
-                              if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-                              return newLength;
-                            }
-                          } else {
-                            const list = argList!;
-                            let canDirect = true;
-                            for (let i = 0; i < itemCount; i++) {
-                              const k = String(len + i);
-                              if (
-                                h.getOwn(arrProtoId, k) !== undefined ||
-                                h.getOwn(objProtoId, k) !== undefined
-                              ) {
-                                canDirect = false;
-                                break;
-                              }
-                            }
-                            if (canDirect) {
-                              for (let i = 0; i < itemCount; i++) {
-                                h.putOwn(
-                                  targetId,
-                                  String(len + i),
-                                  dataDesc(list[i], true, true, true),
-                                );
-                              }
-                              h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
-                              if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-                              return newLength;
-                            }
-                          }
+                    if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+                    const isDirect = canAppendDirectly(targetId, len, itemCount);
+                    if (isDirect) {
+                      if (hasSinglePushItem) {
+                        h.putOwn(targetId, String(len), dataDesc(singlePushItem, true, true, true));
+                      } else if (argList !== undefined) {
+                        for (let index = 0; index < itemCount; index++) {
+                          h.putOwn(
+                            targetId,
+                            String(len + index),
+                            dataDesc(argList[index], true, true, true),
+                          );
                         }
                       }
-                      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                      h.putOwn(targetId, "length", dataDesc(len + itemCount, true, false, false));
                     }
+                    if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                    if (isDirect) return len + itemCount;
                   }
                 }
               }
@@ -4667,10 +4703,15 @@ export const createNativePorts = (program: Program): NativePorts => {
           }
           const trap = getChainData(handler, "apply");
           if (trap === undefined || trap === null) {
-            return callFunction(target, thisValue, callArgs);
+            return callObjectAt(target, thisValue, callArgs, site);
           }
-          if (trap !== NONE && isCallable(trap)) {
-            return callFunction(trap, handler, [target, thisValue, createArrayFromList(callArgs)]);
+          if (trap instanceof NObj && isCallable(trap)) {
+            return callObjectAt(
+              trap,
+              handler,
+              [target, thisValue, createArrayFromList(callArgs)],
+              site,
+            );
           }
         }
       }
@@ -6155,7 +6196,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       const byteLen =
         first === undefined
           ? 0
-          : typeof first === "number" && Number.isInteger(first) && first >= 0 && first <= 65536
+          : typeof first === "number" &&
+              Number.isInteger(first) &&
+              first >= 0 &&
+              first <= MOST_ZEROED_BYTES
             ? first + 0
             : -1;
       if (byteLen < 0) return NONE;
@@ -6493,50 +6537,12 @@ export const createNativePorts = (program: Program): NativePorts => {
     const itemCount = items.length;
     const newLength = len + itemCount;
     if (newLength > Number.MAX_SAFE_INTEGER) return NONE;
-    if (
-      !h.isRandomKeyed[id] &&
-      length.writable === true &&
-      h.isExtensible(id) &&
-      newLength <= 0xfffffffe
-    ) {
-      const arrProtoId = h.getArrayPrototypeId();
-      const objProtoId = h.getObjectPrototypeId();
-      const proto = h.getProto(id);
-      if (arrProtoId >= 0 && objProtoId >= 0 && proto instanceof NObj && proto.id === arrProtoId) {
-        const arrProtoProto = h.getProto(arrProtoId);
-        if (
-          arrProtoProto instanceof NObj &&
-          arrProtoProto.id === objProtoId &&
-          h.getProto(objProtoId) === null &&
-          h.getClass(arrProtoId) === "array" &&
-          h.getClass(objProtoId) === "ordinary"
-        ) {
-          if (itemCount === 1) {
-            const k = String(len);
-            if (h.getOwn(arrProtoId, k) === undefined && h.getOwn(objProtoId, k) === undefined) {
-              h.putOwn(id, k, dataDesc(items[0], true, true, true));
-              h.putOwn(id, "length", dataDesc(newLength, true, false, false));
-              return newLength;
-            }
-          } else {
-            let canDirect = true;
-            for (let index = 0; index < itemCount; index++) {
-              const k = String(len + index);
-              if (h.getOwn(arrProtoId, k) !== undefined || h.getOwn(objProtoId, k) !== undefined) {
-                canDirect = false;
-                break;
-              }
-            }
-            if (canDirect) {
-              for (let index = 0; index < itemCount; index++) {
-                h.putOwn(id, String(len + index), dataDesc(items[index], true, true, true));
-              }
-              h.putOwn(id, "length", dataDesc(newLength, true, false, false));
-              return newLength;
-            }
-          }
-        }
+    if (length.writable === true && canAppendDirectly(id, len, itemCount)) {
+      for (let index = 0; index < itemCount; index++) {
+        h.putOwn(id, String(len + index), dataDesc(items[index], true, true, true));
       }
+      h.putOwn(id, "length", dataDesc(newLength, true, false, false));
+      return newLength;
     }
     for (let index = 0; index < itemCount; index++) {
       if (setOrThrow(target, String(len + index), items[index]) === ABRUPT) return ABRUPT;
@@ -6889,6 +6895,123 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().putOwn(result, "done", dataDesc(isDone, true, true, true));
     return heap().getRef(result);
   };
+  const yieldThen = (result: Result): Result =>
+    result === ABRUPT ? ABRUPT : suspend("yield", result);
+  const yieldStarThen = (context: NativeValue, result: Result): Result => {
+    if (result === ABRUPT) return ABRUPT;
+    const iterator = getIterator(result, undefined);
+    return iterator === ABRUPT ? ABRUPT : yieldStarLoop(context, toTla(iterator), undefined);
+  };
+  const yieldStarLoop = (context: NativeValue, iterator: Value, received: NativeValue): Result =>
+    yieldStarInnerThen(
+      context,
+      iterator,
+      callFunction(
+        fromTla(getFieldOf(iterator, FIELDS.next)),
+        fromTla(getFieldOf(iterator, FIELDS.iterator)),
+        [received],
+      ),
+    );
+  const yieldStarInnerThen = (context: NativeValue, iterator: Value, inner: Result): Result => {
+    if (inner === ABRUPT) return ABRUPT;
+    if (!(inner instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
+    const done = get(inner, "done");
+    if (done === ABRUPT) return ABRUPT;
+    return toBoolean(done) ? get(inner, "value") : yieldStarYield(context, iterator, inner);
+  };
+  const yieldStarYield = (context: NativeValue, iterator: Value, inner: NObj): Result => {
+    suspend("yieldDelegate", inner);
+    return passFrame("YieldStarResumeThen", [toTla(context), "sync", iterator]);
+  };
+  const yieldStarResumeThen = (context: NativeValue, iterator: Value, received: Slot) =>
+    yieldStarLoop(context, iterator, toNative(received));
+  const suspendingCode = createSuspendingCode(
+    natives,
+    new Map<string, (...args: Slot[]) => Result>([
+      ["YieldThen", (_context, result) => yieldThen(toResult(result))],
+      ["YieldStarThen", (context, result) => yieldStarThen(toNative(context), toResult(result))],
+      [
+        "YieldStarResumeThen",
+        (context, _kind, iterator, received) =>
+          yieldStarResumeThen(toNative(context), toValue(iterator), received),
+      ],
+    ]),
+  );
+  const generatorStep = (generator: NObj, result: Result): Result => {
+    const completion = heap().completion;
+    const isStopped = result !== ABRUPT || !isSuspended();
+    const slots = updateFunction(heap().getSlots(generator.id), ["state"], 0, () =>
+      isStopped ? "completed" : "suspendedYield",
+    );
+    heap().setSlots(
+      generator.id,
+      updateFunction(slots, ["frames"], 0, () =>
+        createTuple(isStopped ? [] : heap().suspendedFrames),
+      ),
+    );
+    if (!isStopped) {
+      heap().envsHeld = heap().environmentSize;
+      return completion.target === "yieldDelegate"
+        ? completion.value
+        : createIterResult(completion.value, false);
+    }
+    if (result !== ABRUPT) return createIterResult(undefined, true);
+    return completion.type === "return"
+      ? createIterResult(completion.value, true)
+      : abrupt(completion);
+  };
+  const getGeneratorRun = (generator: NObj, slots: Value) => {
+    if (getFieldOf(slots, FIELDS.state) === "suspendedStart") {
+      const body = getFieldOf(slots, FIELDS.body);
+      const context = toCtx(fromTla(getFieldOf(slots, FIELDS.ctx)));
+      const fragment = suspendingCode.getBody(body);
+      if (fragment === null) return undefined;
+      return () =>
+        toResult(
+          fragment.run(
+            HELPERS,
+            fragment.refs,
+            STATE,
+            new NCtx(context.lex, context.var, context.priv, context.func, generator),
+            fromTla(body),
+          ),
+        );
+    }
+    const frames = getList(getFieldOf(slots, FIELDS.frames));
+    const steps = suspendingCode.getFrameSteps(frames);
+    return steps === undefined
+      ? undefined
+      : (value: NativeValue) => resumeFrames(frames, steps, value);
+  };
+  const resumeFrames = (
+    frames: Value[],
+    steps: ((result: Result) => Result)[],
+    value: NativeValue,
+  ) => {
+    let result: Result = value;
+    for (let index = 0; index < steps.length; index++) {
+      result = steps[index](result);
+      if (result === ABRUPT && isSuspended()) {
+        heap().suspendedFrames.push(...frames.slice(index + 1));
+        return ABRUPT;
+      }
+    }
+    return result;
+  };
+  const generatorResume = (generator: NativeValue, value: NativeValue): Result | typeof NONE => {
+    if (!(generator instanceof NObj) || heap().getClass(generator.id) !== "generator") return NONE;
+    const slots = heap().getSlots(generator.id);
+    const state = getFieldOf(slots, FIELDS.state);
+    if (state === "executing") return NONE;
+    if (state === "completed") return createIterResult(undefined, true);
+    const run = getGeneratorRun(generator, slots);
+    if (run === undefined) return NONE;
+    heap().setSlots(
+      generator.id,
+      updateFunction(slots, ["state"], 0, () => "executing"),
+    );
+    return generatorStep(generator, run(value));
+  };
   const forInIteratorNext = (target: NativeValue): Result | typeof NONE => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "forInIterator") return NONE;
     const slots = heap().getSlots(target.id);
@@ -6973,7 +7096,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     const ownLength = heap().getOwn(target.id, "length");
     if (ownLength !== undefined && !isData(ownLength)) return NONE;
     const rawName = getChainData(target, "name");
-    if (rawName === NONE) return NONE;
+    if (rawName === NONE || !isPlain(rawName)) return NONE;
+    if (ownLength !== undefined && !isPlain(ownLength.value)) return NONE;
     let boundLength = 0;
     if (ownLength !== undefined && typeof ownLength.value === "number") {
       const value = ownLength.value;
@@ -7065,7 +7189,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getFieldOf(slots, FIELDS.realm) === heap().realmId) {
       const wasWritten = heap().isWritten;
       const constructor = intrinsic("RegExp");
-      const constructorSlots = heap().getSlots(constructor.id);
+      const constructorSlots = getFunction(heap().getSlots(constructor.id));
       const isLegacy = getFieldOf(slots, FIELDS.legacy) === true;
       let nextData: Value = registers.constants.empty;
       if (isLegacy) {
@@ -7088,10 +7212,12 @@ export const createNativePorts = (program: Program): NativePorts => {
           createTuple(parens),
         ]);
       }
-      heap().setSlots(
-        constructor.id,
-        updateFunction(constructorSlots, ["data"], 0, () => nextData),
-      );
+      const shape = getRecordShape(constructorSlots.domain);
+      const range = constructorSlots.range.slice();
+      range[FIELDS.data.slots[shape]] = nextData;
+      const nextSlots = createSortedRecord(constructorSlots.domain, range, shape);
+      nextSlots.writtenKeys = constructorSlots.writtenKeys;
+      heap().setSlots(constructor.id, nextSlots);
       heap().isWritten = wasWritten;
     }
     const values: NativeValue[] = [];
@@ -7171,22 +7297,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return index + 1;
   };
-  const regExpReplace = (
-    target: NativeValue,
-    input: NativeValue,
-    replaceValue: NativeValue,
-  ): Result | typeof NONE => {
-    if (!(target instanceof NObj) || heap().getClass(target.id) !== "regexp") return NONE;
-    if (typeof input !== "string") return NONE;
-    const isFunctional = isCallable(replaceValue);
-    if (!isFunctional && typeof replaceValue !== "string") return NONE;
+  const isPlainRegExp = (target: NativeValue): target is NObj => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "regexp") return false;
     const regExpProto = intrinsic("RegExpPrototype");
-    if (heap().getProto(target.id) !== regExpProto) return NONE;
+    if (heap().getProto(target.id) !== regExpProto) return false;
     if (
       heap().getOwn(target.id, "exec") !== undefined ||
       heap().getOwn(target.id, "flags") !== undefined
     ) {
-      return NONE;
+      return false;
     }
     const execMethod = getChainData(target, "exec");
     if (
@@ -7194,16 +7313,16 @@ export const createNativePorts = (program: Program): NativePorts => {
       heap().getClass(execMethod.id) !== "builtin" ||
       !valuesEqual(getFieldOf(heap().getSlots(execMethod.id), FIELDS.id), REGEXP_EXEC)
     ) {
-      return NONE;
+      return false;
     }
-    if (!isBuiltinGetter(heap().getOwn(regExpProto.id, "flags"), REGEXP_FLAGS)) return NONE;
+    if (!isBuiltinGetter(heap().getOwn(regExpProto.id, "flags"), REGEXP_FLAGS)) return false;
     for (let index = 0; index < REGEXP_FLAG_GETTERS.length; index++) {
       const getter = REGEXP_FLAG_GETTERS[index];
       if (
         heap().getOwn(target.id, getter.flagName) !== undefined ||
         !isBuiltinGetter(heap().getOwn(regExpProto.id, getter.flagName), getter.id)
       ) {
-        return NONE;
+        return false;
       }
     }
     const ownLastIndex = heap().getOwn(target.id, "lastIndex");
@@ -7212,7 +7331,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       !isData(ownLastIndex) ||
       typeof ownLastIndex.value !== "number"
     ) {
-      return NONE;
+      return false;
     }
     const slots = heap().getSlots(target.id);
     const foldedSingles = getFieldOf(slots, FIELDS.foldedSingles);
@@ -7221,14 +7340,21 @@ export const createNativePorts = (program: Program): NativePorts => {
       foldedSingles.kind !== "Set" ||
       foldedSingles.elements.length > 0
     ) {
-      return NONE;
+      return false;
     }
     const flags = unitsToString(getFieldOf(slots, FIELDS.flags));
-    if (flags.includes("d") || flags.includes("v")) return NONE;
+    if (flags.includes("d") || flags.includes("v")) return false;
     const groups = getList(getFieldOf(slots, FIELDS.groups));
     for (let index = 0; index < groups.length; index++) {
-      if (!isModelValue(getFieldOf(groups[index], FIELDS.name))) return NONE;
+      if (!isModelValue(getFieldOf(groups[index], FIELDS.name))) return false;
     }
+    return true;
+  };
+  const execRegExpRepeatedly = (
+    target: NObj,
+    input: string,
+  ): NObj[] | typeof NONE | typeof ABRUPT => {
+    const flags = unitsToString(getFieldOf(heap().getSlots(target.id), FIELDS.flags));
     const isGlobal = flags.includes("g");
     const isFullUnicode = flags.includes("u");
     if (isGlobal && setOrThrow(target, "lastIndex", 0) === ABRUPT) return ABRUPT;
@@ -7249,6 +7375,19 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (setOrThrow(target, "lastIndex", nextIdx) === ABRUPT) return ABRUPT;
       }
     }
+    return results;
+  };
+  const regExpReplace = (
+    target: NativeValue,
+    input: NativeValue,
+    replaceValue: NativeValue,
+  ): Result | typeof NONE => {
+    if (typeof input !== "string") return NONE;
+    const isFunctional = isCallable(replaceValue);
+    if (!isFunctional && typeof replaceValue !== "string") return NONE;
+    if (!isPlainRegExp(target)) return NONE;
+    const results = execRegExpRepeatedly(target, input);
+    if (results === NONE || results === ABRUPT) return results;
     if (results.length === 0) return input;
     let out = "";
     let nextSourcePos = 0;
@@ -7298,6 +7437,75 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return nextSourcePos < input.length ? out + input.slice(nextSourcePos) : out;
   };
+  const getUnmodifiedRegExp = (target: NativeValue): RegExp | undefined => {
+    if (!isPlainRegExp(target)) return undefined;
+    const constructor = intrinsic("RegExp");
+    const slots = heap().getSlots(target.id);
+    const flags = unitsToString(getFieldOf(slots, FIELDS.flags));
+    // V8 matches \B inside a surrogate pair with the u flag, where the spec doesn't look.
+    if (
+      flags.includes("u") ||
+      flags.includes("y") ||
+      heap().getOwn(target.id, "lastIndex")?.writable !== true ||
+      getChainData(target, "constructor") !== constructor ||
+      getChainData(target, matchSymbol) === NONE ||
+      !isBuiltinGetter(heap().getOwn(constructor.id, speciesSymbol), REGEXP_SPECIES)
+    ) {
+      return undefined;
+    }
+    try {
+      return new RegExp(unitsToString(getFieldOf(slots, FIELDS.source)), flags);
+    } catch {
+      return undefined;
+    }
+  };
+  const putArrayItems = (array: NObj, values: readonly NativeValue[]) => {
+    heap().putOwn(array.id, "length", dataDesc(values.length, true, false, false));
+    for (let index = 0; index < values.length; index++) {
+      heap().putOwn(array.id, String(index), dataDesc(values[index], true, true, true));
+    }
+    return array;
+  };
+  const regExpMatch = (target: NObj, input: string): Result | typeof NONE => {
+    const array = createArrayFromList([]);
+    const results = execRegExpRepeatedly(target, input);
+    if (results === NONE || results === ABRUPT) return results;
+    if (results.length === 0) return null;
+    return putArrayItems(
+      array,
+      results.map((result) => String(getChainData(result, "0"))),
+    );
+  };
+  const regExpSplit = (target: NObj, compiled: RegExp, input: string): Result | typeof NONE => {
+    const slots = heap().getSlots(target.id);
+    const splitter = HELPERS.createRegExp([
+      getFieldOf(slots, FIELDS.source),
+      stringToUnits(`${compiled.flags}y`),
+      getFieldOf(slots, FIELD_MATCHER),
+      getFieldOf(slots, FIELDS.groups),
+      getFieldOf(slots, FIELDS.foldedSingles),
+    ]);
+    const array = createArrayFromList([]);
+    const scanner = new RegExp(compiled, `${compiled.flags.replace("g", "")}g`);
+    const pieces: (string | undefined)[] = [];
+    let pieceStart = 0;
+    while (scanner.lastIndex < input.length) {
+      const match = scanner.exec(input);
+      if (match === null || match.index === input.length) {
+        heap().putOwn(splitter.id, "lastIndex", dataDesc(0, true, false, false));
+        break;
+      }
+      heap().putOwn(splitter.id, "lastIndex", dataDesc(match.index, true, false, false));
+      const result = regExpBuiltinExec(splitter, input);
+      if (result === NONE || result === ABRUPT) return result;
+      const end = match.index + match[0].length;
+      scanner.lastIndex = end === pieceStart ? end + 1 : end;
+      if (end === pieceStart) continue;
+      pieces.push(input.slice(pieceStart, match.index), ...match.slice(1));
+      pieceStart = end;
+    }
+    return putArrayItems(array, [...pieces, input.slice(pieceStart)]);
+  };
   const runRegExpMethod = (
     method: string,
     thisValue: NativeValue,
@@ -7306,9 +7514,15 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result | typeof NONE => {
     if (method === "exec") return regExpBuiltinExec(thisValue, first);
     if (method === "replace") return regExpReplace(thisValue, first, second);
-    if (method !== "test") return NONE;
     if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "regexp") return NONE;
     if (typeof first !== "string") return NONE;
+    if (method === "match" || method === "split") {
+      const compiled = getUnmodifiedRegExp(thisValue);
+      if (compiled === undefined || first === "" || second !== undefined) return NONE;
+      if (method === "split") return regExpSplit(thisValue, compiled, first);
+      return compiled.global ? regExpMatch(thisValue, first) : regExpBuiltinExec(thisValue, first);
+    }
+    if (method !== "test") return NONE;
     const execMethod = getChainData(thisValue, "exec");
     if (
       !(execMethod instanceof NObj) ||
@@ -7320,6 +7534,115 @@ export const createNativePorts = (program: Program): NativePorts => {
     const result = regExpBuiltinExec(thisValue, first);
     if (result === NONE || result === ABRUPT) return result;
     return result !== null;
+  };
+  const createTypedArray = (
+    prototype: NObj,
+    bufferPrototype: NObj,
+    name: string,
+    length: number,
+    block: FunctionValue,
+  ) => {
+    const constants = registers.constants;
+    const typedArrayId = heap().allocObject(
+      prototype,
+      "typedArray",
+      constants.makeTypedArraySlots([constants.undefinedValue, name, 0, 0, 0]),
+    );
+    const bufferId = heap().allocObject(
+      bufferPrototype,
+      "arrayBuffer",
+      constants.makeArrayBufferSlots([block, false, false, false, constants.empty]),
+    );
+    heap().setSlots(
+      typedArrayId,
+      constants.makeTypedArraySlots([
+        toTla(heap().getRef(bufferId)),
+        name,
+        getNumber(getFieldOf(block, FIELDS.size)),
+        0,
+        length,
+      ]),
+    );
+    return heap().getRef(typedArrayId);
+  };
+  const getBufferSlots = (id: number) => {
+    const stored = heap().getBufferSlots(id);
+    return stored instanceof NBuffer ? stored.slots : stored;
+  };
+  const constructBufferView = (
+    prototype: NObj,
+    name: string,
+    elementSize: number,
+    buffer: NObj,
+    offsetValue: NativeValue,
+    lengthValue: NativeValue,
+  ): Result | typeof NONE => {
+    const slots = getBufferSlots(buffer.id);
+    if (getFieldOf(slots, FIELD_DETACHED) === true) return NONE;
+    if (lengthValue === undefined && !isEmptyModel(getFieldOf(slots, FIELD_MAX))) return NONE;
+    const size = getNumber(getFieldOf(getFieldOf(slots, FIELDS.data), FIELDS.size));
+    const offset = offsetValue === undefined ? 0 : offsetValue;
+    if (typeof offset !== "number" || !Number.isInteger(offset / elementSize) || offset < 0) {
+      return NONE;
+    }
+    const length = lengthValue === undefined ? (size - offset) / elementSize : lengthValue;
+    if (
+      typeof length !== "number" ||
+      !Number.isInteger(length) ||
+      length < 0 ||
+      offset + length * elementSize > size
+    ) {
+      return NONE;
+    }
+    return heap().getRef(
+      heap().allocObject(
+        prototype,
+        "typedArray",
+        registers.constants.makeTypedArraySlots([
+          toTla(buffer),
+          name,
+          length * elementSize + 0,
+          offset + 0,
+          length + 0,
+        ]),
+      ),
+    );
+  };
+  const constructTypedArray = (
+    name: string,
+    args: NativeValue[],
+    newTarget: NativeValue,
+  ): Result | typeof NONE => {
+    const elementSize = typedArrays.getElementSize(name);
+    if (elementSize === undefined) return NONE;
+    const lengthValue = args[0];
+    const length =
+      lengthValue === undefined
+        ? 0
+        : typeof lengthValue === "number" &&
+            Number.isInteger(lengthValue) &&
+            lengthValue >= 0 &&
+            lengthValue * elementSize <= MOST_ZEROED_BYTES
+          ? lengthValue + 0
+          : -1;
+    const prototype = getConstructedPrototype(newTarget);
+    if (
+      prototype !== undefined &&
+      lengthValue instanceof NObj &&
+      heap().getClass(lengthValue.id) === "arrayBuffer"
+    ) {
+      return constructBufferView(prototype, name, elementSize, lengthValue, args[1], args[2]);
+    }
+    const bufferPrototype = getConstructedPrototype(intrinsic("ArrayBuffer"));
+    return length < 0 || prototype === undefined || bufferPrototype === undefined
+      ? NONE
+      : createTypedArray(
+          prototype,
+          bufferPrototype,
+          name,
+          length,
+          getZeroBlock(length * elementSize),
+        );
   };
   const textEncode = (thisValue: NativeValue, input: NativeValue): Result | typeof NONE => {
     if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "proxy") return NONE;
@@ -7342,38 +7665,16 @@ export const createNativePorts = (program: Program): NativePorts => {
       for (let index = offset; index < end; index++) page[index - offset] = bytes[index];
       pages.push(createTuple(page));
     }
-    const constants = registers.constants;
-    const typedArrayId = heap().allocObject(
+    return createTypedArray(
       uint8ArrayPrototype,
-      "typedArray",
-      constants.makeTypedArraySlots([constants.undefinedValue, "Uint8Array", 0, 0, 0]),
-    );
-    const bufferId = heap().allocObject(
       arrayBufferPrototype,
-      "arrayBuffer",
-      constants.makeArrayBufferSlots([
-        constants.makeDataBlock([
-          bytes.length,
-          pages.length === 0 ? constants.emptyTuple : createTuple(pages),
-        ]),
-        false,
-        false,
-        false,
-        constants.empty,
+      "Uint8Array",
+      bytes.length,
+      registers.constants.makeDataBlock([
+        bytes.length,
+        pages.length === 0 ? registers.constants.emptyTuple : createTuple(pages),
       ]),
     );
-    const bufferRef = heap().getRef(bufferId);
-    heap().setSlots(
-      typedArrayId,
-      constants.makeTypedArraySlots([
-        toTla(bufferRef),
-        "Uint8Array",
-        bytes.length,
-        0,
-        bytes.length,
-      ]),
-    );
-    return heap().getRef(typedArrayId);
   };
   const joinArray = (target: NativeValue, separatorValue: NativeValue): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
@@ -8617,14 +8918,92 @@ export const createNativePorts = (program: Program): NativePorts => {
       return undefined;
     }
     const length = lengthDesc.value;
-    const values: NativeValue[] = Array.from({ length });
+    const values: NativeValue[] = [];
     for (let index = 0; index < length; index++) {
       const own = heap().getOwn(list.id, String(index));
       if (own === undefined || !isData(own)) return undefined;
-      values[index] = own.value;
+      values.push(own.value);
     }
     return values;
   };
+
+  const readView = (view: NativeValue, key: NativeValue, kind: NativeValue) => {
+    if (!(view instanceof NObj)) return NONE;
+    const viewClass = heap().getClass(view.id);
+    if (viewClass !== "typedArray" && viewClass !== "dataView") return NONE;
+    if (kind !== undefined && kind !== viewClass) return NONE;
+    const slots = heap().getSlots(view.id);
+    const buffer = fromTla(getFieldOf(slots, FIELDS.buffer));
+    if (key === "buffer") return buffer;
+    const length = getFieldOf(slots, FIELD_BYTE_LENGTH);
+    if (!(buffer instanceof NObj) || typeof length !== "number") return NONE;
+    const offset = getNumber(getFieldOf(slots, FIELDS.byteOffset));
+    const size = getNumber(
+      getFieldOf(getFieldOf(getBufferSlots(buffer.id), FIELDS.data), FIELDS.size),
+    );
+    return offset + length > size ? NONE : offset;
+  };
+
+  const hasNodePool = (constructor: NativeValue, bufferClass: NativeValue) => {
+    if (!(constructor instanceof NObj) || !(bufferClass instanceof NObj)) return false;
+    const setting = heap().getOwn(constructor.id, "poolSize");
+    if (setting === undefined || !isData(setting) || typeof setting.value !== "number") {
+      return false;
+    }
+    const superclass = heap().getProto(bufferClass.id);
+    return (
+      setting.value >= 0 &&
+      setting.value < MOST_POOL_BYTES &&
+      superclass instanceof NObj &&
+      superclass.id === intrinsic("Uint8Array").id
+    );
+  };
+
+  const allocateUnwritten = (values: NativeValue[]) => {
+    const size = values[1];
+    const isPooled = values.length > 2;
+    if (
+      typeof size !== "number" ||
+      !Number.isInteger(size) ||
+      size < 0 ||
+      size > MOST_ZEROED_BYTES ||
+      (isPooled && !hasNodePool(values[2], values[3]))
+    ) {
+      return NONE;
+    }
+    const pages: Value[] = [];
+    for (let left = size; left > 0; left -= DATA_BLOCK_PAGE_SIZE) {
+      pages.push(
+        left < DATA_BLOCK_PAGE_SIZE ? createTuple(UNWRITTEN_BYTES.slice(0, left)) : UNWRITTEN_PAGE,
+      );
+    }
+    const constants = registers.constants;
+    const block = constants.makeDataBlock([size + 0, createTuple(pages)]);
+    const slots: Value[] = [block, false, false, false, constants.empty];
+    if (isPooled) slots.push(true);
+    return heap().getRef(
+      heap().allocObject(
+        intrinsic("ArrayBufferPrototype"),
+        "arrayBuffer",
+        isPooled ? constants.makePooledBufferSlots(slots) : constants.makeArrayBufferSlots(slots),
+      ),
+    );
+  };
+
+  const alignBuffer = (buffer: NativeValue, alignment: NativeValue) => {
+    if (!(buffer instanceof NObj) || typeof alignment !== "number") return NONE;
+    if (alignment > 8) {
+      heap().setSlots(
+        buffer.id,
+        combineFunctions(
+          getFunction(heap().getSlots(buffer.id)),
+          createRecord([["isAligned", true]]),
+        ),
+      );
+    }
+    return 0;
+  };
+
   const runModuleBuiltin = (
     method: string,
     func: NObj,
@@ -8849,6 +9228,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       const values = readPureDenseArray(third);
       if (values !== undefined) {
         const modName = values[0];
+        if (modName === "tla-ts:view") return readView(values[1], values[2], values[3]);
+        if (modName === "tla-ts:unsafe") return allocateUnwritten(values);
+        if (modName === "tla-ts:align") return alignBuffer(values[1], values[2]);
         if (modName === "node:process" || modName === "process") {
           return fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
         }
@@ -9406,17 +9788,18 @@ export const createNativePorts = (program: Program): NativePorts => {
             return NONE;
         }
       case "String": {
-        if (method === "replace" && typeof thisValue === "string" && first instanceof NObj) {
-          const replacer = getChainData(first, replaceSymbol);
+        const regExpMethod = regExpMethods.get(method);
+        if (regExpMethod !== undefined && typeof thisValue === "string" && first instanceof NObj) {
+          const called = getChainData(first, regExpMethod.symbol);
           if (
-            replacer instanceof NObj &&
-            heap().getClass(replacer.id) === "builtin" &&
-            valuesEqual(getFieldOf(heap().getSlots(replacer.id), FIELDS.id), REGEXP_REPLACE)
+            called instanceof NObj &&
+            heap().getClass(called.id) === "builtin" &&
+            valuesEqual(getFieldOf(heap().getSlots(called.id), FIELDS.id), regExpMethod.id)
           ) {
-            return regExpReplace(first, thisValue, second);
+            return runRegExpMethod(method, first, thisValue, second);
           }
-          if (replacer !== NONE && isCallable(replacer)) {
-            return callFunction(replacer, first, [thisValue, second]);
+          if (method === "replace" && called !== NONE && isCallable(called)) {
+            return callFunction(called, first, [thisValue, second]);
           }
         }
         return runPrimitiveMethod(builtin, method, thisValue, args);
@@ -9470,6 +9853,8 @@ export const createNativePorts = (program: Program): NativePorts => {
         return NONE;
       case "ArrayIterator":
         return method === "next" ? arrayIteratorNext(thisValue) : NONE;
+      case "Generator":
+        return method === "next" ? generatorResume(thisValue, first) : NONE;
       case "MapIterator":
         return method === "next" ? collectionIteratorNext(thisValue, true) : NONE;
       case "SetIterator":
@@ -9695,8 +10080,13 @@ export const createNativePorts = (program: Program): NativePorts => {
           }
           return NONE;
         }
+        if (newTarget !== undefined) return constructTypedArray(method, args, newTarget);
         if (thisValue instanceof NObj && heap().getClass(thisValue.id) === "typedArray") {
           if (method === "length") return typedArrays.getLength(thisValue.id) ?? NONE;
+          if (method === "byteLength") return typedArrays.getByteLength(thisValue.id) ?? NONE;
+          if (method === "toStringTag") {
+            return getString(getFieldOf(heap().getSlots(thisValue.id), FIELDS.name));
+          }
           if (method === "sort" && first === undefined && typedArrays.sort(thisValue.id)) {
             return thisValue;
           }
@@ -9986,12 +10376,13 @@ export const createNativePorts = (program: Program): NativePorts => {
           if (trap === undefined || trap === null) {
             return constructObjectAt(target, args, newTarget, site);
           }
-          if (trap !== NONE && isCallable(trap)) {
-            const result = callFunction(trap, handler, [
-              target,
-              createArrayFromList(toList(args)),
-              newTarget,
-            ]);
+          if (trap instanceof NObj && isCallable(trap)) {
+            const result = callObjectAt(
+              trap,
+              handler,
+              [target, createArrayFromList(toList(args)), newTarget],
+              site,
+            );
             if (result === ABRUPT) return ABRUPT;
             if (!(result instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
             return result;
@@ -11137,8 +11528,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     return runFragment(rethrow, []);
   };
   const settleModel = (result: Slot): Slot => {
-    if (result instanceof NObj && heap().getClass(result.id) === "promise") {
-      throw new TlaStepEngineFallback("a model call that returns a promise");
+    const promise =
+      result instanceof NObj && heap().getClass(result.id) === "promise" ? result : undefined;
+    if (promise !== undefined) {
+      const slots = heap().getSlots(promise.id);
+      if (getFieldOf(slots, FIELDS.isHandled) !== true) {
+        heap().setSlots(
+          promise.id,
+          updateFunction(slots, ["isHandled"], 0, () => true),
+        );
+      }
     }
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
@@ -11147,7 +11546,18 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!isEmptyModel(heap().getField(FIELDS.exitCode))) {
       throw new TlaStepEngineFallback("a checked call that exits");
     }
-    return rethrown === ABRUPT ? ABRUPT : result;
+    if (rethrown === ABRUPT) return ABRUPT;
+    if (promise === undefined) return result;
+    const slots = heap().getSlots(promise.id);
+    return getFieldOf(slots, FIELDS.state) === "rejected"
+      ? abrupt(
+          new NCompletion(
+            "throw",
+            fromTla(getFieldOf(slots, FIELDS.result)),
+            registers.constants.empty,
+          ),
+        )
+      : result;
   };
   define("SettleModel", ["result"], "result", settleModel);
   define(

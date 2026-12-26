@@ -34,6 +34,36 @@ describe("the CLI with TypeScript files", () => {
   );
 
   it.each([
+    ["-invlevel", "3", 12, /Error: Invariant __DebuggerExpr__\d+ is violated\./, 3],
+    ["-inv", 'TLCGet("level") < 5', 0, "No error has been found.", 4],
+    ["-inv", "Init", 12, "Error: Invariant Init is violated.", 2],
+    ["-inv", "isSmall", 0, "No error has been found.", 4],
+  ])("checks %s %s on a TypeScript file", (flag, value, status, message, states) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "count.ts"),
+      `let count = 0;
+export const add = () => {
+  if (count < 3) count++;
+};
+export const isSmall = () => count < 9;
+`,
+    );
+    const result = runCli(directory, [flag, value, "count.ts"]);
+    expect(result.stdout).toMatch(message);
+    expect(result.stdout).toContain(`${states} distinct states found`);
+    expect(result.status).toBe(status);
+  });
+
+  it("reports an -inv that doesn't parse on a TypeScript file as TLC does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "count.ts"), "export const add = () => 1;\n");
+    const result = runCli(directory, ["-inv", "x <", "count.ts"]);
+    expect(result.stdout).toContain('Syntax error while parsing breakpoint expression "x <"');
+    expect(result.status).toBe(150);
+  });
+
+  it.each([
     [
       "an instance that a fault stops",
       14,
@@ -581,6 +611,36 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     );
   });
 
+  describe("a loop that only adds to an array, which fills Node's heap", () => {
+    const note =
+      "tla-ts calls no fill: the loop on line 3 of lib.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory";
+    const runHead = (items: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const repeat = (value: unknown) => {\n  const out: unknown[] = [];\n  while (true) out.push(value);\n};\n",
+      );
+      writeFileSync(
+        join(directory, "endless.ts"),
+        `import { repeat } from "./lib.ts";\n\nexport const fill = () => repeat({});\n\nexport const head = (isEmpty: boolean) => (isEmpty ? ${items} : [1])[0].toFixed();\n`,
+      );
+      return runCli(directory, ["endless.ts"]);
+    };
+
+    it("skips the export that runs it and passes the other", () => {
+      const result = runHead("[2]");
+      expect(result.stdout + result.stderr).toContain(note);
+      expect(result.status).toBe(0);
+    });
+
+    it("skips the export that runs it and rejects the other", () => {
+      const result = runHead("[]");
+      expect(result.stdout + result.stderr).toContain(note);
+      expect(result.stdout).toContain("Cannot read properties of undefined (reading 'toFixed')");
+      expect(result.status).toBe(10);
+    });
+  });
+
   it("checks a hash mix as a function that leaves the program's state as it was", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -619,36 +679,42 @@ export const getMix = (a: number, b: number, c: number) => {
     expect(result.status).toBe(0);
   });
 
-  describe("stops where the spec binds an export's name again after it defines it", () => {
-    const getModel = (name: string) =>
-      `export const ${name} = (flag: boolean) => {\n  if (flag) throw new Error("${name} " + flag);\n  return 1;\n};\nexport const two = (flag: boolean) => {\n  if (flag) throw new Error("two " + flag);\n  return 2;\n};\n`;
+  describe.each(["e1", "run", "Completed"])(
+    "checks an export with the name of an operator or variable of the spec (%s)",
+    (name) => {
+      const getModel = (last: number) =>
+        `export class Tray {\n  readonly item: 0 | 1;\n  constructor(item: 0 | 1) {\n    this.item = item;\n  }\n  get() {\n    return this.item;\n  }\n}\nexport const ${name} = (tray: Tray, more: 0 | 1) => {\n  if (tray.get() + more === ${last}) throw new Error("${name}");\n  return more;\n};\nexport const Shown = (tray: Tray) => tray.get();\n`;
 
-    it("agrees with Node", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "pair.ts"), getModel("e1"));
-      expect(runNode(directory, "pair.ts").status).toBe(0);
-      const result = runCli(directory, ["-strictThrows", "pair.ts"]);
-      expect(result.status).toBe(255);
-      expect(result.stderr).toBe(
-        "TlaTypeScriptError: tla-ts can't name e1 in TLA+, which the program's spec binds again after it defines it\n",
-      );
-      expect(result.stdout).not.toContain("Semantic errors");
-    });
+      it("agrees with Node", () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "tray.ts"), getModel(3));
+        expect(runNode(directory, "tray.ts").status).toBe(0);
+        const result = runCli(directory, ["-strictThrows", "tray.ts"]);
+        expect(result.stderr).toBe("");
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(`tla-ts calls ${name} with Tray := new Tray(item)`);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      });
 
-    it("rejects another result", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "pair.ts"), getModel("one"));
-      const node = spawnSync(
-        process.execPath,
-        ["--input-type=module", "--eval", 'import { one } from "./pair.ts"; one(true);'],
-        { cwd: directory, encoding: "utf8" },
-      );
-      expect(node.stderr).toContain("Error: one true");
-      const result = runCli(directory, ["-strictThrows", "pair.ts"]);
-      expect(result.status).not.toBe(0);
-      expect(result.stdout).toContain('"one throws: one true"');
-    });
-  });
+      it("rejects another result", () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "tray.ts"), getModel(2));
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            `import { Tray, ${name} } from "./tray.ts"; ${name}(new Tray(1), 1);`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stderr).toContain(`Error: ${name}`);
+        const result = runCli(directory, ["-strictThrows", "tray.ts"]);
+        expect(result.status).not.toBe(0);
+        expect(result.stdout).toContain(`"${name} throws: ${name}"`);
+      });
+    },
+  );
 
   it("shows only the message of the first value that throws", () => {
     const directory = copyFixtures("passing");
@@ -1988,6 +2054,32 @@ ${HALF.replace("WRONG", "false")}`);
         );
       });
 
+      it("notes both the class and a factory that the file exports, and doesn't pass", () => {
+        const result = check(
+          `${COUNTER}export const createCell = () => {\n  let value = 0;\n  return { read: () => value };\n};\n`,
+        );
+        expect([result.status, result.stderr]).toEqual([75, ""]);
+        expect(
+          result.stdout.match(
+            /tla-ts calls createCell, but not the methods of what it returns: read$/gm,
+          ),
+        ).toHaveLength(1);
+        expect(
+          result.stdout.match(
+            /tla-ts stopped the check of Counter at 1,\d{3} states: Counter\.increment makes count larger/g,
+          ),
+        ).toHaveLength(1);
+      });
+
+      it("prints no factory note for a function that returns the class", () => {
+        const result = check(`${COUNTER}export const createCounter = () => new Counter();\n`);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toMatch(
+          /tla-ts stopped the check of Counter at 1,\d{3} states: Counter\.increment makes count larger/,
+        );
+        expect(result.stdout).not.toContain("but not the methods");
+      });
+
       it("exits with an error where the module exports nothing else", () => {
         const result = check(COUNTER);
         expect(result.status).toBe(75);
@@ -3005,6 +3097,75 @@ export const double = (value: 1 | 2): number => value * 2;
     expect(result.stdout).toContain("State 2: <add(2) line ");
   });
 
+  describe("skips a check in every state whose parameter takes no value, and checks the others", () => {
+    const NOTE = `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`;
+    const FAULT = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    const writeFiles = (use: string, pick: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "limit.ts"),
+        'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+      );
+      writeFileSync(join(directory, "seen.ts"), "export const seen = new Map<string, number>();\n");
+      writeFileSync(
+        join(directory, "use.ts"),
+        `import { Limit } from "./limit.ts";\nimport { seen } from "./seen.ts";\nlet total = 0;\nexport const use = (limit: Limit) => limit.most.toFixed(-1) + ${use};\nexport const add = () => {\n  if (total < 2) total += 1;\n};\nexport const pick = (count: 0 | 1) => ${pick};\n`,
+      );
+      return directory;
+    };
+    const callInNode = (directory: string, calls: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { Limit } = await import("./limit.ts"); const { add, pick } = await import("./use.ts"); for (const most of [1, 2]) try { new Limit(most); } catch (error) { console.log(error.message); } try { ${calls} console.log("passes"); } catch (error) { console.log(String(error)); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it.each([
+      ["a variable of the file", "total"],
+      ["a variable that it imports", "seen.size"],
+    ])("where the check reads %s", (_name, use) => {
+      const directory = writeFiles(use, "count + total");
+      expect(callInNode(directory, "pick(1);")).toBe("most is below 3\nmost is below 3\npasses\n");
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout.split(NOTE)).toHaveLength(2);
+      expect(result.stdout).not.toContain("tla-ts can't build a value with new Limit");
+      expect(result.stdout).toContain("3 distinct states found, 0 states left on queue");
+      expect(result.stdout).toContain(
+        "tla-ts checks 2 of the 3 functions that use.ts exports: the lines above say why it calls none of the others\n",
+      );
+      expect(result.status).toBe(0);
+    });
+
+    it("and still finds a check that throws in a later state", () => {
+      const directory = writeFiles("seen.size", "[1, 2][total + count].toFixed()");
+      expect(callInNode(directory, "pick(1);")).toBe("most is below 3\nmost is below 3\npasses\n");
+      expect(callInNode(directory, "add(); pick(1);")).toBe(
+        `most is below 3\nmost is below 3\n${FAULT}\n`,
+      );
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout.split(NOTE)).toHaveLength(2);
+      expect(result.stdout).toContain(FAULT);
+      expect(result.stdout).toContain("State 2: <add line ");
+      expect(result.status).toBe(14);
+    });
+
+    it("and still finds a check that throws in the start state", () => {
+      const directory = writeFiles("seen.size", "[1][total + count].toFixed()");
+      expect(callInNode(directory, "pick(1);")).toBe(
+        `most is below 3\nmost is below 3\n${FAULT}\n`,
+      );
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout.split(NOTE)).toHaveLength(2);
+      expect(result.stdout).toContain(FAULT);
+      expect(result.stdout).not.toContain("State 2:");
+      expect(result.status).toBe(14);
+    });
+  });
+
   describe("names the action that throws, its arguments and its line", () => {
     const source =
       'let users: { name: string }[] = [{ name: "a" }];\nexport const remove = () => {\n  if (users.length > 0) users.pop();\n};\nexport const rename = (to: "b" | "c") => {\n  users[0].name = to;\n};\nexport const relabel = (to: "b" | "c") => {\n  if (users.length > 0) users[0].name = to;\n};\n';
@@ -3823,6 +3984,11 @@ export const double = (value: 1 | 2): number => value * 2;
       "() => { while (`size ${missing(1)}` && 1) {} }",
       "() => (missing(1) ?? 1) ?? 2",
       "() => ((missing(1), 1), 2)",
+      "() => ({ first: 1, ...missing(1) })",
+      "() => ({ first: 1, ...(null ?? missing(1)) })",
+      "() => ({ first: 1, ...(1 && missing(1)) })",
+      "() => [1, ...missing(1)]",
+      "() => [1, ...(null ?? missing(1))]",
     ];
     const getSource = (last: string) => `const state = { read: () => 1 };
 const read = () => 1;

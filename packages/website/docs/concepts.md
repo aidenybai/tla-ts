@@ -32,27 +32,26 @@ An invariant is an exported function with no parameters that returns a boolean. 
 A trace is the sequence of states from the start to a violation. Run `npx tla counter.ts` on the file above:
 
 ```text
-TLC2 Version 0.0.21 (rev: tla-ts)
-Running breadth-first search Model-Checking with fp 22 and seed 4500370273289918043 with 1 worker on 12 cores with 4288MB heap and 64MB offheap memory [pid: 91363] (Darwin 25.6.0 arm64, Node.js 26.5.1 64bit, MSBDiskFPSet, DiskStateQueue).
+TLC2 Version 0.0.25 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 126 and seed 7102841752409184086 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10624] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file counter.ts
-Starting... (2026-12-11 18:30:18)
+Starting... (2026-12-24 04:38:29)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:30:20.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:38:30.
 Error: Invariant small is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <increment(1) line 707, col 18 to line 707, col 63 of module ProgramCode>
+State 2: <increment(1) line 855, col 18 to line 855, col 63 of module ProgramCode>
 count = 1
 
-State 3: <increment(2) line 707, col 18 to line 707, col 63 of module ProgramCode>
+State 3: <increment(2) line 855, col 18 to line 855, col 63 of module ProgramCode>
 count = 3
 
-4 states generated, 4 distinct states found, 1 states left on queue.
+5 states generated, 4 distinct states found, 1 states left on queue.
 The depth of the complete state graph search is 3.
-Finished in 03s at (2026-12-11 18:30:20)
-Trace exploration spec path: ./Program_TTrace_1797042616.tla
+Finished in 00s at (2026-12-24 04:38:30)
 ```
 
 The guard lets `increment(2)` run when `count` is 1. The trace shows the two calls that reach `count = 3`. Change the guard to `if (count + by > 2) return;` and the run passes.
@@ -87,7 +86,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <increment(2) line 710, col 18 to line 710, col 63 of module ProgramCode>
+State 2: <increment(2) line 858, col 18 to line 858, col 63 of module ProgramCode>
 count = 2
 ```
 
@@ -114,7 +113,7 @@ Error: The following behavior constitutes a counter-example:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <increment(1) line 727, col 18 to line 727, col 63 of module ProgramCode>
+State 2: <increment(1) line 875, col 18 to line 875, col 63 of module ProgramCode>
 count = 1
 
 State 3: Stuttering

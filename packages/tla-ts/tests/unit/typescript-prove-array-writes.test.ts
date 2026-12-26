@@ -14,24 +14,32 @@ ${GUARD}  for (let index = 0; index < 1; index += 1) if (amount) entries.push(am
 export const isPositive = () => entries.every((entry) => entry >= 0);
 `;
 
-const proveUnproved = async (source: string) => {
+const proveEntries = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "entries.ts" });
   const result = await tlaTs.prove({ ...spec, workers: 4, cache: false });
   expect(result.missingProofCount + result.omittedProofCount).toBe(0);
-  return result.obligations.filter(
-    (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",
-  );
+  return {
+    obligations: result.obligations,
+    unproved: result.obligations.filter(
+      (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",
+    ),
+  };
 };
 
 describe("prove proves pushes that run only through JS.tla's interpreter", () => {
   it("proves a loop that pushes to an array of any length", async () => {
-    expect(await proveUnproved(ENTRIES)).toEqual([]);
+    const result = await proveEntries(ENTRIES);
+    expect(result.unproved).toEqual([]);
+    const renamed = result.obligations.filter((obligation) =>
+      obligation.text.includes("PROVE  JsRenamedProps(<<>>, number, r) = <<>>"),
+    );
+    expect(renamed).toMatchObject([{ status: "proved", prover: "smt" }]);
   });
 
   it("fails only the invariant that a push without its guard breaks", async () => {
-    const unproved = await proveUnproved(ENTRIES.replace(GUARD, ""));
-    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
-    expect(unproved[0].text).toContain("push(js_amount)");
-    expect(unproved[0].text).toContain("PROVE  JsHolds_isPositive(");
+    const result = await proveEntries(ENTRIES.replace(GUARD, ""));
+    expect(result.unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
+    expect(result.unproved[0].text).toContain("push(js_amount)");
+    expect(result.unproved[0].text).toContain("PROVE  JsHolds_isPositive(");
   });
 });

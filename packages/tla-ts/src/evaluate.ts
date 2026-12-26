@@ -148,6 +148,7 @@ import {
   getLazySubsetCount,
   getLazySubsets,
   callTracedMethod,
+  shareOrderedSubsetBase,
   shareSubsetBase,
   getStreamedElements,
   getValueNode,
@@ -155,6 +156,7 @@ import {
   isIntervalSubset,
   isCostedSet,
   hasLazyPart,
+  isChargedEqual,
   normalizeShallowly,
   getFunctionClass,
   getNormalizedSetElements,
@@ -198,7 +200,12 @@ import {
   stopFirstAttempt,
 } from "./values";
 import type { TlcOrder } from "./tlc/order";
-import { createRandomOrder, type RandomOrder } from "./tlc/random";
+import {
+  createRandomOrder,
+  type JavaRandom,
+  type RandomOrder,
+  visitRandomDraw,
+} from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
 import { withRangeEnd } from "./source-location";
@@ -402,6 +409,16 @@ export class DeferredStartupTable {
   }
 }
 
+export interface PushedArray {
+  name: string;
+  slot: number | undefined;
+}
+
+export interface PushingLoop {
+  place: string;
+  arrays: readonly PushedArray[];
+}
+
 export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
 
 export interface Environment {
@@ -413,7 +430,7 @@ export interface Environment {
   builtins: Map<string, Builtin>;
   replacedDefinitions: ReadonlyMap<string, Definition>;
   constants: Map<string, Value>;
-  bodyValues: WeakMap<Expression, Value>;
+  bodyValues: Map<Expression, Value>;
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
   configuredDefinitions: Map<string, Definition>;
@@ -430,6 +447,7 @@ export interface Environment {
   narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> & {
     readonly hasModule?: (moduleName: string) => boolean;
   };
+  pushingLoops: ReadonlyMap<number, PushingLoop> | undefined;
   startupValues: (Value | undefined)[];
   preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
@@ -1080,7 +1098,7 @@ const getEnumeratedElements = (
 ) => {
   checkEnumerable(set, expression, version);
   if (typeof set === "object" && set.kind === "Interval") return getIntervalElements(set);
-  const shared = shareSubsetBase(set);
+  const shared = shareOrderedSubsetBase(set);
   return getLazySubsets(shared) ?? getNormalizedSetElements(shared, isBounded);
 };
 
@@ -1118,11 +1136,10 @@ const getNormalizedElements = (
   isBounded = true,
 ) => getKeptInterval(set) ?? getEnumeratedElements(set, expression, version, isBounded);
 
-type BoundElements = ReturnType<typeof getQuantifierElements> | RandomOrder;
+type BoundElements = ReturnType<typeof getQuantifierElements>;
 
 const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
   if (Array.isArray(elements)) return elements.some(visit);
-  if (elements.kind === "RandomOrder") return elements.some(visit);
   if (elements.kind === "LazySubsets") {
     return someSubset(elements.base, elements.smallest, elements.largest, visit, elements.costNode);
   }
@@ -1193,6 +1210,46 @@ export const forEachBoundElement = (
     );
   };
   return visitBound(bounds.length - 1, scope);
+};
+
+const advanceRandomElements = (orders: RandomOrder[], elements: Value[]) => {
+  for (let index = 0; index < orders.length; index++) {
+    let element = orders[index].next();
+    const hasAdvanced = element !== undefined;
+    if (!hasAdvanced && index < orders.length - 1) {
+      orders[index].restart();
+      element = orders[index].next();
+    }
+    if (element === undefined) return false;
+    elements[index] = element;
+    if (hasAdvanced) return true;
+  }
+  return false;
+};
+
+// TLC's ContextEnumerator draws the next elements before the body of the current ones runs, which shows in the random numbers the body gets.
+export const forEachRandomBinding = (
+  bounds: Bound[],
+  orders: RandomOrder[],
+  scope: Scope | undefined,
+  random: JavaRandom,
+  visit: (scope: Scope | undefined) => boolean,
+): boolean => {
+  const elements: Value[] = [];
+  for (const order of orders) {
+    const element = order.next();
+    if (element === undefined) return false;
+    elements.push(element);
+  }
+  for (let hasNext = true; hasNext;) {
+    let bound = scope;
+    for (let index = bounds.length - 1; index >= 0; index--) {
+      bound = bindPattern(bound, bounds[index].pattern, elements[index]);
+    }
+    hasNext = advanceRandomElements(orders, elements);
+    if (visitRandomDraw(orders, random, () => visit(bound))) return true;
+  }
+  return false;
 };
 
 const checkTuple = (pattern: TuplePattern, element: Value) => {
@@ -2062,6 +2119,8 @@ const getPendingSubstitute = (substitute: StartupSubstitute, environment: Enviro
 const getPendingDefinition = (entry: StartupDefinition, environment: Environment) => {
   const definition = entry.definition;
   if (definition.kind === "Operator" && definition.params.length > 0) return undefined;
+  // TLC's lookup gives a definition the value set on its body, so processConstantDefns never normalizes it.
+  if (environment.bodyValues.has(definition.body)) return undefined;
   if (!isEvaluatedAtStartup(definition, environment)) return undefined;
   const definitionId = environment.facts.ids.get(definition);
   return definitionId !== undefined &&
@@ -3473,7 +3532,9 @@ const traceEvaluator =
         callStack.childExpressions.push(expression);
         callStack.childValues.push(value);
       }
-      if (isSourced(expression)) setSource(callStack, value, expression);
+      if (isSourced(expression) && !environment.bodyValues.has(expression)) {
+        setSource(callStack, value, expression);
+      }
       return value;
     } catch (error) {
       const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
@@ -4460,6 +4521,12 @@ const compileCoveredBuiltin = (
     const right = getEvaluator(args[1], environment);
     const subset = getSubsetOperator(expression, builtin.evaluateBinary);
     return (context) => getCoveredSubset(coverage, subset, left(context), right(context));
+  }
+  if ((builtin.name === "=" || builtin.name === "#") && args.length === 2) {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    const isEquality = builtin.name === "=";
+    return (context) => isChargedEqual(coverage, left(context), right(context)) === isEquality;
   }
   if (
     (builtin.name === "\\in" || builtin.name === "\\notin") &&
