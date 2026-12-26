@@ -4566,7 +4566,7 @@ const UTIL_STUB = `const stub = (name, target) => {
 
 const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
   "internal/bootstrap/realm": { BuiltinModule: { exists: leave } },
-  "internal/buffer": { hexSlice: () => unmodeled("util.inspect of an ArrayBuffer") },
+  "internal/buffer": { hexSlice },
   "internal/crypto/keys": { isKeyObject: () => false, isCryptoKey: () => false },
   "internal/encoding": {
     get TextDecoder() { return stub("TextDecoder", function () {}); },
@@ -4585,12 +4585,16 @@ const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!valu
   "internal/source_map/source_map_cache": {},
   "internal/util/debounce": stub("debounce", function () {}),
   "internal/util/throttle": stub("throttle", function () {}),
-  "internal/url": { isURLInstance: () => false, pathToFileURL: () => unmodeled("url.pathToFileURL") },
+  "internal/url": {
+    URL: { [Symbol.hasInstance]: () => false },
+    isURLInstance: () => false,
+    pathToFileURL: () => unmodeled("url.pathToFileURL"),
+  },
   "internal/validators": ObjectAssign(${VALIDATORS}, {
     kValidateObjectAllowArray: 2,
     validateOneOf: leave,
   }),
-  buffer: {},
+  buffer: { Buffer: { prototype: { hexSlice } } },
 ${UTIL_STUBS.map((entry) => `  "${entry.id}": { ${entry.names.map((name) => `${name}: stub("${name}", function () {})`).join(", ")} },\n`).join("")}`;
 
 // Node's own lib/util.js and the internal modules under it, on the bindings that util-binding.ts ports.
@@ -4640,7 +4644,15 @@ primordials.globalThis = { ${String(globals)
       .split(",")
       .map((name) => `${name}: 0`)
       .join(", ")} };
-${UTIL_BINDINGS}
+const hexSlice = () => unmodeled("util.inspect of an ArrayBuffer");
+${
+  sources[0].source.includes("function isDataView(")
+    ? UTIL_BINDINGS
+    : UTIL_BINDINGS.replace(
+        "  isDate:",
+        "  isDataView: makeTypeCheck((value) => primordials.ArrayBufferIsView(value) && primordials.TypedArrayPrototypeGetSymbolToStringTag(value) === undefined),\n  isDate:",
+      )
+}
 const bindings = {
   types: typesBinding,
   util: utilBinding,
