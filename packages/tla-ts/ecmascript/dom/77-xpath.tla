@@ -380,12 +380,12 @@ XpCall(s, c, id, args) ==
       third == XpStr(s, args[3])
       number == XpNum(s, first)
       found == IF second = <<>> THEN 1 ELSE FetchFind(text, second, 1)
-      points == StringToCodePoints(text, 0, <<>>)
+      points == WebCodePoints(text)
       from == MathRound(XpNum(s, args[2]))
       to == NumAdd(from, MathRound(XpNum(s, args[3])))
       IsKept(i) == ~NumLess(NumFromInt(i), from) /\ NumEqual(from, from) /\ (Len(args) = 2 \/ NumLess(NumFromInt(i), to))
-      old == StringToCodePoints(second, 0, <<>>)
-      new == StringToCodePoints(third, 0, <<>>)
+      old == WebCodePoints(second)
+      new == WebCodePoints(third)
       Changed(point) ==
         LET at == WebFirstOf(old, {point}, 1) IN IF at > Len(old) THEN <<point>> ELSE IF at > Len(new) THEN <<>> ELSE <<new[at]>>
       words == IF first.t = "set" THEN ConcatMap(first.v, LAMBDA item : XpWords(XpValueOf(s, item), 1, <<>>)) ELSE XpWords(text, 1, <<>>)

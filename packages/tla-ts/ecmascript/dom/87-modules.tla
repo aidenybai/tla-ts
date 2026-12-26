@@ -145,7 +145,7 @@ ScriptCreate(s, type, units, host, ready) ==
       value == CASE type = <<>> -> WebParseModule(s, units) [] type = N("json") -> JSONParse(s, Str(units), Undefined) [] type = N("text") -> Ok(s, Str(units))
                  [] OTHER -> Ok(CssReplaced(sheet.s, Val(sheet), units), Val(sheet))
       made == ScriptAdd(IF type = <<>> THEN SightNoticed(value.s, units) ELSE value.s, IF type = <<>> THEN SourceTextModule(Val(value)) ELSE ScriptSynthetic(Val(value)), host, ready)
-  IN IF IsAbrupt(value) THEN [s |-> value.s, entry |-> [m |-> 0, error |-> value.c.value, ready |-> ready]] ELSE [s |-> made.s, entry |-> [m |-> Val(made), error |-> Empty, ready |-> ready]]
+  IN IF IsAbrupt(value) THEN [s |-> IF type = N("json") THEN SetSlots(value.s, value.c.value, [parsedAt |-> WebWriteUrl(host.base)]) ELSE value.s, entry |-> [m |-> 0, error |-> value.c.value, ready |-> ready]] ELSE [s |-> made.s, entry |-> [m |-> Val(made), error |-> Empty, ready |-> ready]]
 ScriptAccept(destination) ==
   CASE destination = N("json") -> N("application/json,*/*;q=0.5") [] destination = N("style") -> N("text/css,*/*;q=0.1") [] destination = N("text") -> N("text/plain,*/*;q=0.5")
     [] destination = N("image") -> N("image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5") [] OTHER -> N("*/*")
@@ -186,7 +186,7 @@ ScriptFetch(s, url, type, options, start) ==
       isRight == CASE type = <<>> -> essence \in WebScriptTypes [] type = N("json") -> ScriptIsJson(essence) [] type = N("css") -> essence = N("text/css") [] OTHER -> TRUE
       policy == NetListPolicy(got.r.list, options.policy)
       host == [base |-> got.r.urls[Len(got.r.urls)], credentials |-> options.credentials, policy |-> policy, isBlocking |-> WebFieldOr(options, "isBlocking", FALSE)] @@ CspTrust(options)
-      made == ScriptCreate(got.s, type, WebUtf8Decode(got.r.bytes), host, got.ready)
+      made == ScriptCreate(got.s, type, IF "script" \in DOMAIN got.r THEN WebStopWhere("a module of a long script's text") ELSE WebUtf8Decode(got.r.bytes), host, got.ready)
       \* A service worker's update compares the texts of its modules.
       isServer == IF WebPage(s).worker = Absent THEN FALSE ELSE WebPage(s).worker.kind = "ServiceWorker"
       entry == IF isServer THEN [text |-> WebUtf8Decode(got.r.bytes)] @@ made.entry ELSE made.entry

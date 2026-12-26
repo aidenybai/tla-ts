@@ -5,14 +5,18 @@ EmbedOf(s, element) == WebSlotOr(s, element, "embed", EmbedStart)
 EmbedPut(s, element, fields) == SetSlots(s, element, [embed |-> fields @@ EmbedOf(s, element)])
 EmbedIsObject(s, element) == WebIsHtml(s, element, {N("object")})
 EmbedAddress(s, element) == WebAttrOrAbsent(s, element, IF EmbedIsObject(s, element) THEN N("data") ELSE N("src"))
-\* Whether an object element is laid out as any other element is (HTML §15.4.1).
-EmbedIsPlain(s, element) == (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s))
+\* Whether an object element, or an image with only its alternative text, is laid out as any other element is (HTML §15.4.1, §15.4.2).
+EmbedIsPlain(s, element) == ImageIsText(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s))
 \* What the elements above say: "hidden" in a media element or an object that shows its resource, "waiting" where that isn't known yet.
 EmbedAbove(s, element) ==
   LET above == WebAncestor(s, element, {N("object"), N("video"), N("audio")})
       shows == EmbedOf(s, above).shows
   IN CASE above = Null -> "clear" [] MediaIs(s, above) -> "hidden" [] shows \in {"page", "image"} -> "hidden" [] shows \in {"pending", "waiting"} -> "waiting" [] OTHER -> EmbedAbove(s, above)
-EmbedIsRendered(s, element) == LET ready == CssReadyFor(s, element, {}) IN CssIsShown(ready.s, ready.cx, LayoutTarget(element))
+\* Nothing in a frame that isn't rendered is.
+EmbedIsRendered(s, element) ==
+  LET ready == CssReadyFor(s, element, {})
+      container == WebPageAt(s, WebPageOfNode(s, element)).container
+  IN CssIsShown(ready.s, ready.cx, LayoutTarget(element)) /\ (container = Null \/ EmbedIsRendered(s, container))
 EmbedDelay(element, run) == [element |-> element, embed |-> run]
 \* Queues the task that finds what an element represents, which the load event of its document waits for.
 EmbedQueue(s, element) ==

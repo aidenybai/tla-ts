@@ -156,8 +156,9 @@ WebRemoveQuietly(s, node) ==
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
       shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
-      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, O(s, node).slots.next) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
-  IN IF WebState(s5).hasObservers THEN WebAddTransient(s5, node, parent) ELSE s5
+      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, parent) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
+      s6 == IF WebState(s5).autos = {} THEN s5 ELSE ImagesLeft(s5)
+  IN IF WebState(s6).hasObservers THEN WebAddTransient(s6, node, parent) ELSE s6
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
@@ -200,7 +201,7 @@ WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnecte
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
   LET placed == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
-      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), child) ELSE IF MediaIs(s, parent) THEN MediaGained(placed, parent, Head(nodes)) ELSE placed
+      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), parent) ELSE IF MediaIs(s, parent) THEN MediaGained(placed, parent, Head(nodes)) ELSE placed
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
 \* The insertion and post-connection steps of nodes that enter a document.
 WebFramers == {N("iframe"), N("frame")}

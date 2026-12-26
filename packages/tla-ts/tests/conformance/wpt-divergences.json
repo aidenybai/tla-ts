@@ -12848,5 +12848,160 @@
     "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
     "subtest": ".grid 12",
     "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/child-navigates-parent-cross-origin.window.js",
+    "subtest": "Child document attempts to navigate cross-origin parent via location",
+    "reason": "HTML stops a page from navigating its parent or top page only by sandboxing flags."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/child-navigates-parent-cross-origin.window.js",
+    "subtest": "Child document attempts to navigate cross-origin parent via location.href",
+    "reason": "HTML stops a page from navigating its parent or top page only by sandboxing flags."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/child-navigates-parent-cross-origin.window.js",
+    "subtest": "Child document attempts to navigate cross-origin parent via location.replace()",
+    "reason": "HTML stops a page from navigating its parent or top page only by sandboxing flags."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/cross-origin-top-navigation-with-user-activation-in-parent.window.js",
+    "subtest": "Cross-origin top navigation is blocked without user activation, even if the parent has user activation",
+    "reason": "HTML stops a page from navigating its parent or top page only by sandboxing flags."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/cross-origin-top-navigation-without-user-activation-nested.window.js",
+    "subtest": "Cross-origin top navigation is blocked without user activation, even if iframe is nested and its direct parent is same-site",
+    "reason": "HTML stops a page from navigating its parent or top page only by sandboxing flags."
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/abort-document-window-stop.sub.window.js",
+    "subtest": "Child that immediately stops window during loading does not crash",
+    "reason": "HTML unloads a document before it makes the next one active, so the old one's URL is still there."
+  },
+  {
+    "test": "html/browsers/history/the-history-interface/traverse_the_history_2.html",
+    "subtest": "Multiple history traversals, last would be aborted",
+    "reason": "Each traversal by a delta starts from the step that is current when it runs."
+  },
+  {
+    "test": "html/browsers/history/the-history-interface/traverse_the_history_4.html",
+    "subtest": "Multiple history traversals, last would be aborted",
+    "reason": "Each traversal by a delta starts from the step that is current when it runs."
+  },
+  {
+    "test": "html/browsers/history/the-history-interface/history_go_undefined.html",
+    "subtest": "history.forward() with session history",
+    "reason": "The page calls history.forward(), which loads the third page again."
+  },
+  {
+    "test": "html/browsers/the-window-object/accessing-other-browsing-contexts/indexed-browsing-contexts-01.html",
+    "subtest": "The window's length must return the number of child browsing contexts(in iframe)",
+    "reason": "HTML gives document-tree child navigables in tree order."
+  },
+  {
+    "test": "html/browsers/the-window-object/accessing-other-browsing-contexts/indexed-browsing-contexts-03.html",
+    "subtest": "Indexed child browsing contexts",
+    "reason": "An object element that isn't rendered shows its fallback content."
+  },
+  {
+    "test": "html/browsers/windows/nested-browsing-contexts/frameElement.sub.html",
+    "subtest": "The SecurityError must be thrown if the window accesses to frameElement attribute of a Window which does not have the same effective script origin",
+    "reason": "HTML shows a child navigable's name on the window only while its document has the window's origin."
+  },
+  {
+    "test": "html/semantics/scripting-1/the-script-element/module/error-type-1.html",
+    "subtest": "network error has higher priority than parse error",
+    "reason": "A failed import becomes the graph's error to rethrow, so HTML reports it and fires load."
+  },
+  {
+    "test": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url.window.js",
+    "subtest": "document.open() does not change document's URL (active but not fully active document)",
+    "reason": "A document that isn't kept is destroyed, so its Location shows about:blank."
+  },
+  {
+    "test": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/ignore-opens-during-unload.window.js",
+    "subtest": "document.open should bail out when ignore-opens-during-unload is greater than 0 during beforeunload event (open(parent) while unloading parent and child)",
+    "reason": "HTML unloads a child in a task of its own, before it raises the parent's unload counter."
+  },
+  {
+    "test": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/ignore-opens-during-unload.window.js",
+    "subtest": "document.open should bail out when ignore-opens-during-unload is greater than 0 during pagehide event (open(parent) while unloading parent and child)",
+    "reason": "HTML unloads a child in a task of its own, before it raises the parent's unload counter."
+  },
+  {
+    "test": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/ignore-opens-during-unload.window.js",
+    "subtest": "document.open should bail out when ignore-opens-during-unload is greater than 0 during unload event (open(parent) while unloading parent and child)",
+    "reason": "HTML unloads a child in a task of its own, before it raises the parent's unload counter."
+  },
+  {
+    "test": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/ignore-opens-during-unload.window.js",
+    "subtest": "document.open should bail out when ignore-opens-during-unload is greater than 0 during visibilitychange event (open(parent) while unloading parent and child)",
+    "reason": "HTML unloads a child in a task of its own, before it raises the parent's unload counter."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/null-image-source.html",
+    "subtest": "img with empty srcset",
+    "reason": "HTML fires error at an image that uses srcset or picture and has no source."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/null-image-source.html",
+    "subtest": "img with picture parent",
+    "reason": "HTML fires error at an image that uses srcset or picture and has no source."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/remove-attribute-src.html",
+    "subtest": "img is cleared when src attribute is removed",
+    "reason": "HTML changes an image's requests in a microtask, so the old image stays until then."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/update-src-complete.html",
+    "subtest": "Changing the img src should retain the 'complete' property",
+    "reason": "HTML changes an image's requests in a microtask, so the old image stays until then."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/img.complete.html",
+    "subtest": "async pending request test",
+    "reason": "HTML's complete getter reads the current request, which stays while the pending one loads."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/source-media-outside-doc.html",
+    "subtest": "Image source selection using media queries is performed for img elements outside the document",
+    "reason": "HTML keeps the current request when a response isn't an image."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/decode/image-decode-with-quick-attach.html",
+    "subtest": "HTMLImageElement.prototype.decode(), attach to DOM before promise resolves.: src in empty picture cached",
+    "reason": "The earlier rejection comes before this image is available."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-display-none.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?e38 50w, /images/green-16x16.png?e38 51w\" sizes=\"(min-width:calc(0)) 1px\"> ref sizes=\"1px\" (display:none)",
+    "reason": "CSS Values 4 doesn't take a unitless zero in a math function as a length."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-display-none.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?f51 50w, /images/green-16x16.png?f51 51w\" sizes=\"calc(0px / 0)\"> ref sizes=\"100vw\" (display:none)",
+    "reason": "CSS Values 4 censors a NaN or an infinity in a calculation to a valid value."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-display-none.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?f52 50w, /images/green-16x16.png?f52 51w\" sizes=\"calc(-1px / 0)\"> ref sizes=\"100vw\" (display:none)",
+    "reason": "CSS Values 4 censors a NaN or an infinity in a calculation to a valid value."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-width-1000px.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?e38 50w, /images/green-16x16.png?e38 51w\" sizes=\"(min-width:calc(0)) 1px\"> ref sizes=\"1px\" (width:1000px)",
+    "reason": "CSS Values 4 doesn't take a unitless zero in a math function as a length."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-width-1000px.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?f51 50w, /images/green-16x16.png?f51 51w\" sizes=\"calc(0px / 0)\"> ref sizes=\"100vw\" (width:1000px)",
+    "reason": "CSS Values 4 censors a NaN or an infinity in a calculation to a valid value."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-width-1000px.html",
+    "subtest": "<img srcset=\"/images/green-1x1.png?f52 50w, /images/green-16x16.png?f52 51w\" sizes=\"calc(-1px / 0)\"> ref sizes=\"100vw\" (width:1000px)",
+    "reason": "CSS Values 4 censors a NaN or an infinity in a calculation to a valid value."
   }
 ]

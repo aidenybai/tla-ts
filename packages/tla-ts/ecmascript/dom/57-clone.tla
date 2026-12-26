@@ -180,7 +180,7 @@ WebTakeEach(s, transfer, acc) ==
       played == CaptureSend(s, v)
       raw == FrameSend(s, v)
   IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
-     ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
+     ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(WebPutPort(SetSlots(s, v, [detached |-> TRUE]), slots.port, [WebPorts(s)[slots.port] EXCEPT !.isEnabled = FALSE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
      ELSE IF CanvasIsMoved(s, v) THEN IF IsAbrupt(moved) THEN moved ELSE WebTakeEach(moved.s, Tail(transfer), Append(acc, Val(moved)))
      ELSE IF CaptureIsMoved(s, v) THEN IF IsAbrupt(played) THEN played ELSE WebTakeEach(played.s, Tail(transfer), Append(acc, Val(played)))
      ELSE IF FrameIsMoved(s, v) THEN IF IsAbrupt(raw) THEN raw ELSE WebTakeEach(raw.s, Tail(transfer), Append(acc, Val(raw)))

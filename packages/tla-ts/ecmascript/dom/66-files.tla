@@ -275,7 +275,7 @@ WebIsOptionDisabled(s, option) ==
 WebAutoDirTypes ==
   {N("hidden"), N("text"), N("search"), N("tel"), N("url"), N("email"), N("password"), N("submit"), N("reset"), N("button")}
 WebStrongSide(units) ==
-  LET points == StringToCodePoints(units, 0, <<>>)
+  LET points == WebCodePoints(units)
       at == {i \in DOMAIN points : WebBidiClass(points[i]) \in {"L", "R", "AL"}}
       first == CHOOSE i \in at : \A j \in at : i <= j
   IN IF at = {} THEN Absent ELSE IF WebBidiClass(points[first]) = "L" THEN N("ltr") ELSE N("rtl")

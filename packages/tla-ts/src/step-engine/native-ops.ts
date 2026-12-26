@@ -6033,7 +6033,11 @@ export const createNativePorts = (program: Program): NativePorts => {
       current = heap().getProto(current.id)
     ) {
       if (current === target) return NONE;
-      if (heap().getClass(current.id) === "proxy") break;
+      const currentClass = heap().getClass(current.id);
+      if (currentClass === "proxy") break;
+      if (currentClass === "exotic" || currentClass === "immutableProto") {
+        if (heap().getProto(current.id) !== null) return NONE;
+      }
     }
     heap().setProto(target.id, proto);
     return target;

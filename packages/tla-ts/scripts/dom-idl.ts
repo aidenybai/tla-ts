@@ -917,7 +917,7 @@ export const writeWebTables = (
         attribute.isStatic || definition.kind === "namespace"
           ? body
           : isGlobal || name === "EventTarget" || name === "WorkerGlobalScope"
-            ? `LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, ${getText(name)}) THEN ${wrong} ELSE ${body.replaceAll("(s, this", "(s, self")}`
+            ? `LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, ${getText(name)}) THEN ${wrong} ELSE ${body.replaceAll(/\b([st]), this\b/g, "$1, self")}`
             : `IF ~WebIs(s, this, ${getText(name)}) THEN ${wrong} ELSE ${body}`;
       const guardRead = (body: string) =>
         "generic" in attribute.idl && attribute.idl.generic === "Promise"
@@ -943,7 +943,11 @@ export const writeWebTables = (
         attribute.idl.idlType.endsWith("EventHandler");
       if (implemented.has(getter)) {
         record(attribute.member, `${name}.${attribute.name}`, true);
-        arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guardRead(`${getter}(s, this)`)}`);
+        const read =
+          name === "Window"
+            ? `WebInPage(s, WebHomeOfWindow(s, this), LAMBDA t : ${getter}(t, this))`
+            : `${getter}(s, this)`;
+        arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guardRead(read)}`);
       } else if (isDescriptor) {
         record(attribute.member, `${name}.${attribute.name}`, true);
         arms.push(

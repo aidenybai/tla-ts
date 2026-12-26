@@ -250,7 +250,7 @@ CssTracksForm(parts) ==
 CssFillsTwice(parts) ==
   parts[1] = CssWord(N("subgrid")) /\ Cardinality({i \in DOMAIN parts : parts[i].t = "function" /\ (IF parts[i].t = "function" THEN parts[i].args[1] = CssWord(N("auto-fill")) ELSE FALSE)}) > 1
 \* A ratio always has both of its numbers (CSS Values 4 §5.6).
-CssRatioForm(parts) == IF \E i \in DOMAIN parts : parts[i] = CssChar(47) THEN parts ELSE ConcatMap(parts, LAMBDA part : IF part.t = "word" THEN <<part>> ELSE <<part, CssChar(47), CssNumberOf(OneNum, <<>>)>>)
+CssRatioForm(parts) == IF \E i \in DOMAIN parts : parts[i].t = "char" THEN parts ELSE ConcatMap(parts, LAMBDA part : IF part.t = "word" THEN <<part>> ELSE <<part, CssChar(47), CssNumberOf(OneNum, <<>>)>>)
 CssGridLineForm(parts) == IF Len(parts) = 3 /\ parts[1] = CssWord(N("span")) /\ parts[2] = CssNumberOf(OneNum, <<>>) THEN <<parts[1], parts[3]>> ELSE parts
 \* Counters with the number that each has without one.
 CssCountersForm(name, parts) ==

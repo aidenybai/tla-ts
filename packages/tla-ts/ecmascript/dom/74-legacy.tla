@@ -241,7 +241,7 @@ DOMStringList_contains(s, this, a) == Ok(s, Bool(a[1] \in Range(O(s, this).slots
 WebAncestorOrigins(s, id) == LET list == WebPageAt(s, id).ancestors IN WebWhole([i \in DOMAIN list |-> Str(WebWriteOrigin(list[i]))])
 Location_get_ancestorOrigins(s, this) ==
   LET home == WebHomeOf(s, this)
-  IN IF DeviceIsLive(s, home) THEN WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, home)]) ELSE WebSame(s, this, "lostOrigins", "DOMStringList", [names |-> <<>>])
+  IN IF ~LocationMay(s, this) THEN WebThrow(s, "SecurityError") ELSE IF DeviceIsLive(s, home) THEN WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, home)]) ELSE WebSame(s, this, "lostOrigins", "DOMStringList", [names |-> <<>>])
 
 WebStateValue(s, message) == IF message = Absent THEN [s |-> s, v |-> Null] ELSE LET r == WebDeserializeWith(s, message) IN [s |-> r.s, v |-> Val(r).value]
 WebShowState(s, message) == LET r == WebStateValue(s, message) IN SetWebPage(r.s, [shownState |-> r.v])
@@ -256,7 +256,7 @@ History_replaceState(s, this, a) == WebHistoryIn(s, this, LAMBDA t : WebUpdateHi
 History_go(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, NumToInt(a[1].value)), Undefined))
 History_back(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, -1), Undefined))
 History_forward(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, 1), Undefined))
-Location_reload(s, this, a) == Ok(WebTraverseLater(s, 0), Undefined)
+Location_reload(s, this, a) == IF ~LocationMay(s, this) THEN WebThrow(s, "SecurityError") ELSE IF LocationIsGone(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebHomeOf(s, this), LAMBDA t : Ok(WebTraverseLater(t, 0), Undefined))
 
 \* Drag data (HTML §6.11.3). A store's items are [kind, type, data, object], and its mode is write, read, protected, or none once its event is over.
 DataTransfer_new(s, this, a) == Ok(SetSlots(s, this, [dropEffect |-> SV("none"), effectAllowed |-> SV("none"), store |-> <<>>, mode |-> "write"]), this)

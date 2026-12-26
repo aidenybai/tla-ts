@@ -66,8 +66,27 @@ const MOST_SHOWN_UNITS = 20_000;
 
 const MODULE_SYNTAX_RE = /^\s*(?:import|export)\b/m;
 
-const isHidden = (script: TextResource) =>
-  script.source.length > MOST_SHOWN_UNITS && !MODULE_SYNTAX_RE.test(script.source);
+const IMPORT_RE = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
+
+const getFileName = (url: string) => url.replace(/[?#][^]*$/, "").replace(/^[^]*\//, "");
+
+const getModuleFileNames = (page: Page) =>
+  new Set(
+    [page.source, ...page.resources.filter(isText).map((resource) => resource.source)]
+      .filter((source) => source.length <= MOST_SHOWN_UNITS)
+      .flatMap((source) => [
+        ...[...source.matchAll(IMPORT_RE)].map((match) => match[1]),
+        ...[...source.matchAll(/<script\b([^>]*)>/gi)]
+          .filter((match) => MODULE_RE.test(match[1]))
+          .map((match) => /\bsrc\s*=\s*["']?([^"'\s>]+)/i.exec(match[1])?.[1] ?? ""),
+      ])
+      .map(getFileName),
+  );
+
+const isHidden = (script: TextResource, moduleFileNames: ReadonlySet<string>) =>
+  script.source.length > MOST_SHOWN_UNITS &&
+  !MODULE_SYNTAX_RE.test(script.source) &&
+  !moduleFileNames.has(getFileName(script.url));
 
 const getMarkupScripts = (given: string) => {
   const markup = given.replaceAll(/\r\n?/g, "\n");
@@ -99,6 +118,7 @@ export const getScriptStarts = (page: Page) =>
 /** The scripts that a page may run, which are more than those that its parser finds. */
 export const getPageScripts = (page: Page): PageScript[] => {
   const scripts = page.resources.filter(isScript);
+  const moduleFileNames = getModuleFileNames(page);
   const hasModules = [page, ...page.resources.filter(isText)].some(
     (resource) => resource.source.length <= MOST_SHOWN_UNITS && MODULE_USE_RE.test(resource.source),
   );
@@ -110,7 +130,7 @@ export const getPageScripts = (page: Page): PageScript[] => {
     })),
     ...scripts.map((script) => ({ url: script.url, source: script.source, isModule: false })),
     ...(hasModules ? scripts : [])
-      .filter((script) => !isHidden(script))
+      .filter((script) => !isHidden(script, moduleFileNames))
       .map((script) => ({ url: script.url, source: script.source, isModule: true })),
   ];
 };
@@ -196,12 +216,14 @@ export const getPageDefinitions = (
           : `Assert(FALSE, "tla-ts can't parse a script of this page")`
     }`;
   });
+  const moduleFileNames = getModuleFileNames(page);
   const codes = new Map<PageResource, number>(scripts.map((script, index) => [script, index + 1]));
   const resources = page.resources.map((resource) => {
     const headers = (resource.headers ?? []).map(
       (header) => `<<${header.map(getUnitsOf).join(", ")}>>`,
     );
-    const isShown = isText(resource) && !(isScript(resource) && isHidden(resource));
+    const isShown =
+      isText(resource) && !(isScript(resource) && isHidden(resource, moduleFileNames));
     const fields = [
       `type |-> ${getUnitsOf(resource.type)}`,
       `status |-> ${resource.status ?? 200}`,

@@ -1275,10 +1275,12 @@ RECURSIVE WebAll(_, _)
 RECURSIVE WebFrom(_, _)
 RECURSIVE WebSplitOn(_, _)
 RECURSIVE WebUtf8Encode(_)
+RECURSIVE WebCodePoints(_)
 RECURSIVE WebUtf8Need(_)
 RECURSIVE WebUtf8Range(_)
 RECURSIVE WebUtf8Taken(_, _, _, _)
-RECURSIVE WebUtf8From(_, _, _)
+RECURSIVE WebUtf8Lead(_, _, _)
+RECURSIVE WebUtf8At(_, _)
 RECURSIVE WebUtf8Decode(_)
 RECURSIVE WebPercentEncode(_, _)
 RECURSIVE WebPercentDecodeFrom(_, _, _)
@@ -1543,6 +1545,7 @@ RECURSIVE AnimationFrameProvider_requestAnimationFrame(_, _, _)
 RECURSIVE AnimationFrameProvider_cancelAnimationFrame(_, _, _)
 RECURSIVE WebRunFrames(_, _)
 RECURSIVE WebRunFrameTask(_)
+RECURSIVE WebIsHeld(_, _)
 RECURSIVE WebLoadLater(_, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
@@ -2618,19 +2621,18 @@ RECURSIVE WebBaseUrl(_, _)
 RECURSIVE WebEncodingParse(_, _, _)
 RECURSIVE Node_get_baseURI(_, _)
 RECURSIVE Window_get_location(_, _)
-RECURSIVE Window_set_location(_, _, _)
 RECURSIVE Document_get_location(_, _)
-RECURSIVE Document_set_location(_, _, _)
 RECURSIVE Window_get_origin(_, _)
 RECURSIVE Window_get_isSecureContext(_, _)
 RECURSIVE WebIsSecure(_)
-RECURSIVE WebNavigate(_, _)
 RECURSIVE WebNavigateWith(_, _, _)
 RECURSIVE WebHashChange(_, _)
-RECURSIVE WebLocationTo(_, _)
-RECURSIVE WebLocationWith(_, _, _)
-RECURSIVE WebLocationSet(_, _, _)
 RECURSIVE WebHereUrl(_)
+RECURSIVE LocationIsGone(_, _)
+RECURSIVE LocationMay(_, _)
+RECURSIVE LocationGo(_, _, _, _)
+RECURSIVE LocationTo(_, _, _, _)
+RECURSIVE LocationSet(_, _, _, _)
 RECURSIVE Location_get_href(_, _)
 RECURSIVE Location_get_origin(_, _)
 RECURSIVE Location_get_protocol(_, _)
@@ -3874,7 +3876,7 @@ RECURSIVE WebCallerOf(_, _)
 RECURSIVE WebOptionsOrTarget(_, _)
 RECURSIVE Window_postMessage(_, _, _)
 RECURSIVE WebHomeOfWindow(_, _)
-RECURSIVE WebPostTo(_, _)
+RECURSIVE WebPostTo(_, _, _)
 RECURSIVE WebThrowIn(_, _, _)
 RECURSIVE WebRunMessage(_, _)
 RECURSIVE MessageEvent_get_source(_, _)
@@ -9223,6 +9225,7 @@ RECURSIVE HTMLFormElement_submit(_, _, _)
 RECURSIVE NavOpenNames(_)
 RECURSIVE NavPageOfForeign(_, _)
 RECURSIVE NavCopy(_, _)
+RECURSIVE NavPristine(_, _, _)
 RECURSIVE NavForeignOwn(_, _, _)
 RECURSIVE NavUnreadable(_, _)
 RECURSIVE NavForeign(_, _, _, _)
@@ -10138,10 +10141,13 @@ RECURSIVE ImageIsLazy(_, _)
 RECURSIVE ImagePut(_, _, _)
 RECURSIVE ImageTask(_, _, _)
 RECURSIVE ImageFire(_, _, _, _)
+RECURSIVE ImageFreed(_, _)
+RECURSIVE ImageIsTold(_, _)
 RECURSIVE ImageUpdate(_, _, _)
+RECURSIVE ImageUpdateWith(_, _, _, _)
 RECURSIVE ImageKey(_, _, _)
 RECURSIVE ImageKnown(_, _, _)
-RECURSIVE ImageStart(_, _, _)
+RECURSIVE ImageStart(_, _, _, _)
 RECURSIVE ImageRun(_, _)
 RECURSIVE ImageSelected(_, _)
 RECURSIVE ImagesReact(_, _)
@@ -10173,6 +10179,10 @@ RECURSIVE ImageNoCommas(_)
 RECURSIVE ImageDescriptors(_, _, _, _)
 RECURSIVE ImageDescribed(_, _, _)
 RECURSIVE ImageIsFloat(_)
+RECURSIVE ImageIsAuto(_, _)
+RECURSIVE ImageMeasured(_, _)
+RECURSIVE ImagesWatched(_)
+RECURSIVE ImagesLeft(_)
 RECURSIVE ImageSize(_, _, _, _)
 RECURSIVE ImageSizeIn(_, _, _, _)
 RECURSIVE ImageLittle(_, _, _)
@@ -10187,6 +10197,7 @@ RECURSIVE ImageVector(_, _)
 RECURSIVE ImageVectorSides(_, _)
 RECURSIVE ImageNatural(_, _)
 RECURSIVE ImageSizeOf(_, _)
+RECURSIVE ImageIsText(_, _)
 RECURSIVE ImageBox(_, _)
 RECURSIVE ImageWhole(_)
 RECURSIVE ImageWidth(_, _)
@@ -35059,7 +35070,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -35571,6 +35582,10 @@ PiSpaces == {9, 10, 13, 32}
 WebNumberTypes == {N("date"), N("month"), N("week"), N("time"), N("datetime-local"), N("number"), N("range")}
 WebDateTypes == {N("date"), N("month"), N("week"), N("time")}
 WebEmailUnits == WebAsciiDigits \cup 65..90 \cup 97..122 \cup {33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 47, 61, 63, 94, 95, 96, 123, 124, 125, 126}
+LocationRead(s, this, Part(_)) == IF LocationMay(s, this) THEN Ok(s, Str(Part(WebHereUrl(EnterRealm(s, WebHomeOf(s, this)))))) ELSE WebThrow(s, "SecurityError")
+LocationChange(s, this, Change(_)) ==
+  LET url == Change(WebHereUrl(EnterRealm(s, WebHomeOf(s, this)))) IN
+  IF LocationIsGone(s, this) THEN Ok(s, Undefined) ELSE IF ~LocationMay(s, this) THEN WebThrow(s, "SecurityError") ELSE IF url = Absent THEN Ok(s, Undefined) ELSE LocationGo(s, this, url, FALSE)
 WebLinkPart(s, this, Part(_)) ==
   LET parsed == WebLinkUrl(s, this) IN Ok(s, Str(IF parsed.ok THEN Part(parsed.url) ELSE <<>>))
 WebFlawNames == {"valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort", "rangeUnderflow", "rangeOverflow", "stepMismatch", "badInput", "customError"}
@@ -36968,9 +36983,9 @@ EncodingEncode(name, units, Miss(_)) ==
   LET to == EncodingOutput(name)
       One(point) == LET bytes == EncodingPut(to, point) IN IF bytes = <<>> THEN Miss(point) ELSE bytes
   IN CASE to = "UTF-8" -> WebUtf8Encode(units)
-       [] to = "ISO-2022-JP" -> ConcatMap(EncodingPutJp(StringToCodePoints(units, 0, <<>>), 1, "ascii", <<>>), LAMBDA x : IF x < 0 THEN Miss(-x) ELSE <<x>>)
+       [] to = "ISO-2022-JP" -> ConcatMap(EncodingPutJp(WebCodePoints(units), 1, "ascii", <<>>), LAMBDA x : IF x < 0 THEN Miss(-x) ELSE <<x>>)
        [] \A i \in DOMAIN units : units[i] < 128 -> units
-       [] OTHER -> ConcatMap(StringToCodePoints(units, 0, <<>>), One)
+       [] OTHER -> ConcatMap(WebCodePoints(units), One)
 EncodingSetUp(s, this, a, Use(_)) ==
   LET name == EncodingGet(a[1].value)
       slots == [encoding |-> name, isFatal |-> a[2]["fatal"] = True, isBomIgnored |-> a[2]["ignoreBOM"] = True, decoder |-> EncodingStart(name), isBomSeen |-> FALSE, isStreaming |-> FALSE]
@@ -49183,379 +49198,379 @@ WebWheelEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"WheelEvent", m>>)
 WebWindowBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get window" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_window(s, self)
-    [] m = "get self" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_self(s, self)
+    [] m = "get window" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_window(t, self))
+    [] m = "get self" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_self(t, self))
     [] m = "set self" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("self"), args)
-    [] m = "get document" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_document(s, self)
-    [] m = "get name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_name(s, self)
-    [] m = "set name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Window_set_name(r.s, this, Val(r))
-    [] m = "get location" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_location(s, self)
+    [] m = "get document" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_document(t, self))
+    [] m = "get name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_name(t, self))
+    [] m = "set name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Window_set_name(r.s, self, Val(r))
+    [] m = "get location" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_location(t, self))
     [] m = "set location" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebPutForwards(s, self, N("location"), N("href"), args)
-    [] m = "get history" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_history(s, self)
-    [] m = "get navigation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_navigation(s, self)
+    [] m = "get history" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_history(t, self))
+    [] m = "get navigation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_navigation(t, self))
     [] m = "set navigation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("navigation"), args)
-    [] m = "get customElements" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_customElements(s, self)
-    [] m = "get locationbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_locationbar(s, self)
+    [] m = "get customElements" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_customElements(t, self))
+    [] m = "get locationbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_locationbar(t, self))
     [] m = "set locationbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("locationbar"), args)
-    [] m = "get menubar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_menubar(s, self)
+    [] m = "get menubar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_menubar(t, self))
     [] m = "set menubar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("menubar"), args)
-    [] m = "get personalbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_personalbar(s, self)
+    [] m = "get personalbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_personalbar(t, self))
     [] m = "set personalbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("personalbar"), args)
-    [] m = "get scrollbars" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_scrollbars(s, self)
+    [] m = "get scrollbars" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_scrollbars(t, self))
     [] m = "set scrollbars" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("scrollbars"), args)
-    [] m = "get statusbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_statusbar(s, self)
+    [] m = "get statusbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_statusbar(t, self))
     [] m = "set statusbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("statusbar"), args)
-    [] m = "get toolbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_toolbar(s, self)
+    [] m = "get toolbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_toolbar(t, self))
     [] m = "set toolbar" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("toolbar"), args)
-    [] m = "get status" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_status(s, self)
-    [] m = "set status" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Window_set_status(r.s, this, Val(r))
-    [] m = "get closed" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_closed(s, self)
-    [] m = "get frames" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_frames(s, self)
+    [] m = "get status" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_status(t, self))
+    [] m = "set status" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Window_set_status(r.s, self, Val(r))
+    [] m = "get closed" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_closed(t, self))
+    [] m = "get frames" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_frames(t, self))
     [] m = "set frames" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("frames"), args)
-    [] m = "get length" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_length(s, self)
+    [] m = "get length" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_length(t, self))
     [] m = "set length" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("length"), args)
-    [] m = "get top" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_top(s, self)
-    [] m = "get opener" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_opener(s, self)
-    [] m = "set opener" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "any"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Window_set_opener(r.s, this, Val(r))
-    [] m = "get parent" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_parent(s, self)
+    [] m = "get top" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_top(t, self))
+    [] m = "get opener" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_opener(t, self))
+    [] m = "set opener" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "any"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Window_set_opener(r.s, self, Val(r))
+    [] m = "get parent" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_parent(t, self))
     [] m = "set parent" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("parent"), args)
-    [] m = "get frameElement" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_frameElement(s, self)
-    [] m = "get navigator" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_navigator(s, self)
-    [] m = "get clientInformation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_clientInformation(s, self)
+    [] m = "get frameElement" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_frameElement(t, self))
+    [] m = "get navigator" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_navigator(t, self))
+    [] m = "get clientInformation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_clientInformation(t, self))
     [] m = "set clientInformation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("clientInformation"), args)
-    [] m = "get originAgentCluster" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_originAgentCluster(s, self)
-    [] m = "get credentialless" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_credentialless(s, self)
-    [] m = "get cookieStore" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_cookieStore(s, self)
-    [] m = "get crashReport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crashReport(s, self)
-    [] m = "get viewport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_viewport(s, self)
+    [] m = "get originAgentCluster" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_originAgentCluster(t, self))
+    [] m = "get credentialless" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_credentialless(t, self))
+    [] m = "get cookieStore" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_cookieStore(t, self))
+    [] m = "get crashReport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_crashReport(t, self))
+    [] m = "get viewport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_viewport(t, self))
     [] m = "set viewport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("viewport"), args)
-    [] m = "get screen" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screen(s, self)
+    [] m = "get screen" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_screen(t, self))
     [] m = "set screen" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("screen"), args)
-    [] m = "get visualViewport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_visualViewport(s, self)
+    [] m = "get visualViewport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_visualViewport(t, self))
     [] m = "set visualViewport" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("visualViewport"), args)
-    [] m = "get innerWidth" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_innerWidth(s, self)
+    [] m = "get innerWidth" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_innerWidth(t, self))
     [] m = "set innerWidth" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("innerWidth"), args)
-    [] m = "get innerHeight" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_innerHeight(s, self)
+    [] m = "get innerHeight" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_innerHeight(t, self))
     [] m = "set innerHeight" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("innerHeight"), args)
-    [] m = "get scrollX" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_scrollX(s, self)
+    [] m = "get scrollX" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_scrollX(t, self))
     [] m = "set scrollX" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("scrollX"), args)
-    [] m = "get pageXOffset" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_pageXOffset(s, self)
+    [] m = "get pageXOffset" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_pageXOffset(t, self))
     [] m = "set pageXOffset" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("pageXOffset"), args)
-    [] m = "get scrollY" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_scrollY(s, self)
+    [] m = "get scrollY" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_scrollY(t, self))
     [] m = "set scrollY" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("scrollY"), args)
-    [] m = "get pageYOffset" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_pageYOffset(s, self)
+    [] m = "get pageYOffset" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_pageYOffset(t, self))
     [] m = "set pageYOffset" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("pageYOffset"), args)
-    [] m = "get screenX" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screenX(s, self)
+    [] m = "get screenX" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_screenX(t, self))
     [] m = "set screenX" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("screenX"), args)
-    [] m = "get screenLeft" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screenLeft(s, self)
+    [] m = "get screenLeft" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_screenLeft(t, self))
     [] m = "set screenLeft" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("screenLeft"), args)
-    [] m = "get screenY" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screenY(s, self)
+    [] m = "get screenY" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_screenY(t, self))
     [] m = "set screenY" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("screenY"), args)
-    [] m = "get screenTop" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screenTop(s, self)
+    [] m = "get screenTop" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_screenTop(t, self))
     [] m = "set screenTop" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("screenTop"), args)
-    [] m = "get outerWidth" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_outerWidth(s, self)
+    [] m = "get outerWidth" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_outerWidth(t, self))
     [] m = "set outerWidth" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("outerWidth"), args)
-    [] m = "get outerHeight" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_outerHeight(s, self)
+    [] m = "get outerHeight" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_outerHeight(t, self))
     [] m = "set outerHeight" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("outerHeight"), args)
-    [] m = "get devicePixelRatio" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_devicePixelRatio(s, self)
+    [] m = "get devicePixelRatio" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_devicePixelRatio(t, self))
     [] m = "set devicePixelRatio" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("devicePixelRatio"), args)
-    [] m = "get documentPictureInPicture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_documentPictureInPicture(s, self)
-    [] m = "get event" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_event(s, self)
+    [] m = "get documentPictureInPicture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_documentPictureInPicture(t, self))
+    [] m = "get event" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_event(t, self))
     [] m = "set event" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("event"), args)
-    [] m = "get fence" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_fence(s, self)
-    [] m = "get external" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_external(s, self)
+    [] m = "get fence" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_fence(t, self))
+    [] m = "get external" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_external(t, self))
     [] m = "set external" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("external"), args)
     [] m = "get onappinstalled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("appinstalled"))
-    [] m = "set onappinstalled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("appinstalled"), Val(r))
+    [] m = "set onappinstalled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("appinstalled"), Val(r))
     [] m = "get onbeforeinstallprompt" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("beforeinstallprompt"))
-    [] m = "set onbeforeinstallprompt" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("beforeinstallprompt"), Val(r))
+    [] m = "set onbeforeinstallprompt" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("beforeinstallprompt"), Val(r))
     [] m = "get ondeviceorientation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("deviceorientation"))
-    [] m = "set ondeviceorientation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("deviceorientation"), Val(r))
+    [] m = "set ondeviceorientation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("deviceorientation"), Val(r))
     [] m = "get ondeviceorientationabsolute" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("deviceorientationabsolute"))
-    [] m = "set ondeviceorientationabsolute" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("deviceorientationabsolute"), Val(r))
+    [] m = "set ondeviceorientationabsolute" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("deviceorientationabsolute"), Val(r))
     [] m = "get ondevicemotion" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("devicemotion"))
-    [] m = "set ondevicemotion" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("devicemotion"), Val(r))
-    [] m = "get portalHost" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_portalHost(s, self)
-    [] m = "get speechSynthesis" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_speechSynthesis(s, self)
-    [] m = "get launchQueue" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_launchQueue(s, self)
-    [] m = "get alwaysOnTopPopup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_alwaysOnTopPopup(s, self)
+    [] m = "set ondevicemotion" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("devicemotion"), Val(r))
+    [] m = "get portalHost" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_portalHost(t, self))
+    [] m = "get speechSynthesis" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_speechSynthesis(t, self))
+    [] m = "get launchQueue" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_launchQueue(t, self))
+    [] m = "get alwaysOnTopPopup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_alwaysOnTopPopup(t, self))
     [] m = "get onanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationstart"))
-    [] m = "set onanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationstart"), Val(r))
+    [] m = "set onanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("animationstart"), Val(r))
     [] m = "get onanimationiteration" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationiteration"))
-    [] m = "set onanimationiteration" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationiteration"), Val(r))
+    [] m = "set onanimationiteration" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("animationiteration"), Val(r))
     [] m = "get onanimationend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationend"))
-    [] m = "set onanimationend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationend"), Val(r))
+    [] m = "set onanimationend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("animationend"), Val(r))
     [] m = "get onanimationcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationcancel"))
-    [] m = "set onanimationcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationcancel"), Val(r))
+    [] m = "set onanimationcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("animationcancel"), Val(r))
     [] m = "get onoverscrollstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("overscrollstart"))
-    [] m = "set onoverscrollstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollstart"), Val(r))
+    [] m = "set onoverscrollstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("overscrollstart"), Val(r))
     [] m = "get onoverscrollchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("overscrollchanging"))
-    [] m = "set onoverscrollchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollchanging"), Val(r))
+    [] m = "set onoverscrollchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("overscrollchanging"), Val(r))
     [] m = "get onoverscrollend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("overscrollend"))
-    [] m = "set onoverscrollend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollend"), Val(r))
+    [] m = "set onoverscrollend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("overscrollend"), Val(r))
     [] m = "get onoverscrollcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("overscrollcancel"))
-    [] m = "set onoverscrollcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollcancel"), Val(r))
+    [] m = "set onoverscrollcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("overscrollcancel"), Val(r))
     [] m = "get onsnapchanged" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("snapchanged"))
-    [] m = "set onsnapchanged" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanged"), Val(r))
+    [] m = "set onsnapchanged" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("snapchanged"), Val(r))
     [] m = "get onsnapchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("snapchanging"))
-    [] m = "set onsnapchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanging"), Val(r))
+    [] m = "set onsnapchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("snapchanging"), Val(r))
     [] m = "get ontransitionrun" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitionrun"))
-    [] m = "set ontransitionrun" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
+    [] m = "set ontransitionrun" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("transitionrun"), Val(r))
     [] m = "get ontransitionstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitionstart"))
-    [] m = "set ontransitionstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionstart"), Val(r))
+    [] m = "set ontransitionstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("transitionstart"), Val(r))
     [] m = "get ontransitionend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitionend"))
-    [] m = "set ontransitionend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionend"), Val(r))
+    [] m = "set ontransitionend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("transitionend"), Val(r))
     [] m = "get ontransitioncancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitioncancel"))
-    [] m = "set ontransitioncancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitioncancel"), Val(r))
+    [] m = "set ontransitioncancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("transitioncancel"), Val(r))
     [] m = "get onfencedtreeclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("fencedtreeclick"))
-    [] m = "set onfencedtreeclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("fencedtreeclick"), Val(r))
+    [] m = "set onfencedtreeclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("fencedtreeclick"), Val(r))
     [] m = "get onabort" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("abort"))
-    [] m = "set onabort" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("abort"), Val(r))
+    [] m = "set onabort" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("abort"), Val(r))
     [] m = "get onauxclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("auxclick"))
-    [] m = "set onauxclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("auxclick"), Val(r))
+    [] m = "set onauxclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("auxclick"), Val(r))
     [] m = "get onbeforeinput" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("beforeinput"))
-    [] m = "set onbeforeinput" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("beforeinput"), Val(r))
+    [] m = "set onbeforeinput" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("beforeinput"), Val(r))
     [] m = "get onbeforematch" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("beforematch"))
-    [] m = "set onbeforematch" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("beforematch"), Val(r))
+    [] m = "set onbeforematch" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("beforematch"), Val(r))
     [] m = "get onbeforetoggle" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("beforetoggle"))
-    [] m = "set onbeforetoggle" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("beforetoggle"), Val(r))
+    [] m = "set onbeforetoggle" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("beforetoggle"), Val(r))
     [] m = "get onblur" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("blur"))
-    [] m = "set onblur" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("blur"), Val(r))
+    [] m = "set onblur" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("blur"), Val(r))
     [] m = "get oncancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("cancel"))
-    [] m = "set oncancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cancel"), Val(r))
+    [] m = "set oncancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("cancel"), Val(r))
     [] m = "get oncanplay" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("canplay"))
-    [] m = "set oncanplay" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("canplay"), Val(r))
+    [] m = "set oncanplay" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("canplay"), Val(r))
     [] m = "get oncanplaythrough" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("canplaythrough"))
-    [] m = "set oncanplaythrough" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("canplaythrough"), Val(r))
+    [] m = "set oncanplaythrough" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("canplaythrough"), Val(r))
     [] m = "get onchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("change"))
-    [] m = "set onchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
+    [] m = "set onchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("change"), Val(r))
     [] m = "get onclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("click"))
-    [] m = "set onclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("click"), Val(r))
+    [] m = "set onclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("click"), Val(r))
     [] m = "get onclose" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("close"))
-    [] m = "set onclose" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("close"), Val(r))
+    [] m = "set onclose" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("close"), Val(r))
     [] m = "get oncommand" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("command"))
-    [] m = "set oncommand" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("command"), Val(r))
+    [] m = "set oncommand" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("command"), Val(r))
     [] m = "get oncontextlost" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("contextlost"))
-    [] m = "set oncontextlost" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("contextlost"), Val(r))
+    [] m = "set oncontextlost" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("contextlost"), Val(r))
     [] m = "get oncontextmenu" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("contextmenu"))
-    [] m = "set oncontextmenu" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("contextmenu"), Val(r))
+    [] m = "set oncontextmenu" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("contextmenu"), Val(r))
     [] m = "get oncontextrestored" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("contextrestored"))
-    [] m = "set oncontextrestored" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("contextrestored"), Val(r))
+    [] m = "set oncontextrestored" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("contextrestored"), Val(r))
     [] m = "get oncopy" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("copy"))
-    [] m = "set oncopy" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("copy"), Val(r))
+    [] m = "set oncopy" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("copy"), Val(r))
     [] m = "get oncuechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("cuechange"))
-    [] m = "set oncuechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cuechange"), Val(r))
+    [] m = "set oncuechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("cuechange"), Val(r))
     [] m = "get oncut" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("cut"))
-    [] m = "set oncut" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cut"), Val(r))
+    [] m = "set oncut" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("cut"), Val(r))
     [] m = "get ondblclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("dblclick"))
-    [] m = "set ondblclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dblclick"), Val(r))
+    [] m = "set ondblclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("dblclick"), Val(r))
     [] m = "get ondrag" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("drag"))
-    [] m = "set ondrag" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("drag"), Val(r))
+    [] m = "set ondrag" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("drag"), Val(r))
     [] m = "get ondragend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("dragend"))
-    [] m = "set ondragend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dragend"), Val(r))
+    [] m = "set ondragend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("dragend"), Val(r))
     [] m = "get ondragenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("dragenter"))
-    [] m = "set ondragenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dragenter"), Val(r))
+    [] m = "set ondragenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("dragenter"), Val(r))
     [] m = "get ondragleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("dragleave"))
-    [] m = "set ondragleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dragleave"), Val(r))
+    [] m = "set ondragleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("dragleave"), Val(r))
     [] m = "get ondragover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("dragover"))
-    [] m = "set ondragover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dragover"), Val(r))
+    [] m = "set ondragover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("dragover"), Val(r))
     [] m = "get ondragstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("dragstart"))
-    [] m = "set ondragstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dragstart"), Val(r))
+    [] m = "set ondragstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("dragstart"), Val(r))
     [] m = "get ondrop" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("drop"))
-    [] m = "set ondrop" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("drop"), Val(r))
+    [] m = "set ondrop" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("drop"), Val(r))
     [] m = "get ondurationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("durationchange"))
-    [] m = "set ondurationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("durationchange"), Val(r))
+    [] m = "set ondurationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("durationchange"), Val(r))
     [] m = "get onemptied" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("emptied"))
-    [] m = "set onemptied" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("emptied"), Val(r))
+    [] m = "set onemptied" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("emptied"), Val(r))
     [] m = "get onended" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("ended"))
-    [] m = "set onended" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("ended"), Val(r))
+    [] m = "set onended" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("ended"), Val(r))
     [] m = "get onerror" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("error"))
-    [] m = "set onerror" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
+    [] m = "set onerror" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("error"), Val(r))
     [] m = "get onfocus" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("focus"))
-    [] m = "set onfocus" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("focus"), Val(r))
+    [] m = "set onfocus" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("focus"), Val(r))
     [] m = "get onformdata" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("formdata"))
-    [] m = "set onformdata" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("formdata"), Val(r))
+    [] m = "set onformdata" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("formdata"), Val(r))
     [] m = "get oninput" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("input"))
-    [] m = "set oninput" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("input"), Val(r))
+    [] m = "set oninput" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("input"), Val(r))
     [] m = "get oninvalid" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("invalid"))
-    [] m = "set oninvalid" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("invalid"), Val(r))
+    [] m = "set oninvalid" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("invalid"), Val(r))
     [] m = "get onkeydown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("keydown"))
-    [] m = "set onkeydown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("keydown"), Val(r))
+    [] m = "set onkeydown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("keydown"), Val(r))
     [] m = "get onkeypress" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("keypress"))
-    [] m = "set onkeypress" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("keypress"), Val(r))
+    [] m = "set onkeypress" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("keypress"), Val(r))
     [] m = "get onkeyup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("keyup"))
-    [] m = "set onkeyup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("keyup"), Val(r))
+    [] m = "set onkeyup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("keyup"), Val(r))
     [] m = "get onload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("load"))
-    [] m = "set onload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("load"), Val(r))
+    [] m = "set onload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("load"), Val(r))
     [] m = "get onloadeddata" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("loadeddata"))
-    [] m = "set onloadeddata" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("loadeddata"), Val(r))
+    [] m = "set onloadeddata" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("loadeddata"), Val(r))
     [] m = "get onloadedmetadata" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("loadedmetadata"))
-    [] m = "set onloadedmetadata" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("loadedmetadata"), Val(r))
+    [] m = "set onloadedmetadata" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("loadedmetadata"), Val(r))
     [] m = "get onloadstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("loadstart"))
-    [] m = "set onloadstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("loadstart"), Val(r))
+    [] m = "set onloadstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("loadstart"), Val(r))
     [] m = "get onmousedown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("mousedown"))
-    [] m = "set onmousedown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("mousedown"), Val(r))
+    [] m = "set onmousedown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("mousedown"), Val(r))
     [] m = "get onmouseenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN Ok(s, Undefined) ELSE WebHandlerGet(s, self, N("mouseenter"))
-    [] m = "set onmouseenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN Ok(s, Undefined) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("mouseenter"), Val(r))
+    [] m = "set onmouseenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN Ok(s, Undefined) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("mouseenter"), Val(r))
     [] m = "get onmouseleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN Ok(s, Undefined) ELSE WebHandlerGet(s, self, N("mouseleave"))
-    [] m = "set onmouseleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN Ok(s, Undefined) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("mouseleave"), Val(r))
+    [] m = "set onmouseleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN Ok(s, Undefined) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("mouseleave"), Val(r))
     [] m = "get onmousemove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("mousemove"))
-    [] m = "set onmousemove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("mousemove"), Val(r))
+    [] m = "set onmousemove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("mousemove"), Val(r))
     [] m = "get onmouseout" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("mouseout"))
-    [] m = "set onmouseout" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("mouseout"), Val(r))
+    [] m = "set onmouseout" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("mouseout"), Val(r))
     [] m = "get onmouseover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("mouseover"))
-    [] m = "set onmouseover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("mouseover"), Val(r))
+    [] m = "set onmouseover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("mouseover"), Val(r))
     [] m = "get onmouseup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("mouseup"))
-    [] m = "set onmouseup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("mouseup"), Val(r))
+    [] m = "set onmouseup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("mouseup"), Val(r))
     [] m = "get onpaste" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("paste"))
-    [] m = "set onpaste" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("paste"), Val(r))
+    [] m = "set onpaste" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("paste"), Val(r))
     [] m = "get onpause" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pause"))
-    [] m = "set onpause" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pause"), Val(r))
+    [] m = "set onpause" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pause"), Val(r))
     [] m = "get onplay" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("play"))
-    [] m = "set onplay" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("play"), Val(r))
+    [] m = "set onplay" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("play"), Val(r))
     [] m = "get onplaying" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("playing"))
-    [] m = "set onplaying" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("playing"), Val(r))
+    [] m = "set onplaying" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("playing"), Val(r))
     [] m = "get onprogress" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("progress"))
-    [] m = "set onprogress" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("progress"), Val(r))
+    [] m = "set onprogress" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("progress"), Val(r))
     [] m = "get onratechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("ratechange"))
-    [] m = "set onratechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("ratechange"), Val(r))
+    [] m = "set onratechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("ratechange"), Val(r))
     [] m = "get onreset" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("reset"))
-    [] m = "set onreset" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("reset"), Val(r))
+    [] m = "set onreset" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("reset"), Val(r))
     [] m = "get onresize" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("resize"))
-    [] m = "set onresize" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("resize"), Val(r))
+    [] m = "set onresize" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("resize"), Val(r))
     [] m = "get onscroll" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("scroll"))
-    [] m = "set onscroll" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scroll"), Val(r))
+    [] m = "set onscroll" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("scroll"), Val(r))
     [] m = "get onscrollend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("scrollend"))
-    [] m = "set onscrollend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scrollend"), Val(r))
+    [] m = "set onscrollend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("scrollend"), Val(r))
     [] m = "get onsecuritypolicyviolation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("securitypolicyviolation"))
-    [] m = "set onsecuritypolicyviolation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("securitypolicyviolation"), Val(r))
+    [] m = "set onsecuritypolicyviolation" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("securitypolicyviolation"), Val(r))
     [] m = "get onseeked" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("seeked"))
-    [] m = "set onseeked" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("seeked"), Val(r))
+    [] m = "set onseeked" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("seeked"), Val(r))
     [] m = "get onseeking" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("seeking"))
-    [] m = "set onseeking" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("seeking"), Val(r))
+    [] m = "set onseeking" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("seeking"), Val(r))
     [] m = "get onselect" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("select"))
-    [] m = "set onselect" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("select"), Val(r))
+    [] m = "set onselect" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("select"), Val(r))
     [] m = "get onslotchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("slotchange"))
-    [] m = "set onslotchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("slotchange"), Val(r))
+    [] m = "set onslotchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("slotchange"), Val(r))
     [] m = "get onstalled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("stalled"))
-    [] m = "set onstalled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("stalled"), Val(r))
+    [] m = "set onstalled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("stalled"), Val(r))
     [] m = "get onsubmit" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("submit"))
-    [] m = "set onsubmit" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("submit"), Val(r))
+    [] m = "set onsubmit" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("submit"), Val(r))
     [] m = "get onsuspend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("suspend"))
-    [] m = "set onsuspend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("suspend"), Val(r))
+    [] m = "set onsuspend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("suspend"), Val(r))
     [] m = "get ontimeupdate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("timeupdate"))
-    [] m = "set ontimeupdate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("timeupdate"), Val(r))
+    [] m = "set ontimeupdate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("timeupdate"), Val(r))
     [] m = "get ontoggle" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("toggle"))
-    [] m = "set ontoggle" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("toggle"), Val(r))
+    [] m = "set ontoggle" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("toggle"), Val(r))
     [] m = "get onvolumechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("volumechange"))
-    [] m = "set onvolumechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("volumechange"), Val(r))
+    [] m = "set onvolumechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("volumechange"), Val(r))
     [] m = "get onwaiting" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("waiting"))
-    [] m = "set onwaiting" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("waiting"), Val(r))
+    [] m = "set onwaiting" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("waiting"), Val(r))
     [] m = "get onwebkitanimationend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("webkitanimationend"))
-    [] m = "set onwebkitanimationend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("webkitanimationend"), Val(r))
+    [] m = "set onwebkitanimationend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("webkitanimationend"), Val(r))
     [] m = "get onwebkitanimationiteration" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("webkitanimationiteration"))
-    [] m = "set onwebkitanimationiteration" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("webkitanimationiteration"), Val(r))
+    [] m = "set onwebkitanimationiteration" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("webkitanimationiteration"), Val(r))
     [] m = "get onwebkitanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("webkitanimationstart"))
-    [] m = "set onwebkitanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("webkitanimationstart"), Val(r))
+    [] m = "set onwebkitanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("webkitanimationstart"), Val(r))
     [] m = "get onwebkittransitionend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("webkittransitionend"))
-    [] m = "set onwebkittransitionend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("webkittransitionend"), Val(r))
+    [] m = "set onwebkittransitionend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("webkittransitionend"), Val(r))
     [] m = "get onwheel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("wheel"))
-    [] m = "set onwheel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("wheel"), Val(r))
+    [] m = "set onwheel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("wheel"), Val(r))
     [] m = "get oninstallresult" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("installresult"))
-    [] m = "set oninstallresult" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("installresult"), Val(r))
+    [] m = "set oninstallresult" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("installresult"), Val(r))
     [] m = "get onpointerover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerover"))
-    [] m = "set onpointerover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerover"), Val(r))
+    [] m = "set onpointerover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pointerover"), Val(r))
     [] m = "get onpointerenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerenter"))
-    [] m = "set onpointerenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerenter"), Val(r))
+    [] m = "set onpointerenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pointerenter"), Val(r))
     [] m = "get onpointerdown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerdown"))
-    [] m = "set onpointerdown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerdown"), Val(r))
+    [] m = "set onpointerdown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pointerdown"), Val(r))
     [] m = "get onpointermove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointermove"))
-    [] m = "set onpointermove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointermove"), Val(r))
+    [] m = "set onpointermove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pointermove"), Val(r))
     [] m = "get onpointerrawupdate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerrawupdate"))
-    [] m = "set onpointerrawupdate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerrawupdate"), Val(r))
+    [] m = "set onpointerrawupdate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pointerrawupdate"), Val(r))
     [] m = "get onpointerup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerup"))
-    [] m = "set onpointerup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerup"), Val(r))
+    [] m = "set onpointerup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pointerup"), Val(r))
     [] m = "get onpointercancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointercancel"))
-    [] m = "set onpointercancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointercancel"), Val(r))
+    [] m = "set onpointercancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pointercancel"), Val(r))
     [] m = "get onpointerout" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerout"))
-    [] m = "set onpointerout" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerout"), Val(r))
+    [] m = "set onpointerout" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pointerout"), Val(r))
     [] m = "get onpointerleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerleave"))
-    [] m = "set onpointerleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerleave"), Val(r))
+    [] m = "set onpointerleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pointerleave"), Val(r))
     [] m = "get ongotpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("gotpointercapture"))
-    [] m = "set ongotpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gotpointercapture"), Val(r))
+    [] m = "set ongotpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("gotpointercapture"), Val(r))
     [] m = "get onlostpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("lostpointercapture"))
-    [] m = "set onlostpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("lostpointercapture"), Val(r))
+    [] m = "set onlostpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("lostpointercapture"), Val(r))
     [] m = "get onselectstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("selectstart"))
-    [] m = "set onselectstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectstart"), Val(r))
+    [] m = "set onselectstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("selectstart"), Val(r))
     [] m = "get onselectionchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("selectionchange"))
-    [] m = "set onselectionchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectionchange"), Val(r))
+    [] m = "set onselectionchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("selectionchange"), Val(r))
     [] m = "get ontouchstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("touchstart"))
-    [] m = "set ontouchstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchstart"), Val(r))
+    [] m = "set ontouchstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("touchstart"), Val(r))
     [] m = "get ontouchend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("touchend"))
-    [] m = "set ontouchend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchend"), Val(r))
+    [] m = "set ontouchend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("touchend"), Val(r))
     [] m = "get ontouchmove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("touchmove"))
-    [] m = "set ontouchmove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchmove"), Val(r))
+    [] m = "set ontouchmove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("touchmove"), Val(r))
     [] m = "get ontouchcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("touchcancel"))
-    [] m = "set ontouchcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchcancel"), Val(r))
+    [] m = "set ontouchcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("touchcancel"), Val(r))
     [] m = "get onbeforexrselect" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("beforexrselect"))
-    [] m = "set onbeforexrselect" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("beforexrselect"), Val(r))
+    [] m = "set onbeforexrselect" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("beforexrselect"), Val(r))
     [] m = "get ongamepadconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("gamepadconnected"))
-    [] m = "set ongamepadconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepadconnected"), Val(r))
+    [] m = "set ongamepadconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("gamepadconnected"), Val(r))
     [] m = "get ongamepaddisconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("gamepaddisconnected"))
-    [] m = "set ongamepaddisconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepaddisconnected"), Val(r))
+    [] m = "set ongamepaddisconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("gamepaddisconnected"), Val(r))
     [] m = "get onafterprint" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("afterprint"))
-    [] m = "set onafterprint" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("afterprint"), Val(r))
+    [] m = "set onafterprint" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("afterprint"), Val(r))
     [] m = "get onbeforeprint" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("beforeprint"))
-    [] m = "set onbeforeprint" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("beforeprint"), Val(r))
+    [] m = "set onbeforeprint" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("beforeprint"), Val(r))
     [] m = "get onbeforeunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("beforeunload"))
-    [] m = "set onbeforeunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("beforeunload"), Val(r))
+    [] m = "set onbeforeunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("beforeunload"), Val(r))
     [] m = "get onhashchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("hashchange"))
-    [] m = "set onhashchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("hashchange"), Val(r))
+    [] m = "set onhashchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("hashchange"), Val(r))
     [] m = "get onlanguagechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("languagechange"))
-    [] m = "set onlanguagechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("languagechange"), Val(r))
+    [] m = "set onlanguagechange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("languagechange"), Val(r))
     [] m = "get onmessage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("message"))
-    [] m = "set onmessage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("message"), Val(r))
+    [] m = "set onmessage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("message"), Val(r))
     [] m = "get onmessageerror" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("messageerror"))
-    [] m = "set onmessageerror" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("messageerror"), Val(r))
+    [] m = "set onmessageerror" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("messageerror"), Val(r))
     [] m = "get onoffline" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("offline"))
-    [] m = "set onoffline" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("offline"), Val(r))
+    [] m = "set onoffline" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("offline"), Val(r))
     [] m = "get ononline" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("online"))
-    [] m = "set ononline" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("online"), Val(r))
+    [] m = "set ononline" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("online"), Val(r))
     [] m = "get onpagehide" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pagehide"))
-    [] m = "set onpagehide" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pagehide"), Val(r))
+    [] m = "set onpagehide" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pagehide"), Val(r))
     [] m = "get onpagereveal" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pagereveal"))
-    [] m = "set onpagereveal" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pagereveal"), Val(r))
+    [] m = "set onpagereveal" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pagereveal"), Val(r))
     [] m = "get onpageshow" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pageshow"))
-    [] m = "set onpageshow" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pageshow"), Val(r))
+    [] m = "set onpageshow" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pageshow"), Val(r))
     [] m = "get onpageswap" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pageswap"))
-    [] m = "set onpageswap" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pageswap"), Val(r))
+    [] m = "set onpageswap" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("pageswap"), Val(r))
     [] m = "get onpopstate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("popstate"))
-    [] m = "set onpopstate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("popstate"), Val(r))
+    [] m = "set onpopstate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("popstate"), Val(r))
     [] m = "get onrejectionhandled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("rejectionhandled"))
-    [] m = "set onrejectionhandled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("rejectionhandled"), Val(r))
+    [] m = "set onrejectionhandled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("rejectionhandled"), Val(r))
     [] m = "get onstorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("storage"))
-    [] m = "set onstorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("storage"), Val(r))
+    [] m = "set onstorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("storage"), Val(r))
     [] m = "get onunhandledrejection" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("unhandledrejection"))
-    [] m = "set onunhandledrejection" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unhandledrejection"), Val(r))
+    [] m = "set onunhandledrejection" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("unhandledrejection"), Val(r))
     [] m = "get onunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("unload"))
-    [] m = "set onunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unload"), Val(r))
+    [] m = "set onunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("unload"), Val(r))
     [] m = "get onportalactivate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("portalactivate"))
-    [] m = "set onportalactivate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("portalactivate"), Val(r))
-    [] m = "get indexedDB" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_indexedDB(s, self)
-    [] m = "get performance" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_performance(s, self)
+    [] m = "set onportalactivate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("portalactivate"), Val(r))
+    [] m = "get indexedDB" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : WindowOrWorkerGlobalScope_get_indexedDB(t, self))
+    [] m = "get performance" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_performance(t, self))
     [] m = "set performance" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("performance"), args)
-    [] m = "get origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_origin(s, self)
+    [] m = "get origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_origin(t, self))
     [] m = "set origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("origin"), args)
-    [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_isSecureContext(s, self)
-    [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_crossOriginIsolated(s, self)
-    [] m = "get scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_scheduler(s, self)
+    [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_isSecureContext(t, self))
+    [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : WindowOrWorkerGlobalScope_get_crossOriginIsolated(t, self))
+    [] m = "get scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : Window_get_scheduler(t, self))
     [] m = "set scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebReplace(s, self, N("scheduler"), args)
-    [] m = "get caches" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_caches(s, self)
-    [] m = "get trustedTypes" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_trustedTypes(s, self)
-    [] m = "get crypto" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_crypto(s, self)
-    [] m = "get sessionStorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowSessionStorage_get_sessionStorage(s, self)
-    [] m = "get localStorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowLocalStorage_get_localStorage(s, self)
-    [] m = "get pushManager" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE PushManagerAttribute_get_pushManager(s, self)
+    [] m = "get caches" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : WindowOrWorkerGlobalScope_get_caches(t, self))
+    [] m = "get trustedTypes" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : WindowOrWorkerGlobalScope_get_trustedTypes(t, self))
+    [] m = "get crypto" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : WindowOrWorkerGlobalScope_get_crypto(t, self))
+    [] m = "get sessionStorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : WindowSessionStorage_get_sessionStorage(t, self))
+    [] m = "get localStorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : WindowLocalStorage_get_localStorage(t, self))
+    [] m = "get pushManager" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebInPage(s, WebHomeOfWindow(s, self), LAMBDA t : PushManagerAttribute_get_pushManager(t, self))
     [] m = "close" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_close(r.s, Val(r).this, Val(r).args)
     [] m = "stop" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_stop(r.s, Val(r).this, Val(r).args)
     [] m = "focus" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_focus(r.s, Val(r).this, Val(r).args)
@@ -50604,14 +50619,14 @@ WebIdnaMap(cp) ==
     [] UnicodeInRanges(WebIdnaDisallowed, cp) -> <<cp>>
     [] UnicodeInRanges(WebIdnaIgnored, cp) -> <<>>
     [] mapped # <<>> -> mapped
-    [] OTHER -> StringToCodePoints(Normalize(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKC")), "NFKC"), 0, <<>>)
+    [] OTHER -> WebCodePoints(Normalize(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKC")), "NFKC"))
 WebClassOf(table, cp, default) ==
   LET i == UnicodeFloor(table, cp, 1, Len(table)) IN IF i > 0 /\ cp <= table[i][2] THEN table[i][3] ELSE default
 WebBidiClass(cp) == WebClassOf(WebBidiClasses, cp, "L")
 WebIdnaToAscii(units) ==
-  LET cps == StringToCodePoints(units, 0, <<>>)
+  LET cps == WebCodePoints(units)
       mapped == Normalize(CodePointsToUnits(ConcatMap(cps, WebIdnaMap)), "NFC")
-      labels == WebSplitOn(StringToCodePoints(mapped, 0, <<>>), 46)
+      labels == WebSplitOn(WebCodePoints(mapped), 46)
       decoded == [i \in DOMAIN labels |-> WebIdnaDecoded(labels[i])]
       isBidi == \E i \in DOMAIN decoded : \E j \in DOMAIN decoded[i] : WebBidiClass(decoded[i][j]) \in {"R", "AL", "AN"}
       ascii == [i \in DOMAIN labels |-> IF WebIsAscii(decoded[i]) THEN decoded[i] ELSE N("xn--") \o WebPunycode(decoded[i])]
@@ -50704,7 +50719,10 @@ WebSplitOn(units, separator) ==
   IF end > Len(units) THEN <<units>> ELSE <<SubSeq(units, 1, end - 1)>> \o WebSplitOn(WebFrom(units, end + 1), separator)
 WebUtf8Encode(units) ==
   IF \A i \in DOMAIN units : units[i] < 128 THEN units
-  ELSE LET points == StringToCodePoints(units, 0, <<>>) IN ConcatMap(points, UTF8Encode)
+  ELSE ConcatMap(WebCodePoints(units), UTF8Encode)
+WebCodePoints(units) ==
+  LET IsTaken(i) == IF i > 1 /\ units[i] \in 56320..57343 THEN units[i - 1] \in 55296..56319 ELSE FALSE
+  IN IF \A i \in DOMAIN units : units[i] \notin 55296..56319 THEN units ELSE FoldLeftSeq([i \in DOMAIN units |-> IF IsTaken(i) THEN <<>> ELSE <<CodePointAt(units, i - 1).cp>>])
 WebUtf8Need(byte) ==
   CASE byte \in 194..223 -> 1 [] byte \in 224..239 -> 2 [] byte \in 240..244 -> 3 [] OTHER -> 0
 WebUtf8Range(byte) ==
@@ -50713,15 +50731,17 @@ WebUtf8Taken(bytes, i, count, need) ==
   IF count = need \/ i + count + 1 > Len(bytes) THEN count
   ELSE IF bytes[i + count + 1] \notin (IF count = 0 THEN WebUtf8Range(bytes[i]) ELSE 128..191) THEN count
   ELSE WebUtf8Taken(bytes, i, count + 1, need)
-WebUtf8From(bytes, i, points) ==
-  IF i > Len(bytes) THEN points
-  ELSE IF bytes[i] < 128 THEN WebUtf8From(bytes, i + 1, Append(points, bytes[i]))
-  ELSE LET need == WebUtf8Need(bytes[i])
-           taken == WebUtf8Taken(bytes, i, 0, need)
-           point == IF need = 0 \/ taken < need THEN 65533 ELSE UTF8Decode(bytes[i], SubSeq(bytes, i + 1, i + need))
-       IN WebUtf8From(bytes, i + taken + 1, Append(points, point))
+WebUtf8Lead(bytes, i, least) == IF i < least THEN 0 ELSE IF bytes[i] \in 128..191 THEN WebUtf8Lead(bytes, i - 1, least) ELSE i
+WebUtf8At(bytes, i) ==
+  LET need == WebUtf8Need(bytes[i])
+      lead == WebUtf8Lead(bytes, i - 1, IF i > 3 THEN i - 3 ELSE 1)
+      isTaken == IF bytes[i] \notin 128..191 \/ lead = 0 THEN FALSE ELSE WebUtf8Taken(bytes, lead, 0, WebUtf8Need(bytes[lead])) >= i - lead
+  IN CASE bytes[i] < 128 -> <<bytes[i]>>
+       [] isTaken -> <<>>
+       [] need = 0 \/ WebUtf8Taken(bytes, i, 0, need) < need -> <<65533>>
+       [] OTHER -> UTF16EncodeCodePoint(UTF8Decode(bytes[i], SubSeq(bytes, i + 1, i + need)))
 WebUtf8Decode(bytes) ==
-  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE CodePointsToUnits(WebUtf8From(bytes, 1, <<>>))
+  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE FoldLeftSeq([i \in DOMAIN bytes |-> WebUtf8At(bytes, i)])
 WebPercentEncode(units, set) ==
   IF \A i \in DOMAIN units : units[i] < 127 /\ units[i] \notin set THEN units
   ELSE LET bytes == WebUtf8Encode(units)
@@ -51423,9 +51443,14 @@ WebRunHandler(s, target, name, event) ==
       isError == WebIs(handler.s, event, "ErrorEvent") /\ slots.type = N("error") /\ (WebIs(handler.s, slots.current, "Window") \/ WebIs(handler.s, slots.current, "WorkerGlobalScope"))
       Field(key) == IF key \in DOMAIN slots.init THEN slots.init[key] ELSE Undefined
       args == IF isError THEN <<Field("message"), Field("filename"), Field("lineno"), Field("colno"), Field("error")>> ELSE <<event>>
-      r == WebLeaveScript(Call(WebEnterIn(LoafListener(handler.s, Val(handler), event, slots.current), WebPageOfCallback(handler.s, Val(handler))), Val(handler), slots.current, args))
-  IN IF IsAbrupt(r) THEN r
-     ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN IF Val(r) \in {Undefined, Null} THEN r ELSE WebAskToStay(r.s, event, Val(r))
+      page == WebPageOfCallback(handler.s, Val(handler))
+      called == Call(WebEnterIn(LoafListener(handler.s, Val(handler), event, slots.current), page), Val(handler), slots.current, args)
+      isAsking == IF IsAbrupt(called) THEN FALSE ELSE WebIs(called.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") /\ Val(called) \notin {Undefined, Null}
+      \* The text is taken while the callback's script still counts as the one that runs.
+      asked == WebAskToStay(SetWebState(called.s, [scriptPage |-> page]), event, Val(called))
+      r == WebLeaveScript(IF isAsking THEN [asked EXCEPT !.s = SetWebState(@, [scriptPage |-> WebState(called.s).scriptPage])] ELSE called)
+  IN IF IsAbrupt(r) \/ isAsking THEN r
+     ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN r
      ELSE Ok(IF Val(r) = Bool(isError) THEN WebCancel(r.s, event) ELSE r.s, Undefined)
 WebReport(s, v) == WebReportFields(s, v, WebErrorFields(s, v))
 WebInlineStart(s, script) ==
@@ -51439,7 +51464,8 @@ WebErrorFields(s, v) ==
   LET script == WebState(s).script
       isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
-      at == WebThrownAt(s, v)
+      parsedAt == IF IsObject(v) THEN WebSlotOr(s, v, "parsedAt", Absent) ELSE Absent
+      at == IF parsedAt = Absent THEN WebThrownAt(s, v) ELSE <<>>
       start == IF at # <<>> THEN <<at[3], at[4]>> ELSE IF WebState(s).depth > 0 \/ IsObject(v) THEN WebInlineStart(s, script) ELSE <<0, 0>>
       line == IntV(start[1])
       column == IntV(start[2])
@@ -51447,7 +51473,7 @@ WebErrorFields(s, v) ==
       place == <<s.realmId, IF at = <<>> THEN 0 ELSE PositionFile(at)>>
       thrower == IF place \in DOMAIN WebState(s).scripts THEN WebState(s).scripts[place] ELSE Null
       address == IF thrower = Null THEN Absent ELSE thrower.url
-      file == IF address = Absent THEN WebFileAt(at, own) ELSE address
+      file == IF parsedAt # Absent THEN parsedAt ELSE IF address = Absent THEN WebFileAt(at, own) ELSE address
       isMuted == script.isMuted \/ (IF thrower = Null THEN FALSE ELSE thrower.isMuted)
   IN IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
      ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
@@ -51682,10 +51708,11 @@ WebRunFrameTask(s) ==
       ran == MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))
       s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF isWatching THEN GateLook(ViewObserved(ran)) ELSE ran))))
       s2 == MotionShownNow(s1)
-      s3 == LET painted == PaintsRun(EmbedWatched(s2)) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
+      s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
   IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
+WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)
 WebLoadLater(s, task) ==
-  LET IsWait(timer) == timer.task.kind = "load" /\ WebPageAt(s, timer.page).delays # {}
+  LET IsWait(timer) == timer.task.kind = "load" /\ WebIsHeld(s, timer.page)
       others == SelectSeq(WebState(s).tasks, LAMBDA timer : ~IsWait(timer))
   IN IF others = <<>> THEN s ELSE WebAddTimer(s, NumFromInt(IF others[1].at > WebState(s).time THEN others[1].at - WebState(s).time ELSE 0), task).s
 WebRunTask(s, timer) ==
@@ -51693,7 +51720,7 @@ WebRunTask(s, timer) ==
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE
-         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF WebPage(styled).delays = {} THEN WebLoad(styled) ELSE WebLoadLater(styled, task)
+         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF ~WebIsHeld(styled, s.realmId) THEN WebLoad(styled) ELSE WebLoadLater(styled, task)
     [] task.kind = "outer" -> OuterRunTask(s, task)
     [] task.kind = "drawn" -> DrawnGot(s, task)
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
@@ -52210,8 +52237,9 @@ WebRemoveQuietly(s, node) ==
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
       shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
-      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, O(s, node).slots.next) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
-  IN IF WebState(s5).hasObservers THEN WebAddTransient(s5, node, parent) ELSE s5
+      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, parent) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
+      s6 == IF WebState(s5).autos = {} THEN s5 ELSE ImagesLeft(s5)
+  IN IF WebState(s6).hasObservers THEN WebAddTransient(s6, node, parent) ELSE s6
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
@@ -52252,7 +52280,7 @@ WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnecte
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
   LET placed == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
-      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), child) ELSE IF MediaIs(s, parent) THEN MediaGained(placed, parent, Head(nodes)) ELSE placed
+      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), parent) ELSE IF MediaIs(s, parent) THEN MediaGained(placed, parent, Head(nodes)) ELSE placed
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
@@ -53295,7 +53323,9 @@ ParentNode_moveBefore(s, this, a) ==
                 s4 == IF WebState(s3).definitions = <<>> \/ ~WebIsConnected(s3, this) THEN s3 ELSE WebCustomMoved(s3, WebIncludingDescendants(s3, node))
                 s5 == IF WebState(s4).hasForms THEN WebControlsMoved(s4, node) ELSE s4
                 s6 == IF MediaIs(s5, this) THEN MediaGained(s5, this, node) ELSE s5
-            IN Ok(WebQueueTree(s6, this, <<node>>, <<>>, before, child), Undefined)
+                s7 == IF WebIsHtml(s6, slots.parent, {N("picture")}) THEN ImagePlaced(s6, node, slots.parent) ELSE s6
+                s8 == IF WebIsHtml(s7, this, {N("picture")}) /\ slots.parent # this THEN ImagePlaced(s7, node, this) ELSE s7
+            IN Ok(WebQueueTree(s8, this, <<node>>, <<>>, before, child), Undefined)
 NonDocumentTypeChildNode_get_previousElementSibling(s, this) == Ok(s, WebElementBefore(s, WebLink(s, this, "prev")))
 NonDocumentTypeChildNode_get_nextElementSibling(s, this) == Ok(s, WebElementFrom(s, WebLink(s, this, "next")))
 ChildNode_before(s, this, a) ==
@@ -55461,61 +55491,61 @@ WebEncodingParse(s, doc, units) ==
       Octet(c) == IF c < 128 THEN <<c>> ELSE <<37, HexDigit(c \div 16), HexDigit(c % 16)>>
       query == ConcatMap(EncodingEncode(charset, WebScalars(SubSeq(units, mark, hash - 1)), Miss), Octet)
       plain == WebParseUrl(units, base)
-      isPlain == charset = "UTF-8" \/ mark >= hash \/ (\A i \in DOMAIN units : units[i] < 128)
+      isPlain == charset = "UTF-8" \/ mark >= hash \/ (\A i \in DOMAIN units : units[i] < 128 /\ (charset = "ISO-2022-JP" => units[i] \notin {14, 15, 27}))
   IN IF isPlain THEN plain ELSE IF ~plain.ok \/ plain.url.scheme \notin {N("http"), N("https"), N("file"), N("ftp")} THEN plain
      ELSE WebParseUrl(SubSeq(units, 1, mark - 1) \o query \o SubSeq(units, hash, Len(units)), base)
 Node_get_baseURI(s, this) ==
   Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
 Window_get_location(s, this) ==
   LET plain == WebSame(s, Intrinsic(s, "GlobalObject"), "location", "Location", <<>>)
-      made == IF O(plain.s, Val(plain)).class = "platform" THEN Ok(SetO(plain.s, Val(plain), [O(plain.s, Val(plain)) EXCEPT !.class = "immutableProto"]), Val(plain)) ELSE plain
+      valueOf == OrdinaryGetOwnProperty(O(plain.s, Intrinsic(s, "ObjectPrototype")), SV("valueOf"))
+      own == PutProp(PutProp(O(plain.s, Val(plain)), SV("valueOf"), DataDesc(IF valueOf = Absent THEN Undefined ELSE valueOf.value, FALSE, FALSE, FALSE)), SymToPrimitive, DataDesc(Undefined, FALSE, FALSE, FALSE))
+      made == IF O(plain.s, Val(plain)).class = "platform" THEN Ok(SetO(plain.s, Val(plain), [own EXCEPT !.class = "immutableProto"]), Val(plain)) ELSE plain
   IN
   IF WebState(s).hasForeign /\ O(made.s, Val(made)).class # "exotic" THEN Ok(NavLook(made.s), Val(made)) ELSE made
-Window_set_location(s, this, v) == WebLocationTo(s, v)
 Document_get_location(s, this) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : Window_get_location(t, this)) ELSE Ok(s, Null)
-Document_set_location(s, this, v) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebLocationTo(t, v)) ELSE Ok(s, Undefined)
 Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebOriginUrl(s))))
 Window_get_isSecureContext(s, this) == Ok(s, Bool(WebIsSecure(s)))
 WebIsSecure(s) == WebPage(s).isSecure
-WebNavigate(s, url) == WebNavigateWith(s, url, FALSE)
 WebNavigateWith(s, url, isReplacing) ==
   LET id == s.realmId
       from == WebCallingPage(s)
   IN IF WebPage(s).isClosed THEN Ok(s, Undefined)
-     ELSE WebInPage(s, from, LAMBDA t : NavTry(t, id, url, [NavPlain EXCEPT !.isReplacing = isReplacing \/ ~WebPageAt(t, id).isLoaded]))
+     ELSE WebInPage(s, from, LAMBDA t : NavTry(t, id, url, [NavPlain EXCEPT !.isReplacing = isReplacing \/ (~WebPageAt(t, id).isLoaded /\ ~UserIsActive(t, from))]))
 WebHashChange(s, task) ==
   WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
-WebLocationTo(s, v) == WebLocationWith(s, v, FALSE)
-WebLocationWith(s, v, isReplacing) ==
-  LET parsed == WebEncodingParse(s, WebPageAt(s, WebEntryPage(s)).document, v.value) IN
-  IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigateWith(s, parsed.url, isReplacing)
-WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
 WebHereUrl(s) == IF WebPage(s).isClosed THEN WebParseUrl(N("about:blank"), Empty).url ELSE WebPageUrl(s)
-Location_get_href(s, this) == Ok(s, Str(WebWriteUrl(WebHereUrl(s))))
-Location_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebHereUrl(s))))
-Location_get_protocol(s, this) == Ok(s, Str(WebHereUrl(s).scheme \o <<58>>))
-Location_get_host(s, this) == Ok(s, Str(WebWriteHost(WebHereUrl(s))))
-Location_get_hostname(s, this) == Ok(s, Str(WebUrlPart(WebHereUrl(s).host)))
-Location_get_port(s, this) == Ok(s, Str(WebUrlPart(WebHereUrl(s).port)))
-Location_get_pathname(s, this) == Ok(s, Str(WebWritePath(WebHereUrl(s))))
-Location_get_search(s, this) == Ok(s, Str(WebWritePrefixed(63, WebHereUrl(s).query)))
-Location_get_hash(s, this) == Ok(s, Str(WebWritePrefixed(35, WebHereUrl(s).fragment)))
-Location_set_href(s, this, v) == WebLocationTo(s, v)
-Location_assign(s, this, a) == WebLocationTo(s, a[1])
-Location_replace(s, this, a) == WebLocationWith(s, a[1], TRUE)
+LocationIsGone(s, this) == WebPageAt(s, WebHomeOf(s, this)).isClosed
+LocationMay(s, this) == LocationIsGone(s, this) \/ NavIsNear(s, WebEntryPage(s), WebHomeOf(s, this))
+LocationGo(s, this, url, isReplacing) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : WebNavigateWith(t, url, isReplacing))
+LocationTo(s, this, v, isReplacing) ==
+  LET parsed == WebEncodingParse(s, WebPageAt(s, WebEntryPage(s)).document, v.value) IN
+  IF LocationIsGone(s, this) THEN Ok(s, Undefined) ELSE IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE LocationGo(s, this, parsed.url, isReplacing)
+LocationSet(s, this, part, v) == LocationChange(s, this, LAMBDA url : WebSetUrlPart(url, part, v.value))
+Location_get_href(s, this) == LocationRead(s, this, LAMBDA url : WebWriteUrl(url))
+Location_get_origin(s, this) == LocationRead(s, this, LAMBDA url : WebWriteOrigin(url))
+Location_get_protocol(s, this) == LocationRead(s, this, LAMBDA url : url.scheme \o <<58>>)
+Location_get_host(s, this) == LocationRead(s, this, LAMBDA url : WebWriteHost(url))
+Location_get_hostname(s, this) == LocationRead(s, this, LAMBDA url : WebUrlPart(url.host))
+Location_get_port(s, this) == LocationRead(s, this, LAMBDA url : WebUrlPart(url.port))
+Location_get_pathname(s, this) == LocationRead(s, this, LAMBDA url : WebWritePath(url))
+Location_get_search(s, this) == LocationRead(s, this, LAMBDA url : WebWritePrefixed(63, url.query))
+Location_get_hash(s, this) == LocationRead(s, this, LAMBDA url : WebWritePrefixed(35, url.fragment))
+Location_set_href(s, this, v) == LocationTo(s, this, v, FALSE)
+Location_assign(s, this, a) == IF LocationMay(s, this) THEN LocationTo(s, this, a[1], FALSE) ELSE WebThrow(s, "SecurityError")
+Location_replace(s, this, a) == LocationTo(s, this, a[1], TRUE)
 Location_set_protocol(s, this, v) ==
-  LET parsed == WebReparseUrl(v.value \o <<58>>, WebPageUrl(s), "scheme") IN
-  IF ~parsed.ok THEN WebThrow(s, "SyntaxError")
-  ELSE IF parsed.url.scheme \notin {N("http"), N("https")} THEN Ok(s, Undefined) ELSE WebNavigate(s, parsed.url)
-Location_set_host(s, this, v) == WebLocationSet(s, "host", v)
-Location_set_hostname(s, this, v) == WebLocationSet(s, "hostname", v)
-Location_set_port(s, this, v) == WebLocationSet(s, "port", v)
-Location_set_pathname(s, this, v) == WebLocationSet(s, "pathname", v)
-Location_set_search(s, this, v) == WebLocationSet(s, "search", v)
+  LET parsed == WebReparseUrl(v.value \o <<58>>, WebHereUrl(EnterRealm(s, WebHomeOf(s, this))), "scheme") IN
+  IF ~parsed.ok /\ LocationMay(s, this) /\ ~LocationIsGone(s, this) THEN WebThrow(s, "SyntaxError")
+  ELSE LocationChange(s, this, LAMBDA url : IF parsed.url.scheme \in {N("http"), N("https")} THEN parsed.url ELSE Absent)
+Location_set_host(s, this, v) == LocationSet(s, this, "host", v)
+Location_set_hostname(s, this, v) == LocationSet(s, this, "hostname", v)
+Location_set_port(s, this, v) == LocationSet(s, this, "port", v)
+Location_set_pathname(s, this, v) == LocationSet(s, this, "pathname", v)
+Location_set_search(s, this, v) == LocationSet(s, this, "search", v)
 Location_set_hash(s, this, v) ==
-  LET old == WebPageUrl(s)
-      url == WebReparseUrl(WebDropPrefix(v.value, 35), [old EXCEPT !.fragment = <<>>], "fragment").url
-  IN IF WebUrlPart(old.fragment) = url.fragment THEN Ok(s, Undefined) ELSE WebNavigate(s, url)
+  LET Hashed(url) == WebReparseUrl(WebDropPrefix(v.value, 35), [url EXCEPT !.fragment = <<>>], "fragment").url
+  IN LocationChange(s, this, LAMBDA url : IF WebUrlPart(url.fragment) = Hashed(url).fragment THEN Absent ELSE Hashed(url))
 WebIsLink(s, node) == WebIsHtml(s, node, {N("a"), N("area")}) \/ ShapeLocal(s, node) = N("a") \/ WebIs(s, node, "MathMLAnchorElement")
 WebLinkHref(s, link) ==
   LET i == IF WebIs(s, link, "SVGElement") THEN SvgHref(s, link) ELSE 0 IN IF i = 0 THEN WebAttrOrAbsent(s, link, N("href")) ELSE O(s, link).slots.attrs[i].value
@@ -56233,10 +56263,11 @@ FetchDisposition(units, i, acc) ==
   LET start == WebSkip(units, i + 1, {9, 32})
       equals == WebFirstOf(units, {61}, start)
       key == WebLower(SubSeq(units, start, equals - 1))
-      end == WebFirstOf(units, {34}, equals + 2)
-      value == FetchUnescape(WebUtf8Decode(SubSeq(units, equals + 2, end - 1)), 1, <<>>)
-  IN IF end > Len(units) THEN acc
-     ELSE IF units[equals + 1] # 34 THEN acc
+      isQuoted == IF equals < Len(units) THEN units[equals + 1] = 34 ELSE FALSE
+      end == IF isQuoted THEN WebFirstOf(units, {34}, equals + 2) ELSE WebFirstOf(units, {59}, equals + 1)
+      plain == WebUtf8Decode(MimeTrim(SubSeq(units, equals + 1, end - 1)))
+      value == IF isQuoted THEN FetchUnescape(WebUtf8Decode(SubSeq(units, equals + 2, end - 1)), 1, <<>>) ELSE plain
+  IN IF equals > Len(units) \/ (isQuoted /\ end > Len(units)) \/ (~isQuoted /\ plain = <<>>) THEN acc
      ELSE FetchDisposition(units, WebFirstOf(units, {59}, end), IF key = N("name") THEN [acc EXCEPT !.name = value] ELSE IF key = N("filename") THEN [acc EXCEPT !.filename = value] ELSE acc)
 FetchUnescape(units, i, acc) ==
   LET three == IF i + 2 <= Len(units) THEN SubSeq(units, i, i + 2) ELSE <<>>
@@ -59766,7 +59797,7 @@ CssTracksForm(parts) ==
   IN ConcatMap(parts, Of)
 CssFillsTwice(parts) ==
   parts[1] = CssWord(N("subgrid")) /\ Cardinality({i \in DOMAIN parts : parts[i].t = "function" /\ (IF parts[i].t = "function" THEN parts[i].args[1] = CssWord(N("auto-fill")) ELSE FALSE)}) > 1
-CssRatioForm(parts) == IF \E i \in DOMAIN parts : parts[i] = CssChar(47) THEN parts ELSE ConcatMap(parts, LAMBDA part : IF part.t = "word" THEN <<part>> ELSE <<part, CssChar(47), CssNumberOf(OneNum, <<>>)>>)
+CssRatioForm(parts) == IF \E i \in DOMAIN parts : parts[i].t = "char" THEN parts ELSE ConcatMap(parts, LAMBDA part : IF part.t = "word" THEN <<part>> ELSE <<part, CssChar(47), CssNumberOf(OneNum, <<>>)>>)
 CssGridLineForm(parts) == IF Len(parts) = 3 /\ parts[1] = CssWord(N("span")) /\ parts[2] = CssNumberOf(OneNum, <<>>) THEN <<parts[1], parts[3]>> ELSE parts
 CssCountersForm(name, parts) ==
   LET usual == CssNumberOf(IF name = N("counter-increment") THEN OneNum ELSE PosZero, <<>>)
@@ -61077,7 +61108,7 @@ Window_set_name(s, this, v) == Ok(IF WebPage(s).isClosed THEN s ELSE SetWebPage(
 Window_get_opener(s, this) ==
   LET opener == WebPage(s).opener IN Ok(s, IF opener = Null \/ WebPage(s).isClosed THEN Null ELSE IF WebPageAt(s, WebPageOf(s, opener)).isClosed THEN Null ELSE opener)
 Window_set_opener(s, this, v) ==
-  IF v = Null THEN Ok(SetWebPage(s, [opener |-> Null]), Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
+  IF v = Null THEN Ok(SetWebPageAt(s, WebHomeOfWindow(s, this), [opener |-> Null]), Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
 WebCloneStart(s, isStored) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>, isStored |-> isStored]
 WebCloneAt(n) == [type |-> "clone", at |-> n]
 WebCloneWith(r, completed) == [r EXCEPT !.s = completed.s, !.c = completed.c]
@@ -61239,7 +61270,7 @@ WebTakeEach(s, transfer, acc) ==
       played == CaptureSend(s, v)
       raw == FrameSend(s, v)
   IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
-     ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
+     ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(WebPutPort(SetSlots(s, v, [detached |-> TRUE]), slots.port, [WebPorts(s)[slots.port] EXCEPT !.isEnabled = FALSE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
      ELSE IF CanvasIsMoved(s, v) THEN IF IsAbrupt(moved) THEN moved ELSE WebTakeEach(moved.s, Tail(transfer), Append(acc, Val(moved)))
      ELSE IF CaptureIsMoved(s, v) THEN IF IsAbrupt(played) THEN played ELSE WebTakeEach(played.s, Tail(transfer), Append(acc, Val(played)))
      ELSE IF FrameIsMoved(s, v) THEN IF IsAbrupt(raw) THEN raw ELSE WebTakeEach(raw.s, Tail(transfer), Append(acc, Val(raw)))
@@ -61293,9 +61324,9 @@ WebOptionsOrTarget(v, transfer) ==
   IF v = Absent THEN [origin |-> N("/"), transfer |-> <<>>, delegate |-> Null]
   ELSE IF "type" \in DOMAIN v THEN [origin |-> v.value, transfer |-> IF transfer = Absent THEN <<>> ELSE transfer, delegate |-> Null]
   ELSE [origin |-> v["targetOrigin"].value, transfer |-> WebTransferOf(v), delegate |-> WebFieldOr(v, "delegate", Null)]
-Window_postMessage(s, this, a) == WebInPage(s, WebHomeOfWindow(s, this), LAMBDA t : WebPostTo(t, a))
+Window_postMessage(s, this, a) == WebInPage(s, WebHomeOfWindow(s, this), LAMBDA t : WebPostTo(t, a, s.realmId))
 WebHomeOfWindow(s, this) == LET id == WebPageOf(s, this) IN IF id = 0 THEN s.realmId ELSE id
-WebPostTo(s, a) ==
+WebPostTo(s, a, thrower) ==
   LET options == WebOptionsOrTarget(a[2], IF Len(a) > 2 THEN a[3] ELSE Absent)
       from == WebCallingPage(s)
       caller == EnterRealm(s, from)
@@ -61305,7 +61336,7 @@ WebPostTo(s, a) ==
       isKnown == IF delegate = Null THEN TRUE ELSE delegate.value \in UserDelegates
       mayDelegate == IF delegate = Null THEN TRUE ELSE PolicyAllows(s, s.realmId, delegate.value) /\ options.origin # N("*") /\ UserIsActive(s, from)
       spent == IF delegate = Null THEN s ELSE UserConsume(s, from)
-      message == WebInPage(spent, from, LAMBDA t : WebSerializeWith(t, a[1], options.transfer))
+      message == WebInPage(spent, thrower, LAMBDA t : WebSerializeWith(t, a[1], options.transfer))
       wanted == IF options.origin = N("/") THEN origin ELSE WebWriteOrigin(parsed.url)
       isWanted == options.origin = N("*") \/ (IF options.origin = N("/") THEN NavSameOrigin(WebOriginUrl(caller), WebOriginUrl(s)) ELSE wanted = WebWriteOrigin(WebOriginUrl(s)) /\ wanted # N("null"))
       task == [kind |-> "message", target |-> Intrinsic(s, "GlobalObject"), message |-> Val(message), isWanted |-> isWanted, delegate |-> options.delegate,
@@ -61317,8 +61348,8 @@ WebPostTo(s, a) ==
       earlier == SelectSeq(WebState(message.s).tasks, IsEarlier)
       last == IF earlier = <<>> THEN 0 ELSE earlier[Len(earlier)].at
       isHeld == last > WebState(message.s).time + delay
-  IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, from, "SyntaxError")
-     ELSE IF ~isKnown THEN WebThrowIn(s, from, "NotSupportedError") ELSE IF ~mayDelegate THEN WebThrowIn(s, from, "NotAllowedError")
+  IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, thrower, "SyntaxError")
+     ELSE IF ~isKnown THEN WebThrowIn(s, thrower, "NotSupportedError") ELSE IF ~mayDelegate THEN WebThrowIn(s, thrower, "NotAllowedError")
      ELSE IF IsAbrupt(message) THEN message ELSE Ok(IF isHeld THEN WebAddTimerAt(message.s, last, task).s ELSE sent.s, Undefined)
 WebThrowIn(s, page, name) == WebInPage(s, page, LAMBDA t : WebThrow(t, name))
 WebRunMessage(s, task) ==
@@ -62946,16 +62977,16 @@ EncodingStep(d, b, i, isEnd) ==
     [] d.name = "EUC-KR" -> EncodingStepEucKr(b, i)
     [] OTHER -> EncodingTook(1, EncodingPoint(EncodingIndexSingle, 128 * EncodingNamed[d.name].single + b[i] - 128))
 EncodingRun(d, b, i, isEnd, acc) ==
-  IF i > Len(b) THEN [points |-> acc, d |-> [d EXCEPT !.rest = <<>>]]
+  IF ChunkLen(acc) >= 0 /\ i > Len(b) THEN [points |-> ChunkValues(acc), d |-> [d EXCEPT !.rest = <<>>]]
   ELSE LET step == EncodingStep(d, b, i, isEnd) IN
-       IF step.n = 0 THEN IF isEnd THEN [points |-> Append(acc, -1), d |-> EncodingStart(d.name)]
-                          ELSE [points |-> acc, d |-> [d EXCEPT !.rest = SubSeq(b, i, Len(b))]]
-       ELSE EncodingRun(IF d.name = "ISO-2022-JP" THEN step.d ELSE d, b, i + step.n, isEnd, acc \o step.points)
+       IF step.n = 0 THEN IF isEnd THEN [points |-> Append(ChunkValues(acc), -1), d |-> EncodingStart(d.name)]
+                          ELSE [points |-> ChunkValues(acc), d |-> [d EXCEPT !.rest = SubSeq(b, i, Len(b))]]
+       ELSE EncodingRun(IF d.name = "ISO-2022-JP" THEN step.d ELSE d, b, i + step.n, isEnd, WebFold(ChunkAppend, acc, step.points))
 EncodingDecode(d, bytes, isEnd) ==
   LET b == d.rest \o bytes
       isPlain == d.name \notin {"ISO-2022-JP", "UTF-16LE", "UTF-16BE", "replacement"} /\ \A i \in DOMAIN b : b[i] < 128
   IN IF isPlain THEN [points |-> b, d |-> [d EXCEPT !.rest = <<>>]]
-     ELSE IF d.name = "replacement" THEN [points |-> IF b = <<>> THEN <<>> ELSE <<-1>>, d |-> d] ELSE EncodingRun(d, b, 1, isEnd, <<>>)
+     ELSE IF d.name = "replacement" THEN [points |-> IF b = <<>> THEN <<>> ELSE <<-1>>, d |-> d] ELSE EncodingRun(d, b, 1, isEnd, NoChunks)
 EncodingUnits(points) ==
   IF \A i \in DOMAIN points : points[i] \in 0..65535 THEN points ELSE CodePointsToUnits([i \in DOMAIN points |-> IF points[i] = -1 THEN 65533 ELSE points[i]])
 EncodingSniff(bytes, name) ==
@@ -63443,7 +63474,7 @@ WebIsOptionDisabled(s, option) ==
   LET parent == O(s, option).slots.parent
   IN WebHasAttr(s, option, N("disabled")) \/ (WebIsHtml(s, parent, {N("optgroup")}) /\ WebHasAttr(s, parent, N("disabled")))
 WebStrongSide(units) ==
-  LET points == StringToCodePoints(units, 0, <<>>)
+  LET points == WebCodePoints(units)
       at == {i \in DOMAIN points : WebBidiClass(points[i]) \in {"L", "R", "AL"}}
       first == CHOOSE i \in at : \A j \in at : i <= j
   IN IF at = {} THEN Absent ELSE IF WebBidiClass(points[first]) = "L" THEN N("ltr") ELSE N("rtl")
@@ -67173,7 +67204,7 @@ FontRunWidth(font, units, first, end) ==
       rest == [i \in DOMAIN lying |-> units[lying[i]]] \o <<>>
   IN IF isPlain THEN FontFlatWidth(font, units, first, end) ELSE FontFlatWidth(font, rest, 1, Len(rest) + 1) + (end - first - Len(rest)) * (font.ascent + font.descent)
 FontFlatWidth(font, units, first, end) ==
-  IF font.faces = <<>> THEN LayoutGlyphs(units, first, end) * font.advance ELSE FontWide(font.faces, font.size, StringToCodePoints(SubSeq(units, first, end - 1), 0, <<>>))
+  IF font.faces = <<>> THEN LayoutGlyphs(units, first, end) * font.advance ELSE FontWide(font.faces, font.size, WebCodePoints(SubSeq(units, first, end - 1)))
 FontValueOf(field, units) ==
   LET name == FontDescriptors[field]
       tokens == CssTokensOf(units)
@@ -67406,7 +67437,7 @@ FontMatching(s, set, units, text) ==
       list == WebStyleValue(N("font"), tokens)
       Of(name) == (CHOOSE one \in Range(list) : one.name = name).value
       isBad == words \cap (WebStyleWide \cup {N("default")}) # {} \/ CssHasSubstitution(tokens)
-      codes == Range(StringToCodePoints(text, 0, <<>>))
+      codes == Range(WebCodePoints(text))
       wish == [weight |-> FontWeightOf(Of(N("font-weight"))), width |-> FontPercent(Of(N("font-width"))), slope |-> FontSlope(Of(N("font-style")))]
       families == FontFamilies(Of(N("font-family")))
       picked == ConcatMap(families, LAMBDA family : FontPicked(s, FontFacesIn(s, set), family.name, wish))
@@ -67447,7 +67478,7 @@ FontNeeds(s, set) ==
             target == IF isPseudo \/ ~isText THEN LayoutTarget(node) ELSE LayoutTarget(parent)
             faces == FontOrdered(got.s, got.cx, set)
             families == FontFamilies(got.cx.known[target].used[N("font-family")])
-            codes == IF isPseudo \/ ~isText THEN {32} ELSE Range(StringToCodePoints(O(got.s, node).slots.data, 0, <<>>))
+            codes == IF isPseudo \/ ~isText THEN {32} ELSE Range(WebCodePoints(O(got.s, node).slots.data))
             wish == FontWish(got.s, got.cx, target)
         IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
       wanted == UNION ({Wanted(node, TRUE) : node \in texts} \cup {Wanted(node, FALSE) : node \in holders})
@@ -69210,7 +69241,7 @@ LayoutBoxes(g, node, up) ==
       marker == IF LayoutIsListed(v) /\ v[N("list-style-position")] = N("inside") THEN <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, units |-> <<8226, 32>>]>> ELSE <<>>
       isFolding == IF WebIsHtml(g.s, node, {N("details")}) THEN WebShadowOf(g.s, node) = Null ELSE FALSE
       Boxes(kid) == IF kid \in g.tops THEN <<>> ELSE LayoutBoxes(g, kid, v)
-      raw == IF node \in g.cx.open THEN <<>> ELSE marker \o LayoutGenerated(g, node, N("::before")) \o (IF isFolding THEN LayoutFolded(g, node, v, Boxes) ELSE ConcatMap(LayoutKids(g.s, node), Boxes)) \o LayoutGenerated(g, node, N("::after"))
+      raw == IF node \in g.cx.open THEN <<>> ELSE marker \o LayoutGenerated(g, node, N("::before")) \o (IF isFolding THEN LayoutFolded(g, node, v, Boxes) ELSE IF ImageIsText(g.s, node) THEN <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, units |-> WebAttrOf(g.s, node, N("alt"))]>> ELSE ConcatMap(LayoutKids(g.s, node), Boxes)) \o LayoutGenerated(g, node, N("::after"))
   IN IF WebIs(g.s, node, "Text") THEN IF text = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> up, units |-> text]>> ELSE IF WebIs(g.s, node, "Element") THEN LayoutBoxesOf(g, node, v, IF up = Absent THEN g.mode ELSE up[N("writing-mode")], raw) ELSE <<>>
 LayoutBoxesOf(g, node, given, space, raw) ==
   LET isElement == node.type # "pseudo"
@@ -69536,7 +69567,9 @@ LayoutBlockHeight(g, kid, edges, w, base) ==
       filled == base - extra - LayoutOr(edges.margin[1], 0) - LayoutOr(edges.margin[3], 0)
       free == [kid EXCEPT !.v = (N("height") :> N("auto")) @@ (N("min-height") :> N("0px")) @@ (N("max-height") :> N("none")) @@ LayoutUncalced(kid.v, {N("height"), N("min-height"), N("max-height")}) @@ @]
       natural == FlexTall(g, free, edges, w, <<w, base>>)
-  IN IF kid.display = N("embedded") THEN LayoutEmbeddedSize(g, kid, edges, w, base).h
+      whole == IF kid.v[N("box-sizing")] = N("border-box") THEN w + LayoutInset(edges, 2) + LayoutInset(edges, 4) ELSE w
+      told == [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(whole)) \o N("px")) @@ (N("min-width") :> N("0px")) @@ (N("max-width") :> N("none")) @@ LayoutUncalced(kid.v, {N("width"), N("min-width"), N("max-width")}) @@ @]
+  IN IF kid.display = N("embedded") THEN LayoutEmbeddedSize(g, told, edges, w, base).h
      ELSE IF kid.v[N("height")] = N("stretch") /\ base # Absent THEN LayoutClampTall(kid.v, LayoutCalced(kid.v, N("height"), LayoutMax(filled, 0), base, extra), natural, base, extra) ELSE IF asked = Absent THEN Absent ELSE LayoutClampTall(kid.v, asked, natural, base, extra)
 LayoutEmbeddedSize(g, kid, edges, room, base) == IF ModeIsTurned(kid) THEN ModeEmbeddedSize(g, kid, edges, room, base) ELSE LayoutPlainSize(g, kid, edges, room, base)
 LayoutPlainSize(g, kid, edges, room, base) ==
@@ -69557,7 +69590,7 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       Down(size) == IF ratio = Absent THEN Scaled(size, natural.h, natural.w) ELSE AspectDown(v, ratio, size, wide, tall)
       margins == LayoutOr(edges.margin[2], 0) + LayoutOr(edges.margin[4], 0)
       \* An image with a ratio but no size of its own is as wide as its container.
-      isFilling == isScaled /\ room # Absent /\ w = Absent /\ h = Absent /\ ShapeLocal(g.s, kid.node) = N("svg")
+      isFilling == isScaled /\ room # Absent /\ w = Absent /\ h = Absent /\ (ShapeLocal(g.s, kid.node) = N("svg") \/ WebFieldOr(natural, "isFilling", FALSE))
       Wide(size) == LayoutCalced(v, N("width"), size, room, wide)
       usedWide == LayoutClamp(v, IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClamp(v, h, N("height"), base, tall)) ELSE natural.w), N("width"), room, wide)
       high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled THEN Down(usedWide) ELSE natural.h, base, tall)
@@ -69582,7 +69615,7 @@ LayoutNatural(g, kid) ==
             ELSE IF hasRatio THEN Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE Zoomed(64 * 300, 64 * 150, FALSE)
        [] WebIsHtml(g.s, node, {N("frame")}) -> Sized(0, 0, FALSE)
        [] WebIsHtml(g.s, node, {N("frameset")}) -> Sized(g.view[1], g.view[2], FALSE)
-       [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent THEN Sized(0, 0, FALSE) ELSE Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
+       [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent THEN Sized(0, 0, FALSE) ELSE [isFilling |-> image.isFilling] @@ Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), image.isScaled)
        [] WebIsHtml(g.s, node, {N("canvas")}) -> LET own == WebSlotOr(g.s, node, "canvas", Absent) IN
             IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
@@ -70010,7 +70043,7 @@ ShapeExtent(g, node, name, view) ==
   LET length == ShapeLength(g, node, name, view)
       natural == ImageNatural(g.s, node)
       i == IF name = N("width") THEN 1 ELSE 2
-  IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero ELSE IF i = 1 THEN natural.width ELSE natural.height
+  IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) = N("foreignObject") THEN PosZero ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero ELSE IF i = 1 THEN natural.width ELSE natural.height
 ShapeList(g, node, local, view) ==
   LET text == WebAttrOrAbsent(g.s, node, local)
       list == IF text = Absent THEN Absent ELSE SvgParseMany(text, SvgAllLengths)
@@ -70091,7 +70124,9 @@ ShapeKids(g, node) ==
   IN shown
 ShapeBoxIn(g, node, view, m, how) ==
   LET local == ShapeLocal(g.s, node)
-      Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent THEN Absent ELSE ShapeBoxIn(g, kid, own.view, MatrixTimes(m, own.m), [how EXCEPT !.host = MatrixTimes(@, own.m)])
+      \* A size of zero disables the rendering of an image or a foreignObject (SVG 2 §8.10).
+      IsFlat(kid) == ShapeLocal(g.s, kid) \in {N("image"), N("foreignObject")} /\ \E side \in {N("width"), N("height")} : NumIsZero(ShapeExtent(g, kid, side, view))
+      Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent \/ IsFlat(kid) THEN Absent ELSE ShapeBoxIn(g, kid, own.view, MatrixTimes(m, own.m), [how EXCEPT !.host = MatrixTimes(@, own.m)])
       union == WebFold(LAMBDA acc, kid : PathUnion(acc, Kid(kid)), Absent, ShapeKids(g, node))
       x == ShapeSide(g, node, <<120>>, view)
       y == ShapeSide(g, node, <<121>>, view)
@@ -70893,7 +70928,7 @@ PassageFolded(cp) ==
   CASE cp \in 65..90 -> <<cp + 32>>
     [] cp \in 9..13 \cup {133, 160, 5760, 8232, 8233} -> <<32>>
     [] cp < 128 -> <<cp>>
-    [] OTHER -> SelectSeq(StringToCodePoints(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKD")), 0, <<>>), LAMBDA one : one \notin 768..879 \cup {12441, 12442})
+    [] OTHER -> SelectSeq(WebCodePoints(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKD"))), LAMBDA one : one \notin 768..879 \cup {12441, 12442})
 PassageRead(start, node, units, isKept) ==
   LET Step(got, cp) ==
         LET next == got.at + (IF cp > 65535 THEN 2 ELSE 1)
@@ -70903,7 +70938,7 @@ PassageRead(start, node, units, isKept) ==
         IN IF isBlank /\ got.isBlank THEN [got EXCEPT !.at = next]
            ELSE IF Len(folded) = 1 THEN [text |-> Append(got.text, folded[1]), places |-> Append(got.places, place), at |-> next, isBlank |-> isBlank]
            ELSE [text |-> got.text \o folded, places |-> got.places \o ([i \in DOMAIN folded |-> place] \o <<>>), at |-> next, isBlank |-> FALSE]
-  IN WebFold(Step, [start EXCEPT !.at = 0], StringToCodePoints(units, 0, <<>>))
+  IN WebFold(Step, [start EXCEPT !.at = 0], WebCodePoints(units))
 PassageBreak(acc) == [text |-> Append(acc.text, -1), places |-> Append(acc.places, Null), at |-> 0, isBlank |-> FALSE]
 PassageWalk(s, cx, acc, node) ==
   LET isElement == WebIs(s, node, "Element")
@@ -73089,7 +73124,7 @@ DOMStringList_contains(s, this, a) == Ok(s, Bool(a[1] \in Range(O(s, this).slots
 WebAncestorOrigins(s, id) == LET list == WebPageAt(s, id).ancestors IN WebWhole([i \in DOMAIN list |-> Str(WebWriteOrigin(list[i]))])
 Location_get_ancestorOrigins(s, this) ==
   LET home == WebHomeOf(s, this)
-  IN IF DeviceIsLive(s, home) THEN WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, home)]) ELSE WebSame(s, this, "lostOrigins", "DOMStringList", [names |-> <<>>])
+  IN IF ~LocationMay(s, this) THEN WebThrow(s, "SecurityError") ELSE IF DeviceIsLive(s, home) THEN WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, home)]) ELSE WebSame(s, this, "lostOrigins", "DOMStringList", [names |-> <<>>])
 WebStateValue(s, message) == IF message = Absent THEN [s |-> s, v |-> Null] ELSE LET r == WebDeserializeWith(s, message) IN [s |-> r.s, v |-> Val(r).value]
 WebShowState(s, message) == LET r == WebStateValue(s, message) IN SetWebPage(r.s, [shownState |-> r.v])
 History_get_state(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, WebPage(t).shownState))
@@ -73103,7 +73138,7 @@ History_replaceState(s, this, a) == WebHistoryIn(s, this, LAMBDA t : WebUpdateHi
 History_go(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, NumToInt(a[1].value)), Undefined))
 History_back(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, -1), Undefined))
 History_forward(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, 1), Undefined))
-Location_reload(s, this, a) == Ok(WebTraverseLater(s, 0), Undefined)
+Location_reload(s, this, a) == IF ~LocationMay(s, this) THEN WebThrow(s, "SecurityError") ELSE IF LocationIsGone(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebHomeOf(s, this), LAMBDA t : Ok(WebTraverseLater(t, 0), Undefined))
 DataTransfer_new(s, this, a) == Ok(SetSlots(s, this, [dropEffect |-> SV("none"), effectAllowed |-> SV("none"), store |-> <<>>, mode |-> "write"]), this)
 DataTransfer_get_dropEffect(s, this) == Ok(s, O(s, this).slots.dropEffect)
 DataTransfer_set_dropEffect(s, this, v) == Ok(IF v \in {SV("none"), SV("copy"), SV("link"), SV("move")} THEN SetSlots(s, this, [dropEffect |-> v]) ELSE s, Undefined)
@@ -78429,12 +78464,12 @@ XpCall(s, c, id, args) ==
       third == XpStr(s, args[3])
       number == XpNum(s, first)
       found == IF second = <<>> THEN 1 ELSE FetchFind(text, second, 1)
-      points == StringToCodePoints(text, 0, <<>>)
+      points == WebCodePoints(text)
       from == MathRound(XpNum(s, args[2]))
       to == NumAdd(from, MathRound(XpNum(s, args[3])))
       IsKept(i) == ~NumLess(NumFromInt(i), from) /\ NumEqual(from, from) /\ (Len(args) = 2 \/ NumLess(NumFromInt(i), to))
-      old == StringToCodePoints(second, 0, <<>>)
-      new == StringToCodePoints(third, 0, <<>>)
+      old == WebCodePoints(second)
+      new == WebCodePoints(third)
       Changed(point) ==
         LET at == WebFirstOf(old, {point}, 1) IN IF at > Len(old) THEN <<point>> ELSE IF at > Len(new) THEN <<>> ELSE <<new[at]>>
       words == IF first.t = "set" THEN ConcatMap(first.v, LAMBDA item : XpWords(XpValueOf(s, item), 1, <<>>)) ELSE XpWords(text, 1, <<>>)
@@ -84018,7 +84053,7 @@ NavScript(begun, task) ==
       isString == ran.c.type # "throw" /\ (IF ran.c.type = "throw" THEN FALSE ELSE IsString(Val(ran)))
       url == WebDocumentUrl(left.s, page.document)
       shown == [url |-> url, tuple |-> page.tuple, how |-> [task.how EXCEPT !.isReplacing = TRUE, !.from = [from EXCEPT !.base = WebBaseUrl(s, page.document)]], navigation |-> 0, aim |-> NavAim(s, s.realmId), began |-> task.began, csp |-> page.csp, embedder |-> page.embedder, severing |-> page.severing, referring |-> page.referring, r |-> [list |-> <<>>, referrer |-> Val(Document_get_referrer(s, page.document)).value]]
-      given == [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> Val(ran).value]
+      given == [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> WebScalars(Val(ran).value)]
       stayed == NavStay(left.s)
       isFirst == task.how.isInsertion /\ page.isInitial /\ page.container # Null
   IN IF ~isAllowed THEN IF isFirst THEN WebFrameLoaded(s, page.container) ELSE NavStay(s)
@@ -84284,13 +84319,20 @@ NavOpenNames(isWindow) ==
   ELSE <<SV("href"), SV("replace")>>
 NavPageOfForeign(s, this) == IF O(s, this).slots.iface = "Window" THEN WebPageOf(s, this) ELSE WebHomeOf(s, this)
 NavCopy(s, f) ==
-  IF f = Undefined THEN [s |-> s, v |-> f] ELSE LET made == Alloc(s, [O(s, f) EXCEPT !.proto = Intrinsic(s, "FunctionPrototype")]) IN [s |-> made.s, v |-> made.v]
-NavForeignOwn(s, this, k) ==
-  LET isWindow == O(s, this).slots.iface = "Window"
-      id == NavPageOfForeign(s, this)
+  IF f = Undefined THEN [s |-> s, v |-> f] ELSE LET made == Alloc(s, [O(s, f) EXCEPT !.proto = Intrinsic(s, "FunctionPrototype"), !.slots.realm = s.realmId]) IN [s |-> made.s, v |-> made.v]
+NavPristine(s, id, k) ==
+  LET rows == SelectSeq(WebRealmMembers, LAMBDA row : row.o = "GlobalObject" /\ row.k = k)
+      page == EnterRealm(s, id)
+  IN IF k \notin Range(NavOpenNames(TRUE)) \/ HasProp(O(s, Intrinsic(page, "WebOwnWindow")), k) \/ rows = <<>> THEN s
+     ELSE WebInPage(s, id, LAMBDA t : [s |-> AddWebProperty(t, [rows[1] EXCEPT !.o = "WebOwnWindow"])]).s
+NavForeignOwn(given, this, k) ==
+  LET isWindow == O(given, this).slots.iface = "Window"
+      id == NavPageOfForeign(given, this)
+      s == IF isWindow THEN NavPristine(given, id, k) ELSE given
       kept == WebSlotOr(s, this, "foreign", <<>>)
       key == <<s.realmId, k>>
-      own == OrdinaryGetOwnProperty(O(s, this), k)
+      \* Deviation from HTML: a method that the page replaced by something else stays the method, as the page's own value would leak.
+      own == OrdinaryGetOwnProperty(O(s, IF isWindow THEN Intrinsic(EnterRealm(s, id), "WebOwnWindow") ELSE this), k)
       desc == IF own # Absent THEN own ELSE OrdinaryGetOwnProperty(O(s, Intrinsic(EnterRealm(s, id), IF isWindow THEN "WebWindowPrototype" ELSE "WebLocationPrototype")), k)
       isMethod == desc.value # Absent
       value == NavCopy(s, desc.value)
@@ -85314,7 +85356,7 @@ ScriptCreate(s, type, units, host, ready) ==
       value == CASE type = <<>> -> WebParseModule(s, units) [] type = N("json") -> JSONParse(s, Str(units), Undefined) [] type = N("text") -> Ok(s, Str(units))
                  [] OTHER -> Ok(CssReplaced(sheet.s, Val(sheet), units), Val(sheet))
       made == ScriptAdd(IF type = <<>> THEN SightNoticed(value.s, units) ELSE value.s, IF type = <<>> THEN SourceTextModule(Val(value)) ELSE ScriptSynthetic(Val(value)), host, ready)
-  IN IF IsAbrupt(value) THEN [s |-> value.s, entry |-> [m |-> 0, error |-> value.c.value, ready |-> ready]] ELSE [s |-> made.s, entry |-> [m |-> Val(made), error |-> Empty, ready |-> ready]]
+  IN IF IsAbrupt(value) THEN [s |-> IF type = N("json") THEN SetSlots(value.s, value.c.value, [parsedAt |-> WebWriteUrl(host.base)]) ELSE value.s, entry |-> [m |-> 0, error |-> value.c.value, ready |-> ready]] ELSE [s |-> made.s, entry |-> [m |-> Val(made), error |-> Empty, ready |-> ready]]
 ScriptAccept(destination) ==
   CASE destination = N("json") -> N("application/json,*/*;q=0.5") [] destination = N("style") -> N("text/css,*/*;q=0.1") [] destination = N("text") -> N("text/plain,*/*;q=0.5")
     [] destination = N("image") -> N("image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5") [] OTHER -> N("*/*")
@@ -85352,7 +85394,7 @@ ScriptFetch(s, url, type, options, start) ==
       isRight == CASE type = <<>> -> essence \in WebScriptTypes [] type = N("json") -> ScriptIsJson(essence) [] type = N("css") -> essence = N("text/css") [] OTHER -> TRUE
       policy == NetListPolicy(got.r.list, options.policy)
       host == [base |-> got.r.urls[Len(got.r.urls)], credentials |-> options.credentials, policy |-> policy, isBlocking |-> WebFieldOr(options, "isBlocking", FALSE)] @@ CspTrust(options)
-      made == ScriptCreate(got.s, type, WebUtf8Decode(got.r.bytes), host, got.ready)
+      made == ScriptCreate(got.s, type, IF "script" \in DOMAIN got.r THEN WebStopWhere("a module of a long script's text") ELSE WebUtf8Decode(got.r.bytes), host, got.ready)
       \* A service worker's update compares the texts of its modules.
       isServer == IF WebPage(s).worker = Absent THEN FALSE ELSE WebPage(s).worker.kind = "ServiceWorker"
       entry == IF isServer THEN [text |-> WebUtf8Decode(got.r.bytes)] @@ made.entry ELSE made.entry
@@ -88292,7 +88334,7 @@ CanvasDirection(s, canvas, pen) ==
   IN IF pen.direction # N("inherit") THEN pen.direction ELSE IF element # Null THEN WebDirection(s, element) ELSE IF WebPage(s).worker # Absent THEN N("ltr") ELSE IF root = Null THEN N("ltr") ELSE WebDirection(s, root)
 CanvasTextLine(s, canvas, pen, given) ==
   LET text == [i \in DOMAIN given |-> IF given[i] \in WebAsciiSpace THEN 32 ELSE given[i]] \o <<>>
-      codes == StringToCodePoints(text, 0, <<>>)
+      codes == WebCodePoints(text)
       fonts == CanvasFonts(s, canvas, pen, codes)
       size == pen.font.size
       units == CanvasUnits(s, canvas).units
@@ -88305,7 +88347,7 @@ CanvasTextLine(s, canvas, pen, given) ==
       caps == IF pen.caps = N("normal") /\ pen.font.isSmall THEN N("small-caps") ELSE pen.caps
       isSmall == caps \in {N("small-caps"), N("petite-caps"), N("all-small-caps"), N("all-petite-caps")}
       One(written) ==
-        LET upper == IF isSmall THEN StringToCodePoints(ToUppercase(CodePointsToUnits(<<written>>)), 0, <<>>) ELSE <<written>>
+        LET upper == IF isSmall THEN WebCodePoints(ToUppercase(CodePointsToUnits(<<written>>))) ELSE <<written>>
             code == IF Len(upper) = 1 THEN upper[1] ELSE written
             isLess == code # written \/ (caps \in {N("all-small-caps"), N("all-petite-caps")} /\ WebLower(<<code>>) # <<code>>)
             face == Face(code)
@@ -88542,7 +88584,7 @@ Document_measureElement(s, this, a) ==
       text == IF WebIs(s, element, "HTMLElement") THEN Val(HTMLElement_get_innerText(ready.s, element)).value ELSE Val(Node_get_textContent(s, element)).value
   IN IF ~WebIsConnected(s, element) THEN MeasureNothing(s) ELSE IF ~CssHasStyle(s, target) THEN MeasureNothing(s) ELSE IF ~CssIsShown(ready.s, ready.cx, target) THEN MeasureNothing(ready.s)
      ELSE MeasureText(ready.s, text, [name \in MeasureNames |-> CssComputed(ready.s, ready.cx, target, name)])
-ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent])
+ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent, wide |-> Absent])
 ImageIs(s, node) == WebIsHtml(s, node, {N("img")}) \/ ImageIsSvg(s, node)
 ImageIsSvg(s, node) == WebIs(s, node, "SVGImageElement")
 ImageSrc(s, element) == IF ImageIsSvg(s, element) THEN LET i == SvgHref(s, element) IN IF i = 0 THEN WebAttrOrAbsent(s, element, N("href")) ELSE O(s, element).slots.attrs[i].value ELSE WebAttrOrAbsent(s, element, N("src"))
@@ -88559,8 +88601,11 @@ ImagePut(s, element, fields) ==
   IN IF image.waiting = <<>> THEN s1 ELSE WebFold(Settle, s1, settled)
 ImageTask(s, element, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "image", element |-> element] @@ task).s
 ImageFire(s, element, type, isWanted) == IF isWanted THEN WebFire(s, element, type).s ELSE s
-ImageUpdate(s, element, isAdopted) ==
-  LET page == WebPageOfNode(s, element) IN IF page = 0 THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageStart(t, element, isAdopted)]).s
+ImageFreed(s, element) == SetWebPage(s, [delays |-> {delay \in WebPage(s).delays : "image" \notin DOMAIN delay \/ (IF "image" \in DOMAIN delay THEN delay.element # element ELSE FALSE)}])
+ImageIsTold(job, url) == WebFieldOr(job, "quiet", Absent) = Absent \/ job.quiet # url
+ImageUpdate(s, element, isAdopted) == ImageUpdateWith(s, element, isAdopted, FALSE)
+ImageUpdateWith(s, element, isAdopted, isQuiet) ==
+  LET page == WebPageOfNode(s, element) IN IF page = 0 THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageStart(t, element, isAdopted, isQuiet)]).s
 ImageKey(s, element, url) ==
   LET shared == WebAttrOrAbsent(s, element, N("crossorigin")) IN
   [url |-> url, mode |-> CASE shared = Absent -> "none" [] shared # Absent /\ WebLower(shared) = N("use-credentials") -> "include" [] OTHER -> "anonymous"]
@@ -88568,7 +88613,7 @@ ImageKnown(s, element, url) ==
   LET key == ImageKey(s, element, url)
       found == SelectSeq(WebSlotOr(s, O(s, element).slots.doc, "available", <<>>), LAMBDA entry : entry.key = key)
   IN IF found = <<>> THEN Absent ELSE found[1].data
-ImageStart(s, element, isAdopted) ==
+ImageStart(s, element, isAdopted, isQuiet) ==
   LET run == WebNextId(s)
       image == ImageOf(s, element)
       src == ImageSrcOr(s, element)
@@ -88577,33 +88622,36 @@ ImageStart(s, element, isAdopted) ==
       text == WebWriteUrl(url.url)
       known == IF isPlain /\ ~isAdopted THEN IF url.ok THEN ImageKnown(s, element, text) ELSE Absent ELSE Absent
       s1 == ImagePut(run.s, element, [run |-> run.v, resume |-> Absent] @@ (IF isPlain THEN [source |-> src] ELSE <<>>))
-      shown == ImagePut(s1, element, [current |-> [ImageRequest EXCEPT !.id = run.v, !.url = image.current.url, !.state = "complete", !.data = known, !.at = ImageCame(s, element)], pending |-> Absent])
-  IN IF known = Absent THEN EnqueueJob(s1, [kind |-> "image", element |-> element, run |-> run.v])
-     ELSE ImageTask(shown, element, [step |-> "known", id |-> run.v, url |-> text, isWanted |-> TRUE])
+      job == [kind |-> "image", element |-> element, run |-> run.v] @@ (IF isQuiet THEN [quiet |-> image.current.url] ELSE <<>>)
+      shown == ImagePut(ImageFreed(s1, element), element, [current |-> [ImageRequest EXCEPT !.id = run.v, !.url = image.current.url, !.state = "complete", !.data = known, !.at = ImageCame(s, element)], pending |-> Absent])
+  IN IF known = Absent THEN EnqueueJob(s1, job)
+     ELSE ImageTask(shown, element, [step |-> "known", id |-> run.v, url |-> text, isWanted |-> ImageIsTold(job, text)])
 ImageRun(s, job) ==
   LET page == WebPageOfNode(s, job.element) IN
   IF page = 0 \/ ImageOf(s, job.element).run # job.run THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageSelected(t, job)]).s
-ImageSelected(s, job) ==
+ImageSelected(given, job) ==
   LET element == job.element
+      s == ImageMeasured(given, element)
       image == ImageOf(s, element)
       selected == ImageSelect(s, element)
       url == WebEncodingParse(s, O(s, element).slots.doc, selected.url)
       text == WebWriteUrl(url.url)
       Broken(density, shown, source, isWanted) ==
-        ImageTask(ImagePut(s, element, [current |-> [image.current EXCEPT !.state = "broken", !.density = density, !.data = Absent], pending |-> Absent, source |-> source]),
+        ImageTask(ImagePut(ImageFreed(s, element), element, [current |-> [image.current EXCEPT !.state = "broken", !.density = density, !.data = Absent], pending |-> Absent, source |-> source]),
                   element, [step |-> "gone", id |-> image.current.id, url |-> shown, isWanted |-> isWanted])
       request == [ImageRequest EXCEPT !.id = job.run, !.url = text, !.density = selected.density]
       isFirst == image.current.state \in {"unavailable", "broken"}
-      placed == ImagePut(s, element, [source |-> selected.url] @@ (IF isFirst THEN [current |-> request, pending |-> Absent] ELSE [pending |-> request]))
+      placed == ImagePut(ImageFreed(s, element), element, [source |-> selected.url] @@ (IF isFirst THEN [current |-> request, pending |-> Absent] ELSE [pending |-> request]))
       isLazy == ImageIsLazy(s, element) /\ NavCanScript(s)
-  IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element))
-       [] ~url.ok -> Broken(selected.density, selected.url, selected.url, TRUE)
+  IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, (ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element)) /\ ImageIsTold(job, <<>>))
+       [] ~url.ok -> Broken(selected.density, selected.url, selected.url, ImageIsTold(job, selected.url))
        [] (IF image.pending = Absent THEN FALSE ELSE image.pending.url = text) -> ImagePut(s, element, [pending |-> [image.pending EXCEPT !.density = selected.density], source |-> selected.url])
        [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ViewLazy(waiting, element) ELSE waiting
        [] OTHER -> ImageFetch(IF ImageUsesSet(s, element) /\ WebPage(s).container # Null THEN ViewWatch(placed) ELSE placed, element, url.url, job, TRUE)
-ImagesReact(s, doc) == WebFold(LAMBDA t, x : ImageReact(t, x), s, SelectSeq(WebDescendants(s, doc), LAMBDA x : IF ImageIs(s, x) THEN ImageUsesSet(s, x) ELSE FALSE))
-ImageReact(s, element) ==
-  LET image == ImageOf(s, element)
+ImagesReact(s, doc) == WebFold(LAMBDA t, x : ImageReact(t, x), s, SelectSeq(WebDescendants(s, doc) \o SetToSeqFrom(WebSlotOr(s, doc, "loose", {}), <<>>), LAMBDA x : IF ImageIs(s, x) THEN ImageUsesSet(s, x) /\ O(s, x).slots.doc = doc ELSE FALSE))
+ImageReact(given, element) ==
+  LET s == ImageMeasured(given, element)
+      image == ImageOf(s, element)
       selected == ImageSelect(s, element)
       url == WebEncodingParse(s, O(s, element).slots.doc, selected.url)
       run == WebNextId(s)
@@ -88641,11 +88689,13 @@ ImageFetch(s, element, url, job, isDelaying) ==
       own == IF got.r = Absent THEN Absent ELSE ImageData(got.s, shown)
       data == IF own = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque"] @@ own
       delay == [element |-> element, image |-> job.run]
-      s1 == IF isDelaying THEN SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]) ELSE got.s
+      doc == O(s, element).slots.doc
+      noted == IF ~ImageUsesSet(s, element) \/ WebIsConnected(s, element) THEN got.s ELSE SetSlots(got.s, doc, [loose |-> WebSlotOr(s, doc, "loose", {}) \cup {element}])
+      s1 == IF isDelaying THEN SetWebPage(noted, [delays |-> WebPage(noted).delays \cup {delay}]) ELSE noted
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
                ELSE [url |-> WebWriteUrl(url), initiator |-> O(s, element).slots.local, start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
   IN WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
-                                                   isWanted |-> TRUE]).s
+                                                   isWanted |-> ImageIsTold(job, WebWriteUrl(url))]).s
 ImageData(s, shown) == LET decoded == ImageDecode(s, shown.bytes, shown.list) IN IF decoded = Absent THEN Absent ELSE [bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
 ImageCame(s, element) == IF WebRoot(s, element) = O(s, element).slots.doc THEN WebNowNumber(s) ELSE Absent
 ImageLoaded(s, task) ==
@@ -88681,7 +88731,7 @@ ImageAttrChanged(s, element, local, old, value) ==
   LET now == IF value = Null THEN Absent ELSE value.value
       isChange == local \in {N("src"), N("srcset"), N("sizes")} \/ (local \in {N("crossorigin"), N("referrerpolicy")} /\ ImageStateOf(old, local) # ImageStateOf(now, local))
       page == WebPageOfNode(s, element)
-  IN CASE ~ImageIs(s, element) -> IF local \in {N("srcset"), N("sizes"), N("media"), N("type")} /\ ImageInPicture(s, element) THEN ImageUpdateEach(s, ImageFollowing(s, element)) ELSE s
+  IN CASE ~ImageIs(s, element) -> IF local \in {N("srcset"), N("sizes"), N("media"), N("type"), N("width"), N("height")} /\ ImageInPicture(s, element) THEN ImageUpdateEach(s, ImageFollowing(s, element)) ELSE s
        [] isChange -> ImageUpdate(s, element, FALSE)
        [] local = N("loading") /\ page # 0 /\ ~ImageIsLazy(s, element) -> WebInPage(s, page, LAMBDA t : [s |-> ImageResume(t, element)]).s
        [] OTHER -> s
@@ -88692,12 +88742,14 @@ ImageButton(s, element) ==
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
       asked == ImagePut(run.s, element, [run |-> run.v, source |-> src, pending |-> Absent, current |-> [ImageRequest EXCEPT !.id = run.v, !.url = WebWriteUrl(url.url)]])
   IN IF page = 0 \/ src = <<>> \/ ~url.ok THEN s ELSE WebInPage(asked, page, LAMBDA t : [s |-> ImageFetch(t, element, url.url, [run |-> run.v], TRUE)]).s
-ImagePlaced(s, node, next) == IF ImageIs(s, node) THEN ImageUpdate(s, node, FALSE) ELSE IF WebIsHtml(s, node, {N("source")}) THEN ImageUpdateEach(s, ImageFollowing(s, next)) ELSE s
+ImagePlaced(s, node, picture) == IF ImageIs(s, node) THEN ImageUpdate(s, node, FALSE) ELSE IF WebIsHtml(s, node, {N("source")}) THEN ImageUpdateEach(s, ImageFollowing(s, O(s, picture).slots.first)) ELSE s
 ImageConnected(s, element) ==
   LET image == ImageOf(s, element)
       isNew == image.run = 0 /\ (ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element))
       page == WebPageOfNode(s, element)
-  IN IF isNew THEN ImageUpdate(s, element, FALSE) ELSE IF image.resume = Absent \/ page = 0 THEN s
+  IN IF isNew THEN ImageUpdate(s, element, FALSE)
+     ELSE IF ImageIsAuto(s, element) /\ page # 0 /\ element \notin WebState(s).autos THEN ImageConnected(ViewWatch(SetWebState(s, [autos |-> WebState(s).autos \cup {element}])), element)
+     ELSE IF image.resume = Absent \/ page = 0 THEN s
      ELSE WebInPage(s, page, LAMBDA t : [s |-> ViewLazy(t, element)]).s
 ImageSelect(s, element) == ImageBest(ImageSources(s, element))
 ImageBest(set) ==
@@ -88719,7 +88771,7 @@ ImageSources(s, element) ==
             mime == MimeParse(type)
         IN /\ WebIsHtml(s, node, {N("source")}) /\ Of(node) # <<>>
            /\ (IF media = Absent THEN TRUE ELSE CssMediaMet(CssMediaQueriesIn(CssTokensOf(media), view)))
-           /\ (IF type = <<>> THEN TRUE ELSE IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in ImageTypes)
+           /\ (IF MimeTrim(type) = <<>> THEN TRUE ELSE IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in ImageTypes)
       earlier == IF ImageInPicture(s, element) THEN SelectSeq(ImageBefore(s, O(s, element).slots.prev), IsUsed) ELSE <<>>
   IN IF earlier = <<>> THEN ImageSourced(s, element, ImageWith(own, src), sizes, view)
      ELSE ImageSourced(s, element, Of(earlier[1]), LET given == WebAttrOrAbsent(s, earlier[1], N("sizes")) IN IF given = Absent THEN sizes ELSE given, view)
@@ -88775,12 +88827,24 @@ ImageIsFloat(units) ==
   IN /\ IF hasPoint THEN fraction > whole + 1 ELSE whole > start
      /\ hasPower => end > digits
      /\ end = Len(units) + 1
+ImageIsAuto(s, element) == ImageIsLazy(s, element) /\ (LET own == WebLower(WebAttrOr(s, element, N("sizes"), <<>>)) IN own = N("auto") \/ FetchStarts(own, N("auto,")))
+ImageMeasured(s, element) ==
+  IF ~ImageIsAuto(s, element) \/ ~WebIsConnected(s, element) THEN s
+  ELSE LET noted == ViewWatch(SetWebState(s, [autos |-> WebState(s).autos \cup {element}])) IN IF ViewIsBlock(ViewOf(noted, element)) THEN ImagePut(noted, element, [wide |-> ImageBox(noted, element).width]) ELSE noted
+ImagesWatched(s) ==
+  LET Look(t, element) ==
+        LET page == WebPageOfNode(t, element)
+            size == ImageBox(t, element).width
+        IN IF page = 0 \/ ~ImageIsAuto(t, element) THEN SetWebState(t, [autos |-> WebState(t).autos \ {element}])
+           ELSE IF ~ViewIsBlock(ViewOf(t, element)) \/ ImageOf(t, element).wide = size THEN t ELSE ImageUpdateWith(ImagePut(t, element, [wide |-> size]), element, FALSE, TRUE)
+  IN IF WebState(s).autos = {} THEN s ELSE WebFold(Look, s, SetToSeqFrom(WebState(s).autos, <<>>))
+ImagesLeft(s) ==
+  LET left == {element \in WebState(s).autos : ~WebIsConnected(s, element)}
+  IN IF left = {} THEN s ELSE WebFold(LAMBDA t, element : ImagePut(t, element, [wide |-> Absent]), SetWebState(s, [autos |-> WebState(s).autos \ left]), SetToSeqFrom(left, <<>>))
 ImageSize(s, element, text, view) ==
   LET wide == view[1]
-      own == IF element = Null THEN <<>> ELSE WebLower(WebAttrOr(s, element, N("sizes"), <<>>))
-      hasAuto == element # Null /\ (IF element = Null THEN FALSE ELSE ImageIsLazy(s, element)) /\ (own = N("auto") \/ FetchStarts(own, N("auto,")))
       parts == CssCommas(CssTokensOf(text))
-  IN IF text = Absent THEN wide ELSE ImageSizeIn([i \in DOMAIN parts |-> CssTrim(parts[i])], 1, view, IF hasAuto /\ WebIsConnected(s, element) THEN ImageBox(s, element).width ELSE Absent)
+  IN IF text = Absent THEN wide ELSE ImageSizeIn([i \in DOMAIN parts |-> CssTrim(parts[i])], 1, view, IF element = Null THEN Absent ELSE IF ImageIsAuto(s, element) THEN ImageOf(s, element).wide ELSE Absent)
 ImageSizeIn(parts, i, view, auto) ==
   LET ts == parts[i]
       last == ts[Len(ts)]
@@ -88853,11 +88917,12 @@ ImageVector(s, bytes) ==
   IN IF ~read.ok \/ roots = <<>> THEN Absent ELSE ImageVectorSides(read.s, roots[1])
 ImageVectorSides(s, element) ==
   LET root == O(s, element).slots
-      Side(name) == LET text == WebAttrOrAbsent(s, element, name)
+      Given(name) == LET text == WebAttrOrAbsent(s, element, name)
                         ts == CssNoSpace(CssTokensOf(text))
                         size == CssMediaSize("length", ts, CssViewport)
                     IN IF text = Absent THEN Absent ELSE IF Len(ts) # 1 THEN Absent
                        ELSE IF ts[1].t = "number" THEN WebParseFloat(text) ELSE IF ts[1].t # "dimension" \/ size = Absent THEN Absent ELSE size.n
+      Side(name) == LET n == Given(name) IN IF n = Absent THEN Absent ELSE IF NumLess(n, PosZero) THEN Absent ELSE n
       width == Side(N("width"))
       height == Side(N("height"))
       words == WebSplit([i \in DOMAIN WebAttrOr(s, element, N("viewBox"), <<>>) |-> LET unit == WebAttrOf(s, element, N("viewBox"))[i] IN IF unit = 44 THEN 32 ELSE unit], 1, 1, <<>>)
@@ -88871,12 +88936,23 @@ ImageSizeOf(data, density) ==
       width == Corrected(data.width)
       height == Corrected(data.height)
       isWide == ~NumLess(data.ratio, NumFromInt(2))
-  IN CASE width # Absent /\ height # Absent -> [width |-> width, height |-> height]
+      Is(side) == IF side = Absent THEN FALSE ELSE ~NumIsZero(side)
+      size ==
+       CASE data.ratio # Absent /\ Is(width) /\ height # Absent /\ ~Is(height) -> [width |-> width, height |-> NumDivide(width, data.ratio)]
+       [] width # Absent /\ height # Absent -> [width |-> width, height |-> height]
        [] width # Absent -> [width |-> width, height |-> IF data.ratio = Absent THEN NumFromInt(150) ELSE NumDivide(width, data.ratio)]
        [] height # Absent -> [width |-> IF data.ratio = Absent THEN NumFromInt(300) ELSE NumMul(height, data.ratio), height |-> height]
        [] data.ratio = Absent -> [width |-> NumFromInt(300), height |-> NumFromInt(150)]
        [] isWide -> [width |-> NumFromInt(300), height |-> NumDivide(NumFromInt(300), data.ratio)]
        [] OTHER -> [width |-> NumMul(NumFromInt(150), data.ratio), height |-> NumFromInt(150)]
+  IN [isScaled |-> data.ratio # Absent, isFilling |-> data.ratio # Absent /\ width = Absent /\ height = Absent] @@ size
+ImageIsText(s, element) ==
+  IF ~WebIsHtml(s, element, {N("img")}) THEN FALSE ELSE
+  LET state == ImageOf(s, element).current.state
+      IsSized(name) == WebDimension(WebAttrOr(s, element, name, <<>>)) # Absent
+  IN /\ WebAttrOr(s, element, N("alt"), <<>>) # <<>>
+     /\ state = "broken" \/ (state = "unavailable" /\ ImageSrc(s, element) = Absent /\ ~ImageUsesSet(s, element))
+     /\ ~(O(s, O(s, element).slots.doc).slots.mode = "quirks" /\ IsSized(N("width")) /\ IsSized(N("height")))
 ImageBox(s, element) ==
   LET got == ViewOf(s, element)
       sizes == ViewSizes(got, element)
@@ -88885,7 +88961,10 @@ ImageBox(s, element) ==
         LET attr == WebParseInteger(WebAttrOr(s, element, name, <<>>))
             isError == IF attr = Absent THEN TRUE ELSE NumLess(attr, PosZero)
         IN IF ~isError THEN NumAdd(attr, PosZero) ELSE IF natural = Absent THEN PosZero ELSE own
-  IN IF ViewIsBlock(got) THEN [s |-> got.s, width |-> LayoutNum(sizes.w), height |-> LayoutNum(sizes.h)]
+      whole == ViewPlain(got.own)
+      Shown(units) == LayoutNum(ViewUnzoomed(got, element, units))
+  IN IF got.own # <<>> /\ ImageIsText(s, element) /\ ~ViewIsBlock(got) THEN [s |-> got.s, width |-> Shown(whole.w), height |-> Shown(whole.h)]
+     ELSE IF ViewIsBlock(got) THEN [s |-> got.s, width |-> LayoutNum(sizes.w), height |-> LayoutNum(sizes.h)]
      ELSE [s |-> got.s, width |-> Side(N("width"), natural.width), height |-> Side(N("height"), natural.height)]
 ImageWhole(n) == IF ~NumIsFinite(n) THEN PosZero ELSE MathFloor(n)
 ImageWidth(s, element) == LET box == ImageBox(s, element) IN Ok(box.s, Num(ImageWhole(box.width)))
@@ -89321,12 +89400,15 @@ EmbedOf(s, element) == WebSlotOr(s, element, "embed", EmbedStart)
 EmbedPut(s, element, fields) == SetSlots(s, element, [embed |-> fields @@ EmbedOf(s, element)])
 EmbedIsObject(s, element) == WebIsHtml(s, element, {N("object")})
 EmbedAddress(s, element) == WebAttrOrAbsent(s, element, IF EmbedIsObject(s, element) THEN N("data") ELSE N("src"))
-EmbedIsPlain(s, element) == (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s))
+EmbedIsPlain(s, element) == ImageIsText(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s))
 EmbedAbove(s, element) ==
   LET above == WebAncestor(s, element, {N("object"), N("video"), N("audio")})
       shows == EmbedOf(s, above).shows
   IN CASE above = Null -> "clear" [] MediaIs(s, above) -> "hidden" [] shows \in {"page", "image"} -> "hidden" [] shows \in {"pending", "waiting"} -> "waiting" [] OTHER -> EmbedAbove(s, above)
-EmbedIsRendered(s, element) == LET ready == CssReadyFor(s, element, {}) IN CssIsShown(ready.s, ready.cx, LayoutTarget(element))
+EmbedIsRendered(s, element) ==
+  LET ready == CssReadyFor(s, element, {})
+      container == WebPageAt(s, WebPageOfNode(s, element)).container
+  IN CssIsShown(ready.s, ready.cx, LayoutTarget(element)) /\ (container = Null \/ EmbedIsRendered(s, container))
 EmbedDelay(element, run) == [element |-> element, embed |-> run]
 EmbedQueue(s, element) ==
   LET page == WebPageOfNode(s, element)
@@ -92374,7 +92456,7 @@ IdbValueOf(s, key) ==
 IdbNeedKey(s, v) == LET key == IdbKeyOf(s, v, {}) IN IF IsAbrupt(key) THEN key ELSE IF IdbIsKey(Val(key)) THEN key ELSE WebThrow(key.s, "DataError")
 IdbPathOf(v) == CASE v = Null -> Null [] v.type = "sequence" -> [kind |-> "list", value |-> [i \in DOMAIN v.items |-> v.items[i].value]] [] OTHER -> [kind |-> "string", value |-> v.value]
 IdbIsIdentifier(units) ==
-  LET points == StringToCodePoints(units, 0, <<>>) IN IF points = <<>> THEN FALSE ELSE \A i \in DOMAIN points : RxIsIdentifierChar(points[i], i = 1)
+  LET points == WebCodePoints(units) IN IF points = <<>> THEN FALSE ELSE \A i \in DOMAIN points : RxIsIdentifierChar(points[i], i = 1)
 IdbIsPathText(units) == IF units = <<>> THEN TRUE ELSE LET parts == WebSplitOn(units, 46) IN \A i \in DOMAIN parts : IdbIsIdentifier(parts[i])
 IdbIsPath(path) == IF path.kind = "string" THEN IdbIsPathText(path.value) ELSE path.value # <<>> /\ \A i \in DOMAIN path.value : IdbIsPathText(path.value[i])
 IdbEvaluate(s, v, path) ==

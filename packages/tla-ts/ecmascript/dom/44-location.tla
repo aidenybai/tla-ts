@@ -25,7 +25,7 @@ WebEncodingParse(s, doc, units) ==
       Octet(c) == IF c < 128 THEN <<c>> ELSE <<37, HexDigit(c \div 16), HexDigit(c % 16)>>
       query == ConcatMap(EncodingEncode(charset, WebScalars(SubSeq(units, mark, hash - 1)), Miss), Octet)
       plain == WebParseUrl(units, base)
-      isPlain == charset = "UTF-8" \/ mark >= hash \/ (\A i \in DOMAIN units : units[i] < 128)
+      isPlain == charset = "UTF-8" \/ mark >= hash \/ (\A i \in DOMAIN units : units[i] < 128 /\ (charset = "ISO-2022-JP" => units[i] \notin {14, 15, 27}))
   IN IF isPlain THEN plain ELSE IF ~plain.ok \/ plain.url.scheme \notin {N("http"), N("https"), N("file"), N("ftp")} THEN plain
      ELSE WebParseUrl(SubSeq(units, 1, mark - 1) \o query \o SubSeq(units, hash, Len(units)), base)
 Node_get_baseURI(s, this) ==
@@ -33,58 +33,65 @@ Node_get_baseURI(s, this) ==
 
 Window_get_location(s, this) ==
   LET plain == WebSame(s, Intrinsic(s, "GlobalObject"), "location", "Location", <<>>)
-      made == IF O(plain.s, Val(plain)).class = "platform" THEN Ok(SetO(plain.s, Val(plain), [O(plain.s, Val(plain)) EXCEPT !.class = "immutableProto"]), Val(plain)) ELSE plain
+      valueOf == OrdinaryGetOwnProperty(O(plain.s, Intrinsic(s, "ObjectPrototype")), SV("valueOf"))
+      own == PutProp(PutProp(O(plain.s, Val(plain)), SV("valueOf"), DataDesc(IF valueOf = Absent THEN Undefined ELSE valueOf.value, FALSE, FALSE, FALSE)), SymToPrimitive, DataDesc(Undefined, FALSE, FALSE, FALSE))
+      made == IF O(plain.s, Val(plain)).class = "platform" THEN Ok(SetO(plain.s, Val(plain), [own EXCEPT !.class = "immutableProto"]), Val(plain)) ELSE plain
   IN
   IF WebState(s).hasForeign /\ O(made.s, Val(made)).class # "exotic" THEN Ok(NavLook(made.s), Val(made)) ELSE made
-Window_set_location(s, this, v) == WebLocationTo(s, v)
 Document_get_location(s, this) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : Window_get_location(t, this)) ELSE Ok(s, Null)
-Document_set_location(s, this, v) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebLocationTo(t, v)) ELSE Ok(s, Undefined)
 Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebOriginUrl(s))))
 Window_get_isSecureContext(s, this) == Ok(s, Bool(WebIsSecure(s)))
 WebIsSecure(s) == WebPage(s).isSecure
 
-WebNavigate(s, url) == WebNavigateWith(s, url, FALSE)
 WebNavigateWith(s, url, isReplacing) ==
   LET id == s.realmId
       from == WebCallingPage(s)
   IN IF WebPage(s).isClosed THEN Ok(s, Undefined)
-     ELSE WebInPage(s, from, LAMBDA t : NavTry(t, id, url, [NavPlain EXCEPT !.isReplacing = isReplacing \/ ~WebPageAt(t, id).isLoaded]))
+     ELSE WebInPage(s, from, LAMBDA t : NavTry(t, id, url, [NavPlain EXCEPT !.isReplacing = isReplacing \/ (~WebPageAt(t, id).isLoaded /\ ~UserIsActive(t, from))]))
 WebHashChange(s, task) ==
   WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
-WebLocationTo(s, v) == WebLocationWith(s, v, FALSE)
-WebLocationWith(s, v, isReplacing) ==
-  LET parsed == WebEncodingParse(s, WebPageAt(s, WebEntryPage(s)).document, v.value) IN
-  IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigateWith(s, parsed.url, isReplacing)
-WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
 \* A Location whose document is gone shows about:blank.
 WebHereUrl(s) == IF WebPage(s).isClosed THEN WebParseUrl(N("about:blank"), Empty).url ELSE WebPageUrl(s)
 
-Location_get_href(s, this) == Ok(s, Str(WebWriteUrl(WebHereUrl(s))))
-Location_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebHereUrl(s))))
-Location_get_protocol(s, this) == Ok(s, Str(WebHereUrl(s).scheme \o <<58>>))
-Location_get_host(s, this) == Ok(s, Str(WebWriteHost(WebHereUrl(s))))
-Location_get_hostname(s, this) == Ok(s, Str(WebUrlPart(WebHereUrl(s).host)))
-Location_get_port(s, this) == Ok(s, Str(WebUrlPart(WebHereUrl(s).port)))
-Location_get_pathname(s, this) == Ok(s, Str(WebWritePath(WebHereUrl(s))))
-Location_get_search(s, this) == Ok(s, Str(WebWritePrefixed(63, WebHereUrl(s).query)))
-Location_get_hash(s, this) == Ok(s, Str(WebWritePrefixed(35, WebHereUrl(s).fragment)))
-Location_set_href(s, this, v) == WebLocationTo(s, v)
-Location_assign(s, this, a) == WebLocationTo(s, a[1])
-Location_replace(s, this, a) == WebLocationWith(s, a[1], TRUE)
+\* A Location's members are about the page that has it. What they throw is of the function's realm.
+LocationIsGone(s, this) == WebPageAt(s, WebHomeOf(s, this)).isClosed
+LocationMay(s, this) == LocationIsGone(s, this) \/ NavIsNear(s, WebEntryPage(s), WebHomeOf(s, this))
+LocationRead(s, this, Part(_)) == IF LocationMay(s, this) THEN Ok(s, Str(Part(WebHereUrl(EnterRealm(s, WebHomeOf(s, this)))))) ELSE WebThrow(s, "SecurityError")
+LocationGo(s, this, url, isReplacing) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : WebNavigateWith(t, url, isReplacing))
+LocationTo(s, this, v, isReplacing) ==
+  LET parsed == WebEncodingParse(s, WebPageAt(s, WebEntryPage(s)).document, v.value) IN
+  IF LocationIsGone(s, this) THEN Ok(s, Undefined) ELSE IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE LocationGo(s, this, parsed.url, isReplacing)
+\* Changes the URL to what Change makes of it, which is Absent for no change.
+LocationChange(s, this, Change(_)) ==
+  LET url == Change(WebHereUrl(EnterRealm(s, WebHomeOf(s, this)))) IN
+  IF LocationIsGone(s, this) THEN Ok(s, Undefined) ELSE IF ~LocationMay(s, this) THEN WebThrow(s, "SecurityError") ELSE IF url = Absent THEN Ok(s, Undefined) ELSE LocationGo(s, this, url, FALSE)
+LocationSet(s, this, part, v) == LocationChange(s, this, LAMBDA url : WebSetUrlPart(url, part, v.value))
+
+Location_get_href(s, this) == LocationRead(s, this, LAMBDA url : WebWriteUrl(url))
+Location_get_origin(s, this) == LocationRead(s, this, LAMBDA url : WebWriteOrigin(url))
+Location_get_protocol(s, this) == LocationRead(s, this, LAMBDA url : url.scheme \o <<58>>)
+Location_get_host(s, this) == LocationRead(s, this, LAMBDA url : WebWriteHost(url))
+Location_get_hostname(s, this) == LocationRead(s, this, LAMBDA url : WebUrlPart(url.host))
+Location_get_port(s, this) == LocationRead(s, this, LAMBDA url : WebUrlPart(url.port))
+Location_get_pathname(s, this) == LocationRead(s, this, LAMBDA url : WebWritePath(url))
+Location_get_search(s, this) == LocationRead(s, this, LAMBDA url : WebWritePrefixed(63, url.query))
+Location_get_hash(s, this) == LocationRead(s, this, LAMBDA url : WebWritePrefixed(35, url.fragment))
+Location_set_href(s, this, v) == LocationTo(s, this, v, FALSE)
+Location_assign(s, this, a) == IF LocationMay(s, this) THEN LocationTo(s, this, a[1], FALSE) ELSE WebThrow(s, "SecurityError")
+Location_replace(s, this, a) == LocationTo(s, this, a[1], TRUE)
 Location_set_protocol(s, this, v) ==
-  LET parsed == WebReparseUrl(v.value \o <<58>>, WebPageUrl(s), "scheme") IN
-  IF ~parsed.ok THEN WebThrow(s, "SyntaxError")
-  ELSE IF parsed.url.scheme \notin {N("http"), N("https")} THEN Ok(s, Undefined) ELSE WebNavigate(s, parsed.url)
-Location_set_host(s, this, v) == WebLocationSet(s, "host", v)
-Location_set_hostname(s, this, v) == WebLocationSet(s, "hostname", v)
-Location_set_port(s, this, v) == WebLocationSet(s, "port", v)
-Location_set_pathname(s, this, v) == WebLocationSet(s, "pathname", v)
-Location_set_search(s, this, v) == WebLocationSet(s, "search", v)
+  LET parsed == WebReparseUrl(v.value \o <<58>>, WebHereUrl(EnterRealm(s, WebHomeOf(s, this))), "scheme") IN
+  IF ~parsed.ok /\ LocationMay(s, this) /\ ~LocationIsGone(s, this) THEN WebThrow(s, "SyntaxError")
+  ELSE LocationChange(s, this, LAMBDA url : IF parsed.url.scheme \in {N("http"), N("https")} THEN parsed.url ELSE Absent)
+Location_set_host(s, this, v) == LocationSet(s, this, "host", v)
+Location_set_hostname(s, this, v) == LocationSet(s, this, "hostname", v)
+Location_set_port(s, this, v) == LocationSet(s, this, "port", v)
+Location_set_pathname(s, this, v) == LocationSet(s, this, "pathname", v)
+Location_set_search(s, this, v) == LocationSet(s, this, "search", v)
 \* A hash that doesn't change the fragment, where null is the empty string, navigates nowhere.
 Location_set_hash(s, this, v) ==
-  LET old == WebPageUrl(s)
-      url == WebReparseUrl(WebDropPrefix(v.value, 35), [old EXCEPT !.fragment = <<>>], "fragment").url
-  IN IF WebUrlPart(old.fragment) = url.fragment THEN Ok(s, Undefined) ELSE WebNavigate(s, url)
+  LET Hashed(url) == WebReparseUrl(WebDropPrefix(v.value, 35), [url EXCEPT !.fragment = <<>>], "fragment").url
+  IN LocationChange(s, this, LAMBDA url : IF WebUrlPart(url.fragment) = Hashed(url).fragment THEN Absent ELSE Hashed(url))
 
 \* Hyperlinks (HTML §4.6.3), whose URL is parsed at each use.
 WebIsLink(s, node) == WebIsHtml(s, node, {N("a"), N("area")}) \/ ShapeLocal(s, node) = N("a") \/ WebIs(s, node, "MathMLAnchorElement")

@@ -159,11 +159,14 @@ SetPrototypeOf(s, v, proto) ==
   ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False)
   ELSE Ok(SetO(s, v, [o EXCEPT !.proto = proto]), True)
 
+\* Whether an object has a [[GetPrototypeOf]] of its own, as a proxy, a window and a Location do.
+AnswersPrototype(o) ==
+  o.class = "proxy" \/ (o.class \in {"exotic", "immutableProto"} /\ (IF "iface" \in DOMAIN o.slots THEN o.slots.iface \in {"Window", "Location"} ELSE FALSE))
 \* Whether setting v's prototype to proto would make a cycle (§10.1.2.1 step 8).
 PrototypeChainHas(s, p, v) ==
   IF p = Null THEN FALSE
   ELSE IF SameValue(p, v) THEN TRUE
-  ELSE IF O(s, p).class = "proxy" THEN FALSE
+  ELSE IF AnswersPrototype(O(s, p)) THEN FALSE
   ELSE PrototypeChainHas(s, O(s, p).proto, v)
 
 IsExtensible(s, v) ==

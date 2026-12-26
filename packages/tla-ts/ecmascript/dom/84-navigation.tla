@@ -392,7 +392,7 @@ NavScript(begun, task) ==
       isString == ran.c.type # "throw" /\ (IF ran.c.type = "throw" THEN FALSE ELSE IsString(Val(ran)))
       url == WebDocumentUrl(left.s, page.document)
       shown == [url |-> url, tuple |-> page.tuple, how |-> [task.how EXCEPT !.isReplacing = TRUE, !.from = [from EXCEPT !.base = WebBaseUrl(s, page.document)]], navigation |-> 0, aim |-> NavAim(s, s.realmId), began |-> task.began, csp |-> page.csp, embedder |-> page.embedder, severing |-> page.severing, referring |-> page.referring, r |-> [list |-> <<>>, referrer |-> Val(Document_get_referrer(s, page.document)).value]]
-      given == [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> Val(ran).value]
+      given == [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> WebScalars(Val(ran).value)]
       stayed == NavStay(left.s)
       isFirst == task.how.isInsertion /\ page.isInitial /\ page.container # Null
   IN IF ~isAllowed THEN IF isFirst THEN WebFrameLoaded(s, page.container) ELSE NavStay(s)
@@ -685,13 +685,21 @@ NavQuietNames == <<SV("then"), SymToStringTag, SymHasInstance, SymIsConcatSpread
 NavPageOfForeign(s, this) == IF O(s, this).slots.iface = "Window" THEN WebPageOf(s, this) ELSE WebHomeOf(s, this)
 \* A copy of a function in the current realm, which the object keeps for each page that asks.
 NavCopy(s, f) ==
-  IF f = Undefined THEN [s |-> s, v |-> f] ELSE LET made == Alloc(s, [O(s, f) EXCEPT !.proto = Intrinsic(s, "FunctionPrototype")]) IN [s |-> made.s, v |-> made.v]
-NavForeignOwn(s, this, k) ==
-  LET isWindow == O(s, this).slots.iface = "Window"
-      id == NavPageOfForeign(s, this)
+  IF f = Undefined THEN [s |-> s, v |-> f] ELSE LET made == Alloc(s, [O(s, f) EXCEPT !.proto = Intrinsic(s, "FunctionPrototype"), !.slots.realm = s.realmId]) IN [s |-> made.s, v |-> made.v]
+\* A window's own members as the page got them, which it can have replaced since.
+NavPristine(s, id, k) ==
+  LET rows == SelectSeq(WebRealmMembers, LAMBDA row : row.o = "GlobalObject" /\ row.k = k)
+      page == EnterRealm(s, id)
+  IN IF k \notin Range(NavOpenNames(TRUE)) \/ HasProp(O(s, Intrinsic(page, "WebOwnWindow")), k) \/ rows = <<>> THEN s
+     ELSE WebInPage(s, id, LAMBDA t : [s |-> AddWebProperty(t, [rows[1] EXCEPT !.o = "WebOwnWindow"])]).s
+NavForeignOwn(given, this, k) ==
+  LET isWindow == O(given, this).slots.iface = "Window"
+      id == NavPageOfForeign(given, this)
+      s == IF isWindow THEN NavPristine(given, id, k) ELSE given
       kept == WebSlotOr(s, this, "foreign", <<>>)
       key == <<s.realmId, k>>
-      own == OrdinaryGetOwnProperty(O(s, this), k)
+      \* Deviation from HTML: a method that the page replaced by something else stays the method, as the page's own value would leak.
+      own == OrdinaryGetOwnProperty(O(s, IF isWindow THEN Intrinsic(EnterRealm(s, id), "WebOwnWindow") ELSE this), k)
       desc == IF own # Absent THEN own ELSE OrdinaryGetOwnProperty(O(s, Intrinsic(EnterRealm(s, id), IF isWindow THEN "WebWindowPrototype" ELSE "WebLocationPrototype")), k)
       isMethod == desc.value # Absent
       value == NavCopy(s, desc.value)

@@ -159,4 +159,4 @@ Window_set_name(s, this, v) == Ok(IF WebPage(s).isClosed THEN s ELSE SetWebPage(
 Window_get_opener(s, this) ==
   LET opener == WebPage(s).opener IN Ok(s, IF opener = Null \/ WebPage(s).isClosed THEN Null ELSE IF WebPageAt(s, WebPageOf(s, opener)).isClosed THEN Null ELSE opener)
 Window_set_opener(s, this, v) ==
-  IF v = Null THEN Ok(SetWebPage(s, [opener |-> Null]), Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
+  IF v = Null THEN Ok(SetWebPageAt(s, WebHomeOfWindow(s, this), [opener |-> Null]), Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))

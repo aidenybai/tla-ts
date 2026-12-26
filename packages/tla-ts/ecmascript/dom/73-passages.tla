@@ -32,7 +32,7 @@ PassageFolded(cp) ==
   CASE cp \in 65..90 -> <<cp + 32>>
     [] cp \in 9..13 \cup {133, 160, 5760, 8232, 8233} -> <<32>>
     [] cp < 128 -> <<cp>>
-    [] OTHER -> SelectSeq(StringToCodePoints(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKD")), 0, <<>>), LAMBDA one : one \notin 768..879 \cup {12441, 12442})
+    [] OTHER -> SelectSeq(WebCodePoints(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKD"))), LAMBDA one : one \notin 768..879 \cup {12441, 12442})
 PassageRead(start, node, units, isKept) ==
   LET Step(got, cp) ==
         LET next == got.at + (IF cp > 65535 THEN 2 ELSE 1)
@@ -42,7 +42,7 @@ PassageRead(start, node, units, isKept) ==
         IN IF isBlank /\ got.isBlank THEN [got EXCEPT !.at = next]
            ELSE IF Len(folded) = 1 THEN [text |-> Append(got.text, folded[1]), places |-> Append(got.places, place), at |-> next, isBlank |-> isBlank]
            ELSE [text |-> got.text \o folded, places |-> got.places \o ([i \in DOMAIN folded |-> place] \o <<>>), at |-> next, isBlank |-> FALSE]
-  IN WebFold(Step, [start EXCEPT !.at = 0], StringToCodePoints(units, 0, <<>>))
+  IN WebFold(Step, [start EXCEPT !.at = 0], WebCodePoints(units))
 PassageBreak(acc) == [text |-> Append(acc.text, -1), places |-> Append(acc.places, Null), at |-> 0, isBlank |-> FALSE]
 PassageBarred == HtmlVoid \cup {N("iframe"), N("meter"), N("object"), N("progress"), N("style"), N("script"), N("video"), N("audio")}
 PassageBlocks == {N("block"), N("table"), N("flow-root"), N("grid"), N("flex"), N("list-item")}

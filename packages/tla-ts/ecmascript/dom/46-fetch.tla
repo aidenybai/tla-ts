@@ -245,10 +245,11 @@ FetchDisposition(units, i, acc) ==
   LET start == WebSkip(units, i + 1, {9, 32})
       equals == WebFirstOf(units, {61}, start)
       key == WebLower(SubSeq(units, start, equals - 1))
-      end == WebFirstOf(units, {34}, equals + 2)
-      value == FetchUnescape(WebUtf8Decode(SubSeq(units, equals + 2, end - 1)), 1, <<>>)
-  IN IF end > Len(units) THEN acc
-     ELSE IF units[equals + 1] # 34 THEN acc
+      isQuoted == IF equals < Len(units) THEN units[equals + 1] = 34 ELSE FALSE
+      end == IF isQuoted THEN WebFirstOf(units, {34}, equals + 2) ELSE WebFirstOf(units, {59}, equals + 1)
+      plain == WebUtf8Decode(MimeTrim(SubSeq(units, equals + 1, end - 1)))
+      value == IF isQuoted THEN FetchUnescape(WebUtf8Decode(SubSeq(units, equals + 2, end - 1)), 1, <<>>) ELSE plain
+  IN IF equals > Len(units) \/ (isQuoted /\ end > Len(units)) \/ (~isQuoted /\ plain = <<>>) THEN acc
      ELSE FetchDisposition(units, WebFirstOf(units, {59}, end), IF key = N("name") THEN [acc EXCEPT !.name = value] ELSE IF key = N("filename") THEN [acc EXCEPT !.filename = value] ELSE acc)
 FetchUnescape(units, i, acc) ==
   LET three == IF i + 2 <= Len(units) THEN SubSeq(units, i, i + 2) ELSE <<>>

@@ -175,12 +175,14 @@ WebRunFrameTask(s) ==
       ran == MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))
       s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF isWatching THEN GateLook(ViewObserved(ran)) ELSE ran))))
       s2 == MotionShownNow(s1)
-      s3 == LET painted == PaintsRun(EmbedWatched(s2)) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
+      s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
   IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 
+\* Whether something delays a page's load. A page that is on its way to another document loads once it stays.
+WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)
 \* Waits with a page's load until the next task that isn't such a wait, if there is one.
 WebLoadLater(s, task) ==
-  LET IsWait(timer) == timer.task.kind = "load" /\ WebPageAt(s, timer.page).delays # {}
+  LET IsWait(timer) == timer.task.kind = "load" /\ WebIsHeld(s, timer.page)
       others == SelectSeq(WebState(s).tasks, LAMBDA timer : ~IsWait(timer))
   IN IF others = <<>> THEN s ELSE WebAddTimer(s, NumFromInt(IF others[1].at > WebState(s).time THEN others[1].at - WebState(s).time ELSE 0), task).s
 WebRunTask(s, timer) ==
@@ -188,7 +190,7 @@ WebRunTask(s, timer) ==
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE
-         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF WebPage(styled).delays = {} THEN WebLoad(styled) ELSE WebLoadLater(styled, task)
+         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF ~WebIsHeld(styled, s.realmId) THEN WebLoad(styled) ELSE WebLoadLater(styled, task)
     [] task.kind = "outer" -> OuterRunTask(s, task)
     [] task.kind = "drawn" -> DrawnGot(s, task)
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)

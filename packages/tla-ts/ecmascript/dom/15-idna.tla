@@ -6,14 +6,14 @@ WebIdnaMap(cp) ==
     [] UnicodeInRanges(WebIdnaDisallowed, cp) -> <<cp>>
     [] UnicodeInRanges(WebIdnaIgnored, cp) -> <<>>
     [] mapped # <<>> -> mapped
-    [] OTHER -> StringToCodePoints(Normalize(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKC")), "NFKC"), 0, <<>>)
+    [] OTHER -> WebCodePoints(Normalize(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKC")), "NFKC"))
 WebClassOf(table, cp, default) ==
   LET i == UnicodeFloor(table, cp, 1, Len(table)) IN IF i > 0 /\ cp <= table[i][2] THEN table[i][3] ELSE default
 WebBidiClass(cp) == WebClassOf(WebBidiClasses, cp, "L")
 WebIdnaToAscii(units) ==
-  LET cps == StringToCodePoints(units, 0, <<>>)
+  LET cps == WebCodePoints(units)
       mapped == Normalize(CodePointsToUnits(ConcatMap(cps, WebIdnaMap)), "NFC")
-      labels == WebSplitOn(StringToCodePoints(mapped, 0, <<>>), 46)
+      labels == WebSplitOn(WebCodePoints(mapped), 46)
       decoded == [i \in DOMAIN labels |-> WebIdnaDecoded(labels[i])]
       isBidi == \E i \in DOMAIN decoded : \E j \in DOMAIN decoded[i] : WebBidiClass(decoded[i][j]) \in {"R", "AL", "AN"}
       ascii == [i \in DOMAIN labels |-> IF WebIsAscii(decoded[i]) THEN decoded[i] ELSE N("xn--") \o WebPunycode(decoded[i])]

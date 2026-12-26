@@ -321,9 +321,14 @@ WebRunHandler(s, target, name, event) ==
       isError == WebIs(handler.s, event, "ErrorEvent") /\ slots.type = N("error") /\ (WebIs(handler.s, slots.current, "Window") \/ WebIs(handler.s, slots.current, "WorkerGlobalScope"))
       Field(key) == IF key \in DOMAIN slots.init THEN slots.init[key] ELSE Undefined
       args == IF isError THEN <<Field("message"), Field("filename"), Field("lineno"), Field("colno"), Field("error")>> ELSE <<event>>
-      r == WebLeaveScript(Call(WebEnterIn(LoafListener(handler.s, Val(handler), event, slots.current), WebPageOfCallback(handler.s, Val(handler))), Val(handler), slots.current, args))
-  IN IF IsAbrupt(r) THEN r
-     ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN IF Val(r) \in {Undefined, Null} THEN r ELSE WebAskToStay(r.s, event, Val(r))
+      page == WebPageOfCallback(handler.s, Val(handler))
+      called == Call(WebEnterIn(LoafListener(handler.s, Val(handler), event, slots.current), page), Val(handler), slots.current, args)
+      isAsking == IF IsAbrupt(called) THEN FALSE ELSE WebIs(called.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") /\ Val(called) \notin {Undefined, Null}
+      \* The text is taken while the callback's script still counts as the one that runs.
+      asked == WebAskToStay(SetWebState(called.s, [scriptPage |-> page]), event, Val(called))
+      r == WebLeaveScript(IF isAsking THEN [asked EXCEPT !.s = SetWebState(@, [scriptPage |-> WebState(called.s).scriptPage])] ELSE called)
+  IN IF IsAbrupt(r) \/ isAsking THEN r
+     ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN r
      ELSE Ok(IF Val(r) = Bool(isError) THEN WebCancel(r.s, event) ELSE r.s, Undefined)
 
 \* Reports an exception (HTML §8.1.4.6). Its message is the one that Chrome gives. Its position, which the host defines, is the start of the
@@ -342,7 +347,8 @@ WebErrorFields(s, v) ==
   LET script == WebState(s).script
       isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
-      at == WebThrownAt(s, v)
+      parsedAt == IF IsObject(v) THEN WebSlotOr(s, v, "parsedAt", Absent) ELSE Absent
+      at == IF parsedAt = Absent THEN WebThrownAt(s, v) ELSE <<>>
       start == IF at # <<>> THEN <<at[3], at[4]>> ELSE IF WebState(s).depth > 0 \/ IsObject(v) THEN WebInlineStart(s, script) ELSE <<0, 0>>
       line == IntV(start[1])
       column == IntV(start[2])
@@ -350,7 +356,7 @@ WebErrorFields(s, v) ==
       place == <<s.realmId, IF at = <<>> THEN 0 ELSE PositionFile(at)>>
       thrower == IF place \in DOMAIN WebState(s).scripts THEN WebState(s).scripts[place] ELSE Null
       address == IF thrower = Null THEN Absent ELSE thrower.url
-      file == IF address = Absent THEN WebFileAt(at, own) ELSE address
+      file == IF parsedAt # Absent THEN parsedAt ELSE IF address = Absent THEN WebFileAt(at, own) ELSE address
       isMuted == script.isMuted \/ (IF thrower = Null THEN FALSE ELSE thrower.isMuted)
   IN IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
      ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]

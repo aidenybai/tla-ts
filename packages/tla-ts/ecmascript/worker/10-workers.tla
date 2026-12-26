@@ -1,7 +1,7 @@
 \* Workers (HTML §10), each a page of its own whose Window is a worker's global scope and whose document, which no script can reach, holds the
 \* URL and the policies of its settings. The page's worker is [kind, object, owners, port, name, type], where object is the Worker of a
 \* dedicated worker, or Null, owners the pages that keep the worker alive, and port the number of a dedicated worker's inside port.
-\* The agent's workers holds the shared workers in order, each [origin, url, name, type, credentials, page, ready].
+\* The agent's workers holds the shared workers in order, each [origin, url, name, type, credentials, isExtended, page, ready].
 WebLike_WorkerGlobalScope == "Window"
 WebLike_WorkerNavigator == "Navigator"
 WebLike_WorkerLocation == "URL"
@@ -153,10 +153,10 @@ WorkerShare(s, task) ==
       started == WorkerStart(s, task)
       Connect(t, id, ready) == EnterRealm(WebAddTimer(EnterRealm(t, id), NumFromInt(IF ready > WebState(t).time THEN ready - WebState(t).time ELSE 0), [kind |-> "worker", step |-> "connect", port |-> task.port]).s, s.realmId)
       joined == SetWebPageAt(s, entry.page, [worker |-> [page.worker EXCEPT !.owners = @ \cup {s.realmId}]])
-      new == [origin |-> origin, isFar |-> task.isFar, url |-> WebWriteUrl(task.url), name |-> task.name, type |-> task.type, credentials |-> task.credentials, page |-> started.page, ready |-> started.ready]
+      new == [origin |-> origin, isFar |-> task.isFar, url |-> WebWriteUrl(task.url), name |-> task.name, type |-> task.type, credentials |-> task.credentials, isExtended |-> task.isExtended, page |-> started.page, ready |-> started.ready]
   IN IF known = <<>> THEN IF started.ready < 0 THEN started.s ELSE IF started.page = 0 THEN WorkerError(started.s, task, started.ready - WebState(started.s).time)
                           ELSE Connect(SetWebState(started.s, [workers |-> Append(WebState(started.s).workers, new)]), started.page, started.ready)
-     ELSE IF entry.type # task.type \/ entry.credentials # task.credentials THEN WorkerError(s, task, 0) ELSE Connect(joined, entry.page, entry.ready)
+     ELSE IF entry.type # task.type \/ entry.credentials # task.credentials \/ entry.isExtended # task.isExtended THEN WorkerError(s, task, 0) ELSE Connect(joined, entry.page, entry.ready)
 \* Runs a task with the blob URL that it names, which a script may have revoked since.
 WorkerWithBlob(s, task, Run(_)) ==
   LET key == BlobUrlKey(task.url)
@@ -214,7 +214,10 @@ WorkerImport(s, url) ==
       script == [ScriptPlain EXCEPT !.url = WebWriteUrl(got.r.urls[Len(got.r.urls)]), !.isMuted = isMuted]
       begun == SetWebState(s1, [script |-> script])
       r == IF got.at = 0 THEN EvalScript(begun, Str(got.text)) ELSE WebRunScript(begun, got.at)
-      ended == [r EXCEPT !.s = SetWebState(@, [script |-> WebState(s).script])]
+      left == [r EXCEPT !.s = SetWebState(@, [script |-> WebState(s).script])]
+      \* An error without a place is of a script that doesn't parse.
+      isUnplaced == IF left.c.type # "throw" THEN FALSE ELSE IF IsObject(left.c.value) THEN WebSlotOr(left.s, left.c.value, "parsedAt", Absent) = Absent /\ WebThrownAt(left.s, left.c.value) = <<>> ELSE FALSE
+      ended == IF isUnplaced THEN [left EXCEPT !.s = SetSlots(@, left.c.value, [parsedAt |-> script.url])] ELSE left
   IN IF ~WorkerIsScript(got.r, FALSE) THEN WebThrow(s1, "NetworkError") ELSE IF ended.c.type # "throw" THEN Ok(ended.s, Undefined) ELSE IF isMuted THEN WebThrow(ended.s, "NetworkError") ELSE ended
 
 \* Reading a blob at once (File API §6.4).

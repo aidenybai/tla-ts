@@ -205,6 +205,11 @@ ServerSlice(answer, from, to) ==
         IN IF units = N("null") THEN default ELSE IF place < 0 THEN 0 ELSE IF place > Len(bytes) THEN Len(bytes) ELSE place
       part == SubSeq(bytes, Offset(from, 0) + 1, Offset(to, Len(bytes)))
   IN [answer EXCEPT !.response.bytes = part, !.response.list = FetchPut(@, N("Content-Length"), IntUnits(Len(part)))]
+\* A link whose URL is of numeric references, so that the page's parser takes care of its encoding.
+ServerReferences(store, q) ==
+  LET text == StringToCodePoints(WebUtf8Decode(WebBase64Decode([i \in DOMAIN ServerFirst(q, N("value"), <<>>) |-> IF ServerFirst(q, N("value"), <<>>)[i] = 32 THEN 43 ELSE ServerFirst(q, N("value"), <<>>)[i]])), 0, <<>>)
+      written == ConcatMap(text, LAMBDA point : N("&#x") \o WebHexText(point) \o <<59>>)
+  IN ServerReply(store, 200, <<<<N("Content-Type"), N("text/html;charset=") \o ServerFirst(q, N("encoding"), <<>>)>>>>, N("<!doctype html><a href='https://doesnotmatter.invalid/?") \o written \o <<35>> \o written \o N("'>test</a>"))
 \* A file of the suite, with the changes that the query's pipe makes (header and status).
 ServerIsMarkup(path) == \E end \in {N(".html"), N(".htm"), N(".xht"), N(".xhtml"), N(".xml"), N(".svg")} : Len(path) >= Len(end) /\ SubSeq(path, Len(path) - Len(end) + 1, Len(path)) = end
 \* The value of what a file has between {{ and }}, or Absent.
@@ -213,7 +218,7 @@ ServerValue(request, q, text) ==
       parts == SelectSeq(pieces, LAMBDA part : part # <<>>)
       Named(domain, sub) == (IF sub = <<>> THEN <<>> ELSE sub \o <<46>>) \o (IF domain = N("alt") THEN N("not-") ELSE <<>>) \o N("web-platform.test")
       Port(scheme, at) == CASE scheme = N("http") -> IF at = N("0") THEN N("8000") ELSE N("8001") [] scheme = N("https") -> IF at = N("0") THEN N("8443") ELSE N("8444")
-                            [] scheme = N("ws") -> N("8666") [] scheme = N("wss") -> N("8667")
+                            [] scheme = N("ws") -> N("8666") [] scheme = N("wss") -> N("8667") [] scheme = N("h2") -> N("9000") [] scheme = N("websocket-h3-https") -> N("8668")
                             [] scheme = N("http-local") -> N("8002") [] scheme = N("http-public") -> N("8003") [] scheme = N("https-local") -> N("8445") [] scheme = N("https-public") -> N("8446") [] OTHER -> Absent
       Is(name) == parts[1] = name /\ Len(parts) = 2
       host == WebUrlPart(request.url.host)
@@ -358,7 +363,7 @@ ServerAnswer(request, store) ==
       isDeaf == request.url.port \in (IF request.url.scheme \in {N("https"), N("wss")} THEN {N("8000"), N("8001"), N("8002"), N("8003")} ELSE {N("8443"), N("8444"), N("8445"), N("8446")})
   IN CASE WebUrlPart(request.url.host) \notin ServerNames \/ isDeaf -> ServerReply(store, 0, <<>>, <<>>)
        [] "frame" \in DOMAIN request -> ServerFrame(request, store, q)
-       [] request.url.port \in {N("8666"), N("8667")} -> ServerSocket(request, store, q)
+       [] request.url.port \in {N("8666"), N("8667"), N("8668")} \/ (request.url.port = N("9000") /\ request.url.scheme = N("wss")) -> ServerSocket(request, store, q)
        [] FetchStarts(path, N("/eventsource/resources/")) /\ (Is(N(".py")) \/ Is(N(".event_stream"))) -> ServerSource(request, store, q, WebFrom(path, 24))
        [] path = N("/.well-known/web-identity") -> ServerFedSite(request, store)
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
@@ -370,6 +375,7 @@ ServerAnswer(request, store) ==
        [] path = N("/html/semantics/document-metadata/the-link-element/resources/css.py") -> ServerSheetTyped(store, q)
        [] path \in {N("/html/semantics/document-metadata/the-link-element/stylesheet.py"), N("/css/css-scroll-snap/scroll-initial-target/stash.py")} -> ServerSheetCount(request, store, q, path)
        [] FetchStarts(path, N("/workers/")) -> ServerWorkers(request, store, q)
+       [] path = N("/url/resources/percent-encoding.py") -> ServerReferences(store, q)
        [] FetchStarts(path, N("/service-workers/")) -> ServerServices(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
        [] path = N("/cookiestore/resources/cookie_helper.py") -> ServerCookieHelper(request, store, q)

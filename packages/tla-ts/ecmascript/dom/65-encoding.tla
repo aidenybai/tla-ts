@@ -104,17 +104,17 @@ EncodingStep(d, b, i, isEnd) ==
     [] d.name = "EUC-KR" -> EncodingStepEucKr(b, i)
     [] OTHER -> EncodingTook(1, EncodingPoint(EncodingIndexSingle, 128 * EncodingNamed[d.name].single + b[i] - 128))
 EncodingRun(d, b, i, isEnd, acc) ==
-  IF i > Len(b) THEN [points |-> acc, d |-> [d EXCEPT !.rest = <<>>]]
+  IF ChunkLen(acc) >= 0 /\ i > Len(b) THEN [points |-> ChunkValues(acc), d |-> [d EXCEPT !.rest = <<>>]]
   ELSE LET step == EncodingStep(d, b, i, isEnd) IN
-       IF step.n = 0 THEN IF isEnd THEN [points |-> Append(acc, -1), d |-> EncodingStart(d.name)]
-                          ELSE [points |-> acc, d |-> [d EXCEPT !.rest = SubSeq(b, i, Len(b))]]
-       ELSE EncodingRun(IF d.name = "ISO-2022-JP" THEN step.d ELSE d, b, i + step.n, isEnd, acc \o step.points)
+       IF step.n = 0 THEN IF isEnd THEN [points |-> Append(ChunkValues(acc), -1), d |-> EncodingStart(d.name)]
+                          ELSE [points |-> ChunkValues(acc), d |-> [d EXCEPT !.rest = SubSeq(b, i, Len(b))]]
+       ELSE EncodingRun(IF d.name = "ISO-2022-JP" THEN step.d ELSE d, b, i + step.n, isEnd, WebFold(ChunkAppend, acc, step.points))
 \* Decodes some octets, the last ones where isEnd is TRUE, into [points, d].
 EncodingDecode(d, bytes, isEnd) ==
   LET b == d.rest \o bytes
       isPlain == d.name \notin {"ISO-2022-JP", "UTF-16LE", "UTF-16BE", "replacement"} /\ \A i \in DOMAIN b : b[i] < 128
   IN IF isPlain THEN [points |-> b, d |-> [d EXCEPT !.rest = <<>>]]
-     ELSE IF d.name = "replacement" THEN [points |-> IF b = <<>> THEN <<>> ELSE <<-1>>, d |-> d] ELSE EncodingRun(d, b, 1, isEnd, <<>>)
+     ELSE IF d.name = "replacement" THEN [points |-> IF b = <<>> THEN <<>> ELSE <<-1>>, d |-> d] ELSE EncodingRun(d, b, 1, isEnd, NoChunks)
 EncodingUnits(points) ==
   IF \A i \in DOMAIN points : points[i] \in 0..65535 THEN points ELSE CodePointsToUnits([i \in DOMAIN points |-> IF points[i] = -1 THEN 65533 ELSE points[i]])
 \* The decode algorithm, for which a byte order mark counts more than the name.
@@ -197,9 +197,9 @@ EncodingEncode(name, units, Miss(_)) ==
   LET to == EncodingOutput(name)
       One(point) == LET bytes == EncodingPut(to, point) IN IF bytes = <<>> THEN Miss(point) ELSE bytes
   IN CASE to = "UTF-8" -> WebUtf8Encode(units)
-       [] to = "ISO-2022-JP" -> ConcatMap(EncodingPutJp(StringToCodePoints(units, 0, <<>>), 1, "ascii", <<>>), LAMBDA x : IF x < 0 THEN Miss(-x) ELSE <<x>>)
+       [] to = "ISO-2022-JP" -> ConcatMap(EncodingPutJp(WebCodePoints(units), 1, "ascii", <<>>), LAMBDA x : IF x < 0 THEN Miss(-x) ELSE <<x>>)
        [] \A i \in DOMAIN units : units[i] < 128 -> units
-       [] OTHER -> ConcatMap(StringToCodePoints(units, 0, <<>>), One)
+       [] OTHER -> ConcatMap(WebCodePoints(units), One)
 
 \* The octets that a buffer source holds.
 WebSourceBytes(s, v) ==

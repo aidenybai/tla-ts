@@ -149,7 +149,7 @@ CanvasDirection(s, canvas, pen) ==
 \* moves the text's left edge to the anchor point, and up its baseline.
 CanvasTextLine(s, canvas, pen, given) ==
   LET text == [i \in DOMAIN given |-> IF given[i] \in WebAsciiSpace THEN 32 ELSE given[i]] \o <<>>
-      codes == StringToCodePoints(text, 0, <<>>)
+      codes == WebCodePoints(text)
       fonts == CanvasFonts(s, canvas, pen, codes)
       size == pen.font.size
       units == CanvasUnits(s, canvas).units
@@ -162,7 +162,7 @@ CanvasTextLine(s, canvas, pen, given) ==
       caps == IF pen.caps = N("normal") /\ pen.font.isSmall THEN N("small-caps") ELSE pen.caps
       isSmall == caps \in {N("small-caps"), N("petite-caps"), N("all-small-caps"), N("all-petite-caps")}
       One(written) ==
-        LET upper == IF isSmall THEN StringToCodePoints(ToUppercase(CodePointsToUnits(<<written>>)), 0, <<>>) ELSE <<written>>
+        LET upper == IF isSmall THEN WebCodePoints(ToUppercase(CodePointsToUnits(<<written>>))) ELSE <<written>>
             code == IF Len(upper) = 1 THEN upper[1] ELSE written
             isLess == code # written \/ (caps \in {N("all-small-caps"), N("all-petite-caps")} /\ WebLower(<<code>>) # <<code>>)
             face == Face(code)

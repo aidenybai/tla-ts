@@ -159,6 +159,8 @@ const PORTS = new Map([
   ["https-public", ["8446"]],
   ["ws", ["8666"]],
   ["wss", ["8667"]],
+  ["h2", ["9000"]],
+  ["websocket-h3-https", ["8668"]],
 ]);
 
 const getSubstitution = (expression: string, url: URL | undefined, path: string, bound: number) => {

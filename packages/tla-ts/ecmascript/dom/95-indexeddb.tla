@@ -72,7 +72,7 @@ IdbNeedKey(s, v) == LET key == IdbKeyOf(s, v, {}) IN IF IsAbrupt(key) THEN key E
 \* Key paths (§2.5), Null or [kind, value] of a string's units or of a list of them.
 IdbPathOf(v) == CASE v = Null -> Null [] v.type = "sequence" -> [kind |-> "list", value |-> [i \in DOMAIN v.items |-> v.items[i].value]] [] OTHER -> [kind |-> "string", value |-> v.value]
 IdbIsIdentifier(units) ==
-  LET points == StringToCodePoints(units, 0, <<>>) IN IF points = <<>> THEN FALSE ELSE \A i \in DOMAIN points : RxIsIdentifierChar(points[i], i = 1)
+  LET points == WebCodePoints(units) IN IF points = <<>> THEN FALSE ELSE \A i \in DOMAIN points : RxIsIdentifierChar(points[i], i = 1)
 IdbIsPathText(units) == IF units = <<>> THEN TRUE ELSE LET parts == WebSplitOn(units, 46) IN \A i \in DOMAIN parts : IdbIsIdentifier(parts[i])
 IdbIsPath(path) == IF path.kind = "string" THEN IdbIsPathText(path.value) ELSE path.value # <<>> /\ \A i \in DOMAIN path.value : IdbIsPathText(path.value[i])
 \* The value at a key path of a clone, Absent for a failure.

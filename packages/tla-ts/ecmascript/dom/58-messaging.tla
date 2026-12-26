@@ -17,9 +17,10 @@ WebOptionsOrTarget(v, transfer) ==
   IF v = Absent THEN [origin |-> N("/"), transfer |-> <<>>, delegate |-> Null]
   ELSE IF "type" \in DOMAIN v THEN [origin |-> v.value, transfer |-> IF transfer = Absent THEN <<>> ELSE transfer, delegate |-> Null]
   ELSE [origin |-> v["targetOrigin"].value, transfer |-> WebTransferOf(v), delegate |-> WebFieldOr(v, "delegate", Null)]
-Window_postMessage(s, this, a) == WebInPage(s, WebHomeOfWindow(s, this), LAMBDA t : WebPostTo(t, a))
+Window_postMessage(s, this, a) == WebInPage(s, WebHomeOfWindow(s, this), LAMBDA t : WebPostTo(t, a, s.realmId))
 WebHomeOfWindow(s, this) == LET id == WebPageOf(s, this) IN IF id = 0 THEN s.realmId ELSE id
-WebPostTo(s, a) ==
+\* Posts to the current page. What goes wrong is thrown in the realm of the function that a script called.
+WebPostTo(s, a, thrower) ==
   LET options == WebOptionsOrTarget(a[2], IF Len(a) > 2 THEN a[3] ELSE Absent)
       from == WebCallingPage(s)
       caller == EnterRealm(s, from)
@@ -29,7 +30,7 @@ WebPostTo(s, a) ==
       isKnown == IF delegate = Null THEN TRUE ELSE delegate.value \in UserDelegates
       mayDelegate == IF delegate = Null THEN TRUE ELSE PolicyAllows(s, s.realmId, delegate.value) /\ options.origin # N("*") /\ UserIsActive(s, from)
       spent == IF delegate = Null THEN s ELSE UserConsume(s, from)
-      message == WebInPage(spent, from, LAMBDA t : WebSerializeWith(t, a[1], options.transfer))
+      message == WebInPage(spent, thrower, LAMBDA t : WebSerializeWith(t, a[1], options.transfer))
       wanted == IF options.origin = N("/") THEN origin ELSE WebWriteOrigin(parsed.url)
       isWanted == options.origin = N("*") \/ (IF options.origin = N("/") THEN NavSameOrigin(WebOriginUrl(caller), WebOriginUrl(s)) ELSE wanted = WebWriteOrigin(WebOriginUrl(s)) /\ wanted # N("null"))
       task == [kind |-> "message", target |-> Intrinsic(s, "GlobalObject"), message |-> Val(message), isWanted |-> isWanted, delegate |-> options.delegate,
@@ -41,8 +42,8 @@ WebPostTo(s, a) ==
       earlier == SelectSeq(WebState(message.s).tasks, IsEarlier)
       last == IF earlier = <<>> THEN 0 ELSE earlier[Len(earlier)].at
       isHeld == last > WebState(message.s).time + delay
-  IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, from, "SyntaxError")
-     ELSE IF ~isKnown THEN WebThrowIn(s, from, "NotSupportedError") ELSE IF ~mayDelegate THEN WebThrowIn(s, from, "NotAllowedError")
+  IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, thrower, "SyntaxError")
+     ELSE IF ~isKnown THEN WebThrowIn(s, thrower, "NotSupportedError") ELSE IF ~mayDelegate THEN WebThrowIn(s, thrower, "NotAllowedError")
      ELSE IF IsAbrupt(message) THEN message ELSE Ok(IF isHeld THEN WebAddTimerAt(message.s, last, task).s ELSE sent.s, Undefined)
 WebThrowIn(s, page, name) == WebInPage(s, page, LAMBDA t : WebThrow(t, name))
 WebRunMessage(s, task) ==

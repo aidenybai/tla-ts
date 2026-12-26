@@ -56,7 +56,9 @@ ParentNode_moveBefore(s, this, a) ==
                 s4 == IF WebState(s3).definitions = <<>> \/ ~WebIsConnected(s3, this) THEN s3 ELSE WebCustomMoved(s3, WebIncludingDescendants(s3, node))
                 s5 == IF WebState(s4).hasForms THEN WebControlsMoved(s4, node) ELSE s4
                 s6 == IF MediaIs(s5, this) THEN MediaGained(s5, this, node) ELSE s5
-            IN Ok(WebQueueTree(s6, this, <<node>>, <<>>, before, child), Undefined)
+                s7 == IF WebIsHtml(s6, slots.parent, {N("picture")}) THEN ImagePlaced(s6, node, slots.parent) ELSE s6
+                s8 == IF WebIsHtml(s7, this, {N("picture")}) /\ slots.parent # this THEN ImagePlaced(s7, node, this) ELSE s7
+            IN Ok(WebQueueTree(s8, this, <<node>>, <<>>, before, child), Undefined)
 
 NonDocumentTypeChildNode_get_previousElementSibling(s, this) == Ok(s, WebElementBefore(s, WebLink(s, this, "prev")))
 NonDocumentTypeChildNode_get_nextElementSibling(s, this) == Ok(s, WebElementFrom(s, WebLink(s, this, "next")))

@@ -141,7 +141,7 @@ FontRunWidth(font, units, first, end) ==
       rest == [i \in DOMAIN lying |-> units[lying[i]]] \o <<>>
   IN IF isPlain THEN FontFlatWidth(font, units, first, end) ELSE FontFlatWidth(font, rest, 1, Len(rest) + 1) + (end - first - Len(rest)) * (font.ascent + font.descent)
 FontFlatWidth(font, units, first, end) ==
-  IF font.faces = <<>> THEN LayoutGlyphs(units, first, end) * font.advance ELSE FontWide(font.faces, font.size, StringToCodePoints(SubSeq(units, first, end - 1), 0, <<>>))
+  IF font.faces = <<>> THEN LayoutGlyphs(units, first, end) * font.advance ELSE FontWide(font.faces, font.size, WebCodePoints(SubSeq(units, first, end - 1)))
 
 \* Faces. A FontFace's slots are the descriptors' values, or rule for the one of a style rule, whose descriptors they are, and src, bytes, status,
 \* font, and capability, the promise of [[FontStatusPromise]].
@@ -408,7 +408,7 @@ FontMatching(s, set, units, text) ==
       list == WebStyleValue(N("font"), tokens)
       Of(name) == (CHOOSE one \in Range(list) : one.name = name).value
       isBad == words \cap (WebStyleWide \cup {N("default")}) # {} \/ CssHasSubstitution(tokens)
-      codes == Range(StringToCodePoints(text, 0, <<>>))
+      codes == Range(WebCodePoints(text))
       wish == [weight |-> FontWeightOf(Of(N("font-weight"))), width |-> FontPercent(Of(N("font-width"))), slope |-> FontSlope(Of(N("font-style")))]
       families == FontFamilies(Of(N("font-family")))
       picked == ConcatMap(families, LAMBDA family : FontPicked(s, FontFacesIn(s, set), family.name, wish))
@@ -452,7 +452,7 @@ FontNeeds(s, set) ==
             target == IF isPseudo \/ ~isText THEN LayoutTarget(node) ELSE LayoutTarget(parent)
             faces == FontOrdered(got.s, got.cx, set)
             families == FontFamilies(got.cx.known[target].used[N("font-family")])
-            codes == IF isPseudo \/ ~isText THEN {32} ELSE Range(StringToCodePoints(O(got.s, node).slots.data, 0, <<>>))
+            codes == IF isPseudo \/ ~isText THEN {32} ELSE Range(WebCodePoints(O(got.s, node).slots.data))
             wish == FontWish(got.s, got.cx, target)
         IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
       wanted == UNION ({Wanted(node, TRUE) : node \in texts} \cup {Wanted(node, FALSE) : node \in holders})

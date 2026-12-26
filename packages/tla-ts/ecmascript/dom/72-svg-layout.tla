@@ -51,7 +51,7 @@ ShapeExtent(g, node, name, view) ==
   LET length == ShapeLength(g, node, name, view)
       natural == ImageNatural(g.s, node)
       i == IF name = N("width") THEN 1 ELSE 2
-  IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero ELSE IF i = 1 THEN natural.width ELSE natural.height
+  IN IF length # Absent THEN length ELSE IF ShapeLocal(g.s, node) = N("foreignObject") THEN PosZero ELSE IF ShapeLocal(g.s, node) # N("image") THEN view[i] ELSE IF natural = Absent THEN PosZero ELSE IF i = 1 THEN natural.width ELSE natural.height
 \* The numbers of an attribute that lists lengths.
 ShapeList(g, node, local, view) ==
   LET text == WebAttrOrAbsent(g.s, node, local)
@@ -146,7 +146,9 @@ ShapeKids(g, node) ==
 ShapeHow == [fill |-> TRUE, stroke |-> FALSE, markers |-> FALSE, clipped |-> FALSE, users |-> {}, host |-> MatrixIdentity]
 ShapeBoxIn(g, node, view, m, how) ==
   LET local == ShapeLocal(g.s, node)
-      Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent THEN Absent ELSE ShapeBoxIn(g, kid, own.view, MatrixTimes(m, own.m), [how EXCEPT !.host = MatrixTimes(@, own.m)])
+      \* A size of zero disables the rendering of an image or a foreignObject (SVG 2 §8.10).
+      IsFlat(kid) == ShapeLocal(g.s, kid) \in {N("image"), N("foreignObject")} /\ \E side \in {N("width"), N("height")} : NumIsZero(ShapeExtent(g, kid, side, view))
+      Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent \/ IsFlat(kid) THEN Absent ELSE ShapeBoxIn(g, kid, own.view, MatrixTimes(m, own.m), [how EXCEPT !.host = MatrixTimes(@, own.m)])
       union == WebFold(LAMBDA acc, kid : PathUnion(acc, Kid(kid)), Absent, ShapeKids(g, node))
       x == ShapeSide(g, node, <<120>>, view)
       y == ShapeSide(g, node, <<121>>, view)

@@ -16,7 +16,11 @@ WebSplitOn(units, separator) ==
 \* starts the next one.
 WebUtf8Encode(units) ==
   IF \A i \in DOMAIN units : units[i] < 128 THEN units
-  ELSE LET points == StringToCodePoints(units, 0, <<>>) IN ConcatMap(points, UTF8Encode)
+  ELSE ConcatMap(WebCodePoints(units), UTF8Encode)
+\* A text's code points, each found from the units next to it, since adding them one at a time copies a long text for each.
+WebCodePoints(units) ==
+  LET IsTaken(i) == IF i > 1 /\ units[i] \in 56320..57343 THEN units[i - 1] \in 55296..56319 ELSE FALSE
+  IN IF \A i \in DOMAIN units : units[i] \notin 55296..56319 THEN units ELSE FoldLeftSeq([i \in DOMAIN units |-> IF IsTaken(i) THEN <<>> ELSE <<CodePointAt(units, i - 1).cp>>])
 WebUtf8Need(byte) ==
   CASE byte \in 194..223 -> 1 [] byte \in 224..239 -> 2 [] byte \in 240..244 -> 3 [] OTHER -> 0
 WebUtf8Range(byte) ==
@@ -26,15 +30,19 @@ WebUtf8Taken(bytes, i, count, need) ==
   IF count = need \/ i + count + 1 > Len(bytes) THEN count
   ELSE IF bytes[i + count + 1] \notin (IF count = 0 THEN WebUtf8Range(bytes[i]) ELSE 128..191) THEN count
   ELSE WebUtf8Taken(bytes, i, count + 1, need)
-WebUtf8From(bytes, i, points) ==
-  IF i > Len(bytes) THEN points
-  ELSE IF bytes[i] < 128 THEN WebUtf8From(bytes, i + 1, Append(points, bytes[i]))
-  ELSE LET need == WebUtf8Need(bytes[i])
-           taken == WebUtf8Taken(bytes, i, 0, need)
-           point == IF need = 0 \/ taken < need THEN 65533 ELSE UTF8Decode(bytes[i], SubSeq(bytes, i + 1, i + need))
-       IN WebUtf8From(bytes, i + taken + 1, Append(points, point))
+\* The place of the last octet up to i that continues none, or 0 where there is none from least on.
+WebUtf8Lead(bytes, i, least) == IF i < least THEN 0 ELSE IF bytes[i] \in 128..191 THEN WebUtf8Lead(bytes, i - 1, least) ELSE i
+\* The units of the code point that starts at i, which are none for an octet that continues one.
+WebUtf8At(bytes, i) ==
+  LET need == WebUtf8Need(bytes[i])
+      lead == WebUtf8Lead(bytes, i - 1, IF i > 3 THEN i - 3 ELSE 1)
+      isTaken == IF bytes[i] \notin 128..191 \/ lead = 0 THEN FALSE ELSE WebUtf8Taken(bytes, lead, 0, WebUtf8Need(bytes[lead])) >= i - lead
+  IN CASE bytes[i] < 128 -> <<bytes[i]>>
+       [] isTaken -> <<>>
+       [] need = 0 \/ WebUtf8Taken(bytes, i, 0, need) < need -> <<65533>>
+       [] OTHER -> UTF16EncodeCodePoint(UTF8Decode(bytes[i], SubSeq(bytes, i + 1, i + need)))
 WebUtf8Decode(bytes) ==
-  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE CodePointsToUnits(WebUtf8From(bytes, 1, <<>>))
+  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE FoldLeftSeq([i \in DOMAIN bytes |-> WebUtf8At(bytes, i)])
 
 \* Percent-encoding (§1.3), whose sets all have each code point above U+007E.
 WebControlSet == 0..31
