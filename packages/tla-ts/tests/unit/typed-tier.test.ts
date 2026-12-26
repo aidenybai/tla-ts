@@ -634,6 +634,48 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it.each([
+    ["a sequence", "<<>>", "Append(x, n)"],
+    ["a function", "[i \\in 0..2 |-> 0]", "[x EXCEPT ![n] = 1]"],
+    ["a function whose domain grows", "[i \\in 5..5 |-> n]", "[i \\in 5..5 + n |-> n]"],
+    ["a tuple", "<<0, {}>>", "<<n', {n}>>"],
+    ["a set", "{}", "x \\cup {n}"],
+    ["a set of sequences", "{}", "x \\cup {<<n>>}"],
+  ])(
+    "compares %s with an untyped model value, which TLC finds unequal",
+    async (_title, init, next) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE M ----\nEXTENDS Naturals, Sequences\nCONSTANT NIL\nVARIABLES n, x\nIsNil(v) == v = NIL\nInit == n = 0 /\\ x = ${init}\nNext == n < 3 /\\ x # NIL /\\ ~(NIL = x) /\\ ~IsNil(x) /\\ n' = n + 1 /\\ x' = ${next}\nInv == x # NIL\n====`,
+          config: "CONSTANT NIL = NIL\nINIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined: false, counts: [4, 4, 4] });
+    },
+  );
+
+  it.each([
+    [
+      "a sequence with a typed model value",
+      "x # T_a",
+      [1, 1, 1],
+      "Attempted to check equality of the typed model value T_a and the non-model value\n<<>>",
+    ],
+    [
+      "a sequence, whose expression fails an assertion, with an untyped model value",
+      "Checked(x) # NIL",
+      [3, 3, 3],
+      'Evaluating invariant Inv failed.\nThe first argument of Assert evaluated to FALSE; the second argument was:\n"late"',
+    ],
+  ])("fails as TLC does when it compares %s", async (_title, condition, counts, message) => {
+    expect(
+      await checkOnTier({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nCONSTANTS NIL, T_a\nVARIABLES n, x\nChecked(v) == IF Assert(n < 2, "late") THEN v ELSE v\nInit == n = 0 /\\ x = <<>>\nNext == n < 5 /\\ n' = n + 1 /\\ x' = Append(x, n)\nInv == ${condition}\n====`,
+        config:
+          "CONSTANTS NIL = NIL T_a = T_a\nINIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: true, counts, message });
+  });
+
   it("hashes every variable of a state of three packed functions into both halves of its key, so two such states stay distinct as in TLC", async () => {
     expect(
       await checkOnTier({

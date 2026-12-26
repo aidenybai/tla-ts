@@ -275,6 +275,7 @@ interface Compiled {
   emit: () => string;
   isInfallible?: () => boolean;
   emitEqualTo?: (other: string) => string | undefined;
+  isUnheldAtom?: () => boolean;
   recordParts?: () => { prefix: number[]; items: string[]; itemTypes: Type["kind"][] } | undefined;
 }
 
@@ -2571,18 +2572,23 @@ const getConstantType = (program: Program, value: Value) => {
   return type;
 };
 
+const canHoldModelValue = (type: Type) => {
+  const resolved = resolveType(type);
+  return !isStructure(resolved) || (resolved.kind === "Tup" && resolved.isNullable);
+};
+
 const compileConstant = (program: Program, value: Value): Compiled => {
   if (isSetValue(value) && getSize(value) > MAXIMUM_CONSTANT_SET) throw UNSUPPORTED;
   const type = getConstantType(program, value);
   if (type.kind === "Str" && type.isStandIn) {
     return {
       type,
-      emit: once(() => {
-        const resolved = resolveType(type);
-        return isStructure(resolved) && !(resolved.kind === "Tup" && resolved.isNullable)
-          ? "H.deopt()"
-          : getPlainCode(program, toPlain(value, type, program.plains));
-      }),
+      emit: once(() =>
+        canHoldModelValue(type)
+          ? getPlainCode(program, toPlain(value, type, program.plains))
+          : "H.deopt()",
+      ),
+      isUnheldAtom: () => type.modelValueTypes.size === 0 && !canHoldModelValue(type),
     };
   }
   if (type.kind === "Set" && hasStreamedDuplicates(value)) throw UNSUPPORTED;
@@ -7072,6 +7078,9 @@ const compileBuiltin = (
       return {
         type: createBool(),
         emit: () => {
+          // TLC finds an untyped model value unequal to any function or set.
+          const other = left.isUnheldAtom?.() ? right : right.isUnheldAtom?.() ? left : undefined;
+          if (other) return `(${other.emit()}, ${!isEqual})`;
           const leftCode = left.emit();
           const same =
             right.emitEqualTo?.(leftCode) ??
