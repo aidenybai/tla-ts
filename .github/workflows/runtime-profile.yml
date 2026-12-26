@@ -26,8 +26,8 @@ jobs:
           curl -fsSL https://github.com/oven-sh/bun/releases/download/canary/SHASUMS256.txt | grep ' bun-linux-x64.zip$' | sha256sum --check
           unzip -q bun-linux-x64.zip
           echo "BUN_CANARY=$RUNNER_TEMP/bun-linux-x64/bun" >> "$GITHUB_ENV"
-      - run: git fetch -q --depth 1 origin a90d20396028505ccf9fdaea65f8d34ba9d6ee43 56ed5bb0213df9479cf14fb2f7d767590a387c3b 7728eea4e087d52f792f2900ae53879d35f6ed6f 01c51101d1853197b5948aaa2cc9c8a9485ae4e5
-      - run: bash bench/native.sh a90d20396028505ccf9fdaea65f8d34ba9d6ee43 56ed5bb0213df9479cf14fb2f7d767590a387c3b 7728eea4e087d52f792f2900ae53879d35f6ed6f 01c51101d1853197b5948aaa2cc9c8a9485ae4e5
+      - run: git fetch -q --depth 1 origin ae0dd76435064ea55f2dbb6f890f6bbc412b21ce b93e57a48c684c56578f4fdb96eaf1b7614df561 38fc07e657e86b5c1916ea211c41471720165bbd
+      - run: bash bench/native.sh ae0dd76435064ea55f2dbb6f890f6bbc412b21ce b93e57a48c684c56578f4fdb96eaf1b7614df561 38fc07e657e86b5c1916ea211c41471720165bbd
       - uses: actions/upload-artifact@v4
         if: always()
         with:
