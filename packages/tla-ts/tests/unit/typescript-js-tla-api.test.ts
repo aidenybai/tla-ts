@@ -126,7 +126,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
             : (name) => name === module.name ? spec.loadModule(name).replace(...module.edit) : spec.loadModule(name),
           onPrint: () => {},
           maxHeapObjects: request.budget?.maxHeapObjects,
-          exportChecks: request.budget && { tables: spec.exportTables, mark: () => {} },
+          exportChecks: request.budget && spec.exportTables && { tables: spec.exportTables, mark: () => {} },
         });
       const result = request.isCheckedTwice ? await checkSpec().then(checkSpec) : await checkSpec();
       parentPort.postMessage({
@@ -859,6 +859,19 @@ describe("compile a program on a browser's worker, which has no files", () => {
     });
   });
 
+  it.each(["main.js", "main.mjs"])(
+    "places a type on the first line of %s where tsc places it",
+    async (fileName) => {
+      const source =
+        "const limit: number = 3;\nlet total = 0;\nexport const isSmall = () => total < limit;\n";
+      expect((await getBrowserOutcome(source, fileName, true)).error).toEqual({
+        name: "TlaTypeScriptError",
+        isTlaError: true,
+        message: `${fileName}:1:14 Type annotations can only be used in TypeScript files.`,
+      });
+    },
+  );
+
   it("stops at a model's types without TypeScript's declaration files", async () => {
     const source = getSource("const limit = 3;");
     expect((await getBrowserOutcome(source, "counter.ts", true, false)).error).toEqual({
@@ -1151,6 +1164,165 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const outcome = await getHeld(getSource(false), [[0, reason]]);
       expect(outcome.notes).toContain(`tla-ts calls no diverge: ${reason}`);
       expect(outcome).toMatchObject({ status: "success" });
+    });
+  });
+
+  describe("stop at a loop that only adds to an array", () => {
+    const getBudgetOutcome = (source: string) =>
+      getBrowserOutcome(source, "endless.ts", true, true, undefined, false, {
+        maxHeapObjects: 20_000,
+        heldExports: [],
+      });
+
+    it.each([
+      ["a while loop", "while (true) out.push({});"],
+      ["a for loop", "for (;;) out.push({});"],
+      ["a do loop", "do {\n    out.push({});\n  } while (true);"],
+      [
+        "a loop that toggles a flag",
+        "let isOn = false;\n  for (;;) {\n    isOn = !isOn;\n    out.push({ isOn });\n  }",
+      ],
+      ["a loop that spreads", "while (true) out.push(...[{}, {}]);"],
+      [
+        "a loop whose turns run closures",
+        "while (true) {\n    const last = {};\n    const getLast = () => last;\n    out.push(getLast());\n  }",
+      ],
+    ])("names the export and the line of %s", async (_title, loop) => {
+      const source = `export const fill = () => {\n  const out: unknown[] = [];\n  ${loop}\n};\n`;
+      const line = source.split("\n").findIndex((text) => /^  (?:while|for|do)/.test(text)) + 1;
+      expect((await getBudgetOutcome(source)).error).toMatchObject({
+        name: "TlaEndlessLoopError",
+        exportIndex: 0,
+        message: `tla-ts can't finish a call: the loop on line ${line} of endless.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory`,
+      });
+    });
+
+    it.each([
+      [
+        "runs at the top level of a module",
+        "const out: unknown[] = [];\nwhile (true) out.push({});\nexport {};\n",
+      ],
+      [
+        "runs in a block at the top level of a module",
+        "{\n  const out: unknown[] = [];\n  while (true) out.push({});\n}\nexport {};\n",
+      ],
+      [
+        "runs where a shared buffer exists",
+        "const buffer = new SharedArrayBuffer(4);\nconst fill = () => {\n  const out: unknown[] = [];\n  while (true) out.push({});\n};\nfill();\nbuffer.slice(0);\n",
+      ],
+      [
+        "counts its turns",
+        "const fill = () => {\n  const out: unknown[] = [];\n  let count = 0;\n  while (true) {\n    count++;\n    out.push({});\n  }\n};\nfill();\n",
+      ],
+    ])("fills the heap for a loop that %s", async (_title, source) => {
+      expect((await getBudgetOutcome(source)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it.each([
+      [
+        "reads its length",
+        "const out: number[] = [];\n  while (true) {\n    if (out.length === LIMIT) return out.length;\n    out.push(1);\n  }",
+      ],
+      [
+        "reads what push returns",
+        "const out: number[] = [];\n  while (out.push(1) !== LIMIT);\n  return out.length;",
+      ],
+      [
+        "calls a closure that reads it",
+        "const out: number[] = [];\n  const isFull = () => out.length === LIMIT;\n  while (!isFull()) out.push(1);\n  return out.length;",
+      ],
+      [
+        "reads it by another name",
+        "const out: number[] = [];\n  const view = out;\n  while (view.length < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "reads it through a field",
+        "const out: number[] = [];\n  const box = { list: out };\n  while (box.list.length < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "reads it through a map",
+        'const out: number[] = [];\n  const map = new Map([["out", out]]);\n  while (map.get("out")!.length < LIMIT) out.push(1);\n  return out.length;',
+      ],
+      [
+        "reads it through a generator",
+        "const out: number[] = [];\n  const lengths = (function* () {\n    while (true) yield out.length;\n  })();\n  while (lengths.next().value! < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "pauses at each turn",
+        "const filler = (function* (): Generator<void, void, number> {\n    const out: number[] = [];\n    while (true) out.push(yield);\n  })();\n  let count = 0;\n  while (count < LIMIT) {\n    filler.next(1);\n    count++;\n  }\n  return count;",
+      ],
+      [
+        "reads it through an eval",
+        'const out: number[] = [];\n  while (eval("out.length") < LIMIT) out.push(1);\n  return out.length;',
+      ],
+      [
+        "calls a closure that an eval made",
+        'const out: number[] = [];\n  const isFull = eval("() => out.length === LIMIT");\n  while (!isFull()) out.push(1);\n  return out.length;',
+      ],
+      [
+        "calls its caller's closure",
+        "const list: number[] = [];\n  const fill = (values: number[], isFull: () => boolean) => {\n    const out = values;\n    while (!isFull()) out.push(1);\n    return out.length;\n  };\n  return fill(list, () => list.length === LIMIT);",
+      ],
+      [
+        "pushes to a proxy",
+        'const list: number[] = [];\n  const set = (target: number[], key: string | symbol, value: unknown) => {\n    if (target.length === LIMIT) throw new Error("full");\n    return Reflect.set(target, key, value);\n  };\n  const out = new Proxy(list, { set });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return list.length;\n  }',
+      ],
+      [
+        "pushes to a subclass",
+        "class Bounded extends Array<number> {\n    push(value: number) {\n      return bounded.call(this, value);\n    }\n  }\n  const out = new Bounded();\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "pushes through its own push",
+        'const out: number[] = [];\n  Object.defineProperty(out, "push", { value: bounded });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }',
+      ],
+      [
+        "pushes through a replaced Array.prototype.push",
+        "const out: number[] = [];\n  Array.prototype.push = bounded as typeof push;\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "replaces Array.prototype.push at each turn",
+        "const out: number[] = [];\n  const replace = (value: unknown) => {\n    Array.prototype.push = value as typeof push;\n  };\n  try {\n    while (true) {\n      replace(bounded);\n      out.push(1);\n      replace(push);\n    }\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "pushes through another prototype",
+        "const out: number[] = [];\n  Object.setPrototypeOf(out, Object.create(Array.prototype, { push: { value: bounded } }));\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "reaches a setter on Array.prototype",
+        "const out: number[] = [];\n  Object.defineProperty(Array.prototype, LIMIT, { set: stop });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "reaches a setter on Object.prototype",
+        "const out: number[] = [];\n  Object.defineProperty(Object.prototype, LIMIT, { set: stop });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "counts its turns",
+        "const out: number[] = [];\n  for (let count = 0; count < LIMIT; count++) out.push(1);\n  return out.length;",
+      ],
+      [
+        "counts its turns in a closure's variable",
+        "const out: number[] = [];\n  let count = 0;\n  const next = () => ++count;\n  while (next() <= LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "counts its turns in a variable that its closures capture",
+        "const out: number[] = [];\n  for (let count = 0; count < LIMIT; count++) {\n    (() => count)();\n    out.push(1);\n  }\n  return out.length;",
+      ],
+      [
+        "counts its turns in a field",
+        "const out: number[] = [];\n  const box = { count: 0 };\n  while (box.count++ < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "pushes to a proxy that alone holds the array",
+        'const set = (target: number[], key: string | symbol, value: unknown) => {\n    if (target.length === LIMIT) throw new Error("full");\n    return Reflect.set(target, key, value);\n  };\n  const out = new Proxy([] as number[], { set });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }',
+      ],
+      [
+        "gives an eval its value",
+        'return eval("let count = 0; const out = []; while (count < LIMIT) { count++; out.push(count); }");',
+      ],
+    ])("runs a loop to its end that %s", async (_title, body) => {
+      const source = `const LIMIT = 4500;\nconst push = Array.prototype.push;\nconst stop = () => {\n  throw new Error("full");\n};\nconst bounded = function (this: number[], value: number) {\n  "use strict";\n  return this.length === LIMIT ? stop() : push.call(this, value);\n};\nconst fill = () => {\n  ${body}\n};\nconst length = fill();\nthrow new Error("length " + length);\n`;
+      expect(runNode({ "ends.ts": source }, "ends.ts").stderr).toContain("Error: length 4500");
+      expect(getFailure(await getOutcome(source, "ends.ts"))).toContain('"length 4500"');
     });
   });
 

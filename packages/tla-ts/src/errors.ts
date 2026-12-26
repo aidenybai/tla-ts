@@ -230,6 +230,18 @@ export class TlaHeapBudgetError extends TlaError {
   }
 }
 
+export class TlaEndlessLoopError extends TlaError {
+  exportIndex: number | undefined = undefined;
+  readonly reason: string;
+
+  constructor(place: string) {
+    const reason = `the loop on ${place} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
+    super(`tla-ts can't finish a call: ${reason}`);
+    this.name = "TlaEndlessLoopError";
+    this.reason = reason;
+  }
+}
+
 export class TlaSequenceLimitError extends TlaError {
   constructor(length: number, most: number) {
     super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
@@ -326,6 +338,15 @@ export class TlaAssertionError extends TlaModuleError {
   constructor(message: string, isStringMessage: boolean) {
     super(message, EXIT_STATUS.assertViolation);
     this.isStringMessage = isStringMessage;
+  }
+}
+
+export class TlaCounterProofError extends TlaError {
+  constructor() {
+    super(
+      "tla-ts found a fault with a counter unknown that no real state has. Please report this program at https://github.com/aidenybai/tla-ts/issues",
+    );
+    this.name = "TlaCounterProofError";
   }
 }
 

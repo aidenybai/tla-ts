@@ -1513,6 +1513,9 @@ export const getTypedFile = (
     : module.resolvedFileName;
 };
 
+// HACK: transpileModule has no current directory, and TypeScript crashes when it looks there for package.json imports.
+const NO_PACKAGE_IMPORTS = { resolvePackageJsonImports: false } satisfies ts.CompilerOptions;
+
 const emit = (path: string, text: string, options: ts.CompilerOptions, system: ProgramSystem) => {
   const isNodeModule =
     options.module !== undefined &&
@@ -1527,6 +1530,7 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
     fileName: path,
     compilerOptions: {
       ...options,
+      ...NO_PACKAGE_IMPORTS,
       noEmit: false,
       outDir: undefined,
       rootDir: undefined,
@@ -1616,6 +1620,12 @@ const hasCrossFileExport = (sourceFile: ts.SourceFile) => {
   });
 };
 
+const isStarOrTypeExport = (statement: ts.Statement) =>
+  isExportDeclaration(statement) &&
+  (statement.isTypeOnly ||
+    statement.exportClause === undefined ||
+    isNamespaceExport(statement.exportClause));
+
 const emitInProject = (path: string, options: ts.CompilerOptions, system: ProgramSystem) => {
   if (!system.isHost) {
     throw new TlaTypeScriptError(
@@ -1669,7 +1679,11 @@ const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
   const kept = new Set<string>();
   ts.transpileModule(text, {
     fileName: path,
-    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve },
+    compilerOptions: {
+      ...NO_PACKAGE_IMPORTS,
+      target: ts.ScriptTarget.ESNext,
+      module: ts.ModuleKind.Preserve,
+    },
     transformers: {
       after: [
         () => (file) => {
@@ -1787,6 +1801,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
         ...options,
         ...(isRequiring || isWritingMetadata || format === undefined ? { module } : {}),
         ...(isWritingMetadata ? {} : { noLib: true, lib: undefined }),
+        ...(getParsed().statements.every(isStarOrTypeExport) ? { noResolve: true, types: [] } : {}),
       },
       system,
     );
@@ -2029,12 +2044,32 @@ const parseAllJsDoc = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => (
   jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
 });
 
+// HACK: TypeScript's types leave out the functions that give its program the options of each file.
+export const getTypeScriptFunction = (name: string) => {
+  const found = Reflect.get(ts, name);
+  if (typeof found !== "function") {
+    throw new TlaTypeScriptError(`TypeScript ${ts.version} has no function ${name}`);
+  }
+  return found;
+};
+
+const getProgramOptions = (project: ts.ParsedCommandLine | undefined): ts.CompilerOptions => ({
+  ...(project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options)),
+  jsx: ts.JsxEmit.Preserve,
+  jsxImportSource: undefined,
+});
+
+interface ProgramText {
+  path: string;
+  text: string;
+}
+
 const createRootsProgram = (
   roots: readonly string[],
   project: ts.ParsedCommandLine | undefined,
   library: Library,
   system: ProgramSystem,
-  source?: { path: string; text: string },
+  source?: ProgramText,
 ) => {
   const libraries = library.texts;
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
@@ -2222,7 +2257,7 @@ const createRootsProgram = (
     useSourceOfProjectReferenceRedirect: () => true,
     getSourceFile: (fileName, given) => {
       const nodeOptions = getNodeOptions(given);
-      const languageVersion = roots.includes(fileName) ? parseAllJsDoc(nodeOptions) : nodeOptions;
+      const languageVersion = fileName === roots[0] ? parseAllJsDoc(nodeOptions) : nodeOptions;
       if (runFiles !== undefined) {
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
         const shared = runFiles.get(key);
@@ -2304,11 +2339,7 @@ const createRootsProgram = (
           }
         : undefined,
   };
-  const programOptions: ts.CompilerOptions = {
-    ...options,
-    jsx: ts.JsxEmit.Preserve,
-    jsxImportSource: undefined,
-  };
+  const programOptions = getProgramOptions(project);
   let oldProgram: ts.Program | undefined = reusedOldProgram;
   if (
     libraries === undefined &&
@@ -2453,17 +2484,82 @@ export const createProgram = (
   };
 };
 
-export const createCallerProgram = (
-  source: string,
-  path: string,
-  callers: readonly string[],
-  library: Library = getDefaultLibrary(),
-  system = getHostSystem(),
-) =>
-  createRootsProgram(
+const getCallerProject = (path: string, library: Library, system: ProgramSystem) =>
+  library.texts === undefined || !system.isHost ? getProject(path, system) : undefined;
+
+export const createCallerProgram = (source: string, path: string, callers: readonly string[]) => {
+  const library = getDefaultLibrary();
+  const system = getHostSystem();
+  return createRootsProgram(
     [path, ...callers],
-    library.texts === undefined || !system.isHost ? getProject(path, system) : undefined,
+    getCallerProject(path, library, system),
     library,
     system,
     { path, text: source },
   );
+};
+
+export interface CallerSearch {
+  entry: ProgramText;
+  candidates: readonly ProgramText[];
+  checkedFiles: readonly ts.SourceFile[];
+  isCaller: (file: ts.SourceFile) => boolean;
+  library?: Library;
+  system: ProgramSystem;
+}
+
+export const findCallerProgram = (given: CallerSearch) => {
+  const system = given.system;
+  const library = given.library ?? getDefaultLibrary();
+  const project = getCallerProject(given.entry.path, library, system);
+  const options = getProgramOptions(project);
+  const languageVersion: ts.ScriptTarget = getTypeScriptFunction("getEmitScriptTarget")(options);
+  const setExternalModuleIndicator: (file: ts.SourceFile) => void = getTypeScriptFunction(
+    "getSetExternalModuleIndicator",
+  )(options);
+  const formats = ts.createModuleResolutionCache(
+    system.getCurrentDirectory(),
+    (fileName) => fileName,
+    options,
+  );
+  const checkedFiles = new Map(given.checkedFiles.map((file) => [file.fileName, file]));
+  const callers = given.candidates.filter((candidate) => {
+    const checkedFile = checkedFiles.get(candidate.path);
+    if (checkedFile?.text === candidate.text) return given.isCaller(checkedFile);
+    if (isJavaScriptFile(candidate.path)) {
+      return given.isCaller(ts.createSourceFile(candidate.path, candidate.text, languageVersion));
+    }
+    const jsDocParsingMode = mayReadJsDoc(candidate.text)
+      ? ts.JSDocParsingMode.ParseAll
+      : ts.JSDocParsingMode.ParseForTypeInfo;
+    const file = ts.createSourceFile(
+      candidate.path,
+      candidate.text,
+      getNodeOptions({
+        languageVersion,
+        impliedNodeFormat: ts.getImpliedNodeFormatForFile(
+          candidate.path,
+          formats.getPackageJsonInfoCache(),
+          system,
+          options,
+        ),
+        setExternalModuleIndicator,
+        jsDocParsingMode,
+      }),
+      true,
+    );
+    sourceFileJsDocModes.set(file, jsDocParsingMode);
+    if (!given.isCaller(file)) return false;
+    system.parsedFiles.set(candidate.path, file);
+    return true;
+  });
+  return callers.length === 0
+    ? undefined
+    : createRootsProgram(
+        [given.entry.path, ...callers.map((caller) => caller.path)],
+        project,
+        library,
+        system,
+        given.entry,
+      );
+};

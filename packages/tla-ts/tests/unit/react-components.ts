@@ -132,3 +132,6 @@ export const COUNTER = [0, 1].map((start): ComponentStep => ({
 
 export const CLOCK =
   "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step or a load, which alone take each way";
+
+export const SCHEDULER_CLOCK =
+  "tla-ts can't tell which way a comparison of times the host's clock gives goes in React's scheduler outside a step or a load, which alone take each way. React schedules work after an effect or a removed element, for example";

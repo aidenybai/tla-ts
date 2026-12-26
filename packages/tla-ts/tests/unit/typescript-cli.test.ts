@@ -34,6 +34,36 @@ describe("the CLI with TypeScript files", () => {
   );
 
   it.each([
+    ["-invlevel", "3", 12, /Error: Invariant __DebuggerExpr__\d+ is violated\./, 3],
+    ["-inv", 'TLCGet("level") < 5', 0, "No error has been found.", 4],
+    ["-inv", "Init", 12, "Error: Invariant Init is violated.", 2],
+    ["-inv", "isSmall", 0, "No error has been found.", 4],
+  ])("checks %s %s on a TypeScript file", (flag, value, status, message, states) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "count.ts"),
+      `let count = 0;
+export const add = () => {
+  if (count < 3) count++;
+};
+export const isSmall = () => count < 9;
+`,
+    );
+    const result = runCli(directory, [flag, value, "count.ts"]);
+    expect(result.stdout).toMatch(message);
+    expect(result.stdout).toContain(`${states} distinct states found`);
+    expect(result.status).toBe(status);
+  });
+
+  it("reports an -inv that doesn't parse on a TypeScript file as TLC does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "count.ts"), "export const add = () => 1;\n");
+    const result = runCli(directory, ["-inv", "x <", "count.ts"]);
+    expect(result.stdout).toContain('Syntax error while parsing breakpoint expression "x <"');
+    expect(result.status).toBe(150);
+  });
+
+  it.each([
     [
       "an instance that a fault stops",
       14,
@@ -579,6 +609,36 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     expect(result.stdout).toContain(
       'the second argument was:\n"A loop never ends: its iterations repeat a state"',
     );
+  });
+
+  describe("a loop that only adds to an array, which fills Node's heap", () => {
+    const note =
+      "tla-ts calls no fill: the loop on line 3 of lib.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory";
+    const runHead = (items: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const repeat = (value: unknown) => {\n  const out: unknown[] = [];\n  while (true) out.push(value);\n};\n",
+      );
+      writeFileSync(
+        join(directory, "endless.ts"),
+        `import { repeat } from "./lib.ts";\n\nexport const fill = () => repeat({});\n\nexport const head = (isEmpty: boolean) => (isEmpty ? ${items} : [1])[0].toFixed();\n`,
+      );
+      return runCli(directory, ["endless.ts"]);
+    };
+
+    it("skips the export that runs it and passes the other", () => {
+      const result = runHead("[2]");
+      expect(result.stdout + result.stderr).toContain(note);
+      expect(result.status).toBe(0);
+    });
+
+    it("skips the export that runs it and rejects the other", () => {
+      const result = runHead("[]");
+      expect(result.stdout + result.stderr).toContain(note);
+      expect(result.stdout).toContain("Cannot read properties of undefined (reading 'toFixed')");
+      expect(result.status).toBe(10);
+    });
   });
 
   it("checks a hash mix as a function that leaves the program's state as it was", () => {
@@ -3035,6 +3095,75 @@ export const double = (value: 1 | 2): number => value * 2;
     );
     expect(result.stdout).toContain(`the second argument was:\n"${fault}"\n`);
     expect(result.stdout).toContain("State 2: <add(2) line ");
+  });
+
+  describe("skips a check in every state whose parameter takes no value, and checks the others", () => {
+    const NOTE = `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`;
+    const FAULT = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    const writeFiles = (use: string, pick: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "limit.ts"),
+        'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+      );
+      writeFileSync(join(directory, "seen.ts"), "export const seen = new Map<string, number>();\n");
+      writeFileSync(
+        join(directory, "use.ts"),
+        `import { Limit } from "./limit.ts";\nimport { seen } from "./seen.ts";\nlet total = 0;\nexport const use = (limit: Limit) => limit.most.toFixed(-1) + ${use};\nexport const add = () => {\n  if (total < 2) total += 1;\n};\nexport const pick = (count: 0 | 1) => ${pick};\n`,
+      );
+      return directory;
+    };
+    const callInNode = (directory: string, calls: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { Limit } = await import("./limit.ts"); const { add, pick } = await import("./use.ts"); for (const most of [1, 2]) try { new Limit(most); } catch (error) { console.log(error.message); } try { ${calls} console.log("passes"); } catch (error) { console.log(String(error)); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it.each([
+      ["a variable of the file", "total"],
+      ["a variable that it imports", "seen.size"],
+    ])("where the check reads %s", (_name, use) => {
+      const directory = writeFiles(use, "count + total");
+      expect(callInNode(directory, "pick(1);")).toBe("most is below 3\nmost is below 3\npasses\n");
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout.split(NOTE)).toHaveLength(2);
+      expect(result.stdout).not.toContain("tla-ts can't build a value with new Limit");
+      expect(result.stdout).toContain("3 distinct states found, 0 states left on queue");
+      expect(result.stdout).toContain(
+        "tla-ts checks 2 of the 3 functions that use.ts exports: the lines above say why it calls none of the others\n",
+      );
+      expect(result.status).toBe(0);
+    });
+
+    it("and still finds a check that throws in a later state", () => {
+      const directory = writeFiles("seen.size", "[1, 2][total + count].toFixed()");
+      expect(callInNode(directory, "pick(1);")).toBe("most is below 3\nmost is below 3\npasses\n");
+      expect(callInNode(directory, "add(); pick(1);")).toBe(
+        `most is below 3\nmost is below 3\n${FAULT}\n`,
+      );
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout.split(NOTE)).toHaveLength(2);
+      expect(result.stdout).toContain(FAULT);
+      expect(result.stdout).toContain("State 2: <add line ");
+      expect(result.status).toBe(14);
+    });
+
+    it("and still finds a check that throws in the start state", () => {
+      const directory = writeFiles("seen.size", "[1][total + count].toFixed()");
+      expect(callInNode(directory, "pick(1);")).toBe(
+        `most is below 3\nmost is below 3\n${FAULT}\n`,
+      );
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout.split(NOTE)).toHaveLength(2);
+      expect(result.stdout).toContain(FAULT);
+      expect(result.stdout).not.toContain("State 2:");
+      expect(result.status).toBe(14);
+    });
   });
 
   describe("names the action that throws, its arguments and its line", () => {
