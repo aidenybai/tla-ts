@@ -6445,9 +6445,12 @@ const hasUnsizedOperation = (value: Value): boolean => {
       return (
         !isKeptLikeTlc(value) &&
         (isEnumeratedSet(value.base)
-          ? value.base.elements.some(hasUnsizedOperation)
+          ? value.base.elements.some((set) => !isTlcEnumerable(set) || hasUnsizedOperation(set))
           : typeof value.base === "object" &&
-            (value.base.kind === "SetOperation" || hasUnsizedOperation(value.base)))
+            (value.base.kind === "SetOperation" ||
+              value.base.kind === "Interval" ||
+              isCartesianProduct(value.base) ||
+              hasUnsizedOperation(value.base)))
       );
     case "FunctionSet":
     case "RecordSet":
@@ -6527,7 +6530,8 @@ const isChargedUnion = (charges: ChargeTable, value: UnionValue): boolean => {
   if (!isEnumeratedSet(value.base)) return isChargedPart(charges, value.base);
   const sets = value.base.elements;
   for (let index = 0; index < sets.length; index++) {
-    if (!isTlcEnumerable(sets[index]) || !isChargedPart(charges, sets[index])) return false;
+    if (!isTlcEnumerable(sets[index])) return true;
+    if (!isChargedPart(charges, sets[index])) return false;
   }
   return true;
 };
