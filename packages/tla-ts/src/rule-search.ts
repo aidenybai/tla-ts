@@ -108,6 +108,7 @@ const getConstants = (
   R: inputs.ranks,
   RI: inputs.rankOrder,
   D: inputs.indexes,
+  L: inputs.lookups,
   Math,
 });
 

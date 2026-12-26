@@ -216,10 +216,39 @@ const PURE_HELPERS = new Set([
   "selectionCount",
   "subsetMask",
   "nextSelection",
+  "position",
+  "index",
+  "getSequenceLength",
+  "isSubsetOfInterval",
+  "compareMixed",
+  "compareOption",
+  "compareStrMasks",
+  "countFunctions",
+  "maximumSetSize",
 ]);
-const WORD_LISTS = new Set(["strBits", "bitIds"]);
+const LIST_ITEMS = new Map<string, RuleShape>([
+  ["strBits", { kind: "word" }],
+  ["bitIds", { kind: "word" }],
+  ["subsetMasks", { kind: "word" }],
+  ["subsetStrMasks", { kind: "word" }],
+  ["elements", MIXED],
+  ["functionsOn", MIXED],
+  ["sequences", MIXED],
+]);
 const ARRAY_HELPERS = new Set(["append", "tail", "setAt"]);
-const RECORD_HELPERS = new Set(["bit2", "bit3", "has2", "has3", "maskOf2", "maskOf3", "rankMask"]);
+const RECORD_HELPERS = new Set([
+  "bit",
+  "bit2",
+  "bit3",
+  "has2",
+  "has3",
+  "maskOf",
+  "maskOf2",
+  "maskOf3",
+  "rankMask",
+  "getFirstId",
+  "compareMasks",
+]);
 const FIXED_TABLES = new Set(["fast2", "fast3", "EMPTY"]);
 const MAXIMUM_SHAPE_DEPTH = 8;
 const THROWING_HELPERS = new Set(["deopt", "fnWide"]);
@@ -232,6 +261,7 @@ const BOOLEAN_HELPERS = new Set([
   "allPackedInMask",
   "allInMask",
   "isIn",
+  "isSubsetOfInterval",
 ]);
 const ARITHMETIC = new Map([
   ["+", Operation.Add],
@@ -2103,9 +2133,9 @@ class RuleCompiler {
         expressions.map((input) => this.getValue(input)),
       );
     }
-    const isList = WORD_LISTS.has(method);
+    const listed = LIST_ITEMS.get(method);
     if (
-      !isList &&
+      listed === undefined &&
       !(isHelpers ? PURE_HELPERS : RECORD_HELPERS).has(method) &&
       !(isHelpers && ARRAY_HELPERS.has(method))
     )
@@ -2128,8 +2158,8 @@ class RuleCompiler {
           ? { value: value.value }
           : this.getHelperInput(value),
     );
-    if (isList) {
-      const list = this.createArray({ kind: "array", item: { kind: "word" }, fields: [] });
+    if (listed !== undefined) {
+      const list = this.createArray({ kind: "array", item: listed, fields: [] });
       this.add(Operation.CallArray, list.register, this.calls.length);
       this.calls.push({ target, method, inputs });
       return list;
