@@ -3298,6 +3298,7 @@ log.push(Buffer.allocUnsafe(8).fill(0)[0], Buffer.from("aGk", "base64").toString
     'Buffer.concat([Buffer.from("ke"), Buffer.from("y!")])',
     "Buffer.allocUnsafe(4).fill(1)",
     'Buffer.from("a key!").subarray(2)',
+    'Buffer.from("a2V5!IQ==", "base64")',
   ];
 
   it.each(
@@ -3381,6 +3382,88 @@ Object.setPrototypeOf(NodeBuffer, class extends Uint8Array { constructor(...args
     ["buffer.subarray(1);", "tla-ts can't tell where a Buffer from Node's pool"],
   ])("stops at %s after a program replaces the superclass of its class", async (use, message) => {
     expect((await checkModules({ "main.js": `${REPLACE}${use}` })).message).toContain(message);
+  });
+
+  const WRITES = [
+    "writeUInt8(7)",
+    "writeInt8(-7, 7)",
+    "writeUInt16LE(300)",
+    "writeInt16BE(-300, 6)",
+    "writeUInt32BE(70000)",
+    "writeInt32LE(-70000, 4)",
+    "writeUIntBE(70000, 5, 3)",
+    "writeUIntLE(70000, 2, 6)",
+    "writeBigUInt64LE(7n)",
+    "writeBigInt64BE(-7n)",
+    "writeFloatLE(1.5, 4)",
+    "writeDoubleBE(1.5)",
+  ];
+
+  const getWriteFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const log = [];
+${WRITES.map(
+  (write) => `{
+  const known = Buffer.alloc(8, 9);
+  const end = known.${write};
+  const bytes = Buffer.allocUnsafe(8);
+  log.push(bytes.${write} === end);
+  for (let index = 0; index < 8; index++) if (known[index] === 9) bytes[index] = 9;
+  log.push(bytes.equals(known));
+}`,
+).join("\n")}
+const list = [1, undefined, 3, 4, 5];
+log.push(Buffer.prototype.writeUInt16BE.call(list, 258, 2), list.join());`,
+      expected,
+    ),
+  });
+
+  const WRITTEN = `${WRITES.map(() => "true,true").join()},4,1,,1,258,5`;
+
+  it("writes numbers to memory that holds no known bytes, as Node does", async () => {
+    const result = await checkEntry(getWriteFiles(WRITTEN), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects bytes that the writes don't leave", async () => {
+    const expected = WRITTEN.replace("true,true", "true,false");
+    const result = await checkEntry(getWriteFiles(expected), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    "Buffer.allocUnsafe(3).writeUInt8(1, 3)",
+    "Buffer.allocUnsafe(3).writeUInt8(1, -1)",
+    "Buffer.allocUnsafe(3).writeUInt8(1, 0.5)",
+    "Buffer.allocUnsafe(3).writeUInt16LE(1, 2)",
+    "Buffer.allocUnsafe(3).writeUInt16LE(1, -1)",
+    "Buffer.allocUnsafe(3).writeUInt16LE(1, 0.5)",
+    "Buffer.prototype.writeUInt8.call([1, undefined], 1, 1)",
+    "Buffer.prototype.writeUInt16LE.call([1, undefined, 3], 1, 0)",
+  ])("stops at %s, which Node rejects", async (write) => {
+    const result = await checkEntry(
+      { "package.json": '{ "type": "module" }', "main.js": `${write};` },
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([
+      1,
+      expect.stringContaining(
+        "tla-ts can't run a function of Node's built-in module on an argument that Node rejects",
+      ),
+    ]);
+  });
+
+  it.each([
+    "bytes.writeUInt32BE(7); bytes[4];",
+    "bytes.writeUInt32BE(7, 4); bytes.readUInt32BE(1);",
+    "bytes.swap32();",
+    "bytes.writeUInt8(7); bytes.toString();",
+  ])("stops at %s, which reads a byte that no write set", async (use) => {
+    const files = { "main.js": `const bytes = Buffer.allocUnsafe(8); ${use}` };
+    expect((await checkModules(files)).message).toContain(
+      "tla-ts can't read a byte of uninitialized Buffer memory",
+    );
   });
 
   it("stops at a byte that a Buffer whose items threw left in Node's pool", async () => {

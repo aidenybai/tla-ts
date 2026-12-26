@@ -822,6 +822,46 @@ export const getMix = (a: number, b: number, c: number) => {
     });
   });
 
+  describe("calls an export with a callback that returns nothing", () => {
+    const getModel = (expected: string) =>
+      `type Listener = (value: 0 | 1) => void;\nexport const notify = (value: 0 | 1, first: Listener, second: Listener): number => {\n  const listeners = new Set([first, second]);\n  let shown = String(listeners.size);\n  for (const listener of listeners) shown += " " + String(listener(value)) + " " + listener.length;\n  if (shown !== "${expected}") throw new Error(shown);\n  return value;\n};\n`;
+    const NOTE = "tla-ts calls notify with callbacks as tables of their first argument";
+    const getThrown = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { notify } from "./notify.ts";
+          const thrown = new Set();
+          for (const value of [0, 1]) {
+            try { notify(value, (key) => {}, (key) => {}); } catch (error) { thrown.add(error.message); }
+          }
+          console.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "notify.ts"), getModel("2 undefined 1 undefined 1"));
+      expect(getThrown(directory)).toBe("[]");
+      const result = runCli(directory, ["-strictThrows", "notify.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(`${NOTE}\n`);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "notify.ts"), getModel("1 undefined 1"));
+      expect(getThrown(directory)).toBe('["2 undefined 1 undefined 1"]');
+      const result = runCli(directory, ["-strictThrows", "notify.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain('"notify throws: 2 undefined 1 undefined 1"');
+    });
+  });
+
   describe("calls an export with a callback of no argument by each value it returns", () => {
     const getModel = (limit: number) =>
       `export const orElse = (value: 0 | 1 | undefined, fallback: () => 0 | 1 | 2): number => {\n  const result = value === undefined ? fallback() : value;\n  if (result === ${limit}) throw new Error("fallback " + result);\n  return result;\n};\n`;

@@ -3441,6 +3441,50 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      '{{2, "s"}} \\X {1, 2}',
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 55 of module M: 2",
+        "|line 5, col 28 to line 5, col 47 of module M: 2:12",
+        "||line 5, col 28 to line 5, col 37 of module M: 2:4",
+        "|||line 5, col 29 to line 5, col 36 of module M: 2",
+        "||line 5, col 42 to line 5, col 47 of module M: 2:8",
+      ],
+    ],
+    [
+      '[g : {{2, "s"}}, h : {1, 2}]',
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 63 of module M: 2",
+        "|line 5, col 28 to line 5, col 55 of module M: 2:12",
+        "||line 5, col 33 to line 5, col 42 of module M: 2:4",
+        "|||line 5, col 34 to line 5, col 41 of module M: 2",
+        "||line 5, col 45 to line 5, col 54 of module M: 2:8",
+      ],
+    ],
+    [
+      '[{{2, "s"}} -> {1, 2}]',
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 57 of module M: 2",
+        "|line 5, col 28 to line 5, col 49 of module M: 2:8",
+        "||line 5, col 29 to line 5, col 38 of module M: 2",
+        "||line 5, col 43 to line 5, col 48 of module M: 2:6",
+      ],
+    ],
+  ])(
+    "counts every element a quantifier lists before its sort fails, as TLC's toSetEnum does: %s",
+    async (set, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ \\E e \\in ${set} : e = e\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[1]).toEqual(expected);
+    },
+  );
+
   it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",
@@ -9283,6 +9327,30 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
       ["line 5, col 9 to line 5, col 19 of module M: 0"],
     ]);
   });
+
+  it.each<[string, string[]]>([
+    ["[1..134217729 -> {}] \\subseteq {}", ["line 5, col 9 to line 5, col 51 of module M: 1"]],
+    [
+      "{q \\in [1..134217729 -> {}] : TRUE} = {}",
+      ["line 5, col 9 to line 5, col 58 of module M: 1"],
+    ],
+    [
+      "[[1..134217729 -> {}] -> {1}] \\subseteq {<<>>}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 64 of module M: 1",
+        "|line 5, col 19 to line 5, col 47 of module M: 1:1",
+        "||line 5, col 20 to line 5, col 39 of module M: 1",
+        "||line 5, col 44 to line 5, col 46 of module M: 1",
+        "|line 5, col 59 to line 5, col 64 of module M: 1",
+      ],
+    ],
+  ])(
+    "lists no domain of a function set without functions under coverage: %s",
+    async (next, lines) => {
+      expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
+    },
+  );
 
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
