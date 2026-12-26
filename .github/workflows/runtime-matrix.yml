@@ -22,8 +22,8 @@ jobs:
         with:
           node-version-file: .node-version
       - run: bun install --frozen-lockfile
-      - run: git fetch -q --depth 1 origin 4f85a10e0b453861a6bdaf1e8af54393b7959b3e 9716e624b847ab0c470f879818ea948d198f3ec8 ac892180d756571b2836c07beea6049fb7c3d29a 66f060f74392805845bd5b6a4632c79186c5b45c
-      - run: bash bench/build.sh 4f85a10e0b453861a6bdaf1e8af54393b7959b3e 9716e624b847ab0c470f879818ea948d198f3ec8 ac892180d756571b2836c07beea6049fb7c3d29a 66f060f74392805845bd5b6a4632c79186c5b45c
+      - run: git fetch -q --depth 1 origin 53e8e7847faf35fec620a31c279fc09d096afd24 f909358f33beaf7a183f312813457540e1ce3313 f4deb811386bbb225770c7822c20db2e20a8c6bf 8e535d0e0ccf4547de982c875424981227c6787b
+      - run: bash bench/build.sh 53e8e7847faf35fec620a31c279fc09d096afd24 f909358f33beaf7a183f312813457540e1ce3313 f4deb811386bbb225770c7822c20db2e20a8c6bf 8e535d0e0ccf4547de982c875424981227c6787b
       - run: tar -cf - native packages/tla-ts/dist packages/tla-ts/dist-* | zstd -q -3 -T0 -o build.tar.zst
       - uses: actions/upload-artifact@v4
         with:
@@ -58,4 +58,4 @@ jobs:
       - run: rm -rf packages/tla-ts/dist && tar --zstd -xf build.tar.zst
       - run: bun bench/matrix.ts "$PWD/result.json"
         env:
-          VERSIONS: 4f85a10 9716e62 ac89218 66f060f
+          VERSIONS: 53e8e78 f909358 f4deb81 8e535d0
