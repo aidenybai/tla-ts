@@ -1,5 +1,5 @@
 /// <reference types="vite-plus/client" />
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   type CompileRequest,
   type CompileResponse,
@@ -7,7 +7,7 @@ import {
   type JsTlaRequest,
   type JsTlaResponse,
 } from "../../../website/src/lib/js-tla-worker";
-import type { RunResult } from "../../../website/src/lib/run-worker";
+import type { RunResult } from "../../../website/src/lib/run-check";
 
 class FakeWorker {
   static started: FakeWorker[] = [];
@@ -109,7 +109,11 @@ describe("compile the program that the playground's editor shows", () => {
     opened.playground.compile(getProgram("ab"));
     answer(getProgram("a"));
     const results: RunResult[] = [];
-    opened.playground.run({ typescript: getProgram("ab") }, (result) => results.push(result));
+    opened.playground.run(
+      { typescript: getProgram("ab") },
+      (result) => results.push(result),
+      undefined,
+    );
     answer(getProgram("ab"));
     send(RESULT);
     expect(getPosted()).toEqual([["compile a", "compile ab", "run ab"]]);
@@ -150,7 +154,7 @@ describe("compile the program that the playground's editor shows", () => {
     const opened = open();
     opened.playground.compile(getProgram("a"));
     answer(getProgram("a"));
-    opened.playground.run({ typescript: getProgram("a") }, () => {});
+    opened.playground.run({ typescript: getProgram("a") }, () => {}, undefined);
     send({ failed: "The checker failed" });
     expect(getPosted()).toEqual([["compile a", "run a"]]);
   });
@@ -159,7 +163,7 @@ describe("compile the program that the playground's editor shows", () => {
     const opened = open();
     opened.playground.compile(getProgram("a"));
     answer(getProgram("a"));
-    opened.playground.run({ typescript: getProgram("a") }, () => {});
+    opened.playground.run({ typescript: getProgram("a") }, () => {}, undefined);
     opened.playground.stopRun();
     expect(getPosted()).toEqual([["compile a", "run a"]]);
     opened.playground.compile(getProgram("ab"));
@@ -171,7 +175,7 @@ describe("compile the program that the playground's editor shows", () => {
     opened.playground.compile(getProgram("a"));
     answer(getProgram("a"));
     for (const source of ["ab", "a"]) opened.playground.compile(getProgram(source));
-    opened.playground.run({ typescript: getProgram("a") }, () => {});
+    opened.playground.run({ typescript: getProgram("a") }, () => {}, undefined);
     expect(getPosted()).toEqual([["compile a", "compile ab", "compile a", "run a"]]);
     answer(getProgram("ab"));
     answer(getProgram("a"));
@@ -179,10 +183,25 @@ describe("compile the program that the playground's editor shows", () => {
     expect(getPosted()).toEqual([["compile a", "compile ab", "compile a", "run a"]]);
   });
 
+  it("compiles the newest text before it checks a run that has a recorded result", async () => {
+    const opened = open();
+    for (const source of ["a", "ab"]) opened.playground.compile(getProgram(source));
+    const statuses: string[] = [];
+    opened.playground.run(
+      { typescript: getProgram("ab") },
+      (_result, status) => statuses.push(status),
+      async () => RESULT,
+    );
+    send({ isLoaded: true });
+    await vi.waitFor(() => expect(getPosted()).toEqual([["compile a", "compile ab", "run ab"]]));
+    send(RESULT);
+    expect(statuses).toEqual(["recorded", "confirmed"]);
+  });
+
   it("compiles only the newest text after an edit ends a run and the compile before it", () => {
     const opened = open();
     opened.playground.compile(getProgram("ab"));
-    opened.playground.run({ typescript: getProgram("a") }, () => {});
+    opened.playground.run({ typescript: getProgram("a") }, () => {}, undefined);
     opened.playground.stopRun();
     expect(FakeWorker.started[0].isTerminated).toBe(true);
     opened.playground.compile(getProgram("abc"));
