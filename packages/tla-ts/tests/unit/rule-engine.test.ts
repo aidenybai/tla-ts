@@ -224,6 +224,12 @@ describe("rule engine", () => {
       "emit([[H.same(state[0], state[1]) ? 1 : 0, H.same(state[1], state[1].slice()) ? 1 : 0], state[1]], H.same(state[1], state[1].concat([[1]])));",
       "const n = state[1].slice(); n[0] = [state[0][0], state[0][1]]; const m = state[1].slice(); m[0] = state[0]; if (!H.same(n, m)) emit([n[0], m], H.same(n[0], state[0]));",
     ];
+    const helperSources = [
+      "const m = [state[0][0] | 5, state[0].concat([4, 6])]; emit([[H.lookupMask(m, 0), H.lookupMask(m, 2), H.findMaskKey(m[0], 2), H.findMaskKey(m[0], 31), H.findMaskKey(m[0], -1)], state[1]], false);",
+      "const m = [state[0][0] & 1 | 2, state[0]]; emit([[H.lookupMask(m, 1), state[0].includes(8) ? 1 : 0, state[1].includes(state[1][0]) ? 1 : 0], state[1]], false);",
+      "const a = state[1]; for (let s = 0; s < (1 << H.selectionCount(a)); s++) emit([state[0], H.subsetOf(a, s)], false);",
+      "const T = [3, 1, 2]; let x = 0; for (let i = 0; i < 3; i++) { const y = T[i]; const n = state[0][0] + i; const f = (v) => { x = x + (v ?? H.deopt()); return x; }; f(n); const z = T[i] ?? H.deopt(); x = x * 2 + z + y; } emit([[x], state[1]], false);",
+    ];
     const mixedSources = [
       "let i = 0; const n = []; n.push(H.add(i++, 0)); n.push(H.count(i++)); emit([n, state[1]], i === 2);",
       "const pick = (x) => { if (x === 1) return 4294967297; return x; }; const n = pick(state[0][0]); emit([[n < 4294967296 ? 1 : 2, n === 4294967297 ? 3 : 4], state[1]], n >= 4294967296);",
@@ -290,6 +296,7 @@ describe("rule engine", () => {
     ];
     sources.push(
       ...sameSources,
+      ...helperSources,
       ...mixedSources,
       ...labeledSources,
       ...movedSources,

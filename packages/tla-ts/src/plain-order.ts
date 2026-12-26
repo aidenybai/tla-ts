@@ -1,4 +1,11 @@
-import { DEOPT, HELPERS, isSame, type Plain, type RecPool } from "./typed-tier-runtime";
+import {
+  DEOPT,
+  getSubsetOf,
+  HELPERS,
+  isSame,
+  type Plain,
+  type RecPool,
+} from "./typed-tier-runtime";
 
 interface PackedItems {
   len: number;
@@ -632,6 +639,12 @@ export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
       const positions = HELPERS.odometer(getItems(items), Number(low), Number(high));
       return positions === undefined ? MISSING : [...positions];
     }),
+  ],
+  [
+    "subsetOf",
+    new PlainFunction("first", (items, selection) =>
+      getSubsetOf(getItems(items), Number(selection)),
+    ),
   ],
   ["advance", ADVANCE],
   [

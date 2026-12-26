@@ -116,12 +116,31 @@ const ARRAY_METHODS = new Map([
     `(items, test) => { const result = []; ${LOOP} { const item = items[index]; if (test(item, index)) result.push(item); } return result; }`,
   ],
   [
+    "includes",
+    `(items, value) => { ${LOOP} if (items[index] === value) return true; return false; }`,
+  ],
+  [
     "reduce",
     `(items, next, start) => { let result = start; ${LOOP} result = next(result, items[index], index); return result; }`,
   ],
 ]);
 
+const HELPER_CODE = new Map([
+  [
+    "lookupMask",
+    "(map, key) => H.has(map[0], key) ? map[1][H.count(map[0] & ((1 << key) - 1))] : H.deopt()",
+  ],
+  ["findMaskKey", "(mask, key) => H.has(mask, key) ? H.count(mask & ((1 << key) - 1)) : -1"],
+]);
+
+const isHelpers = (value: RuleExpression) => value.kind === "name" && value.name === "H";
+
 const getCall = (callee: RuleExpression, inputs: RuleExpression[]): RuleExpression => {
+  if (callee.kind === "member" && isHelpers(callee.object)) {
+    const code = HELPER_CODE.get(callee.property);
+    if (code === undefined) return { kind: "call", callee, inputs };
+    return { kind: "call", callee: new RuleParser(code).getExpression(), inputs };
+  }
   const method = callee.kind === "member" ? ARRAY_METHODS.get(callee.property) : undefined;
   if (method === undefined || callee.kind !== "member") return { kind: "call", callee, inputs };
   if (inputs.length !== (callee.property === "reduce" ? 2 : 1)) {

@@ -884,10 +884,8 @@ class RuleCompiler {
   recursive: Map<object, Recursion>;
   labels: { name: string; end: Label }[];
   unchecked: Set<number>;
-  reassigned: Set<number>;
-  moved: Set<number>;
-  isTrusting: boolean;
-  isUncertain: boolean;
+  trusted: Set<number>;
+  moves: Map<number, number[]>;
   isIncomplete: boolean;
   isReachable: boolean;
   placed: number;
@@ -921,10 +919,8 @@ class RuleCompiler {
     this.calling = [];
     this.labels = [];
     this.unchecked = new Set();
-    this.reassigned = new Set();
-    this.moved = new Set();
-    this.isTrusting = false;
-    this.isUncertain = false;
+    this.trusted = new Set();
+    this.moves = new Map();
     this.isIncomplete = false;
     this.isReachable = true;
     this.placed = -1;
@@ -986,10 +982,8 @@ class RuleCompiler {
     this.calling = [];
     this.labels = [];
     this.unchecked = new Set();
-    this.reassigned = new Set();
-    this.moved = new Set();
-    this.isTrusting = false;
-    this.isUncertain = false;
+    this.trusted = new Set();
+    this.moves = new Map();
     this.isIncomplete = false;
     this.isReachable = true;
     this.placed = -1;
@@ -1051,7 +1045,6 @@ class RuleCompiler {
     const variable = this.createVariable(node, undefined);
     if (this.dynamic.has(node)) {
       variable.register = this.getNamedRegister();
-      this.reassigned.add(variable.register);
       variable.reference = this.getNamedReference();
       if (this.boxed.has(node)) variable.shape = MIXED;
     }
@@ -1099,7 +1092,7 @@ class RuleCompiler {
     if (this.code.length > MAXIMUM_CODE || ++this.work > MAXIMUM_WORK)
       throw new UnsupportedRule("size");
     this.code.push(operation, first, second, third, fourth, fifth);
-    if (operation === Operation.Move) this.moved.add(second);
+    if (operation === Operation.Move) this.addMove(first, second);
     const isUnchecked =
       operation === Operation.Load ||
       operation === Operation.LoadOrCall ||
@@ -1179,10 +1172,15 @@ class RuleCompiler {
 
   addUnchecked(register: number) {
     if (this.unchecked.has(register)) return;
+    if (this.trusted.has(register)) throw new UnsupportedRule("late missing value");
     this.unchecked.add(register);
-    if (!this.reassigned.has(register)) return;
-    if (this.isTrusting) throw new UnsupportedRule("late missing value");
-    if (this.moved.has(register)) this.isUncertain = true;
+    for (const target of this.moves.get(register) ?? []) this.addUnchecked(target);
+  }
+
+  addMove(target: number, source: number) {
+    const targets = this.moves.get(source);
+    if (targets === undefined) this.moves.set(source, [target]);
+    else targets.push(target);
   }
 
   compute(operation: number, first: number, second = 0, third = 0, fourth = 0): Value {
@@ -1779,14 +1777,12 @@ class RuleCompiler {
       shape: this.boxed.has(node) ? MIXED : undefined,
       isBoolean: undefined,
     };
-    this.reassigned.add(exit.register);
     const frame = this.frames.length;
     this.frames.push(this.registers.length, 0, this.references.length, 0, nodes.length);
     const parameters = nodes.map((parameter, index) => {
       const variable = this.createVariable(parameter, undefined);
       variable.register = this.getNamedRegister();
       variable.reference = this.getNamedReference();
-      this.reassigned.add(variable.register);
       const given = this.boxed.has(parameter) ? MIXED : this.getItemShape(values[index]);
       const shape = given.kind === "array" ? joinShapes(parameter.shape, given) : given;
       if (shape.kind === "array") variable.shape = shape;
@@ -2681,12 +2677,13 @@ class RuleCompiler {
       const isItem =
         this.getLast(Operation.LoadItem, first) !== -1 ||
         this.getLast(Operation.LoadBoolean, first) !== -1;
-      if (first.kind === "array" || isItem) return first;
+      const isPresent = first.kind === "array" || first.kind === "field";
+      if (isPresent || first.kind === "unsigned" || isItem) return first;
       const load = this.getLast(Operation.Load, first);
       if (load === -1) {
         const isChecked = first.kind === "register" && !this.unchecked.has(first.register);
-        if (isChecked && !this.isUncertain) {
-          this.isTrusting = true;
+        if (isChecked) {
+          this.trusted.add(first.register);
           return first;
         }
         throw new UnsupportedRule("checked value");
