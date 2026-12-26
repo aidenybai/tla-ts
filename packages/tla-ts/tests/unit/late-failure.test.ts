@@ -133,6 +133,19 @@ Next == \\/ Right
     expect(result.message).toContain('<<"late", {1, 2, 3}>>');
   });
 
+  it.each([
+    ["a state the search has seen", "x' >= x", [51, 32, 7, 8]],
+    ["a new state", "x' + y < 7", [45, 29, 6, 8]],
+  ])("counts the states of a property violated by a step to %s", async (_name, step, counts) => {
+    const result = await checkBothWays(
+      `${GRID}
+Next == Right \\/ Up \\/ (x = 3 /\\ y = 3 /\\ x' = 1 /\\ y' = 1)
+Ordered == [][${step}]_vars`,
+      "PROPERTY Ordered",
+    );
+    expect(result).toMatchObject({ violated: "Ordered", counts });
+  });
+
   it("searches again when only the compiled code fails", async () => {
     const result = await checkBothWays(`${GRID}
 Next == \\/ Right

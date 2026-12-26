@@ -2928,13 +2928,6 @@ const searchStates = (
     newStateCount = 0;
     hasExcludedState = search.isConstrained;
   };
-  // TLC's workers race, so tla-ts expands every state on the first worker, and the other workers keep the registers that TLC's main thread sets in every worker.
-  const idleWorker = {
-    registers: new Map(runtime.registers),
-    namedRegisters: new Map(runtime.namedRegisters),
-    possibleCounts: new Map(runtime.possibleCounts),
-  };
-  runtime.idleWorker = idleWorker;
   const expandQueuedState = (index: number, visitTaken: ReturnType<SuccessorWorkers["take"]>) => {
     const liveSuccessors: LiveSuccessor[] = [];
     const generated = runtime.generatedStates;
@@ -3001,7 +2994,7 @@ const searchStates = (
         case "deadlock":
           return isRebuilt && forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
         case "violation":
-          return violated !== undefined;
+          return Boolean(violated);
         case "failure": {
           compiledFingerprints = stop.storedFingerprints;
           const isFailed = isRebuilt && failsToExpand(getLastState(), path.length);
@@ -3074,6 +3067,13 @@ const searchStates = (
     );
   }
   if (typed && typedLasso) adoptTypedSearch(typed);
+  // TLC's workers race, so tla-ts expands every state on the first worker, and the other workers keep the registers that TLC's main thread sets in every worker.
+  const idleWorker = {
+    registers: new Map(runtime.registers),
+    namedRegisters: new Map(runtime.namedRegisters),
+    possibleCounts: new Map(runtime.possibleCounts),
+  };
+  runtime.idleWorker = idleWorker;
   // TLC's periodic work, liveness checks and postconditions run on threads that aren't workers, where TLCGetSet#TLCSet sets every worker's register.
   const setEveryWorkerRegister = (key: number | string, value: Value) => {
     for (const worker of [runtime, idleWorker]) {
