@@ -24,6 +24,12 @@ interface UserAction extends Omit<UserInput, "kind"> {
   origin?: UserOrigin;
 }
 
+interface DisplayFeature {
+  orientation: string;
+  offset: number;
+  maskLength: number;
+}
+
 interface UserSource {
   type: "none" | "key" | "pointer" | "wheel";
   id: string;
@@ -72,6 +78,8 @@ interface TestDriverInternal {
   get_window_rect: (context: Window | null) => Promise<unknown>;
   set_device_posture: (posture: string, context: Window | null) => Promise<unknown>;
   clear_device_posture: (context: Window | null) => Promise<unknown>;
+  set_display_features: (features: DisplayFeature[], context: Window | null) => Promise<unknown>;
+  clear_display_features: (context: Window | null) => Promise<unknown>;
   create_virtual_pressure_source: (
     type: string,
     data: object,
@@ -337,6 +345,14 @@ declare const test_driver_internal: TestDriverInternal;
     setHost(context, "posture", posture, {});
   test_driver_internal.clear_device_posture = (context) =>
     setHost(context, "posture", "continuous", {});
+  test_driver_internal.set_display_features = (features, context) =>
+    setHost(context, "creases", "", {
+      state: features
+        .map((feature) => `${feature.orientation} ${feature.offset} ${feature.maskLength}`)
+        .join(","),
+    });
+  test_driver_internal.clear_display_features = (context) =>
+    setHost(context, "creases", "", { state: "" });
   test_driver_internal.create_virtual_pressure_source = (type, data, context) =>
     setHost(context, "createPressure", type, { data });
   test_driver_internal.update_virtual_pressure_source = (type, state, _share, context) =>

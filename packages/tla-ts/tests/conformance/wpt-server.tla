@@ -186,11 +186,13 @@ ServerCacheState(request, store, q) ==
 \* A query's pipes, each <<name, arguments>>.
 ServerPipes(units, i, name, args, acc) ==
   LET last == Len(args)
-  IN CASE i > Len(units) -> IF name = <<>> THEN acc ELSE Append(acc, <<name, <<<<>>>>>>)
-       [] name # <<>> /\ name[Len(name)] = 40 ->
-            CASE units[i] = 41 -> ServerPipes(units, i + 1, <<>>, <<<<>>>>, Append(acc, <<SubSeq(name, 1, Len(name) - 1), [k \in DOMAIN args |-> MimeTrim(args[k])]>>))
+      isOpen == IF name = <<>> THEN FALSE ELSE name[Len(name)] = 40
+      Escaped(c) == CASE c = 110 -> 10 [] c = 114 -> 13 [] c = 116 -> 9 [] OTHER -> c
+  IN CASE i > Len(units) -> IF name = <<>> THEN acc ELSE Append(acc, IF isOpen THEN <<SubSeq(name, 1, Len(name) - 1), args>> ELSE <<name, <<<<>>>>>>)
+       [] isOpen ->
+            CASE units[i] = 41 -> ServerPipes(units, i + 1, <<>>, <<<<>>>>, Append(acc, <<SubSeq(name, 1, Len(name) - 1), args>>))
               [] units[i] = 44 -> ServerPipes(units, i + 1, name, Append(args, <<>>), acc)
-              [] units[i] = 92 /\ i < Len(units) -> ServerPipes(units, i + 2, name, [args EXCEPT ![last] = Append(@, units[i + 1])], acc)
+              [] units[i] = 92 /\ i < Len(units) -> ServerPipes(units, i + 2, name, [args EXCEPT ![last] = Append(@, Escaped(units[i + 1]))], acc)
               [] OTHER -> ServerPipes(units, i + 1, name, [args EXCEPT ![last] = Append(@, units[i])], acc)
        [] units[i] \in {32, 124} -> ServerPipes(units, i + 1, <<>>, <<<<>>>>, IF name = <<>> THEN acc ELSE Append(acc, <<name, <<<<>>>>>>))
        [] OTHER -> ServerPipes(units, i + 1, Append(name, units[i]), <<<<>>>>, acc)
@@ -211,7 +213,8 @@ ServerValue(request, q, text) ==
       parts == SelectSeq(pieces, LAMBDA part : part # <<>>)
       Named(domain, sub) == (IF sub = <<>> THEN <<>> ELSE sub \o <<46>>) \o (IF domain = N("alt") THEN N("not-") ELSE <<>>) \o N("web-platform.test")
       Port(scheme, at) == CASE scheme = N("http") -> IF at = N("0") THEN N("8000") ELSE N("8001") [] scheme = N("https") -> IF at = N("0") THEN N("8443") ELSE N("8444")
-                            [] scheme = N("ws") -> N("8666") [] scheme = N("wss") -> N("8667") [] OTHER -> Absent
+                            [] scheme = N("ws") -> N("8666") [] scheme = N("wss") -> N("8667")
+                            [] scheme = N("http-local") -> N("8002") [] scheme = N("http-public") -> N("8003") [] scheme = N("https-local") -> N("8445") [] scheme = N("https-public") -> N("8446") [] OTHER -> Absent
       Is(name) == parts[1] = name /\ Len(parts) = 2
       host == WebUrlPart(request.url.host)
       port == IF request.url.port = Empty THEN N("80") ELSE request.url.port
@@ -248,7 +251,9 @@ ServerPiped(request, q, given) ==
       Step(answer, pipe) ==
         LET name == pipe[1]
             args == pipe[2]
-        IN CASE name = N("header") -> [answer EXCEPT !.response.list = IF Len(args) = 3 THEN Append(@, <<args[1], args[2]>>) ELSE FetchPut(@, args[1], args[2])]
+            \* A client takes the spaces and tabs around a header's value away.
+            value == LET ends == {k \in DOMAIN args[2] : args[2][k] \notin {9, 32}} IN IF ends = {} THEN <<>> ELSE SubSeq(args[2], CHOOSE k \in ends : \A j \in ends : k <= j, CHOOSE k \in ends : \A j \in ends : k >= j)
+        IN CASE name = N("header") -> [answer EXCEPT !.response.list = IF Len(args) = 3 THEN Append(@, <<args[1], value>>) ELSE FetchPut(@, args[1], value)]
              [] name = N("status") -> [answer EXCEPT !.response.status = ServerNumber(args[1])]
              [] name = N("trickle") -> ServerWait(answer, ServerTrickled(WebSplitOn(args[1], 58)))
              [] name = N("sub") ->
@@ -334,6 +339,8 @@ ServerBeacon(request, store, q) ==
        [] request.method = N("POST") -> ServerReply(Kept(IF isRight THEN N("null") ELSE N("\"unexpected payload\"")), 200, list, <<>>)
        [] request.method = N("OPTIONS") /\ ~isExpected -> ServerReply(Kept(N("\"Preflight not expected.\"")), 200, list, <<>>)
        [] OTHER -> ServerReply(store, 200, list \o <<<<N("Access-Control-Allow-Headers"), N("content-type")>>, <<N("Access-Control-Allow-Methods"), N("POST")>>>>, <<>>)
+\* The address space of a port, 1 for loopback, 2 for local and 3 for public.
+PageAddressSpace(url) == IF WebUrlPart(url.port) \in {N("8002"), N("8445")} THEN 2 ELSE IF WebUrlPart(url.port) \in {N("8003"), N("8446")} THEN 3 ELSE 1
 PageAnswer(request, store) ==
   LET answer == ServerAnswer(request, store)
       isPiped == request.url.query # Empty /\ answer.response # Absent /\ FetchFind(WebWritePath(request.url), N(".py"), 1) # 0
@@ -347,8 +354,8 @@ ServerAnswer(request, store) ==
       IsXhr(name) == path = N("/xhr/resources/") \o name
       open == <<<<N("Content-Type"), N("text/html")>>>>
       token == ServerFirst(q, N("token"), <<>>)
-      \* The ports 8000 and 8001 speak no TLS, and 8443 and 8444 nothing else.
-      isDeaf == request.url.port \in (IF request.url.scheme \in {N("https"), N("wss")} THEN {N("8000"), N("8001")} ELSE {N("8443"), N("8444")})
+      \* The ports 8000 to 8003 speak no TLS, and 8443 to 8446 nothing else.
+      isDeaf == request.url.port \in (IF request.url.scheme \in {N("https"), N("wss")} THEN {N("8000"), N("8001"), N("8002"), N("8003")} ELSE {N("8443"), N("8444"), N("8445"), N("8446")})
   IN CASE WebUrlPart(request.url.host) \notin ServerNames \/ isDeaf -> ServerReply(store, 0, <<>>, <<>>)
        [] "frame" \in DOMAIN request -> ServerFrame(request, store, q)
        [] request.url.port \in {N("8666"), N("8667")} -> ServerSocket(request, store, q)
@@ -357,6 +364,11 @@ ServerAnswer(request, store) ==
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
        [] FetchStarts(path, N("/storage-access-api/resources/")) -> ServerAccessPages(request, store, q, WebFrom(path, 31))
        [] FetchStarts(path, N("/fedcm/support/")) -> ServerProviders(request, store, q, WebFrom(path, 16))
+       [] FetchFind(path, N("/html/cross-origin-embedder-policy/"), 1) \in {1, 2} \/ FetchStarts(path, N("/html/cross-origin-opener-policy/")) \/ FetchStarts(path, N("/measure-memory/")) -> ServerIsolated(request, store, q, path)
+       [] FetchStarts(path, N("/preload/resources/")) -> ServerPreloads(request, store, q, path)
+       [] path = N("/fetch/local-network-access/resources/target.py") -> ServerLocalTarget(request, store, q, path)
+       [] path = N("/html/semantics/document-metadata/the-link-element/resources/css.py") -> ServerSheetTyped(store, q)
+       [] path \in {N("/html/semantics/document-metadata/the-link-element/stylesheet.py"), N("/css/css-scroll-snap/scroll-initial-target/stash.py")} -> ServerSheetCount(request, store, q, path)
        [] FetchStarts(path, N("/workers/")) -> ServerWorkers(request, store, q)
        [] FetchStarts(path, N("/service-workers/")) -> ServerServices(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
@@ -365,6 +377,10 @@ ServerAnswer(request, store) ==
        [] path = N("/wasm/webapi/webapi/status.py") -> ServerReply(store, 404, open, <<>>)
        [] path = N("/reporting/resources/report.py") -> ServerReport(request, store, q)
        [] path = N("/beacon/resources/beacon.py") -> ServerBeacon(request, store, q)
+       [] FetchStarts(path, N("/connection-allowlist/tentative/resources/")) -> ServerAllowlists(request, store, q, WebFrom(path, 43))
+       [] path = N("/scroll-to-text-fragment/stash.py") ->
+            LET key == ServerFirst(q, N("key"), <<>>) IN
+            IF request.method = N("POST") THEN ServerReply(Append(ServerDrop(store, key), <<key, request.body>>), 200, <<>>, N("ok")) ELSE ServerReply(ServerDrop(store, key), 200, <<>>, ServerFirst(store, key, <<>>))
        [] path = N("/beacon/resources/content-type-and-body.py") -> ServerStash(request, store, q, ServerHeader(request, N("content-type"), <<>>) \o N(": ") \o request.body)
        [] path = N("/beacon/resources/inspect-header.py") -> ServerStash(request, store, q, ServerHeader(request, WebLower(ServerFirst(q, N("header"), <<>>)), <<>>))
        [] path = N("/beacon/resources/url-echo.py") -> ServerStash(request, store, q, request.url.query)

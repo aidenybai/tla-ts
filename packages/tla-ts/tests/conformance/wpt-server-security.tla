@@ -118,3 +118,42 @@ SecurityAnswer(request, store, q, name) ==
                                        \o N("' type='text/css'?>\n<svg xmlns='http://www.w3.org/2000/svg'>\n  <path d='M 50,5 95,100 5,100 z' />\n</svg>\n"))
        [] name = N("stylesheet.py") -> Answer(N("text/css"), IF Asks(N("import-rule")) THEN N("@import url('") \o SecurityUrl(request, q, N("swap-origin")) \o N("');") ELSE sheet)
        [] OTHER -> [response |-> Absent, store |-> store]
+
+\* The pages of content-security-policy/embedded-enforcement/support, which say what they're asked for or what blocks them.
+ServerEmbedded(request, store, q, name) ==
+  LET id == ServerQuote(ServerFirst(q, N("id"), <<>>))
+      required == ServerHeader(request, N("sec-required-csp"), Absent)
+      injected == ServerHeader(request, N("test-header-injection"), Absent)
+      Json(value) == IF value = Absent THEN N("null") ELSE ServerQuote(value)
+      Policy(key) == LET value == ServerFirst(q, key, Absent) IN ServerIf(value # Absent, N("Content-Security-Policy"), value)
+      Script(start, body) == start \o N("\n") \o body \o N("\n</script>\n")
+      loaded == N("var response = {};\nresponse[\"id\"] = ") \o id \o N(";\nresponse[\"loaded\"] = true;\nwindow.top.postMessage(response, '*');")
+      allowed == ServerFirst(q, N("allow_csp_from"), Absent)
+      inner == ServerFirst(q, N("second_level_iframe_csp"), <<>>)
+      second == IF ServerFirst(q, N("include_second_level_iframe"), Absent) = Absent THEN <<>>
+                ELSE Script(N("<script>"), N("var i2 = document.createElement('iframe');\ni2.src = 'echo-required-csp.py';\n") \o (IF inner = <<>> THEN <<>> ELSE N("i2.csp = \"") \o inner \o N("\";\n")) \o N("document.body.appendChild(i2);"))
+  IN CASE name = N("echo-policy-multiple.py") ->
+            ServerReply(store, 200, ServerHtml \o Policy(N("policy")) \o Policy(N("policy2")) \o Policy(N("policy3")),
+                        N("<!DOCTYPE html>\n<html>\n<head>\n<title>This page sets given CSP upon itself.</title>\n</head>\n<body>\n") \o Script(N("<script nonce=\"abc\">"), loaded) \o N("</body>\n</html>\n"))
+       [] name = N("echo-required-csp.py") ->
+            ServerReply(store, 200, ServerHtml \o <<<<N("Allow-CSP-From"), <<42>>>>>>,
+                        N("<!DOCTYPE html>\n<html>\n<head>\n") \o Script(N("<script>"), N("window.addEventListener('message', function(e) {\nwindow.parent.postMessage(e.data, '*');\n});\nwindow.parent.postMessage({\"test_header_injection\": ") \o Json(injected) \o N(", \"required_csp\": ") \o Json(required) \o N("}, '*');"))
+                        \o N("</head>\n<body>\n") \o second \o N("</body>\n</html>\n"))
+       [] name = N("echo-allow-csp-from.py") ->
+            ServerReply(store, 200, ServerHtml \o ServerIf(allowed # Absent, N("Allow-CSP-From"), allowed),
+                        N("<!DOCTYPE html>\n<html>\n<head>\n<title>This page enforces embedder's policies</title>\n")
+                        \o Script(N("<script nonce=\"123\">"), N("document.addEventListener(\"securitypolicyviolation\", function(e) {\nvar response = {};\nresponse[\"id\"] = ") \o id \o N(";\nresponse[\"securitypolicyviolation\"] = true;\nresponse[\"blockedURI\"] = e.blockedURI;\nresponse[\"lineNumber\"] = e.lineNumber;\nwindow.top.postMessage(response, '*');\n});"))
+                        \o N("</head>\n<body>\n") \o Script(N("<script nonce=\"123\">"), N("let img = document.createElement('img');\nimg.src = \"../../support/pass.png\";\nimg.onload = function() { window.top.postMessage(\"img loaded\", '*'); }\ndocument.body.appendChild(img);"))
+                        \o N("<style>\nbody {\nbackground-color: maroon;\n}\n</style>\n") \o Script(N("<script nonce=\"123\">"), loaded) \o Script(N("<script>"), N("navigator.userAgent;")) \o N("</body>\n</html>\n"))
+       [] OTHER -> [response |-> Absent, store |-> store]
+\* fetch/local-network-access/resources/target.py
+ServerLocalTarget(request, store, q, path) ==
+  LET Given(name) == ServerFirst(q, name, Absent)
+      mode == Given(N("final-headers"))
+      open == <<<<N("Access-Control-Allow-Origin"), IF mode = N("navigation") THEN ServerHeader(request, N("origin"), <<>>) ELSE <<42>>>>>>
+      list == (IF mode \in {N("cors"), N("cors+sw"), N("navigation")} THEN <<<<N("Access-Control-Allow-Methods"), request.method>>>> \o open ELSE <<>>)
+              \o ServerIf(mode = N("cors+sw"), N("Access-Control-Allow-Headers"), N("Service-Worker")) \o ServerIf(mode = N("navigation"), N("Access-Control-Allow-Credentials"), N("true"))
+      typed == list \o ServerIf(Given(N("mime-type")) # Absent, N("Content-Type"), Given(N("mime-type")))
+      body == Given(N("body"))
+  IN IF Given(N("redirect")) # Absent THEN ServerReply(store, 301, Append(list, <<N("Location"), Given(N("redirect"))>>), <<>>)
+     ELSE IF Given(N("file")) # Absent THEN ServerBeside(store, path, Given(N("file")), typed) ELSE ServerReply(store, 200, typed, IF body \in {Absent, <<>>} THEN N("success") ELSE body)

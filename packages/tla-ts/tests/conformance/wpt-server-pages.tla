@@ -13,7 +13,7 @@ ServerQueue(request, store, q) ==
       list == <<<<N("Access-Control-Allow-Credentials"), N("true")>>, <<N("Access-Control-Allow-Methods"), N("OPTIONS, GET, POST")>>, <<N("Access-Control-Allow-Headers"), N("Content-Type")>>,
                 <<N("Access-Control-Allow-Origin"), ServerHeader(request, N("origin"), <<42>>)>>,
                 <<N("Cache-Control"), IF isCached THEN N("max-age=31536000") ELSE N("no-cache, no-store, must-revalidate")>>>> \o ServerHtml
-      headers == <<123>> \o JoinUnits([i \in DOMAIN request.list |-> ServerQuote(request.list[i][1]) \o N(": ") \o ServerQuote(request.list[i][2])], N(", ")) \o <<125>>
+      headers == <<123>> \o JoinUnits([i \in DOMAIN request.list |-> ServerQuote(WebLower(request.list[i][1])) \o N(": ") \o ServerQuote(request.list[i][2])], N(", ")) \o <<125>>
   IN CASE request.method = N("OPTIONS") -> ServerReply(store, 200, list, <<>>)
        [] ServerFirst(q, N("show-headers"), Absent) # Absent -> ServerReply(Kept(Append(queue, headers)), 200, list, <<>>)
        [] request.method = N("POST") -> ServerReply(Kept(Append(queue, request.body)), 200, list, N("done"))
@@ -182,6 +182,7 @@ ServerPages(request, store, q, path) ==
       support == N("/css/css-values/urls/support/")
   IN CASE path = N("/common/dispatcher/dispatcher.py") -> ServerQueue(request, store, q)
        [] FetchStarts(path, support) /\ Is(N(".py")) -> ServerUrlSupport(request, store, q, path, SubSeq(path, Len(support) + 1, Len(path)))
+       [] FetchStarts(path, N("/content-security-policy/embedded-enforcement/support/")) /\ Is(N(".py")) -> ServerEmbedded(request, store, q, WebFrom(path, 55))
        [] path = N("/websockets/cookies/support/set-cookie.py") -> ServerReply(store, 200, <<<<N("Set-Cookie"), WebPercentDecode(IF request.url.query = Empty THEN <<>> ELSE request.url.query)>>>> \o ServerPlain, <<>>)
        [] \E coding \in {N("gzip"), N("br"), N("zstd")} : Is(N("/bad-") \o coding \o N("-body.py")) ->
             LET coding == CHOOSE one \in {N("gzip"), N("br"), N("zstd")} : Is(N("/bad-") \o one \o N("-body.py")) IN ServerReply(store, 200, <<<<N("Content-Encoding"), coding>>>>, N("not actually ") \o coding)

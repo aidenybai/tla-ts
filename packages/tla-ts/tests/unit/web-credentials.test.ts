@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { getPageScripts } from "../../src/typescript/spec/page";
+import { getInlineEntries, getPageScripts } from "../../src/typescript/spec/page";
 import { print } from "./web-harness";
 
 // https://www.rfc-editor.org/rfc/rfc8949#appendix-A
@@ -64,6 +64,19 @@ it("compiles a long file with module syntax as a module", () => {
       .map((script) => script.isModule);
   expect(getKinds(`${filler}export const value = 1;`)).toEqual([false, true]);
   expect(getKinds(`${filler}const value = 1;`)).toEqual([false]);
+});
+
+it("keeps a learned script that a file of the page has too", () => {
+  const page = {
+    url: "https://example.com/",
+    source: "",
+    resources: [{ url: "https://example.com/a.js", type: "text/javascript", source: "run()" }],
+  };
+  const entry = { kind: "rejected", source: "run()", isModule: false } as const;
+  expect(getInlineEntries(page, [entry], [])).toEqual([]);
+  expect(
+    getInlineEntries(page, [entry], [{ kind: "agent", source: "run()", isModule: false }]),
+  ).toEqual([entry]);
 });
 
 // https://www.w3.org/TR/secure-payment-confirmation/#sctn-steps-to-validate-payment-method-data
