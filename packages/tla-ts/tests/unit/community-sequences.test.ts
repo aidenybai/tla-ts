@@ -617,6 +617,63 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
         "0 line 7, col 84 to line 7, col 89 of module M: 1:0",
       ],
     ],
+    [
+      "FoldSet(LAMBDA a, b : b + 1, x, {q \\in SUBSET (x..1) : q # {7}} \\cap SUBSET (0..2)) = 4",
+      [
+        "0 line 7, col 9 to line 7, col 95 of module M: 2:0",
+        "1 line 7, col 9 to line 7, col 91 of module M: 1:0",
+        "2 line 7, col 38 to line 7, col 38 of module M: 1:0",
+        "2 line 7, col 41 to line 7, col 90 of module M: 1:0",
+        "3 line 7, col 41 to line 7, col 71 of module M: 1:4",
+        "4 line 7, col 64 to line 7, col 70 of module M: 4:0",
+        "4 line 7, col 48 to line 7, col 60 of module M: 1:8",
+        "5 line 7, col 56 to line 7, col 59 of module M: 1:0",
+        "3 line 7, col 78 to line 7, col 90 of module M: 1:0",
+        "0 line 7, col 100 to line 7, col 105 of module M: 1:0",
+      ],
+    ],
+    [
+      "FoldSet(LAMBDA a, b : b + 1, x, SUBSET UNION {q \\in SUBSET (x..1) : q # {7}}) = 4",
+      [
+        "0 line 7, col 9 to line 7, col 89 of module M: 2:0",
+        "1 line 7, col 9 to line 7, col 85 of module M: 1:0",
+        "2 line 7, col 38 to line 7, col 38 of module M: 1:0",
+        "2 line 7, col 41 to line 7, col 84 of module M: 1:0",
+        "3 line 7, col 48 to line 7, col 84 of module M: 1:0",
+        "4 line 7, col 54 to line 7, col 84 of module M: 1:15",
+        "5 line 7, col 77 to line 7, col 83 of module M: 4:0",
+        "5 line 7, col 61 to line 7, col 73 of module M: 1:8",
+        "6 line 7, col 69 to line 7, col 72 of module M: 1:0",
+        "0 line 7, col 94 to line 7, col 99 of module M: 1:0",
+      ],
+    ],
+    [
+      "FoldFunctionOnSet(LAMBDA a, b : b + 1, x, [q \\in SUBSET (x..1) |-> x], SUBSET (x..1)) = 4",
+      [
+        "0 line 7, col 9 to line 7, col 97 of module M: 2:0",
+        "1 line 7, col 9 to line 7, col 93 of module M: 1:0",
+        "2 line 7, col 48 to line 7, col 48 of module M: 1:0",
+        "2 line 7, col 51 to line 7, col 77 of module M: 1:0",
+        "3 line 7, col 76 to line 7, col 76 of module M: 4:0",
+        "3 line 7, col 58 to line 7, col 70 of module M: 1:0",
+        "2 line 7, col 80 to line 7, col 92 of module M: 1:8",
+        "3 line 7, col 88 to line 7, col 91 of module M: 1:0",
+        "0 line 7, col 102 to line 7, col 107 of module M: 1:0",
+      ],
+    ],
+    [
+      "FoldFunction(LAMBDA a, b : b + 1, x, [q \\in SUBSET (x..1) |-> x]) = 4",
+      [
+        "0 line 7, col 9 to line 7, col 77 of module M: 2:0",
+        "1 line 7, col 9 to line 7, col 73 of module M: 1:0",
+        "2 line 7, col 43 to line 7, col 43 of module M: 1:0",
+        "2 line 7, col 46 to line 7, col 72 of module M: 1:0",
+        "3 line 7, col 71 to line 7, col 71 of module M: 4:0",
+        "3 line 7, col 53 to line 7, col 65 of module M: 1:8",
+        "4 line 7, col 61 to line 7, col 64 of module M: 1:0",
+        "0 line 7, col 82 to line 7, col 87 of module M: 1:0",
+      ],
+    ],
   ])("covers %s without the operator's definition", async (expression, expected) => {
     expect(await getNextCoverage(MODULES, expression)).toEqual(expected);
   });
