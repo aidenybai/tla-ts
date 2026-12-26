@@ -1428,6 +1428,12 @@ class RuleCompiler {
     const exit = this.createLabel();
     const next = this.createLabel();
     const start = this.createLabel();
+    const last = this.code.length - OP_STRIDE;
+    const isZeroed =
+      this.placed !== this.code.length &&
+      this.code[last] === Operation.Move &&
+      this.code[last + 1] === position.register;
+    if (isZeroed) this.code.length = last;
     this.place(start);
     this.branch(() => {
       this.addTarget(exit, this.add(Operation.NextBit, position.register, bits.register));
