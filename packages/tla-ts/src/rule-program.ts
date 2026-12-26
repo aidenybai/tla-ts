@@ -3,57 +3,57 @@ import { RecPool, type Plain } from "./typed-tier-runtime";
 
 export const OP_STRIDE = 6;
 
-export const enum Operation {
-  Jump = 0,
-  JumpEqual = 1,
-  JumpNotEqual = 2,
-  JumpLess = 3,
-  JumpAtLeast = 4,
-  JumpBelow = 5,
-  JumpNotBelow = 6,
-  JumpFieldEqual = 7,
-  JumpFieldNotEqual = 8,
-  JumpNoBits = 9,
-  JumpAnyBits = 10,
-  JumpMaskEqual = 11,
-  JumpMaskNotEqual = 12,
-  JumpNoTableBits = 13,
-  JumpAnyTableBits = 14,
-  JumpFieldInMask = 15,
-  JumpFieldNotInMask = 16,
-  Move = 17,
-  BitAnd = 18,
-  BitOr = 19,
-  BitXor = 20,
-  Add = 21,
-  Subtract = 22,
-  Multiply = 23,
-  ShiftLeft = 24,
-  ShiftRight = 25,
-  ShiftRightUnsigned = 26,
-  BitNot = 27,
-  Field = 28,
-  FieldAt = 29,
-  MultiplyAddField = 30,
-  Replace = 31,
-  Load = 32,
-  LoadOrCall = 33,
-  CountLeadingZeros = 34,
-  HashByte = 35,
-  HashWord = 36,
-  HashRun = 37,
-  HashScalar = 38,
-  HashTerms = 39,
-  HashRecords = 40,
-  LoadChecked = 41,
-  LoadItem = 42,
-  LoadArray = 43,
-  Length = 44,
-  Store = 45,
-  Call = 46,
-  Emit = 47,
-  Return = 48,
-}
+export const Operation = {
+  Jump: 0,
+  JumpEqual: 1,
+  JumpNotEqual: 2,
+  JumpLess: 3,
+  JumpAtLeast: 4,
+  JumpBelow: 5,
+  JumpNotBelow: 6,
+  JumpFieldEqual: 7,
+  JumpFieldNotEqual: 8,
+  JumpNoBits: 9,
+  JumpAnyBits: 10,
+  JumpMaskEqual: 11,
+  JumpMaskNotEqual: 12,
+  JumpNoTableBits: 13,
+  JumpAnyTableBits: 14,
+  JumpFieldInMask: 15,
+  JumpFieldNotInMask: 16,
+  Move: 17,
+  BitAnd: 18,
+  BitOr: 19,
+  BitXor: 20,
+  Add: 21,
+  Subtract: 22,
+  Multiply: 23,
+  ShiftLeft: 24,
+  ShiftRight: 25,
+  ShiftRightUnsigned: 26,
+  BitNot: 27,
+  Field: 28,
+  FieldAt: 29,
+  MultiplyAddField: 30,
+  Replace: 31,
+  Load: 32,
+  LoadOrCall: 33,
+  CountLeadingZeros: 34,
+  HashByte: 35,
+  HashWord: 36,
+  HashRun: 37,
+  HashScalar: 38,
+  HashTerms: 39,
+  HashRecords: 40,
+  LoadChecked: 41,
+  LoadItem: 42,
+  LoadArray: 43,
+  Length: 44,
+  Store: 45,
+  Call: 46,
+  Emit: 47,
+  Return: 48,
+} as const;
 
 export interface RuleCall {
   target: object;
@@ -271,7 +271,7 @@ const hasLoopExit = (statement: RuleStatement | undefined): boolean => {
 
 class Restart extends Error {}
 
-const isJump = (operation: Operation) => operation <= Operation.JumpFieldNotInMask;
+const isJump = (operation: number) => operation <= Operation.JumpFieldNotInMask;
 
 const simplifyJumps = (source: number[]) => {
   let code = source;
@@ -292,7 +292,7 @@ const simplifyJumps = (source: number[]) => {
       isReached ||= isTarget[offset] === 1;
       if (!isReached) continue;
       const next = offset + OP_STRIDE;
-      const operation: Operation = code[offset];
+      const operation: number = code[offset];
       if (isJump(operation) && code[offset + 5] === next) continue;
       isKept[offset] = 1;
       const isOverJump =
@@ -489,7 +489,7 @@ class RuleCompiler {
     for (const jump of label.jumps) this.code[jump + OP_STRIDE - 1] = label.position;
   }
 
-  getLast(operation: Operation, value: Value) {
+  getLast(operation: number, value: Value) {
     const last = this.code.length - OP_STRIDE;
     const isLast =
       this.isReachable &&
