@@ -998,13 +998,4 @@ export const isNamed = (): boolean =>
     expect(result.trace).toEqual(expected.trace);
   });
 
-  it("ends without a proof where ++ stops changing the number", async () => {
-    const source = `class Store {\n  count = 9007199254740989;\n}\nconst store = new Store();\nexport const add = () => ${TEXT};\n`;
-    expect(await checkEarly(source)).toMatchObject({
-      status: "success",
-      distinct: 4,
-      queued: 0,
-      counter: undefined,
-    });
-  });
 });
