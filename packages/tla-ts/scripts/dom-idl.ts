@@ -821,7 +821,9 @@ export const writeWebTables = (
         });
         if (member.special === "stringifier") {
           propertyLines.push(
-            `WebM("${holder}", SV("toString"), "Web${name}", "toString", 0, TRUE)`,
+            getAttribute(member.extAttrs, "LegacyUnforgeable") === undefined || isGlobal
+              ? `WebM("${holder}", SV("toString"), "Web${name}", "toString", 0, TRUE)`
+              : `WebM("WebOwn${name}", SV("toString"), "Web${name}", "toString", 0, FALSE)`,
           );
           const stringifier = getOperator(member, `get_${member.name}`);
           if (implemented.has(stringifier)) {

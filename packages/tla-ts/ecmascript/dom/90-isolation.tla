@@ -84,7 +84,9 @@ SealStep(s, given, hop, referrer, isBoxed) ==
 \* What a navigation of the current page, which is a top-level one, does to its group.
 SealEnforce(s, task, last, flags) ==
   LET page == WebPage(s)
-      start == [isSwitched |-> FALSE, isNoted |-> FALSE, url |-> WebDocumentUrl(s, page.document), origin |-> WebOriginUrl(s), endpoints |-> page.endpoints, policy |-> page.severing, isSource |-> NavSameOrigin(WebOriginUrl(s), task.how.from.origin)]
+      \* The first document of a popup has its opener's policy, so its reports go to the opener's endpoints.
+      maker == IF page.isInitial /\ page.opener # Null THEN WebPageOf(s, page.opener) ELSE 0
+      start == [isSwitched |-> FALSE, isNoted |-> FALSE, url |-> WebDocumentUrl(s, page.document), origin |-> WebOriginUrl(s), endpoints |-> IF maker = 0 THEN page.endpoints ELSE WebPageAt(s, WebTopPage(s, maker)).endpoints, policy |-> page.severing, isSource |-> NavSameOrigin(WebOriginUrl(s), task.how.from.origin)]
       hops == Append(WebFieldOr(task.r, "hops", <<>>), last)
       begun == IF page.isInitial /\ page.initial = Absent THEN SetWebPage(s, [initial |-> hops[1].url]) ELSE s
   IN WebFold(LAMBDA acc, hop : SealStep(acc.s, acc.v, hop, WebFieldOr(task.r, "referrer", <<>>), "origin" \in flags), [s |-> begun, v |-> start], hops)

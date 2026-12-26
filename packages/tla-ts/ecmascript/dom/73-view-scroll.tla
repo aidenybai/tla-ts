@@ -98,7 +98,8 @@ ViewToFragment(s, doc) ==
      ELSE IF DeviceIsHidden(s, s.realmId) THEN s ELSE PassageShow(cleared, doc, found.ranges[1])
 ViewToPart(s, doc) ==
   LET target == WebTarget(s, doc)
-      isTop == target = Null /\ WebDocumentUrl(s, doc).fragment \in {<<>>, N("top")} /\ WebSlotOr(s, doc, "scroll", <<0, 0>>) # <<0, 0>>
+      fragment == WebDocumentUrl(s, doc).fragment
+      isTop == target = Null /\ (IF fragment = Empty THEN FALSE ELSE WebLower(fragment) \in {<<>>, N("top")}) /\ WebSlotOr(s, doc, "scroll", <<0, 0>>) # <<0, 0>>
       noted == IF WebFlag(s, doc, "isIndicating") = (target # Null) THEN s ELSE SetSlots(s, doc, [isIndicating |-> target # Null])
       revealed == WebReveal(noted, target)
   IN IF target # Null THEN FocusMarked(ViewShow(revealed, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s, target)

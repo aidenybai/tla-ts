@@ -32,7 +32,9 @@ Node_get_baseURI(s, this) ==
   Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
 
 Window_get_location(s, this) ==
-  LET made == WebSame(s, Intrinsic(s, "GlobalObject"), "location", "Location", <<>>) IN
+  LET plain == WebSame(s, Intrinsic(s, "GlobalObject"), "location", "Location", <<>>)
+      made == IF O(plain.s, Val(plain)).class = "platform" THEN Ok(SetO(plain.s, Val(plain), [O(plain.s, Val(plain)) EXCEPT !.class = "immutableProto"]), Val(plain)) ELSE plain
+  IN
   IF WebState(s).hasForeign /\ O(made.s, Val(made)).class # "exotic" THEN Ok(NavLook(made.s), Val(made)) ELSE made
 Window_set_location(s, this, v) == WebLocationTo(s, v)
 Document_get_location(s, this) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : Window_get_location(t, this)) ELSE Ok(s, Null)

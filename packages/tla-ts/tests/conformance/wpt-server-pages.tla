@@ -1,5 +1,6 @@
 \* The handlers that answer navigations and module scripts, and the queues of /common/dispatcher.
 ServerHtml == <<<<N("Content-Type"), N("text/html")>>>>
+ServerBogusCharset == <<<<N("Content-Type"), N("text/html;charset=this-is-not-a-charset")>>>>
 ServerScript == <<<<N("Content-Type"), N("text/javascript")>>>>
 ServerFresher == <<<<N("Cache-Control"), N("no-cache, no-store, must-revalidate")>>, <<N("Pragma"), N("no-cache")>>>>
 ServerQuote(units) == <<34>> \o ConcatMap(units, LAMBDA c : IF c \in {34, 92} THEN <<92, c>> ELSE <<c>>) \o <<34>>
@@ -180,7 +181,9 @@ ServerPages(request, store, q, path) ==
       header == ServerIf(ServerFirst(q, N("header"), Absent) # Absent, N("Origin-Agent-Cluster"), Given(N("header")))
       oac == N("/html/browsers/origin/origin-keyed-agent-clusters/resources/send-oac-header.py?") \o JoinUnits((IF header = <<>> THEN <<>> ELSE <<N("header=") \o Given(N("header"))>>) \o (IF ServerFirst(q, N("send-loaded-message"), Absent) = Absent THEN <<>> ELSE <<N("send-loaded-message")>>), <<38>>)
       support == N("/css/css-values/urls/support/")
-  IN CASE path = N("/common/dispatcher/dispatcher.py") -> ServerQueue(request, store, q)
+  IN CASE Is(N("/charset/resources/bogus-charset-http.py")) -> ServerReply(store, 200, ServerBogusCharset, <<162, 10>>)
+       [] Is(N("/charset/resources/bogus-charset-http-valid-meta.py")) -> ServerReply(store, 200, ServerBogusCharset, N("<meta charset=windows-1251>") \o <<162, 10>>)
+       [] path = N("/common/dispatcher/dispatcher.py") -> ServerQueue(request, store, q)
        [] FetchStarts(path, support) /\ Is(N(".py")) -> ServerUrlSupport(request, store, q, path, SubSeq(path, Len(support) + 1, Len(path)))
        [] FetchStarts(path, N("/content-security-policy/embedded-enforcement/support/")) /\ Is(N(".py")) -> ServerEmbedded(request, store, q, WebFrom(path, 55))
        [] path = N("/websockets/cookies/support/set-cookie.py") -> ServerReply(store, 200, <<<<N("Set-Cookie"), WebPercentDecode(IF request.url.query = Empty THEN <<>> ELSE request.url.query)>>>> \o ServerPlain, <<>>)

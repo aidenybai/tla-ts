@@ -6022,11 +6022,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!(proto instanceof NObj) && proto !== null) return NONE;
     if (proto instanceof NObj && heap().getClass(proto.id) === "function") return NONE;
     if (isWrapped(target)) return target;
-    if (!(target instanceof NObj) || heap().getClass(target.id) === "proxy") return NONE;
+    if (!(target instanceof NObj)) return NONE;
+    const targetClass = heap().getClass(target.id);
+    if (targetClass === "proxy" || targetClass === "exotic") return NONE;
     if (heap().getProto(target.id) === proto) return target;
-    if (!heap().isExtensible(target.id) || heap().getClass(target.id) === "immutableProto") {
-      return NONE;
-    }
+    if (!heap().isExtensible(target.id) || targetClass === "immutableProto") return NONE;
     for (
       let current: NativeValue = proto;
       current instanceof NObj;

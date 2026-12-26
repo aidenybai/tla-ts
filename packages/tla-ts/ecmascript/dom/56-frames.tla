@@ -157,6 +157,6 @@ Window_get_length(s, this) == Ok(s, IntV(Len(WebFrames(s, WebPage(s).document)))
 Window_get_name(s, this) == Ok(s, IF WebPage(s).isClosed THEN EmptyStr ELSE WebPage(s).name)
 Window_set_name(s, this, v) == Ok(IF WebPage(s).isClosed THEN s ELSE SetWebPage(s, [name |-> v]), Undefined)
 Window_get_opener(s, this) ==
-  LET opener == WebPage(s).opener IN Ok(s, IF opener = Null THEN Null ELSE IF WebPageAt(s, WebPageOf(s, opener)).isClosed THEN Null ELSE opener)
+  LET opener == WebPage(s).opener IN Ok(s, IF opener = Null \/ WebPage(s).isClosed THEN Null ELSE IF WebPageAt(s, WebPageOf(s, opener)).isClosed THEN Null ELSE opener)
 Window_set_opener(s, this, v) ==
   IF v = Null THEN Ok(SetWebPage(s, [opener |-> Null]), Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))

@@ -117,7 +117,9 @@ WebExecuteScript(s, element, code) ==
       page == WebState(s).scriptPage
       isModule == code # Absent /\ (IF code = Absent THEN FALSE ELSE code.kind = "module")
       isFailed == code # Absent /\ (IF code = Absent THEN FALSE ELSE code.kind = "failed" \/ (isModule /\ (IF isModule THEN code.result = Absent ELSE FALSE)))
-      script == IF code = Absent THEN CspTrustOf(s, element) @@ [ScriptPlain EXCEPT !.base = WebBaseUrl(s, doc)] ELSE IF isModule THEN ScriptPlain ELSE code.script
+      isExternal == code # Absent /\ WebFlag(s, element, "isExternal")
+      own == IF code = Absent THEN LET options == ScriptElementOptions(s, element) IN CspTrust(options) @@ [ScriptPlain EXCEPT !.base = WebBaseUrl(s, doc), !.credentials = options.credentials, !.policy = options.policy] ELSE IF isModule THEN ScriptPlain ELSE code.script
+      script == IF isExternal THEN own ELSE [inline |-> element] @@ own
       Ignore(t, n) == IF code = Absent THEN t ELSE SetSlots(t, doc, [ignoring |-> WebSlotOr(t, doc, "ignoring", 0) + n])
       s1 == WebEnterScript(SetWebPage(SetWebState(Ignore(IF isModule THEN LoafModule(s, code.result.m) ELSE LoafClassic(s, script), 1), [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF isModule THEN Null ELSE IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
       s0 == IF isModule THEN s1 ELSE IF code = Absent THEN SightNoticed(s1, WebChildText(s1, element)) ELSE IF code.at = 0 THEN SightNoticed(s1, code.text) ELSE s1
@@ -128,7 +130,6 @@ WebExecuteScript(s, element, code) ==
       Hold(t) == IF isOutermost THEN WebHold(t, <<doc, element, old, code, script, r.c>>) ELSE t
       left == WebLeaveScript([r EXCEPT !.s = Hold(IF r.c.type = "throw" THEN WebReport(WebNoteThrow(r.s, r.c), r.c.value) ELSE r.s)])
       s2 == SetWebPage(SetWebState(Ignore(left.s, -1), [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
-      isExternal == code # Absent /\ WebFlag(s, element, "isExternal")
   IN IF ~WebIsActive(s, doc) \/ WebSlotOr(s, element, "preparedIn", doc) # doc THEN s ELSE IF isFailed THEN WebFire(s, element, N("error")).s
      ELSE IF ~isExternal THEN s2 ELSE WebFire(s2, element, N("load")).s
 Document_get_currentScript(s, this) == Ok(s, IF WebIsActive(s, this) THEN WebPageAt(s, WebPageOf(s, this)).currentScript ELSE Null)
@@ -169,7 +170,8 @@ WebLoadStyleIn(s, element) ==
       resource == IF given = Absent THEN Absent ELSE IF NetHasDirective(given.list, N("max-age")) \/ SealMinds(s, given) THEN Absent ELSE given
       isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE N("prefetch") \in rels
       Loaded == IF isSheet /\ (resource.status # 200 \/ resource.type # N("text/css")) THEN N("error") ELSE N("load")
-  IN CASE WebPageOfNode(s, element) = 0 -> s
+  IN CASE WebPageOfNode(s, element) = 0 ->
+            IF WebIsHtml(s, element, {N("style")}) /\ type \in {<<>>, N("text/css")} THEN SheetAwait(s, element, TRUE, N("load"), 0) ELSE s
        [] ~WebIsHtml(s, element, {N("link")}) ->
             LET checked == CspInline(s, "style", element, WebChildText(s, element))
                 s1 == IF checked.isBlocked = WebFlag(s, element, "isRefused") THEN checked.s ELSE SetSlots(checked.s, element, [isRefused |-> checked.isBlocked])
@@ -226,7 +228,7 @@ WebLoad(s) ==
 WebParsePage(s, doc, source) ==
   LET kind == IF "kind" \in DOMAIN source THEN source.kind ELSE IF source.type = N("text/html") THEN "html" ELSE "xml"
       isXml == kind = "xml"
-      s1 == SetSlots(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, [charset |-> EncodingGet(source.charset)] @@ (IF isXml THEN [type |-> "xml", contentType |-> source.type, mode |-> "no-quirks"] ELSE IF kind \in {"html", "error"} THEN [type |-> "html"] ELSE [type |-> "html", contentType |-> source.type, mode |-> "no-quirks", isFixedMode |-> TRUE]))
+      s1 == SetSlots(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, [charset |-> EncodingGet(source.charset), source |-> IF kind = "html" /\ "parts" \notin DOMAIN source THEN source.text ELSE <<>>] @@ (IF isXml THEN [type |-> "xml", contentType |-> source.type, mode |-> "no-quirks"] ELSE IF kind \in {"html", "error"} THEN [type |-> "html"] ELSE [type |-> "html", contentType |-> source.type, mode |-> "no-quirks", isFixedMode |-> TRUE]))
       read == XmlEvents(source.text, <<>>)
       parser == [HtmlNewParser(s1, doc, <<>>) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]
       parsed == IF "parts" \in DOMAIN source THEN MarkupStream(s1, doc, parser, source.text, source.parts, source.end) ELSE IF isXml THEN XmlBuildPage(s1, doc, <<doc>>, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]).s

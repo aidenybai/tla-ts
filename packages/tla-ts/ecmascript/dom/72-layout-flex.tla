@@ -50,8 +50,9 @@ FlexWide(g, box, item, edges, room) ==
   LET asked == FlexAsked(g, item, edges, 1, room)
       free == LayoutMax(LayoutOr(room[1], LayoutLimit) - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
       span == LayoutSpan(g, item)
-      size == IF item.display = N("embedded") THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).w ELSE IF asked # Absent THEN asked
-              ELSE FlexCalced(item, edges, 1, room, IF FlexIsStretched(box, item, edges, 1, room) /\ room[1] # Absent THEN free ELSE LayoutMin(LayoutMax(span[1], free), span[2]))
+      isFilled == FlexIsStretched(box, item, edges, 1, room) /\ room[1] # Absent
+      size == IF item.display = N("embedded") THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).w ELSE IF asked # Absent /\ ~isFilled THEN asked
+              ELSE FlexCalced(item, edges, 1, room, IF isFilled THEN free ELSE LayoutMin(LayoutMax(span[1], free), span[2]))
   IN FlexClamp(g, item, edges, 1, room, size)
 \* Step 3: the flex base size and the hypothetical main size.
 FlexItem(g, box, item, m, room) ==
@@ -67,13 +68,15 @@ FlexItem(g, box, item, m, room) ==
       wide == FlexWide(g, box, item, bare, room)
       natural == IF item.display = N("embedded") THEN IF m = 1 THEN LayoutEmbeddedSize(g, item, bare, room[1], room[2]).w ELSE LayoutEmbeddedSize(g, item, bare, room[1], room[2]).h
                  ELSE IF m = 1 THEN IF basis = N("auto") THEN FlexCalced(item, bare, 1, room, span[2]) ELSE span[2] ELSE FlexTall(g, item, bare, wide, room)
-      base == LET size == IF basis = N("auto") /\ asked # Absent THEN asked ELSE natural IN
+      \* A main size that comes from the ratio isn't one that the item asks for.
+      isLoose == IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[m]] = N("auto")
+      base == LET size == IF (basis = N("auto") \/ isLoose) /\ asked # Absent THEN asked ELSE natural IN
               IF given # Absent THEN given ELSE IF item.node = Null THEN size ELSE LayoutCalced(item.v, N("flex-basis"), size, room[m], extra[m])
       \* The automatic minimum size (§4.5).
       isAuto == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[N("min-") \o FlexSideNames[m]] = N("auto") /\ ~LayoutScrollsOn(item.v, m))
       most == IF item.node = Null THEN Absent ELSE LayoutSize(item.v, N("max-") \o FlexSideNames[m], room[m], extra[m])
-      content == IF m = 1 /\ item.display # N("embedded") THEN span[1] ELSE natural
-      least == IF ~isAuto THEN 0 ELSE LET low == IF asked = Absent THEN content ELSE LayoutMin(asked, content)
+      content == IF item.display = N("embedded") THEN natural ELSE IF m = 1 THEN span[1] ELSE IF AspectOf(item) = Absent THEN natural ELSE FlexTall(g, AspectBare(item), bare, wide, room)
+      least == IF ~isAuto THEN 0 ELSE LET low == IF asked = Absent \/ isLoose THEN content ELSE LayoutMin(asked, content)
                                             own == IF item.node = Null THEN low ELSE LayoutCalced(item.v, N("min-") \o FlexSideNames[m], low, room[m], extra[m])
                                         IN IF most = Absent THEN own ELSE LayoutMin(own, most)
       Bound(size) == LayoutMax(FlexClamp(g, item, bare, m, room, size), least)
@@ -145,7 +148,7 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
       gaps == <<LayoutGap(v, N("column-gap"), w), LayoutGap(v, N("row-gap"), h)>>
       room == <<w, h>>
       kids == FlexKids(box)
-      items == [i \in DOMAIN kids.items |-> FlexItem(g, box, LayoutSettled(kids.items[i], w, h), m, room)] \o <<>>
+      items == [i \in DOMAIN kids.items |-> FlexItem(g, box, IF isRow /\ ~isWrapped THEN AspectHeld(box, LayoutSettled(kids.items[i], w, h), room) ELSE LayoutSettled(kids.items[i], w, h), m, room)] \o <<>>
       lines == FlexLines(items, isWrapped, room[m], gaps[m])
       Natural(line) == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + gaps[m] * (Len(line) - 1)
       extra == LayoutEdges(v, 0)

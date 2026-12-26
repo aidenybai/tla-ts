@@ -229,15 +229,21 @@ WebInvokeEach(s, event, listeners, i, isCapturing, item, isFound) ==
   IN IF ~isMatching THEN WebInvokeEach(s, event, listeners, i + 1, isCapturing, item, isFound)
      ELSE IF listener.capture # isCapturing THEN WebInvokeEach(s, event, listeners, i + 1, isCapturing, item, TRUE) ELSE
      LET s1 == IF listener.once THEN WebRemoveListener(s, item.target, listener.id) ELSE s
-         page == WebPageOfCallback(s, listener.callback)
+         callback == WebListenerCallback(s, item.target, listener.callback)
+         page == WebPageOfCallback(s, callback)
          previous == WebPageAt(s1, page).currentEvent
          s2 == IF item.isInShadow THEN s1 ELSE NoteWebPageAt(s1, page, [currentEvent |-> event])
          s3 == IF listener.passive THEN SetSlots(s2, event, [isPassive |-> TRUE]) ELSE s2
          called == WebCallListener(s3, listener.callback, event, item.target)
-         s4 == IF called.c.type = "throw" THEN WebReportFor(SetSlots(called.s, event, [didThrow |-> TRUE]), listener.callback, called.c.value) ELSE called.s
+         s4 == IF called.c.type = "throw" THEN WebReportFor(SetSlots(called.s, event, [didThrow |-> TRUE]), callback, called.c.value) ELSE called.s
          s5 == NoteWebPageAt(SetSlots(s4, event, [isPassive |-> FALSE]), page, [currentEvent |-> previous])
      IN IF O(s5, event).slots.isStoppedNow THEN [s |-> s5, isFound |-> TRUE]
         ELSE WebInvokeEach(s5, event, listeners, i + 1, isCapturing, item, TRUE)
+\* The function that an event handler's listener calls, or the listener's own callback.
+WebListenerCallback(s, target, callback) ==
+  IF callback.type # "handler" THEN callback ELSE
+  LET handlers == WebHandlers(s, target) IN
+  IF callback.name \notin DOMAIN handlers THEN callback ELSE IF handlers[callback.name].value.type = "object" THEN handlers[callback.name].value ELSE callback
 WebCallListener(s, callback, event, target) ==
   IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
   ELSE IF callback.type = "observable" THEN Ok(ObsNext(s, callback.subscriber, event), Undefined)
@@ -323,18 +329,28 @@ WebRunHandler(s, target, name, event) ==
 \* Reports an exception (HTML §8.1.4.6). Its message is the one that Chrome gives. Its position, which the host defines, is the start of the
 \* script that runs, or of the page, and nowhere for a value that isn't an error where no script runs.
 WebReport(s, v) == WebReportFields(s, v, WebErrorFields(s, v))
+\* The line and column where the text of an inline script starts, from the units that its parser had left to read.
+WebInlineStart(s, script) ==
+  LET element == IF "inline" \in DOMAIN script THEN script.inline ELSE Null
+      source == IF element = Null THEN <<>> ELSE HtmlInput(WebSlotOr(s, O(s, element).slots.doc, "source", <<>>))
+      end == IF source = <<>> THEN 0 ELSE Len(source) - WebSlotOr(s, element, "unread", Len(source)) - 1
+      before == SubSeq(source, 1, end)
+      breaks == SelectSeq([i \in DOMAIN before |-> i], LAMBDA i : before[i] = 10)
+  IN IF end < 1 THEN <<1, 1>> ELSE <<Len(breaks) + 1, end - (IF breaks = <<>> THEN 0 ELSE breaks[Len(breaks)]) + 1>>
 \* The attributes of the ErrorEvent for an exception that nothing caught.
 WebErrorFields(s, v) ==
   LET script == WebState(s).script
       isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
       at == WebThrownAt(s, v)
-      line == IntV(IF at # <<>> THEN at[3] ELSE IF WebState(s).depth > 0 \/ IsObject(v) THEN 1 ELSE 0)
-      column == IF at # <<>> THEN IntV(at[4]) ELSE line
+      start == IF at # <<>> THEN <<at[3], at[4]>> ELSE IF WebState(s).depth > 0 \/ IsObject(v) THEN WebInlineStart(s, script) ELSE <<0, 0>>
+      line == IntV(start[1])
+      column == IntV(start[2])
       own == IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url
-      file == WebFileAt(at, own)
       place == <<s.realmId, IF at = <<>> THEN 0 ELSE PositionFile(at)>>
       thrower == IF place \in DOMAIN WebState(s).scripts THEN WebState(s).scripts[place] ELSE Null
+      address == IF thrower = Null THEN Absent ELSE thrower.url
+      file == IF address = Absent THEN WebFileAt(at, own) ELSE address
       isMuted == script.isMuted \/ (IF thrower = Null THEN FALSE ELSE thrower.isMuted)
   IN IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
      ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]

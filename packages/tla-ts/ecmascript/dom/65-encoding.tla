@@ -229,6 +229,86 @@ TextDecoder_decode(s, this, a) ==
   IN [r EXCEPT !.s = SetSlots(@, this, [isStreaming |-> isMore /\ ~IsAbrupt(r)])]
 TextDecoderCommon_get_encoding(s, this) == Ok(s, Str(EncodingNamed[Slots(s, this).encoding].lower))
 TextDecoderCommon_get_fatal(s, this) == Ok(s, Bool(Slots(s, this).isFatal))
+
+\* The encoding that markup declares in its octets, or Absent (HTML §13.2.3.2).
+EncodingBreaks == {9, 10, 12, 13, 32}
+\* An attribute from a place, [name, value, next], where the name is Absent if there's none and next is 0 if the octets ran out.
+EncodingAttribute(in, i) ==
+  LET size == Len(in)
+      at == WebSkip(in, i, EncodingBreaks \cup {47})
+      end == WebFirstOf(in, EncodingBreaks \cup {47, 61, 62}, at + 1)
+      equals == WebSkip(in, end, EncodingBreaks)
+      from == WebSkip(in, equals + 1, EncodingBreaks)
+      isQuoted == IF from > size THEN FALSE ELSE in[from] \in {34, 39}
+      last == IF isQuoted THEN WebFirstOf(in, {in[from]}, from + 1) ELSE WebFirstOf(in, EncodingBreaks \cup {62}, from)
+      name == WebLower(SubSeq(in, at, end - 1))
+      Bare(next) == [name |-> name, value |-> <<>>, next |-> next]
+  IN CASE at > size -> [name |-> Absent, next |-> 0]
+       [] in[at] = 62 -> [name |-> Absent, next |-> at]
+       [] end > size -> Bare(0)
+       [] in[end] \in {47, 62} -> Bare(end)
+       [] equals > size -> Bare(0)
+       [] in[equals] # 61 -> Bare(equals)
+       [] last > size -> Bare(0)
+       [] OTHER -> [name |-> name, value |-> WebLower(SubSeq(in, IF isQuoted THEN from + 1 ELSE from, last - 1)), next |-> IF isQuoted THEN last + 1 ELSE last]
+\* What a meta element's content names (§2.6.5).
+EncodingOfContent(text, i) ==
+  LET at == FetchFind(text, N("charset"), i)
+      equals == WebSkip(text, at + 7, EncodingBreaks)
+      from == WebSkip(text, equals + 1, EncodingBreaks)
+      close == WebFirstOf(text, {text[from]}, from + 1)
+  IN CASE at = 0 \/ equals > Len(text) -> Absent
+       [] text[equals] # 61 -> EncodingOfContent(text, equals)
+       [] from > Len(text) -> Absent
+       [] text[from] \notin {34, 39} -> EncodingGet(SubSeq(text, from, WebFirstOf(text, EncodingBreaks \cup {59}, from) - 1))
+       [] OTHER -> IF close > Len(text) THEN Absent ELSE EncodingGet(SubSeq(text, from + 1, close - 1))
+\* Reads a meta element's attributes, whose charset is "" until one gives it.
+EncodingOfMeta(in, i, seen, isPragma, needsPragma, charset) ==
+  LET attr == EncodingAttribute(in, i)
+      isNew == attr.name \notin seen
+      named == EncodingOfContent(attr.value, 1)
+      isContent == isNew /\ attr.name = N("content") /\ charset = "" /\ (IF attr.name = N("content") THEN named # Absent ELSE FALSE)
+      isCharset == isNew /\ attr.name = N("charset")
+      isMet == charset \notin {"", Absent} /\ (isPragma \/ ~needsPragma)
+  IN IF attr.next = 0 THEN [next |-> 0, charset |-> Absent]
+     ELSE IF attr.name = Absent THEN [next |-> attr.next, charset |-> IF isMet THEN charset ELSE Absent]
+     ELSE EncodingOfMeta(in, attr.next, seen \cup {attr.name}, isPragma \/ (isNew /\ attr.name = N("http-equiv") /\ attr.value = N("content-type")),
+                         IF isCharset THEN FALSE ELSE needsPragma \/ isContent,
+                         IF isCharset THEN EncodingGet(attr.value) ELSE IF isContent THEN named ELSE charset)
+EncodingAfterTag(in, i) == LET attr == EncodingAttribute(in, i) IN IF attr.next = 0 \/ attr.name = Absent THEN attr.next ELSE EncodingAfterTag(in, attr.next)
+\* The scan ends after 1024 octets, or where the head does if that is later.
+EncodingHeadTags == {N("html"), N("head"), N("title"), N("meta"), N("link"), N("base"), N("basefont"), N("bgsound"), N("script"), N("style"), N("noscript"), N("noframes")}
+EncodingScan(in, i, isInHead) ==
+  LET at == WebFirstOf(in, {60}, i)
+      next == IF at < Len(in) THEN in[at + 1] ELSE 0
+      isMeta == Len(in) >= at + 5 /\ (IF Len(in) >= at + 5 THEN WebLower(SubSeq(in, at + 1, at + 4)) = N("meta") /\ in[at + 5] \in (EncodingBreaks \cup {47}) ELSE FALSE)
+      meta == EncodingOfMeta(in, at + 5, {}, FALSE, FALSE, "")
+      isTag == WebIsAlpha(next) \/ (next = 47 /\ (IF at + 2 <= Len(in) THEN WebIsAlpha(in[at + 2]) ELSE FALSE))
+      end == WebFirstOf(in, EncodingBreaks \cup {47, 62}, at + 2)
+      name == WebLower(IF next = 47 THEN SubSeq(in, at + 2, end - 1) ELSE SubSeq(in, at + 1, end - 1))
+      isStill == isInHead /\ (IF isTag THEN name \in EncodingHeadTags /\ ~(next = 47 /\ name \in {N("html"), N("head")}) ELSE TRUE)
+      isComment == SubSeq(in, at, IntegerMin(at + 3, Len(in))) = N("<!--")
+      close == FetchFind(in, N("-->"), at + 2)
+      after == CASE isComment -> IF close = 0 THEN 0 ELSE close + 2
+                 [] isMeta -> meta.next
+                 [] isTag -> EncodingAfterTag(in, WebFirstOf(in, EncodingBreaks \cup {62}, at))
+                 [] next \in {33, 47, 63} -> WebFirstOf(in, {62}, at)
+                 [] OTHER -> at
+  IN CASE at >= Len(in) \/ (at > 1024 /\ ~isInHead) \/ after \notin 1..Len(in) -> EncodingOfXml(in)
+       [] isMeta /\ ~isComment -> IF meta.charset = Absent THEN EncodingScan(in, after + 1, isStill) ELSE IF meta.charset \in {"UTF-16BE", "UTF-16LE"} THEN "UTF-8" ELSE IF meta.charset = "x-user-defined" THEN "windows-1252" ELSE meta.charset
+       [] OTHER -> EncodingScan(in, after + 1, isStill)
+EncodingOfXml(in) ==
+  LET end == WebFirstOf(in, {62}, 1)
+      at == FetchFind(SubSeq(in, 1, IntegerMin(end - 1, Len(in))), N("encoding"), 1)
+      equals == WebSkip(in, at + 8, 0..32)
+      quote == WebSkip(in, equals + 1, 0..32)
+      close == WebFirstOf(in, {in[quote]}, quote + 1)
+      name == EncodingGet(SubSeq(in, quote + 1, close - 1))
+  IN IF ~FetchStarts(in, N("<?xml")) \/ end > Len(in) \/ at = 0 THEN Absent ELSE IF in[equals] # 61 THEN Absent ELSE IF in[quote] \notin {34, 39} THEN Absent
+     ELSE IF close > Len(in) THEN Absent ELSE IF name \in {"UTF-16BE", "UTF-16LE"} THEN "UTF-8" ELSE name
+EncodingDeclared(bytes, isHtml) ==
+  CASE FetchStarts(bytes, <<60, 0, 63, 0, 120, 0>>) -> "UTF-16LE" [] FetchStarts(bytes, <<0, 60, 0, 63, 0, 120>>) -> "UTF-16BE" [] isHtml -> EncodingScan(bytes, 1, TRUE) [] OTHER -> EncodingOfXml(bytes)
+
 TextDecoderCommon_get_ignoreBOM(s, this) == Ok(s, Bool(Slots(s, this).isBomIgnored))
 TextEncoderCommon_get_encoding(s, this) == Ok(s, SV("utf-8"))
 TextEncoder_new(s, this, a) == Ok(s, this)

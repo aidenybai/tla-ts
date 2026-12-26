@@ -705,10 +705,9 @@ CssEachComputed(parts, units, base, isPlain) ==
             size == CssCanonical(units, part.n, part.unit)
             whole == IF part.isWhole THEN MathFloor(NumAdd(tree.n, NumDiv(OneNum, NumFromInt(2)))) ELSE tree.n
             Bound(n) == LET low == IF part.least = Absent THEN n ELSE GeometryMost(n, CssBoundOf(part.least)) IN IF part.most = Absent THEN low ELSE GeometryLeast(low, CssBoundOf(part.most))
-            Kept(n) == IF NumIsNaN(n) THEN PosZero ELSE IF NumIsFinite(n) THEN n ELSE IF NumLess(n, PosZero) THEN NumNeg(CssFarthest(tree.unit)) ELSE CssFarthest(tree.unit)
             url == WebParseUrl(part.v, base)
         IN CASE part.t = "number" -> IF part.unit = <<>> \/ part.unit = <<37>> THEN part ELSE [part EXCEPT !.n = size.n, !.unit = size.unit]
-             [] part.t = "math" -> IF tree.k = "num" THEN CssNumberOf(Kept(Bound(whole)), tree.unit) ELSE [part EXCEPT !.tree = tree]
+             [] part.t = "math" -> IF tree.k = "num" THEN CssNumberOf(CssCensored(Bound(whole), tree.unit), tree.unit) ELSE [part EXCEPT !.tree = tree]
              [] part.t \in {"function", "block"} -> CssFunctionComputed([part EXCEPT !.args = CssEachComputed(@, units, base, isPlain)], units)
              [] part.t = "tint" \/ (part.t = "word" /\ ~isPlain /\ part.v \in DOMAIN CssNamedColors \cup {N("currentcolor")}) -> CssTintComputed(part, units)
              [] part.t = "url" -> IF part.v = <<>> \/ part.v[1] = 35 THEN part ELSE IF url.ok THEN [part EXCEPT !.v = WebWriteUrl(url.url)] ELSE part

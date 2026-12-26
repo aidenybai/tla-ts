@@ -1,0 +1,71 @@
+\* Preferred aspect ratios (CSS Sizing 4 §4). A ratio is [w, h, isAuto], or Absent for a box without one.
+AspectRead(text) ==
+  LET ts == CssNoSpace(CssTokensOf(text))
+      sides == SelectSeq(ts, LAMBDA one : one.t = "number")
+      w == StrToNum(sides[1].raw)
+      h == IF Len(sides) = 1 THEN OneNum ELSE StrToNum(sides[2].raw)
+      IsSide(n) == NumLess(PosZero, n) /\ NumIsFinite(n)
+  IN IF text = N("auto") \/ sides = <<>> THEN Absent ELSE IF ~IsSide(w) \/ ~IsSide(h) THEN Absent ELSE [w |-> w, h |-> h, isAuto |-> \E i \in DOMAIN ts : ts[i].t = "ident"]
+AspectOf(box) == IF box.k \notin {"block", "atom"} THEN Absent ELSE IF box.node = Null THEN Absent ELSE AspectRead(box.v[N("aspect-ratio")])
+\* The same ratio in a space whose axes are crossed.
+AspectTurned(text) ==
+  LET ratio == AspectRead(text) IN IF ratio = Absent THEN text ELSE (IF ratio.isAuto THEN N("auto ") ELSE <<>>) \o NumToString(ratio.h) \o N(" / ") \o NumToString(ratio.w)
+\* The content width that a content height comes to, and the other way around, with what the borders and paddings add on each axis.
+AspectSent(v, ratio, size, one, other, from, to) ==
+  LET isInner == ratio.isAuto \/ v[N("box-sizing")] # N("border-box")
+  IN LayoutMax(LayoutUnits(NumDiv(NumMul(LayoutNum(IF isInner THEN size ELSE size + from), one), other)) - (IF isInner THEN 0 ELSE to), 0)
+AspectAcross(v, ratio, h, wide, tall) == AspectSent(v, ratio, h, ratio.w, ratio.h, tall, wide)
+AspectDown(v, ratio, w, wide, tall) == AspectSent(v, ratio, w, ratio.h, ratio.w, wide, tall)
+\* The width that a definite height property of a box gives it, or Absent.
+AspectWide(box, name, base, wide) ==
+  LET ratio == AspectOf(box)
+      tall == FlexExtra(LayoutEdges(box.v, LayoutOr(base, 0)))[2]
+      size == LayoutSize(box.v, name, Absent, tall)
+  IN IF ratio = Absent THEN Absent ELSE IF size = Absent THEN Absent ELSE AspectAcross(box.v, ratio, size, wide, tall)
+\* Whether a size is automatic or asks for the size of the content, which the ratio decides.
+AspectIsLoose(box, name) == box.v[name] = N("auto") \/ box.v[name] \in LayoutContentWords
+\* Whether a box's width comes from its height.
+AspectIsLed(box, base) == IF ~AspectIsLoose(box, N("width")) THEN FALSE ELSE AspectWide(box, N("height"), base, 0) # Absent
+\* The limits of a width, with those that the ratio brings from the other axis (§4.4) and the automatic minimum (§4.3).
+AspectClamp(g, box, size, base, extra, least, given) ==
+  LET Sent(name) == AspectWide(box, name, base, extra)
+      sentLow == Sent(N("min-height"))
+      most == IF box.v[N("max-width")] \in LayoutContentWords THEN IF given = Absent THEN Absent ELSE LayoutMax(given, LayoutOr(sentLow, 0)) ELSE given
+      low == IF sentLow = Absent THEN 0 ELSE IF most = Absent THEN sentLow ELSE LayoutMin(sentLow, most)
+      sentHigh == Sent(N("max-height"))
+      high == IF sentHigh = Absent THEN Absent ELSE LayoutMax(LayoutMax(sentHigh, LayoutOr(least, 0)), low)
+      isFloored == least = Absent /\ box.v[N("min-width")] = N("auto") /\ ~LayoutScrollsOn(box.v, 1) /\ AspectIsLed(box, base)
+      floor == IF ~isFloored THEN LayoutOr(least, 0) ELSE LET span == LayoutSpan(g, box) IN IF most = Absent THEN span[1] ELSE LayoutMin(span[1], most)
+      bound == IF high = Absent THEN size ELSE LayoutMin(size, high)
+      held == IF most = Absent THEN bound ELSE LayoutMin(bound, most)
+  IN LayoutMax(LayoutMax(held, low), floor)
+AspectIsOpen(box) == LET text == box.v[N("height")] IN AspectIsLoose(box, N("height")) \/ FetchFind(text, <<37>>, 1) # 0
+AspectBare(box) ==
+  LET names == {N("height"), N("min-height"), N("max-height")}
+  IN [box EXCEPT !.v = (N("aspect-ratio") :> N("auto")) @@ (N("height") :> N("auto")) @@ (N("min-height") :> N("0px")) @@ (N("max-height") :> N("none")) @@ LayoutUncalced(box.v, names) @@ @]
+\* Lays out a box whose height comes from its width and grows with its content.
+AspectPlace(g, box, x, y, w, floats, room) ==
+  LET extra == FlexExtra(LayoutEdges(box.v, room))
+      sent == AspectDown(box.v, AspectOf(box), w, extra[1], extra[2])
+      isFloored == box.v[N("min-height")] = N("auto") /\ ~LayoutScrollsOn(box.v, 2)
+      natural == IF isFloored THEN LayoutPlace(g, AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
+  IN LayoutPlace(g, box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, natural), sent, Absent, extra[2]), floats, room)
+AspectWith(box, name, size, extra) ==
+  [box EXCEPT !.v = (name :> CssNumberText(LayoutNum(IF box.v[N("box-sizing")] = N("border-box") THEN size + extra ELSE size)) \o N("px")) @@ LayoutUncalced(box.v, {name}) @@ @]
+\* An item that its line stretches to a known height has that height from the start (CSS Flexbox 1 §9.8).
+AspectHeld(box, item, room) ==
+  LET edges == LayoutEdges(item.v, LayoutOr(room[1], 0))
+      extra == FlexExtra(edges)[2]
+  IN IF room[2] = Absent \/ AspectOf(item) = Absent THEN item ELSE IF item.v[N("width")] # N("auto") \/ ~FlexIsStretched(box, item, edges, 2, room) THEN item
+     ELSE AspectWith(item, N("height"), LayoutMax(room[2] - extra - FlexSpace(FlexMargins(edges, 2)), 0), extra)
+\* A positioned box with its percentages known, and with the height that its insets give it where they give it no width.
+AspectPinned(holder, box, wide, tall) ==
+  LET settled == [LayoutSettled([box EXCEPT !.flow = "item"], wide, tall) EXCEPT !.flow = box.flow]
+      edges == LayoutEdges(box.v, wide)
+      extra == FlexExtra(edges)[2]
+      Inset(name, base) == LayoutLength(name, box.v[name], base)
+      IsPinned(one, other, base, axis) == Inset(one, base) # Absent /\ Inset(other, base) # Absent /\ AspectWord(holder, box, axis) \in {N("normal"), N("stretch")}
+      isAuto == box.v[N("width")] = N("auto") /\ box.v[N("height")] = N("auto")
+  IN IF AspectOf(box) = Absent THEN box ELSE IF ~isAuto \/ IsPinned(N("left"), N("right"), wide, 1) \/ ~IsPinned(N("top"), N("bottom"), tall, 2) THEN settled
+     ELSE AspectWith(settled, N("height"), LayoutMax(tall - Inset(N("top"), tall) - Inset(N("bottom"), tall) - extra - FlexSpace(FlexMargins(edges, 2)), 0), extra)
+AspectWord(holder, box, axis) == LET own == LayoutWord(box.v, IF axis = 1 THEN N("justify-self") ELSE N("align-self")) IN IF own = N("auto") THEN N("normal") ELSE own

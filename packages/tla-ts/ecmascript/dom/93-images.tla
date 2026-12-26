@@ -22,9 +22,10 @@ ImagePut(s, element, fields) ==
 ImageTask(s, element, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "image", element |-> element] @@ task).s
 ImageFire(s, element, type, isWanted) == IF isWanted THEN WebFire(s, element, type).s ELSE s
 
-\* Updating the image data (§4.8.4.3.5), which runs its second half as a microtask.
-ImageUpdate(s, element, isQuiet) ==
-  LET page == WebPageOfNode(s, element) IN IF page = 0 THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageStart(t, element, isQuiet)]).s
+\* Updating the image data (§4.8.4.3.5), which runs its second half as a microtask. An adopted image takes none of the
+\* available ones, since its insertion can choose another source.
+ImageUpdate(s, element, isAdopted) ==
+  LET page == WebPageOfNode(s, element) IN IF page = 0 THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageStart(t, element, isAdopted)]).s
 ImageKey(s, element, url) ==
   LET shared == WebAttrOrAbsent(s, element, N("crossorigin")) IN
   [url |-> url, mode |-> CASE shared = Absent -> "none" [] shared # Absent /\ WebLower(shared) = N("use-credentials") -> "include" [] OTHER -> "anonymous"]
@@ -32,18 +33,18 @@ ImageKnown(s, element, url) ==
   LET key == ImageKey(s, element, url)
       found == SelectSeq(WebSlotOr(s, O(s, element).slots.doc, "available", <<>>), LAMBDA entry : entry.key = key)
   IN IF found = <<>> THEN Absent ELSE found[1].data
-ImageStart(s, element, isQuiet) ==
+ImageStart(s, element, isAdopted) ==
   LET run == WebNextId(s)
       image == ImageOf(s, element)
       src == ImageSrcOr(s, element)
       isPlain == ~ImageUsesSet(s, element) /\ src # <<>>
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
       text == WebWriteUrl(url.url)
-      known == IF isPlain THEN IF url.ok THEN ImageKnown(s, element, text) ELSE Absent ELSE Absent
+      known == IF isPlain /\ ~isAdopted THEN IF url.ok THEN ImageKnown(s, element, text) ELSE Absent ELSE Absent
       s1 == ImagePut(run.s, element, [run |-> run.v, resume |-> Absent] @@ (IF isPlain THEN [source |-> src] ELSE <<>>))
       shown == ImagePut(s1, element, [current |-> [ImageRequest EXCEPT !.id = run.v, !.url = image.current.url, !.state = "complete", !.data = known, !.at = ImageCame(s, element)], pending |-> Absent])
-  IN IF known = Absent THEN EnqueueJob(s1, [kind |-> "image", element |-> element, run |-> run.v, previous |-> image.current.url, isQuiet |-> isQuiet])
-     ELSE ImageTask(shown, element, [step |-> "known", id |-> run.v, url |-> text, isWanted |-> ~isQuiet \/ image.current.url # text])
+  IN IF known = Absent THEN EnqueueJob(s1, [kind |-> "image", element |-> element, run |-> run.v])
+     ELSE ImageTask(shown, element, [step |-> "known", id |-> run.v, url |-> text, isWanted |-> TRUE])
 ImageRun(s, job) ==
   LET page == WebPageOfNode(s, job.element) IN
   IF page = 0 \/ ImageOf(s, job.element).run # job.run THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageSelected(t, job)]).s
@@ -55,7 +56,7 @@ ImageSelected(s, job) ==
       text == WebWriteUrl(url.url)
       Broken(density, shown, source, isWanted) ==
         ImageTask(ImagePut(s, element, [current |-> [image.current EXCEPT !.state = "broken", !.density = density, !.data = Absent], pending |-> Absent, source |-> source]),
-                  element, [step |-> "gone", id |-> image.current.id, url |-> shown, isWanted |-> isWanted /\ (~job.isQuiet \/ job.previous # shown)])
+                  element, [step |-> "gone", id |-> image.current.id, url |-> shown, isWanted |-> isWanted])
       request == [ImageRequest EXCEPT !.id = job.run, !.url = text, !.density = selected.density]
       isFirst == image.current.state \in {"unavailable", "broken"}
       placed == ImagePut(s, element, [source |-> selected.url] @@ (IF isFirst THEN [current |-> request, pending |-> Absent] ELSE [pending |-> request]))
@@ -72,7 +73,7 @@ ImageReact(s, element) ==
       selected == ImageSelect(s, element)
       url == WebEncodingParse(s, O(s, element).slots.doc, selected.url)
       run == WebNextId(s)
-      job == [run |-> run.v, isQuiet |-> FALSE, previous |-> <<>>, reaction |-> selected.url]
+      job == [run |-> run.v, reaction |-> selected.url]
       placed == ImagePut(run.s, element, [pending |-> [ImageRequest EXCEPT !.id = run.v, !.url = WebWriteUrl(url.url), !.density = selected.density]])
       known == ImageKnown(s, element, WebWriteUrl(url.url))
       loaded == [step |-> "loaded", id |-> run.v, key |-> ImageKey(s, element, WebWriteUrl(url.url)), data |-> known, delay |-> [element |-> element, image |-> run.v], entry |-> Absent, isWanted |-> TRUE, reaction |-> selected.url]
@@ -112,7 +113,7 @@ ImageFetch(s, element, url, job, isDelaying) ==
       entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
                ELSE [url |-> WebWriteUrl(url), initiator |-> O(s, element).slots.local, start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
   IN WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry, reaction |-> WebFieldOr(job, "reaction", Absent),
-                                                   isWanted |-> ~job.isQuiet \/ job.previous # key.url]).s
+                                                   isWanted |-> TRUE]).s
 \* An image's data with its bytes, or Absent if it can't be read.
 ImageData(s, shown) == LET decoded == ImageDecode(s, shown.bytes, shown.list) IN IF decoded = Absent THEN Absent ELSE [bytes |-> shown.bytes, isVector |-> ImageIsVector(shown.list)] @@ decoded
 \* When an image came to an element that was in its document then, or Absent (Paint Timing §4.1.3).
@@ -163,7 +164,7 @@ ImageButton(s, element) ==
       run == WebNextId(s)
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
       asked == ImagePut(run.s, element, [run |-> run.v, source |-> src, pending |-> Absent, current |-> [ImageRequest EXCEPT !.id = run.v, !.url = WebWriteUrl(url.url)]])
-  IN IF page = 0 \/ src = <<>> \/ ~url.ok THEN s ELSE WebInPage(asked, page, LAMBDA t : [s |-> ImageFetch(t, element, url.url, [run |-> run.v, isQuiet |-> FALSE, previous |-> <<>>], TRUE)]).s
+  IN IF page = 0 \/ src = <<>> \/ ~url.ok THEN s ELSE WebInPage(asked, page, LAMBDA t : [s |-> ImageFetch(t, element, url.url, [run |-> run.v], TRUE)]).s
 \* A node that a picture element gains or loses, with the node after it.
 ImagePlaced(s, node, next) == IF ImageIs(s, node) THEN ImageUpdate(s, node, FALSE) ELSE IF WebIsHtml(s, node, {N("source")}) THEN ImageUpdateEach(s, ImageFollowing(s, next)) ELSE s
 ImageConnected(s, element) ==
@@ -273,10 +274,10 @@ ImageSizeIn(parts, i, view, auto) ==
      ELSE IF ts = <<>> THEN ImageSizeIn(parts, i + 1, view, auto)
      ELSE IF Len(ts) = 1 /\ last.t = "ident" THEN IF WebLower(last.v) = N("auto") /\ auto # Absent THEN auto ELSE ImageSizeIn(parts, i + 1, view, auto)
      ELSE IF last.t \notin {"number", "dimension", "function"} \/ size = Absent THEN ImageSizeIn(parts, i + 1, view, auto)
-     ELSE IF NumLess(size.n, PosZero) THEN ImageSizeIn(parts, i + 1, view, auto)
-     ELSE IF rest = <<>> THEN size.n
+     ELSE IF NumLess(size.n, PosZero) /\ last.t # "function" THEN ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF rest = <<>> THEN GeometryMost(size.n, PosZero)
      ELSE IF condition = Absent THEN ImageSizeIn(parts, i + 1, view, auto)
-     ELSE IF condition.value = TRUE THEN size.n ELSE ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF condition.value = TRUE THEN GeometryMost(size.n, PosZero) ELSE ImageSizeIn(parts, i + 1, view, auto)
 
 \* The dimensions of an image's file, as [width, height, ratio], or Absent for one that isn't an image.
 ImageLittle(bytes, at, n) == IF n = 0 THEN 0 ELSE bytes[at] + 256 * ImageLittle(bytes, at + 1, n - 1)
@@ -398,7 +399,7 @@ ImageDecodeRun(s, job) ==
   LET image == ImageOf(s, job.element)
       page == WebPageOfNode(s, job.element)
       state == image.current.state
-      isStuck == page = 0 \/ state = "broken" \/ image.run = 0
+      isStuck == page = 0 \/ ~DeviceIsLive(s, page) \/ state = "broken" \/ image.run = 0
   IN IF ~isStuck /\ state = "unavailable" THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
      ELSE WebInPage(s, WebHomeOf(s, job.element), LAMBDA t : [s |-> IF isStuck THEN ImageRunTask(t, [element |-> job.element, step |-> "settle", promise |-> job.promise, isOk |-> FALSE])
                                                                 ELSE ImageTask(t, job.element, [step |-> "settle", promise |-> job.promise, isOk |-> TRUE])]).s

@@ -148,6 +148,9 @@ HtmlEntry(el, ns, name, isPoint) ==
              [] OTHER -> ""]
 HtmlCurrent(h) == h.stack[Len(h.stack)]
 HtmlAdjusted(h) == IF h.context # Absent /\ Len(h.stack) = 1 THEN h.context ELSE HtmlCurrent(h)
+\* Whether <![CDATA[ opens a section (§13.2.5.42), which it does in an integration point too.
+HtmlTakesCdata(h) ==
+  IF h.stack = <<>> THEN FALSE ELSE IF h.context # Absent /\ Len(h.stack) = 1 THEN h.context.isForeign ELSE HtmlCurrent(h).ns # "html"
 HtmlFind(stack, i, tags, scope) ==
   IF i = 0 \/ stack[i].tag \in tags THEN i ELSE IF stack[i].tag \in scope THEN 0 ELSE HtmlFind(stack, i - 1, tags, scope)
 HtmlInScope(h, tags, scope) == HtmlFind(h.stack, Len(h.stack), tags, scope)
@@ -242,12 +245,17 @@ HtmlCreate(h, given, ns, at) ==
       element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
       free == IF isCustom THEN HtmlGuard(element.s, doc, -1) ELSE element.s
       s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(free, element.v, [registry |-> above]) ELSE free
-      s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc])
+      s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc, unread |-> Len(h.in) - h.pos])
             ELSE IF ns # "html" THEN s0 ELSE IF t.tag \in {"select", "object"} THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag \in {"video", "audio"} THEN MediaPut(s0, element.v, [isBlocked |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
   IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
+\* Inserts a node unless scripts have made that impossible.
 HtmlPut(s, node, at) ==
-  IF WebIs(s, at.parent, "Document") /\ WebIs(s, node, "Element") /\ WebDocumentElement(s, at.parent) # Null THEN s
+  IF \/ WebLink(s, node, "parent") # Null
+     \/ HtmlIsAway(s, at)
+     \/ WebIsHostIncludingAncestor(s, node, at.parent)
+     \/ WebIs(s, at.parent, "Document") /\ WebIs(s, node, "Element") /\ WebDocumentElement(s, at.parent) # Null
+  THEN s
   ELSE WebInsert(s, node, at.parent, at.child)
 HtmlIsPoint(t, ns) ==
   \/ ns = "svg" /\ t.name \in {N("foreignObject"), N("desc"), N("title")}
@@ -355,16 +363,18 @@ HtmlRules(h, t) ==
     [] h.mode = "after after frameset" -> HtmlAfterAfterFrameset(h, t)
 HtmlAs(h, mode) == [h EXCEPT !.mode = mode]
 HtmlAgain(h, mode, t) == HtmlDispatch([h EXCEPT !.mode = mode], t)
-HtmlStop(h) == [h EXCEPT !.isDone = TRUE]
+\* Stops parsing, which pops every open element (§13.2.7).
+HtmlStop(h) == [HtmlCut(h, 1) EXCEPT !.stack = h.stack, !.isDone = TRUE]
 
 HtmlKeepsMode(h) == WebSlotOr(h.s, h.doc, "isSrcdoc", FALSE) \/ WebSlotOr(h.s, h.doc, "isFixedMode", FALSE)
 HtmlInitial(h, t) ==
   LET doctype == WebNewDoctype(h.s, h.doc, IF t.name = Absent THEN <<>> ELSE t.name, IF t.publicId = Absent THEN <<>> ELSE t.publicId,
                                IF t.systemId = Absent THEN <<>> ELSE t.systemId)
+      isFull == \E node \in Range(WebChildren(h.s, h.doc)) : WebIs(h.s, node, "DocumentType") \/ WebIs(h.s, node, "Element")
   IN CASE HtmlIsSpace(t) -> h
        [] HtmlIsNode(t) -> HtmlAddNode(h, t, HtmlDocumentLocation(h))
        [] t.type = "doctype" ->
-            [h EXCEPT !.mode = "before html", !.s = SetSlots(WebInsert(doctype.s, doctype.v, h.doc, Null), h.doc, [mode |-> IF HtmlKeepsMode(h) THEN "no-quirks" ELSE HtmlDoctypeMode(t)])]
+            [h EXCEPT !.mode = "before html", !.s = SetSlots(IF isFull THEN h.s ELSE WebInsert(doctype.s, doctype.v, h.doc, Null), h.doc, [mode |-> IF HtmlKeepsMode(h) THEN "no-quirks" ELSE HtmlDoctypeMode(t)])]
        [] OTHER -> HtmlAgain([h EXCEPT !.s = IF HtmlKeepsMode(h) THEN @ ELSE SetSlots(@, h.doc, [mode |-> "quirks"])], "before html", t)
 HtmlBeforeHtml(h, t) ==
   CASE t.type = "doctype" \/ HtmlIsSpace(t) \/ (t.type = "end" /\ t.tag \notin {"head", "body", "html", "br"}) -> h
@@ -634,8 +644,7 @@ HtmlAdoptBlock(h, active, open, block) ==
       inner == HtmlAdoptInner([h |-> h, last |-> IF action = "keep" /\ ~isFixed THEN furthest.el ELSE Null, waiting |-> IF action = "replace" THEN <<furthest.el>> ELSE <<>>, bookmark |-> active, isMoved |-> FALSE], open, block - 1, 1)
       place == HtmlLocation(inner.h, above)
       moved == HtmlRedirect(inner.h, inner.waiting, place)
-      isStuck == inner.last = Null \/ HtmlIsGone(h, moved.s, place) \/ (IF inner.last = Null THEN TRUE ELSE WebIsIncludingAncestor(moved.s, inner.last, place.parent))
-      s1 == IF inner.last = Null THEN moved.s ELSE IF HtmlIsGone(h, moved.s, place) THEN moved.s ELSE IF isStuck THEN HtmlRemoveIn(moved.s, inner.last) ELSE HtmlPut(moved.s, inner.last, place)
+      s1 == IF inner.last = Null THEN moved.s ELSE IF HtmlIsGone(h, moved.s, place) THEN moved.s ELSE HtmlPut(HtmlRemoveIn(moved.s, inner.last), inner.last, place)
       made == HtmlCreate([moved EXCEPT !.s = s1], formatting.token, "html", HtmlInside(moved, furthest.el, Null))
       own == HtmlAction(h, formatting.token, "html")
       at == HtmlInside([moved EXCEPT !.s = made.s], furthest.el, Null)
@@ -657,7 +666,7 @@ HtmlRedirectBelow(h, i, at) == IF i > Len(h.stack) THEN h ELSE IF h.stack[i].el 
 \* A custom element's reactions can have moved the new parent below a node, which then stays.
 HtmlMoveChildren(s, nodes, parent) ==
   IF nodes = <<>> THEN s
-  ELSE HtmlMoveChildren(IF WebIsIncludingAncestor(s, Head(nodes), parent) THEN s ELSE WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
+  ELSE HtmlMoveChildren(IF WebIsHostIncludingAncestor(s, Head(nodes), parent) THEN s ELSE WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
 HtmlAdoptInner(r, open, i, count) ==
   IF i = open THEN r ELSE
   LET h == r.h
@@ -864,9 +873,7 @@ HtmlHandle(h, t, isSkipping) ==
     [] OTHER -> HtmlDispatch(h, t)
 HtmlParse(h) ==
   IF h.isDone THEN h ELSE
-  LET isForeign == h.stack # <<>> /\ HtmlAdjusted(h).ns # "html"
-      next == HtmlNext(h.in, h.pos, h.state, h.last, isForeign)
-  IN HtmlParse(HtmlStep(h, next))
+  LET next == HtmlNext(h.in, h.pos, h.state, h.last, HtmlTakesCdata(h)) IN HtmlParse(HtmlStep(h, next))
 HtmlStep(h, next) ==
   LET t == next.token IN
   HtmlHandle([h EXCEPT !.pos = next.pos, !.state = next.state, !.isSkipping = FALSE, !.last = IF t.type = "start" THEN t.name ELSE @], t, h.isSkipping)

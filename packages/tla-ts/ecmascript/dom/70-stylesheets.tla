@@ -222,7 +222,8 @@ CssDescriptorValue(kind, name, ts) ==
       \* A range of characters has no space within it (CSS Syntax §7.1).
       isReserved == kind = "@view-transition" /\ name = N("types") /\ Len(bare) > 1 /\ \E i \in DOMAIN bare : bare[i].t = "ident" /\ (WebLower(bare[i].v) = N("none") \/ FetchStarts(bare[i].v, N("-ua-")))
       isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
-  IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced \/ isReserved \/ CssHasElementCall(ts) THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE IF kind = "@page" /\ Len(parts) = 2 /\ parts[2] = CssWord(N("portrait")) THEN <<parts[1]>> ELSE parts)
+      isMisfit == name \in CssTagged \cup {N("font-language-override")} /\ (IF parts = Absent THEN FALSE ELSE CssIsMisfit(name, parts))
+  IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced \/ isReserved \/ isMisfit \/ CssHasElementCall(ts) THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE IF kind = "@page" /\ Len(parts) = 2 /\ parts[2] = CssWord(N("portrait")) THEN <<parts[1]>> ELSE parts)
 CssSourcesOf(grammar, sources) ==
   LET read == SelectSeq([i \in DOMAIN sources |-> CssAll(grammar, CssNoSpace(sources[i]))], LAMBDA one : one # Absent) IN
   IF read = <<>> THEN Absent ELSE ConcatMap([i \in DOMAIN read |-> i], LAMBDA i : (IF i = 1 THEN <<>> ELSE <<CssChar(44)>>) \o read[i])
@@ -311,7 +312,7 @@ CssCondition(ts, Test(_)) ==
   LET ands == CssJoined(ts, N("and"))
       ors == CssJoined(ts, N("or"))
       isNegated == Len(ts) = 2 /\ CssIsWord(ts, 1, N("not"))
-      tests == [i \in DOMAIN ts |-> IF ts[i].t \in {"block", "function"} THEN Test(ts[i]) ELSE Absent]
+      tests == [i \in DOMAIN ts |-> IF ts[i].t \in {"block", "function"} /\ ~CssIsTorn(<<ts[i]>>) THEN Test(ts[i]) ELSE Absent]
       Tests(from) == [i \in 1..((Len(ts) + 1) \div 2) |-> tests[2 * i - 1]]
       IsWell(list) == \A i \in DOMAIN list : list[i] # Absent
   IN CASE ts = <<>> -> Absent
@@ -384,13 +385,14 @@ CssMediaSizesIn(view) ==
   @@ (N("color") :> <<"integer", NumFromInt(8)>>) @@ (N("color-index") :> <<"integer", PosZero>>) @@ (N("monochrome") :> <<"integer", PosZero>>) @@ (N("grid") :> <<"integer", PosZero>>)
   @@ (N("horizontal-viewport-segments") :> <<"integer", CreaseCount(view, N("horizontal-viewport-segments"))>>) @@ (N("vertical-viewport-segments") :> <<"integer", CreaseCount(view, N("vertical-viewport-segments"))>>)
 \* A feature's value as [n, text], or Absent.
+CssCensored(n, unit) == IF NumIsNaN(n) THEN PosZero ELSE IF NumIsFinite(n) THEN n ELSE IF NumLess(n, PosZero) THEN NumNeg(CssFarthest(unit)) ELSE CssFarthest(unit)
 CssMediaSize(kind, ts, view) ==
   LET slash == CssSlashes(ts)
       Of(name, list) ==
         LET r == CssMatchNumber([name |-> name, least |-> Absent, most |-> Absent], list, 1)
             part == r[1].v[1]
             node == IF part.t = "math" THEN CssSimplified(part.tree, CssMediaUnits(view)) ELSE CssCanonical(CssMediaUnits(view), part.n, part.unit)
-        IN IF Len(list) # 1 \/ r = <<>> THEN Absent ELSE IF node.k # "num" THEN Absent ELSE [n |-> node.n, text |-> CssPartText(part)]
+        IN IF Len(list) # 1 \/ r = <<>> THEN Absent ELSE IF node.k # "num" THEN Absent ELSE [n |-> IF part.t = "math" THEN CssCensored(node.n, node.unit) ELSE node.n, text |-> CssPartText(part)]
       sides == [i \in DOMAIN slash |-> Of("number", slash[i])]
       Ratio(a, b) == NumDiv(a, b)
   IN IF kind # "ratio" THEN Of(kind, ts)
@@ -621,16 +623,18 @@ SheetLoad(s, element, url, isSheet) ==
       got == SheetGet(s, url, [mode |-> mode, isBlocking |-> WebFlag(s, element, "isBlocking"), isPrefetch |-> ~isSheet] @@ asked, WebSlotOr(s, doc, "charset", "UTF-8"), isLoose)
       kept == IF isSheet THEN SetSlots(got.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready, isClean |-> got.isClean, base |-> got.base, sent |-> got.sent]]) ELSE got.s
   IN SheetAwait(kept, element, isSheet, IF (isSheet /\ got.text = Absent) \/ got.isLost THEN N("error") ELSE N("load"), got.ready - WebState(s).time)
-\* Tells an element after some time that its sheet is there or failed. A sheet delays its page's load event.
+\* Tells an element after some time that its sheet is there or failed. A sheet delays its page's load event. A script needn't wait
+\* for a style element that has nothing to load.
 SheetAwait(s, element, isSheet, type, delay) ==
   LET next == WebNextId(s)
       wait == [type |-> "sheet", id |-> next.v]
       doc == O(s, element).slots.doc
       parser == MarkupParser(s, doc)
-      isHolding == O(s, doc).slots.readiness = "loading" /\ (IF parser = Absent THEN TRUE ELSE parser.nesting = 0) /\ (SheetIsInstruction(s, element) \/ WebSlotOr(s, element, "madeBy", Null) = doc)
+      isWhole == WebIsHtml(s, element, {N("style")}) /\ (IF WebIsHtml(s, element, {N("style")}) THEN FetchFind(WebLower(WebChildText(s, element)), N("@import"), 1) = 0 ELSE FALSE)
+      isHolding == ~isWhole /\ O(s, doc).slots.readiness = "loading" /\ (IF parser = Absent THEN TRUE ELSE parser.nesting = 0) /\ (SheetIsInstruction(s, element) \/ WebSlotOr(s, element, "madeBy", Null) = doc)
                    /\ CssMediaMet(CssMediaQueriesIn(CssTokensOf(SheetAttr(s, element, N("media"), <<>>)), CssViewOf(s, doc)))
       held == IF isSheet /\ isHolding THEN SetSlots(next.s, doc, [sheetsReady |-> SheetsWait(s, doc, WebState(s).time + delay), sheetsHeld |-> WebSlotOr(s, doc, "sheetsHeld", {}) \cup {next.v}]) ELSE next.s
-      s1 == IF isSheet THEN SetWebPage(SetSlots(held, element, [awaited |-> next.v]), [delays |-> WebPage(held).delays \cup {wait}]) ELSE held
+      s1 == IF isSheet THEN SetWebPage(SetSlots(held, element, [awaited |-> next.v]), [delays |-> WebPage(held).delays \cup (IF WebPageOf(s, doc) = 0 THEN {} ELSE {wait})]) ELSE held
   IN WebAddTimer(s1, NumFromInt(delay), [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> type, isSettled |-> ~isSheet \/ type = N("error")]).s
 \* The end of a load, which a link hears of unless it left its document or began another load meanwhile. A sheet's imports
 \* belong to its load.
@@ -697,7 +701,7 @@ CssSource(s, element) ==
       isInline == ~isInstruction /\ ~WebIsHtml(s, element, {N("link")})
       isDisabled == ~isInstruction /\ WebHasAttr(s, element, N("disabled"))
       isNear == NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme \in {N("data"), N("blob")}
-      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE, sent |-> Absent]
+      Text(text, base, link) == [nodes |-> WebChildren(s, element), notes |-> ConcatMap(WebChildren(s, element), LAMBDA child : IF WebIs(s, child, "Text") THEN <<>> ELSE <<WebSlotOr(s, child, "data", <<>>)>>), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE, sent |-> Absent]
   IN CASE ~WebIsConnected(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
        [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent

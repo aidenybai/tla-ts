@@ -448,8 +448,8 @@ PipeLoop(s, cell) == IF Slots(s, cell).isShutting THEN s ELSE StreamUpon(s, Slot
 PipeReady(s, cell) == IF Slots(s, cell).isShutting THEN s ELSE ReaderRead(s, Slots(s, cell).reader, [kind |-> "pipe", cell |-> cell])
 \* The write is a microtask later, as a source's enqueue() mustn't run the destination's code.
 PipeChunk(s, cell, chunk) ==
-  LET now == StreamResolved(s, chunk)
-      settled == StreamThen(now.s, now.v, "pipeWrite", "", cell)
+  LET now == StreamResolved(s, Undefined)
+      settled == StreamThen(now.s, now.v, "pipeWrite", "", [cell |-> cell, chunk |-> chunk])
   IN SetSlots(settled.s, cell, [written |-> settled.v])
 PipeWrite(s, cell, chunk) ==
   LET wrote == WriterWrite(s, Slots(s, cell).writer, chunk)
@@ -520,7 +520,7 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
        [] m = "teeFailed" -> Finished(TeeFailed(s, data.cell, data.reader, v))
        [] m = "pipeFailed" -> Finished(PipeFailed(s, data.cell, data.side, v))
        [] m = "pipeSourceClosed" -> Finished(PipeSourceClosed(s, data))
-       [] m = "pipeWrite" -> PipeWrite(s, data, v)
+       [] m = "pipeWrite" -> PipeWrite(s, data.cell, data.chunk)
        [] m = "pipeReady" -> Finished(PipeReady(s, data))
        [] m = "pipeWaited" -> Finished(IF Slots(s, data.cell).written = data.written THEN PipeRest(s, data.cell) ELSE PipeWait(s, data.cell))
        [] m = "pipeActed" -> Finished(PipeEnd(s, data, Slots(s, data).hasError, Slots(s, data).error))

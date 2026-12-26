@@ -162,7 +162,7 @@ WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuiet
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
   ELSE LET adopted == WebAdoptRegistry(SetSlots(s, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
-           s1 == IF ImageIs(s, Head(nodes)) THEN ImageUpdate(adopted, Head(nodes), FALSE) ELSE adopted
+           s1 == IF ImageIs(s, Head(nodes)) THEN ImageUpdate(adopted, Head(nodes), TRUE) ELSE adopted
            attrs == IF WebIs(s1, Head(nodes), "Element") THEN SelectSeq(O(s1, Head(nodes)).slots.attrs, LAMBDA attr : attr.node # Null) ELSE <<>>
        IN WebSetDocuments(WebAdoptContent(WebSetAttrDocuments(s1, attrs, doc), Head(nodes), doc), Tail(nodes), doc)
 \* A template's adopting steps (HTML §4.12.3).

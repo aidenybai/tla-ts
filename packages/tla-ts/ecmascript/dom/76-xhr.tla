@@ -180,19 +180,11 @@ XhrEncoding(slots) ==
       label == IF slots.mime = Absent THEN own ELSE LET given == MimeParameter(slots.mime, N("charset")) IN IF given = Absent THEN own ELSE given
   IN IF label = Absent THEN Absent ELSE EncodingGet(label)
 MimeIsXml(mime) == MimeEssence(mime) \in {N("text/xml"), N("application/xml")} \/ (Len(mime.subtype) > 4 /\ SubSeq(mime.subtype, Len(mime.subtype) - 3, Len(mime.subtype)) = N("+xml"))
-\* The encoding that some octets of markup name, in an XML declaration or in a meta element, or Absent.
-XhrDeclared(bytes, name) ==
-  LET start == IF Len(bytes) > 1024 THEN SubSeq(bytes, 1, 1024) ELSE bytes
-      at == FetchFind(WebLower(start), name, 1)
-      equals == WebSkip(start, at + Len(name), MimeSpaces \cup {61})
-      from == IF equals <= Len(start) THEN IF start[equals] \in {34, 39} THEN equals + 1 ELSE equals ELSE equals
-      end == WebFirstOf(start, {34, 39, 59, 62, 32}, from)
-  IN IF at = 0 THEN Absent ELSE EncodingGet(SubSeq(start, from, end - 1))
 XhrText(s, this) ==
   LET slots == Xhr(s, this)
       isXml == slots.type = EmptyStr /\ MimeIsXml(XhrMime(slots)) /\ FetchStarts(slots.bytes, N("<?xml"))
       given == XhrEncoding(slots)
-      charset == IF given = Absent /\ isXml THEN XhrDeclared(slots.bytes, N("encoding")) ELSE given
+      charset == IF given = Absent /\ isXml THEN EncodingDeclared(slots.bytes, FALSE) ELSE given
   IN IF slots.response.bytes = Absent THEN EmptyStr ELSE Str(EncodingText(slots.bytes, IF charset = Absent THEN "UTF-8" ELSE charset))
 XhrIsText(slots) == slots.type \in {EmptyStr, SV("text")}
 XMLHttpRequest_get_responseText(s, this) ==
@@ -203,13 +195,15 @@ XhrDocument(s, this) ==
       mime == XhrMime(slots)
       isHtml == MimeEssence(mime) = N("text/html")
       given == XhrEncoding(slots)
-      declared == IF given = Absent THEN XhrDeclared(slots.bytes, IF isHtml THEN N("charset") ELSE N("encoding")) ELSE given
-      text == EncodingText(slots.bytes, IF declared = Absent THEN "UTF-8" ELSE declared)
+      declared == IF given = Absent THEN EncodingDeclared(IF isHtml THEN SubSeq(slots.bytes, 1, IntegerMin(Len(slots.bytes), 1024)) ELSE slots.bytes, isHtml) ELSE given
+      name == IF declared = Absent THEN "UTF-8" ELSE declared
+      text == EncodingText(slots.bytes, name)
       url == WebWriteUrl(slots.response.urls[Len(slots.response.urls)])
       doc == WebNewDocument(s, "Document", "html", N("text/html"), url)
       parsed == IF isHtml THEN [s |-> HtmlParse(HtmlNewParser(doc.s, doc.v, text)).s, v |-> doc.v] ELSE XmlDocument(s, text, MimeEssence(mime), url)
   IN IF slots.response.bytes = Absent \/ ~(isHtml \/ MimeIsXml(mime)) \/ (isHtml /\ slots.type = EmptyStr) THEN Ok(s, Null)
-     ELSE Ok(SetSlots(parsed.s, this, [object |-> parsed.v]), parsed.v)
+     ELSE IF parsed.v = Null THEN Ok(SetSlots(parsed.s, this, [object |-> Null]), Null)
+     ELSE Ok(SetSlots(SetSlots(parsed.s, parsed.v, [charset |-> EncodingSniff(slots.bytes, name).name]), this, [object |-> parsed.v]), parsed.v)
 XMLHttpRequest_get_responseXML(s, this) ==
   LET slots == Xhr(s, this) IN
   IF slots.type \notin {EmptyStr, SV("document")} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.state # 4 THEN Ok(s, Null) ELSE IF slots.object # Null THEN Ok(s, slots.object) ELSE XhrDocument(s, this)

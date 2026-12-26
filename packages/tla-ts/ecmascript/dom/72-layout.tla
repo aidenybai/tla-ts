@@ -212,7 +212,7 @@ LayoutIsOpenBox(g, box) == ~ModeIsTurned(box) /\ (box.node = Null \/ ~LayoutIsRo
 LayoutIsHollow(g, box, base) ==
   LET edges == LayoutEdges(box.v, base)
       flowing == SelectSeq(box.kids, LAMBDA kid : ~LayoutIsLoose(kid))
-      hasNoSize == box.node = Null \/ (N("height") \notin DOMAIN box.v[N("-calcs")] /\ LayoutOr(LayoutLength(N("height"), box.v[N("height")], Absent), 0) = 0 /\ LayoutOr(LayoutLength(N("min-height"), box.v[N("min-height")], Absent), 0) = 0
+      hasNoSize == box.node = Null \/ (AspectOf(box) = Absent /\ N("height") \notin DOMAIN box.v[N("-calcs")] /\ LayoutOr(LayoutLength(N("height"), box.v[N("height")], Absent), 0) = 0 /\ LayoutOr(LayoutLength(N("min-height"), box.v[N("min-height")], Absent), 0) = 0
                                        /\ LayoutInset(edges, 1) = 0 /\ LayoutInset(edges, 3) = 0)
   IN LayoutIsOpenBox(g, box) /\ box.node # g.root /\ hasNoSize /\ \A i \in DOMAIN flowing : IF LayoutIsBlock(flowing[i]) THEN LayoutIsHollow(g, flowing[i], base) ELSE ~LayoutIsSolid(flowing[i], base)
 \* The margin above a block, together with those of the kids that it collapses with.
@@ -339,7 +339,9 @@ QuirkUnwrapped(g, items) ==
 \* Lays a box out with its border box at a place of its block formatting context. A result is [frags, pending, floats, bottom, trail, first, last]:
 \* its fragments, the positioned boxes that wait for their containing block, the context's floats, the end of its border box, the margin
 \* that is left to collapse below it, and its first and last baselines, or Absent.
-LayoutPlace(g, box, x, y, w, h, floats, room) == IF ModeIsTurned(box) THEN ModePlace(g, box, x, y, w, h, floats, room) ELSE IF LayoutIsTable(box) THEN TablePlace(g, box, x, y, w, h, floats, room) ELSE LayoutPlaceBlock(g, box, x, y, w, h, floats, room)
+LayoutPlace(g, box, x, y, w, h, floats, room) ==
+  IF h = Absent /\ AspectOf(box) # Absent /\ (IF box.node = Null THEN FALSE ELSE AspectIsOpen(box)) THEN AspectPlace(g, box, x, y, w, floats, room)
+  ELSE IF ModeIsTurned(box) THEN ModePlace(g, box, x, y, w, h, floats, room) ELSE IF LayoutIsTable(box) THEN TablePlace(g, box, x, y, w, h, floats, room) ELSE LayoutPlaceBlock(g, box, x, y, w, h, floats, room)
 LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
   LET plain == LayoutEdges(box.v, room)
       legend == LayoutLegend(g, box)
@@ -478,7 +480,9 @@ LayoutWide(g, box, name, base, extra, free) ==
       span == LayoutSpan(g, box)
       Fit(size) == LayoutMin(LayoutMax(span[1], size), span[2])
       Made(size) == LayoutCalced(box.v, name, size, base, extra)
-  IN CASE box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LayoutSize(box.v, name, base, extra)
+      isLed == name = N("width") /\ box.display # N("embedded") /\ AspectIsLed(box, base)
+  IN CASE isLed -> AspectWide(box, N("height"), base, extra)
+       [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LayoutSize(box.v, name, base, extra)
        [] word = N("min-content") -> Made(span[1]) [] word = N("max-content") -> Made(span[2])
        [] isLimited -> Made(Fit(LayoutOr(LayoutLength(name, CssRawText(CssTokensOf(word)[1].args), base), 0)))
        [] free = Absent -> Absent [] word = N("stretch") -> Made(free) [] OTHER -> Made(Fit(free))
@@ -490,7 +494,8 @@ LayoutClampWide(g, box, size, base, extra, free) ==
   LET most == LayoutWide(g, box, N("max-width"), base, extra, free)
       least == LayoutWide(g, box, N("min-width"), base, extra, free)
       high == IF most = Absent THEN size ELSE LayoutMin(size, most)
-  IN IF least = Absent THEN high ELSE LayoutMax(high, least)
+  IN IF AspectIsLoose(box, N("width")) /\ box.v[N("aspect-ratio")] # N("auto") THEN AspectClamp(g, box, size, base, extra, least, most)
+     ELSE IF least = Absent THEN high ELSE LayoutMax(high, least)
 \* The used width and place of a block in the flow (CSS 2 §10.3.3).
 LayoutBlockWidth(g, box, kid, edges, room, h) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
@@ -526,20 +531,25 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       w == LayoutSize(v, N("width"), room, wide)
       own == LayoutNatural(g, kid)
       natural == IF LayoutHeldSize(kid, 1) = Absent THEN own ELSE [w |-> LayoutHeldSize(kid, 1), h |-> IF LayoutHeldSize(kid, 2) = Absent THEN own.h ELSE LayoutHeldSize(kid, 2), isScaled |-> FALSE]
-      isScaled == natural.isScaled /\ natural.w > 0 /\ natural.h > 0
+      hasOwn == natural.isScaled /\ natural.w > 0 /\ natural.h > 0
+      told == AspectOf(kid)
+      ratio == IF told = Absent THEN Absent ELSE IF told.isAuto /\ hasOwn THEN Absent ELSE told
+      isScaled == hasOwn \/ ratio # Absent
       asked == LayoutSize(v, N("height"), QuirkBase(g, v, base), tall)
       h == IF asked = Absent /\ w = Absent /\ N("height") \in DOMAIN v[N("-calcs")] THEN LayoutCalced(v, N("height"), natural.h, base, tall) ELSE asked
       Scaled(size, one, other) == LayoutUnits(NumDiv(NumMul(LayoutNum(size), LayoutNum(one)), LayoutNum(other)))
+      Across(size) == IF ratio = Absent THEN Scaled(size, natural.w, natural.h) ELSE AspectAcross(v, ratio, size, wide, tall)
+      Down(size) == IF ratio = Absent THEN Scaled(size, natural.h, natural.w) ELSE AspectDown(v, ratio, size, wide, tall)
       margins == LayoutOr(edges.margin[2], 0) + LayoutOr(edges.margin[4], 0)
       \* An image with a ratio but no size of its own is as wide as its container.
       isFilling == isScaled /\ room # Absent /\ w = Absent /\ h = Absent /\ ShapeLocal(g.s, kid.node) = N("svg")
       Wide(size) == LayoutCalced(v, N("width"), size, room, wide)
-      usedWide == LayoutClamp(v, IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Scaled(h, natural.w, natural.h) ELSE natural.w), N("width"), room, wide)
-      high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled THEN Scaled(usedWide, natural.h, natural.w) ELSE natural.h, base, tall)
+      usedWide == LayoutClamp(v, IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClamp(v, h, N("height"), base, tall)) ELSE natural.w), N("width"), room, wide)
+      high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled THEN Down(usedWide) ELSE natural.h, base, tall)
       usedTall == LayoutClamp(v, high, N("height"), base, tall)
       \* A limit on the height of an image without a width scales its width too (CSS 2 §10.4).
       isPulled == isScaled /\ w = Absent /\ h = Absent /\ usedTall # high
-  IN [w |-> IF isPulled THEN LayoutClamp(v, Wide(Scaled(usedTall, natural.w, natural.h)), N("width"), room, wide) ELSE usedWide, h |-> usedTall]
+  IN [w |-> IF isPulled THEN LayoutClamp(v, Wide(Across(usedTall)), N("width"), room, wide) ELSE usedWide, h |-> usedTall]
 \* Natural sizes. HTML leaves those of controls to the host.
 LayoutNatural(g, kid) ==
   LET node == kid.node
@@ -653,12 +663,12 @@ LayoutToward(box, item, axis) ==
       isPlain == align.word \in {N("normal"), N("stretch")}
   IN [way |-> IF align.word = N("center") THEN "middle" ELSE IF (align.word \in {N("end"), N("last")}) # isRight THEN "high" ELSE "low", isUnsafe |-> align.isUnsafe \/ isPlain, isRight |-> isRight, isStretched |-> isPlain]
 LayoutPositioned(g, holder, one, x, y, w, h) ==
-  LET box == one.box
-      isTop == holder.node = g.root /\ ~(IF box.v[N("position")] = N("fixed") THEN LayoutHoldsAll(holder.v) ELSE LayoutHolds(holder.v))
+  LET isTop == holder.node = g.root /\ ~(IF one.box.v[N("position")] = N("fixed") THEN LayoutHoldsAll(holder.v) ELSE LayoutHolds(holder.v))
       left == IF isTop THEN 0 ELSE x
       top == IF isTop THEN 0 ELSE y
       wide == IF isTop THEN g.view[1] ELSE w
       tall == IF isTop THEN g.view[2] ELSE h
+      box == AspectPinned(holder, one.box, wide, tall)
       edges == LayoutEdges(box.v, wide)
       Inset(name, base) == LayoutLength(name, box.v[name], base)
       Zero(n) == LayoutOr(n, 0)
@@ -693,7 +703,7 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
       d == Inset(N("bottom"), tall)
       sides == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       fixed == LayoutBlockHeight(g, box, edges, size, tall)
-      height == IF fixed = Absent /\ c # Absent /\ d # Absent /\ Way(2).isStretched /\ box.v[N("height")] \notin {N("min-content"), N("max-content"), N("fit-content")} THEN LayoutClamp(box.v, LayoutCalced(box.v, N("height"), LayoutMax(tall - c - d - sides - Zero(edges.margin[1]) - Zero(edges.margin[3]), 0), tall, sides), N("height"), tall, sides) ELSE fixed
+      height == IF fixed = Absent /\ AspectOf(box) = Absent /\ c # Absent /\ d # Absent /\ Way(2).isStretched /\ box.v[N("height")] \notin {N("min-content"), N("max-content"), N("fit-content")} THEN LayoutClamp(box.v, LayoutCalced(box.v, N("height"), LayoutMax(tall - c - d - sides - Zero(edges.margin[1]) - Zero(edges.margin[3]), 0), tall, sides), N("height"), tall, sides) ELSE fixed
       across == Start(1, a, b, wide, size + extra, edges.margin[4], edges.margin[2], static)
       placed == LayoutPlace([g EXCEPT !.across = tall], box, left + across, 0, size, height, <<>>, wide)
       down == top + Start(2, c, d, tall, placed.bottom, edges.margin[1], edges.margin[3], one.y - top)

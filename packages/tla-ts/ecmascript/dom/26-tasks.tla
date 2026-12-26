@@ -60,6 +60,12 @@ WebRunRejected(s, promises) ==
            ELSE IF Slots(s1, promise).isHandled THEN s1
            ELSE WebRejecting(NoteWebPage(s1, [outstanding |-> Append(WebPage(s1).outstanding, promise)]), s1.realmId)
   IN WebFold(Step, s, promises)
+\* A promise that is handled after its page heard that it wasn't.
+WebTrackHandled(s, promise) ==
+  LET pages == SelectSeq(WebState(s).rejecting, LAMBDA id : \E i \in DOMAIN WebPageAt(s, id).outstanding : WebPageAt(s, id).outstanding[i] = promise)
+      left == SelectSeq(WebPageAt(s, pages[1]).outstanding, LAMBDA other : other # promise)
+  IN IF pages = <<>> THEN s
+     ELSE WebInPage(NoteWebPageAt(s, pages[1], [outstanding |-> left]), pages[1], LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "rejectionHandled", promises |-> <<promise>>])).s
 WebRunHandled(s, promises) ==
   WebFold(LAMBDA state, promise : WebFireWith(state, Intrinsic(state, "GlobalObject"), "PromiseRejectionEvent", N("rejectionhandled"),
                                               [promise |-> promise, reason |-> Slots(state, promise).result]).s, s, promises)
@@ -106,13 +112,13 @@ WebAddTimerAt(s, at, task) ==
       later == SubSeq(state.tasks, earlier + 1, Len(state.tasks))
   IN [s |-> SetWebState(id.s, [tasks |-> Append(SubSeq(state.tasks, 1, earlier), timer) \o later]), v |-> id.v]
 
-WebSetTimer(s, handler, delay, args, isRepeating, previous) ==
+WebSetTimer(s, handler, delay, args, isRepeating, previous, script) ==
   LET state == WebState(s)
       page == WebPage(s)
       handle == IF previous = Absent THEN page.nextHandle ELSE previous
       floor == IF delay.k = "int" /\ delay.i < 0 THEN 0 ELSE delay.i
       wait == IF state.nesting > 5 /\ floor < 4 THEN 4 ELSE floor
-      task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating, script |-> state.script]
+      task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating, script |-> script]
       added == WebAddTimer(s, NumFromInt(wait), task)
       s1 == NoteWebPage(added.s, [handles |-> (handle :> added.v) @@ page.handles, nextHandle |-> IF previous = Absent THEN handle + 1 ELSE page.nextHandle])
   IN Ok(s1, IntV(handle))
@@ -122,8 +128,8 @@ Window_setInterval(s, this, a) == WebStartTimer(s, a, WebTimerSink(s, N("setInte
 WebStartTimer(s, a, sink, isRepeating) ==
   LET code == TrustString(s, s.realmId, "TrustedScript", a[1], sink)
       may == CspCompile(code.s, Val(code).value)
-  IN IF IsCallable(s, a[1]) THEN WebSetTimer(s, a[1], WebDelay(a[2]), a[3], isRepeating, Absent) ELSE IF IsAbrupt(code) THEN code
-     ELSE IF IsAbrupt(may) THEN Ok(may.s, IntV(0)) ELSE WebSetTimer(may.s, Val(code), WebDelay(a[2]), a[3], isRepeating, Absent)
+  IN IF IsCallable(s, a[1]) THEN WebSetTimer(s, a[1], WebDelay(a[2]), a[3], isRepeating, Absent, WebState(s).script) ELSE IF IsAbrupt(code) THEN code
+     ELSE IF IsAbrupt(may) THEN Ok(may.s, IntV(0)) ELSE WebSetTimer(may.s, Val(code), WebDelay(a[2]), a[3], isRepeating, Absent, [isParserInserted |-> FALSE, isMuted |-> FALSE] @@ ScriptActive(s) @@ WebState(s).script)
 WebDelay(v) == IF v = Absent THEN NumFromInt(0) ELSE v.value
 WebClearTimer(s, v) ==
   LET handles == WebPage(s).handles
@@ -278,7 +284,7 @@ WebRunTask(s, timer) ==
              s1 == SetWebState(ended, [script |-> WebState(s).script])
              handles == WebPage(s1).handles
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
-              [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
+              [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle, task.script).s
               [] OTHER -> NoteWebPage(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
 \* Runs the page's tasks until none are left.
 WebRunTasks(s) == WebRunTasksFrom(s, WebFloor(s))

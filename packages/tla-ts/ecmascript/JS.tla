@@ -1463,6 +1463,7 @@ RECURSIVE SettlePromise(_, _, _, _)
 RECURSIVE FulfillPromise(_, _, _)
 RECURSIVE RejectPromise(_, _, _)
 RECURSIVE HostTrackRejection(_, _)
+RECURSIVE HostTrackHandled(_, _)
 RECURSIVE NewPromiseCapability(_, _)
 RECURSIVE PromiseResolve(_, _, _)
 RECURSIVE AddPromiseReactions(_, _, _, _, _)
@@ -16790,6 +16791,7 @@ RejectPromise(s, promise, reason) ==
 \* HostPromiseRejectionTracker (§27.2.1.9) for a page, whose checkpoint tells its global of the promises that are still unhandled.
 HostTrackRejection(s, promise) ==
   IF "WebAgent" \in DOMAIN s.realms[1].intrinsics THEN EnqueueJob(s, [kind |-> "rejection", promise |-> promise, page |-> s.realmId]) ELSE s
+HostTrackHandled(s, promise) == s
 \* NewPromiseCapability (§27.2.1.5).
 NewPromiseCapability(s, c) ==
   IF ~IsConstructor(s, c) THEN ThrowTypeError(s) ELSE
@@ -16821,7 +16823,7 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
               [] slots.state = "fulfilled" ->
                    EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("fulfill", onFulfilled), argument |-> slots.result])
               [] OTHER ->
-                   EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
+                   EnqueueJob(IF slots.isHandled THEN s ELSE HostTrackHandled(s, promise), [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
   IN Ok(SetSlots(s1, promise, [isHandled |-> TRUE]), IF cap = Empty THEN Undefined ELSE cap.promise)
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.

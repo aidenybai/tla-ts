@@ -178,7 +178,7 @@ NavGot(s, task) ==
       csp == CspSent(r.list, there)
       refusals == IF isGiven THEN CspRefusals(s, csp) ELSE <<>>
       isKept == ~\E i \in DOMAIN refusals : refusals[i].isEnforced
-      source == IF ~isKept THEN NavError ELSE IF isGiven /\ task.how.markup = Absent /\ (IF isGiven THEN DemandIsRefused(task, there, r) \/ ReachIsRefused(s, task, there, r) ELSE FALSE) THEN NavError ELSE NavSource(s, task.how, url, r)
+      source == IF ~isKept THEN NavError ELSE IF isGiven /\ task.how.markup = Absent /\ (IF isGiven THEN DemandIsRefused(task, there, r) \/ ReachIsRefused(s, task, there, r) ELSE FALSE) THEN NavError ELSE NavSource(s, [flags |-> task.aim.flags] @@ task.how, url, r)
       isDownload == isGiven /\ source = Absent /\ (IF isGiven THEN r.status \notin {204, 205} ELSE FALSE)
       framed == IF source = Absent \/ ~isGiven \/ ~isKept \/ task.how.markup # Absent THEN [s |-> s, isBlocked |-> FALSE] ELSE SealFramed(s, task, r, there)
       flags == task.aim.flags \cup CspFlags(csp)
@@ -200,7 +200,7 @@ NavSource(s, how, url, r) ==
       type == MimeEssence(mime)
       isText == FetchStarts(type, N("text/")) \/ type \in WebScriptTypes \/ type = N("application/json") \/ (Len(type) > 5 /\ SubSeq(type, Len(type) - 4, Len(type)) = N("+json"))
       isAttached == LET value == FetchGet(r.list, N("content-disposition")) IN IF value = Absent THEN FALSE ELSE FetchStarts(WebLower(value), N("attachment"))
-      text == NavText(s, url, r, mime)
+      text == NavText(s, url, r, mime, WebFieldOr(how, "flags", {}))
       Shown(kind, given) == [kind |-> kind, type |-> type, charset |-> text.charset, text |-> given]
       Escaped(units) == ConcatMap(units, LAMBDA c : CASE c = 38 -> N("&amp;") [] c = 60 -> N("&lt;") [] OTHER -> <<c>>)
       address == Escaped(WebWriteUrl(url))
@@ -227,20 +227,19 @@ NavIsRefused(s, list, url) ==
       IsUnder(id) == LET parent == WebParentPage(s, id) IN IF parent = id THEN FALSE ELSE IsOther(parent)
   IN WebPage(s).container # Null /\ values # {} /\ ~CspHasAncestors(CspSent(list, url)) /\ (IF Cardinality(values) > 1 THEN values \cap {N("deny"), N("allowall"), N("sameorigin")} # {}
      ELSE N("deny") \in values \/ (N("sameorigin") \in values /\ \E id \in {WebParentPage(s, s.realmId), WebTopPage(s, s.realmId)} : IsOther(id)))
-\* A response's text and the label of its encoding (§13.2.3.2), which a file of the page's host comes with.
-NavText(s, url, r, mime) ==
+\* A response's text and the label of its encoding (§13.2.3.2). A frame's document that names none takes that of a parent of its origin.
+NavText(s, url, r, mime, flags) ==
   LET file == WebResourceOf(url)
       sent == MimeParameter(mime, N("charset"))
       isFile == file # Absent /\ ~WebFieldOr(r, "isServed", FALSE) /\ sent = Absent /\ url.query = Empty /\ (IF file = Absent THEN FALSE ELSE IF file.text = Absent THEN FALSE ELSE Len(file.text) = Len(r.bytes))
-      start == WebLower(SubSeq(r.bytes, 1, IF Len(r.bytes) < 1024 THEN Len(r.bytes) ELSE 1024))
-      meta == FetchFind(start, N("<meta"), 1)
-      at == IF meta = 0 THEN 0 ELSE FetchFind(start, N("charset="), meta)
-      from == WebSkip(start, at + 8, {32, 34, 39})
-      declared == IF at = 0 THEN Absent ELSE EncodingGet(SubSeq(start, from, WebFirstOf(start, {32, 34, 39, 47, 59, 62}, from) - 1))
+      declared == EncodingDeclared(r.bytes, ~MimeIsXml(mime))
       given == IF sent = Absent THEN Absent ELSE EncodingGet(sent)
-      name == IF given # Absent THEN given ELSE IF MimeIsXml(mime) THEN "UTF-8" ELSE IF declared # Absent THEN IF declared \in {"UTF-16LE", "UTF-16BE"} THEN "UTF-8" ELSE declared ELSE "windows-1252"
+      parent == WebParentPage(s, s.realmId)
+      around == WebCharset(s, WebPageAt(s, parent).document)
+      isNear == parent # s.realmId /\ "origin" \notin flags /\ NavSameOrigin(NavOriginAt(s, parent), url) /\ around \notin {"UTF-16LE", "UTF-16BE"}
+      name == IF given # Absent THEN given ELSE IF declared # Absent THEN declared ELSE IF MimeIsXml(mime) THEN "UTF-8" ELSE IF isNear THEN around ELSE "windows-1252"
       sniffed == EncodingSniff(r.bytes, name).name
-  IN IF isFile THEN [charset |-> file.charset, units |-> file.text] ELSE [charset |-> WebEncodingLabel(sniffed), units |-> EncodingText(r.bytes, name)]
+  IN [charset |-> WebEncodingLabel(sniffed), units |-> IF isFile THEN file.text ELSE EncodingText(r.bytes, name)]
 WebEncodingLabel(name) == CHOOSE label \in DOMAIN EncodingLabels : EncodingLabels[label] = name
 
 \* What a new document has of service workers: a copy of what made it, where no request did, or the registration that its request matched.
@@ -311,7 +310,7 @@ NavShow(state, task, url, source) ==
       keyed == NavKeyed(s1, WebPage(s1).group, origin, isSecure /\ ~isAbout /\ NavAsksKeyed(WebFieldOr(task.r, "list", <<>>)))
       s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), ceiling |-> TroveCeiling(WebFieldOr(task.r, "list", <<>>)), payer |-> IF WebFieldOr(how.from, "isActed", TRUE) THEN StorageSite(origin) ELSE WebFieldOr(how.from, "payer", Absent), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
                             created |-> IF isAbout THEN Absent ELSE units, ancestors |-> WebAncestorsOf(s, page.container, task.aim.policy, origin), arrived |-> WebFieldOr(task.r, "timing", Absent), served |-> NavServedBy(s, task, isReused, isAbout \/ url.scheme = N("blob"), origin.scheme = N("opaque"))] @@ (IF isAway THEN [name |-> EmptyStr] ELSE <<>>))
-      entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.demand = demand, !.tracker = 0, !.isFar = @ \/ isFar], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin, place |-> <<>>, mode |-> SV("auto")]
+      entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.demand = demand, !.tracker = 0, !.isFar = @ \/ isFar], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin, place |-> Absent, mode |-> SV("auto")]
       gated == SealGated(s2)
       s3 == CASE how.at # 0 -> NavReturn(gated, how.at, doc.v) [] how.isReload -> NavReturn(gated, WebEntryAt(s), doc.v) [] OTHER -> NavPut(gated, entry, isReplacing)
   IN IF WebPage(left).isClosed /\ ~page.isInitial /\ page.container # Null /\ WebPageAt(left, s.realmId).container = Null /\ ~WebIsConnected(left, page.container) THEN left
@@ -404,7 +403,7 @@ NavScript(begun, task) ==
 \* Session history (§7.4.1). A page's entries are [url, state, doc, step, how, place, mode], where how says where the document came from. The top
 \* page has the traversable's current step, and the steps of the documents in its frames that are gone.
 WebHistoryOf(s) ==
-  LET page == WebPage(s) IN IF page.entries # <<>> THEN page.entries ELSE <<[url |-> O(s, page.document).slots.url, state |-> Absent, doc |-> page.document, step |-> page.first, how |-> [NavPlain EXCEPT !.directive = page.passage.state], key |-> 1000000 + s.realmId, id |-> 1000000 + s.realmId, saved |-> Absent, origin |-> WebOriginUrl(s), place |-> <<>>, mode |-> SV("auto")]>>
+  LET page == WebPage(s) IN IF page.entries # <<>> THEN page.entries ELSE <<[url |-> O(s, page.document).slots.url, state |-> Absent, doc |-> page.document, step |-> page.first, how |-> [NavPlain EXCEPT !.directive = page.passage.state], key |-> 1000000 + s.realmId, id |-> 1000000 + s.realmId, saved |-> Absent, origin |-> WebOriginUrl(s), place |-> Absent, mode |-> SV("auto")]>>
 WebEntryAt(s) == IF WebPage(s).entries = <<>> THEN 1 ELSE WebPage(s).entry
 NavEntry(s) == WebHistoryOf(s)[WebEntryAt(s)]
 NavStepsOf(s, id) == LET entries == WebHistoryOf(EnterRealm(s, id)) IN {entries[i].step : i \in DOMAIN entries}
@@ -481,7 +480,7 @@ NavVisit(given, at, asker) ==
       isHashed == url.fragment # old.fragment /\ WebWriteUrlWithout(url) = WebWriteUrlWithout(old)
   IN IF entry.doc # doc THEN NavStart(s, s.realmId, url, [entry.how EXCEPT !.at = at, !.isReload = FALSE, !.isReplacing = TRUE, !.asker = asker])
      ELSE IF isHashed THEN WebHashChange(restored, [old |-> WebWriteUrl(old), new |-> entry.url]) ELSE restored
-Window_get_history(s, this) == WebSame(s, this, "history", "History", [page |-> s.realmId])
+Window_get_history(s, this) == WebSame(s, WebPage(s).document, "history", "History", [page |-> s.realmId])
 WebHistoryIn(s, this, Run(_)) == LET page == O(s, this).slots.page IN IF WebPageAt(s, page).isClosed THEN WebThrow(s, "SecurityError") ELSE WebInPage(s, page, Run)
 History_get_length(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, IntV(Cardinality(NavSteps(t, WebTopPage(t, t.realmId))))))
 WebUpdateHistory(s, a, isReplacing) ==
@@ -623,7 +622,8 @@ NavFollow(s, element, url, target, how) ==
       going == [how EXCEPT !.policy = known, !.element = IF how.element = Null THEN element ELSE how.element]
       task == [kind |-> "navigate", url |-> url, target |-> chosen.v, how |-> [going EXCEPT !.from = NavFrom(s, known)], form |-> element, client |-> s.realmId]
       added == WebAddTimer(EnterRealm(chosen.s, chosen.v), NumFromInt(0), task)
-  IN IF chosen.v = 0 THEN s ELSE IF ~WebIsHtml(s, element, {N("form")}) THEN NavGo(chosen.s, chosen.v, url, going) ELSE SetSlots(EnterRealm(added.s, s.realmId), element, [planned |-> added.v])
+      gone == IF ~WebIsHtml(s, element, {N("form")}) THEN NavGo(chosen.s, chosen.v, url, going) ELSE SetSlots(EnterRealm(added.s, s.realmId), element, [planned |-> added.v])
+  IN IF chosen.v = 0 THEN s ELSE IF chosen.isNew THEN UserConsume(gone, WebPageOfNode(s, element)) ELSE gone
 WebFollow(s, link) ==
   LET url == WebLinkUrl(s, link)
       told == IF url.ok THEN BeaconPing(s, link, url.url) ELSE s

@@ -40,7 +40,8 @@ ModeValues(way, v) ==
       calcs == v[N("-calcs")]
       Traded(name) == LET pairs == {i \in 1..3 : name \in Range(ModePlaces[i])} IN IF pairs = {} THEN name ELSE LET pair == ModePlaces[CHOOSE i \in pairs : TRUE] IN IF name = pair[1] THEN pair[2] ELSE pair[1]
       sized == IF way.isCrossed /\ calcs # <<>> THEN N("-calcs") :> [name \in {Traded(other) : other \in DOMAIN calcs} |-> calcs[Traded(name)]] ELSE <<>>
-  IN IF way = ModeStraight THEN v ELSE sized @@ (IF way.isCrossed THEN WebFold(Crossed, turned, ModePlaces) ELSE turned) @@ v
+      ratio == IF way.isCrossed THEN N("aspect-ratio") :> AspectTurned(v[N("aspect-ratio")]) ELSE <<>>
+  IN IF way = ModeStraight THEN v ELSE sized @@ ratio @@ (IF way.isCrossed THEN WebFold(Crossed, turned, ModePlaces) ELSE turned) @@ v
 \* The values of a node's box in the space that a layout is in.
 ModeOwn(g, node) == IF g.mode = N("horizontal-tb") THEN LayoutValues(g, node) ELSE ModeValues(ModeWay(N("horizontal-tb"), g.mode), LayoutValues(g, node))
 ModePoint(way, at) == LET rect == ModeRect(way, at[1], at[2], 0, 0) IN <<rect[1], rect[2]>>

@@ -50,7 +50,7 @@ OuterParse(s, r) ==
   LET mime == FetchMime(r.list)
       isHtml == MimeEssence(mime) = N("text/html")
       sent == MimeParameter(mime, N("charset"))
-      declared == IF sent = Absent THEN XhrDeclared(r.bytes, IF isHtml THEN N("charset") ELSE N("encoding")) ELSE EncodingGet(sent)
+      declared == IF sent = Absent THEN EncodingDeclared(r.bytes, isHtml) ELSE EncodingGet(sent)
       text == EncodingText(r.bytes, IF declared = Absent THEN "UTF-8" ELSE declared)
       url == WebWriteUrl(r.urls[Len(r.urls)])
       doc == WebNewDocument(s, "Document", "html", N("text/html"), url)

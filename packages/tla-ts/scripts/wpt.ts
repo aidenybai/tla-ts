@@ -1,7 +1,7 @@
 import { execFileSync, fork } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { isUtf8 } from "node:buffer";
+import { isAscii, isUtf8 } from "node:buffer";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { basename, dirname, extname, join, relative } from "node:path";
@@ -298,6 +298,26 @@ const isEncodingLabel = (label: string) => {
   }
 };
 
+const getDeclaredCharset = (start: string) =>
+  [
+    ...start.replaceAll(/<!--[^]*?-->/g, "").matchAll(/<meta[\s/]((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi),
+  ].flatMap((meta) => {
+    const attributes = new Map(
+      [...meta[1].matchAll(/([^\s=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))/g)].map((match) => [
+        match[1].toLowerCase(),
+        match[2] ?? match[3] ?? match[4],
+      ]),
+    );
+    const named = /charset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"';][^\s;]*))/i.exec(
+      attributes.get("content") ?? "",
+    );
+    const isPragma = attributes.get("http-equiv")?.toLowerCase() === "content-type";
+    const label =
+      attributes.get("charset") ??
+      (isPragma ? (named?.[1] ?? named?.[2] ?? named?.[3]) : undefined);
+    return label !== undefined && isEncodingLabel(label) ? [label.trim()] : [];
+  })[0];
+
 const getCharset = (path: string, headers: readonly (readonly [string, string])[]) => {
   const bytes = readBytes(path);
   const start = bytes.toString("latin1", 0, 1024);
@@ -309,9 +329,7 @@ const getCharset = (path: string, headers: readonly (readonly [string, string])[
   ].find((pair) => start.startsWith(pair[0]))?.[1];
   const isMarkup = /\.html?$/.test(path);
   const declared = isMarkup
-    ? /<meta\b[^>]*\bcharset\s*=\s*["']?\s*([^\s"'/>;]+)/i.exec(
-        start.replaceAll(/<!--[^]*?-->/g, ""),
-      )?.[1]
+    ? getDeclaredCharset(start)
     : /^<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']+)/.exec(start)?.[1];
   const label = mark ?? /charset="?([^\s";]+)/i.exec(type ?? "")?.[1] ?? declared;
   const isKnown = label !== undefined && isEncodingLabel(label);
@@ -384,6 +402,8 @@ const readResource = (path: string, origin: string): PageResource[] => {
   if (!isMarkup && !isUtf8(readBytes(path)))
     return [{ url, type, source: readBytes(path), headers }];
   const charset = isMarkup ? getCharset(path, headers ?? []) : "utf-8";
+  if (charset === "windows-1252" && !isAscii(readBytes(path)))
+    return [{ url, type, source: readBytes(path), headers }];
   const source = readSource(path, charset, isMarkup ? undefined : new URL(url));
   return isMarkup && source.includes("{{location[")
     ? [{ url, type, source: Buffer.from(source), headers }]

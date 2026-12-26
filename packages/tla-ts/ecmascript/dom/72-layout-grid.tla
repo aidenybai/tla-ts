@@ -324,7 +324,7 @@ GridAlign(box, item, axis) ==
                  [] word = N("flow-end") -> N("end") [] word = N("flow-start") \/ (word = N("baseline") /\ axis = 1) -> N("start") [] OTHER -> word,
       isSafe |-> FetchStarts(text, N("safe ")), isUnsafe |-> FetchStarts(text, N("unsafe "))]
 GridIsStretched(box, item, edges, axis) ==
-  /\ GridAlign(box, item, axis).word \in {N("normal"), N("stretch")} /\ FlexAuto(FlexMargins(edges, axis)) = 0
+  /\ GridAlign(box, item, axis).word \in (IF axis = 2 /\ AspectOf(item) # Absent THEN {N("stretch")} ELSE {N("normal"), N("stretch")}) /\ FlexAuto(FlexMargins(edges, axis)) = 0
   /\ (item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[axis]] = N("auto") /\ (item.display # N("embedded") \/ "isFilling" \in DOMAIN item)))
 GridEdges(item, base) == IF item.node = Null THEN [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>] ELSE LayoutEdges(item.v, base)
 \* Whether an item's size on an axis is automatic or depends on its area.
@@ -426,8 +426,9 @@ GridArea(starts, sizes, span) == <<starts[span.first], starts[span.last] + sizes
 GridWide(g, box, item, edges, width) ==
   LET free == LayoutMax(width - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
       asked == FlexAsked(g, item, edges, 1, <<width, Absent>>)
+      isTold == GridAlign(box, item, 1).word = N("stretch") /\ GridIsStretched(box, item, edges, 1)
       span == LayoutSpan(g, item)
-      size == CASE item.display = N("embedded") -> LayoutEmbeddedSize(g, item, edges, width, Absent).w [] asked # Absent -> asked
+      size == CASE item.display = N("embedded") -> LayoutEmbeddedSize(g, item, edges, width, Absent).w [] asked # Absent /\ ~isTold -> asked
                 [] OTHER -> FlexCalced(item, edges, 1, <<width, Absent>>, IF GridIsStretched(box, item, edges, 1) THEN free ELSE LayoutMin(LayoutMax(span[1], free), span[2]))
   IN IF item.display = N("embedded") THEN size ELSE FlexClamp(g, item, edges, 1, <<width, Absent>>, size)
 \* Lays a grid's content out in its content box. A height that depends on its rows settles the percentages in them afterwards (§7.2.1).

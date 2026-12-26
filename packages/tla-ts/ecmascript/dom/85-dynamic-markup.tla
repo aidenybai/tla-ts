@@ -1,19 +1,19 @@
 \* Dynamic markup insertion (HTML §8.4). While a script runs for a document's parser, or once document.open made one, the document's
-\* slot parser is [h, written, nesting, isCreated, isClosed, blocking, stream]: the parser without its state, the markup that waits to be
+\* slot parser is [h, written, nesting, isCreated, isClosed, isReturn, blocking, stream]: the parser without its state, the markup that waits to be
 \* parsed, how many of the parser's scripts are running, the script that the parser waits for, or Absent, and the number of the response
-\* that it reads from as its parts come, or 0.
+\* that it reads from as its parts come, or 0. Its isReturn is TRUE where the last unit it got is a carriage return.
 MarkupParser(s, doc) == WebSlotOr(s, doc, "parser", Absent)
 MarkupKeep(s, doc, p) == SetSlots(s, doc, [parser |-> p])
-MarkupStart(h) == [h |-> [h EXCEPT !.s = Absent], written |-> <<>>, nesting |-> 0, isCreated |-> FALSE, isClosed |-> FALSE, blocking |-> Absent, stream |-> 0]
+MarkupStart(h) == [h |-> [h EXCEPT !.s = Absent], written |-> <<>>, nesting |-> 0, isCreated |-> FALSE, isClosed |-> FALSE, isReturn |-> FALSE, blocking |-> Absent, stream |-> 0]
 \* Runs a script for a parser, which then reads what the script wrote before the rest of its input.
 MarkupDuring(h, Run(_)) ==
   LET doc == h.doc
       old == MarkupParser(h.s, doc)
       p == IF old = Absent THEN MarkupStart(h) ELSE [old EXCEPT !.h = [h EXCEPT !.s = Absent], !.written = <<>>]
-      ran == Run(MarkupKeep(h.s, doc, [p EXCEPT !.nesting = @ + 1]))
+      ran == Run(MarkupKeep(h.s, doc, [p EXCEPT !.nesting = @ + 1, !.isReturn = FALSE]))
       now == MarkupParser(ran, doc)
       input == IF now.written = <<>> THEN h.in ELSE now.written \o SubSeq(h.in, h.pos, Len(h.in))
-      after == [now.h EXCEPT !.s = MarkupKeep(ran, doc, IF old = Absent THEN Absent ELSE [now EXCEPT !.nesting = p.nesting, !.written = <<>>]), !.in = input, !.pos = IF now.written = <<>> THEN h.pos ELSE 1]
+      after == [now.h EXCEPT !.s = MarkupKeep(ran, doc, IF old = Absent THEN Absent ELSE [now EXCEPT !.nesting = p.nesting, !.isReturn = p.isReturn, !.written = <<>>]), !.in = input, !.pos = IF now.written = <<>> THEN h.pos ELSE 1]
       wait == IF now.blocking = Absent THEN 0 ELSE now.blocking.ready - WebState(ran).time
       parked == MarkupKeep(ran, doc, [now EXCEPT !.nesting = 0, !.isClosed = TRUE, !.written = SubSeq(input, after.pos, Len(input)), !.h = [after EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1]])
   IN IF old # Absent \/ now.blocking = Absent THEN after ELSE IF wait <= 0 /\ ~SheetsHold(ran, doc) THEN MarkupUnblock(after, now.blocking)
@@ -45,20 +45,21 @@ MarkupIsSettled(h, next) ==
        [] OTHER -> isEnded
 \* Parses what a parser has up to its insertion point, or to a script that it waits for.
 MarkupRun(h) ==
-  LET isForeign == h.stack # <<>> /\ HtmlAdjusted(h).ns # "html"
-      next == HtmlNext(h.in, h.pos, h.state, h.last, isForeign)
+  LET next == HtmlNext(h.in, h.pos, h.state, h.last, HtmlTakesCdata(h))
       p == MarkupParser(h.s, h.doc)
   IN IF p = Absent \/ h.isDone \/ HtmlIsStopped(h, h.s) THEN h ELSE IF p.blocking # Absent \/ h.pos > Len(h.in) THEN h ELSE IF ~MarkupIsSettled(h, next) THEN h ELSE MarkupRun(HtmlStep(h, next))
 \* Gives a document's parser some markup, and runs it.
 MarkupFeed(s, doc, units) ==
   LET p == MarkupParser(s, doc)
-      text == p.written \o units
+      isBreak == units # <<>> /\ (IF units = <<>> THEN FALSE ELSE p.isReturn /\ units[1] = 10)
+      isReturn == IF units = <<>> THEN p.isReturn ELSE units[Len(units)] = 13
+      text == p.written \o (IF isBreak THEN Tail(units) ELSE units)
       h == HtmlFlush(MarkupRun([p.h EXCEPT !.s = MarkupKeep(s, doc, [p EXCEPT !.written = <<>>]), !.in = HtmlInput(text), !.pos = 1]))
       now == MarkupParser(h.s, doc)
       left == SubSeq(h.in, h.pos, Len(h.in))
-      fed == MarkupKeep(h.s, doc, [now EXCEPT !.h = [h EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1], !.written = left])
+      fed == MarkupKeep(h.s, doc, [now EXCEPT !.h = [h EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1], !.written = left, !.isReturn = isReturn])
       isLater == now.blocking # Absent /\ p.nesting = 0
-  IN IF p.blocking # Absent THEN MarkupKeep(s, doc, [p EXCEPT !.written = text])
+  IN IF p.blocking # Absent THEN MarkupKeep(s, doc, [p EXCEPT !.written = text, !.isReturn = isReturn])
      ELSE IF now = Absent THEN h.s ELSE IF isLater THEN MarkupUnblockLater(fed, doc) ELSE fed
 \* Runs the script that a parser waits for, once it's there, and goes on.
 MarkupResume(s, doc) ==
@@ -103,10 +104,12 @@ MarkupOpen(s, doc) ==
       origin == NavOriginAt(s, IF id = 0 THEN WebHomeOf(s, doc) ELSE id)
       isRunning == IF p = Absent THEN FALSE ELSE p.nesting > 0
       stopped == IF id = 0 THEN s ELSE IF NavIsGoing(s, id) THEN NavStop(s, id) ELSE SetWebPageAt(s, id, [navigation |-> 0])
-      forgotten == WebFold(MarkupForget, IF id = 0 THEN stopped ELSE MarkupForget(stopped, WebWindowAt(s, id)), WebIncludingDescendants(s, doc))
+      \* The page whose Window has the document, even when it's closed.
+      home == IF id # 0 THEN id ELSE IF WebPageAt(s, WebHomeOf(s, doc)).document = doc THEN WebHomeOf(s, doc) ELSE 0
+      forgotten == WebFold(MarkupForget, IF home = 0 THEN stopped ELSE MarkupForget(stopped, WebWindowAt(s, home)), WebIncludingDescendants(s, doc))
       emptied == WebReplaceAll(MarkupKeep(forgotten, doc, Absent), Null, doc)
       units == WebWriteUrl(IF entry = doc THEN url ELSE [url EXCEPT !.fragment = Empty])
-      Move(t) == [s |-> SetWebPage(SetSlots(NavPut(t, [NavEntry(t) EXCEPT !.url = units], TRUE), doc, [url |-> units]), [isInitial |-> FALSE])]
+      Move(t) == [s |-> SetWebPage(SetSlots(NavPut(t, [NavEntry(t) EXCEPT !.url = units], TRUE), doc, [url |-> units]), [isInitial |-> FALSE, origin |-> IF WebPage(t).origin = Absent /\ url.scheme = N("about") THEN WebOriginUrl(t) ELSE WebPage(t).origin])]
       moved == IF id = 0 THEN emptied ELSE WebInPage(emptied, id, Move).s
       s1 == SetSlots(moved, doc, [mode |-> "no-quirks", readiness |-> "loading", isMuted |-> WebSlotOr(s, doc, "isLoadRunning", FALSE)])
       h == [HtmlNewParser(s1, doc, <<>>) EXCEPT !.isScripted = id # 0 /\ (IF id = 0 THEN FALSE ELSE "scripts" \notin WebPageAt(s, id).flags), !.hasShadows = WebSlotOr(s, doc, "hasShadows", "page" \in DOMAIN slots)]

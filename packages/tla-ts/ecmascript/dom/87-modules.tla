@@ -7,7 +7,7 @@ WebParseModule(s, source) == Assert(FALSE, "tla-ts can't parse a module script w
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 ScriptHostOf(s, script) ==
   [base |-> IF script.isMuted THEN WebParseUrl(N("about:blank"), Empty).url ELSE IF script.base # Absent THEN script.base ELSE IF script.url = Absent THEN WebBaseUrl(s, WebPage(s).document) ELSE WebParseUrl(script.url, Empty).url,
-   credentials |-> script.credentials, policy |-> script.policy, isMuted |-> script.isMuted] @@ CspTrust(script)
+   url |-> script.url, credentials |-> script.credentials, policy |-> script.policy, isMuted |-> script.isMuted] @@ CspTrust(script)
 \* Keeps the host fields of the classic script in a file as it starts to run.
 WebKnowScript(known, file) ==
   LET s == LoafKnown(known, file)
@@ -20,21 +20,21 @@ WebKnowScript(known, file) ==
 ScriptOwner(s, env) ==
   IF env = 0 THEN Absent ELSE
   LET e == E(s, env) IN IF e.kind = "module" THEN ModuleAt(s, e.module).host ELSE IF "parse" \in DOMAIN e THEN WebState(s).parsed[e.parse] ELSE ScriptOwner(s, e.outer)
-\* Keeps the host fields of the active script for the string that it is about to evaluate.
 ScriptCaller(s, frame) == IF frame = Null THEN Null ELSE IF "f" \notin DOMAIN frame THEN Null ELSE IF O(s, frame.f).class = "function" THEN frame.f ELSE ScriptCaller(s, frame.next)
 \* The place of a call in the code of the function or script that made it, or <<>>.
 ScriptSite(s, frame) ==
   CASE frame = Null -> <<>>
     [] frame.next = Null -> frame.site
     [] OTHER -> IF O(s, frame.next.f).class = "function" THEN frame.site ELSE ScriptSite(s, frame.next)
-WebKnowCode(s) ==
+\* The host fields of the script or module whose code runs.
+ScriptActive(s) ==
   LET caller == ScriptCaller(s, s.callers)
       owner == IF caller = Null THEN Absent ELSE ScriptOwner(s, O(s, caller).slots.env)
       site == ScriptSite(s, s.callers)
       key == <<s.realmId, IF site = <<>> THEN 0 ELSE PositionFile(site)>>
       scripts == WebState(s).scripts
-      host == CASE owner # Absent -> owner [] key \in DOMAIN scripts /\ (IF key \in DOMAIN scripts THEN scripts[key] # Null ELSE FALSE) -> scripts[key] [] OTHER -> ScriptHostOf(s, WebState(s).script)
-  IN SetWebState(s, [parsed |-> (s.evalCount + 1 :> host) @@ WebState(s).parsed])
+  IN CASE owner # Absent -> owner [] key \in DOMAIN scripts /\ (IF key \in DOMAIN scripts THEN scripts[key] # Null ELSE FALSE) -> scripts[key] [] OTHER -> ScriptHostOf(s, WebState(s).script)
+WebKnowCode(s) == SetWebState(s, [parsed |-> (s.evalCount + 1 :> ScriptActive(s)) @@ WebState(s).parsed])
 \* A direct eval's arguments, for the code of a file.
 WebEvalFrom(r, file) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = SetWebState(@, [evalFile |-> file])]
 WebKnowDirect(s, ctx) == SetWebState(s, [parsed |-> (s.evalCount + 1 :> ScriptHost(s, ctx, WebState(s).evalFile)) @@ WebState(s).parsed])
@@ -199,13 +199,13 @@ ScriptFetch(s, url, type, options, start) ==
 \* HostLoadImportedModule (§8.1.7.7.3) for a module that another imports. The agent's loadError is what a script's error to rethrow is
 \* set to, in a tuple, with Absent for a fetch that failed, and loadEnd the time when the last module of a graph was there.
 ScriptTypeOf(request) == IF N("type") \in DOMAIN request.attributes THEN request.attributes[N("type")] ELSE <<>>
-ScriptAllows(request) == N("type") \notin DOMAIN request.attributes \/ ScriptTypeOf(request) \in {N("css"), N("json"), N("text")}
+ScriptAllows(s, request) == N("type") \notin DOMAIN request.attributes \/ ScriptTypeOf(request) \in {N("json"), N("text")} \/ (ScriptTypeOf(request) = N("css") /\ WebPage(s).worker = Absent)
 ScriptBlame(r) == IF WebState(r.s).loadError # <<>> THEN r ELSE [r EXCEPT !.s = SetWebState(@, [loadError |-> <<r.c.value>>])]
 ScriptCheck(s, base, requests) ==
   IF requests = <<>> THEN Ok(s, Empty) ELSE
   LET url == ScriptResolve(s, base, Head(requests).specifier) IN
   IF ~(DOMAIN Head(requests).attributes \subseteq {N("type")}) THEN ThrowError(s, "SyntaxError")
-  ELSE IF IsAbrupt(url) THEN url ELSE IF ~ScriptAllows(Head(requests)) THEN ThrowTypeError(url.s) ELSE ScriptCheck(url.s, base, Tail(requests))
+  ELSE IF IsAbrupt(url) THEN url ELSE IF ~ScriptAllows(url.s, Head(requests)) THEN ThrowTypeError(url.s) ELSE ScriptCheck(url.s, base, Tail(requests))
 \* A worker's static imports are requests for a worker too (§8.1.7.7.3).
 ScriptOptions(s, host, url, type, destination) ==
   [credentials |-> host.credentials, policy |-> host.policy, isBlocking |-> WebFieldOr(host, "isBlocking", FALSE), referrer |-> WebWriteUrl(host.base), integrity |-> ScriptIntegrity(s, url),
@@ -271,7 +271,7 @@ ScriptRunOrdered(s) ==
 \* Runs a module script (§8.1.4.4), reporting what its promise rejects with.
 ScriptRunModule(s, result) ==
   LET host == ModuleAt(s, result.m).host
-      begun == SetWebState(s, [script |-> [url |-> WebWriteUrl(host.base), base |-> host.base, isMuted |-> FALSE, credentials |-> host.credentials, policy |-> host.policy] @@ CspTrust(host)])
+      begun == SetWebState(s, [script |-> [url |-> WebWriteUrl(host.base), base |-> host.base, isMuted |-> FALSE, credentials |-> host.credentials, policy |-> host.policy] @@ CspTrust(host) @@ (IF "inline" \in DOMAIN WebState(s).script THEN [inline |-> WebState(s).script.inline] ELSE <<>>)])
       r == IF result.error # Empty THEN LET p == StreamRejected(s, result.error) IN Ok(p.s, p.v) ELSE ModuleEvaluate(begun, result.m)
   IN Ok(StreamUpon(r.s, Val(r), "nothing", "moduleFailed", Empty), Undefined)
 
@@ -282,15 +282,16 @@ WebImportCall(s, ctx, file, phase, specifier, options) ==
       attributes == IF IsAbrupt(str) THEN str ELSE ImportAttributesOf(str.s, options)
       host == ScriptHost(s, ctx, file)
       request == [specifier |-> Val(str).value, attributes |-> Val(attributes)]
-      url == IF ScriptAllows(request) THEN ScriptResolve(attributes.s, host.base, request.specifier) ELSE ThrowTypeError(attributes.s)
+      url == IF ScriptAllows(s, request) THEN ScriptResolve(attributes.s, host.base, request.specifier) ELSE ThrowTypeError(attributes.s)
       type == ScriptTypeOf(request)
       got == ScriptFetch(url.s, Val(url), type, ScriptOptions(url.s, host, Val(url), type, N("script")), WebState(s).time)
-      task == [kind |-> "imported", entry |-> got.entry, capability |-> Val(cap), phase |-> phase]
       isNew == <<WebWriteUrl(Val(url)), type>> \notin DOMAIN WebPage(url.s).modules
+      task == [kind |-> "imported", isLate |-> isNew /\ WebPage(s).worker = Absent /\ ~WebPage(s).isLoaded, entry |-> got.entry, capability |-> Val(cap), phase |-> phase]
       wait == got.ready - WebState(s).time
       s1 == IF ~isNew /\ wait <= 0 THEN ScriptImported(got.s, task) ELSE WebAddTimer(got.s, NumFromInt(IF wait > 0 THEN wait ELSE 0), task).s
       isBarred == IF WebPage(s).worker = Absent THEN FALSE ELSE WebPage(s).worker.kind \notin {"DedicatedWorker", "SharedWorker"}
   IN IF IsAbrupt(attributes) THEN RejectWith(attributes, Val(cap)) ELSE IF isBarred THEN RejectWith(ThrowTypeError(attributes.s), Val(cap)) ELSE IF IsAbrupt(url) THEN RejectWith(url, Val(cap)) ELSE Ok(s1, Val(cap).promise)
+\* An answer from the network comes after the page's parser has ended where nothing else holds that up.
 ScriptImported(s, task) ==
   LET error == IF task.entry = Absent THEN ThrowTypeError(s) ELSE ThrowValue(s, task.entry.error)
       loading == LoadRequestedModules(SetWebState(s, [loadError |-> <<>>, loadEnd |-> WebState(s).time, loadTo |-> N("script")]), task.entry.m)
@@ -299,7 +300,7 @@ ScriptImported(s, task) ==
       wait == WebState(s1).loadEnd - WebState(s).time
       later == WebAddTimer(s1, NumFromInt(wait), [task EXCEPT !.kind = "importedAll"]).s
       Finish(r) == ContinueDynamicImport(r, task.capability, task.phase).s
-  IN IF task.entry = Absent \/ (IF task.entry = Absent THEN FALSE ELSE task.entry.error # Empty) THEN Finish(error)
+  IN IF task.isLate THEN WebAddTimer(s, NumFromInt(0), [task EXCEPT !.isLate = FALSE]).s ELSE IF task.entry = Absent \/ (IF task.entry = Absent THEN FALSE ELSE task.entry.error # Empty) THEN Finish(error)
      ELSE IF task.phase = "source" THEN Finish(Ok(LoafModule(s, task.entry.m), task.entry.m)) ELSE IF slots.state = "rejected" THEN Finish(ThrowValue(s1, slots.result))
      ELSE IF wait > 0 THEN later ELSE Finish(Ok(LoafModule(s1, task.entry.m), task.entry.m))
 \* HostGetImportMetaProperties (§8.1.7.7.1).
