@@ -602,7 +602,7 @@ const LOCALE_METHODS = new Set([
   "toLocaleTimeString",
   "localeCompare",
 ]);
-const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick", "getBuiltinModule"]);
+const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick"]);
 
 const FIELD_BOUNDS = createField("bounds");
 const FIELD_LAST = createField("last");

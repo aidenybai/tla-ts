@@ -4847,6 +4847,7 @@ const STREAM_PARTS: NodeParts = {
     "ObjectAssign",
     "ObjectDefineProperty",
     "ObjectGetPrototypeOf",
+    "ReflectGet",
     "SymbolFor",
     "TypedArrayPrototypeGetSymbolToStringTag",
   ],
@@ -4871,6 +4872,7 @@ const ErrorCaptureStackTrace = Error.captureStackTrace;
 ObjectAssign(primordials, { SafeArrayIterator, ErrorCaptureStackTrace });
 function leave() { process.getBuiltinModule("tla-ts:leave"); }
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
+const readStack = (error) => ReflectGet(process, "nextTick", "tla-ts:stack")(error);
 const nodeProcess = {
   platform: "${process.platform}",
   get nextTick() { return process.nextTick; },
@@ -4887,7 +4889,7 @@ const internal = {
     get AbortSignal() { return globalThis.AbortSignal; },
   },
   "internal/assert": assert,
-  "internal/async_context_frame": { current: () => process.getBuiltinModule("tla-ts:frame") },
+  "internal/async_context_frame": { current: () => ReflectGet(process, "nextTick", "tla-ts:frame") },
   "internal/async_hooks": { enabledHooksExist: () => false },
   "internal/blob": { isBlob: () => false },
   "internal/buffer": { FastBuffer },
@@ -4934,7 +4936,7 @@ ${parts.sources
 ${source
   .replace(
     /\b(\w+)\.stack; \/\/ eslint-disable-line no-unused-expressions/g,
-    (_match, name) => `globalThis.process.getBuiltinModule("tla-ts:stack", ${name});`,
+    (_match, name) => `readStack(${name});`,
   )
   .replace(/\b(data|chunk)\.(buffer|byteOffset)\b/g, 'libViewGet($1, "$2")')}
 },
@@ -7420,7 +7422,7 @@ export const compileToJsTla = (
         "CallBuiltin",
         runtime.families.filter((family) => !leftOut.has(family.group)),
         LOCALE_METHODS,
-        [...(isTicking ? [TICK_BUILTINS] : []), ...(isStreaming ? [STREAM_BUILTINS] : [])],
+        [...(isStreaming ? [STREAM_BUILTINS] : []), ...(isTicking ? [TICK_BUILTINS] : [])],
       ),
     },
   ];
