@@ -2975,6 +2975,15 @@ export const measure = (box: Box) => {
         '{ x: ["a"] } | { x: { 1: "a" } } | { b: 1 } | null',
         '{ x: ["a"] }, { x: { 1: "a" } }, { b: 1 }, null',
       ],
+      ['["a"] | { 1: "a" } | { array1: ["a"] }', '["a"], { 1: "a" }, { array1: ["a"] }'],
+      [
+        '{ x: ["a"] | { 1: "a" } } | { x: { array1: ["a"] } } | { x: { object2: { 1: "a" } } }',
+        '{ x: ["a"] }, { x: { 1: "a" } }, { x: { array1: ["a"] } }, { x: { object2: { 1: "a" } } }',
+      ],
+      [
+        "{ x: number | string } | { x: { number: 1 } }",
+        '...[-3, -2, -1, 0, 1, 2, 3, "", "a", "b"].map((x) => ({ x })), { x: { number: 1 } }',
+      ],
     ])("passes every value of %s", (union, values) => {
       const directory = copyFixtures("passing");
       const model = `const describe = (value) =>
