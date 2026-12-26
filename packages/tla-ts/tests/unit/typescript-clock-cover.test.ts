@@ -139,7 +139,7 @@ ${getInvariant("presses < 2")}`;
     expect(result.status).toBe("invariant-violation");
     expect(result.trace).toHaveLength(4);
     expect(result.trace).toEqual(whole.trace);
-    expect(result.distinctStates).toBeLessThan(whole.distinctStates);
+    expect(result.distinct).toBeLessThan(whole.distinct);
   });
 });
 
@@ -217,7 +217,7 @@ describe("covers a state by one with looser bounds and nothing else different", 
   it("still, after a state with a tighter bound is stored", () => {
     const states = [5, 3].map((units) => createState(createBound(units, true)));
     const cover = createClockCover(states);
-    states.forEach((state, position) => cover.add(state, position));
+    for (const [position, state] of states.entries()) cover.add(state, position);
     expect(cover.isCovered(createState(createBound(4, true)))).toBe(true);
     expect(cover.isCovered(createState(createBound(6, true)))).toBe(false);
   });
