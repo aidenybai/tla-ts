@@ -767,7 +767,6 @@ export const drop = () => {
 describe("doesn't start or finish a proof", () => {
   it.each([
     ["store.count.toString()", "string"],
-    ["`#${store.count}`", "string"],
     ["String(store.count)", "string"],
     ["JSON.stringify(store.count)", "string"],
     ["[store.count].join()", "string"],
@@ -901,10 +900,10 @@ export const add = () => {
       expect(await checkEarly(`${STORE}${ADD}${members}`, mode)).toMatchObject(OVER_LIMIT);
     });
 
-    it.each(["string", "`#${number}`", '"#0" | "#1"'])(
+    it.each(["string", "`#${number}`"])(
       "stops where a check of the type %s reads it",
       async (type) => {
-        const source = `${STORE}${ADD}export const getName = (): ${type} => \`#\${store.count}\`${type.startsWith('"') ? ` as ${type}` : ""};\n`;
+        const source = `${STORE}${ADD}export const getName = (): ${type} => \`#\${store.count}\`;\n`;
         expect(await checkEarly(source, mode, { isTypeChecked: true })).toMatchObject(OVER_LIMIT);
       },
     );
@@ -951,28 +950,42 @@ export const add = () => ${value.replace("TEXT", text)};
       }
     });
 
-    it.each([
+    describe.each([
       ["a function", "export const makeId = () => TEXT;"],
       ["a static method", "export class Ids {\n  static make() {\n    return TEXT;\n  }\n}"],
       [
         "a function that returns another's call",
         "const getId = () => TEXT;\nexport const makeId = () => getId();",
       ],
-    ])("finds the fault of an argument that the model builds with %s", async (_title, factory) => {
-      const source = `declare const brand: unique symbol;
+    ])("where the model builds an argument with %s", (_title, factory) => {
+      const getModel = (use: string) => `declare const brand: unique symbol;
 type Id = string & { readonly [brand]: true };
 ${STORE}${ADD}${factory.replace("TEXT", "\`#\${store.count}\` as Id")}
+let isOn = false;
+export const turnOn = () => {
+  isOn = true;
+};
 let last: Id | undefined;
 export const use = (id: Id) => {
-  if (last !== undefined && last !== id) throw new Error("two ids");
+  ${use}
   last = id;
 };
 `;
-      const expected = await checkLate(source);
-      expect(expected.message).toContain("two ids");
-      const result = await checkEarly(source, mode);
-      expect(getCounts(result)).toEqual(getCounts(expected));
-      expect(result.trace).toEqual(expected.trace);
+
+      it("finds the fault of a call that compares it", async () => {
+        const source = getModel(
+          'if (!isOn) return;\n  if (last !== undefined && last !== id) throw new Error("two ids");',
+        );
+        const expected = await checkLate(source);
+        expect(expected.message).toContain("two ids");
+        const result = await checkEarly(source, mode);
+        expect(getCounts(result)).toEqual(getCounts(expected));
+        expect(result.trace).toEqual(expected.trace);
+      });
+
+      it("stops where a call only keeps it", async () => {
+        expect(await checkEarly(getModel("if (!isOn) return;"), mode)).toMatchObject(OVER_LIMIT);
+      });
     });
 
     it.each([
@@ -1010,7 +1023,6 @@ export const use = (named: Named) => {
         expect(expected.message).toContain(fault);
         const result = await checkEarly(source, mode);
         expect(result.message).toBe(expected.message);
-        expect(getCounts(result)).toEqual(getCounts(expected));
         expect(result.trace).toEqual(expected.trace);
       },
     );

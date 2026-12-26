@@ -301,7 +301,7 @@ interface ElementsCode {
 
 interface Scope {
   isStrict: boolean;
-  flavor: Flavor;
+  isAsyncGenerator: boolean;
   locals?: Locals;
 }
 
@@ -4248,7 +4248,7 @@ export const specialize = (
   };
 
   const returned = (node: ts.Expression, scope: Scope): Code => {
-    if (options.typeChecks !== undefined || scope.flavor !== "normal") return value(node, scope);
+    if (options.typeChecks !== undefined) return value(node, scope);
     const inner = getUnwrapped(node);
     if (isTemplateExpression(inner)) return template(inner, scope, "ReturnedToStr");
     return isConditionalExpression(inner)
@@ -4660,7 +4660,7 @@ export const specialize = (
     codes.push({ id, file: currentFile, number: codeCounts[currentFile], suffix });
     const evaluation = named(
       initializer,
-      { isStrict: true, flavor: "normal" },
+      { isStrict: true, isAsyncGenerator: false },
       dot(dot(apply("O", ["s", "f"]), "slots"), "initializerName"),
     );
     codes[id - 1] = {
@@ -4913,7 +4913,7 @@ export const specialize = (
     const isLocal = (name: string) => (locals?.top.get(name) ?? 0) !== 0;
     const scope: Scope = {
       isStrict,
-      flavor,
+      isAsyncGenerator: flavor === "asyncGenerator",
       locals,
     };
     const id = codes.length + 1;
@@ -5464,7 +5464,7 @@ export const specialize = (
     node: ts.ClassLikeDeclaration,
     innerBinding: string | undefined,
   ): NamedCode => {
-    const scope: Scope = { isStrict: true, flavor: "normal" };
+    const scope: Scope = { isStrict: true, isAsyncGenerator: false };
     const heritage = node.heritageClauses?.find((clause) => clause.token === SK.ExtendsKeyword)
       ?.types[0]?.expression;
     const isConstructor = (
@@ -5981,7 +5981,7 @@ export const specialize = (
     if (isReturnStatement(node)) {
       const file = getFileTypeChecks(node);
       const line = file?.checks.returnLines.get(node.getStart(file.sourceFile) - file.offset);
-      if (line !== undefined && scope.flavor !== "asyncGenerator") {
+      if (line !== undefined && !scope.isAsyncGenerator) {
         const lined = tuple([numeral(line)]);
         return node.expression === undefined
           ? (state) => apply("Abrupt", [state, getCompletion("return", "Undefined", lined)])
@@ -6001,7 +6001,7 @@ export const specialize = (
         return (state) => apply("Abrupt", [state, getCompletion("return", "Undefined", "Empty")]);
       const result = returned(node.expression, scope);
       return (state, context) =>
-        scope.flavor === "asyncGenerator"
+        scope.isAsyncGenerator
           ? apply("ReturnThen", [context, result(state, context)])
           : apply("ReturnValueThen", [result(state, context)]);
     }
@@ -6852,7 +6852,7 @@ export const specialize = (
   const script = (sourceFile: ts.SourceFile) => {
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
-    const scope: Scope = { isStrict, flavor: "normal" };
+    const scope: Scope = { isStrict, isAsyncGenerator: false };
     const lexical = getLexicalDeclarations(statements, false);
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const varScoped = getVarScoped(statements);
@@ -6982,7 +6982,7 @@ export const specialize = (
   const evalCode = (sourceFile: ts.SourceFile, isStrictCaller: boolean) => {
     const statements = sourceFile.statements;
     const isStrict = isStrictCaller || hasUseStrict(statements);
-    const scope: Scope = { isStrict, flavor: "normal" };
+    const scope: Scope = { isStrict, isAsyncGenerator: false };
     const lexical = getLexicalDeclarations(statements, false);
     const varScoped = getVarScoped(statements);
     const varNames = dedupe(varScoped.names);
@@ -7208,7 +7208,7 @@ export const specialize = (
 
   const moduleCode = (file: ProgramFile, number: number) => {
     const statements = file.prunedStatements ?? file.sourceFile.statements;
-    const scope: Scope = { isStrict: true, flavor: "normal" };
+    const scope: Scope = { isStrict: true, isAsyncGenerator: false };
     const getRequest = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
       const specifier = node.moduleSpecifier;
       if (specifier === undefined || !isStringLiteral(specifier)) return undefined;
@@ -7511,7 +7511,7 @@ export const specialize = (
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
-      { isStrict: false, flavor: "normal" },
+      { isStrict: false, isAsyncGenerator: false },
     );
     addNode(code);
     return undefined;
@@ -7562,7 +7562,7 @@ export const specialize = (
     }
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
-      { isStrict: true, flavor: "normal" },
+      { isStrict: true, isAsyncGenerator: false },
     );
     addDefinition(
       defineOperator(
@@ -8264,7 +8264,7 @@ export const specialize = (
           body: source.node.body,
           kind: "normal",
         },
-        { isStrict: false, flavor: "normal" },
+        { isStrict: false, isAsyncGenerator: false },
       ),
       production: `${FUNCTION_PRODUCTIONS[getFlavor(source.node)]}Expression`,
     };
