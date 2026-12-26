@@ -10949,9 +10949,11 @@ const copyValue = (
       case "Subset":
       case "KSubset":
       case "Union":
-      case "FilteredSet":
       case "SequenceSet":
         copyInner(copier, value.base, isWrittenOrderKept, false);
+        break;
+      case "FilteredSet":
+        copyInner(copier, getFilterInput(value), isWrittenOrderKept, false);
         break;
     }
   }
