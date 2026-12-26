@@ -9991,6 +9991,47 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each<[string, string, string[]]>([
+    [
+      '({1, "v"} \\X [{1} -> {}]) \\cup 1 = {}',
+      'Attempted to compare string "v" with non-string:\n1',
+      [
+        "Line 5, column 9 to line 5, column 55 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 55 in M",
+        "Line 5, column 19 to line 5, column 50 in M",
+        "Line 5, column 20 to line 5, column 42 in M",
+        "Line 5, column 20 to line 5, column 27 in M",
+      ],
+    ],
+    [
+      '([{1} -> {e \\in {{8, "z"}} : TRUE}] \\X {<<1>>, 1}) \\cup 1 = {}',
+      'Attempted to compare string "z" with non-string:\n8',
+      [
+        "Line 5, column 9 to line 5, column 80 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 80 in M",
+        "Line 5, column 19 to line 5, column 75 in M",
+        "Line 5, column 20 to line 5, column 67 in M",
+        "Line 5, column 20 to line 5, column 53 in M",
+        "Line 5, column 36 to line 5, column 43 in M",
+      ],
+    ],
+  ])(
+    "sizes neither set of a union with -coverage when one can't be enumerated, as TLC's SetCupValue does: %s",
+    async (next, reason, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+        getRuntimeException(reason),
+        callStack,
+      ]);
+    },
+  );
+
   it.each<[string, string[]]>([
     [
       "((UNION SUBSET UNION {1}) \\cap {1}) # {}",
