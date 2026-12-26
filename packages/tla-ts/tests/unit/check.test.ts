@@ -4596,6 +4596,113 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]);
   });
 
+  it.each<[string, string[]]>([
+    ["({} \\X {1, <<1>>}) \\subseteq {}", ["line 5, col 9 to line 5, col 49 of module M: 1"]],
+    ["[a : {}, b : {1, <<1>>}] \\subseteq {}", ["line 5, col 9 to line 5, col 55 of module M: 1"]],
+    [
+      "\\A e \\in {} \\X {1, <<1>>} : FALSE",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 51 of module M: 1",
+        "|line 5, col 28 to line 5, col 43 of module M: 1:1",
+        "||line 5, col 28 to line 5, col 29 of module M: 1",
+        "||line 5, col 34 to line 5, col 43 of module M: 1",
+      ],
+    ],
+    [
+      "({<<1, 2>>, [i \\in {1, 3} |-> i]} \\X {}) # {}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 63 of module M: 1",
+        "|line 5, col 20 to line 5, col 57 of module M: 1",
+        "||line 5, col 20 to line 5, col 51 of module M: 1",
+        "|||line 5, col 21 to line 5, col 28 of module M: 1",
+        "|||line 5, col 31 to line 5, col 50 of module M: 1:2",
+        "||||line 5, col 49 to line 5, col 49 of module M: 2",
+        "||||line 5, col 38 to line 5, col 43 of module M: 1:3",
+        "||line 5, col 56 to line 5, col 57 of module M: 1",
+        "|line 5, col 62 to line 5, col 63 of module M: 1",
+      ],
+    ],
+  ])("finds a product empty before it sorts its sets under coverage: %s", async (next, lines) => {
+    expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
+  });
+
+  it.each<[string, string[]]>([
+    [
+      "({1, 2} \\X {1, <<1>>}) \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 53 of module M: 2",
+        "|line 5, col 20 to line 5, col 39 of module M: 2",
+        "||line 5, col 20 to line 5, col 25 of module M: 2:2",
+        "||line 5, col 30 to line 5, col 39 of module M: 2",
+        "|||line 5, col 34 to line 5, col 38 of module M: 2:2",
+        "|line 5, col 52 to line 5, col 53 of module M: 2",
+      ],
+    ],
+    [
+      "\\E e \\in [a : {1, 2}, b : {1, <<1>>}] : TRUE",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 62 of module M: 2",
+        "|line 5, col 28 to line 5, col 55 of module M: 2",
+        "||line 5, col 29 to line 5, col 38 of module M: 2:2",
+        "||line 5, col 45 to line 5, col 54 of module M: 2",
+        "|||line 5, col 49 to line 5, col 53 of module M: 2:2",
+      ],
+    ],
+    [
+      "{e \\in {1, 2} \\X {1, <<1>>} : TRUE} = {}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 58 of module M: 2",
+        "|line 5, col 19 to line 5, col 53 of module M: 2",
+        "||line 5, col 26 to line 5, col 45 of module M: 2",
+        "|||line 5, col 26 to line 5, col 31 of module M: 2:2",
+        "|||line 5, col 36 to line 5, col 45 of module M: 2",
+        "||||line 5, col 40 to line 5, col 44 of module M: 2:2",
+        "|line 5, col 57 to line 5, col 58 of module M: 2",
+      ],
+    ],
+    [
+      "({1, 2} \\X {1, <<1>>}) = {<<1, 1>>}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 53 of module M: 2",
+        "|line 5, col 20 to line 5, col 39 of module M: 2",
+        "||line 5, col 20 to line 5, col 25 of module M: 2:2",
+        "||line 5, col 30 to line 5, col 39 of module M: 2",
+        "|||line 5, col 34 to line 5, col 38 of module M: 2:2",
+        "|line 5, col 44 to line 5, col 53 of module M: 2",
+      ],
+    ],
+    [
+      "({1, 2} \\X Nat) \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 46 of module M: 2",
+        "|line 5, col 20 to line 5, col 32 of module M: 2",
+        "||line 5, col 20 to line 5, col 25 of module M: 2:2",
+        "||line 5, col 30 to line 5, col 32 of module M: 2",
+        "|line 5, col 45 to line 5, col 46 of module M: 2",
+      ],
+    ],
+    [
+      "[a : {1, 2}, b : SUBSET Nat] \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 59 of module M: 2",
+        "|line 5, col 19 to line 5, col 46 of module M: 2",
+        "||line 5, col 20 to line 5, col 29 of module M: 2:2",
+        "||line 5, col 32 to line 5, col 45 of module M: 2",
+        "|line 5, col 58 to line 5, col 59 of module M: 2",
+      ],
+    ],
+  ])("counts once what a product draws before one of its sets fails: %s", async (next, lines) => {
+    expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
+  });
+
   it("charges the components a filtered product draws before one fails to sort, and keeps the product's frame", async () => {
     const result = await check({
       source:
