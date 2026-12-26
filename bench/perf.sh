@@ -2,7 +2,7 @@
 set -uo pipefail
 mkdir -p out; OUT="$PWD/out"; AOT="$PWD/packages/tla-ts/dist-aot"
 rm -rf packages/tla-ts/src packages/tla-ts/scripts packages/tla-ts/dist
-git checkout -q 4f342379191cf038550cc7e968b621742df52bc6 -- packages/tla-ts
+git checkout -q cbb922670012d2f709abeb6f8ab5b154ade78bb6 -- packages/tla-ts
 bun run --cwd packages/tla-ts build > "$OUT/dist.txt" 2>&1 || tail "$OUT/dist.txt"
 bun bench/runtimes.ts record "$OUT/units.jsonl"
 "$BUN_CANARY" packages/tla-ts/scripts/build-aot.ts --outfile "$AOT/tla" --units "$OUT/units.jsonl" > "$OUT/build.txt" 2>&1; echo "BUILD $?"
