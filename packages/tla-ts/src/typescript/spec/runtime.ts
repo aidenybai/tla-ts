@@ -252,9 +252,9 @@ const DEFINITIONS = [
   IN Alloc(s, withCallee)`,
   `AddRealmProperties(s, ps) == OrderRealmKeys(AddRealmPropertiesIn(s, ps, 1, Len(ps)), 1)`,
   `OrderRealmKeys(s, i) ==
-  IF i > Len(HostKeyOrders) THEN s
-  ELSE LET order == HostKeyOrders[i].keys
-           v == Intrinsic(s, HostKeyOrders[i].name)
+  IF i > Len(HostRealm.keyOrders) THEN s
+  ELSE LET order == HostRealm.keyOrders[i].keys
+           v == Intrinsic(s, HostRealm.keyOrders[i].name)
            keys == O(s, v).keys
        IN OrderRealmKeys(SetO(s, v, [O(s, v) EXCEPT !.keys = SelectSeq(order, LAMBDA k : k \\in Range(keys)) \\o
                                                         SelectSeq(keys, LAMBDA k : k \\notin Range(order))]), i + 1)`,
@@ -560,6 +560,16 @@ const DEFINITIONS = [
       traps == AllowTraps(DefineTraps(construct.s, Val(handler), Val(trap), CommonJsTraps), Val(handler),
                           <<[trap |-> SV("construct"), method |-> "hostConstruct"], [trap |-> SV("get"), method |-> "hostGet"]>>)
   IN DefineHostWith([traps EXCEPT !.hostHandler = Val(handler)], Val(handler), properties)`,
+  // Node's setTimeout is enumerable, and the realm's isn't.
+  `DefineEveryGlobal(s, properties, order) ==
+  LET global == Intrinsic(s, "GlobalObject")
+      timer == OrdinaryGetOwnProperty(O(s, global), SV("setTimeout"))
+      listed == DefinePropertyOrThrow(s, global, SV("setTimeout"), DataDesc(timer.value, TRUE, TRUE, TRUE))
+      host == DefineHost(listed.s, properties)
+      keys == O(host.s, global).keys
+  IN IF IsAbrupt(host) THEN host
+     ELSE Ok(SetO(host.s, global, [O(host.s, global) EXCEPT !.keys = SelectSeq(order, LAMBDA k : k \\in Range(keys)) \\o
+                                                                     SelectSeq(keys, LAMBDA k : k \\notin Range(order))]), Empty)`,
   `DefineHostWith(s, handler, properties) ==
   IF properties = <<>> THEN Ok(s, Empty) ELSE
   LET p == Head(properties)
@@ -1495,7 +1505,7 @@ const STACK_DEFINITIONS = [
      [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
      [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
      [] o.class = "proxy" /\\ site # <<>> ->
-          LET r == CallObject(s, f, this, args) IN
+          LET r == ProxyCall(s, f, this, args, site) IN
           IF r.c.type # "throw" \\/ r.c.target = Empty \\/ r.c.target.kind # "requireNotFound"
              \\/ r.c.target.site # <<>> \\/ r.c.target.referrer # PositionFile(site) \\/ o.slots.target = Null THEN r ELSE
           LET target == O(s, o.slots.target) IN
@@ -1512,18 +1522,18 @@ const STACK_DEFINITIONS = [
     [] o.class = "bound" ->
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)
     [] o.class = "function" -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, site), f, args, newTarget))
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, site)
     [] OTHER -> ConstructObject(s, f, args, newTarget)`,
-  `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, f, CallNamedAt(site, f, this, r, text))`,
-  `AgentCallArgumentsAt(site, f, this, r) == AgentCallThen(r.s, f, CallArgumentsAt(site, f, this, r))`,
-  `AgentCallThen(s, f, r) ==
+  `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, CallNamedAt(site, f, this, r, text))`,
+  `AgentCallArgumentsAt(site, f, this, r) == AgentCallThen(r.s, CallArgumentsAt(site, f, this, r))`,
+  `AgentCallThen(s, r) ==
   LET caller == <<[realmId |-> s.realmId, callers |-> s.callers]>> IN
   IF ~IsSuspended(r) THEN r
-  ELSE IF O(s, AgentCallTarget(s, f)).class = "builtin" THEN Pass(r, "AgentCaller", caller)
+  ELSE IF r.c.value.callers.next = s.callers THEN Pass(r, "AgentCaller", caller)
   ELSE Pass(Pass(r, "AgentBody", <<s.envs.size>>), "AgentCaller", caller)`,
   `AgentDirectEval(r, ctx, strict) ==
   LET e == DirectEval(r, ctx, strict) IN
   IF IsSuspended(e) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in eval code") ELSE e`,
-  `AgentCallTarget(s, f) == IF O(s, f).class = "bound" THEN AgentCallTarget(s, O(s, f).slots.target) ELSE f`,
   `AgentBody(size, r) ==
   LET b == IF r.c.type = "return" THEN Ok(r.s, r.c.value) ELSE IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
       t == TailCallFrom(b, 0)
@@ -1626,9 +1636,10 @@ const STACK_DEFINITIONS = [
   IN ThrowValue(m.s, a.v)`,
   `FormatStack(s, error, t) ==
   LET header == StackHeader(s, error, t) IN IF IsAbrupt(header) THEN header ELSE
-  Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)).lines)))`,
+  LET walked == WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)) IN
+  Ok(header.s, IF walked.isPlaced THEN Str(Val(header).value \\o JoinFrames(walked.lines)) ELSE UnknownStack(Val(header).value \\o JoinFrames(<<<<>>>>)))`,
   `TraceTop(t) == IF "at" \\in DOMAIN t THEN t.at ELSE <<>>`,
-  `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
+  `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isPlaced |-> TRUE, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
   `StackHeader(s, error, t) ==
   IF t.realm # 1 \\/ s.realmId # 1 THEN Assert(FALSE, "tla-ts can't read the stack of an error of another realm as Node writes it") ELSE
   LET e == Get(s, Intrinsic(s, "GlobalObject"), SV("Error")) IN IF IsAbrupt(e) THEN e ELSE
@@ -1682,10 +1693,14 @@ const STACK_DEFINITIONS = [
   IF r.count >= t.limit THEN r
   ELSE IF r.skipping THEN
     IF t.target = Empty \\/ (frame.kind \\in {"function", "builtin", "default"} /\\ SameValue(frame.f, t.target)) THEN [r EXCEPT !.skipping = FALSE] ELSE r
-  ELSE [r EXCEPT !.count = @ + 1, !.lines = IF r.isText THEN Append(@, FrameText(s, frame)) ELSE @,
+  ELSE LET isPlaced == ~r.isText \\/ IsPlaced(s, frame) IN
+       [r EXCEPT !.count = IF isPlaced THEN @ + 1 ELSE t.limit, !.isPlaced = isPlaced, !.lines = IF r.isText THEN Append(@, FrameText(s, frame)) ELSE @,
                  !.positions = Append(@, IF frame.kind = "host" THEN <<>> ELSE frame.pos)]`,
+  `IsCalledByCheck(t) == FALSE`,
   `BottomFrames(s, t, pos, r) ==
-  CASE t.task.kind = "main" ->
+  CASE IsCalledByCheck(t) /\\ r.isText /\\ r.count > 0 /\\ pos = <<>> /\\ (t.task.kind # "reaction" \\/ t.task.mayHaveAsyncFrames) ->
+         [r EXCEPT !.isPlaced = FALSE]
+    [] t.task.kind = "main" ->
          LET top == VisitFrame(s, t, [kind |-> "top", pos |-> pos], r) IN
          IF top.count >= t.limit THEN top
          ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
@@ -1702,10 +1717,14 @@ const STACK_DEFINITIONS = [
     [] frame.kind = "builtin" -> CallText(s, frame, N("<anonymous>"))
     [] frame.kind = "default" -> CallText(s, frame, Location(O(s, frame.f).slots.data))
     [] OTHER -> CallText(s, frame, Location(frame.pos))`,
+  `IsPlaced(s, frame) ==
+  IF frame.kind \\in {"host", "builtin"} THEN TRUE ELSE
+  LET pos == IF frame.kind = "default" THEN O(s, frame.f).slots.data ELSE frame.pos
+  IN pos = <<>> \\/ HostFileLocation(PositionFile(pos)) # Empty`,
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
   IF pos = <<>> THEN Assert(FALSE, "tla-ts can't tell the position V8 gives this frame") ELSE
-  IF HostFileLocation(PositionFile(pos)) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
+  IF HostFileLocation(PositionFile(pos)) = Empty THEN <<>> ELSE
   HostFileLocation(PositionFile(pos)) \\o <<58>> \\o NumToString(NumFromInt(pos[3])) \\o <<58>> \\o NumToString(NumFromInt(pos[4]))`,
   `PositionFile(pos) == pos[1] * 65536 + pos[2]`,
   `CallText(s, frame, location) ==
@@ -2259,13 +2278,13 @@ const HOST_PATCHES = [
     from: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))`,
     to: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, this, args))`,
   },
@@ -2276,15 +2295,25 @@ const HOST_PATCHES = [
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))`,
     to: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, <<>>), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, <<>>), f, args, newTarget))`,
+  },
+  {
+    name: "CallAt",
+    from: "== Call(s, f, this, args)",
+    to: "== CallObjectAt(s, f, this, args, site)",
+  },
+  {
+    name: "ConstructAt",
+    from: "== Construct(s, f, args, newTarget)",
+    to: "== ConstructObjectAt(s, f, args, newTarget, site)",
   },
   {
     name: "DefaultConstructorCall",
@@ -3027,7 +3056,7 @@ const HOST_PATCHES = [
 export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
   [
     `HostValueIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ "host" \\in DOMAIN values[i]`,
-    `HostValueStop(values) == IF ClockIn(values) THEN ${CLOCK_STOP} ELSE RandomReadStop`,
+    `HostValueStop(values) == IF ClockIn(values) THEN ${CLOCK_STOP} ELSE RandomReadStop(values)`,
     ...HOST_TIME_READERS.map((reader) => {
       const definition = library.definitions.get(reader[0]);
       if (definition === undefined || !definition.text.startsWith(`${reader[0]}(`)) {
@@ -3413,7 +3442,6 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
 export const getMessageDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
-  realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
   const changed = getPatchedDefinitions(library, overrides, MESSAGE_PATCHES);
   return [
@@ -3422,7 +3450,7 @@ export const getMessageDefinitions = (
       name: "NotDefined",
       arity: 3,
       text: `NotDefined(s, name, pos) ==
-  IF name \\in {${realm.moduleGlobals.map((global) => getUnitsOf(global.name)).join(", ")}} THEN ThrowError(s, "ReferenceError")
+  IF name \\in HostRealm.globals THEN ThrowError(s, "ReferenceError")
   ELSE ThrowMessageAt(s, "ReferenceError", name \\o N(" is not defined"), pos)`,
     },
   ];
@@ -3554,39 +3582,39 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
 ];
 
-export const getRealmDefinitions = (
-  library: Library,
-  realm: RuntimeRealm,
-): GeneratedDefinition[] => {
-  const all = library.definitions.get("RealmProperties")?.text ?? "";
+export const getHostRealmText = (realm: RuntimeRealm) => {
+  const globals = realm.moduleGlobals.map((global) => getUnitsOf(global.name));
+  const keyOrders = realm.keyOrders.map(
+    (order) =>
+      `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
+  );
   const missing = realm.missingProperties
     .filter((property) => property.owner !== "ErrorPrototype" || property.key !== "stack")
     .map((property) => `<<"${property.owner}", Str(${getUnitsOf(property.key)})>>`);
-  return [
-    {
-      name: "HostKeyOrders",
-      arity: 0,
-      text: `HostKeyOrders == <<${realm.keyOrders
-        .map(
-          (order) =>
-            `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
-        )
-        .join(",\n  ")}>>`,
-    },
-    {
-      name: "HostRealmProperties",
-      arity: 0,
-      text: all.replace("RealmProperties ==", "HostRealmProperties =="),
-    },
-    {
-      name: "ContextPropertyList",
-      arity: 0,
-      text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin {${missing.join(", ")}})`,
-    },
-    {
-      name: "RealmProperties",
-      arity: 0,
-      text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
-    },
-  ];
+  return `HostRealm == [globals |-> {${globals.join(", ")}}, keyOrders |-> <<${keyOrders.join(",\n  ")}>>, missingProperties |-> {${missing.join(", ")}}]`;
 };
+
+export const getRealmDefinitions = (
+  library: Library,
+  realm: RuntimeRealm,
+): GeneratedDefinition[] => [
+  { name: "HostRealm", arity: 0, text: getHostRealmText(realm) },
+  {
+    name: "HostRealmProperties",
+    arity: 0,
+    text: (library.definitions.get("RealmProperties")?.text ?? "").replace(
+      "RealmProperties ==",
+      "HostRealmProperties ==",
+    ),
+  },
+  {
+    name: "ContextPropertyList",
+    arity: 0,
+    text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin HostRealm.missingProperties)`,
+  },
+  {
+    name: "RealmProperties",
+    arity: 0,
+    text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
+  },
+];

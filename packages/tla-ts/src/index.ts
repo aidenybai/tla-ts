@@ -12,6 +12,7 @@ export type {
 export { compile } from "./compile";
 export type { CompileOptions, CompiledSpec } from "./compile";
 export { parseConfig } from "./config";
+export { TLA } from "./contracts/language";
 export type { CoverageReport } from "./coverage";
 export type { ConfigValue, ConstantAssignment, ModelConfig, Substitution } from "./config";
 export {

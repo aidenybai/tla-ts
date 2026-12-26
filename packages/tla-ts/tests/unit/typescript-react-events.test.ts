@@ -498,4 +498,32 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.thrown).toEqual([]);
     expect(outcome.verdict).toBe(PASSING);
   });
+
+  const HELD: [string, string] = [
+    "export const empty = () => clear();",
+    "const held = [{ size: 0 }];\n\nexport const empty = (item: { size: number }) => {\n  if (held.includes(item)) clear();\n};",
+  ];
+
+  it("calls an exported function on a mounted component with a value that its array holds", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [],
+      [["await Promise.resolve();", "return;"], HELD],
+    );
+    expect(outcome.thrown).toEqual([expect.stringContaining(`empty throws: ${CRASH}`)]);
+    expect(outcome.events).toEqual(["mount List"]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("names that function once where its states never end", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [],
+      [["await Promise.resolve();", "return;"], ["items[0].toUpperCase()", "items.length"], HELD],
+    );
+    expect(outcome.stop).toBe(
+      ENDLESS.replace("within 10 events", "within 10 events, counting calls of empty"),
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
 });

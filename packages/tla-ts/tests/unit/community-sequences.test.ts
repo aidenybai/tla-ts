@@ -1,46 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check } from "../../src/parallel";
-import { getModuleLoader } from "./check-harness";
+import {
+  checkOverridden,
+  createJavaError,
+  getNextCoverage,
+  OVERRIDDEN_MODULES,
+  printOverridden,
+} from "./override-harness";
 
-const createJavaError = (signature: string, message: string) =>
-  `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.${signature},\nbut it produced the following error:\n${message}`;
-
-const OVERRIDDEN_MODULES = ["FiniteSetsExt", "Functions", "SequencesExt"];
-
-const checkOverridden = async (
-  definitions: string,
-  config: string,
-  overriddenModules: string[],
-) => {
-  const prints: string[] = [];
-  const result = await check({
-    source: `---- MODULE M ----\nEXTENDS FiniteSetsExt, SequencesExt, Functions, TLC, Integers, Sequences, FiniteSets\nIsB(e) == e = 2\nNotBool(e) == e\n${definitions}\n====`,
-    config,
-    loadModule: getModuleLoader("sequence-overrides"),
-    overriddenModules: new Set(overriddenModules),
-    onPrint: (text) => prints.push(text),
-    coverage: 1,
-  });
-  return { ...result, prints };
-};
-
-const printOverridden = async (expression: string, overriddenModules = OVERRIDDEN_MODULES) => {
-  const result = await checkOverridden(`ASSUME PrintT(${expression})`, "", overriddenModules);
-  return [...result.prints, ...(result.violation ? [result.violation.message] : [])].join("\n");
-};
-
-const getNextCoverage = async (expression: string) => {
-  const result = await checkOverridden(
-    `VARIABLE x\nInit == x = 0\nNext == ${expression} /\\ x' = x`,
-    "INIT Init\nNEXT Next",
-    OVERRIDDEN_MODULES,
-  );
-  return result.coverage?.relations
-    .at(-1)
-    ?.expressions.map(
-      (covered) => `${covered.depth} ${covered.location}: ${covered.count}:${covered.cost}`,
-    );
-};
+const MODULES = "FiniteSetsExt, SequencesExt, Functions, TLC, Integers, Sequences, FiniteSets";
 
 const FOLD_SET =
   "Value tlc2.overrides.FiniteSetsExt.foldSet(tlc2.value.impl.OpValue,tlc2.value.impl.Value,tlc2.value.impl.Enumerable)";
@@ -57,11 +25,11 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
     ],
     ['SelectInSubSeq(<<1, 2, "a">>, 1, 3, LAMBDA e : e > 0)', "1"],
   ])("stops %s at the first element that passes the test", async (expression, expected) => {
-    expect(await printOverridden(expression)).toBe(expected);
+    expect(await printOverridden(MODULES, expression)).toBe(expected);
   });
 
   it("evaluates the definition of SelectInSeq without the override, which tests each element", async () => {
-    expect(await printOverridden('SelectInSeq(<<1, "a">>, LAMBDA e : e > 0)', [])).toBe(
+    expect(await printOverridden(MODULES, 'SelectInSeq(<<1, "a">>, LAMBDA e : e > 0)', [])).toBe(
       'The first argument of > should be an integer, but instead it is:\n"a"',
     );
   });
@@ -155,14 +123,16 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
       "<<TRUE, TRUE, 3>>",
     ],
   ])("evaluates %s", async (expression, expected) => {
-    expect(await printOverridden(expression)).toBe(expected);
+    expect(await printOverridden(MODULES, expression)).toBe(expected);
   });
 
   it("reports a NullPointerException of an override as an EvalException, as TLC's MethodValue#eval does", async () => {
     const result = await checkOverridden(
+      MODULES,
       'VARIABLE x\nInit == x = 0\nNext == x\' = IsPrefix(<<1>>, "")',
       "INIT Init\nNEXT Next",
       OVERRIDDEN_MODULES,
+      1,
     );
     expect([result.failure?.message, result.failure?.exitCode]).toEqual([
       createJavaError(
@@ -176,6 +146,7 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
   it("finds the common prefix of strings that TLC's longestCommonPrefix reads past the end of", async () => {
     expect(
       await printOverridden(
+        MODULES,
         '<<LongestCommonPrefix({"longer", "lo", "long"}), LongestCommonPrefix({"a", ""})>>',
       ),
     ).toBe('<<"lo", "">>');
@@ -521,7 +492,7 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
       ),
     ],
   ])("reports %s as the Java override does", async (expression, expected) => {
-    expect(await printOverridden(expression)).toBe(expected);
+    expect(await printOverridden(MODULES, expression)).toBe(expected);
   });
 
   it.each([
@@ -532,7 +503,7 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
     ["<<SumSet({3, 4}), ReduceSet(LAMBDA a, b : <<a, b>>, {2, 1}, 0)>>", "<<7, <<2, <<1, 0>>>>>>"],
     ["FoldSet(LAMBDA a, b : <<a, b>>, <<>>, {TRUE, FALSE})", "<<TRUE, <<FALSE, <<>>>>>>"],
   ])("folds %s in the order of the set's elements", async (expression, expected) => {
-    expect(await printOverridden(expression)).toBe(expected);
+    expect(await printOverridden(MODULES, expression)).toBe(expected);
   });
 
   it.each([
@@ -552,7 +523,7 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
       "Attempted to enumerate { x \\in S : p(x) } when S:\nNat\nis not enumerable",
     ],
   ])("reports FoldSet's failure for %s", async (expression, expected) => {
-    expect(await printOverridden(expression)).toBe(createJavaError(FOLD_SET, expected));
+    expect(await printOverridden(MODULES, expression)).toBe(createJavaError(FOLD_SET, expected));
   });
 
   it.each([
@@ -646,8 +617,65 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
         "0 line 7, col 84 to line 7, col 89 of module M: 1:0",
       ],
     ],
+    [
+      "FoldSet(LAMBDA a, b : b + 1, x, {q \\in SUBSET (x..1) : q # {7}} \\cap SUBSET (0..2)) = 4",
+      [
+        "0 line 7, col 9 to line 7, col 95 of module M: 2:0",
+        "1 line 7, col 9 to line 7, col 91 of module M: 1:0",
+        "2 line 7, col 38 to line 7, col 38 of module M: 1:0",
+        "2 line 7, col 41 to line 7, col 90 of module M: 1:0",
+        "3 line 7, col 41 to line 7, col 71 of module M: 1:4",
+        "4 line 7, col 64 to line 7, col 70 of module M: 4:0",
+        "4 line 7, col 48 to line 7, col 60 of module M: 1:8",
+        "5 line 7, col 56 to line 7, col 59 of module M: 1:0",
+        "3 line 7, col 78 to line 7, col 90 of module M: 1:0",
+        "0 line 7, col 100 to line 7, col 105 of module M: 1:0",
+      ],
+    ],
+    [
+      "FoldSet(LAMBDA a, b : b + 1, x, SUBSET UNION {q \\in SUBSET (x..1) : q # {7}}) = 4",
+      [
+        "0 line 7, col 9 to line 7, col 89 of module M: 2:0",
+        "1 line 7, col 9 to line 7, col 85 of module M: 1:0",
+        "2 line 7, col 38 to line 7, col 38 of module M: 1:0",
+        "2 line 7, col 41 to line 7, col 84 of module M: 1:0",
+        "3 line 7, col 48 to line 7, col 84 of module M: 1:0",
+        "4 line 7, col 54 to line 7, col 84 of module M: 1:15",
+        "5 line 7, col 77 to line 7, col 83 of module M: 4:0",
+        "5 line 7, col 61 to line 7, col 73 of module M: 1:8",
+        "6 line 7, col 69 to line 7, col 72 of module M: 1:0",
+        "0 line 7, col 94 to line 7, col 99 of module M: 1:0",
+      ],
+    ],
+    [
+      "FoldFunctionOnSet(LAMBDA a, b : b + 1, x, [q \\in SUBSET (x..1) |-> x], SUBSET (x..1)) = 4",
+      [
+        "0 line 7, col 9 to line 7, col 97 of module M: 2:0",
+        "1 line 7, col 9 to line 7, col 93 of module M: 1:0",
+        "2 line 7, col 48 to line 7, col 48 of module M: 1:0",
+        "2 line 7, col 51 to line 7, col 77 of module M: 1:0",
+        "3 line 7, col 76 to line 7, col 76 of module M: 4:0",
+        "3 line 7, col 58 to line 7, col 70 of module M: 1:0",
+        "2 line 7, col 80 to line 7, col 92 of module M: 1:8",
+        "3 line 7, col 88 to line 7, col 91 of module M: 1:0",
+        "0 line 7, col 102 to line 7, col 107 of module M: 1:0",
+      ],
+    ],
+    [
+      "FoldFunction(LAMBDA a, b : b + 1, x, [q \\in SUBSET (x..1) |-> x]) = 4",
+      [
+        "0 line 7, col 9 to line 7, col 77 of module M: 2:0",
+        "1 line 7, col 9 to line 7, col 73 of module M: 1:0",
+        "2 line 7, col 43 to line 7, col 43 of module M: 1:0",
+        "2 line 7, col 46 to line 7, col 72 of module M: 1:0",
+        "3 line 7, col 71 to line 7, col 71 of module M: 4:0",
+        "3 line 7, col 53 to line 7, col 65 of module M: 1:8",
+        "4 line 7, col 61 to line 7, col 64 of module M: 1:0",
+        "0 line 7, col 82 to line 7, col 87 of module M: 1:0",
+      ],
+    ],
   ])("covers %s without the operator's definition", async (expression, expected) => {
-    expect(await getNextCoverage(expression)).toEqual(expected);
+    expect(await getNextCoverage(MODULES, expression)).toEqual(expected);
   });
 
   it.each([
@@ -694,7 +722,7 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
       ],
     ],
   ])("covers the definition %s falls back to", async (expression, expected) => {
-    expect(await getNextCoverage(expression)).toEqual(expected);
+    expect(await getNextCoverage(MODULES, expression)).toEqual(expected);
   });
 });
 

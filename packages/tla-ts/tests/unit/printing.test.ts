@@ -1,5 +1,7 @@
+import { Session } from "node:inspector/promises";
 import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue } from "../../src";
+import { prettyPrint } from "../../src/pretty-print";
 import type { TlcVersion } from "../../src/tlc/version";
 
 const checkPrinting = async (body: string, config = "") => {
@@ -1049,6 +1051,20 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it.each([
+    ["ToString(W)", "[a |-> 1, b |-> 2]"],
+    ["{} = W", "[b |-> 2, a |-> 1]"],
+    ["ToString({<<W>>, <<{}>>})", "[b |-> 2, a |-> 1]"],
+  ])(
+    "sorts the elements of a tuple set in %s only where its parts aren't sorted yet, as TLC's toSetEnum marks the set it builds",
+    async (expression, record) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) W == {r} \\X {1, 2} IN PrintT(${expression}) /\\ PrintT(ToString(W))`,
+      );
+      expect(output.printed[1]).toBe(`"{<<${record}, 1>>, <<${record}, 2>>}"`);
+    },
+  );
+
   it("sorts a set literal that a function applies to the identical key, as TLC's FcnRcdValue#select calls equals", async () => {
     const output = await checkPrinting(
       [
@@ -1429,8 +1445,41 @@ describe("line breaking matches TLC's pretty printer", () => {
       '<<"a\\"b", "cccccccccccccccccccccccccccccccccccccccccccc", "dddddddddddddddddddddddddddddd">>',
       '<<"a\\"b", "cccccccccccccccccccccccccccccccccccccccccccc", "dddddddddddddddddddddddddddddd">>',
     ],
+    [
+      '[x \\in {"key_1", "key_2", "key 3"} |-> <<"an_item", "<_>", "a string of text">>]',
+      '( "key_1" :> <<"an_item", "<_>", "a string of text">> @@\n  "key_2" :> <<"an_item", "<_>", "a string of text">> @@\n  "key 3" :> <<"an_item", "<_>", "a string of text">> )',
+    ],
+    [
+      '[x \\in 1..3 |-> [field_a |-> x, fieldb |-> "a string of text"]]',
+      '<<[field_a |-> 1, fieldb |-> "a string of text"], [field_a |-> 2, fieldb |-> "a string of text"], [field_a |-> 3, fieldb |-> "a string of text"]>>',
+    ],
   ])("prints %s across lines", async (expression, text) => {
     expect((await checkPrinting(`ASSUME PrintT(${expression})`)).printed).toEqual([text]);
+  });
+
+  it.each([
+    ["a value that fits on one line", '[a |-> "s_t", b |-> <<"u">>]'],
+    [
+      "a value with an underscore in a name, where TLC's parser fails",
+      `<<${'[a |-> "s_t", b |-> <<"u">>], '.repeat(1000)}[c_d |-> 1]>>`,
+    ],
+  ])("prints %s as it is without parsing it", async (_kind, text) => {
+    const session = new Session();
+    session.connect();
+    await session.post("Profiler.enable");
+    await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    const printed = prettyPrint(text);
+    const coverage = await session.post("Profiler.takePreciseCoverage");
+    session.disconnect();
+    const callCounts = new Map(
+      coverage.result
+        .filter((script) => script.url.endsWith("pretty-print.ts"))
+        .flatMap((script) => script.functions)
+        .map((block) => [block.functionName, block.ranges[0].count]),
+    );
+    expect(printed).toBe(text);
+    expect(callCounts.get("prettyPrint")).toBe(1);
+    expect(callCounts.get("parsePrinted") ?? 0).toBe(0);
   });
 
   const FUNCTION_LINES = Array.from(

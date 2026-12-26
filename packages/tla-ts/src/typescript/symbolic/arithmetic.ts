@@ -21,7 +21,16 @@ import {
   type BinaryOperator,
   type Value,
 } from "../proof-values";
-import { getIntegerTerm, isPrimitive, JsObject, Quotient, Symbolic, type JsValue } from "./values";
+import {
+  createUnknown,
+  getIntegerTerm,
+  isPrimitive,
+  isUnknown,
+  JsObject,
+  Quotient,
+  Symbolic,
+  type JsValue,
+} from "./values";
 
 export type ArithmeticOperator = "+" | "-" | "*" | "/" | "%";
 
@@ -54,6 +63,13 @@ const isNegativeZero = (value: JsValue) => Object.is(value, -0);
 
 const createNumber = (value: Value) => new Symbolic("number", value);
 
+const getText = (value: JsValue) =>
+  value instanceof Symbolic
+    ? value.value.text
+    : value instanceof Quotient
+      ? value.dividend.text
+      : String(value instanceof JsObject ? value.id : value);
+
 const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {
   const value = getBinary(operator, left, right);
   const negated = getBinary(getPresent(OPPOSITES.get(operator)), left, right);
@@ -81,12 +97,21 @@ export const negate = (value: JsValue): JsValue =>
     ? new Symbolic("boolean", getNot(value.value), value.key, !value.isNegated)
     : value !== true;
 
+/** A test of a value that the host picks, which may go either way. */
+export const createUnknownTest = (name: string, left: JsValue, right: JsValue) =>
+  createUnknown([left, right].map(getText).join(` ${name} `), "boolean");
+
 const createEquality = (left: Value, right: Value) =>
   createTest(relate(EQUAL, left, right), [left.text, right.text].sort().join(" = "), false);
 
 /** Whether a value is truthy, as a boolean that may depend on the state. */
 export const getTruth = (value: JsValue): JsValue => {
   if (value instanceof JsObject) return true;
+  if (isUnknown(value)) {
+    return value instanceof Symbolic && value.type === "boolean"
+      ? value
+      : createUnknownTest("is true", value, undefined);
+  }
   if (value instanceof Quotient) return negate(createEquality(value.dividend, ZERO));
   if (!(value instanceof Symbolic)) return Boolean(value);
   if (value.type === "boolean") return value;
@@ -95,11 +120,7 @@ export const getTruth = (value: JsValue): JsValue => {
 
 /** What === gives two values of which one depends on the state. */
 export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsValue => {
-  if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
-    return false;
-  }
   if (left instanceof Symbolic && right instanceof Symbolic) {
-    if (left.type !== right.type) return false;
     const first = getOffset(left.value);
     const second = getOffset(right.value);
     return first.base === second.base
@@ -114,7 +135,6 @@ export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsVal
       node,
     );
   }
-  if (typeof other !== symbolic.type) return false;
   if (typeof other === "boolean") return other ? symbolic : negate(symbolic);
   if (typeof other === "string") {
     return createEquality(symbolic.value, simple(formatProofString(other, node)));
@@ -169,6 +189,13 @@ export const getArithmetic = (
   return createNumber(getBinary(ARITHMETIC[operator], leftTerm, rightTerm));
 };
 
+/** Whether a formula of integers can hold a number. */
+export const isFormulaNumber = (value: JsValue) =>
+  value instanceof Symbolic ||
+  (isPrimitive(value) &&
+    (Number.isNaN(Number(value)) ||
+      (Number.isInteger(Number(value)) && !isNegativeZero(Number(value)))));
+
 /** What a relation gives two numbers of which one depends on the state. */
 export const getRelation = (
   relation: Relation,
@@ -176,6 +203,9 @@ export const getRelation = (
   rightValue: JsValue,
   node: ts.Node,
 ): JsValue => {
+  if (isUnknown(leftValue) || isUnknown(rightValue)) {
+    return createUnknownTest(relation, leftValue, rightValue);
+  }
   const left = toNumber(leftValue, node);
   const right = toNumber(rightValue, node);
   if (Number.isNaN(left) || Number.isNaN(right)) return false;
@@ -218,7 +248,7 @@ export const getRounded = (
   node: ts.Node,
 ): JsValue => {
   if (!(value instanceof Quotient)) return toNumber(value, node);
-  if (value.divisor === undefined) {
+  if (typeof value.divisor !== "bigint") {
     throw new TlaTypeScriptError(
       "tla-ts can't prove a division by a number that the state or a parameter gives",
       node,

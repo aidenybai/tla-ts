@@ -96,6 +96,7 @@ export const compileJsTla = (
       compiled.source,
       config,
       options,
+      compiled.loadModule,
       (stopMessage) =>
         !model.isScript && model.isLowered && isLoweredStop(stopMessage)
           ? compileJsTla(options, runtime, { ...sources, isLowerable: false }, heldExports)

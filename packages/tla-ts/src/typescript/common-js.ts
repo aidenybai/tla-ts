@@ -438,6 +438,13 @@ const getPackageType = (system: ProgramSystem, directory: string): unknown => {
     : getPackageType(system, getDirectory(system, directory));
 };
 
+export const getDeclaredFormat = (system: ProgramSystem, path: string) => {
+  const extension = /\.([cm])[jt]s$/.exec(path)?.at(1);
+  if (extension !== undefined) return extension === "m" ? "module" : "commonjs";
+  const type = getPackageType(system, getDirectory(system, path));
+  return type === "module" || type === "commonjs" ? type : undefined;
+};
+
 export const findPackageDirectory = (system: ProgramSystem, path: string): string | undefined => {
   const directory = getDirectory(system, path);
   return system.fileExists(`${directory}/package.json`)

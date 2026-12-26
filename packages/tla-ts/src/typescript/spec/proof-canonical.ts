@@ -213,8 +213,9 @@ LEMMA JsSetCanonical == \A S : \A e \in Seq(S) : \A o, r, number :
     <2>3. RenameValues(e, number, r) = e BY JsPlainRenamed DEF JsBareObject
     <2> QED BY <2>1, <2>2, <2>3
   <1>2. JsRenamedProps(<<>>, number, r) = <<>>
-    <2>1. {c \in DOMAIN <<>> : DOMAIN <<>>[c] # {}} = {} OBVIOUS
-    <2> QED BY <2>1 DEF JsRenamedProps
+    <2>1. DOMAIN <<>> = {} OBVIOUS
+    <2>2. {c \in DOMAIN <<>> : DOMAIN <<>>[c] # {}} = {} OBVIOUS
+    <2> QED BY <2>1, <2>2 DEF JsRenamedProps
   <1> QED BY <1>1, <1>2, JsBareRenamed`;
 
 /** Lemmas that an array object of values refers to no object and that no renumbering changes it. */

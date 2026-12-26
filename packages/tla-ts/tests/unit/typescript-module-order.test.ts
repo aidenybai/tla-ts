@@ -452,6 +452,47 @@ describe("reuse immutable per-module compilation units soundly", () => {
     });
   });
 
+  const sharedModules = new Map([
+    ["price.mjs", "export const price = 1;\n"],
+    ["tax.mjs", "export const tax = 2;\n"],
+    ["fee.mjs", "export const fee = 3;\n"],
+    [
+      "total.mjs",
+      'import { price } from "./price.mjs";\nimport { tax } from "./tax.mjs";\nimport { fee } from "./fee.mjs";\nexport const total = price + tax + fee;\n',
+    ],
+  ]);
+  const compileScript = (fileName: string, source: string) =>
+    compileToJsTla(source, fileName, runtime, {
+      system: createMemorySystem(sharedModules, { fileName, source }),
+    });
+  const importTotal =
+    'import("./total.mjs").then((module) => { if (module.total !== 6) throw new Error("wrong total"); });\n';
+
+  it("defines each entry script's own module when two scripts import the same modules", async () => {
+    await withIsolatedUnitDir(async () => {
+      for (const fileName of ["cart.js", "receipt.js"]) {
+        const result = await check({ ...compileScript(fileName, importTotal), workers: 1 });
+        expect(result.status).toBe("success");
+      }
+    });
+  });
+
+  it("resolves a changed entry script's own imports when it loads the same modules", async () => {
+    const changed = `${importTotal}import("./price.mjs").then((module) => { if (module.price !== 1) throw new Error("wrong price"); });\n`;
+    let fresh: string | undefined;
+    await withIsolatedUnitDir(() => {
+      fresh = compileScript("cart.js", changed).loadModule("ProgramCode");
+    });
+    await withIsolatedUnitDir(async () => {
+      const first = await check({ ...compileScript("cart.js", importTotal), workers: 1 });
+      expect(first.status).toBe("success");
+      const compiled = compileScript("cart.js", changed);
+      expect(compiled.loadModule("ProgramCode")).toBe(fresh);
+      const result = await check({ ...compiled, workers: 1 });
+      expect(result.status).toBe("success");
+    });
+  });
+
   it("evaluates a spec again when its root or a module it extends changes", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
     try {

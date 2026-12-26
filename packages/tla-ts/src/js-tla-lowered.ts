@@ -410,6 +410,7 @@ interface LoweredMeta {
   readonly absentVal: Value;
   readonly emptyVal: Value;
   readonly hasSymmetric: boolean;
+  readonly isHolding: boolean;
   readonly maxSymLength: number;
   readonly symOrder: Value[];
   readonly symToUnits: Map<Value, Value>;
@@ -781,6 +782,9 @@ const buildLoweredMeta = (context: Context): LoweredMeta | null => {
     absentVal,
     emptyVal,
     hasSymmetric: symOrder.length > 0,
+    isHolding:
+      environment.definitions.has("HeldValues@ProgramCode") ||
+      environment.replacedDefinitions.has("HeldValues@ProgramCode"),
     maxSymLength,
     symOrder,
     symToUnits,
@@ -1378,6 +1382,7 @@ const lowerValueFast = (lowerCtx: LowerContext, value: Value, depth: number): Va
   if (depth > MAX_LOWER_DEPTH) return undefined;
   const objId = getRecordField(value, FIELDS.id);
   if (typeof objId !== "number") return undefined;
+  if (meta.isHolding && objId <= meta.baseObjsSize) return value;
   if (!recordObjectId(lowerCtx, objId)) return undefined;
   const object = getHeapRecord(lowerCtx.objs, objId);
   if (object === undefined || !isRecordValue(object)) return undefined;

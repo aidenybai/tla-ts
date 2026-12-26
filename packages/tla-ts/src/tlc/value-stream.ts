@@ -138,19 +138,33 @@ interface SerializerOptions {
 }
 
 const serializeValue = (value: Value, options: SerializerOptions) => {
-  const bytes: number[] = [];
+  let bytes = new Uint8Array(STREAM_BUFFER_SIZE);
+  let length = 0;
   const objectHandles = new Map<object, number>();
   const nameHandles = new Map<string, number>();
   let handleCount = 0;
   const modelValues = getModelValues();
-  const writeByte = (byte: number) => bytes.push(byte & 0xff);
+  const reserveBytes = (count: number) => {
+    if (length + count <= bytes.length) return;
+    const grown = new Uint8Array(Math.max(bytes.length * 2, length + count));
+    grown.set(bytes);
+    bytes = grown;
+  };
+  const writeByte = (byte: number) => {
+    reserveBytes(1);
+    bytes[length++] = byte;
+  };
   const writeShort = (short: number) => {
-    writeByte(short >> 8);
-    writeByte(short);
+    reserveBytes(2);
+    bytes[length++] = short >> 8;
+    bytes[length++] = short;
   };
   const writeInt = (int: number) => {
-    writeShort(int >> 16);
-    writeShort(int);
+    reserveBytes(4);
+    bytes[length++] = int >> 24;
+    bytes[length++] = int >> 16;
+    bytes[length++] = int >> 8;
+    bytes[length++] = int;
   };
   const writeNat = (nat: number) => (nat > 0x7fff ? writeInt(-nat) : writeShort(nat));
   const writeString = (text: string) => {
@@ -159,7 +173,8 @@ const serializeValue = (value: Value, options: SerializerOptions) => {
     writeInt(0);
     writeInt(options.variableNames.indexOf(text));
     writeInt(text.length);
-    for (let index = 0; index < text.length; index++) writeByte(text.charCodeAt(index));
+    reserveBytes(text.length);
+    for (let index = 0; index < text.length; index++) bytes[length++] = text.charCodeAt(index);
   };
   const writeHandle = (index: number) => {
     writeByte(TAGS.handle);
@@ -257,7 +272,7 @@ const serializeValue = (value: Value, options: SerializerOptions) => {
     }
   };
   write(value, 0);
-  return Uint8Array.from(bytes);
+  return bytes.slice(0, length);
 };
 
 // Deviation from TLC: GZIPInputStream and BufferedDataInputStream throw an EOFException without a message, so TLC prints its stack trace.

@@ -54,8 +54,8 @@ export const createIterator = (heap: Heap, values: Iterator<JsValue>) => {
 
 /** The values that for...of and a spread take from a value. */
 export const iterate = function* (heap: Heap, value: JsValue): Generator<JsValue, void> {
-  if (typeof value === "string") {
-    yield* value;
+  if (heap.isText(value)) {
+    yield* heap.toText(value);
     return;
   }
   const iterator = heap.call(heap.get(value, Symbol.iterator), value, []);

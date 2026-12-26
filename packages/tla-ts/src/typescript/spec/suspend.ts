@@ -1,13 +1,11 @@
 import { getChildren, type Definition, type Expression, type OperatorDefinition } from "../../ast";
 import { TlaTypeScriptError } from "../../errors";
-import { FRAME_ARG_KINDS, type FrameArg } from "../../js-tla-frames";
+import { FRAME_ARG_KINDS, SUSPENDING_STEPS, type FrameArg } from "../../js-tla-frames";
 import { mapChildren } from "../../instances";
 import { parseModule } from "../../parser";
 import { printDefinition } from "../../printer";
 import { CODE_KINDS, getCodeStore } from "./code-store";
 import { type CodeDefinition, forEachBodyName, materializeDefinition, walkCode } from "./code-tree";
-
-const SUSPENDING = ["YieldThen", "YieldStarThen", "AwaitThen", "ReturnThen", "DisposeThen"];
 
 const LOCATION = { line: 0, column: 0 };
 
@@ -332,7 +330,7 @@ export const suspendDefinitions = (
     cachedPrefix.resumable === resumable;
   const scanStart = isPrefixHit ? prefixHint!.defCount : 0;
   const suspending = new Set([
-    ...SUSPENDING,
+    ...SUSPENDING_STEPS,
     ...suspendingCalls.keys(),
     ...suspendingCalls.values(),
   ]);
@@ -343,7 +341,7 @@ export const suspendDefinitions = (
   if (!isPrefixHit) store.materializeDeferredPrefix();
   let hasStoredSuspendingSeed = isPrefixHit && cachedPrefix!.prefixSuspending.size > 0;
   if (!hasStoredSuspendingSeed) {
-    for (const name of SUSPENDING) {
+    for (const name of SUSPENDING_STEPS) {
       if (store.textIds.has(name)) {
         hasStoredSuspendingSeed = true;
         break;
@@ -457,7 +455,7 @@ export const suspendDefinitions = (
       );
     }
   }
-  const pending = [...SUSPENDING, ...suspendingCalls.keys()];
+  const pending = [...SUSPENDING_STEPS, ...suspendingCalls.keys()];
   if (isPrefixHit && cachedPrefix !== undefined) {
     for (const name of cachedPrefix.prefixSuspending) pending.push(name);
   }

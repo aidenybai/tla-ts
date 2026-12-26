@@ -1,0 +1,219 @@
+import { TlaTypeScriptError } from "../../errors";
+import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
+import {
+  createDataProperty,
+  isUnknown,
+  JsObject,
+  type Call,
+  type JsValue,
+  type Key,
+  type SymbolicType,
+} from "./values";
+
+export type Method = (receiver: JsValue, args: readonly JsValue[]) => JsValue;
+
+export interface Methods {
+  readonly [name: string]: Method;
+}
+
+export type Construct = (args: readonly JsValue[], prototype: JsObject) => JsValue;
+
+const HOST_ERRORS: readonly ErrorName[] = ["TypeError", "RangeError", "SyntaxError", "URIError"];
+
+// V8 throws this RangeError for the interpreter's own calls, which the program doesn't make.
+const STACK_OVERFLOW = "Maximum call stack size exceeded";
+
+const MOST_NESTED = 100;
+
+const VARYING = /^random$|locale/i;
+
+/** What the models of JavaScript's own objects share. */
+export type Tools = ReturnType<typeof createTools>;
+
+export const createTools = (heap: Heap, globals: JsObject) => {
+  const requireObject = (value: JsValue): JsObject => {
+    if (value instanceof JsObject) return value;
+    throw heap.createError("TypeError", "a value is not an object");
+  };
+
+  const requireFunction = (value: JsValue): JsObject => {
+    if (value instanceof JsObject && value.call !== undefined) return value;
+    throw heap.createError("TypeError", "a value is not a function");
+  };
+
+  const toCount = (value: JsValue, missing: number) => {
+    if (value === undefined) return missing;
+    const index = heap.toPrimitive(value, "number");
+    return Math.trunc(Number(heap.toConcrete(index, "an index that depends on the state"))) || 0;
+  };
+
+  const getLength = (value: JsValue) => toCount(heap.get(value, "length"), 0);
+
+  const list = (value: JsValue): JsValue[] =>
+    value === undefined || value === null
+      ? []
+      : Array.from({ length: getLength(value) }, (_value, index) => heap.get(value, String(index)));
+
+  const addMethods = (object: JsObject, methods: Methods) => {
+    for (const [name, method] of Object.entries(methods)) {
+      heap.defineHidden(object, name, heap.createFunction(name, method.length, method));
+    }
+  };
+
+  const addAccessor = (object: JsObject, key: Key, get: Method) =>
+    object.properties.set(key, {
+      kind: "accessor",
+      get: heap.createFunction(`get ${String(key)}`, 0, get),
+      set: undefined,
+      isEnumerable: false,
+      isConfigurable: true,
+    });
+
+  const runHost = <Result>(name: string, run: () => Result): Result => {
+    try {
+      return run();
+    } catch (error) {
+      if (error instanceof Thrown || error instanceof TlaTypeScriptError) throw error;
+      if (!(error instanceof Error) || error.message === STACK_OVERFLOW) throw error;
+      const known = HOST_ERRORS.find((inner) => inner === error.name);
+      throw known === undefined
+        ? heap.refuse(`${name}, which throws: ${error.message}`)
+        : heap.createError(known, error.message);
+    }
+  };
+
+  const fromHost = (value: unknown): JsValue => {
+    if (Array.isArray(value)) return heap.createArray(value.map(fromHost));
+    if (
+      value === undefined ||
+      value === null ||
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean" ||
+      typeof value === "bigint" ||
+      typeof value === "symbol"
+    ) {
+      return value;
+    }
+    const prototype: unknown = Object.getPrototypeOf(value);
+    if (typeof value !== "object" || (prototype !== Object.prototype && prototype !== null)) {
+      throw heap.refuse("a call of one of JavaScript's own functions that makes an object");
+    }
+    const object = heap.createObject(
+      "Object",
+      prototype === null ? null : heap.getPrototype("Object"),
+    );
+    for (const [key, part] of Object.entries(value)) {
+      object.properties.set(key, createDataProperty(fromHost(part)));
+    }
+    return object;
+  };
+
+  const toHost = (value: JsValue, depth = 0): unknown => {
+    const concrete = heap.toConcrete(value);
+    if (!(concrete instanceof JsObject)) return concrete;
+    if (concrete.host !== undefined) return concrete.host;
+    if (concrete.typed !== undefined) return concrete.typed.elements;
+    if (concrete.className === "Date") return new Date(concrete.time);
+    if (concrete.className === "Array" && depth < MOST_NESTED) {
+      return list(concrete).map((inner) => toHost(inner, depth + 1));
+    }
+    if (concrete.className !== "Object" || concrete.proxy !== undefined || depth >= MOST_NESTED) {
+      throw heap.refuse("a call of one of JavaScript's own functions with an object");
+    }
+    return Object.fromEntries(
+      heap
+        .getKeys(concrete)
+        .filter((key) => heap.getOwn(concrete, key)?.isEnumerable === true)
+        .map((key) => [key, toHost(heap.get(concrete, key), depth + 1)]),
+    );
+  };
+
+  const addHostMethods = (
+    object: JsObject,
+    host: object,
+    isStatic: boolean,
+    resultType?: SymbolicType,
+  ) => {
+    for (const name of Object.getOwnPropertyNames(host)) {
+      if (object.properties.has(name) || VARYING.test(name) || name === "raw") continue;
+      const method: unknown = Reflect.get(host, name);
+      if (typeof method === "number" && isStatic) heap.defineHidden(object, name, method);
+      if (typeof method !== "function") continue;
+      heap.defineHidden(
+        object,
+        name,
+        heap.createFunction(name, method.length, (receiver, args) => {
+          const what = `${name} of a value that depends on the state`;
+          const source = isStatic ? host : heap.toConcrete(receiver, what);
+          if (source instanceof JsObject) throw heap.refuse(`${name} of an object`);
+          if (resultType !== undefined && args.some(isUnknown))
+            return heap.createUnknown(resultType);
+          const inputs = args.map((value) =>
+            heap.toConcrete(heap.toPrimitive(value, "default"), what),
+          );
+          if (!isStatic && (receiver === undefined || receiver === null)) {
+            throw heap.createError("TypeError", `${name} called on null or undefined`);
+          }
+          const result: unknown = runHost(name, () => Reflect.apply(method, source, inputs));
+          return fromHost(result);
+        }),
+      );
+    }
+  };
+
+  const addConstructor = (name: Intrinsic, length: number, run: Call, host: object) => {
+    const constructor = heap.createFunction(name, length, run);
+    const prototype = heap.getPrototype(name);
+    constructor.isConstructor = true;
+    heap.bindHost(constructor, host);
+    constructor.properties.set("prototype", {
+      kind: "data",
+      value: prototype,
+      isWritable: false,
+      isEnumerable: false,
+      isConfigurable: false,
+    });
+    const hostPrototype: unknown = Reflect.get(host, "prototype");
+    if (
+      typeof hostPrototype === "function" ||
+      (typeof hostPrototype === "object" && hostPrototype !== null)
+    ) {
+      heap.bindHost(prototype, hostPrototype);
+    }
+    heap.defineHidden(prototype, "constructor", constructor);
+    heap.defineHidden(globals, name, constructor);
+    return { constructor, prototype };
+  };
+
+  const getNewPrototype = (newTarget: JsObject, name: Intrinsic) => {
+    const prototype = heap.get(newTarget, "prototype");
+    return prototype instanceof JsObject ? prototype : heap.getPrototype(name);
+  };
+
+  const constructOnly =
+    (name: Intrinsic, construct: Construct): Call =>
+    (_receiver, args, newTarget) => {
+      if (newTarget === undefined) {
+        throw heap.createError("TypeError", `Constructor ${name} requires 'new'`);
+      }
+      return construct(args, getNewPrototype(newTarget, name));
+    };
+
+  return {
+    requireObject,
+    requireFunction,
+    toCount,
+    getLength,
+    list,
+    addMethods,
+    addAccessor,
+    runHost,
+    fromHost,
+    toHost,
+    addHostMethods,
+    addConstructor,
+    getNewPrototype,
+    constructOnly,
+  };
+};

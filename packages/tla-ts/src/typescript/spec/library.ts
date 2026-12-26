@@ -456,7 +456,7 @@ export const getCallBuiltin = (
 ) =>
   [
     `${name}(s, f, id, this, args, nt) ==`,
-    `  IF (HostValueIn(args) \\/ HostValueIn(<<this>>)) /\\ ~RandomBuiltinAllowed(id, this, args) THEN RandomReadStop ELSE`,
+    `  IF (HostValueIn(args) \\/ HostValueIn(<<this>>)) /\\ ~RandomBuiltinAllowed(id, this, args) THEN RandomReadStop(<<this>> \\o args) ELSE`,
     `  IF id[2] \\in {${stoppedMethods.map((method) => `"${method}"`).join(", ")}} /\\ id[1] \\notin {${families
       .filter((family) => family.group === "89")
       .map((family) => `"${family.name}"`)

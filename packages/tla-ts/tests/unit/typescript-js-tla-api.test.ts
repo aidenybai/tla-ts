@@ -36,6 +36,14 @@ interface Budget {
   heldExports: [number, string][];
 }
 
+type TextEdit = [string, string];
+
+interface SpecEdit {
+  config?: TextEdit;
+  source?: TextEdit;
+  module?: { name: string; edit: TextEdit };
+}
+
 const getLibraries = () => {
   const directory = dirname(ts.getDefaultLibFilePath({}));
   return readdirSync(directory)
@@ -103,17 +111,22 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
       setNodeGlobals(nodeGlobals);
       process.getBuiltinModule = getBuiltinModule;
       // The website checks a spec again, as it is, where its search passes the states it graphs.
-      const getEditedConfig = () => {
-        const [first, second] = spec.loadModule("ProgramCode").match(/^Code\\w+_[12](?=\\()/gm);
-        return spec.config.replace(...request.configEdit).replace("FirstCode", first).replace("SecondCode", second);
+      const getEditedConfig = (edit) => {
+        const [first, second] = spec.loadModule("ProgramCode").match(/^Code\\w+_[12](?=\\()/gm) ?? [];
+        return spec.config.replace(...edit).replace("FirstCode", first).replace("SecondCode", second);
       };
+      const { config, source, module } = request.specEdit ?? {};
       const checkSpec = () =>
         parallel.check({
           ...spec,
-          config: request.configEdit === undefined ? spec.config : getEditedConfig(),
+          config: config === undefined ? spec.config : getEditedConfig(config),
+          source: source === undefined ? spec.source : spec.source.replace(...source),
+          loadModule: module === undefined
+            ? spec.loadModule
+            : (name) => name === module.name ? spec.loadModule(name).replace(...module.edit) : spec.loadModule(name),
           onPrint: () => {},
           maxHeapObjects: request.budget?.maxHeapObjects,
-          exportChecks: request.budget && { tables: spec.exportTables, mark: () => {} },
+          exportChecks: request.budget && spec.exportTables && { tables: spec.exportTables, mark: () => {} },
         });
       const result = request.isCheckedTwice ? await checkSpec().then(checkSpec) : await checkSpec();
       parentPort.postMessage({
@@ -166,7 +179,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
     files?: Record<string, string>,
     isCheckedTwice = false,
     budget?: Budget,
-    configEdit?: [string, string],
+    specEdit?: SpecEdit,
   ) =>
     new Promise<Outcome>((resolve) => {
       worker.postMessage({
@@ -178,7 +191,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
         files: files && Object.entries(files),
         isCheckedTwice,
         budget,
-        configEdit,
+        specEdit,
       });
       pending.push(resolve);
     });
@@ -480,10 +493,100 @@ export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
       distinctStates: 19,
     });
   });
+
+  describe("with an edited config", () => {
+    const STOP = {
+      status: "error",
+      message: expect.stringContaining(
+        "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+      ),
+    };
+    const getEditedOutcome = (source: string, config?: TextEdit) =>
+      getOutcome(source, "seats.ts", false, true, undefined, false, undefined, { config });
+
+    it.each<[string, TextEdit, object]>([
+      [
+        "still violates the invariant after a comment",
+        ["ALIAS ModelAlias\n", "ALIAS ModelAlias\n\\* mine\n"],
+        { status: "invariant-violation", name: "isFree" },
+      ],
+      [
+        "leaves out an invariant that the config leaves out",
+        ["INVARIANT isFree\n", ""],
+        { status: "success", distinctStates: 19 },
+      ],
+      [
+        "violates an invariant that the config adds",
+        ["INVARIANT isFree\n", "INVARIANT Init\n"],
+        { status: "invariant-violation", name: "Init" },
+      ],
+      ["stops where the config changes a constant", ["TsNull = Null", "TsNull = 1"], STOP],
+    ])("%s", async (_title, edit, expected) => {
+      expect(await getEditedOutcome(getSource(2), edit)).toMatchObject(expected);
+    });
+
+    describe("of a model checked up to permutations", () => {
+      const symmetric = `/** @symmetric */
+type User = "u1" | "u2" | "u3";
+interface Entry { user: User; count: number }
+const box: { entries: Entry[]; held: Entry | null } = { entries: [], held: null };
+export const add = (user: User) => {
+  if (box.entries.length < 2) box.entries.push({ user, count: 0 });
+};
+export const hold = () => {
+  if (box.entries.length > 0) box.held = box.entries[0];
+};
+export const isShort = () => box.entries.length < 3;
+`;
+
+      it.each<[string, TextEdit | undefined, object]>([
+        ["finishes as compiled", undefined, { status: "success", distinctStates: 7 }],
+        [
+          "finishes without an invariant",
+          ["INVARIANT isShort\n", ""],
+          { status: "success", distinctStates: 7 },
+        ],
+        ["stops without its symmetry", ["SYMMETRY SymmetricPerms\n", ""], STOP],
+      ])("%s", async (_title, edit, expected) => {
+        expect(await getEditedOutcome(symmetric, edit)).toMatchObject(expected);
+      });
+    });
+  });
+
+  describe("with a refinement", () => {
+    const getRefinedOutcome = (module?: SpecEdit["module"]) =>
+      getOutcome(
+        `${getSource(5)}/** @refines ./Abstract.tla */\nexport const refines = () => ({ total: box.seats[0].taken + box.seats[1].taken });\n`,
+        "seats.tla.ts",
+        false,
+        true,
+        {
+          "Abstract.tla":
+            "---- MODULE Abstract ----\nEXTENDS Integers\nVARIABLES total\nInit == total = 0\nNext == total < 4 /\\ total' = total + 1\nSpec == Init /\\ [][Next]_total\n====\n",
+        },
+        false,
+        undefined,
+        { module },
+      );
+
+    it("holds as compiled", async () => {
+      expect(await getRefinedOutcome()).toMatchObject({ status: "success", distinctStates: 19 });
+    });
+
+    it("stops where the abstract module is edited", async () => {
+      const module = { name: "Abstract", edit: ["total < 4", "total < 1"] satisfies TextEdit };
+      expect(await getRefinedOutcome(module)).toMatchObject({
+        status: "error",
+        message: expect.stringContaining(
+          "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+        ),
+      });
+    });
+  });
 });
 
 describe("check a compiled model whose config differs from the generated one", () => {
-  const getEditedOutcome = (configEdit?: [string, string]) =>
+  const getEditedOutcome = (config?: TextEdit) =>
     getOutcome(
       `import { pick, take } from "./part.ts";\nlet total = 0;\nexport const add = () => {\n  if (total === 0) total = pick();\n};\nexport const other = () => {\n  if (total === 99) total = take();\n};\nexport const isRight = () => total === 0 || total === 41;\n`,
       "model.ts",
@@ -495,11 +598,11 @@ describe("check a compiled model whose config differs from the generated one", (
       },
       false,
       undefined,
-      configEdit,
+      { config },
     );
 
   it("violates the invariant that TLC violates where one function's code replaces another's", async () => {
-    const edit: [string, string] = [
+    const edit: TextEdit = [
       "INVARIANT isRight",
       "INVARIANT isRight\nCONSTANT FirstCode <- SecondCode",
     ];
@@ -530,6 +633,128 @@ describe("check a compiled model whose config differs from the generated one", (
 
   it("holds the invariant that TLC holds with the generated config", async () => {
     expect(await getEditedOutcome()).toMatchObject({ status: "success", distinctStates: 2 });
+  });
+});
+
+describe("check an edited spec whose program tla-ts compiles again during the check", () => {
+  const RECOMPILED_ERROR = {
+    error: {
+      name: "TlaUnsupportedError",
+      isTlaError: true,
+      message:
+        "This check had to compile the program again to run an eval string or use a host answer. tla-ts can't carry your changes to the compiled source or its modules over to the new one. Make your changes in the program's files or in the config instead, then compile again.",
+      exportIndex: undefined,
+    },
+  };
+  const HOST_ANSWER = `new Intl.NumberFormat("de-DE").format(1234.5 + total)`;
+
+  for (const [title, declaration, text] of [
+    ["an eval string", `const text = eval(['"', "1.234,5", '"'].join(""));\n`, "text"],
+    ["a host answer", "", HOST_ANSWER],
+  ]) {
+    describe(title, () => {
+      const getEditedOutcome = (specEdit?: SpecEdit) =>
+        getOutcome(
+          `${declaration}let total = 0;\nexport const add = () => {\n  if (total === 0) {\n    total = 1;\n    total = ${text}.length;\n  }\n};\nexport const isRight = () => total === 0 || total === 7;\nexport const isLow = () => total < 1;\n`,
+          "model.ts",
+          false,
+          true,
+          undefined,
+          false,
+          undefined,
+          specEdit,
+        );
+
+      it("violates an invariant of the generated config", async () => {
+        expect(await getEditedOutcome()).toMatchObject({
+          status: "invariant-violation",
+          name: "isLow",
+          trace: [{ total: "0" }, { total: "7" }],
+        });
+      });
+
+      it("leaves out an invariant that the config leaves out", async () => {
+        const outcome = await getEditedOutcome({ config: ["INVARIANT isLow\n", ""] });
+        expect(outcome).toMatchObject({ status: "success", distinctStates: 2 });
+      });
+
+      it("violates an invariant that the config adds", async () => {
+        const config: TextEdit = ["INVARIANT isLow\n", "INVARIANT Init\n"];
+        expect(await getEditedOutcome({ config })).toMatchObject({
+          status: "invariant-violation",
+          name: "Init",
+          trace: [{ total: "0" }, { total: "7" }],
+        });
+      });
+
+      it("stops where the source is edited", async () => {
+        const source: TextEdit = ["\n====", "\nNoTotal == TRUE\n===="];
+        expect(await getEditedOutcome({ source })).toEqual(RECOMPILED_ERROR);
+      });
+    });
+  }
+
+  it("stops at an eval string where the config replaces a constant and adds an invariant", async () => {
+    const outcome = await getOutcome(
+      `import { pick, take } from "./part.ts";\nconst text = eval(['"', "1.234,5", '"'].join(""));\nlet total = 0;\nexport const add = () => {\n  if (total === 0) total = pick() + text.length;\n};\nexport const other = () => {\n  if (total === 99) total = take();\n};\nexport const isRight = () => total === 0 || total === 48;\n`,
+      "model.ts",
+      false,
+      true,
+      { "part.ts": "export const pick = () => 41;\nexport const take = () => 42;\n" },
+      false,
+      undefined,
+      {
+        config: [
+          "INVARIANT isRight",
+          "INVARIANT isRight\nINVARIANT Init\nCONSTANT FirstCode <- SecondCode",
+        ],
+      },
+    );
+    expect(outcome).toMatchObject({
+      status: "error",
+      message: expect.stringContaining(
+        "tla-ts can't run eval of a string that the program doesn't spell out",
+      ),
+    });
+  });
+
+  describe("a refinement whose abstract module is edited", () => {
+    const getEditedOutcome = (text: string, specEdit?: SpecEdit) =>
+      getOutcome(
+        `let total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\n/** @refines ./Abstract.tla */\nexport const refines = () => ({ total });\n`,
+        "model.tla.ts",
+        false,
+        true,
+        {
+          "Abstract.tla":
+            "---- MODULE Abstract ----\nEXTENDS Integers\nVARIABLES total\nInit == total = 0\nNext == total < 2 /\\ total' = total + 1\nSpec == Init /\\ [][Next]_total\n====\n",
+        },
+        false,
+        undefined,
+        specEdit,
+      );
+    const module = { name: "Abstract", edit: ["total < 2", "total < 1"] satisfies TextEdit };
+
+    it("holds as compiled", async () => {
+      expect(await getEditedOutcome(HOST_ANSWER)).toMatchObject({ status: "success" });
+    });
+
+    it("is violated where the check compiles the program once", async () => {
+      const outcome = await getEditedOutcome(`"1.234,5"`, { module });
+      expect(outcome).toMatchObject({ status: "liveness-violation" });
+    });
+
+    it("stops where the check compiles the program again", async () => {
+      expect(await getEditedOutcome(HOST_ANSWER, { module })).toEqual(RECOMPILED_ERROR);
+    });
+
+    it("stops where the source adds an invariant that names a string of the runtime", async () => {
+      const outcome = await getEditedOutcome(HOST_ANSWER, {
+        source: ["\n====", '\nIsShallow == TLCGet("level") < 9\n===='],
+        config: ["SPECIFICATION", "INVARIANT IsShallow\nSPECIFICATION"],
+      });
+      expect(outcome).toEqual(RECOMPILED_ERROR);
+    });
   });
 });
 
@@ -926,6 +1151,165 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const outcome = await getHeld(getSource(false), [[0, reason]]);
       expect(outcome.notes).toContain(`tla-ts calls no diverge: ${reason}`);
       expect(outcome).toMatchObject({ status: "success" });
+    });
+  });
+
+  describe("stop at a loop that only adds to an array", () => {
+    const getBudgetOutcome = (source: string) =>
+      getBrowserOutcome(source, "endless.ts", true, true, undefined, false, {
+        maxHeapObjects: 20_000,
+        heldExports: [],
+      });
+
+    it.each([
+      ["a while loop", "while (true) out.push({});"],
+      ["a for loop", "for (;;) out.push({});"],
+      ["a do loop", "do {\n    out.push({});\n  } while (true);"],
+      [
+        "a loop that toggles a flag",
+        "let isOn = false;\n  for (;;) {\n    isOn = !isOn;\n    out.push({ isOn });\n  }",
+      ],
+      ["a loop that spreads", "while (true) out.push(...[{}, {}]);"],
+      [
+        "a loop whose turns run closures",
+        "while (true) {\n    const last = {};\n    const getLast = () => last;\n    out.push(getLast());\n  }",
+      ],
+    ])("names the export and the line of %s", async (_title, loop) => {
+      const source = `export const fill = () => {\n  const out: unknown[] = [];\n  ${loop}\n};\n`;
+      const line = source.split("\n").findIndex((text) => /^  (?:while|for|do)/.test(text)) + 1;
+      expect((await getBudgetOutcome(source)).error).toMatchObject({
+        name: "TlaEndlessLoopError",
+        exportIndex: 0,
+        message: `tla-ts can't finish a call: the loop on line ${line} of endless.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory`,
+      });
+    });
+
+    it.each([
+      [
+        "runs at the top level of a module",
+        "const out: unknown[] = [];\nwhile (true) out.push({});\nexport {};\n",
+      ],
+      [
+        "runs in a block at the top level of a module",
+        "{\n  const out: unknown[] = [];\n  while (true) out.push({});\n}\nexport {};\n",
+      ],
+      [
+        "runs where a shared buffer exists",
+        "const buffer = new SharedArrayBuffer(4);\nconst fill = () => {\n  const out: unknown[] = [];\n  while (true) out.push({});\n};\nfill();\nbuffer.slice(0);\n",
+      ],
+      [
+        "counts its turns",
+        "const fill = () => {\n  const out: unknown[] = [];\n  let count = 0;\n  while (true) {\n    count++;\n    out.push({});\n  }\n};\nfill();\n",
+      ],
+    ])("fills the heap for a loop that %s", async (_title, source) => {
+      expect((await getBudgetOutcome(source)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it.each([
+      [
+        "reads its length",
+        "const out: number[] = [];\n  while (true) {\n    if (out.length === LIMIT) return out.length;\n    out.push(1);\n  }",
+      ],
+      [
+        "reads what push returns",
+        "const out: number[] = [];\n  while (out.push(1) !== LIMIT);\n  return out.length;",
+      ],
+      [
+        "calls a closure that reads it",
+        "const out: number[] = [];\n  const isFull = () => out.length === LIMIT;\n  while (!isFull()) out.push(1);\n  return out.length;",
+      ],
+      [
+        "reads it by another name",
+        "const out: number[] = [];\n  const view = out;\n  while (view.length < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "reads it through a field",
+        "const out: number[] = [];\n  const box = { list: out };\n  while (box.list.length < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "reads it through a map",
+        'const out: number[] = [];\n  const map = new Map([["out", out]]);\n  while (map.get("out")!.length < LIMIT) out.push(1);\n  return out.length;',
+      ],
+      [
+        "reads it through a generator",
+        "const out: number[] = [];\n  const lengths = (function* () {\n    while (true) yield out.length;\n  })();\n  while (lengths.next().value! < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "pauses at each turn",
+        "const filler = (function* (): Generator<void, void, number> {\n    const out: number[] = [];\n    while (true) out.push(yield);\n  })();\n  let count = 0;\n  while (count < LIMIT) {\n    filler.next(1);\n    count++;\n  }\n  return count;",
+      ],
+      [
+        "reads it through an eval",
+        'const out: number[] = [];\n  while (eval("out.length") < LIMIT) out.push(1);\n  return out.length;',
+      ],
+      [
+        "calls a closure that an eval made",
+        'const out: number[] = [];\n  const isFull = eval("() => out.length === LIMIT");\n  while (!isFull()) out.push(1);\n  return out.length;',
+      ],
+      [
+        "calls its caller's closure",
+        "const list: number[] = [];\n  const fill = (values: number[], isFull: () => boolean) => {\n    const out = values;\n    while (!isFull()) out.push(1);\n    return out.length;\n  };\n  return fill(list, () => list.length === LIMIT);",
+      ],
+      [
+        "pushes to a proxy",
+        'const list: number[] = [];\n  const set = (target: number[], key: string | symbol, value: unknown) => {\n    if (target.length === LIMIT) throw new Error("full");\n    return Reflect.set(target, key, value);\n  };\n  const out = new Proxy(list, { set });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return list.length;\n  }',
+      ],
+      [
+        "pushes to a subclass",
+        "class Bounded extends Array<number> {\n    push(value: number) {\n      return bounded.call(this, value);\n    }\n  }\n  const out = new Bounded();\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "pushes through its own push",
+        'const out: number[] = [];\n  Object.defineProperty(out, "push", { value: bounded });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }',
+      ],
+      [
+        "pushes through a replaced Array.prototype.push",
+        "const out: number[] = [];\n  Array.prototype.push = bounded as typeof push;\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "replaces Array.prototype.push at each turn",
+        "const out: number[] = [];\n  const replace = (value: unknown) => {\n    Array.prototype.push = value as typeof push;\n  };\n  try {\n    while (true) {\n      replace(bounded);\n      out.push(1);\n      replace(push);\n    }\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "pushes through another prototype",
+        "const out: number[] = [];\n  Object.setPrototypeOf(out, Object.create(Array.prototype, { push: { value: bounded } }));\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "reaches a setter on Array.prototype",
+        "const out: number[] = [];\n  Object.defineProperty(Array.prototype, LIMIT, { set: stop });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "reaches a setter on Object.prototype",
+        "const out: number[] = [];\n  Object.defineProperty(Object.prototype, LIMIT, { set: stop });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }",
+      ],
+      [
+        "counts its turns",
+        "const out: number[] = [];\n  for (let count = 0; count < LIMIT; count++) out.push(1);\n  return out.length;",
+      ],
+      [
+        "counts its turns in a closure's variable",
+        "const out: number[] = [];\n  let count = 0;\n  const next = () => ++count;\n  while (next() <= LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "counts its turns in a variable that its closures capture",
+        "const out: number[] = [];\n  for (let count = 0; count < LIMIT; count++) {\n    (() => count)();\n    out.push(1);\n  }\n  return out.length;",
+      ],
+      [
+        "counts its turns in a field",
+        "const out: number[] = [];\n  const box = { count: 0 };\n  while (box.count++ < LIMIT) out.push(1);\n  return out.length;",
+      ],
+      [
+        "pushes to a proxy that alone holds the array",
+        'const set = (target: number[], key: string | symbol, value: unknown) => {\n    if (target.length === LIMIT) throw new Error("full");\n    return Reflect.set(target, key, value);\n  };\n  const out = new Proxy([] as number[], { set });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }',
+      ],
+      [
+        "gives an eval its value",
+        'return eval("let count = 0; const out = []; while (count < LIMIT) { count++; out.push(count); }");',
+      ],
+    ])("runs a loop to its end that %s", async (_title, body) => {
+      const source = `const LIMIT = 4500;\nconst push = Array.prototype.push;\nconst stop = () => {\n  throw new Error("full");\n};\nconst bounded = function (this: number[], value: number) {\n  "use strict";\n  return this.length === LIMIT ? stop() : push.call(this, value);\n};\nconst fill = () => {\n  ${body}\n};\nconst length = fill();\nthrow new Error("length " + length);\n`;
+      expect(runNode({ "ends.ts": source }, "ends.ts").stderr).toContain("Error: length 4500");
+      expect(getFailure(await getOutcome(source, "ends.ts"))).toContain('"length 4500"');
     });
   });
 

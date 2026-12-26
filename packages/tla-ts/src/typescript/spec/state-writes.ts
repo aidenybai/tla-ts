@@ -76,6 +76,7 @@ const getTargets = (target: ts.Expression): ts.Expression[] => {
 export const createStateWrites = (
   getSymbol: GetSymbol,
   getWritten: (node: ts.Node) => ts.Expression | undefined,
+  isModuleBody: (node: ts.Node) => boolean,
 ) => {
   const writtenParameters = new Map<FunctionNode, ReadonlySet<ts.Node>>();
 
@@ -165,7 +166,7 @@ export const createStateWrites = (
     if (!ts.isVariableDeclaration(declaration)) return [];
     const list = declaration.parent;
     if (ts.isForOfStatement(list.parent)) return findOwners(list.parent.expression, true, trail);
-    const isTopLevel = ts.isVariableStatement(list.parent) && ts.isSourceFile(list.parent.parent);
+    const isTopLevel = ts.isVariableStatement(list.parent) && isModuleBody(list.parent.parent);
     return [
       ...(isTopLevel ? [declaration] : []),
       ...(declaration.initializer === undefined

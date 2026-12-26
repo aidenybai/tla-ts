@@ -662,6 +662,13 @@ export const encodeSmt = (
     const decl = sortedSymbols[i][1].declaration;
     if (decl !== undefined) declarations.push(decl);
   }
+  const labels = new Set<string>();
+  // Deviation from tlapm: it repeats a label, such as for "b a" # "z" and "a" # "z b", and Z3 stops.
+  const getUniqueLabel = (label: string): string => {
+    if (labels.has(label)) return getUniqueLabel(`${label}'`);
+    labels.add(label);
+    return label;
+  };
   const sortedAxioms = [...collected.axioms.values()].sort(compareAxioms);
   const keys = collected.axioms as unknown as Set<string>;
   if (isCompact) {
@@ -675,15 +682,16 @@ export const encodeSmt = (
     for (let i = 0; i < sortedAxioms.length; i++) {
       const entry = sortedAxioms[i];
       if (entry.formula === undefined) continue;
+      const uniqueLabel = getUniqueLabel(entry.label);
       if (
         entry.resolvedFormula !== undefined &&
         entry.boundNames !== undefined &&
         resolve.canUsePreResolved(entry.boundNames)
       ) {
         if (!isIdvUsed && hasIdvWord(entry.formula)) isIdvUsed = true;
-        parts.push(`(assert ${entry.resolvedFormula})\n`);
+        parts.push(`(assert (! ${entry.resolvedFormula} :named |${uniqueLabel}|))\n`);
       } else {
-        emitLine(`(assert ${entry.formula})`);
+        emitLine(`(assert (! ${entry.formula} :named |${uniqueLabel}|))`);
       }
     }
     const ctxEntries = context.entries;
@@ -723,13 +731,6 @@ export const encodeSmt = (
     parts.push("(check-sat)\n(exit)\n");
     return parts.join("");
   }
-  const labels = new Set<string>();
-  // Deviation from tlapm: it repeats a label, such as for "b a" # "z" and "a" # "z b", and Z3 stops.
-  const getUniqueLabel = (label: string): string => {
-    if (labels.has(label)) return getUniqueLabel(`${label}'`);
-    labels.add(label);
-    return label;
-  };
   const axioms: string[] = [];
   const axiomMeta: (Axiom | undefined)[] = [];
   const axiomLabels: string[] = [];

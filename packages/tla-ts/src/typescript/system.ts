@@ -91,6 +91,7 @@ export interface ProgramSystem {
   // The navigator that Node gives a program it runs here, or undefined where no Node runs it.
   getNavigator: () => HostNavigator | undefined;
   projects: Map<string, ParsedProject>;
+  parsedFiles: Map<string, ts.SourceFile>;
 }
 
 // Node loads a module by fs.realpathSync, which keeps the case and the short names of a Windows path that TypeScript's realpath replaces.
@@ -118,6 +119,7 @@ export const getHostSystem = (): ProgramSystem => {
     getProcess: getLiveHostProcess,
     getNavigator: getLiveHostNavigator,
     projects: new Map(),
+    parsedFiles: new Map(),
   };
 };
 
@@ -224,6 +226,7 @@ export const createMemorySystem = (
     getProcess: () => undefined,
     getNavigator: () => undefined,
     projects: new Map(),
+    parsedFiles: new Map(),
   };
 };
 

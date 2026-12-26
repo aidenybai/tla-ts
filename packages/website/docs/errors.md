@@ -109,6 +109,12 @@ The package throws subclasses of `TlaError` that it doesn't export. Their `name`
 counter.ts:1:13 Expression expected.
 ```
 
+`prove` throws the same error for a TypeScript file it can't prove, such as one without a top-level `let`:
+
+```text
+counter.ts:1:1 tla-ts finds no state to prove: declare the state with a top-level let
+```
+
 `prove` throws an error named `TlaProofError` for a module that doesn't parse:
 
 ```text

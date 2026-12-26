@@ -23,7 +23,7 @@ import {
   evaluate,
   expectBooleanBody,
   forEachBinding,
-  forEachBoundElement,
+  forEachRandomBinding,
   getBoundElements,
   getBoundScopes,
   getBodyLiteral,
@@ -66,7 +66,7 @@ import {
   isComplete,
 } from "./evaluate";
 import { forEachChild } from "./instances";
-import { createRandomOrder, nextPrime, type JavaRandom } from "./tlc/random";
+import { nextPrime, someRandomElement, type JavaRandom } from "./tlc/random";
 import {
   bindUnchangedApplication,
   createBoundValueError,
@@ -737,7 +737,7 @@ const compileMembership = (
     const runtime = run.environment.runtime;
     if (
       generator &&
-      createRandomOrder(value, runtime.getRandom(), runtime.version).some((element) => {
+      someRandomElement(value, runtime.getRandom(), runtime.version, undefined, (element) => {
         onComplete(assign(partial, index, element), action);
         return generator.kept > 0 || run.isStopped;
       })
@@ -1352,7 +1352,8 @@ const compileRandomExists = (
       (set) => evaluate(set, context),
       (value, set) => createBoundOrder(value, set, environment.runtime),
     );
-    forEachBoundElement(expression.bounds, orders, scope, (boundScope) => {
+    const random = environment.runtime.getRandom();
+    forEachRandomBinding(expression.bounds, orders, scope, random, (boundScope) => {
       body(run, boundScope, partial, action, isFixed, onComplete);
       return (run.generator?.kept ?? 0) > 0 || run.isStopped;
     });
