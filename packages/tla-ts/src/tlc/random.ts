@@ -12,6 +12,7 @@ import {
   formatValue,
   getBinomialCoefficient,
   getCardinality,
+  getElementCostModel,
   getFunctionDomain,
   getIntervalSize,
   getKSubsetDrawElements,
@@ -25,6 +26,7 @@ import {
   markSortedSet,
   MAXIMUM_INTEGER,
   normalizeShallowly,
+  setCostModel,
   toSetEnumLikeTlc,
   type Value,
 } from "../values";
@@ -346,12 +348,15 @@ const getProduct = (set: CartesianProduct): Product => {
       return {
         lists: set.sets.map((constituent) => toSetEnumLikeTlc(constituent).elements),
         create: (elements) =>
-          createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
+          setCostModel(
+            createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
+            getElementCostModel(set.cost),
+          ),
       };
     case "ProductSet":
       return {
         lists: set.factors.map((constituent) => toSetEnumLikeTlc(constituent).elements),
-        create: createTuple,
+        create: (elements) => setCostModel(createTuple(elements), getElementCostModel(set.cost)),
       };
   }
 };

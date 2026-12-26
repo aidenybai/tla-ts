@@ -4647,7 +4647,7 @@ export const setCostModel = (value: FunctionValue, costModel: ValueCostModel | u
   return value;
 };
 
-const getElementCostModel = (cost: SetCost | undefined) =>
+export const getElementCostModel = (cost: SetCost | undefined) =>
   cost?.node === undefined || cost.isConverted ? undefined : cost.charges.costModels[cost.node];
 
 const setCostModels = (elements: FunctionValue[], cost: SetCost | undefined) => {
