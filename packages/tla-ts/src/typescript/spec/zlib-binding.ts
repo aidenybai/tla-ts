@@ -1,16 +1,3 @@
-export const ZLIB_BINDING_PRIMORDIALS = [
-  "Int32Array",
-  "MathImul",
-  "TypedArrayPrototypeCopyWithin",
-  "TypedArrayPrototypeFill",
-  "TypedArrayPrototypeGetLength",
-  "TypedArrayPrototypeSet",
-  "TypedArrayPrototypeSlice",
-  "TypedArrayPrototypeSubarray",
-  "Uint16Array",
-  "Uint8Array",
-];
-
 // Node's internalBinding('zlib') at v26.15.1: src/node_zlib.cc and deps/zlib's adler32.c, crc32.c, deflate.c, trees.c, inftrees.c, contrib/optimizations/inflate.c and inffast_chunk.c.
 export const ZLIB_BINDING = String.raw`/* This is an altered version of zlib 1.4, ported to JavaScript. The original has this notice:
 
@@ -1916,7 +1903,13 @@ class ZlibContext {
     }
   }
 }
-const EMPTY_INPUT = new Uint8Array(0);
+const getBytes = (view) =>
+  new Uint8Array(libViewGet(view, "buffer"), libViewGet(view, "byteOffset"), TypedArrayPrototypeGetSymbolToStringTag(view) === undefined ? DataViewPrototypeGetByteLength(view) : TypedArrayPrototypeGetByteLength(view));
+const getRange = (view, start, length, name) => {
+  const bytes = getBytes(view), byteLength = TypedArrayPrototypeGetLength(bytes);
+  if (start >>> 0 > byteLength || length >>> 0 > byteLength - (start >>> 0)) throwNodeError(RangeError, "ERR_OUT_OF_RANGE", name + " buffer is out of bounds");
+  return TypedArrayPrototypeSubarray(bytes, start, start + length);
+};
 class Zlib {
   #context;
   #result;
@@ -1924,29 +1917,27 @@ class Zlib {
   #isWriting = false;
   #isClosing = false;
   #isClosed = false;
+  #frame = getFrame();
   constructor(mode) {
     this.#context = new ZlibContext(mode);
   }
-  init(windowBits, level, memoryLevel, strategy, result, callback, dictionary, isGarbageRejected = false) {
+  init(windowBits, level, memoryLevel, strategy, result, callback, dictionary, isGarbageRejected) {
     this.#result = result;
     this.#callback = callback;
-    const length = dictionary === undefined || dictionary === null ? 0 : TypedArrayPrototypeGetLength(dictionary);
-    this.#context.init(level, windowBits, memoryLevel, strategy, isGarbageRejected, length === 0 ? undefined : TypedArrayPrototypeSlice(dictionary));
+    this.#context.init(level, windowBits, memoryLevel, strategy, isGarbageRejected, dictionary === undefined || getBytes(dictionary).length === 0 ? undefined : TypedArrayPrototypeSlice(getBytes(dictionary)));
   }
   #start(flush, input, inputStart, inputLength, output, outputStart, outputLength) {
-    if (this.#isClosed || this.#isWriting || this.#isClosing) stop("zlib.write");
+    const source = getRange(input, inputStart, inputLength, "input"), target = getRange(output, outputStart, outputLength, "output");
+    if (this.#isClosed || this.#isWriting || this.#isClosing) unmodeled("zlib write that aborts Node");
     const stream = this.#context.stream;
     this.#isWriting = true;
-    stream.input = input === null ? EMPTY_INPUT : input;
-    stream.nextIn = input === null ? 0 : inputStart;
-    stream.availIn = input === null ? 0 : inputLength;
-    stream.output = output;
-    stream.nextOut = outputStart;
+    stream.input = source;
+    stream.nextIn = 0;
+    stream.availIn = inputLength;
+    stream.output = target;
+    stream.nextOut = 0;
     stream.availOut = outputLength;
     this.#context.flush = flush;
-  }
-  #releaseBuffers() {
-    this.#context.stream.input = this.#context.stream.output = undefined;
   }
   #emitError(error) {
     this.onerror(error.message, error.error, error.code);
@@ -1957,17 +1948,34 @@ class Zlib {
     this.#result[0] = this.#context.stream.availOut;
     this.#result[1] = this.#context.stream.availIn;
   }
-  writeSync(flush, input, inputStart, inputLength, output, outputStart, outputLength) {
-    this.#start(flush, input, inputStart, inputLength, output, outputStart, outputLength);
+  #run() {
     this.#context.run();
-    this.#releaseBuffers();
+    this.#context.stream.input = this.#context.stream.output = undefined;
     const error = this.#context.getError();
     if (error !== undefined) {
       this.#emitError(error);
-      return;
+      return false;
     }
     this.#setResult();
     this.#isWriting = false;
+    return true;
+  }
+  writeSync(flush, input, inputStart, inputLength, output, outputStart, outputLength) {
+    this.#start(flush, input, inputStart, inputLength, output, outputStart, outputLength);
+    this.#run();
+  }
+  write(flush, input, inputStart, inputLength, output, outputStart, outputLength) {
+    this.#start(flush, input, inputStart, inputLength, output, outputStart, outputLength);
+    const source = this.#context.stream.input, sent = TypedArrayPrototypeSlice(source);
+    queueWork(() => this.#finishWrite(source, sent), this.#frame);
+  }
+  #finishWrite(source, sent) {
+    for (let index = 0; index < sent.length; index++)
+      if (source[index] !== sent[index]) unmodeled("zlib input that changes before its callback");
+    this.#isWriting = false;
+    if (!this.#run()) return;
+    ReflectApply(this.#callback, this, []);
+    if (this.#isClosing) this.close();
   }
   params(level, strategy) {
     const error = this.#context.setParams(level, strategy);
@@ -1988,6 +1996,10 @@ class Zlib {
     this.#context = undefined;
   }
 }
-const crc32 = (data, value) => updateCrc(CRC_TABLE, value, data, 0, TypedArrayPrototypeGetLength(data));
-const crc32c = (data, value) => updateCrc(CRC32C_TABLE, value, data, 0, TypedArrayPrototypeGetLength(data));
+const updateCrcOf = (table, data, value) => {
+  const bytes = getBytes(typeof data === "string" ? Buffer.from(data) : data);
+  return updateCrc(table, value, bytes, 0, TypedArrayPrototypeGetLength(bytes));
+};
+const crc32 = (data, value) => updateCrcOf(CRC_TABLE, data, value);
+const crc32c = (data, value) => updateCrcOf(CRC32C_TABLE, data, value);
 `;

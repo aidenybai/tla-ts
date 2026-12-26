@@ -59,6 +59,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
     pattern:
       /^tla-ts can't run Node's crypto(?:\.(?:createHash|createHmac|createPrivateKey|createPublicKey|createSecretKey|getHashes|hash|timingSafeEqual|constants|Hash|Hmac|KeyObject))?, which it doesn't model yet$/,
   },
+  {
+    library: "zlib",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's zlib(?:\.\w+)?, which it doesn't model yet$/,
+  },
 ];
 
 const UNPORTED_UTIL =
@@ -112,7 +117,14 @@ export const nameNeededRelease = (
 export const getLibraryKey = async (library: LearnedLibrary) =>
   createRecord([
     ["goal", library],
-    ["text", library === "crypto" ? (await import("./crypto")).getCryptoText() : ""],
+    [
+      "text",
+      library === "crypto"
+        ? (await import("./crypto")).getCryptoText()
+        : library === "zlib"
+          ? (await import("./zlib-facade")).getZlibText()
+          : "",
+    ],
   ]);
 
 export const isLoweredStop = (message: string) => {
