@@ -9352,6 +9352,62 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each<[string, string[]]>([
+    [
+      "\\E v \\in (({1, 2} \\X {1, 2}) \\cup [1..2 -> {1, 2}]) \\X (1..2) : FALSE",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 87 of module M: 1",
+        "|line 5, col 83 to line 5, col 87 of module M: 8",
+        "|line 5, col 28 to line 5, col 79 of module M: 1:57",
+        "||line 5, col 29 to line 5, col 68 of module M: 1:10",
+        "|||line 5, col 30 to line 5, col 45 of module M: 1:52",
+        "||||line 5, col 30 to line 5, col 35 of module M: 1:4",
+        "||||line 5, col 40 to line 5, col 45 of module M: 1:9",
+        "|||line 5, col 53 to line 5, col 68 of module M: 1:8",
+        "||||line 5, col 54 to line 5, col 57 of module M: 1",
+        "||||line 5, col 62 to line 5, col 67 of module M: 1:12",
+        "||line 5, col 75 to line 5, col 78 of module M: 1",
+      ],
+    ],
+    [
+      "\\E v \\in [a : ({1, 2} \\X {1, 2}) \\cup [1..2 -> {1, 2}], b : 1..2] : FALSE",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 91 of module M: 1",
+        "|line 5, col 87 to line 5, col 91 of module M: 8",
+        "|line 5, col 28 to line 5, col 83 of module M: 1:57",
+        "||line 5, col 33 to line 5, col 72 of module M: 1:10",
+        "|||line 5, col 34 to line 5, col 49 of module M: 1:52",
+        "||||line 5, col 34 to line 5, col 39 of module M: 1:4",
+        "||||line 5, col 44 to line 5, col 49 of module M: 1:9",
+        "|||line 5, col 57 to line 5, col 72 of module M: 1:8",
+        "||||line 5, col 58 to line 5, col 61 of module M: 1",
+        "||||line 5, col 66 to line 5, col 71 of module M: 1:12",
+        "||line 5, col 75 to line 5, col 82 of module M: 1",
+      ],
+    ],
+    [
+      "\\E v \\in [1..2 -> ({1} \\X {1, 2}) \\cup [1..2 -> {1}]] : FALSE",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 79 of module M: 1",
+        "|line 5, col 75 to line 5, col 79 of module M: 4",
+        "|line 5, col 28 to line 5, col 71 of module M: 1:32",
+        "||line 5, col 29 to line 5, col 32 of module M: 1",
+        "||line 5, col 37 to line 5, col 70 of module M: 1:18",
+        "|||line 5, col 38 to line 5, col 50 of module M: 1:46",
+        "||||line 5, col 38 to line 5, col 40 of module M: 1:10",
+        "||||line 5, col 45 to line 5, col 50 of module M: 1:20",
+        "|||line 5, col 58 to line 5, col 70 of module M: 1:8",
+        "||||line 5, col 59 to line 5, col 62 of module M: 1",
+        "||||line 5, col 67 to line 5, col 69 of module M: 1:24",
+      ],
+    ],
+  ])("sorts what a product draws from a union once under coverage: %s", async (next, lines) => {
+    expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
+  });
+
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x\nInit == x = 2\nNext == x' = 0 /\\ [i \\in {x} |-> <<i>>[4]][x] = 0\n====",
