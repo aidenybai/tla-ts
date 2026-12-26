@@ -141,6 +141,26 @@ export const runWords = (
           continue;
         }
         break;
+      case 19 satisfies typeof Operation.JumpMixedLess: {
+        const left = references[target];
+        const right = references[first];
+        if (typeof left !== "number" || typeof right !== "number") return offset;
+        if (left < right) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      }
+      case 20 satisfies typeof Operation.JumpMixedAtLeast: {
+        const left = references[target];
+        const right = references[first];
+        if (typeof left !== "number" || typeof right !== "number") return offset;
+        if (left >= right) {
+          offset = code[offset + 5] | 0;
+          continue;
+        }
+        break;
+      }
       case 18 satisfies typeof Operation.JumpDifferentArray:
         if (references[target] !== references[first]) {
           offset = code[offset + 5] | 0;
