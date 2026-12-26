@@ -35,6 +35,8 @@ const toArray = (value: Plain): Plain[] => {
   return value;
 };
 
+const InputKind = { Constant: 0, Word: 1, Reference: 2, Boolean: 3 } as const;
+
 const createCall = (
   call: RuleCall,
   registers: Int32Array,
@@ -74,13 +76,32 @@ const createCall = (
   ) {
     return () => method.call(target, registers[first], registers[second], registers[third]);
   }
+  const values: unknown[] = inputs.map((input) =>
+    typeof input === "object" && "value" in input ? input.value : undefined,
+  );
+  const kinds = new Int32Array(inputs.length);
+  const indexes = new Int32Array(inputs.length);
+  for (const [position, input] of inputs.entries()) {
+    if (typeof input === "number") {
+      kinds[position] = InputKind.Word;
+      indexes[position] = input;
+    } else if ("reference" in input) {
+      kinds[position] = InputKind.Reference;
+      indexes[position] = input.reference;
+    } else if ("boolean" in input) {
+      kinds[position] = InputKind.Boolean;
+      indexes[position] = input.boolean;
+    }
+  }
   return () => {
-    const values = inputs.map((input) => {
-      if (typeof input === "number") return registers[input];
-      if ("reference" in input) return references[input.reference];
-      return "boolean" in input ? registers[input.boolean] !== 0 : input.value;
-    });
-    return Reflect.apply(method, target, values);
+    for (let position = 0; position < kinds.length; position++) {
+      const kind = kinds[position];
+      const index = indexes[position];
+      if (kind === InputKind.Word) values[position] = registers[index];
+      else if (kind === InputKind.Reference) values[position] = references[index];
+      else if (kind === InputKind.Boolean) values[position] = registers[index] !== 0;
+    }
+    return method.apply(target, values);
   };
 };
 

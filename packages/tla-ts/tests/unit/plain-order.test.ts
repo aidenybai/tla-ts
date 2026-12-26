@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { comparePlain, createSetFunctions, type PlainOrder } from "../../src/plain-order";
+import { createComparison, createSetFunctions, type PlainOrder } from "../../src/plain-order";
 import type { Plain } from "../../src/typed-tier-runtime";
 
 const RANKS = Int32Array.of(2, 0, 3, 1);
@@ -27,10 +27,20 @@ const getSubset = (mask: number) =>
   structuredClone(RECORDS.filter((_record, index) => ((mask >>> index) & 1) !== 0));
 
 describe("order of plain values", () => {
+  it("follows a type that contains itself", () => {
+    const link: PlainOrder = { kind: "link", order: undefined };
+    const tree: PlainOrder = { kind: "tuple", items: [NUMBER, link], isNullable: false };
+    link.order = { kind: "list", item: tree, isLengthFirst: true };
+    const compare = createComparison(RANKS, tree);
+    expect(compare([1, [[2, []]]], [1, [[2, []]]])).toBe(0);
+    expect(compare([1, [[2, []]]], [1, [[3, []]]])).toBeLessThan(0);
+    expect(compare([1, [[2, []]]], [1, []])).toBeGreaterThan(0);
+  });
+
   it("orders atoms by rank and records by shape, then by field", () => {
     for (const [left, first] of RECORDS.entries()) {
       for (const [right, second] of RECORDS.entries()) {
-        const comparison = comparePlain(RANKS, RECORD, first, structuredClone(second));
+        const comparison = createComparison(RANKS, RECORD)(first, structuredClone(second));
         expect(Math.sign(comparison)).toBe(Math.sign(left - right));
       }
     }
@@ -39,13 +49,37 @@ describe("order of plain values", () => {
   it("orders sets by size, and functions by value alone", () => {
     const set: PlainOrder = { kind: "list", item: NUMBER, isLengthFirst: true };
     const map: PlainOrder = { kind: "map", keys: set, values: set, isMixedKeyed: true };
-    expect(comparePlain(RANKS, set, [9], [1, 2])).toBeLessThan(0);
-    expect(comparePlain(RANKS, map, [[1], [5]], [[1], [4]])).toBeGreaterThan(0);
-    expect(() => comparePlain(RANKS, map, [[2 ** 32], [5]], [[1], [4]])).toThrow();
+    expect(createComparison(RANKS, set)([9], [1, 2])).toBeLessThan(0);
+    expect(createComparison(RANKS, map)([[1], [5]], [[1], [4]])).toBeGreaterThan(0);
+    expect(() => createComparison(RANKS, map)([[2 ** 32], [5]], [[1], [4]])).toThrow();
     const tuple: PlainOrder = { kind: "tuple", items: [NUMBER, RANK], isNullable: true };
-    expect(comparePlain(RANKS, tuple, 2, [1])).toBeLessThan(0);
-    expect(comparePlain(RANKS, tuple, [1], 2)).toBeGreaterThan(0);
-    expect(comparePlain(RANKS, tuple, [1, 0], [1, 1])).toBeGreaterThan(0);
+    expect(createComparison(RANKS, tuple)(2, [1])).toBeLessThan(0);
+    expect(createComparison(RANKS, tuple)([1], 2)).toBeGreaterThan(0);
+    expect(createComparison(RANKS, tuple)([1, 0], [1, 1])).toBeGreaterThan(0);
+    const pair: PlainOrder = { kind: "tuple", items: [NUMBER, NUMBER], isNullable: false };
+    const pairs: PlainOrder = { kind: "list", item: pair, isLengthFirst: true };
+    const left: Plain[] = [
+      [1, 2],
+      [3, 4],
+    ];
+    expect(
+      createComparison(RANKS, pairs)(left, [
+        [1, 2],
+        [3, 4],
+      ]),
+    ).toBe(0);
+    expect(
+      createComparison(RANKS, pairs)(left, [
+        [1, 2],
+        [3, 5],
+      ]),
+    ).toBeLessThan(0);
+    expect(
+      createComparison(RANKS, pairs)(left, [
+        [0, 9],
+        [3, 5],
+      ]),
+    ).toBeGreaterThan(0);
   });
 
   it("combines sets like the operations on their members", () => {

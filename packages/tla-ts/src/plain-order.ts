@@ -67,118 +67,265 @@ const getItems = (value: Plain): Plain[] => {
   return value;
 };
 
-const compareFields = (
-  ranks: Int32Array,
-  fields: PlainOrderField[],
-  left: Plain[],
-  right: Plain[],
-) => {
-  for (let index = 0; index < fields.length; index++) {
-    const field = fields[index];
-    const position = field.position;
-    const comparison = comparePlain(ranks, field.order, left[position], right[position]);
+const OrderCode = {
+  Number: 0,
+  Rank: 1,
+  Mixed: 2,
+  Option: 3,
+  Mask: 4,
+  AtomMask: 5,
+  RecordMask: 6,
+  Packed: 7,
+  List: 8,
+  Tuple: 9,
+  Fields: 10,
+  Map: 11,
+  Tagged: 12,
+  Unknown: 13,
+  Numbers: 14,
+} as const;
+
+interface FlatOrder {
+  ranks: Int32Array;
+  nodes: Int32Array;
+  pools: RecPool[];
+}
+
+class OrderWriter {
+  readonly nodes: number[];
+  readonly pools: RecPool[];
+  readonly positions: Map<PlainOrder, number>;
+
+  constructor() {
+    this.nodes = [];
+    this.pools = [];
+    this.positions = new Map();
+  }
+
+  write(order: PlainOrder): number {
+    if (order.kind === "link" && order.order !== undefined) return this.write(order.order);
+    const known = this.positions.get(order);
+    if (known !== undefined) return known;
+    const position = this.nodes.length;
+    this.positions.set(order, position);
+    switch (order.kind) {
+      case "number":
+        this.nodes.push(OrderCode.Number);
+        break;
+      case "rank":
+        this.nodes.push(OrderCode.Rank);
+        break;
+      case "mixed":
+        this.nodes.push(OrderCode.Mixed);
+        break;
+      case "option":
+        this.nodes.push(OrderCode.Option);
+        break;
+      case "mask":
+        this.nodes.push(OrderCode.Mask);
+        break;
+      case "atomMask":
+        this.nodes.push(OrderCode.AtomMask);
+        break;
+      case "recordMask":
+        this.nodes.push(OrderCode.RecordMask, this.pools.push(order.pool) - 1);
+        break;
+      case "packed": {
+        const pack = order.pack;
+        this.nodes.push(OrderCode.Packed, pack.len, pack.bits, pack.mask, order.isRanked ? 1 : 0);
+        break;
+      }
+      case "list":
+        this.nodes.push(OrderCode.List, order.isLengthFirst ? 1 : 0, 0);
+        this.nodes[position + 2] = this.write(order.item);
+        break;
+      case "tuple": {
+        const isNumbers = !order.isNullable && order.items.every((item) => item.kind === "number");
+        this.nodes.push(isNumbers ? OrderCode.Numbers : OrderCode.Tuple, order.isNullable ? 1 : 0);
+        this.writeParts(order.items);
+        break;
+      }
+      case "fields":
+        this.nodes.push(OrderCode.Fields);
+        this.writeFields(order.fields);
+        break;
+      case "map":
+        this.nodes.push(OrderCode.Map, order.isMixedKeyed ? 1 : 0, 0, 0);
+        this.nodes[position + 2] = this.write(order.keys);
+        this.nodes[position + 3] = this.write(order.values);
+        break;
+      case "tagged": {
+        const count = order.shapes.length;
+        this.nodes.push(OrderCode.Tagged, count, ...order.shapeOrder, ...order.shapes.map(() => 0));
+        const starts = position + 2 + count * count;
+        for (const [index, fields] of order.shapes.entries()) {
+          this.nodes[starts + index] = this.nodes.length;
+          this.writeFields(fields);
+        }
+        break;
+      }
+      case "link":
+        this.nodes.push(OrderCode.Unknown);
+        break;
+    }
+    return position;
+  }
+
+  writeParts(orders: PlainOrder[]) {
+    const start = this.nodes.length;
+    for (let index = 0; index < orders.length; index++) this.nodes.push(0);
+    for (const [index, order] of orders.entries()) this.nodes[start + index] = this.write(order);
+  }
+
+  writeFields(fields: PlainOrderField[]) {
+    this.nodes.push(fields.length, ...fields.map((field) => field.position));
+    this.writeParts(fields.map((field) => field.order));
+  }
+}
+
+const flattenOrder = (ranks: Int32Array, order: PlainOrder): FlatOrder => {
+  const writer = new OrderWriter();
+  writer.write(order);
+  return { ranks, nodes: new Int32Array(writer.nodes), pools: writer.pools };
+};
+
+const compareFields = (flat: FlatOrder, start: number, left: Plain[], right: Plain[]) => {
+  const nodes = flat.nodes;
+  const count = nodes[start] | 0;
+  for (let index = 1; index <= count; index++) {
+    const position = nodes[start + index] | 0;
+    const node = nodes[start + count + index] | 0;
+    const comparison = compareAt(flat, node, left[position], right[position]);
     if (comparison !== 0) return comparison;
   }
   return 0;
 };
 
-const comparePacked = (
-  ranks: Int32Array,
-  pack: PackedItems,
-  isRanked: boolean,
-  left: number,
-  right: number,
-) => {
-  for (let index = 0; index < pack.len; index++) {
-    const leftItem = (left >>> (index * pack.bits)) & pack.mask;
-    const rightItem = (right >>> (index * pack.bits)) & pack.mask;
+const comparePacked = (flat: FlatOrder, node: number, left: number, right: number) => {
+  const nodes = flat.nodes;
+  const ranks = flat.ranks;
+  const count = nodes[node + 1] | 0;
+  const bits = nodes[node + 2] | 0;
+  const mask = nodes[node + 3] | 0;
+  const isRanked = nodes[node + 4] === 1;
+  for (let index = 0; index < count; index++) {
+    const leftItem = (left >>> (index * bits)) & mask;
+    const rightItem = (right >>> (index * bits)) & mask;
     const comparison = isRanked ? ranks[leftItem] - ranks[rightItem] : leftItem - rightItem;
     if (comparison !== 0) return comparison;
   }
   return 0;
 };
 
-export const comparePlain = (
-  ranks: Int32Array,
-  order: PlainOrder,
-  left: Plain,
-  right: Plain,
-): number => {
+const compareNumbers = (left: Plain[], right: Plain[]) => {
+  const length = left.length;
+  if (length !== right.length) return length - right.length;
+  for (let index = 0; index < length; index++) {
+    const first = left[index];
+    const second = right[index];
+    if (first === second) continue;
+    if (typeof first === "object" || typeof second === "object") throw DEOPT;
+    return Number(first) - Number(second);
+  }
+  return 0;
+};
+
+const compareWords = (flat: FlatOrder, node: number, left: number, right: number) => {
+  const ranks = flat.ranks;
+  switch (flat.nodes[node] | 0) {
+    case 0 satisfies typeof OrderCode.Number:
+      return left - right;
+    case 1 satisfies typeof OrderCode.Rank:
+      return ranks[left] - ranks[right];
+    case 2 satisfies typeof OrderCode.Mixed:
+      return HELPERS.compareMixed(ranks, left, right);
+    case 4 satisfies typeof OrderCode.Mask:
+      return HELPERS.compareMasks(left, right);
+    case 5 satisfies typeof OrderCode.AtomMask:
+      return HELPERS.compareStrMasks(ranks, left, right);
+    case 6 satisfies typeof OrderCode.RecordMask:
+      return flat.pools[flat.nodes[node + 1]].compareMasks(left, right);
+    case 7 satisfies typeof OrderCode.Packed:
+      return comparePacked(flat, node, left, right);
+  }
+  throw DEOPT;
+};
+
+const compareLists = (flat: FlatOrder, node: number, left: Plain[], right: Plain[]) => {
+  const nodes = flat.nodes;
+  const length = left.length;
+  if (nodes[node + 1] === 1 && length !== right.length) return length - right.length;
+  const item = nodes[node + 2] | 0;
+  for (let index = 0; index < length; index++) {
+    const comparison = compareAt(flat, item, left[index], right[index]);
+    if (comparison !== 0) return comparison;
+  }
+  return 0;
+};
+
+const compareAt = (flat: FlatOrder, node: number, left: Plain, right: Plain): number => {
   if (left === right) return 0;
-  if (order.kind === "link") {
-    if (order.order === undefined) throw DEOPT;
-    return comparePlain(ranks, order.order, left, right);
-  }
+  const nodes = flat.nodes;
+  const kind = nodes[node] | 0;
   if (typeof left !== "object" || typeof right !== "object") {
-    if (order.kind === "tuple" && order.isNullable) {
+    if (kind === OrderCode.Option) return HELPERS.compareOption(flat.ranks, left, right);
+    if (kind === OrderCode.Tuple && nodes[node + 1] === 1) {
       if (typeof left === "object") return 1;
-      return typeof right === "object" ? -1 : ranks[Number(left)] - ranks[Number(right)];
+      if (typeof right === "object") return -1;
+      return flat.ranks[Number(left)] - flat.ranks[Number(right)];
     }
-    if (order.kind === "option") return HELPERS.compareOption(ranks, left, right);
     if (typeof left === "object" || typeof right === "object") throw DEOPT;
-    const first = Number(left);
-    const second = Number(right);
-    switch (order.kind) {
-      case "number":
-        return first - second;
-      case "rank":
-        return ranks[first] - ranks[second];
-      case "mixed":
-        return HELPERS.compareMixed(ranks, first, second);
-      case "mask":
-        return HELPERS.compareMasks(first, second);
-      case "atomMask":
-        return HELPERS.compareStrMasks(ranks, first, second);
-      case "recordMask":
-        return order.pool.compareMasks(first, second);
-      case "packed":
-        return comparePacked(ranks, order.pack, order.isRanked, first, second);
-    }
-    throw DEOPT;
+    return compareWords(flat, node, Number(left), Number(right));
   }
-  switch (order.kind) {
-    case "list": {
-      if (order.isLengthFirst && left.length !== right.length) return left.length - right.length;
-      const item = order.item;
-      for (let index = 0; index < left.length; index++) {
-        const comparison = comparePlain(ranks, item, left[index], right[index]);
-        if (comparison !== 0) return comparison;
-      }
-      return 0;
-    }
-    case "tuple": {
+  switch (kind) {
+    case 14 satisfies typeof OrderCode.Numbers:
+      return compareNumbers(left, right);
+    case 8 satisfies typeof OrderCode.List:
+      return compareLists(flat, node, left, right);
+    case 9 satisfies typeof OrderCode.Tuple: {
       if (left.length !== right.length) return left.length - right.length;
       for (let index = 0; index < left.length; index++) {
-        const comparison = comparePlain(ranks, order.items[index], left[index], right[index]);
+        const item = nodes[node + 2 + index] | 0;
+        const comparison = compareAt(flat, item, left[index], right[index]);
         if (comparison !== 0) return comparison;
       }
       return 0;
     }
-    case "fields":
-      return compareFields(ranks, order.fields, left, right);
-    case "map": {
+    case 10 satisfies typeof OrderCode.Fields:
+      return compareFields(flat, node + 1, left, right);
+    case 11 satisfies typeof OrderCode.Map: {
       const leftKeys = getItems(left[0]);
       const rightKeys = getItems(right[0]);
-      if (order.isMixedKeyed && HELPERS.isKeyClash(leftKeys.map(Number), rightKeys.map(Number))) {
+      if (
+        nodes[node + 1] === 1 &&
+        HELPERS.isKeyClash(leftKeys.map(Number), rightKeys.map(Number))
+      ) {
         throw DEOPT;
       }
-      const comparison = comparePlain(ranks, order.keys, leftKeys, rightKeys);
-      return comparison === 0 ? comparePlain(ranks, order.values, left[1], right[1]) : comparison;
+      const comparison = compareAt(flat, nodes[node + 2] | 0, leftKeys, rightKeys);
+      return comparison === 0
+        ? compareAt(flat, nodes[node + 3] | 0, left[1], right[1])
+        : comparison;
     }
-    case "tagged": {
+    case 12 satisfies typeof OrderCode.Tagged: {
+      const count = nodes[node + 1] | 0;
       const leftTag = Number(left[0]);
       const rightTag = Number(right[0]);
-      return leftTag === rightTag
-        ? compareFields(ranks, order.shapes[leftTag], left, right)
-        : order.shapeOrder[leftTag * order.shapes.length + rightTag];
+      if (leftTag !== rightTag) return nodes[node + 2 + leftTag * count + rightTag];
+      return compareFields(flat, nodes[node + 2 + count * count + leftTag] | 0, left, right);
     }
   }
   throw DEOPT;
 };
 
+export const createComparison = (ranks: Int32Array, order: PlainOrder) => {
+  const flat = flattenOrder(ranks, order);
+  return (left: Plain, right: Plain) => compareAt(flat, 0, left, right);
+};
+
 /** The functions that the generator writes for the sets and keys of a type. */
 export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
-  const compare = (left: Plain, right: Plain) => comparePlain(ranks, order, left, right);
+  const compare = createComparison(ranks, order);
   const search = (items: Plain[], item: Plain) => {
     let low = 0;
     for (let high = items.length; low < high;) {
