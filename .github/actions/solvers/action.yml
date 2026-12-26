@@ -1,5 +1,5 @@
 name: Install solvers
-description: Put tlapm and every solver tla-ts can run on the PATH. Needs bun, pnpm and the installed packages.
+description: Put tlapm and every solver tla-ts can run on the PATH. Needs bun and the installed packages.
 runs:
   using: composite
   steps:
@@ -49,7 +49,7 @@ runs:
         ocaml-compiler: "5.5.2"
         opam-disable-sandboxing: true
     - shell: bash
-      run: pnpm --filter @tla-ts/conformance fetch-tlapm
+      run: bun run --cwd packages/conformance fetch-tlapm
       env:
         OPAMSWITCH: ${{ github.workspace }}
     - if: steps.tlapm.outputs.cache-hit != 'true'

@@ -1,3 +1,5 @@
+import { Console } from "node:console";
+
 interface WorkerRequest {
   directory: string;
   command: string[];
@@ -10,6 +12,9 @@ const captureOutput = (chunks: Buffer[]) => (chunk: string | Uint8Array) => {
 
 export const serveWorker = (run: () => void | Promise<void>) => {
   const directory = process.cwd();
+  // Bun's console writes to the descriptors itself, past process.stdout.write.
+  if (process.versions.bun !== undefined)
+    globalThis.console = new Console(process.stdout, process.stderr);
   process.on("message", async (request: WorkerRequest) => {
     process.chdir(request.directory);
     process.argv = [

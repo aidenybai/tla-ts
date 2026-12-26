@@ -65,9 +65,10 @@ const TLC = ["java", ...TLC_RUN_OPTIONS, "tlc2.TLC"];
 
 const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
 
-const TLA_TS_OPTIONS = ["--stack-size=8000", "--max-old-space-size=2048"];
-const TLA_TS = ["node", ...TLA_TS_OPTIONS, TLA_TS_CLI];
-const TLA_TS_TLAPM = [...TLA_TS, "tlapm"];
+const TLA_TS_RUNTIMES = {
+  "tla-ts": ["bun"],
+  "tla-ts-node": ["node", "--stack-size=8000", "--max-old-space-size=2048"],
+};
 
 // tla-ts looks for its provers next to the tlapm on the PATH.
 const ENVIRONMENT = {
@@ -76,9 +77,9 @@ const ENVIRONMENT = {
 };
 
 const SETUP_COMMANDS = new Map([
-  [TLC_JAR, "pnpm --filter @tla-ts/conformance fetch-tlc"],
-  [TLAPM_BINARY, "pnpm --filter @tla-ts/conformance fetch-tlapm"],
-  [TLA_TS_CLI, "pnpm --filter tla build"],
+  [TLC_JAR, "bun run --cwd packages/conformance fetch-tlc"],
+  [TLAPM_BINARY, "bun run --cwd packages/conformance fetch-tlapm"],
+  [TLA_TS_CLI, "bun run --cwd packages/tla-ts build"],
 ]);
 
 export class MissingHostFileError extends Error {
@@ -96,13 +97,10 @@ interface Host {
 export const HOSTS = new Map<string, Host>([
   ["tlc", { tlc: TLC }],
   ["tlapm", { tlapm: [TLAPM_BINARY] }],
-  [
-    "tla-ts",
-    {
-      tlc: TLA_TS,
-      tlapm: TLA_TS_TLAPM,
-    },
-  ],
+  ...Object.entries(TLA_TS_RUNTIMES).map((entry): [string, Host] => [
+    entry[0],
+    { tlc: [...entry[1], TLA_TS_CLI], tlapm: [...entry[1], TLA_TS_CLI, "tlapm"] },
+  ]),
 ]);
 
 export class UnknownHostError extends Error {
@@ -193,12 +191,13 @@ const getGroupMemoryBytes = (groupId: number) =>
     .filter((fields) => fields[0] === groupId)
     .reduce((total, fields) => total + fields[1] * 1024, 0);
 
-const createPool = (script: string, execArgv: string[]): WorkerPool => {
+const createPool = (script: string, runtime: string[]): WorkerPool => {
   const children = new Set<ChildProcess>();
   const idle = new Set<ChildProcess>();
   const start = () => {
     const child = fork(script, {
-      execArgv,
+      execPath: runtime[0],
+      execArgv: runtime.slice(1),
       stdio: ["ignore", "inherit", "inherit", "ipc"],
       detached: true,
       env: ENVIRONMENT,
@@ -233,8 +232,11 @@ const createPool = (script: string, execArgv: string[]): WorkerPool => {
   };
 };
 
-export const createWorkers = (directory: string) => {
-  const cli = createPool(join(directory, "cli-worker.js"), TLA_TS_OPTIONS);
+export const createWorkers = (
+  directory: string,
+  runtimeName: keyof typeof TLA_TS_RUNTIMES = "tla-ts",
+) => {
+  const cli = createPool(join(directory, "cli-worker.js"), TLA_TS_RUNTIMES[runtimeName]);
   return { cli, close: cli.close };
 };
 
@@ -345,7 +347,7 @@ const runTlc = async (
     ],
     directory,
     limits: options,
-    workers: command === TLA_TS && shouldReuseWorker ? options.workers?.cli : undefined,
+    workers: command.includes(TLA_TS_CLI) && shouldReuseWorker ? options.workers?.cli : undefined,
   });
   const files = test.metadata.files;
   return {
@@ -383,7 +385,7 @@ const runTlapm = async (
     ],
     directory,
     limits: options,
-    workers: command === TLA_TS_TLAPM ? options.workers?.cli : undefined,
+    workers: command.includes(TLA_TS_CLI) ? options.workers?.cli : undefined,
   });
   const transcript = normalizeTlapmTranscript(`${result.stdout}\n${result.stderr}`, directory);
   const encodings =

@@ -281,3 +281,23 @@ export const getMedian = (values: number[]) =>
 
 export const formatSeconds = (milliseconds: number, digits = 2) =>
   `${(milliseconds / 1000).toFixed(digits)} s`;
+
+const CLI_PATH = join(import.meta.dirname, "../dist/cli.js");
+const BENCHMARK_COMMANDS = new Map([
+  ["bun", ["bun", CLI_PATH]],
+  ["node", ["node", "--max-old-space-size=6144", CLI_PATH]],
+]);
+
+export const getBenchmarkCommand = () => {
+  const name = process.env.BENCHMARK_RUNTIME ?? "bun";
+  const command = BENCHMARK_COMMANDS.get(name);
+  if (command === undefined || !existsSync(CLI_PATH)) {
+    console.error(
+      command === undefined
+        ? `BENCHMARK_RUNTIME is "${name}", not one of ${[...BENCHMARK_COMMANDS.keys()].join(", ")}`
+        : "Build the package first with bun run build",
+    );
+    process.exit(1);
+  }
+  return command;
+};

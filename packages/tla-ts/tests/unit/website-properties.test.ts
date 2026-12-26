@@ -152,7 +152,7 @@ it("publishes the result comparison and reproduction command for each measured c
   expect(studies).toHaveLength(150);
   for (const [slug, study] of studies) {
     expect(study.proof).toContain("THEOREM Correct");
-    expect(study.body).toContain(`pnpm --filter @tla-ts/conformance check:correctness ${slug}`);
+    expect(study.body).toContain(`bun run --cwd packages/conformance check:correctness ${slug}`);
     expect(study.body).toContain("Error: Invariant ResultMatches is violated.");
   }
 });

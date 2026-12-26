@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatSeconds, getTlcArgs, getToolPath, runProcess } from "./corpora";
+import { formatSeconds, getBenchmarkCommand, getTlcArgs, getToolPath, runProcess } from "./corpora";
 
 interface Measurement {
   milliseconds: number;
@@ -10,14 +10,10 @@ interface Measurement {
 }
 
 const BENCHMARKS_DIRECTORY = join(import.meta.dirname, "../benchmarks");
-const CLI_PATH = join(import.meta.dirname, "../dist/cli.js");
 const RUNS = Number(process.env.BENCHMARK_RUNS ?? 3);
 
 const jarPath = getToolPath("TLA2TOOLS_JAR", "tla2tools.jar");
-if (!existsSync(CLI_PATH)) {
-  console.error("Build the package first with pnpm build");
-  process.exit(1);
-}
+const tlaTsCommand = getBenchmarkCommand();
 
 const parseStatistics = (output: string) => {
   const statistics = [
@@ -53,8 +49,8 @@ const runTlc = async (directory: string, specFile: string) => {
 
 const runTlaTs = (directory: string, specFile: string) =>
   measure(
-    process.execPath,
-    ["--max-old-space-size=6144", CLI_PATH, "-fp", "0", "-seed", "0", specFile],
+    tlaTsCommand[0],
+    [...tlaTsCommand.slice(1), "-fp", "0", "-seed", "0", specFile],
     directory,
   );
 
