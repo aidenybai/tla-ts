@@ -153,7 +153,8 @@ ClockOutcomes(t, u, v, c, m) ==
   {o \in ClockOrders :
      CASE o = "lt" -> ClockAdmits(t, u, v, ClockBound(BigIntNeg(c), FALSE))
        [] o = "gt" -> ClockAdmits(t, v, u, ClockBound(c, FALSE))
-       [] OTHER -> ClockAdmits(t, u, v, ClockBound(BigIntAdd(BigIntNeg(c), m), TRUE)) /\ ClockAdmits(t, v, u, ClockBound(BigIntAdd(c, m), TRUE))}
+       [] OTHER -> ClockFit(t, u, v, ClockBound(c, TRUE)).c = c
+                   /\ ClockAdmits(t, u, v, ClockBound(BigIntAdd(BigIntNeg(c), m), TRUE)) /\ ClockAdmits(t, v, u, ClockBound(BigIntAdd(c, m), TRUE))}
 ClockApply(t, u, v, c, run, m) ==
   CASE run = {"lt"} -> ClockConstrain(t, u, v, ClockBound(BigIntNeg(c), FALSE))
     [] run = {"gt"} -> ClockConstrain(t, v, u, ClockBound(c, FALSE))
