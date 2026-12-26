@@ -5306,10 +5306,12 @@ if (text !== "${expected}") throw new Error(text);
     expect(getCounts(native)).toEqual(getCounts(off));
   });
 
-  it("stops where JS.tla stops on another result", async () => {
-    const wrong = EXPECTED.replace("y 0", "y 1 z");
-    const native = await checkTest262Script(getSource(wrong), "differential");
-    expect(native.message).toContain(EXPECTED);
+  it("throws where Node throws on another result", async () => {
+    const wrong = getSource(EXPECTED.replace("y 0", "y 1 z"));
+    const node = spawnSync(process.execPath, ["-e", wrong], { encoding: "utf8" });
+    expect(node.stderr).toContain(`Error: ${EXPECTED}`);
+    const native = await checkTest262Script(wrong, "differential");
+    expect(native.message).toContain("the script threw an exception");
   });
 });
 
