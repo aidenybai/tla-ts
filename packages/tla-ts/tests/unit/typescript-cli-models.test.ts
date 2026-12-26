@@ -3226,7 +3226,7 @@ export const measure = (panel: Panel): number => panel.measure();
       expect(checks.result.status).toBe(10);
       expect(checks.result.stdout).toContain('throws: measure"');
       expect(checks.result.stdout).toContain(
-        "tla-ts calls new Panel without options: it has 23,377 values, more than the 10,000 that tla-ts lists for a union of mixed values inside another union\n",
+        "tla-ts calls new Panel without options: [Options | undefined] isn't finite: it has 54,538 values, more than the 10,000 that tla-ts lists for a union of mixed values inside another union\n",
       );
     });
 
