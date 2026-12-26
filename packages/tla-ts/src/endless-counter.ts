@@ -37,10 +37,10 @@ interface PathNode {
 
 const UNPROVED = new Error("The counter isn't proved");
 
-const isFunction = (value: Value | undefined): value is FunctionValue =>
+export const isFunction = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
-const getField = (value: Value | undefined, name: string) => {
+export const getField = (value: Value | undefined, name: string) => {
   if (!isFunction(value) || typeof value.domain[0] !== "string") return undefined;
   const position = findKeyPosition(value, name);
   return position === -1 ? undefined : value.range[position];

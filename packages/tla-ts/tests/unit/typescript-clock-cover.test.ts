@@ -1,0 +1,331 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createContext, Script } from "node:vm";
+import { describe, expect, it } from "vite-plus/test";
+import { createClockCover } from "../../src/clock-cover";
+import { getStateHash } from "../../src/fingerprints";
+import { check } from "../../src/parallel";
+import { createRecord, createTuple, type Value } from "../../src/values";
+import { createRandom } from "./random";
+import { type CheckSettings, createStepEngineHarness } from "./step-engine-harness";
+import { copyFixtures, runCli } from "./typescript-cli-harness";
+
+const harness = createStepEngineHarness();
+const NO_DEADLOCK = "CHECK_DEADLOCK FALSE";
+const checkModel = (source: string, settings?: CheckSettings) =>
+  harness.checkModel(source, "default", undefined, undefined, { config: NO_DEADLOCK, ...settings });
+
+const THROTTLE = `let last = 0;
+let calls = 0;
+export const run = () => {
+  const now = Date.now();
+  if (now - last > 100) {
+    last = now;
+    calls = 1;
+  }
+};
+`;
+
+const LIMITER = `let windowStart = 0;
+let used = 0;
+export const request = () => {
+  const now = Date.now();
+  if (now - windowStart >= 1000) {
+    windowStart = now;
+    used = 0;
+  }
+  if (used < 2) used += 1;
+};
+`;
+
+const TIMED_STEP = `let calls = 0;
+let slow = 0;
+export const run = () => {
+  const start = performance.now();
+  calls = (calls + 1) % 5;
+  if (performance.now() - start > 5) slow = 1;
+};
+`;
+
+const DOUBLE_CLICK = `let last = 0;
+let isDouble = false;
+export const click = () => {
+  const now = Date.now();
+  isDouble = now - last < 300;
+  last = now;
+};
+`;
+
+const SLIDING_WINDOW = `let times: number[] = [];
+export const hit = () => {
+  const now = Date.now();
+  times = times.filter((time) => now - time < 1000);
+  if (times.length < 2) times.push(now);
+};
+`;
+
+const TWO_THROTTLES = `let first = 0;
+let second = 0;
+export const runFirst = () => {
+  const now = performance.now();
+  if (now - first > 100) first = now;
+};
+export const runSecond = () => {
+  const now = performance.now();
+  if (now - second > 100) second = now;
+};
+`;
+
+const getInvariant = (condition: string) => `export const holds = () => ${condition};\n`;
+
+describe("ends a check whose later states allow only times that an earlier state allows", () => {
+  it.each([
+    ["a throttle", THROTTLE, "calls <= 1", 2, 3],
+    ["a rate limiter", LIMITER, "used <= 2", 5, 9],
+    ["a step that times itself", TIMED_STEP, "calls < 5", 11, 23],
+    [
+      "a double click, whose loosest state comes last",
+      DOUBLE_CLICK,
+      'typeof isDouble === "boolean"',
+      5,
+      11,
+    ],
+    ["a sliding window", SLIDING_WINDOW, "times.length <= 2", 3, 8],
+    ["two throttles", TWO_THROTTLES, "first !== -1 && second !== -1", 5, 11],
+  ])("of %s", async (_title, source, condition, distinct, generated) => {
+    expect(await checkModel(source + getInvariant(condition))).toMatchObject({
+      status: "success",
+      distinct,
+      generated,
+      queued: 0,
+    });
+  });
+
+  it("with the same counts on four workers", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "step.ts"), TIMED_STEP + getInvariant("calls < 5"));
+    for (const workers of ["1", "4"]) {
+      const result = runCli(directory, ["-noGenerateSpecTE", "-workers", workers, "step.ts"]);
+      expect(result.stdout).toContain(
+        "23 states generated, 11 distinct states found, 0 states left on queue.",
+      );
+    }
+  });
+});
+
+describe("reports the failure that the whole search reports", () => {
+  it("of a throttle that runs four times", async () => {
+    const source = THROTTLE.replace("calls = 1", "calls += 1") + getInvariant("calls < 4");
+    const result = await checkModel(source);
+    const whole = await checkModel(source, { coverage: 1 });
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace).toHaveLength(5);
+    expect(result.trace).toEqual(whole.trace);
+  });
+
+  it("two steps after a state that covers a dropped one", async () => {
+    const source = `let last = 0;
+let presses = 0;
+export const run = () => {
+  const now = Date.now();
+  if (now - last > 100) last = now;
+};
+export const press = () => {
+  if (last > 250) presses += 1;
+};
+${getInvariant("presses < 2")}`;
+    const result = await checkModel(source);
+    const whole = await checkModel(source, { coverage: 1 });
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace).toHaveLength(4);
+    expect(result.trace).toEqual(whole.trace);
+    expect(result.distinctStates).toBeLessThan(whole.distinctStates);
+  });
+});
+
+describe("keeps every state where a run needs each of them", () => {
+  it.each<[string, CheckSettings]>([
+    ["-continue", { isContinued: true }],
+    ["a check for deadlocks", { config: "CHECK_DEADLOCK TRUE" }],
+  ])("under %s", async (_title, settings) => {
+    const result = await checkModel(THROTTLE + getInvariant("calls <= 1"), {
+      maxStoredValues: 200_000,
+      ...settings,
+    });
+    expect(result.message).toContain("within 200000 stored values");
+  });
+
+  it("of a TLA+ spec whose own variable has the same fields", async () => {
+    const source = `---- MODULE Bounds ----
+EXTENDS Integers, Sequences
+VARIABLE heap
+Bound(limb) == [c |-> [neg |-> FALSE, mag |-> <<limb>>], ns |-> TRUE]
+Init == heap = [time |-> [nodes |-> <<1>>, bounds |-> [i \\in 0..1 |-> [j \\in 0..1 |-> Bound(3)]]]]
+Next == /\\ heap.time.bounds[0][1].c.mag[1] > 1
+        /\\ heap' = [heap EXCEPT !.time.bounds[0][1].c.mag[1] = @ - 1]
+====`;
+    const result = await check({ source, config: `INIT Init\nNEXT Next\n${NO_DEADLOCK}\n` });
+    expect([result.status, result.distinctStates]).toEqual(["success", 3]);
+  });
+});
+
+const createBound = (units: number, isInclusive: boolean) =>
+  createRecord([
+    [
+      "c",
+      createRecord([
+        ["mag", createTuple(units === 0 ? [] : [Math.abs(units)])],
+        ["neg", units < 0],
+      ]),
+    ],
+    ["ns", isInclusive],
+  ]);
+
+const UNBOUNDED = createRecord([["inf", true]]);
+
+const createState = (bound: Value, last = 1, calls = 0): Value[] => [
+  createRecord([
+    ["calls", calls],
+    [
+      "time",
+      createRecord([
+        ["bounds", createTuple([createTuple([bound])])],
+        ["last", last],
+        ["nodes", createTuple([1, 2])],
+      ]),
+    ],
+  ]),
+];
+
+const isCovered = (state: Value[], stored: Value[]) => {
+  const cover = createClockCover([stored]);
+  cover.add(stored, 0);
+  return cover.isCovered(state);
+};
+
+describe("covers a state by one with looser bounds and nothing else different", () => {
+  it.each<[string, Value, Value]>([
+    ["a smaller number", createBound(3, true), createBound(5, true)],
+    ["a number below zero", createBound(-5, true), createBound(-3, true)],
+    ["the same number, which it excludes", createBound(3, false), createBound(3, true)],
+    ["any number, where the other has none", createBound(3, true), UNBOUNDED],
+  ])("where its bound is %s", (_title, tighter, looser) => {
+    expect(isCovered(createState(tighter), createState(looser))).toBe(true);
+    expect(isCovered(createState(looser), createState(tighter))).toBe(false);
+  });
+
+  it("still, after a state with a tighter bound is stored", () => {
+    const states = [5, 3].map((units) => createState(createBound(units, true)));
+    const cover = createClockCover(states);
+    states.forEach((state, position) => cover.add(state, position));
+    expect(cover.isCovered(createState(createBound(4, true)))).toBe(true);
+    expect(cover.isCovered(createState(createBound(6, true)))).toBe(false);
+  });
+
+  it("but not where the last read differs", () => {
+    const bound = createBound(3, true);
+    expect(isCovered(createState(bound, 1), createState(bound, 2))).toBe(false);
+  });
+
+  it("but not where another value differs and the hashes don't", () => {
+    const bound = createBound(3, true);
+    const found = new Map<number, number>();
+    let calls = 0;
+    let hash = getStateHash(createState(bound, 1, calls));
+    while (!found.has(hash)) {
+      found.set(hash, calls);
+      calls++;
+      hash = getStateHash(createState(bound, 1, calls));
+    }
+    const other = found.get(hash) ?? 0;
+    expect(isCovered(createState(bound, 1, calls), createState(bound, 1, other))).toBe(false);
+  });
+});
+
+const GAPS = [0, 1, 5, 6, 99, 100, 101, 299, 300, 301, 999, 1000, 1001];
+
+const CLOCK_SUM = `let busy = 0;
+let turns = 0;
+let didWork = false;
+export const work = () => {
+  const start = performance.now();
+  const middle = performance.now();
+  busy = middle - start;
+  didWork = busy + (performance.now() - middle) > 0;
+  turns = (turns + 1) % 3;
+};
+export const reset = () => {
+  if (performance.now() - busy > 100) didWork = false;
+};
+`;
+
+const BACKWARD_DATE = `let last = 0;
+let order = 0;
+export const read = () => {
+  const now = Date.now();
+  order = now < last ? 1 : now - last > 100 ? 2 : 3;
+  if (order !== 1) last = now;
+};
+export const clear = () => {
+  last = 0;
+  order = 0;
+};
+`;
+
+const getReached = (source: string, values: string, seed: number) => {
+  const random = createRandom(seed);
+  const pick = <Item>(items: readonly Item[]) => items[random() % items.length];
+  const names = [...source.matchAll(/export const (\w+)/g)].map((match) => match[1]);
+  const script = new Script(
+    `(() => { ${source.replaceAll("export ", "").replaceAll(": number[]", "")} return { steps: [${names.join(", ")}], show: () => JSON.stringify([${values}]) }; })()`,
+  );
+  let time = 0;
+  const context = createContext({
+    performance: {
+      now: () => {
+        time += pick(GAPS);
+        return time;
+      },
+    },
+    Date: {
+      now: () => {
+        time += pick([1, 1, 1, -1]) * pick(GAPS);
+        return time;
+      },
+    },
+  });
+  const reached = new Set<string>();
+  for (let run = 0; run < 500; run++) {
+    time = pick([0, 50, 5000]);
+    const model = script.runInContext(context);
+    for (let step = 0; step < 8; step++) {
+      reached.add(model.show());
+      pick<() => void>(model.steps)();
+    }
+    reached.add(model.show());
+  }
+  return [...reached].sort();
+};
+
+describe("still reaches every value that Node reaches on random timelines", () => {
+  it.each([
+    ["a throttle", THROTTLE, "calls"],
+    ["a rate limiter", LIMITER, "used"],
+    ["a step that times itself", TIMED_STEP, "calls, slow"],
+    ["a double click", DOUBLE_CLICK, "isDouble"],
+    ["a sliding window", SLIDING_WINDOW, "times.length"],
+    ["a sum of elapsed times", CLOCK_SUM, "turns, didWork"],
+    ["a Date that goes backwards", BACKWARD_DATE, "order"],
+  ])("of %s", async (_title, source, values) => {
+    const reached = getReached(source, values, 3323);
+    expect(reached.length).toBeGreaterThan(1);
+    for (const shown of reached) {
+      const names = values.split(", ");
+      const isShown = JSON.parse(shown)
+        .map((value: unknown, index: number) => `${names[index]} === ${JSON.stringify(value)}`)
+        .join(" && ");
+      const result = await checkModel(source + getInvariant(`!(${isShown})`));
+      expect([shown, result.status]).toEqual([shown, "invariant-violation"]);
+    }
+  });
+});
