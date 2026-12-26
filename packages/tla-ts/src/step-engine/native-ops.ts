@@ -602,6 +602,7 @@ const LOCALE_METHODS = new Set([
   "toLocaleTimeString",
   "localeCompare",
 ]);
+const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick"]);
 
 const FIELD_BOUNDS = createField("bounds");
 const FIELD_LAST = createField("last");
@@ -3679,6 +3680,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     },
   );
+  const runJobsKey =
+    program.context.environment.substitutions.get("RunJobs@ESRuntime") ?? "RunJobs@ESRuntime";
   define("RunJobs", ["state"], "result", () => {
     const current = heap();
     const isSettled =
@@ -3687,7 +3690,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       getList(current.getField(FIELDS.waiters)).every((waiter) =>
         isEmptyModel(getFieldOf(waiter, FIELDS.deadline)),
       );
-    return isSettled ? undefined : crossing("RunJobs", ["state"], [STATE]);
+    return isSettled ? undefined : crossResult(program, runJobsKey, ["state"], [STATE]);
   });
   define("RunTasks", ["state"], "result", () =>
     getList(heap().getField(FIELDS.tasks)).length === 0
@@ -5883,7 +5886,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             ? runModuleBuiltin(method, func, thisValue, args, newTarget)
             : runBuiltin(builtin, method, thisValue, args, newTarget);
     if (native !== NONE) return native;
-    const operator = LOCALE_METHODS.has(method) ? undefined : builtinOperators.get(builtin);
+    const operator = PROGRAM_METHODS.has(method) ? undefined : builtinOperators.get(builtin);
     if (operator === undefined) {
       return crossBuiltin(frame, "ProgramCallBuiltin@ProgramCode", id);
     }
