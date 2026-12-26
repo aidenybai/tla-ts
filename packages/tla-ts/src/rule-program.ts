@@ -93,6 +93,8 @@ export const Operation = {
   LoadTagged: 79,
   FindEqualItem: 80,
   FindOtherItem: 81,
+  FindTagged: 82,
+  FindRecord: 83,
 } as const;
 
 export interface RuleCall {
@@ -558,6 +560,8 @@ const hasTarget = (operation: number) =>
   operation === Operation.NextBit ||
   operation === Operation.FindEqualItem ||
   operation === Operation.FindOtherItem ||
+  operation === Operation.FindTagged ||
+  operation === Operation.FindRecord ||
   operation === Operation.NextItem ||
   operation === Operation.NextWord ||
   operation === Operation.JumpItemEqual ||
@@ -595,6 +599,41 @@ const searchBits = (code: number[], offset: number) => {
   code[offset] = isEqual ? Operation.FindEqualItem : Operation.FindOtherItem;
 };
 
+const searchItems = (code: number[], next: number) => {
+  const index = code[next + 1];
+  const length = code[next + 2];
+  const list = code[next + 4];
+  const start = code[next + 5];
+  const test = start + OP_STRIDE;
+  const item = code[start + 1];
+  const isLoaded =
+    code[start] === Operation.LoadArray &&
+    code[start + 2] === list &&
+    code[start + 3] === index &&
+    item !== list;
+  if (!isLoaded) return;
+  if (code[test] === Operation.JumpItemNotEqual) {
+    const registers = [code[test + 2], code[test + 4]];
+    if (code[test + 1] !== item || code[test + 5] !== next) return;
+    if (registers.includes(index) || registers.includes(length)) return;
+    code[start] = Operation.FindRecord;
+    code[start + 5] = next;
+    return;
+  }
+  const jump = test + OP_STRIDE;
+  const value = code[test + 1];
+  const position = code[test + 3];
+  if (code[test] !== Operation.LoadTagged || code[jump] !== Operation.JumpDifferentArray) return;
+  if (code[test + 2] !== item || code[jump + 5] !== next) return;
+  if (position === index || position === length || value === list || value === item) return;
+  if (code[jump + 1] !== value && code[jump + 2] !== value) return;
+  const wanted = code[jump + 1] === value ? code[jump + 2] : code[jump + 1];
+  if (wanted === value || wanted === item) return;
+  code[start] = Operation.FindTagged;
+  code[start + 4] = wanted;
+  code[start + 5] = next;
+};
+
 const testLoopsLast = (code: number[]) => {
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     if (code[offset] === Operation.NextBit) searchBits(code, offset);
@@ -606,6 +645,9 @@ const testLoopsLast = (code: number[]) => {
     for (let field = 1; field < 5; field++) code[offset + field] = code[start + field];
     code[offset] = operation % 2 === 1 ? operation + 1 : operation - 1;
     code[offset + 5] = start + OP_STRIDE;
+  }
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    if (code[offset] === Operation.NextItem) searchItems(code, offset);
   }
   return code;
 };
@@ -701,6 +743,13 @@ const simplifyJumps = (source: number[]) => {
     code = result;
   }
 };
+
+const ITEM_FIELDS = new Uint8Array(96);
+ITEM_FIELDS[Operation.PushItem] = 2;
+ITEM_FIELDS[Operation.Box] = 2;
+ITEM_FIELDS[Operation.AppendItem] = 3;
+ITEM_FIELDS[Operation.StoreItem] = 3;
+ITEM_FIELDS[Operation.SetItem] = 4;
 
 const OTHER_FIELDS = new Uint8Array(96);
 for (const [operation, fields] of [
@@ -1754,13 +1803,39 @@ class RuleCompiler {
     return mentioned;
   }
 
+  getUsedRegisters(code: number[], offset: number) {
+    const operation = code[offset];
+    const first = code[offset + 1];
+    const width = this.scope.shapes.length;
+    const used: number[] = [];
+    const itemField = ITEM_FIELDS[operation];
+    for (let field = 1; field < 5; field++) {
+      const isKind = itemField !== 0 && field === itemField + 1;
+      const isArray = field === itemField && code[offset + field + 1] === ItemKind.Array;
+      const isOther = ((OTHER_FIELDS[operation] >>> field) & 1) === 1;
+      if (!isKind && !isArray && !isOther) used.push(code[offset + field]);
+    }
+    if (operation === Operation.Emit) used.push(...this.emits.slice(first, first + width));
+    if (operation === Operation.EmitState) {
+      for (let entry = first; entry < first + 2 * width; entry += 2) {
+        if (this.emits[entry + 1] !== ItemKind.Array) used.push(this.emits[entry]);
+      }
+    }
+    if (operation === Operation.HashTerms) used.push(...this.tables[code[offset + 4]]);
+    const isCall = operation === Operation.Call || operation === Operation.CallArray;
+    if (isCall || operation === Operation.LoadOrCall) {
+      for (const input of this.calls[code[offset + (isCall ? 2 : 4)]].inputs) {
+        if (typeof input === "number") used.push(input);
+        else if ("boolean" in input) used.push(input.boolean);
+      }
+    }
+    return used;
+  }
+
   countUses(code: number[]) {
     const uses = new Int32Array(this.registers.length);
     for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-      const fields = OTHER_FIELDS[code[offset]];
-      for (const [index, mentioned] of this.getMentions(code, offset).entries()) {
-        if (index !== 4 && (index > 4 || ((fields >>> (index + 1)) & 1) === 0)) uses[mentioned]++;
-      }
+      for (const register of this.getUsedRegisters(code, offset)) uses[register]++;
     }
     return uses;
   }

@@ -217,7 +217,13 @@ describe("rule engine", () => {
       "const f = state[0].concat(state[0]); const find = (s, x) => { for (let m = s, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (f[q] !== x) return q; } return 99; }; const s = state[0][0], x = state[0][1]; emit([[find(s | 2, x), find(s, x + 1), find(s | 5, 3), find(s & 4, x), find(s | 6, s)], state[1]], false);",
       "const f = state[0].concat(state[0]); const find = (s, x) => { for (let m = s, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (f[q] === x) return q; } return 99; }; const s = state[0][0], x = state[0][1]; emit([[find(s | 2, x), find(s, x + 1), find(s | 5, 3), find(s & 4, x), find(s | 6, s)], state[1]], false);",
     ];
+    const listSources = [
+      "const r = [], x = state[0][0]; for (let i = 0; i < state[1].length; i++) { const e = state[1][i]; if (e[0] === x) r.push(e); } emit([[r.length], r], false);",
+      "const r = []; for (let i = 0; i < state[1].length; i++) { const e = state[1][i]; if (e[0] !== 5) continue; r.push(e); r.push([i]); } emit([state[0], r], false);",
+      "const all = state[1].concat(state[1]), x = state[0][1]; let c = 0; for (let i = 0; i < all.length; i++) { const e = all[i]; if (e[0] === x) c = c * 4 + i + 1; } emit([[c, all.length], state[1]], false);",
+    ];
     const movedSources = [
+      "const x = state[0][1]; if (x === 2) emit([[x, x], [[x]]], x === 2); const y = state[1][0][0]; if (y !== 5) { const r = []; r.push(y); r.push(y); emit([r, state[1]], false); } emit([[state[0][1]], state[1]], state[0][1] === 8);",
       "let c = 0; for (let i = 1; i < state[0].length; i++) { if (state[0][i - 1] === state[0][i]) c = c + 1; if (state[0][i - 1] !== 3) c = c + 4; } emit([[c], state[1]], false);",
       "let c = 0; for (let i = 0; i < state[0].length; i++) { const x = state[0][i]; if (x === 2) c = c + x; if (3 !== x) c = c * 2; const y = i + 1; c = c + state[0][y - 1] + y; } emit([[c], state[1]], false);",
       "const f = (n) => { let c = n, d = 0; for (let i = 0; i < n; i++) { const k = c * 2 + i; d = d + f(i); c = k - d; } return c + d; }; emit([[f(5), f(state[0].length)], state[1]], false);",
@@ -234,7 +240,13 @@ describe("rule engine", () => {
       "let c = 0; for (let i = 0; i < state[0].length; i++) for (let j = 0; j < i; j++) { if (state[0][j] === 2) break; c = c * 2 + j + 1; } emit([[c], state[1]], false);",
       "let i = 0; for (; i < state[1].length; i++) if (state[1][i].length === 1) break; emit([[i, state[1].length], state[1]], false);",
     ];
-    sources.push(...mixedSources, ...labeledSources, ...movedSources, ...searchSources);
+    sources.push(
+      ...mixedSources,
+      ...labeledSources,
+      ...movedSources,
+      ...searchSources,
+      ...listSources,
+    );
     const states: Plain[][] = [
       [[1, 2, 3], [[5, 6]]],
       [
@@ -263,9 +275,13 @@ describe("rule engine", () => {
         const isSearch = program.code.some(
           (operation, offset) =>
             offset % OP_STRIDE === 0 &&
-            (operation === Operation.FindEqualItem || operation === Operation.FindOtherItem),
+            (operation === Operation.FindEqualItem ||
+              operation === Operation.FindOtherItem ||
+              operation === Operation.FindRecord),
         );
-        if (searchSources.includes(source)) expect(isSearch, source).toBe(true);
+        if (searchSources.includes(source) || listSources.includes(source)) {
+          expect(isSearch, source).toBe(true);
+        }
         const runner = createRuleRunner(
           program,
           new Int32Array(0),

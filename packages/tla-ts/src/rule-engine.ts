@@ -399,6 +399,64 @@ export const createRuleRunner = (
           offset = (isFound ? offset + 2 * OP_STRIDE : code[offset + 5]) | 0;
           continue;
         }
+        case 82 satisfies typeof Operation.FindTagged: {
+          const list = toArray(references[first]);
+          const length = list.length;
+          const next = code[offset + 5] | 0;
+          const step = registers[code[next + 3]] | 0;
+          const position = registers[code[offset + 9]] | 0;
+          const table = tables[code[offset + 10]];
+          const wanted = references[code[offset + 4]];
+          let index = registers[second] | 0;
+          let isFound = false;
+          while (!isFound) {
+            const item = list[index];
+            if (!Array.isArray(item)) throw DEOPT;
+            const tag = item[position];
+            if (typeof tag !== "number") throw DEOPT;
+            const value = item[table[toWord(tag)] | 0];
+            if (value === undefined) throw DEOPT;
+            if (value === wanted) {
+              isFound = true;
+              references[target] = item;
+              references[code[offset + 7]] = value;
+            } else {
+              index = toWord(index + step);
+              if (index >= length) break;
+            }
+          }
+          registers[second] = index;
+          registers[code[next + 2]] = length;
+          offset = (isFound ? offset + 3 * OP_STRIDE : next + OP_STRIDE) | 0;
+          continue;
+        }
+        case 83 satisfies typeof Operation.FindRecord: {
+          const list = toArray(references[first]);
+          const length = list.length;
+          const next = code[offset + 5] | 0;
+          const step = registers[code[next + 3]] | 0;
+          const position = ((registers[code[offset + 8]] | 0) + code[offset + 9]) | 0;
+          const wanted = registers[code[offset + 10]] | 0;
+          let index = registers[second] | 0;
+          let isFound = false;
+          while (!isFound) {
+            const item = list[index];
+            if (!Array.isArray(item)) throw DEOPT;
+            const value = item[position];
+            if (typeof value !== "number") throw DEOPT;
+            if (toWord(value) === wanted) {
+              isFound = true;
+              references[target] = item;
+            } else {
+              index = toWord(index + step);
+              if (index >= length) break;
+            }
+          }
+          registers[second] = index;
+          registers[code[next + 2]] = length;
+          offset = (isFound ? offset + 2 * OP_STRIDE : next + OP_STRIDE) | 0;
+          continue;
+        }
         case 72 satisfies typeof Operation.NextItem: {
           const length = toArray(references[code[offset + 4]]).length;
           const index = toWord((registers[target] | 0) + (registers[second] | 0));
