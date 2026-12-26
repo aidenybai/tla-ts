@@ -3,7 +3,7 @@ import { memo, useMemo, type ReactNode } from "react";
 import { cn } from "cn";
 import { MOST_START } from "@/hooks/use-start-scrub";
 import type { Mark, Token } from "@/lib/site-data";
-import type { LineNote } from "@/lib/run-worker";
+import type { LineNote } from "@/lib/run-check";
 
 const NO_STYLE = {};
 const WORDS = /\s+|[A-Za-z_]\w*|\d+|[^\sA-Za-z_\d]+/g;

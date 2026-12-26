@@ -1,11 +1,23 @@
 import { join } from "node:path";
+import ts from "@typescript/typescript6";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { compileTypeScriptFile } from "../../src/cli/typescript";
+import { compile } from "../../src/compile";
+import { TlaTypeScriptError } from "../../src/errors";
 import { fileSystem } from "../../src/file-system";
-import { getRunProgram, getRunSourceFile, shareParsedFiles } from "../../src/typescript/program";
+import {
+  createCallerProgram,
+  createProgram,
+  findCallerProgram,
+  getRunProgram,
+  getRunSourceFile,
+  getTypeScriptFunction,
+  shareParsedFiles,
+} from "../../src/typescript/program";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
 import { compileModelToJsTla } from "../../src/typescript/spec/model";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
-import { createMemorySystem } from "../../src/typescript/system";
+import { createMemorySystem, getHostSystem } from "../../src/typescript/system";
 import { copyFixtures, runCli, runNode } from "./typescript-cli-harness";
 
 describe("a check of a program in a tsconfig.json project", () => {
@@ -54,6 +66,165 @@ describe("a check of a program in a tsconfig.json project", () => {
       }
     },
   );
+
+  it.each([
+    ["entry.ts", "NodeJS.UncaughtExceptionOrigin", "origin"],
+    ["entry.ts", "Origin", "origin"],
+    ["entry.ts", "Report", "Object.values(origin).join()"],
+    ["entry.ts", "Choice", "origin"],
+    ["entry.js", "NodeJS.UncaughtExceptionOrigin", "origin"],
+  ])(
+    "calls a function of %s with each value of %s, which only a package in types declares",
+    (name, type, value) => {
+      const directory = copyFixtures("passing");
+      const write = (file: string, text: string) =>
+        fileSystem.writeFileSync(join(directory, file), text);
+      write("package.json", '{"type":"module"}');
+      write(
+        "tsconfig.json",
+        '{"compilerOptions":{"strict":true,"allowJs":true,"module":"nodenext","allowImportingTsExtensions":true,"noEmit":true,"types":["node"]}}',
+      );
+      const types = join(directory, "node_modules/@types/node");
+      fileSystem.mkdirSync(types, { recursive: true });
+      fileSystem.writeFileSync(
+        join(types, "package.json"),
+        '{"name":"@types/node","version":"1.0.0","types":"index.d.ts"}',
+      );
+      fileSystem.writeFileSync(
+        join(types, "index.d.ts"),
+        'declare namespace NodeJS {\n  type UncaughtExceptionOrigin = "uncaughtException" | "unhandledRejection";\n  interface Exit { origin: UncaughtExceptionOrigin }\n}\n',
+      );
+      write(
+        "names.ts",
+        'export type Origin = NodeJS.UncaughtExceptionOrigin;\nexport interface Report extends NodeJS.Exit { isLast: boolean }\nexport type Choice = "exit" extends Origin ? "none" : "none" | "unhandledRejection";\n',
+      );
+      write(
+        name,
+        name === "entry.js"
+          ? `let last = "";\n/** @param {${type}} origin */\nexport const set = (origin) => { last = ${value}; };\nexport const isShort = () => !last.includes("unhandledRejection");\n`
+          : `import type { Choice, Origin, Report } from "./names.ts";\nlet last = "";\nexport const set = (origin: ${type}) => { last = ${value}; };\nexport const isShort = () => !last.includes("unhandledRejection");\n`,
+      );
+      const result = runCli(directory, [name]);
+      expect(result.stdout).toContain("Error: Invariant isShort is violated.");
+      expect(result.status).toBe(12);
+    },
+  );
+
+  it.each(["next file", "restarted file"])(
+    "reads an import that changed while a group runs (%s)",
+    async (scope) => {
+      const directory = copyFixtures("passing");
+      fileSystem.writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+      const level = join(directory, "level.ts");
+      const first = join(directory, "first.ts");
+      const late = scope === "next file" ? join(directory, "late.ts") : first;
+      for (const path of new Set([first, late])) {
+        fileSystem.writeFileSync(
+          path,
+          'import type { Level } from "./level.ts";\nlet last = 0;\nexport const set = (level: Level) => { last = level; };\nexport const isKnown = () => last < 3;\n',
+        );
+      }
+      const compile = async (path: string) => {
+        const compiled = await compileTypeScriptFile(path);
+        return [compiled.source, compiled.config, compiled.loadModule("ProgramCode")];
+      };
+      fileSystem.writeFileSync(level, "export type Level = 1 | 2;\n");
+      const grouped = await shareParsedFiles(async () => {
+        await compile(first);
+        fileSystem.writeFileSync(level, "export type Level = 1 | 2 | 3;\n");
+        return compile(late);
+      });
+      expect(grouped).toEqual(await compile(late));
+    },
+  );
+
+  describe("a program of the files that call an export", () => {
+    const createCallers = (changedText?: string) => {
+      const entry = writeModel(3);
+      const write = (name: string, text: string) => {
+        const path = join(entry.directory, name);
+        fileSystem.writeFileSync(path, text);
+        return { path, text };
+      };
+      const caller = write(
+        "caller.ts",
+        '/** @throws {TypeError} */\nimport { isTotal } from "./main.ts";\nisTotal();\n',
+      );
+      const script = write("script.cts", "const isTotal = 1;\n");
+      const parsed = new Map<string, ts.SourceFile>();
+      const program = findCallerProgram({
+        entry: { path: entry.path, text: entry.source },
+        candidates: [caller, script].map((candidate) => ({
+          path: candidate.path,
+          text: changedText ?? candidate.text,
+        })),
+        checkedFiles: [],
+        isCaller: (file) => {
+          parsed.set(file.fileName, file);
+          return true;
+        },
+        system: getHostSystem(),
+      });
+      const files = [caller, script].map((candidate) => ({
+        ...candidate,
+        parsed: parsed.get(candidate.path),
+        used: program?.getSourceFile(candidate.path),
+      }));
+      return { entry, program, files };
+    };
+
+    it("uses the parses that found the callers", () => {
+      const created = createCallers();
+      for (const file of created.files) expect(file.used).toBe(file.parsed);
+      expect(created.program?.getSyntacticDiagnostics()).toEqual([]);
+    });
+
+    it("parses a caller as its program does", () => {
+      const created = createCallers();
+      const own = createCallerProgram(
+        created.entry.source,
+        created.entry.path,
+        created.files.map((file) => file.path),
+      );
+      const describeFile = (file: ts.SourceFile | undefined) => {
+        const nodes: unknown[] = [];
+        const visit = (node: ts.Node) => {
+          nodes.push([
+            node.kind,
+            node.pos,
+            node.end,
+            node.flags,
+            ts.getJSDocCommentsAndTags(node).length,
+          ]);
+          ts.forEachChild(node, visit);
+        };
+        if (file !== undefined) visit(file);
+        return {
+          nodes,
+          languageVersion: file?.languageVersion,
+          languageVariant: file?.languageVariant,
+          impliedNodeFormat: file?.impliedNodeFormat,
+          isModule: file !== undefined && ts.isExternalModule(file),
+        };
+      };
+      for (const file of created.files) {
+        const ownFile = own.getSourceFile(file.path);
+        expect(ownFile).not.toBe(file.parsed);
+        expect(describeFile(file.parsed)).toEqual(describeFile(ownFile));
+      }
+    });
+
+    it("names a function that TypeScript lacks", () => {
+      expect(() => getTypeScriptFunction("getMissing")).toThrow(TlaTypeScriptError);
+    });
+
+    it("parses a file again whose text on disk isn't the text that was searched", () => {
+      for (const file of createCallers("export const isOld = true;\n").files) {
+        expect(file.used).not.toBe(file.parsed);
+        expect(file.used?.text).toBe(file.text);
+      }
+    });
+  });
 
   it.each([3, 4])("checks the imported total against %i as Node does", (expected) => {
     const entry = writeModel(expected);
@@ -154,5 +325,94 @@ exports.getFirst = (isLong) => digits[0].toFixed(isLong ? 1 : 0);
     };
     compileToJsTla(source, "main.ts", runtime, { isModule: true, system });
     expect(listings).toBe(1);
+  });
+
+  it("compiles two programs at once whose files share a path as it compiles each alone", async () => {
+    const source =
+      'import type { Level } from "./level.ts";\nlet total = 0;\nexport const add = (level: Level) => { if (total < 5) total += level; };\nexport const isSmall = () => total < 9;\n';
+    const compileWith = async (levels: string) => {
+      const spec = await compile({
+        source,
+        fileName: "/virtual/main.ts",
+        files: new Map([["/virtual/level.ts", `export type Level = ${levels};\n`]]),
+      });
+      return [spec.source, spec.config, spec.loadModule("ProgramCode")];
+    };
+    const alone = [await compileWith("1 | 2"), await compileWith("1 | 2 | 3")];
+    expect(alone[0]).not.toEqual(alone[1]);
+    expect(await Promise.all([compileWith("1 | 2"), compileWith("1 | 2 | 3")])).toEqual(alone);
+  });
+
+  it("parses an import once for a compile, and again where its text changes", () => {
+    const entry = writeModel(3);
+    const library = join(entry.directory, "library.ts");
+    const system = getHostSystem();
+    const getLibraryFile = () =>
+      createProgram(entry.source, entry.path, undefined, system).sourceFiles.find(
+        (file) => file.fileName === library,
+      );
+    const first = getLibraryFile();
+    expect(first).toBeDefined();
+    expect(getLibraryFile()).toBe(first);
+    const text = `${fileSystem.readFileSync(library, "utf8")}export const isNew = true;\n`;
+    fileSystem.writeFileSync(library, text);
+    expect(getLibraryFile()?.text).toBe(text);
+  });
+
+  it("reads an import's names as Node does where its project targets es5", async () => {
+    const compileWith = async (target: string) => {
+      const spec = await compile({
+        source:
+          'import { limit } from "./library.ts";\nlet total = 0;\nexport const add = () => { total = 1; };\nexport const isSmall = () => total < limit;\n',
+        fileName: "/virtual/main.ts",
+        files: new Map([
+          ["/virtual/package.json", '{"type":"module"}'],
+          [
+            "/virtual/tsconfig.json",
+            `{"compilerOptions":{"target":"${target}","module":"nodenext","ignoreDeprecations":"6.0"}}`,
+          ],
+          ["/virtual/library.ts", "const \u{20BB7} = 2;\nexport const limit = \u{20BB7};\n"],
+        ]),
+      });
+      return spec.loadModule("ProgramCode");
+    };
+    expect(await compileWith("es5")).toBe(await compileWith("es2022"));
+  });
+
+  it("checks an import whose name es5 didn't allow in a project that targets es5", () => {
+    const directory = copyFixtures("passing");
+    const write = (file: string, text: string) =>
+      fileSystem.writeFileSync(join(directory, file), text);
+    write("package.json", '{"type":"module"}');
+    write(
+      "tsconfig.json",
+      '{"compilerOptions":{"target":"es5","module":"nodenext","ignoreDeprecations":"6.0","allowImportingTsExtensions":true,"noEmit":true}}',
+    );
+    write("library.ts", "const \u{20BB7} = 2;\nexport const limit = \u{20BB7};\n");
+    write(
+      "main.ts",
+      'import { limit } from "./library.ts";\nlet total = 0;\nexport const add = () => { total = 1; };\nexport const isSmall = () => total < limit;\n',
+    );
+    expect(runNode(directory, "main.ts").status).toBe(0);
+    expect(runCli(directory, ["main.ts"]).status).toBe(0);
+  });
+
+  it("keeps no parse of a JavaScript file", () => {
+    const entry = writeModel(3);
+    const library = join(entry.directory, "plain.js");
+    fileSystem.writeFileSync(library, "export const total = () => 3;\n");
+    const system = getHostSystem();
+    const source = entry.source.replace("./library.ts", "./plain.js");
+    const program = createProgram(source, entry.path, undefined, system);
+    expect(program.sourceFiles.map((file) => file.fileName)).toContain(library);
+    expect([...system.parsedFiles.keys()]).toContain(entry.path);
+    expect([...system.parsedFiles.keys()]).not.toContain(library);
+  });
+
+  it("keeps no parsed file once a model is compiled", () => {
+    const entry = writeModel(3);
+    const system = getHostSystem();
+    compileModelToJsTla(entry.source, entry.path, runtime, { system });
+    expect(system.parsedFiles.size).toBe(0);
   });
 });

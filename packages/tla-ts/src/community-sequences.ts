@@ -1,5 +1,6 @@
 import {
   createModuleArgumentError,
+  defineContextOperator,
   defineHigherOrderOperator,
   defineLazyOperator,
   defineOperator,
@@ -10,7 +11,12 @@ import {
   getValue,
   overrideWithJava,
 } from "./builtins";
-import { createChargedEnumerator, getChargedElements, type Coverage } from "./coverage";
+import {
+  createBoundEnumerator,
+  createChargedEnumerator,
+  getChargedElements,
+  type Coverage,
+} from "./coverage";
 import {
   TlaEvaluationError,
   TlaModuleError,
@@ -23,6 +29,7 @@ import { createPermutationSet } from "./permutation-set";
 import { prettyPrint } from "./pretty-print";
 import {
   applyFunction,
+  applyFunctionWith,
   compareValues,
   createEnumeratedSet,
   createNormalizedSet,
@@ -35,11 +42,16 @@ import {
   getSequenceElements,
   getSortedFiniteElements,
   getStreamedElements,
+  getValueNode,
+  getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
+  isSetValue,
   isTlcEnumerable,
   MAXIMUM_ARRAY_LENGTH,
   rankString,
+  forEachChargedElement,
+  shareSubsetBase,
   someStreamedElement,
   toFunctionRecord,
   toSetEnumLikeTlc,
@@ -167,24 +179,32 @@ const foldOnSet = (
   coverage: Coverage | undefined,
 ) => {
   let result = base;
+  const visit = (element: Value) => {
+    result = operator.call([getOperand(element), result]);
+    return false;
+  };
   if (coverage === undefined) {
-    someStreamedElement(set, (element) => {
-      result = operator.call([getOperand(element), result]);
-      return false;
-    });
+    someStreamedElement(set, visit);
     return result;
   }
-  const elements = getChargedElements(coverage, set, () => getStreamedElements(set));
-  const draws = createChargedEnumerator(coverage, set, elements, false);
+  if (forEachChargedElement(coverage, set, visit)) return result;
+  const drawn = shareSubsetBase(set, coverage);
+  const elements = getChargedElements(coverage, drawn, () => getStreamedElements(drawn));
+  const draws = createChargedEnumerator(coverage, drawn, elements, false);
   for (const element of elements) {
     draws.next();
-    result = operator.call([getOperand(element), result]);
+    visit(element);
   }
   draws.next();
   return result;
 };
 
-const foldFunction = (args: Value[], name: string) => {
+const applyIndex = (value: Value, index: Value, coverage: Coverage | undefined) =>
+  coverage
+    ? applyFunctionWith(value, index, undefined, coverage.isMember, undefined)
+    : applyFunction(value, index);
+
+const foldFunction = (args: Value[], name: string, coverage: Coverage | undefined) => {
   const value = getValue(args, 2, name);
   if (!isFunctionValue(value)) {
     throw createModuleArgumentError("third", "FoldFunction", "function", value);
@@ -193,8 +213,8 @@ const foldFunction = (args: Value[], name: string) => {
     getOperator(args, 0, name),
     getValue(args, 1, name),
     getDomainLikeTlc(value),
-    (index) => applyFunction(value, index),
-    undefined,
+    (index) => applyIndex(value, index, coverage),
+    coverage,
   );
 };
 
@@ -208,7 +228,9 @@ export const FUNCTIONS_OPERATORS: Builtin[] = [
     getSignature("Functions.antiFunction", [VALUE]),
   ),
   overrideWithJava(
-    defineHigherOrderOperator("FoldFunction", 3, (args) => foldFunction(args, "FoldFunction")),
+    defineHigherOrderOperator("FoldFunction", 3, (args, context) =>
+      foldFunction(args, "FoldFunction", context?.environment.coverage),
+    ),
     getSignature("Functions.foldFunction", [OPERATOR, VALUE, VALUE]),
   ),
   overrideWithJava(
@@ -221,17 +243,35 @@ export const FUNCTIONS_OPERATORS: Builtin[] = [
       if (!isTlcEnumerable(indices)) {
         throw createModuleArgumentError("fourth", "FoldFunctionOnSet", "set", indices);
       }
+      const coverage = context?.environment.coverage;
       return foldOnSet(
         getOperator(args, 0, "FoldFunctionOnSet"),
         getValue(args, 1, "FoldFunctionOnSet"),
         indices,
-        (index) => applyFunction(value, index),
-        context?.environment.coverage,
+        (index) => applyIndex(value, index, coverage),
+        coverage,
       );
     }),
     getSignature("Functions.foldFunctionOnSet", [OPERATOR, VALUE, VALUE, VALUE]),
   ),
 ];
+
+const getSetElements = (set: Value) => getSortedFiniteElements(toSetEnumLikeTlc(set));
+
+const countAccepted = (test: OperatorValue, set: Value, coverage: Coverage | undefined) => {
+  const elements = coverage
+    ? getChargedElements(coverage, set, () => getSetElements(set))
+    : getSetElements(set);
+  const draws =
+    coverage && createBoundEnumerator(coverage, { kind: "Drained", value: set, elements });
+  let count = 0;
+  for (const element of elements) {
+    draws?.next();
+    if (isAccepted(test, element, "second", "Quantify", "boolean-valued operator")) count++;
+  }
+  draws?.next();
+  return count;
+};
 
 export const FINITE_SETS_OPERATORS: Builtin[] = [
   overrideWithJava(
@@ -251,6 +291,62 @@ export const FINITE_SETS_OPERATORS: Builtin[] = [
       );
     }),
     getSignature("FiniteSetsExt.foldSet", [OPERATOR, VALUE, "tlc2.value.impl.Enumerable"]),
+  ),
+  overrideWithJava(
+    defineHigherOrderOperator("Quantify", 2, (args, context) => {
+      const set = getValue(args, 0, "Quantify");
+      if (!isTlcEnumerable(set)) {
+        throw createModuleArgumentError("first", "Quantify", "set", set);
+      }
+      return countAccepted(getOperator(args, 1, "Quantify"), set, context?.environment.coverage);
+    }),
+    getSignature("FiniteSetsExt.quantify", [VALUE, OPERATOR]),
+  ),
+  overrideWithJava(
+    defineContextOperator("kSubset", 2, (args, context) => {
+      const size = getValue(args, 0, "kSubset");
+      if (typeof size !== "number") {
+        throw createModuleArgumentError("first", "kSubset", "natural number", size);
+      }
+      const base = getValue(args, 1, "kSubset");
+      if (!isSetValue(base)) throw createModuleArgumentError("second", "kSubset", "set", base);
+      const coverage = context?.environment.coverage;
+      return {
+        kind: "KSubset",
+        base,
+        size,
+        cost: coverage && {
+          node: getValueNode(coverage, base),
+          charges: coverage,
+          isConverted: false,
+        },
+      };
+    }),
+    getSignature("FiniteSetsExt.kSubset", [VALUE, VALUE]),
+  ),
+];
+
+const createMultiplicityError = (element: Value, multiplicity: Value) => {
+  const count = prettyPrint(formatValue(multiplicity));
+  return new TlaModuleError(
+    `Applying FoldBag to the following value,\nwhich is not an element of Nat:\n${count} (in: ${prettyPrint(formatValue(element))}:>${count})`,
+  );
+};
+
+export const BAGS_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineHigherOrderOperator("FoldBag", 3, (args) => {
+      const operator = getOperator(args, 0, "FoldBag");
+      let result = getValue(args, 1, "FoldBag");
+      const bag = getValue(args, 2, "FoldBag");
+      if (!isFunctionValue(bag)) throw createModuleArgumentError("third", "FoldBag", "bag", bag);
+      for (const [element, count] of getWrittenPairs(toFunctionRecord(bag))) {
+        if (typeof count !== "number" || count <= 0) throw createMultiplicityError(element, count);
+        for (let copy = 0; copy < count; copy++) result = operator.call([result, element]);
+      }
+      return result;
+    }),
+    getSignature("BagsExt.foldBag", [OPERATOR, VALUE, VALUE]),
   ),
 ];
 
@@ -410,7 +506,9 @@ export const createSequencesOperators = (evaluateReplaced: EvaluateReplaced): Bu
     getSignature("SequencesExt.longestCommonPrefix", [VALUE]),
   ),
   overrideWithJava(
-    defineHigherOrderOperator("FoldSeq", 3, (args) => foldFunction(args, "FoldSeq")),
+    defineHigherOrderOperator("FoldSeq", 3, (args, context) =>
+      foldFunction(args, "FoldSeq", context?.environment.coverage),
+    ),
     getSignature("SequencesExt.foldSeq", [OPERATOR, VALUE, VALUE]),
   ),
   overrideWithJava(

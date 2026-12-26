@@ -4,6 +4,7 @@ import type { Clock, OutputLine } from "../../src/check";
 import { printSimulation } from "../../src/cli/tlc-output";
 import { simulate, type SimulationStatistics } from "../../src/simulate";
 import { formatMessage, MESSAGE_LEVEL } from "../../src/tlc/messages";
+import { loadOverriddenModule } from "./override-harness";
 
 const SAFETY_CONFIG = "INIT Init\nNEXT Next\nINVARIANT Inv";
 
@@ -863,6 +864,59 @@ it.each([
   },
 );
 
+it.each([
+  [
+    "a tuple",
+    "x' \\in ({1, 2} \\X {1}) /\\ x' # [e \\in {3} |-> e]",
+    ["5", "|5:10", "||5", "||5", "5", "|5", "|5:5", "||5", "||5:10"],
+  ],
+  [
+    "a record",
+    "x' \\in [a : {1, 2}, b : {1}] /\\ [e \\in {\"c\"} |-> e] # x'",
+    ["5", "|5:10", "||5", "||5", "5", "|5:5", "||5", "||5:10", "|5"],
+  ],
+  [
+    "a bound tuple",
+    "x = x /\\ \\E e \\in {1, 2} \\X {1} : e # [f \\in {3} |-> f] /\\ x' = e",
+    ["10", "|5", "|5", "10", "|5", "|5:5", "||5", "||5:10", "5", "5:10", "|5", "|5"],
+  ],
+  [
+    "a random tuple",
+    "x' \\in RandomSubset(1, {1, 2} \\X {1}) /\\ x' # [e \\in {3} |-> e]",
+    ["5", "|5", "||5:15", "|||5", "|||5", "5", "|5", "|5:5", "||5", "||5:10"],
+  ],
+])(
+  "charges the set %s was drawn from in -generate when TLC's toFcnRcd converts it",
+  (_title, next, costs) => {
+    const reports: string[][] = [];
+    simulate({
+      source: `---- MODULE M ----\nEXTENDS Integers, Randomization\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      seed: 4n,
+      traceDepth: 5,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: true,
+      scheduler: "random",
+      coverage: 1,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        reports.push(
+          output.coverage.relations
+            .filter((relation) => relation.label.startsWith("Next "))
+            .flatMap((relation) =>
+              relation.expressions.map(
+                (expression) =>
+                  `${"|".repeat(expression.depth)}${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
+              ),
+            ),
+        );
+      },
+    });
+    expect(reports.at(-1)).toEqual(costs);
+  },
+);
+
 describe.each([undefined, 1])("with coverage %s", (coverage) => {
   it.each([
     ["Printed", ["{}", "{1}"]],
@@ -989,6 +1043,89 @@ it.each(
     expect([status, traces]).toEqual([12, [["0", ...picks]]]);
   },
 );
+
+const generateSubsets = (next: string, isCovered: boolean) => {
+  const traces: string[][] = [];
+  const status = simulate({
+    source: `---- MODULE M ----\nEXTENDS Integers, TLC, FiniteSetsExt\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nNext == ${next}\nInv == n < 2\n====`,
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    loadModule: loadOverriddenModule,
+    overriddenModules: new Set(["FiniteSetsExt"]),
+    seed: 4n,
+    traceDepth: 3,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: true,
+    scheduler: "random",
+    coverage: isCovered ? 1 : undefined,
+    onSimulation: (output) => {
+      if (output.kind === "behavior") {
+        traces.push(output.trace.map((step) => formatValue(step.state.x)));
+      }
+    },
+  });
+  return [status, ...traces];
+};
+
+const RANDOM_SUBSET_PICKS: [next: string, picks: string[]][] = [
+  ["x' \\in kSubset(2, 1..6) /\\ n' = n + 1", ["{5, 6}", "{3, 6}"]],
+  ["n >= 0 /\\ \\E e \\in kSubset(2, 1..6) : x' = e /\\ n' = n + 1", ["{5, 6}", "{4, 5}"]],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(2, 1..4), i \\in 1..3 : x' = <<e, i>> /\\ n' = n + 1",
+    ["<<{2, 3}, 2>>", "<<{2, 4}, 2>>"],
+  ],
+  [
+    "n >= 0 /\\ \\E i \\in 1..3, e \\in kSubset(2, 1..4) : x' = <<i, e>> /\\ n' = n + 1",
+    ["<<2, {2, 3}>>", "<<1, {3, 4}>>"],
+  ],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(1, 1..9) : x' = <<e, RandomElement(1..99)>> /\\ n' = n + 1",
+    ["<<{5}, 70>>", "<<{5}, 23>>"],
+  ],
+  ["x' \\in kSubset(3, 1..9) /\\ 9 \\in x' /\\ n' = n + 1", ["{5, 6, 9}", "{2, 3, 9}"]],
+  [
+    "x' \\in kSubset(3, 3..5) /\\ RandomElement(1..9) = 1 /\\ n' = n + 1",
+    ["{3, 4, 5}", "{3, 4, 5}"],
+  ],
+  [
+    "n >= 0 /\\ \\E e \\in kSubset(1, 1..2), i \\in 1..2 : RandomElement(1..20) = 1 /\\ x' = <<e, i>> /\\ n' = n + 1",
+    ["<<{2}, 1>>", "<<{2}, 1>>"],
+  ],
+  [
+    "x' \\in kSubset(20, 1..40) /\\ n' = n + 1",
+    [
+      "{5, 6, 9, 12, 16, 17, 19, 20, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 39, 40}",
+      "{2, 6, 7, 12, 13, 16, 17, 19, 20, 22, 24, 25, 26, 29, 30, 34, 35, 36, 37, 38}",
+    ],
+  ],
+];
+
+it.each(
+  RANDOM_SUBSET_PICKS.flatMap((pick) => [
+    [...pick, false],
+    [...pick, true],
+  ]),
+)(
+  "draws the subsets of a kSubset in -generate as TLC's RandomSubsetGenerator does (%s gives %j, covered: %s)",
+  (next, picks, isCovered) => {
+    expect(generateSubsets(next, isCovered)).toEqual([12, ["0", ...picks]]);
+  },
+);
+
+it.each([
+  "x' \\in kSubset(2, 1..3) /\\ 9 \\in x' /\\ n' = n + 1",
+  "x' \\in kSubset(1, 1..2) /\\ RandomElement(1..3) = 7 /\\ n' = n + 1",
+  "n >= 0 /\\ \\E e \\in kSubset(1, 1..2), f \\in kSubset(1, 1..3) : x' = e \\cup f /\\ 9 \\in x' /\\ n' = n + 1",
+])("ends -generate over a kSubset whose subsets give no state (%s)", (next) => {
+  expect(generateSubsets(next, false)).toEqual([11, ["0"]]);
+});
+
+it("draws the empty set from kSubset(0, Nat) in -generate", () => {
+  expect(generateSubsets("x' \\in kSubset(0, Nat) /\\ n' = n + 1", false)).toEqual([
+    12,
+    ["0", "{}", "{}"],
+  ]);
+});
 
 it.each([
   ["", false, "line 4, col 22 to line 4, col 34 of module M: 1:8"],

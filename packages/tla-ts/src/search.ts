@@ -37,6 +37,7 @@ import {
   isExpressionImpure,
   isImpureDefinition,
   isDeserializer,
+  isNarrowCode,
   isWideDefinition,
   isWideString,
   type LocalFacts,
@@ -147,7 +148,7 @@ import {
 } from "./typescript/spec/module-unit";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { createStateDecoder, createStateEncoder } from "./transfer";
-import { getBodyModule } from "./lazy-body";
+import { getBodyModule, getLazyStoredBody, type LazyStoredCode } from "./lazy-body";
 import type { Natives } from "./js-tla-native";
 import type { SuccessorWorkerLauncher } from "./successor-workers";
 import type { ParsedSource } from "./sany/parse";
@@ -210,6 +211,8 @@ export interface CliSettings {
   successorWorkers?: SuccessorWorkerLauncher;
   /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
   natives?: Natives;
+  /** The host's answers that this run asked for, which the next run starts with. */
+  hostKeys?: Value[];
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
@@ -605,7 +608,7 @@ export const reportStartup = (
     }
     if (candidateValues.length > 0) {
       for (let i = 0; i < candidateValues.length; i++) markNormalized(candidateValues[i]);
-      const encoder = createStateEncoder({ allowObservedEnumerated: true });
+      const encoder = createStateEncoder();
       const kept = encoder.encodeEach(candidateValues);
       if (kept.length > 0) {
         const keptStartup: [number, string, string][] = [];
@@ -632,7 +635,7 @@ export const reportStartup = (
         }
         if (canIncludeInit && keptInitValues > 0) {
           // Some initial state value was unencodable; re-encode startup values only.
-          const startupOnly = createStateEncoder({ allowObservedEnumerated: true });
+          const startupOnly = createStateEncoder();
           const keptOnly = startupOnly.encodeEach(candidateValues.slice(0, startupCount));
           if (keptOnly.length > 0) {
             const encodedOnly = startupOnly.finish();
@@ -1204,8 +1207,15 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
     hasNarrowModule !== undefined &&
     environment.definitions instanceof LayeredDefinitions
   ) {
+    const narrowCodes = new Map<LazyStoredCode, boolean>();
     for (const definition of environment.definitions.valuesExcludingModules(hasNarrowModule)) {
       if (environment.narrowDefinitions.has(definition)) continue;
+      const stored = getLazyStoredBody(definition)?.stored;
+      if (stored !== undefined) {
+        const isNarrow = narrowCodes.get(stored) ?? isNarrowCode(stored.code);
+        narrowCodes.set(stored, isNarrow);
+        if (isNarrow) continue;
+      }
       if (isWideDefinition(definition, checked, resolveName)) return true;
     }
     return false;

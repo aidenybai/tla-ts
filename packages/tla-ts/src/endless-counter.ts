@@ -1,0 +1,333 @@
+import { isVirtualMachineError, TlaAssertionError, TlaError } from "./errors";
+import {
+  addSeenFingerprint,
+  createSeenFingerprints,
+  getStateHash,
+  hasSeenFingerprint,
+  type SeenFingerprints,
+  writeStateFingerprint,
+} from "./fingerprints";
+import type { Successor } from "./successors";
+import {
+  createRecord,
+  findKeyPosition,
+  type FunctionValue,
+  getFingerprintError,
+  isSameValue,
+  TextUnits,
+  updateFunction,
+  type Value,
+} from "./values";
+
+export const COUNTED_SUCCESSORS = 10_000;
+export const COUNTED_STATES = 500_000;
+const MOST_UNKNOWN_STATES = 8;
+const HEAP_PAGE_SIZE = 256;
+
+export interface Counter {
+  variable: number;
+  path: Value[];
+  step: number;
+}
+
+interface PathNode {
+  key: Value;
+  parent: PathNode | undefined;
+}
+
+const UNPROVED = new Error("The counter isn't proved");
+
+const isFunction = (value: Value | undefined): value is FunctionValue =>
+  typeof value === "object" && value.kind === "Function";
+
+const getField = (value: Value | undefined, name: string) => {
+  if (!isFunction(value) || typeof value.domain[0] !== "string") return undefined;
+  const position = findKeyPosition(value, name);
+  return position === -1 ? undefined : value.range[position];
+};
+
+const getInteger = (value: Value) => {
+  if (getField(value, "type") !== "number") return undefined;
+  const integer = getField(getField(value, "value"), "i");
+  return typeof integer === "number" ? integer : undefined;
+};
+
+const getOffset = (value: Value) => {
+  if (getField(value, "host") !== "count") return undefined;
+  const offset = getField(value, "by");
+  return typeof offset === "number" ? offset : undefined;
+};
+
+const createCount = (offset: number) =>
+  createRecord([
+    ["type", "number"],
+    ["host", "count"],
+    ["by", offset],
+  ]);
+
+const toPath = (node: PathNode | undefined) => {
+  const path: Value[] = [];
+  for (let current = node; current !== undefined; current = current.parent) path.push(current.key);
+  return path.reverse();
+};
+
+export const findCounter = (before: Value[], after: Value[]): Counter | undefined => {
+  const changed = before.flatMap((value, index) => (isSameValue(value, after[index]) ? [] : index));
+  if (changed.length !== 1) return undefined;
+  const variable = changed[0];
+  let left = before[variable];
+  let right = after[variable];
+  const path: Value[] = [];
+  for (;;) {
+    const start = getInteger(left);
+    const end = getInteger(right);
+    if (start !== undefined && end !== undefined) return { variable, path, step: end - start };
+    if (!isFunction(left) || !isFunction(right)) return undefined;
+    const domain = left.domain;
+    if (domain.length !== right.domain.length) return undefined;
+    let position = -1;
+    for (let index = 0; index < domain.length; index++) {
+      if (!isSameValue(domain[index], right.domain[index])) return undefined;
+      if (isSameValue(left.range[index], right.range[index])) continue;
+      if (position !== -1) return undefined;
+      position = index;
+    }
+    if (position === -1) return undefined;
+    path.push(domain[position]);
+    left = left.range[position];
+    right = right.range[position];
+  }
+};
+
+const forEachPart = (value: Value, visit: (part: Value, key: Value | undefined) => void) => {
+  if (typeof value !== "object" || value.kind === "ModelValue" || value instanceof TextUnits)
+    return;
+  if (value.kind === "LazyFunction" && value.enumerated !== undefined) {
+    forEachPart(value.enumerated, (part) => visit(part, undefined));
+    return;
+  }
+  if (value.kind === "Set") {
+    for (const element of value.elements) visit(element, undefined);
+    return;
+  }
+  if (value.kind !== "Function") throw UNPROVED;
+  const range = value.range;
+  for (let index = 0; index < range.length; index++) {
+    const key = value.domain[index];
+    if (typeof key === "object") visit(key, undefined);
+    visit(range[index], key);
+  }
+};
+
+const findCounts = (root: Value) => {
+  const holders = new Map<Value, boolean>();
+  const pending: Value[] = [root];
+  while (pending.length > 0) {
+    const value = pending[pending.length - 1];
+    if (typeof value !== "object" || holders.get(value) === true) {
+      pending.pop();
+      continue;
+    }
+    if (getOffset(value) !== undefined) {
+      holders.set(value, true);
+      continue;
+    }
+    const isEntered = holders.has(value);
+    let isHolder = false;
+    forEachPart(value, (part) => {
+      if (typeof part !== "object") return;
+      if (isEntered) isHolder ||= holders.get(part) === true;
+      else if (!holders.has(part)) pending.push(part);
+    });
+    if (isEntered) pending.pop();
+    holders.set(value, isHolder);
+  }
+  const paths: Value[][] = [];
+  const held: { value: Value; node: PathNode | undefined }[] = [{ value: root, node: undefined }];
+  for (let entry = held.pop(); entry !== undefined; entry = held.pop()) {
+    const node = entry.node;
+    if (holders.get(entry.value) !== true) continue;
+    if (getOffset(entry.value) !== undefined) {
+      paths.push(toPath(node));
+      continue;
+    }
+    forEachPart(entry.value, (part, key) => {
+      if (holders.get(part) !== true) return;
+      if (key === undefined) throw UNPROVED;
+      held.push({ value: part, node: { key, parent: node } });
+    });
+  }
+  return paths;
+};
+
+const getAt = (value: Value, path: readonly Value[]) => {
+  let found: Value | undefined = value;
+  for (const key of path) {
+    if (!isFunction(found)) return undefined;
+    const position: number = findKeyPosition(found, key);
+    found = found.range[position];
+  }
+  return found;
+};
+
+const replaceAt = (state: Value[], variable: number, path: Value[], replacement: Value) =>
+  state.map((value, index) =>
+    index === variable ? updateFunction(value, path, 0, () => replacement) : value,
+  );
+
+const getUnknownState = (state: Value[], counter: Counter): Value[] => {
+  const copies = state.flatMap((value, variable) =>
+    findCounts(value).map((path) => ({ variable, path })),
+  );
+  const counted = getAt(state[counter.variable], counter.path);
+  if (counted === undefined) throw UNPROVED;
+  const counterOffset = getOffset(counted);
+  if (counterOffset === undefined) {
+    if (copies.length > 0 || getInteger(counted) === undefined) throw UNPROVED;
+    return replaceAt(state, counter.variable, counter.path, createCount(0));
+  }
+  if (counterOffset === 0) return state;
+  return copies.reduce((moved, copy) => {
+    const copyOffset = getOffset(getAt(state[copy.variable], copy.path) ?? 0) ?? 0;
+    const distanceFromCounter = copyOffset - counterOffset;
+    return replaceAt(moved, copy.variable, copy.path, createCount(distanceFromCounter));
+  }, state);
+};
+
+const isProgramFault = (error: unknown) =>
+  error instanceof TlaAssertionError &&
+  !error.message.includes(
+    'The first argument of Assert evaluated to FALSE; the second argument was:\n"tla-ts ',
+  );
+
+export interface CounterFault {
+  root: number;
+  steps: number[];
+}
+
+export type CounterProof =
+  | { kind: "proved"; fault: CounterFault | undefined }
+  | { kind: "unproved" };
+
+interface CounterRoot {
+  state: Value[];
+  level: number;
+}
+
+export interface CounterSearch {
+  roots: CounterRoot[];
+  expand: (
+    states: Value[][],
+    levels: number[],
+    position: number,
+    isSeen: (hash: number, first: number, second: number) => boolean,
+    onSuccessor: (successor: Successor | undefined) => void,
+  ) => number;
+  isViolated: (state: Value[]) => boolean;
+  isDeadlockChecked: boolean;
+}
+
+const addSeenState = (seen: SeenFingerprints, state: Value[]) => {
+  if (state.some((value) => getFingerprintError(value) !== undefined)) throw UNPROVED;
+  const fingerprint = new Int32Array(2);
+  writeStateFingerprint(state, fingerprint);
+  const size = seen.size;
+  addSeenFingerprint(seen, getStateHash(state), fingerprint[0], fingerprint[1]);
+  return seen.size > size;
+};
+
+export const proveCounter = (counter: Counter, search: CounterSearch): CounterProof => {
+  const states: Value[][] = [];
+  const levels: number[] = [];
+  const origins: { parent: number; step: number }[] = [];
+  const known = createSeenFingerprints();
+  const generated = createSeenFingerprints();
+  const add = (state: Value[], level: number, parent: number, step: number) => {
+    const unknown = getUnknownState(state, counter);
+    if (!addSeenState(known, unknown)) return false;
+    if (states.length === MOST_UNKNOWN_STATES) throw UNPROVED;
+    states.push(unknown);
+    levels.push(level);
+    origins.push({ parent, step });
+    return search.isViolated(unknown);
+  };
+  const isGenerated = (hash: number, first: number, second: number) =>
+    hasSeenFingerprint(generated.slots, hash, first, second);
+  const isFaulty = (position: number) => {
+    let step = 0;
+    let isFaulted = false;
+    try {
+      const count = search.expand(states, levels, position, isGenerated, (successor) => {
+        const isViolated =
+          successor !== undefined &&
+          addSeenState(generated, successor.state) &&
+          add(successor.state, levels[position] + 1, position, step);
+        isFaulted ||= isViolated;
+        step++;
+      });
+      return isFaulted || (count === 0 && search.isDeadlockChecked);
+    } catch (error) {
+      if (isProgramFault(error)) return true;
+      throw error;
+    }
+  };
+  const createFault = (position: number): CounterFault => {
+    const steps: number[] = [];
+    let origin = origins[position];
+    for (; origin.parent !== -1; origin = origins[origin.parent]) steps.push(origin.step);
+    return { root: origin.step, steps: steps.reverse() };
+  };
+  try {
+    let fault: CounterFault | undefined;
+    for (let root = 0; root < search.roots.length; root++) {
+      if (add(search.roots[root].state, search.roots[root].level, -1, root)) throw UNPROVED;
+    }
+    for (let position = 0; position < states.length; position++) {
+      if (isFaulty(position)) fault ??= createFault(position);
+    }
+    return { kind: "proved", fault };
+  } catch (error) {
+    if (error === UNPROVED || error instanceof TlaError || isVirtualMachineError(error)) {
+      return { kind: "unproved" };
+    }
+    throw error;
+  }
+};
+
+const getKeyText = (key: Value) => {
+  const units = getField(key, "value") ?? key;
+  if (!isFunction(units) || units.functionClass !== "tuple") return undefined;
+  return units.range.every((unit) => typeof unit === "number")
+    ? String.fromCharCode(...units.range.map(Number))
+    : undefined;
+};
+
+const findHolder = (environments: Value, id: number) => {
+  const visited = new Set<Value>();
+  const pending: { value: Value; name: string | undefined }[] = [
+    { value: environments, name: undefined },
+  ];
+  for (let entry = pending.pop(); entry !== undefined; entry = pending.pop()) {
+    const value = entry.value;
+    if (typeof value !== "object" || visited.has(value)) continue;
+    visited.add(value);
+    if (getField(value, "type") === "object" && getField(value, "id") === id) return entry.name;
+    const name = entry.name;
+    forEachPart(value, (part, key) => {
+      if (key !== undefined) pending.push({ value: part, name: getKeyText(key) ?? name });
+    });
+  }
+  return undefined;
+};
+
+export const getCounterName = (state: Value[], counter: Counter): string => {
+  const texts = counter.path.flatMap((key) => getKeyText(key) ?? []);
+  const name = texts[texts.length - 1] ?? "a number";
+  const page = counter.path[2];
+  const slot = counter.path[3];
+  const environments = getField(state[counter.variable], "envs");
+  if (counter.path[0] !== "objs" || environments === undefined) return name;
+  if (typeof page !== "number" || typeof slot !== "number") return name;
+  const holder = findHolder(environments, (page - 1) * HEAP_PAGE_SIZE + slot);
+  return holder === undefined ? name : `${holder}.${name}`;
+};

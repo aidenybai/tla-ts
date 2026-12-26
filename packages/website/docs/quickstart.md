@@ -33,30 +33,29 @@ npx tla counter.ts
 The run fails:
 
 ```text
-TLC2 Version 0.0.21 (rev: tla-ts)
-Running breadth-first search Model-Checking with fp 66 and seed -7206539922056953659 with 1 worker on 12 cores with 4288MB heap and 64MB offheap memory [pid: 90074] (Darwin 25.6.0 arm64, Node.js 26.5.1 64bit, MSBDiskFPSet, DiskStateQueue).
+TLC2 Version 0.0.25 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 66 and seed -595368238362336936 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10592] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file counter.ts
-Starting... (2026-12-11 18:25:58)
+Starting... (2026-12-24 04:38:27)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:25:59.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:38:28.
 Error: Invariant small is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
 count = 0
 
-State 2: <increment line 693, col 14 to line 693, col 55 of module ProgramCode>
+State 2: <increment line 841, col 14 to line 841, col 55 of module ProgramCode>
 count = 1
 
-State 3: <increment line 693, col 14 to line 693, col 55 of module ProgramCode>
+State 3: <increment line 841, col 14 to line 841, col 55 of module ProgramCode>
 count = 2
 
-State 4: <increment line 693, col 14 to line 693, col 55 of module ProgramCode>
+State 4: <increment line 841, col 14 to line 841, col 55 of module ProgramCode>
 count = 3
 
 4 states generated, 4 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 4.
-Finished in 03s at (2026-12-11 18:25:59)
-Trace exploration spec path: ./Program_TTrace_1797042356.tla
+Finished in 00s at (2026-12-24 04:38:28)
 ```
 
 The command exits with status 12. The seed, process id and times differ on your machine.
@@ -71,8 +70,6 @@ Read the output from the first `Error:` line down:
 4. `State 4` is the state where `small` returned `false`, with `count = 3`.
 
 This list of states is a trace. It is the sequence of calls that breaks the invariant. The line and column after each action name point into `ProgramCode`, the TLA+ module that TLA-ts generated, not into `counter.ts`.
-
-The last line names a file. A failing run writes `Program_TTrace_<number>.tla` and a matching `.bin` file into the folder. They hold the trace as a TLA+ specification. You can delete them.
 
 [Reading a failure](/docs/reading-a-failure) covers every part of this output.
 
@@ -100,12 +97,12 @@ npx tla counter.ts
 ```
 
 ```text
-TLC2 Version 0.0.21 (rev: tla-ts)
-Running breadth-first search Model-Checking with fp 79 and seed 7281507867420898945 with 1 worker on 12 cores with 4288MB heap and 64MB offheap memory [pid: 90446] (Darwin 25.6.0 arm64, Node.js 26.5.1 64bit, MSBDiskFPSet, DiskStateQueue).
+TLC2 Version 0.0.25 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 55 and seed 5788898327458156931 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10608] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file counter.ts
-Starting... (2026-12-11 18:26:43)
+Starting... (2026-12-24 04:38:28)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:26:44.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:38:29.
 Model checking completed. No error has been found.
   Estimates of the probability that TLC did not check all reachable states
   because two distinct states had the same fingerprint:
@@ -113,12 +110,10 @@ Model checking completed. No error has been found.
 3 states generated, 3 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 3.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 1 and the 95th percentile is 1).
-Finished in 03s at (2026-12-11 18:26:44)
+Finished in 00s at (2026-12-24 04:38:29)
 ```
 
 The command exits with status 0. `3 distinct states found` counts the states where `count` is 0, 1 and 2. `0 states left on queue` means the search visited every reachable state. `small` returned `true` in all three.
-
-A passing run writes no trace files.
 
 ## Next step
 

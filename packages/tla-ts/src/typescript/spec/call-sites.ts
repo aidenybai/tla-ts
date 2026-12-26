@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { findPackageDirectory, readPackage } from "../common-js";
 import { skipCasts } from "../context";
-import { createCallerProgram, type Library } from "../program";
+import { findCallerProgram, type Library } from "../program";
 import type { ProgramSystem } from "../system";
 
 interface PrimitiveLiteral {
@@ -28,6 +28,7 @@ export interface CallSite {
 
 interface CheckedProgram {
   sourceFile: ts.SourceFile;
+  sourceFiles: readonly ts.SourceFile[];
   checker: ts.TypeChecker;
 }
 
@@ -210,25 +211,30 @@ export const createCallSiteFinder = (
     const root = findPackageDirectory(system, path);
     const packageName = root === undefined ? undefined : readPackage(system, root)?.name;
     const base = path.slice(path.lastIndexOf("/") + 1).replace(/\.[cm]?[jt]sx?$/, "");
-    const callers = (
+    const candidates = (
       root === undefined ? [] : system.readDirectory(root, CODE_EXTENSIONS, ["**/node_modules"])
-    ).filter((caller) => {
+    ).flatMap((caller) => {
       if (/\.d\.[^/]*$|\.test-d\.[cm]?tsx?$/.test(caller) || system.realpath(caller) === realPath)
-        return false;
+        return [];
       const text = system.readFile(caller) ?? "";
-      return (
-        [...names].some((name) => text.includes(name)) &&
-        (text.includes(base) || (typeof packageName === "string" && text.includes(packageName))) &&
-        isCalling(
-          ts.createSourceFile(caller, text, ts.ScriptTarget.Latest),
-          names,
-          isDefaultExported,
-        )
-      );
+      return [...names].some((name) => text.includes(name)) &&
+        (text.includes(base) || (typeof packageName === "string" && text.includes(packageName)))
+        ? [{ path: caller, text }]
+        : [];
     });
-    if (root === undefined || callers.length === 0)
+    const program =
+      candidates.length === 0
+        ? undefined
+        : findCallerProgram({
+            entry: { path, text: source },
+            candidates,
+            checkedFiles: checked.sourceFiles,
+            isCaller: (file) => isCalling(file, names, isDefaultExported),
+            library,
+            system,
+          });
+    if (root === undefined || program === undefined)
       return { checker: checked.checker, files: [getCallerFile(checked.sourceFile)], root };
-    const program = createCallerProgram(source, path, callers, library, system);
     const realRoot = system.realpath(root);
     return {
       checker: program.getTypeChecker(),
@@ -278,6 +284,13 @@ export const createCallSiteFinder = (
       for (const call of caller.calls) {
         const name = getCalleeName(call);
         if (name === undefined || (!targetNames.has(name) && !caller.imported.has(name))) continue;
+        const args: LiteralValue[] = [];
+        for (const argument of call.arguments) {
+          const value = ts.isSpreadElement(argument) ? undefined : getLiteral(checker, argument);
+          if (value === undefined) break;
+          args.push(value);
+        }
+        if (args.length < call.arguments.length) continue;
         const callee = skipCasts(call.expression);
         if (
           !reachesTarget(
@@ -288,13 +301,6 @@ export const createCallSiteFinder = (
           )
         )
           continue;
-        const args: LiteralValue[] = [];
-        for (const argument of call.arguments) {
-          const value = ts.isSpreadElement(argument) ? undefined : getLiteral(checker, argument);
-          if (value === undefined) break;
-          args.push(value);
-        }
-        if (args.length < call.arguments.length) continue;
         const fileName = caller.file.fileName;
         sites.push({
           origin: `${loaded.root !== undefined && fileName.startsWith(`${loaded.root}/`) ? fileName.slice(loaded.root.length + 1) : fileName}:${caller.file.getLineAndCharacterOfPosition(call.getStart()).line + 1}`,

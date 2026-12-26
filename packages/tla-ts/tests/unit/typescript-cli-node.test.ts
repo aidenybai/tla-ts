@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 import {
@@ -362,6 +363,88 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("says how to compile a file whose syntax Node can't strip", () => {
+    const getNote = (file: string) =>
+      `Node can't run this syntax. If your project compiles ${file}, add a tsconfig.json that includes it, and tla-ts will compile it too.\n`;
+    const source = "enum Color {\n  Red,\n}\nif (Color.Red !== 0) throw new Error();\n";
+    const TSCONFIG = '{ "compilerOptions": { "module": "nodenext" }, "include": ["*.ts"] }\n';
+    const write = (files: Readonly<Record<string, string>>) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+
+    it.each([
+      ["with no tsconfig.json", {}],
+      ["with a tsconfig.json that leaves it out", { "tsconfig.json": '{ "files": ["b.ts"] }\n' }],
+    ])("keeps Node's error and exit code %s", (_name, config) => {
+      const directory = write({ "a.ts": source, "b.ts": "export {};\n", ...config });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "a.ts")));
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(getNote("this file"));
+    });
+
+    it("prints the note for an import = in a CommonJS package", () => {
+      const directory = write({
+        "a.ts": 'import path = require("node:path");\npath.sep;\n',
+        "package.json": '{ "type": "commonjs" }\n',
+      });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "a.ts")));
+      expect(result.stdout).toContain(getNote("this file"));
+    });
+
+    it("compiles the file once a tsconfig.json includes it", () => {
+      const directory = write({ "a.ts": source, "tsconfig.json": TSCONFIG });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("Node can't run this syntax");
+    });
+
+    it("names an imported file", () => {
+      const directory = write({ "a.ts": 'import "./b.ts";\n', "b.ts": `export {};\n${source}` });
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toContain("TypeScript enum is not supported in strip-only mode");
+      expect(result.stderr).toContain(getNote(join(realpathSync(directory), "b.ts")));
+    });
+
+    it.each([
+      [
+        "a project that sets erasableSyntaxOnly",
+        {
+          "a.ts": source,
+          "tsconfig.json": '{ "compilerOptions": { "erasableSyntaxOnly": true } }\n',
+        },
+      ],
+      [
+        "an import = in an ES module, which a project keeps",
+        {
+          "a.ts": 'import path = require("node:path");\npath.sep;\n',
+          "package.json": '{ "type": "module" }\n',
+        },
+      ],
+      [
+        "a file that a project with erasableSyntaxOnly only imports",
+        {
+          "a.ts": source,
+          "b.ts": 'import "./a.js";\n',
+          "tsconfig.json":
+            '{ "compilerOptions": { "module": "nodenext", "erasableSyntaxOnly": true }, "files": ["b.ts"] }\n',
+        },
+      ],
+      ["a module keyword, which a project keeps", { "a.ts": "module M { export type T = 1; }\n" }],
+      ["syntax that is invalid", { "a.ts": "class C { m(public a: number) {} }\n" }],
+    ])("leaves the note out for %s", (_name, files) => {
+      const directory = write(files);
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "a.ts")));
+      expect(result.stdout).not.toContain("Node can't run this syntax");
+    });
+  });
+
   describe("parses a file of a long chain of JSDoc types as Node does", () => {
     const getScript = (expected: number) =>
       `${Array.from({ length: 3000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {3000} Kind3000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;
@@ -400,6 +483,19 @@ describe("the CLI with TypeScript files", () => {
       expect(runNode(directory, "global.mjs").status).toBe(0);
       expect(runBun(directory, ["global.mjs"]).status).toBe(1);
       const result = runBun(directory, [DIST_CLI, "global.mjs"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("gives a program Node's navigator", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "navigator.mjs"),
+        `if (typeof navigator.language !== "string" || !navigator.userAgent.startsWith("Node.js/")) throw new Error("data");\n`,
+      );
+      expect(runNode(directory, "navigator.mjs").status).toBe(0);
+      expect(runBun(directory, ["navigator.mjs"]).status).toBe(1);
+      const result = runBun(directory, [DIST_CLI, "navigator.mjs"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
@@ -1409,7 +1505,27 @@ if (seen !== "${expected}") throw new Error(seen);
       const result = runCli(directory, ["wait.cjs"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toContain(
-        "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than 16 times",
+        "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than 16 times\"",
+      );
+    });
+
+    it("names React's scheduler where the scheduler's own comparisons fork without end", () => {
+      const directory = copyFixtures("passing");
+      const reactDom = createRequire(import.meta.url).resolve("react-dom/client");
+      mkdirSync(join(directory, "node_modules"), { recursive: true });
+      symlinkSync(
+        dirname(createRequire(reactDom).resolve("scheduler/package.json")),
+        join(directory, "node_modules/scheduler"),
+      );
+      writeFileSync(
+        join(directory, "wait.cjs"),
+        'const { unstable_shouldYield } = require("scheduler");\nwhile (!unstable_shouldYield());\n',
+      );
+      expect(runNode(directory, "wait.cjs").status).toBe(0);
+      const result = runCli(directory, ["wait.cjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "whose comparisons of times the host's clock gives fork more than 16 times, the last of them in React's scheduler\"",
       );
     });
   });
