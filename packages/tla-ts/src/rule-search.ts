@@ -14,7 +14,7 @@ import {
   type RecPool,
   type ReplaceSearch,
 } from "./typed-tier-runtime";
-import { compileRule, type RuleScope, type RuleShape } from "./rule-program";
+import { compileRule, type RuleScope, type RuleShape, type RuleOperator } from "./rule-program";
 import { createRuleRunner, type RuleRunner } from "./rule-engine";
 import { UnsupportedRule } from "./rule-syntax";
 import { toRule } from "./rule-markers";
@@ -35,6 +35,7 @@ export interface SpecRules {
   shapes: RuleShape[];
   /** The functions that the generator writes for the types of a specification. */
   functions: PlainFunctionPlan[];
+  operators: RuleOperator[];
   areWordsBooleans: boolean[];
   /** Absent when the generated code reads and writes the states. */
   codec: CodecPlan | undefined;
@@ -154,12 +155,13 @@ const createRuleSteps = (
   compiled: CompiledSpec,
 ): Partial<CompiledSpec> => {
   const constants = getConstants(inputs, recPools, compiled, rules.functions);
+  const operators = rules.operators;
   const shapes = rules.shapes;
   const width = shapes.length;
   const createRunner = (source: string, scope: Partial<RuleScope>, onState?: EmitState) =>
     attempt(() =>
       createRuleRunner(
-        compileRule(source, { constants, states: [], shapes, ...scope }),
+        compileRule(source, { operators, constants, states: [], shapes, ...scope }),
         new Int32Array(0),
         ignoreEmit,
         onState,
@@ -310,14 +312,18 @@ export const createRuleNext = (
     isBoolean ? { kind: "boolean" } : { kind: "word" },
   );
   const constants = getConstants(inputs, recPools, compiled, rules.functions);
+  const operators = rules.operators;
   const width = areWordsBooleans.length;
   const byteLength = width * 4;
-  const next = attempt(() => compileRule(rules.next, { constants, states: ["state"], shapes }));
+  const next = attempt(() =>
+    compileRule(rules.next, { operators, constants, states: ["state"], shapes }),
+  );
   if (next === undefined) return undefined;
   const invariants = rules.invariants.map((invariant): RuleRunner | undefined =>
     attempt(() =>
       createRuleRunner(
         compileRule(getBody(invariant), {
+          operators,
           constants,
           states: ["state", "parent"],
           shapes,

@@ -9,6 +9,7 @@ import {
   PlainFunction,
   SAME,
 } from "./plain-order";
+import { toRule } from "./rule-markers";
 import {
   ONE,
   parseRule,
@@ -164,7 +165,14 @@ export interface RuleProgram {
   hashTables: HashTables | undefined;
 }
 
+/** A recursive operator that rules call, declared after the operators that it calls. */
+export interface RuleOperator {
+  name: string;
+  code: string;
+}
+
 export interface RuleScope {
+  operators?: RuleOperator[];
   /** Objects that the rule reads by name, such as its constants. */
   constants: Record<string, unknown>;
   /** Names that hold a state. The words of the first start at register 0. */
@@ -3367,5 +3375,14 @@ class RuleCompiler {
   }
 }
 
+const addOperators = (source: string, operators: RuleOperator[]) => {
+  let code = source;
+  for (let index = operators.length - 1; index >= 0; index--) {
+    const operator = operators[index];
+    if (code.includes(`${operator.name}(`)) code = `${operator.code} ${code}`;
+  }
+  return code;
+};
+
 export const compileRule = (source: string, scope: RuleScope): RuleProgram =>
-  new RuleCompiler(scope, parseRule(source)).compile();
+  new RuleCompiler(scope, parseRule(addOperators(toRule(source), scope.operators ?? []))).compile();

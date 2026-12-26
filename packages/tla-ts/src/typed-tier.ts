@@ -69,7 +69,7 @@ import {
   type HashPlan,
   type HashStep,
 } from "./state-fingerprint";
-import { MIXED, type RuleShape } from "./rule-program";
+import { MIXED, type RuleOperator, type RuleShape } from "./rule-program";
 import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
 import {
   ATOM_ESCAPE,
@@ -3157,6 +3157,7 @@ interface Program {
   inlineCount: number;
   recursions: Map<Definition, Recursion>;
   hoisted: Map<Definition, HoistedRecursion>;
+  operators: RuleOperator[];
   ways: Map<Definition, string>;
   isGuessing: boolean;
   level: { value: number };
@@ -4093,9 +4094,9 @@ const compileRecursion = (
   const declare = () => {
     if (isDeclared) return;
     isDeclared = true;
-    program.comparers.functions.push(
-      `const ${recursion.name} = (${names.join(", ")}) => (${body.emit()});`,
-    );
+    const code = `const ${recursion.name} = (${names.join(", ")}) => (${body.emit()});`;
+    program.comparers.functions.push(code);
+    program.operators.push({ name: recursion.name, code });
   };
   program.hoisted.set(definition, { recursion, declare });
   return {
@@ -6603,7 +6604,10 @@ const compileSetMembership = (program: Program, element: Compiled, set: Compiled
         }
         if (updates.length > 0) {
           program.comparers.functions.push(`const ${scratch} = [${init.join(", ")}];`);
-          return `(${updates.join(", ")}, ${memberFn}(${setCode}, ${scratch}))`;
+          return withRule(
+            `${memberFn}(${setCode}, [${[...parts.prefix, ...parts.items].join(", ")}])`,
+            `(${updates.join(", ")}, ${memberFn}(${setCode}, ${scratch}))`,
+          );
         }
       }
       return `${memberFn}(${setCode}, ${element.emit()})`;
@@ -11911,6 +11915,7 @@ const compileSpec = (
     areWordsBooleans,
     shapes: getRuleShapes(program.variableTypes, program.plains),
     functions: isInterpreted ? getPlainFunctions(program) : [],
+    operators: program.operators,
     codec: codecPlan,
   };
   return {
@@ -12008,6 +12013,7 @@ const createProgram = (
     inlineCount: 0,
     recursions: new Map(),
     hoisted: new Map(),
+    operators: [],
     ways: new Map(),
     isGuessing: plains.isGuessed,
     level: { value: 1 },
