@@ -318,6 +318,70 @@ export const setSecond = () => { const part = view(); part[1] = 1 - part[1]!; };
     });
   });
 
+  describe("counts the states of a model that makes Buffers as Node does", () => {
+    const COMPARED = `let isSame = false;
+let isOdd = false;
+export const compare = () => {
+  isOdd = !isOdd;
+  if (Buffer.from("key").equals(Buffer.from("other"))) isSame = true;
+};
+`;
+    const STORED = `let token = Buffer.from("a");
+export const setSame = () => { token = Buffer.from("a"); };
+export const setOther = () => { token = Buffer.from("b"); };
+export const setLong = () => { token = Buffer.concat([Buffer.from("ab"), Buffer.from([99])]); };
+`;
+    const SHARED = `const whole = Buffer.from([0, 0, 0]);
+const part = whole.subarray(1);
+export const setFirst = () => { whole[1] = 1 - whole[1]!; };
+export const setSecond = () => { part[1] = 1 - part[1]!; };
+`;
+
+    it.each([
+      ["only compares them", COMPARED, ["compare()"], "[isSame, isOdd]", 2, "!isSame"],
+      [
+        "keeps one",
+        STORED,
+        ["setSame()", "setOther()", "setLong()"],
+        "token",
+        3,
+        "token.length < 4",
+      ],
+      [
+        "makes one from a string or from an array",
+        `let token = Buffer.from("");
+export const setText = () => { token = Buffer.from("key"); };
+export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
+`,
+        ["setText()", "setCodes()"],
+        "token",
+        2,
+        "token.length < 4",
+      ],
+      [
+        "writes to one through a view of it",
+        SHARED,
+        ["setFirst()", "setSecond()"],
+        "whole",
+        4,
+        "whole[1] === part[0]",
+      ],
+    ])("that %s", async (_title, source, calls, read, count, invariant) => {
+      expect(countStatesInNode(source, calls, read)).toBe(count);
+      const result = await checkModel(`${source}export const holds = () => ${invariant};\n`);
+      expectCounts(result).toEqual(["success", count, expect.any(Number)]);
+    });
+
+    it.each([
+      ["a wrong comparison", COMPARED, "isSame"],
+      ["a wrong length", STORED, "token.length < 3"],
+      ["a wrong byte", SHARED, "whole[1] === part[1]"],
+    ])("rejects %s", async (_title, source, invariant) => {
+      const result = await checkModel(`${source}export const holds = () => ${invariant};\n`);
+      expect(result.status).toBe("invariant-violation");
+    });
+  });
+
   describe("counts states that differ only in how often eval or Function ran once", () => {
     const getSource = (code: string, limit: number) =>
       `let calls = 0;\nlet total = 1;\nexport const run = (isEvaluated: boolean) => {\n  if (calls === 3) process.exit();\n  calls += 1;\n  if (isEvaluated) total = ${code};\n};\nexport const holds = () => calls + total < ${limit};\n`;
