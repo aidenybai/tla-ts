@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  checkOverridden,
   createJavaError,
   getInitCoverage,
   getNextCoverage,
+  OVERRIDDEN_MODULES,
   printOverridden,
   printWithoutCoverage,
 } from "./override-harness";
@@ -176,6 +178,40 @@ describe("Quantify overridden in Java, as TLC does", () => {
 });
 
 describe("kSubset overridden in Java, as TLC does", () => {
+  it.each<[string, number | undefined, string]>([
+    ["S = S", undefined, "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}"],
+    [
+      "(CHOOSE w \\in S : TRUE) # {}",
+      undefined,
+      "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}",
+    ],
+    ["{<<w>> : w \\in S} # {}", 1, "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}"],
+    [
+      "S # {} /\\ {w \\in S : TRUE} # {}",
+      undefined,
+      "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}",
+    ],
+    ["S \\cup S # {}", undefined, "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}"],
+    ["[{1} -> S] # {}", 1, "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1}"],
+    [
+      "S \\in SUBSET S",
+      1,
+      "{} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {1} {0, 1} {} {0} {} {0} {1} {0, 1} {} {0} {1}",
+    ],
+  ])(
+    "checks the base S unites in %s with coverage %s as often as TLC",
+    async (expression, coverage, prints) => {
+      const result = await checkOverridden(
+        "FiniteSetsExt, TLC, Integers, FiniteSets",
+        `VARIABLE x\nInit == x = 0\nNext == x < 1 /\\ x' = x + 1 /\\ LET S == kSubset(1, UNION {q \\in SUBSET (x..1) : PrintT(q)}) IN ${expression}`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        OVERRIDDEN_MODULES,
+        coverage,
+      );
+      expect(result.prints.join(" ")).toBe(prints);
+    },
+  );
+
   it.each([
     ["kSubset(-1, 1..4)", "{}"],
     ["kSubset(2, 1..4)", "{{1, 2}, {1, 3}, {1, 4}, {2, 3}, {2, 4}, {3, 4}}"],

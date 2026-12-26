@@ -6452,6 +6452,12 @@ const hasUnsizedOperation = (value: Value): boolean => {
         value.cost?.isConverted === false &&
         (isPredicated(value.base) || hasUnsizedOperation(value.base))
       );
+    case "KSubset":
+      return (
+        isPredicated(value.base) ||
+        hasUnsizedOperation(value.base) ||
+        hasObservedFiniteCheck(value.base)
+      );
     default:
       return false;
   }
