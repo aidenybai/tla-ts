@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { createRuleRunner } from "../../src/rule-engine";
 import { compileRule } from "../../src/rule-program";
 import { UnsupportedRule } from "../../src/rule-syntax";
-import { HELPERS } from "../../src/typed-tier-runtime";
+import { HELPERS, type Plain } from "../../src/typed-tier-runtime";
 
 const TABLE = Int32Array.from({ length: 64 }, (_value, index) => (index * 37) % 19);
 
@@ -159,6 +159,79 @@ describe("rule engine", () => {
     expect(found).toEqual([5, 6, 7, 8, 8]);
     runner.references[0] = [5, 6, 7];
     expect(() => runner.run()).toThrow();
+  });
+
+  it("computes the same arrays as the generated code", () => {
+    const list = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const lists = { kind: "array" as const, item: list, fields: [] };
+    const sources = [
+      "const v = state[0]; const n = H.setAt(v, 1, 9); emit([n, state[1]], n === v);",
+      "const n = H.append(state[0], 7); emit([H.tail(n), state[1]], false);",
+      "const n = state[0].slice(); n[0] = 4; n.push(3); emit([n, state[1]], false);",
+      "const n = ([[4, state[0][0], 5]]).concat(state[1]); emit([state[0], n], n === state[1]);",
+      "const n = ((r) => { for (let i = 1; i <= r.length; i++) r[i - 1] = i * 2; return r; })(new Array((state[0]).length)); emit([n, state[1]], false);",
+      "for (let a = H.bits(H.range(1, 3)), p = H.odometer(a, 1, 2), q; p !== undefined && ((q = H.pick(a, p)), true); p = H.advance(p, a.length)) emit([q, state[1]], false);",
+      "if (state[1].every((e) => e.length > 1)) emit([state[0], state[1]], true); if (state[1].some((e) => e[0] === 5)) emit([[1], state[1]], false);",
+      "const r = []; for (let i = 0; i < state[1].length; i++) { if (state[1][i][0] > 2) r.push(state[1][i]); } emit([state[0], r], false);",
+      "const n = state[0][0] > 2 ? state[0] : H.tail(state[0]); emit([n, state[1]], H.sameScalars(n, state[0]));",
+      "const S0 = []; const n = H.tail(state[0]); S0[0] = n; S0[1] = state[1]; emit(S0, false);",
+    ];
+    const mixedSources = [
+      "let i = 0; const n = []; n.push(H.add(i++, 0)); n.push(H.count(i++)); emit([n, state[1]], i === 2);",
+      "const pick = (x) => { if (x === 1) return 4294967297; return x; }; const n = pick(state[0][0]); emit([[n < 4294967296 ? 1 : 2, n === 4294967297 ? 3 : 4], state[1]], n >= 4294967296);",
+      "const t = [state[0], 5, true]; let c = 0; for (let i = 0; i < 3; i++) if (t[i] === state[0]) c = c + 1; emit([[c, t[0].length], state[1]], false);",
+      "const pick = (x) => { if (x > 2) return state[0]; return x; }; const n = pick(state[0][0]); emit([[n === state[0] ? 1 : 0], state[1]], false);",
+      "let c = 0; for (let i = 0; i < state[0].length; i++) c += (state[0][i] === 8); emit([[c, (state[0][0] > 2) + 1], state[1]], false);",
+      "const pick = (x) => { if (x === 1) return 4294967299; return x; }; let n = pick(state[0][0]); if (n >= 4294967296) { n -= 4294967296; n *= 3; } emit([[n], state[1]], false);",
+      "let c = 0, d = 1; for (let i = 0; i < state[0].length; i === c ? (c++, d = d + i) : (d = d * 2), i++) { d = d + 1; } emit([[c, d], state[1]], false);",
+      "const n = state[1].flat(); emit([n, state[1].slice()], false);",
+      "let x = 1; if (state[0].length > 2) x = state[0]; emit([[x === 1 ? 7 : x[1]], state[1]], false);",
+    ];
+    sources.push(...mixedSources);
+    const states: Plain[][] = [
+      [[1, 2, 3], [[5, 6]]],
+      [
+        [3, 2],
+        [[1, 2, 3], [5]],
+      ],
+      [
+        [8, 8, 8, 8],
+        [
+          [3, 4],
+          [2, 1],
+          [9, 9],
+        ],
+      ],
+    ];
+    const steps = sources.map((source) => source.replace(/^const S0 = \[\]; /u, ""));
+    for (const [index, source] of sources.entries()) {
+      for (const state of states) {
+        const found: unknown[] = [];
+        const program = compileRule(steps[index], {
+          constants: { H: HELPERS },
+          states: ["state"],
+          shapes: [list, lists],
+          isStateEmitted: true,
+        });
+        const runner = createRuleRunner(
+          program,
+          new Int32Array(0),
+          () => {},
+          (next, isUnchanged) => found.push(structuredClone([next, isUnchanged])),
+        );
+        for (const [position, value] of state.entries()) {
+          if (Array.isArray(value)) runner.references[position] = value;
+        }
+        runner.run();
+        const expected: unknown[] = [];
+        // eslint-disable-next-line no-new-func
+        const run = new Function("H", "state", "emit", source);
+        run(HELPERS, state, (next: Plain[], isUnchanged: boolean) =>
+          expected.push(structuredClone([next, isUnchanged])),
+        );
+        expect(found, source).toEqual(expected);
+      }
+    }
   });
 
   it("refuses code that it can't run", () => {

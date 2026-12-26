@@ -1,5 +1,6 @@
 import { isCompiledBinary } from "./compiled-binary";
 import { isUnitCompiled, type GeneratedUnit } from "./generated-code";
+import type { PlainFunction } from "./plain-order";
 import { hashStateWords } from "./state-codec";
 import {
   addPage,
@@ -21,10 +22,13 @@ interface StepRules {
   invariants: string[];
   constraints: string[];
   shapes: RuleShape[];
+  /** The functions that the generator writes for the types of a specification. */
+  functions: Record<string, PlainFunction>;
 }
 
 interface SpecRules {
   next: string;
+  functions: Record<string, PlainFunction>;
   invariants: string[];
   areWordsBooleans: boolean[];
 }
@@ -82,17 +86,24 @@ export const createRuleFingerprinter = (
     const program = compileRule(`let h = 0, l = 0;${source.slice(0, start)};${body}`, scope);
     const runner = createRuleRunner(program, new Int32Array(0), ignoreEmit);
     return (state: Plain[]) => {
-      loadState(runner, 0, state);
+      loadState(runner, 0, state, shapes);
       runner.run();
     };
   });
 
-const getConstants = (inputs: CodeInputs, recPools: RecPool[], compiled: CompiledSpec) => ({
+const getConstants = (
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+  functions: Record<string, PlainFunction>,
+): Record<string, unknown> => ({
+  ...functions,
   H: HELPERS,
   C: compiled.taken,
   G: compiled.composed,
   RP: recPools,
   K: inputs.constants,
+  S: inputs.constantSets,
   B: inputs.bitmaps,
   R: inputs.ranks,
   RI: inputs.rankOrder,
@@ -102,15 +113,15 @@ const getConstants = (inputs: CodeInputs, recPools: RecPool[], compiled: Compile
 
 type Predicate = (state: Plain[], parent?: Plain[]) => boolean;
 
-const loadState = (runner: RuleRunner, start: number, state: Plain[]) => {
+const loadState = (runner: RuleRunner, start: number, state: Plain[], shapes: RuleShape[]) => {
   const registers = runner.registers;
   const references = runner.references;
   const width = state.length;
   for (let index = 0; index < width; index++) {
     const value = state[index];
-    if (typeof value === "number") registers[start + index] = value;
-    else if (typeof value === "boolean") registers[start + index] = value ? 1 : 0;
-    else references[start + index] = value;
+    if (shapes[index].kind === "array") references[start + index] = value;
+    else if (typeof value === "number") registers[start + index] = value;
+    else registers[start + index] = value ? 1 : 0;
   }
 };
 
@@ -121,7 +132,7 @@ export const createRuleSteps = (
   recPools: RecPool[],
   compiled: CompiledSpec,
 ): Partial<CompiledSpec> => {
-  const constants = getConstants(inputs, recPools, compiled);
+  const constants = getConstants(inputs, recPools, compiled, rules.functions);
   const shapes = rules.shapes;
   const width = shapes.length;
   const createPredicate = (source: string, original: Predicate): Predicate => {
@@ -135,8 +146,8 @@ export const createRuleSteps = (
     if (runner === undefined) return original;
     return (state, parent) => {
       if (parent === undefined) return original(state);
-      loadState(runner, 0, state);
-      loadState(runner, width, parent);
+      loadState(runner, 0, state, shapes);
+      loadState(runner, width, parent, shapes);
       return runner.run() !== 0;
     };
   };
@@ -159,7 +170,7 @@ export const createRuleSteps = (
     ...(next !== undefined && {
       next: (state, emit) => {
         onState = emit;
-        loadState(next, 0, state);
+        loadState(next, 0, state, shapes);
         next.run();
       },
     }),
@@ -177,7 +188,7 @@ export const createRuleNext = (
   const shapes = areWordsBooleans.map((isBoolean): RuleShape =>
     isBoolean ? { kind: "boolean" } : { kind: "word" },
   );
-  const constants = getConstants(inputs, recPools, compiled);
+  const constants = getConstants(inputs, recPools, compiled, rules.functions);
   const width = areWordsBooleans.length;
   const byteLength = width * 4;
   const next = attempt(() => compileRule(rules.next, { constants, states: ["state"], shapes }));

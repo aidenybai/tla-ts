@@ -60,7 +60,14 @@ import {
   type TypedChunkResult,
 } from "./typed-tier-runtime";
 import { withRule } from "./rule-markers";
-import type { RuleShape } from "./rule-program";
+import { MIXED, type RuleShape } from "./rule-program";
+import {
+  createSetFunctions,
+  type PlainFunction,
+  type PlainOrder,
+  type PlainOrderLink,
+  SAME,
+} from "./plain-order";
 import {
   ATOM_ESCAPE,
   createStateCodec,
@@ -1706,6 +1713,96 @@ const getExtendedAtoms = (
   return table;
 };
 
+const getPlainOrder = (type: Type, plains: Plains, orders: Map<Type, PlainOrder>): PlainOrder => {
+  const resolved = closeType(type);
+  const known = orders.get(resolved);
+  if (known !== undefined) return known;
+  const getOrder = (inner: Type) => getPlainOrder(inner, plains, orders);
+  const create = (): PlainOrder => {
+    if (resolved.kind === "Str") return { kind: "rank" };
+    if (resolved.kind === "Mix") return { kind: "mixed" };
+    if (resolved.kind === "Opt") return { kind: "option" };
+    if (resolved.kind === "Set") {
+      if (isIntMask(resolved, plains)) return { kind: "mask" };
+      if (isStrMask(resolved, plains)) return { kind: "atomMask" };
+      if (isRecMask(resolved, plains)) {
+        return { kind: "recordMask", pool: plains.recPoolList[getRecPoolIndex(resolved, plains)] };
+      }
+    }
+    const pack = getFnPack(resolved, plains);
+    if (resolved.kind === "Fn" && pack !== undefined) {
+      return { kind: "packed", pack, isRanked: closeType(resolved.range).kind === "Str" };
+    }
+    if (resolved.kind === "Seq" || resolved.kind === "Set" || resolved.kind === "Fn") {
+      return {
+        kind: "list",
+        item: getOrder(resolved.kind === "Fn" ? resolved.range : resolved.element),
+        isLengthFirst: resolved.kind !== "Fn",
+      };
+    }
+    if (resolved.kind === "Tup") {
+      return {
+        kind: "tuple",
+        items: resolved.elements.map(getOrder),
+        isNullable: resolved.isNullable,
+      };
+    }
+    if (resolved.kind === "Map") {
+      return {
+        kind: "map",
+        keys: getOrder(resolved.keys),
+        values: getOrder(resolved.values),
+        isMixedKeyed: isMixedKeyed(resolved),
+      };
+    }
+    if (resolved.kind !== "Rec") return { kind: "number" };
+    const offset = resolved.shapes.length === 1 ? 0 : 1;
+    const names = resolved.shapes.map((shape) =>
+      shape.toSorted((left, right) => compareValues(left, right)),
+    );
+    const shapes = resolved.shapes.map((shape, tag) =>
+      names[tag].map((field) => ({
+        position: offset + shape.indexOf(field),
+        order: getOrder(getFieldType(resolved, field)),
+      })),
+    );
+    return offset === 0
+      ? { kind: "fields", fields: shapes[0] }
+      : {
+          kind: "tagged",
+          shapes,
+          shapeOrder: names.flatMap((left) => names.map((right) => compareShapes(left, right))),
+        };
+  };
+  const link: PlainOrderLink = { kind: "link", order: undefined };
+  orders.set(resolved, link);
+  link.order = create();
+  orders.set(resolved, link.order);
+  return link.order;
+};
+
+const getPlainFunctions = (program: Program, ranks: Int32Array) => {
+  const functions: Record<string, PlainFunction> = {};
+  const orders = new Map<Type, PlainOrder>();
+  const created = new Map<Type, ReturnType<typeof createSetFunctions>>();
+  const add = (type: Type, name: string, helper: string) => {
+    const known =
+      created.get(type) ?? createSetFunctions(ranks, getPlainOrder(type, program.plains, orders));
+    created.set(type, known);
+    const compiled = known.get(helper);
+    if (compiled !== undefined) functions[name] = compiled;
+  };
+  for (const [type, name] of program.comparers.names) add(type, name, "compare");
+  for (const name of program.comparers.equalities.values()) functions[name] = SAME;
+  for (const [helper, names] of program.comparers.helpers) {
+    for (const [type, name] of names) {
+      add(type, name, helper);
+      if (helper === "union") add(type, `${name}Add`, "unionAdd");
+    }
+  }
+  return functions;
+};
+
 const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
   const shapes = new Map<Type, RuleShape>();
   const getShape = (type: Type): RuleShape => {
@@ -1739,11 +1836,11 @@ const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
             other === undefined ||
             other === field ||
             (other.kind === field.kind && field.kind !== "array");
-          shape.fields[position] = isSameKind ? field : { kind: "mixed" };
+          shape.fields[position] = isSameKind ? field : MIXED;
         }
       }
     } else {
-      const mixed: RuleShape = { kind: "mixed" };
+      const mixed = MIXED;
       shapes.set(resolved, mixed);
       return mixed;
     }
@@ -11454,6 +11551,7 @@ const compileSpec = (
     constraints: constraintCodes,
     areWordsBooleans,
     shapes: getRuleShapes(program.variableTypes, program.plains),
+    functions: isInterpreted ? getPlainFunctions(program, code.inputs.ranks) : {},
   };
   return {
     ...unit,

@@ -12,7 +12,7 @@ export interface RuleRunner {
   /** The words of the states that the rule reads, and what it computes. */
   registers: Int32Array;
   /** The arrays of those states. */
-  references: Plain[][];
+  references: Plain[];
   run: () => number;
 }
 
@@ -24,11 +24,22 @@ const toWord = (value: number) => {
   return value;
 };
 
+const toPlain = (value: unknown): Plain => {
+  if (typeof value === "number" || typeof value === "boolean") return value;
+  if (!Array.isArray(value)) throw DEOPT;
+  return value;
+};
+
+const toArray = (value: Plain): Plain[] => {
+  if (typeof value !== "object") throw DEOPT;
+  return value;
+};
+
 const createCall = (
   call: RuleCall,
   registers: Int32Array,
-  references: Plain[][],
-): (() => number) => {
+  references: Plain[],
+): (() => unknown) => {
   const target = call.target;
   const inputs = call.inputs;
   const method: (...values: unknown[]) => unknown = Reflect.get(target, call.method);
@@ -36,19 +47,24 @@ const createCall = (
   const second = inputs[1];
   const third = inputs[2];
   if (inputs.length === 1 && typeof first === "number") {
-    return () => toWord(Number(method.call(target, registers[first])));
+    return () => method.call(target, registers[first]);
   }
-  if (
-    inputs.length === 2 &&
-    typeof first === "object" &&
-    "reference" in first &&
-    typeof second === "number"
-  ) {
+  if (inputs.length === 1 && typeof first === "object" && "reference" in first) {
     const reference = first.reference;
-    return () => toWord(Number(method.call(target, references[reference], registers[second])));
+    return () => method.call(target, references[reference]);
+  }
+  if (inputs.length === 2 && typeof first === "object" && "reference" in first) {
+    const reference = first.reference;
+    if (typeof second === "number") {
+      return () => method.call(target, references[reference], registers[second]);
+    }
+    if ("reference" in second) {
+      const other = second.reference;
+      return () => method.call(target, references[reference], references[other]);
+    }
   }
   if (inputs.length === 2 && typeof first === "number" && typeof second === "number") {
-    return () => toWord(Number(method.call(target, registers[first], registers[second])));
+    return () => method.call(target, registers[first], registers[second]);
   }
   if (
     inputs.length === 3 &&
@@ -56,15 +72,15 @@ const createCall = (
     typeof second === "number" &&
     typeof third === "number"
   ) {
-    return () =>
-      toWord(Number(method.call(target, registers[first], registers[second], registers[third])));
+    return () => method.call(target, registers[first], registers[second], registers[third]);
   }
   return () => {
     const values = inputs.map((input) => {
       if (typeof input === "number") return registers[input];
-      return "reference" in input ? references[input.reference] : input.value;
+      if ("reference" in input) return references[input.reference];
+      return "boolean" in input ? registers[input.boolean] !== 0 : input.value;
     });
-    return toWord(Number(Reflect.apply(method, target, values)));
+    return Reflect.apply(method, target, values);
   };
 };
 
@@ -200,52 +216,52 @@ export const createRuleRunner = (
             continue;
           }
           break;
-        case 19 satisfies typeof Operation.Move:
+        case 21 satisfies typeof Operation.Move:
           registers[target] = registers[first] | 0;
           break;
-        case 20 satisfies typeof Operation.BitAnd:
+        case 22 satisfies typeof Operation.BitAnd:
           registers[target] = registers[first] & registers[second];
           break;
-        case 21 satisfies typeof Operation.BitOr:
+        case 23 satisfies typeof Operation.BitOr:
           registers[target] = registers[first] | registers[second];
           break;
-        case 22 satisfies typeof Operation.BitXor:
+        case 24 satisfies typeof Operation.BitXor:
           registers[target] = registers[first] ^ registers[second];
           break;
-        case 23 satisfies typeof Operation.Add:
+        case 25 satisfies typeof Operation.Add:
           registers[target] = toWord((registers[first] | 0) + (registers[second] | 0));
           break;
-        case 24 satisfies typeof Operation.Subtract:
+        case 26 satisfies typeof Operation.Subtract:
           registers[target] = toWord((registers[first] | 0) - (registers[second] | 0));
           break;
-        case 25 satisfies typeof Operation.Multiply:
+        case 27 satisfies typeof Operation.Multiply:
           registers[target] = toWord((registers[first] | 0) * (registers[second] | 0));
           break;
-        case 26 satisfies typeof Operation.ShiftLeft:
+        case 28 satisfies typeof Operation.ShiftLeft:
           registers[target] = registers[first] << registers[second];
           break;
-        case 27 satisfies typeof Operation.ShiftRight:
+        case 29 satisfies typeof Operation.ShiftRight:
           registers[target] = registers[first] >> registers[second];
           break;
-        case 28 satisfies typeof Operation.ShiftRightUnsigned:
+        case 30 satisfies typeof Operation.ShiftRightUnsigned:
           registers[target] = registers[first] >>> registers[second];
           break;
-        case 29 satisfies typeof Operation.BitNot:
+        case 31 satisfies typeof Operation.BitNot:
           registers[target] = ~registers[first];
           break;
-        case 30 satisfies typeof Operation.Field:
+        case 32 satisfies typeof Operation.Field:
           registers[target] = (registers[first] >>> second) & code[offset + 4];
           break;
-        case 31 satisfies typeof Operation.FieldAt:
+        case 33 satisfies typeof Operation.FieldAt:
           registers[target] = (registers[first] >>> registers[second]) & code[offset + 4];
           break;
-        case 32 satisfies typeof Operation.MultiplyAddField: {
+        case 34 satisfies typeof Operation.MultiplyAddField: {
           const field = code[offset + 5] | 0;
           const item = (registers[code[offset + 4]] >>> (field & 31)) & ((1 << (field >>> 5)) - 1);
           registers[target] = toWord((registers[first] | 0) * (registers[second] | 0) + item);
           break;
         }
-        case 33 satisfies typeof Operation.Replace:
+        case 35 satisfies typeof Operation.Replace:
           registers[target] = (registers[first] & registers[second]) | code[offset + 4];
           break;
         case 17 satisfies typeof Operation.JumpSameArray:
@@ -260,27 +276,39 @@ export const createRuleRunner = (
             continue;
           }
           break;
-        case 34 satisfies typeof Operation.Load:
+        case 19 satisfies typeof Operation.JumpMixedLess:
+          if (Number(references[target]) < Number(references[first])) {
+            offset = code[offset + 5] | 0;
+            continue;
+          }
+          break;
+        case 20 satisfies typeof Operation.JumpMixedAtLeast:
+          if (Number(references[target]) >= Number(references[first])) {
+            offset = code[offset + 5] | 0;
+            continue;
+          }
+          break;
+        case 36 satisfies typeof Operation.Load:
           registers[target] = tables[first][registers[second]] | 0;
           break;
-        case 35 satisfies typeof Operation.LoadOrCall: {
+        case 37 satisfies typeof Operation.LoadOrCall: {
           const value = tables[first][registers[second]] | 0;
-          registers[target] = value === 0 ? calls[code[offset + 4]]() : value;
+          registers[target] = value === 0 ? toWord(Number(calls[code[offset + 4]]())) : value;
           break;
         }
-        case 36 satisfies typeof Operation.CountLeadingZeros:
+        case 38 satisfies typeof Operation.CountLeadingZeros:
           registers[target] = Math.clz32(registers[first]);
           break;
-        case 37 satisfies typeof Operation.HashByte:
+        case 39 satisfies typeof Operation.HashByte:
           hashByte(registers, target, first, slices, registers[second] | 0);
           break;
-        case 38 satisfies typeof Operation.HashWord:
+        case 40 satisfies typeof Operation.HashWord:
           hashWord(registers, target, first, slices, registers[second] | 0);
           break;
-        case 39 satisfies typeof Operation.HashRun:
+        case 41 satisfies typeof Operation.HashRun:
           hashRun(registers, target, first, runs, registers[second] | 0);
           break;
-        case 40 satisfies typeof Operation.HashScalar:
+        case 42 satisfies typeof Operation.HashScalar:
           hashScalar(
             registers,
             target,
@@ -292,87 +320,112 @@ export const createRuleRunner = (
             registers[code[offset + 4]],
           );
           break;
-        case 41 satisfies typeof Operation.HashTerms:
+        case 43 satisfies typeof Operation.HashTerms:
           hashTerms(registers, target, first, tables[second], tables[code[offset + 4]]);
           break;
-        case 42 satisfies typeof Operation.HashRecords: {
+        case 44 satisfies typeof Operation.HashRecords: {
           const records = registers[code[offset + 4]] | 0;
           recordHashes[second](registers, target, first, records, countBits(records));
           break;
         }
-        case 43 satisfies typeof Operation.LoadChecked: {
+        case 45 satisfies typeof Operation.LoadChecked: {
           const item = tables[first][registers[second]];
           if (item === undefined) throw DEOPT;
           registers[target] = item;
           break;
         }
-        case 44 satisfies typeof Operation.LoadItem: {
-          const item = references[first][registers[second]];
-          if (typeof item === "number") registers[target] = item;
+        case 46 satisfies typeof Operation.LoadItem: {
+          const item = toArray(references[first])[registers[second]];
+          if (typeof item === "number") registers[target] = toWord(item);
           else if (typeof item === "boolean") registers[target] = item ? 1 : 0;
           else throw DEOPT;
           break;
         }
-        case 45 satisfies typeof Operation.LoadArray: {
-          const item = references[first][registers[second]];
+        case 47 satisfies typeof Operation.LoadArray: {
+          const item = toArray(references[first])[registers[second]];
           if (!Array.isArray(item)) throw DEOPT;
           references[target] = item;
           break;
         }
-        case 46 satisfies typeof Operation.Length:
-          registers[target] = references[first].length;
+        case 48 satisfies typeof Operation.Length:
+          registers[target] = toArray(references[first]).length;
           break;
-        case 47 satisfies typeof Operation.MoveArray:
+        case 49 satisfies typeof Operation.MoveArray:
           references[target] = references[first];
           break;
-        case 48 satisfies typeof Operation.CopyArray:
-          references[target] = references[first].slice();
+        case 50 satisfies typeof Operation.CopyArray:
+          references[target] = toArray(references[first]).slice();
           break;
-        case 54 satisfies typeof Operation.NewArray:
+        case 56 satisfies typeof Operation.NewArray:
           references[target] = [];
           break;
-        case 53 satisfies typeof Operation.TailArray:
-          if (references[first].length === 0) throw DEOPT;
-          references[target] = references[first].slice(1);
+        case 55 satisfies typeof Operation.TailArray:
+          if (toArray(references[first]).length === 0) throw DEOPT;
+          references[target] = toArray(references[first]).slice(1);
           break;
-        case 49 satisfies typeof Operation.SetItem:
+        case 51 satisfies typeof Operation.SetItem:
           references[target] = HELPERS.setAt(
-            references[first],
+            toArray(references[first]),
             registers[second],
             getItem(code[offset + 5] | 0, code[offset + 4] | 0),
           );
           break;
-        case 51 satisfies typeof Operation.AppendItem:
+        case 53 satisfies typeof Operation.AppendItem:
           references[target] = HELPERS.append(
-            references[first],
+            toArray(references[first]),
             getItem(code[offset + 4] | 0, second),
           );
           break;
-        case 50 satisfies typeof Operation.StoreItem:
-          references[target][registers[first]] = getItem(code[offset + 4] | 0, second);
+        case 52 satisfies typeof Operation.StoreItem:
+          toArray(references[target])[registers[first]] = getItem(code[offset + 4] | 0, second);
           break;
-        case 52 satisfies typeof Operation.PushItem:
-          references[target].push(getItem(second, first));
+        case 54 satisfies typeof Operation.PushItem:
+          toArray(references[target]).push(getItem(second, first));
           break;
-        case 55 satisfies typeof Operation.Store:
+        case 57 satisfies typeof Operation.Store:
           tables[target][registers[first]] = registers[second] | 0;
           break;
-        case 56 satisfies typeof Operation.Call:
-          registers[target] = calls[first]();
+        case 58 satisfies typeof Operation.Call:
+          registers[target] = toWord(Number(calls[first]()));
           break;
-        case 57 satisfies typeof Operation.Emit:
+        case 59 satisfies typeof Operation.Emit:
           for (let word = 0; word < width; word++)
             emitted[word] = registers[emits[target + word]] | 0;
           onEmit();
           break;
-        case 58 satisfies typeof Operation.EmitState:
+        case 60 satisfies typeof Operation.EmitState:
           for (let index = 0; index < stateWidth; index++) {
             const entry = target + (index << 1);
             state[index] = getItem(emits[entry + 1], emits[entry]);
           }
           onState(state, registers[first] !== 0);
           break;
-        case 59 satisfies typeof Operation.Return:
+        case 62 satisfies typeof Operation.CallArray: {
+          references[target] = toPlain(calls[first]());
+          break;
+        }
+        case 63 satisfies typeof Operation.LoadMixed: {
+          const item = toArray(references[first])[registers[second]];
+          if (item === undefined) throw DEOPT;
+          references[target] = item;
+          break;
+        }
+        case 64 satisfies typeof Operation.Box:
+          references[target] = getItem(second, first);
+          break;
+        case 65 satisfies typeof Operation.Unbox: {
+          const item = references[first];
+          if (typeof item !== "number") throw DEOPT;
+          registers[target] = toWord(item);
+          break;
+        }
+        case 67 satisfies typeof Operation.MixedSubtract:
+          registers[target] = toWord(Number(references[first]) - Number(references[second]));
+          break;
+        case 66 satisfies typeof Operation.Truth:
+          registers[target] = references[first] ? 1 : 0;
+          break;
+        case 61 satisfies typeof Operation.Return:
           return registers[target] | 0;
       }
       offset = (offset + OP_STRIDE) | 0;

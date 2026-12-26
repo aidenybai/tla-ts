@@ -85,7 +85,29 @@ const getTokens = (source: string) => {
   return tokens;
 };
 
-const ONE: RuleExpression = { kind: "constant", value: 1 };
+export const ONE: RuleExpression = { kind: "constant", value: 1 };
+
+const SEARCHES = new Map([
+  [
+    "every",
+    "(items, test) => { for (let index = 0; index < items.length; index++) { if (!test(items[index])) return false; } return true; }",
+  ],
+  [
+    "some",
+    "(items, test) => { for (let index = 0; index < items.length; index++) { if (test(items[index])) return true; } return false; }",
+  ],
+]);
+
+const getCall = (callee: RuleExpression, inputs: RuleExpression[]): RuleExpression => {
+  const search = callee.kind === "member" ? SEARCHES.get(callee.property) : undefined;
+  return search !== undefined && callee.kind === "member" && inputs.length === 1
+    ? {
+        kind: "call",
+        callee: new RuleParser(search).getExpression(),
+        inputs: [callee.object, inputs[0]],
+      }
+    : { kind: "call", callee, inputs };
+};
 
 class RuleParser {
   readonly tokens: string[];
@@ -262,13 +284,15 @@ class RuleParser {
         expression = { kind: "index", object: expression, index: this.getSequence() };
         this.expect("]");
       } else if (this.skip("(")) {
-        expression = { kind: "call", callee: expression, inputs: this.getInputs() };
+        expression = getCall(expression, this.getInputs());
       } else if (this.isNext("++") || this.isNext("--")) {
         const operator = this.tokens[this.position++][0];
-        if (![")", ",", ";", "}"].includes(this.tokens[this.position])) {
-          throw new UnsupportedRule("postfix value");
-        }
-        return { kind: "assign", target: expression, operator, value: ONE };
+        return {
+          kind: "binary",
+          operator: operator === "+" ? "-" : "+",
+          left: { kind: "assign", target: expression, operator, value: ONE },
+          right: ONE,
+        };
       } else {
         return expression;
       }
@@ -306,6 +330,7 @@ class RuleParser {
       this.expect(")");
       return expression;
     }
+    this.skip("new");
     if (this.skip("[")) {
       const items: RuleExpression[] = [];
       while (!this.skip("]")) {

@@ -1,4 +1,11 @@
-import { parseRule, UnsupportedRule, type RuleExpression, type RuleStatement } from "./rule-syntax";
+import { ARRAY_FUNCTIONS, CONCAT, FLAT, MISSING, NEW_ARRAY, PlainFunction } from "./plain-order";
+import {
+  ONE,
+  parseRule,
+  UnsupportedRule,
+  type RuleExpression,
+  type RuleStatement,
+} from "./rule-syntax";
 import { RecPool, type Plain } from "./typed-tier-runtime";
 
 export const OP_STRIDE = 6;
@@ -23,54 +30,62 @@ export const Operation = {
   JumpFieldNotInMask: 16,
   JumpSameArray: 17,
   JumpDifferentArray: 18,
-  Move: 19,
-  BitAnd: 20,
-  BitOr: 21,
-  BitXor: 22,
-  Add: 23,
-  Subtract: 24,
-  Multiply: 25,
-  ShiftLeft: 26,
-  ShiftRight: 27,
-  ShiftRightUnsigned: 28,
-  BitNot: 29,
-  Field: 30,
-  FieldAt: 31,
-  MultiplyAddField: 32,
-  Replace: 33,
-  Load: 34,
-  LoadOrCall: 35,
-  CountLeadingZeros: 36,
-  HashByte: 37,
-  HashWord: 38,
-  HashRun: 39,
-  HashScalar: 40,
-  HashTerms: 41,
-  HashRecords: 42,
-  LoadChecked: 43,
-  LoadItem: 44,
-  LoadArray: 45,
-  Length: 46,
-  MoveArray: 47,
-  CopyArray: 48,
-  SetItem: 49,
-  StoreItem: 50,
-  AppendItem: 51,
-  PushItem: 52,
-  TailArray: 53,
-  NewArray: 54,
-  Store: 55,
-  Call: 56,
-  Emit: 57,
-  EmitState: 58,
-  Return: 59,
+  JumpMixedLess: 19,
+  JumpMixedAtLeast: 20,
+  Move: 21,
+  BitAnd: 22,
+  BitOr: 23,
+  BitXor: 24,
+  Add: 25,
+  Subtract: 26,
+  Multiply: 27,
+  ShiftLeft: 28,
+  ShiftRight: 29,
+  ShiftRightUnsigned: 30,
+  BitNot: 31,
+  Field: 32,
+  FieldAt: 33,
+  MultiplyAddField: 34,
+  Replace: 35,
+  Load: 36,
+  LoadOrCall: 37,
+  CountLeadingZeros: 38,
+  HashByte: 39,
+  HashWord: 40,
+  HashRun: 41,
+  HashScalar: 42,
+  HashTerms: 43,
+  HashRecords: 44,
+  LoadChecked: 45,
+  LoadItem: 46,
+  LoadArray: 47,
+  Length: 48,
+  MoveArray: 49,
+  CopyArray: 50,
+  SetItem: 51,
+  StoreItem: 52,
+  AppendItem: 53,
+  PushItem: 54,
+  TailArray: 55,
+  NewArray: 56,
+  Store: 57,
+  Call: 58,
+  Emit: 59,
+  EmitState: 60,
+  Return: 61,
+  CallArray: 62,
+  LoadMixed: 63,
+  Box: 64,
+  Unbox: 65,
+  Truth: 66,
+  MixedSubtract: 67,
 } as const;
 
 export interface RuleCall {
   target: object;
   method: string;
   /** Registers are numbers. Other inputs are passed as they are. */
-  inputs: (number | { value: unknown } | { reference: number })[];
+  inputs: (number | { value: unknown } | { reference: number } | { boolean: number })[];
 }
 
 /** The tables that extend a fingerprint, as `F` in the generated code. */
@@ -80,21 +95,27 @@ export interface HashTables {
   runStarts: Int32Array;
 }
 
-/** How a value of the state is stored. A mixed one is either a number, a boolean or an array. */
-export type RuleShape = { kind: "word" } | { kind: "boolean" } | { kind: "mixed" } | ArrayShape;
+/** How a value of the state is stored. */
+export type RuleShape = { kind: "word" } | { kind: "boolean" } | ArrayShape;
 
 export interface ArrayShape {
   kind: "array";
   item: RuleShape | undefined;
   fields: RuleShape[];
+  /** Set if the value can be `MISSING`. */
+  isOptional?: boolean;
+  /** Set if the value can also be a number or a boolean. */
+  isMixed?: boolean;
 }
+
+export const MIXED: ArrayShape = { kind: "array", item: undefined, fields: [], isMixed: true };
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;
 
 export interface RuleProgram {
   code: number[];
   registers: number[];
-  references: (Plain[] | undefined)[];
+  references: (Plain | undefined)[];
   tables: (Int32Array | Uint8Array)[];
   calls: RuleCall[];
   emits: number[];
@@ -145,6 +166,7 @@ interface Label {
 }
 
 interface Exit {
+  node: object;
   pass: Label;
   fail: Label;
   end: Label;
@@ -190,7 +212,12 @@ const PURE_HELPERS = new Set([
   "allPackedInMask",
   "rankMask",
   "allInMask",
+  "isIn",
+  "selectionCount",
+  "subsetMask",
+  "nextSelection",
 ]);
+const WORD_LISTS = new Set(["strBits", "bitIds"]);
 const ARRAY_HELPERS = new Set(["append", "tail", "setAt"]);
 const RECORD_HELPERS = new Set(["bit2", "bit3", "has2", "has3", "maskOf2", "maskOf3", "rankMask"]);
 const FIXED_TABLES = new Set(["fast2", "fast3", "EMPTY"]);
@@ -204,6 +231,7 @@ const BOOLEAN_HELPERS = new Set([
   "packGetBool",
   "allPackedInMask",
   "allInMask",
+  "isIn",
 ]);
 const ARITHMETIC = new Map([
   ["+", Operation.Add],
@@ -264,7 +292,10 @@ const isWord = (value: unknown): value is number =>
 const isScalar = (value: unknown): value is number | boolean =>
   typeof value === "number" || typeof value === "boolean";
 
-const isUnknownShape = (shape: ArrayShape) => shape.item === undefined && shape.fields.length === 0;
+const isUnknownShape = (shape: ArrayShape) =>
+  shape.item === undefined && shape.fields.length === 0 && shape.isMixed !== true;
+
+const isMissing = (value: Value) => value.kind === "constant" && value.value === undefined;
 
 const isSameShape = (
   left: RuleShape | undefined,
@@ -275,28 +306,61 @@ const isSameShape = (
   if (left === undefined || right === undefined || depth > MAXIMUM_SHAPE_DEPTH) return false;
   if (left.kind !== "array" || right.kind !== "array") return left.kind === right.kind;
   return (
+    left.isMixed === right.isMixed &&
     isSameShape(left.item, right.item, depth + 1) &&
     left.fields.length === right.fields.length &&
     left.fields.every((field, index) => isSameShape(field, right.fields[index], depth + 1))
   );
 };
 
-const joinShapes = (left: ArrayShape | undefined, right: ArrayShape): ArrayShape => {
+const joinItems = (left: RuleShape, right: RuleShape, depth: number): RuleShape => {
+  if (isSameShape(left, right)) return left;
+  return left.kind === "array" && right.kind === "array" ? joinShapes(left, right, depth) : MIXED;
+};
+
+const joinShapes = (left: ArrayShape | undefined, right: ArrayShape, depth = 0): ArrayShape => {
   if (left === undefined || isUnknownShape(left)) return right;
   if (isUnknownShape(right) || isSameShape(left, right)) return left;
-  throw new UnsupportedRule("mixed arrays");
+  if (left.isMixed === true || right.isMixed === true || depth > MAXIMUM_SHAPE_DEPTH) return MIXED;
+  const isTuple = left.fields.length === right.fields.length && left.fields.length > 0;
+  if (isTuple) {
+    const fields = left.fields.map((field, index) =>
+      joinItems(field, right.fields[index], depth + 1),
+    );
+    return { kind: "array", item: undefined, fields };
+  }
+  const items = [left, right].flatMap((shape) =>
+    shape.item === undefined ? shape.fields : [shape.item],
+  );
+  const item = items.reduce((joined, next) => joinItems(joined, next, depth + 1));
+  return { kind: "array", item, fields: [] };
+};
+
+const getItemOf = (shape: ArrayShape): RuleShape | undefined =>
+  shape.item ??
+  (shape.fields.length === 0
+    ? undefined
+    : shape.fields.reduce((joined, field) => joinItems(joined, field, 0)));
+
+const joinLists = (left: ArrayShape, right: ArrayShape): ArrayShape => {
+  const joined = joinShapes(left, right);
+  return joined.fields.length === 0
+    ? joined
+    : { kind: "array", item: getItemOf(joined), fields: [] };
 };
 
 const getConstantShape = (value: unknown): RuleShape => {
-  if (typeof value === "number") return { kind: isWord(value) ? "word" : "mixed" };
+  if (isWord(value)) return { kind: "word" };
   if (typeof value === "boolean") return { kind: "boolean" };
-  if (!Array.isArray(value)) return { kind: "mixed" };
+  if (!Array.isArray(value)) return MIXED;
   const fields = value.map(getConstantShape);
   const isList = fields.every((field) => isSameShape(field, fields[0]));
   return isList
     ? { kind: "array", item: fields[0], fields: [] }
     : { kind: "array", item: undefined, fields };
 };
+
+const isWide = (value: unknown) => typeof value === "number" && !isWord(value);
 
 const addAssigned = (node: unknown, names: Set<string>) => {
   if (typeof node !== "object" || node === null) return;
@@ -332,7 +396,7 @@ const hasLoopExit = (statement: RuleStatement | undefined): boolean => {
 
 class Restart extends Error {}
 
-const isJump = (operation: number) => operation <= Operation.JumpDifferentArray;
+const isJump = (operation: number) => operation <= Operation.JumpMixedAtLeast;
 
 const simplifyJumps = (source: number[]) => {
   let code = source;
@@ -390,9 +454,10 @@ class RuleCompiler {
   readonly scope: RuleScope;
   readonly statements: RuleStatement[];
   readonly dynamic: Set<object>;
+  readonly boxed: Set<object>;
   code: number[];
   registers: number[];
-  references: (Plain[] | undefined)[];
+  references: (Plain | undefined)[];
   words: Map<number, number>;
   constants: Map<number, number>;
   tables: (Int32Array | Uint8Array)[];
@@ -414,6 +479,7 @@ class RuleCompiler {
     this.scope = scope;
     this.statements = statements;
     this.dynamic = new Set();
+    this.boxed = new Set();
     this.code = [];
     this.registers = [];
     this.references = [];
@@ -498,6 +564,12 @@ class RuleCompiler {
     throw new Restart();
   }
 
+  restartBoxed(node: object): never {
+    if (this.boxed.has(node)) throw new UnsupportedRule("mixed values");
+    this.boxed.add(node);
+    throw new Restart();
+  }
+
   createVariable(node: object, value: Value | undefined): Variable {
     return {
       node,
@@ -516,6 +588,7 @@ class RuleCompiler {
     if (this.dynamic.has(node)) {
       variable.register = this.getRegister();
       variable.reference = this.getReference();
+      if (this.boxed.has(node)) variable.shape = MIXED;
     }
     return variable;
   }
@@ -628,38 +701,75 @@ class RuleCompiler {
       this.assigned.push(variable);
       return;
     }
+    if (variable.shape?.isMixed === true) {
+      this.add(Operation.MoveArray, variable.reference, this.getBoxed(value));
+      return;
+    }
     if (this.isArray(value)) {
-      if (variable.isBoolean !== undefined) throw new UnsupportedRule("mixed variable");
+      if (variable.isBoolean !== undefined) this.restartBoxed(variable.node);
       const array = this.getArray(value);
-      variable.shape = joinShapes(variable.shape, array.shape);
+      const shape = joinShapes(variable.shape, array.shape);
+      const isChanged =
+        variable.shape !== undefined &&
+        !isUnknownShape(variable.shape) &&
+        !isSameShape(shape, variable.shape);
+      if (isChanged) this.restartBoxed(variable.node);
+      variable.shape = shape;
       this.add(Operation.MoveArray, variable.reference, array.register);
       return;
     }
-    if (variable.shape !== undefined) throw new UnsupportedRule("mixed variable");
+    if (variable.shape !== undefined) this.restartBoxed(variable.node);
     const isBoolean = this.isBoolean(value);
     if (variable.isBoolean !== undefined && variable.isBoolean !== isBoolean) {
-      throw new UnsupportedRule("mixed variable");
+      this.restartBoxed(variable.node);
     }
     variable.isBoolean = isBoolean;
     this.add(Operation.Move, variable.register, this.getInteger(value));
   }
 
   isArray(value: Value) {
-    return value.kind === "array" || (value.kind === "constant" && Array.isArray(value.value));
+    return (
+      value.kind === "array" ||
+      (value.kind === "constant" && (Array.isArray(value.value) || isWide(value.value)))
+    );
+  }
+
+  isMixed(value: Value) {
+    return value.kind === "array" ? value.shape.isMixed === true : this.isWideConstant(value);
+  }
+
+  isWideConstant(value: Value) {
+    return value.kind === "constant" && isWide(value.value);
+  }
+
+  getBoxed(value: Value): number {
+    if (this.isArray(value)) return this.getArray(value).register;
+    if (value.kind === "constant" && isScalar(value.value)) {
+      return this.getConstantReference(value.value);
+    }
+    const reference = this.getReference();
+    this.add(Operation.Box, reference, this.getInteger(value), this.getItemKind(value));
+    return reference;
+  }
+
+  getConstantReference(value: Plain) {
+    const known = this.constantReferences.get(value);
+    if (known !== undefined) return known;
+    const reference = this.references.push(value) - 1;
+    this.constantReferences.set(value, reference);
+    return reference;
   }
 
   getArray(value: Value): Value & { kind: "array" } {
     if (value.kind === "array") return value;
-    if (value.kind !== "constant" || !Array.isArray(value.value)) {
-      throw new UnsupportedRule(`array ${value.kind}`);
+    if (value.kind !== "constant") throw new UnsupportedRule(`array ${value.kind}`);
+    const constant = value.value;
+    if (!Array.isArray(constant) && typeof constant !== "number") {
+      throw new UnsupportedRule("constant array");
     }
-    const shape = getConstantShape(value.value);
+    const shape = getConstantShape(constant);
     if (shape.kind !== "array") throw new UnsupportedRule("constant array");
-    let register = this.constantReferences.get(value.value);
-    if (register === undefined) {
-      register = this.references.push(value.value) - 1;
-      this.constantReferences.set(value.value, register);
-    }
+    const register = this.getConstantReference(constant);
     return { kind: "array", register, shape, isVariable: false };
   }
 
@@ -705,6 +815,9 @@ class RuleCompiler {
         break;
       case "register":
         return value.register;
+      case "array":
+        if (value.shape.isMixed !== true) break;
+        return this.getInteger(this.compute(Operation.Unbox, value.register));
       case "field":
         return this.getInteger(
           this.compute(Operation.Field, value.register, value.shift, value.mask),
@@ -915,8 +1028,14 @@ class RuleCompiler {
       return;
     }
     const result = this.getValue(value);
+    if (!this.isReachable) return;
+    if (exit.shape?.isMixed === true) {
+      this.add(Operation.MoveArray, exit.reference, this.getBoxed(result));
+      this.addJump(exit.end, Operation.Jump);
+      return;
+    }
     if (this.isArray(result)) {
-      if (exit.isBoolean !== undefined) throw new UnsupportedRule("mixed return");
+      if (exit.isBoolean !== undefined) this.restartBoxed(exit.node);
       const array = this.getArray(result);
       exit.shape = joinShapes(exit.shape, array.shape);
       this.add(Operation.MoveArray, exit.reference, array.register);
@@ -924,10 +1043,8 @@ class RuleCompiler {
       return;
     }
     const isBoolean = this.isBoolean(result);
-    if (exit.shape !== undefined) throw new UnsupportedRule("mixed return");
-    if (exit.isBoolean !== undefined && exit.isBoolean !== isBoolean) {
-      throw new UnsupportedRule("mixed return");
-    }
+    const isOther = exit.isBoolean !== undefined && exit.isBoolean !== isBoolean;
+    if (isOther || exit.shape !== undefined) this.restartBoxed(exit.node);
     exit.isBoolean = isBoolean;
     this.add(Operation.Move, exit.register, this.getInteger(result));
     this.addJump(exit.end, Operation.Jump);
@@ -937,6 +1054,23 @@ class RuleCompiler {
     if (expression.kind === "binary" && expression.operator === ",") {
       this.evaluate(expression.left);
       this.evaluate(expression.right);
+      return;
+    }
+    if (expression.kind === "binary" && expression.right === ONE) {
+      this.evaluate(expression.left);
+      return;
+    }
+    if (expression.kind === "conditional") {
+      const evaluate = (inner: RuleExpression): RuleStatement => ({
+        kind: "evaluate",
+        expression: inner,
+      });
+      this.compileStatement({
+        kind: "if",
+        test: expression.test,
+        pass: evaluate(expression.pass),
+        fail: evaluate(expression.fail),
+      });
       return;
     }
     this.getValue(expression);
@@ -1015,6 +1149,7 @@ class RuleCompiler {
     if (callee !== undefined && expression.kind === "call") {
       const end = this.createLabel();
       this.callFunction(callee, expression.inputs, {
+        node: expression,
         pass,
         fail,
         end,
@@ -1031,7 +1166,10 @@ class RuleCompiler {
       this.addJump(value.value ? pass : fail, Operation.Jump);
       return;
     }
-    if (value.kind === "field") {
+    if (value.kind === "array" && this.isMixed(value)) {
+      const truth = this.getInteger(this.compute(Operation.Truth, value.register));
+      this.addJump(fail, Operation.JumpEqual, truth, this.getWord(0));
+    } else if (value.kind === "field") {
       this.addJump(fail, Operation.JumpFieldEqual, value.register, value.shift, value.mask, 0);
     } else {
       this.addJump(fail, Operation.JumpEqual, this.getBits(value), this.getWord(0));
@@ -1122,6 +1260,10 @@ class RuleCompiler {
       this.addJump(isYes ? pass : fail, Operation.Jump);
       return;
     }
+    if (left.kind === "array" && left.shape.isOptional === true && isMissing(right)) {
+      this.addWordComparison(operator, left, { kind: "constant", value: MISSING }, pass, fail);
+      return;
+    }
     if (
       (operator === "===" || operator === "!==") &&
       (left.kind === "state" ||
@@ -1132,16 +1274,32 @@ class RuleCompiler {
       this.addJump(operator === "===" ? fail : pass, Operation.Jump);
       return;
     }
-    if (this.isArray(left) && this.isArray(right)) {
-      if (operator !== "===" && operator !== "!==") throw new UnsupportedRule("array order");
+    const areMixed = this.isMixed(left) || this.isMixed(right);
+    if (areMixed || (this.isArray(left) && this.isArray(right))) {
+      const first = this.getBoxed(left);
+      const second = this.getBoxed(right);
+      if (operator !== "===" && operator !== "!==") {
+        if (!areMixed) throw new UnsupportedRule("array order");
+        const isSwapped = operator === ">" || operator === "<=";
+        const isLess = operator === "<" || operator === ">";
+        const [lower, higher] = isSwapped ? [second, first] : [first, second];
+        const operation = isLess ? Operation.JumpMixedAtLeast : Operation.JumpMixedLess;
+        this.addJump(fail, operation, lower, higher);
+        this.addJump(pass, Operation.Jump);
+        return;
+      }
       const [target, other] = operator === "===" ? [pass, fail] : [fail, pass];
-      const [first, second] = [this.getArray(left).register, this.getArray(right).register];
       this.addJump(other, Operation.JumpDifferentArray, first, second);
       this.addJump(target, Operation.Jump);
       return;
     }
-    if (this.isArray(left) || this.isArray(right)) throw new UnsupportedRule("mixed types");
-    if (this.isBoolean(left) !== this.isBoolean(right)) throw new UnsupportedRule("mixed types");
+    const isDifferent =
+      this.isArray(left) !== this.isArray(right) || this.isBoolean(left) !== this.isBoolean(right);
+    if (isDifferent) {
+      if (operator !== "===" && operator !== "!==") throw new UnsupportedRule("mixed types");
+      this.addJump(operator === "===" ? fail : pass, Operation.Jump);
+      return;
+    }
     if (left.kind === "unsigned" || right.kind === "unsigned") {
       const other = left.kind === "unsigned" ? right : left;
       const isBelow = other.kind === "constant" && isWord(other.value) && other.value >= 0;
@@ -1207,6 +1365,11 @@ class RuleCompiler {
         value: foldBinary(operator, Number(left.value), Number(right.value)),
       };
     }
+    if (operator === "-" && (this.isMixed(left) || this.isMixed(right))) {
+      return this.compute(Operation.MixedSubtract, this.getBoxed(left), this.getBoxed(right));
+    }
+    if (this.isBoolean(left)) return this.combine(operator, this.getCount(left), right);
+    if (this.isBoolean(right)) return this.combine(operator, left, this.getCount(right));
     if (operator === ">>>") return this.shiftUnsigned(left, right);
     if (operator === "&") {
       const field = this.getField(left, right) ?? this.getField(right, left);
@@ -1239,6 +1402,11 @@ class RuleCompiler {
       return this.compute(operation, this.getNumber(left), this.getNumber(right));
     }
     return this.compute(operation, this.getBits(left), this.getBits(right));
+  }
+
+  getCount(value: Value): Value {
+    if (value.kind === "constant") return { kind: "constant", value: Number(value.value) };
+    return value.kind === "register" ? { ...value, isBoolean: false } : value;
   }
 
   getSigned(value: Value): Value {
@@ -1378,7 +1546,8 @@ class RuleCompiler {
     const register = this.getRegister();
     const end = this.createLabel();
     const reference = this.getReference();
-    let shape: ArrayShape | undefined;
+    const node = paths[paths.length - 1][1];
+    let shape: ArrayShape | undefined = this.boxed.has(node) ? MIXED : undefined;
     let isBoolean: boolean | undefined;
     for (const [label, expression] of paths) {
       this.place(label);
@@ -1386,16 +1555,21 @@ class RuleCompiler {
         if (!this.isReachable) return;
         const value = this.getValue(expression);
         if (!this.isReachable) return;
+        if (shape?.isMixed === true) {
+          this.add(Operation.MoveArray, reference, this.getBoxed(value));
+          this.addJump(end, Operation.Jump);
+          return;
+        }
         if (this.isArray(value)) {
           const array = this.getArray(value);
-          if (isBoolean !== undefined) throw new UnsupportedRule("mixed paths");
+          if (isBoolean !== undefined) this.restartBoxed(node);
           shape = joinShapes(shape, array.shape);
           this.add(Operation.MoveArray, reference, array.register);
           this.addJump(end, Operation.Jump);
           return;
         }
-        const isMixed = isBoolean !== undefined && isBoolean !== this.isBoolean(value);
-        if (isMixed || shape !== undefined) throw new UnsupportedRule("mixed paths");
+        const isOther = isBoolean !== undefined && isBoolean !== this.isBoolean(value);
+        if (isOther || shape !== undefined) this.restartBoxed(node);
         isBoolean = this.isBoolean(value);
         this.add(Operation.Move, register, this.getInteger(value));
         this.addJump(end, Operation.Jump);
@@ -1469,6 +1643,7 @@ class RuleCompiler {
       if (first.kind === "constant") {
         return Boolean(first.value) === (operator === "&&") ? this.getValue(right) : first;
       }
+      if (this.isArray(first)) throw new UnsupportedRule("array operand");
       if (operator === "||") {
         const loaded = this.loadOrCall(first, right);
         if (loaded !== undefined) return loaded;
@@ -1565,21 +1740,35 @@ class RuleCompiler {
 
   storeItem(array: Value & { kind: "array" }, index: Value, value: Value) {
     const field = index.kind === "constant" ? array.shape.fields[Number(index.value)] : undefined;
-    const shape = field ?? array.shape.item;
-    const stored = this.getItemShape(value);
-    const isKnown =
-      shape !== undefined &&
-      (shape.kind === "array" && stored.kind === "array"
-        ? joinShapes(shape, stored) === shape
-        : shape.kind === stored.kind);
-    if (!isKnown) throw new UnsupportedRule("stored item");
+    if (isUnknownShape(array.shape)) array.shape.item = this.getItemShape(value);
+    const item = this.fit(field ?? array.shape.item, value);
     this.add(
       Operation.StoreItem,
       array.register,
       this.getNumber(index),
-      this.getItemRegister(value),
-      this.getItemKind(value),
+      this.getItemRegister(item),
+      this.getItemKind(item),
     );
+    return value;
+  }
+
+  fit(shape: RuleShape | undefined, value: Value): Value {
+    if (shape === undefined) throw new UnsupportedRule("unknown item");
+    if (shape.kind === "array") {
+      if (shape.isMixed === true) return value;
+      const stored = this.getItemShape(value);
+      const isKnown =
+        stored.kind === "array" &&
+        (stored.isMixed === true || isSameShape(joinShapes(shape, stored), shape));
+      if (!isKnown) throw new UnsupportedRule("stored array");
+      return value;
+    }
+    if (shape.kind === "word" && this.isMixed(value)) {
+      return this.compute(Operation.Unbox, this.getArray(value).register);
+    }
+    if (this.isArray(value) || this.isBoolean(value) !== (shape.kind === "boolean")) {
+      throw new UnsupportedRule("stored item");
+    }
     return value;
   }
 
@@ -1588,23 +1777,23 @@ class RuleCompiler {
     return known === -1 ? this.tables.push(table) - 1 : known;
   }
 
-  getShaped(shape: RuleShape | undefined, register: number): Value {
-    if (shape === undefined || shape.kind === "mixed") throw new UnsupportedRule("mixed value");
+  getShaped(shape: RuleShape, register: number): Value {
     return shape.kind === "array"
       ? { kind: "array", register, shape, isVariable: false }
       : { kind: "register", register, isBoolean: shape.kind === "boolean", isVariable: false };
   }
 
-  loadItem(object: Value & { kind: "array" }, index: Value, shape: RuleShape | undefined): Value {
+  loadItem(object: Value & { kind: "array" }, index: Value, known: RuleShape | undefined): Value {
     const position = this.getNumber(index);
-    if (shape?.kind !== "array") {
+    const shape = known ?? MIXED;
+    if (shape.kind !== "array") {
       const register = this.getRegister();
-      const item = this.getShaped(shape, register);
       this.add(Operation.LoadItem, register, object.register, position);
-      return item;
+      return this.getShaped(shape, register);
     }
     const item = this.createArray(shape);
-    this.add(Operation.LoadArray, item.register, object.register, position);
+    const operation = shape.isMixed === true ? Operation.LoadMixed : Operation.LoadArray;
+    this.add(operation, item.register, object.register, position);
     return item;
   }
 
@@ -1665,18 +1854,31 @@ class RuleCompiler {
       this.emits.push(...registers);
       return { kind: "constant", value: undefined };
     }
+    const compiled =
+      callee.kind !== "name"
+        ? undefined
+        : callee.name === "Array"
+          ? NEW_ARRAY
+          : this.scope.constants[callee.name];
+    if (compiled instanceof PlainFunction) {
+      return this.callCompiled(
+        compiled,
+        inputs.map((input) => this.getValue(input)),
+      );
+    }
     const definition = this.getCallee(expression);
     if (definition !== undefined) {
       const register = this.getRegister();
       const end = this.createLabel();
       const reference = this.getReference();
       const exit: Exit = {
+        node: expression,
         pass: end,
         fail: end,
         end,
         register,
         reference,
-        shape: undefined,
+        shape: this.boxed.has(expression) ? MIXED : undefined,
         isBoolean: undefined,
       };
       this.callFunction(definition, inputs, exit);
@@ -1702,11 +1904,63 @@ class RuleCompiler {
     return this.callHelper(Object(target.value), callee.property, inputs);
   }
 
+  callCompiled(compiled: PlainFunction, values: Value[]): Value {
+    const inputs = values.map((value) => {
+      if (this.isArray(value)) return { reference: this.getArray(value).register };
+      const register = this.getInteger(value);
+      return this.isBoolean(value) ? { boolean: register } : register;
+    });
+    if (compiled === CONCAT && values.some((value) => this.isMixed(value))) {
+      throw new UnsupportedRule("concat");
+    }
+    const shape = this.getResultShape(compiled, values);
+    const call = this.calls.push({ target: compiled, method: "run", inputs }) - 1;
+    if (shape.kind === "array") {
+      const array = this.createArray(shape);
+      this.add(Operation.CallArray, array.register, call);
+      return array;
+    }
+    const register = this.getRegister();
+    this.add(Operation.Call, register, call);
+    return this.getShaped(shape, register);
+  }
+
+  getResultShape(compiled: PlainFunction, values: Value[]): RuleShape {
+    switch (compiled.result) {
+      case "boolean":
+        return { kind: "boolean" };
+      case "number":
+        return { kind: "word" };
+      case "words":
+        return { kind: "array", item: { kind: "word" }, fields: [] };
+      case "positions":
+        return { kind: "array", item: { kind: "word" }, fields: [], isOptional: true };
+      case "unknown":
+        return { kind: "array", item: undefined, fields: [] };
+      case "first":
+        return this.getArray(values[0]).shape;
+      case "joined":
+        return joinLists(this.getArray(values[0]).shape, this.getArray(values[1]).shape);
+      case "pair":
+        return { kind: "array", item: this.getItemShape(values[0]), fields: [] };
+      case "value": {
+        const items = this.getArray(values[0]).shape.fields[1];
+        return (items?.kind === "array" ? items.item : undefined) ?? MIXED;
+      }
+      case "flat": {
+        const items = getItemOf(this.getArray(values[0]).shape);
+        return items?.kind === "array" ? joinLists(items, items) : MIXED;
+      }
+    }
+  }
+
   emitState(inputs: RuleExpression[]) {
     const isWhole = inputs[0].kind === "name" && inputs[0].name === "S0";
     const outputs = isWhole
       ? this.outputs
-      : inputs.slice(0, -1).map((input) => this.getOperand(input, inputs[inputs.length - 1]));
+      : (inputs[0].kind === "array" ? inputs[0].items : inputs.slice(0, -1)).map((input) =>
+          this.getOperand(input, { kind: "array", items: inputs }),
+        );
     const entries = this.scope.shapes.map((shape, index) => {
       const value = outputs[index];
       if (value === undefined) throw new UnsupportedRule("missing output");
@@ -1715,10 +1969,11 @@ class RuleCompiler {
       }
       const kind = this.getItemKind(value);
       const isExpected =
-        shape.kind === "array"
-          ? kind === ItemKind.Array
-          : kind === (shape.kind === "boolean" ? ItemKind.Boolean : ItemKind.Number);
-      if (!isExpected || shape.kind === "mixed") throw new UnsupportedRule("output kind");
+        this.isMixed(value) ||
+        (shape.kind === "array"
+          ? kind === ItemKind.Array || shape.isMixed === true
+          : kind === (shape.kind === "boolean" ? ItemKind.Boolean : ItemKind.Number));
+      if (!isExpected) throw new UnsupportedRule("output kind");
       return [this.getItemRegister(value), kind];
     });
     const unchanged = this.getInteger(this.getTruth(inputs[inputs.length - 1]));
@@ -1738,13 +1993,15 @@ class RuleCompiler {
     }
     if (method === "push" && expressions.length === 1) {
       const value = this.getValue(expressions[0]);
-      const shape = this.getItemShape(value);
       if (array.shape.fields.length > 0) throw new UnsupportedRule("push to a tuple");
-      if (array.shape.item === undefined) array.shape.item = shape;
-      else if (!isSameShape(array.shape.item, shape)) throw new UnsupportedRule("pushed item");
-      this.push(array, value);
+      if (isUnknownShape(array.shape)) array.shape.item = this.getItemShape(value);
+      this.push(array, array.shape.isMixed === true ? value : this.fit(array.shape.item, value));
       return { kind: "constant", value: undefined };
     }
+    if (method === "concat" && expressions.length === 1) {
+      return this.callCompiled(CONCAT, [array, this.getValue(expressions[0])]);
+    }
+    if (method === "flat" && expressions.length === 0) return this.callCompiled(FLAT, [array]);
     throw new UnsupportedRule(method);
   }
 
@@ -1756,18 +2013,21 @@ class RuleCompiler {
       this.add(Operation.TailArray, rest.register, source.register);
       return rest;
     }
-    const value = values[values.length - 1];
-    const stored = this.getItemShape(value);
+    const replaced = values[values.length - 1];
     const index = values[1];
     const field =
       method === "setAt" && index.kind === "constant"
         ? source.shape.fields[Number(index.value)]
         : undefined;
-    const known = field ?? source.shape.item;
+    const isMixed = source.shape.isMixed === true;
     const isEmpty = method === "append" && isUnknownShape(source.shape);
-    const isKnown = known !== undefined && (known === stored || isSameShape(known, stored));
-    if (!isEmpty && !isKnown) throw new UnsupportedRule("replaced item");
-    const shape: ArrayShape = isEmpty ? { kind: "array", item: stored, fields: [] } : source.shape;
+    const value =
+      isEmpty || isMixed ? replaced : this.fit(field ?? getItemOf(source.shape), replaced);
+    const shape: ArrayShape = isEmpty
+      ? { kind: "array", item: this.getItemShape(value), fields: [] }
+      : method === "append"
+        ? joinLists(source.shape, source.shape)
+        : source.shape;
     const result = this.createArray(shape);
     const register = this.getItemRegister(value);
     const kind = this.getItemKind(value);
@@ -1836,7 +2096,16 @@ class RuleCompiler {
       this.isReachable = false;
       return { kind: "constant", value: 0 };
     }
+    const compiled = isHelpers ? ARRAY_FUNCTIONS.get(method) : undefined;
+    if (compiled !== undefined) {
+      return this.callCompiled(
+        compiled,
+        expressions.map((input) => this.getValue(input)),
+      );
+    }
+    const isList = WORD_LISTS.has(method);
     if (
+      !isList &&
       !(isHelpers ? PURE_HELPERS : RECORD_HELPERS).has(method) &&
       !(isHelpers && ARRAY_HELPERS.has(method))
     )
@@ -1859,6 +2128,12 @@ class RuleCompiler {
           ? { value: value.value }
           : this.getHelperInput(value),
     );
+    if (isList) {
+      const list = this.createArray({ kind: "array", item: { kind: "word" }, fields: [] });
+      this.add(Operation.CallArray, list.register, this.calls.length);
+      this.calls.push({ target, method, inputs });
+      return list;
+    }
     const register = this.getRegister();
     this.add(Operation.Call, register, this.calls.length);
     this.calls.push({ target, method, inputs });
