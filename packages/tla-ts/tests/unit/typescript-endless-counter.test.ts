@@ -825,3 +825,186 @@ describe("doesn't start or finish a proof", () => {
     expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
   });
 });
+
+describe("where a call returns a template literal of the counter", () => {
+  const TEXT = "`#${store.count++}`";
+  const NAME = `const getName = () => ${TEXT};\n`;
+  const MODE = `let mode = "odd";
+export const turn = () => {
+  mode = mode === "odd" ? "even" : "odd";
+};
+`;
+
+  describe.each<Mode>(["default", "off"])("with the step engine %s", (mode) => {
+    it.each([
+      ["an arrow function's body", `export const add = () => ${TEXT};\n`],
+      [
+        "a branch of what it returns",
+        `let isNamed = false;
+export const add = () => {
+  return isNamed ? "named" : (${TEXT});
+};
+`,
+      ],
+      [
+        "a text that a later part of the template follows",
+        `${MODE}export const add = () => \`#\${store.count++}-\${mode}\`;\n`,
+      ],
+      [
+        "a return that a finally block follows",
+        `${MODE}export const add = () => {
+  try {
+    return ${TEXT};
+  } finally {
+    if (mode === "") mode = "odd";
+  }
+};
+`,
+      ],
+      [
+        "a function that nothing reads the result of",
+        "export const add = () => {\n  store.count++;\n};\nexport const getName = (): string => `#${store.count}`;\n",
+      ],
+      [
+        "a copy of the counter",
+        "export const add = () => {\n  const id = store.count++;\n  return `#${id}`;\n};\n",
+      ],
+    ])("proves it in %s", async (_title, members) => {
+      expect(await checkEarly(`${STORE}${members}`, mode)).toMatchObject({
+        status: "success",
+        counter: { name: "store.count", isCountingUp: true },
+      });
+    });
+
+    it.each([
+      [
+        "a check",
+        'const getName = () => `#${store.count}`;\nexport const isNamed = () => getName().startsWith("#");\n',
+      ],
+      ["a view", "/** @view */\nexport const getName = () => `#${store.count}`;\n"],
+      [
+        "a guard",
+        "const getNames = () => new Set([`#${store.count}`]);\nlet isPicked = false;\nexport const pick = (name: string) => {\n  if (!getNames().has(name)) return;\n  isPicked = !isPicked;\n};\n",
+      ],
+    ])("stops where %s reads it", async (_title, members) => {
+      expect(await checkEarly(`${STORE}${ADD}${members}`, mode)).toMatchObject(OVER_LIMIT);
+    });
+
+    it("stops where a check of a type reads it", async () => {
+      const source = `${STORE}${ADD}export const getName = (): string => \`#\${store.count}\`;\n`;
+      expect(await checkEarly(source, mode, { isTypeChecked: true })).toMatchObject(OVER_LIMIT);
+    });
+
+    it.each([
+      ["a variable", 'let last = "";', "last = TEXT;", "last.length < 100"],
+      ["an object", 'const last = { name: "" };', "last.name = TEXT;", "last.name.length < 100"],
+      ["an array", "const last: string[] = [];", "last[0] = TEXT;", "last.length < 2"],
+      [
+        "a closure",
+        'let last = () => "";',
+        "const text = TEXT;\n  last = () => text;",
+        'typeof last === "function"',
+      ],
+      [
+        "a Map's key",
+        "const last = new Map<string, number>();",
+        "last.clear();\n  last.set(TEXT, 1);",
+        "last.size < 2",
+      ],
+    ])("stops where %s keeps it", async (_title, last, step, check) => {
+      for (const text of [TEXT, "getName()"]) {
+        const source = `${STORE}${text === TEXT ? "" : NAME}${last}
+export const add = () => {
+  ${step.replace("TEXT", text)}
+};
+export const isKept = () => ${check};
+`;
+        expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+      }
+    });
+
+    it.each([
+      ["compares it", 'TEXT === "" ? 1 : 2'],
+      ["measures it", "TEXT.length"],
+      ["adds to it", 'TEXT + "."'],
+      ["tests it", 'TEXT || "none"'],
+      ["passes it to a function", "keep(TEXT)"],
+      ["passes it to a built-in", "String(TEXT)"],
+      ["puts it in a template", "`${TEXT}.`"],
+      ["tags it", "tag`#${store.count++}`"],
+      ["puts it in an array", "[TEXT]"],
+    ])("stops where a call %s before it returns", async (_title, value) => {
+      for (const text of [TEXT, "getName()"]) {
+        const source = `${STORE}${NAME}const keep = (text: string) => text;
+const tag = (_texts: TemplateStringsArray, id: number) => keep("#" + id);
+export const add = () => ${value.replace("TEXT", text)};
+`;
+        expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+      }
+    });
+
+    it("stops where a function that the model gives takes it", async () => {
+      const source = `${STORE}export const add = (use: (text: string) => boolean) => use(${TEXT});\n`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+    });
+
+    it.each([
+      ["a timer's callback", `setTimeout(() => ${TEXT}, 1);`],
+      ["a microtask", `queueMicrotask(() => ${TEXT});`],
+      ["a promise's job", `void Promise.resolve().then(() => ${TEXT});`],
+      ["a built-in's callback", `[1].map(() => ${TEXT});`],
+      ["a getter", `void { get name() { return ${TEXT}; } }.name;`],
+      ["an async function", `void (async () => ${TEXT})();`],
+      ["a generator", `(function* () { return ${TEXT}; })().next();`],
+    ])("stops where %s returns it", async (_title, step) => {
+      const source = `${STORE}export const add = () => {\n  ${step}\n};\n`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+    });
+
+    it("stops where the model calls an async function that returns it", async () => {
+      const source = `${STORE}export const add = async () => ${TEXT};\n`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+    });
+  });
+
+  it.each([
+    ["compares it", 'getName() === "#5"'],
+    ["measures it", "getName().length === 3"],
+    ["finds a digit in it", 'getName().includes("7")'],
+  ])("finds the fault of a caller that %s", async (_title, test) => {
+    const source = `${STORE}${NAME}export const add = () => {
+  if (${test}) throw new Error("read");
+};
+`;
+    const expected = await checkLate(source);
+    expect(expected.message).toContain("read");
+    const result = await checkEarly(source);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+  });
+
+  it("finds a check that returns it in place of a boolean", async () => {
+    const source = `${STORE}${ADD}let isShown = false;
+export const show = () => {
+  isShown = !isShown;
+};
+export const isNamed = (): boolean =>
+  isShown ? (\`#\${store.count}\` as unknown as boolean) : true;
+`;
+    const expected = await checkLate(source);
+    expect(expected.status).toBe("invariant-violation");
+    const result = await checkEarly(source);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+  });
+
+  it("ends without a proof where ++ stops changing the number", async () => {
+    const source = `class Store {\n  count = 9007199254740989;\n}\nconst store = new Store();\nexport const add = () => ${TEXT};\n`;
+    expect(await checkEarly(source)).toMatchObject({
+      status: "success",
+      distinct: 4,
+      queued: 0,
+      counter: undefined,
+    });
+  });
+});

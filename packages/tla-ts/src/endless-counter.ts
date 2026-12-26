@@ -128,6 +128,7 @@ const findCounts = (root: Value) => {
       pending.pop();
       continue;
     }
+    if (getField(value, "host") === "unread") throw UNPROVED;
     if (getOffset(value) !== undefined) {
       holders.set(value, true);
       continue;

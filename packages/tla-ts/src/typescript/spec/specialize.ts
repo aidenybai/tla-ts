@@ -301,7 +301,7 @@ interface ElementsCode {
 
 interface Scope {
   isStrict: boolean;
-  isAsyncGenerator: boolean;
+  flavor: Flavor;
   locals?: Locals;
 }
 
@@ -3836,23 +3836,8 @@ export const specialize = (
         return (state) => applyStatic2(TEXT_OK, state, "False");
       case SK.ParenthesizedExpression:
         return value((node as ts.ParenthesizedExpression).expression, scope);
-      case SK.ConditionalExpression: {
-        const condNode = node as ts.ConditionalExpression;
-        const test = value(condNode.condition, scope);
-        const whenTrue = value(condNode.whenTrue, scope);
-        const whenFalse = value(condNode.whenFalse, scope);
-        const tested = test("s", "ctx");
-        const trueValue = whenTrue("r.s", "ctx");
-        const falseValue = whenFalse("r.s", "ctx");
-        return defineCode(
-          "Conditional",
-          checked(
-            "r",
-            tested,
-            ifThen(apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")]), trueValue, falseValue),
-          ),
-        );
-      }
+      case SK.ConditionalExpression:
+        return conditional(node as ts.ConditionalExpression, scope, value);
       case SK.PrefixUnaryExpression:
       case SK.PostfixUnaryExpression: {
         const unaryNode = node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression;
@@ -3927,7 +3912,7 @@ export const specialize = (
         return defineCode("Delete", apply("DeleteThen", [operand("s", "ctx")]));
       }
       case SK.TemplateExpression:
-        return template(node as ts.TemplateExpression, scope);
+        return template(node as ts.TemplateExpression, scope, "ToStr");
       case SK.ClassExpression: {
         const classNode = node as ts.ClassExpression;
         const make = classDefinition(classNode, classNode.name?.text);
@@ -4239,8 +4224,38 @@ export const specialize = (
     );
   };
 
+  const conditional = (
+    node: ts.ConditionalExpression,
+    scope: Scope,
+    compileBranch: (branch: ts.Expression, scope: Scope) => Code,
+  ): Code => {
+    const test = value(node.condition, scope);
+    const whenTrue = compileBranch(node.whenTrue, scope);
+    const whenFalse = compileBranch(node.whenFalse, scope);
+    const tested = test("s", "ctx");
+    const trueValue = whenTrue("r.s", "ctx");
+    const falseValue = whenFalse("r.s", "ctx");
+    return defineCode(
+      "Conditional",
+      checked(
+        "r",
+        tested,
+        ifThen(apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")]), trueValue, falseValue),
+      ),
+    );
+  };
+
+  const returned = (node: ts.Expression, scope: Scope): Code => {
+    if (options.typeChecks !== undefined || scope.flavor !== "normal") return value(node, scope);
+    const inner = getUnwrapped(node);
+    if (isTemplateExpression(inner)) return template(inner, scope, "ReturnedToStr");
+    return isConditionalExpression(inner)
+      ? conditional(inner, scope, returned)
+      : value(node, scope);
+  };
+
   // V8 appends each part of a template as it comes, so a string past its maximum length throws before the next substitution runs.
-  const template = (node: ts.TemplateExpression, scope: Scope): Code => {
+  const template = (node: ts.TemplateExpression, scope: Scope, toText: string): Code => {
     const steps: Step[] = [];
     let left = node.head.text === "" ? undefined : getStr(node.head.text);
     let result = "";
@@ -4250,7 +4265,7 @@ export const specialize = (
       steps.push(
         (rest) => checked(`${name}v`, evaluated, rest),
         (rest) =>
-          checked(name, apply("ToStr", [`${name}v.s`, applyStatic1(TEXT_VAL, `${name}v`)]), rest),
+          checked(name, apply(toText, [`${name}v.s`, applyStatic1(TEXT_VAL, `${name}v`)]), rest),
       );
       result = name;
       if (left !== undefined) {
@@ -4643,7 +4658,7 @@ export const specialize = (
     codes.push({ id, file: currentFile, number: codeCounts[currentFile], suffix });
     const evaluation = named(
       initializer,
-      { isStrict: true, isAsyncGenerator: false },
+      { isStrict: true, flavor: "normal" },
       dot(dot(apply("O", ["s", "f"]), "slots"), "initializerName"),
     );
     codes[id - 1] = {
@@ -4896,7 +4911,7 @@ export const specialize = (
     const isLocal = (name: string) => (locals?.top.get(name) ?? 0) !== 0;
     const scope: Scope = {
       isStrict,
-      isAsyncGenerator: flavor === "asyncGenerator",
+      flavor,
       locals,
     };
     const id = codes.length + 1;
@@ -5217,7 +5232,7 @@ export const specialize = (
             ? statementList(body.statements, scope)(state, context)
             : checked(
                 "e",
-                value(body, scope)(state, context),
+                returned(body, scope)(state, context),
                 apply("Abrupt", [
                   "e.s",
                   getCompletion("return", applyStatic1(TEXT_VAL, "e"), "Empty"),
@@ -5447,7 +5462,7 @@ export const specialize = (
     node: ts.ClassLikeDeclaration,
     innerBinding: string | undefined,
   ): NamedCode => {
-    const scope: Scope = { isStrict: true, isAsyncGenerator: false };
+    const scope: Scope = { isStrict: true, flavor: "normal" };
     const heritage = node.heritageClauses?.find((clause) => clause.token === SK.ExtendsKeyword)
       ?.types[0]?.expression;
     const isConstructor = (
@@ -5964,7 +5979,7 @@ export const specialize = (
     if (isReturnStatement(node)) {
       const file = getFileTypeChecks(node);
       const line = file?.checks.returnLines.get(node.getStart(file.sourceFile) - file.offset);
-      if (line !== undefined && !scope.isAsyncGenerator) {
+      if (line !== undefined && scope.flavor !== "asyncGenerator") {
         const lined = tuple([numeral(line)]);
         return node.expression === undefined
           ? (state) => apply("Abrupt", [state, getCompletion("return", "Undefined", lined)])
@@ -5982,9 +5997,9 @@ export const specialize = (
       }
       if (node.expression === undefined)
         return (state) => apply("Abrupt", [state, getCompletion("return", "Undefined", "Empty")]);
-      const result = value(node.expression, scope);
+      const result = returned(node.expression, scope);
       return (state, context) =>
-        scope.isAsyncGenerator
+        scope.flavor === "asyncGenerator"
           ? apply("ReturnThen", [context, result(state, context)])
           : apply("ReturnValueThen", [result(state, context)]);
     }
@@ -6835,7 +6850,7 @@ export const specialize = (
   const script = (sourceFile: ts.SourceFile) => {
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
-    const scope: Scope = { isStrict, isAsyncGenerator: false };
+    const scope: Scope = { isStrict, flavor: "normal" };
     const lexical = getLexicalDeclarations(statements, false);
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const varScoped = getVarScoped(statements);
@@ -6965,7 +6980,7 @@ export const specialize = (
   const evalCode = (sourceFile: ts.SourceFile, isStrictCaller: boolean) => {
     const statements = sourceFile.statements;
     const isStrict = isStrictCaller || hasUseStrict(statements);
-    const scope: Scope = { isStrict, isAsyncGenerator: false };
+    const scope: Scope = { isStrict, flavor: "normal" };
     const lexical = getLexicalDeclarations(statements, false);
     const varScoped = getVarScoped(statements);
     const varNames = dedupe(varScoped.names);
@@ -7191,7 +7206,7 @@ export const specialize = (
 
   const moduleCode = (file: ProgramFile, number: number) => {
     const statements = file.prunedStatements ?? file.sourceFile.statements;
-    const scope: Scope = { isStrict: true, isAsyncGenerator: false };
+    const scope: Scope = { isStrict: true, flavor: "normal" };
     const getRequest = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
       const specifier = node.moduleSpecifier;
       if (specifier === undefined || !isStringLiteral(specifier)) return undefined;
@@ -7494,7 +7509,7 @@ export const specialize = (
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
-      { isStrict: false, isAsyncGenerator: false },
+      { isStrict: false, flavor: "normal" },
     );
     addNode(code);
     return undefined;
@@ -7545,7 +7560,7 @@ export const specialize = (
     }
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
-      { isStrict: true, isAsyncGenerator: false },
+      { isStrict: true, flavor: "normal" },
     );
     addDefinition(
       defineOperator(
@@ -8247,7 +8262,7 @@ export const specialize = (
           body: source.node.body,
           kind: "normal",
         },
-        { isStrict: false, isAsyncGenerator: false },
+        { isStrict: false, flavor: "normal" },
       ),
       production: `${FUNCTION_PRODUCTIONS[getFlavor(source.node)]}Expression`,
     };
