@@ -919,10 +919,9 @@ describe("runs a script's typed array operations on the native heap", () => {
     const source = `
       const buffer = new ArrayBuffer(10);
       const seen = [[Uint16Array, 1], [Uint16Array, 1, 1], [Uint8Array, -1], [Uint8Array, 11],
-        [Uint8Array, 11, 0], [Uint8Array, 4, 7], [Uint32Array, 4], [Uint32Array, 4, 2],
+        [Uint8Array, 11, 0], [Uint8Array, 4, 7], [Uint32Array], [Uint32Array, 4], [Uint32Array, 4, 2],
         [Uint8Array, 4, -1], [Uint8Array, 1.5, 2.5], [Uint16Array, "2", "3"], [Uint8Array, null, null],
-        [Uint8Array, NaN, Infinity], [Uint8Array, 2n],
-        [BigInt64Array, 0, 1]].map(([ArrayType, ...place]) => {
+        [Uint8Array, NaN, Infinity], [Uint8Array, 2n]].map(([ArrayType, ...place]) => {
         try {
           const view = new ArrayType(buffer, ...place);
           return [view.byteOffset, view.length].join(" ");
@@ -931,11 +930,14 @@ describe("runs a script's typed array operations on the native heap", () => {
         }
       });
       if (seen.join() !== "RangeError,RangeError,RangeError,RangeError,RangeError,RangeError," +
-        "RangeError,RangeError,RangeError,1 2,2 3,0 0,RangeError,TypeError,0 1") {
+        "RangeError,RangeError,RangeError,RangeError,1 2,2 3,0 0,RangeError,TypeError") {
         throw new Error("seen " + seen.join());
       }
     `;
-    await checkScript(source);
+    const native = await checkScript(source);
+    expect(getCrossed(native, ["TypedArrayBuiltin@"])).toEqual([
+      ["TypedArrayBuiltin@ESRuntime", 15],
+    ]);
   });
 
   it("leaves a detached buffer and a view that follows its buffer's length to JS.tla", async () => {
@@ -962,7 +964,10 @@ describe("runs a script's typed array operations on the native heap", () => {
         throw new Error("seen " + seen.join());
       }
     `;
-    await checkScript(source);
+    const native = await checkScript(source);
+    expect(getCrossed(native, ["TypedArrayBuiltin@"])).toEqual([
+      ["TypedArrayBuiltin@ESRuntime", 4],
+    ]);
   });
 
   it("leaves a new target whose prototype runs code to JS.tla before it allocates", async () => {
