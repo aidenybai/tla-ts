@@ -546,7 +546,7 @@ export const getSortedFiniteElements = (set: Value) => {
   return toFiniteSet(set).elements;
 };
 
-const DEFAULT_SET_BOUND = 1000000;
+export const DEFAULT_SET_BOUND = 1000000;
 const VALUE_VEC_CAPACITY = 10;
 
 let setBound = DEFAULT_SET_BOUND;

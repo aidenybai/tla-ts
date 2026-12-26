@@ -276,16 +276,6 @@ const getRelation = (operator: Value, left: number, right: number) =>
 const getResults = (shapes: Shapes, elements: Value[], callback: OperatorValue) =>
   elements.map((element, index) => callback.call([element, createInt(shapes, index)]));
 
-const findStop = (results: Value[], test: (truth: boolean) => boolean) => {
-  for (let index = 0; index < results.length; index++) {
-    if (getType(results[index]) === "bail") return index;
-    const truth = getTruthy(results[index]);
-    if (truth === undefined) return undefined;
-    if (!test(truth)) return index;
-  }
-  return -1;
-};
-
 const getRelative = (value: Value, length: number, fallback: number) => {
   const type = getType(value);
   if (type === "undefined") return fallback;
@@ -923,7 +913,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }
     return shapes.array(["larray", createTuple(elements)]);
   };
-  const defineStop = (name: string, test: (truth: boolean) => boolean, isAll: boolean) =>
+  const defineStop = (name: string, isAll: boolean) =>
     define(name, 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
@@ -931,20 +921,17 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       if (type !== "larray") return type === undefined ? undefined : nc.bailVal;
       const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
-      if (elements.length === 0) return isAll ? nc.trueVal : nc.falseVal;
-      const results = fastResults(elements, callback);
-      const stop = findStop(results, test);
-      return stop === undefined
-        ? undefined
-        : stop === -1
-          ? isAll
-            ? nc.trueVal
-            : nc.falseVal
-          : getType(results[stop]) === "bail"
-            ? nc.bailVal
-            : isAll
-              ? nc.falseVal
-              : nc.trueVal;
+      for (let index = 0; index < elements.length; index++) {
+        const result = callback.call([
+          elements[index],
+          getFastInt(nc, index) ?? createInt(shapes, index),
+        ]);
+        if (getType(result) === "bail") return nc.bailVal;
+        const truth = getTruthy(result);
+        if (truth === undefined) return undefined;
+        if (truth !== isAll) return truth ? nc.trueVal : nc.falseVal;
+      }
+      return isAll ? nc.trueVal : nc.falseVal;
     });
   return [
     defineValues("IsLComposite", 1, (args) => {
@@ -1222,8 +1209,8 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         ? undefined
         : createTuple(fastResults(elements, args[1]));
     }),
-    defineStop("LEvery", (truth) => truth, true),
-    defineStop("LSome", (truth) => !truth, false),
+    defineStop("LEvery", true),
+    defineStop("LSome", false),
     define("LMap", 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
