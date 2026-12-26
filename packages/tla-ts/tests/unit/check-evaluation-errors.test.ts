@@ -1344,6 +1344,77 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each<[string, string[]]>([
+    [
+      "\\E q \\in (SUBSET [{{1}, 2} -> {3}]) \\cup {4} : TRUE",
+      [
+        "Line 5, column 9 to line 5, column 69 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 69 in M",
+        "Line 5, column 28 to line 5, column 62 in M",
+        "Line 5, column 29 to line 5, column 52 in M",
+        "Line 5, column 36 to line 5, column 52 in M",
+        "Line 5, column 37 to line 5, column 44 in M",
+      ],
+    ],
+    [
+      "((SUBSET [{{1}, 2} -> {3}]) \\ {4}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 57 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 57 in M",
+        "Line 5, column 20 to line 5, column 51 in M",
+        "Line 5, column 21 to line 5, column 44 in M",
+        "Line 5, column 28 to line 5, column 44 in M",
+        "Line 5, column 29 to line 5, column 36 in M",
+      ],
+    ],
+    [
+      "\\E q \\in {1} \\X ((SUBSET [{{1}, 2} -> {3}]) \\cup {4}) : TRUE",
+      [
+        "Line 5, column 9 to line 5, column 78 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 78 in M",
+        "Line 5, column 28 to line 5, column 71 in M",
+        "Line 5, column 36 to line 5, column 70 in M",
+        "Line 5, column 37 to line 5, column 60 in M",
+        "Line 5, column 44 to line 5, column 60 in M",
+        "Line 5, column 45 to line 5, column 52 in M",
+      ],
+    ],
+    [
+      "\\E q \\in {w \\in (SUBSET [{{1}, 2} -> {3}]) \\cup {4} : TRUE} : TRUE",
+      [
+        "Line 5, column 9 to line 5, column 84 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 84 in M",
+        "Line 5, column 35 to line 5, column 69 in M",
+        "Line 5, column 36 to line 5, column 59 in M",
+        "Line 5, column 43 to line 5, column 59 in M",
+        "Line 5, column 44 to line 5, column 51 in M",
+      ],
+    ],
+    [
+      "\\E q \\in UNION {SUBSET [{{1}, 2} -> {3}]} : TRUE",
+      [
+        "Line 5, column 9 to line 5, column 66 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 66 in M",
+        "Line 5, column 28 to line 5, column 59 in M",
+        "Line 5, column 35 to line 5, column 58 in M",
+        "Line 5, column 42 to line 5, column 58 in M",
+        "Line 5, column 43 to line 5, column 50 in M",
+      ],
+    ],
+  ])("lists the SUBSET whose base fails under -coverage: %s", async (next, callStack) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 1 /\\ ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual(callStack);
+  });
+
   it.each([
     [
       "{1} = ((({1} \\X {2}) \\cup {0}) \\X {3})",

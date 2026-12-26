@@ -6717,7 +6717,7 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
   ) {
     return { kind: "ChargedLeaf", node: value.cost.node, part: openPart(value) };
   }
-  const part = openPart(isSubset && value.cost ? convertSubsetBase(value, charges) : value);
+  const part = openPart(isSubset && value.cost ? convertTracedSubsetBase(value, charges) : value);
   return node === undefined ? { kind: "Plain", part } : { kind: "ChargedLeaf", node, part };
 };
 
