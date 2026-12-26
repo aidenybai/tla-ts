@@ -294,7 +294,7 @@ interface ExportFacts {
 interface RungWalk {
   getFacts: (index: number) => ExportFacts;
   unsure: number;
-  hasMixed: boolean;
+  isMixable: boolean;
   fields: readonly (readonly DeferredField[])[];
 }
 
@@ -306,14 +306,12 @@ interface SampledFacts {
 }
 
 interface ChosenValues {
+  plan: PropsPlan;
   facts: ExportFacts;
+  rung: Rung;
   isFitting: boolean;
   omissions: readonly string[];
   keptParts: readonly (readonly boolean[])[];
-}
-
-interface ChosenProps extends ChosenValues {
-  plan: PropsPlan;
 }
 
 interface ReachedModule {
@@ -4626,8 +4624,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       deferredFields[index] = [];
     }
     const takenNotes: string[][][] = [];
-    flagged.mixed = 0;
+    const mixedRungs: number[] = [];
     const domains = parameters.map((parameter) => {
+      flagged.mixed = 0;
       for (const variableNotes of assumed) variableNotes.clear();
       const found =
         parameter.node.dotDotDotToken === undefined
@@ -4637,21 +4636,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             })
           : findListedDomain(parameter.type, mask, { node: parameter.node.type });
       takenNotes.push(assumed.map((variableNotes) => [...variableNotes]));
+      mixedRungs.push(flagged.mixed);
       return found;
     });
-    const mixedRungs = flagged.mixed;
     const guarded: ReadonlyMap<Parameter, Guard> = isStep
       ? readGuards(definition, parameters)
       : new Map();
-    return (index: number): ExportFacts => ({
+    const getRungFacts = (index: number): ExportFacts => ({
       parameters,
       domains: domains.map((domain) => domain[index]),
       taken: takenNotes.map((innerNotes) =>
         innerNotes[index].map((note) => writeBoundNames(resolveFields(note))),
       ),
-      hasMixed: (mixedRungs & (1 << index)) !== 0,
+      hasMixed: mixedRungs.some((group) => (group & (1 << index)) !== 0),
       guarded,
     });
+    return { parameters, domains, mixedRungs, guarded, getRungFacts };
   };
   const joinTaken = (taken: readonly (readonly string[])[]) =>
     [...new Set(taken.flat())].toSorted(
@@ -4683,11 +4683,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     (!(isMixing && facts.hasMixed) && !isInstantiated(joinTaken(facts.taken)));
   const walkRungs = (definition: Exported, isStep: boolean): RungWalk => {
     rung = RUNGS[0];
-    const getWalked = getFacts(definition, isStep, ALL_RUNGS);
+    const walked = getFacts(definition, isStep, ALL_RUNGS);
     return {
-      getFacts: getWalked,
+      getFacts: walked.getRungFacts,
       unsure: flagged.unsure,
-      hasMixed: flagged.mixed !== 0,
+      isMixable:
+        walked.mixedRungs.some((group) => group !== 0) &&
+        walked.parameters.every(
+          (parameter, position) =>
+            walked.mixedRungs[position] !== 0 ||
+            walked.guarded.has(parameter) ||
+            checker.isOptionalParameter(parameter.node) ||
+            walked.domains[position].some((domain) => !isUnlisted(domain)),
+        ),
       fields: deferredFields.slice(),
     };
   };
@@ -4709,7 +4717,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const getRungFacts = (definition: Exported, isStep: boolean) => {
     const index = RUNGS.indexOf(rung);
-    return getFacts(definition, isStep, 1 << index)(index);
+    return getFacts(definition, isStep, 1 << index).getRungFacts(index);
   };
   const countRequired = (facts: ExportFacts, isShortenable: boolean) => {
     const listed = countListed(facts, isShortenable);
@@ -4767,17 +4775,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     isShortenable: boolean,
   ): ChosenValues => {
     const listed = countListed(sampled.facts, isShortenable);
-    rung = sampled.rung;
     return {
+      plan: LISTED_PROPS,
       facts: shortenFacts(sampled.facts, listed),
+      rung: sampled.rung,
       isFitting: sampled.isFitting,
       omissions: getOmissions(definition, sampled.facts, listed, listed),
       keptParts: [],
     };
   };
-  const isCalledWith = (sampled: SampledFacts, isShortenable: boolean) =>
-    sampled.isFitting &&
-    isListable(shortenFacts(sampled.facts, countListed(sampled.facts, isShortenable)));
   const fitValues = (
     definition: Exported,
     sampled: SampledFacts,
@@ -4788,7 +4794,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         countSmallestLists(facts, countRequired(facts, isShortenable)) <= INSTANTIATED_LISTS,
     );
     if (smallest === -1) return chooseEvery(definition, sampled, isShortenable);
-    rung = RUNGS[smallest];
     const facts = sampled.visited[smallest];
     const required = countRequired(facts, isShortenable);
     const listed = countListed(facts, isShortenable);
@@ -4819,6 +4824,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const count = domains.length;
     return {
+      plan: LISTED_PROPS,
       facts: {
         ...facts,
         parameters: facts.parameters.slice(0, count),
@@ -4828,46 +4834,62 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ...facts.taken.slice(listed),
         ],
       },
+      rung: RUNGS[smallest],
       isFitting: true,
       omissions: getOmissions(definition, facts, count, listed),
       keptParts: chosenParts,
     };
+  };
+  const isCalled = (chosen: ChosenValues) =>
+    chosen.plan.kind !== "stopped" && chosen.isFitting && isListable(chosen.facts);
+  const chooseMixed = (definition: Exported, choose: () => ChosenValues) => {
+    const nextIndices = names.getNextIndices();
+    mixedExports.add(definition);
+    isMixing = true;
+    const chosen = choose();
+    isMixing = false;
+    if (isCalled(chosen)) return chosen;
+    mixedExports.delete(definition);
+    names.setNextIndices(nextIndices);
+    return undefined;
   };
   const chooseValues = (
     definition: Exported,
     isStep: boolean,
     isShortenable: boolean,
   ): ChosenValues => {
-    const plainWalk = walkRungs(definition, isStep);
-    const plain = sampleFacts(definition, isStep, plainWalk);
-    if (isCalledWith(plain, isShortenable) || (plain.isFitting && !plainWalk.hasMixed)) {
-      return chooseEvery(definition, plain, isShortenable);
-    }
-    if (!plainWalk.hasMixed) return fitValues(definition, plain, isShortenable);
-    mixedExports.add(definition);
-    isMixing = true;
-    const mixed = sampleFacts(definition, isStep, walkRungs(definition, isStep));
-    isMixing = false;
-    return isCalledWith(mixed, isShortenable)
-      ? chooseEvery(definition, mixed, isShortenable)
-      : fitValues(definition, mixed, isShortenable);
+    const walk = walkRungs(definition, isStep);
+    const plain = sampleFacts(definition, isStep, walk);
+    const every = chooseEvery(definition, plain, isShortenable);
+    if (isCalled(every)) return every;
+    const mixed = walk.isMixable
+      ? chooseMixed(definition, () => {
+          const sampled = sampleFacts(definition, isStep, walkRungs(definition, isStep));
+          const chosen = chooseEvery(definition, sampled, isShortenable);
+          return isCalled(chosen) ? chosen : fitValues(definition, sampled, isShortenable);
+        })
+      : undefined;
+    if (mixed !== undefined) return mixed;
+    if (plain.isFitting) return every;
+    const fitted = fitValues(definition, plain, isShortenable);
+    return isCalled(fitted) ? fitted : every;
   };
-  const chooseProps = (definition: Exported, isStep: boolean): ChosenProps => {
+  const chooseProps = (definition: Exported, isStep: boolean): ChosenValues => {
     flagged.mixed = 0;
     const plan = planProps(definition);
     const isMixedPlan = flagged.mixed !== 0;
     const walk = walkRungs(definition, isStep);
-    const plain = sampleFacts(definition, isStep, walk);
-    const isCalled = plan.kind !== "stopped" && isCalledWith(plain, false);
-    if (isCalled || !(isMixedPlan || walk.hasMixed)) {
-      return { ...chooseEvery(definition, plain, false), plan };
-    }
-    mixedExports.add(definition);
-    isMixing = true;
-    const mixedPlan = planProps(definition);
-    const mixed = sampleFacts(definition, isStep, walkRungs(definition, isStep));
-    isMixing = false;
-    return { ...chooseEvery(definition, mixed, false), plan: mixedPlan };
+    const every = {
+      ...chooseEvery(definition, sampleFacts(definition, isStep, walk), false),
+      plan,
+    };
+    if (isCalled(every) || !(isMixedPlan || walk.isMixable)) return every;
+    const mixed = chooseMixed(definition, () => {
+      const mixedPlan = planProps(definition);
+      const sampled = sampleFacts(definition, isStep, walkRungs(definition, isStep));
+      return { ...chooseEvery(definition, sampled, false), plan: mixedPlan };
+    });
+    return mixed ?? every;
   };
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
@@ -5012,11 +5034,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       !isHook &&
       getTag(definition) === undefined &&
       definition.signature?.isArityDispatched !== true;
-    const chosen: ChosenProps = isComponent
+    const chosen = isComponent
       ? chooseProps(definition, isStep)
-      : { ...chooseValues(definition, isStep, isShortenable), plan: LISTED_PROPS };
+      : chooseValues(definition, isStep, isShortenable);
     const propsPlan = chosen.plan;
     const facts = chosen.facts;
+    rung = chosen.rung;
     rungs.set(definition, rung);
     if (chosen.keptParts.length > 0) keptParts.set(definition, chosen.keptParts);
     const shownName = getShownName(definition);
@@ -5029,7 +5052,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??
       (!chosen.isFitting
-        ? `its parameters make ${count.toLocaleString("en-US")} argument lists${taken.length === 0 ? "" : ` with ${taken.join("; ")}`}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with ${isInstantiated(taken) ? "values in place of a type" : "a union of mixed values inside another union"}`
+        ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined) ??
       ((isComponent || isHook) && react?.isMountable !== true
         ? `it's a React ${isComponent ? "component" : "hook, which only a component's render calls"}, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server`

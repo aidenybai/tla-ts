@@ -3174,8 +3174,8 @@ export const count = (left: number, entry?: Entry, other?: Entry, base?: Entry):
       expect(checks.thrown).toBe('["count"]');
       expect(checks.result.status).toBe(10);
       expect(checks.result.stdout).toContain('"count throws: count"');
-      expect(checks.result.stdout).toMatch(
-        /tla-ts calls no compare: its parameters make 753,571 argument lists.*, more than the 10,000 it calls with a union of mixed values inside another union\n/,
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls no compare: its parameter left takes values it can't list: (string | number)[] | undefined mixes values that TLC can't compare, such as a string and a number\n",
       );
       expect(checks.result.stdout).toContain(
         ["entry", "other", "base"]
@@ -3280,6 +3280,48 @@ export const read = (box: Box): number => {
         "tla-ts calls read with Box := fromText(text), fromCount(count)\n",
       );
       expect(checks.result.stdout).not.toContain("without");
+    });
+
+    it("marks the values of a required parameter where an optional one takes values that it can't list", () => {
+      const checks = runModel(
+        `interface Log { write(text: string): void }
+export const read = (value: [] | { a?: 1 }, log?: Log): number => {
+  if (!Array.isArray(value)) throw new Error("read");
+  return 0;
+};
+`,
+        "[[], {}, { a: 1 }]",
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"read throws: read"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls read without log: its parameter log is an object with methods, whose values tla-ts can't list\n",
+      );
+    });
+
+    it("numbers no name for a function that it doesn't call", () => {
+      const checks = runModel(
+        `interface Box { readonly kind: string; open(): string }
+interface Entry { major: number; labels?: (string | number)[] }
+const create = (kind: string): Box => ({ kind, open: () => kind });
+export const fromText = (text: "a" | "b"): Box => create(text);
+export const compare = (box: Box, left: Entry, right: Entry, base: Entry): number =>
+  left.major + right.major + base.major;
+export const keep = <Kept extends Box>(kept: Kept): string => {
+  if (kept.kind === "b") throw new Error("keep");
+  return kept.open();
+};
+`,
+        '["a", "b"].map((text) => model.fromText(text))',
+        "keep",
+      );
+      expect(checks.thrown).toBe('["keep"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain(
+        'Kept := ({[constructed |-> [fromText |-> <<argument_1>>]] : argument_1 \\in (({"a", "b"}))})\n',
+      );
     });
 
     it("leaves out the constructor and the parameter that make too many argument lists for a function with a union that it marks", () => {
