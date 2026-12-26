@@ -63,30 +63,44 @@ const areWithin = (bounds: FunctionValue, limits: FunctionValue) => {
   return true;
 };
 
+const isCoveredBy = (state: Value[], stored: Value[]) => {
+  const bounds = getBounds(state);
+  const limits = getBounds(stored);
+  return (
+    bounds !== undefined &&
+    limits !== undefined &&
+    areWithin(bounds, limits) &&
+    isSameState(withoutBounds(stored), withoutBounds(state))
+  );
+};
+
 export const createClockCover = (states: Value[][]): ClockCover => {
   const positions = new Map<number, number[]>();
   return {
     isCovered: (state) => {
-      const bounds = getBounds(state);
-      if (bounds === undefined) return false;
-      const rest = withoutBounds(state);
-      const candidates = positions.get(getStateHash(rest)) ?? [];
-      return candidates.some((position) => {
-        const stored = states[position];
-        const limits = getBounds(stored);
-        return (
-          limits !== undefined &&
-          isSameState(withoutBounds(stored), rest) &&
-          areWithin(bounds, limits)
-        );
-      });
+      if (getBounds(state) === undefined) return false;
+      const candidates = positions.get(getStateHash(withoutBounds(state)));
+      if (candidates === undefined) return false;
+      for (let index = 0; index < candidates.length; index++) {
+        if (isCoveredBy(state, states[candidates[index]])) return true;
+      }
+      return false;
     },
     add: (state, position) => {
       if (getBounds(state) === undefined) return;
       const hash = getStateHash(withoutBounds(state));
-      const found = positions.get(hash);
-      if (found === undefined) positions.set(hash, [position]);
-      else found.push(position);
+      const candidates = positions.get(hash);
+      if (candidates === undefined) {
+        positions.set(hash, [position]);
+        return;
+      }
+      let count = 0;
+      for (let index = 0; index < candidates.length; index++) {
+        const candidate = candidates[index];
+        if (!isCoveredBy(states[candidate], state)) candidates[count++] = candidate;
+      }
+      candidates.length = count;
+      candidates.push(position);
     },
   };
 };

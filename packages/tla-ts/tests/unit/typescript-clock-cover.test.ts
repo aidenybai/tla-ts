@@ -122,6 +122,25 @@ describe("reports the failure that the whole search reports", () => {
     expect(result.trace).toHaveLength(5);
     expect(result.trace).toEqual(whole.trace);
   });
+
+  it("two steps after a state that covers a dropped one", async () => {
+    const source = `let last = 0;
+let presses = 0;
+export const run = () => {
+  const now = Date.now();
+  if (now - last > 100) last = now;
+};
+export const press = () => {
+  if (last > 250) presses += 1;
+};
+${getInvariant("presses < 2")}`;
+    const result = await checkModel(source);
+    const whole = await checkModel(source, { coverage: 1 });
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace).toHaveLength(4);
+    expect(result.trace).toEqual(whole.trace);
+    expect(result.distinctStates).toBeLessThan(whole.distinctStates);
+  });
 });
 
 describe("keeps every state where a run needs each of them", () => {
@@ -193,6 +212,14 @@ describe("covers a state by one with looser bounds and nothing else different", 
   ])("where its bound is %s", (_title, tighter, looser) => {
     expect(isCovered(createState(tighter), createState(looser))).toBe(true);
     expect(isCovered(createState(looser), createState(tighter))).toBe(false);
+  });
+
+  it("still, after a state with a tighter bound is stored", () => {
+    const states = [5, 3].map((units) => createState(createBound(units, true)));
+    const cover = createClockCover(states);
+    states.forEach((state, position) => cover.add(state, position));
+    expect(cover.isCovered(createState(createBound(4, true)))).toBe(true);
+    expect(cover.isCovered(createState(createBound(6, true)))).toBe(false);
   });
 
   it("but not where the last read differs", () => {
