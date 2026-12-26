@@ -3766,7 +3766,7 @@ const readNodeSource = (id: string, system: ProgramSystem) => {
 };
 
 const getNodeSource = (id: string, system: ProgramSystem) =>
-  process.platform === "win32" ? undefined : readNodeSource(id, system);
+  !system.isHost || process.platform === "win32" ? undefined : readNodeSource(id, system);
 
 const VALIDATORS = `{
     validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
@@ -4393,18 +4393,18 @@ const UTIL_SOURCES = [
   "util",
 ] as const;
 
-const UTIL_STUBS: [string, readonly string[]][] = [
-  [
-    "internal/abort_controller",
-    ["transferableAbortSignal", "transferableAbortController", "aborted"],
-  ],
-  ["internal/util/comparisons", ["isDeepStrictEqual", "isPartialStrictEqual"]],
-  ["internal/util/debuglog", ["debuglog"]],
-  ["internal/util/diff", ["diff"]],
-  ["internal/util/parse_args/parse_args", ["parseArgs"]],
-  ["internal/util/trace_sigint", ["setTraceSigInt"]],
-  ["internal/mime", ["MIMEType", "MIMEParams"]],
-  ["internal/streams/utils", ["isReadableStream", "isWritableStream", "isNodeStream"]],
+const UTIL_STUBS = [
+  {
+    id: "internal/abort_controller",
+    names: ["transferableAbortSignal", "transferableAbortController", "aborted"],
+  },
+  { id: "internal/util/comparisons", names: ["isDeepStrictEqual", "isPartialStrictEqual"] },
+  { id: "internal/util/debuglog", names: ["debuglog"] },
+  { id: "internal/util/diff", names: ["diff"] },
+  { id: "internal/util/parse_args/parse_args", names: ["parseArgs"] },
+  { id: "internal/util/trace_sigint", names: ["setTraceSigInt"] },
+  { id: "internal/mime", names: ["MIMEType", "MIMEParams"] },
+  { id: "internal/streams/utils", names: ["isReadableStream", "isWritableStream", "isNodeStream"] },
 ];
 
 const UTIL_REQUIRES = new Set<string>([
@@ -4427,7 +4427,7 @@ const UTIL_REQUIRES = new Set<string>([
   "path",
   "vm",
   ...UTIL_SOURCES,
-  ...UTIL_STUBS.map(([id]) => id),
+  ...UTIL_STUBS.map((entry) => entry.id),
 ]);
 
 const UTIL_ERRORS = [
@@ -4476,7 +4476,7 @@ const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!valu
     validateOneOf: leave,
   }),
   buffer: {},
-${UTIL_STUBS.map(([id, names]) => `  "${id}": { ${names.map((name) => `${name}: stub("${name}")`).join(", ")} },\n`).join("")}`;
+${UTIL_STUBS.map((entry) => `  "${entry.id}": { ${entry.names.map((name) => `${name}: stub("${name}")`).join(", ")} },\n`).join("")}`;
 
 // Node's own lib/util.js and the internal modules under it, on the bindings that util-binding.ts ports.
 const getUtilFacade = (system: ProgramSystem) => {
@@ -4549,10 +4549,10 @@ ${UTIL_INTERNALS}};
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 ${sources
   .map(
-    (entry) => `internal["${entry.id}"] = ((require, module, internalBinding, process) => {
-${entry.source}
+    (entry) => `internal["${entry.id}"] = ((module, internalBinding, process) => {
+${entry.source.replace(/\brequire\(/g, "requireInternal(")}
 return module.exports;
-})(requireInternal, { exports: {} }, internalBinding, utilProcess);
+})({ exports: {} }, internalBinding, utilProcess);
 `,
   )
   .join("")}module.exports = internal.util;
