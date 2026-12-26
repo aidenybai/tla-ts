@@ -3781,9 +3781,10 @@ check(typeError('"%s" is not a valid algorithm.', "HS1").message, '"HS1" is not 
     ["util.inspect(new ArrayBuffer(1))", "tla-ts can't run Node's util.inspect of an ArrayBuffer"],
     ['util.deprecate(() => {}, "old")()', "tla-ts can't run Node's process.emitWarning, which"],
     [
-      "util.callbackify(async () => {})(() => {})",
-      "tla-ts can't run Node's process.nextTick, which",
+      "util.callbackify(() => Promise.reject(null))(() => {})",
+      "tla-ts can't run Node's ERR_FALSY_VALUE_REJECTION, which",
     ],
+    ['util["callback" + "ify"](async () => {})(() => {})', "tla-ts can't run the host's process"],
     ["util.promisify(1)", "tla-ts can't run a function of Node's built-in module on an argument"],
     ["util.inspect(util.parseArgs)", "tla-ts can't tell a proxy with every trap from its stand-in"],
   ])("stops at %s", async (use, message) => {
@@ -4285,10 +4286,16 @@ describe("compiles CommonJS modules as Node loads them", () => {
       expect((await checkModules(getFiles(main("/"), "object,true,,1"))).message).toContain(THREW);
     });
 
+    it("reads process.nextTick", async () => {
+      const read = "log.push(typeof process.nextTick);";
+      expect((await checkModules(getFiles(read, "function"))).message).toBeUndefined();
+      expect((await checkModules(getFiles(read, "undefined"))).message).toContain(THREW);
+    });
+
     it("stops at another use of process", async () => {
-      expect(
-        (await checkModules(getFiles("log.push(typeof process.nextTick);", ""))).message,
-      ).toContain("tla-ts can't run the host's process");
+      expect((await checkModules(getFiles("log.push(typeof process.on);", ""))).message).toContain(
+        "tla-ts can't run the host's process",
+      );
     });
   });
 
@@ -4702,5 +4709,290 @@ describe("loads each kind of file as Node does", () => {
         expect.stringContaining(message),
       ]);
     });
+  });
+});
+
+describe("runs process.nextTick in Node's order", () => {
+  const MIXED = `log.push("top");
+setTimeout(() => log.push("timeout"), 0);
+Promise.resolve().then(() => { log.push("m1"); process.nextTick(() => log.push("t3")); }).then(() => log.push("m2"));
+process.nextTick(() => { log.push("t1"); process.nextTick(() => log.push("t4")); Promise.resolve().then(() => log.push("m3")); });
+process.nextTick(() => log.push("t2"));
+queueMicrotask(() => log.push("m4"));
+`;
+  const MAIN = `log.push("main"); process.nextTick(() => log.push("tm")); Promise.resolve().then(() => log.push("mm"));`;
+  const getCheck = (order: string) =>
+    `setTimeout(() => { if (log.join() !== "${order}") throw new Error(log.join()); }, 0);\n`;
+  const shared = "const log = globalThis.log = [];\n";
+  const own = "const log = [];\n";
+  const TICKS_FIRST = "top,t1,t2,t4,m1,m4,m3,m2,t3,timeout";
+  const JOBS_FIRST = "top,m1,m4,m2,t1,t2,t3,t4,m3,timeout";
+  const IMPORTED = "top,main,t1,t2,tm,t4,m1,m4,mm,m3,m2,t3,timeout";
+
+  const LAYOUTS: {
+    name: string;
+    entry: string;
+    order: string;
+    getFiles: (check: string) => Record<string, string>;
+  }[] = [
+    {
+      name: "a CommonJS entry",
+      entry: "main.cjs",
+      order: TICKS_FIRST,
+      getFiles: (check) => ({ "main.cjs": own + MIXED + check }),
+    },
+    {
+      name: "an ES module entry",
+      entry: "main.mjs",
+      order: TICKS_FIRST,
+      getFiles: (check) => ({ "main.mjs": own + MIXED + check }),
+    },
+    {
+      name: "a .js entry that a package.json makes an ES module",
+      entry: "main.js",
+      order: TICKS_FIRST,
+      getFiles: (check) => ({
+        "package.json": '{ "type": "module" }',
+        "main.js": `${own}${MIXED}${check}export {};\n`,
+      }),
+    },
+    {
+      name: "a .js entry with ES syntax and no module type",
+      entry: "main.js",
+      order: JOBS_FIRST,
+      getFiles: (check) => ({
+        "package.json": "{}",
+        "main.js": `${own}${MIXED}${check}export {};\n`,
+      }),
+    },
+    {
+      name: "a .js entry without ES syntax or a module type",
+      entry: "main.js",
+      order: TICKS_FIRST,
+      getFiles: (check) => ({ "package.json": "{}", "main.js": own + MIXED + check }),
+    },
+    {
+      name: "a top-level await before the ticks",
+      entry: "main.mjs",
+      order: JOBS_FIRST,
+      getFiles: (check) => ({ "main.mjs": `${own}await 0;\n${MIXED}${check}` }),
+    },
+    {
+      name: "a top-level await after the ticks",
+      entry: "main.mjs",
+      order: "top,m1,m4,after,m2,t1,t2,t3,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.mjs": `${own}${MIXED}await 0;\nlog.push("after");\n${check}`,
+      }),
+    },
+    {
+      name: "a top-level await that never runs",
+      entry: "main.mjs",
+      order: JOBS_FIRST,
+      getFiles: (check) => ({ "main.mjs": `${own}${MIXED}${check}if (false) await 0;\n` }),
+    },
+    {
+      name: "an imported ES module",
+      entry: "main.mjs",
+      order: IMPORTED,
+      getFiles: (check) => ({
+        "main.mjs": `import "./part.mjs";\n${MAIN}`,
+        "part.mjs": shared + MIXED + check,
+      }),
+    },
+    {
+      name: "a top-level await only in an import",
+      entry: "main.mjs",
+      order: "top,m1,m4,main,m2,mm,t1,t2,t3,tm,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.mjs": `import "./part.mjs";\n${MAIN}`,
+        "part.mjs": `${shared}await 0;\n${MIXED}${check}`,
+      }),
+    },
+    {
+      name: "a top-level await that never runs in an import",
+      entry: "main.mjs",
+      order: "top,m1,m4,main,m2,mm,t1,t2,t3,tm,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.mjs": `import "./part.mjs";\n${MAIN}`,
+        "part.mjs": `${shared}${MIXED}${check}if (false) await 0;\n`,
+      }),
+    },
+    {
+      name: "an imported CommonJS module",
+      entry: "main.mjs",
+      order: IMPORTED,
+      getFiles: (check) => ({
+        "main.mjs": `import "./part.cjs";\n${MAIN}`,
+        "part.cjs": shared + MIXED + check,
+      }),
+    },
+    {
+      name: "an ES module that CommonJS requires",
+      entry: "main.cjs",
+      order: IMPORTED,
+      getFiles: (check) => ({
+        "main.cjs": `require("./part.mjs");\n${MAIN}`,
+        "part.mjs": shared + MIXED + check,
+      }),
+    },
+    {
+      name: "an ES module that CommonJS imports dynamically",
+      entry: "main.cjs",
+      order: "top,m1,m4,m2,imported,t1,t2,t3,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.cjs": 'import("./part.mjs").then(() => log.push("imported"));\n',
+        "part.mjs": shared + MIXED + check,
+      }),
+    },
+    {
+      name: "an ES module that another imports dynamically",
+      entry: "main.mjs",
+      order: "top,m1,m4,m2,main,t1,t2,t3,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.mjs": 'await import("./part.mjs");\nlog.push("main");\n',
+        "part.mjs": shared + MIXED + check,
+      }),
+    },
+  ];
+
+  describe.each(LAYOUTS)("in $name", (layout) => {
+    it("agrees with Node", async () => {
+      const result = await checkEntry(layout.getFiles(getCheck(layout.order)), layout.entry);
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects the other order", async () => {
+      const other = layout.order.startsWith("top,m1") ? TICKS_FIRST : JOBS_FIRST;
+      const result = await checkEntry(layout.getFiles(getCheck(other)), layout.entry);
+      expect([result.node, result.message]).toEqual([1, expect.any(String)]);
+    });
+  });
+
+  const USES = [
+    {
+      name: "passes its arguments and returns undefined",
+      code: `process.nextTick(function () { log.push(arguments.length, [...arguments].join("")); }, 1, 2, 3, 4, 5);
+process.nextTick(function () { "use strict"; log.push(this === undefined); });
+const { nextTick } = process;
+log.push(nextTick(() => log.push("free")), nextTick.name, nextTick.length);`,
+      order: ",nextTick,1,5,12345,true,free",
+    },
+    {
+      name: "keeps the store of AsyncLocalStorage from the call",
+      code: `const { AsyncLocalStorage } = require("async_hooks");
+const store = new AsyncLocalStorage();
+store.run("one", () => {
+  process.nextTick(() => {
+    log.push("t" + store.getStore());
+    Promise.resolve().then(() => log.push("m" + store.getStore()));
+    process.nextTick(() => log.push("u" + store.getStore()));
+    store.enterWith("changed");
+  });
+});
+process.nextTick(() => log.push("v" + store.getStore()));
+store.run("two", () => process.nextTick(() => log.push("w" + store.getStore())));`,
+      order: "tone,vundefined,wtwo,uone,mone",
+    },
+    {
+      name: "runs before Node reports an unhandled rejection",
+      code: `const rejected = Promise.reject("r");
+process.nextTick(() => { log.push("t"); rejected.catch(() => log.push("caught")); });`,
+      order: "t,caught",
+    },
+    {
+      name: "runs after each timer",
+      code: `setTimeout(() => { log.push("a"); queueMicrotask(() => log.push("ja")); process.nextTick(() => log.push("ta")); }, 0);
+setTimeout(() => { log.push("b"); process.nextTick(() => log.push("tb")); }, 0);
+setTimeout(() => {}, 0);`,
+      order: "a,ta,ja,b,tb",
+    },
+    {
+      name: "is read through Reflect.get",
+      code: `Promise.resolve().then(() => log.push("m"));
+Reflect.get(process, "nextTick")(() => log.push("t"));`,
+      order: "t,m",
+    },
+    {
+      name: "is called from the code of new Function",
+      code: `Promise.resolve().then(() => log.push("m"));
+new Function("log", 'process.nextTick(() => log.push("t"))')(log);`,
+      order: "t,m",
+    },
+    {
+      name: "is called by util.callbackify",
+      code: `const add = require("util").callbackify(async (left, right) => left + right);
+add(1, 2, (error, sum) => { log.push(String(error), sum); queueMicrotask(() => log.push("job")); process.nextTick(() => log.push("tick")); });
+require("util").callbackify(() => Promise.reject(new Error("no")))((error, value) => log.push(error.message, String(value)));
+queueMicrotask(() => log.push("micro"));`,
+      order: "micro,null,3,no,undefined,tick,job",
+    },
+  ];
+
+  describe.each(USES)("$name", (use) => {
+    it("agrees with Node", async () => {
+      const files = { "main.cjs": `${own}${use.code}\n${getCheck(use.order)}` };
+      const result = await checkEntry(files, "main.cjs");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another order", async () => {
+      const files = {
+        "main.cjs": `${own}${use.code}\n${getCheck(use.order.split(",").toReversed().join())}`,
+      };
+      const result = await checkEntry(files, "main.cjs");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+  });
+
+  it("runs after each immediate", async () => {
+    const getFiles = (order: string) => ({
+      "main.cjs": `${own}const tick = (name) => process.nextTick(() => log.push(name));
+setImmediate(() => { log.push("i"); queueMicrotask(() => log.push("ji")); tick("ti"); });
+setImmediate(() => { log.push("k"); tick("tk"); });
+setImmediate(() => { if (log.join() !== "${order}") throw new Error(log.join()); });\n`,
+    });
+    const right = await checkEntry(getFiles("i,ti,ji,k,tk"), "main.cjs");
+    expect([right.node, right.message]).toEqual([0, undefined]);
+    const wrong = await checkEntry(getFiles("i,k,ti,tk,ji"), "main.cjs");
+    expect([wrong.node, wrong.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it("runs in the order of a package that calls it", async () => {
+    const getFiles = (order: string) => ({
+      "main.cjs": `const asap = require("asap");\n${own}Promise.resolve().then(() => log.push("m"));\nasap(() => log.push("t"));\n${getCheck(order)}`,
+      "node_modules/asap/package.json": "{}",
+      "node_modules/asap/index.js": "module.exports = (callback) => process.nextTick(callback);\n",
+      "main.js": 'import "./main.cjs";\n',
+    });
+    expect((await checkModules(getFiles("t,m"))).message).toBeUndefined();
+    expect((await checkModules(getFiles("m,t"))).message).toContain(THREW);
+  });
+
+  it.each([
+    ["a callback that isn't a function", "process.nextTick(1);", "ERR_INVALID_ARG_TYPE, which"],
+    [
+      "a name that no file spells",
+      'process["next" + "Tick"](() => {});',
+      "tla-ts can't run the host's process",
+    ],
+    [
+      "a name that only the code of new Function builds",
+      `new Function('process["next" + "Tick"](() => {})')();`,
+      "tla-ts can't run the host's process",
+    ],
+    [
+      "an assignment",
+      "process.nextTick = (callback) => callback();",
+      "tla-ts can't run the host's process",
+    ],
+    ["a copy", "({ ...process }).nextTick(() => {});", "tla-ts can't run the host's process"],
+    [
+      "a listener of the exception that a tick throws",
+      'process.on("uncaughtException", () => {}); process.nextTick(() => { throw 1; });',
+      "tla-ts can't run the host's process",
+    ],
+  ])("stops at %s", async (_value, code, message) => {
+    expect((await checkEntry({ "main.cjs": code }, "main.cjs")).message).toContain(message);
   });
 });
