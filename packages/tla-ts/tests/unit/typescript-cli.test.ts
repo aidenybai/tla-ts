@@ -134,6 +134,54 @@ ${method}}
     expect(result.status).toBe(3);
   });
 
+  it.each([
+    [
+      "throws, which leaves the later ticks, jobs and timers unrun",
+      1,
+      'process.nextTick(() => {\n  throw new Error("first");\n});\nprocess.nextTick(() => {\n  throw new Error("second");\n});\nqueueMicrotask(() => {\n  throw new Error("job");\n});\nsetTimeout(() => {\n  throw new Error("timer");\n}, 0);\n',
+    ],
+    [
+      "calls process.exit",
+      3,
+      'process.nextTick(() => {\n  process.exit(3);\n});\nprocess.nextTick(() => {\n  throw new Error("second");\n});\n',
+    ],
+  ])("exits with Node's code and stderr where a tick %s", (_value, status, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "tick.cjs"), source);
+    const result = runCli(directory, ["tick.cjs"]);
+    expect(getExit(result)).toEqual(getExit(runNode(directory, "tick.cjs")));
+    expect(result.status).toBe(status);
+  });
+
+  it("runs ticks in Node's order from a module unit that another module type wrote", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "tick.js"),
+      'const log = [];\nprocess.nextTick(() => log.push("t"));\nPromise.resolve().then(() => log.push("m"));\nsetTimeout(() => {\n  if (log.join() !== "t,m") process.exit(4);\n}, 0);\nexport {};\n',
+    );
+    const runs = ["{}", '{ "type": "module" }', "{}"].map((manifest) => {
+      writeFileSync(join(directory, "package.json"), manifest);
+      return [
+        runNode(directory, "tick.js").status,
+        spawnSync(process.execPath, [DIST_CLI, "tick.js"], {
+          cwd: directory,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            TLA_TS_MODULE_UNITS: "1",
+            TLA_TS_UNIT_DIR: join(directory, "units"),
+          },
+        }).status,
+      ];
+    });
+    expect(existsSync(join(directory, "units"))).toBe(true);
+    expect(runs).toEqual([
+      [4, 4],
+      [0, 0],
+      [4, 4],
+    ]);
+  });
+
   it("passes a script that calls process.exit(0) in a job before a timer throws, as Node does", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
