@@ -153,13 +153,11 @@ export const load = store.load;
 }
 `,
     ],
-  ])("leaves what an async %s's promise holds to JS.tla", async (_title, source) => {
+  ])("checks what an async %s's promise holds", async (_title, source) => {
     const native = await checkModel(source, "differential");
     expect(getCallEntries(native)).toBeGreaterThan(0);
-    expect(getEntries(native, "ReturnedOf")).toBe(0);
-    expect(getNativeFallbacks(native).map((entry) => entry[0])).toContain(
-      "native: a model call that returns a promise",
-    );
+    expect(getEntries(native, "ReturnedOf")).toBe(1);
+    expect(getNativeFallbacks(native)).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
@@ -220,6 +218,48 @@ export const step = (n: 0 | 1) => {
     expect(getEntries(native, "ActionCall")).toBeGreaterThan(0);
     expect(native.message).toContain("step after sync0 job0 task0");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("job"), "off")));
+  });
+});
+
+describe("awaits the promise that an action's call returns natively", () => {
+  const getSource = (most: number) =>
+    `const names = ["zero", "one", "two"];
+let count = 0;
+const load = async (): Promise<number> => count;
+export const add = (by: 0 | 1): Promise<number> =>
+  load().then((value) => {
+    const next = value + by;
+    if (next > ${most}) names[next].trim();
+    count = next % 3;
+    return count;
+  });
+`;
+  const runNode = (most: number) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${getSource(most)}for (let index = 0; index < 6; index++) await add(1);`,
+      ],
+      { encoding: "utf8" },
+    );
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(runNode(3).status).toBe(0);
+    const native = await checkModel(getSource(3), "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "ActionCall")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+  });
+
+  it("stops where Node and JS.tla stop on a promise that rejects", async () => {
+    expect(runNode(2).stderr).toContain("reading 'trim'");
+    const native = await checkModel(getSource(2), "differential");
+    expect(getEntries(native, "ActionCall")).toBeGreaterThan(0);
+    expect(native.message).toContain("reading 'trim'");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
   });
 });
 
