@@ -240,7 +240,7 @@ interface Guard {
 export interface TestedCollection {
   expression: ts.Expression;
   index: number;
-  isArray: boolean;
+  kind: "array" | "map" | "set";
 }
 
 export interface TestedStep {
@@ -4081,10 +4081,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (parameter === undefined || chosen.has(parameter) || isExact(parameter.type)) return [];
       const type = checker.getTypeAtLocation(test.collection);
       const isArray = checker.isArrayType(type) || checker.isTupleType(type);
-      const isKeyed =
-        isMapType(checker, type) ||
-        isGlobalType(checker, getCollectionType(checker, type), ["WeakSet", "WeakMap"]);
-      if (test.method === "includes" ? !isArray : !isSetType(checker, type) && !isKeyed) return [];
+      const isMap = isMapType(checker, type);
+      const isWeak = isGlobalType(checker, getCollectionType(checker, type), [
+        "WeakSet",
+        "WeakMap",
+      ]);
+      if (test.method === "includes" ? !isArray : !isSetType(checker, type) && !isMap && !isWeak) {
+        return [];
+      }
       const key = `${parameter.name} ${test.collection.getText()}`;
       if (seen.has(key)) return [];
       seen.add(key);
@@ -4092,7 +4096,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? checker.getIndexTypeOfType(type, ts.IndexKind.Number)
         : getTypeArguments(type).at(0);
       const getUntried = () => {
-        if (isKeyed) return "it tries only what a Set or an array holds";
+        if (isWeak) return "it tries only what a Set, a Map or an array holds";
         if (
           definition.imported !== undefined ||
           definition.method !== undefined ||
@@ -4111,7 +4115,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return [
         {
           parameter: parameter.name,
-          collection: { expression: test.collection, index, isArray },
+          collection: {
+            expression: test.collection,
+            index,
+            kind: isArray ? "array" : isMap ? "map" : "set",
+          } satisfies TestedCollection,
           untried: getUntried(),
         },
       ];

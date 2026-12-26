@@ -2151,13 +2151,16 @@ const planModel = (
     });
     const name = `$tlaTsGuard${appended.length}`;
     const first = expressions[0];
-    if (expressions.length === 1 && !collections[0].isArray && ts.isIdentifier(first)) {
+    if (expressions.length === 1 && collections[0].kind === "set" && ts.isIdentifier(first)) {
       appended.push(`const ${name} = () => ${first.text};`);
       entries.add(name);
       return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
     }
     const reads = expressions
-      .map((expression) => `() => ${getStrippedText(expression)}`)
+      .map(
+        (expression, index) =>
+          `() => ${getStrippedText(expression)}${collections[index].kind === "map" ? ".keys()" : ""}`,
+      )
       .join(", ");
     appended.push(
       `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
