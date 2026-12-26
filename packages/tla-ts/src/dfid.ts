@@ -19,6 +19,7 @@ import {
   getUnassignedVariables,
   isComplete,
   type State,
+  type TracingEnvironment,
 } from "./evaluate";
 import { EXIT_STATUS, getMessageExitStatus, withLivenessExitCode } from "./exit-codes";
 import { createLivenessChecker } from "./liveness-checker";
@@ -26,6 +27,7 @@ import {
   addActionCoverage,
   collectInitialStates,
   getIncompleteSuccessorMessage,
+  type InitialViolation,
   prepareSearch,
   reportAssumptionViolation,
   reportPostconditionViolation,
@@ -297,56 +299,86 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   runtime.getCurrentState = () => currentState;
 
   const initialEntries: StateEntry[] = [];
-  let errorState: Value[] | undefined;
-  let incompleteState: (Value | undefined)[] | undefined;
-  const computeInitialStates = (): number => {
-    const generated = collectInitialStates(search.spec, environment, covered?.inits);
+  let errorState: State | undefined;
+  const addInitialState = (state: Value[]) => {
+    const fingerprint = runtime.getFingerprint(state);
+    if (setStatus(fingerprint, 0) !== 0) return false;
+    initialEntries.push({ state, fingerprint, level: 1 });
+    stateWriter?.writeInitialState(search.getGraphState(state, 1, fingerprint));
+    return true;
+  };
+  const reportInitialViolation = (
+    state: Value[],
+    violation: InitialViolation,
+    tracing?: TracingEnvironment,
+  ) => {
+    const shown =
+      config.alias === undefined
+        ? search.toRecord(state)
+        : search.evaluateAlias(config.alias, state, state, tracing);
+    const isInvariant = violation.status === "invariant-violation";
+    const code = isInvariant
+      ? MESSAGE_CODE.invariantViolatedInitial
+      : MESSAGE_CODE.propertyViolatedInitial;
+    message(
+      code,
+      `${isInvariant ? "Invariant" : "Property"} ${getShownName(violation.name)} is violated by the initial state:\n${formatInitialState(shown)}`,
+    );
+    return code;
+  };
+  const checkInitialState = (state: Value[]): number => {
+    if (search.satisfiesConstraints(state)) {
+      search.trackStatePossible(state);
+      if (!addInitialState(state)) return NO_ERROR;
+    }
+    if (isContinued) {
+      search.forEachViolatedInvariant(state, (invariant) => {
+        checker.continuedCode = reportInitialViolation(state, {
+          status: "invariant-violation",
+          name: invariant.name,
+        });
+      });
+    }
+    const violated = isContinued ? undefined : search.findViolatedInvariant(state);
+    if (violated) {
+      return reportInitialViolation(state, { status: "invariant-violation", name: violated.name });
+    }
+    const predicate = search.findFailedInitialPredicate(state);
+    return predicate
+      ? reportInitialViolation(state, { status: "liveness-violation", name: predicate.name })
+      : NO_ERROR;
+  };
+  const replayInitialState = (state: Value[], tracing: TracingEnvironment): number => {
+    let code: number = NO_ERROR;
+    search.checkReplayedInitialState(
+      state,
+      tracing,
+      () => addInitialState(state),
+      (violation) => {
+        const violationCode = reportInitialViolation(state, violation, tracing);
+        if (isContinued && violation.status === "invariant-violation") return true;
+        code = violationCode;
+        return false;
+      },
+    );
+    return code;
+  };
+  const computeInitialStates = (tracing?: TracingEnvironment): number => {
+    const generated = collectInitialStates(search.spec, tracing ?? environment, covered?.inits);
     generatedCount = generated.length;
     for (const state of generated) {
+      errorState = state;
       if (!isComplete(state)) {
-        incompleteState = state;
+        message(
+          MESSAGE_CODE.initialStateIncomplete,
+          `State is not completely specified by the initial predicate:\n${formatErrorState(toRecord(state))}`,
+        );
         return MESSAGE_CODE.initialStateIncomplete;
       }
-      errorState = state;
       evaluatedState = state;
       evaluatedLevel = 1;
-      const isInModel = search.satisfiesConstraints(state);
-      if (isInModel) search.trackStatePossible(state);
-      const fingerprint = isInModel ? runtime.getFingerprint(state) : 0n;
-      const status = isInModel ? setStatus(fingerprint, 0) : 0;
-      if (status !== 0) continue;
-      if (isInModel) {
-        initialEntries.push({ state, fingerprint, level: 1 });
-        stateWriter?.writeInitialState(search.getGraphState(state, 1, fingerprint));
-      }
-      const alias = () =>
-        config.alias === undefined
-          ? search.toRecord(state)
-          : search.evaluateAlias(config.alias, state, state);
-      const reportInvariant = (name: string) =>
-        message(
-          MESSAGE_CODE.invariantViolatedInitial,
-          `Invariant ${getShownName(name)} is violated by the initial state:\n${formatInitialState(alias())}`,
-        );
-      if (isContinued) {
-        search.forEachViolatedInvariant(state, (invariant) => {
-          reportInvariant(invariant.name);
-          checker.continuedCode = MESSAGE_CODE.invariantViolatedInitial;
-        });
-      }
-      const violated = isContinued ? undefined : search.findViolatedInvariant(state);
-      if (violated) {
-        reportInvariant(violated.name);
-        return MESSAGE_CODE.invariantViolatedInitial;
-      }
-      const predicate = search.findFailedInitialPredicate(state);
-      if (predicate) {
-        message(
-          MESSAGE_CODE.propertyViolatedInitial,
-          `Property ${getShownName(predicate.name)} is violated by the initial state:\n${formatInitialState(alias())}`,
-        );
-        return MESSAGE_CODE.propertyViolatedInitial;
-      }
+      const code = tracing ? replayInitialState(state, tracing) : checkInitialState(state);
+      if (code !== NO_ERROR) return code;
     }
     return NO_ERROR;
   };
@@ -715,9 +747,9 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     );
     return closeDump(status === undefined ? EXIT_STATUS.success : getMessageExitStatus(status));
   };
-  const tryInitialStates = () => {
+  const tryInitialStates = (tracing?: TracingEnvironment) => {
     try {
-      return { code: computeInitialStates(), error: undefined };
+      return { code: computeInitialStates(tracing), error: undefined };
     } catch (error) {
       if (error instanceof TlaOutOfMemoryError) {
         message(MESSAGE_CODE.outOfMemoryTooManyInit, TOO_MANY_INIT_MESSAGE);
@@ -745,7 +777,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     );
     generatedCount = 0;
     initialEntries.length = 0;
-    const isReplayFailed = tryInitialStates().error !== undefined;
+    const isReplayFailed =
+      tryInitialStates(createTracingEnvironment(environment)).error !== undefined;
     if (isReplayFailed) {
       message(
         MESSAGE_CODE.nestedExpression,
@@ -757,12 +790,6 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     return closeDump(isReplayFailed ? EXIT_STATUS.specEvaluationFailure : getErrorExitCode(inner));
   }
   if (initialFailure.code !== NO_ERROR) {
-    if (incompleteState) {
-      message(
-        MESSAGE_CODE.initialStateIncomplete,
-        `State is not completely specified by the initial predicate:\n${formatErrorState(toRecord(incompleteState))}`,
-      );
-    }
     return closeDump(getMessageExitStatus(initialFailure.code));
   }
   message(
