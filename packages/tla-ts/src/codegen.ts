@@ -260,6 +260,7 @@ export const getIntegerTuple = (elements: readonly Expression[]) => {
 };
 
 export const getIsCodeGenerationAllowed = () => {
+  if (globalThis.process?.env.TLA_TS_NO_CODEGEN !== undefined) return false;
   try {
     return Boolean(new Function(""));
   } catch (error) {
