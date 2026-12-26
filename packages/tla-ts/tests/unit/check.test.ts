@@ -9532,6 +9532,48 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
   });
 
+  it.each<[string, string[]]>([
+    [
+      "IsFiniteSet(UNION SUBSET (UNION {1}))",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 55 of module M: 2",
+        "|line 5, col 31 to line 5, col 54 of module M: 2",
+        "||line 5, col 37 to line 5, col 54 of module M: 2",
+        "|||line 5, col 45 to line 5, col 53 of module M: 2",
+        "||||line 5, col 51 to line 5, col 53 of module M: 2:2",
+      ],
+    ],
+    [
+      "IsFiniteSet(UNION SUBSET ({x} \\cup UNION {1}))",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 64 of module M: 2",
+        "|line 5, col 31 to line 5, col 63 of module M: 2",
+        "||line 5, col 37 to line 5, col 63 of module M: 2",
+        "|||line 5, col 45 to line 5, col 62 of module M: 2",
+        "||||line 5, col 45 to line 5, col 47 of module M: 2",
+        "||||line 5, col 54 to line 5, col 62 of module M: 2",
+        "|||||line 5, col 60 to line 5, col 62 of module M: 2:2",
+      ],
+    ],
+    [
+      "IsFiniteSet({9} \\X UNION SUBSET (UNION {1}))",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 62 of module M: 2",
+        "|line 5, col 31 to line 5, col 61 of module M: 2",
+        "||line 5, col 31 to line 5, col 33 of module M: 2",
+        "||line 5, col 38 to line 5, col 61 of module M: 2",
+        "|||line 5, col 44 to line 5, col 61 of module M: 2",
+        "||||line 5, col 52 to line 5, col 60 of module M: 2",
+        "|||||line 5, col 58 to line 5, col 60 of module M: 2:2",
+      ],
+    ],
+  ])("counts what IsFiniteSet draws before the base of a SUBSET fails: %s", async (next, lines) => {
+    expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
+  });
+
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x\nInit == x = 2\nNext == x' = 0 /\\ [i \\in {x} |-> <<i>>[4]][x] = 0\n====",
