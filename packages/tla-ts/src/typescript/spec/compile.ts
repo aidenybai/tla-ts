@@ -112,6 +112,10 @@ import {
 import { stripTypes } from "./strip-types";
 import { TYPE_CHECK_REPLACEMENTS, type ProgramTypeChecks } from "./type-checks";
 import { BUFFER_BINDING, BUFFER_BINDING_PRIMORDIALS } from "./buffer-binding";
+import {
+  STRING_DECODER_BINDING,
+  STRING_DECODER_BINDING_PRIMORDIALS,
+} from "./string-decoder-binding";
 import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
@@ -4369,6 +4373,9 @@ module.exports = new Proxy({}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `
 `,
 };
 
+const LIB_VIEW_GET = `const libViewGet = (value, key) => (ArrayBufferIsView(value) && isPlainBufferClass() ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
+`;
+
 const getBufferFacade = (system: ProgramSystem) => {
   const source = getNodeSource("buffer", system);
   const internalSource = getNodeSource("internal/buffer", system);
@@ -4436,8 +4443,7 @@ const isPlainBufferClass = () => {
   const { FastBuffer } = internal["internal/buffer"] ?? {};
   return FastBuffer === undefined || ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
 };
-const libViewGet = (value, key) => (ArrayBufferIsView(value) && isPlainBufferClass() ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
-const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
+${LIB_VIEW_GET}const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
 ${normalize.join("")}${BUFFER_BINDING}
 binding.createUnsafeArrayBuffer = (size) => process.getBuiltinModule("tla-ts:unsafe", size);
 binding.arrayBufferAlignedOffset = (buffer, alignment) => process.getBuiltinModule("tla-ts:align", buffer, alignment);
@@ -4640,12 +4646,99 @@ return module.exports;
   };
 };
 
+const ERRORS_DECLARATIONS = [
+  "kIsNodeError",
+  "messages",
+  "codes",
+  "classRegExp",
+  "kTypes",
+  "isErrorStackTraceLimitWritable",
+  "makeNodeErrorForHideStackFrame",
+  "makeNodeErrorWithCode",
+  "E",
+  "getExpectedArgumentLength",
+  "getMessage",
+  "determineSpecificType",
+  "formatList",
+];
+
+const STRING_DECODER_ERRORS = ["ERR_INVALID_ARG_TYPE", "ERR_INVALID_THIS", "ERR_UNKNOWN_ENCODING"];
+
+const getDeclaration = (source: string, name: string) =>
+  new RegExp(`^(?:const|let|function|class) ${name}\\b(?:.*;$|[\\s\\S]*?\\n[\\])}].*$)`, "m").exec(
+    source,
+  )?.[0];
+
+const getErrorEntry = (source: string, code: string) =>
+  new RegExp(`^E\\('${code}',[\\s\\S]*?\\);\\n(?=\\n?\\S)`, "m").exec(source)?.[0];
+
+// Node's own lib/string_decoder.js, whose errors come from the class factory and the messages of its lib/internal/errors.js.
+const getStringDecoderFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("string_decoder", system);
+  const errorsSource = getNodeSource("internal/errors", system) ?? "";
+  const utilSource = getNodeSource("internal/util", system) ?? "";
+  const parts = [
+    ...ERRORS_DECLARATIONS.map((name) => getDeclaration(errorsSource, name)),
+    ...STRING_DECODER_ERRORS.map((code) => getErrorEntry(errorsSource, code)),
+    ...["normalizeEncoding", "slowCases"].map((name) => getDeclaration(utilSource, name)),
+  ];
+  const code = parts.join("\n");
+  const words = new Set(code.match(/\w+/g));
+  const names = [
+    ...new Set([
+      ...[errorsSource, utilSource].flatMap((text) =>
+        getDestructured(text, "primordials").filter((name) => words.has(name)),
+      ),
+      ...STRING_DECODER_BINDING_PRIMORDIALS,
+    ]),
+  ];
+  const safe = getSafeClasses(
+    [...new Set([...names, ...getDestructured(source ?? "", "primordials")])],
+    system,
+  );
+  if (source === undefined || safe === undefined || parts.some((part) => part === undefined)) {
+    return undefined;
+  }
+  return {
+    kind: "commonjs" as const,
+    names: ["StringDecoder"],
+    isComplete: true,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+const primordials = { ${safe.primordials.join(", ")} };
+const { ${[...new Set([...safe.used, ...names])].filter((name) => !name.startsWith("Safe") && !Reflect.has(globalThis, name)).join(", ")} } = primordials;
+${safe.code}const { SafeMap } = primordials;
+const { Buffer } = require("node:buffer");
+const FastBuffer = Buffer[Symbol.species];
+const isPlainBufferClass = () => ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
+${LIB_VIEW_GET}const SystemError = undefined;
+const HideStackFramesError = undefined;
+const assert = ObjectAssign((value) => { if (!value) stop(); }, { fail: stop });
+const lazyInternalUtilInspect = () => require("node:util");
+${code.replaceAll("require('internal/v8/startup_snapshot').namespace.isBuildingSnapshot()", "false")}
+${STRING_DECODER_BINDING}const encodingsMap = { __proto__: null };
+for (let index = 0; index < encodings.length; index++) encodingsMap[encodings[index]] = index;
+const internal = {
+  buffer: { Buffer },
+  "internal/util": { encodingsMap, normalizeEncoding },
+  "internal/errors": { codes },
+};
+module.exports = ((require, exports, internalBinding) => {
+${source}
+return exports;
+})((name) => internal[name], {}, () => stringDecoderBinding);
+`,
+  };
+};
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
   ["node:events", getEventsFacade],
   ["node:util", getUtilFacade],
   ["node:diagnostics_channel", getDiagnosticsChannelFacade],
+  ["node:string_decoder", getStringDecoderFacade],
   ...[
     "fs",
     "fs/promises",
