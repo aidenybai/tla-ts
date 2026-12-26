@@ -1,0 +1,61 @@
+name: runtime matrix
+on:
+  push:
+    branches: [bun-matrix]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/conformance/test/
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - run: git fetch -q --depth 1 origin ae0dd76435064ea55f2dbb6f890f6bbc412b21ce cbb922670012d2f709abeb6f8ab5b154ade78bb6 9d0ecd878f53ee8e46e8e9fe4d4e894fac5aa5e7
+      - run: bash bench/build.sh ae0dd76435064ea55f2dbb6f890f6bbc412b21ce cbb922670012d2f709abeb6f8ab5b154ade78bb6 9d0ecd878f53ee8e46e8e9fe4d4e894fac5aa5e7
+      - run: tar -cf - native packages/tla-ts/dist | zstd -q -3 -T0 -o build.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: build.tar.zst
+          compression-level: 0
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/conformance/test/
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+      - run: rm -rf packages/tla-ts/dist && tar --zstd -xf build.tar.zst
+      - run: bun bench/matrix.ts "$PWD/result.json"
+        env:
+          VERSIONS: ae0dd76 cbb9226 9d0ecd8
