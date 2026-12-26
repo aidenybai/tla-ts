@@ -1068,10 +1068,11 @@ const searchStates = (
         if (deferred.length > 0) return;
         try {
           const addFingerprint = () => {
-            if (!addReplayed(state).isUnseen) return;
+            if (!addReplayed(state).isUnseen) return true;
             stateWriter?.writeInitialState(search.getGraphState(state, 1));
             runtime.queueSize++;
             liveness?.addInitialState(runtime.distinctStates - 1, state, tracing);
+            return true;
           };
           search.checkReplayedInitialState(state, tracing, addFingerprint, (violation) => {
             const traced = traces.toTrace([{ action: undefined, state }], [], {
@@ -1085,9 +1086,8 @@ const searchStates = (
               state: traced.state,
               text: formatReplayed(traced.state, tracing.callStack),
             });
-            if (!options.isContinued || violation.status !== "invariant-violation") {
-              throw STOP_REPLAY;
-            }
+            if (options.isContinued && violation.status === "invariant-violation") return true;
+            throw STOP_REPLAY;
           });
         } catch (error) {
           const isFingerprintFailure =
@@ -1169,14 +1169,14 @@ const searchStates = (
               runtime.queueSize += runtime.distinctStates - distinctStates;
             }
           };
-          checkSuccessors(
-            getReplayedSuccessors(action, state, tracing, (successors) => {
-              const frames = callStack.splice(0);
-              checkSuccessors(successors);
-              callStack.push(...frames);
-              successors.length = 0;
-            }),
-          );
+          const replayed = getReplayedSuccessors(action, state, tracing, (successors) => {
+            const frames = callStack.splice(0);
+            checkSuccessors(successors);
+            callStack.push(...frames);
+            successors.length = 0;
+          });
+          checkSuccessors(replayed.successors);
+          if (replayed.isIncomplete) throw STOP_REPLAY;
         }
       }),
     );

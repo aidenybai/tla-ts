@@ -48,7 +48,9 @@ export const getField = (value: Value | undefined, name: string) => {
 
 const getInteger = (value: Value) => {
   if (getField(value, "type") !== "number") return undefined;
-  const integer = getField(getField(value, "value"), "i");
+  const number = getField(value, "value");
+  if (getField(number, "k") !== "int") return undefined;
+  const integer = getField(number, "i");
   return typeof integer === "number" ? integer : undefined;
 };
 
