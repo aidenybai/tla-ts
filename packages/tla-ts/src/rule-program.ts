@@ -91,6 +91,8 @@ export const Operation = {
   LoadTableItem: 77,
   HashItem: 78,
   LoadTagged: 79,
+  FindEqualItem: 80,
+  FindOtherItem: 81,
 } as const;
 
 export interface RuleCall {
@@ -554,6 +556,8 @@ const hasTarget = (operation: number) =>
   isJump(operation) ||
   operation === Operation.SaveFrame ||
   operation === Operation.NextBit ||
+  operation === Operation.FindEqualItem ||
+  operation === Operation.FindOtherItem ||
   operation === Operation.NextItem ||
   operation === Operation.NextWord ||
   operation === Operation.JumpItemEqual ||
@@ -580,8 +584,20 @@ const stepLoop = (code: number[], offset: number) => {
   return true;
 };
 
+const searchBits = (code: number[], offset: number) => {
+  const test = offset + OP_STRIDE;
+  const operation = code[test];
+  const isItem = operation === Operation.JumpItemNotEqual || operation === Operation.JumpItemEqual;
+  const position = code[offset + 1];
+  if (!isItem || code[test + 2] !== position || code[test + 5] !== offset) return;
+  if (code[test + 4] === position || code[test + 4] === code[offset + 2]) return;
+  const isEqual = operation === Operation.JumpItemNotEqual;
+  code[offset] = isEqual ? Operation.FindEqualItem : Operation.FindOtherItem;
+};
+
 const testLoopsLast = (code: number[]) => {
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    if (code[offset] === Operation.NextBit) searchBits(code, offset);
     const start = code[offset + 5];
     if (code[offset] !== Operation.Jump || stepLoop(code, offset)) continue;
     const operation = code[start];
@@ -594,7 +610,7 @@ const testLoopsLast = (code: number[]) => {
   return code;
 };
 
-const WORD_RESULTS = new Uint8Array(80);
+const WORD_RESULTS = new Uint8Array(96);
 for (const operation of [
   Operation.BitAnd,
   Operation.BitOr,
@@ -618,7 +634,7 @@ for (const operation of [
   WORD_RESULTS[operation] = 1;
 }
 
-const ARRAY_RESULTS = new Uint8Array(80);
+const ARRAY_RESULTS = new Uint8Array(96);
 for (const operation of [
   Operation.LoadArray,
   Operation.LoadMixed,
@@ -686,7 +702,7 @@ const simplifyJumps = (source: number[]) => {
   }
 };
 
-const OTHER_FIELDS = new Uint8Array(80);
+const OTHER_FIELDS = new Uint8Array(96);
 for (const [operation, fields] of [
   [Operation.NewArray, 0b10],
   [Operation.PushItem, 0b10],

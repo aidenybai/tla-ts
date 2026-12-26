@@ -378,6 +378,27 @@ export const createRuleRunner = (
           registers[first] = bits & (bits - 1);
           break;
         }
+        case 80 satisfies typeof Operation.FindEqualItem:
+        case 81 satisfies typeof Operation.FindOtherItem: {
+          const items = toArray(references[code[offset + 7]]);
+          const distance = code[offset + 9] | 0;
+          const wanted = registers[code[offset + 10]] | 0;
+          const isEqual = code[offset] === (80 satisfies typeof Operation.FindEqualItem);
+          let bits = registers[first] | 0;
+          let position = registers[target] | 0;
+          let isFound = false;
+          while (bits !== 0 && !isFound) {
+            position = 31 - Math.clz32(bits & -bits);
+            bits &= bits - 1;
+            const item = items[position + distance];
+            if (typeof item !== "number") throw DEOPT;
+            isFound = (toWord(item) === wanted) === isEqual;
+          }
+          registers[target] = position;
+          registers[first] = bits;
+          offset = (isFound ? offset + 2 * OP_STRIDE : code[offset + 5]) | 0;
+          continue;
+        }
         case 72 satisfies typeof Operation.NextItem: {
           const length = toArray(references[code[offset + 4]]).length;
           const index = toWord((registers[target] | 0) + (registers[second] | 0));
