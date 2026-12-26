@@ -662,12 +662,12 @@ ServeNow(s, ask) ==
   LET id == WebNextId(s)
       whole == [id |-> id.v, page |-> s.realmId, answers |-> <<>>, task |-> Absent, startAt |-> WebClockNumber(s), since |-> WebClockNumber(s)] @@ ask
       old == WebState(s)
-      s1 == SetWebState([SetServing(id.s, [asks |-> Append(Serving(s).asks, whole)]) EXCEPT !.jobs = <<>>, !.callers = Null], [depth |-> 0, isCheckpoint |-> FALSE])
+      s1 == SetWebState([SetServing(id.s, [asks |-> Append(Serving(s).asks, whole)]) EXCEPT !.jobs = <<>>, !.callers = Null], [depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE])
       ran == ServeDrain(ServeSend(s1, whole), id.v, ServeWorker(s, ask.worker).page)
       answer == Serving(ran).given[id.v]
       took == WebState(ran).time - old.time
       s2 == SetWebState([SetServing(ran, [given |-> <<>>]) EXCEPT !.jobs = s.jobs, !.callers = s.callers],
-                        [depth |-> old.depth, isCheckpoint |-> old.isCheckpoint, time |-> old.time, netDelay |-> old.netDelay + took, scriptPage |-> old.scriptPage, script |-> old.script, nesting |-> old.nesting])
+                        [depth |-> old.depth, entered |-> old.entered, isCheckpoint |-> old.isCheckpoint, time |-> old.time, netDelay |-> old.netDelay + took, scriptPage |-> old.scriptPage, script |-> old.script, nesting |-> old.nesting])
   IN [s |-> s2, r |-> IF answer.kind = "none" THEN Absent ELSE answer]
 ServeDrain(s, id, page) ==
   LET tasks == WebState(s).tasks

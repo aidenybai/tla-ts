@@ -26,7 +26,7 @@ ResolvePromiseWith(s, promise, resolution) ==
   ELSE LET then == Get(s, resolution, SV("then")) IN
   IF IsAbrupt(then) THEN Ok(RejectPromise(then.s, promise, then.c.value), Undefined)
   ELSE IF ~IsCallable(then.s, Val(then)) THEN Ok(FulfillPromise(then.s, promise, resolution), Undefined)
-  ELSE Ok(EnqueueJob(then.s, [kind |-> "thenable", promise |-> promise, thenable |-> resolution, then |-> Val(then)]), Undefined)
+  ELSE Ok(EnqueueJob(then.s, HostMakeJob(then.s, [kind |-> "thenable", promise |-> promise, thenable |-> resolution, then |-> Val(then)])), Undefined)
 
 EnqueueJob(s, job) == [s EXCEPT !.jobs = Append(@, job)]
 
@@ -43,6 +43,8 @@ HostTrackRejection(s, promise) ==
   IF "WebAgent" \in DOMAIN s.realms[1].intrinsics THEN EnqueueJob(s, [kind |-> "rejection", promise |-> promise, page |-> s.realmId]) ELSE s
 
 HostTrackHandled(s, promise) == s
+\* What a host adds to a callback for a job (HostMakeJobCallback §9.5.2).
+HostMakeJob(s, job) == job
 
 \* NewPromiseCapability (§27.2.1.5).
 NewPromiseCapability(s, c) ==
@@ -68,8 +70,8 @@ PromiseResolve(s, c, x) ==
 
 \* PerformPromiseThen (§27.2.5.4.1) with a capability or Empty.
 AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
-  LET reaction(type, handler) == [capability |-> cap, type |-> type,
-                                  handler |-> IF IsCallable(s, handler) THEN handler ELSE Empty]
+  LET reaction(type, handler) == HostMakeJob(s, [capability |-> cap, type |-> type,
+                                  handler |-> IF IsCallable(s, handler) THEN handler ELSE Empty])
       slots == Slots(s, promise)
       s1 == CASE slots.state = "pending" ->
                    SetSlots(s, promise, [fulfillReactions |-> Append(slots.fulfillReactions, reaction("fulfill", onFulfilled)),

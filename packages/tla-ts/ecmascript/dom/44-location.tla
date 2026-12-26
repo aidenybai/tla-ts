@@ -53,7 +53,7 @@ WebHashChange(s, task) ==
   WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
 WebLocationTo(s, v) == WebLocationWith(s, v, FALSE)
 WebLocationWith(s, v, isReplacing) ==
-  LET parsed == WebEncodingParse(s, WebPageAt(s, WebCallingPage(s)).document, v.value) IN
+  LET parsed == WebEncodingParse(s, WebPageAt(s, WebEntryPage(s)).document, v.value) IN
   IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigateWith(s, parsed.url, isReplacing)
 WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
 \* A Location whose document is gone shows about:blank.

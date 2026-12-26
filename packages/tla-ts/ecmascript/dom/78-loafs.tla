@@ -176,7 +176,7 @@ LoafPromise(s, promise, isGood) ==
       name == IF faces = <<>> THEN N("Promise") ELSE faces[1].units \o <<46>> \o member
   IN LoafScript(s, s.realmId, IF isGood THEN SV("resolve-promise") ELSE SV("reject-promise"), name \o (IF isGood THEN N(".then") ELSE N(".catch")), from, Absent)
 \* Enters script to call a callback of a type.
-WebEnterCallback(s, callback, name) == WebEnterScript(LoafCallback(s, callback, name))
+WebEnterCallback(s, callback, name) == WebEnterIn(LoafCallback(s, callback, name), WebPageOfCallback(s, callback))
 
 WebSlots_PerformanceLongAnimationFrameTiming == {"renderStart", "styleAndLayoutStart", "styleDuration", "layoutDuration", "blockingDuration", "firstUIEventTimestamp", "scripts"}
 PerformanceLongAnimationFrameTiming_get_startTime(s, this) == PerformanceEntry_get_startTime(s, this)

@@ -247,7 +247,7 @@ WebListenerCallback(s, target, callback) ==
 WebCallListener(s, callback, event, target) ==
   IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
   ELSE IF callback.type = "observable" THEN Ok(ObsNext(s, callback.subscriber, event), Undefined)
-  ELSE WebLeaveScript(WebCallInterface(WebEnterScript(LoafListener(s, callback, event, target)), callback, SV("handleEvent"), target, <<event>>))
+  ELSE WebLeaveScript(WebCallInterface(WebEnterIn(LoafListener(s, callback, event, target), WebPageOfCallback(s, callback)), callback, SV("handleEvent"), target, <<event>>))
 Window_get_event(s, this) == Ok(s, WebPage(s).currentEvent)
 
 \* Event handlers (HTML §8.1.8.1), by the type of the event that each handles.
@@ -321,7 +321,7 @@ WebRunHandler(s, target, name, event) ==
       isError == WebIs(handler.s, event, "ErrorEvent") /\ slots.type = N("error") /\ (WebIs(handler.s, slots.current, "Window") \/ WebIs(handler.s, slots.current, "WorkerGlobalScope"))
       Field(key) == IF key \in DOMAIN slots.init THEN slots.init[key] ELSE Undefined
       args == IF isError THEN <<Field("message"), Field("filename"), Field("lineno"), Field("colno"), Field("error")>> ELSE <<event>>
-      r == WebLeaveScript(Call(WebEnterScript(LoafListener(handler.s, Val(handler), event, slots.current)), Val(handler), slots.current, args))
+      r == WebLeaveScript(Call(WebEnterIn(LoafListener(handler.s, Val(handler), event, slots.current), WebPageOfCallback(handler.s, Val(handler))), Val(handler), slots.current, args))
   IN IF IsAbrupt(r) THEN r
      ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN IF Val(r) \in {Undefined, Null} THEN r ELSE WebAskToStay(r.s, event, Val(r))
      ELSE Ok(IF Val(r) = Bool(isError) THEN WebCancel(r.s, event) ELSE r.s, Undefined)

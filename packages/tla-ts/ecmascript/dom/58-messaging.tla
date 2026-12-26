@@ -17,7 +17,9 @@ WebOptionsOrTarget(v, transfer) ==
   IF v = Absent THEN [origin |-> N("/"), transfer |-> <<>>, delegate |-> Null]
   ELSE IF "type" \in DOMAIN v THEN [origin |-> v.value, transfer |-> IF transfer = Absent THEN <<>> ELSE transfer, delegate |-> Null]
   ELSE [origin |-> v["targetOrigin"].value, transfer |-> WebTransferOf(v), delegate |-> WebFieldOr(v, "delegate", Null)]
-Window_postMessage(s, this, a) ==
+Window_postMessage(s, this, a) == WebInPage(s, WebHomeOfWindow(s, this), LAMBDA t : WebPostTo(t, a))
+WebHomeOfWindow(s, this) == LET id == WebPageOf(s, this) IN IF id = 0 THEN s.realmId ELSE id
+WebPostTo(s, a) ==
   LET options == WebOptionsOrTarget(a[2], IF Len(a) > 2 THEN a[3] ELSE Absent)
       from == WebCallingPage(s)
       caller == EnterRealm(s, from)

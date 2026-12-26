@@ -226,6 +226,14 @@ HTMLElement_get_offsetWidth(s, this) == ViewOffsetSize(s, this, 1)
 HTMLElement_get_offsetHeight(s, this) == ViewOffsetSize(s, this, 2)
 
 \* The visibility checks of §7.1.
+\* Whether an option or a group of them shows in a list box, whose rows the layout leaves to the control.
+ViewIsListed(got, node) ==
+  LET ups == LayoutUps(got.s, node)
+      at == WebFirstOf([i \in DOMAIN ups |-> WebIsHtml(got.s, ups[i], {N("select")})] \o <<>>, {TRUE}, 1)
+      select == ups[at]
+  IN IF at = 1 \/ at > Len(ups) THEN FALSE
+     ELSE WebIsHtml(got.s, node, {N("option"), N("optgroup")}) /\ (WebIsMultiple(got.s, select) \/ WebDisplaySize(got.s, select) # NumFromInt(1))
+          /\ (\E i \in DOMAIN got.frags : got.frags[i].node = select) /\ \A i \in 1..(at - 1) : CssComputed(got.s, got.cx, [node |-> ups[i], pseudo |-> <<>>], N("display")) \notin {N("none"), N("contents")}
 Element_checkVisibility(s, this, a) ==
   LET got == ViewOf(s, this)
       Asks(name) == WebHasOption(a[1], name) /\ a[1][name] = True
@@ -234,7 +242,7 @@ Element_checkVisibility(s, this, a) ==
       ups == LayoutUps(got.s, this)
       IsFolded(i) == WebIsHtml(got.s, ups[i], {N("details")}) /\ ~WebHasAttr(got.s, ups[i], N("open")) /\ i > 1
                      /\ (IF i > 1 THEN ups[i - 1] # WebHtmlFrom(got.s, WebLink(got.s, ups[i], "first"), {N("summary")}) ELSE FALSE)
-      isShown == got.own # <<>> /\ ~IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("hidden")) /\ ~\E i \in DOMAIN ups : IsFolded(i)
+      isShown == (got.own # <<>> \/ (got.cx # Absent /\ (IF got.cx = Absent THEN FALSE ELSE ViewIsListed(got, this)))) /\ ~IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("hidden")) /\ ~\E i \in DOMAIN ups : IsFolded(i)
       isClear == (Asks("opacityProperty") \/ Asks("checkOpacity")) /\ IsOn(this, LAMBDA at : NumIsZero(CssClamp(MatrixFactor(CssTokensOf(LayoutValues(got, at)[N("opacity")])[1]), 0, 1)))
       isInvisible == (Asks("visibilityProperty") \/ Asks("checkVisibilityCSS")) /\ LayoutValues(got, this)[N("visibility")] # N("visible")
       isSkipped == Asks("contentVisibilityAuto") /\ IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("auto") /\ ViewIsFar(got, at))

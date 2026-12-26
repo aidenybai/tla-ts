@@ -67,7 +67,6 @@ WebQueueFire(s, element, type) ==
 ScriptMaker(s, element) == IF WebFlag(s, element, "isParserInserted") THEN WebSlotOr(s, element, "madeBy", O(s, element).slots.doc) ELSE O(s, element).slots.doc
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
   LET doc == ScriptMaker(s, element)
-      known == WebResourceOf(url.url)
       isPlain == EncodingGet(WebAttrOr(s, element, N("charset"), <<>>)) \in {Absent, "UTF-8"}
       file == WebResourceAt(url.url)
       isFar == WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) /\ url.url.scheme # N("data")
@@ -94,6 +93,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       charset == IF sentCharset # Absent THEN sentCharset ELSE IF ownCharset # Absent THEN ownCharset ELSE WebSlotOr(s, O(s, element).slots.doc, "charset", "UTF-8")
       text == EncodingText(got.r.bytes, charset)
       isNear == got.r.kind # "opaque"
+      known == WebResourceOf(got.r.urls[Len(got.r.urls)])
       sent == [kind |-> "classic", at |-> IF "script" \in DOMAIN got.r THEN got.r.script ELSE IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0, text |-> text, script |-> [script EXCEPT !.url = IF isNear THEN WebWriteUrl(got.r.urls[Len(got.r.urls)]) ELSE @, !.isMuted = ~isNear]]
       failed == [kind |-> "failed"]
       isSent == resource = Absent

@@ -550,9 +550,11 @@ WebIsPopup(features) ==
   /\ IF WebFeature(features, N("popup")) # Absent THEN Is(N("popup"), FALSE)
      ELSE (~Is(N("location"), FALSE) /\ ~Is(N("toolbar"), FALSE)) \/ ~Is(N("menubar"), FALSE) \/ ~Is(N("resizable"), TRUE) \/ ~Is(N("scrollbars"), FALSE) \/ ~Is(N("status"), FALSE)
 Window_open(s, this, a) == WebInPage(s, WebPageOf(s, this), LAMBDA t : WebOpenIn(t, a))
+\* Deviation from HTML: the navigable is chosen from the window that open() is called on, as browsers do, and not from the entry global object's.
 WebOpenIn(s, a) ==
   LET isEmpty == a[1].value = <<>>
-      parsed == IF isEmpty THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
+      entry == WebEntryPage(s)
+      parsed == IF isEmpty THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPageAt(s, entry).document, a[1].value)
       all == WebFeatures(WebLower(a[3].value), 1, <<>>)
       isHiding == WebHasFeature(all, N("noreferrer"), FALSE)
       isAlone == isHiding \/ WebHasFeature(all, N("noopener"), FALSE)
@@ -571,7 +573,7 @@ WebOpenIn(s, a) ==
   IN CASE WebState(s).leaving > 0 -> Ok(s, Null)
        [] ~parsed.ok -> WebThrow(s, "SyntaxError")
        [] id = 0 -> Ok(chosen.s, Null)
-       [] chosen.isNew -> Ok(FocusSoon(UserConsume(IF isBlank THEN blank ELSE NavGo(sized, id, parsed.url, how), s.realmId), id), IF isAlone \/ chosen.isCut THEN Null ELSE WebProxy(sized, id))
+       [] chosen.isNew -> Ok(FocusSoon(UserConsume(IF isBlank THEN blank ELSE NavGo(sized, id, parsed.url, how), entry), id), IF isAlone \/ chosen.isCut THEN Null ELSE WebProxy(sized, id))
        [] ~isEmpty /\ ~NavMay(s, id) -> WebThrow(s, "SecurityError")
        [] OTHER -> Ok(IF isEmpty THEN opener ELSE NavGo(opener, id, parsed.url, how), IF isAlone /\ ~isWord THEN Null ELSE WebProxy(s, id))
 \* Closing (§7.2.2.1), whose task unloads the page.

@@ -81,6 +81,7 @@ CssBoxArgs(name, args) ==
 CssWithoutZero(args, word) ==
   LET at == {i \in 1..(Len(args) - 1) : args[i] = CssWord(word) /\ CssIsZero(args[i + 1])} IN
   ConcatMap([i \in DOMAIN args |-> i], LAMBDA i : IF i \in at \/ i - 1 \in at THEN <<>> ELSE <<args[i]>>)
+CssAsAngle(part) == IF part.t = "number" /\ (IF part.t = "number" THEN part.unit = <<>> /\ NumIsZero(part.n) ELSE FALSE) THEN CssNumberOf(PosZero, N("deg")) ELSE part
 CssAsNumber(part) == IF part.t = "number" /\ (IF part.t = "number" THEN part.unit = <<37>> ELSE FALSE) THEN CssNumberOf(NumDiv(part.n, NumFromInt(100)), <<>>) ELSE part
 \* A function's arguments without the ones that say what is so without them.
 \* A mix of palettes, whose method and percentages are told as those of a mix of colors (CSS Fonts 4 §9.1).
@@ -124,6 +125,8 @@ CssShortArgs(name, given) ==
        [] name = N("symbols") /\ args[1] = CssWord(N("symbolic")) -> Tail(args)
        [] name \in {N("grayscale"), N("invert"), N("opacity"), N("sepia")} -> [i \in DOMAIN args |-> IF args[i].t = "number" THEN [args[i] EXCEPT !.n = GeometryLeast(@, NumFromInt(IF args[i].unit = <<37>> THEN 100 ELSE 1))] ELSE args[i]]
        [] name = N("hue-rotate") -> [i \in DOMAIN args |-> IF args[i].t = "number" /\ (IF args[i].t = "number" THEN args[i].unit = <<>> ELSE FALSE) THEN CssNumberOf(PosZero, N("deg")) ELSE args[i]]
+       [] name \in {N("rotate"), N("rotatex"), N("rotatey"), N("rotatez"), N("skew"), N("skewx"), N("skewy")} -> [i \in DOMAIN args |-> CssAsAngle(args[i])]
+       [] name = N("rotate3d") -> [args EXCEPT ![n] = CssAsAngle(@)]
        [] name \in {N("scale"), N("scalex"), N("scaley"), N("scalez"), N("scale3d")} -> [i \in DOMAIN args |-> CssAsNumber(args[i])]
        [] OTHER -> args
 

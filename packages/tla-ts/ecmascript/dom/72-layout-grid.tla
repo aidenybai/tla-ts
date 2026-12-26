@@ -446,7 +446,9 @@ LayoutGrid(g, box, x, y, w, given, floats) ==
             lefts == GridStarts(plan.tracks[1], widths, w, plan.gaps[1], across, LayoutIsSafe(box.v, N("justify-content")))
             Measured(i) ==
               LET area == GridArea(lefts, widths, GridSpans(plan.placement, i, 1))
-                  ready == GridReady(g, box, items[i], plan, i, tried)
+                  isPlain == ~ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE AspectOf(items[i]) = Absent)
+                  \* A percentage of a row's height is automatic where it helps to size that row (CSS Sizing 3 §5.2.1).
+                  ready == IF isPlain THEN [g |-> g, item |-> items[i]] ELSE GridReady(g, box, items[i], plan, i, tried)
                   item == LayoutSettled(ready.item, area[2], Absent)
                   edges == GridEdges(item, area[2])
                   wide == GridWide(ready.g, box, item, edges, area[2])

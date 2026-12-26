@@ -403,9 +403,12 @@ CssMediaUnits(view) ==
       half == <<NumFromInt(8), N("px")>>
       wide == <<NumDiv(view[1], NumFromInt(100)), N("px")>>
       high == <<NumDiv(view[2], NumFromInt(100)), N("px")>>
+      isWide == ~NumLess(view[1], view[2])
   IN CssAbsolute @@ [unit \in {N("em"), N("rem"), N("ic"), N("ric"), N("lh"), N("rlh"), N("cap"), N("rcap")} |-> em] @@ [unit \in {N("ex"), N("rex"), N("ch"), N("rch")} |-> half]
-     @@ [unit \in {N("vw"), N("svw"), N("lvw"), N("dvw"), N("vi"), N("svi"), N("lvi"), N("dvi"), N("vmax"), N("svmax"), N("lvmax"), N("dvmax")} |-> wide]
-     @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("vmin"), N("svmin"), N("lvmin"), N("dvmin")} |-> high]
+     @@ [unit \in {N("vw"), N("svw"), N("lvw"), N("dvw"), N("vi"), N("svi"), N("lvi"), N("dvi"), N("cqw"), N("cqi")} |-> wide]
+     @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("cqh"), N("cqb")} |-> high]
+     @@ [unit \in {N("vmax"), N("svmax"), N("lvmax"), N("dvmax"), N("cqmax")} |-> IF isWide THEN wide ELSE high]
+     @@ [unit \in {N("vmin"), N("svmin"), N("lvmin"), N("dvmin"), N("cqmin")} |-> IF isWide THEN high ELSE wide]
 CssCompare(op, a, b) == CASE op = N("<") -> NumLess(a, b) [] op = N("<=") -> ~NumLess(b, a) [] op = N(">") -> NumLess(b, a) [] op = N(">=") -> ~NumLess(a, b) [] OTHER -> ~NumLess(a, b) /\ ~NumLess(b, a)
 \* A feature in parentheses as [text, value], or Absent where it isn't one.
 \* A view is the width, the height and the words that other features have then, such as device-posture:folded.

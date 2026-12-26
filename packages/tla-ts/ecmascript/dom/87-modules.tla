@@ -31,9 +31,12 @@ ScriptActive(s) ==
   LET caller == ScriptCaller(s, s.callers)
       owner == IF caller = Null THEN Absent ELSE ScriptOwner(s, O(s, caller).slots.env)
       site == ScriptSite(s, s.callers)
-      key == <<s.realmId, IF site = <<>> THEN 0 ELSE PositionFile(site)>>
+      \* Another page's eval() runs in that page, for the script that called it.
+      home == IF caller = Null THEN s.realmId ELSE O(s, caller).slots.realm
+      key == <<home, IF site = <<>> THEN 0 ELSE PositionFile(site)>>
       scripts == WebState(s).scripts
-  IN CASE owner # Absent -> owner [] key \in DOMAIN scripts /\ (IF key \in DOMAIN scripts THEN scripts[key] # Null ELSE FALSE) -> scripts[key] [] OTHER -> ScriptHostOf(s, WebState(s).script)
+  IN CASE owner # Absent -> owner [] key \in DOMAIN scripts /\ (IF key \in DOMAIN scripts THEN scripts[key] # Null ELSE FALSE) -> scripts[key]
+       [] OTHER -> ScriptHostOf(IF home = s.realmId THEN s ELSE EnterRealm(s, home), WebState(s).script)
 WebKnowCode(s) == SetWebState(s, [parsed |-> (s.evalCount + 1 :> ScriptActive(s)) @@ WebState(s).parsed])
 \* A direct eval's arguments, for the code of a file.
 WebEvalFrom(r, file) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = SetWebState(@, [evalFile |-> file])]

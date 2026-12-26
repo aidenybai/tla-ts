@@ -484,7 +484,7 @@ CssMixText(name, part, texts) ==
       shares == CssSharesOf([i \in DOMAIN list |-> IF list[i].share = Absent THEN Absent ELSE list[i].share.n]) \o <<>>
       even == NumDiv(hundred, NumFromInt(count))
       isEven == \A i \in DOMAIN shares : ~NumLess(StrToNum(N("0.00000050001")), NumAbs(NumSub(shares[i], even)))
-      isOver == (\A i \in DOMAIN shares : shares[i] = shares[1]) /\ NumLess(even, shares[1])
+      isOver == name # <<>> /\ (\A i \in DOMAIN shares : shares[i] = shares[1]) /\ NumLess(even, shares[1])
       Share(i) == IF list[i].share # Absent THEN <<32>> \o CssPartText(list[i].share) ELSE IF isKnown THEN <<32>> \o CssNumberText(shares[i]) \o <<37>> ELSE <<>>
       way == IF part.way = N("shorter") THEN <<>> ELSE <<32>> \o part.way \o N(" hue")
       method == IF part.space = N("oklab") THEN <<>> ELSE N("in ") \o part.space \o way \o N(", ")

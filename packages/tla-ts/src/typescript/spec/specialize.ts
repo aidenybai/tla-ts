@@ -958,7 +958,13 @@ const getFunctionKey = (
     return undefined;
   }
   const named =
-    isFunctionDeclaration(node) || isMethodDeclaration(node)
+    isFunctionDeclaration(node) ||
+    (isMethodDeclaration(node) &&
+      !(
+        isObjectLiteralExpression(node.parent) &&
+        (isPassed(getWholeLiteral(node.parent)) ||
+          isReflected(getWholeLiteral(node.parent), escaping, onCheckEscaping))
+      ))
       ? node.name
       : (isFunctionExpression(node) || isArrowFunction(node)) &&
           ((isPropertyAssignment(node.parent) &&

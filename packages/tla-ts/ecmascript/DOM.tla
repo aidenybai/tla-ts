@@ -1505,6 +1505,11 @@ RECURSIVE WebDepend(_, _, _)
 RECURSIVE WebDependOn(_, _, _)
 RECURSIVE WebRandom(_)
 RECURSIVE WebEnterScript(_)
+RECURSIVE WebEnterIn(_, _)
+RECURSIVE WebEntryPage(_)
+RECURSIVE WebMakeJob(_, _)
+RECURSIVE WebEnterJob(_, _, _)
+RECURSIVE WebLeaveJob(_, _)
 RECURSIVE WebLeaveScript(_)
 RECURSIVE WebNoteThrow(_, _)
 RECURSIVE WebThrownAt(_, _)
@@ -3555,6 +3560,7 @@ RECURSIVE CssGradientArgs(_, _)
 RECURSIVE CssRoundArgs(_)
 RECURSIVE CssBoxArgs(_, _)
 RECURSIVE CssWithoutZero(_, _)
+RECURSIVE CssAsAngle(_)
 RECURSIVE CssAsNumber(_)
 RECURSIVE CssPaletteMix(_)
 RECURSIVE CssInsetForm(_)
@@ -3861,6 +3867,8 @@ RECURSIVE WebCallingPage(_)
 RECURSIVE WebCallerOf(_, _)
 RECURSIVE WebOptionsOrTarget(_, _)
 RECURSIVE Window_postMessage(_, _, _)
+RECURSIVE WebHomeOfWindow(_, _)
+RECURSIVE WebPostTo(_, _)
 RECURSIVE WebThrowIn(_, _, _)
 RECURSIVE WebRunMessage(_, _)
 RECURSIVE MessageEvent_get_source(_, _)
@@ -6421,6 +6429,7 @@ RECURSIVE HTMLElement_get_offsetTop(_, _)
 RECURSIVE ViewOffsetSize(_, _, _)
 RECURSIVE HTMLElement_get_offsetWidth(_, _)
 RECURSIVE HTMLElement_get_offsetHeight(_, _)
+RECURSIVE ViewIsListed(_, _)
 RECURSIVE Element_checkVisibility(_, _, _)
 RECURSIVE ViewIsFar(_, _)
 RECURSIVE Window_get_visualViewport(_, _)
@@ -35043,7 +35052,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -51346,7 +51355,7 @@ WebListenerCallback(s, target, callback) ==
 WebCallListener(s, callback, event, target) ==
   IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
   ELSE IF callback.type = "observable" THEN Ok(ObsNext(s, callback.subscriber, event), Undefined)
-  ELSE WebLeaveScript(WebCallInterface(WebEnterScript(LoafListener(s, callback, event, target)), callback, SV("handleEvent"), target, <<event>>))
+  ELSE WebLeaveScript(WebCallInterface(WebEnterIn(LoafListener(s, callback, event, target), WebPageOfCallback(s, callback)), callback, SV("handleEvent"), target, <<event>>))
 Window_get_event(s, this) == Ok(s, WebPage(s).currentEvent)
 WebHandlerType(name) == IF name \in DOMAIN WebHandlerTypes THEN WebHandlerTypes[name] ELSE name
 WebHandlerTarget(s, this, name) ==
@@ -51406,7 +51415,7 @@ WebRunHandler(s, target, name, event) ==
       isError == WebIs(handler.s, event, "ErrorEvent") /\ slots.type = N("error") /\ (WebIs(handler.s, slots.current, "Window") \/ WebIs(handler.s, slots.current, "WorkerGlobalScope"))
       Field(key) == IF key \in DOMAIN slots.init THEN slots.init[key] ELSE Undefined
       args == IF isError THEN <<Field("message"), Field("filename"), Field("lineno"), Field("colno"), Field("error")>> ELSE <<event>>
-      r == WebLeaveScript(Call(WebEnterScript(LoafListener(handler.s, Val(handler), event, slots.current)), Val(handler), slots.current, args))
+      r == WebLeaveScript(Call(WebEnterIn(LoafListener(handler.s, Val(handler), event, slots.current), WebPageOfCallback(handler.s, Val(handler))), Val(handler), slots.current, args))
   IN IF IsAbrupt(r) THEN r
      ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN IF Val(r) \in {Undefined, Null} THEN r ELSE WebAskToStay(r.s, event, Val(r))
      ELSE Ok(IF Val(r) = Bool(isError) THEN WebCancel(r.s, event) ELSE r.s, Undefined)
@@ -51513,9 +51522,15 @@ WebDependOn(s, result, sources) ==
                       result, Tail(sources))
 WebRandom(s) ==
   LET next == NumRem(NumMul(WebState(s).random, NumFromInt(16807)), NumFromInt(2147483647)) IN Ok(SetWebState(s, [random |-> next]), Num(NumDivide(next, NumFromInt(2147483647))))
-WebEnterScript(s) == SetWebState(s, [depth |-> WebState(s).depth + 1])
+WebEnterScript(s) == WebEnterIn(s, s.realmId)
+WebEnterIn(s, page) == SetWebState(s, [depth |-> WebState(s).depth + 1, entered |-> <<page>> \o WebState(s).entered])
+WebEntryPage(s) == LET entered == WebState(s).entered IN IF entered = <<>> THEN WebCallingPage(s) ELSE entered[1]
+WebMakeJob(s, job) == [page |-> WebCallingPage(s), script |-> WebState(s).script] @@ job
+WebEnterJob(s, made, callback) ==
+  SetWebState(s, [entered |-> <<WebPageOfCallback(s, callback)>> \o WebState(s).entered] @@ (IF "page" \in DOMAIN made THEN [scriptPage |-> made.page, script |-> made.script] ELSE [scriptPage |-> WebPageOfCallback(s, callback)]))
+WebLeaveJob(s, old) == SetWebState(s, [entered |-> WebState(old).entered, scriptPage |-> WebState(old).scriptPage, script |-> WebState(old).script])
 WebLeaveScript(r) ==
-  LET s == WebCheckpoint(SetWebState(r.s, [depth |-> WebState(r.s).depth - 1]))
+  LET s == WebCheckpoint(SetWebState(r.s, [depth |-> WebState(r.s).depth - 1, entered |-> Tail(WebState(r.s).entered)]))
   IN [r EXCEPT !.s = IF r.c.type = "throw" THEN WebNoteThrow(s, r.c) ELSE s]
 WebNoteThrow(s, c) == SetWebState(s, [thrown |-> IF c.target = Empty THEN Absent ELSE [value |-> c.value, at |-> c.target.site]])
 WebThrownAt(s, v) ==
@@ -51574,7 +51589,7 @@ WebRunJobsFrom(s, mark) ==
   IF s.jobs = <<>> THEN s ELSE
   LET job == Head(s.jobs)
       s1 == [s EXCEPT !.jobs = Tail(@)]
-      r == CASE job.kind = "microtask" -> LET ran == Call(TrailFrame(LoafCallback(s1, job.callback, N("VoidFunction")), job.trail), job.callback, Undefined, <<>>) IN [ran EXCEPT !.s = WebContinue(@, s1)]
+      r == CASE job.kind = "microtask" -> LET ran == Call(TrailFrame(LoafCallback(WebEnterJob(s1, job, job.callback), job.callback, N("VoidFunction")), job.trail), job.callback, Undefined, <<>>) IN [ran EXCEPT !.s = WebContinue(WebLeaveJob(@, s1), s1)]
              [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
              [] job.kind = "rejection" ->
                   Ok(IF WebState(s1).script.isMuted THEN s1
@@ -51587,13 +51602,14 @@ WebRunJobsFrom(s, mark) ==
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
              [] OTHER ->
                   LET handler == IF job.kind = "reaction" THEN job.reaction.handler ELSE job.then
-                      s2 == IF handler = Empty THEN s1 ELSE SetWebState(s1, [scriptPage |-> WebPageOfCallback(s1, handler)])
-                      ran == RunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
-                  IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE SetWebState(@, [scriptPage |-> WebState(s1).scriptPage]), s1)]
+                      made == IF job.kind = "reaction" THEN job.reaction ELSE job
+                      s2 == IF handler = Empty THEN s1 ELSE WebEnterJob(s1, made, handler)
+                      ran == RunJob(WebContinue(s2, made), job)
+                  IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE WebLeaveJob(@, s1), s1)]
       next == IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s
   IN WebRunJobsFrom(HeapSwept(next, mark), HeapMarked(next, mark))
 WebContinue(s, from) == IF "contextFrame" \in DOMAIN s /\ "contextFrame" \in DOMAIN from THEN [s EXCEPT !.contextFrame = from.contextFrame] ELSE s
-Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", callback |-> a[1], trail |-> TrailHere(s)]), Undefined)
+Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, WebMakeJob(s, [kind |-> "microtask", callback |-> a[1], trail |-> TrailHere(s)])), Undefined)
 WebAddTimer(s, delay, task) ==
   LET state == WebState(s)
       wait == IF delay.k = "int" /\ delay.i > 0 THEN delay.i ELSE 0
@@ -51768,7 +51784,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
          LET isText == ~IsCallable(s, task.handler)
-             begun == WebEnterScript(SetWebState(LoafTimer(s, task.handler, task.isRepeating), [script |-> WebFieldOr(task, "script", ScriptPlain)]))
+             begun == WebEnterIn(SetWebState(LoafTimer(s, task.handler, task.isRepeating), [script |-> WebFieldOr(task, "script", ScriptPlain)]), IF isText THEN s.realmId ELSE WebPageOfCallback(s, task.handler))
              r == WebLeaveScript(IF isText THEN EvalScript(begun, task.handler) ELSE Call(begun, task.handler, Intrinsic(s, "GlobalObject"), task.args))
              ended == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
              s1 == SetWebState(ended, [script |-> WebState(s).script])
@@ -55463,7 +55479,7 @@ WebHashChange(s, task) ==
   WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
 WebLocationTo(s, v) == WebLocationWith(s, v, FALSE)
 WebLocationWith(s, v, isReplacing) ==
-  LET parsed == WebEncodingParse(s, WebPageAt(s, WebCallingPage(s)).document, v.value) IN
+  LET parsed == WebEncodingParse(s, WebPageAt(s, WebEntryPage(s)).document, v.value) IN
   IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigateWith(s, parsed.url, isReplacing)
 WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
 WebHereUrl(s) == IF WebPage(s).isClosed THEN WebParseUrl(N("about:blank"), Empty).url ELSE WebPageUrl(s)
@@ -58464,7 +58480,7 @@ CssMixText(name, part, texts) ==
       shares == CssSharesOf([i \in DOMAIN list |-> IF list[i].share = Absent THEN Absent ELSE list[i].share.n]) \o <<>>
       even == NumDiv(hundred, NumFromInt(count))
       isEven == \A i \in DOMAIN shares : ~NumLess(StrToNum(N("0.00000050001")), NumAbs(NumSub(shares[i], even)))
-      isOver == (\A i \in DOMAIN shares : shares[i] = shares[1]) /\ NumLess(even, shares[1])
+      isOver == name # <<>> /\ (\A i \in DOMAIN shares : shares[i] = shares[1]) /\ NumLess(even, shares[1])
       Share(i) == IF list[i].share # Absent THEN <<32>> \o CssPartText(list[i].share) ELSE IF isKnown THEN <<32>> \o CssNumberText(shares[i]) \o <<37>> ELSE <<>>
       way == IF part.way = N("shorter") THEN <<>> ELSE <<32>> \o part.way \o N(" hue")
       method == IF part.space = N("oklab") THEN <<>> ELSE N("in ") \o part.space \o way \o N(", ")
@@ -59038,7 +59054,6 @@ WebQueueFire(s, element, type) ==
 ScriptMaker(s, element) == IF WebFlag(s, element, "isParserInserted") THEN WebSlotOr(s, element, "madeBy", O(s, element).slots.doc) ELSE O(s, element).slots.doc
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
   LET doc == ScriptMaker(s, element)
-      known == WebResourceOf(url.url)
       isPlain == EncodingGet(WebAttrOr(s, element, N("charset"), <<>>)) \in {Absent, "UTF-8"}
       file == WebResourceAt(url.url)
       isFar == WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) /\ url.url.scheme # N("data")
@@ -59065,6 +59080,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       charset == IF sentCharset # Absent THEN sentCharset ELSE IF ownCharset # Absent THEN ownCharset ELSE WebSlotOr(s, O(s, element).slots.doc, "charset", "UTF-8")
       text == EncodingText(got.r.bytes, charset)
       isNear == got.r.kind # "opaque"
+      known == WebResourceOf(got.r.urls[Len(got.r.urls)])
       sent == [kind |-> "classic", at |-> IF "script" \in DOMAIN got.r THEN got.r.script ELSE IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0, text |-> text, script |-> [script EXCEPT !.url = IF isNear THEN WebWriteUrl(got.r.urls[Len(got.r.urls)]) ELSE @, !.isMuted = ~isNear]]
       failed == [kind |-> "failed"]
       isSent == resource = Absent
@@ -59541,6 +59557,7 @@ CssBoxArgs(name, args) ==
 CssWithoutZero(args, word) ==
   LET at == {i \in 1..(Len(args) - 1) : args[i] = CssWord(word) /\ CssIsZero(args[i + 1])} IN
   ConcatMap([i \in DOMAIN args |-> i], LAMBDA i : IF i \in at \/ i - 1 \in at THEN <<>> ELSE <<args[i]>>)
+CssAsAngle(part) == IF part.t = "number" /\ (IF part.t = "number" THEN part.unit = <<>> /\ NumIsZero(part.n) ELSE FALSE) THEN CssNumberOf(PosZero, N("deg")) ELSE part
 CssAsNumber(part) == IF part.t = "number" /\ (IF part.t = "number" THEN part.unit = <<37>> ELSE FALSE) THEN CssNumberOf(NumDiv(part.n, NumFromInt(100)), <<>>) ELSE part
 CssPaletteMix(args) ==
   LET layers == CssPartLayers(args)
@@ -59582,6 +59599,8 @@ CssShortArgs(name, given) ==
        [] name = N("symbols") /\ args[1] = CssWord(N("symbolic")) -> Tail(args)
        [] name \in {N("grayscale"), N("invert"), N("opacity"), N("sepia")} -> [i \in DOMAIN args |-> IF args[i].t = "number" THEN [args[i] EXCEPT !.n = GeometryLeast(@, NumFromInt(IF args[i].unit = <<37>> THEN 100 ELSE 1))] ELSE args[i]]
        [] name = N("hue-rotate") -> [i \in DOMAIN args |-> IF args[i].t = "number" /\ (IF args[i].t = "number" THEN args[i].unit = <<>> ELSE FALSE) THEN CssNumberOf(PosZero, N("deg")) ELSE args[i]]
+       [] name \in {N("rotate"), N("rotatex"), N("rotatey"), N("rotatez"), N("skew"), N("skewx"), N("skewy")} -> [i \in DOMAIN args |-> CssAsAngle(args[i])]
+       [] name = N("rotate3d") -> [args EXCEPT ![n] = CssAsAngle(@)]
        [] name \in {N("scale"), N("scalex"), N("scaley"), N("scalez"), N("scale3d")} -> [i \in DOMAIN args |-> CssAsNumber(args[i])]
        [] OTHER -> args
 CssFunctionComputed(part, units) ==
@@ -61212,7 +61231,9 @@ WebOptionsOrTarget(v, transfer) ==
   IF v = Absent THEN [origin |-> N("/"), transfer |-> <<>>, delegate |-> Null]
   ELSE IF "type" \in DOMAIN v THEN [origin |-> v.value, transfer |-> IF transfer = Absent THEN <<>> ELSE transfer, delegate |-> Null]
   ELSE [origin |-> v["targetOrigin"].value, transfer |-> WebTransferOf(v), delegate |-> WebFieldOr(v, "delegate", Null)]
-Window_postMessage(s, this, a) ==
+Window_postMessage(s, this, a) == WebInPage(s, WebHomeOfWindow(s, this), LAMBDA t : WebPostTo(t, a))
+WebHomeOfWindow(s, this) == LET id == WebPageOf(s, this) IN IF id = 0 THEN s.realmId ELSE id
+WebPostTo(s, a) ==
   LET options == WebOptionsOrTarget(a[2], IF Len(a) > 2 THEN a[3] ELSE Absent)
       from == WebCallingPage(s)
       caller == EnterRealm(s, from)
@@ -64710,9 +64731,12 @@ CssMediaUnits(view) ==
       half == <<NumFromInt(8), N("px")>>
       wide == <<NumDiv(view[1], NumFromInt(100)), N("px")>>
       high == <<NumDiv(view[2], NumFromInt(100)), N("px")>>
+      isWide == ~NumLess(view[1], view[2])
   IN CssAbsolute @@ [unit \in {N("em"), N("rem"), N("ic"), N("ric"), N("lh"), N("rlh"), N("cap"), N("rcap")} |-> em] @@ [unit \in {N("ex"), N("rex"), N("ch"), N("rch")} |-> half]
-     @@ [unit \in {N("vw"), N("svw"), N("lvw"), N("dvw"), N("vi"), N("svi"), N("lvi"), N("dvi"), N("vmax"), N("svmax"), N("lvmax"), N("dvmax")} |-> wide]
-     @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("vmin"), N("svmin"), N("lvmin"), N("dvmin")} |-> high]
+     @@ [unit \in {N("vw"), N("svw"), N("lvw"), N("dvw"), N("vi"), N("svi"), N("lvi"), N("dvi"), N("cqw"), N("cqi")} |-> wide]
+     @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("cqh"), N("cqb")} |-> high]
+     @@ [unit \in {N("vmax"), N("svmax"), N("lvmax"), N("dvmax"), N("cqmax")} |-> IF isWide THEN wide ELSE high]
+     @@ [unit \in {N("vmin"), N("svmin"), N("lvmin"), N("dvmin"), N("cqmin")} |-> IF isWide THEN high ELSE wide]
 CssCompare(op, a, b) == CASE op = N("<") -> NumLess(a, b) [] op = N("<=") -> ~NumLess(b, a) [] op = N(">") -> NumLess(b, a) [] op = N(">=") -> ~NumLess(a, b) [] OTHER -> ~NumLess(a, b) /\ ~NumLess(b, a)
 CssMediaFeature(args, view) ==
   LET ts == CssNoSpace(args)
@@ -68271,7 +68295,9 @@ LayoutGrid(g, box, x, y, w, given, floats) ==
             lefts == GridStarts(plan.tracks[1], widths, w, plan.gaps[1], across, LayoutIsSafe(box.v, N("justify-content")))
             Measured(i) ==
               LET area == GridArea(lefts, widths, GridSpans(plan.placement, i, 1))
-                  ready == GridReady(g, box, items[i], plan, i, tried)
+                  isPlain == ~ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE AspectOf(items[i]) = Absent)
+                  \* A percentage of a row's height is automatic where it helps to size that row (CSS Sizing 3 §5.2.1).
+                  ready == IF isPlain THEN [g |-> g, item |-> items[i]] ELSE GridReady(g, box, items[i], plan, i, tried)
                   item == LayoutSettled(ready.item, area[2], Absent)
                   edges == GridEdges(item, area[2])
                   wide == GridWide(ready.g, box, item, edges, area[2])
@@ -72172,6 +72198,13 @@ HTMLElement_get_offsetTop(s, this) == ViewOffset(s, this, 2)
 ViewOffsetSize(s, this, i) == LET got == ViewOf(s, this) IN LET box == ViewPlain(got.own) IN Ok(got.s, IF got.own = <<>> THEN IntV(0) ELSE ViewPixel(ViewUnzoomed(got, this, IF i = 1 THEN box.w ELSE box.h)))
 HTMLElement_get_offsetWidth(s, this) == ViewOffsetSize(s, this, 1)
 HTMLElement_get_offsetHeight(s, this) == ViewOffsetSize(s, this, 2)
+ViewIsListed(got, node) ==
+  LET ups == LayoutUps(got.s, node)
+      at == WebFirstOf([i \in DOMAIN ups |-> WebIsHtml(got.s, ups[i], {N("select")})] \o <<>>, {TRUE}, 1)
+      select == ups[at]
+  IN IF at = 1 \/ at > Len(ups) THEN FALSE
+     ELSE WebIsHtml(got.s, node, {N("option"), N("optgroup")}) /\ (WebIsMultiple(got.s, select) \/ WebDisplaySize(got.s, select) # NumFromInt(1))
+          /\ (\E i \in DOMAIN got.frags : got.frags[i].node = select) /\ \A i \in 1..(at - 1) : CssComputed(got.s, got.cx, [node |-> ups[i], pseudo |-> <<>>], N("display")) \notin {N("none"), N("contents")}
 Element_checkVisibility(s, this, a) ==
   LET got == ViewOf(s, this)
       Asks(name) == WebHasOption(a[1], name) /\ a[1][name] = True
@@ -72180,7 +72213,7 @@ Element_checkVisibility(s, this, a) ==
       ups == LayoutUps(got.s, this)
       IsFolded(i) == WebIsHtml(got.s, ups[i], {N("details")}) /\ ~WebHasAttr(got.s, ups[i], N("open")) /\ i > 1
                      /\ (IF i > 1 THEN ups[i - 1] # WebHtmlFrom(got.s, WebLink(got.s, ups[i], "first"), {N("summary")}) ELSE FALSE)
-      isShown == got.own # <<>> /\ ~IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("hidden")) /\ ~\E i \in DOMAIN ups : IsFolded(i)
+      isShown == (got.own # <<>> \/ (got.cx # Absent /\ (IF got.cx = Absent THEN FALSE ELSE ViewIsListed(got, this)))) /\ ~IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("hidden")) /\ ~\E i \in DOMAIN ups : IsFolded(i)
       isClear == (Asks("opacityProperty") \/ Asks("checkOpacity")) /\ IsOn(this, LAMBDA at : NumIsZero(CssClamp(MatrixFactor(CssTokensOf(LayoutValues(got, at)[N("opacity")])[1]), 0, 1)))
       isInvisible == (Asks("visibilityProperty") \/ Asks("checkVisibilityCSS")) /\ LayoutValues(got, this)[N("visibility")] # N("visible")
       isSkipped == Asks("contentVisibilityAuto") /\ IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("auto") /\ ViewIsFar(got, at))
@@ -78957,7 +78990,7 @@ LoafPromise(s, promise, isGood) ==
       from == IF faces = <<>> \/ source = Absent THEN LoafNowhere ELSE IF source.isMuted THEN [LoafNowhere EXCEPT !.url = LoafUrl(source.url)] ELSE [url |-> LoafUrl(source.url), name |-> <<>>] @@ LoafAt(file, offset)
       name == IF faces = <<>> THEN N("Promise") ELSE faces[1].units \o <<46>> \o member
   IN LoafScript(s, s.realmId, IF isGood THEN SV("resolve-promise") ELSE SV("reject-promise"), name \o (IF isGood THEN N(".then") ELSE N(".catch")), from, Absent)
-WebEnterCallback(s, callback, name) == WebEnterScript(LoafCallback(s, callback, name))
+WebEnterCallback(s, callback, name) == WebEnterIn(LoafCallback(s, callback, name), WebPageOfCallback(s, callback))
 PerformanceLongAnimationFrameTiming_get_startTime(s, this) == PerformanceEntry_get_startTime(s, this)
 PerformanceLongAnimationFrameTiming_get_duration(s, this) == PerformanceEntry_get_duration(s, this)
 PerformanceLongAnimationFrameTiming_get_name(s, this) == PerformanceEntry_get_name(s, this)
@@ -84062,7 +84095,8 @@ WebIsPopup(features) ==
 Window_open(s, this, a) == WebInPage(s, WebPageOf(s, this), LAMBDA t : WebOpenIn(t, a))
 WebOpenIn(s, a) ==
   LET isEmpty == a[1].value = <<>>
-      parsed == IF isEmpty THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
+      entry == WebEntryPage(s)
+      parsed == IF isEmpty THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPageAt(s, entry).document, a[1].value)
       all == WebFeatures(WebLower(a[3].value), 1, <<>>)
       isHiding == WebHasFeature(all, N("noreferrer"), FALSE)
       isAlone == isHiding \/ WebHasFeature(all, N("noopener"), FALSE)
@@ -84081,7 +84115,7 @@ WebOpenIn(s, a) ==
   IN CASE WebState(s).leaving > 0 -> Ok(s, Null)
        [] ~parsed.ok -> WebThrow(s, "SyntaxError")
        [] id = 0 -> Ok(chosen.s, Null)
-       [] chosen.isNew -> Ok(FocusSoon(UserConsume(IF isBlank THEN blank ELSE NavGo(sized, id, parsed.url, how), s.realmId), id), IF isAlone \/ chosen.isCut THEN Null ELSE WebProxy(sized, id))
+       [] chosen.isNew -> Ok(FocusSoon(UserConsume(IF isBlank THEN blank ELSE NavGo(sized, id, parsed.url, how), entry), id), IF isAlone \/ chosen.isCut THEN Null ELSE WebProxy(sized, id))
        [] ~isEmpty /\ ~NavMay(s, id) -> WebThrow(s, "SecurityError")
        [] OTHER -> Ok(IF isEmpty THEN opener ELSE NavGo(opener, id, parsed.url, how), IF isAlone /\ ~isWord THEN Null ELSE WebProxy(s, id))
 Window_get_closed(s, this) == LET page == WebPageAt(s, WebPageOf(s, this)) IN Ok(s, Bool(page.isClosed \/ page.isClosing))
@@ -84639,7 +84673,7 @@ MarkupMore(s, task) ==
 MarkupForget(s, v) == SetSlots(s, v, [listeners |-> <<>>, handlers |-> <<>>])
 MarkupOpen(s, doc) ==
   LET id == WebPageOf(s, doc)
-      from == WebCallingPage(s)
+      from == WebEntryPage(s)
       slots == O(s, doc).slots
       p == MarkupParser(s, doc)
       entry == WebPageAt(s, from).document
@@ -85110,9 +85144,12 @@ ScriptActive(s) ==
   LET caller == ScriptCaller(s, s.callers)
       owner == IF caller = Null THEN Absent ELSE ScriptOwner(s, O(s, caller).slots.env)
       site == ScriptSite(s, s.callers)
-      key == <<s.realmId, IF site = <<>> THEN 0 ELSE PositionFile(site)>>
+      \* Another page's eval() runs in that page, for the script that called it.
+      home == IF caller = Null THEN s.realmId ELSE O(s, caller).slots.realm
+      key == <<home, IF site = <<>> THEN 0 ELSE PositionFile(site)>>
       scripts == WebState(s).scripts
-  IN CASE owner # Absent -> owner [] key \in DOMAIN scripts /\ (IF key \in DOMAIN scripts THEN scripts[key] # Null ELSE FALSE) -> scripts[key] [] OTHER -> ScriptHostOf(s, WebState(s).script)
+  IN CASE owner # Absent -> owner [] key \in DOMAIN scripts /\ (IF key \in DOMAIN scripts THEN scripts[key] # Null ELSE FALSE) -> scripts[key]
+       [] OTHER -> ScriptHostOf(IF home = s.realmId THEN s ELSE EnterRealm(s, home), WebState(s).script)
 WebKnowCode(s) == SetWebState(s, [parsed |-> (s.evalCount + 1 :> ScriptActive(s)) @@ WebState(s).parsed])
 WebEvalFrom(r, file) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = SetWebState(@, [evalFile |-> file])]
 WebKnowDirect(s, ctx) == SetWebState(s, [parsed |-> (s.evalCount + 1 :> ScriptHost(s, ctx, WebState(s).evalFile)) @@ WebState(s).parsed])

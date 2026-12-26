@@ -5,10 +5,18 @@
 \* Math.random from the page's seed, by Park and Miller's generator, whose products are exact.
 WebRandom(s) ==
   LET next == NumRem(NumMul(WebState(s).random, NumFromInt(16807)), NumFromInt(2147483647)) IN Ok(SetWebState(s, [random |-> next]), Num(NumDivide(next, NumFromInt(2147483647))))
-WebEnterScript(s) == SetWebState(s, [depth |-> WebState(s).depth + 1])
+\* The agent's entered lists the pages of the scripts and callbacks that it entered, the last one first (HTML §8.1.3.3).
+WebEnterScript(s) == WebEnterIn(s, s.realmId)
+WebEnterIn(s, page) == SetWebState(s, [depth |-> WebState(s).depth + 1, entered |-> <<page>> \o WebState(s).entered])
+WebEntryPage(s) == LET entered == WebState(s).entered IN IF entered = <<>> THEN WebCallingPage(s) ELSE entered[1]
+\* What a job keeps of the script that asked for it (HTML §8.1.6.5.4).
+WebMakeJob(s, job) == [page |-> WebCallingPage(s), script |-> WebState(s).script] @@ job
+WebEnterJob(s, made, callback) ==
+  SetWebState(s, [entered |-> <<WebPageOfCallback(s, callback)>> \o WebState(s).entered] @@ (IF "page" \in DOMAIN made THEN [scriptPage |-> made.page, script |-> made.script] ELSE [scriptPage |-> WebPageOfCallback(s, callback)]))
+WebLeaveJob(s, old) == SetWebState(s, [entered |-> WebState(old).entered, scriptPage |-> WebState(old).scriptPage, script |-> WebState(old).script])
 \* Cleans up after running script, whose result is r: a microtask checkpoint where no script runs.
 WebLeaveScript(r) ==
-  LET s == WebCheckpoint(SetWebState(r.s, [depth |-> WebState(r.s).depth - 1]))
+  LET s == WebCheckpoint(SetWebState(r.s, [depth |-> WebState(r.s).depth - 1, entered |-> Tail(WebState(r.s).entered)]))
   IN [r EXCEPT !.s = IF r.c.type = "throw" THEN WebNoteThrow(s, r.c) ELSE s]
 \* Keeps where a throw statement threw the value of a completion that ends a script.
 WebNoteThrow(s, c) == SetWebState(s, [thrown |-> IF c.target = Empty THEN Absent ELSE [value |-> c.value, at |-> c.target.site]])
@@ -74,7 +82,7 @@ WebRunJobsFrom(s, mark) ==
   IF s.jobs = <<>> THEN s ELSE
   LET job == Head(s.jobs)
       s1 == [s EXCEPT !.jobs = Tail(@)]
-      r == CASE job.kind = "microtask" -> LET ran == Call(TrailFrame(LoafCallback(s1, job.callback, N("VoidFunction")), job.trail), job.callback, Undefined, <<>>) IN [ran EXCEPT !.s = WebContinue(@, s1)]
+      r == CASE job.kind = "microtask" -> LET ran == Call(TrailFrame(LoafCallback(WebEnterJob(s1, job, job.callback), job.callback, N("VoidFunction")), job.trail), job.callback, Undefined, <<>>) IN [ran EXCEPT !.s = WebContinue(WebLeaveJob(@, s1), s1)]
              [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
              [] job.kind = "rejection" ->
                   Ok(IF WebState(s1).script.isMuted THEN s1
@@ -87,15 +95,16 @@ WebRunJobsFrom(s, mark) ==
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
              [] OTHER ->
                   LET handler == IF job.kind = "reaction" THEN job.reaction.handler ELSE job.then
-                      s2 == IF handler = Empty THEN s1 ELSE SetWebState(s1, [scriptPage |-> WebPageOfCallback(s1, handler)])
-                      ran == RunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
-                  IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE SetWebState(@, [scriptPage |-> WebState(s1).scriptPage]), s1)]
+                      made == IF job.kind = "reaction" THEN job.reaction ELSE job
+                      s2 == IF handler = Empty THEN s1 ELSE WebEnterJob(s1, made, handler)
+                      ran == RunJob(WebContinue(s2, made), job)
+                  IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE WebLeaveJob(@, s1), s1)]
       next == IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s
   IN WebRunJobsFrom(HeapSwept(next, mark), HeapMarked(next, mark))
 \* The continuation state (§8.1.6.4.2), which a promise's jobs take from the script that asked for them. The compiled
 \* runtime keeps it as contextFrame, and without that every job starts with none.
 WebContinue(s, from) == IF "contextFrame" \in DOMAIN s /\ "contextFrame" \in DOMAIN from THEN [s EXCEPT !.contextFrame = from.contextFrame] ELSE s
-Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", callback |-> a[1], trail |-> TrailHere(s)]), Undefined)
+Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, WebMakeJob(s, [kind |-> "microtask", callback |-> a[1], trail |-> TrailHere(s)])), Undefined)
 
 \* Adds a task after a delay, a Number, and returns the new state and the task's order. Tasks due
 \* at the same time run in the order that they were added.
@@ -278,7 +287,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
          LET isText == ~IsCallable(s, task.handler)
-             begun == WebEnterScript(SetWebState(LoafTimer(s, task.handler, task.isRepeating), [script |-> WebFieldOr(task, "script", ScriptPlain)]))
+             begun == WebEnterIn(SetWebState(LoafTimer(s, task.handler, task.isRepeating), [script |-> WebFieldOr(task, "script", ScriptPlain)]), IF isText THEN s.realmId ELSE WebPageOfCallback(s, task.handler))
              r == WebLeaveScript(IF isText THEN EvalScript(begun, task.handler) ELSE Call(begun, task.handler, Intrinsic(s, "GlobalObject"), task.args))
              ended == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
              s1 == SetWebState(ended, [script |-> WebState(s).script])

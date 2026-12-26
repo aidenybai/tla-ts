@@ -96,7 +96,7 @@ MarkupMore(s, task) ==
 MarkupForget(s, v) == SetSlots(s, v, [listeners |-> <<>>, handlers |-> <<>>])
 MarkupOpen(s, doc) ==
   LET id == WebPageOf(s, doc)
-      from == WebCallingPage(s)
+      from == WebEntryPage(s)
       slots == O(s, doc).slots
       p == MarkupParser(s, doc)
       entry == WebPageAt(s, from).document
