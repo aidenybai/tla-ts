@@ -91,7 +91,7 @@ TimelineLook(got, slots) ==
       high == NumSub(LayoutNum(start + length), Inset(1))
       \* The element that sticks with the subject in it, and the scroll offsets where an edge of the subject is some way into the
       \* scrollport: one, or the ends of a stretch in which it sticks there (§3.1).
-      stickers == ConcatMap(LayoutUps(s, TimelineBox(slots.from)), LAMBDA up : SelectSeq(TimelineFrags(got, up), LAMBDA one : "stuck" \in DOMAIN one))
+      stickers == ConcatMap(LayoutUps(s, TimelineBox(slots.from)), LAMBDA up : SelectSeq(TimelineFrags(got, up), LAMBDA one : IF "stuck" \in DOMAIN one THEN one.stuck[i] # Absent ELSE FALSE))
       sticker == LayoutJoined(TimelineFrags(got, stickers[1].node))
       stuck == stickers[1].stuck[i]
       Forward(x, extent) == offset + (IF isBack THEN port[i + 2] - x - extent ELSE x - port[i])

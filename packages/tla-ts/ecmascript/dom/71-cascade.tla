@@ -831,14 +831,14 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
        [] isWidth /\ first.t = "number" -> CssThickParts(parts)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
-       [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ CssIsTop(s, target) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
+       [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ CssIsTop(s, target) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF isWord /\ CssLineOf(first.v) # first.v THEN IF CssIsInlinified(s, cx, target) THEN Word(CssLineOf(first.v)) ELSE parts ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
        [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts
        [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
        [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} \/ CssIsTop(s, target) THEN Word(N("none")) ELSE parts
        [] name \in {N("overflow-x"), N("overflow-y")} /\ isWord ->
             LET across == Specified(IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x")) IN
             IF first.v = N("visible") /\ across \in Scroll THEN Word(N("auto")) ELSE parts
-       [] name = N("text-align") /\ isWord /\ first.v = N("match-parent") ->
+       [] name \in {N("text-align"), N("text-align-last")} /\ isWord /\ first.v = N("match-parent") ->
             LET up == IF parent = Absent THEN N("start") ELSE CssComputed(s, cx, parent, name)
                 isRight == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssComputed(s, cx, parent, N("direction")) = N("rtl"))
             IN Word(IF up \in {N("start"), N("end")} THEN IF (up = N("start")) # isRight THEN N("left") ELSE N("right") ELSE up)
@@ -861,6 +861,14 @@ CssBoxDisplay(s, cx, target) ==
   LET up == CssParentOf(s, target)
       display == CssComputed(s, cx, target, N("display"))
   IN IF up # Absent /\ display = N("contents") THEN CssBoxDisplay(s, cx, up) ELSE display
+\* Whether an element's box must be one of a line, as those in ruby are (CSS Ruby 1 §2.2).
+CssIsInlinified(s, cx, target) ==
+  LET parent == CssParentOf(s, target)
+      up == IF parent = Absent THEN <<>> ELSE CssBoxDisplay(s, cx, parent)
+  IN up \in {N("ruby")} \cup RubyInner \/ (up = N("inline") /\ CssIsInlinified(s, cx, parent))
+CssLineOf(display) ==
+  CASE display \in {N("block"), N("flow-root")} -> N("inline-block") [] display \in {N("list-item"), N("flow-root list-item")} -> N("inline flow-root list-item") [] display = N("block ruby") -> N("ruby") [] display = N("block math") -> N("math")
+    [] display \in {N("table"), N("flex"), N("grid"), N("grid-lanes")} -> N("inline-") \o display [] OTHER -> display
 CssBlockOf(display) ==
   CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
     [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("inline-grid") -> N("grid") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display

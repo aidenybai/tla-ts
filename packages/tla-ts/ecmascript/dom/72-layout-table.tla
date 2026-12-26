@@ -26,7 +26,8 @@ TableAdopted(kids, v, isInline) ==
 TableSpanOf(g, cell, name) ==
   LET n == IF cell.node = Null \/ cell.node.type = "pseudo" THEN Absent ELSE IF WebIsHtml(g.s, cell.node, {N("td"), N("th"), N("col"), N("colgroup")}) THEN WebParseInteger(WebAttrOr(g.s, cell.node, name, <<>>)) ELSE Absent IN
   IF n = Absent THEN 1 ELSE IF n.k # "int" THEN 1 ELSE IF n.i < 0 THEN 1 ELSE IF n.i = 0 THEN IF name = N("rowspan") THEN 0 ELSE 1 ELSE LayoutMin(n.i, 1000)
-\* The table as [captions, loose, rows, groups, cells, columns, count]. A cell is [box, row, col, rows, cols].
+\* The table as [captions, loose, rows, sections, ends, cells, columns, strips, origins, count]. A cell is [box, row, col, rows, cols]. strips
+\* has the boxes of columns and their groups with the columns that each has, and origins the columns that a cell starts in.
 TableGrid(g, box) ==
   LET Of(names) == SelectSeq(box.kids, LAMBDA kid : TableIsNamed(kid, names))
       heads == Of({N("table-header-group")})
@@ -36,7 +37,9 @@ TableGrid(g, box) ==
       sections == [i \in DOMAIN ordered |-> [box |-> ordered[i], rows |-> IF ordered[i].display = N("table-row") THEN <<ordered[i]>> ELSE SelectSeq(ordered[i].kids, LAMBDA kid : TableIsNamed(kid, {N("table-row")}))]] \o <<>>
       ends == [i \in DOMAIN sections |-> LayoutSum([k \in 1..i |-> Len(sections[k].rows)] \o <<>>)] \o <<>>
       rows == ConcatMap(sections, LAMBDA section : section.rows)
-      EndOf(row) == LET after == {ends[i] : i \in {k \in DOMAIN ends : ends[k] >= row}} IN CHOOSE end \in after : \A other \in after : end <= other
+      \* Rows that follow each other outside of a group limit a rowspan together.
+      isRow == [i \in DOMAIN ordered |-> ordered[i].display = N("table-row")]
+      EndOf(row) == LET after == {ends[i] : i \in {k \in DOMAIN ends : ends[k] >= row /\ ~(isRow[k] /\ (IF k = Len(ends) THEN FALSE ELSE isRow[k + 1]))}} IN CHOOSE end \in after : \A other \in after : end <= other
       Put(row, state, cell) ==
         LET cols == TableSpanOf(g, cell, N("colspan"))
             asked == TableSpanOf(g, cell, N("rowspan"))
@@ -49,8 +52,23 @@ TableGrid(g, box) ==
       Columns(kid) == IF kid.display = N("table-column") THEN [i \in 1..TableSpanOf(g, kid, N("span")) |-> kid] \o <<>>
                       ELSE LET own == SelectSeq(kid.kids, LAMBDA one : TableIsNamed(one, {N("table-column")})) IN IF own = <<>> THEN [i \in 1..TableSpanOf(g, kid, N("span")) |-> kid] \o <<>> ELSE ConcatMap(own, LAMBDA one : [i \in 1..TableSpanOf(g, one, N("span")) |-> one] \o <<>>)
       columns == ConcatMap(Of({N("table-column"), N("table-column-group")}), Columns)
-  IN [captions |-> Of({N("table-caption")}), loose |-> SelectSeq(box.kids, LayoutIsLoose), rows |-> rows, sections |-> sections, ends |-> ends, cells |-> done.cells, columns |-> columns,
-      count |-> WebFold(LAMBDA acc, cell : LayoutMax(acc, cell.col + cell.cols - 1), Len(columns), done.cells)]
+      Strip(acc, kid) ==
+        LET inner == IF kid.display = N("table-column") THEN <<>> ELSE SelectSeq(kid.kids, LAMBDA one : TableIsNamed(one, {N("table-column")}))
+            Each(state, one) == LET last == state.at + TableSpanOf(g, one, N("span")) IN [at |-> last, out |-> Append(state.out, [box |-> one, from |-> state.at + 1, to |-> last])]
+            nested == WebFold(Each, [at |-> acc.at, out |-> <<>>], IF inner = <<>> THEN <<kid>> ELSE inner)
+        IN [at |-> nested.at, out |-> acc.out \o (IF inner = <<>> THEN <<>> ELSE <<[box |-> kid, from |-> acc.at + 1, to |-> nested.at]>>) \o nested.out]
+      count == WebFold(LAMBDA acc, cell : LayoutMax(acc, cell.col + cell.cols - 1), Len(columns), done.cells)
+      \* Columns that no box defines and that have the cells of the one before are parts of it (§3.3).
+      starts == {done.cells[i].col : i \in DOMAIN done.cells}
+      stops == {done.cells[i].col + done.cells[i].cols - 1 : i \in DOMAIN done.cells}
+      merged == IF TableIsFixed(box) THEN {} ELSE {col \in LayoutMax(Len(columns) + 1, 2)..count : col \notin starts /\ (col - 1) \notin stops}
+      At(col) == col - Cardinality({one \in merged : one <= col})
+      Narrowed(cell) == [cell EXCEPT !.col = At(@), !.cols = At(cell.col + @ - 1) - At(cell.col) + 1]
+      cells == IF merged = {} THEN done.cells ELSE [i \in DOMAIN done.cells |-> Narrowed(done.cells[i])] \o <<>>
+  IN [captions |-> Of({N("table-caption")}), loose |-> SelectSeq(box.kids, LayoutIsLoose), rows |-> rows, sections |-> sections, ends |-> ends, cells |-> cells, columns |-> columns,
+      strips |-> WebFold(Strip, [at |-> 0, out |-> <<>>], Of({N("table-column"), N("table-column-group")})).out,
+      \* A row's missing cells start in their columns too.
+      origins |-> {At(col) : col \in {one \in 1..count : one \in starts \/ \E row \in DOMAIN rows : <<row, one>> \notin done.taken}}, count |-> count - Cardinality(merged)]
 TableIsCollapsed(box) == box.v[N("border-collapse")] = N("collapse")
 TableSpacing(box) ==
   LET words == WebSplit(box.v[N("border-spacing")], 1, 1, <<>>)
@@ -88,7 +106,7 @@ TableCellMeasure(g, box, grid, cell, isFixed) ==
   LET edges == TableCellEdges(box, grid, cell)
       extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       v == IF cell.box.node = Null THEN Absent ELSE cell.box.v
-      span == IF isFixed THEN <<0, 0>> ELSE LayoutSpan(g, cell.box)
+      span == IF isFixed THEN <<0, 0>> ELSE LayoutSpan([isCelled |-> TRUE] @@ g, cell.box)
       least == LayoutOr(TableLeast(v, N("min-width"), extra), 0)
       size == TableLeast(v, N("width"), extra)
       most == TableLeast(v, N("max-width"), extra)
@@ -127,7 +145,7 @@ TableMeasures(g, box, grid) ==
                   far == LayoutMax(measure.min - high - spacing, 0)
                   beyond == LayoutMax(measure.max - high - spacing, 0)
                   Part(extra) == IF high = 0 THEN extra \div cell.cols ELSE TableShare(extra, one.max, high)
-              IN [one EXCEPT !.min = @ + TableShare(near, one.max - one.min, high - low) + Part(far), !.max = @ + Part(beyond),
+              IN [one EXCEPT !.min = @ + TableShare(near, one.max - one.min, high - low) + Part(far), !.max = @ + Part(beyond), !.isFixed = @ \/ (isFixed /\ measure.isFixed),
                              !.percent = IF @ # 0 THEN @ ELSE IF asked = 0 THEN 0 ELSE IF weight = 0 THEN asked \div free ELSE TableShare(asked, one.max, weight)]
         IN [i \in DOMAIN acc |-> IF i \in own THEN Grown(i) ELSE acc[i]] \o <<>>
       wide == SelectSeq(cells, LAMBDA cell : cell.cols > 1)
@@ -136,7 +154,7 @@ TableMeasures(g, box, grid) ==
       Capped(acc, one) == LET percent == LayoutMin(one.percent, 10000 - acc.used) IN [used |-> acc.used + percent, out |-> Append(acc.out, [one EXCEPT !.percent = percent, !.max = LayoutMax(@, one.min)])]
   IN WebFold(Capped, [used |-> 0, out |-> <<>>], all).out
 \* The widths of the columns that fill a width (§5.4).
-TableWidths(columns, whole, isFixed) ==
+TableWidths(columns, whole, isFixed, origins) ==
   LET count == Len(columns)
       Percented(one) == LayoutMax(TableShare(whole, one.percent, 10000), IF isFixed THEN 0 ELSE one.min)
       Guess(k) == [i \in DOMAIN columns |->
@@ -150,13 +168,14 @@ TableWidths(columns, whole, isFixed) ==
       k == IF whole <= sums[1] THEN 1 ELSE IF whole <= sums[2] THEN 2 ELSE IF whole <= sums[3] THEN 3 ELSE IF whole <= sums[4] THEN 4 ELSE 5
       top == guesses[4]
       autos == {i \in DOMAIN columns : columns[i].percent = 0 /\ ~columns[i].isFixed}
-      fulls == {i \in autos : top[i] > 0}
+      begun == autos \cap origins
+      fulls == {i \in begun : top[i] > 0}
       pixels == {i \in DOMAIN columns : columns[i].percent = 0 /\ columns[i].isFixed}
       percents == {i \in DOMAIN columns : columns[i].percent # 0}
       Weighted(own, Weight(_)) == Blend(top, [i \in 1..count |-> top[i] + (IF i \in own THEN Weight(i) ELSE 0)] \o <<>>, whole - sums[4], LayoutSum([i \in 1..count |-> IF i \in own THEN Weight(i) ELSE 0] \o <<>>))
   IN IF count = 0 THEN <<>> ELSE IF k = 1 THEN guesses[1] ELSE IF k < 5 THEN Blend(guesses[k - 1], guesses[k], whole - sums[k - 1], sums[k] - sums[k - 1])
-     ELSE IF isFixed /\ autos # {} THEN Weighted(autos, LAMBDA i : 1) ELSE IF fulls # {} THEN Weighted(fulls, LAMBDA i : top[i]) ELSE IF {i \in pixels : top[i] > 0} # {} THEN Weighted(pixels, LAMBDA i : top[i])
-     ELSE IF percents # {} THEN Weighted(percents, LAMBDA i : columns[i].percent) ELSE Weighted(DOMAIN columns, LAMBDA i : 1)
+     ELSE IF isFixed /\ autos # {} THEN Weighted(autos, LAMBDA i : 1) ELSE IF fulls # {} THEN Weighted(fulls, LAMBDA i : top[i]) ELSE IF ~isFixed /\ begun # {} THEN Weighted(begun, LAMBDA i : 1) ELSE IF {i \in pixels : top[i] > 0} # {} THEN Weighted(pixels, LAMBDA i : top[i])
+     ELSE IF percents # {} THEN Weighted(percents, LAMBDA i : columns[i].percent) ELSE IF ~isFixed /\ origins # {} THEN Weighted(origins, LAMBDA i : 1) ELSE Weighted(DOMAIN columns, LAMBDA i : 1)
 TableCaptionSpan(g, grid) == WebFold(LAMBDA acc, caption : LET span == LayoutOuterSpan(g, [caption EXCEPT !.k = "block"]) IN LayoutMax(acc, span[1]), 0, grid.captions)
 \* The least and most content widths of a table.
 TableSpan(g, box) ==
@@ -169,10 +188,17 @@ TableSpan(g, box) ==
       spacing == IF grid.count = 0 THEN 0 ELSE TableSpacing(box)[1] * (grid.count + 1)
       low == LayoutSum([i \in DOMAIN columns |-> columns[i].min] \o <<>>) + spacing + shift
       high == LayoutSum([i \in DOMAIN columns |-> columns[i].max] \o <<>>) + spacing + shift
-      \* A percentage column asks for a table wide enough for it.
+      \* A percentage column asks for a table wide enough for it, but not in another table's cell.
       Ask(acc, one) == IF one.percent = 0 THEN acc ELSE LayoutMax(acc, LayoutMin(TableShare(one.max, 10000, one.percent), LayoutLimit) + spacing + shift)
       caption == TableCaptionSpan(g, grid) - LayoutInset(own, 2) - LayoutInset(own, 4)
-  IN <<LayoutMax(low, caption), LayoutMax(WebFold(Ask, high, columns), LayoutMax(low, caption))>>
+  IN <<LayoutMax(low, caption), LayoutMax(IF "isCelled" \in DOMAIN g THEN high ELSE WebFold(Ask, high, columns), LayoutMax(low, caption))>>
+
+\* Boxes in a cell of which those that scroll in a share of its height ask for no room in it.
+TableLoose(kids) ==
+  [i \in DOMAIN kids |->
+    LET kid == kids[i]
+        IsShare(v) == LayoutScrollsOn(v, 2) /\ LayoutLength(N("height"), v[N("height")], Absent) = Absent /\ LayoutLength(N("height"), v[N("height")], 0) # Absent
+    IN IF kid.k \notin {"block", "atom"} THEN kid ELSE IF kid.node = Null THEN IF LayoutIsTable(kid) THEN kid ELSE [kid EXCEPT !.kids = TableLoose(@)] ELSE IF kid.display # N("embedded") /\ IsShare(kid.v) THEN [kid EXCEPT !.v[N("height")] = N("0px")] ELSE kid] \o <<>>
 
 \* Lays a table out with its border box at a place, for a content width that its box asks for.
 TablePlace(g, box, x, y, w, h, floats, room) ==
@@ -184,7 +210,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       whole == LayoutMax(w, span[1]) + LayoutInset(own, 2) + LayoutInset(own, 4)
       inner == whole - LayoutInset(edges, 2) - LayoutInset(edges, 4)
       columns == TableMeasures(g, box, grid)
-      widths == TableWidths(columns, inner - (IF grid.count = 0 THEN 0 ELSE gaps[1] * (grid.count + 1)), TableIsFixed(box))
+      widths == TableWidths(columns, inner - (IF grid.count = 0 THEN 0 ELSE gaps[1] * (grid.count + 1)), TableIsFixed(box), grid.origins)
       isRight == box.v[N("direction")] = N("rtl")
       Before(sizes, i, gap) == LayoutSum([k \in 1..(i - 1) |-> sizes[k] + gap] \o <<>>) + gap
       Across(sizes, from, count, gap) == LayoutSum([k \in 1..count |-> sizes[from + k - 1]] \o <<>>) + gap * (count - 1)
@@ -202,14 +228,17 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       top == upper.y
       left == x + LayoutInset(edges, 4)
       start == top + LayoutInset(edges, 1)
+      \* Whether the cells have a height to take shares of, also where the table's own is a share of nothing (CSS Tables 3 §3.10.6).
+      isTall == h # Absent \/ (IF box.node = Null THEN FALSE ELSE LayoutLength(N("height"), box.v[N("height")], 0) # Absent)
+      Tall(filled) == WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), filled.floats)
       \* A cell's content laid out at the width of its columns, as [edges, w, natural, base, asked].
       Measured(cell) ==
         LET sides == TableCellEdges(box, grid, cell)
             wide == LayoutMax(Across(widths, cell.col, cell.cols, gaps[1]) - LayoutInset(sides, 2) - LayoutInset(sides, 4), 0)
-            filled == LayoutFill([g EXCEPT !.tall = Absent], cell.box, 0, 0, wide, Absent, <<>>, FALSE)
-            tall == WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), filled.floats)
             extra == LayoutInset(sides, 1) + LayoutInset(sides, 3)
             asked == IF cell.box.node = Null THEN Absent ELSE LayoutSize(IF g.quirks = "quirks" THEN (N("box-sizing") :> N("border-box")) @@ cell.box.v ELSE cell.box.v, N("height"), Absent, extra)
+            filled == LayoutFill([g EXCEPT !.tall = Absent], IF ~isTall /\ asked = Absent THEN cell.box ELSE [cell.box EXCEPT !.kids = TableLoose(@)], 0, 0, wide, Absent, <<>>, FALSE)
+            tall == Tall(filled)
         IN cell @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(filled.first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
       cells == [i \in DOMAIN grid.cells |-> Measured(grid.cells[i])] \o <<>>
       IsBased(cell) == cell.box.node = Null \/ TableWord(cell.box.v) \notin {N("top"), N("middle"), N("bottom")}
@@ -220,7 +249,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       Taller(acc, cell) ==
         LET missing == cell.outer - Across(acc, cell.row, cell.rows, gaps[2])
             total == LayoutSum([k \in 1..cell.rows |-> acc[cell.row + k - 1]] \o <<>>)
-        IN IF cell.rows = 1 \/ missing <= 0 THEN acc ELSE [row \in DOMAIN acc |-> IF row \notin cell.row..(cell.row + cell.rows - 1) THEN acc[row] ELSE IF total = 0 THEN acc[row] + (IF row = cell.row + cell.rows - 1 THEN missing ELSE 0) ELSE acc[row] + TableShare(missing, acc[row], total)] \o <<>>
+        IN IF cell.rows = 1 \/ missing <= 0 THEN acc ELSE [row \in DOMAIN acc |-> IF row \notin cell.row..(cell.row + cell.rows - 1) THEN acc[row] ELSE IF total = 0 THEN acc[row] + missing \div cell.rows + (IF row = cell.row THEN missing % cell.rows ELSE 0) ELSE acc[row] + TableShare(missing, acc[row], total)] \o <<>>
       least == WebFold(Taller, [row \in DOMAIN grid.rows |-> RowLeast(row)] \o <<>>, cells)
       spacing == IF grid.rows = <<>> THEN 0 ELSE gaps[2] * (Len(grid.rows) + 1)
       sides == LayoutInset(own, 1) + LayoutInset(own, 3)
@@ -243,17 +272,25 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             cy == RowTop(cell.row)
             extra == LayoutInset(cell.edges, 1) + LayoutInset(cell.edges, 3)
             align == IF cell.box.node = Null THEN N("baseline") ELSE TableWord(cell.box.v)
-            slack == outer - extra - cell.content
+            isDefinite == isTall \/ cell.isAsked
+            laid == LayoutFill([g EXCEPT !.tall = Absent], cell.box, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1), cell.w, IF isDefinite THEN outer - extra ELSE Absent, <<>>, FALSE)
+            \* Content whose height is a percentage of the cell's has grown since the rows got their heights.
+            slack == outer - extra - (IF isDefinite THEN LayoutMax(cell.content, Tall(laid) - cy - LayoutInset(cell.edges, 1)) ELSE cell.content)
             isUnsafe == IF cell.box.node = Null THEN FALSE ELSE FetchStarts(cell.box.v[N("align-content")], N("unsafe "))
             spare == IF isUnsafe THEN slack ELSE LayoutMax(slack, 0)
             drop == CASE align = N("top") -> 0 [] align = N("middle") -> spare \div 2 [] align = N("bottom") -> spare [] OTHER -> RowBase(cell.row) - cell.base
-            isDefinite == h # Absent \/ cell.isAsked
-            filled == LayoutFill([g EXCEPT !.tall = Absent], cell.box, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1) + drop, cell.w, IF isDefinite THEN outer - extra ELSE Absent, <<>>, FALSE)
+            filled == IF drop = 0 THEN laid ELSE [laid EXCEPT !.frags = LayoutShift(@, 0, drop), !.pending = LayoutShiftWaiting(@, 0, drop), !.bottom = @ + drop]
             isHolder == cell.box.node # Null /\ (IF cell.box.node = Null THEN FALSE ELSE LayoutHolds(cell.box.v))
             wide == cell.w + LayoutInset(cell.edges, 2) + LayoutInset(cell.edges, 4)
             held == IF isHolder THEN LayoutHeld(g, cell.box, filled.pending, cx + cell.edges.border[4], cy + cell.edges.border[1], wide - cell.edges.border[2] - cell.edges.border[4], outer - cell.edges.border[1] - cell.edges.border[3], Absent) ELSE [frags |-> <<>>, pending |-> filled.pending]
-            frag == IF cell.box.node = Null THEN <<>> ELSE <<LayoutFrame(cell.box.node, cell.box.v, cx, cy, wide, outer, cell.edges)>>
-        IN LayoutMoved(cell.box, [frags |-> frag \o filled.frags \o held.frags, pending |-> held.pending], w, h)
+            content == filled.frags \o held.frags
+            bounds == <<cx + cell.edges.border[4], cy + cell.edges.border[1], cx + wide - cell.edges.border[2], cy + outer - cell.edges.border[3]>>
+            isLeftward == cell.box.v[N("direction")] = N("rtl")
+            low == LayoutMax(bounds[4], filled.bottom + LayoutCollapsed(filled.trail) + LayoutOr(cell.edges.padding[3], 0))
+            reach == ModeReach(g, content, cell.box.node, <<bounds[1], bounds[2], bounds[3], low>>)
+            ported == LayoutPorted(g, cell.box, content, bounds, reach, LayoutRange(reach, bounds, isLeftward, FALSE), cell.edges)
+            frag == [LayoutFrame(cell.box.node, cell.box.v, cx, cy, wide, outer, cell.edges) EXCEPT !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])
+        IN LayoutMoved(cell.box, [frags |-> IF cell.box.node = Null THEN content ELSE <<frag>> \o ported.frags, pending |-> held.pending], w, h)
       full == LayoutMax(inner - 2 * gaps[1], 0)
       rowFrags == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : IF grid.rows[row].node = Null THEN <<>> ELSE <<LayoutFrame(grid.rows[row].node, grid.rows[row].v, left + gaps[1], RowTop(row), full, heights[row], TableNone)>>)
       groupFrags == ConcatMap([i \in DOMAIN grid.sections |-> i] \o <<>>, LAMBDA i :
@@ -262,6 +299,9 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             first == last - Len(section.rows) + 1
         IN IF section.box.node = Null \/ section.box.display = N("table-row") THEN <<>>
            ELSE <<LayoutFrame(section.box.node, section.box.v, left + gaps[1], IF section.rows = <<>> THEN start + gaps[2] ELSE RowTop(first), full, IF section.rows = <<>> THEN 0 ELSE Across(heights, first, last - first + 1, gaps[2]), TableNone)>>)
+      deep == IF grid.rows = <<>> THEN 0 ELSE Across(heights, 1, Len(grid.rows), gaps[2])
+      stripFrags == ConcatMap(grid.strips, LAMBDA strip : IF strip.box.node = Null THEN <<>> ELSE
+        <<LayoutFrame(strip.box.node, strip.box.v, ColumnLeft(strip.from, strip.to - strip.from + 1), start + gaps[2], Across(widths, strip.from, strip.to - strip.from + 1, gaps[1]), deep, TableNone)>>)
       placed == [i \in DOMAIN cells |-> Celled(cells[i])] \o <<>>
       height == LayoutInset(edges, 1) + LayoutInset(edges, 3) + tall
       lower == WebFold(Captioned, [none EXCEPT !.y = top + height], SelectSeq(grid.captions, IsLow))
@@ -276,5 +316,5 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
                        ELSE WebFold(LAMBDA acc, cell : LayoutMax(acc, Across(heights, row, cell.rows, gaps[2]) - LayoutInset(cell.edges, 3)), 0, mine))
       first == IF grid.rows = <<>> THEN top + height ELSE Based(1)
       last == IF grid.rows = <<>> THEN top + height ELSE Based(Len(grid.rows))
-  IN LayoutDone(frame \o upper.own \o lower.own \o upper.frags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags \o held.frags, held.pending, floats, lower.y,
+  IN LayoutDone(frame \o upper.own \o lower.own \o upper.frags \o stripFrags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags \o held.frags, held.pending, floats, lower.y,
                 IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(own.margin[3], 0)), first, last)

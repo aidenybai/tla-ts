@@ -56,7 +56,9 @@ ModeFrags(way, frags) ==
             clip == IF frag.clip = <<>> THEN <<>> ELSE [i \in DOMAIN frag.clip |-> Clip(frag.clip[i])] \o <<>>
             moved == [frag EXCEPT !.x = rect[1], !.y = rect[2], !.w = rect[3], !.h = rect[4], !.clip = clip]
             line == ModeRect(way, frag.x + frag.line[1], frag.y + frag.line[2], frag.line[3], frag.line[4])
-        IN IF "line" \in DOMAIN frag THEN [moved EXCEPT !.line = <<line[1] - rect[1], line[2] - rect[2], line[3], line[4]>>] ELSE IF frag.k # "box" THEN moved
+            Turned(one, sign) == IF one = Absent \/ sign = 1 THEN one ELSE [shift |-> 0 - one.shift, from |-> one.to, to |-> one.from, down |-> one.up, up |-> one.down]
+            stuck == IF way.isCrossed THEN <<Turned(frag.stuck[2], way.a), Turned(frag.stuck[1], way.b)>> ELSE <<Turned(frag.stuck[1], way.a), Turned(frag.stuck[2], way.b)>>
+        IN (IF "stuck" \in DOMAIN frag THEN [stuck |-> stuck] ELSE [k |-> frag.k]) @@ IF "line" \in DOMAIN frag THEN [moved EXCEPT !.line = <<line[1] - rect[1], line[2] - rect[2], line[3], line[4]>>] ELSE IF frag.k # "box" THEN moved
            ELSE (IF "away" \in DOMAIN frag THEN [away |-> ModeAround(way, frag.away)] ELSE [k |-> "box"])
              @@ (IF "out" \in DOMAIN frag THEN [out |-> ModeAround(way, frag.out)] ELSE [k |-> "box"])
              @@ [moved EXCEPT !.margin = margin, !.border = ModeAround(way, @), !.padding = ModeAround(way, @), !.after = <<margin[2], margin[3]>>, !.area = ModeSize(way, @), !.range = ModeBounds(way, @), !.scroll = ModePoint(way, @)]

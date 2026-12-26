@@ -5158,6 +5158,8 @@ RECURSIVE CssSpecifiedWord(_, _, _, _)
 RECURSIVE CssIsTop(_, _)
 RECURSIVE CssIsBlockified(_, _, _)
 RECURSIVE CssBoxDisplay(_, _, _)
+RECURSIVE CssIsInlinified(_, _, _)
+RECURSIVE CssLineOf(_)
 RECURSIVE CssBlockOf(_)
 RECURSIVE CssHasBox(_, _, _)
 RECURSIVE CssIsShown(_, _, _)
@@ -5701,6 +5703,26 @@ RECURSIVE AspectWith(_, _, _, _)
 RECURSIVE AspectHeld(_, _, _)
 RECURSIVE AspectPinned(_, _, _, _)
 RECURSIVE AspectWord(_, _, _)
+RECURSIVE RubyIsPart(_)
+RECURSIVE RubyIsNamed(_, _)
+RECURSIVE RubyIsGroup(_)
+RECURSIVE RubyMade(_, _, _)
+RECURSIVE RubyTaken(_)
+RECURSIVE RubyAdopted(_, _, _)
+RECURSIVE RubyEntries(_, _, _)
+RECURSIVE RubyCells(_, _)
+RECURSIVE RubySegments(_, _)
+RECURSIVE RubyText(_)
+RECURSIVE RubyKids(_, _)
+RECURSIVE RubyBreaks(_, _)
+RECURSIVE RubyBreaksIn(_, _)
+RECURSIVE RubyLine(_, _)
+RECURSIVE RubyWide(_, _)
+RECURSIVE RubyReach(_)
+RECURSIVE RubyJoined(_, _)
+RECURSIVE RubyStack(_)
+RECURSIVE RubyWidths(_, _)
+RECURSIVE RubyAlone(_, _, _)
 RECURSIVE LayoutKnown(_, _, _)
 RECURSIVE LayoutZoomOf(_)
 RECURSIVE LayoutZoomed(_, _)
@@ -5757,9 +5779,10 @@ RECURSIVE TableCellMeasure(_, _, _, _, _)
 RECURSIVE TableShare(_, _, _)
 RECURSIVE TableIsFixed(_)
 RECURSIVE TableMeasures(_, _, _)
-RECURSIVE TableWidths(_, _, _)
+RECURSIVE TableWidths(_, _, _, _)
 RECURSIVE TableCaptionSpan(_, _)
 RECURSIVE TableSpan(_, _)
+RECURSIVE TableLoose(_)
 RECURSIVE TablePlace(_, _, _, _, _, _, _, _)
 RECURSIVE LayoutUnits(_)
 RECURSIVE LayoutNum(_)
@@ -5787,6 +5810,7 @@ RECURSIVE LayoutCollapses(_)
 RECURSIVE LayoutIsBlank(_)
 RECURSIVE LayoutIsVoid(_)
 RECURSIVE LayoutRuns(_, _)
+RECURSIVE LayoutWithins(_, _)
 RECURSIVE LayoutSplit(_)
 RECURSIVE LayoutGenerated(_, _, _)
 RECURSIVE LayoutIsListed(_)
@@ -5825,7 +5849,7 @@ RECURSIVE LayoutWithin(_, _)
 RECURSIVE LayoutScrollOf(_, _, _)
 RECURSIVE LayoutStick(_, _, _, _, _, _)
 RECURSIVE LayoutJoined(_)
-RECURSIVE LayoutStuck(_, _, _, _)
+RECURSIVE LayoutStuck(_, _, _, _, _)
 RECURSIVE LayoutBand(_, _, _, _, _)
 RECURSIVE LayoutBelow(_, _)
 RECURSIVE LayoutFit(_, _, _, _, _, _)
@@ -5837,6 +5861,7 @@ RECURSIVE QuirkTable(_, _, _)
 RECURSIVE QuirkIsHeld(_, _)
 RECURSIVE QuirkUnwrapped(_, _)
 RECURSIVE LayoutPlace(_, _, _, _, _, _, _, _)
+RECURSIVE LayoutPorted(_, _, _, _, _, _, _)
 RECURSIVE LayoutPlaceBlock(_, _, _, _, _, _, _, _)
 RECURSIVE LayoutLegend(_, _)
 RECURSIVE LayoutTitled(_, _, _, _, _, _, _)
@@ -5889,6 +5914,7 @@ RECURSIVE LayoutIsFilled(_)
 RECURSIVE LayoutLinesFrom(_, _, _, _, _, _, _, _)
 RECURSIVE LayoutTrimmed(_, _)
 RECURSIVE LayoutFloatsIn(_, _, _, _, _, _, _)
+RECURSIVE LayoutSpread(_, _, _)
 RECURSIVE LayoutFinish(_, _, _, _, _, _)
 RECURSIVE LayoutHung(_)
 RECURSIVE LayoutFor(_, _)
@@ -6433,6 +6459,7 @@ RECURSIVE ViewAligned(_, _, _, _, _)
 RECURSIVE ViewModes(_, _)
 RECURSIVE ViewInsets(_, _, _, _)
 RECURSIVE ViewPort(_, _)
+RECURSIVE ViewStickBy(_, _, _, _, _)
 RECURSIVE ViewReveal(_, _, _, _, _)
 RECURSIVE ViewRevealIn(_, _, _, _, _)
 RECURSIVE ViewRevealFrame(_, _, _, _)
@@ -35185,7 +35212,7 @@ CssFunctionList ==
      <<"ray()", [k |-> "function", name |-> N("ray"), shown |-> N("ray"), item |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "ray-size", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("contain")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("at")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"running()", [k |-> "function", name |-> N("running"), shown |-> N("running"), item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]]>>,
      <<"fade()", [k |-> "function", name |-> N("fade"), shown |-> N("fade"), item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]]>> >>
-CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } ::backdrop { position: fixed; inset: 0; } :is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } iframe:fullscreen { border: none !important; padding: 0 !important; } *|*:not(:root):fullscreen::backdrop { background: black; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rt { display: ruby-text; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding: 1px 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding: 1px 6px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } ")
+CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } ::backdrop { position: fixed; inset: 0; } :is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } iframe:fullscreen { border: none !important; padding: 0 !important; } *|*:not(:root):fullscreen::backdrop { background: black; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rb { display: ruby-base; white-space: nowrap; } rt { display: ruby-text; } rbc { display: ruby-base-container; } rtc { display: ruby-text-container; } ruby, rb, rt, rbc, rtc { unicode-bidi: isolate; } rtc, rt { font-variant-east-asian: ruby; text-justify: ruby; text-emphasis: none; white-space: nowrap; line-height: 1; } rtc, :not(rtc) > rt { font-size: 50%; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding: 1px 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding: 1px 6px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } ")
 CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-block-end: 1em; } li { list-style-position: inside; } li :is(dir, menu, ol, ul) { list-style-position: outside; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset; } table { color: initial; font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial; } input:not([type=\"image\" i]), textarea { box-sizing: border-box; } img[align=\"left\" i] { margin-right: 3px; } img[align=\"right\" i] { margin-left: 3px; } ")
 CssHintSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; pre[wrap] { white-space: pre-wrap; } br[clear=\"left\" i] { clear: left; } br[clear=\"right\" i] { clear: right; } br[clear=\"all\" i], br[clear=\"both\" i] { clear: both; } ol[type=\"1\"], li[type=\"1\"] { list-style-type: decimal; } ol[type=\"a\" s], li[type=\"a\" s] { list-style-type: lower-alpha; } ol[type=\"A\" s], li[type=\"A\" s] { list-style-type: upper-alpha; } ol[type=\"i\" s], li[type=\"i\" s] { list-style-type: lower-roman; } ol[type=\"I\" s], li[type=\"I\" s] { list-style-type: upper-roman; } ul[type=\"none\" i], li[type=\"none\" i] { list-style-type: none; } ul[type=\"disc\" i], li[type=\"disc\" i] { list-style-type: disc; } ul[type=\"circle\" i], li[type=\"circle\" i] { list-style-type: circle; } ul[type=\"square\" i], li[type=\"square\" i] { list-style-type: square; } table[align=\"left\" i] { float: left; } table[align=\"right\" i] { float: right; } table[align=\"center\" i] { margin-inline: auto; } thead[align=\"absmiddle\" i], tbody[align=\"absmiddle\" i], tfoot[align=\"absmiddle\" i], tr[align=\"absmiddle\" i], td[align=\"absmiddle\" i], th[align=\"absmiddle\" i] { text-align: center; } caption[align=\"bottom\" i] { caption-side: bottom; } p[align=\"left\" i], h1[align=\"left\" i], h2[align=\"left\" i], h3[align=\"left\" i], h4[align=\"left\" i], h5[align=\"left\" i], h6[align=\"left\" i] { text-align: left; } p[align=\"right\" i], h1[align=\"right\" i], h2[align=\"right\" i], h3[align=\"right\" i], h4[align=\"right\" i], h5[align=\"right\" i], h6[align=\"right\" i] { text-align: right; } p[align=\"center\" i], h1[align=\"center\" i], h2[align=\"center\" i], h3[align=\"center\" i], h4[align=\"center\" i], h5[align=\"center\" i], h6[align=\"center\" i] { text-align: center; } p[align=\"justify\" i], h1[align=\"justify\" i], h2[align=\"justify\" i], h3[align=\"justify\" i], h4[align=\"justify\" i], h5[align=\"justify\" i], h6[align=\"justify\" i] { text-align: justify; } thead[valign=\"top\" i], tbody[valign=\"top\" i], tfoot[valign=\"top\" i], tr[valign=\"top\" i], td[valign=\"top\" i], th[valign=\"top\" i] { vertical-align: top; } thead[valign=\"middle\" i], tbody[valign=\"middle\" i], tfoot[valign=\"middle\" i], tr[valign=\"middle\" i], td[valign=\"middle\" i], th[valign=\"middle\" i] { vertical-align: middle; } thead[valign=\"bottom\" i], tbody[valign=\"bottom\" i], tfoot[valign=\"bottom\" i], tr[valign=\"bottom\" i], td[valign=\"bottom\" i], th[valign=\"bottom\" i] { vertical-align: bottom; } thead[valign=\"baseline\" i], tbody[valign=\"baseline\" i], tfoot[valign=\"baseline\" i], tr[valign=\"baseline\" i], td[valign=\"baseline\" i], th[valign=\"baseline\" i] { vertical-align: baseline; } td[nowrap], th[nowrap] { white-space: nowrap; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i] { border-style: hidden; border-collapse: collapse; } table[border] { border-style: outset; } table[frame=\"void\" i] { border-style: hidden; } table[frame=\"above\" i] { border-style: outset hidden hidden hidden; } table[frame=\"below\" i] { border-style: hidden hidden outset hidden; } table[frame=\"hsides\" i] { border-style: outset hidden outset hidden; } table[frame=\"lhs\" i] { border-style: hidden hidden hidden outset; } table[frame=\"rhs\" i] { border-style: hidden outset hidden hidden; } table[frame=\"vsides\" i] { border-style: hidden outset; } table[frame=\"box\" i], table[frame=\"border\" i] { border-style: outset; } table[border] > tr > td, table[border] > tr > th, table[border] > thead > tr > td, table[border] > thead > tr > th, table[border] > tbody > tr > td, table[border] > tbody > tr > th, table[border] > tfoot > tr > td, table[border] > tfoot > tr > th { border-width: 1px; border-style: inset; } table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th { border-width: 1px; border-style: none; } table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th { border-width: 1px; border-block-style: none; border-inline-style: solid; } table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-width: 1px; border-style: solid; } table[rules=\"groups\" i] > colgroup { border-inline-width: 1px; border-inline-style: solid; } table[rules=\"groups\" i] > thead, table[rules=\"groups\" i] > tbody, table[rules=\"groups\" i] > tfoot { border-block-width: 1px; border-block-style: solid; } table[rules=\"rows\" i] > tr, table[rules=\"rows\" i] > thead > tr, table[rules=\"rows\" i] > tbody > tr, table[rules=\"rows\" i] > tfoot > tr { border-block-width: 1px; border-block-style: solid; } hr[align=\"left\" i] { margin-left: 0; margin-right: auto; } hr[align=\"right\" i] { margin-left: auto; margin-right: 0; } hr[align=\"center\" i] { margin-left: auto; margin-right: auto; } hr[color], hr[noshade] { border-style: solid; } embed[align=\"left\" i], iframe[align=\"left\" i], img[align=\"left\" i], input[type=\"image\" i][align=\"left\" i], object[align=\"left\" i] { float: left; } embed[align=\"right\" i], iframe[align=\"right\" i], img[align=\"right\" i], input[type=\"image\" i][align=\"right\" i], object[align=\"right\" i] { float: right; } embed[align=\"top\" i], iframe[align=\"top\" i], img[align=\"top\" i], input[type=\"image\" i][align=\"top\" i], object[align=\"top\" i] { vertical-align: top; } embed[align=\"baseline\" i], iframe[align=\"baseline\" i], img[align=\"baseline\" i], input[type=\"image\" i][align=\"baseline\" i], object[align=\"baseline\" i] { vertical-align: baseline; } embed[align=\"texttop\" i], iframe[align=\"texttop\" i], img[align=\"texttop\" i], input[type=\"image\" i][align=\"texttop\" i], object[align=\"texttop\" i] { vertical-align: text-top; } embed[align=\"absmiddle\" i], iframe[align=\"absmiddle\" i], img[align=\"absmiddle\" i], input[type=\"image\" i][align=\"absmiddle\" i], object[align=\"absmiddle\" i], embed[align=\"abscenter\" i], iframe[align=\"abscenter\" i], img[align=\"abscenter\" i], input[type=\"image\" i][align=\"abscenter\" i], object[align=\"abscenter\" i] { vertical-align: middle; } embed[align=\"bottom\" i], iframe[align=\"bottom\" i], img[align=\"bottom\" i], input[type=\"image\" i][align=\"bottom\" i], object[align=\"bottom\" i] { vertical-align: bottom; } ")
 CssSvgSheet == N("@namespace \"http://www.w3.org/2000/svg\"; svg:not(:root), image, marker, pattern, symbol { overflow: hidden; } *:not(svg), *:not(foreignObject) > svg { transform-origin: 0 0; } :link, :visited { cursor: pointer; } :host(use) > symbol { display: inline !important; } defs, clipPath, mask, marker, desc, title, linearGradient, metadata, pattern, radialGradient, script, style, symbol { display: none !important; } ")
@@ -37509,8 +37536,11 @@ ModeSided ==
   LET names == <<N("top"), N("right"), N("bottom"), N("left")>>
       Of(before, after) == [i \in 1..4 |-> before \o names[i] \o after] \o <<>>
   IN <<names, Of(N("margin-"), <<>>), Of(N("padding-"), <<>>), Of(N("border-"), N("-width")), Of(N("border-"), N("-style"))>>
+RubyBases == {N("ruby-base"), N("ruby-base-container")}
+RubyNotes == {N("ruby-text"), N("ruby-text-container")}
+RubyInner == RubyBases \cup RubyNotes
 LayoutNames ==
-  {N("display"), N("position"), N("float"), N("clear"), N("direction"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-align"),
+  {N("display"), N("position"), N("float"), N("clear"), N("direction"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
@@ -37529,12 +37559,13 @@ LayoutSides == <<N("top"), N("right"), N("bottom"), N("left")>>
 LayoutContentWords == {N("min-content"), N("max-content"), N("fit-content")}
 LayoutBare == (N("-calcs") :> <<>>) @@ WebFold(LAMBDA acc, name : (name :> CssInitialOf(name)) @@ acc, <<>>, SetToSeqFrom({name \in LayoutNames : ~WebStyles[name].isInherited}, <<>>))
 LayoutEmbedded == {N("img"), N("iframe"), N("frame"), N("frameset"), N("canvas"), N("video"), N("embed"), N("object"), N("input"), N("textarea"), N("select"), N("meter"), N("progress"), N("audio"), N("portal")} \cup GateNames \cup CaptureButtons
+LayoutNowhere == <<Null, Null>>
 LayoutListForms == {N("list-item"), N("flow-root list-item"), N("inline list-item"), N("inline flow-root list-item")}
 LayoutFolded(g, node, v, Boxes(_)) ==
   LET isOpen == WebHasAttr(g.s, node, N("open"))
       summary == WebHtmlFrom(g.s, O(g.s, node).slots.first, {N("summary")})
       rest == ConcatMap(SelectSeq(LayoutKids(g.s, node), LAMBDA kid : kid # summary), Boxes)
-      Block(kids) == <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ v, kids |-> LayoutRuns(kids, v), flow |-> "flow", display |-> N("anonymous")]>>
+      Block(kids) == <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ v, kids |-> LayoutRuns(RubyAdopted(kids, N("block"), v), v), flow |-> "flow", display |-> N("anonymous")]>>
       told == [k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, units |-> <<IF isOpen THEN 9662 ELSE 9656, 32>> \o N("Details")]
   IN (IF summary = Null THEN Block(<<told>>) ELSE Boxes(summary)) \o (IF isOpen THEN Block(rest) ELSE <<>>)
 LayoutPlainBoxes(g, node, v, raw, kids, isElement, isEmbedded, Made(_), Part(_)) ==
@@ -37549,6 +37580,9 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, isEmbedded, Made(_), Part(_))
        [] (IF isElement THEN O(g.s, node).slots.ns = WebSvgNamespace ELSE FALSE) -> <<>>
        [] isInline -> LayoutSplit([k |-> "inline", node |-> node, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE])
        [] display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item")} -> <<Made("block")>>
+       [] display = N("ruby") -> <<[k |-> "inline", node |-> node, v |-> v, kids |-> RubyKids(kids, v), isFirst |-> TRUE, isLast |-> TRUE]>>
+       [] display = N("block ruby") -> <<[Made("block") EXCEPT !.kids = RubyKids(kids, LayoutBare @@ v)]>>
+       [] display \in RubyInner -> <<[Made("ruby") EXCEPT !.kids = kids]>>
        [] display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")} -> <<[Made(IF display \in {N("flex"), N("grid")} THEN "block" ELSE "atom") EXCEPT !.kids = kids]>>
        [] display \in {N("inline-block"), N("inline flow-root list-item")} -> <<Made("atom")>>
        [] isTable -> LET box == [Made(IF display = N("table") THEN "block" ELSE "atom") EXCEPT !.kids = TableRootKids(raw, v)] IN <<IF display = N("table") THEN QuirkTable(g, node, box) ELSE box>>
@@ -66379,14 +66413,14 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
        [] isWidth /\ first.t = "number" -> CssThickParts(parts)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
-       [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ CssIsTop(s, target) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
+       [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ CssIsTop(s, target) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF isWord /\ CssLineOf(first.v) # first.v THEN IF CssIsInlinified(s, cx, target) THEN Word(CssLineOf(first.v)) ELSE parts ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
        [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts
        [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
        [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} \/ CssIsTop(s, target) THEN Word(N("none")) ELSE parts
        [] name \in {N("overflow-x"), N("overflow-y")} /\ isWord ->
             LET across == Specified(IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x")) IN
             IF first.v = N("visible") /\ across \in Scroll THEN Word(N("auto")) ELSE parts
-       [] name = N("text-align") /\ isWord /\ first.v = N("match-parent") ->
+       [] name \in {N("text-align"), N("text-align-last")} /\ isWord /\ first.v = N("match-parent") ->
             LET up == IF parent = Absent THEN N("start") ELSE CssComputed(s, cx, parent, name)
                 isRight == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssComputed(s, cx, parent, N("direction")) = N("rtl"))
             IN Word(IF up \in {N("start"), N("end")} THEN IF (up = N("start")) # isRight THEN N("left") ELSE N("right") ELSE up)
@@ -66406,6 +66440,13 @@ CssBoxDisplay(s, cx, target) ==
   LET up == CssParentOf(s, target)
       display == CssComputed(s, cx, target, N("display"))
   IN IF up # Absent /\ display = N("contents") THEN CssBoxDisplay(s, cx, up) ELSE display
+CssIsInlinified(s, cx, target) ==
+  LET parent == CssParentOf(s, target)
+      up == IF parent = Absent THEN <<>> ELSE CssBoxDisplay(s, cx, parent)
+  IN up \in {N("ruby")} \cup RubyInner \/ (up = N("inline") /\ CssIsInlinified(s, cx, parent))
+CssLineOf(display) ==
+  CASE display \in {N("block"), N("flow-root")} -> N("inline-block") [] display \in {N("list-item"), N("flow-root list-item")} -> N("inline flow-root list-item") [] display = N("block ruby") -> N("ruby") [] display = N("block math") -> N("math")
+    [] display \in {N("table"), N("flex"), N("grid"), N("grid-lanes")} -> N("inline-") \o display [] OTHER -> display
 CssBlockOf(display) ==
   CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
     [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("inline-grid") -> N("grid") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
@@ -68799,7 +68840,9 @@ ModeFrags(way, frags) ==
             clip == IF frag.clip = <<>> THEN <<>> ELSE [i \in DOMAIN frag.clip |-> Clip(frag.clip[i])] \o <<>>
             moved == [frag EXCEPT !.x = rect[1], !.y = rect[2], !.w = rect[3], !.h = rect[4], !.clip = clip]
             line == ModeRect(way, frag.x + frag.line[1], frag.y + frag.line[2], frag.line[3], frag.line[4])
-        IN IF "line" \in DOMAIN frag THEN [moved EXCEPT !.line = <<line[1] - rect[1], line[2] - rect[2], line[3], line[4]>>] ELSE IF frag.k # "box" THEN moved
+            Turned(one, sign) == IF one = Absent \/ sign = 1 THEN one ELSE [shift |-> 0 - one.shift, from |-> one.to, to |-> one.from, down |-> one.up, up |-> one.down]
+            stuck == IF way.isCrossed THEN <<Turned(frag.stuck[2], way.a), Turned(frag.stuck[1], way.b)>> ELSE <<Turned(frag.stuck[1], way.a), Turned(frag.stuck[2], way.b)>>
+        IN (IF "stuck" \in DOMAIN frag THEN [stuck |-> stuck] ELSE [k |-> frag.k]) @@ IF "line" \in DOMAIN frag THEN [moved EXCEPT !.line = <<line[1] - rect[1], line[2] - rect[2], line[3], line[4]>>] ELSE IF frag.k # "box" THEN moved
            ELSE (IF "away" \in DOMAIN frag THEN [away |-> ModeAround(way, frag.away)] ELSE [k |-> "box"])
              @@ (IF "out" \in DOMAIN frag THEN [out |-> ModeAround(way, frag.out)] ELSE [k |-> "box"])
              @@ [moved EXCEPT !.margin = margin, !.border = ModeAround(way, @), !.padding = ModeAround(way, @), !.after = <<margin[2], margin[3]>>, !.area = ModeSize(way, @), !.range = ModeBounds(way, @), !.scroll = ModePoint(way, @)]
@@ -68942,6 +68985,158 @@ AspectPinned(holder, box, wide, tall) ==
   IN IF AspectOf(box) = Absent THEN box ELSE IF ~isAuto \/ IsPinned(N("left"), N("right"), wide, 1) \/ ~IsPinned(N("top"), N("bottom"), tall, 2) THEN settled
      ELSE AspectWith(settled, N("height"), LayoutMax(tall - Inset(N("top"), tall) - Inset(N("bottom"), tall) - extra - FlexSpace(FlexMargins(edges, 2)), 0), extra)
 AspectWord(holder, box, axis) == LET own == LayoutWord(box.v, IF axis = 1 THEN N("justify-self") ELSE N("align-self")) IN IF own = N("auto") THEN N("normal") ELSE own
+RubyIsPart(box) == box.k = "ruby"
+RubyIsNamed(box, names) == IF RubyIsPart(box) THEN box.display \in names ELSE FALSE
+RubyIsGroup(box) == "columns" \in DOMAIN box
+RubyMade(display, v, kids) == [k |-> "ruby", node |-> Null, v |-> LayoutBare @@ v, kids |-> kids, flow |-> "flow", display |-> display]
+RubyTaken(display) == CASE display = N("ruby") -> RubyInner [] display = N("ruby-base-container") -> {N("ruby-base")} [] display = N("ruby-text-container") -> {N("ruby-text")} [] OTHER -> {}
+RubyAdopted(kids, display, v) ==
+  LET Close(run) == LET whole == IF run # <<>> /\ LayoutIsBlank(run[Len(run)]) THEN SubSeq(run, 1, Len(run) - 1) ELSE run IN
+        IF run = <<>> THEN <<>> ELSE RubyKids(whole, LayoutBare @@ v) \o SubSeq(run, Len(whole) + 1, Len(run))
+      isLost == [i \in DOMAIN kids |-> RubyIsPart(kids[i]) /\ ~RubyIsNamed(kids[i], RubyTaken(display))]
+      done == WebFold(LAMBDA acc, i : IF isLost[i] \/ (acc.run # <<>> /\ LayoutIsBlank(kids[i])) THEN [acc EXCEPT !.run = Append(@, kids[i])] ELSE [out |-> acc.out \o Close(acc.run) \o <<kids[i]>>, run |-> <<>>],
+                      [out |-> <<>>, run |-> <<>>], [i \in DOMAIN kids |-> i] \o <<>>)
+  IN IF \E i \in DOMAIN kids : isLost[i] THEN done.out \o Close(done.run) ELSE kids
+RubyEntries(kids, bare, v) ==
+  LET Close(run) == IF run = <<>> THEN <<>> ELSE <<[t |-> IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) THEN "space" ELSE IF bare = N("ruby-base") THEN "base" ELSE "text", box |-> RubyMade(bare, v, run), isBare |-> TRUE]>>
+      Type(kid) == CASE kid.display = N("ruby-base") -> "base" [] kid.display = N("ruby-text") -> "text" [] kid.display = N("ruby-base-container") -> "bases" [] OTHER -> "texts"
+      done == WebFold(LAMBDA acc, kid : IF RubyIsPart(kid) THEN [out |-> acc.out \o Close(acc.run) \o <<[t |-> Type(kid), box |-> kid, isBare |-> FALSE]>>, run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, kid)], [out |-> <<>>, run |-> <<>>], kids)
+      all == done.out \o Close(done.run)
+      Before(i) == IF i = 1 THEN "none" ELSE all[i - 1].t
+      After(i) == IF i = Len(all) THEN "none" ELSE all[i + 1].t
+      isDropped == [i \in DOMAIN all |-> all[i].t = "space" /\ Len(all) > 1 /\ (Before(i) = "none" \/ After(i) \in {"none", "texts"} \/ (After(i) = "text" /\ Before(i) # "text"))]
+  IN ConcatMap([i \in DOMAIN all |-> i] \o <<>>, LAMBDA i : IF all[i].t # "space" THEN <<all[i]>> ELSE IF ~isDropped[i] THEN <<[all[i] EXCEPT !.t = IF Before(i) = "base" /\ After(i) = "base" THEN "gap" ELSE IF Before(i) = "text" /\ After(i) = "text" THEN "rest" ELSE "space"]>> ELSE LET loose == SelectSeq(all[i].box.kids, LayoutIsLoose) IN IF loose = <<>> THEN <<>> ELSE <<[t |-> "loose", box |-> [all[i].box EXCEPT !.kids = loose], isBare |-> TRUE]>>)
+RubyCells(box, bare) == SelectSeq(RubyEntries(box.kids, bare, box.v), LAMBDA one : one.t # "loose")
+RubySegments(entries, v) ==
+  LET none == [bases |-> <<>>, levels |-> <<>>, holder |-> Absent, last |-> "none"]
+      Step(acc, one) ==
+        LET now == acc.now
+            isNew == now.levels # <<>> \/ now.holder # Absent
+            begun == IF isNew THEN none ELSE now
+            shut == IF isNew THEN Append(acc.out, now) ELSE acc.out
+            Cell(kid) == [box |-> kid.box, isBare |-> kid.isBare, isSpace |-> kid.t \notin {"base", "text"}]
+            cell == Cell(one)
+        IN CASE one.t = "loose" -> [out |-> Append(IF now.last = "none" THEN acc.out ELSE Append(acc.out, now), [space |-> one.box.kids]), now |-> none]
+             [] one.t \in {"base", "gap"} -> [out |-> shut, now |-> [begun EXCEPT !.bases = Append(@, cell), !.last = "base"]]
+             [] one.t = "bases" -> [out |-> IF now.last = "none" THEN acc.out ELSE Append(acc.out, now),
+                                    now |-> [none EXCEPT !.bases = [i \in DOMAIN RubyCells(one.box, N("ruby-base")) |-> Cell(RubyCells(one.box, N("ruby-base"))[i])] \o <<>>, !.holder = one.box, !.last = "bases"]]
+             [] one.t \in {"text", "rest"} -> [acc EXCEPT !.now = IF now.last = "text" THEN [now EXCEPT !.levels[Len(now.levels)].cells = Append(@, cell)] ELSE [now EXCEPT !.levels = Append(@, [v |-> v, node |-> Null, cells |-> <<cell>>]), !.last = "text"]]
+             [] one.t = "texts" -> [acc EXCEPT !.now = [now EXCEPT !.levels = Append(@, [v |-> one.box.v, node |-> one.box.node, cells |-> [i \in DOMAIN RubyCells(one.box, N("ruby-text")) |-> Cell(RubyCells(one.box, N("ruby-text"))[i])] \o <<>>]), !.last = "texts"]]
+             [] OTHER -> [out |-> Append(IF now.last = "none" THEN acc.out ELSE Append(acc.out, now), [space |-> one.box.kids]), now |-> none]
+      done == WebFold(Step, [out |-> <<>>, now |-> none], entries)
+  IN IF done.now.last = "none" THEN done.out ELSE Append(done.out, done.now)
+RubyText(kids) == ConcatMap(kids, LAMBDA kid : CASE kid.k = "text" -> kid.units [] kid.k = "inline" -> RubyText(kid.kids) [] OTHER -> <<>>)
+RubyKids(kids, v) ==
+  LET Inline(box) == IF box.node = Null THEN box.kids ELSE <<[k |-> "inline", node |-> box.node, v |-> box.v, kids |-> box.kids, isFirst |-> TRUE, isLast |-> TRUE]>>
+      Atom(columns, levels, holder) == <<[k |-> "atom", node |-> Null, v |-> LayoutBare @@ v, kids |-> <<>>, flow |-> "flow", display |-> N("ruby"), columns |-> columns, levels |-> levels, holder |-> holder]>>
+      Solid(cells) == SelectSeq(cells, LAMBDA cell : ~cell.isSpace)
+      Joined(cells) == RubyMade(N("ruby-text"), v, ConcatMap(cells, LAMBDA cell : IF cell.isSpace THEN cell.box.kids ELSE Inline(cell.box)))
+      Laid(segment) ==
+        LET bases == Solid(segment.bases)
+            Merges(level) == level.v[N("ruby-merge")] = N("merge")
+            Spans(level) == Merges(level) \/ (Len(level.cells) = 1 /\ (IF Len(level.cells) = 1 THEN level.cells[1].isBare ELSE FALSE))
+            Hides(level, note, base) == note.v[N("visibility")] = N("collapse") \/ (~Merges(level) /\ RubyText(note.kids) = base)
+            whole == ConcatMap(bases, LAMBDA cell : RubyText(cell.box.kids))
+            Side(prior, level) ==
+              LET words == Range(WebSplit(level.v[N("ruby-position")], 1, 1, <<>>)) IN
+              IF N("inter-character") \in words /\ ~ModeIsTall(v[N("writing-mode")]) THEN WebStopWhere("a page that lays out ruby between characters")
+              ELSE IF N("alternate") \in words /\ prior # <<>> THEN ~prior[Len(prior)] ELSE N("under") \in words
+            sides == WebFold(LAMBDA acc, level : Append(acc, Side(acc, level)), <<>>, segment.levels)
+            levels == [i \in DOMAIN segment.levels |-> LET level == segment.levels[i]
+                                                          span == IF ~Spans(level) THEN Absent ELSE IF Merges(level) THEN Joined(level.cells) ELSE level.cells[1].box
+                         IN [v |-> level.v, node |-> level.node, isUnder |-> sides[i], isMerged |-> Merges(level), span |-> IF span = Absent THEN Absent ELSE IF Hides(level, span, whole) THEN Absent ELSE span]] \o <<>>
+            notes == [i \in DOMAIN segment.levels |-> IF Spans(segment.levels[i]) THEN <<>> ELSE Solid(segment.levels[i].cells)] \o <<>>
+            count == WebFold(LAMBDA acc, list : LayoutMax(acc, Len(list)), Len(bases), notes)
+            Note(k, i) == IF i > Len(notes[k]) THEN Absent ELSE LET box == notes[k][i].box IN IF Hides(segment.levels[k], box, IF i > Len(bases) THEN <<>> ELSE RubyText(bases[i].box.kids)) THEN Absent ELSE box
+            column == [i \in 1..count |-> [base |-> IF i > Len(bases) THEN Absent ELSE bases[i].box, notes |-> [k \in DOMAIN notes |-> Note(k, i)] \o <<>>, gap |-> Absent]]
+            isSpanned == \E k \in DOMAIN levels : levels[k].span # Absent
+            isPlain == [i \in 1..count |-> (\A k \in DOMAIN levels : column[i].notes[k] = Absent) /\ column[i].base # Absent]
+            order == WebFold(LAMBDA acc, cell : IF cell.isSpace THEN [acc EXCEPT !.out = Append(@, [space |-> cell.box])] ELSE [out |-> Append(acc.out, [at |-> acc.at]), at |-> acc.at + 1], [out |-> <<>>, at |-> 1], segment.bases).out
+                     \o [i \in 1..(count - Len(bases)) |-> [at |-> Len(bases) + i]]
+        IN IF segment.levels = <<>> THEN ConcatMap(segment.bases, LAMBDA cell : IF cell.isSpace THEN cell.box.kids ELSE Inline(cell.box))
+           ELSE IF isSpanned THEN Atom([i \in DOMAIN order |-> IF "space" \in DOMAIN order[i] THEN [base |-> Absent, notes |-> [k \in DOMAIN notes |-> Absent] \o <<>>, gap |-> order[i].space.v] ELSE column[order[i].at]] \o <<>>, levels, segment.holder)
+           ELSE ConcatMap(order, LAMBDA one : IF "space" \in DOMAIN one THEN one.space.kids ELSE IF isPlain[one.at] THEN Inline(column[one.at].base) ELSE Atom(<<column[one.at]>>, levels, segment.holder))
+  IN ConcatMap(RubySegments(RubyEntries(kids, N("ruby-base"), v), v), LAMBDA segment : IF "space" \in DOMAIN segment THEN segment.space ELSE Laid(segment))
+RubyBreaks(group, isFirst) ==
+  LET column == group.columns[IF isFirst THEN 1 ELSE Len(group.columns)]
+  IN IF column.base = Absent THEN TRUE ELSE RubyBreaksIn(column.base.kids, isFirst)
+RubyBreaksIn(kids, isFirst) ==
+  LET solid == SelectSeq(kids, LAMBDA kid : IF kid.k = "text" THEN kid.units # <<>> ELSE TRUE)
+      kid == solid[IF isFirst THEN 1 ELSE Len(solid)]
+      unit == kid.units[IF isFirst THEN 1 ELSE Len(kid.units)]
+  IN IF solid = <<>> THEN FALSE ELSE CASE kid.k = "text" -> LayoutIsWide(unit) \/ LayoutIsSpace(unit) \/ (~isFirst /\ unit \in {45, 8203, 8208}) [] kid.k = "inline" -> RubyBreaksIn(kid.kids, isFirst) [] OTHER -> TRUE
+RubyLine(box, align) ==
+  LET kids == IF box.node = Null THEN box.kids ELSE <<[k |-> "inline", node |-> box.node, v |-> box.v, kids |-> box.kids, isFirst |-> TRUE, isLast |-> TRUE]>>
+      words == (N("text-align") :> (N("-ruby-") \o align)) @@ (N("text-wrap-mode") :> N("nowrap")) @@ (N("text-indent") :> N("0px"))
+  IN [k |-> "block", node |-> Null, v |-> words @@ LayoutBare @@ box.v, kids |-> kids, flow |-> "flow", display |-> N("anonymous")]
+RubyWide(g, box) == IF box = Absent THEN 0 ELSE LayoutLineSpan(g, RubyLine(box, N("start")))[2]
+RubyReach(box) ==
+  LET font == LayoutFont(box.v)
+      edges == LayoutEdges(box.v, 0)
+      Side(i) == IF box.node = Null THEN 0 ELSE LayoutInset(edges, i) + LayoutOr(edges.margin[i], 0)
+      Deep(acc, kid) == CASE kid.k = "inline" -> WebFold(LAMBDA now, one : IF one.k = "atom" THEN IF RubyIsGroup(one) THEN RubyJoined(now, RubyStack(one).reach) ELSE now ELSE now, acc, kid.kids)
+                          [] kid.k = "atom" -> IF RubyIsGroup(kid) THEN RubyJoined(acc, RubyStack(kid).reach) ELSE acc [] OTHER -> acc
+  IN WebFold(Deep, <<font.ascent + Side(1), font.descent + Side(3)>>, box.kids)
+RubyJoined(one, other) == <<LayoutMax(one[1], other[1]), LayoutMax(one[2], other[2])>>
+RubyStack(group) ==
+  LET v == group.v
+      Joins(boxes, own) == LET real == SelectSeq(boxes, LAMBDA box : box # Absent) IN IF real = <<>> THEN own ELSE WebFold(LAMBDA acc, box : RubyJoined(acc, RubyReach(box)), <<0, 0>>, real)
+      own == LET font == LayoutFont(v) IN <<font.ascent, font.descent>>
+      base == Joins([i \in DOMAIN group.columns |-> group.columns[i].base] \o <<>>, own)
+      Step(acc, k) ==
+        LET level == group.levels[k]
+            merged == IF level.isMerged /\ level.span # Absent THEN SelectSeq(level.span.kids, LAMBDA kid : kid.k = "inline") ELSE <<>>
+            reach == Joins(IF merged # <<>> THEN merged ELSE [i \in DOMAIN group.columns |-> group.columns[i].notes[k]] \o <<level.span>>, <<0, 0>>)
+        IN IF level.isUnder THEN [acc EXCEPT !.reach[2] = @ + reach[1] + reach[2], !.places = Append(@, [at |-> 0 - acc.reach[2] - reach[1], over |-> reach[1], under |-> reach[2]])]
+           ELSE [acc EXCEPT !.reach[1] = @ + reach[1] + reach[2], !.places = Append(@, [at |-> acc.reach[1] + reach[2], over |-> reach[1], under |-> reach[2]])]
+  IN WebFold(Step, [reach |-> base, base |-> base, places |-> <<>>], [k \in DOMAIN group.levels |-> k] \o <<>>)
+RubyWidths(g, group) ==
+  LET Own(column) == IF column.gap # Absent THEN FontRunWidth(LayoutFont(column.gap), <<32>>, 1, 2) ELSE WebFold(LAMBDA acc, note : LayoutMax(acc, RubyWide(g, note)), RubyWide(g, column.base), column.notes)
+      own == [i \in DOMAIN group.columns |-> Own(group.columns[i])] \o <<>>
+      real == {i \in DOMAIN own : group.columns[i].gap = Absent}
+      Grow(acc, level) ==
+        LET more == LayoutMax(RubyWide(g, level.span) - LayoutSum(acc), 0)
+            count == Cardinality(real)
+            Place(i) == Cardinality({j \in real : j <= i})
+        IN IF level.span = Absent \/ more = 0 \/ count = 0 THEN acc ELSE [i \in DOMAIN acc |-> IF i \in real THEN acc[i] + (more * Place(i)) \div count - (more * (Place(i) - 1)) \div count ELSE acc[i]] \o <<>>
+  IN WebFold(Grow, own, group.levels)
+RubyAlone(g, group, h) ==
+  LET widths == RubyWidths(g, group)
+      whole == LayoutSum(widths)
+      stack == RubyStack(group)
+      starts == WebFold(LAMBDA acc, w : Append(acc, acc[Len(acc)] + w), <<0>>, widths)
+      isFlipped == group.v[N("writing-mode")] = N("vertical-lr")
+      Line(box, w, align) ==
+        LET lines == LayoutLines(g, RubyLine(box, align), 0, 0, w, h, <<>>)
+            edges == LayoutEdges(box.v, 0)
+            near == LayoutOr(edges.margin[4], 0)
+            Wide(frag) == IF frag.node = box.node /\ frag.k = "inline" THEN [frag EXCEPT !.x = near, !.w = w - near - LayoutOr(edges.margin[2], 0)] ELSE frag
+        IN [first |-> LayoutOr(lines.first, 0), h |-> lines.bottom, frags |-> IF box.node = Null THEN lines.frags ELSE [i \in DOMAIN lines.frags |-> Wide(lines.frags[i])] \o <<>>, pending |-> lines.pending]
+      bases == [i \in DOMAIN widths |-> LET box == group.columns[i].base IN IF box = Absent THEN Absent ELSE Line(box, widths[i], box.v[N("ruby-align")])] \o <<>>
+      root == LayoutFont(group.v)
+      half == root.ascent + (root.line - root.ascent - root.descent) \div 2
+      Over(line) == IF isFlipped THEN line.h - line.first ELSE line.first
+      room == WebFold(LAMBDA acc, line : IF line = Absent THEN acc ELSE RubyJoined(acc, <<Over(line), line.h - Over(line)>>), <<half, root.line - half>>, bases)
+      \* The annotations take room in the line only where its height is too small for them (§3.6).
+      spare == LayoutMax(stack.reach[1] + stack.reach[2] - root.line, 0)
+      above == LayoutMin(LayoutMax(stack.reach[1] - room[1], 0), spare)
+      below == LayoutMin(LayoutMax(stack.reach[2] - room[2], 0), spare - above)
+      over == room[1] + above
+      under == room[2] + below
+      base == IF isFlipped THEN under ELSE over
+      At(up) == IF isFlipped THEN base + up ELSE base - up
+      Put(line, x, up) == [frags |-> LayoutShift(line.frags, x, At(up) - line.first), pending |-> LayoutShiftWaiting(line.pending, x, At(up) - line.first)]
+      Level(k) ==
+        LET level == group.levels[k]
+            place == stack.places[k]
+            tall == place.over + place.under
+            top == IF isFlipped THEN At(place.at) - place.under ELSE At(place.at) - place.over
+            own == IF level.node = Null THEN <<>> ELSE <<[frags |-> <<LayoutBorderBox(level.node, 0, top, whole, tall)>>, pending |-> <<>>]>>
+            notes == ConcatMap([i \in DOMAIN widths |-> i] \o <<>>, LAMBDA i : LET note == group.columns[i].notes[k] IN IF note = Absent THEN <<>> ELSE <<Put(Line(note, widths[i], note.v[N("ruby-align")]), starts[i], place.at)>>)
+        IN own \o notes \o (IF level.span = Absent THEN <<>> ELSE <<Put(Line(level.span, whole, IF level.isMerged THEN level.v[N("ruby-align")] ELSE level.span.v[N("ruby-align")]), 0, place.at)>>)
+      holder == IF group.holder = Absent THEN <<>> ELSE <<[frags |-> <<LayoutBorderBox(group.holder.node, 0, IF isFlipped THEN base - stack.base[2] ELSE base - stack.base[1], whole, stack.base[1] + stack.base[2])>>, pending |-> <<>>]>>
+      all == holder \o ConcatMap([i \in DOMAIN bases |-> i] \o <<>>, LAMBDA i : IF bases[i] = Absent THEN <<>> ELSE <<Put(bases[i], starts[i], 0)>>) \o ConcatMap([k \in DOMAIN group.levels |-> k] \o <<>>, Level)
+  IN [frags |-> ConcatMap(all, LAMBDA one : one.frags), pending |-> ConcatMap(all, LAMBDA one : one.pending), w |-> whole, h |-> over + under, base |-> base]
 LayoutKnown(s, cx, target) ==
   LET matches == CssMatchesFor(s, cx, target)
       moves == IF cx.moves = Absent THEN <<>> ELSE MotionMovesOn(cx.moves.from, target)
@@ -69160,7 +69355,9 @@ TableGrid(g, box) ==
       sections == [i \in DOMAIN ordered |-> [box |-> ordered[i], rows |-> IF ordered[i].display = N("table-row") THEN <<ordered[i]>> ELSE SelectSeq(ordered[i].kids, LAMBDA kid : TableIsNamed(kid, {N("table-row")}))]] \o <<>>
       ends == [i \in DOMAIN sections |-> LayoutSum([k \in 1..i |-> Len(sections[k].rows)] \o <<>>)] \o <<>>
       rows == ConcatMap(sections, LAMBDA section : section.rows)
-      EndOf(row) == LET after == {ends[i] : i \in {k \in DOMAIN ends : ends[k] >= row}} IN CHOOSE end \in after : \A other \in after : end <= other
+      \* Rows that follow each other outside of a group limit a rowspan together.
+      isRow == [i \in DOMAIN ordered |-> ordered[i].display = N("table-row")]
+      EndOf(row) == LET after == {ends[i] : i \in {k \in DOMAIN ends : ends[k] >= row /\ ~(isRow[k] /\ (IF k = Len(ends) THEN FALSE ELSE isRow[k + 1]))}} IN CHOOSE end \in after : \A other \in after : end <= other
       Put(row, state, cell) ==
         LET cols == TableSpanOf(g, cell, N("colspan"))
             asked == TableSpanOf(g, cell, N("rowspan"))
@@ -69173,8 +69370,23 @@ TableGrid(g, box) ==
       Columns(kid) == IF kid.display = N("table-column") THEN [i \in 1..TableSpanOf(g, kid, N("span")) |-> kid] \o <<>>
                       ELSE LET own == SelectSeq(kid.kids, LAMBDA one : TableIsNamed(one, {N("table-column")})) IN IF own = <<>> THEN [i \in 1..TableSpanOf(g, kid, N("span")) |-> kid] \o <<>> ELSE ConcatMap(own, LAMBDA one : [i \in 1..TableSpanOf(g, one, N("span")) |-> one] \o <<>>)
       columns == ConcatMap(Of({N("table-column"), N("table-column-group")}), Columns)
-  IN [captions |-> Of({N("table-caption")}), loose |-> SelectSeq(box.kids, LayoutIsLoose), rows |-> rows, sections |-> sections, ends |-> ends, cells |-> done.cells, columns |-> columns,
-      count |-> WebFold(LAMBDA acc, cell : LayoutMax(acc, cell.col + cell.cols - 1), Len(columns), done.cells)]
+      Strip(acc, kid) ==
+        LET inner == IF kid.display = N("table-column") THEN <<>> ELSE SelectSeq(kid.kids, LAMBDA one : TableIsNamed(one, {N("table-column")}))
+            Each(state, one) == LET last == state.at + TableSpanOf(g, one, N("span")) IN [at |-> last, out |-> Append(state.out, [box |-> one, from |-> state.at + 1, to |-> last])]
+            nested == WebFold(Each, [at |-> acc.at, out |-> <<>>], IF inner = <<>> THEN <<kid>> ELSE inner)
+        IN [at |-> nested.at, out |-> acc.out \o (IF inner = <<>> THEN <<>> ELSE <<[box |-> kid, from |-> acc.at + 1, to |-> nested.at]>>) \o nested.out]
+      count == WebFold(LAMBDA acc, cell : LayoutMax(acc, cell.col + cell.cols - 1), Len(columns), done.cells)
+      \* Columns that no box defines and that have the cells of the one before are parts of it (§3.3).
+      starts == {done.cells[i].col : i \in DOMAIN done.cells}
+      stops == {done.cells[i].col + done.cells[i].cols - 1 : i \in DOMAIN done.cells}
+      merged == IF TableIsFixed(box) THEN {} ELSE {col \in LayoutMax(Len(columns) + 1, 2)..count : col \notin starts /\ (col - 1) \notin stops}
+      At(col) == col - Cardinality({one \in merged : one <= col})
+      Narrowed(cell) == [cell EXCEPT !.col = At(@), !.cols = At(cell.col + @ - 1) - At(cell.col) + 1]
+      cells == IF merged = {} THEN done.cells ELSE [i \in DOMAIN done.cells |-> Narrowed(done.cells[i])] \o <<>>
+  IN [captions |-> Of({N("table-caption")}), loose |-> SelectSeq(box.kids, LayoutIsLoose), rows |-> rows, sections |-> sections, ends |-> ends, cells |-> cells, columns |-> columns,
+      strips |-> WebFold(Strip, [at |-> 0, out |-> <<>>], Of({N("table-column"), N("table-column-group")})).out,
+      \* A row's missing cells start in their columns too.
+      origins |-> {At(col) : col \in {one \in 1..count : one \in starts \/ \E row \in DOMAIN rows : <<row, one>> \notin done.taken}}, count |-> count - Cardinality(merged)]
 TableIsCollapsed(box) == box.v[N("border-collapse")] = N("collapse")
 TableSpacing(box) ==
   LET words == WebSplit(box.v[N("border-spacing")], 1, 1, <<>>)
@@ -69206,7 +69418,7 @@ TableCellMeasure(g, box, grid, cell, isFixed) ==
   LET edges == TableCellEdges(box, grid, cell)
       extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       v == IF cell.box.node = Null THEN Absent ELSE cell.box.v
-      span == IF isFixed THEN <<0, 0>> ELSE LayoutSpan(g, cell.box)
+      span == IF isFixed THEN <<0, 0>> ELSE LayoutSpan([isCelled |-> TRUE] @@ g, cell.box)
       least == LayoutOr(TableLeast(v, N("min-width"), extra), 0)
       size == TableLeast(v, N("width"), extra)
       most == TableLeast(v, N("max-width"), extra)
@@ -69245,7 +69457,7 @@ TableMeasures(g, box, grid) ==
                   far == LayoutMax(measure.min - high - spacing, 0)
                   beyond == LayoutMax(measure.max - high - spacing, 0)
                   Part(extra) == IF high = 0 THEN extra \div cell.cols ELSE TableShare(extra, one.max, high)
-              IN [one EXCEPT !.min = @ + TableShare(near, one.max - one.min, high - low) + Part(far), !.max = @ + Part(beyond),
+              IN [one EXCEPT !.min = @ + TableShare(near, one.max - one.min, high - low) + Part(far), !.max = @ + Part(beyond), !.isFixed = @ \/ (isFixed /\ measure.isFixed),
                              !.percent = IF @ # 0 THEN @ ELSE IF asked = 0 THEN 0 ELSE IF weight = 0 THEN asked \div free ELSE TableShare(asked, one.max, weight)]
         IN [i \in DOMAIN acc |-> IF i \in own THEN Grown(i) ELSE acc[i]] \o <<>>
       wide == SelectSeq(cells, LAMBDA cell : cell.cols > 1)
@@ -69253,7 +69465,7 @@ TableMeasures(g, box, grid) ==
       all == WebFold(Spread, singles, sorted)
       Capped(acc, one) == LET percent == LayoutMin(one.percent, 10000 - acc.used) IN [used |-> acc.used + percent, out |-> Append(acc.out, [one EXCEPT !.percent = percent, !.max = LayoutMax(@, one.min)])]
   IN WebFold(Capped, [used |-> 0, out |-> <<>>], all).out
-TableWidths(columns, whole, isFixed) ==
+TableWidths(columns, whole, isFixed, origins) ==
   LET count == Len(columns)
       Percented(one) == LayoutMax(TableShare(whole, one.percent, 10000), IF isFixed THEN 0 ELSE one.min)
       Guess(k) == [i \in DOMAIN columns |->
@@ -69267,13 +69479,14 @@ TableWidths(columns, whole, isFixed) ==
       k == IF whole <= sums[1] THEN 1 ELSE IF whole <= sums[2] THEN 2 ELSE IF whole <= sums[3] THEN 3 ELSE IF whole <= sums[4] THEN 4 ELSE 5
       top == guesses[4]
       autos == {i \in DOMAIN columns : columns[i].percent = 0 /\ ~columns[i].isFixed}
-      fulls == {i \in autos : top[i] > 0}
+      begun == autos \cap origins
+      fulls == {i \in begun : top[i] > 0}
       pixels == {i \in DOMAIN columns : columns[i].percent = 0 /\ columns[i].isFixed}
       percents == {i \in DOMAIN columns : columns[i].percent # 0}
       Weighted(own, Weight(_)) == Blend(top, [i \in 1..count |-> top[i] + (IF i \in own THEN Weight(i) ELSE 0)] \o <<>>, whole - sums[4], LayoutSum([i \in 1..count |-> IF i \in own THEN Weight(i) ELSE 0] \o <<>>))
   IN IF count = 0 THEN <<>> ELSE IF k = 1 THEN guesses[1] ELSE IF k < 5 THEN Blend(guesses[k - 1], guesses[k], whole - sums[k - 1], sums[k] - sums[k - 1])
-     ELSE IF isFixed /\ autos # {} THEN Weighted(autos, LAMBDA i : 1) ELSE IF fulls # {} THEN Weighted(fulls, LAMBDA i : top[i]) ELSE IF {i \in pixels : top[i] > 0} # {} THEN Weighted(pixels, LAMBDA i : top[i])
-     ELSE IF percents # {} THEN Weighted(percents, LAMBDA i : columns[i].percent) ELSE Weighted(DOMAIN columns, LAMBDA i : 1)
+     ELSE IF isFixed /\ autos # {} THEN Weighted(autos, LAMBDA i : 1) ELSE IF fulls # {} THEN Weighted(fulls, LAMBDA i : top[i]) ELSE IF ~isFixed /\ begun # {} THEN Weighted(begun, LAMBDA i : 1) ELSE IF {i \in pixels : top[i] > 0} # {} THEN Weighted(pixels, LAMBDA i : top[i])
+     ELSE IF percents # {} THEN Weighted(percents, LAMBDA i : columns[i].percent) ELSE IF ~isFixed /\ origins # {} THEN Weighted(origins, LAMBDA i : 1) ELSE Weighted(DOMAIN columns, LAMBDA i : 1)
 TableCaptionSpan(g, grid) == WebFold(LAMBDA acc, caption : LET span == LayoutOuterSpan(g, [caption EXCEPT !.k = "block"]) IN LayoutMax(acc, span[1]), 0, grid.captions)
 TableSpan(g, box) ==
   LET grid == TableGrid(g, box)
@@ -69285,10 +69498,15 @@ TableSpan(g, box) ==
       spacing == IF grid.count = 0 THEN 0 ELSE TableSpacing(box)[1] * (grid.count + 1)
       low == LayoutSum([i \in DOMAIN columns |-> columns[i].min] \o <<>>) + spacing + shift
       high == LayoutSum([i \in DOMAIN columns |-> columns[i].max] \o <<>>) + spacing + shift
-      \* A percentage column asks for a table wide enough for it.
+      \* A percentage column asks for a table wide enough for it, but not in another table's cell.
       Ask(acc, one) == IF one.percent = 0 THEN acc ELSE LayoutMax(acc, LayoutMin(TableShare(one.max, 10000, one.percent), LayoutLimit) + spacing + shift)
       caption == TableCaptionSpan(g, grid) - LayoutInset(own, 2) - LayoutInset(own, 4)
-  IN <<LayoutMax(low, caption), LayoutMax(WebFold(Ask, high, columns), LayoutMax(low, caption))>>
+  IN <<LayoutMax(low, caption), LayoutMax(IF "isCelled" \in DOMAIN g THEN high ELSE WebFold(Ask, high, columns), LayoutMax(low, caption))>>
+TableLoose(kids) ==
+  [i \in DOMAIN kids |->
+    LET kid == kids[i]
+        IsShare(v) == LayoutScrollsOn(v, 2) /\ LayoutLength(N("height"), v[N("height")], Absent) = Absent /\ LayoutLength(N("height"), v[N("height")], 0) # Absent
+    IN IF kid.k \notin {"block", "atom"} THEN kid ELSE IF kid.node = Null THEN IF LayoutIsTable(kid) THEN kid ELSE [kid EXCEPT !.kids = TableLoose(@)] ELSE IF kid.display # N("embedded") /\ IsShare(kid.v) THEN [kid EXCEPT !.v[N("height")] = N("0px")] ELSE kid] \o <<>>
 TablePlace(g, box, x, y, w, h, floats, room) ==
   LET grid == TableGrid(g, box)
       edges == TableEdges(g, box, grid, room)
@@ -69298,7 +69516,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       whole == LayoutMax(w, span[1]) + LayoutInset(own, 2) + LayoutInset(own, 4)
       inner == whole - LayoutInset(edges, 2) - LayoutInset(edges, 4)
       columns == TableMeasures(g, box, grid)
-      widths == TableWidths(columns, inner - (IF grid.count = 0 THEN 0 ELSE gaps[1] * (grid.count + 1)), TableIsFixed(box))
+      widths == TableWidths(columns, inner - (IF grid.count = 0 THEN 0 ELSE gaps[1] * (grid.count + 1)), TableIsFixed(box), grid.origins)
       isRight == box.v[N("direction")] = N("rtl")
       Before(sizes, i, gap) == LayoutSum([k \in 1..(i - 1) |-> sizes[k] + gap] \o <<>>) + gap
       Across(sizes, from, count, gap) == LayoutSum([k \in 1..count |-> sizes[from + k - 1]] \o <<>>) + gap * (count - 1)
@@ -69316,14 +69534,17 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       top == upper.y
       left == x + LayoutInset(edges, 4)
       start == top + LayoutInset(edges, 1)
+      \* Whether the cells have a height to take shares of, also where the table's own is a share of nothing (CSS Tables 3 §3.10.6).
+      isTall == h # Absent \/ (IF box.node = Null THEN FALSE ELSE LayoutLength(N("height"), box.v[N("height")], 0) # Absent)
+      Tall(filled) == WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), filled.floats)
       \* A cell's content laid out at the width of its columns, as [edges, w, natural, base, asked].
       Measured(cell) ==
         LET sides == TableCellEdges(box, grid, cell)
             wide == LayoutMax(Across(widths, cell.col, cell.cols, gaps[1]) - LayoutInset(sides, 2) - LayoutInset(sides, 4), 0)
-            filled == LayoutFill([g EXCEPT !.tall = Absent], cell.box, 0, 0, wide, Absent, <<>>, FALSE)
-            tall == WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), filled.floats)
             extra == LayoutInset(sides, 1) + LayoutInset(sides, 3)
             asked == IF cell.box.node = Null THEN Absent ELSE LayoutSize(IF g.quirks = "quirks" THEN (N("box-sizing") :> N("border-box")) @@ cell.box.v ELSE cell.box.v, N("height"), Absent, extra)
+            filled == LayoutFill([g EXCEPT !.tall = Absent], IF ~isTall /\ asked = Absent THEN cell.box ELSE [cell.box EXCEPT !.kids = TableLoose(@)], 0, 0, wide, Absent, <<>>, FALSE)
+            tall == Tall(filled)
         IN cell @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(filled.first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
       cells == [i \in DOMAIN grid.cells |-> Measured(grid.cells[i])] \o <<>>
       IsBased(cell) == cell.box.node = Null \/ TableWord(cell.box.v) \notin {N("top"), N("middle"), N("bottom")}
@@ -69334,7 +69555,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       Taller(acc, cell) ==
         LET missing == cell.outer - Across(acc, cell.row, cell.rows, gaps[2])
             total == LayoutSum([k \in 1..cell.rows |-> acc[cell.row + k - 1]] \o <<>>)
-        IN IF cell.rows = 1 \/ missing <= 0 THEN acc ELSE [row \in DOMAIN acc |-> IF row \notin cell.row..(cell.row + cell.rows - 1) THEN acc[row] ELSE IF total = 0 THEN acc[row] + (IF row = cell.row + cell.rows - 1 THEN missing ELSE 0) ELSE acc[row] + TableShare(missing, acc[row], total)] \o <<>>
+        IN IF cell.rows = 1 \/ missing <= 0 THEN acc ELSE [row \in DOMAIN acc |-> IF row \notin cell.row..(cell.row + cell.rows - 1) THEN acc[row] ELSE IF total = 0 THEN acc[row] + missing \div cell.rows + (IF row = cell.row THEN missing % cell.rows ELSE 0) ELSE acc[row] + TableShare(missing, acc[row], total)] \o <<>>
       least == WebFold(Taller, [row \in DOMAIN grid.rows |-> RowLeast(row)] \o <<>>, cells)
       spacing == IF grid.rows = <<>> THEN 0 ELSE gaps[2] * (Len(grid.rows) + 1)
       sides == LayoutInset(own, 1) + LayoutInset(own, 3)
@@ -69357,17 +69578,25 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             cy == RowTop(cell.row)
             extra == LayoutInset(cell.edges, 1) + LayoutInset(cell.edges, 3)
             align == IF cell.box.node = Null THEN N("baseline") ELSE TableWord(cell.box.v)
-            slack == outer - extra - cell.content
+            isDefinite == isTall \/ cell.isAsked
+            laid == LayoutFill([g EXCEPT !.tall = Absent], cell.box, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1), cell.w, IF isDefinite THEN outer - extra ELSE Absent, <<>>, FALSE)
+            \* Content whose height is a percentage of the cell's has grown since the rows got their heights.
+            slack == outer - extra - (IF isDefinite THEN LayoutMax(cell.content, Tall(laid) - cy - LayoutInset(cell.edges, 1)) ELSE cell.content)
             isUnsafe == IF cell.box.node = Null THEN FALSE ELSE FetchStarts(cell.box.v[N("align-content")], N("unsafe "))
             spare == IF isUnsafe THEN slack ELSE LayoutMax(slack, 0)
             drop == CASE align = N("top") -> 0 [] align = N("middle") -> spare \div 2 [] align = N("bottom") -> spare [] OTHER -> RowBase(cell.row) - cell.base
-            isDefinite == h # Absent \/ cell.isAsked
-            filled == LayoutFill([g EXCEPT !.tall = Absent], cell.box, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1) + drop, cell.w, IF isDefinite THEN outer - extra ELSE Absent, <<>>, FALSE)
+            filled == IF drop = 0 THEN laid ELSE [laid EXCEPT !.frags = LayoutShift(@, 0, drop), !.pending = LayoutShiftWaiting(@, 0, drop), !.bottom = @ + drop]
             isHolder == cell.box.node # Null /\ (IF cell.box.node = Null THEN FALSE ELSE LayoutHolds(cell.box.v))
             wide == cell.w + LayoutInset(cell.edges, 2) + LayoutInset(cell.edges, 4)
             held == IF isHolder THEN LayoutHeld(g, cell.box, filled.pending, cx + cell.edges.border[4], cy + cell.edges.border[1], wide - cell.edges.border[2] - cell.edges.border[4], outer - cell.edges.border[1] - cell.edges.border[3], Absent) ELSE [frags |-> <<>>, pending |-> filled.pending]
-            frag == IF cell.box.node = Null THEN <<>> ELSE <<LayoutFrame(cell.box.node, cell.box.v, cx, cy, wide, outer, cell.edges)>>
-        IN LayoutMoved(cell.box, [frags |-> frag \o filled.frags \o held.frags, pending |-> held.pending], w, h)
+            content == filled.frags \o held.frags
+            bounds == <<cx + cell.edges.border[4], cy + cell.edges.border[1], cx + wide - cell.edges.border[2], cy + outer - cell.edges.border[3]>>
+            isLeftward == cell.box.v[N("direction")] = N("rtl")
+            low == LayoutMax(bounds[4], filled.bottom + LayoutCollapsed(filled.trail) + LayoutOr(cell.edges.padding[3], 0))
+            reach == ModeReach(g, content, cell.box.node, <<bounds[1], bounds[2], bounds[3], low>>)
+            ported == LayoutPorted(g, cell.box, content, bounds, reach, LayoutRange(reach, bounds, isLeftward, FALSE), cell.edges)
+            frag == [LayoutFrame(cell.box.node, cell.box.v, cx, cy, wide, outer, cell.edges) EXCEPT !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])
+        IN LayoutMoved(cell.box, [frags |-> IF cell.box.node = Null THEN content ELSE <<frag>> \o ported.frags, pending |-> held.pending], w, h)
       full == LayoutMax(inner - 2 * gaps[1], 0)
       rowFrags == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : IF grid.rows[row].node = Null THEN <<>> ELSE <<LayoutFrame(grid.rows[row].node, grid.rows[row].v, left + gaps[1], RowTop(row), full, heights[row], TableNone)>>)
       groupFrags == ConcatMap([i \in DOMAIN grid.sections |-> i] \o <<>>, LAMBDA i :
@@ -69376,6 +69605,9 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             first == last - Len(section.rows) + 1
         IN IF section.box.node = Null \/ section.box.display = N("table-row") THEN <<>>
            ELSE <<LayoutFrame(section.box.node, section.box.v, left + gaps[1], IF section.rows = <<>> THEN start + gaps[2] ELSE RowTop(first), full, IF section.rows = <<>> THEN 0 ELSE Across(heights, first, last - first + 1, gaps[2]), TableNone)>>)
+      deep == IF grid.rows = <<>> THEN 0 ELSE Across(heights, 1, Len(grid.rows), gaps[2])
+      stripFrags == ConcatMap(grid.strips, LAMBDA strip : IF strip.box.node = Null THEN <<>> ELSE
+        <<LayoutFrame(strip.box.node, strip.box.v, ColumnLeft(strip.from, strip.to - strip.from + 1), start + gaps[2], Across(widths, strip.from, strip.to - strip.from + 1, gaps[1]), deep, TableNone)>>)
       placed == [i \in DOMAIN cells |-> Celled(cells[i])] \o <<>>
       height == LayoutInset(edges, 1) + LayoutInset(edges, 3) + tall
       lower == WebFold(Captioned, [none EXCEPT !.y = top + height], SelectSeq(grid.captions, IsLow))
@@ -69390,7 +69622,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
                        ELSE WebFold(LAMBDA acc, cell : LayoutMax(acc, Across(heights, row, cell.rows, gaps[2]) - LayoutInset(cell.edges, 3)), 0, mine))
       first == IF grid.rows = <<>> THEN top + height ELSE Based(1)
       last == IF grid.rows = <<>> THEN top + height ELSE Based(Len(grid.rows))
-  IN LayoutDone(frame \o upper.own \o lower.own \o upper.frags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags \o held.frags, held.pending, floats, lower.y,
+  IN LayoutDone(frame \o upper.own \o lower.own \o upper.frags \o stripFrags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags \o held.frags, held.pending, floats, lower.y,
                 IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(own.margin[3], 0)), first, last)
 LayoutUnits(n) ==
   LET scaled == NumMul(n, NumFromInt(64)) IN
@@ -69464,8 +69696,13 @@ LayoutRuns(kids, v) ==
   LET Close(run) == IF \A i \in DOMAIN run : LayoutIsVoid(run[i]) THEN SelectSeq(run, LayoutIsLoose) ELSE <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ v, kids |-> run, flow |-> "flow", display |-> N("anonymous")]>>
       done == WebFold(LAMBDA acc, kid : IF LayoutIsBlock(kid) THEN [out |-> acc.out \o Close(acc.run) \o <<kid>>, run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, kid)], [out |-> <<>>, run |-> <<>>], kids)
   IN IF \E i \in DOMAIN kids : LayoutIsBlock(kids[i]) THEN done.out \o Close(done.run) ELSE kids
+LayoutWithins(box, outer) ==
+  LET v == box.v
+      isAll == v[N("filter")] # N("none") \/ v[N("backdrop-filter")] # N("none") \/ LayoutWillChange(v, {N("filter"), N("backdrop-filter")})
+  IN <<IF isAll \/ v[N("position")] # N("static") THEN box.node ELSE outer[1], IF isAll THEN box.node ELSE outer[2]>>
 LayoutSplit(box) ==
-  LET Inner(kid) == IF box.v[N("position")] = N("static") THEN kid ELSE kid @@ [within |-> box.node]
+  LET holders == LayoutWithins(box, LayoutNowhere)
+      Inner(kid) == IF holders = LayoutNowhere THEN kid ELSE LET was == IF "within" \in DOMAIN kid THEN kid.within ELSE LayoutNowhere IN [within |-> [i \in 1..2 |-> IF was[i] = Null THEN holders[i] ELSE was[i]] \o <<>>] @@ kid
       done == WebFold(LAMBDA acc, kid : IF LayoutIsBlock(kid) THEN [out |-> acc.out \o <<[box EXCEPT !.kids = acc.run, !.isLast = FALSE, !.isFirst = acc.isFirst], Inner(kid)>>, run |-> <<>>, isFirst |-> FALSE] ELSE [acc EXCEPT !.run = Append(@, kid)],
                       [out |-> <<>>, run |-> <<>>, isFirst |-> TRUE], box.kids)
   IN IF \E i \in DOMAIN box.kids : LayoutIsBlock(box.kids[i]) THEN Append(done.out, [box EXCEPT !.kids = done.run, !.isFirst = FALSE]) ELSE <<box>>
@@ -69502,7 +69739,8 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       mode == IF isEmbedded /\ ~isControl THEN N("horizontal-tb") ELSE given[N("writing-mode")]
       way == ModeWay(mode, space)
       v == LET turned == ModeValues(ModeWay(N("horizontal-tb"), mode), given) IN IF mode = given[N("writing-mode")] THEN turned ELSE [turned EXCEPT ![N("writing-mode")] = mode]
-      kids == IF isTable \/ display \in TableParts \ {N("table-cell"), N("table-caption")} \/ display = N("contents") THEN raw ELSE TableAdopted(raw, v, display = N("inline"))
+      held == IF display = N("contents") THEN raw ELSE RubyAdopted(raw, display, v)
+      kids == IF isTable \/ display \in TableParts \ {N("table-cell"), N("table-caption")} \/ display = N("contents") THEN held ELSE TableAdopted(held, v, display \in {N("inline"), N("ruby")} \cup RubyInner)
       \* A cell is one of its table, with what is in it turned.
       Seen(box) ==
         IF box.k = "part" /\ display = N("table-cell") THEN [box EXCEPT !.v = ModeValues(way, v), !.kids = <<ModeSeen([k |-> "block", node |-> Null, v |-> LayoutBare @@ v, kids |-> box.kids, flow |-> "flow", display |-> N("anonymous")], way)>>]
@@ -69510,7 +69748,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       flow == LayoutFlow(v)
       Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display]
       Part(inside) == <<[Made("part") EXCEPT !.kids = inside]>>
-      boxes == LayoutPlainBoxes(g, node, v, raw, kids, isElement, isEmbedded, Made, Part)
+      boxes == LayoutPlainBoxes(g, node, v, held, kids, isElement, isEmbedded, Made, Part)
   IN IF display = N("none") THEN <<>> ELSE IF mode = space \/ display = N("contents") THEN boxes ELSE [i \in DOMAIN boxes |-> Seen(boxes[i])] \o <<>>
 LayoutFills(g, node) == WebIsHtml(g.s, node, {N("textarea"), N("select")}) \/ (IF WebIsHtml(g.s, node, {N("input")}) THEN WebInputType(g.s, node) \notin {N("checkbox"), N("radio"), N("image"), N("range"), N("color")} ELSE FALSE)
 LayoutHeldSize(box, axis) ==
@@ -69540,7 +69778,7 @@ LayoutPacked(box) ==
   LET text == box.v[N("align-content")]
       word == LayoutWord(box.v, N("align-content"))
       way == CASE word \in {N("center"), N("space-around"), N("space-evenly")} -> "middle" [] word \in {N("end"), N("flow-end"), N("flex-end")} \/ text = N("last baseline") -> "high" [] OTHER -> "low"
-      isPlain == box.k \in {"block", "atom"} /\ box.display \notin {N("embedded"), N("table-cell"), N("ruby-text")} /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) /\ ~LayoutIsTable(box)
+      isPlain == box.k \in {"block", "atom"} /\ box.display \notin {N("embedded"), N("table-cell")} /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) /\ ~LayoutIsTable(box)
   IN IF box.node = Null THEN Absent ELSE IF text = N("normal") \/ ~isPlain THEN Absent
      ELSE [way |-> way, isSafe |-> FetchStarts(text, N("safe ")) \/ (~FetchStarts(text, N("unsafe ")) /\ (~LayoutScrollsOn(box.v, 2) \/ word \notin {N("center"), N("end"), N("flow-end"), N("flex-end")}))]
 LayoutIsRoot(g, box) ==
@@ -69605,9 +69843,13 @@ LayoutJoined(frags) ==
   LET low(axis) == WebFold(LAMBDA least, one : LayoutMin(least, IF axis = 1 THEN one.x ELSE one.y), MaxOrder, frags)
       high(axis) == WebFold(LAMBDA most, one : LayoutMax(most, IF axis = 1 THEN one.x + one.w ELSE one.y + one.h), 0 - MaxOrder, frags)
   IN [x |-> low(1), y |-> low(2), w |-> high(1) - low(1), h |-> high(2) - low(2)]
-LayoutStuck(g, frags, view, axes) ==
+LayoutStuck(g, frags, view, area, axes) ==
   LET Position(one) == IF one.k = "box" THEN one.v[N("position")] ELSE IF one.k = "inline" THEN LayoutValues(g, one.node)[N("position")] ELSE <<>>
-      nodes == WebUnique(ConcatMap(frags, LAMBDA one : IF one.clip = <<>> /\ Position(one) = N("sticky") THEN <<one.node>> ELSE <<>>), 1, <<>>)
+      Owes(one) == [i \in 1..2 |-> axes[i] /\ (IF "stuck" \in DOMAIN one THEN one.stuck[i] = Absent ELSE TRUE)]
+      found == WebUnique(ConcatMap(frags, LAMBDA one : IF TRUE \in Range(Owes(one)) /\ Position(one) = N("sticky") THEN <<one.node>> ELSE <<>>), 1, <<>>)
+      Depth(node) == Len(LayoutUps(g.s, node))
+      Sorted(acc, node) == LET before == SelectSeq(acc, LAMBDA one : Depth(one) <= Depth(node)) IN before \o <<node>> \o SelectSeq(acc, LAMBDA one : Depth(one) > Depth(node))
+      nodes == WebFold(Sorted, <<>>, found)
       Holder(node) == SelectSeq(Tail(LayoutUps(g.s, node)), LAMBDA up : LayoutValues(g, up)[N("display")] \notin TableParts)[1]
       Stick(acc, node) ==
         LET At(of) == SelectSeq(acc, LAMBDA one : one.node = of /\ one.k = "box")
@@ -69615,16 +69857,29 @@ LayoutStuck(g, frags, view, axes) ==
             v == ModeOwn(g, node)
             around == At(Holder(node))
             edges == LayoutEdges(v, view[3] - view[1])
-            room == IF around = <<>> THEN view ELSE LET box == around[1] IN <<box.x + box.border[4] + box.padding[4], box.y + box.border[1] + box.padding[1], box.x + box.w - box.border[2] - box.padding[2], box.y + box.h - box.border[3] - box.padding[3]>>
+            \* A container that scrolls holds its boxes in all that it scrolls to.
+            room == IF around = <<>> THEN <<LayoutMin(view[1], area[1]), LayoutMin(view[2], area[2]), LayoutMax(view[3], area[3]), LayoutMax(view[4], area[4])>> ELSE LET box == around[1] IN <<box.x + box.border[4] + box.padding[4], box.y + box.border[1] + box.padding[1], box.x + box.w - box.border[2] - box.padding[2], box.y + box.h - box.border[3] - box.padding[3]>>
             Inset(name, base) == LayoutLength(name, v[name], base)
-            Side(start, size, low, high, before, after, from, to, margins) ==
-              LET down == LayoutMax(0, after - margins[2] - start - size)
+            isRight == IF around = <<>> THEN FALSE ELSE around[1].v[N("direction")] = N("rtl")
+            \* Insets that leave less than the box's size yield at the end of its container.
+            Side(start, size, low, high, before, after, near, far, margins, isBack) ==
+              LET lack == IF near = Absent /\ far = Absent THEN 0 ELSE LayoutMax(size - high + low + LayoutOr(near, 0) + LayoutOr(far, 0), 0)
+                  from == IF near = Absent \/ ~isBack THEN near ELSE near - lack
+                  to == IF far = Absent \/ isBack THEN far ELSE far - lack
+                  down == LayoutMax(0, after - margins[2] - start - size)
                   up == LayoutMax(0, start - margins[1] - before)
               IN [shift |-> LayoutStick(low + from - start, start + size - high + to, from, to, down, up), from |-> from, to |-> to, down |-> down, up |-> up]
-            dx == Side(own.x, own.w, view[1], view[3], room[1], room[3], Inset(N("left"), view[3] - view[1]), Inset(N("right"), view[3] - view[1]), <<LayoutOr(edges.margin[4], 0), LayoutOr(edges.margin[2], 0)>>)
-            dy == Side(own.y, own.h, view[2], view[4], room[2], room[4], Inset(N("top"), view[4] - view[2]), Inset(N("bottom"), view[4] - view[2]), <<LayoutOr(edges.margin[1], 0), LayoutOr(edges.margin[3], 0)>>)
-            Told(one) == IF one.node = node /\ one.k \in {"box", "inline"} THEN [stuck |-> <<dx, dy>>] @@ one ELSE one
-        IN ConcatMap(acc, LAMBDA one : IF LayoutIsWithin(g.s, one.node, {node}) THEN LayoutShift(<<Told(one)>>, IF axes[1] THEN dx.shift ELSE 0, IF axes[2] THEN dy.shift ELSE 0) ELSE <<one>>)
+            dx == Side(own.x, own.w, view[1], view[3], room[1], room[3], Inset(N("left"), view[3] - view[1]), Inset(N("right"), view[3] - view[1]), <<LayoutOr(edges.margin[4], 0), LayoutOr(edges.margin[2], 0)>>, isRight)
+            dy == Side(own.y, own.h, view[2], view[4], room[2], room[4], Inset(N("top"), view[4] - view[2]), Inset(N("bottom"), view[4] - view[2]), <<LayoutOr(edges.margin[1], 0), LayoutOr(edges.margin[3], 0)>>, FALSE)
+            told == SelectSeq(acc, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})[1]
+            owes == Owes(told)
+            stuck == <<IF owes[1] THEN dx ELSE IF "stuck" \in DOMAIN told THEN told.stuck[1] ELSE Absent, IF owes[2] THEN dy ELSE IF "stuck" \in DOMAIN told THEN told.stuck[2] ELSE Absent>>
+            Told(one) == IF one.node = node /\ one.k \in {"box", "inline"} THEN [stuck |-> stuck] @@ one ELSE one
+            \* What clips the box from outside of it stays where it is.
+            Moved(one) ==
+              LET at == LayoutShift(<<Told(one)>>, IF owes[1] THEN dx.shift ELSE 0, IF owes[2] THEN dy.shift ELSE 0)[1]
+              IN IF one.clip = <<>> THEN at ELSE [at EXCEPT !.clip = [i \in DOMAIN one.clip |-> IF LayoutIsWithin(g.s, one.clip[i][1], {node}) THEN @[i] ELSE one.clip[i]] \o <<>>]
+        IN [i \in DOMAIN acc |-> IF LayoutIsWithin(g.s, acc[i].node, {node}) THEN Moved(acc[i]) ELSE acc[i]] \o <<>>
   IN WebFold(Stick, frags, nodes)
 LayoutBand(floats, y, h, left, right) ==
   LET near == SelectSeq(floats, LAMBDA one : one.y < y + LayoutMax(h, 1) /\ y < one.y + one.h) IN
@@ -69665,6 +69920,18 @@ QuirkUnwrapped(g, items) ==
 LayoutPlace(g, box, x, y, w, h, floats, room) ==
   IF h = Absent /\ AspectOf(box) # Absent /\ (IF box.node = Null THEN FALSE ELSE AspectIsOpen(box)) THEN AspectPlace(g, box, x, y, w, floats, room)
   ELSE IF ModeIsTurned(box) THEN ModePlace(g, box, x, y, w, h, floats, room) ELSE IF LayoutIsTable(box) THEN TablePlace(g, box, x, y, w, h, floats, room) ELSE LayoutPlaceBlock(g, box, x, y, w, h, floats, room)
+LayoutPorted(g, box, content, bounds, reach, spare, edges) ==
+  LET isScroller == LayoutIsScroller(g, box)
+      range == IF ~isScroller THEN spare ELSE [k \in 1..4 |-> IF LayoutScrollsOn(box.v, IF k \in {1, 3} THEN 1 ELSE 2) THEN spare[k] ELSE 0] \o <<>>
+      scroll == LayoutScrollOf(g, box.node, range)
+      Hides(axis) == isScroller \/ (box.node \notin g.spread /\ LayoutHidesOn(box, axis))
+      Edge(i) == LayoutClipMargin(g, box.node, i, edges, isScroller)
+      clip == <<box.node, IF Hides(N("overflow-x")) THEN bounds[1] - Edge(4) ELSE 0 - LayoutLimit, IF Hides(N("overflow-y")) THEN bounds[2] - Edge(1) ELSE 0 - LayoutLimit, IF Hides(N("overflow-x")) THEN bounds[3] + Edge(2) ELSE LayoutLimit, IF Hides(N("overflow-y")) THEN bounds[4] + Edge(3) ELSE LayoutLimit>>
+      out == IF isScroller \/ ~(Hides(N("overflow-x")) \/ Hides(N("overflow-y"))) THEN LayoutFlush ELSE
+             <<LayoutMax(0, bounds[2] - edges.border[1] - LayoutMax(reach[2], clip[3])), LayoutMax(0, LayoutMin(reach[3], clip[4]) - bounds[3] - edges.border[2]), LayoutMax(0, LayoutMin(reach[4], clip[5]) - bounds[4] - edges.border[3]), LayoutMax(0, bounds[1] - edges.border[4] - LayoutMax(reach[1], clip[2]))>>
+      moved == IF isScroller THEN LayoutShift(LayoutStuck(g, content, <<bounds[1] + scroll[1], bounds[2] + scroll[2], bounds[3] + scroll[1], bounds[4] + scroll[2]>>, reach, <<LayoutScrollsOn(box.v, 1), LayoutScrollsOn(box.v, 2)>>), 0 - scroll[1], 0 - scroll[2]) ELSE content
+      shown == IF Hides(N("overflow-x")) \/ Hides(N("overflow-y")) THEN [k \in DOMAIN moved |-> [moved[k] EXCEPT !.clip = Append(@, clip)]] \o <<>> ELSE content
+  IN [frags |-> shown, area |-> <<bounds[3] - bounds[1] + spare[3] - spare[1], bounds[4] - bounds[2] + spare[4] - spare[2]>>, range |-> range, scroll |-> IF isScroller THEN scroll ELSE <<0, 0>>, out |-> out]
 LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
   LET plain == LayoutEdges(box.v, room)
       legend == LayoutLegend(g, box)
@@ -69721,25 +69988,17 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       reach == ModeReach(g, content, box.node, begun)
       ranged == LayoutRange(reach, bounds, isLeftward, isUpward)
       spare == IF drop >= 0 THEN ranged ELSE [ranged EXCEPT ![2] = LayoutMin(@, drop)]
-      range == IF ~isScroller THEN spare ELSE [k \in 1..4 |-> IF LayoutScrollsOn(box.v, IF k \in {1, 3} THEN 1 ELSE 2) THEN spare[k] ELSE 0] \o <<>>
-      scroll == LayoutScrollOf(g, box.node, range)
-      Hides(axis) == isScroller \/ (box.node \notin g.spread /\ LayoutHidesOn(box, axis))
-      Edge(i) == LayoutClipMargin(g, box.node, i, edges, isScroller)
-      clip == <<box.node, IF Hides(N("overflow-x")) THEN px - Edge(4) ELSE 0 - LayoutLimit, IF Hides(N("overflow-y")) THEN py - Edge(1) ELSE 0 - LayoutLimit, IF Hides(N("overflow-x")) THEN px + pw + Edge(2) ELSE LayoutLimit, IF Hides(N("overflow-y")) THEN py + ph + Edge(3) ELSE LayoutLimit>>
-      out == IF isScroller \/ ~(Hides(N("overflow-x")) \/ Hides(N("overflow-y"))) THEN LayoutFlush ELSE
-             <<LayoutMax(0, y - LayoutMax(reach[2], clip[3])), LayoutMax(0, LayoutMin(reach[3], clip[4]) - px - pw - edges.border[2]), LayoutMax(0, LayoutMin(reach[4], clip[5]) - py - ph - edges.border[3]), LayoutMax(0, x - LayoutMax(reach[1], clip[2]))>>
-      moved == IF isScroller THEN LayoutShift(LayoutStuck(g, content, <<px + scroll[1], py + scroll[2], px + pw + scroll[1], py + ph + scroll[2]>>, <<LayoutScrollsOn(box.v, 1), LayoutScrollsOn(box.v, 2)>>), 0 - scroll[1], 0 - scroll[2]) ELSE content
-      shown == IF Hides(N("overflow-x")) \/ Hides(N("overflow-y")) THEN [k \in DOMAIN moved |-> [moved[k] EXCEPT !.clip = Append(@, clip)]] \o <<>> ELSE content
+      ported == LayoutPorted(g, box, content, bounds, reach, spare, edges)
       font == LayoutFont(box.v)
       marker == IF LayoutIsListed(box.v) /\ box.v[N("list-style-position")] = N("outside") /\ (IF box.node.type = "pseudo" THEN FALSE ELSE box.display \in LayoutListForms)
                 THEN <<[LayoutBorderBox(box.node, IF box.v[N("direction")] = N("rtl") THEN px + pw + font.size \div 2 ELSE px - (font.size * 3) \div 2, top + drop, font.size, font.line) EXCEPT !.k = "marker"]>> ELSE <<>>
       own == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
-               !.area = <<pw + spare[3] - spare[1], ph + spare[4] - spare[2]>>, !.range = range, !.scroll = IF isScroller THEN scroll ELSE <<0, 0>>] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF out = LayoutFlush THEN <<>> ELSE [out |-> out])>> \o marker
+               !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A scroll container keeps its baselines in its border box (CSS Align §9.1).
       Based(base) == IF base = Absent \/ ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
       isLeft == ~isShut /\ (box.node = Null \/ height = LayoutMax(natural, 0))
-  IN [frags |-> own \o shown, pending |-> held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
+  IN [frags |-> own \o ported.frags, pending |-> held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
       trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, first |-> Based(inner.first), last |-> Based(inner.last)]
 LayoutLegend(g, box) ==
   LET found == {i \in DOMAIN box.kids : box.kids[i].k = "block" /\ ~LayoutIsLoose(box.kids[i]) /\ box.kids[i].node # Null /\ WebIsHtml(g.s, box.kids[i].node, {N("legend")})} IN
@@ -69937,6 +70196,7 @@ LayoutSpan(g, box) ==
   ELSE IF box.display = N("embedded") THEN LET edges == LayoutEdges(box.v, 0) IN LET size == LayoutEmbeddedSize(g, box, edges, Absent, Absent).w IN <<size, size>>
   ELSE IF LayoutHeldSize(box, 1) # Absent THEN <<LayoutHeldSize(box, 1), LayoutHeldSize(box, 1)>>
   ELSE IF LayoutIsTable(box) THEN TableSpan(g, box)
+  ELSE IF RubyIsGroup(box) THEN LET w == LayoutSum(RubyWidths(g, box)) IN <<w, w>>
   ELSE IF LayoutIsFlex(box) THEN FlexSpan(g, box)
   ELSE IF LayoutIsGrid(box) THEN GridSpan(g, box)
   ELSE IF LayoutHasLines(box) THEN LayoutLineSpan(g, box)
@@ -69966,7 +70226,7 @@ LayoutAlone(g, given, w, h) ==
       top == LayoutOr(edges.margin[1], 0)
       placed == LayoutPlace(g, box, left, top, size, LayoutBlockHeight(g, box, edges, size, h), <<>>, w)
       moved == LayoutMoved(box, placed, w, h)
-  IN [frags |-> moved.frags, pending |-> moved.pending, w |-> left + size + LayoutInset(edges, 2) + LayoutInset(edges, 4) + LayoutOr(edges.margin[2], 0), h |-> placed.bottom + LayoutOr(edges.margin[3], 0),
+  IN IF RubyIsGroup(given) THEN RubyAlone(g, given, h) ELSE [frags |-> moved.frags, pending |-> moved.pending, w |-> left + size + LayoutInset(edges, 2) + LayoutInset(edges, 4) + LayoutOr(edges.margin[2], 0), h |-> placed.bottom + LayoutOr(edges.margin[3], 0),
       base |-> IF LayoutIsTable(box) \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN placed.first ELSE IF LayoutIsScroller(g, box) /\ LayoutScrollsOn(box.v, 2) THEN Absent ELSE placed.last]
 LayoutFloat(g, acc, kid, x, y, w, h) ==
   LET alone == LayoutAlone(g, kid, w, h)
@@ -70019,16 +70279,22 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
             names == IF axis = 1 THEN <<N("width"), N("left"), N("right")>> ELSE <<N("height"), N("top"), N("bottom")>>
         IN pinned.v[names[1]] = N("auto") /\ (axis = 2 \/ LayoutWideOf(g, pinned, wide, extra, 0) = Absent) /\ LayoutLength(names[2], pinned.v[names[2]], 0) # Absent /\ LayoutLength(names[3], pinned.v[names[3]], 0) # Absent
            /\ (word = N("stretch") \/ (word = N("normal") /\ isPlain /\ (axis = 1 \/ AspectOf(pinned) = Absent)))
-      Filled(name, first, last, base, axis) ==
+      Inset(name, base) == LayoutLength(name, pinned.v[name], base)
+      isRight == holder.v[N("direction")] = N("rtl")
+      \* Insets that leave less than nothing yield at the end of the container (CSS Positioned Layout 3 §3.5.1).
+      Yielded(first, last, base, isBack) ==
+        IF first = Absent \/ last = Absent THEN <<first, last>> ELSE IF first + last <= base THEN <<first, last>> ELSE IF isBack THEN <<base - last, last>> ELSE <<first, base - first>>
+      sideInsets == Yielded(Inset(N("left"), wide), Inset(N("right"), wide), wide, isRight)
+      endInsets == Yielded(Inset(N("top"), tall), Inset(N("bottom"), tall), tall, FALSE)
+      Filled(name, insets, base, axis) ==
         LET own == FlexExtra(edges)[axis]
-            size == LayoutMax(base - LayoutLength(first, pinned.v[first], base) - LayoutLength(last, pinned.v[last], base) - own - FlexSpace(FlexMargins(edges, axis)), 0)
+            size == LayoutMax(base - insets[1] - insets[2] - own - FlexSpace(FlexMargins(edges, axis)), 0)
         IN LayoutCalced(pinned.v, name, size, base, own)
-      high == IF ~Fills(2) THEN pinned ELSE AspectWith(pinned, N("height"), Filled(N("height"), N("top"), N("bottom"), tall, 2), FlexExtra(edges)[2])
-      box == IF ~Fills(1) THEN high ELSE AspectWith(high, N("width"), Filled(N("width"), N("left"), N("right"), wide, 1), extra)
-      Inset(name, base) == LayoutLength(name, box.v[name], base)
+      high == IF ~Fills(2) THEN pinned ELSE AspectWith(pinned, N("height"), Filled(N("height"), endInsets, tall, 2), FlexExtra(edges)[2])
+      box == IF ~Fills(1) THEN high ELSE AspectWith(high, N("width"), Filled(N("width"), sideInsets, wide, 1), extra)
       Zero(n) == LayoutOr(n, 0)
-      a == Inset(N("left"), wide)
-      b == Inset(N("right"), wide)
+      a == sideInsets[1]
+      b == sideInsets[2]
       Way(axis) == LET own == box.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")] IN
         LayoutToward(holder, IF own = N("auto") THEN [box EXCEPT !.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")] = N("normal")] ELSE box, axis)
       \* The width that's left from the static position on (Appendix A and §6.5).
@@ -70042,7 +70308,7 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
       Start(axis, first, last, base, used, before, after, static) ==
         LET whole == used + Zero(before) + Zero(after)
             spare == base - Zero(first) - Zero(last) - whole IN
-        CASE first # Absent /\ last # Absent /\ before = Absent -> first + (IF after = Absent THEN IF spare < 0 THEN 0 ELSE spare \div 2 ELSE spare)
+        CASE first # Absent /\ last # Absent /\ before = Absent -> first + (IF after # Absent THEN spare ELSE IF spare >= 0 \/ axis = 2 THEN spare \div 2 ELSE IF isRight THEN spare ELSE 0)
           [] first # Absent /\ last # Absent /\ after = Absent -> first + before
           [] first # Absent /\ last # Absent -> LayoutAligned(first, base - last, whole, base, Way(axis), Endless(axis)) + before
           [] first # Absent -> first + Zero(before)
@@ -70050,15 +70316,18 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
           [] one.rect # Absent -> LayoutAligned(static, static + (IF axis = 1 THEN one.rect.w ELSE one.rect.h), whole, base, one.rect.aligns[axis], Endless(axis)) + Zero(before)
           [] OTHER -> static + Zero(before)
       static == IF one.isRight THEN one.right - left - size - extra - Zero(edges.margin[2]) - Zero(edges.margin[4]) ELSE begin
-      c == Inset(N("top"), tall)
-      d == Inset(N("bottom"), tall)
+      c == endInsets[1]
+      d == endInsets[2]
       height == LayoutBlockHeight(g, box, edges, size, tall)
-      across == Start(1, a, b, wide, size + extra, edges.margin[4], edges.margin[2], static)
-      placed == LayoutPlace([g EXCEPT !.across = tall], box, left + across, 0, size, height, <<>>, wide)
+      \* A table can be wider than it's asked to be.
+      laid == LayoutPlace([g EXCEPT !.across = tall], box, left, 0, size, height, <<>>, wide)
+      span == IF LayoutIsTable(box) /\ box.node # Null THEN LayoutJoined(SelectSeq(laid.frags, LAMBDA frag : frag.node = box.node /\ frag.k \in {"box", "inline"})).w ELSE size + extra
+      across == Start(1, a, b, wide, span, edges.margin[4], edges.margin[2], static - (IF one.isRight THEN span - size - extra ELSE 0))
+      placed == [laid EXCEPT !.frags = LayoutShift(@, across, 0), !.pending = LayoutShiftWaiting(@, across, 0)]
       down == top + Start(2, c, d, tall, placed.bottom, edges.margin[1], edges.margin[3], one.y - top)
       Settle(from, to, base, used, before, after, start) ==
         IF from = Absent \/ to = Absent THEN <<Zero(before), Zero(after)>> ELSE <<IF before = Absent THEN start - from ELSE before, IF after = Absent THEN base - to - used - start ELSE after>>
-      sideways == Settle(a, b, wide, size + extra, edges.margin[4], edges.margin[2], across)
+      sideways == Settle(a, b, wide, span, edges.margin[4], edges.margin[2], across)
       along == Settle(c, d, tall, placed.bottom, edges.margin[1], edges.margin[3], down - top)
   IN [frags |-> LayoutMargined(LayoutShift(placed.frags, 0, down), <<along[1], sideways[2], along[2], sideways[1]>>), pending |-> LayoutShiftWaiting(placed.pending, 0, down)]
 LayoutGlyphs(units, first, end) == Cardinality({k \in first..(end - 1) : ~(units[k] \in 56320..57343 \/ units[k] \in {173, 8203, 8204, 8205, 8288, 65279})})
@@ -70070,7 +70339,9 @@ LayoutWords(box, units, i, from, acc) ==
       font == LayoutFont(v)
       letter == LayoutOr(LayoutLength(N("letter-spacing"), v[N("letter-spacing")], font.size), 0)
       word == LayoutOr(LayoutLength(N("word-spacing"), v[N("word-spacing")], font.size), 0)
-      Item(kind, first, last, isEnd) == [k |-> kind, node |-> box.node, v |-> v, from |-> first, to |-> last, isEnd |-> isEnd, isKept |-> isKept, isHyphened |-> FALSE,
+      \* Each letter is an item of its own where justification can move it.
+      isApart == v[N("text-justify")] = N("inter-character")
+      Item(kind, first, last, isEnd) == [k |-> kind, isWide |-> kind = "text" /\ LayoutIsWide(units[first]), node |-> box.node, v |-> v, from |-> first, to |-> last, isEnd |-> isEnd, isKept |-> isKept, isHyphened |-> FALSE,
         hyphen |-> IF kind = "text" /\ isEnd THEN IF units[last - 1] = 173 THEN FontRunWidth(font, <<8208>>, 1, 2) + letter ELSE 0 ELSE 0,
         w |-> IF kind = "break" THEN 0 ELSE IF kind = "space" THEN (IF isKept THEN last - first ELSE 1) * (FontRunWidth(font, <<32>>, 1, 2) + letter + word)
               ELSE FontRunWidth(font, units, first, last) + LayoutGlyphs(units, first, last) * letter]
@@ -70081,8 +70352,9 @@ LayoutWords(box, units, i, from, acc) ==
      ELSE IF isBreak THEN LayoutWords(box, units, i + 1, i + 1, Append(Ended(i), Item("break", i, i + 1, TRUE)))
      ELSE IF LayoutIsSpace(unit) THEN
        LET done == LayoutSpacesEnd(units, i, isBreak \/ v[N("white-space-collapse")] = N("preserve-breaks") \/ isKept) IN LayoutWords(box, units, done, done, Append(Ended(i), Item("space", i, done, isWrapped)))
-     ELSE IF isWrapped /\ (unit \in {45, 8203, 8208, 173} \/ LayoutIsWide(unit)) THEN
-       LayoutWords(box, units, i + 1, i + 1, IF LayoutIsWide(unit) THEN Append(LayoutEndsAt(Ended(i)), Item("text", i, i + 1, TRUE)) ELSE Append(acc, Item("text", from, i + 1, i < Len(units) \/ unit \in {173, 8203})))
+     ELSE IF LayoutIsWide(unit) \/ (isWrapped /\ unit \in {45, 8203, 8208, 173}) THEN
+       LayoutWords(box, units, i + 1, i + 1, IF LayoutIsWide(unit) THEN Append(IF isWrapped THEN LayoutEndsAt(Ended(i)) ELSE Ended(i), Item("text", i, i + 1, isWrapped)) ELSE Append(acc, Item("text", from, i + 1, i < Len(units) \/ unit \in {173, 8203})))
+     ELSE IF isApart /\ ~(unit \in 55296..56319 /\ i < Len(units)) THEN LayoutWords(box, units, i + 1, i + 1, Append(acc, Item("text", from, i + 1, FALSE)))
      ELSE LayoutWords(box, units, i + 1, from, acc)
 LayoutEndsAt(items) == IF items = <<>> THEN items ELSE [items EXCEPT ![Len(items)].isEnd = TRUE]
 LayoutSpacesEnd(units, i, stopsAtBreak) == IF i > Len(units) THEN i ELSE IF ~LayoutIsSpace(units[i]) \/ (stopsAtBreak /\ units[i] = 10) THEN i ELSE LayoutSpacesEnd(units, i + 1, stopsAtBreak)
@@ -70090,18 +70362,18 @@ LayoutItems(g, kids, room, isWrapped, within) ==
   ConcatMap(kids, LAMBDA kid :
     LET edges == LayoutEdges(kid.v, room)
         Edge(kind, i, isDrawn) == [k |-> kind, box |-> kid, edges |-> edges, w |-> IF isDrawn THEN LayoutOr(edges.margin[i], 0) + LayoutInset(edges, i) ELSE 0, isEnd |-> FALSE]
-        inner == LayoutItems(g, kid.kids, room, kid.v[N("text-wrap-mode")] = N("wrap"), IF kid.v[N("position")] # N("static") THEN kid.node ELSE within)
+        inner == LayoutItems(g, kid.kids, room, kid.v[N("text-wrap-mode")] = N("wrap"), LayoutWithins(kid, within))
     IN CASE kid.k = "text" -> LayoutWords(kid, kid.units, 1, 1, <<>>)
          [] kid.k = "break" -> <<[k |-> "break", node |-> kid.node, v |-> kid.v, w |-> 0, from |-> 1, to |-> 1, isEnd |-> TRUE, isKept |-> TRUE, hyphen |-> 0, isHyphened |-> FALSE]>>
-         [] kid.k = "atom" -> <<[k |-> "atom", box |-> kid, w |-> 0, isEnd |-> isWrapped]>>
-         [] kid.k = "block" -> <<[k |-> "loose", box |-> kid, w |-> 0, isEnd |-> FALSE, within |-> IF kid.v[N("position")] = N("absolute") THEN within ELSE Null]>>
+         [] kid.k = "atom" -> LET isGroup == RubyIsGroup(kid) IN <<[k |-> "atom", box |-> kid, w |-> 0, isEnd |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, FALSE)), isStart |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, TRUE))]>>
+         [] kid.k = "block" -> <<[k |-> "loose", box |-> kid, w |-> 0, isEnd |-> FALSE, within |-> within[IF kid.v[N("position")] = N("fixed") THEN 2 ELSE 1]]>>
          [] OTHER -> <<Edge("open", 4, kid.isFirst)>> \o inner \o <<Edge("close", 2, kid.isLast)>>)
 LayoutTidy(g, items, room, h) ==
   LET Step(acc, item) ==
         LET alone == LayoutAlone(g, item.box, room, h)
             isCollapsed == item.k = "space" /\ ~item.isKept
         IN IF isCollapsed /\ acc.isSpaced THEN acc
-           ELSE [out |-> Append(IF item.k = "atom" /\ item.isEnd THEN LayoutEndsAt(acc.out) ELSE acc.out, IF item.k = "atom" THEN [item EXCEPT !.w = alone.w] @@ [laid |-> alone] ELSE item),
+           ELSE [out |-> Append(IF item.k = "atom" /\ item.isStart THEN LayoutEndsAt(acc.out) ELSE acc.out, IF item.k = "atom" THEN [item EXCEPT !.w = alone.w] @@ [laid |-> alone] ELSE item),
                  isSpaced |-> IF item.k \in {"text", "atom"} THEN FALSE ELSE isCollapsed \/ item.k = "break" \/ acc.isSpaced]
   IN WebFold(Step, [out |-> <<>>, isSpaced |-> TRUE], items).out
 LayoutIsMark(item) == item.k \in {"open", "close", "loose"}
@@ -70116,7 +70388,7 @@ LayoutHyphened(line) ==
       last == CHOOSE i \in texts : \A other \in texts : other <= i
   IN IF LayoutHyphenAt(line) = 0 THEN line ELSE [line EXCEPT ![last].w = @ + line[last].hyphen, ![last].isHyphened = TRUE]
 LayoutLineSpan(g, box) ==
-  LET items == QuirkUnwrapped(g, LayoutTidy(g, LayoutItems(g, box.kids, 0, box.v[N("text-wrap-mode")] = N("wrap"), Null), 0, Absent))
+  LET items == QuirkUnwrapped(g, LayoutTidy(g, LayoutItems(g, box.kids, 0, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere), 0, Absent))
       sized == [i \in DOMAIN items |-> IF items[i].k = "atom" THEN [items[i] EXCEPT !.w = LayoutOuterSpan(g, items[i].box)[1]] ELSE items[i]] \o <<>>
       whole == [i \in DOMAIN items |-> IF items[i].k = "atom" THEN [items[i] EXCEPT !.w = LayoutOuterSpan(g, items[i].box)[2]] ELSE items[i]] \o <<>>
       Floating(k) == WebFold(LAMBDA acc, item : IF item.k # "loose" THEN acc ELSE IF item.box.flow # "float" THEN acc ELSE LET w == LayoutOuterSpan(g, item.box)[k] IN IF k = 1 THEN LayoutMax(acc, w) ELSE acc + w, 0, items)
@@ -70138,10 +70410,10 @@ LayoutInlined(g, box, placed) ==
         IN IF one.within = Null \/ own = <<>> THEN [acc EXCEPT !.pending = Append(@, one)] ELSE [frags |-> acc.frags \o got.frags, pending |-> acc.pending \o got.pending]
       held == WebFold(Settled, [frags |-> <<>>, pending |-> <<>>], placed.pending)
       settled == IF \A i \in DOMAIN placed.pending : placed.pending[i].within = Null THEN placed ELSE [placed EXCEPT !.frags = @ \o held.frags, !.pending = held.pending]
-      Left(one) == IF one.within = Null /\ one.box.v[N("position")] = N("absolute") THEN [one EXCEPT !.within = box.within] ELSE one
+      Left(one) == IF one.within # Null THEN one ELSE [one EXCEPT !.within = box.within[IF one.box.v[N("position")] = N("fixed") THEN 2 ELSE 1]]
   IN IF box.node = Null \/ placed.pending = <<>> THEN placed ELSE IF "within" \notin DOMAIN box THEN settled ELSE [settled EXCEPT !.pending = [i \in DOMAIN settled.pending |-> Left(settled.pending[i])] \o <<>>]
 LayoutLines(g, box, x, y, w, h, floats) ==
-  LET items == LayoutTidy(g, LayoutItems(g, box.kids, w, box.v[N("text-wrap-mode")] = N("wrap"), Null), w, h)
+  LET items == LayoutTidy(g, LayoutItems(g, box.kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere), w, h)
       indent == LayoutOr(LayoutLength(N("text-indent"), box.v[N("text-indent")], w), 0)
       begun == [line |-> <<>>, indent |-> indent, open |-> <<>>] @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
       done == LayoutLinesFrom(g, box, items, 1, x, w, h, begun)
@@ -70164,7 +70436,7 @@ LayoutLinesFrom(g, box, items, i, x, w, h, acc) ==
   IN IF i > Len(items) THEN IF acc.line = <<>> THEN acc ELSE LayoutFinish(g, box, acc, x, w, TRUE)
      ELSE IF isOver /\ isFilled THEN LayoutLinesFrom(g, box, items, i, x, w, h, LayoutFinish(g, box, [acc EXCEPT !.line = LayoutHyphened(@)], x, w, FALSE))
      ELSE IF isOver /\ next # Absent /\ (band[1] # x \/ band[2] # x + w) THEN LayoutLinesFrom(g, box, items, i, x, w, h, [acc EXCEPT !.bottom = next])
-     ELSE LET grown == [placed EXCEPT !.line = line] IN LayoutLinesFrom(g, box, items, end + 1, x, w, h, IF isForced THEN LayoutFinish(g, box, grown, x, w, TRUE) ELSE grown)
+     ELSE LET grown == [placed EXCEPT !.line = line] IN LayoutLinesFrom(g, box, items, end + 1, x, w, h, IF isForced THEN LET shut == LayoutFinish(g, box, grown, x, w, TRUE) IN [shut EXCEPT !.bottom = LayoutCleared(shut.floats, chunk[CHOOSE k \in DOMAIN chunk : chunk[k].k = "break"].v[N("clear")], @)] ELSE grown)
 LayoutTrimmed(line, box) ==
   WebFold(LAMBDA acc, item : IF item.k = "space" /\ ~item.isKept /\ ~acc.isBegun THEN acc ELSE [out |-> Append(acc.out, item), isBegun |-> acc.isBegun \/ item.k \in {"text", "atom", "space"}], [out |-> <<>>, isBegun |-> FALSE], line).out
 LayoutFloatsIn(g, chunk, x, w, h, acc, isLater) ==
@@ -70180,22 +70452,45 @@ LayoutFloatsIn(g, chunk, x, w, h, acc, isLater) ==
                  isBelow == ~isInline /\ done.w # 0
              IN [done EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + (IF isInline THEN done.w ELSE 0), y |-> done.bottom + (IF isBelow THEN LayoutFont(item.box.v).line ELSE 0), right |-> x + w - (IF isInline THEN done.w ELSE 0), isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
   IN IF isLater THEN acc ELSE [k \in DOMAIN acc |-> WebFold(Step, acc @@ [w |-> LayoutTight(acc.line)], chunk)[k]]
+LayoutSpread(line, spare, isAround) ==
+  LET solid == SelectSeq([i \in DOMAIN line |-> i] \o <<>>, LAMBDA i : ~LayoutIsMark(line[i]) /\ (line[i].k # "space" \/ line[i].to > line[i].from))
+      Opens(at) ==
+        LET item == line[solid[at]]
+            next == line[solid[at + 1]]
+            how == item.v[N("text-justify")]
+        IN IF at = Len(solid) \/ item.k \notin {"text", "space"} THEN 0 ELSE CASE how = N("none") -> 0
+             [] how = N("inter-character") -> IF next.k = "break" THEN 0 ELSE 1
+             [] item.k = "space" -> IF how = N("ruby") THEN 0 ELSE IF item.isKept THEN item.to - item.from ELSE 1
+             [] OTHER -> IF next.k # "text" \/ how = N("inter-word") THEN 0 ELSE IF how = N("ruby") THEN IF item.isWide /\ next.isWide THEN 1 ELSE 0 ELSE IF item.isWide \/ next.isWide THEN 1 ELSE 0
+      opens == [at \in DOMAIN solid |-> Opens(at)] \o <<>>
+      count == LayoutSum(opens)
+      parts == 2 * (count + (IF isAround THEN 1 ELSE 0))
+      lead == IF isAround /\ count # 0 THEN spare \div parts ELSE 0
+      Step(acc, at) == LET done == acc.done + opens[at] IN
+        IF opens[at] = 0 THEN acc ELSE [line |-> [acc.line EXCEPT ![solid[at]].w = @ + (2 * spare * done) \div parts - (2 * spare * acc.done) \div parts], done |-> done]
+  IN [line |-> IF count = 0 \/ spare = 0 THEN line ELSE WebFold(Step, [line |-> line, done |-> 0], [at \in DOMAIN solid |-> at] \o <<>>).line, count |-> count, lead |-> lead]
 LayoutFinish(g, box, acc, x, w, isLast) ==
   LET v == box.v
       root == LayoutFont(v)
       Above(font) == font.ascent + (font.line - font.ascent - font.descent) \div 2
-      line == LayoutHung(acc.line)
-      isEmpty == ~LayoutIsFilled(line)
+      hung == LayoutHung(acc.line)
+      isEmpty == ~LayoutIsFilled(hung)
       band == LayoutBand(acc.floats, acc.bottom, root.line, x, x + w)
-      size == LayoutSum([i \in DOMAIN line |-> line[i].w])
+      size == LayoutSum([i \in DOMAIN hung |-> hung[i].w])
       spare == LayoutMax(band[2] - band[1] - size - acc.indent, 0)
-      align == v[N("text-align")]
+      asked == v[N("text-align")]
+      ended == v[N("text-align-last")]
+      align == CASE asked = N("justify-all") -> N("justify") [] ~isLast \/ FetchStarts(asked, N("-ruby-")) -> asked [] ended # N("auto") -> ended [] asked = N("justify") -> N("start") [] OTHER -> asked
+      isShared == align \in {N("justify"), N("-ruby-space-between"), N("-ruby-space-around")}
+      spread == LayoutSpread(hung, spare, align = N("-ruby-space-around"))
+      line == IF isShared THEN spread.line ELSE hung
       isRight == v[N("direction")] = N("rtl")
       \* The upper side of a line is its last one where lines go from left to right.
       isFlipped == v[N("writing-mode")] = N("vertical-lr")
       upper == IF isFlipped THEN 3 ELSE 1
       offset == CASE align \in {N("center"), N("-webkit-center")} -> spare \div 2 [] align \in {N("right"), N("-webkit-right")} -> spare [] align = N("end") -> IF isRight THEN 0 ELSE spare
-                  [] align \in {N("left"), N("-webkit-left")} -> 0 [] align = N("justify") /\ ~isLast /\ spare > 0 -> WebStopWhere("a page that lays out justified text") [] OTHER -> IF isRight THEN spare ELSE 0
+                  [] align \in {N("left"), N("-webkit-left")} -> 0 [] align = N("-ruby-center") \/ (align \in {N("-ruby-space-between"), N("-ruby-space-around")} /\ spread.count = 0) -> spare \div 2
+                  [] isShared /\ spread.count # 0 -> spread.lead [] OTHER -> IF isRight THEN spare ELSE 0
       Shift(up, style, above, below) ==
         LET at == LayoutAlign(style)
             font == LayoutFont(style)
@@ -70319,7 +70614,7 @@ LayoutSized(s, doc, sizes) ==
       reach == LayoutReach(g, moving, Null, <<LayoutMin(0, first.x - first.margin[4]), LayoutMin(0, first.y - first.margin[1]), LayoutMax(view[1], first.x + first.w + first.after[1]), LayoutMax(view[2], first.y + first.h + first.after[2])>>)
       range == LayoutRange(reach, <<0, 0, view[1], view[2]>>, isLeftward, isUpward)
       scroll == LayoutScrollOf(g, doc, range)
-      stuck == LayoutStuck(g, frags, <<scroll[1], scroll[2], view[1] + scroll[1], view[2] + scroll[2]>>, <<TRUE, TRUE>>)
+      stuck == LayoutStuck(g, frags, <<scroll[1], scroll[2], view[1] + scroll[1], view[2] + scroll[2]>>, reach, <<TRUE, TRUE>>)
       whole == IF scroll = <<0, 0>> THEN stuck ELSE ConcatMap([i \in DOMAIN stuck |-> i] \o <<>>, LAMBDA i : IF isStill[i] THEN <<stuck[i]>> ELSE LayoutShift(<<stuck[i]>>, 0 - scroll[1], 0 - scroll[2]))
       none == [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}]
   IN IF root = Null THEN none ELSE IF ~isShown THEN [none EXCEPT !.s = ready.s, !.cx = cx, !.area = view, !.view = view]
@@ -71793,7 +72088,7 @@ ViewHitFrags(got, x, y) ==
       IsShown(up) == IF LayoutValues(got, up)[N("clip-path")] = N("none") THEN TRUE ELSE IF RimFrags(got, up) = <<>> THEN TRUE
                      ELSE LET own == RimFrags(got, up)[1] IN IF ~RimIsDrawn(s, up) THEN RimIsClipped(got, up, At(up), RimSize(RimEdge(own)), {}) ELSE RimIsClipped(got, up, ShapePointAt(own, At(up)), ShapeSpace(got, up).view, {})
       Holds(frag) == ~IsLetter(frag) /\ IsIn(frag, At(frag.node)) /\ (\A i \in DOMAIN frag.clip : RimKeeps(got, frag.clip[i], At(frag.clip[i][1]))) /\ LET ups == LayoutUps(s, frag.node) IN \A i \in DOMAIN ups : IsShown(ups[i])
-      Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible")
+      Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible") /\ v[N("display")] \notin {N("table-column"), N("table-column-group")}
       hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : Holds(one.frag) /\ Takes(one.frag) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
       Order(node) == got.cx.known[LayoutTarget(node)].order
       TextOrder(node) == LET before == IF node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, node) IN IF before = Null THEN 0 ELSE IF LayoutTarget(before) \in DOMAIN got.cx.known THEN Order(before) ELSE 0
@@ -72656,16 +72951,38 @@ ViewPort(got, node) ==
       whole == IF node = Null THEN <<0, 0, got.view[1], got.view[2]>> ELSE <<box.x + box.border[4], box.y + box.border[1], box.x + box.w - box.border[2], box.y + box.h - box.border[3]>>
       insets == ViewInsets(LayoutValues(got, IF node = Null THEN root ELSE node), N("scroll-padding-"), whole[3] - whole[1], whole[4] - whole[2])
   IN <<whole[1] + insets[4], whole[2] + insets[1], whole[3] - insets[2], whole[4] - insets[3]>>
+ViewStickBy(got, holder, node, i, by) ==
+  LET ups == IF node = Null THEN <<>> ELSE LayoutUps(got.s, node)
+      ends == {k \in DOMAIN ups : ups[k] = holder}
+      chain == Reverse(IF ends = {} THEN ups ELSE SubSeq(ups, 1, (CHOOSE k \in ends : TRUE) - 1))
+      isShut == [k \in DOMAIN chain |-> ViewIsScroller(got, chain[k]) /\ (IF ViewIsScroller(got, chain[k]) THEN LayoutScrollsOn(LayoutValues(got, chain[k]), i) ELSE FALSE)]
+      shuts == {k \in DOMAIN chain : isShut[k]}
+      near == IF shuts = {} THEN chain ELSE SubSeq(chain, 1, CHOOSE k \in shuts : \A other \in shuts : k <= other)
+      stuck == ConcatMap(near, LAMBDA up : SelectSeq(got.frags, LAMBDA one : one.node = up /\ (IF "stuck" \in DOMAIN one THEN one.stuck[i] # Absent ELSE FALSE)))
+      box == stuck[Len(stuck)]
+      how == box.stuck[i]
+      own == ViewFrameOf(got, holder)
+      port == IF holder = Null THEN <<0, got.view[i]>> ELSE IF i = 1 THEN <<own.x + own.border[4], own.x + own.w - own.border[2]>> ELSE <<own.y + own.border[1], own.y + own.h - own.border[3]>>
+      start == (IF i = 1 THEN box.x ELSE box.y) - how.shift
+      \* The box moves on with its container from this scroll distance on, and up to that one.
+      begins == start - port[1] - LayoutOr(how.from, 0)
+      stops == start + (IF i = 1 THEN box.w ELSE box.h) - port[2] + LayoutOr(how.to, 0)
+      Kept(low, high) == LayoutMax(low, LayoutMin(0, high))
+      \* The place that the target gets, as minus the distance that would bring it there without the sticky box.
+      goal == by - how.shift
+  IN IF stuck = <<>> \/ by = 0 THEN by ELSE IF how.from # Absent /\ goal >= begins THEN IF goal = begins THEN Kept(begins, begins + how.down) ELSE goal + how.down
+     ELSE IF how.to # Absent /\ goal <= stops THEN IF goal = stops THEN Kept(stops - how.up, stops) ELSE goal - how.up ELSE goal
 ViewReveal(state, got, node, rect, how) == IF ViewIsPinned(got.s, got, node) THEN ViewRevealFrame(state, got, rect, how) ELSE ViewRevealIn(state, got, ViewHolder(got.s, got, node), rect, how)
 ViewRevealIn(state, got, holder, rect, how) ==
   LET isScroller == IF holder = Null THEN TRUE ELSE ViewIsScroller(got, holder)
       port == ViewPort(got, holder)
       own == IF holder = Null THEN got ELSE ViewFrameOf(got, holder)
       modes == ViewModes(LayoutValues(got, IF holder = Null THEN WebDocumentElement(got.s, got.doc) ELSE holder), how)
-      x == own.scroll[1] + ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1])
-      y == own.scroll[2] + ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2])
-      target == IF holder = Null THEN got.doc ELSE holder
       area == WebFieldOr(how, "area", Null)
+      By(i, amount) == ViewStickBy(got, holder, area, i, amount)
+      x == own.scroll[1] + By(1, ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1]))
+      y == own.scroll[2] + By(2, ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2]))
+      target == IF holder = Null THEN got.doc ELSE holder
       to == SnapTo(got, target, <<x, y>>, "end", area).at
       moved == ViewMove(state.s, got, target, x, y, how.behavior, "end", area)
       dx == own.scroll[1] - to[1]
@@ -72976,6 +73293,7 @@ StandFacts(got, node) ==
   LET v == LayoutValues(got, node)
       own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
       stuck == SelectSeq(own, LAMBDA one : "stuck" \in DOMAIN one)
+      Shifted(one) == IF one = Absent THEN 0 ELSE 0 - one.shift
       isRoot == node = WebDocumentElement(got.s, got.doc)
       body == WebBody(got.s, got.doc)
       \* The viewport scrolls as the root asks for, or the body where that doesn't.
@@ -72992,7 +73310,7 @@ StandFacts(got, node) ==
         IN IF holder = Absent THEN {} ELSE IF WebSlotOr(got.s, target, "snapping", <<Null, Null>>)[i] # node THEN {} ELSE {IF i = 1 THEN N("x") ELSE N("y"), IF (i = 1) = isTall THEN N("block") ELSE N("inline")}
       across == Snapped(1)
       down == Snapped(2)
-  IN [stuck |-> IF v[N("position")] # N("sticky") \/ stuck = <<>> THEN Absent ELSE StandSides(0 - stuck[1].stuck[1].shift, 0 - stuck[1].stuck[2].shift),
+  IN [stuck |-> IF v[N("position")] # N("sticky") \/ stuck = <<>> THEN Absent ELSE StandSides(Shifted(stuck[1].stuck[1]), Shifted(stuck[1].stuck[2])),
       snapped |-> IF across \cup down = {} THEN {N("none")} ELSE across \cup down \cup (IF across # {} /\ down # {} THEN {N("both")} ELSE {}),
       scrollable |-> IF isScroller THEN Over(1, N("overflow-x")) \cup Over(2, N("overflow-y")) ELSE Absent,
       scrolled |-> IF isScroller THEN StandSides(headed[1], headed[2]) ELSE Absent]
@@ -76857,7 +77175,7 @@ TimelineLook(got, slots) ==
       high == NumSub(LayoutNum(start + length), Inset(1))
       \* The element that sticks with the subject in it, and the scroll offsets where an edge of the subject is some way into the
       \* scrollport: one, or the ends of a stretch in which it sticks there (§3.1).
-      stickers == ConcatMap(LayoutUps(s, TimelineBox(slots.from)), LAMBDA up : SelectSeq(TimelineFrags(got, up), LAMBDA one : "stuck" \in DOMAIN one))
+      stickers == ConcatMap(LayoutUps(s, TimelineBox(slots.from)), LAMBDA up : SelectSeq(TimelineFrags(got, up), LAMBDA one : IF "stuck" \in DOMAIN one THEN one.stuck[i] # Absent ELSE FALSE))
       sticker == LayoutJoined(TimelineFrags(got, stickers[1].node))
       stuck == stickers[1].stuck[i]
       Forward(x, extent) == offset + (IF isBack THEN port[i + 2] - x - extent ELSE x - port[i])

@@ -162,6 +162,29 @@ ViewPort(got, node) ==
       whole == IF node = Null THEN <<0, 0, got.view[1], got.view[2]>> ELSE <<box.x + box.border[4], box.y + box.border[1], box.x + box.w - box.border[2], box.y + box.h - box.border[3]>>
       insets == ViewInsets(LayoutValues(got, IF node = Null THEN root ELSE node), N("scroll-padding-"), whole[3] - whole[1], whole[4] - whole[2])
   IN <<whole[1] + insets[4], whole[2] + insets[1], whole[3] - insets[2], whole[4] - insets[3]>>
+\* How far to scroll for a target to come an amount nearer to the start of its container, when a sticky box in the container holds
+\* it: the least where the box is at its place there (CSS Positioned Layout 3 §3.4.1).
+ViewStickBy(got, holder, node, i, by) ==
+  LET ups == IF node = Null THEN <<>> ELSE LayoutUps(got.s, node)
+      ends == {k \in DOMAIN ups : ups[k] = holder}
+      chain == Reverse(IF ends = {} THEN ups ELSE SubSeq(ups, 1, (CHOOSE k \in ends : TRUE) - 1))
+      isShut == [k \in DOMAIN chain |-> ViewIsScroller(got, chain[k]) /\ (IF ViewIsScroller(got, chain[k]) THEN LayoutScrollsOn(LayoutValues(got, chain[k]), i) ELSE FALSE)]
+      shuts == {k \in DOMAIN chain : isShut[k]}
+      near == IF shuts = {} THEN chain ELSE SubSeq(chain, 1, CHOOSE k \in shuts : \A other \in shuts : k <= other)
+      stuck == ConcatMap(near, LAMBDA up : SelectSeq(got.frags, LAMBDA one : one.node = up /\ (IF "stuck" \in DOMAIN one THEN one.stuck[i] # Absent ELSE FALSE)))
+      box == stuck[Len(stuck)]
+      how == box.stuck[i]
+      own == ViewFrameOf(got, holder)
+      port == IF holder = Null THEN <<0, got.view[i]>> ELSE IF i = 1 THEN <<own.x + own.border[4], own.x + own.w - own.border[2]>> ELSE <<own.y + own.border[1], own.y + own.h - own.border[3]>>
+      start == (IF i = 1 THEN box.x ELSE box.y) - how.shift
+      \* The box moves on with its container from this scroll distance on, and up to that one.
+      begins == start - port[1] - LayoutOr(how.from, 0)
+      stops == start + (IF i = 1 THEN box.w ELSE box.h) - port[2] + LayoutOr(how.to, 0)
+      Kept(low, high) == LayoutMax(low, LayoutMin(0, high))
+      \* The place that the target gets, as minus the distance that would bring it there without the sticky box.
+      goal == by - how.shift
+  IN IF stuck = <<>> \/ by = 0 THEN by ELSE IF how.from # Absent /\ goal >= begins THEN IF goal = begins THEN Kept(begins, begins + how.down) ELSE goal + how.down
+     ELSE IF how.to # Absent /\ goal <= stops THEN IF goal = stops THEN Kept(stops - how.up, stops) ELSE goal - how.up ELSE goal
 \* Scrolls what holds a node, for a rectangle in the node's viewport. The state is [s, promises].
 ViewReveal(state, got, node, rect, how) == IF ViewIsPinned(got.s, got, node) THEN ViewRevealFrame(state, got, rect, how) ELSE ViewRevealIn(state, got, ViewHolder(got.s, got, node), rect, how)
 \* Scrolls a box, or the viewport where it is Null, and what holds that.
@@ -170,10 +193,11 @@ ViewRevealIn(state, got, holder, rect, how) ==
       port == ViewPort(got, holder)
       own == IF holder = Null THEN got ELSE ViewFrameOf(got, holder)
       modes == ViewModes(LayoutValues(got, IF holder = Null THEN WebDocumentElement(got.s, got.doc) ELSE holder), how)
-      x == own.scroll[1] + ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1])
-      y == own.scroll[2] + ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2])
-      target == IF holder = Null THEN got.doc ELSE holder
       area == WebFieldOr(how, "area", Null)
+      By(i, amount) == ViewStickBy(got, holder, area, i, amount)
+      x == own.scroll[1] + By(1, ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1]))
+      y == own.scroll[2] + By(2, ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2]))
+      target == IF holder = Null THEN got.doc ELSE holder
       to == SnapTo(got, target, <<x, y>>, "end", area).at
       moved == ViewMove(state.s, got, target, x, y, how.behavior, "end", area)
       dx == own.scroll[1] - to[1]

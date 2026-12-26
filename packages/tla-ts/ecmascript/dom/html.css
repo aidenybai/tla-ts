@@ -207,8 +207,37 @@ sup {
 ruby {
   display: ruby;
 }
+rb {
+  display: ruby-base;
+  white-space: nowrap;
+}
 rt {
   display: ruby-text;
+}
+rbc {
+  display: ruby-base-container;
+}
+rtc {
+  display: ruby-text-container;
+}
+ruby,
+rb,
+rt,
+rbc,
+rtc {
+  unicode-bidi: isolate;
+}
+rtc,
+rt {
+  font-variant-east-asian: ruby;
+  text-justify: ruby;
+  text-emphasis: none;
+  white-space: nowrap;
+  line-height: 1;
+}
+rtc,
+:not(rtc) > rt {
+  font-size: 50%;
 }
 :link {
   color: LinkText;

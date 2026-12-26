@@ -17,6 +17,7 @@ StandFacts(got, node) ==
   LET v == LayoutValues(got, node)
       own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
       stuck == SelectSeq(own, LAMBDA one : "stuck" \in DOMAIN one)
+      Shifted(one) == IF one = Absent THEN 0 ELSE 0 - one.shift
       isRoot == node = WebDocumentElement(got.s, got.doc)
       body == WebBody(got.s, got.doc)
       \* The viewport scrolls as the root asks for, or the body where that doesn't.
@@ -33,7 +34,7 @@ StandFacts(got, node) ==
         IN IF holder = Absent THEN {} ELSE IF WebSlotOr(got.s, target, "snapping", <<Null, Null>>)[i] # node THEN {} ELSE {IF i = 1 THEN N("x") ELSE N("y"), IF (i = 1) = isTall THEN N("block") ELSE N("inline")}
       across == Snapped(1)
       down == Snapped(2)
-  IN [stuck |-> IF v[N("position")] # N("sticky") \/ stuck = <<>> THEN Absent ELSE StandSides(0 - stuck[1].stuck[1].shift, 0 - stuck[1].stuck[2].shift),
+  IN [stuck |-> IF v[N("position")] # N("sticky") \/ stuck = <<>> THEN Absent ELSE StandSides(Shifted(stuck[1].stuck[1]), Shifted(stuck[1].stuck[2])),
       snapped |-> IF across \cup down = {} THEN {N("none")} ELSE across \cup down \cup (IF across # {} /\ down # {} THEN {N("both")} ELSE {}),
       scrollable |-> IF isScroller THEN Over(1, N("overflow-x")) \cup Over(2, N("overflow-y")) ELSE Absent,
       scrolled |-> IF isScroller THEN StandSides(headed[1], headed[2]) ELSE Absent]
