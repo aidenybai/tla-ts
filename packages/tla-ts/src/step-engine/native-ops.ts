@@ -421,14 +421,40 @@ const COMMONJS_TRAPS = [
 const NODE_BUILTINS = new Set([
   "node:async_hooks",
   "async_hooks",
-  "node:util",
-  "util",
   "node:crypto",
   "crypto",
   "node:stream",
   "stream",
   "node:process",
   "process",
+]);
+const EXACT_NODE_TYPES = new Map([
+  ["BigIntObject", ["bigint"]],
+  ["BooleanObject", ["boolean"]],
+  ["Date", ["date"]],
+  ["External", []],
+  ["GeneratorObject", ["generator", "asyncGenerator"]],
+  ["Map", ["map"]],
+  ["MapIterator", ["mapIterator"]],
+  ["ModuleNamespaceObject", ["namespace"]],
+  ["NativeError", ["error"]],
+  ["NumberObject", ["number"]],
+  ["Promise", ["promise"]],
+  ["RegExp", ["regexp"]],
+  ["Set", ["set"]],
+  ["SetIterator", ["setIterator"]],
+  ["StringObject", ["string"]],
+  ["SymbolObject", ["symbol"]],
+  ["WeakMap", ["weakMap"]],
+  ["WeakSet", ["weakSet"]],
+]);
+const NODE_TYPE_CLASSES = new Map([
+  ...EXACT_NODE_TYPES,
+  ["ArrayBuffer", ["arrayBuffer"]],
+  ["SharedArrayBuffer", ["arrayBuffer"]],
+  ["AsyncFunction", ["function"]],
+  ["GeneratorFunction", ["function"]],
+  ["Proxy", ["proxy"]],
 ]);
 const TEXT_ENCODER_GET = createTuple(["Module", "textEncoderGet"]);
 const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder")]]);
@@ -6023,6 +6049,22 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return NONE;
   };
+  const isNodeType = (value: NativeValue, type: NativeValue): boolean | typeof NONE => {
+    if (typeof type !== "string" || type === "slots" || type === "constructor") return NONE;
+    if (!(value instanceof NObj)) return false;
+    const objectClass = heap().getClass(value.id);
+    if (type === "ArgumentsObject") {
+      return (
+        objectClass === "arguments" ||
+        (objectClass === "ordinary" &&
+          lookup(heap().getSlots(value.id), "argumentsData") !== undefined)
+      );
+    }
+    const classes = NODE_TYPE_CLASSES.get(type);
+    if (classes === undefined) return NONE;
+    if (!classes.includes(objectClass)) return false;
+    return EXACT_NODE_TYPES.has(type) ? true : NONE;
+  };
   const setPrototypeOf = (target: NativeValue, proto: NativeValue): Result | typeof NONE => {
     if (!(proto instanceof NObj) && proto !== null) return NONE;
     if (proto instanceof NObj && heap().getClass(proto.id) === "function") return NONE;
@@ -9369,7 +9411,10 @@ export const createNativePorts = (program: Program): NativePorts => {
             ),
           );
         }
-        if (modName === "node:util" || modName === "util") {
+        if (modName === "tla-ts:object") {
+          return isNodeType(values[1], values[2]);
+        }
+        if (modName === "tla-ts:util") {
           const existing = lookup(heap().getField(FIELDS.required), -1);
           if (existing !== undefined) {
             const modObj = fromTla(getFieldOf(existing, FIELDS.module));

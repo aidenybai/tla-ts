@@ -3845,8 +3845,12 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
   describe("keeps Node's util in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-util-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const innerCheck = (operator: string, mode?: "compared") => {
-      const source = `const util = require("util");\nlet count = 0;\nfunction tick() {\n  if (count < 2 && util.TextEncoder === TextEncoder) count += 1;\n}\nfunction isSmall() {\n  return count ${operator} 2;\n}\nexports.tick = tick;\nexports.isSmall = isSmall;\n`;
+    const innerCheck = (
+      operator: string,
+      mode?: "compared",
+      read = "util.TextEncoder === TextEncoder",
+    ) => {
+      const source = `const util = require("util");\nlet count = 0;\nfunction tick() {\n  if (count < 2 && ${read}) count += 1;\n}\nfunction isSmall() {\n  return count ${operator} 2;\n}\nexports.tick = tick;\nexports.isSmall = isSmall;\n`;
       const path = join(directory, `${mode ?? "spec"}-${operator === "<" ? "less" : "most"}.cjs`);
       writeFileSync(path, source);
       return checkModel(source, path, mode);
@@ -3862,6 +3866,12 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
 
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await innerCheck("<=", "compared")).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("keeps all of util where the program reads more than TextEncoder", async () => {
+      const read = 'util.format("%d", count) === String(count)';
+      expectCounts(await innerCheck("<=", "compared", read)).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<", undefined, read)).toEqual(["invariant-violation", 3, 3]);
     });
   });
 
@@ -10994,6 +11004,17 @@ export const grow = (size: number) => add(size, STEP);
       const text = `${source("exiting.ts")}export const end = () => {\n  if (size === 4) process.exit(0);\n};\n`;
       const result = await checkModel(text, write("exiting-model.ts", text), "native");
       expectCounts(result).toEqual(["success", 5, 6]);
+      expect(result.code).toContain("ModelRawEnv");
+    });
+
+    it("lowers a model that imports a module, which imports Node's util for a call that never runs", async () => {
+      write(
+        "formatting.ts",
+        `import { format } from "node:util";\nexport const grow = (size: number) => size + 1;\nexport const fail = (name: string) => new Error(format("no %s", name));\n`,
+      );
+      const text = source("formatting.ts");
+      const result = await checkModel(text, write("formatting-model.ts", text), "native");
+      expectCounts(result).toEqual(counted);
       expect(result.code).toContain("ModelRawEnv");
     });
 
