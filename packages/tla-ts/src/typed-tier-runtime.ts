@@ -23,6 +23,13 @@ export interface Arena {
 
 const RUN_TABLE_SIZE = 4096;
 
+/** The start of the table for each length of a run of zeros. */
+export type ZeroRuns = Map<number, number>;
+
+export const addZeroRunLength = (runs: ZeroRuns, length: number) => {
+  if (!runs.has(length)) runs.set(length, runs.size * RUN_TABLE_SIZE);
+};
+
 export interface RecPoolData {
   records: Plain[][];
   keys: Int32Array;
@@ -662,7 +669,7 @@ export class RecPool {
     }
   }
 
-  ensureFingerprints(readValue: (plain: Plain) => unknown, runs: Set<number>) {
+  ensureFingerprints(readValue: (plain: Plain) => unknown, runs: ZeroRuns) {
     this.readValue = readValue;
     let longest = 0;
     for (let id = 0; id < this.count; id++) {
@@ -673,7 +680,7 @@ export class RecPool {
         this.fpExt[id * 3 + 2] = ext[2];
       }
       const byteLen = this.fpExt[id * 3];
-      runs.add(byteLen);
+      addZeroRunLength(runs, byteLen);
       if (byteLen > longest) longest = byteLen;
     }
     this.#rebuildRanks(true);
@@ -1814,7 +1821,7 @@ export interface WorkerSearch {
 
 export type ReplaceSearch = (
   worker: TypedWorkerProgram,
-  search: WorkerSearch,
+  compiled: CompiledSpec,
   words: Int32Array,
   recPools: RecPool[],
 ) => WorkerSearch;
@@ -1842,14 +1849,10 @@ const createExpand = (
   if (worker.maximumSetSize !== undefined) activeMaximumSetSize = worker.maximumSetSize;
   const level = { value: 1 };
   const words = new Int32Array(2);
-  const generated: WorkerSearch = {
-    compiled: runSource(worker.code, level, recPools),
-    fingerprint:
-      worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words, recPools),
-  };
-  const search = replace(worker, generated, words, recPools);
+  const code = worker.fingerprinter;
+  const search = replace(worker, runSource(worker.code, level, recPools), words, recPools);
   const compiled = search.compiled;
-  const fingerprint = search.fingerprint;
+  const fingerprint = search.fingerprint ?? (code && runFingerprinter(code, [], words, recPools));
   const scratch = createArena();
   const hash = new Int32Array(2);
   const records = { data: new Int32Array(new SharedArrayBuffer(0)), size: 0 };

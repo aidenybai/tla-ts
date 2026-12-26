@@ -1,3 +1,4 @@
+import { SET_ENUM_VALUE } from "./tlc/value-tags";
 import type { RecPool } from "./typed-tier-runtime";
 
 const EMPTY = new Int32Array(0);
@@ -134,8 +135,6 @@ const hashZeros = (
   for (; rest > 0; rest--) hashByte(registers, high, low, slices, 0);
 };
 
-const SET_VALUE = 5;
-
 /** Adds the length, high word and low word that start at an entry of a table. */
 export const hashScalar = (
   registers: Int32Array,
@@ -185,7 +184,7 @@ export const createRecordHash = (pool: RecPool, slices: Int32Array) => {
       add(registers, high, low, mask);
       return;
     }
-    hashByte(registers, high, low, slices, SET_VALUE);
+    hashByte(registers, high, low, slices, SET_ENUM_VALUE);
     hashWord(registers, high, low, slices, mode === 0 ? 0 : count);
     if (mode === 0) return;
     let rest = pool.rankMask(mask);

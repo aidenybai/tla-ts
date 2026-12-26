@@ -15,7 +15,12 @@ import {
   getSetHeaderExtension,
   getZeroRunTables,
 } from "../../src/tlc/fingerprint";
-import { ATOM_BASE, type Plain } from "../../src/typed-tier-runtime";
+import {
+  addZeroRunLength,
+  ATOM_BASE,
+  type Plain,
+  type ZeroRuns,
+} from "../../src/typed-tier-runtime";
 import { createFunction, createRecord, createSet, createTuple, type Value } from "../../src/values";
 
 type Extension = readonly number[];
@@ -166,10 +171,10 @@ const CASES: { plan: HashPlan; plain: Plain; value: Value }[] = [
 ];
 
 const getTables = (plans: HashPlan[]) => {
-  const runs = new Set<number>();
+  const runs: ZeroRuns = new Map();
   const visit = (plan: HashPlan) => {
     for (let entry = 0; entry < plan.table.length; entry += 3) {
-      if (plan.table[entry] >= 8) runs.add(plan.table[entry]);
+      if (plan.table[entry] >= 8) addZeroRunLength(runs, plan.table[entry]);
     }
     for (const item of plan.items) visit(item);
   };

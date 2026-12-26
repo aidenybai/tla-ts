@@ -1,6 +1,6 @@
 import { createRecordHash, hashScalar, hashTagged } from "./rule-hash";
 import { ATOM_BASE, DEOPT, type Plain, type RecPool } from "./typed-tier-runtime";
-import { FCN_RCD_VALUE, INT_VALUE, SET_ENUM_VALUE } from "./tlc/fingerprint";
+import { FCN_RCD_VALUE, INT_VALUE, SET_ENUM_VALUE } from "./tlc/value-tags";
 
 export const HashPlanKind = {
   Entry: 0,

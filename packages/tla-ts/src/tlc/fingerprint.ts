@@ -1,3 +1,4 @@
+import { FCN_RCD_VALUE, INT_VALUE, SET_ENUM_VALUE } from "./value-tags";
 import { withRule } from "../rule-markers";
 import type { CanonicalPage } from "../values";
 import {
@@ -807,10 +808,7 @@ const extendInt = (word: number) => {
 };
 
 const BOOL_VALUE = 0;
-export const INT_VALUE = 1;
 const STRING_VALUE = 3;
-export const SET_ENUM_VALUE = 5;
-export const FCN_RCD_VALUE = 9;
 const MODEL_VALUE = 21;
 
 const extendStringScalar = (value: string) => {
@@ -1241,20 +1239,15 @@ export const getZeroRunTable = (length: number): Int32Array => {
 
 const RUN_TABLE_SIZE = 4096;
 
-export const getZeroRunStart = (runs: ReadonlySet<number>, length: number) =>
-  [...runs].indexOf(length) * RUN_TABLE_SIZE;
-
-export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => {
+export const getZeroRunTables = (runs: ReadonlyMap<number, number>, longest: number) => {
   const empty = new Int32Array(0);
   const tables = Array.from({ length: longest + 1 }, () => empty);
   const zeroRuns = new Int32Array(runs.size * RUN_TABLE_SIZE);
   const zeroRunStarts = new Int32Array(longest + 1).fill(-1);
   let lastLength = 0;
-  let start = 0;
-  for (const length of runs) {
+  for (const [length, start] of runs) {
     tables[length] = zeroRuns.subarray(start, start + RUN_TABLE_SIZE);
     zeroRunStarts[length] = start;
-    start += RUN_TABLE_SIZE;
     if (length > lastLength) lastLength = length;
   }
   if (lastLength > 0) fillZeroRunTables(tables, 0, lastLength);

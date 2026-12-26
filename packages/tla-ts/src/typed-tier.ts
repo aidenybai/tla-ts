@@ -58,10 +58,17 @@ import {
   type Plain,
   type StateTable,
   type TypedChunkResult,
+  addZeroRunLength,
+  type ZeroRuns,
 } from "./typed-tier-runtime";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
-import { HashPlanKind, type HashPlan, type HashStep } from "./state-fingerprint";
+import {
+  createPlanFingerprinter,
+  HashPlanKind,
+  type HashPlan,
+  type HashStep,
+} from "./state-fingerprint";
 import { MIXED, type RuleShape } from "./rule-program";
 import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
 import {
@@ -73,6 +80,7 @@ import {
   type StatePlan,
 } from "./state-codec";
 import {
+  areAllUnitsRules,
   areRulesUsed,
   attempt,
   createInterpretedFingerprinter,
@@ -142,7 +150,6 @@ import {
   getSetHeaderExtension,
   getZeroRunTable,
   getZeroRunTableBatch,
-  getZeroRunStart,
   getZeroRunTables,
   POLYNOMIAL_BYTE,
 } from "./tlc/fingerprint";
@@ -1842,6 +1849,57 @@ const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
   return types.map(getShape);
 };
 
+const getProjectionTerms = (
+  types: Type[],
+  projection: Projection,
+  plains: Plains,
+): FixedTerm[] | undefined => {
+  if (typeof projection !== "number") return undefined;
+  const resolved = resolveType(types[projection]);
+  const plain = `q${projection}`;
+  if (resolved.kind === "Bool") {
+    const extensions = [getExtension(false), getExtension(true)];
+    return [{ projection, item: plain, shift: 0, mask: 1, extensions }];
+  }
+  if (resolved.kind !== "Fn") return undefined;
+  const pack = getFnPack(resolved, plains);
+  const rangeKind = resolveType(resolved.range).kind;
+  if (pack === undefined || pack.len === 0) return undefined;
+  if (rangeKind !== "Int" && rangeKind !== "Bool") return undefined;
+  if (pack.bits > FIXED_TERM_BITS) return undefined;
+  const perTerm = Math.floor(FIXED_TERM_BITS / pack.bits);
+  const terms: FixedTerm[] = [];
+  for (let first = 0; first < pack.len; first += perTerm) {
+    const keys = resolved.domain.slice(first, first + perTerm);
+    const mask = 2 ** (keys.length * pack.bits) - 1;
+    const extensions = Array.from({ length: mask + 1 }, (_value, packed) => {
+      let extension: readonly number[] =
+        first === 0 ? getFunctionHeaderExtension(pack.len) : [0, 0, 0];
+      for (let index = 0; index < keys.length; index++) {
+        const item = (packed >>> (index * pack.bits)) & (2 ** pack.bits - 1);
+        const pair = getPairExtension(keys[index], pack.isBool ? item !== 0 : item);
+        extension = combineExtensions(
+          extension[0],
+          extension[1],
+          extension[2],
+          pair[0],
+          pair[1],
+          pair[2],
+        );
+      }
+      return extension;
+    });
+    terms.push({
+      projection,
+      item: `((${plain} >>> ${first * pack.bits}) & ${mask})`,
+      shift: first * pack.bits,
+      mask,
+      extensions,
+    });
+  }
+  return terms;
+};
+
 const MAXIMUM_JOINED_ENTRIES = 256;
 const MAXIMUM_JOINED_TABLE = 16384;
 const NO_WORDS = new Int32Array(0);
@@ -1865,6 +1923,7 @@ const createHashPlanner = (
   inspect: (table: Int32Array) => void,
 ) => {
   const plans = new Map<Type, HashPlan>();
+  const pools: { pool: RecPool; read: (plain: Plain) => Value }[] = [];
   const atomCount = plains.values.length;
   const rankedAtoms = Int32Array.from(
     plains.values.flatMap((_value, rank) => getExtension(plains.values[rankOrder[rank]])),
@@ -1994,8 +2053,10 @@ const createHashPlanner = (
     if (isIntMask(resolved, plains)) return createPlan(HashPlanKind.Integers);
     if (isStrMask(resolved, plains)) return createAtomMask();
     if (isRecMask(resolved, plains)) {
-      const pool = getRecPoolIndex(resolved, plains);
-      return createPlan(HashPlanKind.Records, NO_WORDS, [], NO_WORDS, pool);
+      const index = getRecPoolIndex(resolved, plains);
+      const read = createValueReader(element, plains);
+      pools.push({ pool: plains.recPoolList[index], read });
+      return createPlan(HashPlanKind.Records, NO_WORDS, [], NO_WORDS, index);
     }
     return createPlan(HashPlanKind.Set, NO_WORDS, [getPlan(element)]);
   };
@@ -2051,14 +2112,14 @@ const createHashPlanner = (
     plans.set(resolved, plan);
     return plan;
   };
-  return { getPlan, addPrefix };
+  return { getPlan, pools };
 };
 
 const getHashSteps = (
   types: Type[],
   order: Projection[],
+  plains: Plains,
   planner: ReturnType<typeof createHashPlanner>,
-  getFixedTerms: (projection: Projection) => FixedTerm[] | undefined,
   inspect: (table: Int32Array) => void,
 ): HashStep[] => {
   const tables = getFingerprintTables();
@@ -2088,7 +2149,7 @@ const getHashSteps = (
     pending = [];
   };
   const add = (projection: Projection) => {
-    const terms = getFixedTerms(projection);
+    const terms = getProjectionTerms(types, projection, plains);
     if (terms !== undefined && getTermsLength(terms) <= MAXIMUM_ZERO_RUN) {
       if (getTermsLength(pending) + getTermsLength(terms) > MAXIMUM_ZERO_RUN) flush(0, undefined);
       pending.push(...terms);
@@ -2111,8 +2172,53 @@ const getHashSteps = (
   return steps;
 };
 
+const createPlannedFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
+  const ranks = getRanks(plains.values);
+  const rankOrder = getRankOrder(ranks);
+  const atoms = Int32Array.from(plains.values.flatMap(getExtension));
+  const runs: ZeroRuns = new Map();
+  let longest = MAXIMUM_ZERO_RUN;
+  const inspect = (table: Int32Array) => {
+    for (let entry = 0; entry < table.length; entry += 3) {
+      const length = table[entry];
+      if (length > longest) longest = length;
+      if (length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN) addZeroRunLength(runs, length);
+    }
+  };
+  const planner = createHashPlanner(plains, atoms, rankOrder, inspect);
+  const steps = getHashSteps(types, order, plains, planner, inspect);
+  for (const pool of planner.pools) {
+    longest = Math.max(longest, pool.pool.ensureFingerprints(pool.read, runs));
+  }
+  const words = new Int32Array(2);
+  const code: FingerprinterCode = {
+    source: "",
+    slices: getFingerprintTables().slices,
+    atoms,
+    domains: [],
+    terms: [],
+    ...getZeroRunTables(runs, longest),
+    ranks,
+    rankOrder,
+    shapes: [],
+    steps,
+  };
+  return {
+    fingerprint: createPlanFingerprinter(steps, code, words, plains.recPoolList),
+    words,
+    code,
+  };
+};
+
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
   if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
+  const planned = areAllUnitsRules()
+    ? attempt(() => createPlannedFingerprinter(types, order, plains))
+    : undefined;
+  return planned ?? createGeneratedFingerprinter(types, order, plains);
+};
+
+const createGeneratedFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
   const ranks = getRanks(plains.values);
   const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
@@ -2122,15 +2228,15 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const fallbacks: ((plain: Plain) => void)[] = [];
   const words = new Int32Array(2);
   const functions = new Map<string, string>();
-  const runs = new Set<number>();
+  const runs: ZeroRuns = new Map();
   let longest = MAXIMUM_ZERO_RUN;
   const addZeroRun = (length: number) => {
     if (length > longest) longest = length;
     const isRun = length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
-    if (isRun) runs.add(length);
+    if (isRun) addZeroRunLength(runs, length);
     return isRun;
   };
-  const getRunStart = (length: number) => String(getZeroRunStart(runs, length));
+  const getRunStart = (length: number) => String(runs.get(length) ?? -1);
   const inspectExtensions = (extensions: Int32Array, start = 0) => {
     let isAllRuns = extensions.length > start;
     let hasRuns = false;
@@ -2911,52 +3017,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     return undefined;
   };
-  const getFixedTerms = (projection: Projection): FixedTerm[] | undefined => {
-    if (typeof projection !== "number") return undefined;
-    const resolved = resolveType(types[projection]);
-    const plain = `q${projection}`;
-    if (resolved.kind === "Bool") {
-      const extensions = [getExtension(false), getExtension(true)];
-      return [{ projection, item: plain, shift: 0, mask: 1, extensions }];
-    }
-    if (resolved.kind !== "Fn") return undefined;
-    const pack = getFnPack(resolved, plains);
-    const rangeKind = resolveType(resolved.range).kind;
-    if (pack === undefined || pack.len === 0) return undefined;
-    if (rangeKind !== "Int" && rangeKind !== "Bool") return undefined;
-    if (pack.bits > FIXED_TERM_BITS) return undefined;
-    const perTerm = Math.floor(FIXED_TERM_BITS / pack.bits);
-    const terms: FixedTerm[] = [];
-    for (let first = 0; first < pack.len; first += perTerm) {
-      const keys = resolved.domain.slice(first, first + perTerm);
-      const mask = 2 ** (keys.length * pack.bits) - 1;
-      const extensions = Array.from({ length: mask + 1 }, (_value, packed) => {
-        let extension: readonly number[] =
-          first === 0 ? getFunctionHeaderExtension(pack.len) : [0, 0, 0];
-        for (let index = 0; index < keys.length; index++) {
-          const item = (packed >>> (index * pack.bits)) & (2 ** pack.bits - 1);
-          const pair = getPairExtension(keys[index], pack.isBool ? item !== 0 : item);
-          extension = combineExtensions(
-            extension[0],
-            extension[1],
-            extension[2],
-            pair[0],
-            pair[1],
-            pair[2],
-          );
-        }
-        return extension;
-      });
-      terms.push({
-        projection,
-        item: `((${plain} >>> ${first * pack.bits}) & ${mask})`,
-        shift: first * pack.bits,
-        mask,
-        extensions,
-      });
-    }
-    return terms;
-  };
+  const getFixedTerms = (projection: Projection) => getProjectionTerms(types, projection, plains);
   const getProjectionCode = (projection: Projection): string =>
     typeof projection === "number"
       ? getCode(types[projection], `s[${projection}]`)
@@ -3031,15 +3092,6 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const source = `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")} ${recordTables.join(" ")}
 ${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "let h = W[1], l = W[0], m = 0, g = 0;")} ${entry[0]} ${withRule("", "W[0] = l; W[1] = h;")} };`).join("\n")}${FINGERPRINT_BODY} ${withRule(`h = S[${1024 | POLYNOMIAL_BYTE}]; l = S[${POLYNOMIAL_BYTE}];`, `let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0;`)} ${body} W[0] = l; W[1] = h; };`;
   const isInterpreted = areRulesUsed(getFingerprinterUnit(source));
-  const steps = isInterpreted
-    ? attempt(() => {
-        const inspect = (table: Int32Array) => {
-          inspectExtensions(table);
-        };
-        const planner = createHashPlanner(plains, atoms, rankOrder, inspect);
-        return getHashSteps(types, order, planner, getFixedTerms, inspect);
-      })
-    : undefined;
   const fingerprinterCode: FingerprinterCode = {
     source,
     slices: tables.slices,
@@ -3050,7 +3102,7 @@ ${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "le
     ranks,
     rankOrder,
     shapes: getRuleShapes(types, plains),
-    steps,
+    steps: undefined,
   };
   return {
     fingerprint: isInterpreted

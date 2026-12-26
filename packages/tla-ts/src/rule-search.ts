@@ -1,5 +1,5 @@
 import { isCompiledBinary } from "./compiled-binary";
-import { isUnitCompiled, type GeneratedUnit } from "./generated-code";
+import { hasCompiledUnits, isUnitCompiled, type GeneratedUnit } from "./generated-code";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
 import { createCodec, hashStateWords, type CodecPlan } from "./state-codec";
@@ -45,6 +45,10 @@ const OVERRIDE = globalThis.process?.env?.TLA_TS_RULES;
 /** Whether the rule engine replaces a unit, because an executable can't compile it. */
 export const areRulesUsed = (unit: GeneratedUnit) =>
   OVERRIDE === undefined ? isCompiledBinary() && !isUnitCompiled(unit) : OVERRIDE === "1";
+
+/** Whether every unit runs in the rule engine, so that a plan can replace one before it is written. */
+export const areAllUnitsRules = () =>
+  OVERRIDE === undefined ? isCompiledBinary() && !hasCompiledUnits() : OVERRIDE === "1";
 
 export const FINGERPRINT_BODY = " return (s/*: Plain[]*/) => {";
 const RULE_BODY = toRule(FINGERPRINT_BODY);
@@ -411,13 +415,12 @@ export const createRuleNext = (
 };
 
 /** Gives a worker the rule engine when the main thread uses it. */
-export const replaceSearch: ReplaceSearch = (worker, search, words, recPools) => {
+export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools) => {
   const rules = worker.rules;
-  if (rules === undefined) return search;
+  if (rules === undefined) return { compiled, fingerprint: undefined };
   const code = worker.fingerprinter;
   return {
-    compiled: createRuledSpec(rules, worker.code.inputs, recPools, search.compiled),
-    fingerprint:
-      code && (createInterpretedFingerprinter(code, words, recPools) ?? search.fingerprint),
+    compiled: createRuledSpec(rules, worker.code.inputs, recPools, compiled),
+    fingerprint: code && createInterpretedFingerprinter(code, words, recPools),
   };
 };
