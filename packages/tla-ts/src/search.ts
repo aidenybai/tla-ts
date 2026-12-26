@@ -2255,7 +2255,7 @@ export const createSearch = (
         properties.actionProperties.some(
           (property) => getScopeExpressions(property.scope) === undefined,
         ) ||
-        (properties.liveness.length > 0 && (liveness === undefined || view !== undefined));
+        (properties.liveness.length > 0 && liveness === undefined);
       if (isInterpreted || spec.init === undefined || spec.next === undefined) return undefined;
       const invariantExpressions = invariants.map((invariant) => invariant.expression);
       const constraintExpressions = constraints.map((constraint) => constraint.expression);

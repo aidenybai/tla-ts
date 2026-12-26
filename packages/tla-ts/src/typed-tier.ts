@@ -2637,14 +2637,11 @@ interface Slot {
   position: number;
 }
 
+const KEY_CLASH_CODE = "if (H.isKeyClash(l[0], r[0])) H.deopt(); ";
+
 const getSameCode = (program: Program, type: Type, left: string, right: string) => {
   const resolved = closeType(type);
   if (isScalarType(resolved, program.plains)) return `(${left}) === (${right})`;
-  if (isMixedKeyed(resolved)) {
-    rejectMixedKeys(resolved.values);
-    return `H.sameMixedKeyed(${left}, ${right})`;
-  }
-  rejectMixedKeys(resolved);
   const element =
     resolved.kind === "Fn"
       ? resolved.range
@@ -2676,11 +2673,12 @@ const getEqualityCode = (program: Program, type: Type): string => {
       return `return ${getChain(type.elements.map((innerType, position) => ({ type: innerType, position })))};`;
     }
     if (type.kind === "Map") {
-      return `return ${getChain([
+      return `${isMixedKeyed(type) ? KEY_CLASH_CODE : ""}return ${getChain([
         { type: type.keys, position: 0 },
         { type: type.values, position: 1 },
       ])};`;
     }
+    rejectMixedKeys(type);
     if (type.kind !== "Rec") return "return H.same(l, r);";
     const offset = type.shapes.length === 1 ? 0 : 1;
     const chains = type.shapes.map((shape) =>
@@ -2804,12 +2802,10 @@ const getComparerCode = (program: Program, type: Type): string => {
     }
     // TLC orders functions by their domains, which it orders as sets, and then by their values.
     if (resolved.kind === "Map") {
-      return `${isMixedKeyed(resolved) ? "if (H.isKeyClash(l[0], r[0])) H.deopt(); " : ""}${getChain(
-        [
-          { type: resolved.keys, position: 0 },
-          { type: resolved.values, position: 1 },
-        ],
-      )}`;
+      return `${isMixedKeyed(resolved) ? KEY_CLASH_CODE : ""}${getChain([
+        { type: resolved.keys, position: 0 },
+        { type: resolved.values, position: 1 },
+      ])}`;
     }
     if (resolved.kind !== "Rec") return `return ${getCompareCode(program, resolved, "l", "r")};`;
     const offset = resolved.shapes.length === 1 ? 0 : 1;
@@ -6595,7 +6591,6 @@ const compileExcept = (
         getFnPack(resolved, program.plains) !== undefined
       )
         return undefined;
-      rejectMixedKeys(resolved);
       const update = updates[0];
       const element = resolved.kind === "Fn" ? resolved.range : resolved.element;
       const left = getName(program, "t");
@@ -11750,7 +11745,7 @@ const search = (
         holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
         isShared: true,
         isLevelRead: false,
-        isSame: isImaged ? isSame : () => true,
+        isSame: isEncoded ? () => true : isSame,
         setSource: () => {},
       },
       {
@@ -12359,7 +12354,7 @@ const search = (
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
   }
-  if (isImaged) throw DEOPT;
+  if (!isEncoded) throw DEOPT;
   const parents = new Int32Array(statistics.distinct);
   let expanded = 0;
   let child = initialStates.distinct;

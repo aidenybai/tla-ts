@@ -479,6 +479,7 @@ Live == []<>(token = 1)
 
   it.each([
     ["a VIEW", undefined, VIEW_MERGE, "VIEW View", 2, 1, 1],
+    ["a VIEW", 1_000_000, VIEW_MERGE, "VIEW View", 2, 1, 1],
     ["SYMMETRY", 1_000_000, SYMMETRY_MERGE, SYMMETRY_CONFIG, 4, 2, 2],
   ])(
     "checks fairness at a state that %s merges with that state's own checks, not the stored state's, as TLC does, with maxSetSize %s",
@@ -503,6 +504,7 @@ Live == []<>(token = 1)
 
   it.each([
     ["a VIEW", undefined, VIEW_MERGE, "VIEW View", "0", 2, 1, 1],
+    ["a VIEW", 1_000_000, VIEW_MERGE, "VIEW View", "0", 2, 1, 1],
     ["SYMMETRY", undefined, SYMMETRY_MERGE, SYMMETRY_CONFIG, "a", 4, 2, 2],
     ["SYMMETRY", 1_000_000, SYMMETRY_MERGE, SYMMETRY_CONFIG, "a", 4, 2, 2],
   ])(
