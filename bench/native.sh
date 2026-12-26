@@ -25,7 +25,7 @@ LAST="${NAMES##* }"
 cd bench/programs
 for spec in "Commit.tla 1" "Commit.tla 4" "Philosophers.tla 1" "Philosophers.tla 4"; do
   set -- $spec
-  for round in 1 2 3 4 5; do for name in node-$LAST $NAMES; do
+  for round in 1 2 3 4 5 6 7 8 9; do for name in node-$LAST $NAMES; do
     case $name in node-*) command="node ../../dist-${name#node-}/cli.js";; *) command="$AOT/$name/tla";; esac
     result=$(/usr/bin/time -f '%e s %M KB' $command -workers $2 $1 2>&1 | grep -aE 'distinct states found|actual fingerprints|KB$' | grep -v '^Progress' | tail -3 | tr '\n' ' ')
     echo "NATIVE $1 $2w $name $result"
