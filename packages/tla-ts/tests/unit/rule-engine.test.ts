@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createSetFunctions, type PlainOrder } from "../../src/plain-order";
 import { createRuleRunner } from "../../src/rule-engine";
-import { compileRule, Operation, OP_STRIDE, RuleLevel } from "../../src/rule-program";
+import { Operation, OP_STRIDE } from "../../src/rule-operations";
+import { compileRule, RuleLevel } from "../../src/rule-program";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { HELPERS, type Plain } from "../../src/typed-tier-runtime";
 
@@ -106,7 +107,17 @@ const runRule = (source: string, state: number[]) => {
   const runner = createRuleRunner(program, emitted, () => found.push([...emitted]));
   runner.registers.set(state);
   runner.run();
-  return found;
+  const first = found.splice(0);
+  const faster = createRuleRunner({ ...program, code: program.getFasterCode() }, emitted, () =>
+    found.push([...emitted]),
+  );
+  for (let run = 0; run < 2; run++) {
+    found.length = 0;
+    faster.registers.set(state);
+    faster.run();
+    expect(found, source).toEqual(first);
+  }
+  return first;
 };
 
 const runCode = (source: string, state: number[]) => {
@@ -344,23 +355,27 @@ describe("rule engine", () => {
         if (searchSources.includes(source) || listSources.includes(source)) {
           expect(isSearch, source).toBe(true);
         }
-        const runner = createRuleRunner(
-          program,
-          new Int32Array(0),
-          () => {},
-          (next, isUnchanged) => found.push(structuredClone([next, isUnchanged])),
-        );
-        for (const [position, value] of state.entries()) {
-          if (Array.isArray(value)) runner.references[position] = value;
-        }
-        runner.run();
+        const run = (code: number[]) => {
+          const runner = createRuleRunner(
+            { ...program, code },
+            new Int32Array(0),
+            () => {},
+            (next, isUnchanged) => found.push(structuredClone([next, isUnchanged])),
+          );
+          for (const [position, value] of state.entries()) {
+            if (Array.isArray(value)) runner.references[position] = value;
+          }
+          runner.run();
+          return found.splice(0);
+        };
         const expected: unknown[] = [];
         // eslint-disable-next-line no-new-func
-        const run = new Function("H", "state", "emit", source);
-        run(HELPERS, state, (next: Plain[], isUnchanged: boolean) =>
+        const runSource = new Function("H", "state", "emit", source);
+        runSource(HELPERS, state, (next: Plain[], isUnchanged: boolean) =>
           expected.push(structuredClone([next, isUnchanged])),
         );
-        expect(found, source).toEqual(expected);
+        expect(run(program.code), source).toEqual(expected);
+        expect(run(program.getFasterCode()), source).toEqual(expected);
       }
     }
   });
@@ -439,6 +454,37 @@ describe("rule engine", () => {
           expect(items).toEqual(getItems(size, 2));
         }
       }
+    }
+  });
+
+  it("drops the tests that a path has already decided", () => {
+    const source = `const a = (state[0] | 0), b = (state[1] | 0), c = (state[2] | 0);
+      let f = 0; for (let i = 0; i < 4; i++) {
+        if (a === 3) emit(i, b, c, false);
+        if (((b >>> 4) & 15) === 2) { f = 1; }
+        if (f !== 0 && ((b >>> 4) & 15) === 2 && ((b >>> 4) & 15) !== 5) emit(a, i, c, false);
+        if (a !== 3 && a !== 4) emit(a, b, i, false);
+      }`;
+    for (const first of [3, 4, 5]) {
+      for (const second of [0, 32, 80]) {
+        expect(runRule(source, [first, second, 9])).toEqual(runCode(source, [first, second, 9]));
+      }
+    }
+  });
+
+  it("gives the same results after it compiles a rule again", () => {
+    const emitted = new Int32Array(1);
+    const found: number[] = [];
+    const program = compileRule(
+      "let f = 0; if (state[0] === 1) f = 1; if (f === 1) emit(5, false); if (state[0] === 1) emit(6, false);",
+      { constants: {}, states: ["state"], shapes: [{ kind: "word" }] },
+    );
+    const runner = createRuleRunner(program, emitted, () => found.push(emitted[0]));
+    for (let run = 0; run < 5000; run++) {
+      runner.registers[0] = run % 3;
+      found.length = 0;
+      runner.run();
+      expect(found).toEqual(run % 3 === 1 ? [5, 6] : []);
     }
   });
 

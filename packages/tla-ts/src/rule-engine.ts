@@ -1,10 +1,5 @@
-import {
-  ItemKind,
-  type Operation,
-  OP_STRIDE,
-  type RuleCall,
-  type RuleProgram,
-} from "./rule-program";
+import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
+import type { RuleCall, RuleProgram } from "./rule-program";
 import { countBits, DEOPT, HELPERS, type Plain } from "./typed-tier-runtime";
 import { createRecordHash } from "./rule-hash";
 import { runWords } from "./rule-words";
@@ -111,6 +106,7 @@ const createCall = (
 };
 
 const MAXIMUM_STACK = 1 << 20;
+const RUNS_UNTIL_FASTER = 2000;
 
 /** Runs a rule in one loop, because an executable can't compile code that it generates. */
 export const createRuleRunner = (
@@ -119,7 +115,8 @@ export const createRuleRunner = (
   onEmit: () => void,
   onState: (state: Plain[], isUnchanged: boolean) => void = onEmit,
 ): RuleRunner => {
-  const code = new Int32Array(program.code);
+  let code = new Int32Array(program.code);
+  let runsUntilFaster = RUNS_UNTIL_FASTER;
   const registers = new Int32Array(program.registers);
   const references = program.references.map((reference) => reference ?? EMPTY_ARRAY);
   const emits = new Int32Array(program.emits);
@@ -147,6 +144,7 @@ export const createRuleRunner = (
   const levelRegister = program.levelRegister;
   const run = (): number => {
     if (level !== undefined) registers[levelRegister] = level.value;
+    if (--runsUntilFaster === 0) code = new Int32Array(program.getFasterCode());
     let offset = 0;
     wordTop = 0;
     referenceTop = 0;

@@ -7,7 +7,7 @@ import {
   pickItems,
   withoutItem,
 } from "./plain-order";
-import { ItemKind, type Operation, OP_STRIDE } from "./rule-program";
+import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
 import { countBits, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
 
 const MAXIMUM_SHORT_SET = 8;
