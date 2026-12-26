@@ -117,6 +117,7 @@ import {
   getZeroRunTable,
   getZeroRunTableBatch,
   getZeroRunTables,
+  POLYNOMIAL_BYTE,
 } from "./tlc/fingerprint";
 import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import {
@@ -1597,6 +1598,7 @@ const getRecordShapes = (resolved: RecType) =>
   });
 
 interface FixedTerm {
+  projection: number;
   item: string;
   extensions: (readonly number[])[];
 }
@@ -2505,10 +2507,10 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const getFixedTerms = (projection: Projection): FixedTerm[] | undefined => {
     if (typeof projection !== "number") return undefined;
     const resolved = resolveType(types[projection]);
-    const plain = `s[${projection}]`;
+    const plain = `q${projection}`;
     if (resolved.kind === "Bool") {
       const extensions = [getExtension(false), getExtension(true)];
-      return [{ item: `(${plain} ? 1 : 0)`, extensions }];
+      return [{ projection, item: plain, extensions }];
     }
     if (resolved.kind !== "Fn") return undefined;
     const pack = getFnPack(resolved, plains);
@@ -2538,7 +2540,11 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         }
         return extension;
       });
-      terms.push({ item: `((${plain} >>> ${first * pack.bits}) & ${mask})`, extensions });
+      terms.push({
+        projection,
+        item: `((${plain} >>> ${first * pack.bits}) & ${mask})`,
+        extensions,
+      });
     }
     return terms;
   };
@@ -2568,8 +2574,11 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       addZeroRun(total)
         ? code.scalarRun(`Z[${total}]`, highCode, lowCode)
         : code.scalarFixed(total, highCode, lowCode);
+    const plains = [...new Set(pending.map((term) => term.projection))]
+      .map((projection) => `const q${projection} = +s[${projection}];`)
+      .join(" ");
     parts.push(
-      `{ const t = D[${domain}]; ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep()} }`,
+      `{ const t = D[${domain}]; ${plains} ${isStateConstant ? `h = ${highCode}; l = ${lowCode};` : getStep()} }`,
     );
     isStateConstant = false;
     pending = [];
@@ -2587,7 +2596,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       if (isAtom) {
         const domain = domains.push(getExtendedAtoms(atoms, tables)) - 1;
         parts.push(
-          `{ const t = D[${domain}]; const o = 2 * s[${projection}]; h = t[o]; l = t[o + 1]; }`,
+          `{ const t = D[${domain}]; const o = 2 * +s[${projection}]; h = t[o]; l = t[o + 1]; }`,
         );
         isStateConstant = false;
         continue;
@@ -2599,7 +2608,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   flushFixedTerms();
   const body = parts.join("\n");
   const fingerprinterCode: FingerprinterCode = {
-    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h/*: number*/ = W[1], l/*: number*/ = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h/*: number*/ = ${tables.initialHigh}, l/*: number*/ = ${tables.initialLow}, m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
+    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h/*: number*/ = W[1], l/*: number*/ = W[0], m = 0, g = 0; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s/*: Plain[]*/) => { let h/*: number*/ = H0[${POLYNOMIAL_BYTE}], l/*: number*/ = L0[${POLYNOMIAL_BYTE}], m = 0, g = 0; ${body} W[0] = l; W[1] = h; };`,
     tables,
     atoms,
     domains,
@@ -10515,7 +10524,9 @@ const compileSpec = (
   const getReads = (body: string, names: string[], source: string) => {
     const used = new Set(body.match(/\b[nv]\d+\b/g));
     const reads = names.flatMap((name, index) =>
-      used.has(name) ? [`${name} = ${source}[${index}]`] : [],
+      used.has(name)
+        ? [`${name} = ${isIntLikeType(program.variableTypes[index]) ? "+" : ""}${source}[${index}]`]
+        : [],
     );
     return reads.length === 0 ? "" : `const ${reads.join(", ")};`;
   };
@@ -10858,6 +10869,11 @@ const compileSpec = (
   const isScalarEmit = isAllScalarWords && program.variableTypes.length <= 8 && !isHashUsingArena;
   program.isScalarEmit = isScalarEmit;
   const scalarParams = program.variableTypes.map((_type, index) => `v${index}`).join(", ");
+  const typedScalarParams = program.variableTypes
+    .map((type, index) =>
+      resolveType(type).kind === "Bool" ? `v${index}/*: boolean*/` : `v${index}/*: number*/`,
+    )
+    .join(", ");
   const scalarToS0 = program.variableTypes
     .map((_type, index) => `S0[${index}] = v${index};`)
     .join(" ");
@@ -10943,7 +10959,7 @@ const compileSpec = (
       const _growRecords = _ctx.growRecords;
       const _growBytes = _ctx.growBytes;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
+      const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _ctx.successors++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(`${hashWriterCode} ${stateWriterCode}`)}
@@ -11040,7 +11056,7 @@ const compileSpec = (
       let _mask2 = (_mask << 1) | 1;
       let _capacity = _table.capacity;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
-      const _onNew = (${isScalar ? scalarParams : "state/*: Plain[]*/"}, _distinct/*: number*/) => {
+      const _onNew = (${isScalar ? typedScalarParams : "state/*: Plain[]*/"}, _distinct/*: number*/) => {
         if (++_stats.distinct > _capacity) {
           _grow(_table);
           _hashes = _table.hashes;
@@ -11075,7 +11091,7 @@ const compileSpec = (
               }`
         }
       };
-      const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
+      const _emit = (${isScalar ? `${typedScalarParams}, isUnchanged/*: boolean*/` : "state/*: Plain[]*/, isUnchanged/*: boolean*/"}) => {
         _exp.successors++;
         _stats.generated++;
         if (isUnchanged) return;

@@ -1133,7 +1133,7 @@ Init ==
   /\ last = [key \in 1..2 |-> 0]
 Next ==
   \/ \E key \in 1..4 : counts[key] < 3 /\ counts' = [counts EXCEPT ![key] = @ + 1]
-      /\ last' = [last EXCEPT ![1 + key % 2] = (@ + key) % 5] /\ UNCHANGED <<tag, flags, isOn>>
+      /\ last' = [last EXCEPT ![1 + (key % 2)] = (@ + key) % 5] /\ UNCHANGED <<tag, flags, isOn>>
   \/ \E key \in {"p", "x9"} : flags' = [flags EXCEPT ![key] = ~@] /\ UNCHANGED <<tag, counts, isOn, last>>
   \/ isOn' = ~isOn /\ UNCHANGED <<tag, counts, flags, last>>
 ====`,
