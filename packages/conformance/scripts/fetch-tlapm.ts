@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { TLAPM_BACKENDS, TLAPM_BINARY, TLAPM_DIRECTORY } from "./tlapm";
 
-const REVISION = "d7d7247b484356adbe7ba88b674b14bd18a40ccb";
+const REVISION = "b91fb6c46c39895841cc29eafedc3661ef09628b";
 // The release bundles an x86_64 Z3 4.8.9, but the recordings come from Z3 5.3.2.
 const Z3_VERSION = "Z3 version 5.3.2";
 
@@ -32,6 +32,10 @@ if (getVersion(TLAPM_BINARY, ["--version"]) !== REVISION.slice(0, 7)) {
   runStep("git init --quiet", checkout);
   runStep(`git fetch --quiet --depth 1 https://github.com/tlaplus/tlapm.git ${REVISION}`, checkout);
   runStep("git checkout --quiet FETCH_HEAD", checkout);
+  for (const fix of ["f8e0a45", "f11f0d8", "d7d7247"]) {
+    runStep(`curl -fsSL https://github.com/tlaplus/tlapm/commit/${fix}.patch | git apply --include='src/*' --verbose`, checkout);
+  }
+  runStep("git diff --stat 1>&2", checkout);
   runStep("make opam-deps && make opam-deps-opt", checkout);
   // HACK: tlapm's own release workflow retries the build, which fails at random (tlapm#88).
   runStep("for attempt in 1 2 3 4 5; do make clean && make && exit 0; done; exit 1", checkout);

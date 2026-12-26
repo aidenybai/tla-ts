@@ -18,6 +18,12 @@ jobs:
           .oracles/tlapm/bin/tlapm --version
           bun scripts/record.ts test/tlapm/imported/soundness_tests/new_bound_time_stest.tla test/tlapm/obligations/time/new_bound_state_now.tla || bun scripts/record.ts tlapm/imported/soundness_tests/new_bound_time_stest tlapm/obligations/time/new_bound_state_now
           git diff -- test > "$RUNNER_TEMP/recorded.diff"; cat "$RUNNER_TEMP/recorded.diff"
+          cd ../..
+          bun run --cwd packages/tla-ts build > /dev/null 2>&1 || true
+          bun packages/tla-ts/scripts/build-aot.ts > build.txt 2>&1 || tail -20 build.txt
+          cd packages/conformance
+          bun scripts/conformance.ts --host tla-ts test/tlapm/imported/soundness_tests/new_bound_time_stest.tla test/tlapm/obligations/time/new_bound_state_now.tla || true
+          bun -e 'for (const r of await Bun.file(".results/tla-ts.json").json()) { await Bun.write("/tmp/e", r.expected.transcript + "\n"); await Bun.write("/tmp/a", r.actual.transcript + "\n"); console.log("VERDICT", r.id, r.verdict); console.log(Bun.spawnSync(["diff", "/tmp/e", "/tmp/a"]).stdout.toString()); }'
           mkdir -p "$RUNNER_TEMP/recorded"; cp test/tlapm/imported/soundness_tests/new_bound_time_stest.tla test/tlapm/obligations/time/new_bound_state_now.tla "$RUNNER_TEMP/recorded"
       - uses: actions/upload-artifact@v4
         with:
