@@ -291,7 +291,7 @@ describe("npm CI plans", () => {
       {
         task: "test",
         command:
-          "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts tests/unit/npm-measurements-slow-z3.test.ts",
+          "TLA_TS_TEST_BUILD=runtime bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts tests/unit/npm-measurements-slow-z3.test.ts",
       },
     ]);
   });
