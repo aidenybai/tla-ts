@@ -4928,5 +4928,10 @@
     "name": "superjson-release",
     "repository": "https://github.com/flightcontrolhq/superjson.git",
     "commit": "7b64de69e68e0e8049a3fdd1bb810bb05921262e"
+  },
+  {
+    "name": "fractional-indexing",
+    "repository": "https://github.com/rocicorp/fractional-indexing.git",
+    "commit": "648d2e60705bb6c7786f5f071d4e3f46deb74067"
   }
 ]
