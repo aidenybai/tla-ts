@@ -10,8 +10,7 @@ import { createServer, defineConfig, type Plugin } from "vite-plus";
 import { TlaConfigError } from "../tla-ts/src/errors";
 import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/spec/prepare";
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
-import { getLineMarks } from "./src/lib/line-marks";
-import { getOutputRows } from "./src/lib/output-rows";
+import { getFoldedRows, getFoldedTokens } from "./src/lib/output-rows";
 import { getJsTlaCompilation } from "./src/lib/js-tla";
 import { createLibrary } from "../tla-ts/src/typescript/program";
 import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
@@ -42,6 +41,7 @@ import type {
   ContentSection,
   DiffHunk,
   Source,
+  Token,
 } from "./src/lib/site-data";
 
 const SITE_DATA = "virtual:site-data";
@@ -64,20 +64,20 @@ const getJsTlaRuntime = () => (jsTlaRuntime ??= prepareHostRuntime(JSON.parse(ge
 const compileOnJsTla = (source: string, fileName: string) =>
   getJsTlaCompilation(source, fileName, getJsTlaRuntime(), getPackageFiles());
 
-const packSource = (source: Source, code: string) => {
+const packTokens = (lines: Record<number, Token[]>) => {
   const styles: string[] = [];
-  const lines = source.lines.map((tokens) => {
+  const packed = Object.entries(lines).map((line) => {
     const runs: [string, number][] = [];
-    for (const token of tokens) {
+    for (const token of line[1]) {
       const style = JSON.stringify(token.style);
       const number = styles.includes(style) ? styles.indexOf(style) : styles.push(style) - 1;
       const last = runs.at(-1);
       if (last?.[1] === number) last[0] += token.content;
       else runs.push([token.content, number]);
     }
-    return runs;
+    return [line[0], runs];
   });
-  return `((styles) => ({ code: ${code}, lines: ${JSON.stringify(lines)}.map((line) => line.map((run) => ({ content: run[0], style: styles[run[1]] }))) }))([${styles.join(",")}])`;
+  return `((styles) => Object.fromEntries(${JSON.stringify(packed)}.map((line) => [line[0], line[1].map((run) => ({ content: run[0], style: styles[run[1]] }))])))([${styles.join(",")}])`;
 };
 
 const getExample = (
@@ -102,18 +102,12 @@ const maskText = (text: string) =>
 
 const getOutline = (path: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) => {
   const compiled = compileOnJsTla(readFileSync(path, "utf8").trim(), getFileName(path));
-  return getOutputRows({
-    lines: highlight(compiled.tla, "tlaplus").lines,
-    lineMarks: getLineMarks(compiled.tla.split("\n"), compiled.outputMarks),
-    source: compiled.source,
-    sourceMarks: compiled.sourceMarks,
-    openFolds: new Set(),
-    pinnedLines: new Set(),
-  })
+  const tokens = getFoldedTokens(compiled, highlight);
+  return getFoldedRows(compiled)
     .slice(0, BUILT_OUTPUT_LINES)
     .map((row) =>
       row.kind === "line"
-        ? [row.number, ...row.tokens.map((token) => maskText(token.content))].join("\t")
+        ? [row.number, ...tokens[row.number].map((token) => maskText(token.content))].join("\t")
         : row.kind === "comment"
           ? `\t${maskText(row.text)}`
           : `+\t${row.lineCount}`,
@@ -680,15 +674,20 @@ const compilations = (): Plugin => ({
     const highlight = await createHighlighter();
     const program = readProgram(path);
     const compilation = compileOnJsTla(program.source, program.fileName);
-    const built: Omit<Precompiled, "tla" | "loadRun"> = {
+    const built: Omit<Precompiled, "tlaTokens" | "loadRun"> = {
       ...program,
       typescript: highlight(program.source, getSourceLanguage(program.fileName)).lines,
       compilation,
     };
+    const tlaTokens = EXAMPLE_PATHS.map(getFileName).includes(built.fileName)
+      ? Object.fromEntries(
+          highlight(compilation.tla, "tlaplus").lines.map((tokens, index) => [index + 1, tokens]),
+        )
+      : getFoldedTokens(compilation, highlight);
     const loadRun = this.meta.watchMode
       ? "undefined"
       : `() => import(${JSON.stringify(RUN + program.fileName)}).then((loaded) => loaded.default)`;
-    return `const built = ${JSON.stringify(built)};\nexport default { ...built, tla: ${packSource(highlight(compilation.tla, "tlaplus"), "built.compilation.tla")}, loadRun: ${loadRun} };`;
+    return `const built = ${JSON.stringify(built)};\nexport default { ...built, tlaTokens: ${packTokens(tlaTokens)}, loadRun: ${loadRun} };`;
   },
 });
 

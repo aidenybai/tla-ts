@@ -1,7 +1,7 @@
 import type { Compilation, Precompiled } from "./compilation";
 import { getErrorResult, UNFINISHED_TITLE } from "./run-error";
 import type { RunProgress, RunRequest, RunResult } from "./run-check";
-import type { Source } from "./site-data";
+import type { Token } from "./site-data";
 import { createPartsContext } from "./utils";
 
 export interface CompileRequest {
@@ -12,7 +12,7 @@ export interface CompileRequest {
 export interface CompiledResponse extends CompileRequest {
   kind: "compiled";
   compilation: Compilation;
-  tla: Source;
+  tlaTokens: Record<number, Token[]>;
 }
 
 interface FailedCompile extends CompileRequest {

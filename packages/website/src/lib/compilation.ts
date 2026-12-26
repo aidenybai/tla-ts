@@ -1,5 +1,5 @@
 import type { RunResult } from "./run-check";
-import type { Mark, Source, Token } from "./site-data";
+import type { Mark, Token } from "./site-data";
 
 export const BUILT_OUTPUT_LINES = 60;
 
@@ -18,6 +18,6 @@ export interface Precompiled {
   source: string;
   typescript: Token[][];
   compilation: Compilation;
-  tla: Source;
+  tlaTokens: Record<number, Token[]>;
   loadRun: (() => Promise<RunResult>) | undefined;
 }
